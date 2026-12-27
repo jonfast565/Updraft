@@ -140,26 +140,37 @@ Answer Evidence::commandAnswer(const Plan& p, const Json& r, const Inventory& in
     return answer;
 }
 
+void Evidence::countByGroups(const Plan& plan, const Inventory::Machine& machine, int rings, std::vector<int>* reach)
+{
+    for (int i = 0; i < rings; ++i)
+    {
+        if (machine.in(plan.rings[std::size_t(i)].target.groups))
+        {
+            ++(*reach)[std::size_t(i)];
+        }
+    }
+}
+
 // How many machines each signed ring was for. A host group's are known by name; a percentage's only the agents know, so
 // it can be sized for the newest ring alone: all rings together, less what belongs to the earlier ones.
-void Evidence::versionReach(const Plan& p, const Inventory& inv, Observation* o)
+void Evidence::versionReach(const Plan& plan, const Inventory& inventory, Observation* observation)
 {
-    const int last = int(p.approvedRings.size()) - 1;
+    const int last = int(plan.approvedRings.size()) - 1;
     std::set<std::string> answered;
-    std::vector<int> reach(p.approvedRings.size(), 0);
+    std::vector<int> reach(plan.approvedRings.size(), 0);
 
-    for (const Answer& a : o->answers)
+    for (const Answer& answer : observation->answers)
     {
-        answered.insert(a.machine);
-        ++reach[std::size_t(a.ring)];
+        answered.insert(answer.machine);
+        ++reach[std::size_t(answer.ring)];
     }
 
-    const auto want = base::Version::parse(p.version->version);
-    for (const Inventory::Machine& m : inv.machines)
+    const auto want = base::Version::parse(plan.version->version);
+    for (const Inventory::Machine& machine : inventory.machines)
     {
-        const auto it = m.products.find(p.version->product);
+        const auto it = machine.products.find(plan.version->product);
 
-        if (it == m.products.end() || answered.count(m.id))
+        if (it == machine.products.end() || answered.count(machine.id))
         {
             continue;
         }
@@ -167,30 +178,25 @@ void Evidence::versionReach(const Plan& p, const Inventory& inv, Observation* o)
         const auto have = base::Version::parse(it->second.installed);
         if (have && want && *have == *want)
         {
-            ++o->already;
+            ++observation->already;
             continue;
         }
 
-        for (int i = 0; i < last; ++i)
-        {
-            if (m.in(p.rings[std::size_t(i)].target.groups))
-            {
-                ++reach[std::size_t(i)];
-            }
-        }
+        countByGroups(plan, machine, last, &reach);
     }
 
-    const Members::Reach all = Members::reachThrough(p, last, inv);
+    const Members::Reach all = Members::reachThrough(plan, last, inventory);
     int earlier = 0;
 
     for (int i = 0; i < last; ++i)
     {
-        earlier += reach[std::size_t(i)];
-        o->reach[std::size_t(i)] = p.rings[std::size_t(i)].target.groups.empty() ? -1 : reach[std::size_t(i)];
+        const std::size_t ring = std::size_t(i);
+        earlier += reach[ring];
+        observation->reach[ring] = plan.rings[ring].target.groups.empty() ? -1 : reach[ring];
     }
 
-    o->reach.back() = std::max(0, all.machines - earlier - o->already);
-    o->reachEstimate = all.estimate;
+    observation->reach.back() = std::max(0, all.machines - earlier - observation->already);
+    observation->reachEstimate = all.estimate;
 }
 
 std::optional<Observation> Evidence::read(const Plan& p, const Json& reply, const Inventory& inv, std::string* why)

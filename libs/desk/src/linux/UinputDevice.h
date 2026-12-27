@@ -46,6 +46,8 @@ public:
     static std::pair<double, double> place(const std::vector<std::pair<int, int>>& sizes, const InputEvent& e);
 
 private:
+    static void addButton(const InputEvent& e, std::vector<Event>* out);
+
     int m_fd = -1;
 };
 

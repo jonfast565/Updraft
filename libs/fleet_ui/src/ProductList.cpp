@@ -1,10 +1,6 @@
 #include "updraft/fleet_ui/ProductList.h"
 
-#include "updraft/qt_convert/QtVersion.h"
-
 #include <QJsonObject>
-#include <QMap>
-#include <QSet>
 
 #include <algorithm>
 #include <optional>
@@ -14,32 +10,24 @@ namespace updraft::fleet_ui
 
 QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
 {
-    struct Has
-    {
-        QString machine;
-        QString channel;
-    };
-
-    QMap<QString, QMap<QString, QList<Has>>> counts; // product -> version -> machines
+    QMap<QString, Installs> counts; // by product
     QMap<QString, int> vendor;
 
-    for (const QJsonValue& m : machines)
+    for (const QJsonValue& machine : machines)
     {
-        for (const QJsonValue& p : m.toObject().value(u"products").toArray())
+        for (const QJsonValue& value : machine.toObject().value(u"products").toArray())
         {
-            const QJsonObject object = p.toObject();
+            const QJsonObject product = value.toObject();
+            const QString name = product.value(u"product").toString();
 
-            counts[object.value(u"product").toString()][object.value(u"installed").toString()]
+            counts[name][product.value(u"installed").toString()]
                 << Has
                 {
-                    m[u"id"].toString(),
-                    object.value(u"channel").toString()
+                    machine[u"id"].toString(),
+                    product.value(u"channel").toString()
                 };
 
-            if (object.value(u"delivery").toString() == u"vendor")
-            {
-                vendor[object.value(u"product").toString()]++;
-            }
+            vendor[name] += product.value(u"delivery").toString() == u"vendor" ? 1 : 0;
         }
     }
 
@@ -47,69 +35,94 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
 
     for (auto it = counts.cbegin(); it != counts.cend(); ++it)
     {
-        Product product;
+        Product product = summed(it.value());
         product.name = it.key();
         product.vendorMachines = vendor.value(it.key());
-        std::optional<QtVersion> best;
-
-        for (auto v = it->cbegin(); v != it->cend(); ++v)
-        {
-            product.versions.append({ v.key(), int(v->size()) });
-            product.machines += int(v->size());
-
-            if (const auto ver = QtVersion::parse(v.key()); ver && (!best || *ver > *best))
-            {
-                best = ver;
-                product.newest = v.key();
-            }
-        }
-
-        const auto isBefore = [](const Version& a, const Version& b)
-        {
-            const auto va = QtVersion::parse(a.version);
-            const auto vb = QtVersion::parse(b.version);
-
-            if (va && vb)
-            {
-                return *va > *vb;
-            }
-
-            return bool(va) > bool(vb);
-        };
-
-        std::ranges::stable_sort(product.versions, isBefore);
-        QSet<QString> channels; // that have the newest: a machine on another one is not behind, it gets other versions
-
-        for (const Has& h : it->value(product.newest))
-        {
-            if (best)
-            {
-                channels << h.channel;
-            }
-        }
-
-        for (auto v = it->cbegin(); v != it->cend(); ++v)
-        {
-            const auto ver = QtVersion::parse(v.key());
-            if (!ver || !best || !(*best > *ver))
-            {
-                continue; // not installed, or nobody can say
-            }
-
-            for (const Has& h : *v)
-            {
-                if (channels.contains(h.channel))
-                {
-                    product.late << h.machine;
-                }
-            }
-        }
-
-        product.behind = int(product.late.size());
         out.append(product);
     }
 
     return out;
+}
+
+ProductList::Product ProductList::summed(const Installs& installs)
+{
+    Product product;
+    std::optional<QtVersion> best;
+
+    for (auto it = installs.cbegin(); it != installs.cend(); ++it)
+    {
+        product.versions.append({ it.key(), int(it->size()) });
+        product.machines += int(it->size());
+
+        if (const auto version = QtVersion::parse(it.key()); version && (!best || *version > *best))
+        {
+            best = version;
+            product.newest = it.key();
+        }
+    }
+
+    std::ranges::stable_sort(product.versions, isNewer);
+
+    if (best)
+    {
+        product.late = lateOn(installs, product.newest, *best);
+    }
+
+    product.behind = int(product.late.size());
+    return product;
+}
+
+bool ProductList::isNewer(const Version& a, const Version& b)
+{
+    const auto first = QtVersion::parse(a.version);
+    const auto second = QtVersion::parse(b.version);
+
+    if (first && second)
+    {
+        return *first > *second;
+    }
+
+    return bool(first) > bool(second);
+}
+
+QStringList ProductList::lateOn(const Installs& installs, const QString& newest, const QtVersion& best)
+{
+    QSet<QString> channels; // that have the newest: a machine on another one is not behind, it gets other versions
+
+    for (const Has& has : installs.value(newest))
+    {
+        channels << has.channel;
+    }
+
+    QStringList late;
+
+    for (auto it = installs.cbegin(); it != installs.cend(); ++it)
+    {
+        const auto version = QtVersion::parse(it.key());
+        if (!version || !(best > *version))
+        {
+            continue; // not installed, or nobody can say
+        }
+
+        late << machinesIn(channels, *it);
+    }
+
+    return late;
+}
+
+QStringList ProductList::machinesIn(const QSet<QString>& channels, const QList<Has>& all)
+{
+    QStringList machines;
+
+    for (const Has& has : all)
+    {
+        if (channels.contains(has.channel))
+        {
+            machines << has.machine;
+        }
+    }
+
+    return machines;
 }
 
 } // namespace updraft::fleet_ui

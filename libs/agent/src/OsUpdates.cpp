@@ -33,32 +33,36 @@ std::optional<std::vector<OsUpdates::MacItem>> OsUpdates::macList(std::string_vi
     for (const std::string& raw : Text::split(std::string(text), '\n'))
     {
         const std::string line = Text::trimmed(raw);
-        const bool star = line.starts_with("* Label: ");
-        const bool dash = line.starts_with("- Label: ");
-        if (star || dash)
+        const bool begins = line.starts_with("* Label: ") || line.starts_with("- Label: ");
+
+        if (!begins && !line.starts_with("Title: "))
         {
-            const std::string label = Text::trimmed(line.substr(9));
-
-            if (!titled || label.empty() || label.front() == '-')
-            {
-                return std::nullopt; // never one that reads as an option
-            }
-
-            items.push_back({ label, {}, false });
-            titled = false;
+            continue;
         }
-        else if (line.starts_with("Title: "))
-        {
-            if (titled)
-            {
-                return std::nullopt;
-            }
 
-            items.back().title = line.substr(
-                7, line.find(", Version:") == std::string::npos ? std::string::npos : line.find(", Version:") - 7);
+        if (begins != titled)
+        {
+            return std::nullopt; // each label has one title, right after it
+        }
+
+        titled = !begins;
+
+        if (!begins)
+        {
+            const std::size_t version = line.find(", Version:");
+            items.back().title = line.substr(7, version == std::string::npos ? std::string::npos : version - 7);
             items.back().restart = Text::contains(line, "Action:"); // restart, or one this does not know
-            titled = true;
+            continue;
         }
+
+        const std::string label = Text::trimmed(line.substr(9));
+
+        if (label.empty() || label.front() == '-')
+        {
+            return std::nullopt; // never one that reads as an option
+        }
+
+        items.push_back({ label, {}, false });
     }
 
     if (!titled)

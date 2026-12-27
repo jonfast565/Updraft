@@ -59,6 +59,8 @@ private:
     }
 
     static bool read(std::string_view* s, std::size_t n, std::vector<std::uint16_t>* out);
+    static bool readMoved(std::string_view* s, const TileGrid& g, Moved* out);
+    static bool readPairs(std::string_view* s, const TileGrid& g, Pairs* out);
 };
 
 } // namespace updraft::desk

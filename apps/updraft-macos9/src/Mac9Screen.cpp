@@ -177,6 +177,13 @@ legacy::Screen::Shape Mac9Screen::shape()
         return m_shape;
     }
 
+    readPalette(map);
+    findBlackAndWhite();
+    return m_shape;
+}
+
+void Mac9Screen::readPalette(PixMapHandle map)
+{
     const ColorTable& colors = **(**map).pmTable;
     m_shape.palette.assign(std::size_t(1) << (**map).pixelSize, 0);
 
@@ -191,10 +198,13 @@ legacy::Screen::Shape Mac9Screen::shape()
                 std::uint32_t(spec.rgb.red >> 8) << 16 | std::uint32_t(spec.rgb.green >> 8) << 8 | spec.rgb.blue >> 8;
         }
     }
+}
 
-    const auto light = [](std::uint32_t c)
+void Mac9Screen::findBlackAndWhite()
+{
+    const auto light = [](std::uint32_t color)
     {
-        return (c >> 16) + (c >> 8 & 0xFF) + (c & 0xFF);
+        return (color >> 16) + (color >> 8 & 0xFF) + (color & 0xFF);
     };
 
     const auto isBefore = [&](std::uint32_t a, std::uint32_t b)
@@ -205,7 +215,6 @@ legacy::Screen::Shape Mac9Screen::shape()
     const auto [darkest, lightest] = std::minmax_element(m_shape.palette.begin(), m_shape.palette.end(), isBefore);
     m_black = unsigned(darkest - m_shape.palette.begin());
     m_white = unsigned(lightest - m_shape.palette.begin());
-    return m_shape;
 }
 
 const std::uint8_t* Mac9Screen::rows(int from, int count, int* stride)
@@ -270,16 +279,20 @@ void Mac9Screen::drawPointer(const Rect& strip, int stride)
             continue;
         }
 
-        std::uint8_t* to = m_rows.data() + (row - strip.top) * stride;
-        for (int x = 0; x < 16; ++x)
+        drawPointerRow(pointer, y, at.h - pointer.hotSpot.h, m_rows.data() + (row - strip.top) * stride);
+    }
+}
+
+void Mac9Screen::drawPointerRow(const Cursor& pointer, int y, int left, std::uint8_t* to) const
+{
+    for (int x = 0; x < 16; ++x)
+    {
+        const int bit = 0x8000 >> x;
+        const int column = left + x;
+        const bool black = pointer.data[y] & bit;
+        if (column >= 0 && column < m_shape.width && (black || pointer.mask[y] & bit))
         {
-            const int bit = 0x8000 >> x;
-            const int column = at.h - pointer.hotSpot.h + x;
-            const bool black = pointer.data[y] & bit;
-            if (column >= 0 && column < m_shape.width && (black || pointer.mask[y] & bit))
-            {
-                dot(to, column, black);
-            }
+            dot(to, column, black);
         }
     }
 }

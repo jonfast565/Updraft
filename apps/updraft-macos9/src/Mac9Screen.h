@@ -46,8 +46,11 @@ public:
 
 private:
     class Port;
+    void readPalette(PixMapHandle map);
+    void findBlackAndWhite(); // in the palette
     void copy(const Rect& strip, int stride);
     void drawPointer(const Rect& strip, int stride);
+    void drawPointerRow(const Cursor& pointer, int y, int left, std::uint8_t* to) const;
     void dot(std::uint8_t* row, int x, bool black) const;
 
     ShareBanner m_banner;

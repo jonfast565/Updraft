@@ -125,37 +125,38 @@ std::vector<NetworkCard> NetworkCard::all()
 
     std::vector<NetworkCard> out;
 
-    for (auto* a = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()); a; a = a->Next)
+    for (auto* adapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()); adapter; adapter = adapter->Next)
     {
         MIB_IF_ROW2 row{};
-        row.InterfaceLuid = a->Luid;
+        row.InterfaceLuid = adapter->Luid;
 
         const bool hardware = GetIfEntry2(&row) == NO_ERROR && row.InterfaceAndOperStatusFlags.HardwareInterface;
-        if (!hardware || a->PhysicalAddressLength != 6 ||
-            (a->IfType != IF_TYPE_ETHERNET_CSMACD && a->IfType != IF_TYPE_IEEE80211))
+        if (!hardware || adapter->PhysicalAddressLength != 6 ||
+            (adapter->IfType != IF_TYPE_ETHERNET_CSMACD && adapter->IfType != IF_TYPE_IEEE80211))
         {
             continue;
         }
 
-        NetworkCard card;
-        card.name = a->AdapterName;
-        card.mac = macText(a->PhysicalAddress);
+        NetworkCard& card = out.emplace_back();
+        card.name = adapter->AdapterName;
+        card.mac = macText(adapter->PhysicalAddress);
+        const auto* unicast = adapter->FirstUnicastAddress;
 
-        if (const auto* u = a->FirstUnicastAddress; u && a->OperStatus == IfOperStatusUp)
+        if (!unicast || adapter->OperStatus != IfOperStatusUp)
         {
-            in_addr address = reinterpret_cast<const sockaddr_in*>(u->Address.lpSockaddr)->sin_addr;
-            card.address = dotted(address);
-
-            const unsigned bits = std::min<unsigned>(u->OnLinkPrefixLength, 32);
-            if (bits < 31)
-            {
-                // a /31 or /32 has no broadcast address
-                address.s_addr |= htonl(bits == 0 ? 0xffffffffu : (1u << (32 - bits)) - 1);
-                card.broadcast = dotted(address);
-            }
+            continue;
         }
 
-        out.push_back(std::move(card));
+        in_addr address = reinterpret_cast<const sockaddr_in*>(unicast->Address.lpSockaddr)->sin_addr;
+        card.address = dotted(address);
+
+        const unsigned bits = std::min<unsigned>(unicast->OnLinkPrefixLength, 32);
+        if (bits < 31)
+        {
+            // a /31 or /32 has no broadcast address
+            address.s_addr |= htonl(bits == 0 ? 0xffffffffu : (1u << (32 - bits)) - 1);
+            card.broadcast = dotted(address);
+        }
     }
 
     return usable(std::move(out));

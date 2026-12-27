@@ -42,20 +42,30 @@ bool PrefixCode::build(const std::int8_t* lengths, int count)
     std::uint64_t code = 0;
     for (int length = 1; length <= kLongest; ++length, code <<= 1)
     {
-        for (int i = 0; i < count; ++i)
+        if (!addAll(lengths, count, length, &code))
         {
-            if (lengths[i] != length)
-            {
-                continue;
-            }
-
-            if (code >> length != 0 || !add(std::uint32_t(code), length, i))
-            {
-                return false;
-            }
-
-            ++code;
+            return false;
         }
+    }
+
+    return true;
+}
+
+bool PrefixCode::addAll(const std::int8_t* lengths, int count, int length, std::uint64_t* code)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        if (lengths[i] != length)
+        {
+            continue;
+        }
+
+        if (*code >> length != 0 || !add(std::uint32_t(*code), length, i))
+        {
+            return false;
+        }
+
+        ++*code;
     }
 
     return true;

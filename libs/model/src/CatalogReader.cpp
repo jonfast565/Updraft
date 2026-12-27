@@ -438,6 +438,19 @@ bool CatalogReader::granted(const base::Json& o, Catalog::Package* p)
     return true;
 }
 
+bool CatalogReader::hasAll(const Catalog::Collection& collection, const std::set<std::string>& packages)
+{
+    for (const std::string& id : collection.packages)
+    {
+        if (!packages.count(id))
+        {
+            return no("collection " + collection.id + ": there is no package " + id);
+        }
+    }
+
+    return true;
+}
+
 bool CatalogReader::together(const Catalog& c)
 {
     if (!different(c.packages, "packages") || !different(c.categories, "categories") ||
@@ -465,24 +478,21 @@ bool CatalogReader::together(const Catalog& c)
 
     categories.insert(top.begin(), top.end());
 
-    for (const auto& p : c.packages)
+    for (const auto& package : c.packages)
     {
-        if (!p.category.empty() && !categories.count(p.category))
+        if (!package.category.empty() && !categories.count(package.category))
         {
-            return no(p.id + ": there is no category " + p.category);
+            return no(package.id + ": there is no category " + package.category);
         }
 
-        packages.insert(p.id);
+        packages.insert(package.id);
     }
 
     for (const auto& one : c.collections)
     {
-        for (const std::string& id : one.packages)
+        if (!hasAll(one, packages))
         {
-            if (!packages.count(id))
-            {
-                return no("collection " + one.id + ": there is no package " + id);
-            }
+            return false;
         }
     }
 

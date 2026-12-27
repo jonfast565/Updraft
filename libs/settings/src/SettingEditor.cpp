@@ -44,20 +44,32 @@ SettingEditor::SettingEditor(const Entry& entry, const Json& now, SettingShape::
 
     if (entry.type == Type::Texts)
     {
-        for (const Json& one : now.array())
+        m_names = textsIn(now);
+    }
+
+    if (m_shape)
+    {
+        fillItems(now);
+    }
+}
+
+std::vector<std::string> SettingEditor::textsIn(const Json& list)
+{
+    std::vector<std::string> texts;
+
+    for (const Json& one : list.array())
+    {
+        if (one.isString())
         {
-            if (one.isString())
-            {
-                m_names.push_back(one.asString());
-            }
+            texts.push_back(one.asString());
         }
     }
 
-    if (!m_shape)
-    {
-        return;
-    }
+    return texts;
+}
 
+void SettingEditor::fillItems(const Json& now)
+{
     if (m_shape->layout == SettingShape::One)
     {
         m_items.push_back({ m_next++, {}, now.isNull() ? m_shape->fresh : now, {}, now });
@@ -547,6 +559,24 @@ Json SettingEditor::built() const
     return m_secret ? m_file : items();
 }
 
+std::string SettingEditor::firstItemProblem() const
+{
+    if (!m_shape)
+    {
+        return {};
+    }
+
+    for (const Item& item : m_items)
+    {
+        if (const std::string why = itemProblem(item, true); !why.empty())
+        {
+            return listed() ? title(item) + ". " + why : why;
+        }
+    }
+
+    return {};
+}
+
 std::string SettingEditor::whyNot() const
 {
     if (!m_entry)
@@ -554,19 +584,19 @@ std::string SettingEditor::whyNot() const
         return "Choose a setting.";
     }
 
-    const Kind currentKind = kind();
+    const Kind shownAs = kind();
 
-    if (currentKind == Kind::Options && m_option < 0)
+    if (shownAs == Kind::Options && m_option < 0)
     {
         return "Choose one.";
     }
 
-    if ((currentKind == Kind::Text || currentKind == Kind::Secret) && Text::trimmed(m_text).empty())
+    if ((shownAs == Kind::Text || shownAs == Kind::Secret) && Text::trimmed(m_text).empty())
     {
         return "Fill it in.";
     }
 
-    if (currentKind == Kind::File && m_file.isNull())
+    if (shownAs == Kind::File && m_file.isNull())
     {
         return "Choose a file.";
     }
@@ -576,15 +606,9 @@ std::string SettingEditor::whyNot() const
         return why;
     }
 
-    if (m_shape)
+    if (const std::string why = firstItemProblem(); !why.empty())
     {
-        for (const Item& i : m_items)
-        {
-            if (const std::string why = itemProblem(i, true); !why.empty())
-            {
-                return listed() ? title(i) + ". " + why : why;
-            }
-        }
+        return why;
     }
 
     const Json json = built();

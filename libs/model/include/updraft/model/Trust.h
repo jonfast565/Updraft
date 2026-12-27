@@ -142,11 +142,15 @@ public:
     std::string approvalProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const;
 
 private:
+    std::string certificateProblem(const Account& account) const; // what m_check says of the first bad one
     std::optional<TrustFile> read(std::string_view json, std::string_view sigFile, std::string* why) const;
     static bool mayBe(DocumentKind kind, const Account& a);
     bool keeps(DocumentKind kind, std::string_view document) const;
     bool goTo(std::string_view certificate); // another root; nothing is known under it yet
     bool follow(std::string_view json, std::string_view sigFile, std::string_view roots, std::string* why);
+    // Whether one of these is a good signature by this certificate, valid now. `bad`: set when one is by it and wrong.
+    static bool signedWith(const AccountCertificate& certificate, DocumentKind kind, std::string_view document,
+                           const std::vector<Signature>& signatures, base::TimePoint now, bool* bad);
     Verdict nobody(const std::vector<Signature>& signatures, bool bad, base::TimePoint now) const;
 
     std::string m_home;

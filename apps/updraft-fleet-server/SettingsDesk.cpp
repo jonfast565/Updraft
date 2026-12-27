@@ -277,6 +277,34 @@ std::string SettingsDesk::placeProblem(const std::string& scope, const std::stri
                  : "expected {\"scope\": \"fleet\", \"category\", \"group\" or \"machine\", \"name\", \"set\": {...}}";
 }
 
+std::string SettingsDesk::settingProblem(const std::string& scope, const std::string& path, const Json& value)
+{
+    const auto* found = SettingsSchema::find(path);
+
+    if (!found)
+    {
+        return "'" + updraft::fleet::AuditEntry::clean(path, 80) + "' can't be set for a machine from here";
+    }
+
+    if (found->part == Part::Software)
+    {
+        return "Software for machines is set by assignments.";
+    }
+
+    // A group that changes who is in which group would never come to rest.
+    if (path == "categories")
+    {
+        return "Categories are not a setting. Set them with the machine's tags.";
+    }
+
+    if ((scope == "group" || scope == "category") && path == "host_groups")
+    {
+        return "Set a machine's groups on the machine itself, or for all machines.";
+    }
+
+    return value.isNull() ? std::string() : SettingsSchema::valueProblem(*found, value);
+}
+
 SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& who, TimePoint now)
 {
     if (body["order"].isArray())
@@ -298,81 +326,72 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
     }
 
     const auto all = layers();
-    const auto matches = [&](const Layer& l)
+    const auto isSame = [&](const Layer& layer)
     {
-        return l.scope == scope && l.name == name;
+        return layer.scope == scope && layer.name == name;
     };
 
-    const auto at = std::ranges::find_if(all, matches);
+    const auto at = std::ranges::find_if(all, isSame);
 
     if (at == all.end() && all.size() >= kMostLayers)
     {
         return { 409, note("There are too many groups and machines with settings of their own.") };
     }
 
-    Json settings = at == all.end() ? Json(Json::Object{}) : at->settings;
+    Layer changed
+    {
+        scope,
+        name,
+        Json::Object{},
+        who,
+        Time::toIso(now),
+        std::int64_t(all.size()) + 1
+    };
+
+    if (at != all.end())
+    {
+        changed.settings = at->settings;
+        changed.place = at->place;
+    }
+
     std::vector<std::string> paths;
 
     for (const auto& [path, value] : body["set"].object())
     {
-        const auto* found = SettingsSchema::find(path);
-
-        if (!found)
-        {
-            return
-            {
-                400, note("'" + updraft::fleet::AuditEntry::clean(path, 80) +
-                          "' can't be set for a machine from here")
-            };
-        }
-
-        if (found->part == Part::Software)
-        {
-            return { 400, note("Software for machines is set by assignments.") };
-        }
-
-        // A group that changes who is in which group would never come to rest.
-        if (path == "categories")
-        {
-            return { 400, note("Categories are not a setting. Set them with the machine's tags.") };
-        }
-
-        if ((scope == "group" || scope == "category") && path == "host_groups")
-        {
-            return { 400, note("Set a machine's groups on the machine itself, or for all machines.") };
-        }
-
-        if (const std::string bad = value.isNull() ? std::string() : SettingsSchema::valueProblem(*found, value);
-            !bad.empty())
+        if (const std::string bad = settingProblem(scope, path, value); !bad.empty())
         {
             return { 400, note(bad) };
         }
 
-        SettingsSchema::set(&settings, path, value);
+        SettingsSchema::set(&changed.settings, path, value);
         paths.push_back(path);
     }
 
+    return keep(changed, paths, now);
+}
+
+SettingsDesk::Answer SettingsDesk::keep(const Layer& layer, const std::vector<std::string>& paths, TimePoint now)
+{
     updraft::db::Transaction tx(m_db);
 
-    const std::int64_t place = at == all.end() ? std::int64_t(all.size()) + 1 : at->place;
     const bool ok =
-        settings.size() == 0
-            ? m_db.execute("DELETE FROM settings_layers WHERE scope = ? AND name = ?", { scope, name })
+        layer.settings.size() == 0
+            ? m_db.execute("DELETE FROM settings_layers WHERE scope = ? AND name = ?", { layer.scope, layer.name })
             : m_db.execute(
                   "INSERT INTO settings_layers(scope, name, place, settings, who, changed) VALUES (?,?,?,?,?,?) "
                   "ON CONFLICT(scope, name) DO UPDATE SET settings = excluded.settings, who = excluded.who, changed = excluded.changed",
-                  { scope, name, place, settings.dump(), who, Time::toIso(now) });
+                  { layer.scope, layer.name, layer.place, layer.settings.dump(), layer.by, layer.at });
     if (!ok)
     {
         return { 500, note(m_db.lastError()) };
     }
 
-    const auto files = [](const std::string& p)
+    const auto isList = [](const std::string& path)
     {
-        return SettingsSchema::find(p)->byName;
+        return SettingsSchema::find(path)->byName;
     };
 
-    const bool lists = std::ranges::any_of(paths, files);
+    const bool lists = std::ranges::any_of(paths, isList);
     if (const std::string bad = lists ? togetherProblem() : std::string(); !bad.empty())
     {
         return { 409, note(bad) }; // the transaction takes it back
@@ -383,12 +402,15 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
         return { 500, note(m_db.lastError()) };
     }
 
-    m_audit.changed("machine-settings-changed", scope, Json().set("name", name).set("settings", words(paths)), now);
+    m_audit.changed("machine-settings-changed", layer.scope,
+                    Json().set("name", layer.name).set("settings", words(paths)), now);
 
     return
     {
-        200,
-        Json().set("settings", settings).set("waiting", std::int64_t(waiting(now).body["files"].size())).set("ok", true)
+        200, Json()
+                 .set("settings", layer.settings)
+                 .set("waiting", std::int64_t(waiting(now).body["files"].size()))
+                 .set("ok", true)
     };
 }
 
@@ -485,6 +507,28 @@ SettingsFile SettingsDesk::fresh(const std::string& machine, Part part, const Js
     return { part, std::max(seconds, held ? held->serial + 1 : 1), machine, now, settings };
 }
 
+bool SettingsDesk::approve(const std::string& machine, Part part, const Json& wanted, std::optional<File>* held,
+                           TimePoint now)
+{
+    const SettingsFile settingsFile = fresh(machine, part, wanted, *held, now);
+    const auto signature = m_approver.approveSettings(settingsFile, now);
+
+    if (!signature)
+    {
+        return false; // it waits for a person
+    }
+
+    *held = File
+    {
+        settingsFile.serial,
+        settingsFile.dump(),
+        *signature,
+        wanted
+    };
+
+    return save(machine, part, **held);
+}
+
 Json SettingsDesk::forMachine(const std::string& machine, const std::vector<std::string>& groups, const Json& seen,
                               TimePoint now)
 {
@@ -498,35 +542,11 @@ Json SettingsDesk::forMachine(const std::string& machine, const std::vector<std:
     {
         const Json want = all.wanted(machine, groups, part);
         auto held = file(machine, part);
-        const Due currentDue = due(machine, part, want, held, seen, now);
 
-        if (currentDue == Due::Nothing)
+        const Due step = due(machine, part, want, held, seen, now);
+        if (step == Due::Nothing || (step == Due::Sign && !approve(machine, part, want, &held, now)))
         {
             continue;
-        }
-
-        if (currentDue == Due::Sign)
-        {
-            const SettingsFile settingsFile = fresh(machine, part, want, held, now);
-            const auto signature = m_approver.approveSettings(settingsFile, now);
-
-            if (!signature)
-            {
-                continue; // it waits for a person
-            }
-
-            held = File
-            {
-                settingsFile.serial,
-                settingsFile.dump(),
-                *signature,
-                want
-            };
-
-            if (!save(machine, part, *held))
-            {
-                continue;
-            }
         }
 
         out.push(Json().set("file", held->text).set("signature", held->signature));
@@ -669,31 +689,36 @@ SettingsDesk::Answer SettingsDesk::states() const
     return { 200, Json().set("machines", std::move(machines)).set("ok", true) };
 }
 
+void SettingsDesk::addWaiting(const Plan& all, const Known& known, TimePoint now, Json* files) const
+{
+    for (const Part part : kParts)
+    {
+        const Json want = all.wanted(known.machine, known.groups, part);
+        const auto held = file(known.machine, part);
+
+        if (files->size() >= kMostApproved || due(known.machine, part, want, held, known.seen, now) != Due::Sign ||
+            m_approver.settingsProblem(part, known.machine, now).empty())
+        {
+            continue;
+        }
+
+        files->push(Json()
+                        .set("file", fresh(known.machine, part, want, held, now).dump())
+                        .set("before", held ? held->settings : Json(Json::Object{})));
+    }
+}
+
 SettingsDesk::Answer SettingsDesk::waiting(TimePoint now) const
 {
     const Plan all = plan();
-    Json out = Json::Array{};
+    Json files = Json::Array{};
 
-    for (const Known& k : machines())
+    for (const Known& known : machines())
     {
-        for (const Part part : kParts)
-        {
-            const Json want = all.wanted(k.machine, k.groups, part);
-            const auto held = file(k.machine, part);
-
-            if (out.size() >= kMostApproved || due(k.machine, part, want, held, k.seen, now) != Due::Sign ||
-                m_approver.settingsProblem(part, k.machine, now).empty())
-            {
-                continue;
-            }
-
-            out.push(Json()
-                         .set("file", fresh(k.machine, part, want, held, now).dump())
-                         .set("before", held ? held->settings : Json(Json::Object{})));
-        }
+        addWaiting(all, known, now, &files);
     }
 
-    return { 200, Json().set("files", std::move(out)).set("ok", true) };
+    return { 200, Json().set("files", std::move(files)).set("ok", true) };
 }
 
 SettingsDesk::Answer SettingsDesk::takeApproved(const Json& body, const std::string& who, TimePoint now)

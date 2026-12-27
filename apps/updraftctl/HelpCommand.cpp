@@ -74,7 +74,7 @@ void HelpCommand::print(const Json& r)
     }
 }
 
-int HelpCommand::run(const std::vector<std::string>& args)
+CommandLine HelpCommand::options()
 {
     CommandLine line(
         "updraftctl fleet help",
@@ -90,55 +90,63 @@ int HelpCommand::run(const std::vector<std::string>& args)
         .add({ "take", "number", "Say that you look after this one", "" })
         .add({ "close", "number", "It is done", "" })
         .add({ "json", "", "Print the server's answer", "" });
-    std::string why;
+    return line;
+}
 
-    if (!line.parse(args, &why))
+std::optional<int> HelpCommand::readArguments(const std::vector<std::string>& args, CommandLine* line)
+{
+    std::string why;
+    if (!line->parse(args, &why))
     {
         return bad(why);
     }
 
-    if (line.helpRequested())
+    if (line->helpRequested())
     {
-        std::cout << kText << "\n" << line.helpText();
+        std::cout << kText << "\n" << line->helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&line);
+    FleetProfile::fill(line);
 
-    if (!line.isSet("server"))
+    if (!line->isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (line.isSet("take") && line.isSet("close"))
+    if (line->isSet("take") && line->isSet("close"))
     {
         return bad("--take or --close, not both");
     }
 
-    const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    return std::nullopt;
+}
 
-    if (line.isSet("take") || line.isSet("close"))
+int HelpCommand::change(const CommandLine& line, const std::string& server, const std::string& token)
+{
+    std::string why;
+    const std::string number = line.value(line.isSet("take") ? "take" : "close");
+    const std::string state = line.isSet("take") ? "taken" : "closed";
+    std::int64_t id = 0;
+
+    if (!Text::toInt64(number, &id) || id < 1)
     {
-        const std::string number = line.value(line.isSet("take") ? "take" : "close");
-        const std::string state = line.isSet("take") ? "taken" : "closed";
-        std::int64_t id = 0;
-
-        if (!Text::toInt64(number, &id) || id < 1)
-        {
-            return bad("\"" + number + "\" is not the number of a request");
-        }
-
-        if (!FleetCommand::call(server, token, "POST", "/admin/help/" + std::to_string(id),
-                                Json().set("state", state).dump(), &why))
-        {
-            return fail(why);
-        }
-
-        std::cout << state << "\n";
-        return kOk;
+        return bad("\"" + number + "\" is not the number of a request");
     }
 
+    if (!FleetCommand::call(server, token, "POST", "/admin/help/" + std::to_string(id),
+                            Json().set("state", state).dump(), &why))
+    {
+        return fail(why);
+    }
+
+    std::cout << state << "\n";
+    return kOk;
+}
+
+int HelpCommand::list(const CommandLine& line, const std::string& server, const std::string& token)
+{
+    std::string why;
     const std::string path = line.isSet("closed") ? "/admin/help?closed=1" : "/admin/help";
     const auto all = line.isSet("json")
                          ? FleetCommand::call(server, token, "GET", path, {}, &why)
@@ -155,9 +163,9 @@ int HelpCommand::run(const std::vector<std::string>& args)
         return kOk;
     }
 
-    for (const Json& r : (*all)["requests"].array())
+    for (const Json& request : (*all)["requests"].array())
     {
-        print(r);
+        print(request);
     }
 
     if ((*all)["requests"].size() == 0)
@@ -166,4 +174,19 @@ int HelpCommand::run(const std::vector<std::string>& args)
     }
 
     return kOk;
+}
+
+int HelpCommand::run(const std::vector<std::string>& args)
+{
+    CommandLine line = options();
+
+    if (const auto code = readArguments(args, &line))
+    {
+        return *code;
+    }
+
+    const std::string server = line.value("server");
+    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+
+    return line.isSet("take") || line.isSet("close") ? change(line, server, token) : list(line, server, token);
 }

@@ -6,7 +6,9 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
+#include "updraft/base/Version.h"
 #include "updraft/model/CarriedStepBack.h"
+#include "updraft/model/ChannelTarget.h"
 #include "updraft/model/Export.h"
 #include "updraft/model/PackagePolicy.h"
 #include "updraft/model/PackageTarget.h"
@@ -56,6 +58,17 @@ struct UPDRAFT_MODEL_EXPORT Policy
 
     static std::string readStepBacks(const base::Json& list, std::vector<CarriedStepBack>* out);
     static std::optional<Policy> failed(std::string* error, const std::string& msg);
+
+private:
+    // The steps of resolve(). Those that return false have the last word: the machine stays as it is, for `reason`.
+    static std::optional<base::Version> pinned(const ProductPolicy& policy, const ResolveContext& ctx,
+                                               std::string* reason);
+    static bool fromChannel(const ProductPolicy& policy, const ChannelTarget& channel, const ResolveContext& ctx,
+                            std::optional<base::Version>* target, std::string* reason);
+    static bool fromPlatformOrChannel(const ProductPolicy& policy, const ChannelTarget* channel,
+                                      const ResolveContext& ctx, std::optional<base::Version>* target,
+                                      std::string* reason);
+    static Resolution::Action actionFor(const base::Version& target, const std::optional<base::Version>& installed);
 };
 
 } // namespace updraft

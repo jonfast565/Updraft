@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -55,9 +56,11 @@ public:
 
 private:
     static std::string rightsProblem(const Account& a);
+    static bool addKeys(const Account& account, std::set<std::string>* keys); // false: one is there already
     static std::string together(const TrustFile& f);
     static base::Json strings(const std::vector<std::string>& list);
     static base::Json accountJson(const Account& a);
+    void warnOfTwo(const std::string& action, std::vector<std::string>* out) const; // of an action that needs two
 };
 
 } // namespace updraft

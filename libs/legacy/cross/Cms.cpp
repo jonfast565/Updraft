@@ -133,17 +133,22 @@ std::vector<std::string_view> Cms::values(std::string_view attributes, std::stri
             continue;
         }
 
-        for (Der set = one.in(Der::kSet); set.more();)
-        {
-            const std::string_view any = set.any();
-            if (!set.bad())
-            {
-                found.push_back(any);
-            }
-        }
+        addValues(one.in(Der::kSet), &found);
     }
 
     return found;
+}
+
+void Cms::addValues(Der set, std::vector<std::string_view>* found)
+{
+    while (set.more())
+    {
+        const std::string_view any = set.any();
+        if (!set.bad())
+        {
+            found->push_back(any);
+        }
+    }
 }
 
 mbedtls_md_type_t Cms::strong(std::string_view algorithm)

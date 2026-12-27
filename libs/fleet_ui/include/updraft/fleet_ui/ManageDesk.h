@@ -100,6 +100,7 @@ protected:
 
 private:
     manage::ViewerSession::Events events();
+    void addListEvents(manage::ViewerSession::Events* events, int turn); // services, processes and the log
     void onWelcome(const manage::Messages::Welcome& w);
     void onDone(std::uint32_t id, const std::string& reason);
     void actOnService(const QString& op);

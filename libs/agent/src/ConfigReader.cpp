@@ -360,6 +360,16 @@ bool ConfigReader::wake()
     return true;
 }
 
+bool ConfigReader::validPatterns(const std::vector<std::string>& paths)
+{
+    const auto isValid = [](const std::string& path)
+    {
+        return bundle::OwnFile::validPattern(path);
+    };
+
+    return std::ranges::all_of(paths, isValid);
+}
+
 bool ConfigReader::collect()
 {
     if (!m_o.contains("collect"))
@@ -368,11 +378,11 @@ bool ConfigReader::collect()
     }
 
     const base::Json& collect = m_o["collect"];
-    AgentConfig::Collect& otherCollect = m_c.collect;
-    otherCollect.enabled = Value::flag(collect["enabled"], false);
-    otherCollect.maxKib = Value::whole(collect["max_kib"], otherCollect.maxKib);
+    AgentConfig::Collect& settings = m_c.collect;
+    settings.enabled = Value::flag(collect["enabled"], false);
+    settings.maxKib = Value::whole(collect["max_kib"], settings.maxKib);
 
-    if (otherCollect.maxKib < 16 || otherCollect.maxKib > AgentConfig::Collect::kMostKib)
+    if (settings.maxKib < 16 || settings.maxKib > AgentConfig::Collect::kMostKib)
     {
         return fail("collect.max_kib must be 16 to 2900");
     }
@@ -396,15 +406,12 @@ bool ConfigReader::collect()
             return fail("collect.entries." + name + " must list 1 to 32 paths");
         }
 
-        for (const std::string& p : paths)
+        if (!validPatterns(paths))
         {
-            if (!bundle::OwnFile::validPattern(p))
-            {
-                return fail("collect.entries." + name + ": absolute paths only, with * and ? in the file name alone");
-            }
+            return fail("collect.entries." + name + ": absolute paths only, with * and ? in the file name alone");
         }
 
-        otherCollect.entries[name] = paths;
+        settings.entries[name] = paths;
     }
 
     return true; // on without a list allows nothing: the list is a person's to sign and may come later
@@ -1043,6 +1050,16 @@ bool ConfigReader::network()
     return true;
 }
 
+bool ConfigReader::isProduct(const std::string& name) const
+{
+    const auto hasName = [&name](const ProductConfig& product)
+    {
+        return product.name == name;
+    };
+
+    return std::ranges::any_of(m_c.products, hasName);
+}
+
 bool ConfigReader::products()
 {
     for (const base::Json& p : m_o["products"].array())
@@ -1053,14 +1070,11 @@ bool ConfigReader::products()
         }
     }
 
-    for (const ProductConfig& pp : m_c.packageProducts)
+    for (const ProductConfig& product : m_c.packageProducts)
     {
-        for (const ProductConfig& pc : m_c.products)
+        if (isProduct(product.name))
         {
-            if (pc.name == pp.name)
-            {
-                return fail(pp.name + ": a product and a package product cannot share a name");
-            }
+            return fail(product.name + ": a product and a package product cannot share a name");
         }
     }
 

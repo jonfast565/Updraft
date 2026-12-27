@@ -143,93 +143,176 @@ void ApproversDesk::show()
     check();
     measure();
     QList<QVariantMap> rows;
-    const auto add = [&](const QString& key, const QString& group, const QString& text, const QString& line,
-                         Tone tone = Tone::Neutral)
-    {
-        if (!m_search.isEmpty() && !text.contains(m_search.trimmed(), Qt::CaseInsensitive) &&
-            !line.contains(m_search.trimmed(), Qt::CaseInsensitive))
-        {
-            return;
-        }
 
+    if (m_work.round())
+    {
+        rows << fleetRows() << requestRows();
+
+        for (const auto kind : { Account::Kind::Person, Account::Kind::Service, Account::Kind::Automation })
+        {
+            rows << approverRows(kind);
+        }
+    }
+
+    const auto isHidden = [this](const QVariantMap& row)
+    {
+        return !isFound(row);
+    };
+
+    rows.removeIf(isHidden);
+    m_list.put(rows);
+    look();
+}
+
+bool ApproversDesk::isFound(const QVariantMap& row) const
+{
+    const QString wanted = m_search.trimmed();
+
+    return m_search.isEmpty() || row.value(QStringLiteral("text")).toString().contains(wanted, Qt::CaseInsensitive) ||
+           row.value(QStringLiteral("line")).toString().contains(wanted, Qt::CaseInsensitive);
+}
+
+QList<QVariantMap> ApproversDesk::fleetRows() const
+{
+    QList<QVariantMap> rows;
+
+    if (m_search.isEmpty())
+    {
+        const int at = present();
         rows << QVariantMap
         {
             {
                 "key",
-                key
+                kFleet
             },
             {
                 "group",
-                group
+                tr("Fleet")
             },
             {
                 "text",
-                text
+                tr("Everyday work")
             },
             {
                 "line",
-                line
+                at >= 0         ? modes()[at]
+                : m_work.file() ? tr("Set one by one")
+                                : tr("No trust file yet")
             },
             {
                 "tone",
-                int(tone)
+                int(Tone::Neutral)
             }
         };
-    };
+    }
 
-    if (m_work.round())
+    if (m_work.file())
     {
-        const int at = present();
-        if (m_search.isEmpty())
+        rows << QVariantMap
         {
-            add(kFleet, tr("Fleet"), tr("Everyday work"),
-                at >= 0         ? modes()[at]
-                : m_work.file() ? tr("Set one by one")
-                                : tr("No trust file yet"));
-        }
-
-        if (m_work.file())
-        {
-            add(kTrust, tr("Fleet"), tr("Trust file"), q(m_reach.text()),
-                m_reach.late.empty() ? Tone::Neutral : Tone::Warning);
-        }
-
-        const auto states = m_work.states();
-        for (int i = 0; i < states.size(); ++i)
-        {
-            const Renewal& one = m_work.round()->requests[std::size_t(i)];
-            const QString waits = waitsAs(states[i]);
-            add(QStringLiteral("ask:") + q(one.fingerprint()), tr("Waiting"), q(one.account()), waits,
-                (proven(states[i]) && m_doubt.isEmpty()) || states[i] == Renewal::State::NewAccount ? Tone::Neutral
-                                                                                                    : Tone::Warning);
-        }
-
-        for (const auto kind : { Account::Kind::Person, Account::Kind::Service, Account::Kind::Automation })
-        {
-            for (const Account& a : m_work.file() ? m_work.file()->accounts : std::vector<Account>())
             {
-                if (a.kind != kind)
-                {
-                    continue;
-                }
-
-                const QString state = ApproverChange::stateOf(a, Time::now());
-                const bool ends = a.until() - Time::now() <= a.renewBefore();
-                add(QStringLiteral("id:") + q(a.id),
-                    kind == Account::Kind::Person    ? tr("People")
-                    : kind == Account::Kind::Service ? tr("Services")
-                                                     : tr("Automation"),
-                    q(a.name()),
-                    !state.isEmpty() ? state
-                    : a.may.empty()  ? tr("Nothing")
-                                     : FleetTrust::mayText(a),
-                    ends ? Tone::Warning : Tone::Neutral);
+                "key",
+                kTrust
+            },
+            {
+                "group",
+                tr("Fleet")
+            },
+            {
+                "text",
+                tr("Trust file")
+            },
+            {
+                "line",
+                q(m_reach.text())
+            },
+            {
+                "tone",
+                int(m_reach.late.empty() ? Tone::Neutral : Tone::Warning)
             }
+        };
+    }
+
+    return rows;
+}
+
+QList<QVariantMap> ApproversDesk::requestRows() const
+{
+    QList<QVariantMap> rows;
+
+    const auto states = m_work.states();
+    for (int i = 0; i < states.size(); ++i)
+    {
+        const Renewal& request = m_work.round()->requests[std::size_t(i)];
+        const bool isExpected = (proven(states[i]) && m_doubt.isEmpty()) || states[i] == Renewal::State::NewAccount;
+        rows << QVariantMap
+        {
+            {
+                "key",
+                QStringLiteral("ask:") + q(request.fingerprint())
+            },
+            {
+                "group",
+                tr("Waiting")
+            },
+            {
+                "text",
+                q(request.account())
+            },
+            {
+                "line",
+                waitsAs(states[i])
+            },
+            {
+                "tone",
+                int(isExpected ? Tone::Neutral : Tone::Warning)
+            }
+        };
+    }
+
+    return rows;
+}
+
+QList<QVariantMap> ApproversDesk::approverRows(Account::Kind kind) const
+{
+    QList<QVariantMap> rows;
+
+    if (!m_work.file())
+    {
+        return rows;
+    }
+
+    for (const Account& account : m_work.file()->accounts)
+    {
+        if (account.kind == kind)
+        {
+            rows << approverRow(account);
         }
     }
 
-    m_list.put(rows);
-    look();
+    return rows;
+}
+
+QVariantMap ApproversDesk::approverRow(const Account& account)
+{
+    const QString state = ApproverChange::stateOf(account, Time::now());
+    const bool ends = account.until() - Time::now() <= account.renewBefore();
+    return QVariantMap
+    {
+        { "key", QStringLiteral("id:") + q(account.id) },
+        {
+            "group", account.kind == Account::Kind::Person    ? tr("People")
+                     : account.kind == Account::Kind::Service ? tr("Services")
+                                                              : tr("Automation")
+        },
+        { "text", q(account.name()) },
+        {
+            "line", !state.isEmpty()      ? state
+                    : account.may.empty() ? tr("Nothing")
+                                          : FleetTrust::mayText(account)
+        },
+        { "tone", int(ends ? Tone::Warning : Tone::Neutral) }
+    };
 }
 
 int ApproversDesk::state() const
@@ -255,31 +338,42 @@ void ApproversDesk::setChosen(const QString& key)
     look();
 }
 
+std::optional<Renewal> ApproversDesk::chosenRequest() const
+{
+    if (!m_chosen.startsWith(u"ask:") || !m_work.round())
+    {
+        return std::nullopt;
+    }
+
+    const std::string fingerprint = m_chosen.section(u':', 1).toStdString();
+    std::optional<Renewal> found;
+
+    for (const Renewal& request : m_work.round()->requests)
+    {
+        if (request.fingerprint() == fingerprint)
+        {
+            found = request;
+        }
+    }
+
+    return found;
+}
+
+std::optional<Account> ApproversDesk::chosenAccount() const
+{
+    if (!m_chosen.startsWith(u"id:") || !m_work.file())
+    {
+        return std::nullopt;
+    }
+
+    const Account* account = m_work.file()->find(m_chosen.section(u':', 1).toStdString());
+    return account ? std::optional(*account) : std::nullopt;
+}
+
 void ApproversDesk::look()
 {
-    m_request.reset();
-    m_account.reset();
-    const std::string of = m_chosen.section(u':', 1).toStdString();
-
-    if (m_chosen.startsWith(u"ask:") && m_work.round())
-    {
-        for (const Renewal& r : m_work.round()->requests)
-        {
-            if (r.fingerprint() == of)
-            {
-                m_request = r;
-            }
-        }
-    }
-
-    if (m_chosen.startsWith(u"id:") && m_work.file())
-    {
-        if (const Account* account = m_work.file()->find(of))
-        {
-            m_account = *account;
-        }
-    }
-
+    m_request = chosenRequest();
+    m_account = chosenAccount();
     const bool trust = m_chosen == kTrust && m_work.file();
 
     if (!m_request && !m_account && !trust && m_work.round())

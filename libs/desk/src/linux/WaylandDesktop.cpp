@@ -35,35 +35,16 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
         return false;
     }
 
-    auto bus = Bus::open({}, err);
+    const auto portal = openPortal(err);
 
-    if (!bus)
+    if (!portal)
     {
         return false;
     }
 
-    auto portal = std::make_shared<Portal>(std::move(bus));
-
-    {
-        const std::lock_guard lock(m_lock);
-        m_portal = portal;
-    }
-
     PortalGrant grant;
-    const std::string token = m_tokens.load(scope);
-    m_tokens.save(scope, {}); // single use; and one that is refused must not be offered again
-    Portal::Outcome outcome = portal->start(scope, m_facts, token, &grant, err);
 
-    if (outcome == Portal::Outcome::Failed && !token.empty() && !m_interrupted)
-    {
-        outcome = portal->start(scope, m_facts, {}, &grant, err);
-    }
-
-    m_refusal = outcome == Portal::Outcome::Refused     ? "declined"
-                : outcome == Portal::Outcome::NoControl ? "no-interaction"
-                                                        : "capture";
-
-    if (outcome != Portal::Outcome::Ok)
+    if (!ask(scope, *portal, &grant, err))
     {
         close();
         return false;
@@ -77,19 +58,12 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
 
     portal->onClosed(onClosed);
 #ifdef UPDRAFT_DESK_EI
-    // Where the portal cannot do this, its own calls still work; once it did, they are closed to this session.
     std::unique_ptr<EisInput> eis;
 
-    std::string why;
-    if (Fd fd = scope == Scope::Control && m_facts.eis() ? portal->connectToEis(&why) : Fd())
+    if (!connectEis(scope, *portal, &eis, err))
     {
-        eis = EisInput::connect(std::move(fd), err);
-
-        if (!eis)
-        {
-            close();
-            return false;
-        }
+        close();
+        return false;
     }
 
     const bool notify = scope == Scope::Control && !eis;
@@ -111,6 +85,54 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
 #endif
     return true;
 }
+
+std::shared_ptr<Portal> WaylandDesktop::openPortal(std::string* err)
+{
+    auto bus = Bus::open({}, err);
+
+    if (!bus)
+    {
+        return nullptr;
+    }
+
+    auto portal = std::make_shared<Portal>(std::move(bus));
+    const std::lock_guard lock(m_lock);
+    m_portal = portal;
+    return portal;
+}
+
+bool WaylandDesktop::ask(Scope scope, Portal& portal, PortalGrant* grant, std::string* err)
+{
+    const std::string token = m_tokens.load(scope);
+    m_tokens.save(scope, {}); // single use; and one that is refused must not be offered again
+    Portal::Outcome outcome = portal.start(scope, m_facts, token, grant, err);
+
+    if (outcome == Portal::Outcome::Failed && !token.empty() && !m_interrupted)
+    {
+        outcome = portal.start(scope, m_facts, {}, grant, err);
+    }
+
+    m_refusal = outcome == Portal::Outcome::Refused     ? "declined"
+                : outcome == Portal::Outcome::NoControl ? "no-interaction"
+                                                        : "capture";
+    return outcome == Portal::Outcome::Ok;
+}
+
+#ifdef UPDRAFT_DESK_EI
+bool WaylandDesktop::connectEis(Scope scope, Portal& portal, std::unique_ptr<EisInput>* eis, std::string* err) const
+{
+    std::string why; // not said: there is another way
+    Fd fd = scope == Scope::Control && m_facts.eis() ? portal.connectToEis(&why) : Fd();
+
+    if (!fd)
+    {
+        return true;
+    }
+
+    *eis = EisInput::connect(std::move(fd), err);
+    return *eis != nullptr;
+}
+#endif
 
 void WaylandDesktop::interrupt()
 {

@@ -168,32 +168,19 @@ public:
 
         int checked = 0;
 
-        for (const ObjectDef& o : RuleSchema::objects())
+        for (const ObjectDef& object : RuleSchema::objects())
         {
-            for (const FieldDef& f : o.fields)
+            for (const FieldDef& field : object.fields)
             {
-                const std::string path =
-                    o.keyed ? ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1.x.%2"), o.name),
-                                                           f.name)
-                            : ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1.%2"), o.name),
-                                                           f.name);
+                const std::string path = ::updraft::base::Text::qtArg(
+                    ::updraft::base::Text::qtArg(std::string(object.keyed ? "%1.x.%2" : "%1.%2"), object.name),
+                    field.name);
 
+                const std::string value = field.choices.empty() ? ::updraft::test::MapOps::value(sample, field.type)
+                                                                : '"' + field.choices.front() + '"';
                 for (const std::string& op : all)
                 {
-                    const auto parsed = Lang::parse(::updraft::base::Text::qtArg(
-                        ::updraft::base::Text::qtArg(
-                            ::updraft::base::Text::qtArg(std::string("rule r: %1 %2 %3"), path), op),
-                        f.choices.empty() ? ::updraft::test::MapOps::value(sample, f.type)
-                                          : '"' + f.choices.front() + '"'));
-                    UPDRAFT_COMPARE(parsed.ok(), Lang::allows(f.type, op));
-
-                    if (!parsed.ok())
-                    {
-                        REQUIRE_MESSAGE(
-                            ::updraft::base::Text::contains(parsed.errors.front().message, "does not apply"),
-                            (path + " " + op + ": " + parsed.errors.front().message).c_str());
-                    }
-
+                    takesOperatorOrSaysWhy(field.type, path, op, value);
                     ++checked;
                 }
 
@@ -1072,6 +1059,22 @@ public:
         {
             REQUIRE_MESSAGE(::updraft::base::Text::contains(doc, '`' + kw + '`'),
                             ("keyword not documented: " + kw).c_str());
+        }
+    }
+
+private:
+    static void takesOperatorOrSaysWhy(FieldType type, const std::string& path, const std::string& op,
+                                       const std::string& value)
+    {
+        const auto parsed = Lang::parse(::updraft::base::Text::qtArg(
+            ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("rule r: %1 %2 %3"), path), op),
+            value));
+        UPDRAFT_COMPARE(parsed.ok(), Lang::allows(type, op));
+
+        if (!parsed.ok())
+        {
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(parsed.errors.front().message, "does not apply"),
+                            (path + " " + op + ": " + parsed.errors.front().message).c_str());
         }
     }
 };

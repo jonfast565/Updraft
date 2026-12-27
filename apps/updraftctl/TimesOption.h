@@ -9,6 +9,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/TaskSchedule.h"
 #include "updraft/fleet/UserMessage.h"
@@ -28,6 +29,12 @@ public:
     // The next runs, one a line, as wall-clock times: every machine goes by its own clock.
     static std::string nextRuns(const updraft::fleet::TaskSchedule& s, updraft::base::TimePoint issued,
                                 std::size_t most);
-    static std::optional<updraft::fleet::TaskSchedule> read(const updraft::base::CommandLine& p,
+    static std::optional<updraft::fleet::TaskSchedule> read(const updraft::base::CommandLine& line,
                                                             updraft::base::TimePoint now, std::string* why);
+
+private:
+    static const char* conflict(const updraft::base::CommandLine& line); // which options don't go together, or ""
+    // As TaskSchedule reads it, still without --until.
+    static updraft::base::Json toJson(const updraft::base::CommandLine& line, updraft::base::TimePoint now);
+    static updraft::base::Json listOf(const std::string& text); // of what is between the commas
 };

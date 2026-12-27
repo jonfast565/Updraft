@@ -42,6 +42,13 @@ private:
         int n = 1;
     };
 
+    struct CycleWord
+    {
+        std::string_view word;
+        Cycle::Unit unit;
+        int n;
+    };
+
     void readWords(std::string_view text);
     bool endWord(std::string* word);
     static bool isWord(std::string_view w);
@@ -92,13 +99,19 @@ private:
     bool everyWeekday(std::vector<Days>* out);
     bool numbered(std::vector<Days>* out);
     bool dayGroup(std::vector<Days>* out);
+    static void addLater(std::vector<Days>* all, std::size_t from, int offset); // to each from `from` on
     bool days(std::vector<Days>* out);
+    template <class List>
+    bool cycleIn(const List& all, int count, Cycle* c);
+    bool period(int count, Cycle* c);
+    bool cycleWord(Cycle* c);
     bool cycle(Cycle* c);
     bool cycleTail(Cycle* c);
     int time(); // minutes after midnight, -1 = none
     bool times(std::vector<int>* out);
     bool onWeekend();
-    bool target(DayRule::Shift* s);
+    DayRule::Shift targetAfterThe();
+    bool target(DayRule::Shift* shift);
     bool weekend(DayRule::Shift* s);
     bool monthsOnly(Part* p);
     bool exception(Part* p);

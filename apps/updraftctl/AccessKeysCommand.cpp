@@ -114,7 +114,77 @@ int AccessKeysCommand::make(const CommandLine& p, const std::string& server, con
     return kOk;
 }
 
-int AccessKeysCommand::run(const std::vector<std::string>& args)
+int AccessKeysCommand::end(const std::string& id, const std::string& server, const std::string& token)
+{
+    const auto matches = [](unsigned char character)
+    {
+        return std::isalnum(character) || character == '-' || character == '_';
+    };
+
+    if (id.empty() || !std::ranges::all_of(id, matches))
+    {
+        return bad("\"" + id + "\" is not the id of an access key");
+    }
+
+    std::string why;
+    if (!FleetCommand::call(server, token, "DELETE", kPath + ("/" + id), {}, &why))
+    {
+        return fail(why);
+    }
+
+    std::cout << "ended\n";
+    return kOk;
+}
+
+void AccessKeysCommand::printNote(const Json& all)
+{
+    if (!all["mcp"].asBool())
+    {
+        std::cerr << "note: this server was started without --mcp, so no key works\n";
+    }
+    else if (!all["on"].asBool())
+    {
+        std::cerr << "note: an admin has switched access keys off, so none works\n";
+    }
+    else if (const std::string at = updraft::base::Url::forCommand(all["sign_in_at"].asString());
+             !at.empty()) // the server's word
+    {
+        std::cerr << "note: without a key, a program can sign you in at " << at
+                  << ", such as: claude mcp add --transport http updraft \"" << at << "\"\n";
+    }
+}
+
+int AccessKeysCommand::list(const CommandLine& line, const std::string& server, const std::string& token)
+{
+    std::string why;
+    const auto all = FleetCommand::call(server, token, "GET", kPath, {}, &why);
+
+    if (!all)
+    {
+        return fail(why);
+    }
+
+    if (line.isSet("json"))
+    {
+        std::cout << all->dump() << "\n";
+        return kOk;
+    }
+
+    for (const Json& key : (*all)["keys"].array())
+    {
+        print(key);
+    }
+
+    if ((*all)["keys"].size() == 0)
+    {
+        std::cout << "there are no access keys\n";
+    }
+
+    printNote(*all);
+    return kOk;
+}
+
+CommandLine AccessKeysCommand::options()
 {
     CommandLine line(
         "updraftctl fleet access-keys",
@@ -133,34 +203,50 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
         .add({ "days", "n", "How long it works, at most 366", "30" })
         .add({ "end", "id", "End this one, a key or a connected program", "" })
         .add({ "json", "", "Print the server's answer", "" });
-    std::string why;
+    return line;
+}
 
-    if (!line.parse(args, &why))
+std::optional<int> AccessKeysCommand::readArguments(const std::vector<std::string>& args, CommandLine* line)
+{
+    std::string why;
+    if (!line->parse(args, &why))
     {
         return bad(why);
     }
 
-    if (line.helpRequested())
+    if (line->helpRequested())
     {
-        std::cout << kText << "\n" << line.helpText();
+        std::cout << kText << "\n" << line->helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&line);
+    FleetProfile::fill(line);
 
-    if (!line.isSet("server"))
+    if (!line->isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (line.isSet("make") && line.isSet("end"))
+    if (line->isSet("make") && line->isSet("end"))
     {
         return bad("--make or --end, not both");
     }
 
-    if (!line.isSet("make") && (line.isSet("scope") || line.isSet("days")))
+    if (!line->isSet("make") && (line->isSet("scope") || line->isSet("days")))
     {
         return bad("--scope and --days go with --make");
+    }
+
+    return std::nullopt;
+}
+
+int AccessKeysCommand::run(const std::vector<std::string>& args)
+{
+    CommandLine line = options();
+
+    if (const auto code = readArguments(args, &line))
+    {
+        return *code;
     }
 
     const std::string server = line.value("server");
@@ -173,64 +259,8 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
 
     if (line.isSet("end"))
     {
-        const std::string id = line.value("end");
-
-        const auto matches = [](unsigned char c)
-        {
-            return std::isalnum(c) || c == '-' || c == '_';
-        };
-
-        if (id.empty() || !std::ranges::all_of(id, matches))
-        {
-            return bad("\"" + id + "\" is not the id of an access key");
-        }
-
-        if (!FleetCommand::call(server, token, "DELETE", kPath + ("/" + id), {}, &why))
-        {
-            return fail(why);
-        }
-
-        std::cout << "ended\n";
-        return kOk;
+        return end(line.value("end"), server, token);
     }
 
-    const auto all = FleetCommand::call(server, token, "GET", kPath, {}, &why);
-
-    if (!all)
-    {
-        return fail(why);
-    }
-
-    if (line.isSet("json"))
-    {
-        std::cout << all->dump() << "\n";
-        return kOk;
-    }
-
-    for (const Json& k : (*all)["keys"].array())
-    {
-        print(k);
-    }
-
-    if ((*all)["keys"].size() == 0)
-    {
-        std::cout << "there are no access keys\n";
-    }
-
-    if (!(*all)["mcp"].asBool())
-    {
-        std::cerr << "note: this server was started without --mcp, so no key works\n";
-    }
-    else if (!(*all)["on"].asBool())
-    {
-        std::cerr << "note: an admin has switched access keys off, so none works\n";
-    }
-    else if (const std::string at = updraft::base::Url::forCommand((*all)["sign_in_at"].asString());
-             !at.empty()) // the server's word
-    {
-        std::cerr << "note: without a key, a program can sign you in at " << at
-                  << ", such as: claude mcp add --transport http updraft \"" << at << "\"\n";
-    }
-
-    return kOk;
+    return list(line, server, token);
 }

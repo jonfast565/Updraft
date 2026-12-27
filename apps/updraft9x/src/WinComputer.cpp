@@ -227,21 +227,32 @@ std::string WinComputer::find(const std::string& program) const
 {
     const std::string system = folder(GetSystemDirectoryA);
     const std::string windows = folder(GetWindowsDirectoryA);
-    const bool complete = !legacy::Paths::extension(program).empty();
     for (const std::string& in : { system, windows, windows + "\\COMMAND" })
     {
-        for (const char* ending : { "", ".exe", ".com" })
+        const std::string path = findIn(in, program);
+        if (!path.empty())
         {
-            if (complete != (*ending == 0))
-            {
-                continue;
-            }
+            return path;
+        }
+    }
 
-            const std::string path = in + "\\" + program + ending;
-            if (kind(path) == Kind::File)
-            {
-                return path;
-            }
+    return {};
+}
+
+std::string WinComputer::findIn(const std::string& in, const std::string& program) const
+{
+    const bool complete = !legacy::Paths::extension(program).empty();
+    for (const char* ending : { "", ".exe", ".com" })
+    {
+        if (complete != (*ending == 0))
+        {
+            continue;
+        }
+
+        const std::string path = in + "\\" + program + ending;
+        if (kind(path) == Kind::File)
+        {
+            return path;
         }
     }
 

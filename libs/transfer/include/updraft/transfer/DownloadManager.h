@@ -106,7 +106,9 @@ private:
     void redirect(Task& t, const io::HttpRequest& req, int hopsLeft);
     void readAvailable(Task& t, std::int64_t budget);
     bool writeChunk(Task& t, const std::string& chunk);
-    void onReplyFinished(Task& t, const base::Error* error);
+    void onReplyFinished(Task& download, const base::Error* error);
+    void onRangeRefused(Task& download); // 416
+    void onBadStatus(Task& download, int status);
     void completeOrFail(Task& t);
     void retryOrFail(Task& t, const base::Error& e);
     void fail(Task& t, const base::Error& e);

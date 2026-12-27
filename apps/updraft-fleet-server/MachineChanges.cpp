@@ -468,6 +468,30 @@ bool MachineChanges::same(const std::string& item, const std::string& a, const s
     return std::fabs(x - y) < 0.03 * std::max(x, y);
 }
 
+void MachineChanges::compare(Known* known, const std::string& item, const std::string& value, std::vector<Change>* out)
+{
+    const auto it = known->items.find(item);
+    const std::string was = it == known->items.end() ? std::string() : it->second;
+    const bool comparable = it != known->items.end() || known->whole.contains(listOf(item));
+
+    if (comparable && same(item, was, value))
+    {
+        if (was == "unknown")
+        {
+            known->items[item] = value;
+        }
+
+        return; // the old value stays, so that small steps add up
+    }
+
+    if (comparable)
+    {
+        out->push_back({ item, was, value });
+    }
+
+    known->items[item] = value;
+}
+
 // Makes `known` what is known now.
 std::vector<MachineChanges::Change> MachineChanges::between(Known* known, const Known& now)
 {
@@ -475,26 +499,7 @@ std::vector<MachineChanges::Change> MachineChanges::between(Known* known, const 
 
     for (const auto& [item, value] : now.items)
     {
-        const auto it = known->items.find(item);
-        const std::string was = it == known->items.end() ? std::string() : it->second;
-        const bool comparable = it != known->items.end() || known->whole.contains(listOf(item));
-
-        if (comparable && same(item, was, value))
-        {
-            if (was == "unknown")
-            {
-                known->items[item] = value;
-            }
-
-            continue;
-        } // the old value stays, so that small steps add up
-
-        if (comparable)
-        {
-            out.push_back({ item, was, value });
-        }
-
-        known->items[item] = value;
+        compare(known, item, value, &out);
     }
 
     for (auto it = known->items.begin(); it != known->items.end();)

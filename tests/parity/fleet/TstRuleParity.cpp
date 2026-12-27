@@ -370,54 +370,13 @@ public:
         {
             for (const char* want : kValues)
             {
-                for (const fleet::RuleOp op : kOps)
-                {
-                    old::Condition oc
-                    {
-                        "f",
-                        op,
-                        qtValue(want)
-                    };
-
-                    const auto [ov, oe] = old::evaluate(oc, QVariantMap{ { "f", qtValue(fact) } });
-
-                    fleet::Condition nc
-                    {
-                        "f",
-                        op,
-                        stdValue(want)
-                    };
-
-                    base::Json facts;
-                    facts.set("f", stdValue(fact));
-                    const fleet::Finding nf = fleet::RuleEngine::evaluateCondition(nc, facts);
-                    ++checked;
-
-                    if (ov == nf.verdict && oe == QString::fromStdString(nf.evidence))
-                    {
-                        continue;
-                    }
-
-                    if (acceptedDifference(fact, want, op))
-                    {
-                        continue;
-                    }
-
-                    mismatches << QStringLiteral("%1 %2 %3: qt %4 \"%5\" / std %6 \"%7\"")
-                                      .arg(QString::fromUtf8(fact),
-                                           QString::fromStdString(fleet::RuleParser::opName(op)),
-                                           QString::fromUtf8(want))
-                                      .arg(int(ov))
-                                      .arg(oe)
-                                      .arg(int(nf.verdict))
-                                      .arg(QString::fromStdString(nf.evidence));
-                }
+                mismatches << differences(fact, want, &checked);
             }
         }
 
-        for (const QString& m : mismatches.mid(0, 60))
+        for (const QString& mismatch : mismatches.mid(0, 60))
         {
-            qWarning().noquote() << m;
+            qWarning().noquote() << mismatch;
         }
 
         REQUIRE_MESSAGE(mismatches.isEmpty(),
@@ -434,6 +393,56 @@ public:
             UPDRAFT_COMPARE(int(nf.verdict), int(ov));
             UPDRAFT_COMPARE(QString::fromStdString(nf.evidence), oe);
         }
+    }
+
+private:
+    static QStringList differences(const char* fact, const char* want, int* checked)
+    {
+        QStringList out;
+
+        for (const fleet::RuleOp op : kOps)
+        {
+            const old::Condition qtCondition
+            {
+                "f",
+                op,
+                qtValue(want)
+            };
+
+            const auto [qtVerdict, qtEvidence] = old::evaluate(qtCondition, QVariantMap{ { "f", qtValue(fact) } });
+
+            const fleet::Condition condition
+            {
+                "f",
+                op,
+                stdValue(want)
+            };
+
+            base::Json facts;
+            facts.set("f", stdValue(fact));
+            const fleet::Finding finding = fleet::RuleEngine::evaluateCondition(condition, facts);
+            ++*checked;
+
+            if (qtVerdict == finding.verdict && qtEvidence == QString::fromStdString(finding.evidence))
+            {
+                continue;
+            }
+
+            if (acceptedDifference(fact, want, op))
+            {
+                continue;
+            }
+
+            out << QStringLiteral("%1 %2 %3: qt %4 \"%5\" / std %6 \"%7\"")
+                       .arg(QString::fromUtf8(fact), QString::fromStdString(fleet::RuleParser::opName(op)),
+                            QString::fromUtf8(want))
+                       .arg(int(qtVerdict))
+                       .arg(qtEvidence)
+                       .arg(int(finding.verdict))
+                       .arg(QString::fromStdString(finding.evidence));
+        }
+
+        return out;
     }
 };
 

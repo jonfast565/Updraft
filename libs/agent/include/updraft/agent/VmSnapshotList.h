@@ -10,6 +10,7 @@
 #include "updraft/base/Json.h"
 
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace updraft::agent
@@ -20,8 +21,12 @@ struct UPDRAFT_AGENT_EXPORT VmSnapshotList
 {
     int total = 0;                 // all of them, also those someone made by hand
     std::vector<VmSnapshot> taken; // the ones this agent took, oldest first
-    static base::Json toJson(const VmSnapshotList& l);
-    static std::optional<VmSnapshotList> fromJson(const base::Json& o); // nullopt = not known
+    static base::Json toJson(const VmSnapshotList& list);
+    static std::optional<VmSnapshotList> fromJson(const base::Json& json); // nullopt = not known
+
+private:
+    static std::string memoryName(VmSnapshot::Memory memory); // "" = unknown
+    static VmSnapshot::Memory memoryOf(const std::string& name);
 };
 
 } // namespace updraft::agent

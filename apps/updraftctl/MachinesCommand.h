@@ -42,6 +42,10 @@ private:
                               const std::map<std::string, std::string>& called);
     static std::string nameNote(const updraft::certs::EnrolledMachine& m,
                                 const std::map<std::string, std::string>& called);
+    static bool isNamed(const updraft::certs::EnrolledMachine& machine, const std::vector<std::string>& named);
+    static bool needsVouch(const updraft::certs::EnrolledMachine& machine, const std::string& name);
+    static std::vector<std::string> idsOf(const Json& machines, const std::string& given);
+    static Json listOf(const std::string& text);
 
     explicit MachinesCommand(const updraft::base::CommandLine& p)
         : m_p(p)
@@ -51,6 +55,9 @@ private:
     int code();
     int list();
     int vouch();
+    // What a person has to give before this machine is vouched for, as a line to print; "" when nothing is missing.
+    std::string missing(const updraft::certs::EnrolledMachine& machine, const std::string& name,
+                        const std::map<std::string, std::string>& called) const;
     int access(const char* what);
     int settings();
     int showSettings();

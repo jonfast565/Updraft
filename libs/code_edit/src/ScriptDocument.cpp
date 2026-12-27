@@ -355,6 +355,39 @@ void ScriptDocument::take(const QString& word)
 }
 
 // From the column to the end of that word, quoted or not; without a column the line without its indent.
+std::pair<qsizetype, qsizetype> ScriptDocument::placeOf(const QString& text, int column)
+{
+    qsizetype from = 0;
+    qsizetype to = text.size();
+
+    while (from < to && text[from].isSpace())
+    {
+        ++from;
+    }
+
+    while (to > from && text[to - 1].isSpace())
+    {
+        --to;
+    }
+
+    if (column <= 1 || column > to || text[column - 1].isSpace())
+    {
+        return { from, to };
+    }
+
+    from = column - 1;
+    const QChar first = text[from];
+    const bool quoted = first == u'"' || first == u'\'' || first == u'`';
+    qsizetype end = from + 1;
+
+    while (end < to && (quoted ? text[end] != first : !text[end].isSpace()))
+    {
+        ++end;
+    }
+
+    return { from, std::min(to, end + (quoted ? 1 : 0)) };
+}
+
 void ScriptDocument::setProblems(const QList<Problem>& problems)
 {
     m_marks.clear();
@@ -368,34 +401,7 @@ void ScriptDocument::setProblems(const QList<Problem>& problems)
             continue;
         }
 
-        const QString text = block.text();
-        qsizetype from = 0;
-        qsizetype to = text.size();
-
-        while (from < to && text[from].isSpace())
-        {
-            ++from;
-        }
-
-        while (to > from && text[to - 1].isSpace())
-        {
-            --to;
-        }
-
-        if (p.column > 1 && p.column <= to && !text[p.column - 1].isSpace())
-        {
-            from = p.column - 1;
-            const QChar first = text[from];
-            const bool quoted = first == u'"' || first == u'\'' || first == u'`';
-            qsizetype end = from + 1;
-
-            while (end < to && (quoted ? text[end] != first : !text[end].isSpace()))
-            {
-                ++end;
-            }
-
-            to = std::min(to, end + (quoted ? 1 : 0));
-        }
+        const auto [from, to] = placeOf(block.text(), p.column);
 
         Mark mark
         {

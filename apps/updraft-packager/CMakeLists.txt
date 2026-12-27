@@ -1,4 +1,4 @@
-add_executable(updraft-packager main.cpp)
+add_executable(updraft-packager PackagerApp.cpp PackagerApp.h main.cpp)
 target_link_libraries(updraft-packager PRIVATE Updraft::packager_ui Updraft::ui_style Qt6::Widgets)
 updraft_app_icon(updraft-packager NAME UpdraftPackager TITLE "Updraft Packager" PACKAGER DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft-packager.desktop")
 if(APPLE)

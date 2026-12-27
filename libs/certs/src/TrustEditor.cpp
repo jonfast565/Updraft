@@ -410,24 +410,34 @@ int TrustEditor::forgetReleasesOf(const std::string& id, const std::vector<Manif
     return gone;
 }
 
+bool TrustEditor::reissue(Account* account, const Issuer& root, std::string* why)
+{
+    for (AccountCertificate& certificate : account->certificates)
+    {
+        const auto old = Certificate::parse(certificate.x509, why);
+        const auto made = old ? root.reissue(*old, why) : std::nullopt;
+
+        if (!made)
+        {
+            return false;
+        }
+
+        certificate = made->forTrustFile();
+    }
+
+    return true;
+}
+
 std::string TrustEditor::changeRoot(Issuer next, RootChain* chain)
 {
     TrustFile file = m_file;
     std::string why;
 
-    for (Account& a : file.accounts)
+    for (Account& account : file.accounts)
     {
-        for (AccountCertificate& c : a.certificates)
+        if (!reissue(&account, next, &why))
         {
-            const auto old = Certificate::parse(c.x509, &why);
-            const auto made = old ? next.reissue(*old, &why) : std::nullopt;
-
-            if (!made)
-            {
-                return a.id + ": " + why;
-            }
-
-            c = made->forTrustFile();
+            return account.id + ": " + why;
         }
     }
 

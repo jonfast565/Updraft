@@ -69,6 +69,9 @@ private:
     static QDateTime timeOf(const QJsonValue& v);
 
     void put(const QJsonObject& answer);
+    static bool isFresh(const QJsonValue& alert); // nobody acknowledged it
+    static QVariantMap alertRow(const QJsonValue& alert);
+    QVariantMap silenceRow(const QJsonValue& silence) const;
     void send(const QString& path, const QJsonObject& body);
     void acknowledge(const QJsonArray& ids);
     QString nameOf(const QString& machine) const;

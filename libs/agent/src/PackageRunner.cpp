@@ -262,14 +262,80 @@ bool PackageRunner::held(const std::string& id) const
     return std::ranges::any_of(m_waiting, matches);
 }
 
+bool PackageRunner::runsStill()
+{
+    const std::string why =
+        m_running->waited && m_running->extras.again ? m_running->extras.again(m_running->extras) : std::string();
+
+    if (why.empty())
+    {
+        return true;
+    }
+
+    const Done done = m_running->done;
+    m_running.reset();
+    save();
+
+    if (done)
+    {
+        done({ "failed", why, "", {}, 0 });
+    }
+
+    return false;
+}
+
+PackageJob::Options PackageRunner::jobOptions(const Entry& entry) const
+{
+    PackageJob::Options options;
+    const bool system = fleet::Packages::takesKbs(entry.packages.op);
+    options.kind = m_kind.value_or(Kind::Apt); // macOS' and Windows' own updates need none
+    options.os = m_opt.os;
+    options.dirs = m_opt.dirs;
+    options.timeoutMs = (system ? m_opt.updates.timeoutMinutes : m_opt.config.timeoutMinutes) * 60 * 1000;
+    options.cancel = &m_cancel;
+    options.refreshFirst = entry.extras.refreshFirst;
+    options.downgrade = entry.extras.downgrade;
+    options.healthCheck = entry.extras.healthCheck;
+    options.healthCheckTimeoutMs = entry.extras.healthCheckTimeoutMs;
+    options.output.maxOutput = m_opt.maxOutput;
+    options.output.lastSeq = 1; // after a possible "queued behind" line
+    return options;
+}
+
+void PackageRunner::sayStarted(const Entry& entry) const
+{
+    if (!m_host.log || entry.upkeep)
+    {
+        return;
+    }
+
+    const bool byTheSystem = fleet::Packages::takesKbs(entry.packages.op) && m_opt.os != OsUpdates::Os::Linux;
+    m_host.log("info", "command " + entry.id + ": " + fleet::Packages::describe(entry.packages) +
+                           (m_kind && !byTheSystem ? " with " + PackageManager::name(*m_kind) : ""));
+}
+
+// On the worker's thread.
+void PackageRunner::postChunk(const std::shared_ptr<bool>& alive, const std::string& id, const ScriptChunk& chunk)
+{
+    auto deliver = [this, alive, id, chunk]
+    {
+        if (*alive && m_host.chunk)
+        {
+            m_host.chunk(id, chunk);
+        }
+    };
+
+    m_scheduler.post(std::move(deliver));
+}
+
 void PackageRunner::runNext()
 {
-    const auto matches = [](const Entry& e)
+    const auto isFree = [](const Entry& e)
     {
         return !e.held;
     };
 
-    const auto next = std::ranges::find_if(m_waiting, matches);
+    const auto next = std::ranges::find_if(m_waiting, isFree);
 
     if (m_running || next == m_waiting.end())
     {
@@ -284,70 +350,30 @@ void PackageRunner::runNext()
     m_running = std::move(*next);
     m_waiting.erase(next);
 
-    if (const std::string why =
-            m_running->waited && m_running->extras.again ? m_running->extras.again(m_running->extras) : std::string();
-        !why.empty())
+    if (!runsStill())
     {
-        const Done done = m_running->done;
-        m_running.reset();
-        save();
-
-        if (done)
-        {
-            done({ "failed", why, "", {}, 0 });
-        }
-
         return runNext();
     }
 
     save();
-    PackageJob::Options options;
-    const bool system = fleet::Packages::takesKbs(m_running->packages.op);
-    options.kind = m_kind.value_or(Kind::Apt); // macOS' and Windows' own updates need none
-    options.os = m_opt.os;
-    options.dirs = m_opt.dirs;
-    options.timeoutMs = (system ? m_opt.updates.timeoutMinutes : m_opt.config.timeoutMinutes) * 60 * 1000;
-    options.cancel = &m_cancel;
-    options.refreshFirst = m_running->extras.refreshFirst;
-    options.downgrade = m_running->extras.downgrade;
-    options.healthCheck = m_running->extras.healthCheck;
-    options.healthCheckTimeoutMs = m_running->extras.healthCheckTimeoutMs;
-    options.output.maxOutput = m_opt.maxOutput;
-    options.output.lastSeq = 1; // after a possible "queued behind" line
+    PackageJob::Options options = jobOptions(*m_running);
     beginHolds(*m_running, &options);
     const auto alive = m_alive;
     const std::string id = m_running->id;
     const bool own = bool(m_running->done); // the agent's own work has no command to stream output to
-    options.output.onChunk = [this, alive, id, own](ScriptChunk c)
+    options.output.onChunk = [this, alive, id, own](ScriptChunk chunk)
     {
-        if (own)
+        if (!own)
         {
-            return;
+            postChunk(alive, id, chunk);
         }
-
-        auto path = [this, alive, id, c]
-        {
-            if (*alive && m_host.chunk)
-            {
-                m_host.chunk(id, c);
-            }
-        };
-
-        m_scheduler.post(std::move(path));
     };
 
-    if (m_host.log && !m_running->upkeep)
-    {
-        m_host.log("info", "command " + id + ": " + fleet::Packages::describe(m_running->packages) +
-                               (m_kind && !(system && options.os != OsUpdates::Os::Linux)
-                                    ? " with " + PackageManager::name(*m_kind)
-                                    : ""));
-    }
-
+    sayStarted(*m_running);
     auto work = [this, alive, id, packages = m_running->packages, options]
     {
         const PackageJob::Result result = PackageJob::run(packages, options);
-        auto path = [this, alive, id, result]
+        auto report = [this, alive, id, result]
         {
             if (*alive)
             {
@@ -355,7 +381,7 @@ void PackageRunner::runNext()
             }
         };
 
-        m_scheduler.post(std::move(path));
+        m_scheduler.post(std::move(report));
     };
 
     m_worker = std::thread(std::move(work));
@@ -574,6 +600,29 @@ void PackageRunner::abandon(const std::string& stateJson, const std::function<vo
     }
 }
 
+void PackageRunner::resumeWaiting(const Json& saved)
+{
+    fleet::Packages packages;
+    std::string why;
+    const std::string id = saved["id"].asString();
+
+    if (id.empty())
+    {
+        return;
+    }
+
+    if (fleet::Packages::read(saved["packages"], &packages, &why) && refusal(packages).empty())
+    {
+        m_waiting.push_back({ id, packages, {}, {} });
+        return;
+    }
+
+    if (m_host.result)
+    {
+        m_host.result(id, { "refused", why.empty() ? refusal(packages) : "state", why, {}, 0 });
+    }
+}
+
 void PackageRunner::resume(const std::string& stateJson)
 {
     const auto parsed = Json::parse(stateJson);
@@ -591,28 +640,9 @@ void PackageRunner::resume(const std::string& stateJson)
             { "failed", "interrupted", "the agent stopped while it ran; what it changed is not known", {}, 0 });
     }
 
-    for (const Json& e : (*parsed)["waiting"].isArray() ? (*parsed)["waiting"].array() : Json::Array{})
+    for (const Json& saved : (*parsed)["waiting"].isArray() ? (*parsed)["waiting"].array() : Json::Array{})
     {
-        fleet::Packages packages;
-        std::string why;
-        const std::string id = e["id"].asString();
-
-        if (id.empty())
-        {
-            continue;
-        }
-
-        if (!fleet::Packages::read(e["packages"], &packages, &why) || !refusal(packages).empty())
-        {
-            if (m_host.result)
-            {
-                m_host.result(id, { "refused", why.empty() ? refusal(packages) : "state", why, {}, 0 });
-            }
-
-            continue;
-        }
-
-        m_waiting.push_back({ id, packages, {}, {} });
+        resumeWaiting(saved);
     }
 
     save();

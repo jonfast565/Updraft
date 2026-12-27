@@ -31,6 +31,9 @@ public:
     std::string_view block(std::uint32_t kind, std::optional<std::uint32_t> name = {}) const;
 
 private:
+    // Where the first entry of a folder leads, or the one with this number; nothing when it has none.
+    std::optional<std::uint32_t> entryOf(std::uint64_t folder, std::uint32_t entries,
+                                         std::optional<std::uint32_t> wanted) const;
     std::uint64_t placeOf(std::uint32_t address) const; // in the file; past its end when no section holds the address
 
     Bytes m_file;

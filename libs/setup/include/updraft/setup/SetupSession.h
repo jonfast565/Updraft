@@ -8,6 +8,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/package/PackageListing.h"
 #include "updraft/setup/ActivationClient.h"
@@ -17,13 +18,16 @@
 #include "updraft/uds/ActivationIR.h"
 #include "updraft/uds/FaultInjection.h"
 #include "updraft/uds/Host.h"
+#include "updraft/uds/Journal.h"
 #include "updraft/uds/PageIR.h"
 #include "updraft/uds/Program.h"
 #include "updraft/uds/RequirementStatus.h"
 #include "updraft/uds/RunOptions.h"
 #include "updraft/uds/RunResult.h"
+#include "updraft/uds/Undo.h"
 
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -169,12 +173,36 @@ private:
         return m_work.isValid() ? m_work.path() + "/" + name : std::string();
     }
 
+    static std::vector<std::string> notIn(const std::vector<std::string>& list, const std::vector<std::string>& others);
+    static bool refuse(std::string* err, const std::string& why); // always false
+
+    // The steps of load().
+    std::function<void(double)> loadStage(double from, double to, const std::string& stage);
+    bool useBundledPackage();
+    bool copyToWork(const std::string& pkgPath, std::string* err);
+    bool checkDigest(const std::string& pkgPath, std::string* err);
     bool authenticate(const std::string& pkgPath, std::string* err);
+    bool unpack(const std::string& pkgPath, std::string* err);
+
+    bool useKeptPackage(const std::string& rec, std::string* err);
+    void takeRecorded(const std::string& dir, const std::string& logText, const base::Json& state);
+    const uds::PageIR* customPage(const std::string& id) const;
+    bool applyPageAnswer(const PageAnswer& answer, std::string* err);
+    bool fillFields(const uds::PageIR& page, std::string* err);
     bool recordIsOf(const std::string& dir, const std::string& program, const std::string& log, std::string* err) const;
     bool readRecord(const std::string& dir, std::string* programText, std::string* logText, std::string* err) const;
+    std::map<std::string, std::string> presetVars() const;
     uds::RunOptions runOptions(uds::Host* host) const;
+    std::vector<std::string> missingRequirements() const;
     uds::RunResult checkBeforeInstall(uds::Host* host, LoggingHost* logging);
-    void writeRecord(const uds::RunOptions& o, uds::RunResult& r);
+    uds::RunResult modifySections(uds::Host* host, const uds::RunOptions& options) const;
+    void keepEarlierEntries(InstallLog* log) const;
+
+    void writeRecord(const uds::RunOptions& options, uds::RunResult& result);
+    static uds::Undo::List undoOfRecord(const std::string& rec, uds::Journal* journal, uds::RunResult* result);
+    base::Json recordedState(const std::string& dir, const std::string& program, const std::string& log) const;
+    void keepPackage(const std::string& rec, uds::RunResult* result) const;
+    void recordActivation(const std::string& rec, uds::RunResult* result) const;
     const uds::Program& uninstallProgram() const; // the script that removes it: its own, else the installing one
     void deactivateSeat(uds::Host* host, uds::RunResult* r);
 

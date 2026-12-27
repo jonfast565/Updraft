@@ -49,6 +49,17 @@ std::vector<std::string> LinuxScreenLock::files() const
     return all;
 }
 
+void LinuxScreenLock::put(const IniText::Groups& values, IniText::Groups* all)
+{
+    for (const auto& [group, entries] : values)
+    {
+        for (const auto& [key, value] : entries)
+        {
+            (*all)[group][key] = value;
+        }
+    }
+}
+
 // What the system says to GNOME; empty when it isn't asked.
 IniText::Groups LinuxScreenLock::gnomeValues(std::string* why) const
 {
@@ -61,13 +72,7 @@ IniText::Groups LinuxScreenLock::gnomeValues(std::string* why) const
 
     for (const std::string& name : m_host.list(kDb))
     {
-        for (const auto& [group, values] : IniText::read(m_host.text(std::string(kDb) + "/" + name, why).asString()))
-        {
-            for (const auto& [k, v] : values)
-            {
-                all[group][k] = v;
-            }
-        }
+        put(IniText::read(m_host.text(std::string(kDb) + "/" + name, why).asString()), &all);
     }
 
     return all;

@@ -34,40 +34,63 @@ const MemoryName kMemory[] =
 
 }
 
-Json VmSnapshotList::toJson(const VmSnapshotList& l)
+std::string VmSnapshotList::memoryName(Memory memory)
+{
+    for (const MemoryName& known : kMemory)
+    {
+        if (known.memory == memory)
+        {
+            return known.name;
+        }
+    }
+
+    return {};
+}
+
+Memory VmSnapshotList::memoryOf(const std::string& name)
+{
+    for (const MemoryName& known : kMemory)
+    {
+        if (name == known.name)
+        {
+            return known.memory;
+        }
+    }
+
+    return Memory::Unknown;
+}
+
+Json VmSnapshotList::toJson(const VmSnapshotList& list)
 {
     Json taken = Json::Array{};
 
-    for (const VmSnapshot& s : l.taken)
+    for (const VmSnapshot& snapshot : list.taken)
     {
         Json json;
-        json.set("name", s.name).set("time", s.time);
+        json.set("name", snapshot.name).set("time", snapshot.time);
 
-        if (s.bytes >= 0)
+        if (snapshot.bytes >= 0)
         {
-            json.set("bytes", s.bytes);
+            json.set("bytes", snapshot.bytes);
         }
 
-        for (const MemoryName& m : kMemory)
+        if (const std::string memory = memoryName(snapshot.memory); !memory.empty())
         {
-            if (m.memory == s.memory && *m.name)
-            {
-                json.set("memory", m.name);
-            }
+            json.set("memory", memory);
         }
 
         taken.push(std::move(json));
     }
 
     Json out;
-    return out.set("total", l.total).set("taken", std::move(taken));
+    return out.set("total", list.total).set("taken", std::move(taken));
 }
 
-std::optional<VmSnapshotList> VmSnapshotList::fromJson(const Json& o)
+std::optional<VmSnapshotList> VmSnapshotList::fromJson(const Json& json)
 {
-    const auto total = o["total"].integer();
+    const auto total = json["total"].integer();
 
-    if (!o.isObject() || !total || *total < 0 || *total > 10000 || !o["taken"].isArray())
+    if (!json.isObject() || !total || *total < 0 || *total > 10000 || !json["taken"].isArray())
     {
         return std::nullopt;
     }
@@ -75,31 +98,24 @@ std::optional<VmSnapshotList> VmSnapshotList::fromJson(const Json& o)
     VmSnapshotList list;
     list.total = int(*total);
 
-    for (const Json& e : o["taken"].array())
+    for (const Json& saved : json["taken"].array())
     {
         VmSnapshot snapshot;
-        snapshot.name = e["name"].asString();
+        snapshot.name = saved["name"].asString();
 
         if (!fleet::Vms::validSnapshotName(snapshot.name))
         {
             return std::nullopt;
         }
 
-        if (const auto iso = base::Time::parseIso(e["time"].asString()))
+        if (const auto iso = base::Time::parseIso(saved["time"].asString()))
         {
             snapshot.time = base::Time::toIso(*iso);
         }
 
-        snapshot.bytes = std::max<std::int64_t>(-1, e["bytes"].integer().value_or(-1));
+        snapshot.bytes = std::max<std::int64_t>(-1, saved["bytes"].integer().value_or(-1));
 
-        for (const MemoryName& m : kMemory)
-        {
-            if (e["memory"].asString() == m.name)
-            {
-                snapshot.memory = m.memory;
-            }
-        }
-
+        snapshot.memory = memoryOf(saved["memory"].asString());
         list.taken.push_back(std::move(snapshot));
     }
 

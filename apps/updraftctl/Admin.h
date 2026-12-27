@@ -5,7 +5,9 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "HttpSync.h"
 #include "updraft/base/Json.h"
+#include "updraft/io/HttpRequest.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +31,12 @@ public:
     mutable bool answered = false; // the last call got an answer, whatever it said
 
 private:
+    static std::string baseOf(const std::string& server); // without a query and the slashes at its end
+    static std::string queryText(const std::map<std::string, std::string>& query);
+    static updraft::base::Json parsed(const std::string& text, bool raw);
+    static std::string errorOf(const HttpSync::Reply& reply, const updraft::base::Json& json);
+    updraft::io::HttpRequest request(const std::string& method, const std::string& url, const std::string& body) const;
+
     // Asks for the code, up to three times. Without a terminal there is nobody to ask: a program uses an access key.
     bool confirm(const std::string& base) const;
 

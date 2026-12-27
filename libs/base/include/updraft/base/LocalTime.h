@@ -10,6 +10,7 @@
 #include "updraft/base/LocalDateTime.h"
 #include "updraft/base/Time.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,6 +34,12 @@ public:
     // ISO 8601: "2026-12-20T02:00[:00]" (local), with "Z" or "+01:00" (absolute); a space may replace the T.
     static std::optional<TimePoint> parse(std::string_view text);
     static std::string text(TimePoint t); // "2026-12-20 02:00", for people
+
+private:
+    static std::string_view withoutBlanks(std::string_view text);
+    static bool readToMinutes(std::string_view text, LocalDateTime* time);
+    // ":SS" and a fraction from `*at` on, which moves past them; true also when there are none.
+    static bool readSeconds(std::string_view text, std::size_t* at, int* second);
 };
 
 } // namespace updraft::base

@@ -15,6 +15,8 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <string>
+#include <utility>
 
 namespace updraft::results
 {
@@ -83,7 +85,11 @@ private:
     void ask(std::string path, Reply done, bool first = false); // first: before the ones waiting
     void next();
     void askInstalls();
+    std::pair<std::string, std::string> installOf(const std::string& id, const base::Json& answer) const;
     void outcomes();
+    void readReport();
+    void fillIn(std::size_t index);
+    void askWhoApproved(); // each marked command that was not looked at yet
     void askWhoApproved(const std::string& command);
     void outputs();
     void over();

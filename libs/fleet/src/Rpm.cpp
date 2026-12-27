@@ -6,6 +6,16 @@
 namespace updraft::fleet
 {
 
+std::optional<int> Rpm::markers(std::string_view* a, std::string_view* b)
+{
+    if (const auto older = marker(a, b, '~', 1))
+    {
+        return older;
+    }
+
+    return marker(a, b, '^', -1);
+}
+
 int Rpm::compare(std::string_view a, std::string_view b)
 {
     for (;;)
@@ -13,23 +23,15 @@ int Rpm::compare(std::string_view a, std::string_view b)
         skipSeparators(&a);
         skipSeparators(&b);
 
-        if (const auto currentMarker = marker(&a, &b, '~', 1))
-        {
-            if (*currentMarker)
-            {
-                return *currentMarker;
-            }
+        const auto order = markers(&a, &b);
 
-            continue;
+        if (order && *order != 0)
+        {
+            return *order;
         }
 
-        if (const auto currentMarker = marker(&a, &b, '^', -1))
+        if (order)
         {
-            if (*currentMarker)
-            {
-                return *currentMarker;
-            }
-
             continue;
         }
 
@@ -44,11 +46,11 @@ int Rpm::compare(std::string_view a, std::string_view b)
         }
 
         const bool numeric = Parts::digit(a.front());
-        const std::string_view sa = numeric ? Parts::number(&a) : word(&a);
-        const std::string_view sb = numeric ? Parts::number(&b) : word(&b);
-        if (const int c = numeric ? Debian::compareNumbers(sa, sb) : Debian::sign(sa.compare(sb)))
+        const std::string_view partA = numeric ? Parts::number(&a) : word(&a);
+        const std::string_view partB = numeric ? Parts::number(&b) : word(&b);
+        if (const int difference = numeric ? Debian::compareNumbers(partA, partB) : Debian::sign(partA.compare(partB)))
         {
-            return c;
+            return difference;
         }
     }
 }

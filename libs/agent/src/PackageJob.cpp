@@ -161,7 +161,7 @@ bool PackageJob::failed(const Step& s, PackageManager::Kind kind, Result* r)
     return true;
 }
 
-PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& o)
+PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& options)
 {
     Result result
     {
@@ -172,119 +172,120 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
         0
     };
 
-    OutputChunker out(o.output);
-    std::map<std::string, std::string> before;
-    const auto finish = [&]
+    OutputChunker out(options.output);
+    Versions before;
+    perform(asked, options, &out, &result, &before);
+
+    if (result.outcome != "applied")
     {
-        if (result.outcome != "applied")
-        {
-            out.add("err", "-- " + result.code + (result.detail.empty() ? "" : ": " + result.detail) + "\n");
-        }
+        out.add("err", "-- " + result.code + (result.detail.empty() ? "" : ": " + result.detail) + "\n");
+    }
 
-        out.finish();
-        result.seq = out.seq();
-        result.before = before;
-        return result;
-    };
+    out.finish();
+    result.seq = out.seq();
+    result.before = before;
+    return result;
+}
 
+void PackageJob::perform(const fleet::Packages& asked, const Options& options, OutputChunker* out, Result* result,
+                         Versions* before)
+{
     using Op = fleet::Packages::Op;
 
     if (asked.op == Op::HoldUpdates || asked.op == Op::ReleaseUpdates)
     {
-        holdOnWindows(asked, o, &out, &result);
-        return finish();
+        return holdOnWindows(asked, options, out, result);
     }
 
-    if (asked.op == Op::SystemUpdate && o.os != OsUpdates::Os::Linux)
+    if (asked.op == Op::SystemUpdate && options.os != OsUpdates::Os::Linux)
     {
-        if (o.os == OsUpdates::Os::Mac)
-        {
-            updateMac(o, &out, &result);
-        }
-        else
-        {
-            updateWindows(asked, o, &out, &result);
-        }
-
-        return finish();
+        return options.os == OsUpdates::Os::Mac ? updateMac(options, out, result)
+                                                : updateWindows(asked, options, out, result);
     }
 
     const bool upgrade = asked.op == Op::Upgrade || asked.op == Op::SystemUpdate;
-    const fleet::Packages packages = upgrade ? onlyInstalled(asked, o, &out, &result) : asked;
+    const fleet::Packages packages = upgrade ? onlyInstalled(asked, options, out, result) : asked;
 
     if (upgrade && !asked.packages.empty() && packages.packages.empty())
     {
-        return finish(); // none of them is here: nothing to update
+        return; // none of them is here: nothing to update
     }
 
     if (asked.op == Op::Remove)
     {
         for (const auto& ref : asked.packages)
         {
-            before[ref.name] = installed(o.kind, ref.name, o.dirs).value_or("");
+            (*before)[ref.name] = installed(options.kind, ref.name, options.dirs).value_or("");
         }
     }
 
-    std::vector<PackageManager::Argv> steps;
+    const bool byName = upgrade && options.kind == PackageManager::Kind::Winget && !packages.packages.empty();
 
-    if (o.refreshFirst || asked.op == Op::Refresh || upgrade)
+    for (const auto& argv : steps(asked.op, packages, options, byName))
     {
-        steps.push_back(PackageManager::refresh(o.kind));
-    }
-
-    if (asked.op == Op::Install)
-    {
-        steps.push_back(PackageManager::install(o.kind, packages.packages, o.downgrade));
-    }
-
-    if (asked.op == Op::Remove)
-    {
-        steps.push_back(PackageManager::remove(o.kind, packages.packages));
-    }
-
-    const bool byName = upgrade && o.kind == PackageManager::Kind::Winget && !packages.packages.empty();
-
-    if (upgrade && !byName)
-    {
-        steps.push_back(PackageManager::upgrade(o.kind, packages.packages));
-    }
-
-    for (const auto& argv : steps)
-    {
-        if (failed(exec(argv, o, &out), o.kind, &result))
+        if (failed(exec(argv, options, out), options.kind, result))
         {
-            return finish();
+            return;
         }
     }
 
     if (byName)
     {
-        upgradeByWinget(packages, o, &out, &result);
+        upgradeByWinget(packages, options, out, result);
     }
 
-    if (result.outcome != "applied")
+    if (result->outcome != "applied")
     {
-        return finish();
+        return;
     }
 
-    verify(packages, o, &result);
+    verify(packages, options, result);
 
-    for (const auto& [name, v] : result.versions)
+    for (const auto& [name, version] : result->versions)
     {
-        out.add("out", name + ": " + (v.empty() ? "not installed" : v) + "\n");
+        out->add("out", name + ": " + (version.empty() ? "not installed" : version) + "\n");
     }
 
     if (upgrade && asked.packages.empty())
     {
-        countWaiting(o, &out, &result);
+        countWaiting(options, out, result);
     }
 
-    if (result.outcome == "applied")
+    if (result->outcome == "applied")
     {
-        healthCheck(o, &out, &result);
+        healthCheck(options, out, result);
+    }
+}
+
+// byName: the packages are upgraded one by one after these (upgradeByWinget).
+std::vector<PackageManager::Argv> PackageJob::steps(fleet::Packages::Op op, const fleet::Packages& packages,
+                                                    const Options& options, bool byName)
+{
+    using Op = fleet::Packages::Op;
+    const bool upgrade = op == Op::Upgrade || op == Op::SystemUpdate;
+    std::vector<PackageManager::Argv> all;
+
+    if (options.refreshFirst || op == Op::Refresh || upgrade)
+    {
+        all.push_back(PackageManager::refresh(options.kind));
     }
 
-    return finish();
+    if (op == Op::Install)
+    {
+        all.push_back(PackageManager::install(options.kind, packages.packages, options.downgrade));
+    }
+
+    if (op == Op::Remove)
+    {
+        all.push_back(PackageManager::remove(options.kind, packages.packages));
+    }
+
+    if (upgrade && !byName)
+    {
+        all.push_back(PackageManager::upgrade(options.kind, packages.packages));
+    }
+
+    return all;
 }
 
 // An update goes only to what is already here. What the tool cannot tell (winget) stays, and its own answer decides.
@@ -358,14 +359,14 @@ std::optional<std::vector<OsUpdates::MacItem>> PackageJob::macWaiting(const std:
 
 // What needs no restart is installed. macOS itself is left: on Apple silicon it takes the password of somebody who owns
 // the Mac, and the agent has none and asks for none.
-void PackageJob::updateMac(const Options& o, OutputChunker* out, Result* r)
+void PackageJob::updateMac(const Options& options, OutputChunker* out, Result* result)
 {
-    const std::string program =
-        PackageManager::find("softwareupdate", o.dirs.empty() ? std::vector<std::string>{ "/usr/sbin" } : o.dirs);
+    const std::string program = PackageManager::find(
+        "softwareupdate", options.dirs.empty() ? std::vector<std::string>{ "/usr/sbin" } : options.dirs);
 
     if (program.empty())
     {
-        *r =
+        *result =
         {
             "failed",
             "start",
@@ -377,7 +378,7 @@ void PackageJob::updateMac(const Options& o, OutputChunker* out, Result* r)
         return;
     }
 
-    auto items = macWaiting(program, o, out, r);
+    auto items = macWaiting(program, options, out, result);
 
     if (!items)
     {
@@ -386,26 +387,25 @@ void PackageJob::updateMac(const Options& o, OutputChunker* out, Result* r)
 
     std::vector<std::string> args = { "--install" };
 
-    for (const auto& i : *items)
+    for (const auto& item : *items)
     {
-        if (!i.restart)
+        if (!item.restart)
         {
-            args.push_back(i.label);
+            args.push_back(item.label);
         }
     }
 
-    const std::size_t asked = args.size() - 1;
-
-    if (asked > 0)
+    if (args.size() > 1)
     {
         out->add("out", "$ softwareupdate " + Text::join(args, " ") + "\n");
 
-        if (failed(execute(program, args, macEnvironment(), o, out), o.kind, r))
+        if (failed(execute(program, args, macEnvironment(), options, out), options.kind, result))
         {
             return;
         }
 
-        items = macWaiting(program, o, out, r); // what is still listed was not installed, whatever the tool said
+        items =
+            macWaiting(program, options, out, result); // what is still listed was not installed, whatever the tool said
 
         if (!items)
         {
@@ -413,49 +413,56 @@ void PackageJob::updateMac(const Options& o, OutputChunker* out, Result* r)
         }
     }
 
+    tellMac(*items, args, out, result);
+}
+
+void PackageJob::tellMac(const std::vector<OsUpdates::MacItem>& items, const std::vector<std::string>& args,
+                         OutputChunker* out, Result* result)
+{
+    const std::size_t asked = args.size() - 1; // the first says what to do
     std::vector<std::string> restart;
     std::vector<std::string> missing;
 
-    for (const auto& i : *items)
+    for (const auto& item : items)
     {
-        const bool wanted = std::find(args.begin() + 1, args.end(), i.label) != args.end();
-        if (i.restart)
+        const bool wanted = std::find(args.begin() + 1, args.end(), item.label) != args.end();
+        if (item.restart)
         {
-            restart.push_back(i.title);
+            restart.push_back(item.title);
         }
         else if (wanted)
         {
-            missing.push_back(i.title);
+            missing.push_back(item.title);
         }
     }
 
-    r->detail = "installed " + std::to_string(asked - missing.size()) + " update(s)";
+    result->detail = "installed " + std::to_string(asked - missing.size()) + " update(s)";
 
     if (!missing.empty())
     {
-        *r =
+        *result =
         {
             "failed",
             "missing",
-            r->detail + "; still waiting: " + Text::join(missing, ", "),
+            result->detail + "; still waiting: " + Text::join(missing, ", "),
             {},
             0
         };
     }
     else if (!restart.empty())
     {
-        *r =
+        *result =
         {
             "failed",
             "restart-needed",
-            r->detail + "; somebody at this Mac has to install: " + Text::join(restart, ", "),
+            result->detail + "; somebody at this Mac has to install: " + Text::join(restart, ", "),
             {},
             0
         };
     }
     else
     {
-        out->add("out", r->detail + "\n");
+        out->add("out", result->detail + "\n");
     }
 }
 
@@ -498,28 +505,12 @@ std::optional<std::string> PackageJob::windowsSays(const char* script, std::map<
     return Text::trimmed(step.outputTail);
 }
 
-void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r)
+// What Windows Update did; nullopt when it did nothing, or its answer can't be read (*r says why).
+std::optional<OsUpdates::WindowsResult> PackageJob::windowsDid(const std::string& said, Result* result)
 {
-    std::vector<std::string> only;
-
-    for (const auto& ref : p.packages)
+    if (said.ends_with("updraft-busy"))
     {
-        only.push_back(ref.name);
-    }
-
-    auto values = o.windows;
-    values["ONLY"] = Text::join(only, ";");
-    out->add("out", "Windows Update: looking for updates\n");
-    const auto said = windowsSays(OsUpdates::kWindowsInstall, values, o, out, r);
-
-    if (!said)
-    {
-        return;
-    }
-
-    if (said->ends_with("updraft-busy"))
-    {
-        *r =
+        *result =
         {
             "failed",
             "locked",
@@ -528,12 +519,12 @@ void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, Outpu
             0
         };
 
-        return;
+        return std::nullopt;
     }
 
-    if (said->ends_with("updraft-restart-first"))
+    if (said.ends_with("updraft-restart-first"))
     {
-        *r =
+        *result =
         {
             "failed",
             "restart-needed",
@@ -542,14 +533,14 @@ void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, Outpu
             0
         };
 
-        return;
+        return std::nullopt;
     }
 
-    const auto windowsResult = OsUpdates::windowsResult(*said);
+    const auto did = OsUpdates::windowsResult(said);
 
-    if (!windowsResult)
+    if (!did)
     {
-        *r =
+        *result =
         {
             "failed",
             "output",
@@ -557,33 +548,61 @@ void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, Outpu
             {},
             0
         };
+    }
 
+    return did;
+}
+
+void PackageJob::updateWindows(const fleet::Packages& packages, const Options& options, OutputChunker* out,
+                               Result* result)
+{
+    std::vector<std::string> only;
+
+    for (const auto& ref : packages.packages)
+    {
+        only.push_back(ref.name);
+    }
+
+    auto values = options.windows;
+    values["ONLY"] = Text::join(only, ";");
+    out->add("out", "Windows Update: looking for updates\n");
+    const auto said = windowsSays(OsUpdates::kWindowsInstall, values, options, out, result);
+
+    if (!said)
+    {
         return;
     }
 
-    r->detail = "installed " + std::to_string(windowsResult->installed) + ", failed " +
-                std::to_string(windowsResult->failed) + ", left " + std::to_string(windowsResult->left) +
-                (windowsResult->missing > 0 ? ", not offered " + std::to_string(windowsResult->missing) : "") +
-                (windowsResult->restart ? "; Windows finishes at its next restart" : "");
+    const auto did = windowsDid(*said, result);
 
-    if (windowsResult->failed > 0)
+    if (!did)
     {
-        *r =
+        return;
+    }
+
+    result->detail = "installed " + std::to_string(did->installed) + ", failed " + std::to_string(did->failed) +
+                     ", left " + std::to_string(did->left) +
+                     (did->missing > 0 ? ", not offered " + std::to_string(did->missing) : "") +
+                     (did->restart ? "; Windows finishes at its next restart" : "");
+
+    if (did->failed > 0)
+    {
+        *result =
         {
             "failed",
             "exit",
-            r->detail,
+            result->detail,
             {},
             0
         };
     }
-    else if (!only.empty() && windowsResult->left + windowsResult->missing > 0)
+    else if (!only.empty() && did->left + did->missing > 0)
     {
-        *r =
+        *result =
         {
             "failed",
             "not-offered",
-            r->detail,
+            result->detail,
             {},
             0
         }; // asked for by number, and not here

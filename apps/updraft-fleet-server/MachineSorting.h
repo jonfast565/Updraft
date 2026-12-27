@@ -13,8 +13,11 @@
 #include "updraft/fleet/MachineCategories.h"
 #include "updraft/fleet/SmartGroups.h"
 
+#include <cstdint>
+#include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 // What the machines are sorted by (fleet::MachineCategories, fleet::SmartGroups).
 //
@@ -57,6 +60,8 @@ private:
         std::string revision;
     };
 
+    using TagCounts = std::map<std::string, std::int64_t>;
+
     static MachineSorting::Answer refuse(int status, const std::string& why);
     static std::string machines(int n);
 
@@ -64,6 +69,11 @@ private:
     Answer save(const std::string& name, const Json& list, const Json& revision, const std::string& who,
                 TimePoint now) const;
     Answer showCategories() const;
+    // The tags that a category has as a value go to `counts`, those that only look like one to `loose`.
+    static void countTags(const std::vector<std::string>& tags, const updraft::fleet::MachineCategories& all,
+                          TagCounts* counts, TagCounts* loose);
+    static void countLost(const std::vector<std::string>& values, const updraft::fleet::MachineCategories& next,
+                          std::map<std::string, int>* lost); // those that `next` does not have
     Answer changeCategories(const Json& body, const std::string& who, TimePoint now) const;
     Answer setValues(const Json& body, const std::string& who, const std::set<std::string>& known, TimePoint now) const;
     Answer showGroups() const;

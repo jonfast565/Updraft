@@ -33,6 +33,7 @@ public:
     bool durable() const override { return true; }
 
 private:
+    static void changeStatus(std::vector<uds::JournalEntry>* entries, int seq, const std::string& status);
     bool writeLine(const base::Json& o);
     std::string m_path;
 };

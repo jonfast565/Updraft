@@ -366,6 +366,52 @@ Finding Recognizer::installer(const std::string& path, Type type)
     return finding;
 }
 
+Finding Recognizer::wrapped(const std::string& path, const SetupMaker& maker)
+{
+    Finding finding = installer(path, Type::Custom);
+    finding.what = maker.what;
+    finding.quiet = maker.quiet;
+
+    if (maker.namesItself)
+    {
+        finding.name.clear();
+        finding.version.clear();
+        finding.company.clear();
+    }
+
+    return finding;
+}
+
+std::vector<std::string> Recognizer::platformsOf(const Program& program)
+{
+    if (program.os == "windows" && program.runsOn("x86"))
+    {
+        return { "windows-x64", "windows-arm64", "windows9x-x86" };
+    }
+
+    std::vector<std::string> platforms;
+
+    for (const char* arch : { "arm64", "x64" })
+    {
+        if (program.runsOn(arch))
+        {
+            platforms.push_back(program.os + "-" + arch);
+        }
+    }
+
+    if (program.os == "macos" && program.runsOn("x86"))
+    {
+        platforms.push_back("macosx-x86");
+    }
+
+    if (program.os == "macos" && program.runsOn("ppc"))
+    {
+        platforms.push_back("macosx-ppc");
+    }
+
+    return platforms;
+}
+
 std::optional<Finding> Recognizer::program(const std::string& path)
 {
     auto program = Program::read(path);
@@ -377,18 +423,7 @@ std::optional<Finding> Recognizer::program(const std::string& path)
 
     if (const auto maker = program->os == "windows" ? SetupMaker::of(path, *program) : std::nullopt)
     {
-        Finding finding = installer(path, Type::Custom);
-        finding.what = maker->what;
-        finding.quiet = maker->quiet;
-
-        if (maker->namesItself)
-        {
-            finding.name.clear();
-            finding.version.clear();
-            finding.company.clear();
-        }
-
-        return finding;
+        return wrapped(path, *maker);
     }
 
     static const std::map<std::string, const char*> what =
@@ -414,28 +449,7 @@ std::optional<Finding> Recognizer::program(const std::string& path)
     finding.version = program->version;
     finding.company = program->company;
 
-    for (const char* arch : { "arm64", "x64" })
-    {
-        if (program->runsOn(arch))
-        {
-            finding.platforms.push_back(program->os + "-" + arch);
-        }
-    }
-
-    if (program->os == "windows" && program->runsOn("x86"))
-    {
-        finding.platforms = { "windows-x64", "windows-arm64", "windows9x-x86" };
-    }
-
-    if (program->os == "macos" && program->runsOn("x86"))
-    {
-        finding.platforms.push_back("macosx-x86");
-    }
-
-    if (program->os == "macos" && program->runsOn("ppc"))
-    {
-        finding.platforms.push_back("macosx-ppc");
-    }
+    finding.platforms = platformsOf(*program);
 
     if (finding.platforms.empty())
     {

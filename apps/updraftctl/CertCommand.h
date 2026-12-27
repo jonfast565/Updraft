@@ -11,6 +11,7 @@
 #include "updraft/certs/RenewalRound.h"
 
 #include <iosfwd>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -32,7 +33,10 @@ public:
                      const World& world); // updraftctl fleet trust [ROOT.pem] [--server URL]
 
 private:
+    using Verb = int (CertCommand::*)() const;
+
     static updraft::base::CommandLine options();
+    static const std::map<std::string, Verb>& verbs();
     static int daysOf(updraft::Account::Kind k);
     static int daysOf(const updraft::Account& a);
     static std::string atTheLatest(const updraft::Account* a);
@@ -64,6 +68,7 @@ private:
     int fail(const std::string& why) const;
     int bad(const std::string& why) const;
     std::vector<std::string> rights(std::string* why) const;
+    std::vector<std::string> commandRights() const; // for every command such an account may approve
     std::optional<updraft::certs::Renewal> readRequest(std::string* why) const;
     std::string
     unproven(const updraft::certs::Renewal& request) const; // "", or why nobody can know yet whose key it is

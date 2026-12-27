@@ -142,12 +142,37 @@ std::string Process::windowsProgram(const std::string& name, const std::string& 
 
     for (const std::string& dir : folders)
     {
-        for (const std::string& ending : endings)
+        if (const std::string file = firstWithEnding(dir + (dir.ends_with('/') ? "" : "/") + name, endings, isFile);
+            !file.empty())
         {
-            if (const std::string file = dir + (dir.ends_with('/') ? "" : "/") + name + ending; isFile(file))
-            {
-                return file;
-            }
+            return file;
+        }
+    }
+
+    return {};
+}
+
+std::string Process::firstWithEnding(const std::string& path, const std::vector<std::string>& endings,
+                                     const std::function<bool(const std::string&)>& isFile)
+{
+    for (const std::string& ending : endings)
+    {
+        if (const std::string file = path + ending; isFile(file))
+        {
+            return file;
+        }
+    }
+
+    return {};
+}
+
+std::string Process::firstExecutable(const std::filesystem::path& given)
+{
+    for (const auto& candidate : candidates(given))
+    {
+        if (isExecutableFile(candidate))
+        {
+            return Fs::utf8(candidate);
         }
     }
 
@@ -165,15 +190,7 @@ std::string Process::findExecutable(const std::string& name)
 
     if (given.has_parent_path())
     {
-        for (const auto& c : candidates(given))
-        {
-            if (isExecutableFile(c))
-            {
-                return Fs::utf8(c);
-            }
-        }
-
-        return {};
+        return firstExecutable(given);
     }
 
     const char* path = std::getenv("PATH");
@@ -190,12 +207,9 @@ std::string Process::findExecutable(const std::string& name)
             continue; // "" and "." would be the current folder, where anybody may have put it
         }
 
-        for (const auto& p : candidates(Fs::path(dir) / given))
+        if (const std::string found = firstExecutable(Fs::path(dir) / given); !found.empty())
         {
-            if (isExecutableFile(p))
-            {
-                return Fs::utf8(p);
-            }
+            return found;
         }
     }
 
@@ -215,40 +229,42 @@ std::string Process::windowsCommandLine(const std::vector<std::string>& args)
 
     for (std::size_t i = 0; i < args.size(); ++i)
     {
-        const std::string& one = args[i];
-
         if (i > 0)
         {
             line += ' ';
         }
 
-        if (!one.empty() && one.find_first_of(" \t\n\v\"") == std::string::npos)
-        {
-            line += one;
-            continue;
-        }
-
-        std::string text = "\"";
-        std::size_t slashes = 0;
-
-        for (const char ch : one)
-        {
-            if (ch == '\\')
-            {
-                ++slashes;
-                continue;
-            }
-
-            text.append(ch == '"' ? slashes * 2 + 1 : slashes, '\\');
-            slashes = 0;
-            text += ch;
-        }
-
-        text.append(slashes * 2, '\\'); // before the closing quote, backslashes must be doubled
-        line += text + "\"";
+        line += windowsArgument(args[i]);
     }
 
     return line;
+}
+
+std::string Process::windowsArgument(const std::string& argument)
+{
+    if (!argument.empty() && argument.find_first_of(" \t\n\v\"") == std::string::npos)
+    {
+        return argument;
+    }
+
+    std::string text = "\"";
+    std::size_t slashes = 0;
+
+    for (const char ch : argument)
+    {
+        if (ch == '\\')
+        {
+            ++slashes;
+            continue;
+        }
+
+        text.append(ch == '"' ? slashes * 2 + 1 : slashes, '\\');
+        slashes = 0;
+        text += ch;
+    }
+
+    text.append(slashes * 2, '\\'); // before the closing quote, backslashes must be doubled
+    return text + "\"";
 }
 
 std::vector<std::string> Process::arguments(int argc, char** argv)

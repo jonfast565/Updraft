@@ -54,22 +54,20 @@ std::vector<std::string> Reboot::command()
 #if !(defined(_WIN32)) && !(defined(__APPLE__)) && !(defined(__HAIKU__))
 std::vector<std::string> Reboot::command()
 {
-    if (base::Fs::existsAny("/run/systemd/system"))
+    const bool hasSystemd = base::Fs::existsAny("/run/systemd/system");
+    for (const char* program : { "/usr/bin/systemctl", "/bin/systemctl" })
     {
-        for (const char* p : { "/usr/bin/systemctl", "/bin/systemctl" })
+        if (hasSystemd && base::Fs::existsAny(program))
         {
-            if (base::Fs::existsAny(p))
-            {
-                return { p, "reboot" };
-            }
+            return { program, "reboot" };
         }
     }
 
-    for (const char* p : { "/usr/sbin/shutdown", "/sbin/shutdown" })
+    for (const char* program : { "/usr/sbin/shutdown", "/sbin/shutdown" })
     {
-        if (base::Fs::existsAny(p))
+        if (base::Fs::existsAny(program))
         {
-            return { p, "-r", "now" };
+            return { program, "-r", "now" };
         }
     }
 

@@ -95,6 +95,18 @@ class TstOauthParts
         return out;
     }
 
+    static void holdNoToken(const db::Rows& rows, const std::string& access, const std::string& refresh)
+    {
+        for (const db::Row& row : rows)
+        {
+            for (std::size_t i = 0; i < row.size(); ++i)
+            {
+                REQUIRE((row.text(i).find(access.substr(15)) == std::string::npos &&
+                         refresh.find(row.text(i).empty() ? "-" : row.text(i)) == std::string::npos));
+            }
+        }
+    }
+
 public:
     void formsAreReadStrictly()
     {
@@ -496,9 +508,9 @@ public:
         REQUIRE((waiting.dropOver(10).size() == 2 && waiting.size() == 2));
     }
 
-    static void grantsOn(db::Database& d)
+    static void grantsOn(db::Database& database)
     {
-        AccountStore accounts(d);
+        AccountStore accounts(database);
         std::string why;
         std::string id;
         REQUIRE_MESSAGE(accounts.createTables(&why), why);
@@ -512,7 +524,7 @@ public:
 
         REQUIRE(admin.create({ "pat", "", "hash", Role::Admin, false }, me, &id).empty());
         REQUIRE(admin.create({ "sam", "", "hash", Role::Admin, false }, me).empty());
-        const ClientGrantStore store(d);
+        const ClientGrantStore store(database);
 
         ClientGrant grant
         {
@@ -545,16 +557,9 @@ public:
         // stored as hashes
         for (const char* table : { "auth_grants", "auth_grant_tokens" })
         {
-            if (const auto rows = d.query(std::string("SELECT * FROM ") + table))
+            if (const auto rows = database.query(std::string("SELECT * FROM ") + table))
             {
-                for (const auto& r : *rows)
-                {
-                    for (std::size_t i = 0; i < r.size(); ++i)
-                    {
-                        REQUIRE((r.text(i).find(access.substr(15)) == std::string::npos &&
-                                 refresh.find(r.text(i).empty() ? "-" : r.text(i)) == std::string::npos));
-                    }
-                }
+                holdNoToken(*rows, access, refresh);
             }
         }
 
@@ -577,9 +582,9 @@ public:
 
         REQUIRE((!store.byAccess(refresh, 500) && ClientGrantStore::nextTurn(access).empty()));
         // a row that says more than it can opens nothing
-        REQUIRE(d.execute("UPDATE auth_grants SET scopes = 'read run' WHERE id = ?", { grant.id }));
+        REQUIRE(database.execute("UPDATE auth_grants SET scopes = 'read run' WHERE id = ?", { grant.id }));
         REQUIRE(store.byAccess(access, 500)->scopes.empty());
-        REQUIRE(d.execute("UPDATE auth_grants SET scopes = 'read' WHERE id = ?", { grant.id }));
+        REQUIRE(database.execute("UPDATE auth_grants SET scopes = 'read' WHERE id = ?", { grant.id }));
         UPDRAFT_COMPARE(store.of("").size(), std::size_t(1));
         REQUIRE(store.of("nobody").empty());
         // unused for long, it is over
@@ -590,11 +595,11 @@ public:
         REQUIRE((!store.byId(grant.id) && !store.byAccess(second, 500) && !store.byRefresh(next)));
         REQUIRE(!store.issue(grant, ClientGrantStore::newAccess(), 1000,
                              ClientGrantStore::nextTurn(next))); // not even for somebody at it already
-        REQUIRE(d.query("SELECT * FROM auth_grant_tokens")->empty());
+        REQUIRE(database.query("SELECT * FROM auth_grant_tokens")->empty());
         grant.id = store.add(grant);
         REQUIRE(store.issue(grant, access, 1000, refresh));
         store.dropOver(101 + ClientGrant::kIdle);
-        REQUIRE((store.of("").empty() && d.query("SELECT * FROM auth_grant_tokens")->empty()));
+        REQUIRE((store.of("").empty() && database.query("SELECT * FROM auth_grant_tokens")->empty()));
         grant.id = store.add(grant);
         REQUIRE((store.issue(grant, access, 1000, refresh) && store.remove(grant.id) && !store.byAccess(access, 500)));
     }

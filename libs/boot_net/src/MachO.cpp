@@ -49,12 +49,12 @@ bool MachO::nameIn(std::string_view command, std::string* out)
 
 bool MachO::readThin(std::string_view program, std::vector<std::string>* out)
 {
-    Bytes currentText(program);
-    const std::uint32_t magic = currentText.little(0);
-    const std::uint32_t count = currentText.little(16);
-    std::string_view commands = currentText.piece(kHeader, currentText.little(20));
+    Bytes header(program);
+    const std::uint32_t magic = header.little(0);
+    const std::uint32_t count = header.little(16);
+    std::string_view commands = header.piece(kHeader, header.little(20));
 
-    if (!currentText.ok || magic != kThin || count > kMaxCommands)
+    if (!header.ok || magic != kThin || count > kMaxCommands)
     {
         return false;
     }
@@ -71,19 +71,21 @@ bool MachO::readThin(std::string_view program, std::vector<std::string>* out)
             return false;
         }
 
-        if (std::find(std::begin(kLoads), std::end(kLoads), kind) != std::end(kLoads))
+        commands.remove_prefix(size);
+
+        if (std::find(std::begin(kLoads), std::end(kLoads), kind) == std::end(kLoads))
         {
-            std::string name;
-
-            if (!nameIn(command, &name))
-            {
-                return false;
-            }
-
-            out->push_back(std::move(name));
+            continue;
         }
 
-        commands.remove_prefix(size);
+        std::string name;
+
+        if (!nameIn(command, &name))
+        {
+            return false;
+        }
+
+        out->push_back(std::move(name));
     }
 
     return true;

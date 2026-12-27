@@ -106,33 +106,13 @@ std::shared_ptr<const Pointer::Look> PointerPack::look(const PointerShape& s, in
     }
 
     auto image = std::make_shared<Picture>(s.width, s.height);
-    const auto at = [&](int x, int y)
-    {
-        return std::size_t(y) * std::size_t(s.width) + std::size_t(x);
-    };
-
-    const auto inverts = [&](int x, int y)
-    {
-        return x >= 0 && y >= 0 && x < s.width && y < s.height && !s.invert.empty() && s.invert[at(x, y)];
-    };
 
     for (int y = 0; y < s.height; ++y)
     {
         for (int x = 0; x < s.width; ++x)
         {
-            std::uint32_t c = s.argb[at(x, y)];
-
-            const bool beside = inverts(x - 1, y) || inverts(x + 1, y) || inverts(x, y - 1) || inverts(x, y + 1);
-            if (inverts(x, y))
-            {
-                c = 0xFF000000u;
-            }
-            else if (c >> 24 == 0)
-            {
-                c = beside ? 0xFFFFFFFFu : 0;
-            }
-
-            std::memcpy(image->data() + std::ptrdiff_t(y) * image->stride() + x * 4, &c, 4);
+            const std::uint32_t colour = colourAt(s, x, y);
+            std::memcpy(image->data() + std::ptrdiff_t(y) * image->stride() + x * 4, &colour, 4);
         }
     }
 
@@ -143,6 +123,29 @@ std::shared_ptr<const Pointer::Look> PointerPack::look(const PointerShape& s, in
             std::clamp(hotX, 0, s.width - 1),
             std::clamp(hotY, 0, s.height - 1)
         });
+}
+
+bool PointerPack::inverts(const PointerShape& s, int x, int y)
+{
+    return x >= 0 && y >= 0 && x < s.width && y < s.height && !s.invert.empty() &&
+           s.invert[std::size_t(y) * std::size_t(s.width) + std::size_t(x)];
+}
+
+std::uint32_t PointerPack::colourAt(const PointerShape& s, int x, int y)
+{
+    if (inverts(s, x, y))
+    {
+        return 0xFF000000u;
+    }
+
+    const std::uint32_t colour = s.argb[std::size_t(y) * std::size_t(s.width) + std::size_t(x)];
+    if (colour >> 24 != 0)
+    {
+        return colour;
+    }
+
+    const bool beside = inverts(s, x - 1, y) || inverts(s, x + 1, y) || inverts(s, x, y - 1) || inverts(s, x, y + 1);
+    return beside ? 0xFFFFFFFFu : 0;
 }
 
 } // namespace updraft::desk

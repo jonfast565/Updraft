@@ -110,27 +110,27 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
         return code(GetLastError());
     }
 
-    const auto from = [&](EVT_HANDLE h)
+    const auto takePast = [&](EVT_HANDLE handle)
     {
-        auto readEvents = events.read(h);
+        auto event = events.read(handle);
 
-        if (!readEvents)
+        if (!event)
         {
             return true;
         }
 
-        auto& last = newest[readEvents->channel];
-        last = std::max(last, readEvents->record);
-        sink.reached(readEvents->line.ms);
+        auto& last = newest[event->channel];
+        last = std::max(last, event->record);
+        sink.reached(event->line.ms);
 
-        if (!filter.matches(readEvents->line))
+        if (!filter.matches(event->line))
         {
             return true;
         }
 
         if (past.lines.size() < past.most)
         {
-            past.lines.push_front(manage::Limits::tidy(std::move(readEvents->line)));
+            past.lines.push_front(manage::Limits::tidy(std::move(event->line)));
         }
         else
         {
@@ -141,7 +141,7 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
         return !past.cut && !past.early && !sink.stopped();
     };
 
-    each(all.get(), from);
+    each(all.get(), takePast);
 
     if (sink.stopped())
     {
@@ -149,7 +149,12 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
     }
 
     past.tellTo(sink);
+    return follow(filter, sink, events, std::move(newest));
+}
 
+std::string WindowsMachine::follow(const manage::LogFilter& filter, const Sink& sink, Events& events,
+                                   std::map<std::string, std::uint64_t> newest)
+{
     while (filter.follow && !sink.stopped())
     {
         m_tools.pause(std::chrono::seconds(1));
@@ -161,26 +166,25 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
         }
 
         const auto before = newest;
-        const auto passEvent = [&](EVT_HANDLE h)
+        const auto passEvent = [&](EVT_HANDLE handle)
         {
-            auto readEvents = events.read(h);
+            auto event = events.read(handle);
 
-            if (!readEvents)
+            if (!event)
             {
                 return true;
             }
 
-            if (const auto it = before.find(readEvents->channel);
-                it != before.end() && readEvents->record <= it->second)
+            if (const auto it = before.find(event->channel); it != before.end() && event->record <= it->second)
             {
                 return true;
             }
 
-            newest[readEvents->channel] = std::max(newest[readEvents->channel], readEvents->record);
+            newest[event->channel] = std::max(newest[event->channel], event->record);
 
-            if (filter.matches(readEvents->line))
+            if (filter.matches(event->line))
             {
-                sink.line(std::move(readEvents->line));
+                sink.line(std::move(event->line));
             }
 
             return !sink.stopped();

@@ -236,27 +236,22 @@ std::string MachineRegister::certify(Row* r, TimePoint now)
     return made ? r->certificate : std::string();
 }
 
+MachineRegister::Answer MachineRegister::notLetIn(int status, const char* code, const std::string& why, TimePoint now)
+{
+    m_audit.requestRefused(AuditLog::Refusal::Machine, "/v1/enrol", why, now);
+    return { status, note(why, code) };
+}
+
 MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
 {
-    const auto no = [&](int status, const char* code, const std::string& why)
-    {
-        m_audit.requestRefused(AuditLog::Refusal::Machine, "/v1/enrol", why, now);
-
-        return Answer
-        {
-            status,
-            note(why, code)
-        };
-    };
-
     std::string why;
     const auto open = Crypto::fromBase64(body["code"].asString(), EnrolCode::kHalf);
     const auto statement = MachineKey::parse(body["statement"].asString(), &why);
-    const std::string& check = body["check"].asString();
 
+    const std::string& check = body["check"].asString();
     if (!open || !statement || !hash(check))
     {
-        return no(400, "malformed", why.empty() ? "expected {\"code\", \"statement\", \"check\"}" : why);
+        return notLetIn(400, "malformed", why.empty() ? "expected {\"code\", \"statement\", \"check\"}" : why, now);
     }
 
     const std::string code = EnrolCode::hashOf(*open);
@@ -274,12 +269,12 @@ MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
 
     if (!known)
     {
-        return no(403, "code", "this code was used up, has ended, or was never made here");
+        return notLetIn(403, "code", "this code was used up, has ended, or was never made here", now);
     }
 
     if (const std::string only = known->text(0); !only.empty() && only != machine)
     {
-        return no(403, "code", "this code is for another machine");
+        return notLetIn(403, "code", "this code is for another machine", now);
     }
 
     if (before && before->access != "again")
@@ -287,26 +282,33 @@ MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
         // or whoever has any code could take another machine's place
         before->asked = Time::toIso(now);
         save(*before);
-        return no(409, "known",
-                  before->access == "shut" ? "this machine was shut out"
-                                           : "this machine is here already: an admin has to let it join again");
+        return notLetIn(409, "known",
+                        before->access == "shut" ? "this machine was shut out"
+                                                 : "this machine is here already: an admin has to let it join again",
+                        now);
     }
 
+    return join(*statement, code, body, now);
+}
+
+MachineRegister::Answer MachineRegister::join(const MachineKey& statement, const std::string& code, const Json& body,
+                                              TimePoint now)
+{
     updraft::db::Transaction tx(m_db);
 
     if (!tx.started() || !use(code, now))
     {
-        return no(403, "code", "this code was used up, has ended, or was never made here");
+        return notLetIn(403, "code", "this code was used up, has ended, or was never made here", now);
     }
 
-    Row currentRow
+    Row joined
     {
-        machine,
-        statement->key(),
+        statement.machine(),
+        statement.key(),
         {},
         "open",
         code,
-        check,
+        body["check"].asString(),
         Json(Json::Array{ body["statement"] }).dump(),
         {},
         {},
@@ -315,15 +317,15 @@ MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
         {}
     };
 
-    certify(&currentRow, now);
+    certify(&joined, now);
 
-    if (!save(currentRow) || !tx.commit())
+    if (!save(joined) || !tx.commit())
     {
         return { 500, note("the server could not save this machine") };
     }
 
-    m_audit.changed("machine-enrolled", machine, Json().set("key", KeyFingerprint::of(currentRow.key)), now);
-    return { 200, Json().set("realm", m_realm).set("certificate", currentRow.certificate).set("ok", true) };
+    m_audit.changed("machine-enrolled", joined.machine, Json().set("key", KeyFingerprint::of(joined.key)), now);
+    return { 200, Json().set("realm", m_realm).set("certificate", joined.certificate).set("ok", true) };
 }
 
 MachineRegister::Answer MachineRegister::renew(const std::string& machine, const Json& body, TimePoint now)

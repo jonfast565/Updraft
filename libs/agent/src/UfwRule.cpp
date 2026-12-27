@@ -22,6 +22,56 @@ std::vector<std::string> UfwRule::wordsOf(std::string_view line)
     return out;
 }
 
+std::size_t UfwRule::after(const std::vector<std::string>& words, std::string_view word, std::size_t from)
+{
+    for (std::size_t i = from; i + 1 < words.size(); ++i)
+    {
+        if (words[i] == word)
+        {
+            return i + 1;
+        }
+    }
+
+    return 0;
+}
+
+void UfwRule::readLong(const std::vector<std::string>& words)
+{
+    const std::size_t to = after(words, "to", 0);
+    const std::size_t portAt = to ? after(words, "port", to) : 0;
+    const std::size_t appAt = to ? after(words, "app", to) : 0;
+    const std::size_t protocolAt = after(words, "proto", 0);
+
+    if (portAt)
+    {
+        ports = words[portAt];
+    }
+
+    if (appAt)
+    {
+        app = joined(words, appAt);
+    }
+
+    if (protocolAt)
+    {
+        protocol = words[protocolAt];
+    }
+}
+
+void UfwRule::readShort(const std::string& what)
+{
+    const std::size_t slash = what.find('/');
+    if (!what.empty() && what[0] >= '0' && what[0] <= '9')
+    {
+        ports = what.substr(0, slash);
+        protocol = slash == std::string::npos ? "" : what.substr(slash + 1);
+    }
+    else
+    {
+        app = what;
+    }
+}
+
 UfwRule UfwRule::of(const std::string& line)
 {
     UfwRule rule;
@@ -58,54 +108,13 @@ UfwRule UfwRule::of(const std::string& line)
         words.erase(words.begin());
     }
 
-    const auto after = [&words](std::string_view word, std::size_t from)
+    if (after(words, "from", 0) || after(words, "to", 0))
     {
-        for (std::size_t i = from; i + 1 < words.size(); ++i)
-        {
-            if (words[i] == word)
-            {
-                return i + 1;
-            }
-        }
-
-        return std::size_t(0);
-    };
-
-    if (after("from", 0) || after("to", 0))
-    {
-        const std::size_t to = after("to", 0);
-        const std::size_t port = to ? after("port", to) : 0;
-        const std::size_t app = to ? after("app", to) : 0;
-        const std::size_t proto = after("proto", 0);
-
-        if (port)
-        {
-            rule.ports = words[port];
-        }
-
-        if (app)
-        {
-            rule.app = joined(words, app);
-        }
-
-        if (proto)
-        {
-            rule.protocol = words[proto];
-        }
-
-        return rule;
-    }
-
-    const std::string what = joined(words, 0);
-    const std::size_t slash = what.find('/');
-    if (!what.empty() && what[0] >= '0' && what[0] <= '9')
-    {
-        rule.ports = what.substr(0, slash);
-        rule.protocol = slash == std::string::npos ? "" : what.substr(slash + 1);
+        rule.readLong(words);
     }
     else
     {
-        rule.app = what;
+        rule.readShort(joined(words, 0));
     }
 
     return rule;

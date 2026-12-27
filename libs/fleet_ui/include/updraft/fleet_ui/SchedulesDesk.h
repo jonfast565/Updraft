@@ -166,6 +166,7 @@ private:
     void putMachines();
     void forgetChosen();
     QJsonObject one() const;
+    static std::optional<QJsonObject> withId(const QJsonArray& schedules, const QString& id);
     QJsonObject runOf(const QString& key) const;
     QList<QJsonObject> jobs() const; // on the ticked machines, or on all, as JobControls takes them
     const std::optional<Read>& timesOf(const QJsonObject& schedule) const; // nullopt: this console can't read it

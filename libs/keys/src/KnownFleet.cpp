@@ -179,6 +179,29 @@ Trust KnownFleet::trust() const
     return m_trust;
 }
 
+std::optional<std::vector<Certificate>> KnownFleet::rootsAfter(std::string_view key, std::string_view roots)
+{
+    const auto chain = RootChain::parse(roots, nullptr);
+
+    if (!chain)
+    {
+        return std::nullopt;
+    }
+
+    std::vector<Certificate> later;
+
+    // up to the one it moved to, whose signatures were checked just now
+    for (const RootChain::Step* step : chain->after(key))
+    {
+        if (auto certificate = Certificate::parse(step->certificate, nullptr))
+        {
+            later.push_back(std::move(*certificate));
+        }
+    }
+
+    return later;
+}
+
 Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::string* why, std::string_view roots)
 {
     const std::lock_guard lock(m_mutex);
@@ -193,8 +216,8 @@ Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::
         return Trust::Taken::Refused;
     }
 
-    Trust next = m_trust;
-    const auto taken = next.take(json, sig, why, roots);
+    Trust fresh = m_trust;
+    const auto taken = fresh.take(json, sig, why, roots);
 
     if (taken != Trust::Taken::Changed)
     {
@@ -203,30 +226,21 @@ Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::
 
     std::vector<Certificate> later = m_later;
 
-    if (next.movedTo() != m_trust.movedTo())
+    if (fresh.movedTo() != m_trust.movedTo())
     {
-        if (const auto chain = RootChain::parse(roots, nullptr))
+        if (auto moved = rootsAfter(m_root->key(), roots))
         {
-            later.clear();
-
-            for (const RootChain::Step* s :
-                 chain->after(m_root->key())) // up to the one it moved to, whose signatures were checked just now
-            {
-                if (auto certificate = Certificate::parse(s->certificate, nullptr))
-                {
-                    later.push_back(std::move(*certificate));
-                }
-            }
+            later = std::move(*moved);
         }
     }
 
-    if (!save(*m_root, later, next, why))
+    if (!save(*m_root, later, fresh, why))
     {
         return Trust::Taken::Refused;
     }
 
     m_later = std::move(later);
-    m_trust = std::move(next);
+    m_trust = std::move(fresh);
     return taken;
 }
 

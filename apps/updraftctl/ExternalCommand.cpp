@@ -247,6 +247,74 @@ std::optional<Json> ExternalCommand::installerOf(const base::CommandLine& p, con
     return inst;
 }
 
+bool ExternalCommand::measure(publish::ExternalInput* input, std::string* why)
+{
+    std::cerr << "measuring " << input->url << " (once, at publish time)…\n";
+    std::string problem;
+    const auto measured = measureUrl(input->url, &problem);
+
+    if (!measured)
+    {
+        *why = input->url + ": " + problem;
+        return false;
+    }
+
+    input->sha256 = measured->sha256;
+    input->size = measured->size;
+    return true;
+}
+
+std::optional<publish::ExternalInput> ExternalCommand::read(const std::string& path, std::string* why)
+{
+    const auto text = base::Fs::readFile(path, 1 << 20);
+
+    if (!text)
+    {
+        *why = "cannot read " + path;
+        return std::nullopt;
+    }
+
+    std::string problem;
+    const auto doc = Json::parse(*text, &problem);
+
+    if (!doc || !doc->isObject())
+    {
+        *why = path + ": not a JSON object: " + (problem.empty() ? "not an object" : problem);
+        return std::nullopt;
+    }
+
+    std::string installerProblem;
+    const auto installer = InstallerSpec::fromJson((*doc)["installer"], &installerProblem);
+
+    if (!installer)
+    {
+        *why = path + ": " + installerProblem;
+        return std::nullopt;
+    }
+
+    publish::ExternalInput input;
+    input.platform = (*doc)["platform"].asString();
+    input.installer = *installer;
+    input.url = (*doc)["url"].asString();
+    input.sha256 = (*doc)["sha256"].asString();
+    input.size = (*doc)["size"].asInt();
+
+    if (const std::string& file = (*doc)["file"].asString(); !file.empty())
+    {
+        input.file = base::Fs::path(file).is_relative()
+                         ? base::Fs::utf8(base::Fs::path(path).parent_path() / base::Fs::path(file))
+                         : file;
+    }
+
+    const bool isUnmeasured = !input.url.empty() && (input.sha256.empty() || input.size <= 0);
+    if (isUnmeasured && !measure(&input, why))
+    {
+        return std::nullopt;
+    }
+
+    return input;
+}
+
 std::optional<std::vector<publish::ExternalInput>> ExternalCommand::load(const std::vector<std::string>& specFiles,
                                                                          std::string* why)
 {
@@ -254,126 +322,70 @@ std::optional<std::vector<publish::ExternalInput>> ExternalCommand::load(const s
 
     for (const std::string& path : specFiles)
     {
-        const auto text = base::Fs::readFile(path, 1 << 20);
+        auto input = read(path, why);
 
-        if (!text)
+        if (!input)
         {
-            *why = "cannot read " + path;
             return std::nullopt;
         }
 
-        std::string pe;
-        const auto doc = Json::parse(*text, &pe);
-
-        if (!doc || !doc->isObject())
-        {
-            *why = path + ": not a JSON object: " + (pe.empty() ? "not an object" : pe);
-            return std::nullopt;
-        }
-
-        std::string parseWhy;
-        const auto installer = InstallerSpec::fromJson((*doc)["installer"], &parseWhy);
-
-        if (!installer)
-        {
-            *why = path + ": " + parseWhy;
-            return std::nullopt;
-        }
-
-        publish::ExternalInput input;
-        input.platform = (*doc)["platform"].asString();
-        input.installer = *installer;
-        input.url = (*doc)["url"].asString();
-        input.sha256 = (*doc)["sha256"].asString();
-        input.size = (*doc)["size"].asInt();
-
-        if (const std::string& file = (*doc)["file"].asString(); !file.empty())
-        {
-            input.file = base::Fs::path(file).is_relative()
-                             ? base::Fs::utf8(base::Fs::path(path).parent_path() / base::Fs::path(file))
-                             : file;
-        }
-
-        if (!input.url.empty() && (input.sha256.empty() || input.size <= 0))
-        {
-            std::cerr << "measuring " << input.url << " (once, at publish time)…\n";
-            std::string mwhy;
-            const auto measured = measureUrl(input.url, &mwhy);
-
-            if (!measured)
-            {
-                *why = input.url + ": " + mwhy;
-                return std::nullopt;
-            }
-
-            input.sha256 = measured->sha256;
-            input.size = measured->size;
-        }
-
-        result.push_back(std::move(input));
+        result.push_back(std::move(*input));
     }
 
     return result;
 }
 
-int ExternalCommand::run(const std::vector<std::string>& args)
+int ExternalCommand::usage(const base::CommandLine& line, const std::string& why)
 {
-    base::CommandLine line = options();
-    std::string why;
-    const bool parsed = line.parse(args, &why);
-    const auto& pos = line.positional();
-
-    if (!parsed || line.helpRequested() || pos[0] != "add" || !line.isSet("output") || !line.isSet("platform") ||
-        (pos.size() == 2) == line.isSet("url"))
-    {
-        if (!why.empty())
-        {
-            std::cerr << "error: " << why << "\n";
-        }
-
-        std::cerr
-            << "usage: updraftctl external add (FILE | --url URL) --platform ID [--type T] [--arg A]... [--success-code N]... -o SPEC.json\n";
-
-        if (line.helpRequested())
-        {
-            std::cerr << "\n" << line.helpText();
-        }
-
-        return line.helpRequested() ? kOk : kUsage;
-    }
-
-    const std::string file = pos.size() == 2 ? pos[1] : std::string();
-    std::string typeName = line.value("type").empty() ? "auto" : line.value("type");
-
-    if (typeName == "auto")
-    {
-        if (file.empty())
-        {
-            std::cerr << "error: --type is needed with --url (nothing local to look at)\n";
-            return kUsage;
-        }
-
-        const auto type = packager::InstallerSniffer::typeOf(file, line.value("platform"), &why);
-
-        if (!type)
-        {
-            std::cerr << "error: " << why << "\n";
-            return kFail;
-        }
-
-        typeName = InstallerSpec::typeName(*type);
-    }
-
-    const auto inst = installerOf(line, typeName, &why);
-
-    if (!inst)
+    if (!why.empty())
     {
         std::cerr << "error: " << why << "\n";
-        return kUsage;
     }
 
+    std::cerr
+        << "usage: updraftctl external add (FILE | --url URL) --platform ID [--type T] [--arg A]... [--success-code N]... -o SPEC.json\n";
+
+    if (line.helpRequested())
+    {
+        std::cerr << "\n" << line.helpText();
+    }
+
+    return line.helpRequested() ? kOk : kUsage;
+}
+
+std::optional<std::string> ExternalCommand::typeNameOf(const base::CommandLine& line, const std::string& file,
+                                                       int* code)
+{
+    const std::string given = line.value("type");
+    if (!given.empty() && given != "auto")
+    {
+        return given;
+    }
+
+    if (file.empty())
+    {
+        std::cerr << "error: --type is needed with --url (nothing local to look at)\n";
+        *code = kUsage;
+        return std::nullopt;
+    }
+
+    std::string why;
+    const auto type = packager::InstallerSniffer::typeOf(file, line.value("platform"), &why);
+
+    if (!type)
+    {
+        std::cerr << "error: " << why << "\n";
+        *code = kFail;
+        return std::nullopt;
+    }
+
+    return InstallerSpec::typeName(*type);
+}
+
+Json ExternalCommand::description(const base::CommandLine& line, const std::string& file, const Json& installer)
+{
     Json spec;
-    spec.set("platform", line.value("platform")).set("installer", *inst);
+    spec.set("platform", line.value("platform")).set("installer", installer);
 
     if (!file.empty())
     {
@@ -394,19 +406,64 @@ int ExternalCommand::run(const std::vector<std::string>& args)
         }
     }
 
-    const std::string output = line.value("output");
+    return spec;
+}
+
+bool ExternalCommand::write(const Json& spec, const std::string& output)
+{
     std::ofstream out(base::Fs::path(output + ".tmp"), std::ios::binary | std::ios::trunc);
     out << spec.dump(4) << "\n";
 
+    if (!out.flush())
+    {
+        return false;
+    }
+
+    out.close();
     std::error_code ec;
-    if (!out.flush() ||
-        (out.close(), std::filesystem::rename(base::Fs::path(output + ".tmp"), base::Fs::path(output), ec), ec))
+    std::filesystem::rename(base::Fs::path(output + ".tmp"), base::Fs::path(output), ec);
+    return !ec;
+}
+
+int ExternalCommand::run(const std::vector<std::string>& args)
+{
+    base::CommandLine line = options();
+    std::string why;
+    const bool parsed = line.parse(args, &why);
+    const auto& pos = line.positional();
+
+    if (!parsed || line.helpRequested() || pos[0] != "add" || !line.isSet("output") || !line.isSet("platform") ||
+        (pos.size() == 2) == line.isSet("url"))
+    {
+        return usage(line, why);
+    }
+
+    const std::string file = pos.size() == 2 ? pos[1] : std::string();
+    int code = kOk;
+    const auto typeName = typeNameOf(line, file, &code);
+
+    if (!typeName)
+    {
+        return code;
+    }
+
+    const auto installer = installerOf(line, *typeName, &why);
+
+    if (!installer)
+    {
+        std::cerr << "error: " << why << "\n";
+        return kUsage;
+    }
+
+    const std::string output = line.value("output");
+
+    if (!write(description(line, file, *installer), output))
     {
         std::cerr << "error: cannot write " << output << "\n";
         return kFail;
     }
 
-    std::cout << "wrote " << output << " (" << typeName
+    std::cout << "wrote " << output << " (" << *typeName
               << (file.empty() ? ", pinned to the vendor's address" : ", hosted with the release") << ")\n"
               << "next: updraftctl release create ... --product P --version V --external " << output << "\n";
     return kOk;

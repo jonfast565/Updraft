@@ -33,6 +33,9 @@ struct UPDRAFT_MODEL_EXPORT MaintenanceWindow
     base::TimePoint nextStart(base::TimePoint from) const;
     // {"start":"02:00","end":"05:00","days":["mon","tue"]}; start == end means "always"; {} = no window
     static std::optional<MaintenanceWindow> fromJson(const base::Json& o, std::string* error);
+
+private:
+    base::TimePoint firstMinute(base::TimePoint candidate, base::TimePoint from) const; // of the window, after `from`
 };
 
 } // namespace updraft

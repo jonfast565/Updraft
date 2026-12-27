@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <iterator>
 
 namespace updraft::fleet
 {
@@ -24,12 +25,14 @@ std::vector<MonthDays::Day> MonthDays::of(const std::vector<Days>& groups, year_
                                                                : counted(d, m);
         all.insert(all.end(), found.begin(), found.end());
 
-        for (const int n : d.later)
+        for (const int count : d.later)
         {
-            for (const Day x : found)
+            const auto later = [count](Day day)
             {
-                all.push_back(x + days(n));
-            }
+                return day + days(count);
+            };
+
+            std::transform(found.begin(), found.end(), std::back_inserter(all), later);
         }
     }
 
@@ -88,25 +91,38 @@ void MonthDays::pick(const std::vector<Day>& all, const std::vector<int>& nths, 
     }
 }
 
-std::vector<MonthDays::Day> MonthDays::counted(const Days& d, year_month m) const
+std::vector<MonthDays::Day> MonthDays::numbered(const Days& d, year_month m) const
 {
     std::vector<Day> out;
-    const int length = MonthDays::length(m);
 
-    if (d.kind == Kind::MonthDays)
+    const int length = MonthDays::length(m);
+    for (const int nth : d.nths)
     {
-        for (const int n : d.nths)
+        int day = nth > 0 ? nth : length + 1 + nth;
+
+        if (nth == 0)
         {
-            const int day = n == 0 ? int(unsigned(year_month_day(m_start).day())) : n > 0 ? n : length + 1 + n;
-            if (day >= 1)
-            {
-                out.push_back(first(m) + days(std::min(day, length) - 1)); // past a month's end is its last day
-            }
+            day = int(unsigned(year_month_day(m_start).day()));
         }
 
-        return out;
+        if (day >= 1)
+        {
+            out.push_back(first(m) + days(std::min(day, length) - 1)); // past a month's end is its last day
+        }
     }
 
+    return out;
+}
+
+std::vector<MonthDays::Day> MonthDays::counted(const Days& d, year_month m) const
+{
+    if (d.kind == Kind::MonthDays)
+    {
+        return numbered(d, m);
+    }
+
+    std::vector<Day> out;
+    const int length = MonthDays::length(m);
     std::vector<Day> each[8]; // of every weekday; [0]: of all business days
 
     for (int i = 0; i < length; ++i)
@@ -123,15 +139,14 @@ std::vector<MonthDays::Day> MonthDays::counted(const Days& d, year_month m) cons
     if (d.kind == Kind::BusinessDays)
     {
         pick(each[0], d.nths, &out);
+        return out;
     }
-    else
+
+    for (unsigned w = 1; w <= 7; ++w)
     {
-        for (unsigned w = 1; w <= 7; ++w)
+        if (has(d.weekdays, w))
         {
-            if (has(d.weekdays, w))
-            {
-                pick(each[w], d.nths, &out);
-            }
+            pick(each[w], d.nths, &out);
         }
     }
 

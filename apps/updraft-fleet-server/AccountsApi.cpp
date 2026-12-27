@@ -636,103 +636,109 @@ bool AccountsApi::programAllowed(const ResponderPtr& s, const Request& r, const 
     return false;
 }
 
-bool AccountsApi::allowed(const ResponderPtr& s, const Request& r, const Endpoint& e, const Caller& c) const
+bool AccountsApi::openAllowed(const ResponderPtr& responder, const Request& request) const
 {
-    if (c.kind == Caller::Kind::Program)
+    // Browsers put an Origin on what a page sends; our programs never do. Without this, any page open on the
+    // server's machine could guess passwords from loopback, or at least use up its tries.
+    if (request.method != "GET" && !request.header("origin").empty())
     {
-        return programAllowed(s, r, e, c);
+        return refuse(responder, 403, "Sign in with the console or updraftctl, not from a web page."), false;
     }
 
-    if (e.access == Access::Open)
-    {
-        // Browsers put an Origin on what a page sends; our programs never do. Without this, any page open on the
-        // server's machine could guess passwords from loopback, or at least use up its tries.
-        if (r.method != "GET" && !r.header("origin").empty())
-        {
-            return refuse(s, 403, "Sign in with the console or updraftctl, not from a web page."), false;
-        }
-
-        if (r.method == "GET" || safeChannel(r))
-        {
-            return true;
-        }
-
-        return refuse(
-                   s, 403,
-                   "Signing in needs https (or this very machine): a password must not cross the network in the clear."),
-               false;
-    }
-
-    if (e.access == Access::Renewal)
+    if (request.method == "GET" || safeChannel(request))
     {
         return true;
     }
 
-    if (e.access == Access::Automatic)
+    return refuse(responder, 403,
+                  "Signing in needs https (or this very machine): a password must not cross the network in the clear."),
+           false;
+}
+
+bool AccountsApi::roleAllowed(const ResponderPtr& responder, const Request& request, const Endpoint& endpoint,
+                              const Caller& caller) const
+{
+    if (endpoint.access >= Access::Admin && caller.kind != Caller::Kind::Person)
     {
-        return refuse(
-                   s, 403,
-                   "Only an access key made for that can do this. A person approves a command with a key of their own."),
-               false;
+        return refuse(responder, 403, "This needs a person's admin account, not the shared admin token."), false;
     }
 
-    if (c.kind == Caller::Kind::Lapsed)
+    const Role needs = endpoint.access == Access::Viewer     ? Role::Viewer
+                       : endpoint.access == Access::Operator ? Role::Operator
+                                                             : Role::Admin;
+
+    if (Roles::covers(caller.role(), needs))
     {
-        return refuse(s, 401, "the company sign-in is due for renewal", Json().set("renew", true)), false;
-    }
-
-    if (e.access == Access::SignedIn)
-    {
-        return true;
-    }
-
-    const bool person = c.kind == Caller::Kind::Person;
-
-    if (e.access >= Access::OwnAccount && e.access <= Access::OwnAccountFull && !person)
-    {
-        return refuse(s, 403, "The shared admin token has no account. Sign in with a user name."), false;
-    }
-
-    if (e.access == Access::OwnAccount)
-    {
-        return true;
-    }
-
-    if (!c.owes.empty())
-    {
-        return refuse(s, 403, c.owes == "password" ? "Choose a new password first." : "Set up a second factor first.",
-                      Json().set("owes", c.owes)),
-               false;
-    }
-
-    if (e.access == Access::OwnAccountFull)
-    {
-        return true;
-    }
-
-    if (e.access >= Access::Admin && !person)
-    {
-        return refuse(s, 403, "This needs a person's admin account, not the shared admin token."), false;
-    }
-
-    const Role needs = e.access == Access::Viewer     ? Role::Viewer
-                       : e.access == Access::Operator ? Role::Operator
-                                                      : Role::Admin;
-
-    if (Roles::covers(c.role(), needs))
-    {
-        return e.access != Access::Approving || sure(s, c);
+        return endpoint.access != Access::Approving || sure(responder, caller);
     }
 
     if (m_opt.refused)
     {
-        m_opt.refused(r, true, std::string("needs the ") + Roles::name(needs) + " role");
+        m_opt.refused(request, true, std::string("needs the ") + Roles::name(needs) + " role");
     }
 
-    refuse(s, 403,
-           std::string("This needs the ") + Roles::name(needs) + " role; yours is " + Roles::name(c.role()) + ".",
+    refuse(responder, 403,
+           std::string("This needs the ") + Roles::name(needs) + " role; yours is " + Roles::name(caller.role()) + ".",
            Json().set("needs", Roles::name(needs)));
     return false;
+}
+
+bool AccountsApi::allowed(const ResponderPtr& responder, const Request& request, const Endpoint& endpoint,
+                          const Caller& caller) const
+{
+    if (caller.kind == Caller::Kind::Program)
+    {
+        return programAllowed(responder, request, endpoint, caller);
+    }
+
+    if (endpoint.access == Access::Open)
+    {
+        return openAllowed(responder, request);
+    }
+
+    if (endpoint.access == Access::Renewal)
+    {
+        return true;
+    }
+
+    if (endpoint.access == Access::Automatic)
+    {
+        return refuse(
+                   responder, 403,
+                   "Only an access key made for that can do this. A person approves a command with a key of their own."),
+               false;
+    }
+
+    if (caller.kind == Caller::Kind::Lapsed)
+    {
+        return refuse(responder, 401, "the company sign-in is due for renewal", Json().set("renew", true)), false;
+    }
+
+    if (endpoint.access == Access::SignedIn)
+    {
+        return true;
+    }
+
+    const bool needsPerson = endpoint.access >= Access::OwnAccount && endpoint.access <= Access::OwnAccountFull;
+    if (needsPerson && caller.kind != Caller::Kind::Person)
+    {
+        return refuse(responder, 403, "The shared admin token has no account. Sign in with a user name."), false;
+    }
+
+    if (endpoint.access == Access::OwnAccount)
+    {
+        return true;
+    }
+
+    if (!caller.owes.empty())
+    {
+        return refuse(responder, 403,
+                      caller.owes == "password" ? "Choose a new password first." : "Set up a second factor first.",
+                      Json().set("owes", caller.owes)),
+               false;
+    }
+
+    return endpoint.access == Access::OwnAccountFull || roleAllowed(responder, request, endpoint, caller);
 }
 
 void AccountsApi::signInOptions(const ResponderPtr& s, const Request&, const Caller&)

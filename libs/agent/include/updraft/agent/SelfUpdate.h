@@ -59,6 +59,7 @@ private:
     static bool runsHere(const selfswap::SwapDir& dir, std::string* err);
     static bool startHelper(const selfswap::SwapDir& dir);
     bool trusted(const selfswap::SwapDir& dir);
+    int confirmMs(const std::string& product) const; // how long the new version has to stay up
     void confirm();
     void poll();
     void reconcile();

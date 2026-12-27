@@ -113,64 +113,11 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    events.welcome = [this, turn](const manage::Messages::Welcome& w)
+    events.welcome = [this, turn](const manage::Messages::Welcome& greeting)
     {
-        auto when = [this, w]
+        auto when = [this, greeting]
         {
-            onWelcome(w);
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.services = [this, turn](std::vector<manage::Service> all, const std::string& reason)
-    {
-        auto when = [this, all = std::move(all), reason]
-        {
-            m_asked = false;
-            m_services.put(all, reason);
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.processes = [this, turn](manage::ViewerSession::Processes all, const std::string& reason)
-    {
-        auto when = [this, all = std::move(all), reason]
-        {
-            m_asked = false;
-            m_processes.put(all, reason);
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.sources = [this, turn](std::vector<std::string> all, const std::string&)
-    {
-        auto when = [this, all = std::move(all)]
-        {
-            m_log.setSources(all);
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.lines = [this, turn](manage::Messages::Lines lines, std::size_t bytes)
-    {
-        auto when = [this, lines = std::move(lines), bytes]
-        {
-            m_log.add(lines);
-            m_session->consumed(bytes); // the machine sends no more than this window has taken
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.searched = [this, turn](const manage::Messages::Progress& p)
-    {
-        auto when = [this, p]
-        {
-            m_log.searched(p);
+            onWelcome(greeting);
         };
 
         later(turn, std::move(when));
@@ -196,7 +143,64 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
+    addListEvents(&events, turn);
     return events;
+}
+
+void ManageDesk::addListEvents(manage::ViewerSession::Events* events, int turn)
+{
+    events->services = [this, turn](std::vector<manage::Service> all, const std::string& reason)
+    {
+        auto when = [this, all = std::move(all), reason]
+        {
+            m_asked = false;
+            m_services.put(all, reason);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->processes = [this, turn](manage::ViewerSession::Processes all, const std::string& reason)
+    {
+        auto when = [this, all = std::move(all), reason]
+        {
+            m_asked = false;
+            m_processes.put(all, reason);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->sources = [this, turn](std::vector<std::string> all, const std::string&)
+    {
+        auto when = [this, all = std::move(all)]
+        {
+            m_log.setSources(all);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->lines = [this, turn](manage::Messages::Lines lines, std::size_t bytes)
+    {
+        auto when = [this, lines = std::move(lines), bytes]
+        {
+            m_log.add(lines);
+            m_session->consumed(bytes); // the machine sends no more than this window has taken
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->searched = [this, turn](const manage::Messages::Progress& progress)
+    {
+        auto when = [this, progress]
+        {
+            m_log.searched(progress);
+        };
+
+        later(turn, std::move(when));
+    };
 }
 
 void ManageDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant& g,

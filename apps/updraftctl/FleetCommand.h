@@ -56,4 +56,13 @@ private:
     static int tartExample(updraft::base::Json vm, const std::string& dir);
     static std::string profilesFor(const std::string& profiles, const std::string& mac);
     static int vm(const std::vector<std::string>& args);
+    static updraft::base::CommandLine vmOptions();
+    static updraft::base::Json vmSpec(const std::string& guest, const std::string& arch);
+    static void sayNext(const std::string& dir, const std::string& guest, const std::string& arch);
+    static bool isWholeId(const std::string& id);
+    static std::vector<std::string> idsOf(const updraft::base::Json& machines, const std::string& given);
+    // The exit code of a verb that has a class of its own; none when it is one of this server's plain ones.
+    static std::optional<int> runOther(const std::vector<std::string>& args);
+    static int runVerb(updraft::base::CommandLine& line);
+    static std::string completeMachines(updraft::base::CommandLine* line); // "", or why it stops here
 };

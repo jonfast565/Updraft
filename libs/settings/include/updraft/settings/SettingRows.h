@@ -38,6 +38,9 @@ struct UPDRAFT_SETTINGS_EXPORT SettingRows
     static std::optional<SettingRows> fromJson(const base::Json& o);
 
     static std::string lockOf(const std::string& path, const std::vector<std::string>& locks);
+
+private:
+    static base::Json rowJson(const SettingRow& row);
 };
 
 } // namespace updraft::settings

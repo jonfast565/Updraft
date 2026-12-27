@@ -14,8 +14,10 @@
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/model/SettingsFile.h"
+#include "updraft/model/SettingsSchema.h"
 
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -94,7 +96,12 @@ public:
                                 std::string* why); // for /admin/machine-settings/approved
 
 private:
+    using Changes = std::map<std::string, std::vector<std::string>>; // what changes, and on which machines
+
     static std::vector<std::string> software(const Waiting& w);
+    static void addValues(const Waiting& change, Changes* changes); // of its settings, not of software
+    static void approvePart(const std::vector<Waiting>& all, SettingsSchema::Part part, const std::string& secret,
+                            Json* files);
 
     struct Me
     {

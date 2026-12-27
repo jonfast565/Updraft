@@ -61,6 +61,14 @@ private:
 
     std::string signature() const;
 
+    // Why the policy that is there can't be worked with, or "".
+    std::string problemOf(const std::string& policy) const;
+
+    // Has the server approve the changes; `back`: the versions that machines go back to.
+    int saveOnServer(const std::string& policy, const std::vector<std::string>& back, PolicyChanges* changes);
+
+    static base::Json listOf(const std::string& text); // of what is between the commas
+
     // Before widening a rollout, look at how it is going. This only warns: the publisher decides.
     void warnFromFleet() const;
 
@@ -100,7 +108,7 @@ private:
 
     std::string promote(PolicyChanges* c) const;
 
-    std::string schedule(PolicyChanges* c) const;
+    std::string schedule(PolicyChanges* changes) const;
 
     std::string expire(PolicyChanges* c) const;
 

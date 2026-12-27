@@ -108,6 +108,14 @@ private:
         Ending
     };
 
+    // A picture whose turn it is, and how it is to be sent.
+    struct DuePicture
+    {
+        Frame frame;
+        Pacer::Quality quality;
+        bool key = false;
+    };
+
     void run(); // the session's thread: getting ready, pictures, limits
     bool prepare();
     void loop();
@@ -117,6 +125,10 @@ private:
     bool stillThere(SessionState s, bool letGo, Clock::time_point now); // ends it where it may not go on
     bool attends(const InputEvent& e); // it was the last key of Ctrl+Alt+Del, and the system has been asked
     void sendPicture(Clock::time_point now);
+    std::optional<DuePicture> takeDue(Clock::time_point now); // nothing: none is wanted yet
+    bool usableOrKeyNext();                                   // when it isn't usable, the next picture is a key frame
+    static void shrink(Frame* frame, double scale);
+    void goOnWithTiles(); // the system's encoder gave up
     void sendPacket(const Packet& p, Clock::time_point captured);
     bool pictureDue(Clock::time_point now) const;
 

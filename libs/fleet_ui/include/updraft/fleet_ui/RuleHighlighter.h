@@ -43,6 +43,8 @@ protected:
 private:
     static bool isUnitWord(const std::string& w);
     static void pathSpans(const fleet::Token& t, QList<RuleSpan>* out);
+    static void wordSpans(const fleet::Token& word, const fleet::Token* before,
+                          const std::vector<std::string>& keywords, QList<RuleSpan>* out);
 
     void analyze();
     QPalette palette() const;

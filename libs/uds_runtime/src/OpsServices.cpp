@@ -329,6 +329,7 @@ OpOutcome opServiceInstall(OpEnv& env, const OpArgs& a)
     const Svc::Paths paths = Svc::paths(env, name, user);
     const bool first = !base::Fs::existsAny(paths.file);
     std::string text;
+    std::string why;
 
     if (env.os == "linux")
     {
@@ -337,26 +338,19 @@ OpOutcome opServiceInstall(OpEnv& env, const OpArgs& a)
     }
     else if (env.os == "haiku")
     {
-        std::string why;
         text = SystemRules::haikuJob(name, command, start == "manual", &why);
-
-        if (text.empty())
-        {
-            return OpOutcome::fail("ServiceInstall: " + why);
-        }
     }
     else
     {
-        std::string why;
         text = SystemRules::launchdPlist(
             name, command,
             { { "RunAtLoad", base::Plist::boolean(start == "auto") }, { "KeepAlive", base::Plist::boolean(true) } },
             &why);
+    }
 
-        if (text.empty())
-        {
-            return OpOutcome::fail("ServiceInstall: " + why);
-        }
+    if (text.empty())
+    {
+        return OpOutcome::fail("ServiceInstall: " + why);
     }
 
     OpOutcome outcome = JournaledFile::write(env, "ServiceInstall", paths.file, text, 0644);

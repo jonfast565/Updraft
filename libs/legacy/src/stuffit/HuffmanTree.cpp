@@ -27,13 +27,15 @@ bool HuffmanTree::read(PackedFork& in)
             return false;
         }
 
-        if (in.highBit())
-        {
-            if (!leaf(in, at))
-            {
-                return false;
-            }
+        const bool isLeaf = in.highBit();
 
+        if (isLeaf && !leaf(in, at))
+        {
+            return false;
+        }
+
+        if (isLeaf)
+        {
             continue;
         }
 

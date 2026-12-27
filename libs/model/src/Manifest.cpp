@@ -83,6 +83,33 @@ std::optional<Artifact> Manifest::parseArtifact(const Json& a, std::string* erro
     return art;
 }
 
+bool Manifest::readArtifacts(const Json& list, std::string* error)
+{
+    if (list.size() == 0 || !list.isArray())
+    {
+        return Check::fail(error, "manifest: no artifacts");
+    }
+
+    for (const Json& one : list.array())
+    {
+        auto artifact = parseArtifact(one, error);
+
+        if (!artifact)
+        {
+            return false;
+        }
+
+        if (artifactFor(artifact->platform))
+        {
+            return Check::fail(error, "manifest: duplicate platform '" + artifact->platform + "'");
+        }
+
+        artifacts.push_back(std::move(*artifact));
+    }
+
+    return true;
+}
+
 std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* error)
 {
     const auto fail = [&](const std::string& why)
@@ -99,16 +126,16 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
         return fail("invalid JSON: " + (doc ? std::string("not an object") : perr));
     }
 
-    const Json& otherDoc = *doc;
+    const Json& root = *doc;
     Manifest manifest;
-    manifest.product = otherDoc["product"].asString();
+    manifest.product = root["product"].asString();
 
     if (manifest.product.empty())
     {
         return fail("missing product");
     }
 
-    const auto version = base::Version::parse(otherDoc["version"].asString());
+    const auto version = base::Version::parse(root["version"].asString());
 
     if (!version)
     {
@@ -117,9 +144,9 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
 
     manifest.version = *version;
 
-    if (otherDoc.contains("released"))
+    if (root.contains("released"))
     {
-        manifest.released = base::LocalTime::parse(otherDoc["released"].asString());
+        manifest.released = base::LocalTime::parse(root["released"].asString());
 
         if (!manifest.released)
         {
@@ -127,9 +154,9 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
         }
     }
 
-    if (otherDoc.contains("min_agent"))
+    if (root.contains("min_agent"))
     {
-        manifest.minAgent = base::Version::parse(otherDoc["min_agent"].asString());
+        manifest.minAgent = base::Version::parse(root["min_agent"].asString());
 
         if (!manifest.minAgent)
         {
@@ -137,8 +164,8 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
         }
     }
 
-    manifest.notesMarkdown = otherDoc["notes_md"].asString();
-    const auto range = base::VersionRange::parse(otherDoc["upgrade_from"].asString());
+    manifest.notesMarkdown = root["notes_md"].asString();
+    const auto range = base::VersionRange::parse(root["upgrade_from"].asString());
 
     if (!range)
     {
@@ -146,29 +173,12 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
     }
 
     manifest.upgradeFrom = *range;
-    manifest.downgradeAllowed = otherDoc["downgrade_allowed"].asBool(false); // opt-in: gates manual downgrades only
-    manifest.undoAllowed = otherDoc["undo_allowed"].asBool(true);            // opt-out: see Manifest.h
+    manifest.downgradeAllowed = root["downgrade_allowed"].asBool(false); // opt-in: gates manual downgrades only
+    manifest.undoAllowed = root["undo_allowed"].asBool(true);            // opt-out: see Manifest.h
 
-    if (otherDoc["artifacts"].size() == 0 || !otherDoc["artifacts"].isArray())
+    if (!manifest.readArtifacts(root["artifacts"], error))
     {
-        return fail("no artifacts");
-    }
-
-    for (const Json& a : otherDoc["artifacts"].array())
-    {
-        auto art = parseArtifact(a, error);
-
-        if (!art)
-        {
-            return std::nullopt;
-        }
-
-        if (manifest.artifactFor(art->platform))
-        {
-            return fail("duplicate platform '" + art->platform + "'");
-        }
-
-        manifest.artifacts.push_back(std::move(*art));
+        return std::nullopt;
     }
 
     return manifest;

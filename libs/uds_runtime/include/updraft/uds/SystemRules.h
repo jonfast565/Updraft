@@ -28,7 +28,7 @@ public:
 
     // Command lines that add / remove the rule; `os` is windows | macos | linux. `*note` explains what could not be
     // expressed (e.g. program-only rules on Linux).
-    static Commands firewallAdd(const std::string& os, const FirewallRule& r, std::string* note);
+    static Commands firewallAdd(const std::string& os, const FirewallRule& rule, std::string* note);
     static Commands firewallRemove(const std::string& os, const FirewallRule& r);
 
     static Commands windowsTaskCreate(const TaskDef& t);
@@ -57,6 +57,8 @@ public:
     static std::string shellArg(const std::string& arg);       // one POSIX sh word
 
 private:
+    static Commands windowsFirewallAdd(const FirewallRule& rule);
+    static Commands macFirewallAdd(const FirewallRule& rule, std::string* note);
     static std::string nativePath(std::string p);
     static std::string upperAscii(std::string s);
     static bool isBlank(const std::string& s);

@@ -199,6 +199,11 @@ private:
     Detail aboutProgram() const;
     Detail aboutComputer() const;
     std::string endButton() const;
+    void addHistory(std::vector<Row>* out) const;
+    Question endQuestion() const;
+    Question helpQuestion() const;
+    static Question packageQuestion(Action action, const View::Package& package); // Remove or Ask
+    static std::optional<Question> productQuestion(Action action, const View::Software& software, base::TimePoint now);
     bool canWithPackage(Action action) const;
     const View::Event* event(int row) const;
     bool passes(const View::Event& e) const;

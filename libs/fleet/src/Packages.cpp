@@ -185,6 +185,35 @@ Json Packages::toJson(const Packages& p)
     return p.until.empty() ? json : json.set("until", p.until);
 }
 
+bool Packages::readPackage(const Json& o, Op op, PackageRef* out, std::string* why)
+{
+    PackageRef package{ o["name"].asString(), o["version"].asString() };
+
+    if (!o.isObject() || !o["name"].isString() || !validName(package.name))
+    {
+        return refuse(why,
+                      "a package name must be a letter or digit, then letters, digits and + . _ -, not ending in -");
+    }
+
+    if (takesKbs(op) && !validKb(package.name))
+    {
+        return refuse(why, package.name + ": " + opName(op) + " takes KB numbers such as KB5127648");
+    }
+
+    if (o.contains("version") && (!o["version"].isString() || !validVersion(package.version)))
+    {
+        return refuse(why, package.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
+    }
+
+    if (op != Op::Install && !package.version.empty())
+    {
+        return refuse(why, package.name + ": " + opName(op) + " takes no version");
+    }
+
+    *out = std::move(package);
+    return true;
+}
+
 bool Packages::read(const Json& o, Packages* out, std::string* why)
 {
     if (!o.isObject())
@@ -233,29 +262,13 @@ bool Packages::read(const Json& o, Packages* out, std::string* why)
     }
 
     std::set<std::string> seen;
-    for (const Json& e : list.array())
+    for (const Json& entry : list.array())
     {
-        PackageRef package{ e["name"].asString(), e["version"].asString() };
+        PackageRef package;
 
-        if (!e.isObject() || !e["name"].isString() || !validName(package.name))
+        if (!readPackage(entry, *op, &package, why))
         {
-            return refuse(
-                why, "a package name must be a letter or digit, then letters, digits and + . _ -, not ending in -");
-        }
-
-        if (takesKbs(*op) && !validKb(package.name))
-        {
-            return refuse(why, package.name + ": " + opName(*op) + " takes KB numbers such as KB5127648");
-        }
-
-        if (e.contains("version") && (!e["version"].isString() || !validVersion(package.version)))
-        {
-            return refuse(why, package.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
-        }
-
-        if (*op != Op::Install && !package.version.empty())
-        {
-            return refuse(why, package.name + ": " + opName(*op) + " takes no version");
+            return false;
         }
 
         if (!seen.insert(package.name).second)

@@ -77,67 +77,94 @@ bool SetupSession::load(std::string* err)
 
     const std::string pkgPath = workFile("package.upkg");
     RecordFile::remove(pkgPath);
-    // stages: copy 0-20%, hash 20-35%, unpack 35-100%
-    const auto report = [this](double from, double to, const std::string& stage)
-    {
-        auto showLoading = [this, from, to, stage](double f)
-        {
-            if (m_loadProgress)
-            {
-                m_loadProgress(from + (to - from) * std::clamp(f, 0.0, 1.0), stage);
-            }
-        };
-
-        return std::function<void(double)>(std::move(showLoading));
-    };
 
     if (m_loadProgress)
     {
         m_loadProgress(0, "Copying the package");
     }
 
-    if (m_options.package.empty())
+    if (m_options.package.empty() && useBundledPackage())
     {
-        // a macOS setup app (`updraftctl macapp`) carries its package as a resource, inside the signed bundle
-        const std::string bundled = bundledPackage();
-        if (!bundled.empty())
-        {
-            m_options.package = bundled;
-
-            if (m_options.signatureFile.empty() && RecordFile::exists(bundled + ".sig"))
-            {
-                m_options.signatureFile = bundled + ".sig";
-            }
-
-            return load(err);
-        }
-
-        const auto copyPackage = pkg::Sfx::copyPackage(base::Process::executablePath(), pkgPath);
-        if (!copyPackage.ok())
-        {
-            *err = copyPackage.error().kind == base::Error::Kind::NotFound
-                       ? "no package given (use --package FILE) and none is embedded in this installer"
-                       : copyPackage.error().message;
-            return false;
-        }
+        return load(err);
     }
-    else if (!RecordFile::stream(m_options.package, pkgPath, nullptr, report(0, 0.2, "Copying the package")))
+
+    // stages: copy 0-20%, hash 20-35%, unpack 35-100%
+    if (!copyToWork(pkgPath, err) || !checkDigest(pkgPath, err))
     {
+        return false;
+    }
+
+    // Authenticate before extracting: the archive and compression parsers are attack surface.
+    return authenticate(pkgPath, err) && unpack(pkgPath, err);
+}
+
+std::function<void(double)> SetupSession::loadStage(double from, double to, const std::string& stage)
+{
+    return [this, from, to, stage](double fraction)
+    {
+        if (m_loadProgress)
+        {
+            m_loadProgress(from + (to - from) * std::clamp(fraction, 0.0, 1.0), stage);
+        }
+    };
+}
+
+bool SetupSession::useBundledPackage()
+{
+    // a macOS setup app (`updraftctl macapp`) carries its package as a resource, inside the signed bundle
+    const std::string bundled = bundledPackage();
+
+    if (bundled.empty())
+    {
+        return false;
+    }
+
+    m_options.package = bundled;
+
+    if (m_options.signatureFile.empty() && RecordFile::exists(bundled + ".sig"))
+    {
+        m_options.signatureFile = bundled + ".sig";
+    }
+
+    return true;
+}
+
+bool SetupSession::copyToWork(const std::string& pkgPath, std::string* err)
+{
+    if (!m_options.package.empty())
+    {
+        if (RecordFile::stream(m_options.package, pkgPath, nullptr, loadStage(0, 0.2, "Copying the package")))
+        {
+            return true;
+        }
+
         *err = "cannot read " + m_options.package;
         return false;
     }
 
+    const auto copied = pkg::Sfx::copyPackage(base::Process::executablePath(), pkgPath);
+    if (!copied.ok())
     {
-        base::Sha256 hash;
-
-        if (!RecordFile::stream(pkgPath, {}, &hash, report(0.2, 0.35, "Checking the package")))
-        {
-            *err = "cannot read " + pkgPath;
-            return false;
-        }
-
-        m_packageSha256 = base::Crypto::toHex(hash.finish());
+        *err = copied.error().kind == base::Error::Kind::NotFound
+                   ? "no package given (use --package FILE) and none is embedded in this installer"
+                   : copied.error().message;
+        return false;
     }
+
+    return true;
+}
+
+bool SetupSession::checkDigest(const std::string& pkgPath, std::string* err)
+{
+    base::Sha256 hash;
+
+    if (!RecordFile::stream(pkgPath, {}, &hash, loadStage(0.2, 0.35, "Checking the package")))
+    {
+        *err = "cannot read " + pkgPath;
+        return false;
+    }
+
+    m_packageSha256 = base::Crypto::toHex(hash.finish());
 
     if (!m_options.expectedSha256.empty() && m_packageSha256 != Text::lowerUnicode(m_options.expectedSha256))
     {
@@ -146,16 +173,15 @@ bool SetupSession::load(std::string* err)
         return false;
     }
 
-    // Authenticate before extracting: the archive and compression parsers are attack surface.
-    if (!authenticate(pkgPath, err))
-    {
-        return false;
-    }
+    return true;
+}
 
-    const auto unpack = report(0.35, 1.0, "Unpacking");
-    const auto progress = [&](std::int64_t d, std::int64_t t)
+bool SetupSession::unpack(const std::string& pkgPath, std::string* err)
+{
+    const auto report = loadStage(0.35, 1.0, "Unpacking");
+    const auto progress = [&](std::int64_t done, std::int64_t total)
     {
-        unpack(t > 0 ? double(d) / double(t) : 0);
+        report(total > 0 ? double(done) / double(total) : 0);
     };
 
     const auto contents = pkg::Package::extract(pkgPath, workFile("pkg"), {}, progress);
@@ -188,12 +214,14 @@ bool SetupSession::load(std::string* err)
     m_installedLog.clear();
 
     // keep the uninstall script (if any) so the record can use it
-    if (!contents->uninstallScript.empty())
+    if (contents->uninstallScript.empty())
     {
-        if (const auto un = Program::parse(contents->uninstallScript, &perr))
-        {
-            m_uninstallProgram = *un;
-        }
+        return true;
+    }
+
+    if (const auto removal = Program::parse(contents->uninstallScript, &perr))
+    {
+        m_uninstallProgram = *removal;
     }
 
     return true;
@@ -400,23 +428,9 @@ bool SetupSession::loadForMaintenance(const std::string& dir, Maintenance kind, 
 
     const Json state = RecordFile::readJson(rec + "/state.json");
 
-    if (m_options.package.empty())
+    if (m_options.package.empty() && !useKeptPackage(rec, err))
     {
-        const std::string kept = rec + "/setup.upkg";
-
-        if (!RecordFile::isFile(kept))
-        {
-            *err = "this installation keeps no copy of its package; give the package with --package";
-            return false;
-        }
-
-        // a copy nobody can swap: this one is about to run
-        m_options.package = workFile("kept.upkg");
-
-        if (!Files::copyRootOwned(kept, m_options.package, err))
-        {
-            return false;
-        }
+        return false;
     }
 
     if (!load(err))
@@ -430,22 +444,7 @@ bool SetupSession::loadForMaintenance(const std::string& dir, Maintenance kind, 
         return false;
     }
 
-    const InstallLog recordedLog = RecordFile::logFromText(logText);
-    m_installedLog.insert(m_installedLog.end(), recordedLog.begin(), recordedLog.end());
-    m_installedDir = clean;
-    m_options.instDir = clean;
-
-    for (const Json& v : state["sections"].array())
-    {
-        m_installedSections.push_back(v.asString());
-    }
-
-    for (const auto& [k, v] : state["answers"].object())
-    {
-        m_options.vars.try_emplace(k, v.asString());
-    }
-
-    m_activationState = state["activation"].asString();
+    takeRecorded(clean, logText, state);
 
     if (kind == Maintenance::Repair || !m_options.sectionsGiven)
     {
@@ -458,25 +457,52 @@ bool SetupSession::loadForMaintenance(const std::string& dir, Maintenance kind, 
     return true;
 }
 
+bool SetupSession::useKeptPackage(const std::string& rec, std::string* err)
+{
+    const std::string kept = rec + "/setup.upkg";
+
+    if (!RecordFile::isFile(kept))
+    {
+        *err = "this installation keeps no copy of its package; give the package with --package";
+        return false;
+    }
+
+    // a copy nobody can swap: this one is about to run
+    m_options.package = workFile("kept.upkg");
+    return Files::copyRootOwned(kept, m_options.package, err);
+}
+
+void SetupSession::takeRecorded(const std::string& dir, const std::string& logText, const Json& state)
+{
+    const InstallLog recordedLog = RecordFile::logFromText(logText);
+    m_installedLog.insert(m_installedLog.end(), recordedLog.begin(), recordedLog.end());
+    m_installedDir = dir;
+    m_options.instDir = dir;
+
+    for (const Json& section : state["sections"].array())
+    {
+        m_installedSections.push_back(section.asString());
+    }
+
+    for (const auto& [name, answer] : state["answers"].object())
+    {
+        m_options.vars.try_emplace(name, answer.asString());
+    }
+
+    m_activationState = state["activation"].asString();
+}
+
 std::vector<std::string> SetupSession::selectedSections() const
 {
     std::vector<std::string> keys;
 
-    for (const SectionIR& s : m_program.sections)
+    for (const SectionIR& section : m_program.sections)
     {
-        bool on = s.required || (!m_options.sectionsGiven && !s.optional);
-
-        for (const std::string& k : m_options.sections)
+        const bool byDefault = section.required || (!m_options.sectionsGiven && !section.optional);
+        if (byDefault || containsNoCase(m_options.sections, section.id) ||
+            containsNoCase(m_options.sections, section.name))
         {
-            if (Text::equalsIgnoreCase(k, s.id) || Text::equalsIgnoreCase(k, s.name))
-            {
-                on = true;
-            }
-        }
-
-        if (on)
-        {
-            keys.push_back(s.id.empty() ? s.name : s.id);
+            keys.push_back(section.id.empty() ? section.name : section.id);
         }
     }
 
@@ -529,126 +555,130 @@ std::string SetupSession::payloadFile(const std::string& rel) const
     return !root.empty() && canon.starts_with(root + "/") && RecordFile::isFile(canon) ? canon : std::string();
 }
 
+bool SetupSession::refuse(std::string* err, const std::string& why)
+{
+    if (err)
+    {
+        *err = why;
+    }
+
+    return false;
+}
+
 bool SetupSession::fillPageAnswers(std::string* err)
 {
     // /PAGE.id.VAR=value: the page must exist and own the field, and must not contradict --set.
-    for (const PageAnswer& a : m_options.pageAnswers)
+    for (const PageAnswer& answer : m_options.pageAnswers)
     {
-        const PageIR* page = nullptr;
-
-        for (const PageIR& p : m_program.pages)
+        if (!applyPageAnswer(answer, err))
         {
-            if (p.type == "custom" && Text::equalsIgnoreCase(p.id, a.page))
-            {
-                page = &p;
-            }
-        }
-
-        if (!page)
-        {
-            if (err)
-            {
-                *err = "/PAGE." + a.page + "." + a.var + ": the script has no custom page '" + a.page + "'";
-            }
-
             return false;
         }
-
-        const auto hasVar = [&](const FieldIR& f)
-        {
-            return f.var == a.var;
-        };
-
-        const bool owns = std::any_of(page->fields.cbegin(), page->fields.cend(), hasVar);
-        if (!owns)
-        {
-            if (err)
-            {
-                *err = "/PAGE." + page->id + "." + a.var + ": page '" + page->id + "' has no field " + a.var;
-            }
-
-            return false;
-        }
-
-        const auto given = m_options.vars.find(a.var);
-        if (given != m_options.vars.end() && given->second != a.value && !m_pageAnswersApplied)
-        {
-            if (err)
-            {
-                *err = a.var + " is given twice with different values (--set and /PAGE." + page->id + "." + a.var + ")";
-            }
-
-            return false;
-        }
-
-        m_options.vars[a.var] = a.value;
     }
 
     m_pageAnswersApplied = true; // the wizard calls this again at install time, after the user may have changed answers
     m_options.pageAnswers.clear();
 
-    for (const PageIR& p : m_program.pages)
+    for (const PageIR& page : m_program.pages)
     {
-        if (p.type != "custom")
+        if (page.type == "custom" && !fillFields(page, err))
         {
-            continue;
-        }
-
-        std::set<std::string> hidden;
-        for (const FieldIR& f : p.fields)
-        {
-            // a field that does not apply (its /if checkbox is off or itself hidden) keeps the script's default,
-            // unchecked
-            const auto shown = m_options.vars.find(f.showIf);
-            if (!f.showIf.empty() &&
-                (hidden.contains(f.showIf) || shown == m_options.vars.end() || shown->second != "1"))
-            {
-                hidden.insert(f.var);
-                m_options.vars[f.var] = f.def;
-                continue;
-            }
-
-            const auto it = m_options.vars.find(f.var);
-            const std::string text = it != m_options.vars.end() ? it->second : f.def;
-            std::string norm;
-
-            std::string why;
-
-            // Defaults may still contain $VARS: validate them by their literal text, which is what a user would see.
-            if (!validateField(f, text, &norm, &why))
-            {
-                if (err)
-                {
-                    *err = "page '" + p.id + "': \"" + f.label + "\" " + why;
-                }
-
-                return false;
-            }
-
-            m_options.vars[f.var] = norm;
+            return false;
         }
     }
 
-    for (const PageIR& p : m_program.pages)
+    for (const PageIR& page : m_program.pages)
     {
-        if (p.type != "custom" || p.validate.empty())
+        if (page.type != "custom" || page.validate.empty())
         {
             continue;
         }
+
+        if (std::string why; !checkPage(page, &why))
+        {
+            return refuse(err, "page '" + page.id + "': " + why);
+        }
+    }
+
+    return true;
+}
+
+const PageIR* SetupSession::customPage(const std::string& id) const
+{
+    const PageIR* found = nullptr;
+
+    for (const PageIR& page : m_program.pages)
+    {
+        if (page.type == "custom" && Text::equalsIgnoreCase(page.id, id))
+        {
+            found = &page;
+        }
+    }
+
+    return found;
+}
+
+bool SetupSession::applyPageAnswer(const PageAnswer& answer, std::string* err)
+{
+    const PageIR* page = customPage(answer.page);
+
+    if (!page)
+    {
+        return refuse(err, "/PAGE." + answer.page + "." + answer.var + ": the script has no custom page '" +
+                               answer.page + "'");
+    }
+
+    const auto hasVar = [&](const FieldIR& field)
+    {
+        return field.var == answer.var;
+    };
+
+    if (std::ranges::none_of(page->fields, hasVar))
+    {
+        return refuse(err,
+                      "/PAGE." + page->id + "." + answer.var + ": page '" + page->id + "' has no field " + answer.var);
+    }
+
+    const auto given = m_options.vars.find(answer.var);
+    if (given != m_options.vars.end() && given->second != answer.value && !m_pageAnswersApplied)
+    {
+        return refuse(err, answer.var + " is given twice with different values (--set and /PAGE." + page->id + "." +
+                               answer.var + ")");
+    }
+
+    m_options.vars[answer.var] = answer.value;
+    return true;
+}
+
+bool SetupSession::fillFields(const PageIR& page, std::string* err)
+{
+    std::set<std::string> hidden;
+    for (const FieldIR& field : page.fields)
+    {
+        // a field that does not apply (its /if checkbox is off or itself hidden) keeps the script's default,
+        // unchecked
+        const auto shown = m_options.vars.find(field.showIf);
+        if (!field.showIf.empty() &&
+            (hidden.contains(field.showIf) || shown == m_options.vars.end() || shown->second != "1"))
+        {
+            hidden.insert(field.var);
+            m_options.vars[field.var] = field.def;
+            continue;
+        }
+
+        const auto it = m_options.vars.find(field.var);
+        const std::string text = it != m_options.vars.end() ? it->second : field.def;
+        std::string normalized;
 
         std::string why;
 
-        if (checkPage(p, &why))
+        // Defaults may still contain $VARS: validate them by their literal text, which is what a user would see.
+        if (!validateField(field, text, &normalized, &why))
         {
-            continue;
+            return refuse(err, "page '" + page.id + "': \"" + field.label + "\" " + why);
         }
 
-        if (err)
-        {
-            *err = "page '" + p.id + "': " + why;
-        }
-
-        return false;
+        m_options.vars[field.var] = normalized;
     }
 
     return true;
@@ -792,6 +822,32 @@ std::string SetupSession::redact(const std::string& line) const
     return Text::replaceAll(line, key, ActivationClient::maskKey(key));
 }
 
+// An answer that is still the script's own default is script text ($INSTDIR/data expands); anything the user
+// typed or passed is data: '$' is escaped so it can never reference, or break on, a script variable.
+std::map<std::string, std::string> SetupSession::presetVars() const
+{
+    std::map<std::string, std::string> defaults;
+
+    for (const PageIR& page : m_program.pages)
+    {
+        for (const FieldIR& field : page.fields)
+        {
+            defaults[field.var] = field.def;
+        }
+    }
+
+    std::map<std::string, std::string> preset;
+
+    for (const auto& [name, value] : m_options.vars)
+    {
+        const auto found = defaults.find(name);
+        const bool isDefault = found != defaults.end() && found->second == value;
+        preset[name] = isDefault ? value : Text::replaceAll(value, "$", "$$");
+    }
+
+    return preset;
+}
+
 RunOptions SetupSession::runOptions(Host* host) const
 {
     RunOptions options;
@@ -802,23 +858,7 @@ RunOptions SetupSession::runOptions(Host* host) const
 
     if (m_mode != "uninstall")
     {
-        // An answer that is still the script's own default is script text ($INSTDIR/data expands); anything the user
-        // typed or passed is data: '$' is escaped so it can never reference, or break on, a script variable.
-        std::map<std::string, std::string> defaults;
-
-        for (const PageIR& p : m_program.pages)
-        {
-            for (const FieldIR& f : p.fields)
-            {
-                defaults[f.var] = f.def;
-            }
-        }
-
-        for (const auto& [k, v] : m_options.vars)
-        {
-            const auto found = defaults.find(k);
-            options.presetVars[k] = found != defaults.end() && found->second == v ? v : Text::replaceAll(v, "$", "$$");
-        }
+        options.presetVars = presetVars();
     }
 
     options.language = language();
@@ -839,50 +879,58 @@ RunOptions SetupSession::runOptions(Host* host) const
     return options;
 }
 
+std::vector<std::string> SetupSession::missingRequirements() const
+{
+    std::vector<std::string> missing;
+
+    if (m_program.requirements.empty())
+    {
+        return missing;
+    }
+
+    for (const RequirementStatus& status : requirements())
+    {
+        if (!status.met && !status.willInstall)
+        {
+            missing.push_back(status.message);
+        }
+    }
+
+    return missing;
+}
+
 // Page answers, requirements and the license, before any op: a failure is returned as the run's result.
 RunResult SetupSession::checkBeforeInstall(Host* host, LoggingHost* logging)
 {
-    RunResult bad;
+    RunResult result;
 
     if (std::string pageErr; !fillPageAnswers(&pageErr))
     {
-        bad.error = pageErr;
-        return bad;
+        result.error = pageErr;
+        return result;
     }
 
     m_activationFailed = false;
     m_requirementsFailed = false;
-    std::vector<std::string> missing;
 
-    if (!m_program.requirements.empty())
-    {
-        for (const RequirementStatus& st : requirements())
-        {
-            if (!st.met && !st.willInstall)
-            {
-                missing.push_back(st.message);
-            }
-        }
-    }
-
-    if (!missing.empty())
+    if (const std::vector<std::string> missing = missingRequirements(); !missing.empty())
     {
         // before the license check: a computer that cannot run the program installs nothing
         m_requirementsFailed = true;
-        bad.error = "requirements not met: " + Text::join(missing, " ");
+        result.error = "requirements not met: " + Text::join(missing, " ");
 
         if (logging)
         {
-            logging->finished(bad, false);
+            logging->finished(result, false);
         }
 
-        return bad;
+        return result;
     }
 
     if (!activationPending() || m_options.dryRun)
     {
-        bad.ok = true;
-        return bad;
+        result.ok = true;
+        return result;
     }
 
     // silent runs (the wizard has done this on the license page): nothing is installed without an approved key
@@ -897,14 +945,14 @@ RunResult SetupSession::checkBeforeInstall(Host* host, LoggingHost* logging)
     if (std::string why; !acceptActivation(outcome, &why))
     {
         m_activationFailed = true;
-        bad.error = "license activation failed: " + why;
+        result.error = "license activation failed: " + why;
 
         if (logging)
         {
-            logging->finished(bad, false);
+            logging->finished(result, false);
         }
 
-        return bad;
+        return result;
     }
 
     if (host)
@@ -914,8 +962,8 @@ RunResult SetupSession::checkBeforeInstall(Host* host, LoggingHost* logging)
                          : "Activation: approved");
     }
 
-    bad.ok = true;
-    return bad;
+    result.ok = true;
+    return result;
 }
 
 RunResult SetupSession::install(Host* host)
@@ -924,9 +972,9 @@ RunResult SetupSession::install(Host* host)
 
     if (!m_options.logFile.empty())
     {
-        const auto redactLine = [this](const std::string& l)
+        const auto redactLine = [this](const std::string& line)
         {
-            return redact(l);
+            return redact(line);
         };
 
         logging = std::make_unique<LoggingHost>(host, m_options.logFile, redactLine);
@@ -939,43 +987,7 @@ RunResult SetupSession::install(Host* host)
     }
 
     RunOptions options = runOptions(host);
-    RunResult result;
-
-    if (m_mode == "modify")
-    {
-        const std::vector<std::string> now = selectedSections();
-        std::vector<std::string> remove;
-        std::vector<std::string> add;
-
-        for (const std::string& k : m_installedSections)
-        {
-            if (!containsNoCase(now, k))
-            {
-                remove.push_back(k);
-            }
-        }
-
-        for (const std::string& k : now)
-        {
-            if (!containsNoCase(m_installedSections, k))
-            {
-                add.push_back(k);
-            }
-        }
-
-        if (host)
-        {
-            host->detail(remove.empty() && add.empty()
-                             ? std::string("Nothing to change")
-                             : "Modify: adding " + orNothing(add) + "; removing " + orNothing(remove));
-        }
-
-        result = Interpreter::modify(m_program, m_installedLog, remove, add, options);
-    }
-    else
-    {
-        result = Interpreter::run(m_program, options);
-    }
+    RunResult result = m_mode == "modify" ? modifySections(host, options) : Interpreter::run(m_program, options);
 
     if (logging)
     {
@@ -989,30 +1001,67 @@ RunResult SetupSession::install(Host* host)
 
     if (m_mode == "repair")
     {
-        // Ops log only what they create, and a repair finds most things in place: keep what the installation had,
-        // with this run's entries replacing those for the same target.
-        InstallLog merged;
-        std::set<std::pair<std::string, std::string>> fresh;
-
-        for (const InstallLogEntry& e : result.installLog)
-        {
-            fresh.insert({ e.kind, e.target });
-        }
-
-        for (const InstallLogEntry& e : m_installedLog)
-        {
-            if (!fresh.contains({ e.kind, e.target }))
-            {
-                merged.push_back(e);
-            }
-        }
-
-        merged.insert(merged.end(), result.installLog.begin(), result.installLog.end());
-        result.installLog = std::move(merged);
+        keepEarlierEntries(&result.installLog);
     }
 
     writeRecord(options, result);
     return result;
+}
+
+std::vector<std::string> SetupSession::notIn(const std::vector<std::string>& list,
+                                             const std::vector<std::string>& others)
+{
+    std::vector<std::string> left;
+
+    for (const std::string& one : list)
+    {
+        if (!containsNoCase(others, one))
+        {
+            left.push_back(one);
+        }
+    }
+
+    return left;
+}
+
+RunResult SetupSession::modifySections(Host* host, const RunOptions& options) const
+{
+    const std::vector<std::string> now = selectedSections();
+    const std::vector<std::string> remove = notIn(m_installedSections, now);
+    const std::vector<std::string> add = notIn(now, m_installedSections);
+
+    if (host)
+    {
+        host->detail(remove.empty() && add.empty()
+                         ? std::string("Nothing to change")
+                         : "Modify: adding " + orNothing(add) + "; removing " + orNothing(remove));
+    }
+
+    return Interpreter::modify(m_program, m_installedLog, remove, add, options);
+}
+
+// Ops log only what they create, and a repair finds most things in place: keep what the installation had,
+// with this run's entries replacing those for the same target.
+void SetupSession::keepEarlierEntries(InstallLog* log) const
+{
+    InstallLog merged;
+    std::set<std::pair<std::string, std::string>> fresh;
+
+    for (const InstallLogEntry& entry : *log)
+    {
+        fresh.insert({ entry.kind, entry.target });
+    }
+
+    for (const InstallLogEntry& entry : m_installedLog)
+    {
+        if (!fresh.contains({ entry.kind, entry.target }))
+        {
+            merged.push_back(entry);
+        }
+    }
+
+    merged.insert(merged.end(), log->begin(), log->end());
+    *log = std::move(merged);
 }
 
 const Program& SetupSession::uninstallProgram() const
@@ -1023,10 +1072,10 @@ const Program& SetupSession::uninstallProgram() const
 
 // The installation record, so `--uninstall DIR` works later. A failure here is reported, not fatal: the product is
 // installed, only automatic uninstall is unavailable.
-void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
+void SetupSession::writeRecord(const RunOptions& options, RunResult& result)
 {
     std::string err;
-    const std::string dir = Interpreter::defaultInstallDir(m_program, o, &err);
+    const std::string dir = Interpreter::defaultInstallDir(m_program, options, &err);
     const std::string rec = RecordFile::join(dir, kRecordDir);
     // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later
     // must get the previous record back too.
@@ -1036,118 +1085,25 @@ void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
     if (m_sink)
     {
         journal.emplace(*m_sink, m_backupDir);
-        Undo::List undo;
-
-        if (!RecordFile::exists(rec))
-        {
-            undo.push_back(Undo::removeDir(rec)); // applied last (undo runs in reverse)
-        }
-
-        for (const char* name : { "program.udsc", "install-log.json", "activation.json", "state.json", "setup.upkg" })
-        {
-            const std::string path = rec + "/" + name;
-
-            if (!RecordFile::exists(path))
-            {
-                undo.push_back(Undo::removeFile(path));
-                continue;
-            }
-
-            const std::string backup = journal->newBackupPath(name);
-
-            std::string text;
-            if (!Files::copyFileDurable(path, backup, &text))
-            {
-                r.warnings.push_back(text);
-                continue;
-            }
-
-            undo.push_back(Undo::restoreFile(path, backup, Files::modeOf(path)));
-        }
-
-        recordSeq = journal->begin("InstallRecord", { rec }, undo);
+        recordSeq = journal->begin("InstallRecord", { rec }, undoOfRecord(rec, &*journal, &result));
     }
 
     const std::string program = recordedProgram();
-    const std::string log = InstallLogEntry::toJson(r.installLog).dump();
+    const std::string log = InstallLogEntry::toJson(result.installLog).dump();
 
     if (!Files::makeRootOwnedDir(rec, &err) || !RecordFile::writeAtomic(rec + "/program.udsc", program) ||
         !RecordFile::writeAtomic(rec + "/install-log.json", log))
     {
-        r.warnings.push_back("could not write the installation record in " + rec + "; --uninstall will not work");
+        result.warnings.push_back("could not write the installation record in " + rec + "; --uninstall will not work");
     }
 
-    // What Modify / Repair need later: the sections and the answers (never the license key).
-    Json answers = Json::Object{};
-
-    for (const auto& [k, v] : m_options.vars)
+    if (!RecordFile::writeAtomic(rec + "/state.json", recordedState(dir, program, log).dump()))
     {
-        if (k != activation().keyVar)
-        {
-            answers.set(k, v);
-        }
+        result.warnings.push_back("could not record the installation choices; Modify and Repair will not work");
     }
 
-    Json sections = Json::Array{};
-
-    for (const std::string& s : selectedSections())
-    {
-        sections.push(s);
-    }
-
-    Json state = Json::Object{};
-    state.set("sections", sections)
-        .set("answers", answers)
-        .set("activation", m_activationState)
-        .set("version", m_program.version)
-        .set("dir", Fs::cleanPath(Fs::absolutePath(dir)))
-        .set("program_sha256", RecordFile::digest(program))
-        .set("log_sha256", RecordFile::digest(log));
-
-    if (!RecordFile::writeAtomic(rec + "/state.json", state.dump()))
-    {
-        r.warnings.push_back("could not record the installation choices; Modify and Repair will not work");
-    }
-
-    // A copy of the package, when the script offers Modify in Add/Remove Programs (the original may be gone by then).
-    const std::string keptPkg = rec + "/setup.upkg";
-    if (offersModify())
-    {
-        const std::string src = workFile("package.upkg");
-        if (RecordFile::canonical(src) != RecordFile::canonical(keptPkg))
-        {
-            if (!Files::copyFile(src, keptPkg, nullptr) || (Files::guarded() && !Files::setMode(keptPkg, 0644)))
-            {
-                r.warnings.push_back(
-                    "could not keep a copy of the package; Modify and Repair will need it given with --package");
-            }
-        }
-    }
-    else
-    {
-        Files::removeFileOrLink(keptPkg);
-    }
-
-    // What uninstall needs to free this computer's seat: the key's hash only, never the key.
-    const std::string actFile = rec + "/activation.json";
-    if (!activation().deactivateUrl.empty() && m_activationState == "online")
-    {
-        Json object = Json::Object{};
-        object.set("url", activation().deactivateUrl)
-            .set("key_sha256", ActivationClient::keyHash(m_activatedKey))
-            .set("product", m_program.product)
-            .set("root_key", base::Crypto::toBase64(m_rootKey))
-            .set("timeout", activation().timeoutSec);
-
-        if (!RecordFile::writeAtomic(actFile, object.dump()))
-        {
-            r.warnings.push_back("could not record the activation; uninstall will not free this computer's seat");
-        }
-    }
-    else
-    {
-        Files::removeFileOrLink(actFile); // a reinstall without activation must not free a seat it does not hold
-    }
+    keepPackage(rec, &result);
+    recordActivation(rec, &result);
 
     if (!journal)
     {
@@ -1159,6 +1115,121 @@ void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
     if (m_commitOnSuccess)
     {
         journal->commit();
+    }
+}
+
+// What puts the record back that is there now, with a backup of each of its files.
+Undo::List SetupSession::undoOfRecord(const std::string& rec, Journal* journal, RunResult* result)
+{
+    Undo::List undo;
+
+    if (!RecordFile::exists(rec))
+    {
+        undo.push_back(Undo::removeDir(rec)); // applied last (undo runs in reverse)
+    }
+
+    for (const char* name : { "program.udsc", "install-log.json", "activation.json", "state.json", "setup.upkg" })
+    {
+        const std::string path = rec + "/" + name;
+
+        if (!RecordFile::exists(path))
+        {
+            undo.push_back(Undo::removeFile(path));
+            continue;
+        }
+
+        const std::string backup = journal->newBackupPath(name);
+
+        std::string why;
+        if (!Files::copyFileDurable(path, backup, &why))
+        {
+            result->warnings.push_back(why);
+            continue;
+        }
+
+        undo.push_back(Undo::restoreFile(path, backup, Files::modeOf(path)));
+    }
+
+    return undo;
+}
+
+// What Modify / Repair need later: the sections and the answers (never the license key).
+Json SetupSession::recordedState(const std::string& dir, const std::string& program, const std::string& log) const
+{
+    Json answers = Json::Object{};
+
+    for (const auto& [name, answer] : m_options.vars)
+    {
+        if (name != activation().keyVar)
+        {
+            answers.set(name, answer);
+        }
+    }
+
+    Json sections = Json::Array{};
+
+    for (const std::string& section : selectedSections())
+    {
+        sections.push(section);
+    }
+
+    Json state = Json::Object{};
+    state.set("sections", sections)
+        .set("answers", answers)
+        .set("activation", m_activationState)
+        .set("version", m_program.version)
+        .set("dir", Fs::cleanPath(Fs::absolutePath(dir)))
+        .set("program_sha256", RecordFile::digest(program))
+        .set("log_sha256", RecordFile::digest(log));
+    return state;
+}
+
+// A copy of the package, when the script offers Modify in Add/Remove Programs (the original may be gone by then).
+void SetupSession::keepPackage(const std::string& rec, RunResult* result) const
+{
+    const std::string keptPkg = rec + "/setup.upkg";
+
+    if (!offersModify())
+    {
+        Files::removeFileOrLink(keptPkg);
+        return;
+    }
+
+    const std::string src = workFile("package.upkg");
+
+    if (RecordFile::canonical(src) == RecordFile::canonical(keptPkg))
+    {
+        return;
+    }
+
+    if (!Files::copyFile(src, keptPkg, nullptr) || (Files::guarded() && !Files::setMode(keptPkg, 0644)))
+    {
+        result->warnings.push_back(
+            "could not keep a copy of the package; Modify and Repair will need it given with --package");
+    }
+}
+
+// What uninstall needs to free this computer's seat: the key's hash only, never the key.
+void SetupSession::recordActivation(const std::string& rec, RunResult* result) const
+{
+    const std::string actFile = rec + "/activation.json";
+
+    if (activation().deactivateUrl.empty() || m_activationState != "online")
+    {
+        Files::removeFileOrLink(actFile); // a reinstall without activation must not free a seat it does not hold
+        return;
+    }
+
+    Json seat = Json::Object{};
+    seat.set("url", activation().deactivateUrl)
+        .set("key_sha256", ActivationClient::keyHash(m_activatedKey))
+        .set("product", m_program.product)
+        .set("root_key", base::Crypto::toBase64(m_rootKey))
+        .set("timeout", activation().timeoutSec);
+
+    if (!RecordFile::writeAtomic(actFile, seat.dump()))
+    {
+        result->warnings.push_back("could not record the activation; uninstall will not free this computer's seat");
     }
 }
 

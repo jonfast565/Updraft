@@ -10,7 +10,9 @@
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/base/CommandLine.h"
 
+#include <functional>
 #include <iosfwd>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -27,9 +29,11 @@ public:
 private:
     using Admin = updraft::accounts::AccountAdmin;
     using Account = updraft::accounts::Account;
+    using OnAccount = std::function<std::string(const Account&)>; // "" or why not
     static updraft::base::CommandLine commandLine();
     static std::optional<std::string> databaseUrl(const updraft::base::CommandLine& c, std::string* why);
-    static int act(const updraft::base::CommandLine& c, updraft::accounts::AccountStore& store, Admin& admin);
+    static int act(const updraft::base::CommandLine& line, updraft::accounts::AccountStore& store, Admin& admin);
+    static std::map<std::string, OnAccount> accountVerbs(Admin& admin); // `admin` has to outlive them
     static std::string add(const updraft::base::CommandLine& c, Admin& admin, const std::string& name);
     static std::string list(const updraft::accounts::AccountStore& store);
     static std::string setting(Admin& admin, const std::string& name, const std::string& value);

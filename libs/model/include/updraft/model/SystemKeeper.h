@@ -83,11 +83,14 @@ private:
     bool load();
     bool save() const;
     void undoTrial();
+    void undoTrialOf(const std::string& id, const SystemRecord::Entry& entry);
     void takeBack(const std::string& id, const char* what);
     void takeBackDropped(const Wish& wish);
     void forgetLocked(const Wish& wish, const std::vector<const SystemItem*>& items);
     void giveBack(const Wish& wish);
     void sameUnderOtherNames(const std::vector<const SystemItem*>& items);
+    // `item` goes on with the record of the same thing under a name that none of `items` has any more.
+    void takeOtherName(const SystemItem& item, const std::vector<const SystemItem*>& items);
     SystemState one(const SystemItem& item, const Wish& wish);
     SystemState change(const SystemItem& item, const SystemPart::Seen& seen, bool onTrial, bool again);
 

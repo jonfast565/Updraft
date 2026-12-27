@@ -122,15 +122,224 @@ static int shot(const char* file)
     return fclose(otherFile);
 }
 
+/* What the steps are done to. */
+struct Drive
+{
+    HWND main;
+    HWND window; /* the main one, or the dialog that is open */
+};
+
+static BOOL doWait(struct Drive* drive, const char* with)
+{
+    (void)drive;
+    Sleep(atoi(with));
+    return TRUE;
+}
+
+static BOOL doDialog(struct Drive* drive, const char* with)
+{
+    (void)with;
+    drive->window = GetLastActivePopup(drive->main);
+
+    if (drive->window == drive->main)
+    {
+        puts("no dialog");
+    }
+
+    return TRUE;
+}
+
+static BOOL doWindow(struct Drive* drive, const char* with)
+{
+    (void)with;
+    drive->window = drive->main;
+    return TRUE;
+}
+
+static BOOL doKey(struct Drive* drive, const char* with)
+{
+    int code;
+    int id;
+    HWND to;
+
+    if (sscanf(with, "%d,%d", &code, &id) != 2)
+    {
+        return FALSE;
+    }
+
+    to = GetDlgItem(drive->window, id);
+    PostMessageA(to, WM_KEYDOWN, code, 0);
+    PostMessageA(to, WM_KEYUP, code, 0);
+    Sleep(500);
+    return TRUE;
+}
+
+static BOOL doPress(struct Drive* drive, const char* with)
+{
+    HWND to = GetDlgItem(drive->window, atoi(with));
+
+    if (!IsWindowEnabled(to))
+    {
+        printf("press:%s rests\n", with);
+    }
+
+    SetForegroundWindow(drive->window);
+    Sleep(500); /* as a real click does: a button behind another program's window takes none */
+    PostMessageA(to, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(8, 8));
+    Sleep(200);
+    PostMessageA(to, WM_LBUTTONUP, 0, MAKELONG(8, 8));
+    Sleep(300);
+    return TRUE;
+}
+
+static BOOL doShot(struct Drive* drive, const char* with)
+{
+    (void)drive;
+
+    if (shot(with))
+    {
+        printf("no picture %s\n", with);
+    }
+
+    return TRUE;
+}
+
+static BOOL doMenu(struct Drive* drive, const char* with)
+{
+    PostMessageA(drive->window, WM_COMMAND, atoi(with), 0);
+    return TRUE;
+}
+
+static BOOL doAsk(struct Drive* drive, const char* with)
+{
+    if (!SendMessageA(GetDlgItem(GetLastActivePopup(drive->window), 210), WM_SETTEXT, 0, (LPARAM)with))
+    {
+        puts("no question");
+    }
+
+    Sleep(500);
+    return TRUE;
+}
+
+static BOOL doTray(struct Drive* drive, const char* with)
+{
+    PostMessageA(drive->window, WM_APP + 1, 1, atoi(with));
+    Sleep(800);
+    return TRUE;
+}
+
+/* write: and there:, which has no text */
+static BOOL doWrite(struct Drive* drive, const char* with)
+{
+    char kind[64];
+    const char* text = strchr(with, ',');
+    HWND other;
+    HWND edit;
+    (void)drive;
+    sprintf(kind, "%.*s", (int)(text ? text - with : (long)strlen(with)), with);
+    other = FindWindowA(kind, NULL);
+    edit = other && text ? FindWindowExA(other, NULL, "Edit", NULL) : NULL;
+
+    if (edit)
+    {
+        SendMessageA(edit, WM_SETTEXT, 0, (LPARAM)(text + 1));
+        SendMessageA(edit, EM_SETMODIFY, TRUE, 0);
+    }
+
+    printf("%s %s\n", kind, other ? "runs" : "is gone");
+    return TRUE;
+}
+
+static BOOL doText(struct Drive* drive, const char* with)
+{
+    const char* text = strchr(with, ',');
+    SendMessageA(GetDlgItem(drive->window, atoi(with)), WM_SETTEXT, 0, (LPARAM)(text ? text + 1 : ""));
+    Sleep(500);
+    return TRUE;
+}
+
+static BOOL doPick(struct Drive* drive, const char* with)
+{
+    HWND to = GetDlgItem(drive->window, atoi(with));
+    SendMessageA(to, CB_SETCURSEL, atoi(strchr(with, ',') + 1), 0);
+    SendMessageA(drive->window, WM_COMMAND, MAKEWPARAM(atoi(with), CBN_SELCHANGE), (LPARAM)to);
+    Sleep(500);
+    return TRUE;
+}
+
+static BOOL doYes(struct Drive* drive, const char* with)
+{
+    (void)with;
+    PostMessageA(asked(drive->main), WM_COMMAND, IDOK, 0);
+    Sleep(500);
+    return TRUE;
+}
+
+static BOOL doNo(struct Drive* drive, const char* with)
+{
+    (void)with;
+    PostMessageA(asked(drive->main), WM_COMMAND, IDCANCEL, 0);
+    Sleep(500);
+    return TRUE;
+}
+
+static BOOL doClose(struct Drive* drive, const char* with)
+{
+    (void)with;
+    PostMessageA(drive->window, WM_CLOSE, 0, 0);
+    return TRUE;
+}
+
+/* With a colon, more follows the name; without one it is the whole step. FALSE: not understood. */
+static const struct
+{
+    const char* name;
+    BOOL (*act)(struct Drive* drive, const char* with);
+} kSteps[] =
+{
+    { "wait:", doWait },
+    { "dialog", doDialog },
+    { "window", doWindow },
+    { "key:", doKey },
+    { "press:", doPress },
+    { "shot:", doShot },
+    { "menu:", doMenu },
+    { "ask:", doAsk },
+    { "tray:", doTray },
+    { "write:", doWrite },
+    { "there:", doWrite },
+    { "text:", doText },
+    { "pick:", doPick },
+    { "yes", doYes },
+    { "no", doNo },
+    { "close", doClose }
+};
+
+static BOOL step(struct Drive* drive, const char* all)
+{
+    const char* colon = strchr(all, ':');
+    size_t i;
+    for (i = 0; i < sizeof kSteps / sizeof *kSteps; ++i)
+    {
+        const char* name = kSteps[i].name;
+        const BOOL same = strchr(name, ':') ? !strncmp(all, name, strlen(name)) : !strcmp(all, name);
+        if (same)
+        {
+            return kSteps[i].act(drive, colon ? colon + 1 : "");
+        }
+    }
+
+    return FALSE;
+}
+
 int main(int argc, char** argv)
 {
-    HWND main = updraft();
-    HWND window = main;
+    struct Drive drive;
     int i;
-    int x;
-    int y;
+    drive.main = updraft();
+    drive.window = drive.main;
 
-    if (!window)
+    if (!drive.window)
     {
         puts("no window");
         return 1;
@@ -138,120 +347,9 @@ int main(int argc, char** argv)
 
     for (i = 1; i < argc; ++i)
     {
-        const char* a = argv[i];
-        const char* v = strchr(a, ':') ? strchr(a, ':') + 1 : "";
-        if (!strncmp(a, "wait:", 5))
+        if (!step(&drive, argv[i]))
         {
-            Sleep(atoi(v));
-        }
-        else if (!strcmp(a, "dialog"))
-        {
-            window = GetLastActivePopup(main);
-
-            if (window == main)
-            {
-                puts("no dialog");
-            }
-        }
-        else if (!strcmp(a, "window"))
-        {
-            window = main;
-        }
-        else if (!strncmp(a, "key:", 4) && sscanf(v, "%d,%d", &x, &y) == 2)
-        {
-            HWND to = GetDlgItem(window, y);
-            PostMessageA(to, WM_KEYDOWN, x, 0);
-            PostMessageA(to, WM_KEYUP, x, 0);
-            Sleep(500);
-        }
-        else if (!strncmp(a, "press:", 6))
-        {
-            HWND to = GetDlgItem(window, atoi(v));
-
-            if (!IsWindowEnabled(to))
-            {
-                printf("%s rests\n", a);
-            }
-
-            SetForegroundWindow(window);
-            Sleep(500); /* as a real click does: a button behind another program's window takes none */
-            PostMessageA(to, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(8, 8));
-            Sleep(200);
-            PostMessageA(to, WM_LBUTTONUP, 0, MAKELONG(8, 8));
-            Sleep(300);
-        }
-        else if (!strncmp(a, "shot:", 5))
-        {
-            if (shot(v))
-            {
-                printf("no picture %s\n", v);
-            }
-        }
-        else if (!strncmp(a, "menu:", 5))
-        {
-            PostMessageA(window, WM_COMMAND, atoi(v), 0);
-        }
-        else if (!strncmp(a, "ask:", 4))
-        {
-            if (!SendMessageA(GetDlgItem(GetLastActivePopup(window), 210), WM_SETTEXT, 0, (LPARAM)v))
-            {
-                puts("no question");
-            }
-
-            Sleep(500);
-        }
-        else if (!strncmp(a, "tray:", 5))
-        {
-            PostMessageA(window, WM_APP + 1, 1, atoi(v));
-            Sleep(800);
-        }
-        else if (!strncmp(a, "write:", 6) || !strncmp(a, "there:", 6))
-        {
-            char kind[64];
-            const char* text = strchr(v, ',');
-            HWND other;
-            HWND edit;
-            sprintf(kind, "%.*s", (int)(text ? text - v : (long)strlen(v)), v);
-            other = FindWindowA(kind, NULL);
-            edit = other && text ? FindWindowExA(other, NULL, "Edit", NULL) : NULL;
-
-            if (edit)
-            {
-                SendMessageA(edit, WM_SETTEXT, 0, (LPARAM)(text + 1));
-                SendMessageA(edit, EM_SETMODIFY, TRUE, 0);
-            }
-
-            printf("%s %s\n", kind, other ? "runs" : "is gone");
-        }
-        else if (!strncmp(a, "text:", 5))
-        {
-            SendMessageA(GetDlgItem(window, atoi(v)), WM_SETTEXT, 0,
-                         (LPARAM)(strchr(v, ',') ? strchr(v, ',') + 1 : ""));
-            Sleep(500);
-        }
-        else if (!strncmp(a, "pick:", 5))
-        {
-            SendMessageA(GetDlgItem(window, atoi(v)), CB_SETCURSEL, atoi(strchr(v, ',') + 1), 0);
-            SendMessageA(window, WM_COMMAND, MAKEWPARAM(atoi(v), CBN_SELCHANGE), (LPARAM)GetDlgItem(window, atoi(v)));
-            Sleep(500);
-        }
-        else if (!strcmp(a, "yes"))
-        {
-            PostMessageA(asked(main), WM_COMMAND, IDOK, 0);
-            Sleep(500);
-        }
-        else if (!strcmp(a, "no"))
-        {
-            PostMessageA(asked(main), WM_COMMAND, IDCANCEL, 0);
-            Sleep(500);
-        }
-        else if (!strcmp(a, "close"))
-        {
-            PostMessageA(window, WM_CLOSE, 0, 0);
-        }
-        else
-        {
-            printf("what is %s?\n", a);
+            printf("what is %s?\n", argv[i]);
         }
     }
 

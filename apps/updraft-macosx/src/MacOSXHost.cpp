@@ -561,6 +561,20 @@ RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string& 
     return wait(child, timeoutSeconds);
 }
 
+RunResult MacOSXHost::resultOf(int status)
+{
+    if (WIFEXITED(status) && WEXITSTATUS(status) != kCannotStart)
+    {
+        return { RunResult::End::Exited, WEXITSTATUS(status), {} };
+    }
+
+    return
+    {
+        RunResult::End::NotStarted, -1,
+        WIFSIGNALED(status) ? "Stopped by signal " + std::to_string(WTERMSIG(status)) : "Could not be started"
+    };
+}
+
 RunResult MacOSXHost::wait(int child, int seconds)
 {
     constexpr useconds_t kStep = 100 * 1000;
@@ -579,17 +593,7 @@ RunResult MacOSXHost::wait(int child, int seconds)
 
         if (ended == child)
         {
-            if (WIFEXITED(status) && WEXITSTATUS(status) != kCannotStart)
-            {
-                return { RunResult::End::Exited, WEXITSTATUS(status), {} };
-            }
-
-            return
-            {
-                RunResult::End::NotStarted, -1,
-                WIFSIGNALED(status) ? "Stopped by signal " + std::to_string(WTERMSIG(status))
-                                    : "Could not be started"
-            };
+            return resultOf(status);
         }
 
         if (i == steps)

@@ -461,31 +461,7 @@ public:
 
             for (int step = 0; step < 6; ++step)
             {
-                const QString sec = gen.name();
-                const QString key = gen.name();
-                const QString val = gen.name();
-                switch (gen.below(3))
-                {
-                case 0:
-                    ref.set(sec, key, val);
-                    ini.set(sec.toStdString(), key.toStdString(), val.toStdString());
-                    break;
-                case 1:
-                    UPDRAFT_COMPARE(ini.remove(sec.toStdString(), key.toStdString()), ref.remove(sec, key));
-                    break;
-                default:
-                {
-                    const auto otherRef = ref.get(sec, key);
-                    const auto otherIni = ini.get(sec.toStdString(), key.toStdString());
-                    UPDRAFT_COMPARE(bool(otherIni), bool(otherRef));
-
-                    if (otherRef)
-                    {
-                        UPDRAFT_COMPARE(q(*otherIni), *otherRef);
-                    }
-                }
-                }
-
+                changeBoth(gen, ref, ini);
                 REQUIRE_MESSAGE(QByteArray::fromStdString(ini.serialize()) == ref.serialize(), raw.constData());
             }
         }
@@ -642,6 +618,36 @@ public:
         IniText ini = IniText::parse("[S]\nraw=\xff\xfe\n");
         ini.set("S", "k", "v");
         UPDRAFT_COMPARE(ini.serialize(), std::string("[S]\nraw=\xff\xfe\nk=v\n"));
+    }
+
+private:
+    // One random step, the same for both: a value is set, removed or read.
+    static void changeBoth(Gen& gen, reference::Ini& ref, IniText& ini)
+    {
+        const QString section = gen.name();
+        const QString key = gen.name();
+        const QString value = gen.name();
+        switch (gen.below(3))
+        {
+        case 0:
+            ref.set(section, key, value);
+            ini.set(section.toStdString(), key.toStdString(), value.toStdString());
+            break;
+        case 1:
+            UPDRAFT_COMPARE(ini.remove(section.toStdString(), key.toStdString()), ref.remove(section, key));
+            break;
+        default:
+        {
+            const auto want = ref.get(section, key);
+            const auto got = ini.get(section.toStdString(), key.toStdString());
+            UPDRAFT_COMPARE(bool(got), bool(want));
+
+            if (want)
+            {
+                UPDRAFT_COMPARE(q(*got), *want);
+            }
+        }
+        }
     }
 };
 

@@ -48,9 +48,9 @@ std::optional<std::uint32_t> Address::ipv4(std::string_view server)
 
 std::optional<Address> Address::parse(std::string_view text, const Paths& paths, std::string* why, bool secure)
 {
-    const auto fail = [why](const char* m)
+    const auto fail = [why](const char* problem)
     {
-        *why = m;
+        *why = problem;
         return std::nullopt;
     };
 
@@ -95,14 +95,32 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
     address.m_kind = url->scheme() == "http" ? Kind::Http : url->scheme() == "https" ? Kind::Https : Kind::Gopher;
     address.m_port = url->port() > 0 ? url->port() : address.usualPort();
 
-    std::string path = url->path();
+    const auto folder = folderOn(address.m_kind, url->path(), why);
+
+    if (!folder)
+    {
+        return std::nullopt;
+    }
+
+    address.m_path = *folder;
+    return address;
+}
+
+// The folder on a server, as it is asked for.
+std::optional<std::string> Address::folderOn(Kind kind, std::string path, std::string* why)
+{
+    const auto fail = [why](const char* problem)
+    {
+        *why = problem;
+        return std::nullopt;
+    };
 
     if (Url::removeDotSegments(path) != path)
     {
         return fail("source.url must not have . or .. in it");
     }
 
-    if (address.m_kind == Kind::Gopher && path.size() > 1)
+    if (kind == Kind::Gopher && path.size() > 1)
     {
         // gopher://server/1/updates: a letter for the kind of thing, then the selector
         if (path.size() > 2 && path[2] != '/')
@@ -118,23 +136,22 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
         path.pop_back();
     }
 
-    if (address.m_kind == Kind::Gopher)
+    if (kind == Kind::Gopher)
     {
         path = Url::percentDecode(path);
     }
 
-    const auto matches = [](unsigned char c)
+    const auto isUnusable = [](unsigned char c)
     {
         return c < 0x20 || c >= 0x7f;
     };
 
-    if (path.size() > 500 || std::any_of(path.begin(), path.end(), matches))
+    if (path.size() > 500 || std::any_of(path.begin(), path.end(), isUnusable))
     {
         return fail("source.url has a folder this client cannot ask for");
     }
 
-    address.m_path = path;
-    return address;
+    return path;
 }
 
 std::optional<Address> Address::redirected(std::string_view location, std::string* why) const

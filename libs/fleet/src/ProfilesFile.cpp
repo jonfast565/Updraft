@@ -386,6 +386,33 @@ bool ProfilesFile::read(const std::string& path, Netboot* out, std::string* why)
     return parse(*text, folderOf(path), out, why);
 }
 
+bool ProfilesFile::takeConfig(const std::string& folder, Json* profile, std::string* why)
+{
+    const std::string config = (*profile)["config"].asString();
+
+    if (!config.starts_with("@"))
+    {
+        return true;
+    }
+
+    const std::string name = config.substr(1);
+
+    if (!Fetch::validName(name))
+    {
+        return refuse(why, "\"config\": \"@name\" must name a file next to the profiles file");
+    }
+
+    const auto body = base::Fs::readFile(folder + "/" + name, Netboot::kMaxConfigBytes + 1, why);
+
+    if (!body)
+    {
+        return refuse(why, "cannot read " + name);
+    }
+
+    profile->set("config", *body);
+    return true;
+}
+
 bool ProfilesFile::parse(std::string_view json, const std::string& folder, Netboot* out, std::string* why)
 {
     auto doc = Json::parse(json);
@@ -404,29 +431,14 @@ bool ProfilesFile::parse(std::string_view json, const std::string& folder, Netbo
 
     Json resolved = Json::Array{};
 
-    for (Json p : list.array())
+    for (Json profile : list.array())
     {
-        const std::string config = p["config"].asString();
-        if (config.starts_with("@"))
+        if (!takeConfig(folder, &profile, why))
         {
-            const std::string name = config.substr(1);
-
-            if (!Fetch::validName(name))
-            {
-                return refuse(why, "\"config\": \"@name\" must name a file next to the profiles file");
-            }
-
-            const auto body = base::Fs::readFile(folder + "/" + name, Netboot::kMaxConfigBytes + 1, why);
-
-            if (!body)
-            {
-                return refuse(why, "cannot read " + name);
-            }
-
-            p.set("config", *body);
+            return false;
         }
 
-        resolved.push(std::move(p));
+        resolved.push(std::move(profile));
     }
 
     return Netboot::read(resolved, out, why, true);

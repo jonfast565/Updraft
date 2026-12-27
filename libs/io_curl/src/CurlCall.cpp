@@ -60,115 +60,135 @@ void CurlCall::choose(CURL* e, const ProxyChoice& c)
 
 bool CurlCall::configure()
 {
-    CURL* currentEasy = easy();
+    CURL* curl = easy();
 
-    if (!currentEasy)
+    if (!curl)
     {
         return false;
     }
 
-    curl_easy_setopt(currentEasy, CURLOPT_PRIVATE, this);
-    curl_easy_setopt(currentEasy, CURLOPT_URL, m_req.url.c_str());
-    curl_easy_setopt(currentEasy, CURLOPT_ERRORBUFFER, m_error);
-    curl_easy_setopt(currentEasy, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(currentEasy, CURLOPT_TCP_KEEPALIVE,
+    setConnection(curl);
+    setTrust(curl);
+    setRoute(curl);
+    setHeaders(curl);
+    setMethod(curl);
+    return true;
+}
+
+void CurlCall::setConnection(CURL* curl)
+{
+    curl_easy_setopt(curl, CURLOPT_PRIVATE, this);
+    curl_easy_setopt(curl, CURLOPT_URL, m_req.url.c_str());
+    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, m_error);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE,
                      1L); // a router may forget a connection that is quiet for a minute
-    curl_easy_setopt(currentEasy, CURLOPT_TCP_KEEPIDLE, 30L);
-    curl_easy_setopt(currentEasy, CURLOPT_TCP_KEEPINTVL, 30L);
-    curl_easy_setopt(currentEasy, CURLOPT_FOLLOWLOCATION, 0L); // redirect policy belongs to the caller
+    curl_easy_setopt(curl, CURLOPT_TCP_KEEPIDLE, 30L);
+    curl_easy_setopt(curl, CURLOPT_TCP_KEEPINTVL, 30L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L); // redirect policy belongs to the caller
 #ifdef _WIN32
     // The Windows trust store (OpenSSL builds have no CA bundle there). Schannel's revocation check fails hard when a
     // CA publishes no CRL (lab and private CAs): best effort still refuses a certificate that is revoked.
-    curl_easy_setopt(currentEasy, CURLOPT_SSL_OPTIONS, long(CURLSSLOPT_NATIVE_CA | CURLSSLOPT_REVOKE_BEST_EFFORT));
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, long(CURLSSLOPT_NATIVE_CA | CURLSSLOPT_REVOKE_BEST_EFFORT));
 #endif
 #if LIBCURL_VERSION_NUM >= 0x075500
-    curl_easy_setopt(currentEasy, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
 #else
-    curl_easy_setopt(currentEasy, CURLOPT_PROTOCOLS, long(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, long(CURLPROTO_HTTP | CURLPROTO_HTTPS));
 #endif
-    curl_easy_setopt(currentEasy, CURLOPT_HEADERFUNCTION, &CurlCall::onHeader);
-    curl_easy_setopt(currentEasy, CURLOPT_HEADERDATA, this);
-    curl_easy_setopt(currentEasy, CURLOPT_WRITEFUNCTION, &CurlCall::onWrite);
-    curl_easy_setopt(currentEasy, CURLOPT_WRITEDATA, this);
-    curl_easy_setopt(currentEasy, CURLOPT_HTTP_VERSION,
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, &CurlCall::onHeader);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, this);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &CurlCall::onWrite);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, this);
+    curl_easy_setopt(curl, CURLOPT_HTTP_VERSION,
                      long(m_req.allowHttp2 ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1));
 
     if (m_req.newConnection)
     {
-        curl_easy_setopt(currentEasy, CURLOPT_FRESH_CONNECT, 1L);
+        curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
     }
 
     if (m_req.header("Accept-Encoding").empty())
     {
-        curl_easy_setopt(currentEasy, CURLOPT_ACCEPT_ENCODING, ""); // what curl can decode
+        curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // what curl can decode
     }
 
     if (m_req.timeoutMs > 0)
     {
-        curl_easy_setopt(currentEasy, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
     }
+}
 
+void CurlCall::setTrust(CURL* curl)
+{
     if (!m_engine->caFile.empty())
     {
-        curl_easy_setopt(currentEasy, CURLOPT_SSL_OPTIONS, 0L); // not the system's as well
-        curl_easy_setopt(currentEasy, CURLOPT_CAINFO, m_engine->caFile.c_str());
+        curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, 0L); // not the system's as well
+        curl_easy_setopt(curl, CURLOPT_CAINFO, m_engine->caFile.c_str());
     }
 #ifdef __HAIKU__
     else if (std::string roots = base::Platform::rootCertificates(); !roots.empty())
     {
         curl_blob blob{ roots.data(), roots.size(), CURL_BLOB_COPY };
-        curl_easy_setopt(currentEasy, CURLOPT_CAINFO_BLOB, &blob);
+        curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
     }
 #endif
+}
 
+void CurlCall::setRoute(CURL* curl)
+{
     if (m_req.publicOnly)
     {
-        keepPublic(currentEasy);
+        keepPublic(curl);
     }
 
     if (m_req.direct || m_req.publicOnly)
     {
-        choose(currentEasy, ProxyChoice::direct()); // a proxy would hide where it goes
+        choose(curl, ProxyChoice::direct()); // a proxy would hide where it goes
     }
     else if (const auto& px = m_engine->proxy)
     {
-        setProxy(currentEasy, *px);
+        setProxy(curl, *px);
     }
     else if (m_engine->resolver)
     {
-        choose(currentEasy, m_engine->resolver(m_req.url));
+        choose(curl, m_engine->resolver(m_req.url));
     }
+}
 
+void CurlCall::setHeaders(CURL* curl)
+{
     curl_slist* list = curl_slist_append(nullptr, "Expect:"); // no 100-continue round trip
 
-    for (const HttpHeader& h : m_req.headers)
+    for (const HttpHeader& header : m_req.headers)
     {
-        if (!h.value.empty())
+        if (!header.value.empty())
         {
-            list = curl_slist_append(list, (h.name + ": " + h.value).c_str());
+            list = curl_slist_append(list, (header.name + ": " + header.value).c_str());
         }
     }
 
     m_headers.reset(list);
-    curl_easy_setopt(currentEasy, CURLOPT_HTTPHEADER, list);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
+}
 
+void CurlCall::setMethod(CURL* curl)
+{
     if (m_req.method == "HEAD")
     {
-        curl_easy_setopt(currentEasy, CURLOPT_NOBODY, 1L);
+        curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
     }
 
     if (!m_req.body.empty() || m_req.method == "POST" || m_req.method == "PUT")
     {
-        curl_easy_setopt(currentEasy, CURLOPT_POSTFIELDS, m_req.body.data());
-        curl_easy_setopt(currentEasy, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(m_req.body.size()));
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_req.body.data());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(m_req.body.size()));
     }
 
     if (m_req.method != "GET" && m_req.method != "HEAD" && m_req.method != "POST")
     {
-        curl_easy_setopt(currentEasy, CURLOPT_CUSTOMREQUEST, m_req.method.c_str());
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, m_req.method.c_str());
     }
-
-    return true;
 }
 
 // Asked with each address right before it is connected to, so what a name says a moment later makes no difference.

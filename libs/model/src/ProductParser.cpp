@@ -23,11 +23,11 @@ std::optional<ProductPolicy> ProductParser::parse(const base::Json& po)
 
 bool ProductParser::channels(const base::Json& o, ProductPolicy* pp)
 {
-    for (const auto& [name, co] : o.object())
+    for (const auto& [name, channel] : o.object())
     {
         const std::string at = "/" + name;
         ChannelTarget target;
-        const auto version = Parse::version(co["version"]);
+        const auto version = Parse::version(channel["version"]);
 
         if (!version)
         {
@@ -35,38 +35,34 @@ bool ProductParser::channels(const base::Json& o, ProductPolicy* pp)
         }
 
         target.version = *version;
-        target.rolloutPct = Parse::intOr(co["rollout_pct"], 100);
+        target.rolloutPct = Parse::intOr(channel["rollout_pct"], 100);
 
         if (target.rolloutPct < 0 || target.rolloutPct > 100)
         {
             return fail(at, "rollout_pct out of range");
         }
 
-        target.forceAfterHours = Parse::intOr(co["force_after_hours"], -1);
+        target.forceAfterHours = Parse::intOr(channel["force_after_hours"], -1);
 
         if (target.forceAfterHours < -1 || target.forceAfterHours > 24 * 365)
         {
             return fail(at, "force_after_hours out of range");
         }
 
-        if (co.contains("install_at"))
+        if (channel.contains("install_at") &&
+            !(target.installAt = InstallSchedule::parseTime(channel["install_at"].asString())))
         {
-            target.installAt = InstallSchedule::parseTime(co["install_at"].asString());
-
-            if (!target.installAt)
-            {
-                return fail(at, "install_at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z");
-            }
+            return fail(at, "install_at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z");
         }
 
-        target.predownload = co["predownload"].asBool(false);
+        target.predownload = channel["predownload"].asBool(false);
 
-        if (co.contains("next") && !(target.next = Parse::version(co["next"])))
+        if (channel.contains("next") && !(target.next = Parse::version(channel["next"])))
         {
             return fail(at, "invalid next");
         }
 
-        if (co.contains("previous") && !(target.previous = Parse::version(co["previous"])))
+        if (channel.contains("previous") && !(target.previous = Parse::version(channel["previous"])))
         {
             return fail(at, "invalid previous");
         }
@@ -134,20 +130,30 @@ bool ProductParser::pins(const base::Json& o, ProductPolicy* pp)
     return true;
 }
 
+bool ProductParser::overridesOf(const std::string& platform, const base::Json& channels, ProductPolicy* pp)
+{
+    for (const auto& [channel, text] : channels.object())
+    {
+        const auto version = Parse::version(text);
+
+        if (!version)
+        {
+            return fail("", "invalid override " + platform + "/" + channel);
+        }
+
+        pp->platformOverrides[platform].emplace(channel, *version);
+    }
+
+    return true;
+}
+
 bool ProductParser::overrides(const base::Json& o, ProductPolicy* pp)
 {
-    for (const auto& [platform, chans] : o.object())
+    for (const auto& [platform, channels] : o.object())
     {
-        for (const auto& [channel, cv] : chans.object())
+        if (!overridesOf(platform, channels, pp))
         {
-            const auto version = Parse::version(cv);
-
-            if (!version)
-            {
-                return fail("", "invalid override " + platform + "/" + channel);
-            }
-
-            pp->platformOverrides[platform].emplace(channel, *version);
+            return false;
         }
     }
 

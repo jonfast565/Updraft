@@ -42,16 +42,15 @@ bool Program::readCode(const Json& a, std::vector<Instr>* out, int fnCount, int 
             return false;
         }
 
-        const bool jump = instr->op == "__jmp" || instr->op == "__jf";
-        if ((jump && (instr->target < 0 || instr->target > n)) ||
-            (instr->op == "Call" && (instr->target < 0 || instr->target >= fnCount)) || instr->file < 0 ||
-            instr->file >= std::max(1, nSources))
-        {
-            if (err)
-            {
-                *err = "instruction target out of range (op " + instr->op + ")";
-            }
+        const bool ok = inRange(*instr, n, fnCount, nSources);
 
+        if (!ok && err)
+        {
+            *err = "instruction target out of range (op " + instr->op + ")";
+        }
+
+        if (!ok)
+        {
             return false;
         }
 
@@ -59,6 +58,21 @@ bool Program::readCode(const Json& a, std::vector<Instr>* out, int fnCount, int 
     }
 
     return true;
+}
+
+bool Program::inRange(const Instr& instr, int instrCount, int fnCount, int nSources)
+{
+    if (instr.file < 0 || instr.file >= std::max(1, nSources))
+    {
+        return false;
+    }
+
+    if (instr.op == "__jmp" || instr.op == "__jf")
+    {
+        return instr.target >= 0 && instr.target <= instrCount;
+    }
+
+    return instr.op != "Call" || (instr.target >= 0 && instr.target < fnCount);
 }
 
 Json Program::fieldJson(const FieldIR& f)
@@ -198,30 +212,76 @@ RequirementIR Program::requirementFrom(const Json& r)
     };
 }
 
+Json Program::sectionJson(const SectionIR& section)
+{
+    return Json(Json::Object{})
+        .set("name", section.name)
+        .set("id", section.id)
+        .set("optional", section.optional)
+        .set("required", section.required)
+        .set("code", codeJson(section.code));
+}
+
+Json Program::wizardJson() const
+{
+    Json object = Json::Object{};
+
+    if (!wizardIcon.empty())
+    {
+        object.set("icon", wizardIcon);
+    }
+
+    if (!wizardImage.empty())
+    {
+        object.set("image", wizardImage);
+    }
+
+    if (!wizardColor.empty())
+    {
+        object.set("color", wizardColor);
+    }
+
+    return object;
+}
+
+Json Program::langStringsJson() const
+{
+    Json strings = Json::Object{};
+
+    for (const auto& [name, languages] : langStrings)
+    {
+        Json texts = Json::Object{};
+
+        for (const auto& [language, text] : languages)
+        {
+            texts.set(language, text);
+        }
+
+        strings.set(name, texts);
+    }
+
+    return strings;
+}
+
 Json Program::toJson() const
 {
-    Json pg = Json::Array{};
-    Json sec = Json::Array{};
-    Json fn = Json::Array{};
+    Json pageList = Json::Array{};
+    Json sectionList = Json::Array{};
+    Json functionList = Json::Array{};
 
-    for (const PageIR& p : pages)
+    for (const PageIR& page : pages)
     {
-        pg.push(pageJson(p));
+        pageList.push(pageJson(page));
     }
 
-    for (const SectionIR& s : sections)
+    for (const SectionIR& section : sections)
     {
-        sec.push(Json(Json::Object{})
-                     .set("name", s.name)
-                     .set("id", s.id)
-                     .set("optional", s.optional)
-                     .set("required", s.required)
-                     .set("code", codeJson(s.code)));
+        sectionList.push(sectionJson(section));
     }
 
-    for (const Function& f : functions)
+    for (const Function& function : functions)
     {
-        fn.push(Json(Json::Object{}).set("name", f.name).set("code", codeJson(f.code)));
+        functionList.push(Json(Json::Object{}).set("name", function.name).set("code", codeJson(function.code)));
     }
 
     Json root = Json::Object{};
@@ -234,31 +294,14 @@ Json Program::toJson() const
         .set("install_dir", installDir)
         .set("vars", ProgramJson::strArray(vars))
         .set("sources", ProgramJson::strArray(sources))
-        .set("pages", pg)
-        .set("sections", sec)
-        .set("functions", fn);
+        .set("pages", pageList)
+        .set("sections", sectionList)
+        .set("functions", functionList);
 
     // the rest only when used, so programs without them stay byte-identical
     if (!wizardIcon.empty() || !wizardImage.empty() || !wizardColor.empty())
     {
-        Json object = Json::Object{};
-
-        if (!wizardIcon.empty())
-        {
-            object.set("icon", wizardIcon);
-        }
-
-        if (!wizardImage.empty())
-        {
-            object.set("image", wizardImage);
-        }
-
-        if (!wizardColor.empty())
-        {
-            object.set("color", wizardColor);
-        }
-
-        root.set("wizard", object);
+        root.set("wizard", wizardJson());
     }
 
     if (!macBundleId.empty())
@@ -268,14 +311,14 @@ Json Program::toJson() const
 
     if (!requirements.empty())
     {
-        Json req = Json::Array{};
+        Json list = Json::Array{};
 
-        for (const RequirementIR& r : requirements)
+        for (const RequirementIR& requirement : requirements)
         {
-            req.push(requirementJson(r));
+            list.push(requirementJson(requirement));
         }
 
-        root.set("requires", req);
+        root.set("requires", list);
     }
 
     if (activation.enabled())
@@ -285,21 +328,7 @@ Json Program::toJson() const
 
     if (!langStrings.empty())
     {
-        Json ls = Json::Object{};
-
-        for (const auto& [n, per] : langStrings)
-        {
-            Json object = Json::Object{};
-
-            for (const auto& [lang, text] : per)
-            {
-                object.set(lang, text);
-            }
-
-            ls.set(n, object);
-        }
-
-        root.set("lang_strings", ls);
+        root.set("lang_strings", langStringsJson());
     }
 
     return root;
@@ -475,12 +504,10 @@ std::string Program::langText(const std::string& name, const std::string& langua
     std::string replaced = base::Text::replaceAll(base::Text::lowerUnicode(language), "_", "-");
     for (;;)
     {
-        if (!replaced.empty())
+        const auto found = replaced.empty() ? it->second.end() : it->second.find(replaced);
+        if (found != it->second.end())
         {
-            if (const auto found = it->second.find(replaced); found != it->second.end())
-            {
-                return found->second;
-            }
+            return found->second;
         }
 
         const std::size_t dash = replaced.rfind('-');

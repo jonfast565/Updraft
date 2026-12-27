@@ -34,6 +34,7 @@
 #include "updraft/model/ResolveContext.h"
 #include "updraft/model/SoftwareOffer.h"
 #include "updraft/model/SystemKeeper.h"
+#include "updraft/model/SystemReport.h"
 #include "updraft/model/Trust.h"
 
 #include <map>
@@ -167,6 +168,7 @@ private:
     SystemKeeper systemKeeper();
     void keepSystem();
     void noteSystem(const SystemKeeper::Outcome& out);
+    static void addEvents(const SystemKeeper::Outcome& out, SystemReport* report); // what the server is told of it
     void forgetSystem();
     void systemTold();
     bool m_looked = false;
@@ -178,6 +180,10 @@ private:
     void addHealth(Facts* out) const;
     void addSchedules(Facts* out) const;
     void addHelp(Facts* out) const;
+    void addDetails(Facts* out) const; // of the computer
+    void addFleet(Facts* out) const;   // its server, and what that may do here
+    void addCommands(Facts* out) const;
+    void addCatalogue(Facts* out) const; // the software's
     Commands::Outcome
     ordered(const fleet::Command& command); // an install somebody signed for; "" = the new client will know
     Commands::Outcome installOrdered(const fleet::Command& command);
@@ -213,7 +219,9 @@ private:
     SoftwareOffer::Facts offerFacts(const std::string& id, std::string* version) const;
     std::string targetOf(const std::string& id, const Grant& grant,
                          std::string* version) const; // "" or why there is none to install now
+    void addOffered(const Catalog& catalog, std::vector<SoftwareStatus>* out) const;
     SoftwareStatus softwareOf(const std::string& id) const;
+    void describe(SoftwareStatus* status, const Catalog::Package& package) const; // as the catalogue does
     std::string removalRefusal(const std::string& id, const ProductState& p) const;
     static std::optional<InstallerSpec> installerOf(const ProductState& p);
     bool takeAway(const std::string& id, std::string* why);
@@ -226,12 +234,19 @@ private:
     base::Result<Manifest> manifest(const Product& product,
                                     const base::Version& version) const; // when its signature counts here
     base::Json about() const;                                            // this computer, for its fleet server
+    base::Json trustReport() const;
+    base::Json productsReport() const;
+    base::Json stateReport(base::Json products, const base::Json& groups) const;
+    base::Json telemetryReport(const base::Json& groups) const;
     void tellEnd(const Product& product, const Attempt& attempt, const std::string& from);
     std::string followTrust();   // a newer trust.json, when there is one: "" or why it was not used
     std::string scopeId() const; // what the trust file calls this machine: the agent's hash
     std::string acceptPolicy(const Policy& policy, const std::string& sha256,
                              const std::string& signer); // "" = accepted and remembered
+    ResolveContext contextOf(const Product& product) const;
     Offer offerFor(const Policy& policy, const Product& product) const;
+    Offer offerOf(const Policy& policy, const Product& product, const ResolveContext& ctx,
+                  const Resolution& resolution) const; // the newer version that this comes to
     Resolution resolved(const Policy& policy, const ResolveContext& ctx) const;
     std::vector<std::string> ownGroups() const;                               // host groups of this computer's own file
     Offer backTo(const Product& product, const base::Version& version) const; // the publisher wants an older one
@@ -277,7 +292,11 @@ private:
     bool remember(const Product& product, Attempt::Result result, const base::Version& version,
                   const std::string& message, std::string* why);
     ProductStatus statusOf(const Product& product) const;
-    void describe(ProductStatus& s, const Product& product, const ProductState& p, const Offer& offer) const;
+    void describe(ProductStatus& status, const Product& product, const ProductState& state, const Offer& offer) const;
+    void describeOffer(ProductStatus& status, const Product& product, const ProductState& state,
+                       const Offer& offer) const;
+    static void tell(ProductStatus* status, ProductStatus::Kind kind, std::string state, std::string message,
+                     std::string advice = {});
 
     Host& m_host;
     Config m_config;

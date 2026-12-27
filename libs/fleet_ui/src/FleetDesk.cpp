@@ -78,45 +78,37 @@ void FleetDesk::look()
     const auto now = base::Time::now();
     if (const auto& file = m_trust->trust().file())
     {
-        for (const Account& a : file->accounts)
+        for (const Account& account : file->accounts)
         {
-            base::TimePoint until{};
-
-            for (const AccountCertificate& c : a.certificates)
-            {
-                until = std::max(until, c.until);
-            }
-
-            const bool ended = until <= now;
-            const QString kind = ApproverChange::kindName(a.kind);
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    q(a.id)
-                },
-                {
-                    "name",
-                    q(a.name())
-                },
-                {
-                    "may",
-                    a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a)
-                },
-                {
-                    "about",
-                    (ended ? tr("%1, ended %2") : tr("%1, until %2")).arg(kind, day(until))
-                },
-                {
-                    "tone",
-                    int(ended ? Tone::Danger : Tone::Neutral)
-                }
-            };
+            rows << accountRow(account, now);
         }
     }
 
     m_accounts.put(rows);
     emit changed();
+}
+
+QVariantMap FleetDesk::accountRow(const Account& account, base::TimePoint now)
+{
+    base::TimePoint until{};
+
+    for (const AccountCertificate& certificate : account.certificates)
+    {
+        until = std::max(until, certificate.until);
+    }
+
+    const bool ended = until <= now;
+    return QVariantMap
+    {
+        { "key", q(account.id) },
+        { "name", q(account.name()) },
+        { "may", account.may.empty() ? tr("Nothing") : FleetTrust::mayText(account) },
+        {
+            "about",
+            (ended ? tr("%1, ended %2") : tr("%1, until %2")).arg(ApproverChange::kindName(account.kind), day(until))
+        },
+        { "tone", int(ended ? Tone::Danger : Tone::Neutral) }
+    };
 }
 
 QString FleetDesk::until() const

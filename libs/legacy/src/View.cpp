@@ -81,18 +81,7 @@ std::string View::plain(std::string_view markdown)
 
         line = Text::replaceAll(Text::replaceAll(line, "**", ""), "`", "");
 
-        for (std::size_t open; (open = line.find("](")) != std::string::npos;)
-        {
-            const std::size_t start = line.rfind('[', open);
-            const std::size_t end = line.find(')', open);
-
-            if (start == std::string::npos || end == std::string::npos)
-            {
-                break;
-            }
-
-            line = line.substr(0, start) + line.substr(start + 1, open - start - 1) + line.substr(end + 1);
-        }
+        line = withoutLinks(std::move(line));
 
         if (!line.empty() || !out.empty())
         {
@@ -106,6 +95,24 @@ std::string View::plain(std::string_view markdown)
     }
 
     return out;
+}
+
+std::string View::withoutLinks(std::string line)
+{
+    for (std::size_t open; (open = line.find("](")) != std::string::npos;)
+    {
+        const std::size_t start = line.rfind('[', open);
+        const std::size_t end = line.find(')', open);
+
+        if (start == std::string::npos || end == std::string::npos)
+        {
+            break;
+        }
+
+        line = line.substr(0, start) + line.substr(start + 1, open - start - 1) + line.substr(end + 1);
+    }
+
+    return line;
 }
 
 std::string View::sentence(const std::string& s)
@@ -186,7 +193,7 @@ std::string View::whyNot(const SoftwareStatus& s)
     return s.installed.empty() || s.remove.empty() ? std::string() : SoftwareOffer::text(s.remove);
 }
 
-View::Package View::package(const SoftwareStatus& s)
+const View::Badge& View::badgeOf(SoftwareOffer::Standing standing)
 {
     using S = SoftwareOffer::Standing;
 
@@ -226,6 +233,39 @@ View::Package View::package(const SoftwareStatus& s)
         }
     };
 
+    return kStates.at(standing);
+}
+
+// About it, when it is selected. `version`: the one the list shows.
+std::string View::textOf(const SoftwareStatus& s, const std::string& version, SoftwareOffer::Standing standing)
+{
+    std::string text = s.publisher + (s.publisher.empty() || version.empty() ? "" : ", ") +
+                       (version.empty() ? "" : (s.publisher.empty() ? "Version " : "version ") + version);
+
+    if (s.state == "update")
+    {
+        text += (text.empty() ? "" : ", ") + s.installed + " is installed";
+    }
+
+    text = sentence(text);
+
+    if (standing == SoftwareOffer::Standing::Installed)
+    {
+        text = "Installed. " + text; // its icon has only a mark
+    }
+
+    if (const std::string why = whyNot(s); !why.empty())
+    {
+        text += (text.empty() ? "" : " ") + why;
+    }
+
+    return text;
+}
+
+View::Package View::package(const SoftwareStatus& s)
+{
+    using S = SoftwareOffer::Standing;
+
     const S standing = SoftwareOffer::standing(s.state, s.install, s.request);
 
     Package package
@@ -239,7 +279,7 @@ View::Package View::package(const SoftwareStatus& s)
         Text::join(s.tags, " "),
         s.top,
         s.icon,
-        kStates.at(standing),
+        badgeOf(standing),
         int(standing),
         {},
         {},
@@ -248,26 +288,7 @@ View::Package View::package(const SoftwareStatus& s)
         !s.installed.empty()
     };
 
-    package.text = s.publisher + (s.publisher.empty() || package.version.empty() ? "" : ", ") +
-                   (package.version.empty() ? "" : (s.publisher.empty() ? "Version " : "version ") + package.version);
-
-    if (s.state == "update")
-    {
-        package.text += (package.text.empty() ? "" : ", ") + s.installed + " is installed";
-    }
-
-    package.text = sentence(package.text);
-
-    if (standing == S::Installed)
-    {
-        package.text = "Installed. " + package.text; // its icon has only a mark
-    }
-
-    if (const std::string why = whyNot(s); !why.empty())
-    {
-        package.text += (package.text.empty() ? "" : " ") + why;
-    }
-
+    package.text = textOf(s, package.version, standing);
     const bool nothing = s.install == "installed" || s.install == "managed" || s.state == "withdrawn";
     package.first = nothing ? "" : s.install == "approval" ? "Ask..." : s.state == "update" ? "Update" : "Install";
     package.can = s.install.empty() || (s.install == "approval" && s.request.empty());
@@ -289,31 +310,13 @@ View::Event View::event(const State::Past& h)
 View View::of(const Engine* engine, const std::string& error, const std::string& checked, Charset::Name charset)
 {
     View view;
-    const auto shown = [charset](const std::string& s)
-    {
-        return Charset::display(s, charset);
-    };
-
-    view.error = shown(oneLine(error));
+    view.error = Charset::display(oneLine(error), charset);
     const std::vector<ProductStatus> all = engine ? engine->status() : std::vector<ProductStatus>();
     view.subtitle = (engine ? engine->platform() + ", " : std::string()) + "last checked " +
                     (checked.empty() ? "never" : checked.substr(checked.find(' ') + 1));
     view.status = { Tone::Success, Engine::headline(all) };
 
-    for (const ProductStatus& s : all)
-    {
-        view.software.push_back(about(s));
-        view.software.back().text = shown(view.software.back().text);
-        view.software.back().notes = shown(view.software.back().notes);
-        view.canUpdate = view.canUpdate || (s.canInstall && !s.attended && !s.skipped);
-
-        const Tone tone = toneOf(s.kind);
-        if (tone != Tone::Neutral && s.kind != ProductStatus::Kind::Current)
-        {
-            view.status.tone = std::max(view.status.tone == Tone::Success ? Tone::Accent : view.status.tone, tone);
-        }
-    }
-
+    view.addProducts(all, charset);
     view.paused = engine && engine->paused();
 
     if (view.paused)
@@ -331,50 +334,81 @@ View View::of(const Engine* engine, const std::string& error, const std::string&
         view.status = { Tone::Neutral, "Nothing published yet" };
     }
 
-    if (!engine)
+    if (engine)
     {
-        return view;
+        view.read(*engine, charset);
     }
 
-    for (const SoftwareStatus& s : engine->software())
+    return view;
+}
+
+void View::addProducts(const std::vector<ProductStatus>& all, Charset::Name charset)
+{
+    const auto shown = [charset](const std::string& text)
     {
-        view.packages.push_back(package(s));
+        return Charset::display(text, charset);
+    };
+
+    for (const ProductStatus& product : all)
+    {
+        software.push_back(about(product));
+        software.back().text = shown(software.back().text);
+        software.back().notes = shown(software.back().notes);
+        canUpdate = canUpdate || (product.canInstall && !product.attended && !product.skipped);
+
+        const Tone tone = toneOf(product.kind);
+        if (tone != Tone::Neutral && product.kind != ProductStatus::Kind::Current)
+        {
+            status.tone = std::max(status.tone == Tone::Success ? Tone::Accent : status.tone, tone);
+        }
+    }
+}
+
+// All but its products.
+void View::read(const Engine& engine, Charset::Name charset)
+{
+    const auto shown = [charset](const std::string& text)
+    {
+        return Charset::display(text, charset);
+    };
+
+    for (const SoftwareStatus& offered : engine.software())
+    {
+        packages.push_back(package(offered));
 
         for (std::string* text :
-             {
-                 &view.packages.back().name, &view.packages.back().category, &view.packages.back().publisher,
-                 &view.packages.back().summary, &view.packages.back().text
-             })
+        {
+            &packages.back().name, &packages.back().category, &packages.back().publisher, &packages.back().summary,
+            &packages.back().text
+        })
         {
             *text = shown(oneLine(*text));
         }
     }
 
-    for (const State::Past& h : engine->history())
+    for (const State::Past& past : engine.history())
     {
-        view.history.insert(view.history.begin(), event(h));
+        history.insert(history.begin(), event(past));
     }
 
-    for (Event& e : view.history)
+    for (Event& event : history)
     {
-        e.note = shown(e.note);
+        event.note = shown(event.note);
     }
 
-    view.about(*engine);
+    about(engine);
 
-    for (std::string* text : { &view.health.text, &view.healthText })
+    for (std::string* text : { &health.text, &healthText })
     {
         *text = shown(*text);
     }
 
-    view.facts = engine->facts();
+    facts = engine.facts();
 
-    for (auto& [name, value] : view.facts)
+    for (auto& [name, value] : facts)
     {
         value = shown(value);
     }
-
-    return view;
 }
 
 void View::about(const Engine& engine)
@@ -408,60 +442,18 @@ std::string View::ini() const // View::fromIni reads it
     out.value("HealthText", oneLine(healthText));
     out.value("Programs", programs);
     out.value("Help", help);
+    addSoftware(&out);
+    addPackages(&out);
     int n = 0;
 
-    for (const Software& s : software)
-    {
-        out.section("Software" + std::to_string(++n));
-        out.value("Name", s.name);
-        out.value("Installed", s.installed);
-        out.value("Target", s.target);
-        out.value("Channel", s.channel);
-        out.badge("State", s.state);
-        out.value("Title", s.title);
-        out.value("Text", oneLine(s.text));
-        out.value("Notes", Text::replaceAll(s.notes, "\n", std::string(kBreak)));
-        out.value("CanInstall", s.canInstall);
-        out.value("CanLater", s.canLater);
-        out.value("CanWindow", s.canWindow);
-        out.value("CanReinstall", s.canReinstall);
-        out.value("Skipped", s.skipped);
-        out.value("Previous", s.previous);
-    }
-
-    n = 0;
-
-    for (const Package& p : packages)
-    {
-        out.section("Package" + std::to_string(++n));
-        out.value("Id", p.id);
-        out.value("Name", p.name);
-        out.value("Version", p.version);
-        out.value("Category", p.category);
-        out.value("Publisher", p.publisher);
-        out.value("Summary", p.summary);
-        out.value("Tags", p.tags);
-        out.value("Top", p.top);
-        out.value("Icon", p.icon);
-        out.badge("State", p.state);
-        out.value("Rank", std::to_string(p.rank));
-        out.value("Text", p.text);
-        out.value("First", p.first);
-        out.value("Can", p.can);
-        out.value("CanRemove", p.canRemove);
-        out.value("IsInstalled", p.isInstalled);
-    }
-
-    n = 0;
-
-    for (const Event& e : history)
+    for (const Event& event : history)
     {
         out.section("History" + std::to_string(++n));
-        out.value("When", e.when);
-        out.value("Product", e.product);
-        out.value("Version", e.version);
-        out.badge("Result", e.result);
-        out.value("Note", oneLine(e.note));
+        out.value("When", event.when);
+        out.value("Product", event.product);
+        out.value("Version", event.version);
+        out.badge("Result", event.result);
+        out.value("Note", oneLine(event.note));
     }
 
     n = 0;
@@ -482,6 +474,54 @@ std::string View::ini() const // View::fromIni reads it
     }
 
     return out.take();
+}
+
+void View::addSoftware(Ini* out) const
+{
+    int n = 0;
+    for (const Software& product : software)
+    {
+        out->section("Software" + std::to_string(++n));
+        out->value("Name", product.name);
+        out->value("Installed", product.installed);
+        out->value("Target", product.target);
+        out->value("Channel", product.channel);
+        out->badge("State", product.state);
+        out->value("Title", product.title);
+        out->value("Text", oneLine(product.text));
+        out->value("Notes", Text::replaceAll(product.notes, "\n", std::string(kBreak)));
+        out->value("CanInstall", product.canInstall);
+        out->value("CanLater", product.canLater);
+        out->value("CanWindow", product.canWindow);
+        out->value("CanReinstall", product.canReinstall);
+        out->value("Skipped", product.skipped);
+        out->value("Previous", product.previous);
+    }
+}
+
+void View::addPackages(Ini* out) const
+{
+    int n = 0;
+    for (const Package& package : packages)
+    {
+        out->section("Package" + std::to_string(++n));
+        out->value("Id", package.id);
+        out->value("Name", package.name);
+        out->value("Version", package.version);
+        out->value("Category", package.category);
+        out->value("Publisher", package.publisher);
+        out->value("Summary", package.summary);
+        out->value("Tags", package.tags);
+        out->value("Top", package.top);
+        out->value("Icon", package.icon);
+        out->badge("State", package.state);
+        out->value("Rank", std::to_string(package.rank));
+        out->value("Text", package.text);
+        out->value("First", package.first);
+        out->value("Can", package.can);
+        out->value("CanRemove", package.canRemove);
+        out->value("IsInstalled", package.isInstalled);
+    }
 }
 
 View View::fromIni(std::string_view text)

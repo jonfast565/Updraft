@@ -29,6 +29,9 @@ public:
     static bool valid(std::string_view s, std::string_view extra);
 
     static std::string lower(std::string_view s);
+
+private:
+    static bool isEscapeAt(std::string_view s, std::size_t at); // the '%' at `at` begins a whole %XX
 };
 
 } // namespace updraft::base

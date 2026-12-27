@@ -15,6 +15,7 @@
 
 #include <chrono>
 #include <string>
+#include <vector>
 
 namespace updraft::io
 {
@@ -39,6 +40,9 @@ public:
     static ProxySettings fromDictionary(const void* cfDictionary);
     // Runs the PAC script at `pacUrl` for `url` on this thread (a private run-loop mode), at most `timeout`.
     static ProxyChoice runPac(const std::string& pacUrl, const std::string& url, std::chrono::milliseconds timeout);
+
+private:
+    static std::vector<std::string> textsIn(const void* cfArray); // of a CFArrayRef; the empty ones left out
 #endif
 };
 

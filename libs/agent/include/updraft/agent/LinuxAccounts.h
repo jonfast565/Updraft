@@ -56,7 +56,8 @@ private:
     std::vector<User> users() const;
     std::vector<Group> groupsOf(const User& u) const; // those it is in
     std::vector<Group> groups() const;
-    Is enabled(const User& u) const;
+    Is enabled(const User& user) const;
+    bool hasKeys(const User& user) const; // for SSH
     Is admin(const User& u, const SudoRules& rules) const;
     std::string last(unsigned uid) const;
     std::string makeAdmin(const std::string& name) const;

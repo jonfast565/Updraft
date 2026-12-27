@@ -41,6 +41,7 @@ public:
 
 private:
     static base::Json plainProducts(const base::Json& list);
+    static base::Json plainProduct(const base::Json& product);
 
     static std::string beyond(const Config& own, const base::Json& file,
                               const Host& host); // a setting of its own file that can't be, "" = none

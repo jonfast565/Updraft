@@ -81,6 +81,9 @@ private:
     std::optional<updraft::certs::Certificate> own(TimePoint now) const;
     struct Paper;
     Answer change(const Paper& paper, const Json& body, const std::string& who, TimePoint now);
+    // Why these changes can't be made to the file that is there, "" = they can.
+    static std::string baseProblem(const Paper& paper, const updraft::publish::PolicyFile& there, const Json& body,
+                                   const updraft::Trust& trust, TimePoint now);
     void approveAgain(const Paper& paper, TimePoint now);
     updraft::publish::PolicyPublisher folder() const;
     Answer refuse(int status, const std::string& why, TimePoint now);

@@ -79,6 +79,9 @@ private:
 
     static const Verb* find(const std::vector<std::string>& args);
     int work(const std::vector<std::string>& args);
+    int checkWith(const Verb& verb, const std::vector<std::string>& args,
+                  const std::string& about); // `about`: what a problem's text begins with
+    void obeyAndTalk();
     int change(const std::vector<std::string>& args);
     bool open(bool starting, bool takesOver = false);
     bool openAndTalk(); // to the fleet server, and again with the settings it had
@@ -92,6 +95,7 @@ private:
 
     std::string softwareList() const;
     static std::string oneLine(const std::string& s);
+    static std::string quoted(const std::string& word);
 
     Host& m_host;
     std::string m_folder;

@@ -44,13 +44,15 @@ bool fromNode(const pugi::xml_node& n, XmlElement* e, std::string* error)
 
     for (const pugi::xml_attribute& a : n.attributes())
     {
-        if (e->attribute(a.name()))
-        {
-            if (error)
-            {
-                *error = std::string("attribute ") + a.name() + " repeated on <" + n.name() + ">";
-            }
+        const bool isRepeated = e->attribute(a.name()) != nullptr;
 
+        if (isRepeated && error)
+        {
+            *error = std::string("attribute ") + a.name() + " repeated on <" + n.name() + ">";
+        }
+
+        if (isRepeated)
+        {
             return false;
         }
 
@@ -126,6 +128,19 @@ bool Xml::isXmlChar(char32_t c)
            c >= 0x10000;
 }
 
+bool Xml::isRepeated(const XmlElement& e, std::size_t index)
+{
+    for (std::size_t i = 0; i < index; ++i)
+    {
+        if (e.attributes[i].first == e.attributes[index].first)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 // Validates the whole tree before anything is written.
 bool Xml::checkTree(const XmlElement& e, std::string* error)
 {
@@ -144,27 +159,24 @@ bool Xml::checkTree(const XmlElement& e, std::string* error)
         return fail("'" + e.name + "' is not an XML element name");
     }
 
-    for (const auto& [k, v] : e.attributes)
+    for (const auto& [name, value] : e.attributes)
     {
-        if (!Xml::isName(k))
+        if (!Xml::isName(name))
         {
-            return fail("'" + k + "' is not an XML attribute name");
+            return fail("'" + name + "' is not an XML attribute name");
         }
 
-        if (!Xml::isText(v))
+        if (!Xml::isText(value))
         {
-            return fail("the value of " + e.name + "/@" + k + " holds a character XML cannot carry");
+            return fail("the value of " + e.name + "/@" + name + " holds a character XML cannot carry");
         }
     }
 
     for (std::size_t i = 0; i < e.attributes.size(); ++i)
     {
-        for (std::size_t j = 0; j < i; ++j)
+        if (isRepeated(e, i))
         {
-            if (e.attributes[i].first == e.attributes[j].first)
-            {
-                return fail("attribute " + e.attributes[i].first + " repeated on <" + e.name + ">");
-            }
+            return fail("attribute " + e.attributes[i].first + " repeated on <" + e.name + ">");
         }
     }
 

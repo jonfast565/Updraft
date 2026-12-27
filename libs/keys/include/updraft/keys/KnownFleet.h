@@ -51,6 +51,9 @@ public:
 private:
     static std::unique_ptr<KnownFleet>& current();
 
+    // The roots that followed the one with this key, up to the one it moved to; none when `roots` can't be read.
+    static std::optional<std::vector<certs::Certificate>> rootsAfter(std::string_view key, std::string_view roots);
+
     void load();
     bool save(const certs::Certificate& root, const std::vector<certs::Certificate>& later, const Trust& trust,
               std::string* why) const;

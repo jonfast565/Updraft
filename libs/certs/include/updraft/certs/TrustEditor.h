@@ -85,6 +85,7 @@ private:
     {}
 
     Account* find(const std::string& id);
+    static bool reissue(Account* account, const Issuer& root, std::string* why); // its certificates, by another root
     std::string certify(Account* a, const Request& request, Issuer::Validity v);
     std::string change(TrustFile next); // taken over when it is one that agents would take
 

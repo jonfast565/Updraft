@@ -113,22 +113,29 @@ std::vector<std::string> ScriptSealer::approvers(const Trust& trust, base::TimeP
         return keys;
     }
 
-    for (const Account& a : trust.file()->accounts)
+    for (const Account& account : trust.file()->accounts)
     {
-        if (a.kind != Account::Kind::Automation &&
-            fleet::Rights::may(a, fleet::CommandAction::RunScript)) // no second signature, so nothing to read
+        // no second signature, so nothing to read
+        if (account.kind == Account::Kind::Automation || !fleet::Rights::may(account, fleet::CommandAction::RunScript))
         {
-            for (const AccountCertificate& one : a.certificates)
-            {
-                if (one.valid(now))
-                {
-                    keys.push_back(one.key);
-                }
-            }
+            continue;
         }
+
+        addValidKeys(account, now, &keys);
     }
 
     return keys;
+}
+
+void ScriptSealer::addValidKeys(const Account& account, base::TimePoint now, std::vector<std::string>* keys)
+{
+    for (const AccountCertificate& certificate : account.certificates)
+    {
+        if (certificate.valid(now))
+        {
+            keys->push_back(certificate.key);
+        }
+    }
 }
 
 } // namespace updraft::sealed_script

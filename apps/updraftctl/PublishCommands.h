@@ -25,6 +25,13 @@ public:
 
 private:
     static updraft::base::CommandLine releaseOptions();
+    static int readInput(const updraft::base::CommandLine& line, const std::vector<std::string>& packages,
+                         updraft::publish::ManifestInput* in);
+    static std::vector<std::string>
+    filesOf(const updraft::publish::ManifestInput& in); // what travels with the release besides the manifest
+    static int failed(const std::string& why);          // a check that found something wrong
+    static int verifyTrust(const updraft::base::CommandLine& line, const std::string& doc,
+                           const std::string& signature);
     static int buildDeltas(const updraft::base::CommandLine& p, const std::string& dir,
                            updraft::publish::ManifestInput* in);
     static updraft::base::CommandLine policyOptions();

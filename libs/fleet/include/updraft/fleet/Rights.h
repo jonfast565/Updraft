@@ -51,6 +51,9 @@ public:
     // date: this is advice, the agent decides.
     static std::string approvalProblem(const Trust& trust, CommandAction action, std::string_view fingerprint,
                                        bool needsTwo, bool longer = false);
+
+private:
+    static std::vector<std::string> automated(); // what an account of automation can hold
 };
 
 } // namespace updraft::fleet

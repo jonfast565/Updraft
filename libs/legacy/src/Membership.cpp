@@ -293,14 +293,19 @@ void Membership::heard(const Json& answer)
     }
 
     const auto states = HelpState::read(answer["help"]);
-    for (const HelpState& s : states.value_or(std::vector<HelpState>()))
+    for (const HelpState& state : states.value_or(std::vector<HelpState>()))
     {
-        for (State::Help& h : m_state.help)
+        noteHelp(state.id, HelpState::name(state.state));
+    }
+}
+
+void Membership::noteHelp(const std::string& id, const std::string& state)
+{
+    for (State::Help& help : m_state.help)
+    {
+        if (help.id == id)
         {
-            if (h.id == s.id)
-            {
-                h.state = HelpState::name(s.state);
-            }
+            help.state = state;
         }
     }
 }
@@ -340,15 +345,9 @@ std::string Membership::send(std::vector<Json>& records)
     return why;
 }
 
-std::string Membership::talk(const Json& about, Commands& commands, bool take, bool* newSettings)
+// "" or why this computer is none.
+std::string Membership::beMember()
 {
-    *newSettings = m_reached = false;
-
-    if (!m_config.report.server)
-    {
-        return {};
-    }
-
     std::string why = findServer();
 
     if (!why.empty())
@@ -356,7 +355,7 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
         return why;
     }
 
-    State::Member& me = m_state.member;
+    const State::Member& me = m_state.member;
 
     const auto code = m_config.enrolCode.empty() ? std::nullopt : EnrolCode::parse(m_config.enrolCode, &why);
     if (code && (!me.joined() || me.machine != m_machine || me.code != code->hash()))
@@ -367,9 +366,91 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
         }
     }
 
-    if (!me.joined() || me.machine != m_machine)
+    return me.joined() && me.machine == m_machine
+               ? std::string()
+               : "This computer has not joined the fleet: it needs an enrolment code";
+}
+
+// What is new here: `about` when the server doesn't know it yet, and the reports that wait.
+base::Json Membership::news(const Json& about, bool tell) const
+{
+    Json reports = Json::Array{};
+
+    for (const Json& record : about.array())
     {
-        return "This computer has not joined the fleet: it needs an enrolment code";
+        if (tell)
+        {
+            reports.push(record);
+        }
+    }
+
+    for (const std::string& record : m_state.unsent)
+    {
+        if (auto parsed = Json::parse(record))
+        {
+            reports.push(std::move(*parsed));
+        }
+    }
+
+    return reports;
+}
+
+base::Json Membership::request(const Json& reports, const Commands& commands, bool take) const
+{
+    const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
+    Json seen = keeper.seen(m_config.locks);
+    Json groups = Json::Array{};
+    Json ignored = Json::Array{};
+
+    for (const std::string& group : m_config.hostGroups)
+    {
+        groups.push(group);
+    }
+
+    for (const std::string& path : CentralSettings::ignored(keeper, m_host))
+    {
+        ignored.push(path);
+    }
+
+    if (ignored.size() > 0)
+    {
+        seen.set("ignored", std::move(ignored));
+    }
+
+    Json all = Json()
+                   .set("machine", m_machine)
+                   .set("host_groups", std::move(groups))
+                   .set("commands", false)
+                   .set("settings_seen", std::move(seen))
+                   .set("reports", reports);
+
+    if (m_config.selfService.help)
+    {
+        all.set("help_seen", std::string()); // the server says what became of requests
+    }
+
+    if (take)
+    {
+        commands.describe(&all);
+    }
+
+    return all;
+}
+
+std::string Membership::talk(const Json& about, Commands& commands, bool take, bool* newSettings)
+{
+    *newSettings = m_reached = false;
+
+    if (!m_config.report.server)
+    {
+        return {};
+    }
+
+    std::string why = beMember();
+
+    if (!why.empty())
+    {
+        return why;
     }
 
     if (why = send(commands.output()); !why.empty())
@@ -380,69 +461,9 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
     const std::string now = Crypto::sha256Hex(about.dump());
     const bool tell = now != m_state.told || !m_state.toldAt ||
                       m_host.now() - *m_state.toldAt >= std::chrono::hours(24) || m_host.now() < *m_state.toldAt;
-    Json reports = Json::Array{};
-    Json groups = Json::Array{};
-
-    for (const Json& r : about.array())
-    {
-        if (tell)
-        {
-            reports.push(r);
-        }
-    }
-
-    for (const std::string& r : m_state.unsent)
-    {
-        if (auto parsed = Json::parse(r))
-        {
-            reports.push(std::move(*parsed));
-        }
-    }
-
-    for (const std::string& g : m_config.hostGroups)
-    {
-        groups.push(g);
-    }
-
-    const auto body = [&]
-    {
-        const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
-        Json seen = keeper.seen(m_config.locks);
-        Json not_here = Json::Array{};
-
-        for (const std::string& path : CentralSettings::ignored(keeper, m_host))
-        {
-            not_here.push(path);
-        }
-
-        if (not_here.size() > 0)
-        {
-            seen.set("ignored", std::move(not_here));
-        }
-
-        Json all = Json()
-                       .set("machine", m_machine)
-                       .set("host_groups", groups)
-                       .set("commands", false)
-                       .set("settings_seen", std::move(seen))
-                       .set("reports", reports);
-
-        if (m_config.selfService.help)
-        {
-            all.set("help_seen", std::string()); // the server says what became of requests
-        }
-
-        if (take)
-        {
-            commands.describe(&all);
-        }
-
-        return all;
-    };
-
     SealedPost::Answer answer;
 
-    if (why = say(body(), &answer); !why.empty())
+    if (why = say(request(news(about, tell), commands, take), &answer); !why.empty())
     {
         return why;
     }
@@ -481,10 +502,8 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
     // That settings were refused, or work, is told at once, not at the next check.
     if (!*newSettings && m_state.settings != seen)
     {
-        take = false;
-        reports = Json::Array{};
         SealedPost::Answer more;
-        say(body(), &more);
+        say(request(Json::Array{}, commands, false), &more);
     }
 
     return renew(answer.random);

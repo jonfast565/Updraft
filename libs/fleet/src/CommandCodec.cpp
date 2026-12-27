@@ -603,6 +603,93 @@ std::optional<CommandAction> CommandCodec::actionFromName(std::string_view name)
     return std::nullopt;
 }
 
+// What only a command of its action carries.
+void CommandCodec::setPayload(const Command& c, Json* json)
+{
+    if (c.action == CommandAction::Message)
+    {
+        json->set("message", UserMessage::toJson(c.message));
+    }
+
+    if (c.action == CommandAction::LocalAccount)
+    {
+        json->set("local_account", AccountChange::toJson(c.localAccount));
+    }
+
+    if (c.action == CommandAction::Fetch)
+    {
+        json->set("fetch", fetchJson(c.fetch));
+    }
+
+    if (c.action == CommandAction::Netboot)
+    {
+        json->set("netboot", Netboot::toJson(c.netboot));
+    }
+
+    if (c.action == CommandAction::Packages)
+    {
+        json->set("packages", Packages::toJson(c.packages));
+    }
+
+    if (c.action == CommandAction::Collect)
+    {
+        json->set("collect", Collect::toJson(c.collect));
+    }
+
+    if (c.action == CommandAction::Wake)
+    {
+        json->set("wake", Wake::toJson(c.wake));
+    }
+
+    if (c.action == CommandAction::Vm)
+    {
+        json->set("vms", Vms::toJson(c.vms));
+    }
+
+    if (c.action == CommandAction::Job)
+    {
+        json->set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
+    }
+
+    if (c.action == CommandAction::Desktop)
+    {
+        json->set("desktop", DesktopGrant::toJson(c.desktop));
+    }
+
+    if (c.action == CommandAction::Terminal)
+    {
+        json->set("terminal", TerminalGrant::toJson(c.terminal));
+    }
+
+    if (c.action == CommandAction::Manage)
+    {
+        json->set("manage", ManageGrant::toJson(c.manage));
+    }
+
+    if (c.action == CommandAction::Macro)
+    {
+        json->set("macro", Macro::toJson(c.macro));
+    }
+}
+
+void CommandCodec::setTargets(const Command& c, Json* json)
+{
+    if (c.allMachines)
+    {
+        json->set("all", true);
+    }
+
+    if (!c.machines.empty())
+    {
+        json->set("machines", CommandJson::stringArray(c.machines));
+    }
+
+    if (!c.hostGroups.empty())
+    {
+        json->set("host_groups", CommandJson::stringArray(c.hostGroups));
+    }
+}
+
 std::string CommandCodec::encode(const Command& c)
 {
     Json json;
@@ -645,86 +732,8 @@ std::string CommandCodec::encode(const Command& c)
         json.set("schedule", TaskSchedule::toJson(*c.schedule));
     }
 
-    if (c.action == CommandAction::Message)
-    {
-        json.set("message", UserMessage::toJson(c.message));
-    }
-
-    if (c.action == CommandAction::LocalAccount)
-    {
-        json.set("local_account", AccountChange::toJson(c.localAccount));
-    }
-
-    if (c.action == CommandAction::Fetch)
-    {
-        json.set("fetch", fetchJson(c.fetch));
-    }
-
-    if (c.action == CommandAction::Netboot)
-    {
-        json.set("netboot", Netboot::toJson(c.netboot));
-    }
-
-    if (c.action == CommandAction::Packages)
-    {
-        json.set("packages", Packages::toJson(c.packages));
-    }
-
-    if (c.action == CommandAction::Collect)
-    {
-        json.set("collect", Collect::toJson(c.collect));
-    }
-
-    if (c.action == CommandAction::Wake)
-    {
-        json.set("wake", Wake::toJson(c.wake));
-    }
-
-    if (c.action == CommandAction::Vm)
-    {
-        json.set("vms", Vms::toJson(c.vms));
-    }
-
-    if (c.action == CommandAction::Job)
-    {
-        json.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
-    }
-
-    if (c.action == CommandAction::Desktop)
-    {
-        json.set("desktop", DesktopGrant::toJson(c.desktop));
-    }
-
-    if (c.action == CommandAction::Terminal)
-    {
-        json.set("terminal", TerminalGrant::toJson(c.terminal));
-    }
-
-    if (c.action == CommandAction::Manage)
-    {
-        json.set("manage", ManageGrant::toJson(c.manage));
-    }
-
-    if (c.action == CommandAction::Macro)
-    {
-        json.set("macro", Macro::toJson(c.macro));
-    }
-
-    if (c.allMachines)
-    {
-        json.set("all", true);
-    }
-
-    if (!c.machines.empty())
-    {
-        json.set("machines", CommandJson::stringArray(c.machines));
-    }
-
-    if (!c.hostGroups.empty())
-    {
-        json.set("host_groups", CommandJson::stringArray(c.hostGroups));
-    }
-
+    setPayload(c, &json);
+    setTargets(c, &json);
     return json.dump();
 }
 

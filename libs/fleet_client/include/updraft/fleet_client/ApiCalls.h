@@ -9,7 +9,9 @@
 #include "updraft/fleet_client/Export.h"
 #include "updraft/io/HttpCall.h"
 #include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <set>
@@ -44,12 +46,25 @@ public:
     ApiCalls(const ApiCalls&) = delete;
     ApiCalls& operator=(const ApiCalls&) = delete;
 
-    void send(const Call& call, Done done);
+    void send(const Call& request, Done done);
     // "" when a password or token may be sent there: https, or http to this machine; else the reason.
     static std::string checkServer(const std::string& base);
 
 private:
+    // What has come of an answer so far.
+    struct State
+    {
+        int status = 0;
+        std::string body;
+        std::weak_ptr<io::HttpCall> call; // m_calls owns it: the call's handlers hold this state, so no cycle
+        bool done = false;
+    };
+
+    static constexpr std::size_t kMostAnswer = 64 * 1024 * 1024;
+
     static base::Json objectOf(const std::string& body);
+    static io::HttpRequest requestFor(const Call& call, const std::string& url);
+    static io::HttpClient::Handlers collecting(const std::shared_ptr<State>& state); // still without onDone
     io::HttpClient& m_http;
     std::set<std::shared_ptr<io::HttpCall>> m_calls;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

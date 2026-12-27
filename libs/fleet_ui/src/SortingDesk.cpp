@@ -85,79 +85,15 @@ std::vector<std::string> SortingDesk::packagesIn(const std::string& category) co
 void SortingDesk::refresh()
 {
     QList<QVariantMap> rows;
-    const auto row =
-        [&](const QString& kind, const std::string& id, const QString& group, const QString& text, const QString& line)
-    {
-        rows << QVariantMap
-        {
-            {
-                "key",
-                kind + u':' + q(id)
-            },
-            {
-                "group",
-                group
-            },
-            {
-                "text",
-                text
-            },
-            {
-                "line",
-                line
-            }
-        };
-    };
 
-    const auto& catalog = m_store->catalog();
     if (m_store->known())
     {
-        for (const auto& top : catalog.categories)
-        {
-            if (!top.parent.empty())
-            {
-                continue;
-            }
-
-            row(QStringLiteral("software"), top.id, tr("Software categories"), q(top.name),
-                packages(int(packagesIn(top.id).size())));
-
-            for (const auto& under : catalog.categories)
-            {
-                if (under.parent == top.id)
-                {
-                    row(QStringLiteral("software"), under.id, tr("Software categories"),
-                        tr("%1: %2").arg(q(top.name), q(under.name)), packages(int(packagesIn(under.id).size())));
-                }
-            }
-        }
-
-        for (const auto& one : catalog.collections)
-        {
-            row(QStringLiteral("collection"), one.id, tr("Collections"), q(one.name),
-                packages(int(one.packages.size())));
-        }
+        rows << softwareRows();
     }
 
     if (m_core->sorting()->known())
     {
-        for (const auto& one : m_core->sorting()->categories().all())
-        {
-            QStringList names;
-
-            for (const auto& v : one.values)
-            {
-                names << q(v.name);
-            }
-
-            row(QStringLiteral("machines"), one.id, tr("Machine categories"), q(one.name),
-                names.isEmpty() ? tr("No values yet") : names.join(QStringLiteral(", ")));
-        }
-
-        for (const auto& g : m_core->sorting()->groups().all())
-        {
-            row(QStringLiteral("smart"), g.id, tr("Smart groups"), q(g.name), q(g.where).simplified());
-        }
+        rows << machineRows();
     }
 
     m_list.put(rows);
@@ -168,6 +104,80 @@ void SortingDesk::refresh()
     }
 
     show();
+}
+
+QVariantMap SortingDesk::row(const QString& key, const QString& group, const QString& text, const QString& line)
+{
+    return QVariantMap{ { "key", key }, { "group", group }, { "text", text }, { "line", line } };
+}
+
+QList<QVariantMap> SortingDesk::softwareRows() const
+{
+    const auto& catalog = m_store->catalog();
+    QList<QVariantMap> rows;
+
+    for (const auto& top : catalog.categories)
+    {
+        if (top.parent.empty())
+        {
+            rows << categoryRow(top, q(top.name)) << rowsUnder(top);
+        }
+    }
+
+    for (const auto& collection : catalog.collections)
+    {
+        rows << row(QStringLiteral("collection:") + q(collection.id), tr("Collections"), q(collection.name),
+                    packages(int(collection.packages.size())));
+    }
+
+    return rows;
+}
+
+QVariantMap SortingDesk::categoryRow(const Catalog::Category& category, const QString& text) const
+{
+    return row(QStringLiteral("software:") + q(category.id), tr("Software categories"), text,
+               packages(int(packagesIn(category.id).size())));
+}
+
+QList<QVariantMap> SortingDesk::rowsUnder(const Catalog::Category& top) const
+{
+    QList<QVariantMap> rows;
+
+    for (const auto& under : m_store->catalog().categories)
+    {
+        if (under.parent == top.id)
+        {
+            rows << categoryRow(under, tr("%1: %2").arg(q(top.name), q(under.name)));
+        }
+    }
+
+    return rows;
+}
+
+QList<QVariantMap> SortingDesk::machineRows() const
+{
+    QList<QVariantMap> rows;
+
+    for (const auto& category : m_core->sorting()->categories().all())
+    {
+        QStringList names;
+
+        for (const auto& value : category.values)
+        {
+            names << q(value.name);
+        }
+
+        rows << row(QStringLiteral("machines:") + q(category.id), tr("Machine categories"), q(category.name),
+                    names.isEmpty() ? tr("No values yet") : names.join(QStringLiteral(", ")));
+    }
+
+    for (const auto& group : m_core->sorting()->groups().all())
+    {
+        rows << row(QStringLiteral("smart:") + q(group.id), tr("Smart groups"), q(group.name),
+                    q(group.where).simplified());
+    }
+
+    return rows;
 }
 
 void SortingDesk::choose(const QString& key)
@@ -215,113 +225,167 @@ void SortingDesk::holdPackages(const std::vector<std::string>& ids)
 void SortingDesk::show()
 {
     m_name = m_about = m_where = m_nothing = m_holdsTitle = QString();
-    const std::string of = id().toStdString();
-    const auto& catalog = m_store->catalog();
-    const auto find = [&](const auto& all)
+
+    const bool holds = showSoftware() || showCollection() || showMachines();
+    if (!holds)
     {
-        const auto hasId = [&](const auto& one)
-        {
-            return one.id == of;
-        };
-
-        const auto it = std::ranges::find_if(all, hasId);
-        return it == all.end() ? nullptr : &*it;
-    };
-
-    if (const auto* one = kind() == SortingForm::Software ? catalog.category(of) : nullptr)
-    {
-        m_name = q(one->name);
-
-        if (const auto* top = catalog.category(one->parent))
-        {
-            m_about = tr("Under %1").arg(q(top->name));
-        }
-
-        holdPackages(packagesIn(of));
-    }
-    else if (const auto* bundle = kind() == SortingForm::Collection ? find(catalog.collections) : nullptr)
-    {
-        m_name = q(bundle->name);
-        m_about = q(bundle->summary);
-        holdPackages(bundle->packages);
-    }
-    else if (const auto* sorts =
-                 kind() == SortingForm::Machines ? find(m_core->sorting()->categories().all()) : nullptr)
-    {
-        m_name = q(sorts->name);
-        QList<QVariantMap> rows;
-        int with = 0;
-
-        for (const auto& v : sorts->values)
-        {
-            const int n = m_core->sorting()->machines(q(sorts->tag(v)));
-            with += n;
-
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    q(sorts->tag(v))
-                },
-                {
-                    "text",
-                    q(v.name)
-                },
-                {
-                    "line",
-                    machines(n)
-                }
-            };
-        }
-
-        m_nothing = rows.isEmpty() ? tr("It has no values yet.") : QString();
-
-        if (!rows.isEmpty())
-        {
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    "-"
-                },
-                {
-                    "text",
-                    tr("Not set")
-                },
-                {
-                    "line",
-                    machines(std::max(0, int(m_core->client()->machines().size()) - with))
-                }
-            };
-        }
-
-        m_holds.put(rows);
-        m_holdsTitle = tr("Values");
-        int waiting = 0;
-
-        for (auto it = m_core->sorting()->loose().cbegin(); it != m_core->sorting()->loose().cend(); ++it)
-        {
-            waiting += it.key().startsWith(id() + u'.');
-        }
-
-        if (waiting > 0)
-        {
-            m_about = waiting == 1 ? tr("One tag looks like a value of it. Edit it to take it over.")
-                                   : tr("%1 tags look like values of it. Edit it to take them over.").arg(waiting);
-        }
-    }
-    else if (const auto* group = kind() == SortingForm::Smart ? m_core->sorting()->groups().find(of) : nullptr)
-    {
-        m_name = q(group->name);
-        m_where = q(group->where);
-        m_holds.put({});
-    }
-    else
-    {
+        showSmartGroup();
         m_holds.put({});
     }
 
     emit changed();
+}
+
+bool SortingDesk::showSoftware()
+{
+    const auto& catalog = m_store->catalog();
+    const std::string chosen = id().toStdString();
+    const auto* category = kind() == SortingForm::Software ? catalog.category(chosen) : nullptr;
+
+    if (!category)
+    {
+        return false;
+    }
+
+    m_name = q(category->name);
+
+    if (const auto* top = catalog.category(category->parent))
+    {
+        m_about = tr("Under %1").arg(q(top->name));
+    }
+
+    holdPackages(packagesIn(chosen));
+    return true;
+}
+
+bool SortingDesk::showCollection()
+{
+    if (kind() != SortingForm::Collection)
+    {
+        return false;
+    }
+
+    const auto isChosen = [chosen = id().toStdString()](const auto& collection)
+    {
+        return collection.id == chosen;
+    };
+
+    const auto& all = m_store->catalog().collections;
+    const auto collection = std::ranges::find_if(all, isChosen);
+
+    if (collection == all.end())
+    {
+        return false;
+    }
+
+    m_name = q(collection->name);
+    m_about = q(collection->summary);
+    holdPackages(collection->packages);
+    return true;
+}
+
+bool SortingDesk::showMachines()
+{
+    if (kind() != SortingForm::Machines)
+    {
+        return false;
+    }
+
+    const auto isChosen = [chosen = id().toStdString()](const auto& category)
+    {
+        return category.id == chosen;
+    };
+
+    const auto& all = m_core->sorting()->categories().all();
+    const auto category = std::ranges::find_if(all, isChosen);
+
+    if (category == all.end())
+    {
+        return false;
+    }
+
+    m_name = q(category->name);
+    const QList<QVariantMap> rows = valueRows(*category);
+    m_nothing = rows.isEmpty() ? tr("It has no values yet.") : QString();
+    m_holds.put(rows);
+    m_holdsTitle = tr("Values");
+    int waiting = 0;
+
+    for (auto it = m_core->sorting()->loose().cbegin(); it != m_core->sorting()->loose().cend(); ++it)
+    {
+        waiting += it.key().startsWith(id() + u'.');
+    }
+
+    if (waiting > 0)
+    {
+        m_about = waiting == 1 ? tr("One tag looks like a value of it. Edit it to take it over.")
+                               : tr("%1 tags look like values of it. Edit it to take them over.").arg(waiting);
+    }
+
+    return true;
+}
+
+QList<QVariantMap> SortingDesk::valueRows(const fleet::MachineCategories::Category& category) const
+{
+    QList<QVariantMap> rows;
+    int with = 0;
+
+    for (const auto& value : category.values)
+    {
+        const QString tag = q(category.tag(value));
+        const int count = m_core->sorting()->machines(tag);
+        with += count;
+
+        rows << QVariantMap
+        {
+            {
+                "key",
+                tag
+            },
+            {
+                "text",
+                q(value.name)
+            },
+            {
+                "line",
+                machines(count)
+            }
+        };
+    }
+
+    if (!rows.isEmpty())
+    {
+        rows << QVariantMap
+        {
+            {
+                "key",
+                "-"
+            },
+            {
+                "text",
+                tr("Not set")
+            },
+            {
+                "line",
+                machines(std::max(0, int(m_core->client()->machines().size()) - with))
+            }
+        };
+    }
+
+    return rows;
+}
+
+void SortingDesk::showSmartGroup()
+{
+    const auto* group = kind() == SortingForm::Smart ? m_core->sorting()->groups().find(id().toStdString()) : nullptr;
+
+    if (!group)
+    {
+        return;
+    }
+
+    m_name = q(group->name);
+    m_where = q(group->where);
 }
 
 QString SortingDesk::kindText() const
@@ -458,6 +522,21 @@ FleetSorting::Done SortingDesk::said(const QString& done) const
     };
 }
 
+Json SortingDesk::without(const Json& all, const std::string& id)
+{
+    Json rest = Json::Array{};
+
+    for (const Json& one : all.array())
+    {
+        if (one["id"].asString() != id)
+        {
+            rest.push(one);
+        }
+    }
+
+    return rest;
+}
+
 void SortingDesk::remove()
 {
     if (m_name.isEmpty() || !whyNotRemove().isEmpty() || !m_ask)
@@ -472,16 +551,7 @@ void SortingDesk::remove()
         {
             const bool sorts = kind == SortingForm::Machines;
             const Json all = sorts ? m_core->sorting()->categories().toJson() : m_core->sorting()->groups().toJson();
-            Json rest = Json::Array{};
-
-            for (const Json& one : all.array())
-            {
-                if (one["id"].asString() != of)
-                {
-                    rest.push(one);
-                }
-            }
-
+            const Json rest = without(all, of);
             return sorts ? m_core->sorting()->saveCategories(rest, done) : m_core->sorting()->saveGroups(rest, done);
         }
 

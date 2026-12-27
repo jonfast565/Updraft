@@ -5,6 +5,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
 #include "updraft/fleet/Netboot.h"
 
@@ -37,6 +38,8 @@ public:
 
 private:
     static bool refuse(std::string* why, std::string text);
+    // Puts the text of the file in place of "@name".
+    static bool takeConfig(const std::string& folder, base::Json* profile, std::string* why);
     static std::string folderOf(const std::string& path);
 
     static Example windowsExample(std::string_view arch, std::string_view hypervisor);

@@ -382,21 +382,26 @@ std::string ScriptLanguages::Detected::reason() const
     return "it has no #! line and no extension";
 }
 
+ScriptLanguages::Detected ScriptLanguages::byShebang(const std::string& program)
+{
+    for (const Def& language : all())
+    {
+        if (LanguageText::has(language.shebangs, withoutMinorVersion(program)))
+        {
+            return { language.id, Detected::By::Shebang, program };
+        }
+    }
+
+    return { {}, Detected::By::UnknownShebang, program };
+}
+
 ScriptLanguages::Detected ScriptLanguages::detect(std::string_view fileName, std::string_view body)
 {
     using By = Detected::By;
 
     if (const std::string program = shebangProgram(body); !program.empty())
     {
-        for (const Def& d : all())
-        {
-            if (LanguageText::has(d.shebangs, withoutMinorVersion(program)))
-            {
-                return { d.id, By::Shebang, program };
-            }
-        }
-
-        return { {}, By::UnknownShebang, program };
+        return byShebang(program);
     }
 
     const std::string name = baseName(std::string(fileName));
@@ -409,11 +414,11 @@ ScriptLanguages::Detected ScriptLanguages::detect(std::string_view fileName, std
 
     const std::string ext = Text::lower(name.substr(dot + 1));
 
-    for (const Def& d : all())
+    for (const Def& language : all())
     {
-        if (LanguageText::has(d.extensions, ext))
+        if (LanguageText::has(language.extensions, ext))
         {
-            return { d.id, By::Extension, ext };
+            return { language.id, By::Extension, ext };
         }
     }
 

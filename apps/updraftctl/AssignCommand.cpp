@@ -125,58 +125,70 @@ int AssignCommand::fail(const std::string& why)
     return kFail;
 }
 
-int AssignCommand::run(const std::vector<std::string>& args)
+std::optional<int> AssignCommand::readArguments(const std::vector<std::string>& args, CommandLine* line)
 {
-    CommandLine line = options();
     std::string why;
 
-    if (!line.parse(args, &why))
+    if (!line->parse(args, &why))
     {
         return bad(why);
     }
 
-    if (line.helpRequested())
+    if (line->helpRequested())
     {
-        std::cout << kText << "\n" << line.helpText();
+        std::cout << kText << "\n" << line->helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&line);
+    FleetProfile::fill(line);
 
-    if (!line.isSet("server"))
+    if (!line->isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (!FleetCommand::completeIds(&line, { "machine", "except-machine" }, &why))
+    if (!FleetCommand::completeIds(line, { "machine", "except-machine" }, &why))
     {
         return fail(why);
     }
 
+    return std::nullopt;
+}
+
+int AssignCommand::run(const std::vector<std::string>& args)
+{
+    CommandLine line = options();
+
+    if (const auto code = readArguments(args, &line))
+    {
+        return *code;
+    }
+
     const AssignCommand command(line);
-    const auto& otherArgs = command.m_args;
+    return line.positional()[0] == "requests" ? command.runRequests() : command.runAssign();
+}
 
-    if (line.positional()[0] == "requests")
+int AssignCommand::runRequests() const
+{
+    if (m_args.empty())
     {
-        if (otherArgs.empty())
-        {
-            return command.requests();
-        }
-
-        const bool good =
-            otherArgs.size() == 2 && (otherArgs[0] == "approve" || otherArgs[0] == "deny") && number(otherArgs[1]);
-        return good ? command.answer(otherArgs[1], otherArgs[0] == "approve")
-                    : bad("say approve or deny, and the number of the request");
+        return requests();
     }
 
-    if (otherArgs.empty())
+    const bool good = m_args.size() == 2 && (m_args[0] == "approve" || m_args[0] == "deny") && number(m_args[1]);
+    return good ? answer(m_args[1], m_args[0] == "approve") : bad("say approve or deny, and the number of the request");
+}
+
+int AssignCommand::runAssign() const
+{
+    if (m_args.empty())
     {
-        return command.list();
+        return list();
     }
 
-    if (otherArgs[0] == "add")
+    if (m_args[0] == "add")
     {
-        return command.add({ otherArgs.begin() + 1, otherArgs.end() });
+        return add({ m_args.begin() + 1, m_args.end() });
     }
 
     using Verb = int (AssignCommand::*)(const std::string&) const;
@@ -201,15 +213,15 @@ int AssignCommand::run(const std::vector<std::string>& args)
         }
     };
 
-    const auto it = kVerbs.find(otherArgs[0]);
+    const auto it = kVerbs.find(m_args[0]);
 
     if (it == kVerbs.end())
     {
-        return bad("unknown: assign " + otherArgs[0]);
+        return bad("unknown: assign " + m_args[0]);
     }
 
-    return otherArgs.size() == 2 && number(otherArgs[1]) ? (command.*it->second)(otherArgs[1])
-                                                         : bad(otherArgs[0] + " needs the number of an assignment");
+    return m_args.size() == 2 && number(m_args[1]) ? (this->*it->second)(m_args[1])
+                                                   : bad(m_args[0] + " needs the number of an assignment");
 }
 
 std::optional<Json> AssignCommand::call(const std::string& method, const std::string& path, const Json& body,

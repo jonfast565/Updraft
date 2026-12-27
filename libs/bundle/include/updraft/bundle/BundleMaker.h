@@ -63,6 +63,8 @@ private:
 
     static Entry made(const std::string& name, const std::map<std::string, std::string>& files, std::int64_t* room);
     static Entry gather(const std::string& name, const Options& o, std::int64_t tail, std::int64_t* room);
+    static std::vector<std::string> pathsOf(const std::string& name, const Options& o); // each file once
+    static void addNew(const std::vector<std::string>& found, std::vector<std::string>* paths);
     static std::string archive(const std::vector<Entry>& entries, const Options& o);
 
     static bool cancelled(const Options& o) { return o.cancel && *o.cancel; }

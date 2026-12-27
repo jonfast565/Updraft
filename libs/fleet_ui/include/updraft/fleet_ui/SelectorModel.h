@@ -61,6 +61,11 @@ private:
     static QString q(const std::string& s);
 
     static QList<One> known(const QJsonArray& machines, const FleetSorting& sorting);
+    static QString counted(const QString& name, int count);
+    // The values of the categories; their tags are taken out of `tags`, which has how many machines have each.
+    static QList<One> ofCategories(const FleetSorting& sorting, QMap<QString, int>* tags);
+    static QList<One> ofCounts(const QString& prefix, const QString& group, const QMap<QString, int>& counts);
+    static QList<One> ofMachines(const QJsonArray& machines); // by name
     static QStringList keysOf(const Part& part);
     static QString words(const QStringList& names);
     void put();

@@ -55,6 +55,9 @@ public:
     static std::string describe(const JournalEntry& e);
 
 private:
+    // Takes back one entry, its last action first; false, and the reasons in the report, when some of it failed.
+    static bool undo(const JournalEntry& entry, RollbackReport* report);
+
     JournalSink& m_sink;
     std::string m_backupDir;
     int m_seq = 0;

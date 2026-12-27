@@ -67,17 +67,9 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
 {
     int fds[2] = { -1, -1 };
     int errFds[2] = { -1, -1 };
-    const bool capturing = !m_options.discardOutput && !m_options.forwardOutput;
 
-    if (capturing && !PosixChild::openPipe(fds, &m_out.error))
+    if (!openPipes(fds, errFds))
     {
-        return false;
-    }
-
-    if (capturing && separateStderr() && !PosixChild::openPipe(errFds, &m_out.error))
-    {
-        ::close(fds[0]);
-        ::close(fds[1]);
         return false;
     }
 
@@ -86,33 +78,7 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-
-    if (m_options.forwardOutput)
-    {
-        // stdout and stderr stay the parent's
-    }
-    else if (m_options.discardOutput)
-    {
-        posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
-        posix_spawn_file_actions_adddup2(&fa, 1, 2);
-    }
-    else
-    {
-        posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
-
-        if (m_options.mergeStderr)
-        {
-            posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
-        }
-        else if (errFds[1] >= 0)
-        {
-            posix_spawn_file_actions_adddup2(&fa, errFds[1], 2);
-        }
-        else if (m_options.discardStderr)
-        {
-            posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
-        }
-    }
+    addOutput(&fa, fds[1], errFds[1]);
 
     if (!m_options.workingDir.empty())
     {
@@ -134,16 +100,8 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
     const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, &attr, argv.data(), env.posix());
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
-
-    if (fds[1] >= 0)
-    {
-        ::close(fds[1]);
-    }
-
-    if (errFds[1] >= 0)
-    {
-        ::close(errFds[1]);
-    }
+    closeOpen(fds[1]);
+    closeOpen(errFds[1]);
 
     if (rc != 0)
     {
@@ -157,6 +115,63 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
     }
 
     return true;
+}
+
+bool PosixChild::openPipes(int fds[2], int errFds[2])
+{
+    const bool capturing = !m_options.discardOutput && !m_options.forwardOutput;
+
+    if (capturing && !PosixChild::openPipe(fds, &m_out.error))
+    {
+        return false;
+    }
+
+    if (capturing && separateStderr() && !PosixChild::openPipe(errFds, &m_out.error))
+    {
+        ::close(fds[0]);
+        ::close(fds[1]);
+        return false;
+    }
+
+    return true;
+}
+
+void PosixChild::addOutput(posix_spawn_file_actions_t* fa, int outputFd, int errorFd) const
+{
+    if (m_options.forwardOutput)
+    {
+        return; // stdout and stderr stay the parent's
+    }
+
+    if (m_options.discardOutput)
+    {
+        posix_spawn_file_actions_addopen(fa, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_adddup2(fa, 1, 2);
+        return;
+    }
+
+    posix_spawn_file_actions_adddup2(fa, outputFd, 1);
+
+    if (m_options.mergeStderr)
+    {
+        posix_spawn_file_actions_adddup2(fa, outputFd, 2);
+    }
+    else if (errorFd >= 0)
+    {
+        posix_spawn_file_actions_adddup2(fa, errorFd, 2);
+    }
+    else if (m_options.discardStderr)
+    {
+        posix_spawn_file_actions_addopen(fa, 2, "/dev/null", O_WRONLY, 0);
+    }
+}
+
+void PosixChild::closeOpen(int fd)
+{
+    if (fd >= 0)
+    {
+        ::close(fd);
+    }
 }
 
 bool PosixChild::openPipe(int fds[2], std::string* err)

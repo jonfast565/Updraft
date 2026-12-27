@@ -126,6 +126,13 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings
 
     static bool plainText(const std::string& s, std::size_t most);
     static void readRules(const base::Json& list, AlertSettings* out, std::string* why);
+
+private:
+    std::string quietEndProblem() const;
+    std::string webhookSecretProblem() const;
+    std::string receiversProblem() const;
+    std::string mailProblem(Field f) const; // of the fields of `mail`, when it is on
+    static void readMail(const base::Json& o, Mail* out, std::string* why);
 };
 
 } // namespace updraft::fleet

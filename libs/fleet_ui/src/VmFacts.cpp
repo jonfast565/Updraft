@@ -11,7 +11,6 @@ namespace updraft::fleet_ui
 {
 
 // A name nobody has to think of: snap-20270131-0930.
-// "<time> <bytes> <with|without>", each "?" when not known; anything else reads as not known.
 QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject& facts, const QString& vm)
 {
     QList<Snapshot> out;
@@ -30,22 +29,7 @@ QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject& facts, const QS
         const QStringList parts = it.value().toString().split(u' ');
         if (parts.size() == 3)
         {
-            if (QDateTime::fromString(parts[0], Qt::ISODate).isValid())
-            {
-                snapshot.time = parts[0];
-            }
-
-            bool number = false;
-            const qint64 bytes = parts[1].toLongLong(&number);
-            if (number && bytes >= 0)
-            {
-                snapshot.bytes = bytes;
-            }
-
-            if (parts[2] == u"with" || parts[2] == u"without")
-            {
-                snapshot.memory = parts[2];
-            }
+            readParts(parts, &snapshot);
         }
 
         out.push_back(snapshot);
@@ -58,6 +42,27 @@ QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject& facts, const QS
 
     std::ranges::stable_sort(out, byTime);
     return out;
+}
+
+// "<time> <bytes> <with|without>", each "?" when not known; anything else reads as not known.
+void VmFacts::readParts(const QStringList& parts, Snapshot* snapshot)
+{
+    if (QDateTime::fromString(parts[0], Qt::ISODate).isValid())
+    {
+        snapshot->time = parts[0];
+    }
+
+    bool number = false;
+    const qint64 bytes = parts[1].toLongLong(&number);
+    if (number && bytes >= 0)
+    {
+        snapshot->bytes = bytes;
+    }
+
+    if (parts[2] == u"with" || parts[2] == u"without")
+    {
+        snapshot->memory = parts[2];
+    }
 }
 
 QString VmFacts::snapshotDetails(const Snapshot& s)

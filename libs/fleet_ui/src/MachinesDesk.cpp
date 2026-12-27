@@ -117,19 +117,7 @@ void MachinesDesk::sortingChanged()
 
     if (const auto* sorting = m_core->sorting(); sorting->known())
     {
-        const auto& all = sorting->categories().all();
-        for (const QString& id : m_values.keys())
-        {
-            const auto matches = [&](const auto& c)
-            {
-                return c.id == id.toStdString() && !c.values.empty();
-            };
-
-            if (std::ranges::none_of(all, matches))
-            {
-                m_values.remove(id);
-            }
-        }
+        dropGoneValues();
 
         if (!m_smart.isEmpty() && !sorting->groups().find(m_smart.toStdString()))
         {
@@ -319,6 +307,43 @@ void MachinesDesk::setValue(const QString& category, const QString& tag)
     emit filtered();
 }
 
+void MachinesDesk::dropGoneValues()
+{
+    const auto& all = m_core->sorting()->categories().all();
+    for (const QString& id : m_values.keys())
+    {
+        const auto matches = [&](const auto& category)
+        {
+            return category.id == id.toStdString() && !category.values.empty();
+        };
+
+        if (std::ranges::none_of(all, matches))
+        {
+            m_values.remove(id);
+        }
+    }
+}
+
+QStringList MachinesDesk::tagsOf(const QString& id) const
+{
+    QStringList tags;
+
+    for (const auto& category : m_core->sorting()->categories().all())
+    {
+        if (category.id != id.toStdString())
+        {
+            continue;
+        }
+
+        for (const auto& value : category.values)
+        {
+            tags << QString::fromStdString(category.tag(value));
+        }
+    }
+
+    return tags;
+}
+
 void MachinesDesk::applyValues()
 {
     QList<MachineFilterModel::Value> all;
@@ -333,20 +358,7 @@ void MachinesDesk::applyValues()
 
         if (value.none)
         {
-            value.tags.clear();
-        }
-
-        for (const auto& c : m_core->sorting()->categories().all())
-        {
-            if (!value.none || c.id != it.key().toStdString())
-            {
-                continue;
-            }
-
-            for (const auto& one : c.values)
-            {
-                value.tags << QString::fromStdString(c.tag(one));
-            }
+            value.tags = tagsOf(it.key());
         }
 
         all << value;

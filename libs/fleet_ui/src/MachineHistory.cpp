@@ -84,56 +84,22 @@ void MachineHistory::took(const QJsonObject& page, qint64 before)
 {
     QList<QVariantMap> rows;
 
-    for (const QJsonValue& c : page.value(u"changes").toArray())
+    for (const QJsonValue& change : page.value(u"changes").toArray())
     {
-        const std::string item = c[u"item"].toString().toStdString();
-        const QDateTime at = QDateTime::fromString(c[u"at"].toString(), Qt::ISODate).toLocalTime();
-        rows << QVariantMap
-        {
-            {
-                "key",
-                QString::number(c[u"id"].toInteger())
-            },
-            {
-                "name",
-                QString::fromStdString(fleet::ChangeWords::name(item))
-            },
-            {
-                "text",
-                QString::fromStdString(
-                    fleet::ChangeWords::text(item, c[u"before"].toString().toStdString(),
-                                             c[u"after"].toString().toStdString()))
-            },
-            {
-                "time",
-                QLocale().toString(at, QLocale::ShortFormat)
-            }
-        };
+        rows << rowOf(change);
     }
 
-    const auto id = [](const QVariantMap& row)
-    {
-        return row.value("key").toLongLong();
-    };
-
     const QList<QVariantMap> had = m_rows.rows();
-    const bool meets = !rows.isEmpty() && !had.isEmpty() && id(had.first()) >= id(rows.last());
+    const bool meets = !rows.isEmpty() && !had.isEmpty() && idOf(had.first()) >= idOf(rows.last());
     bool more = page.value(u"more").toBool();
 
     if (before > 0)
     {
         rows = had + rows;
     }
-    else if (meets && id(had.last()) < id(rows.last()))
+    else if (meets && idOf(had.last()) < idOf(rows.last()))
     {
-        for (const QVariantMap& row : had)
-        {
-            if (id(row) < id(rows.last()))
-            {
-                rows << row;
-            }
-        }
-
+        addOlder(had, &rows);
         more = m_more;
     }
 
@@ -141,6 +107,39 @@ void MachineHistory::took(const QJsonObject& page, qint64 before)
     m_more = more;
     m_kept = page.value(u"kept_days").toInt();
     m_known = true;
+}
+
+QVariantMap MachineHistory::rowOf(const QJsonValue& change)
+{
+    const std::string item = change[u"item"].toString().toStdString();
+    const QDateTime at = QDateTime::fromString(change[u"at"].toString(), Qt::ISODate).toLocalTime();
+    return QVariantMap
+    {
+        { "key", QString::number(change[u"id"].toInteger()) },
+        { "name", QString::fromStdString(fleet::ChangeWords::name(item)) },
+        {
+            "text", QString::fromStdString(
+                        fleet::ChangeWords::text(item, change[u"before"].toString().toStdString(),
+                                                 change[u"after"].toString().toStdString()))
+        },
+        { "time", QLocale().toString(at, QLocale::ShortFormat) }
+    };
+}
+
+qint64 MachineHistory::idOf(const QVariantMap& row)
+{
+    return row.value("key").toLongLong();
+}
+
+void MachineHistory::addOlder(const QList<QVariantMap>& had, QList<QVariantMap>* rows)
+{
+    for (const QVariantMap& row : had)
+    {
+        if (idOf(row) < idOf(rows->last()))
+        {
+            *rows << row;
+        }
+    }
 }
 
 QString MachineHistory::note() const

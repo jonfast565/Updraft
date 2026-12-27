@@ -23,23 +23,29 @@ const time_zone* Zone::get()
         const std::string name = named ? tz : "";
         std::free(tz);
 
-        if (!name.empty())
-        {
-            try
-            {
-                return locate_zone(name);
-            }
-            catch (const std::exception&)
-            {
-                // not a zone name: Windows' own zone
-            }
-        }
-
-        return current_zone();
+        const time_zone* chosen = called(name);
+        return chosen ? chosen : current_zone();
     }
     catch (const std::exception&)
     {
         return nullptr;
+    }
+}
+
+const time_zone* Zone::called(const std::string& name)
+{
+    if (name.empty())
+    {
+        return nullptr;
+    }
+
+    try
+    {
+        return locate_zone(name);
+    }
+    catch (const std::exception&)
+    {
+        return nullptr; // not a zone name: Windows' own zone
     }
 }
 

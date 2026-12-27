@@ -29,12 +29,16 @@ private:
     static std::string machines(std::int64_t n);
     static std::string joined(const updraft::base::Json& list);
     static bool number(const std::string& s);
+    // The exit code when there is nothing more to do: a mistake, or --help.
+    static std::optional<int> readArguments(const std::vector<std::string>& args, updraft::base::CommandLine* line);
 
     explicit AssignCommand(const updraft::base::CommandLine& p)
         : m_p(p),
           m_args(p.positional().begin() + 1, p.positional().end())
     {}
 
+    int runRequests() const;
+    int runAssign() const;
     int list() const;
     int show(const std::string& id) const;
     int add(const std::vector<std::string>& packages) const;

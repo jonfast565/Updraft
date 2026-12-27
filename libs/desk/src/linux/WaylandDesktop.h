@@ -73,6 +73,9 @@ public:
 
 private:
     void ended(const std::string& reason);
+    std::shared_ptr<Portal> openPortal(std::string* err);
+    // The desktop's own dialog. Sets m_refusal.
+    bool ask(Scope scope, Portal& portal, PortalGrant* grant, std::string* err);
 
     static std::string currentDesktop()
     {
@@ -98,6 +101,9 @@ private:
     // The portal looks the characters up in its own layout; one it does not have is left out there, not replaced.
     bool typeByName(const std::string& utf8);
 #ifdef UPDRAFT_DESK_EI
+    // Where the portal cannot do this, its own calls still work; once it did, they are closed to this session.
+    bool connectEis(Scope scope, Portal& portal, std::unique_ptr<EisInput>* eis, std::string* err) const;
+
     bool postEis(const InputEvent& e, int code, std::string* err)
     {
         switch (e.kind)

@@ -172,25 +172,22 @@ std::vector<const RootChain::Step*> RootChain::after(std::string_view rootKey) c
     std::vector<const Step*> out;
 
     std::string from(rootKey);
-    for (const Step& s : m_steps)
+    for (const Step& step : m_steps)
     {
-        if (s.from != KeyFingerprint::of(from))
-        {
-            if (out.empty())
-            {
-                continue;
-            }
+        const bool isNext = step.from == KeyFingerprint::of(from);
 
-            break;
+        if (!isNext && out.empty())
+        {
+            continue;
         }
 
-        if (!s.approvedBy(from))
+        if (!isNext || !step.approvedBy(from))
         {
             break;
         }
 
-        out.push_back(&s);
-        from = s.key;
+        out.push_back(&step);
+        from = step.key;
     }
 
     return out;

@@ -186,7 +186,9 @@ private:
     Now now(const Row& r) const { return current()->drafts.now(r); }
 
     bool fits(const Row& r, const Now& n) const;
-    QVariantMap shown(const Row& r) const;
+    QVariantMap shown(const Row& setting) const;
+    static QStringList choiceWords(const std::string& path, const std::vector<std::string>& choices);
+    QList<QVariantMap> fitting() const; // those the filter and the search let through, by section
     QString whyNotChange(const Row* r) const;
     static QString words(const std::string& path, const base::Json& value);
     static QString fromText(Source s);

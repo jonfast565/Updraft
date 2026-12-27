@@ -127,6 +127,7 @@ private:
     static QString steps(std::size_t n);
 
     desk::ViewerSession::Events events();
+    void addInputEvents(desk::ViewerSession::Events* events, int turn); // the pointer, macros, who holds the input
     void onWelcome(const desk::Messages::Welcome& w);
     void onPicture(const desk::ViewerSession::Shown& s); // on the session's thread
     void showPicture();

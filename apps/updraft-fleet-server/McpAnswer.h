@@ -26,7 +26,11 @@ private:
     static Json page(Json answer, const std::string& list, const Json& arguments);
     static Json only(const Json& entry, const Json& fields);
     static std::size_t weight(const Json& v);
-    // Cuts the largest list or text in `v` by about `excess` bytes and says where in *what; false: nothing there can be
-    // cut.
-    static bool cut(Json* v, std::size_t excess, const std::string& place, Json* what);
+    // Cuts the largest list or text in `value` by about `excess` bytes and says where in *what; false: nothing there
+    // can be cut.
+    static bool cut(Json* value, std::size_t excess, const std::string& place, Json* what);
+    // cut() for each kind of value; `keep`: how much of it may stay.
+    static bool cutObject(Json* object, std::size_t excess, const std::string& place, Json* what);
+    static bool cutArray(Json* array, std::size_t excess, std::size_t keep, const std::string& place, Json* what);
+    static bool cutText(Json* string, std::size_t keep, const std::string& place, Json* what);
 };

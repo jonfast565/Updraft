@@ -9,8 +9,12 @@
 #include "updraft/package/DeltaInfo.h"
 #include "updraft/package/Export.h"
 
+#include <cstdint>
 #include <fstream>
+#include <optional>
 #include <string>
+
+struct ZSTD_CCtx_s;
 
 namespace updraft::pkg
 {
@@ -39,6 +43,9 @@ private:
     static std::uint64_t readLe64(const char* p);
     static base::Result<DeltaInfo> parseHeader(const std::string& h);
     static std::string readHeader(std::ifstream& f);
+    // The header and the compressed target; nothing is left behind when that fails.
+    static std::optional<base::Error> write(ZSTD_CCtx_s* cctx, const std::string& header, std::ifstream& target,
+                                            const std::string& outPath);
 };
 
 } // namespace updraft::pkg

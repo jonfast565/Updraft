@@ -789,31 +789,46 @@ std::optional<ResolvedField> RuleSchema::resolve(std::string_view path, std::str
     return fail(obj->name + " has no field '" + parts.back() + "'" + suggest(parts.back(), fieldNames));
 }
 
+std::string RuleSchema::pathOf(const ObjectDef& object, const FieldDef& field, std::string_view factKey)
+{
+    if (!object.keyed)
+    {
+        return field.factKey == factKey ? object.name + "." + field.name : std::string();
+    }
+
+    const size_t mark = field.factKey.find("%1");
+    const std::string_view pre = std::string_view(field.factKey).substr(0, mark);
+    const std::string_view post = std::string_view(field.factKey).substr(mark + 2);
+
+    if (!startsWith(factKey, pre) || !endsWith(factKey, post) || factKey.size() <= pre.size() + post.size())
+    {
+        return {};
+    }
+
+    return object.name + "." + std::string(factKey.substr(pre.size(), factKey.size() - pre.size() - post.size())) +
+           "." + field.name;
+}
+
+std::string RuleSchema::pathIn(const ObjectDef& object, std::string_view factKey)
+{
+    for (const FieldDef& field : object.fields)
+    {
+        if (std::string path = pathOf(object, field, factKey); !path.empty())
+        {
+            return path;
+        }
+    }
+
+    return {};
+}
+
 std::string RuleSchema::pathFor(std::string_view factKey)
 {
-    for (const ObjectDef& o : objects())
+    for (const ObjectDef& object : objects())
     {
-        for (const FieldDef& f : o.fields)
+        if (std::string path = pathIn(object, factKey); !path.empty())
         {
-            if (!o.keyed)
-            {
-                if (f.factKey == factKey)
-                {
-                    return o.name + "." + f.name;
-                }
-
-                continue;
-            }
-
-            const size_t mark = f.factKey.find("%1");
-            const std::string_view pre = std::string_view(f.factKey).substr(0, mark);
-            const std::string_view post = std::string_view(f.factKey).substr(mark + 2);
-            if (startsWith(factKey, pre) && endsWith(factKey, post) && factKey.size() > pre.size() + post.size())
-            {
-                return o.name + "." +
-                       std::string(factKey.substr(pre.size(), factKey.size() - pre.size() - post.size())) + "." +
-                       f.name;
-            }
+            return path;
         }
     }
 

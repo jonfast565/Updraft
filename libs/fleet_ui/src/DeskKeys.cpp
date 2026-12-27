@@ -11,28 +11,33 @@ namespace updraft::fleet_ui
 using fleet::Keys;
 
 // The names cover what a layout may move about only roughly, so they are the second choice.
-std::optional<std::uint16_t> DeskKeys::byName(int k, bool keypad)
+std::optional<std::uint16_t> DeskKeys::byName(int qtKey, bool keypad)
 {
-    if (k >= Qt::Key_A && k <= Qt::Key_Z)
+    if (qtKey >= Qt::Key_A && qtKey <= Qt::Key_Z)
     {
-        return std::uint16_t(0x04 + k - Qt::Key_A);
+        return std::uint16_t(0x04 + qtKey - Qt::Key_A);
     }
 
-    if (keypad && k >= Qt::Key_0 && k <= Qt::Key_9)
+    if (keypad && qtKey >= Qt::Key_0 && qtKey <= Qt::Key_9)
     {
-        return std::uint16_t(k == Qt::Key_0 ? 0x62 : 0x59 + k - Qt::Key_1);
+        return std::uint16_t(qtKey == Qt::Key_0 ? 0x62 : 0x59 + qtKey - Qt::Key_1);
     }
 
-    if (k >= Qt::Key_1 && k <= Qt::Key_9)
+    if (qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9)
     {
-        return std::uint16_t(0x1E + k - Qt::Key_1);
+        return std::uint16_t(0x1E + qtKey - Qt::Key_1);
     }
 
-    if (k >= Qt::Key_F1 && k <= Qt::Key_F12)
+    if (qtKey >= Qt::Key_F1 && qtKey <= Qt::Key_F12)
     {
-        return std::uint16_t(0x3A + k - Qt::Key_F1);
+        return std::uint16_t(0x3A + qtKey - Qt::Key_F1);
     }
 
+    return named(qtKey);
+}
+
+std::optional<std::uint16_t> DeskKeys::named(int qtKey)
+{
 #ifdef Q_OS_MACOS
     // Qt calls the Command key Control here
     constexpr std::uint16_t kControlKey = Keys::kMeta;
@@ -206,7 +211,7 @@ std::optional<std::uint16_t> DeskKeys::byName(int k, bool keypad)
         }
     };
 
-    const auto it = names.find(k);
+    const auto it = names.find(qtKey);
     return it == names.end() ? std::nullopt : std::optional<std::uint16_t>(*it);
 }
 

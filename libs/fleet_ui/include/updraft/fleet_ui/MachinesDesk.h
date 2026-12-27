@@ -196,6 +196,8 @@ private:
     QString asked() const; // the smart group and what was typed, as one condition
     void sortingChanged();
     void applyValues();
+    void dropGoneValues();                       // of categories that are gone
+    QStringList tagsOf(const QString& id) const; // of a category
     void setFound(const QString& text, bool wrong, bool stale = false);
     void follow();
     QStringList sleepers() const;

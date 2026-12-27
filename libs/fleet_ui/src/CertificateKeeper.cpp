@@ -94,6 +94,60 @@ std::optional<CertificateKeeper::Due> CertificateKeeper::expiry(const std::strin
     return Due{ QStringLiteral("expiry"), {}, *until, Due::Kind::Expiry };
 }
 
+std::optional<CertificateKeeper::Due> CertificateKeeper::later(std::optional<Due> last, const Account& account,
+                                                               const std::string& key)
+{
+    for (const AccountCertificate& certificate : account.certificates)
+    {
+        if (certificate.fingerprint() == key && (!last || certificate.until > last->until))
+        {
+            last = Due{ QStringLiteral("policy:") + q(key), q(account.name()), certificate.until, Due::Kind::Policy };
+        }
+    }
+
+    return last;
+}
+
+QList<CertificateKeeper::Due> CertificateKeeper::policyDue(const TrustFile& file, const std::string& policy,
+                                                           const std::string& signature, TimePoint now)
+{
+    // A fleet server approves its policy again by itself; a person's has to be approved again by a person.
+    QList<Due> out;
+    const auto signatures = policy.empty() ? std::nullopt : Signatures::parse(signature, nullptr);
+    std::optional<Due> last;
+    bool byServer = false;
+
+    for (const Signature& one : signatures ? signatures->list : std::vector<Signature>{})
+    {
+        const Account* account = file.holder(one.key);
+
+        if (!account)
+        {
+            continue;
+        }
+
+        if (fleet::ApprovalMode::fleetServer(*account))
+        {
+            byServer = true;
+            continue;
+        }
+
+        last = later(last, *account, one.key);
+    }
+
+    if (last && last->until <= now + AccountCertificate::kRenewBefore)
+    {
+        out << *last;
+    }
+
+    if (const auto expires = byServer ? std::nullopt : expiry(policy, now))
+    {
+        out << *expires;
+    }
+
+    return out;
+}
+
 QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust& trust, TimePoint rootUntil,
                                                       const std::string& policy, const std::string& signature,
                                                       TimePoint now)
@@ -117,47 +171,18 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust& trust, TimePo
         return out;
     }
 
-    for (const Account& a : file->accounts)
+    for (const Account& account : file->accounts)
     {
-        if (!a.may.empty() && a.until() <= now + a.renewBefore())
+        if (!account.may.empty() && account.until() <= now + account.renewBefore())
         {
-            out << Due{ QStringLiteral("account:") + q(a.id), q(a.name()), a.until(), Due::Kind::Account };
-        }
-    }
-
-    // A fleet server approves its policy again by itself; a person's has to be approved again by a person.
-    const auto signatures = policy.empty() ? std::nullopt : Signatures::parse(signature, nullptr);
-    std::optional<Due> last;
-    bool byServer = false;
-
-    for (const Signature& s : signatures ? signatures->list : std::vector<Signature>{})
-    {
-        const Account* account = file->holder(s.key);
-        byServer = byServer || (account && fleet::ApprovalMode::fleetServer(*account));
-
-        if (!account || fleet::ApprovalMode::fleetServer(*account))
-        {
-            continue;
-        }
-
-        for (const AccountCertificate& c : account->certificates)
-        {
-            if (c.fingerprint() == s.key && (!last || c.until > last->until))
+            out << Due
             {
-                last = Due{ QStringLiteral("policy:") + q(s.key), q(account->name()), c.until, Due::Kind::Policy };
-            }
+                QStringLiteral("account:") + q(account.id), q(account.name()), account.until(), Due::Kind::Account
+            };
         }
     }
 
-    if (last && last->until <= now + AccountCertificate::kRenewBefore)
-    {
-        out << *last;
-    }
-
-    if (const auto nullopt = byServer ? std::nullopt : expiry(policy, now))
-    {
-        out << *nullopt;
-    }
+    out << policyDue(*file, policy, signature, now);
 
     const auto byUntil = [](const Due& a, const Due& b)
     {

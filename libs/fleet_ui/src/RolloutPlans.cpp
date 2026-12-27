@@ -76,6 +76,17 @@ rollout::Inventory RolloutPlans::inventory() const
     return rollout::Inventory::fromJson(QtJson::fromQt(m_client->machines()));
 }
 
+void RolloutPlans::keepSeen(const QList<RolloutView>& before, RolloutView* view)
+{
+    for (const RolloutView& old : before)
+    {
+        if (old.plan.id == view->plan.id && old.plan.revision == view->plan.revision)
+        {
+            view->seen = old.seen;
+        }
+    }
+}
+
 // The files are the truth: updraftctl may have advanced a plan since the last poll. What was seen of an unchanged plan
 // stays on screen until the server answers again.
 void RolloutPlans::load()
@@ -84,28 +95,22 @@ void RolloutPlans::load()
     m_views.clear();
     m_refused.clear();
 
-    for (const auto& e : m_store.list())
+    for (const auto& stored : m_store.list())
     {
-        if (!e.plan)
+        if (!stored.plan)
         {
-            m_refused << q(e.file + ": " + e.error);
+            m_refused << q(stored.file + ": " + stored.error);
             continue;
         }
 
         RolloutView view
         {
-            *e.plan,
+            *stored.plan,
             std::nullopt,
             {}
         };
 
-        for (const RolloutView& old : before)
-        {
-            if (old.plan.id == view.plan.id && old.plan.revision == view.plan.revision)
-            {
-                view.seen = old.seen;
-            }
-        }
+        keepSeen(before, &view);
 
         if (!m_client->connected())
         {
@@ -398,14 +403,14 @@ void RolloutPlans::look(const Plan& plan, const Decision& d)
     lookAgain(plan, std::move(then));
 }
 
-void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& o, const rollout::Inventory& inv,
-                               const base::Json& commands)
+void RolloutPlans::approveSeen(Plan plan, const Decision& decision, const Observation& observation,
+                               const rollout::Inventory& inventory, const base::Json& commands)
 {
     const QString id = q(plan.id);
     std::string why;
-    const Verdict now = Judge::evaluate(plan, o);
+    const Verdict now = Judge::evaluate(plan, observation);
 
-    if (Judge::record(&plan, o) && !m_store.save(&plan, &why))
+    if (Judge::record(&plan, observation) && !m_store.save(&plan, &why))
     {
         return finish(id, QStringLiteral("Nothing was approved: %1.").arg(q(why)), Tone::Danger);
     }
@@ -415,7 +420,7 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
         announce(plan, now);
     }
 
-    if (now.phaseName() != d.phase || now.failures() != d.failures)
+    if (now.phaseName() != decision.phase || now.failures() != decision.failures)
     {
         return finish(id, QStringLiteral("Nothing was approved because the rollout has changed. %1").arg(q(now.reason)),
                       Tone::Danger);
@@ -429,7 +434,7 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
     }
 
     const bool server = byServer(plan);
-    const auto key = server ? keys::ApprovalKey() : keys::ApprovalKey::load(d.key);
+    const auto key = server ? keys::ApprovalKey() : keys::ApprovalKey::load(decision.key);
 
     if (!server && !key.ok())
     {
@@ -439,15 +444,17 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
     const auto me = server ? std::nullopt : keys::KnownFleet::shared().holder(keys::ApprovalKey::publicKeyOf(key.key));
     const std::int64_t lastSerial = fleet::CommandBuilder::highestSerial(
         commands, me ? me->id : std::string(), fleet::CommandVerifier::highestAllowedSerial(base::Time::now()));
-    const auto seal = [this, &d](fleet::Command c)
+    const auto seal = [this, &decision](fleet::Command command)
     {
-        return m_private ? m_private->seal(c, d.key, {})
+        return m_private ? m_private->seal(command, decision.key, {})
                          : fleet::BuiltCommand{ std::nullopt, "This console can't encrypt scripts." };
     };
 
-    publish::RingResult result = RingApproval::approve(
-        plan, o, inv, policy,
-        { key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server, d.machines, seal });
+    publish::RingResult result = RingApproval::approve(plan, observation, inventory, policy,
+                                                       {
+                                                           key.key, decision.reason.toStdString(), lastSerial,
+                                                           base::Time::now(), m_trust, server, decision.machines, seal
+                                                       });
 
     if (!result.ok())
     {
@@ -456,28 +463,41 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
 
     if (server)
     {
-        auto then = [this, id, result](const PolicyFile& approvedOne, const QString&) mutable
-        {
-            RingApproval::completed(&result, approvedOne);
-            std::string bad;
-            const QString name = q(result.plan.ringName(int(result.plan.approvedRings.size()) - 1));
-
-            if (!m_store.save(&result.plan, &bad))
-            {
-                return finish(id,
-                              QStringLiteral("%1 is published, but the plan could not be saved: %2.").arg(name, q(bad)),
-                              Tone::Danger);
-            }
-
-            finish(id,
-                   QStringLiteral("%1 is approved by the fleet server and published (serial %2).")
-                       .arg(name)
-                       .arg(result.plan.approvedRings.back().policySerial),
-                   Tone::Success);
-        };
-
-        return askServer(id, plan.version->policyFile, *policy, *result.changes, std::move(then));
+        return publishByServer(id, plan.version->policyFile, *policy, result);
     }
+
+    completeHere(id, plan, std::move(result));
+}
+
+void RolloutPlans::publishByServer(const QString& id, const std::string& file, const PolicyFile& before,
+                                   const publish::RingResult& result)
+{
+    auto then = [this, id, result = result](const PolicyFile& approved, const QString&) mutable
+    {
+        RingApproval::completed(&result, approved);
+        std::string why;
+        const QString name = q(result.plan.ringName(int(result.plan.approvedRings.size()) - 1));
+
+        if (!m_store.save(&result.plan, &why))
+        {
+            return finish(id, QStringLiteral("%1 is published, but the plan could not be saved: %2.").arg(name, q(why)),
+                          Tone::Danger);
+        }
+
+        finish(id,
+               QStringLiteral("%1 is approved by the fleet server and published (serial %2).")
+                   .arg(name)
+                   .arg(result.plan.approvedRings.back().policySerial),
+               Tone::Success);
+    };
+
+    askServer(id, file, before, *result.changes, std::move(then));
+}
+
+// Approved with a key of this computer: the policy and the plan are written, then published or sent.
+void RolloutPlans::completeHere(const QString& id, const Plan& plan, publish::RingResult result)
+{
+    std::string why;
 
     if (result.policy && !result.policy->write(plan.version->policyFile, &why))
     {

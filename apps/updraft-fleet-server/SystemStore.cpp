@@ -45,14 +45,13 @@ std::map<std::string, SystemReport> SystemStore::all(const std::string& only) co
     const auto rows = only.empty()
                           ? m_db.query("SELECT machine, report FROM machine_system")
                           : m_db.query("SELECT machine, report FROM machine_system WHERE machine = ?", { only });
-    for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
+    for (const updraft::db::Row& row : rows ? *rows : updraft::db::Rows{})
     {
-        if (const auto parsed = Json::parse(q.text(1)))
+        const auto parsed = Json::parse(row.text(1));
+        auto report = parsed ? SystemReport::read(*parsed) : std::nullopt;
+        if (report)
         {
-            if (auto report = SystemReport::read(*parsed))
-            {
-                out.emplace(q.text(0), std::move(*report));
-            }
+            out.emplace(row.text(0), std::move(*report));
         }
     }
 

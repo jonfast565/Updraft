@@ -24,6 +24,7 @@ public:
 private:
     static updraft::base::CommandLine options();
     static updraft::base::Json listOf(const std::vector<std::string>& v);
+    static std::optional<std::string> firstInvalid(const std::vector<std::string>& tags);
 
     explicit CareCommand(const updraft::base::CommandLine& p)
         : m_p(p)

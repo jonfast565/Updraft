@@ -465,16 +465,128 @@ bool SystemItems::leftAlone(const Json& o)
     return o.isObject() && o.size() == 1 && o["leave"].asBool();
 }
 
+bool SystemItems::refuse(std::string* why, std::string reason)
+{
+    *why = std::move(reason);
+    return false;
+}
+
+bool SystemItems::readReady(const Json& o, std::string* why)
+{
+    for (const Ready& ready : ItemTables::kReady)
+    {
+        const Json& one = o[ready.name];
+
+        if (one.isNull() || one.asString() == "leave")
+        {
+            continue;
+        }
+
+        SystemItem item;
+        item.kind = ready.kind;
+        item.name = ready.name;
+        std::int64_t minutes = 0;
+
+        const bool good = ready.kind == Kind::Firewall ? one.asString() == "on"
+                          : ready.kind == Kind::Updates
+                              ? one.asString() == "automatic"
+                              : Text::toInt64(one.asString(), &minutes) && minutes >= 1 && minutes <= 60;
+        if (!good)
+        {
+            return refuse(why, std::string("system.") + ready.name + " can't be that");
+        }
+
+        item.minutes = int(minutes);
+        items.push_back(std::move(item));
+    }
+
+    return true;
+}
+
+bool SystemItems::readGiveBack(const Json& list, std::string* why)
+{
+    for (const Json& one : list.array())
+    {
+        const auto isNamed = [&](const Ready& ready)
+        {
+            return one.asString() == ready.name;
+        };
+
+        if (!std::any_of(ItemTables::kReady.begin(), ItemTables::kReady.end(), isNamed))
+        {
+            return refuse(why, "system.give_back names firewall, screen_lock or updates");
+        }
+
+        giveBack.push_back(one.asString());
+    }
+
+    return true;
+}
+
+bool SystemItems::readEntries(Kind kind, const Json& list, std::map<std::string, std::string>* taken, std::string* why)
+{
+    for (const auto& [name, one] : list.object())
+    {
+        if (validName(name) && leftAlone(one))
+        {
+            continue;
+        }
+
+        const auto item = entry(kind, name, one, why);
+
+        if (!item)
+        {
+            return false;
+        }
+
+        const auto [first, isNew] = taken->emplace(item->about(), name);
+        if (!isNew)
+        {
+            return refuse(why, name + ": " + first->second + " is about the same.");
+        }
+
+        items.push_back(*item);
+    }
+
+    return true;
+}
+
+bool SystemItems::readLists(const Json& o, std::string* why)
+{
+    std::map<std::string, std::string> taken; // what an entry is about, and its name
+    for (const List& known : ItemTables::kLists)
+    {
+        const Json& list = o[known.path];
+
+        if (list.isNull())
+        {
+            continue;
+        }
+
+        if (!list.isObject() || list.size() > kMost)
+        {
+            return refuse(why, std::string("system.") + known.path + " must name at most " + std::to_string(kMost) +
+                                   " entries");
+        }
+
+        if (known.kind == Kind::File && list.dump().size() > kMostFiles)
+        {
+            return refuse(why, "All files together may have at most 48 KiB.");
+        }
+
+        if (!readEntries(known.kind, list, &taken, why))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
 {
     std::string ignored;
     std::string* say = why ? why : &ignored;
-    const auto refuse = [say](const std::string& reason)
-    {
-        *say = reason;
-        return std::nullopt;
-    };
-
     SystemItems all;
 
     if (o.isNull())
@@ -487,103 +599,23 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
         "apply", "firewall", "screen_lock", "updates", "give_back", "services", "files", "registry", "preferences"
     }))
     {
-        return refuse("system has something in it that is not known here");
+        *say = "system has something in it that is not known here";
+        return std::nullopt;
     }
 
     const std::string apply = o["apply"].isNull() ? "off" : o["apply"].asString();
 
     if (!among(apply, { "off", "watch", "keep" }))
     {
-        return refuse("system.apply must be off, watch or keep");
+        *say = "system.apply must be off, watch or keep";
+        return std::nullopt;
     }
 
     all.apply = apply == "keep" ? Apply::Keep : apply == "watch" ? Apply::Watch : Apply::Off;
 
-    for (const Ready& r : ItemTables::kReady)
+    if (!all.readReady(o, say) || !all.readGiveBack(o["give_back"], say) || !all.readLists(o, say))
     {
-        const Json& one = o[r.name];
-
-        if (one.isNull() || one.asString() == "leave")
-        {
-            continue;
-        }
-
-        SystemItem item;
-        item.kind = r.kind;
-        item.name = r.name;
-        std::int64_t minutes = 0;
-
-        const bool good = r.kind == Kind::Firewall ? one.asString() == "on"
-                          : r.kind == Kind::Updates
-                              ? one.asString() == "automatic"
-                              : Text::toInt64(one.asString(), &minutes) && minutes >= 1 && minutes <= 60;
-        if (!good)
-        {
-            return refuse(std::string("system.") + r.name + " can't be that");
-        }
-
-        item.minutes = int(minutes);
-        all.items.push_back(std::move(item));
-    }
-
-    for (const Json& one : o["give_back"].array())
-    {
-        const auto hasAsString = [&](const Ready& r)
-        {
-            return one.asString() == r.name;
-        };
-
-        if (!std::any_of(ItemTables::kReady.begin(), ItemTables::kReady.end(), hasAsString))
-        {
-            return refuse("system.give_back names firewall, screen_lock or updates");
-        }
-
-        all.giveBack.push_back(one.asString());
-    }
-
-    std::map<std::string, std::string> taken;
-    for (const List& l : ItemTables::kLists)
-    {
-        const Json& list = o[l.path];
-        const std::string named = std::string("system.") + l.path;
-
-        if (list.isNull())
-        {
-            continue;
-        }
-
-        if (!list.isObject() || list.size() > kMost)
-        {
-            return refuse(named + " must name at most " + std::to_string(kMost) + " entries");
-        }
-
-        if (l.kind == Kind::File && list.dump().size() > kMostFiles)
-        {
-            return refuse("All files together may have at most 48 KiB.");
-        }
-
-        for (const auto& [name, one] : list.object())
-        {
-            if (validName(name) && leftAlone(one))
-            {
-                continue;
-            }
-
-            const auto currentEntry = entry(l.kind, name, one, say);
-
-            if (!currentEntry)
-            {
-                return std::nullopt;
-            }
-
-            const auto [other, fresh] = taken.emplace(currentEntry->about(), name);
-            if (!fresh)
-            {
-                return refuse(name + ": " + other->second + " is about the same.");
-            }
-
-            all.items.push_back(*currentEntry);
-        }
+        return std::nullopt;
     }
 
     return all;

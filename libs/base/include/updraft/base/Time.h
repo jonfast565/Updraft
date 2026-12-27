@@ -9,6 +9,7 @@
 #include "updraft/base/Export.h"
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -27,6 +28,11 @@ public:
     static std::string toIso(TimePoint t, bool withMillis = false);
     // Accepts YYYY-MM-DDTHH:MM:SS[.fff](Z|+HH:MM|-HH:MM); nullopt on anything else, including impossible dates.
     static std::optional<TimePoint> parseIso(std::string_view text);
+
+private:
+    // ".fff" from `*at` on, which moves past it; true also when there is none.
+    static bool readFraction(std::string_view s, std::size_t* at, int* millis);
+    static std::optional<std::chrono::minutes> readOffset(std::string_view zone); // "Z", "+HH:MM" or "-HH:MM"
 };
 
 } // namespace updraft::base

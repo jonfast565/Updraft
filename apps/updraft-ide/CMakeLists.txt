@@ -1,4 +1,4 @@
-add_executable(updraft-ide main.cpp)
+add_executable(updraft-ide IdeApp.cpp IdeApp.h main.cpp)
 target_link_libraries(updraft-ide PRIVATE Updraft::ide_ui Updraft::ui_style Qt6::Widgets)
 updraft_app_icon(updraft-ide NAME UpdraftIde TITLE "Updraft IDE" IDE DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft-ide.desktop")
 if(APPLE)

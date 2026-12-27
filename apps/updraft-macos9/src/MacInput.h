@@ -66,6 +66,7 @@ private:
     bool key(std::uint16_t usage, bool down);
     bool type(const std::string& utf8);
     void typeOne(unsigned char c);
+    static int keyFor(unsigned char c, int modifiers); // -1: none has it with these
     static bool put(const Step& step);
     static const void* layout(); // the keyboard's 'KCHR'
     static unsigned long translated(int key, int modifiers);

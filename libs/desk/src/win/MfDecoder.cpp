@@ -96,13 +96,15 @@ HRESULT MfDecoder::feed(std::string_view stream, ImagePtr* picture)
 
         const HRESULT status = Mf::output(m_transform.Get(), use);
 
-        if (status == MF_E_TRANSFORM_NEED_MORE_INPUT)
-        {
-            if (*picture || late++ == kLateMs)
-            {
-                return S_OK;
-            }
+        const bool wantsMore = status == MF_E_TRANSFORM_NEED_MORE_INPUT;
 
+        if (wantsMore && (*picture || late++ == kLateMs))
+        {
+            return S_OK;
+        }
+
+        if (wantsMore)
+        {
             Sleep(1); // its threads may not be done, and then it asks for more all the same
             continue;
         }

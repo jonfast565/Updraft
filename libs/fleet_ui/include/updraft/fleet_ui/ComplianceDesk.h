@@ -165,6 +165,9 @@ private:
     static QString count(qsizetype n) { return n == 1 ? tr("1 machine") : tr("%1 machines").arg(n); }
 
     static QStringList keys(const RowsModel& rows);
+    static std::optional<QJsonArray> rulesOfJson(const base::Json& json, QString* why);
+    static std::optional<QJsonArray> rulesOfText(const QByteArray& file, QString* why); // in the rule language
+    static void keepActions(const QJsonObject& old, QJsonObject* mine);                 // that `mine` doesn't have
     void refresh();
     void show();
     void showMachines();

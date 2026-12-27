@@ -42,8 +42,10 @@
 
 #include "updraft/db/Database.h"
 
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -173,6 +175,8 @@ private:
     static Json message(bool ok, const std::string& text);
     friend class updraft::test::TestMachines;
     Json takeReports(const std::string& machine, const Json& sent); // of a machine that proved who it is; the answer
+    void answerFor(const std::string& machine, const Json& sent, Json* answer);
+    Json ticketsFor(const Json& commands); // of the sessions these commands open
     void handle(const ResponderPtr& s, const Request& r);
     bool handleMachine(const ResponderPtr& s, const Request& r);
     ServerApprover::Answer answerMachine(const Request& r); // joining, renewing and reports, however they came
@@ -180,7 +184,10 @@ private:
     void handleLive(const ResponderPtr& s, const Request& r, const std::string& machine);
     void wake(std::string_view envelope); // tells the agents a command was queued
     void handleFleet(const ResponderPtr& s, const Request& r);
-    bool handleAdmin(const ResponderPtr& s, const Request& r, const Caller& caller);
+    bool handleAdmin(const ResponderPtr& responder, const Request& request, const Caller& caller);
+    // The paths of handleAdmin() that have a handler of their own; nullopt for the others.
+    std::optional<bool> handleAdminPart(const ResponderPtr& responder, const Request& request, const Caller& caller);
+    bool changeRules(const ResponderPtr& responder, const Request& request); // false: refused, and answered
     bool handleCommandDetail(const ResponderPtr& s, const Request& r);
     bool handleInstallLogs(const ResponderPtr& s, const Request& r);
     bool handleDesk(const ResponderPtr& s, const Request& r);
@@ -207,9 +214,27 @@ private:
     bool handleRepository(const ResponderPtr& s, const Request& r);
     bool handleSettings(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
     void handleDeskTicket(const ResponderPtr& s, const Request& r, const Caller& caller);
+    // The steps of start(), in this order.
+    std::string optionsProblem() const; // "" = they go together
+    void startExport();
+    bool startApprovers(std::string* err);
+    bool startDesks(std::string* err);
+    void startLive();
+    bool startListening(std::string* err);
+    void startHousekeeper();
+    // The accounts and the doors that go by them, a part of openStores().
     bool startAccounts(std::string* err);
+    AccountsApi::Options accountOptions();
+    void makeOAuthDoor();
+    void makeMcpDoor();
+    // For the accounts' workers: what they do may end sessions that desktops and live lines go by.
+    void exclusivelyThenRecheck(const std::function<void()>& work);
+    void noteRefused(const Request& request, const std::string& why);
     void recheckDesktops();
     bool openStores(std::string* err);
+    bool openDatabase(std::string* err);
+    void makeCare();
+    void makeAlerts();
     bool sayReady(std::string* err) const;
     Json withLines(const Json& machines) const;
     bool handleSearch(const ResponderPtr& s, const Request& r) const;

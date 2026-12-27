@@ -327,31 +327,7 @@ std::string SoftwareIcons::on(const std::string& picture, int side, SoftwareIcon
     {
         for (int x = 0; x < side; ++x)
         {
-            const SoftwareIcon::Pixel pixel = SoftwareIcon::at(picture, side, x, y);
-            const int from[3] = { pixel.red, pixel.green, pixel.blue };
-            const int below[3] = { paper.red, paper.green, paper.blue };
-            int wanted[3];
-            int got[3];
-
-            for (int c = 0; c < 3; ++c)
-            {
-                got[c] = wanted[c] = std::clamp(
-                    (from[c] * pixel.opacity + below[c] * (255 - pixel.opacity)) / 255 + at(0, x)[c] / 16, 0, 255);
-            }
-
-            nearest(got, colours);
-
-            for (int c = 0; c < 3; ++c)
-            {
-                // with so few colours, less of it is calmer
-                const int all = wanted[c] - got[c];
-                const int error = colours == Colours::Sixteen ? all * 3 / 4 : all;
-                at(0, x + 1)[c] += 7 * error;
-                at(1, x - 1)[c] += 3 * error;
-                at(1, x)[c] += 5 * error;
-                at(1, x + 1)[c] += error;
-                out += char(got[c]);
-            }
+            dot(SoftwareIcon::at(picture, side, x, y), paper, colours, at(0, x), at(1, x), &out);
         }
 
         std::copy(off.begin() + std::ptrdiff_t(half), off.end(), off.begin());
@@ -359,6 +335,36 @@ std::string SoftwareIcons::on(const std::string& picture, int side, SoftwareIcon
     }
 
     return out;
+}
+
+// `here` and `under`: what this dot and the one below it are off by; those of their neighbours lie beside them.
+void SoftwareIcons::dot(SoftwareIcon::Pixel pixel, SoftwareIcon::Pixel paper, Colours colours, int* here, int* under,
+                        std::string* out)
+{
+    const int from[3] = { pixel.red, pixel.green, pixel.blue };
+    const int below[3] = { paper.red, paper.green, paper.blue };
+    int wanted[3];
+    int got[3];
+
+    for (int c = 0; c < 3; ++c)
+    {
+        got[c] = wanted[c] =
+            std::clamp((from[c] * pixel.opacity + below[c] * (255 - pixel.opacity)) / 255 + here[c] / 16, 0, 255);
+    }
+
+    nearest(got, colours);
+
+    for (int c = 0; c < 3; ++c)
+    {
+        // with so few colours, less of it is calmer
+        const int all = wanted[c] - got[c];
+        const int error = colours == Colours::Sixteen ? all * 3 / 4 : all;
+        here[c + 3] += 7 * error;
+        under[c - 3] += 3 * error;
+        under[c] += 5 * error;
+        under[c + 3] += error;
+        *out += char(got[c]);
+    }
 }
 
 std::string SoftwareIcons::drawn(const std::string& category)

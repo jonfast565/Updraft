@@ -106,63 +106,15 @@ TrayController::TrayController(QtAgentClient* agent, QSettings* settings, QObjec
       m_sink(&m_tray),
       m_notifier(&m_sink, settings ? settings : &m_ownSettings)
 {
-    for (const auto& c : notificationCategories())
+    for (const auto& category : notificationCategories())
     {
-        m_notifier.addCategory(c);
+        m_notifier.addCategory(category);
     }
 
-    m_status = m_menu.addAction(tr("Updraft"));
-    m_status->setEnabled(false);
-    m_time = m_menu.addAction(QString());
-    m_time->setEnabled(false);
-    m_time->setVisible(false);
-    m_rights = m_menu.addAction(QString());
-    m_rights->setVisible(false);
-    connect(m_rights, &QAction::triggered, this, &TrayController::computerRequested);
-    m_tick.setInterval(1000);
-    connect(&m_tick, &QTimer::timeout, this, &TrayController::update);
-    m_menu.addSeparator();
-    using ui_style::Glyph;
-    auto* open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft"));
-    m_software = m_menu.addAction(ui_style::icon(Glyph::Overview), tr("Get software"));
-    m_software->setVisible(false);
-    connect(m_software, &QAction::triggered, this, &TrayController::softwareRequested);
-    m_help = m_menu.addAction(ui_style::icon(Glyph::Person), tr("Ask for help…"));
-    m_help->setVisible(false);
-    connect(m_help, &QAction::triggered, this, &TrayController::helpRequested);
-    m_readyEnd = m_menu.addSeparator();
-    m_check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates"));
-    m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));
-    m_maintain->menuAction()->setVisible(false);
-    m_pause = m_menu.addAction(ui_style::icon(Glyph::Pause), tr("Pause updates"));
-    m_pause->setCheckable(true);
-    m_menu.addSeparator();
-    connect(m_menu.addAction(ui_style::icon(Glyph::Clock), tr("History")), &QAction::triggered, this,
-            &TrayController::historyRequested);
-    connect(m_menu.addAction(ui_style::icon(Glyph::Computer), tr("This computer")), &QAction::triggered, this,
-            &TrayController::computerRequested);
-    connect(m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Settings")), &QAction::triggered, this,
-            &TrayController::settingsRequested);
-    auto* prefs = m_menu.addAction(ui_style::icon(Glyph::Info), tr("Notifications…"));
-    connect(prefs, &QAction::triggered, this, &TrayController::notificationSettingsRequested);
-    m_menu.addSeparator();
-    auto* quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft"));
-    connect(open, &QAction::triggered, this, &TrayController::openWindowRequested);
-    const auto onTriggered = [this]
-    {
-        if (m_managed)
-        {
-            emit checkRequested();
-        }
-        else
-        {
-            m_agent->checkNow();
-        }
-    };
-
-    connect(m_check, &QAction::triggered, this, onTriggered);
-    connect(m_pause, &QAction::triggered, m_agent, &QtAgentClient::setPaused);
-    connect(quit, &QAction::triggered, this, &TrayController::quitRequested);
+    addStatus();
+    addSoftware();
+    addUpdates();
+    addPages();
     const auto openWindow = [this]
     {
         emit openWindowRequested();
@@ -170,12 +122,7 @@ TrayController::TrayController(QtAgentClient* agent, QSettings* settings, QObjec
 
     ui_style::TrayMenu::attach(&m_tray, &m_menu, openWindow);
 
-    connect(m_agent, &QtAgentClient::connectionChanged, this, &TrayController::update);
-    connect(m_agent, &QtAgentClient::statusChanged, this, &TrayController::update);
-    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::update);
-    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateMaintenance);
-    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateReady);
-    connect(m_agent, &QtAgentClient::progressChanged, this, &TrayController::update);
+    connectAgent();
     connectNotifications();
     const auto onClicked = [this](const QString& action)
     {
@@ -187,6 +134,86 @@ TrayController::TrayController(QtAgentClient* agent, QSettings* settings, QObjec
 
     connect(&m_notifier, &notify::Notifier::clicked, this, onClicked);
     update();
+}
+
+void TrayController::addStatus()
+{
+    m_status = m_menu.addAction(tr("Updraft"));
+    m_status->setEnabled(false);
+    m_time = m_menu.addAction(QString());
+    m_time->setEnabled(false);
+    m_time->setVisible(false);
+    m_rights = m_menu.addAction(QString());
+    m_rights->setVisible(false);
+    connect(m_rights, &QAction::triggered, this, &TrayController::computerRequested);
+    m_tick.setInterval(1000);
+    connect(&m_tick, &QTimer::timeout, this, &TrayController::update);
+    m_menu.addSeparator();
+}
+
+void TrayController::addSoftware()
+{
+    using ui_style::Glyph;
+    auto* open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft"));
+    connect(open, &QAction::triggered, this, &TrayController::openWindowRequested);
+    m_software = m_menu.addAction(ui_style::icon(Glyph::Overview), tr("Get software"));
+    m_software->setVisible(false);
+    connect(m_software, &QAction::triggered, this, &TrayController::softwareRequested);
+    m_help = m_menu.addAction(ui_style::icon(Glyph::Person), tr("Ask for help…"));
+    m_help->setVisible(false);
+    connect(m_help, &QAction::triggered, this, &TrayController::helpRequested);
+}
+
+void TrayController::addUpdates()
+{
+    using ui_style::Glyph;
+    m_readyEnd = m_menu.addSeparator();
+    m_check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates"));
+    m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));
+    m_maintain->menuAction()->setVisible(false);
+    m_pause = m_menu.addAction(ui_style::icon(Glyph::Pause), tr("Pause updates"));
+    m_pause->setCheckable(true);
+    m_menu.addSeparator();
+    const auto onCheck = [this]
+    {
+        if (m_managed)
+        {
+            emit checkRequested();
+        }
+        else
+        {
+            m_agent->checkNow();
+        }
+    };
+
+    connect(m_check, &QAction::triggered, this, onCheck);
+    connect(m_pause, &QAction::triggered, m_agent, &QtAgentClient::setPaused);
+}
+
+void TrayController::addPages()
+{
+    using ui_style::Glyph;
+    connect(m_menu.addAction(ui_style::icon(Glyph::Clock), tr("History")), &QAction::triggered, this,
+            &TrayController::historyRequested);
+    connect(m_menu.addAction(ui_style::icon(Glyph::Computer), tr("This computer")), &QAction::triggered, this,
+            &TrayController::computerRequested);
+    connect(m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Settings")), &QAction::triggered, this,
+            &TrayController::settingsRequested);
+    auto* prefs = m_menu.addAction(ui_style::icon(Glyph::Info), tr("Notifications…"));
+    connect(prefs, &QAction::triggered, this, &TrayController::notificationSettingsRequested);
+    m_menu.addSeparator();
+    auto* quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft"));
+    connect(quit, &QAction::triggered, this, &TrayController::quitRequested);
+}
+
+void TrayController::connectAgent()
+{
+    connect(m_agent, &QtAgentClient::connectionChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::statusChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateMaintenance);
+    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateReady);
+    connect(m_agent, &QtAgentClient::progressChanged, this, &TrayController::update);
 }
 
 // What waits for a person, above the rest: each leads to that product, where what's new and the buttons are.
@@ -353,107 +380,110 @@ void TrayController::announce(const QString& category, const QString& key, const
 
 void TrayController::connectNotifications()
 {
+    connect(m_agent, &QtAgentClient::sessionNotice, this, &TrayController::onSessionNotice);
+    connect(m_agent, &QtAgentClient::approvalNeeded, this, &TrayController::onApprovalNeeded);
+    connect(m_agent, &QtAgentClient::updateReady, this, &TrayController::onUpdateReady);
+    connect(m_agent, &QtAgentClient::jobFinished, this, &TrayController::onJobFinished);
+    connect(m_agent, &QtAgentClient::connectionChanged, this, &TrayController::onConnectionChanged);
+}
+
+QString TrayController::nameOf(const QJsonObject& release)
+{
+    return QStringLiteral("%1 %2").arg(release.value("product").toString(), release.value("version").toString());
+}
+
+void TrayController::onSessionNotice(const QString& kind, const QString& text)
+{
+    // each one is told, also when the last one read the same
+    announce("desktop", kind + u'/' + QString::number(QDateTime::currentMSecsSinceEpoch()),
+             kind == u"manage" ? tr("Services and logs") : tr("Terminal"), text, notify::Severity::Warning);
+}
+
+void TrayController::onApprovalNeeded(const QJsonObject& release)
+{
+    if (!release.value("notify").toBool())
+    {
+        return; // download-only: nobody is told
+    }
+
+    announce("updates", "ready:" + nameOf(release), tr("Update ready"),
+             tr("%1 is ready to install. Open Updraft to see what's new.").arg(nameOf(release)),
+             notify::Severity::Info);
+}
+
+void TrayController::onUpdateReady(const QJsonObject& release)
+{
+    if (release.value("reason").toString() == u"in-use")
+    {
+        if (release.value("product").toString() == QLatin1String(MakesRoom::kProduct))
+        {
+            return; // this app: it closes itself
+        }
+
+        announce("updates", "open:" + nameOf(release), tr("Update ready"),
+                 tr("Close %1 to install %2.").arg(ProductView::openApplication(release), nameOf(release)),
+                 notify::Severity::Info);
+        return;
+    }
+
+    const QDateTime at = QDateTime::fromString(release.value("installAt").toString(), Qt::ISODate);
+
+    if (!at.isValid())
+    {
+        return;
+    }
+
+    announce("updates", "scheduled:" + nameOf(release), tr("Update scheduled"),
+             tr("%1 is downloaded and installs %2.").arg(nameOf(release), Moments::ahead(at)), notify::Severity::Info);
+}
+
+void TrayController::onJobFinished(const QJsonObject& job)
+{
     using notify::Severity;
-    const auto name = [](const QJsonObject& r)
+    const QString state = job.value("state").toString();
+
+    if (state == u"awaiting-approval" || state == u"ready")
     {
-        return QStringLiteral("%1 %2").arg(r.value("product").toString(), r.value("version").toString());
-    };
+        return; // approvalNeeded / updateReady say it
+    }
 
-    const auto onSessionNotice = [this](const QString& kind, const QString& text)
+    const QString name = nameOf(job);
+
+    if (job.value("ok").toBool())
     {
-        // each one is told, also when the last one read the same
-        announce("desktop", kind + u'/' + QString::number(QDateTime::currentMSecsSinceEpoch()),
-                 kind == u"manage" ? tr("Services and logs") : tr("Terminal"), text, Severity::Warning);
-    };
+        announce("updates", "done:" + name, tr("Update complete"), tr("%1 is installed.").arg(name), Severity::Info);
+        return;
+    }
 
-    connect(m_agent, &QtAgentClient::sessionNotice, this, onSessionNotice);
-    auto onApprovalNeeded = [this, name](const QJsonObject& r)
+    if (WorkWords::stopped(job))
     {
-        if (!r.value("notify").toBool())
-        {
-            return; // download-only: nobody is told
-        }
+        return announce("updates", "stopped:" + name, tr("Update stopped"), tr("%1 was not installed.").arg(name),
+                        Severity::Info);
+    }
 
-        announce("updates", "ready:" + name(r), tr("Update ready"),
-                 tr("%1 is ready to install. Open Updraft to see what's new.").arg(name(r)), Severity::Info);
-    };
+    const bool back = state == u"rolledback";
+    announce("problems", (back ? "rolledback:" : "failed:") + name,
+             back ? tr("Update rolled back") : tr("Update failed"),
+             back ? tr("%1 did not work and was undone. %2").arg(name, job.value("error").toString())
+                  : tr("%1: %2").arg(name, job.value("error").toString()),
+             back ? Severity::Warning : Severity::Critical);
+}
 
-    connect(m_agent, &QtAgentClient::approvalNeeded, this, std::move(onApprovalNeeded));
-    auto onUpdateReady = [this, name](const QJsonObject& r)
+void TrayController::onConnectionChanged(bool isConnected)
+{
+    const int was = m_wasConnected;
+    m_wasConnected = isConnected ? 1 : 0;
+
+    if (was == 1 && !isConnected)
     {
-        if (r.value("reason").toString() == u"in-use")
-        {
-            if (r.value("product").toString() == QLatin1String(MakesRoom::kProduct))
-            {
-                return; // this app: it closes itself
-            }
+        announce("agent", "lost", tr("Lost the update agent"),
+                 tr("Updraft can't reach its background agent. Updates may not run."), notify::Severity::Warning);
+    }
 
-            announce("updates", "open:" + name(r), tr("Update ready"),
-                     tr("Close %1 to install %2.").arg(ProductView::openApplication(r), name(r)), Severity::Info);
-            return;
-        }
-
-        const QDateTime at = QDateTime::fromString(r.value("installAt").toString(), Qt::ISODate);
-
-        if (!at.isValid())
-        {
-            return;
-        }
-
-        announce("updates", "scheduled:" + name(r), tr("Update scheduled"),
-                 tr("%1 is downloaded and installs %2.").arg(name(r), Moments::ahead(at)), Severity::Info);
-    };
-
-    connect(m_agent, &QtAgentClient::updateReady, this, std::move(onUpdateReady));
-    auto onJobFinished = [this, name](const QJsonObject& r)
+    if (was == 0 && isConnected)
     {
-        const QString state = r.value("state").toString();
-
-        if (state == u"awaiting-approval" || state == u"ready")
-        {
-            return; // approvalNeeded / updateReady say it
-        }
-
-        if (r.value("ok").toBool())
-        {
-            announce("updates", "done:" + name(r), tr("Update complete"), tr("%1 is installed.").arg(name(r)),
-                     Severity::Info);
-            return;
-        }
-
-        if (WorkWords::stopped(r))
-        {
-            return announce("updates", "stopped:" + name(r), tr("Update stopped"),
-                            tr("%1 was not installed.").arg(name(r)), Severity::Info);
-        }
-
-        const bool back = state == u"rolledback";
-        announce("problems", (back ? "rolledback:" : "failed:") + name(r),
-                 back ? tr("Update rolled back") : tr("Update failed"),
-                 back ? tr("%1 did not work and was undone. %2").arg(name(r), r.value("error").toString())
-                      : tr("%1: %2").arg(name(r), r.value("error").toString()),
-                 back ? Severity::Warning : Severity::Critical);
-    };
-
-    connect(m_agent, &QtAgentClient::jobFinished, this, std::move(onJobFinished));
-    const auto onConnectionChanged = [this](bool ok)
-    {
-        const int was = m_wasConnected;
-        m_wasConnected = ok ? 1 : 0;
-
-        if (was == 1 && !ok)
-        {
-            announce("agent", "lost", tr("Lost the update agent"),
-                     tr("Updraft can't reach its background agent. Updates may not run."), notify::Severity::Warning);
-        }
-
-        if (was == 0 && ok)
-        {
-            announce("agent", "back", tr("Update agent is back"), {}, notify::Severity::Info);
-        }
-    };
-
-    connect(m_agent, &QtAgentClient::connectionChanged, this, onConnectionChanged);
+        announce("agent", "back", tr("Update agent is back"), {}, notify::Severity::Info);
+    }
 }
 
 void TrayController::insertUnderStatus(QAction* a)

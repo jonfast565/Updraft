@@ -50,7 +50,8 @@ public:
 
 private:
     bool list(const std::uint32_t* pixels,
-              std::size_t count); // fills m_colours and m_numbers; false: more than 256 colours
+              std::size_t count);       // fills m_colours and m_numbers; false: more than 256 colours
+    int numberOf(std::uint32_t colour); // in m_colours, where a new one goes; -1: that is full
     static void head(std::string* data, std::uint32_t tile, const std::uint32_t* colours, std::size_t count);
 
     std::array<std::uint32_t, 256> m_colours{};

@@ -266,23 +266,26 @@ int RightsForm::kind() const
     return int(std::find(std::begin(kKinds), std::end(kKinds), m_kind) - std::begin(kKinds));
 }
 
-QString RightsForm::doubt() const
+QStringList RightsForm::nameDoubts() const
 {
-    QStringList out;
+    QStringList doubts;
 
-    if (automation() && m_doubt)
+    for (const std::string& id : m_machines.target().machines)
     {
-        for (const std::string& id : m_machines.target().machines)
+        if (const QString why = m_doubt(q(id)); !why.isEmpty())
         {
-            if (const QString why = m_doubt(q(id)); !why.isEmpty())
-            {
-                out << why;
-            }
+            doubts << why;
         }
     }
 
+    return doubts;
+}
+
+QString RightsForm::doubt() const
+{
+    const QStringList doubts = automation() && m_doubt ? nameDoubts() : QStringList();
     const QString vouches =
-        out.size() > 1 ? out.first() + u' ' + tr("And %1 more.").arg(out.size() - 1) : out.join(QString());
+        doubts.size() > 1 ? doubts.first() + u' ' + tr("And %1 more.").arg(doubts.size() - 1) : doubts.join(QString());
     QStringList all{ reachesFurther(), vouches };
     all.removeAll(QString());
     return all.join(u' ');

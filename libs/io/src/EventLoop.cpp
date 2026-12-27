@@ -225,7 +225,7 @@ void EventLoop::dispatch(const std::vector<std::pair<Id, int>>& ready)
     {
         const auto it = m_watches.find(id);
 
-        if (it == m_watches.end())
+        if (!mask || it == m_watches.end())
         {
             continue;
         }
@@ -248,12 +248,12 @@ void EventLoop::run()
         fds[0].events = POLLIN;
         ids.assign(1, 0);
 
-        for (const auto& [id, w] : m_watches)
+        for (const auto& [id, watch] : m_watches)
         {
-            PollFd p{};
-            p.fd = decltype(p.fd)(w.fd);
-            p.events = short(((w.events & Read) ? POLLIN : 0) | ((w.events & Write) ? POLLOUT : 0));
-            fds.push_back(p);
+            PollFd entry{};
+            entry.fd = decltype(entry.fd)(watch.fd);
+            entry.events = short(((watch.events & Read) ? POLLIN : 0) | ((watch.events & Write) ? POLLOUT : 0));
+            fds.push_back(entry);
             ids.push_back(id);
         }
 
@@ -276,10 +276,7 @@ void EventLoop::run()
         {
             const short revents = fds[i].revents;
             const int mask = ((revents & (POLLIN | POLLHUP | POLLERR)) ? Read : 0) | ((revents & POLLOUT) ? Write : 0);
-            if (mask)
-            {
-                ready.emplace_back(ids[i], mask);
-            }
+            ready.emplace_back(ids[i], mask);
         }
 
         dispatch(ready);

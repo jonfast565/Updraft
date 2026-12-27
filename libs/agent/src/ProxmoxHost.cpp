@@ -315,19 +315,28 @@ std::int64_t ProxmoxHost::diskBytes(const Json& config)
             continue;
         }
 
-        for (const std::string& part : Text::split(value.asString(), ','))
-        {
-            if (!part.starts_with("size=") || part.size() < 7)
-            {
-                continue;
-            }
+        most = std::max(most, sizeOf(value.asString()));
+    }
 
-            const auto currentNumber = number(std::string_view(part).substr(5, part.size() - 6), 1, kHighestVmid);
-            const std::size_t unit = std::string_view("KMGT").find(part.back());
-            if (currentNumber && unit != std::string_view::npos && (unit < 3 || *currentNumber < 1024))
-            {
-                most = std::max(most, std::int64_t(*currentNumber) << (10 * (unit + 1)));
-            }
+    return most;
+}
+
+std::int64_t ProxmoxHost::sizeOf(const std::string& disk)
+{
+    std::int64_t most = -1;
+
+    for (const std::string& part : Text::split(disk, ','))
+    {
+        if (!part.starts_with("size=") || part.size() < 7)
+        {
+            continue;
+        }
+
+        const auto amount = number(std::string_view(part).substr(5, part.size() - 6), 1, kHighestVmid);
+        const std::size_t unit = std::string_view("KMGT").find(part.back());
+        if (amount && unit != std::string_view::npos && (unit < 3 || *amount < 1024))
+        {
+            most = std::max(most, std::int64_t(*amount) << (10 * (unit + 1)));
         }
     }
 

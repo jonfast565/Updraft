@@ -184,6 +184,8 @@ private:
 
     void offerNames();
     void showParts();
+    static QVariantMap entryRow(const settings::SettingEditor::Row& row);
+    QVariantMap partRow(const settings::SettingEditor::Field& field) const;
     void touched();
     settings::SettingEditor m_editor;
     For m_whom;

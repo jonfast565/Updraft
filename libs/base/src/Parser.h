@@ -57,6 +57,9 @@ private:
 
     std::optional<std::string> string();
 
+    // One character or escape at the cursor.
+    bool stringPart(std::string& out);
+
     bool escape(std::string& out);
 
     bool unicodeEscape(std::string& out);

@@ -108,6 +108,29 @@ RuleHighlighter::RuleHighlighter(QTextDocument* doc)
     connect(doc, &QTextDocument::contentsChanged, this, onContentsChanged);
 }
 
+void RuleHighlighter::wordSpans(const Token& word, const Token* before, const std::vector<std::string>& keywords,
+                                QList<RuleSpan>* out)
+{
+    const bool followsNumber =
+        before && before->kind == Token::Number && before->offset + before->length + 1 >= word.offset;
+    if (word.text == "contains" || word.text == "startswith")
+    {
+        out->append({ word.offset, word.length, RuleToken::Operator });
+    }
+    else if (std::ranges::find(keywords, word.text) != keywords.end())
+    {
+        out->append({ word.offset, word.length, RuleToken::Keyword });
+    }
+    else if (followsNumber && isUnitWord(word.text))
+    {
+        out->append({ word.offset, word.length, RuleToken::Unit });
+    }
+    else
+    {
+        pathSpans(word, out);
+    }
+}
+
 QList<RuleSpan> RuleHighlighter::classify(const QString& text)
 {
     const std::vector<Token> tokens = fleet::RuleLanguage::tokenize(text.toStdString());
@@ -142,24 +165,7 @@ QList<RuleSpan> RuleHighlighter::classify(const QString& text)
         case Token::Error:
             break;
         case Token::Word:
-            if (token.text == "contains" || token.text == "startswith")
-            {
-                out.append({ token.offset, token.length, RuleToken::Operator });
-            }
-            else if (std::ranges::find(keywords, token.text) != keywords.end())
-            {
-                out.append({ token.offset, token.length, RuleToken::Keyword });
-            }
-            else if (i > 0 && tokens[i - 1].kind == Token::Number &&
-                     tokens[i - 1].offset + tokens[i - 1].length + 1 >= token.offset && isUnitWord(token.text))
-            {
-                out.append({ token.offset, token.length, RuleToken::Unit });
-            }
-            else
-            {
-                pathSpans(token, &out);
-            }
-
+            wordSpans(token, i > 0 ? &tokens[i - 1] : nullptr, keywords, &out);
             break;
         }
     }

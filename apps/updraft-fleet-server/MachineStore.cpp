@@ -225,32 +225,36 @@ void MachineStore::seenFrom(const std::string& machine, const std::string& addre
 }
 
 // Its texts are facts too, so that rules and smart groups can ask for them.
+void MachineStore::addComputerFacts(const Json& details, Facts* facts)
+{
+    for (const auto& [key, value] : details.object())
+    {
+        if (value.isString())
+        {
+            (*facts)["computer." + key] = value;
+        }
+    }
+}
+
 void MachineStore::addDetails(std::map<std::string, Row>& rows, const std::string& only) const
 {
     const auto all = rowsOf("SELECT machine, details, seen_from, seen_at FROM machine_details", only);
-    for (const updraft::db::Row& q : all ? *all : updraft::db::Rows{})
+    for (const updraft::db::Row& stored : all ? *all : updraft::db::Rows{})
     {
-        const auto row = rows.find(q.text(0));
-        const auto details = Json::parse(q.text(1));
+        const auto row = rows.find(stored.text(0));
+        const auto details = Json::parse(stored.text(1));
 
         if (row == rows.end() || !details || !details->isObject())
         {
             continue;
         }
 
-        for (const auto& [key, value] : details->object())
-        {
-            if (value.isString())
-            {
-                row->second.facts["computer." + key] = value;
-            }
-        }
-
+        addComputerFacts(*details, &row->second.facts);
         row->second.computer = *details;
 
-        if (!q.text(2).empty())
+        if (!stored.text(2).empty())
         {
-            row->second.computer.set("seen_from", q.text(2)).set("seen_at", q.text(3));
+            row->second.computer.set("seen_from", stored.text(2)).set("seen_at", stored.text(3));
         }
     }
 }
@@ -514,40 +518,56 @@ std::vector<MachineStore::Contact> MachineStore::contacts() const
     return out;
 }
 
+void MachineStore::applyExceptions(const std::string& machine, const ExceptionStore::Map& exceptions,
+                                   std::vector<Finding>* findings)
+{
+    for (Finding& finding : *findings)
+    {
+        if (const auto exception = exceptions.find({ finding.ruleId, machine }); exception != exceptions.end())
+        {
+            exception->second.apply(&finding);
+        }
+    }
+}
+
 std::map<std::string, std::vector<Finding>> MachineStore::findings(const std::string& only, TimePoint now) const
 {
     const auto rules = loadRules();
     const auto exceptions = ExceptionStore(m_db).inForce(now);
     std::map<std::string, std::vector<Finding>> out;
 
-    for (const Row& r : loadRows(only))
+    for (const Row& row : loadRows(only))
     {
-        auto found = RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups);
-
-        for (Finding& f : found)
-        {
-            if (const auto otherFound = exceptions.find({ f.ruleId, r.id }); otherFound != exceptions.end())
-            {
-                otherFound->second.apply(&f);
-            }
-        }
-
-        out[r.id] = std::move(found);
+        auto found = RuleEngine::evaluateAll(rules, objectOf(row.facts), row.groups);
+        applyExceptions(row.id, exceptions, &found);
+        out[row.id] = std::move(found);
     }
 
     return out;
+}
+
+void MachineStore::addAdvice(const Row& row, const std::vector<ComplianceRule>& rules, updraft::FleetAdvice* out)
+{
+    for (const ComplianceRule& rule : rules)
+    {
+        if (out->items.size() < updraft::FleetAdvice::kMost &&
+            RuleEngine::evaluate(rule, objectOf(row.facts), row.groups).verdict == Verdict::Fail)
+        {
+            out->items.push_back({ updraft::FleetAdvice::line(rule.title), *rule.notice });
+        }
+    }
 }
 
 updraft::FleetAdvice MachineStore::advice(const std::string& machine, TimePoint now) const
 {
     updraft::FleetAdvice out;
     auto rules = loadRules();
-    const auto matches = [](const ComplianceRule& r)
+    const auto isSilent = [](const ComplianceRule& rule)
     {
-        return !r.notice;
+        return !rule.notice;
     };
 
-    std::erase_if(rules, matches);
+    std::erase_if(rules, isSilent);
 
     if (rules.empty())
     {
@@ -555,16 +575,16 @@ updraft::FleetAdvice MachineStore::advice(const std::string& machine, TimePoint 
     }
 
     const auto exceptions = ExceptionStore(m_db).inForce(now);
+    const auto isExcepted = [&](const ComplianceRule& rule)
+    {
+        return exceptions.contains({ rule.id, machine });
+    };
+
+    std::erase_if(rules, isExcepted);
+
     for (const Row& row : loadRows(machine))
     {
-        for (const ComplianceRule& r : rules)
-        {
-            if (out.items.size() < updraft::FleetAdvice::kMost && !exceptions.contains({ r.id, machine }) &&
-                RuleEngine::evaluate(r, objectOf(row.facts), row.groups).verdict == Verdict::Fail)
-            {
-                out.items.push_back({ updraft::FleetAdvice::line(r.title), *r.notice });
-            }
-        }
+        addAdvice(row, rules, &out);
     }
 
     return out;
@@ -600,32 +620,35 @@ void MachineStore::storeHistory(const std::string& machine, const Facts& facts, 
 
 void MachineStore::addTelemetry(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    const auto otherRows = rowsOf(
+    const auto all = rowsOf(
         "SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry",
         only);
-    for (const updraft::db::Row& q : otherRows ? *otherRows : updraft::db::Rows{})
+    for (const updraft::db::Row& stored : all ? *all : updraft::db::Rows{})
     {
-        Row& row = rows[q.text(0)];
-        row.id = q.text(0);
-        row.lastSeen = q.text(1);
-        row.platform = q.text(2);
-        row.agent = q.text(3);
+        Row& row = rows[stored.text(0)];
+        row.id = stored.text(0);
+        row.lastSeen = stored.text(1);
+        row.platform = stored.text(2);
+        row.agent = stored.text(3);
 
-        if (!q.text(4).empty())
+        if (!stored.text(4).empty())
         {
-            row.groups = Text::split(q.text(4), ',');
+            row.groups = Text::split(stored.text(4), ',');
         }
 
-        row.label = q.text(5);
-        row.hostname = q.text(6);
-        row.intervalMinutes = int(q.integer(7));
+        row.label = stored.text(5);
+        row.hostname = stored.text(6);
+        row.intervalMinutes = int(stored.integer(7));
+        const auto facts = Json::parse(stored.text(8));
 
-        if (const auto parsed = Json::parse(q.text(8)))
+        if (!facts)
         {
-            for (const auto& [k, v] : parsed->object())
-            {
-                row.facts[k] = v;
-            }
+            continue;
+        }
+
+        for (const auto& [name, value] : facts->object())
+        {
+            row.facts[name] = value;
         }
     }
 }
@@ -738,17 +761,14 @@ std::vector<ComplianceRule> MachineStore::loadRules() const
 {
     std::vector<ComplianceRule> out;
 
-    if (const auto rows = m_db.query("SELECT json FROM rules ORDER BY position"))
+    const auto rows = m_db.query("SELECT json FROM rules ORDER BY position");
+    for (const updraft::db::Row& row : rows ? *rows : updraft::db::Rows{})
     {
-        for (const updraft::db::Row& q : *rows)
+        const auto parsed = Json::parse(row.text(0));
+        const auto rule = parsed ? RuleParser::fromJson(*parsed) : std::nullopt;
+        if (rule)
         {
-            if (const auto parsed = Json::parse(q.text(0)))
-            {
-                if (const auto read = RuleParser::fromJson(*parsed))
-                {
-                    out.push_back(*read);
-                }
-            }
+            out.push_back(*rule);
         }
     }
 
@@ -1014,38 +1034,38 @@ Json MachineStore::rules() const
     return result;
 }
 
+bool MachineStore::refuse(std::string* why, const std::string& reason)
+{
+    if (why)
+    {
+        *why = reason;
+    }
+
+    return false;
+}
+
 bool MachineStore::setRules(const Json& rules, std::string* why) const
 {
     if (rules.size() > std::size_t(kMaxRules))
     {
-        if (why)
-        {
-            *why = "at most " + std::to_string(kMaxRules) + " rules";
-        }
-
-        return false;
+        return refuse(why, "at most " + std::to_string(kMaxRules) + " rules");
     }
 
     std::vector<ComplianceRule> parsed;
 
     std::set<std::string> seen;
-    for (const Json& v : rules.array())
+    for (const Json& entry : rules.array())
     {
         std::string reason;
-        const auto read = RuleParser::fromJson(v, &reason);
+        const auto rule = RuleParser::fromJson(entry, &reason);
 
-        if (!read || seen.count(read->id))
+        if (!rule || seen.count(rule->id))
         {
-            if (why)
-            {
-                *why = read ? "duplicate rule id " + read->id : reason;
-            }
-
-            return false;
+            return refuse(why, rule ? "duplicate rule id " + rule->id : reason);
         }
 
-        seen.insert(read->id);
-        parsed.push_back(*read);
+        seen.insert(rule->id);
+        parsed.push_back(*rule);
     }
 
     const auto before = loadRules();
@@ -1056,11 +1076,11 @@ bool MachineStore::setRules(const Json& rules, std::string* why) const
         return false;
     }
 
-    std::int64_t pos = 0;
-    for (const ComplianceRule& r : parsed)
+    std::int64_t position = 0;
+    for (const ComplianceRule& rule : parsed)
     {
         if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)",
-                          { r.id, pos++, RuleParser::toJson(r).dump() }))
+                          { rule.id, position++, RuleParser::toJson(rule).dump() }))
         {
             return false;
         }
@@ -1075,6 +1095,54 @@ bool MachineStore::hasRule(const std::string& id) const
     return rows && !rows->empty();
 }
 
+Json MachineStore::complianceWith(const ComplianceRule& rule, const std::vector<Row>& rows,
+                                  const std::vector<Json>& facts, const ExceptionStore::Map& exceptions)
+{
+    int pass = 0;
+    int fail = 0;
+    int unknown = 0;
+    Json failing = Json::Array{};
+    Json allowed = Json::Array{};
+
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        const Row& row = rows[i];
+        const Finding finding = RuleEngine::evaluate(rule, facts[i], row.groups);
+        pass += finding.verdict == Verdict::Pass;
+        unknown += finding.verdict == Verdict::Unknown;
+
+        if (finding.verdict != Verdict::Fail)
+        {
+            continue;
+        }
+
+        Json json = Json().set("evidence", finding.evidence).set("label", row.label).set("machine", row.id);
+        const auto exception = exceptions.find({ rule.id, row.id });
+
+        if (exception == exceptions.end())
+        {
+            ++fail;
+            failing.push(std::move(json));
+            continue;
+        }
+
+        allowed.push(std::move(json.set("by", exception->second.by)
+                                   .set("reason", exception->second.reason)
+                                   .set("until", exception->second.until)));
+    }
+
+    Json json;
+    json.set("excepted", std::int64_t(allowed.size()))
+        .set("excepted_machines", std::move(allowed))
+        .set("fail", fail)
+        .set("failing", std::move(failing))
+        .set("id", rule.id)
+        .set("pass", pass)
+        .set("title", rule.title)
+        .set("unknown", unknown);
+    return json;
+}
+
 Json MachineStore::compliance(TimePoint now) const
 {
     const auto exceptions = ExceptionStore(m_db).inForce(now);
@@ -1082,70 +1150,16 @@ Json MachineStore::compliance(TimePoint now) const
     const auto rows = loadRows();
     std::vector<Json> facts;
 
-    for (const Row& r : rows)
+    for (const Row& row : rows)
     {
-        facts.push_back(objectOf(r.facts));
+        facts.push_back(objectOf(row.facts));
     }
 
-    Json out
-    {
-        Json::Array{}
-    };
+    Json out = Json::Array{};
 
     for (const ComplianceRule& rule : rules)
     {
-        int pass = 0;
-        int fail = 0;
-        int unknown = 0;
-
-        Json failing
-        {
-            Json::Array{}
-        };
-
-        Json allowed
-        {
-            Json::Array{}
-        };
-
-        for (std::size_t i = 0; i < rows.size(); ++i)
-        {
-            const Row& row = rows[i];
-            const Finding finding = RuleEngine::evaluate(rule, facts[i], row.groups);
-            pass += finding.verdict == Verdict::Pass;
-            unknown += finding.verdict == Verdict::Unknown;
-
-            if (finding.verdict != Verdict::Fail)
-            {
-                continue;
-            }
-
-            Json json = Json().set("evidence", finding.evidence).set("label", row.label).set("machine", row.id);
-            const auto found = exceptions.find({ rule.id, row.id });
-            fail += found == exceptions.end();
-
-            if (found == exceptions.end())
-            {
-                failing.push(std::move(json));
-            }
-            else
-            {
-                allowed.push(std::move(json.set("by", found->second.by)
-                                           .set("reason", found->second.reason)
-                                           .set("until", found->second.until)));
-            }
-        }
-
-        Json json;
-        json.set("excepted", std::int64_t(allowed.size()))
-            .set("excepted_machines", std::move(allowed))
-            .set("fail", fail)
-            .set("failing", std::move(failing))
-            .set("id", rule.id)
-            .set("pass", pass)
-            .set("title", rule.title)
-            .set("unknown", unknown);
-        out.push(std::move(json));
+        out.push(complianceWith(rule, rows, facts, exceptions));
     }
 
     Json result;

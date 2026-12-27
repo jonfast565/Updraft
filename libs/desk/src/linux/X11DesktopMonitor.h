@@ -32,6 +32,11 @@ struct X11DesktopMonitor
     bool primary = false;
 
     static std::vector<X11DesktopMonitor> all(const X& x);
+
+#ifdef UPDRAFT_DESK_XRANDR
+private:
+    static std::vector<X11DesktopMonitor> fromXrandr(const X& x);
+#endif
 };
 
 } // namespace updraft::desk

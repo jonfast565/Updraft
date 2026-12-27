@@ -7,7 +7,9 @@
 #pragma once
 #include "updraft/agent/ManagedSystem.h"
 
+#include <map>
 #include <optional>
+#include <string>
 
 namespace updraft::agent
 {
@@ -38,6 +40,9 @@ protected:
 private:
     base::Process::Outcome load(const std::string& id);
     std::string fileOf(const std::string& id);
+    static std::map<std::string, manage::Service> servicesIn(const std::string& printed); // of "launchctl print system"
+    static std::optional<manage::Service> serviceIn(const std::string& line);
+    static void noteDisabled(const std::string& printed, std::map<std::string, manage::Service>* services);
     static std::vector<std::string> only(std::vector<std::string> args, manage::LogLevel level);
     std::string read(const manage::LogFilter& filter, std::int64_t from, std::int64_t to, Past* out,
                      const std::function<bool()>& stop);

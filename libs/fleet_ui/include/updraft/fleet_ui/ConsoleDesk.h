@@ -270,6 +270,16 @@ signals:
 
 private:
     void connectCertificates();
+    void connectPackager();
+    void connectQuestions();
+    void askWhenSure();
+    void connectHelp();
+    void connectMachines();
+    void connectSoftware();
+    void connectSession();
+    void connectClient();
+    void connectNotices();
+    void connectOutput();
     void showEnding();
     enum class About
     {
@@ -295,6 +305,7 @@ private:
     void tellShown();
     void onConnection(bool ok, const QString& problem);
     void onSession();
+    void onForgotten(); // signed out: nothing of the fleet stays
     ConsoleCore* m_core;
     SignInModel m_signIn;
     OverviewModel m_overview;

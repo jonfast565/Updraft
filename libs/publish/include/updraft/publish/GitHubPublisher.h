@@ -6,6 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Error.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
 #include "updraft/github/GitHubConfig.h"
 #include "updraft/github/ReleaseAsset.h"
@@ -100,6 +101,8 @@ private:
     Reply send(const std::string& verb, const std::string& url, const std::string& contentType,
                std::string_view body) const;
     base::Result<std::string> asset(const ReleaseAsset& a) const;
+    // Adds the signed manifests of one page of releases; the error that stopped it, if any.
+    std::optional<base::Error> addManifests(const base::Json& page, std::vector<Manifest>* out) const;
     std::string api(const std::string& path) const;
     static std::string repoPath(const Repo& repo);
     GitHubConfig apiConfig() const;

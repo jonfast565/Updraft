@@ -126,6 +126,51 @@ int ScriptCommands::grammar(const std::vector<std::string>& args)
     return Common::write(cli.value("output"), vscode) ? Cli::kOk : kFail;
 }
 
+std::optional<std::string> ScriptCommands::uninstallScript(const Cli& cli, const uds::CompileOptions& options)
+{
+    if (!cli.isSet("uninstall"))
+    {
+        return std::string();
+    }
+
+    const auto compiled = uds::compileFile(cli.value("uninstall"), options);
+    Common::print(compiled.diagnostics);
+
+    if (!compiled.ok())
+    {
+        return std::nullopt;
+    }
+
+    return compiled.program->dump();
+}
+
+int ScriptCommands::readBuildOptions(const Cli& cli, const std::string& platform, pkg::BuildOptions* options)
+{
+    std::int64_t level = 0; // not a number: 0, as before
+    if (cli.isSet("level"))
+    {
+        options->compressionLevel = base::Text::toInt64(cli.value("level"), &level) ? int(level) : 0;
+    }
+
+    const bool old = uds::Program::forOldSystem(platform);
+    const std::string how = cli.isSet("compression") ? cli.value("compression") : old ? "gzip" : "zstd";
+
+    if (how != "gzip" && how != "zstd")
+    {
+        std::cerr << "error: --compression is zstd or gzip\n";
+        return Cli::kUsage;
+    }
+
+    if (how == "zstd" && old)
+    {
+        std::cerr << "error: the client for " << platform << " opens gzip packages only\n";
+        return Cli::kUsage;
+    }
+
+    options->compression = how == "gzip" ? pkg::BuildOptions::Compression::Gzip : pkg::BuildOptions::Compression::Zstd;
+    return Cli::kOk;
+}
+
 int ScriptCommands::package(const std::vector<std::string>& args)
 {
     Cli cli("package");
@@ -149,70 +194,46 @@ int ScriptCommands::package(const std::vector<std::string>& args)
         return Cli::kUsage;
     }
 
-    uds::CompileOptions co;
+    uds::CompileOptions compileOptions;
 
-    if (!Common::compileOptions(cli, &co))
+    if (!Common::compileOptions(cli, &compileOptions))
     {
         return Cli::kUsage;
     }
 
-    const auto otherCompiled = uds::compileFile(cli.arg(0), co);
-    Common::print(otherCompiled.diagnostics);
+    const auto compiled = uds::compileFile(cli.arg(0), compileOptions);
+    Common::print(compiled.diagnostics);
 
-    if (!otherCompiled.ok())
+    if (!compiled.ok())
     {
         return kFail;
     }
 
-    if (otherCompiled.program->product.empty() || otherCompiled.program->version.empty())
+    if (compiled.program->product.empty() || compiled.program->version.empty())
     {
         std::cerr << "error: the script must declare Product and Version\n";
         return kFail;
     }
 
-    std::string uninstall;
+    const auto uninstall = uninstallScript(cli, compileOptions);
 
-    if (cli.isSet("uninstall"))
+    if (!uninstall)
     {
-        const auto compiled = uds::compileFile(cli.value("uninstall"), co);
-        Common::print(compiled.diagnostics);
-
-        if (!compiled.ok())
-        {
-            return kFail;
-        }
-
-        uninstall = compiled.program->dump();
+        return kFail;
     }
 
-    pkg::PackageInfo info{ 1, otherCompiled.program->product, otherCompiled.program->version, co.target.id() };
-    pkg::BuildOptions bo;
+    pkg::PackageInfo info{ 1, compiled.program->product, compiled.program->version, compileOptions.target.id() };
+    pkg::BuildOptions options;
 
-    std::int64_t level = 0; // not a number: 0, as before
-    if (cli.isSet("level"))
+    if (const int code = readBuildOptions(cli, info.platform, &options); code != Cli::kOk)
     {
-        bo.compressionLevel = base::Text::toInt64(cli.value("level"), &level) ? int(level) : 0;
+        return code;
     }
 
-    const bool old = uds::Program::forOldSystem(info.platform);
-    const std::string how = cli.isSet("compression") ? cli.value("compression") : old ? "gzip" : "zstd";
-
-    if (how != "gzip" && how != "zstd")
-    {
-        std::cerr << "error: --compression is zstd or gzip\n";
-        return Cli::kUsage;
-    }
-
-    if (how == "zstd" && old)
-    {
-        std::cerr << "error: the client for " << info.platform << " opens gzip packages only\n";
-        return Cli::kUsage;
-    }
-
-    bo.compression = how == "gzip" ? pkg::BuildOptions::Compression::Gzip : pkg::BuildOptions::Compression::Zstd;
     const std::string out = cli.value("output");
 
-    const auto built = pkg::Package::build(out, info, otherCompiled.program->dump(), uninstall, co.payloadDir, bo);
+    const auto built =
+        pkg::Package::build(out, info, compiled.program->dump(), *uninstall, compileOptions.payloadDir, options);
     if (!built)
     {
         std::cerr << "error: " << built.error().message << "\n";

@@ -6,8 +6,6 @@
 #include <QHash>
 #include <QStringList>
 
-#include <functional>
-
 namespace updraft::fleet_ui
 {
 
@@ -53,99 +51,46 @@ QString JobControls::opText(Op op)
 
 JobControls::Allowed JobControls::of(const QJsonObject& job)
 {
-    using Rule = std::function<Allowed(const QJsonObject&)>;
-    const Rule all = [](const QJsonObject& j)
-    {
-        return Allowed
-        {
-            true,
-            !paused(j),
-            paused(j),
-            {}
-        };
-    };
-
-    const Rule waiting = [all](const QJsonObject& j)
-    {
-        if (j.value(u"code").toString() == u"queued" || paused(j))
-        {
-            return all(j);
-        }
-
-        return Allowed
-        {
-            false,
-            false,
-            false,
-            QStringLiteral("A package manager can be stopped only while it waits.")
-        };
-    };
+    using Rule = Allowed (*)(const QJsonObject&);
 
     static const QHash<QString, Rule> rules
     {
         {
             "run-script",
-            all
+            &JobControls::anyTime
         },
         {
             "fetch",
-            all
+            &JobControls::anyTime
         },
         {
             "install",
-            all
+            &JobControls::anyTime
         },
         {
             "rollback",
-            all
+            &JobControls::anyTime
         },
         {
             "uninstall",
-            all
+            &JobControls::anyTime
         },
         {
             "packages",
-            waiting
+            &JobControls::whileWaiting
         },
         {
             "restart",
-            [](const QJsonObject&)
-            {
-                return Allowed
-                {
-                    true,
-                    false,
-                    false,
-                    {}
-                };
-            }
+            &JobControls::onlyStop
         },
         {
             "collect",
-            [](const QJsonObject&)
-            {
-                return Allowed
-                {
-                    true,
-                    false,
-                    false,
-                    {}
-                };
-            }
+            &JobControls::onlyStop
         },
         {
             "vm",
-            [](const QJsonObject&)
-            {
-                return Allowed
-                {
-                    false,
-                    false,
-                    false,
-                    QStringLiteral("VM commands can't be interrupted; use the machine's VM controls.")
-                };
-            }
-        },
+            &JobControls::neverForVms
+        }
     };
 
     if (job.isEmpty())
@@ -164,14 +109,39 @@ JobControls::Allowed JobControls::of(const QJsonObject& job)
         };
     }
 
-    const auto it = rules.constFind(job.value(u"action").toString());
+    const auto rule = rules.constFind(job.value(u"action").toString());
 
-    if (it == rules.constEnd())
+    if (rule == rules.constEnd())
     {
         return { false, false, false, QStringLiteral("This kind of job cannot be stopped or paused.") };
     }
 
-    return (*it)(job);
+    return (*rule)(job);
+}
+
+JobControls::Allowed JobControls::anyTime(const QJsonObject& job)
+{
+    return { true, !paused(job), paused(job), {} };
+}
+
+JobControls::Allowed JobControls::whileWaiting(const QJsonObject& job)
+{
+    if (job.value(u"code").toString() == u"queued" || paused(job))
+    {
+        return anyTime(job);
+    }
+
+    return { false, false, false, QStringLiteral("A package manager can be stopped only while it waits.") };
+}
+
+JobControls::Allowed JobControls::onlyStop(const QJsonObject&)
+{
+    return { true, false, false, {} };
+}
+
+JobControls::Allowed JobControls::neverForVms(const QJsonObject&)
+{
+    return { false, false, false, QStringLiteral("VM commands can't be interrupted; use the machine's VM controls.") };
 }
 
 QList<QJsonObject> JobControls::fit(Op op, const QList<QJsonObject>& jobs)

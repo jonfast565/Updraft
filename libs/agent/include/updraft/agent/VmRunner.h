@@ -12,6 +12,7 @@
 #include "updraft/agent/OwnedVm.h"
 #include "updraft/agent/ScriptChunk.h"
 #include "updraft/agent/VmCreate.h"
+#include "updraft/agent/VmCreated.h"
 #include "updraft/agent/VmHost.h"
 #include "updraft/agent/VmPower.h"
 #include "updraft/agent/VmSource.h"
@@ -127,7 +128,18 @@ private:
     std::string ownedRefusal(const fleet::VmEntry& e) const;
     const OwnedVm* find(const std::string& name) const;
     Step runEntry(const fleet::VmEntry& e, OutputChunker& out);
-    Step create(const fleet::VmEntry& e, OutputChunker& out);
+    static std::vector<std::string> othersOn(VmHost& host); // the names that may be reported
+    // The worker's part of start(); `alive` is looked at on the engine's thread only.
+    void runAll(const std::string& id, const fleet::Vms& vms, const std::shared_ptr<bool>& alive);
+    void postChunk(const std::shared_ptr<bool>& alive, const std::string& id, const ScriptChunk& chunk);
+    void onDone(const std::string& id, const Step& last);
+    Step create(const fleet::VmEntry& entry, OutputChunker& out);
+    // Steps of create(); what they return went wrong.
+    std::optional<Step> findSource(VmHost& host, const fleet::VmEntry& entry, VmCreate* order, bool* seeded) const;
+    std::optional<Step> writeBootDisk(const fleet::VmEntry& entry, bool seededCopy, VmCreate* order) const;
+    static Step judged(const fleet::VmEntry& entry, const VmCreated& made); // without a code when all is well
+    static std::string createdText(const fleet::VmEntry& entry, const OwnedVm& vm);
+    Step startNew(VmHost& host, OwnedVm vm, OutputChunker& out);
     // Every snapshot entry looked at before the first entry runs, so a command that cannot be done whole changes
     // nothing.
     std::optional<Step> preflight(const std::vector<fleet::VmEntry>& entries, OutputChunker& out);

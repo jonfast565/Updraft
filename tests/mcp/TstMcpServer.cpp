@@ -191,6 +191,32 @@ class TstMcpServer
         }
     };
 
+    static Role leastRole(accounts::Access access)
+    {
+        return access == accounts::Access::Viewer     ? Role::Viewer
+               : access == accounts::Access::Operator ? Role::Operator
+                                                      : Role::Admin;
+    }
+
+    static void hasItsToolsOnly(const Bench& bench, const std::string& key, Role role,
+                                const std::set<std::string>& granted, const std::string& scopes)
+    {
+        const auto shown = bench.c.tools(key);
+        for (const auto& entry : McpTools::all())
+        {
+            const std::string& tool = entry.tool.name;
+            const auto* endpoint = McpTools::endpoint(entry);
+            const bool may = !endpoint || (granted.contains(KeyScopes::name(*KeyScopes::of(*endpoint))) &&
+                                           accounts::Roles::covers(role, leastRole(endpoint->access)));
+            REQUIRE_MESSAGE((shown.contains(tool) == may), (tool + " with " + scopes));
+
+            if (!may)
+            {
+                REQUIRE(bench.c.call(key, tool).failure.starts_with("Unknown tool, or this access key may not use it"));
+            }
+        }
+    }
+
 public:
     // "All functions": a new endpoint has to be a tool, or say here why it isn't.
     void everyEndpointIsAToolOrLeftOut()
@@ -338,13 +364,6 @@ public:
     void whatEachKeyMayDo()
     {
         Bench bench;
-        const auto level = [](accounts::Access a)
-        {
-            return a == accounts::Access::Viewer     ? Role::Viewer
-                   : a == accounts::Access::Operator ? Role::Operator
-                                                     : Role::Admin;
-        };
-
         for (const auto& [role, session] :
              { std::pair{ Role::Viewer, bench.viewer }, { Role::Operator, bench.op }, { Role::Admin, bench.admin } })
         {
@@ -375,21 +394,7 @@ public:
                     continue;
                 }
 
-                const std::string key = made.body["key"].asString();
-                const auto shown = bench.c.tools(key);
-                for (const auto& e : McpTools::all())
-                {
-                    const auto* at = McpTools::endpoint(e);
-                    const bool may = !at || (has.contains(KeyScopes::name(*KeyScopes::of(*at))) &&
-                                             accounts::Roles::covers(role, level(at->access)));
-                    REQUIRE_MESSAGE((shown.contains(e.tool.name) == may), (e.tool.name + " with " + scopes));
-
-                    if (!may)
-                    {
-                        REQUIRE(bench.c.call(key, e.tool.name)
-                                    .failure.starts_with("Unknown tool, or this access key may not use it"));
-                    }
-                }
+                hasItsToolsOnly(bench, made.body["key"].asString(), role, has, scopes);
             }
         }
     }

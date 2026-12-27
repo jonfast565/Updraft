@@ -17,17 +17,15 @@ QString EditorTabs::patterns()
 {
     QStringList out;
 
-    for (const auto& d : fleet::ScriptLanguages::all())
+    for (const auto& language : fleet::ScriptLanguages::all())
     {
-        for (const std::string& e : d.extensions)
+        for (const std::string& extension : language.extensions)
         {
-            if (const QString text = QStringLiteral("*.") + QString::fromStdString(e); !out.contains(text))
-            {
-                out << text;
-            }
+            out << QStringLiteral("*.") + QString::fromStdString(extension);
         }
     }
 
+    out.removeDuplicates();
     return out.join(u' ');
 }
 

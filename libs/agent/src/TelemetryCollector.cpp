@@ -196,37 +196,45 @@ void TelemetryCollector::otherVmFacts(const Inputs& in, Json* f)
     std::size_t told = 0;
     for (const auto& [hypervisor, names] : in.otherVms)
     {
-        std::string text;
-        int part = 1;
-        const auto put = [&]
+        setParts("vms.others." + hypervisor, nameTexts(names, &told), f);
+    }
+}
+
+void TelemetryCollector::setParts(const std::string& key, const std::vector<std::string>& texts, Json* f)
+{
+    int part = 1;
+    for (const std::string& text : texts)
+    {
+        if (!text.empty() && f->size() < kServerMaxFacts)
         {
-            if (!text.empty() && f->size() < kServerMaxFacts)
-            {
-                f->set("vms.others." + hypervisor + (part > 1 ? "." + std::to_string(part) : ""), text);
-            }
-
-            ++part;
-            text.clear();
-        };
-
-        for (const std::string& name : names)
-        {
-            if (name.size() > kMaxText || name.find('/') != std::string::npos || told == kMaxOtherVms)
-            {
-                continue;
-            }
-
-            if (text.size() + name.size() + 1 > kMaxText)
-            {
-                put();
-            }
-
-            text += (text.empty() ? "" : "/") + name;
-            ++told;
+            f->set(key + (part > 1 ? "." + std::to_string(part) : ""), text);
         }
 
-        put();
+        ++part;
     }
+}
+
+std::vector<std::string> TelemetryCollector::nameTexts(const std::vector<std::string>& names, std::size_t* told)
+{
+    std::vector<std::string> texts(1);
+
+    for (const std::string& name : names)
+    {
+        if (name.size() > kMaxText || name.find('/') != std::string::npos || *told == kMaxOtherVms)
+        {
+            continue;
+        }
+
+        if (texts.back().size() + name.size() + 1 > kMaxText)
+        {
+            texts.emplace_back();
+        }
+
+        texts.back() += (texts.back().empty() ? "" : "/") + name;
+        ++*told;
+    }
+
+    return texts;
 }
 
 // "<time> <bytes> <with|without>", each "?" when not known.

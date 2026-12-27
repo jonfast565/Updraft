@@ -68,47 +68,27 @@ int RingApproval::elsewhere(const rollout::VersionChange& v, const std::vector<s
     return int(std::ranges::count_if(inv.machines, matches));
 }
 
-// Why this ring can't be put into that policy. Beyond the plan's own state, somebody may have edited the policy since.
-std::string RingApproval::policyProblem(const Plan& p, int ring, const std::string& json, const Inventory& inv)
+std::string RingApproval::groupsProblem(const Plan& plan, int ring, const PolicyView& now, const Inventory& inventory)
 {
-    const rollout::VersionChange& change = *p.version;
-    std::string why;
-    const auto policy = Policy::fromJson(json, &why);
+    const rollout::VersionChange& change = *plan.version;
 
-    if (!policy)
+    for (const std::string& group : plan.groupsThrough(ring))
     {
-        return "The policy file is not valid: " + why + ".";
-    }
-
-    const PolicyView now(*policy, change);
-
-    if (now.package())
-    {
-        return change.product + " is an OS package product; those have no staged rollout.";
-    }
-
-    if (now.recalled())
-    {
-        return change.version + " is recalled in the policy. This rollout can't go on.";
-    }
-
-    for (const std::string& g : p.groupsThrough(ring))
-    {
-        if (now.pinnedElsewhere(g))
+        if (now.pinnedElsewhere(group))
         {
-            return "The policy pins host group " + g +
+            return "The policy pins host group " + group +
                    " to another version. Remove that pin first (updraftctl policy unpin).";
         }
     }
 
-    const std::vector<std::string>& adds = p.rings[std::size_t(ring)].target.groups;
+    const std::vector<std::string>& adds = plan.rings[std::size_t(ring)].target.groups;
     const std::string undone =
         " A pin would give them " + change.version + " now and the last ring would take it away again.";
 
-    if (const int n = elsewhere(change, adds, inv); n > 0)
+    if (const int others = elsewhere(change, adds, inventory); others > 0)
     {
-        return std::to_string(n) + " machine(s) in " + base::Text::join(adds, ", ") + " follow another channel than " +
-               change.channel + "." + undone + " Use a percentage, or another group.";
+        return std::to_string(others) + " machine(s) in " + base::Text::join(adds, ", ") +
+               " follow another channel than " + change.channel + "." + undone + " Use a percentage, or another group.";
     }
 
     if (!adds.empty() && now.overridden(change.channel))
@@ -117,8 +97,14 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
                " Use percentages, or clear the override first.";
     }
 
-    const int before = p.percentThrough(ring - 1);
-    const int after = p.percentThrough(ring);
+    return {};
+}
+
+std::string RingApproval::percentProblem(const Plan& plan, int ring, const PolicyView& now)
+{
+    const rollout::VersionChange& change = *plan.version;
+    const int before = plan.percentThrough(ring - 1);
+    const int after = plan.percentThrough(ring);
 
     if (ring > 0 && !now.targets())
     {
@@ -158,6 +144,34 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
     }
 
     return {};
+}
+
+// Why this ring can't be put into that policy. Beyond the plan's own state, somebody may have edited the policy since.
+std::string RingApproval::policyProblem(const Plan& plan, int ring, const std::string& json, const Inventory& inventory)
+{
+    const rollout::VersionChange& change = *plan.version;
+    std::string why;
+    const auto policy = Policy::fromJson(json, &why);
+
+    if (!policy)
+    {
+        return "The policy file is not valid: " + why + ".";
+    }
+
+    const PolicyView now(*policy, change);
+
+    if (now.package())
+    {
+        return change.product + " is an OS package product; those have no staged rollout.";
+    }
+
+    if (now.recalled())
+    {
+        return change.version + " is recalled in the policy. This rollout can't go on.";
+    }
+
+    const std::string inTheWay = groupsProblem(plan, ring, now, inventory);
+    return inTheWay.empty() ? percentProblem(plan, ring, now) : inTheWay;
 }
 
 RingProposal RingApproval::propose(const Plan& p, const Observation& o, const Inventory& inv,

@@ -98,16 +98,18 @@ std::vector<std::string> Plan::addressed() const
     return out;
 }
 
-int Plan::ringOf(const std::string& id, const std::string& machine) const
+int Plan::ringOf(const std::string& commandId, const std::string& machine) const
 {
+    const auto isIt = [&](const Send& send)
+    {
+        return send.command == commandId && std::ranges::find(send.machines, machine) != send.machines.end();
+    };
+
     for (std::size_t i = 0; i < approvedRings.size(); ++i)
     {
-        for (const Send& s : approvedRings[i].sends)
+        if (std::ranges::any_of(approvedRings[i].sends, isIt))
         {
-            if (s.command == id && std::ranges::find(s.machines, machine) != s.machines.end())
-            {
-                return int(i);
-            }
+            return int(i);
         }
     }
 

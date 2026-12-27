@@ -22,6 +22,14 @@ std::string UpdateNews::digest(const Json& j)
     return Crypto::sha256Hex(j.dump());
 }
 
+void UpdateNews::Edition::addParts(const Json& byName)
+{
+    for (const auto& [name, one] : byName.object())
+    {
+        parts[name] = digest(one);
+    }
+}
+
 // An end that only moved is no reason to hurry.
 UpdateNews::Edition UpdateNews::Edition::policy(const Json& file)
 {
@@ -33,10 +41,7 @@ UpdateNews::Edition UpdateNews::Edition::policy(const Json& file)
     {
         if (key == "products" || key == "packages")
         {
-            for (const auto& [name, one] : value.object())
-            {
-                edition.parts[name] = digest(one);
-            }
+            edition.addParts(value);
         }
         else if (key != "serial" && key != "expires" && key != "issued")
         {

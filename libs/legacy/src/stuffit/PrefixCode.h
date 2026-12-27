@@ -42,6 +42,8 @@ private:
         std::int32_t next[2] = { 0, 0 };
     }; // another node, or -1 - symbol; 0 = nothing there
 
+    bool addAll(const std::int8_t* lengths, int count, int length, std::uint64_t* code); // the symbols of this length
+
     std::vector<Node> m_nodes;
 };
 

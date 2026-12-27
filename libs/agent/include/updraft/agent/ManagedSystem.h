@@ -73,6 +73,7 @@ protected:
 
 private:
     std::string settle(ServiceOp op, const Seen& before);
+    std::string stayed(ServiceOp op, const std::string& name); // a second look at what was done
     static bool done(ServiceOp op, const Seen& before, const Seen& now);
 };
 

@@ -53,6 +53,7 @@ private:
     void run();
     bool grab(); // everything there is; false: a key is down, so not yet
     void drop();
+    void readAll(); // waits a moment for events, and reads them
     bool read(int fd);
     static bool anyDown(int fd);
     static Kind look(int fd);

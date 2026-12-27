@@ -7,24 +7,24 @@
 namespace updraft::base
 {
 
+bool Chars::isEscapeAt(std::string_view s, std::size_t at)
+{
+    return at + 2 < s.size() && hex(s[at + 1]) && hex(s[at + 2]);
+}
+
 bool Chars::valid(std::string_view s, std::string_view extra)
 {
     for (std::size_t i = 0; i < s.size(); ++i)
     {
         const char c = s[i];
 
+        if (c == '%' && !isEscapeAt(s, i))
+        {
+            return false;
+        }
+
         if (c == '%')
         {
-            if (i + 2 >= s.size())
-            {
-                return false;
-            }
-
-            if (!hex(s[i + 1]) || !hex(s[i + 2]))
-            {
-                return false;
-            }
-
             i += 2;
             continue;
         }

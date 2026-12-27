@@ -106,6 +106,10 @@ private:
         return true;
     }
 
+    static bool validPatterns(const std::vector<std::string>& paths);
+
+    bool isProduct(const std::string& name) const;
+
     bool products();
 
     bool product(const base::Json& p);

@@ -43,5 +43,11 @@ private:
     // JOB (an install job number, as jobs lists it) or the id of the signed command whose work it is
     static Make work(const char* method);
 
+    static std::optional<Request> install(const std::vector<std::string>& pos, const base::CommandLine& p);
+    static std::optional<Request> approve(const std::vector<std::string>& pos, const base::CommandLine& line);
+
+    // One number, which is the parameter `name`.
+    static Make numbered(const char* method, const char* name);
+
     static const std::map<std::string, Make>& table();
 };

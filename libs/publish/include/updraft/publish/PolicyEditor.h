@@ -42,7 +42,8 @@ public:
         std::optional<int> forceAfterHours; // -1 removes it
     };
 
-    std::string setChannelOptions(const std::string& product, const std::string& channel, const ChannelOptions& o);
+    std::string setChannelOptions(const std::string& product, const std::string& channel,
+                                  const ChannelOptions& options);
     // When a host group's machines may install: {"install_at": ...} and/or {"days": [...], "at": "03:00",
     // "duration_minutes": 120}
     std::string setSchedule(const std::string& product, const std::string& group, const base::Json& schedule);
@@ -105,6 +106,10 @@ private:
     void setProduct(const std::string& name, base::Json::Object p);
     void dropEnded(base::TimePoint now);
     static bool usesNewKeys(const base::Json& root);
+    static bool hasNewKeys(const base::Json& channel);
+    // Both change one channel's entry, "" taking the key out; what they return is why not.
+    std::string setInstallAt(base::Json::Object* entry, const std::string& installAt);
+    static std::string setNext(base::Json::Object* entry, const base::Json::Object& product, const std::string& next);
 
     base::Json m_root;
     std::vector<std::string> m_warnings;

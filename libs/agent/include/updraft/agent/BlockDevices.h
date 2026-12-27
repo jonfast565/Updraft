@@ -48,6 +48,7 @@ private:
                       std::string* disk = nullptr) const;        // `disk`: the whole disk of a partition
     std::vector<std::string> list(const std::string& dir) const; // names in a folder below the root, sorted
     std::string line(const std::string& file) const;
+    std::string partByNumber(const std::string& disk, const std::string& majorMinor) const; // "" = none of its parts
 
     std::string m_root;
 };

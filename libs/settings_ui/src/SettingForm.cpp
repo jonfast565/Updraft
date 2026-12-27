@@ -204,14 +204,17 @@ QStringList SettingForm::options() const
 
     const QStringList raw = list(m_editor.options());
     const QStringList here = known();
-    if (!here.isEmpty())
+
+    if (here.isEmpty())
     {
-        for (qsizetype i = 0; i < words.size(); ++i)
+        return words;
+    }
+
+    for (qsizetype i = 0; i < words.size(); ++i)
+    {
+        if (!here.contains(raw[i]))
         {
-            if (!here.contains(raw[i]))
-            {
-                words[i] = tr("%1 (not on this computer)").arg(words[i]);
-            }
+            words[i] = tr("%1 (not on this computer)").arg(words[i]);
         }
     }
 
@@ -265,6 +268,25 @@ QString SettingForm::kept() const
 
 void SettingForm::showParts()
 {
+    QList<QVariantMap> rows;
+    QList<QVariantMap> fields;
+
+    for (const auto& row : m_editor.rows())
+    {
+        rows << entryRow(row);
+    }
+
+    for (const auto& field : m_editor.fields())
+    {
+        fields << partRow(field);
+    }
+
+    m_entries.put(rows);
+    m_parts.put(fields);
+}
+
+QVariantMap SettingForm::entryRow(const SettingEditor::Row& row)
+{
     static const QHash<int, Tone> tones
     {
         {
@@ -281,80 +303,32 @@ void SettingForm::showParts()
         }
     };
 
-    QList<QVariantMap> rows;
-    QList<QVariantMap> fields;
-
-    for (const auto& r : m_editor.rows())
+    return
     {
-        rows << QVariantMap
-        {
-            {
-                "key",
-                QString::number(r.id)
-            },
-            {
-                "text",
-                q(r.text)
-            },
-            {
-                "line",
-                q(r.line)
-            },
-            {
-                "tone",
-                int(tones.value(int(r.state)))
-            }
-        };
-    }
+        { "key", QString::number(row.id) },
+        { "text", q(row.text) },
+        { "line", q(row.line) },
+        { "tone", int(tones.value(int(row.state))) }
+    };
+}
 
-    for (const auto& f : m_editor.fields())
+QVariantMap SettingForm::partRow(const SettingEditor::Field& field) const
+{
+    const QString key = q(field.key);
+    const QStringList options = field.kind == Part::Text ? m_known.value(key) : list(field.choices);
+    const QString hint = field.set ? tr("Set. What you type takes its place.") : q(field.hint);
+    return
     {
-        const QString key = q(f.key);
-        const QStringList options = f.kind == Part::Text ? m_known.value(key) : list(f.choices);
-        const QString hint = f.set ? tr("Set. What you type takes its place.") : q(f.hint);
-        fields << QVariantMap
-        {
-            {
-                "key",
-                key
-            },
-            {
-                "label",
-                q(f.label)
-            },
-            {
-                "kind",
-                int(f.kind)
-            },
-            {
-                "text",
-                q(f.text)
-            },
-            {
-                "problem",
-                q(f.problem)
-            },
-            {
-                "hint",
-                hint
-            },
-            {
-                "options",
-                options
-            },
-            {
-                "option",
-                f.choice
-            },
-            {
-                "file",
-                f.file && m_whom == ThisComputer
-            }
-        };
-    }
-
-    m_entries.put(rows);
-    m_parts.put(fields);
+        { "key", key },
+        { "label", q(field.label) },
+        { "kind", int(field.kind) },
+        { "text", q(field.text) },
+        { "problem", q(field.problem) },
+        { "hint", hint },
+        { "options", options },
+        { "option", field.choice },
+        { "file", field.file && m_whom == ThisComputer }
+    };
 }
 
 void SettingForm::setPart(const QString& key, const QString& text)

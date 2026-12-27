@@ -201,7 +201,7 @@ bool Duplication::copy(IDXGIResource* resource, const std::vector<Rect>& dirty)
 
     if (rotated())
     {
-        turn(from, int(map.RowPitch), int(d.Width), int(d.Height));
+        turn({ from, int(map.RowPitch), int(d.Width), int(d.Height) });
     }
     else if (dirty.empty())
     {
@@ -217,42 +217,43 @@ bool Duplication::copy(IDXGIResource* resource, const std::vector<Rect>& dirty)
     return true;
 }
 
-void Duplication::turn(const std::uint8_t* from, int pitch, int w, int h) const
+void Duplication::turn(const Panel& from) const
+{
+    for (int y = 0; y < m_base->height(); ++y)
+    {
+        turnRow(from, y);
+    }
+}
+
+void Duplication::turnRow(const Panel& from, int y) const
 {
     Picture& to = *m_base;
-    for (int y = 0; y < to.height(); ++y)
+    for (int x = 0; x < to.width(); ++x)
     {
-        for (int x = 0; x < to.width(); ++x)
+        const auto [sx, sy] = onPanel(from, x, y);
+
+        if (sx < 0 || sy < 0 || sx >= from.width || sy >= from.height)
         {
-            int sx = x;
-            int sy = y;
-
-            switch (m_output.desc.Rotation)
-            {
-            case DXGI_MODE_ROTATION_ROTATE90:
-                sx = y;
-                sy = h - 1 - x;
-                break;
-            case DXGI_MODE_ROTATION_ROTATE180:
-                sx = w - 1 - x;
-                sy = h - 1 - y;
-                break;
-            case DXGI_MODE_ROTATION_ROTATE270:
-                sx = w - 1 - y;
-                sy = x;
-                break;
-            default:
-                break;
-            }
-
-            if (sx < 0 || sy < 0 || sx >= w || sy >= h)
-            {
-                continue;
-            }
-
-            std::memcpy(to.data() + std::ptrdiff_t(y) * to.stride() + x * 4, from + std::ptrdiff_t(sy) * pitch + sx * 4,
-                        4);
+            continue;
         }
+
+        std::memcpy(to.data() + std::ptrdiff_t(y) * to.stride() + x * 4,
+                    from.pixels + std::ptrdiff_t(sy) * from.pitch + sx * 4, 4);
+    }
+}
+
+std::pair<int, int> Duplication::onPanel(const Panel& panel, int x, int y) const
+{
+    switch (m_output.desc.Rotation)
+    {
+    case DXGI_MODE_ROTATION_ROTATE90:
+        return { y, panel.height - 1 - x };
+    case DXGI_MODE_ROTATION_ROTATE180:
+        return { panel.width - 1 - x, panel.height - 1 - y };
+    case DXGI_MODE_ROTATION_ROTATE270:
+        return { panel.width - 1 - y, x };
+    default:
+        return { x, y };
     }
 }
 
@@ -289,19 +290,13 @@ void Duplication::readPointer(const DXGI_OUTDUPL_FRAME_INFO& info)
     shape.argb.resize(std::size_t(shape.width) * std::size_t(shape.height));
     shape.invert.resize(shape.argb.size());
 
+    const ReadPixel readPixel = mono ? &Duplication::monoPixel : &Duplication::colourPixel;
     for (int y = 0; y < shape.height; ++y)
     {
         for (int x = 0; x < shape.width; ++x)
         {
             const std::size_t i = std::size_t(y) * std::size_t(shape.width) + std::size_t(x);
-            if (mono)
-            {
-                monoPixel(bytes, s, x, y, &shape.argb[i], &shape.invert[i]);
-            }
-            else
-            {
-                colourPixel(bytes, s, x, y, &shape.argb[i], &shape.invert[i]);
-            }
+            readPixel(bytes, s, x, y, &shape.argb[i], &shape.invert[i]);
         }
     }
 

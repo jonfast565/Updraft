@@ -10,12 +10,15 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace updraft::fleet
 {
+
+class MonthDays;
 
 // Days and times in words: "every weekday at 09:00 and 17:00", "the last business day at 6pm", "the 7th and 21st, but
 // the 7th and 18th in December, at 03:00". The language for days is that of BasicBudget (services/schedule_rule.h
@@ -81,6 +84,12 @@ public:
     std::vector<Day> days(const Part& part, Day start, Day from, Day to) const;
 
 private:
+    // The month that "every other month" counts from.
+    static std::chrono::year_month firstMonth(const MonthDays& picked, const Part& part, Day start);
+    static int monthsLater(const Part& part);                // the farthest a day can be from the month that has it
+    static std::optional<Day> shifted(Day day, Shift shift); // off a weekend; nullopt = left out
+    static std::vector<Day> daysOf(const MonthDays& picked, const Part& part, std::chrono::year_month month);
+
     std::vector<Part> m_parts;
     std::string m_error;
 };

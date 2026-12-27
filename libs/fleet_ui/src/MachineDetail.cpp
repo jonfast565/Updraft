@@ -174,6 +174,84 @@ QString MachineDetail::stale() const
 
 void MachineDetail::put()
 {
+    putComputer();
+    putDisks();
+    putSystem();
+    m_security.put(securityRows());
+    m_software.put(softwareRows());
+    m_findings.put(findingRows());
+    m_vms.show(machine(), facts());
+    m_accounts.show(machine(), m_detail.value(u"accounts").toObject(), m_detail.value(u"admin_terms").toArray());
+
+    if (m_tab == Vms && m_vms.total() == 0)
+    {
+        m_tab = Summary;
+    }
+
+    if (m_tab == Accounts && known() && !m_accounts.told())
+    {
+        m_tab = Summary;
+    }
+
+    emit changed();
+}
+
+QList<QVariantMap> MachineDetail::securityRows() const
+{
+    QList<QVariantMap> rows;
+
+    for (const auto& [name, value] : SecurityFacts::described(facts()))
+    {
+        rows << QVariantMap
+        {
+            {
+                "key",
+                name
+            },
+            {
+                "name",
+                name
+            },
+            {
+                "value",
+                value
+            }
+        };
+    }
+
+    return rows;
+}
+
+QList<QVariantMap> MachineDetail::softwareRows() const
+{
+    QList<QVariantMap> rows;
+
+    for (const QJsonValue& value : (known() ? m_detail : m_listed).value(u"products").toArray())
+    {
+        const QString product = value.toObject().value(u"product").toString();
+        const QString version = value.toObject().value(u"installed").toString();
+        rows << QVariantMap
+        {
+            {
+                "key",
+                product
+            },
+            {
+                "name",
+                product
+            },
+            {
+                "version",
+                version.isEmpty() ? tr("Not installed") : version
+            }
+        };
+    }
+
+    return rows;
+}
+
+QList<QVariantMap> MachineDetail::findingRows() const
+{
     static const QHash<QString, Tone> tones
     {
         {
@@ -194,56 +272,14 @@ void MachineDetail::put()
         }
     };
 
-    QList<QVariantMap> security;
-    QList<QVariantMap> software;
-    QList<QVariantMap> findings;
+    QList<QVariantMap> rows;
 
-    for (const auto& [name, value] : SecurityFacts::described(facts()))
+    for (const QJsonValue& value : m_detail.value(u"findings").toArray())
     {
-        security << QVariantMap
-        {
-            {
-                "key",
-                name
-            },
-            {
-                "name",
-                name
-            },
-            {
-                "value",
-                value
-            }
-        };
-    }
-
-    for (const QJsonValue& v : (known() ? m_detail : m_listed).value(u"products").toArray())
-    {
-        const QString product = v.toObject().value(u"product").toString();
-        const QString version = v.toObject().value(u"installed").toString();
-        software << QVariantMap
-        {
-            {
-                "key",
-                product
-            },
-            {
-                "name",
-                product
-            },
-            {
-                "version",
-                version.isEmpty() ? tr("Not installed") : version
-            }
-        };
-    }
-
-    for (const QJsonValue& v : m_detail.value(u"findings").toArray())
-    {
-        const QJsonObject object = v.toObject();
-        const QString rule = object.value(u"rule").toString();
-        const QString result = object.value(u"verdict").toString();
-        findings << QVariantMap
+        const QJsonObject finding = value.toObject();
+        const QString rule = finding.value(u"rule").toString();
+        const QString result = finding.value(u"verdict").toString();
+        rows << QVariantMap
         {
             {
                 "key",
@@ -263,38 +299,19 @@ void MachineDetail::put()
             },
             {
                 "evidence",
-                object.value(u"evidence").toString()
+                finding.value(u"evidence").toString()
             }
         };
     }
 
+    // what fails first
     const auto isBefore = [](const QVariantMap& a, const QVariantMap& b)
     {
         return a["tone"].toInt() > b["tone"].toInt();
     };
 
-    std::ranges::stable_sort(findings,
-                             isBefore); // what fails first
-    putComputer();
-    putDisks();
-    putSystem();
-    m_security.put(security);
-    m_software.put(software);
-    m_findings.put(findings);
-    m_vms.show(machine(), facts());
-    m_accounts.show(machine(), m_detail.value(u"accounts").toObject(), m_detail.value(u"admin_terms").toArray());
-
-    if (m_tab == Vms && m_vms.total() == 0)
-    {
-        m_tab = Summary;
-    }
-
-    if (m_tab == Accounts && known() && !m_accounts.told())
-    {
-        m_tab = Summary;
-    }
-
-    emit changed();
+    std::ranges::stable_sort(rows, isBefore);
+    return rows;
 }
 
 // The last address is the server's own word: where the machine's last report came from.
@@ -528,112 +545,72 @@ int MachineDetail::failing() const
 // Only what the machine reports: a figure that is missing has no row.
 QVariantList MachineDetail::load() const
 {
-    const QJsonObject object = facts();
-    const auto gigabytes = [](double v)
-    {
-        return QLocale().toString(v, 'f', 1);
-    };
-
-    const double memory = object.value(u"memory.total_gb").toDouble();
-    const double disk = object.value(u"disk.total_gb").toDouble();
+    const QJsonObject reported = facts();
     QVariantList out;
 
-    if (object.value(u"cpu.percent").isDouble())
+    if (reported.value(u"cpu.percent").isDouble())
     {
-        out << QVariantMap
-        {
-            {
-                "name",
-                tr("Processor")
-            },
-            {
-                "now",
-                QLocale().toString(object.value(u"cpu.percent").toDouble(), 'f', 1) + u'%'
-            },
-            {
-                "points",
-                m_history.value(MachineMetrics::kCpu)
-            },
-            {
-                "unit",
-                "%"
-            },
-            {
-                "high",
-                100
-            },
-            {
-                "share",
-                -1
-            }
-        };
+        out << processorLoad(reported.value(u"cpu.percent").toDouble());
     }
 
-    if (memory > 0 && object.value(u"memory.used_gb").isDouble())
+    const double memory = reported.value(u"memory.total_gb").toDouble();
+    if (memory > 0 && reported.value(u"memory.used_gb").isDouble())
     {
-        out << QVariantMap
-        {
-            {
-                "name",
-                tr("Memory")
-            },
-            {
-                "now",
-                tr("%1 of %2 GB").arg(gigabytes(object.value(u"memory.used_gb").toDouble()), gigabytes(memory))
-            },
-            {
-                "points",
-                m_history.value(MachineMetrics::kMemory)
-            },
-            {
-                "unit",
-                " GB"
-            },
-            {
-                "high",
-                memory
-            },
-            {
-                "share",
-                -1
-            }
-        };
+        out << memoryLoad(reported.value(u"memory.used_gb").toDouble(), memory);
     }
 
-    if (disk > 0 && object.value(u"disk.used_gb").isDouble() && volumes().isEmpty())
+    const double disk = reported.value(u"disk.total_gb").toDouble();
+    if (disk > 0 && reported.value(u"disk.used_gb").isDouble() && volumes().isEmpty())
     {
         // else it is among them
-        const double used = object.value(u"disk.used_gb").toDouble();
-        out << QVariantMap
-        {
-            {
-                "name",
-                tr("Disk")
-            },
-            {
-                "now",
-                tr("%1 of %2 GB free").arg(gigabytes(disk - used), gigabytes(disk))
-            },
-            {
-                "points",
-                QVariantList()
-            },
-            {
-                "unit",
-                " GB"
-            },
-            {
-                "high",
-                disk
-            },
-            {
-                "share",
-                std::clamp(used / disk, 0.0, 1.0)
-            }
-        };
+        out << diskLoad(reported.value(u"disk.used_gb").toDouble(), disk);
     }
 
     return out;
+}
+
+QString MachineDetail::oneDecimal(double value)
+{
+    return QLocale().toString(value, 'f', 1);
+}
+
+QVariantMap MachineDetail::processorLoad(double percent) const
+{
+    return QVariantMap
+    {
+        { "name", tr("Processor") },
+        { "now", oneDecimal(percent) + u'%' },
+        { "points", m_history.value(MachineMetrics::kCpu) },
+        { "unit", "%" },
+        { "high", 100 },
+        { "share", -1 }
+    };
+}
+
+QVariantMap MachineDetail::memoryLoad(double used, double total) const
+{
+    return QVariantMap
+    {
+        { "name", tr("Memory") },
+        { "now", tr("%1 of %2 GB").arg(oneDecimal(used), oneDecimal(total)) },
+        { "points", m_history.value(MachineMetrics::kMemory) },
+        { "unit", " GB" },
+        { "high", total },
+        { "share", -1 }
+    };
+}
+
+QVariantMap MachineDetail::diskLoad(double used, double total)
+{
+    return QVariantMap
+    {
+        { "name", tr("Disk") },
+        { "now", tr("%1 of %2 GB free").arg(oneDecimal(total - used), oneDecimal(total)) },
+        { "points", QVariantList() },
+        { "unit", " GB" },
+        { "high", total },
+        { "share", std::clamp(used / total, 0.0, 1.0) }
+    };
 }
 
 } // namespace updraft::fleet_ui

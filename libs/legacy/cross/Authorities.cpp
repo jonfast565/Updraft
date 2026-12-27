@@ -191,13 +191,12 @@ std::string Authorities::fetch(const mbedtls_x509_crt& of)
     return why;
 }
 
-// CRLDistributionPoints: a sequence of points, each with names, of which only web addresses are of use.
+// CRLDistributionPoints: a sequence of points, each with names.
 std::vector<std::string> Authorities::lists(const mbedtls_x509_crt& of)
 {
     constexpr std::string_view kLists(MBEDTLS_OID_CRL_DISTRIBUTION_POINTS,
                                       MBEDTLS_OID_SIZE(MBEDTLS_OID_CRL_DISTRIBUTION_POINTS));
     constexpr int kBoolean = 1;
-    constexpr int kUri = Der::tagged(6, false);
     std::vector<std::string> found;
 
     for (Der all = Der(text(of.v3_ext)).in(Der::kSequence); all.more();)
@@ -217,27 +216,33 @@ std::vector<std::string> Authorities::lists(const mbedtls_x509_crt& of)
 
         for (Der points = Der(one.take(Der::kOctets)).in(Der::kSequence); points.more();)
         {
-            Der point = points.in(Der::kSequence);
-
-            if (!point.at(Der::tagged(0)))
-            {
-                continue;
-            }
-
-            Der name = point.in(Der::tagged(0));
-            for (Der names = name.at(Der::tagged(0)) ? name.in(Der::tagged(0)) : Der({}); names.more();)
-            {
-                const bool uri = names.at(kUri);
-                const std::string_view any = names.any();
-                if (uri && any.starts_with("http://"))
-                {
-                    found.emplace_back(any);
-                }
-            }
+            addAddresses(points.in(Der::kSequence), &found);
         }
     }
 
     return found;
+}
+
+// Of a point's names only web addresses are of use.
+void Authorities::addAddresses(Der point, std::vector<std::string>* found)
+{
+    constexpr int kUri = Der::tagged(6, false);
+
+    if (!point.at(Der::tagged(0)))
+    {
+        return;
+    }
+
+    Der name = point.in(Der::tagged(0));
+    for (Der names = name.at(Der::tagged(0)) ? name.in(Der::tagged(0)) : Der({}); names.more();)
+    {
+        const bool uri = names.at(kUri);
+        const std::string_view any = names.any();
+        if (uri && any.starts_with("http://"))
+        {
+            found->emplace_back(any);
+        }
+    }
 }
 
 } // namespace updraft::legacy

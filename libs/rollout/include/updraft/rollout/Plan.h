@@ -54,7 +54,7 @@ public:
     std::vector<std::string> groupsThrough(int ring) const; // every host group named by rings 0..ring
     int percentThrough(int ring) const;                     // the widest percentage among rings 0..ring
     std::vector<std::string> addressed() const;             // every machine a command of this plan named
-    int ringOf(const std::string& command, const std::string& machine) const; // -1 when this plan did not send it
+    int ringOf(const std::string& commandId, const std::string& machine) const; // -1 when this plan did not send it
     std::vector<std::string> commandIds() const;
     void confirm(const std::string& command);        // the server has it
     void note(base::TimePoint at, std::string text); // appends to events, dropping the oldest past kMaxEvents

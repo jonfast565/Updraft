@@ -44,19 +44,29 @@ bool Detached::start(const std::string& program, const std::vector<std::string>&
     EnvBlock env(envVars);
 #ifdef _WIN32
     (void)logFile;
+    return startWindows(program, args, workingDir, env, err);
+#else
+    return startPosix(program, args, workingDir, env, logFile, err);
+#endif
+}
+
+#ifdef _WIN32
+bool Detached::startWindows(const std::string& program, const std::vector<std::string>& args,
+                            const std::string& workingDir, EnvBlock& env, std::string* err)
+{
     std::vector<std::string> argv{ WinProgram::native(program) };
     argv.insert(argv.end(), args.begin(), args.end());
     const std::string line = Process::windowsCommandLine(argv);
-    std::wstring wline = Fs::path(line).wstring();
-    const std::wstring wdir = Fs::path(workingDir).wstring();
+    std::wstring wideLine = Fs::path(line).wstring();
+    const std::wstring wideDir = Fs::path(workingDir).wstring();
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
 
     if (argv.front().empty() ||
-        !CreateProcessW(nullptr, wline.data(), nullptr, nullptr, FALSE,
+        !CreateProcessW(nullptr, wideLine.data(), nullptr, nullptr, FALSE,
                         DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT, env.windows(),
-                        wdir.empty() ? nullptr : wdir.c_str(), &si, &pi))
+                        wideDir.empty() ? nullptr : wideDir.c_str(), &si, &pi))
     {
         if (err)
         {
@@ -69,24 +79,55 @@ bool Detached::start(const std::string& program, const std::vector<std::string>&
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return true;
+}
 #else
+bool Detached::startPosix(const std::string& program, const std::vector<std::string>& args,
+                          const std::string& workingDir, EnvBlock& env, const std::string& logFile, std::string* err)
+{
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    addActions(&fa, workingDir, logFile);
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, spawnFlags(logFile));
+    std::vector<char*> argv = PosixChild::argv(program, args);
+    pid_t pid = -1;
+    const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), env.posix());
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&attr);
+
+    if (rc == 0)
+    {
+        reapLater(pid);
+        return true;
+    }
+
+    if (err)
+    {
+        *err = "cannot start " + program + ": " + std::strerror(rc);
+    }
+
+    return false;
+}
+
+void Detached::addActions(posix_spawn_file_actions_t* fa, const std::string& workingDir, const std::string& logFile)
+{
+    posix_spawn_file_actions_addopen(fa, 0, "/dev/null", O_RDONLY, 0);
 
     if (!logFile.empty())
     {
-        posix_spawn_file_actions_addopen(&fa, 1, logFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
-        posix_spawn_file_actions_adddup2(&fa, 1, 2);
+        posix_spawn_file_actions_addopen(fa, 1, logFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        posix_spawn_file_actions_adddup2(fa, 1, 2);
     }
 
     if (!workingDir.empty())
     {
-        PosixChild::addChdir(&fa, workingDir);
+        PosixChild::addChdir(fa, workingDir);
     }
+}
 
-    posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
+short Detached::spawnFlags([[maybe_unused]] const std::string& logFile)
+{
     short flags = POSIX_SPAWN_SETSID;
 
 #ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
@@ -99,24 +140,12 @@ bool Detached::start(const std::string& program, const std::vector<std::string>&
 #error "a detached child must lead its own session (POSIX_SPAWN_SETSID: glibc 2.26, macOS 10.15)"
 #endif
 
-    posix_spawnattr_setflags(&attr, flags);
-    std::vector<char*> argv = PosixChild::argv(program, args);
-    pid_t pid = -1;
-    const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), env.posix());
-    posix_spawn_file_actions_destroy(&fa);
-    posix_spawnattr_destroy(&attr);
+    return flags;
+}
 
-    if (rc != 0)
-    {
-        if (err)
-        {
-            *err = "cannot start " + program + ": " + std::strerror(rc);
-        }
-
-        return false;
-    }
-
-    // reaped by a thread of its own, so it never lingers as a zombie of this process
+// reaped by a thread of its own, so it never lingers as a zombie of this process
+void Detached::reapLater(pid_t pid)
+{
     auto work = [pid]
     {
         int status = 0;
@@ -126,8 +155,7 @@ bool Detached::start(const std::string& program, const std::vector<std::string>&
     };
 
     std::thread(std::move(work)).detach();
-    return true;
-#endif
 }
+#endif
 
 } // namespace updraft::base

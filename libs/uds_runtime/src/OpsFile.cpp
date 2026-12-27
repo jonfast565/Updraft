@@ -589,17 +589,14 @@ bool removePathJournaled(OpEnv& env, const std::string& op, const std::string& p
     if (!Files::removeFileOrLink(path))
     {
         // Windows: a running executable cannot be deleted but can be renamed; park it and delete it later.
-        if (!plainFile || !parkAside(env, path, OpEnv::asideName(path), nullptr))
-        {
-            if (err)
-            {
-                *err = "cannot remove " + path;
-            }
+        const bool parked = plainFile && parkAside(env, path, OpEnv::asideName(path), nullptr);
 
-            return false;
+        if (!parked && err)
+        {
+            *err = "cannot remove " + path;
         }
 
-        return true;
+        return parked;
     }
 
     env.done();

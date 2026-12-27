@@ -8,51 +8,51 @@ namespace updraft::results
 // Past an escape sequence that starts at `i` (an ESC, or the one-character form of CSI, OSC ... that `c1` names).
 std::size_t PlainText::pastEscape(std::string_view s, std::size_t i, char kind)
 {
-    const auto at = [&](std::size_t k)
-    {
-        return k < s.size() ? static_cast<unsigned char>(s[k]) : 0;
-    };
-
     if (kind == '[')
     {
         // CSI: parameters, then a final byte from @ to ~
-        while (i < s.size() && at(i) >= 0x20 && at(i) < 0x40)
+        while (i < s.size() && byteAt(s, i) >= 0x20 && byteAt(s, i) < 0x40)
         {
             ++i;
         }
 
-        return at(i) >= 0x40 && at(i) < 0x7F ? i + 1 : i;
+        return byteAt(s, i) >= 0x40 && byteAt(s, i) < 0x7F ? i + 1 : i;
     }
 
     if (kind == ']' || kind == 'P' || kind == 'X' || kind == '^' || kind == '_')
     {
-        // a string, to BEL, ESC \ or the end of the line
-        while (i < s.size() && s[i] != '\n')
-        {
-            if (s[i] == '\a')
-            {
-                return i + 1;
-            }
-
-            if (s[i] == '\x1B')
-            {
-                return at(i + 1) == '\\' ? i + 2 : i;
-            }
-
-            if (at(i) == 0xC2 && at(i + 1) == 0x9C)
-            {
-                return i + 2;
-            }
-
-            ++i;
-        }
-
-        return i;
+        return pastString(s, i);
     }
 
     if (std::string_view(" #%()*+-./").find(kind) != std::string_view::npos)
     {
-        return at(i) >= 0x30 && at(i) < 0x7F ? i + 1 : i; // a character set
+        return byteAt(s, i) >= 0x30 && byteAt(s, i) < 0x7F ? i + 1 : i; // a character set
+    }
+
+    return i;
+}
+
+// a string, to BEL, ESC \ or the end of the line
+std::size_t PlainText::pastString(std::string_view s, std::size_t i)
+{
+    while (i < s.size() && s[i] != '\n')
+    {
+        if (s[i] == '\a')
+        {
+            return i + 1;
+        }
+
+        if (s[i] == '\x1B')
+        {
+            return byteAt(s, i + 1) == '\\' ? i + 2 : i;
+        }
+
+        if (byteAt(s, i) == 0xC2 && byteAt(s, i + 1) == 0x9C)
+        {
+            return i + 2;
+        }
+
+        ++i;
     }
 
     return i;

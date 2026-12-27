@@ -61,9 +61,20 @@ public:
     bool named() const { return !m_covered.empty() || !m_unfixed.empty() || !m_unreadable.empty(); }
 
 private:
+    // One event of a range: from `at` on (none: from the first version ever) versions are affected, or not any more.
+    struct Step
+    {
+        std::optional<Bound> at;
+        bool opens;
+    };
+
     bool concerns(const Record::Affected& a) const;
     bool spansOf(const Record::Affected& a, std::vector<Span>* out) const;
     bool spansOf(const Record::Range& r, std::vector<Span>* out) const;
+    bool stepsOf(const Record::Range& r, std::vector<Step>* steps, std::optional<Bound>* limit) const;
+    // Cut off at the limit, and left out when nothing is in it.
+    void addSpan(const std::optional<Bound>& from, const std::optional<Bound>& to, const std::optional<Bound>& limit,
+                 std::vector<Span>* out) const;
 
     bool known(const std::string& v) const { return m_order(v, v).has_value(); }
 

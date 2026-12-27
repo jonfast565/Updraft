@@ -72,12 +72,16 @@ private:
     const std::string&
     sharedWith(const std::string& mySecret); // Crypto::agree with the server, worked out once for each key
     std::string join();
+    std::string beMember();
+    Json news(const Json& about, bool tell) const;
+    Json request(const Json& reports, const Commands& commands, bool take) const;
     std::string renew(const std::string& random);
     std::string send(std::vector<Json>& records); // in several requests; those that got there are taken out
     std::string say(const Json& body,
                     SealedPost::Answer* out); // a report; once more when this computer's counter was behind
     bool settings(const Json& answer);        // true = there are new ones
     void heard(const Json& answer);           // the rules this computer fails, and what became of requests for help
+    void noteHelp(const std::string& id, const std::string& state);
     std::string authorization(const std::string& path, const std::string& body);
 
     std::string save() const

@@ -40,6 +40,7 @@ public:
 
 private:
     static bool misled(const std::string& path, const Look& look, End end, int depth);
+    static std::optional<std::string> followed(const std::string& part, const Seen& seen, const Look& look);
 };
 
 } // namespace updraft::legacy

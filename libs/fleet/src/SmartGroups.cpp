@@ -23,6 +23,16 @@ std::string SmartGroups::whereProblem(std::string_view where)
     return search.ok() ? std::string() : search.problem();
 }
 
+bool SmartGroups::hasLike(const Group& group) const
+{
+    const auto isLike = [&](const Group& had)
+    {
+        return had.id == group.id || Text::lower(had.name) == Text::lower(group.name);
+    };
+
+    return std::any_of(m_all.begin(), m_all.end(), isLike);
+}
+
 std::optional<SmartGroups> SmartGroups::parse(const Json& list, std::string* why)
 {
     const auto refuse = [&](const std::string& reason)
@@ -67,12 +77,9 @@ std::optional<SmartGroups> SmartGroups::parse(const Json& list, std::string* why
                           std::to_string(MachineCategories::kMaxNameChars) + " characters");
         }
 
-        for (const Group& had : out.m_all)
+        if (out.hasLike(group))
         {
-            if (had.id == group.id || Text::lower(had.name) == Text::lower(group.name))
-            {
-                return refuse("there are two smart groups \"" + group.name + "\"");
-            }
+            return refuse("there are two smart groups \"" + group.name + "\"");
         }
 
         if (const std::string bad = whereProblem(group.where); !bad.empty())

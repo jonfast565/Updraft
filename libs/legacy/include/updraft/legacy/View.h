@@ -21,6 +21,8 @@
 namespace updraft::legacy
 {
 
+class Ini;
+
 // What the small clients' windows show, worded like the Qt agent's (libs/ui): a status, and the tabs Updates,
 // History and This computer. Made here once; Contents says what goes where.
 struct UPDRAFT_LEGACY_EXPORT View
@@ -121,10 +123,17 @@ struct UPDRAFT_LEGACY_EXPORT View
 private:
     static Software about(const ProductStatus& s);
     static Package package(const SoftwareStatus& s);
+    static const Badge& badgeOf(SoftwareOffer::Standing standing);
+    static std::string textOf(const SoftwareStatus& s, const std::string& version, SoftwareOffer::Standing standing);
     static std::string whyNot(const SoftwareStatus& s);
     static Event event(const State::Past& past);
     void about(const Engine& engine); // this computer
+    void addProducts(const std::vector<ProductStatus>& all, Charset::Name charset);
+    void read(const Engine& engine, Charset::Name charset);
+    void addSoftware(Ini* out) const;
+    void addPackages(Ini* out) const;
     static Tone toneOf(ProductStatus::Kind kind);
+    static std::string withoutLinks(std::string line); // only their words
     static std::string sentence(const std::string& s); // with a full stop, unless it ends with one
     static std::string oneLine(std::string_view s);
 };

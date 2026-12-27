@@ -11,10 +11,13 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 
 class FleetServerMain
 {
 public:
+    static int main(int argc, char** argv);
+
     static updraft::base::CommandLine commandLine();
 
     // The options: the config file's, then the command line's over them; false and *err for a bad file, a bad port
@@ -52,5 +55,15 @@ public:
     static bool port(const std::string& port, FleetServer::Options* o, std::string* err);
 
 private:
+    static std::optional<int> read(int argc, char** argv, FleetServer::Options* options, bool* asService);
+    static int serve(const FleetServer::Options& options, bool asService);
+    static void sayWhereItListens(const FleetServer::Options& options, FleetServer& server);
+    static int runAsService();
+    static void takeTexts(const updraft::base::CommandLine& c, FleetServer::Options* o);
+    static void takeSwitches(const updraft::base::CommandLine& c, FleetServer::Options* o);
+    static bool readAdminToken(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err);
+    static bool readProxies(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err);
+    static bool readPorts(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err);
+    static bool fitTogether(const updraft::base::CommandLine& c, const FleetServer::Options& o, std::string* err);
     static bool readPort(const std::string& text, int* port);
 };

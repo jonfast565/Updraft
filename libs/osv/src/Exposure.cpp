@@ -33,22 +33,55 @@ bool Exposure::holds(const Span& s, const std::string& v) const
 // The events in version order, each opening or closing a span: the schema's own way of reading a range.
 bool Exposure::spansOf(const Record::Range& r, std::vector<Span>* out) const
 {
-    struct Step
-    {
-        std::optional<Bound> at;
-        bool opens;
-    };
-
     std::vector<Step> steps;
     std::optional<Bound> limit;
-    bool limited = false;
+
+    if (!stepsOf(r, &steps, &limit))
+    {
+        return false;
+    }
+
+    // where one ends and another starts, the start comes last: in doubt a version is affected
+    const auto isBefore = [&](const Step& a, const Step& b)
+    {
+        const int order = compareStarts(a.at, b.at);
+        return order != 0 ? order < 0 : !a.opens && b.opens;
+    };
+
+    std::ranges::stable_sort(steps, isBefore);
+    std::optional<Step> open;
+
+    for (const Step& step : steps)
+    {
+        if (step.opens && !open)
+        {
+            open = step;
+        }
+
+        if (!step.opens && open)
+        {
+            addSpan(open->at, step.at, limit, out);
+            open.reset();
+        }
+    }
+
+    if (open)
+    {
+        addSpan(open->at, std::nullopt, limit, out);
+    }
+
+    return true;
+}
+
+bool Exposure::stepsOf(const Record::Range& r, std::vector<Step>* steps, std::optional<Bound>* limit) const
+{
     bool endless = false;
 
     for (const Record::Event& e : r.events)
     {
         if (e.kind == Kind::Introduced && e.version == "0")
         {
-            steps.push_back({ std::nullopt, true });
+            steps->push_back({ std::nullopt, true });
             continue;
         }
 
@@ -71,71 +104,37 @@ bool Exposure::spansOf(const Record::Range& r, std::vector<Span>* out) const
 
         if (e.kind != Kind::Limit)
         {
-            steps.push_back({ at, e.kind == Kind::Introduced });
+            steps->push_back({ at, e.kind == Kind::Introduced });
             continue;
         }
 
-        if (!limited || compare(*limit, at) < 0)
+        if (!*limit || compare(**limit, at) < 0)
         {
-            limit = at; // below any one of them is enough
+            *limit = at; // below any one of them is enough
         }
-
-        limited = true;
     }
 
     if (endless)
     {
-        limit.reset();
-    }
-
-    // where one ends and another starts, the start comes last: in doubt a version is affected
-    const auto isBefore = [&](const Step& a, const Step& b)
-    {
-        const int c = compareStarts(a.at, b.at);
-        return c != 0 ? c < 0 : !a.opens && b.opens;
-    };
-
-    std::ranges::stable_sort(steps, isBefore);
-    std::optional<Span> open;
-    const auto close = [&](const std::optional<Bound>& to)
-    {
-        Span span
-        {
-            open->from,
-            limit && (!to || compare(*limit, *to) < 0) ? limit : to
-        };
-
-        open.reset();
-
-        if (!span.from || !span.to || compare(*span.from, *span.to) < 0)
-        {
-            out->push_back(std::move(span));
-        }
-    };
-
-    for (const Step& s : steps)
-    {
-        if (s.opens && !open)
-        {
-            open = Span
-            {
-                s.at,
-                std::nullopt
-            };
-        }
-
-        if (!s.opens && open)
-        {
-            close(s.at);
-        }
-    }
-
-    if (open)
-    {
-        close(std::nullopt);
+        limit->reset();
     }
 
     return true;
+}
+
+void Exposure::addSpan(const std::optional<Bound>& from, const std::optional<Bound>& to,
+                       const std::optional<Bound>& limit, std::vector<Span>* out) const
+{
+    Span span
+    {
+        from,
+        limit && (!to || compare(*limit, *to) < 0) ? limit : to
+    };
+
+    if (!span.from || !span.to || compare(*span.from, *span.to) < 0)
+    {
+        out->push_back(std::move(span));
+    }
 }
 
 bool Exposure::spansOf(const Record::Affected& a, std::vector<Span>* out) const

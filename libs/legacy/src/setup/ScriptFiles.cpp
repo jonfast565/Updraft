@@ -43,111 +43,139 @@ std::string Script::put(const std::vector<Place>& files)
     Json::Array undo;
     std::map<std::string, std::string> backups;
     std::set<std::string> folders;
-    std::set<std::string> fresh;
-    std::string why;
 
-    for (const Place& p : files)
+    if (const std::string problem = plan(files, &undo, &backups, &folders); !problem.empty())
     {
-        for (const std::string& f : newFolders(Ground::folderOf(p.to)))
-        {
-            if (folders.insert(f).second)
-            {
-                undo.push_back(Journal::removeFolder(f));
-            }
-        }
-
-        if (isFolder(p.to))
-        {
-            return p.to + " is a folder";
-        }
-
-        if (fresh.count(p.to) || backups.count(p.to))
-        {
-            continue;
-        }
-
-        if (m_ground.there(p.to))
-        {
-            takesAway(p.to, &undo, &backups);
-        }
-        else
-        {
-            undo.push_back(Journal::removeFile(p.to));
-            fresh.insert(p.to);
-        }
+        return problem;
     }
 
+    std::string why;
     if (!m_journal.record(std::move(undo), &why))
     {
         return why;
     }
 
     const std::string own = m_ground.script(m_ground.host.program());
-    for (const Place& p : files)
+    for (const Place& place : files)
     {
-        std::string sha;
-        const std::int64_t before = m_progress.done();
-        m_ground.copied = nullptr;
-
-        if (p.payload)
+        if (const std::string problem = putOne(place, own, &backups); !problem.empty())
         {
-            m_ground.copied = [this](std::int64_t n)
-            {
-                m_progress.add(n);
-            };
+            return problem;
         }
-
-        const bool ready =
-            Text::equalsIgnoreCase(p.to, own) &&
-            m_ground.copy(p.from, m_journal.fresh(), p.payload, &sha); // whole, before this client's own file goes
-
-        if (!m_ground.makeFolder(Ground::folderOf(p.to)))
-        {
-            return "cannot create the folder " + Ground::folderOf(p.to);
-        }
-
-        if (const auto found = backups.find(p.to); found != backups.end())
-        {
-            if (!m_ground.move(p.to, found->second))
-            {
-                return p.to + " is in use: close it and try again";
-            }
-
-            backups.erase(found);
-        }
-        else if (m_ground.there(p.to) && !m_ground.remove(p.to))
-        {
-            return "cannot replace " + p.to;
-        }
-
-        if (!(ready && m_ground.move(m_journal.fresh(), p.to)) && !m_ground.copy(p.from, p.to, p.payload, &sha))
-        {
-            return "cannot write " + p.to + " (is the disk full?)";
-        }
-
-        if (!sha.empty() && !p.sha256.empty() && sha != p.sha256)
-        {
-            return p.to + " was not written as it should be";
-        }
-
-        if (p.mode >= 0 && !m_ground.setMode(p.to, p.mode))
-        {
-            return "cannot change the permissions of " + p.to;
-        }
-
-        if (p.payload)
-        {
-            m_progress.reach(before + p.size); // the system may have copied it by itself
-        }
-
-        note("file", p.to, p.payload ? (sha.empty() ? m_ground.sha256(p.to) : sha) : std::string());
     }
 
-    for (const std::string& f : folders)
+    for (const std::string& folder : folders)
     {
-        note("dir", f);
+        note("dir", folder);
     }
 
+    return {};
+}
+
+void Script::planFolders(const std::string& folder, Json::Array* undo, std::set<std::string>* folders) const
+{
+    for (const std::string& missing : newFolders(folder))
+    {
+        if (folders->insert(missing).second)
+        {
+            undo->push_back(Journal::removeFolder(missing));
+        }
+    }
+}
+
+// How each file and folder is undone, before anything is changed.
+std::string Script::plan(const std::vector<Place>& files, Json::Array* undo,
+                         std::map<std::string, std::string>* backups, std::set<std::string>* folders)
+{
+    std::set<std::string> fresh;
+    for (const Place& place : files)
+    {
+        planFolders(Ground::folderOf(place.to), undo, folders);
+
+        if (isFolder(place.to))
+        {
+            return place.to + " is a folder";
+        }
+
+        if (fresh.count(place.to) || backups->count(place.to))
+        {
+            continue;
+        }
+
+        if (m_ground.there(place.to))
+        {
+            takesAway(place.to, undo, backups);
+        }
+        else
+        {
+            undo->push_back(Journal::removeFile(place.to));
+            fresh.insert(place.to);
+        }
+    }
+
+    return {};
+}
+
+// `own`: this client's program.
+std::string Script::putOne(const Place& place, const std::string& own, std::map<std::string, std::string>* backups)
+{
+    std::string sha;
+    const std::int64_t before = m_progress.done();
+    m_ground.copied = nullptr;
+
+    if (place.payload)
+    {
+        m_ground.copied = [this](std::int64_t bytes)
+        {
+            m_progress.add(bytes);
+        };
+    }
+
+    const bool ready =
+        Text::equalsIgnoreCase(place.to, own) &&
+        m_ground.copy(place.from, m_journal.fresh(), place.payload, &sha); // whole, before this client's own file goes
+
+    if (!m_ground.makeFolder(Ground::folderOf(place.to)))
+    {
+        return "cannot create the folder " + Ground::folderOf(place.to);
+    }
+
+    if (const auto found = backups->find(place.to); found != backups->end())
+    {
+        if (!m_ground.move(place.to, found->second))
+        {
+            return place.to + " is in use: close it and try again";
+        }
+
+        backups->erase(found);
+    }
+    else if (m_ground.there(place.to) && !m_ground.remove(place.to))
+    {
+        return "cannot replace " + place.to;
+    }
+
+    if (!(ready && m_ground.move(m_journal.fresh(), place.to)) &&
+        !m_ground.copy(place.from, place.to, place.payload, &sha))
+    {
+        return "cannot write " + place.to + " (is the disk full?)";
+    }
+
+    if (!sha.empty() && !place.sha256.empty() && sha != place.sha256)
+    {
+        return place.to + " was not written as it should be";
+    }
+
+    if (place.mode >= 0 && !m_ground.setMode(place.to, place.mode))
+    {
+        return "cannot change the permissions of " + place.to;
+    }
+
+    if (place.payload)
+    {
+        m_progress.reach(before + place.size); // the system may have copied it by itself
+    }
+
+    note("file", place.to, place.payload ? (sha.empty() ? m_ground.sha256(place.to) : sha) : std::string());
     return {};
 }
 
@@ -339,35 +367,39 @@ std::string Script::file(const Call& c)
 {
     std::vector<Place> files;
 
-    for (const Json& e : c.data.array())
+    for (const Json& entry : c.data.array())
     {
-        if (e.contains("dir"))
+        if (const std::string why = addPlace(entry, &files); !why.empty())
         {
-            if (const std::string why = folder(path(e["dir"].asString())); !why.empty())
-            {
-                return why;
-            }
-
-            continue;
+            return why;
         }
-
-        const auto item = m_package.items.find(e["src"].asString());
-
-        if (item == m_package.items.end() || item->second.file.empty())
-        {
-            return e["src"].asString() + " is not in the package";
-        }
-
-        const std::string to = path(e["dest"].asString());
-        const std::string name = m_ground.computer.nameFor(m_ground.native(item->second.file), Ground::nameOf(to));
-        files.push_back(
-        {
-            item->second.file, Ground::folderOf(to) + "/" + name, int(e["mode"].integer().value_or(-1)), true,
-            e["sha256"].asString(), item->second.size
-        });
     }
 
     return put(files);
+}
+
+std::string Script::addPlace(const Json& entry, std::vector<Place>* files)
+{
+    if (entry.contains("dir"))
+    {
+        return folder(path(entry["dir"].asString()));
+    }
+
+    const auto item = m_package.items.find(entry["src"].asString());
+
+    if (item == m_package.items.end() || item->second.file.empty())
+    {
+        return entry["src"].asString() + " is not in the package";
+    }
+
+    const std::string to = path(entry["dest"].asString());
+    const std::string name = m_ground.computer.nameFor(m_ground.native(item->second.file), Ground::nameOf(to));
+    files->push_back(
+    {
+        item->second.file, Ground::folderOf(to) + "/" + name, int(entry["mode"].integer().value_or(-1)), true,
+        entry["sha256"].asString(), item->second.size
+    });
+    return {};
 }
 
 std::string Script::deleteFile(const Call& c)

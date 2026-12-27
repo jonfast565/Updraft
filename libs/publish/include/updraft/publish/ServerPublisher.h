@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -77,6 +78,8 @@ private:
     base::Result<BuiltManifest> joined(BuiltManifest built, const std::string& tag, std::string_view secretKey) const;
     std::string put(const std::string& id, std::size_t number, const base::Json& file, const std::string& path,
                     std::int64_t part, std::int64_t before, std::int64_t all) const;
+    // Sends what the server still wants of an upload; `named`: the files here by their name. "" or why not.
+    std::string putAll(const base::Json& upload, const std::map<std::string, std::string>& named) const;
     static base::Error failed(const Reply& r, const std::string& what);
 
     Place m_to;

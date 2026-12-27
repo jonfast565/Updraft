@@ -493,6 +493,28 @@ void ActivationServer::addKey(const ResponderPtr& s, const Request& r)
     reply(s, 201, Json().set("ok", true).set("key", saved));
 }
 
+// The activations of one key, or of every key when `key` is empty.
+ActivationServer::Json ActivationServer::activationsOf(const std::string& key) const
+{
+    Json all = Json::Array{};
+
+    for (const auto& [name, license] : m_book.keys)
+    {
+        if (!key.empty() && license.key != key)
+        {
+            continue;
+        }
+
+        const Json json = LicenseBook::keyJson(license); // kept: the loop reads into it
+        for (Json activation : json["activations"].array())
+        {
+            all.push(activation.set("key", license.key));
+        }
+    }
+
+    return all;
+}
+
 void ActivationServer::adminActivations(const ResponderPtr& s, const Request& r, const Parts& parts)
 {
     const std::string& key = parts[2];
@@ -500,23 +522,7 @@ void ActivationServer::adminActivations(const ResponderPtr& s, const Request& r,
 
     if (r.method == "GET")
     {
-        Json all = Json::Array{};
-
-        for (const auto& [name, k] : m_book.keys)
-        {
-            if (!key.empty() && k.key != key)
-            {
-                continue;
-            }
-
-            const Json json = LicenseBook::keyJson(k); // kept: the loop reads into it
-            for (Json a : json["activations"].array())
-            {
-                all.push(a.set("key", k.key));
-            }
-        }
-
-        return reply(s, 200, Json().set("ok", true).set("activations", all));
+        return reply(s, 200, Json().set("ok", true).set("activations", activationsOf(key)));
     }
 
     if (r.method != "DELETE" || key.empty())

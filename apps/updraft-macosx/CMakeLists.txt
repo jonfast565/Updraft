@@ -12,7 +12,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(_client src/std.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/MacSystem.cpp src/MacSystem.h src/Socket.cpp src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
                src/AppInstaller.h src/Answer.cpp src/SystemWeb.cpp src/SystemWeb.h src/OpenFile.cpp src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h src/CodeSign.cpp src/CodeSign.h)
-add_executable(updraft-client src/main.cpp ${_client})
+add_executable(updraft-client src/MacClient.cpp src/MacClient.h src/main.cpp ${_client})
 target_link_libraries(updraft-client PRIVATE updraft_legacy_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")
 target_compile_options(updraft-client PRIVATE -Wall -Wextra -Wno-deprecated-declarations)   # the calls of 10.4 are old by now
 add_custom_command(TARGET updraft-client POST_BUILD VERBATIM

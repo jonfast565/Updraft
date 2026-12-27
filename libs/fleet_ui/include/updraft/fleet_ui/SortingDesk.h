@@ -134,7 +134,19 @@ private:
 
     int placeOf() const;
     void refresh();
+    static QVariantMap row(const QString& key, const QString& group, const QString& text, const QString& line);
+    QList<QVariantMap> softwareRows() const;
+    QVariantMap categoryRow(const Catalog::Category& category, const QString& text) const;
+    QList<QVariantMap> rowsUnder(const Catalog::Category& top) const;
+    QList<QVariantMap> machineRows() const;
     void show();
+    // Each shows what is chosen, and says whether it is one of its kind.
+    bool showSoftware();
+    bool showCollection();
+    bool showMachines();
+    void showSmartGroup();
+    QList<QVariantMap> valueRows(const fleet::MachineCategories::Category& category) const;
+    static base::Json without(const base::Json& all, const std::string& id);
     void holdPackages(const std::vector<std::string>& ids);
     std::vector<std::string> packagesIn(const std::string& category) const; // and in those under it
     FleetSorting::Done said(const QString& done) const;

@@ -121,6 +121,14 @@ private:
         std::string why;
     }; // has, missing, unknown
 
+    // of the machines of an assignment, by the worst state of its packages there
+    struct Counts
+    {
+        std::int64_t has = 0;
+        std::int64_t missing = 0;
+        std::int64_t unknown = 0;
+    };
+
     struct Reach
     {
         std::vector<std::string> yes;
@@ -142,8 +150,14 @@ private:
     static State stateOf(const std::string& package, const Json& report, const Row& r);
     bool give(std::int64_t id, const std::vector<std::string>& machines, bool automatic, TimePoint now) const;
     std::int64_t nextNumber(TimePoint now) const;
-    Json describe(const One& a, const Fleet& f, bool withRows) const;
-    std::string selectorProblem(const Selector& s) const;
+    Json describe(const One& assignment, const Fleet& snapshot, bool withRows) const;
+    // One machine of it. `report`: null when there is none; `list`: null, or gets a line for each package.
+    static void count(const One& assignment, const Row& row, const Json* report, Counts* counts, Json* list);
+    std::string selectorProblem(const Selector& selector) const;
+    // Sets the packages, of its collection or those that were named; "" or why they can't be assigned.
+    static std::string choosePackages(const updraft::Catalog& catalog, const Json& packages, One* assignment);
+    Answer add(const One& assignment, const std::vector<std::string>& reached, const std::string& who,
+               TimePoint now) const;
 
     Answer list(TimePoint now) const;
     Answer preview(const Json& body, TimePoint now) const;

@@ -51,36 +51,7 @@ Processor::U16 Processor::substitute(const U16& line, int file, int ln)
     for (int pass = 0; pass < 8; ++pass)
     {
         U16 out;
-        bool changed = false;
-
-        for (std::size_t i = 0; i < cur.size(); ++i)
-        {
-            if (cur[i] == u'$' && i + 1 < cur.size() && cur[i + 1] == u'{')
-            {
-                const std::size_t end = cur.find(u'}', i + 2);
-                if (end != U16::npos)
-                {
-                    const U16 name = cur.substr(i + 2, end - i - 2);
-                    const auto def = defines.find(name);
-                    if (!reserved().contains(name) && def != defines.end())
-                    {
-                        out += def->second;
-                        i = end;
-                        changed = true;
-                        continue;
-                    }
-                }
-            }
-            else if (cur[i] == u'$' && i + 1 < cur.size() && cur[i + 1] == u'$')
-            {
-                out += cur.substr(i, 2); // keep $$ intact
-                ++i;
-                continue;
-            }
-
-            out += cur[i];
-        }
-
+        const bool changed = substituteOnce(cur, &out);
         cur = std::move(out);
 
         if (!changed)
@@ -91,6 +62,53 @@ Processor::U16 Processor::substitute(const U16& line, int file, int ln)
 
     error(file, ln, 1, u"define substitution did not converge (recursive !define?)");
     return cur;
+}
+
+bool Processor::substituteOnce(const U16& line, U16* out) const
+{
+    bool changed = false;
+
+    for (std::size_t i = 0; i < line.size(); ++i)
+    {
+        std::size_t end = 0;
+        if (const U16* value = defineAt(line, i, &end))
+        {
+            *out += *value;
+            i = end;
+            changed = true;
+            continue;
+        }
+
+        if (line[i] == u'$' && i + 1 < line.size() && line[i + 1] == u'$')
+        {
+            *out += line.substr(i, 2); // keep $$ intact
+            ++i;
+            continue;
+        }
+
+        *out += line[i];
+    }
+
+    return changed;
+}
+
+const Processor::U16* Processor::defineAt(const U16& line, std::size_t at, std::size_t* end) const
+{
+    if (line[at] != u'$' || at + 1 >= line.size() || line[at + 1] != u'{')
+    {
+        return nullptr;
+    }
+
+    *end = line.find(u'}', at + 2);
+
+    if (*end == U16::npos)
+    {
+        return nullptr;
+    }
+
+    const U16 name = line.substr(at + 2, *end - at - 2);
+    const auto define = defines.find(name);
+    return reserved().contains(name) || define == defines.end() ? nullptr : &define->second;
 }
 
 void Processor::emitLine(const U16& text, int file, int line, int off)
@@ -202,12 +220,7 @@ void Processor::processText(int file, const U16& text, int depth)
         if (pending.empty())
         {
             pendingLine = int(i) + 1;
-            pendingOff = 0;
-
-            while (std::size_t(pendingOff) < stripped.size() && Lexer::isSpace(stripped[std::size_t(pendingOff)]))
-            {
-                ++pendingOff;
-            }
+            pendingOff = indentOf(stripped);
         }
 
         if (Lexer::endsWithContinuation16(stripped))
@@ -232,6 +245,18 @@ void Processor::processText(int file, const U16& text, int depth)
     {
         error(file, int(physical.size()), 1, u"unterminated /* comment");
     }
+}
+
+int Processor::indentOf(const U16& line)
+{
+    int indent = 0;
+
+    while (std::size_t(indent) < line.size() && Lexer::isSpace(line[std::size_t(indent)]))
+    {
+        ++indent;
+    }
+
+    return indent;
 }
 
 bool Processor::collect(const U16& t, int file, int ln)

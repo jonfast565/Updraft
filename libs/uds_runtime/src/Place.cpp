@@ -228,6 +228,37 @@ bool Place::step(const std::string& part, Missing folders)
     return true;
 }
 
+bool Place::follow(const std::string& part, const struct stat& link, std::deque<std::string>* parts, int* links)
+{
+    if (!mayFollow(link))
+    {
+        return fail(m_path + ": " + part +
+                    " is a link that somebody other than root can change; refusing to follow it");
+    }
+
+    if (++*links > 40)
+    {
+        return fail(m_path + " has too many links");
+    }
+
+    const std::string to = linkText(m_folder, part.c_str());
+
+    if (to.empty())
+    {
+        return fail(m_path + ": cannot read the link " + part);
+    }
+
+    const std::deque<std::string> more = partsOf(to);
+    parts->insert(parts->begin(), more.begin(), more.end());
+
+    if (to.front() == '/')
+    {
+        enter(::open("/", kFolder));
+    }
+
+    return true;
+}
+
 bool Place::walk(const std::string& path, Missing folders, LastLink last)
 {
     std::deque<std::string> parts = partsOf(path);
@@ -249,34 +280,15 @@ bool Place::walk(const std::string& path, Missing folders, LastLink last)
 
         struct stat st{};
         const bool there = ::fstatat(m_folder, part.c_str(), &st, AT_SYMLINK_NOFOLLOW) == 0;
-        if (there && S_ISLNK(st.st_mode) && (!parts.empty() || last == LastLink::Follow))
+        const bool isLink = there && S_ISLNK(st.st_mode) && (!parts.empty() || last == LastLink::Follow);
+
+        if (isLink && !follow(part, st, &parts, &links))
         {
-            if (!mayFollow(st))
-            {
-                return fail(m_path + ": " + part +
-                            " is a link that somebody other than root can change; refusing to follow it");
-            }
+            return false;
+        }
 
-            if (++links > 40)
-            {
-                return fail(m_path + " has too many links");
-            }
-
-            const std::string to = linkText(m_folder, part.c_str());
-
-            if (to.empty())
-            {
-                return fail(m_path + ": cannot read the link " + part);
-            }
-
-            const std::deque<std::string> more = partsOf(to);
-            parts.insert(parts.begin(), more.begin(), more.end());
-
-            if (to.front() == '/')
-            {
-                enter(::open("/", kFolder));
-            }
-
+        if (isLink)
+        {
             continue;
         }
 

@@ -88,32 +88,30 @@ bool snapshot(const std::string& dir, Json* out)
         object.set("path", Fs::utf8(p.lexically_relative(Fs::path(dir))));
 
         const auto st = fs::symlink_status(p, ec);
+
         if (fs::is_symlink(st))
         {
             // the target may be outside the tree and gone when the corpus is replayed: say what kind it was
             object.set("link", Fs::utf8(fs::read_symlink(p, ec))).set("linkToDir", fs::is_directory(p, ec));
+            out->push(std::move(object));
+            continue;
         }
-        else if (fs::is_directory(st))
+
+        if (fs::is_directory(st))
         {
             object.set("dir", true);
+            out->push(std::move(object));
+            continue;
         }
-        else
+
+        const auto data = Fs::readFile(Fs::utf8(p), kMaxBytes);
+
+        if (!data || (bytes += data->size()) > kMaxBytes)
         {
-            const auto data = Fs::readFile(Fs::utf8(p), kMaxBytes);
-
-            if (!data)
-            {
-                return false; // too big (or unreadable): a partial tree would not replay the same
-            }
-
-            if ((bytes += data->size()) > kMaxBytes)
-            {
-                return false;
-            }
-
-            object.set("blob", blob(*data)).set("exec", Fs::ownerCanExecute(p, st));
+            return false; // too big (or unreadable): a partial tree would not replay the same
         }
 
+        object.set("blob", blob(*data)).set("exec", Fs::ownerCanExecute(p, st));
         out->push(std::move(object));
     }
 

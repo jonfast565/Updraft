@@ -718,9 +718,9 @@ public:
     // numbers, then "as before".
     void headersForAGraphicsCard()
     {
-        const auto dec = Codecs::decoder(Codec::H264);
+        const auto decoder = Codecs::decoder(Codec::H264);
 
-        if (!dec)
+        if (!decoder)
         {
             UPDRAFT_SKIP("this platform offers no H.264 here");
         }
@@ -744,24 +744,18 @@ public:
             {
                 for (int x = 0; x < across; ++x)
                 {
-                    key.ue(25); // plain numbers
-                    key.align();
-
-                    for (int i = 0; i < 384; ++i)
-                    {
-                        key.bits(i < 256 ? grey(x, y) : 128u, 8);
-                    }
+                    writeGreyBlock(&key, grey(x, y));
                 }
             }
 
             key.stop();
             const ImagePtr first =
-                dec->decode({ Codec::H264, true, w, h, headers.sets() + H264Headers::unit(5, key).bytes }, &err);
+                decoder->decode({ Codec::H264, true, w, h, headers.sets() + H264Headers::unit(5, key).bytes }, &err);
             REQUIRE_MESSAGE(first, err << " at " << w);
             REQUIRE((first->width() == w && first->height() == h));
-            const auto at = [](const Image& i, int x, int y)
+            const auto at = [](const Image& image, int x, int y)
             {
-                return int(i.pixels()[y * i.stride() + x * 4 + 1]);
+                return int(image.pixels()[y * image.stride() + x * 4 + 1]);
             };
 
             for (const auto& [x, y] : { std::pair{ 0, 0 }, { 5, 3 }, { w / 16 - 1, h / 16 - 1 } })
@@ -775,9 +769,10 @@ public:
                 H264Headers::slice(&same, false, n, keys);
                 same.ue(std::uint32_t(across * down)); // all blocks skipped
                 same.stop();
-                const ImagePtr next = dec->decode({ Codec::H264, false, w, h, H264Headers::unit(1, same).bytes }, &err);
-                REQUIRE_MESSAGE(next, err << " at " << w << ", " << n);
-                REQUIRE(samePixels(*next, *first));
+                const ImagePtr repeated =
+                    decoder->decode({ Codec::H264, false, w, h, H264Headers::unit(1, same).bytes }, &err);
+                REQUIRE_MESSAGE(repeated, err << " at " << w << ", " << n);
+                REQUIRE(samePixels(*repeated, *first));
             }
         }
 
@@ -1224,6 +1219,18 @@ public:
         hold.set(false, now);
         hold.set(true, now);
         REQUIRE(hold.on(now));
+    }
+
+private:
+    static void writeGreyBlock(BitWriter* out, std::uint8_t grey)
+    {
+        out->ue(25); // plain numbers
+        out->align();
+
+        for (int i = 0; i < 384; ++i)
+        {
+            out->bits(i < 256 ? grey : 128u, 8);
+        }
     }
 };
 

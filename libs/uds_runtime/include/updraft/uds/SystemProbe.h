@@ -7,6 +7,7 @@
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -42,6 +43,13 @@ public:
     static std::string commandOutput(const std::string& command);
     // `path` with the platform's separators, for messages.
     static std::string nativeSeparators(std::string path);
+
+private:
+    static bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+    // Where the number that starts at `at` ends; *dotted when it has more than one part.
+    static std::size_t numberEnd(std::string_view text, std::size_t at, bool* dotted);
+    static std::vector<std::string> wordsOf(const std::string& line);
 };
 
 } // namespace updraft::uds

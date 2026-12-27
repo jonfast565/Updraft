@@ -66,6 +66,13 @@ private:
         base::Json results;
     };
 
+    // What the person is asked for.
+    struct Choices
+    {
+        BusArg::Options sources;
+        BusArg::Options devices;
+    };
+
     static constexpr const char* kBus = "org.freedesktop.portal.Desktop";
     static constexpr const char* kPath = "/org/freedesktop/portal/desktop";
     static constexpr const char* kCast = "org.freedesktop.portal.ScreenCast";
@@ -75,6 +82,9 @@ private:
     // Calls a method that answers through a Request object; `args` come before its options.
     Outcome request(const char* interface, const char* method, BusArgs args, BusArg::Options options,
                     base::Json* results, std::string* err, int timeoutMs);
+    void listen(); // once
+    Outcome createSession(const char* owner, std::string* handle, std::string* err);
+    static Choices choicesFor(bool control, const PortalFacts& facts, const std::string& token);
     void onSignal(const std::string& path, const std::string& member, const base::Json& args);
     static bool portalLeft(const std::string& member, const base::Json& args);
     bool notify(const char* method, BusArgs rest);

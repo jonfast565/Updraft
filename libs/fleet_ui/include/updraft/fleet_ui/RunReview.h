@@ -108,6 +108,10 @@ private:
 
     void look(); // who can be sent it now
     QString language() const;
+    static void addFact(QVariantList* out, const QString& name, const QString& value);
+    void addScript(QVariantList* out) const;
+    void addLimits(QVariantList* out) const; // its checks, and its times
+    void addTargets(QVariantList* out) const;
     void finish(const ScriptDesk::Confirmation& c);
     ConsoleCore* m_core;
     ScriptDesk::Question m_question;

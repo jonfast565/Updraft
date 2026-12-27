@@ -13,6 +13,24 @@ namespace updraft
 using base::Crypto;
 using base::Json;
 
+std::string Trust::certificateProblem(const Account& account) const
+{
+    if (!m_check)
+    {
+        return {};
+    }
+
+    for (const AccountCertificate& certificate : account.certificates)
+    {
+        if (std::string bad = m_check(account, certificate); !bad.empty())
+        {
+            return bad;
+        }
+    }
+
+    return {};
+}
+
 std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sigFile, std::string* why) const
 {
     const auto fail = [why](std::string text)
@@ -54,14 +72,13 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
         return fail("trust.json is not valid: the root can't be an account");
     }
 
-    for (const Account& a : parsed->accounts)
+    for (const Account& account : parsed->accounts)
     {
-        for (const AccountCertificate& c : a.certificates)
+        bad = certificateProblem(account);
+
+        if (!bad.empty())
         {
-            if (m_check && !(bad = m_check(a, c)).empty())
-            {
-                return fail("trust.json is not valid: " + a.id + "'s certificate: " + bad);
-            }
+            return fail("trust.json is not valid: " + account.id + "'s certificate: " + bad);
         }
     }
 
@@ -344,6 +361,31 @@ Trust::Verdict Trust::nobody(const std::vector<Signature>& signatures, bool bad,
     return { {}, "approved by a key this machine does not trust", "unknown-key" };
 }
 
+bool Trust::signedWith(const AccountCertificate& certificate, DocumentKind kind, std::string_view document,
+                       const std::vector<Signature>& signatures, base::TimePoint now, bool* bad)
+{
+    bool isGood = false;
+
+    for (const Signature& signature : signatures)
+    {
+        if (signature.key != certificate.fingerprint() || !certificate.valid(now))
+        {
+            continue;
+        }
+
+        if (signature.verify(kind, document, certificate.key))
+        {
+            isGood = true;
+        }
+        else
+        {
+            *bad = true;
+        }
+    }
+
+    return isGood;
+}
+
 Trust::Verdict Trust::approversOf(DocumentKind kind, std::string_view document,
                                   const std::vector<Signature>& signatures, base::TimePoint now) const
 {
@@ -360,33 +402,20 @@ Trust::Verdict Trust::approversOf(DocumentKind kind, std::string_view document,
     Verdict verdict;
     bool bad = false;
 
-    for (const Account& a : m_file->accounts)
+    for (const Account& account : m_file->accounts)
     {
-        bool mine = false;
+        bool hasApproved = false;
 
-        for (const AccountCertificate& c : a.certificates)
+        for (const AccountCertificate& certificate : account.certificates)
         {
-            for (const Signature& s : signatures)
-            {
-                if (s.key != c.fingerprint() || !c.valid(now))
-                {
-                    continue;
-                }
-
-                if (s.verify(kind, document, c.key))
-                {
-                    mine = true; // two certificates of one account are one signer
-                }
-                else
-                {
-                    bad = true;
-                }
-            }
+            // every one is looked at, for `bad`; two certificates of one account are one signer
+            const bool isGood = signedWith(certificate, kind, document, signatures, now, &bad);
+            hasApproved = hasApproved || isGood;
         }
 
-        if (mine)
+        if (hasApproved)
         {
-            verdict.approvers.push_back(&a);
+            verdict.approvers.push_back(&account);
         }
     }
 

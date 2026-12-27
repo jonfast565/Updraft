@@ -127,39 +127,19 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    events.welcome = [this, turn](const desk::Messages::Welcome& w)
+    events.welcome = [this, turn](const desk::Messages::Welcome& greeting)
     {
-        auto when = [this, w]
+        auto when = [this, greeting]
         {
-            onWelcome(w);
+            onWelcome(greeting);
         };
 
         later(turn, std::move(when));
     };
 
-    events.picture = [this](const desk::ViewerSession::Shown& s)
+    events.picture = [this](const desk::ViewerSession::Shown& shown)
     {
-        onPicture(s);
-    };
-
-    events.pointerLook = [this, turn](const std::shared_ptr<const desk::Pointer::Look>& look)
-    {
-        auto when = [this, look]
-        {
-            m_pane.setPointerLook(look);
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.pointerAt = [this, turn](const desk::Messages::PointerAt& p)
-    {
-        auto when = [this, p]
-        {
-            m_pane.setPointerAt(p.visible, p.x, p.y);
-        };
-
-        later(turn, std::move(when));
+        onPicture(shown);
     };
 
     events.notice = [this, turn](const std::string& code)
@@ -167,27 +147,6 @@ desk::ViewerSession::Events DesktopDesk::events()
         auto when = [this, code]
         {
             onNotice(code);
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.macro = [this, turn](const desk::Messages::MacroState& m)
-    {
-        auto when = [this, m]
-        {
-            onMacro(m);
-        };
-
-        later(turn, std::move(when));
-    };
-
-    events.held = [this, turn](desk::LocalInput s)
-    {
-        auto when = [this, s]
-        {
-            m_held = s;
-            emit changed();
         };
 
         later(turn, std::move(when));
@@ -203,7 +162,52 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
+    addInputEvents(&events, turn);
     return events;
+}
+
+void DesktopDesk::addInputEvents(desk::ViewerSession::Events* events, int turn)
+{
+    events->pointerLook = [this, turn](const std::shared_ptr<const desk::Pointer::Look>& look)
+    {
+        auto when = [this, look]
+        {
+            m_pane.setPointerLook(look);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->pointerAt = [this, turn](const desk::Messages::PointerAt& at)
+    {
+        auto when = [this, at]
+        {
+            m_pane.setPointerAt(at.visible, at.x, at.y);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->macro = [this, turn](const desk::Messages::MacroState& state)
+    {
+        auto when = [this, state]
+        {
+            onMacro(state);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->held = [this, turn](desk::LocalInput input)
+    {
+        auto when = [this, input]
+        {
+            m_held = input;
+            emit changed();
+        };
+
+        later(turn, std::move(when));
+    };
 }
 
 void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant& g,

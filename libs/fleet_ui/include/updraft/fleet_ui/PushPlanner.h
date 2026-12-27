@@ -17,6 +17,7 @@
 
 #include <QJsonArray>
 #include <QList>
+#include <QSet>
 
 namespace updraft::fleet_ui
 {
@@ -99,6 +100,12 @@ public:
 
 private:
     static QString installedOf(const QJsonObject& m, const QString& product, bool* runs);
+    static QStringList versionsOn(const QJsonValue& machine, const QString& product); // installed and waiting there
+    // Why a machine doesn't get what is about a product; "" when it does.
+    static QString whySkipped(const QJsonObject& machine, fleet::CommandAction action, const QString& product,
+                              const QString& version);
+    static void addBetween(const QString& key, const QString& prefix, const QStringList& suffixes,
+                           QSet<QString>* names);
 };
 
 } // namespace updraft::fleet_ui

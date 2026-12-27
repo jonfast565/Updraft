@@ -74,12 +74,17 @@ public:
 private:
     void run(int opcode);
 
+    void readEvents(int opcode); // those that wait
+
     // Everything a hand can move or press; whether it is a keyboard.
     std::map<int, bool> real() const;
 
     static bool keys(const XIDeviceInfo& d);
 
     bool anyDown(int id) const;
+
+    static bool
+    isPressed(const XInputClass& state); // one of the keys or buttons that this part of a device's state has
 
     void keepHold();
 

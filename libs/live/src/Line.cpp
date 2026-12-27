@@ -249,6 +249,33 @@ void Line::openRequest()
         m_silence.start(m_opt.greeting);
     }
 
+    io::HttpClient::Handlers handlers;
+    const std::weak_ptr<Attempt> attempt = m_attempt;
+    handlers.onResponse = [this, attempt](const io::HttpResponse& answer)
+    {
+        if (const auto held = current(attempt))
+        {
+            held->status = answer.status;
+        }
+
+        return true;
+    };
+
+    handlers.onData = [this, attempt, stream](std::string_view chunk)
+    {
+        return received(attempt, chunk, stream);
+    };
+
+    handlers.onDone = [this, attempt, stream](const base::Error* error)
+    {
+        answered(attempt, error, stream);
+    };
+
+    m_call = m_http.send(request(stream), std::move(handlers));
+}
+
+io::HttpRequest Line::request(bool stream) const
+{
     io::HttpRequest request;
     request.method = "POST";
     request.url = m_opt.url;
@@ -275,74 +302,62 @@ void Line::openRequest()
         request.setHeader("Authorization", m_opt.authorization(request.method, request.url, request.body));
     }
 
-    io::HttpClient::Handlers handlers;
-    const std::weak_ptr<Attempt> attempt = m_attempt;
-    const auto current = [this, attempt]
+    return request;
+}
+
+std::shared_ptr<Line::Attempt> Line::current(const std::weak_ptr<Attempt>& attempt) const
+{
+    const auto held = attempt.lock();
+    return held && held == m_attempt ? held : nullptr;
+}
+
+bool Line::received(std::weak_ptr<Attempt> attempt, std::string_view chunk, bool stream)
+{
+    const auto held = current(attempt);
+
+    if (!held)
     {
-        const auto held = attempt.lock();
-        return held && held == m_attempt ? held : nullptr;
-    };
+        return false;
+    }
 
-    handlers.onResponse = [current](const io::HttpResponse& answer)
+    if (!stream || held->status != 200)
     {
-        if (const auto currentCurrent = current())
-        {
-            currentCurrent->status = answer.status;
-        }
+        held->body.append(chunk);
+        return held->body.size() <= News::kMaxBytes;
+    }
 
-        return true;
-    };
+    std::vector<std::string> events;
+    const bool ok = held->events.feed(chunk, &events);
 
-    handlers.onData = [this, current, stream](std::string_view chunk)
+    for (const std::string& text : events)
     {
-        const auto currentCurrent = current();
-
-        if (!currentCurrent)
+        if (current(attempt))
         {
-            return false;
+            heard(text);
         }
+    }
 
-        if (!stream || currentCurrent->status != 200)
-        {
-            currentCurrent->body.append(chunk);
-            return currentCurrent->body.size() <= News::kMaxBytes;
-        }
+    return ok;
+}
 
-        std::vector<std::string> events;
-        const bool ok = currentCurrent->events.feed(chunk, &events);
+void Line::answered(std::weak_ptr<Attempt> attempt, const base::Error* error, bool stream)
+{
+    const auto held = current(attempt);
 
-        for (const std::string& text : events)
-        {
-            if (current())
-            {
-                heard(text);
-            }
-        }
-
-        return ok;
-    };
-
-    handlers.onDone = [this, current, stream](const base::Error* error)
+    if (!held)
     {
-        const auto currentCurrent = current();
+        return;
+    }
 
-        if (!currentCurrent)
-        {
-            return;
-        }
+    if (!stream && !error && held->status == 200)
+    {
+        heard(held->body);
+    }
 
-        if (!stream && !error && currentCurrent->status == 200)
-        {
-            heard(currentCurrent->body);
-        }
-
-        if (current())
-        {
-            ended(!error || currentCurrent->status != 200 ? currentCurrent->status : 0);
-        }
-    };
-
-    m_call = m_http.send(std::move(request), std::move(handlers));
+    if (current(attempt))
+    {
+        ended(!error || held->status != 200 ? held->status : 0);
+    }
 }
 
 void Line::heard(const std::string& text)

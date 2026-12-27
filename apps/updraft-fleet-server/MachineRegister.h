@@ -107,6 +107,9 @@ private:
     bool save(const Row& r) const;
     bool use(const std::string& hash, TimePoint now) const;
     std::string certify(Row* r, TimePoint now);
+    Answer notLetIn(int status, const char* code, const std::string& why, TimePoint now); // enrol() says no
+    // The last step of enrol(), after its checks: uses up the code and saves the machine. `body`: as it was sent.
+    Answer join(const updraft::MachineKey& statement, const std::string& code, const Json& body, TimePoint now);
 
     updraft::db::Database& m_db;
     ServerApprover& m_approver;

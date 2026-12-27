@@ -28,6 +28,10 @@ private:
     static constexpr std::size_t kMaxOfAKind = 3;
 
     static bool isWordChar(char c);
+    static bool hasToken(std::string_view line, std::string_view prefix, std::size_t least); // `least` more behind it
+    static std::size_t pastQuotes(std::string_view line, std::size_t i);                     // and spaces
+    static bool valueFollows(std::string_view low, std::size_t end, bool isOption);
+    static bool secretAfter(std::string_view low, std::string_view name);
     static bool knownToken(std::string_view line);
     static bool namedSecret(std::string_view line);
 };

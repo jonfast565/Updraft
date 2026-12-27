@@ -402,31 +402,41 @@ std::string BootServer::refusal(const fleet::Netboot& netboot) const
         return m_problem;
     }
 
-    for (const fleet::BootProfile& p : netboot.profiles)
+    for (const fleet::BootProfile& profile : netboot.profiles)
     {
-        if (p.windows() && (!m_config.windows.configured() || BootFiles::wimbootFor(m_config, p).empty()))
+        if (std::string why = profileRefusal(profile); !why.empty())
         {
-            return "windows-source";
-        }
-
-        for (const fleet::FileRef* f : profileFiles(m_config, p))
-        {
-            if (!Fs::existsAny(inDownloads(m_opt.downloadsDir, f->name)))
-            {
-                return "file";
-            }
+            return why;
         }
     }
 
-    const auto matches = [](const fleet::BootProfile& p)
+    const auto bringsAgent = [](const fleet::BootProfile& profile)
     {
-        return !p.agent.empty();
+        return !profile.agent.empty();
     };
 
-    const bool agents = std::ranges::any_of(netboot.profiles, matches);
+    const bool agents = std::ranges::any_of(netboot.profiles, bringsAgent);
     if (agents && !m_config.agentConfig.isObject())
     {
         return "agent-config";
+    }
+
+    return {};
+}
+
+std::string BootServer::profileRefusal(const fleet::BootProfile& profile) const
+{
+    if (profile.windows() && (!m_config.windows.configured() || BootFiles::wimbootFor(m_config, profile).empty()))
+    {
+        return "windows-source";
+    }
+
+    for (const fleet::FileRef* file : profileFiles(m_config, profile))
+    {
+        if (!Fs::existsAny(inDownloads(m_opt.downloadsDir, file->name)))
+        {
+            return "file";
+        }
     }
 
     return {};
@@ -512,6 +522,29 @@ void BootServer::begin(NetbootPlan plan, bool resumed)
     verify();
 }
 
+std::vector<std::pair<std::string, fleet::FileRef>> BootServer::filesToCheck() const
+{
+    std::vector<std::pair<std::string, fleet::FileRef>> files;
+    std::set<std::string> seen;
+    const auto addOnce = [&files, &seen](const std::string& host, const fleet::FileRef& file)
+    {
+        if (seen.insert(file.name + file.sha256).second)
+        {
+            files.emplace_back(host, file);
+        }
+    };
+
+    for (const auto& profile : m_plan->netboot.profiles)
+    {
+        for (const fleet::FileRef* file : profileFiles(m_config, profile))
+        {
+            addOnce(profile.hostname, *file);
+        }
+    }
+
+    return files;
+}
+
 // Each file a profile names is hashed off the scheduler thread; until all match, its machines boot locally.
 void BootServer::verify()
 {
@@ -520,41 +553,27 @@ void BootServer::verify()
         m_verifier.join();
     }
 
-    std::vector<std::pair<std::string, fleet::FileRef>> files;
-
-    std::set<std::string> seen;
-    for (const auto& p : m_plan->netboot.profiles)
-    {
-        for (const fleet::FileRef* f : profileFiles(m_config, p))
-        {
-            if (seen.insert(f->name + f->sha256).second)
-            {
-                files.emplace_back(p.hostname, *f);
-            }
-        }
-    }
-
-    auto work = [this, files, dir = m_opt.downloadsDir, gen = m_generation, alive = m_alive]
+    auto work = [this, files = filesToCheck(), dir = m_opt.downloadsDir, generation = m_generation, alive = m_alive]
     {
         std::string failure;
 
-        for (const auto& [host, f] : files)
+        for (const auto& [host, file] : files)
         {
-            if (failure.empty() && !hashMatches(inDownloads(dir, f.name), f.sha256))
+            if (failure.empty() && !hashMatches(inDownloads(dir, file.name), file.sha256))
             {
-                failure = host + ": " + f.name + " is missing or does not match its hash";
+                failure = host + ": " + file.name + " is missing or does not match its hash";
             }
         }
 
-        auto path = [this, alive, gen, failure]
+        auto report = [this, alive, generation, failure]
         {
             if (*alive)
             {
-                onVerified(gen, failure);
+                onVerified(generation, failure);
             }
         };
 
-        m_scheduler.post(std::move(path));
+        m_scheduler.post(std::move(report));
     };
 
     m_verifier = std::thread(std::move(work));

@@ -18,6 +18,7 @@
 #include "updraft/publish/PlanStore.h"
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/publish/PolicyFile.h"
+#include "updraft/publish/RingResult.h"
 #include "updraft/rollout/Inventory.h"
 #include "updraft/ui_style/Notification.h"
 #include "updraft/ui_style/Theme.h"
@@ -149,13 +150,17 @@ private:
                       const publish::PolicyFile& theirs); // what to tell the person
     void recallNow(const QString& id, const keys::KeyRef& which, const std::vector<std::string>& back);
     void load();
+    static void keepSeen(const QList<RolloutView>& before, RolloutView* view); // of the same plan, unchanged
     void observe(const RolloutView& v);
     void judge(const QString& id, std::int64_t revision, int status, const QJsonObject& body);
     void announce(const rollout::Plan& p, const rollout::Verdict& v);
     void lookAgain(const rollout::Plan& p,
                    Seen then); // machines and reports, fetched now rather than from the last poll
-    void approveSeen(rollout::Plan plan, const Decision& d, const rollout::Observation& o,
-                     const rollout::Inventory& inv, const base::Json& commands);
+    void approveSeen(rollout::Plan plan, const Decision& decision, const rollout::Observation& observation,
+                     const rollout::Inventory& inventory, const base::Json& commands);
+    void publishByServer(const QString& id, const std::string& file, const publish::PolicyFile& before,
+                         const publish::RingResult& result);
+    void completeHere(const QString& id, const rollout::Plan& plan, publish::RingResult result);
     void sendNext(rollout::Plan plan, std::vector<std::string> envelopes, std::size_t at, std::vector<std::string> lost,
                   QString problem);
     void finish(const QString& id, const QString& text, ui_style::Tone tone);

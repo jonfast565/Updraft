@@ -5,6 +5,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/Export.h"
 #include "updraft/model/Grant.h"
@@ -102,6 +103,9 @@ public:
     std::vector<Category> categories;
     std::vector<Collection> collections;
     std::vector<Package> packages;
+
+private:
+    static base::Json packageJson(const Package& package);
 };
 
 } // namespace updraft

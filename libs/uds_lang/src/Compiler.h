@@ -37,6 +37,9 @@ class Compiler
     static base::Json constJson(bool v) { return object({ { "k", "const" }, { "v", v } }); }
 
 public:
+    // Adds to `all` those of `found` that no other target had, too.
+    static void addNew(const std::vector<Diagnostic>& found, std::set<std::string>* seen, std::vector<Diagnostic>* all);
+
     Compiler(const CompileOptions& o, PreprocessResult pp)
         : targetOs(o.target.os),
           payloadDir(T::read(o.payloadDir)),
@@ -211,6 +214,8 @@ private:
 
     void declareVar(const Line& l, const Word& w, const char* invalid);
 
+    void declareVars(const Line& l, const Words& words);
+
     void closeBlock(const Line* l);
 
     void resolveLabels();
@@ -277,7 +282,15 @@ private:
 
     // A validate function runs before anything is journaled, so it may only read and compare: no op that changes the
     // system (nothing could undo it), no MessageBox (the wizard calls it on the GUI thread), no Quit.
-    void checkValidator(const ValidatorUse& v);
+    void checkValidator(const ValidatorUse& use);
+
+    // The first command of a function, or of one it calls, that does more than read and compare; null: there is none.
+    const Instr* firstForbidden(int function) const;
+
+    // The same in one function's own code; notes the functions it calls that were not seen yet.
+    static const Instr* firstForbidden(const std::vector<Instr>& code, std::set<int>* seen, std::vector<int>* todo);
+
+    static bool onlyReads(const Instr& in);
 
     void handle(const Line& l);
 
@@ -349,7 +362,18 @@ private:
     // Field <kind> VAR "label" ["default"] [/required] [/pattern "re"] [/options "a|b|c"] [/if CHECKVAR]
     void customField(const Line& l, const Words& t);
 
-    bool fieldFlags(const Line& l, const Words& t, FieldIR* f, Words* pos);
+    // Kind and variable, its texts, and what fits only some kinds. False: it was reported.
+    bool fieldVariable(const Line& l, const Words& pos, FieldIR* field);
+
+    bool fieldTexts(const Line& l, const Words& pos, FieldIR* field);
+
+    bool fieldChoices(const Line& l, const Words& pos, FieldIR* field);
+
+    bool fieldFlags(const Line& l, const Words& t, FieldIR* field, Words* pos);
+
+    bool fieldCondition(const Line& l, const Word& word, FieldIR* field);
+
+    bool fieldPattern(const Line& l, const Word& word, FieldIR* field);
 
     void beginSection(const Line& l, const Words& t);
 
@@ -380,9 +404,16 @@ private:
 
     Parsed splitArgs(const Line& l, const Words& t, const OpSpec& spec);
 
+    // False: the word at `i` is no flag of this command. Moves `i` on to the flag's value.
+    bool takeFlag(const Line& l, const Words& t, const OpSpec& spec, std::size_t* i, Parsed* parsed);
+
     std::string arityText(const OpSpec& spec) const;
 
     void compileOp(const Line& l, const Words& toks, const std::string& lc, bool liveCmd);
+
+    bool argumentsFit(const Line& l, const Word& command, const OpSpec& spec, const Parsed& parsed);
+
+    bool checkFlagValues(const Line& l, const Word& command, const Parsed& parsed);
 
     bool opArgument(const Line& l, const OpSpec& spec, int i, const Word& t, Instr* in);
 
@@ -402,6 +433,8 @@ private:
     void handleLogic(const Line& l, const Words& toks);
 
     std::optional<Cond> parseCond(const Line& l, const Words& toks, std::size_t from);
+
+    std::optional<Cond> parseAll(const Line& l, const std::vector<Words>& atoms); // joined by &&
 
     static Cond foldList(const char* kind, const std::vector<Cond>& terms);
 

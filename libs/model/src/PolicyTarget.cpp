@@ -3,6 +3,22 @@
 namespace updraft
 {
 
+bool PolicyTarget::moveOn(base::TimePoint* time) const
+{
+    bool hasMoved = false;
+
+    for (const InstallSchedule& schedule : publisher)
+    {
+        if (!schedule.allows(*time))
+        {
+            *time = schedule.nextAllowed(*time);
+            hasMoved = true;
+        }
+    }
+
+    return hasMoved;
+}
+
 base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
 {
     base::TimePoint time = now;
@@ -10,18 +26,7 @@ base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
     for (int round = 0; round < 4; ++round)
     {
         // one schedule's next slot can fall outside another's: a few rounds settle it
-        bool all = true;
-
-        for (const InstallSchedule& s : publisher)
-        {
-            if (!s.allows(time))
-            {
-                time = s.nextAllowed(time);
-                all = false;
-            }
-        }
-
-        if (all)
+        if (!moveOn(&time))
         {
             break;
         }
@@ -49,35 +54,45 @@ const ChannelTarget* PolicyTarget::channel(const Policy& policy, const ResolveCo
     return it == pp->channels.end() ? nullptr : &it->second;
 }
 
-PolicyTarget PolicyTarget::of(const Policy& policy, const ResolveContext& ctx, const Resolution& res)
+std::vector<InstallSchedule> PolicyTarget::schedulesFor(const Policy& policy, const ResolveContext& ctx)
 {
-    PolicyTarget target;
+    std::vector<InstallSchedule> out;
+    const ProductPolicy* product = policy.product(ctx.product);
 
-    if (const ProductPolicy* pp = policy.product(ctx.product))
+    if (!product)
     {
-        for (const std::string& g : ctx.hostGroups)
+        return out;
+    }
+
+    for (const std::string& group : ctx.hostGroups)
+    {
+        if (const auto it = product->schedules.find("host-group:" + group); it != product->schedules.end())
         {
-            if (const auto it = pp->schedules.find("host-group:" + g); it != pp->schedules.end())
-            {
-                target.publisher.push_back(it->second);
-            }
+            out.push_back(it->second);
         }
     }
 
-    const ChannelTarget* ct = channel(policy, ctx);
+    return out;
+}
 
-    if (!ct || !res.target || ct->version != *res.target)
+PolicyTarget PolicyTarget::of(const Policy& policy, const ResolveContext& ctx, const Resolution& res)
+{
+    PolicyTarget target;
+    target.publisher = schedulesFor(policy, ctx);
+    const ChannelTarget* onChannel = channel(policy, ctx);
+
+    if (!onChannel || !res.target || onChannel->version != *res.target)
     {
         return target;
     }
 
-    target.forceAfterHours = ct->forceAfterHours;
+    target.forceAfterHours = onChannel->forceAfterHours;
 
-    if (ct->installAt)
+    if (onChannel->installAt)
     {
-        target.floor = ct->installAt;
+        target.floor = onChannel->installAt;
         InstallSchedule schedule;
-        schedule.notBefore = *ct->installAt;
+        schedule.notBefore = *onChannel->installAt;
         target.publisher.push_back(schedule);
     }
 

@@ -107,6 +107,10 @@ private:
     const Field* fieldAt(int page, int field) const;
     void declare(const std::string& variable, Draft* d) const;
     void undeclare(const std::string& variable, Draft* d) const;
+    // Adds the line once for each time it declares the variable; false: can't tell, or something else declares it.
+    bool declarationsAt(int number, const std::string& variable, const Draft& d, std::vector<int>* declarations) const;
+    static std::string otherVariables(const Line& declaration, const std::string& variable);
+    std::string filledIn(std::string text) const; // once: what comes in may have more to fill in
     void rename(const std::string& from, const std::string& to, Draft* d) const;
 
     std::vector<Line> m_lines;

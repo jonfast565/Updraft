@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace updraft::base
 {
@@ -25,11 +26,11 @@ public:
     // Whole file, at most `maxBytes`.
     static std::optional<std::string> readFile(const std::string& path, std::size_t maxBytes,
                                                std::string* err = nullptr);
-    // At most the first `n` bytes of a file, however large it is.
     // The same of a file somebody else may have put there: a pipe or a device in its place is refused instead of waited
     // for.
     static std::optional<std::string> readRegular(const std::string& path, std::size_t maxBytes,
                                                   std::string* err = nullptr);
+    // At most the first `n` bytes of a file, however large it is.
     static std::optional<std::string> readPrefix(const std::string& path, std::size_t n);
     // Writes a sibling temp file, fsyncs it and renames it over `path`, so readers see the old or the new content.
     // The new file keeps the old one's permissions (0600 when there was none).
@@ -56,11 +57,11 @@ public:
     // Windows).
     static std::filesystem::path path(const std::string& utf8);
     static std::string utf8(const std::filesystem::path& p);
-    // Whether the owner may run this file: its owner execute bit; on Windows, which has none (every file reports it), a
-    // fixed set of program extensions, so a package built there marks programs alone as executable.
     // A path that starts at a root, not at the current folder: "/x" everywhere, and on Windows also "C:/x" and
     // "//server/share" ("/x" is then on the current drive). What a setting that must not be relative is checked with.
     static bool isAbsolute(const std::string& path);
+    // Whether the owner may run this file: its owner execute bit; on Windows, which has none (every file reports it), a
+    // fixed set of program extensions, so a package built there marks programs alone as executable.
     static bool ownerCanExecute(const std::filesystem::path& p, const std::filesystem::file_status& st);
     // QDir::cleanPath's rules: '/' separators (Windows: '\\' too), no empty or "." segments, ".." folded where it can
     // be (one that cannot be, as in "/.." or "../a", stays), no trailing '/' except the root; "" stays "". Unlike Qt,
@@ -72,6 +73,8 @@ public:
 private:
     static std::filesystem::path utf8Path(const std::string& p);
     static bool fail(std::string* err, std::string why);
+    static std::string rootOf(const std::string& text, bool isUnc, std::size_t* start);
+    static std::vector<std::string> cleanSegments(const std::string& text, std::size_t start);
 };
 
 } // namespace updraft::base

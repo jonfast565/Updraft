@@ -17,6 +17,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
+#include "MachineAbout.h"
 #include "MachineStore.h"
 #include "MayApprove.h"
 
@@ -25,7 +26,9 @@
 
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <string>
+#include <vector>
 
 // The part of the console API that looks after machines, as opposed to what they report:
 //   PUT  /admin/machines/<id>/about   {"tags"?:[...], "note"?:"..."}: replaces what is given
@@ -83,8 +86,11 @@ private:
     void except(const ResponderPtr& s, const Request& r, const By& who) const;
     void endException(const ResponderPtr& s, const Request& r, const By& who) const;
     void ended(const updraft::fleet::RuleException& e, const std::string& why, updraft::base::TimePoint now) const;
-    void changeAbout(const ResponderPtr& s, const Request& r, const std::vector<std::string>& machines,
+    void changeAbout(const ResponderPtr& responder, const Request& request, const std::vector<std::string>& machines,
                      const Json& body, const By& who) const;
+    // A tag of the change that decides which software machines get, so that only some may set it.
+    std::optional<std::string> steeringTag(const std::vector<std::string>& machines,
+                                           const MachineAbout::Change& change) const;
     static std::string machineIn(const std::string& path); // the <id> of /admin/machines/<id>...
     void refuse(const ResponderPtr& s, const Request& r, int status, const std::string& why,
                 Json extra = Json(Json::Object{})) const;

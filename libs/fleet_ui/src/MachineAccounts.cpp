@@ -117,83 +117,20 @@ void MachineAccounts::rebuild()
         m_chosen.clear();
     }
 
-    for (const auto& a : m_report ? m_report->accounts : std::vector<AccountReport::Account>{})
+    for (const auto& account : m_report ? m_report->accounts : std::vector<AccountReport::Account>{})
     {
-        QStringList line;
-        const AdminTerm* adminTerm = term(a.name);
-
-        if (adminTerm)
-        {
-            line << termLine(*adminTerm);
-        }
-        else if (a.admin == Is::Yes)
-        {
-            line << tr("Administrator");
-        }
-
-        if (a.admin == Is::Unknown)
-        {
-            line << tr("Perhaps an administrator");
-        }
-
-        const auto when = QDateTime::fromString(QString::fromStdString(a.last), Qt::ISODate);
-        if (a.last == "never")
-        {
-            line << tr("never signed in");
-        }
-        else if (when.isValid())
-        {
-            line << tr("last signed in %1").arg(MachinesModel::relativeTime(when, QDateTime::currentDateTimeUtc()));
-        }
-
-        QString text = line.join(QStringLiteral(", "));
-
-        if (!text.isEmpty())
-        {
-            text[0] = text[0].toUpper();
-        }
-
-        const QString name = QString::fromStdString(a.name);
-        rows << QVariantMap
-        {
-            {
-                "key",
-                name
-            },
-            {
-                "name",
-                name
-            },
-            {
-                "line",
-                text
-            },
-            {
-                "end",
-                a.enabled == Is::No        ? tr("Locked")
-                : a.enabled == Is::Unknown ? tr("Unknown")
-                                           : QString()
-            },
-            {
-                "ticked",
-                name == m_chosen
-            },
-            {
-                "tone",
-                adminTerm ? toneOf(*adminTerm) : 1
-            }
-        };
+        rows << accountRow(account);
     }
 
-    for (const AdminTerm& t : m_terms)
+    for (const AdminTerm& limited : m_terms)
     {
         // of an account that isn't reported
-        if (m_report && m_report->find(t.account))
+        if (m_report && m_report->find(limited.account))
         {
             continue;
         }
 
-        const QString name = QString::fromStdString(t.account);
+        const QString name = QString::fromStdString(limited.account);
         rows << QVariantMap
         {
             {
@@ -206,7 +143,7 @@ void MachineAccounts::rebuild()
             },
             {
                 "line",
-                termLine(t)
+                termLine(limited)
             },
             {
                 "end",
@@ -218,13 +155,70 @@ void MachineAccounts::rebuild()
             },
             {
                 "tone",
-                toneOf(t)
+                toneOf(limited)
             }
         };
     }
 
     m_rows.put(rows);
     emit changed();
+}
+
+QVariantMap MachineAccounts::accountRow(const AccountReport::Account& account) const
+{
+    const QString name = QString::fromStdString(account.name);
+    const AdminTerm* adminTerm = term(account.name);
+    return QVariantMap
+    {
+        { "key", name },
+        { "name", name },
+        { "line", accountLine(account, adminTerm) },
+        {
+            "end", account.enabled == Is::No        ? tr("Locked")
+                   : account.enabled == Is::Unknown ? tr("Unknown")
+                                                    : QString()
+        },
+        { "ticked", name == m_chosen },
+        { "tone", adminTerm ? toneOf(*adminTerm) : 1 }
+    };
+}
+
+QString MachineAccounts::accountLine(const AccountReport::Account& account, const AdminTerm* adminTerm)
+{
+    QStringList line;
+
+    if (adminTerm)
+    {
+        line << termLine(*adminTerm);
+    }
+    else if (account.admin == Is::Yes)
+    {
+        line << tr("Administrator");
+    }
+
+    if (account.admin == Is::Unknown)
+    {
+        line << tr("Perhaps an administrator");
+    }
+
+    const auto when = QDateTime::fromString(QString::fromStdString(account.last), Qt::ISODate);
+    if (account.last == "never")
+    {
+        line << tr("never signed in");
+    }
+    else if (when.isValid())
+    {
+        line << tr("last signed in %1").arg(MachinesModel::relativeTime(when, QDateTime::currentDateTimeUtc()));
+    }
+
+    QString text = line.join(QStringLiteral(", "));
+
+    if (!text.isEmpty())
+    {
+        text[0] = text[0].toUpper();
+    }
+
+    return text;
 }
 
 QString MachineAccounts::note() const

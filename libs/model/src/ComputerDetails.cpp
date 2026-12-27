@@ -75,13 +75,13 @@ bool ComputerDetails::validAddress(std::string_view text)
     int value = 0;
     for (const char c : text)
     {
+        if (c == '.' && (digits == 0 || ++dots > 3))
+        {
+            return false;
+        }
+
         if (c == '.')
         {
-            if (digits == 0 || ++dots > 3)
-            {
-                return false;
-            }
-
             digits = value = 0;
             continue;
         }
@@ -148,6 +148,58 @@ Json ComputerDetails::toJson() const
     return object;
 }
 
+bool ComputerDetails::readText(const Json& value, std::string* out)
+{
+    if (!value.isString() || tidy(value.asString()) != value.asString())
+    {
+        return false;
+    }
+
+    *out = value.asString();
+    return true;
+}
+
+bool ComputerDetails::readList(const Json& value, bool (*valid)(std::string_view), std::vector<std::string>* out)
+{
+    if (!value.isArray() || value.size() > kMaxList)
+    {
+        return false;
+    }
+
+    for (const Json& one : value.array())
+    {
+        if (!one.isString() || !valid(one.asString()))
+        {
+            return false;
+        }
+
+        out->push_back(one.asString());
+    }
+
+    return true;
+}
+
+bool ComputerDetails::readMember(const std::string& key, const Json& value)
+{
+    const auto hasKey = [&](const Field& field)
+    {
+        return key == field.key;
+    };
+
+    const auto* field = std::find_if(std::begin(kFields), std::end(kFields), hasKey);
+    if (field != std::end(kFields))
+    {
+        return readText(value, &(this->*field->text));
+    }
+
+    if (key == "macs")
+    {
+        return readList(value, &validMac, &macs);
+    }
+
+    return key == "addresses" && readList(value, &validAddress, &addresses);
+}
+
 std::optional<ComputerDetails> ComputerDetails::read(const Json& j)
 {
     if (!j.isObject())
@@ -159,38 +211,9 @@ std::optional<ComputerDetails> ComputerDetails::read(const Json& j)
 
     for (const auto& [key, value] : j.object())
     {
-        auto matches = [&k = key](const Field& f)
-        {
-            return k == f.key;
-        };
-
-        const auto* field = std::find_if(std::begin(kFields), std::end(kFields), std::move(matches));
-        if (field != std::end(kFields))
-        {
-            if (!value.isString() || tidy(value.asString()) != value.asString())
-            {
-                return std::nullopt;
-            }
-
-            details.*field->text = value.asString();
-            continue;
-        }
-
-        const bool macs = key == "macs";
-
-        if ((!macs && key != "addresses") || !value.isArray() || value.size() > kMaxList)
+        if (!details.readMember(key, value))
         {
             return std::nullopt;
-        }
-
-        for (const Json& one : value.array())
-        {
-            if (!one.isString() || !(macs ? validMac(one.asString()) : validAddress(one.asString())))
-            {
-                return std::nullopt;
-            }
-
-            (macs ? details.macs : details.addresses).push_back(one.asString());
         }
     }
 

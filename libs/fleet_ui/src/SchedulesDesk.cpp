@@ -443,18 +443,25 @@ void SchedulesDesk::open(const QString& id)
 
 QJsonObject SchedulesDesk::one() const
 {
-    for (const QJsonArray& all : { m_active.rows, m_over.rows })
+    if (const auto active = withId(m_active.rows, m_chosen))
     {
-        for (const QJsonValue& v : all)
+        return *active;
+    }
+
+    return withId(m_over.rows, m_chosen).value_or(QJsonObject());
+}
+
+std::optional<QJsonObject> SchedulesDesk::withId(const QJsonArray& schedules, const QString& id)
+{
+    for (const QJsonValue& schedule : schedules)
+    {
+        if (schedule[u"id"].toString() == id)
         {
-            if (v[u"id"].toString() == m_chosen)
-            {
-                return v.toObject();
-            }
+            return schedule.toObject();
         }
     }
 
-    return {};
+    return std::nullopt;
 }
 
 void SchedulesDesk::forgetChosen()

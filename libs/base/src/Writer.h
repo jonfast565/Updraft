@@ -32,6 +32,8 @@ private:
 
     void number(double d);
 
+    static const char* shortEscape(unsigned char c); // null for a character that has none
+
     void string(const std::string& s);
 
     void array(const Json::Array& a, int level);

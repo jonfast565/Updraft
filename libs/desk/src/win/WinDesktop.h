@@ -19,10 +19,13 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace updraft::desk
 {
+
+class Duplication;
 
 class WinDesktop final : public Desktop
 {
@@ -115,6 +118,9 @@ private:
     static SessionState everywhere(WTS_CONNECTSTATE_CLASS state, LONG flags);
 
     void capture(int display, int maxFps, const FrameSink& sink, PointerTeller& apart);
+
+    // At the start, after a mode change, and while UAC's prompt is up. False: `dup` is empty.
+    bool duplicate(int display, std::optional<Duplication>* dup) const;
 
     void ended(const std::string& reason);
 

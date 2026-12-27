@@ -9,6 +9,8 @@
 #include "updraft/fleet_ui/HowLong.h"
 #include "updraft/fleet_ui/SendForm.h"
 
+#include <QJsonObject>
+#include <QSet>
 #include <QString>
 
 namespace updraft::fleet_ui
@@ -66,7 +68,8 @@ public:
     QString nameProblem() const;
 
 private:
-    fleet::AccountChange change() const; // with its time
+    fleet::AccountChange change() const;                           // with its time
+    void learn(const QJsonObject& accounts, QSet<QString>* names); // what one machine reports
     fleet::AccountChange m_change;
     HowLong m_howLong{ HowLong::Ends::OrNever };
     QStringList m_known;

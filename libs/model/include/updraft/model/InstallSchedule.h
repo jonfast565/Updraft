@@ -37,6 +37,9 @@ struct UPDRAFT_MODEL_EXPORT InstallSchedule
     static std::optional<InstallSchedule> fromJson(const base::Json& o, std::string* error);
     // ISO 8601; no offset = local time (see base::LocalTime::parse)
     static std::optional<base::TimePoint> parseTime(std::string_view text);
+
+private:
+    static std::optional<MaintenanceWindow> slotFromJson(const base::Json& o, std::string* error);
 };
 
 } // namespace updraft

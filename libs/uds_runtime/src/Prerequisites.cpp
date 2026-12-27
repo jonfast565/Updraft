@@ -499,43 +499,41 @@ Flow ensureRequirements(Machine& m)
     std::vector<std::string> missing;
     Instr at;
 
-    for (const RequirementIR& r : m.prog.requirements)
+    for (const RequirementIR& requirement : m.prog.requirements)
     {
-        Status status = evaluate(m, r);
-        at.file = r.file;
-        at.line = r.line;
+        Status status = evaluate(m, requirement);
+        at.file = requirement.file;
+        at.line = requirement.line;
+        const bool installable = !status.met && status.willInstall;
+
+        if (installable && m.opt.dryRun)
+        {
+            detail(m, "[dry-run] would install prerequisite " + status.what);
+            continue;
+        }
+
+        if (installable)
+        {
+            m.host.prerequisite(status.what);
+            detail(m, "Installing prerequisite " + status.what);
+        }
+
+        std::string err;
+        if (installable && !runInstaller(m, requirement, &err))
+        {
+            m.setError(at, err);
+            return Flow::Fail;
+        }
+
+        if (installable)
+        {
+            status = evaluate(m, requirement);
+            status.message = status.what + " is still missing after running its installer.";
+        }
 
         if (status.met)
         {
             detail(m, "Requirement: " + status.what + " (" + status.found + ")");
-            continue;
-        }
-
-        if (status.willInstall && !m.opt.dryRun)
-        {
-            m.host.prerequisite(status.what);
-            detail(m, "Installing prerequisite " + status.what);
-
-            std::string err;
-            if (!runInstaller(m, r, &err))
-            {
-                m.setError(at, err);
-                return Flow::Fail;
-            }
-
-            status = evaluate(m, r);
-
-            if (status.met)
-            {
-                detail(m, "Requirement: " + status.what + " (" + status.found + ")");
-                continue;
-            }
-
-            status.message = status.what + " is still missing after running its installer.";
-        }
-        else if (status.willInstall)
-        {
-            detail(m, "[dry-run] would install prerequisite " + status.what);
             continue;
         }
 

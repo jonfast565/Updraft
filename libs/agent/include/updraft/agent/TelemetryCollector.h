@@ -73,6 +73,9 @@ private:
     }
 
     static void otherVmFacts(const Inputs& in, base::Json* f);
+    // As many names in each text as fit; `told` counts those of all hypervisors.
+    static std::vector<std::string> nameTexts(const std::vector<std::string>& names, std::size_t* told);
+    static void setParts(const std::string& key, const std::vector<std::string>& texts, base::Json* f);
     static std::string snapshotText(const VmSnapshot& s);
 };
 

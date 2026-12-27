@@ -11,9 +11,12 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace updraft::packager
 {
+
+struct SetupMaker;
 
 // Works out what a file or folder is. It opens what holds something else (an archive, a disk image) and goes on with
 // that. No program or script of it is started.
@@ -40,6 +43,8 @@ private:
     std::optional<Finding> updraftPackage(const std::string& path, std::string* why) const;
     static Finding installer(const std::string& path, InstallerSpec::Type type);
     static std::optional<Finding> program(const std::string& path);
+    static Finding wrapped(const std::string& path, const SetupMaker& maker);
+    static std::vector<std::string> platformsOf(const Program& program);
     static std::optional<Finding> byEnding(const std::string& path, const std::string& ending);
 
     static Finding named(Finding::Kind kind, const std::string& what, const std::string& path);

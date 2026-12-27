@@ -39,6 +39,17 @@ public:
     static std::shared_ptr<Picture> scaled(const Image& from, int width, int height);
 
 private:
+    // Where an output column or row falls: between two of the source, in 1/256 steps.
+    struct Between
+    {
+        int at;
+        int next;
+        std::uint32_t part;
+    };
+
+    static Between fallsAt(int i, int count, int sourceCount);
+    static void scaleRow(const Image& from, const Between& row, const std::vector<Between>& columns, std::uint8_t* to);
+
     int m_width;
     int m_height;
     std::vector<std::uint8_t> m_data;

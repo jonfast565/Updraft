@@ -339,13 +339,15 @@ int Daemon::serveOn(io::EventLoop& loop, const std::string& configPath)
     {
         std::string why;
 
-        if (serve(loop, configPath, &lives, &code, &why))
-        {
-            if (code != kReload)
-            {
-                return code;
-            }
+        const bool hasServed = serve(loop, configPath, &lives, &code, &why);
 
+        if (hasServed && code != kReload)
+        {
+            return code;
+        }
+
+        if (hasServed)
+        {
             continue;
         }
 
@@ -639,6 +641,32 @@ int Daemon::startService(const std::string& configPath, Scope scope)
 #endif
 }
 
+#ifndef UPDRAFTD_SCM
+int Daemon::writeService(Scope scope, const std::string& path, const std::string& text)
+{
+    std::string why;
+    const std::string dir = base::Fs::utf8(base::Fs::path(path).parent_path());
+    if (!base::Fs::makeDirs(dir, &why) || !base::Fs::writeFileAtomic(path, text, base::Fs::Access::KeepOrShared, &why))
+    {
+        std::cerr << "error: cannot write " << path << " (" << why << ")"
+                  << (scope == Scope::System ? ": system services need root\n" : "\n");
+        return 1;
+    }
+
+    std::cerr << "wrote " << path << "\n";
+#ifdef __APPLE__
+    std::cerr << "enable with: launchctl bootstrap " << (scope == Scope::System ? "system" : "gui/$(id -u)") << " "
+              << path << "\n";
+#elif defined(__HAIKU__)
+    std::cerr << "it runs from the next restart of this computer\n"; // launch_daemon reads its jobs only then
+#else
+    std::cerr << "enable with: systemctl " << (scope == Scope::User ? "--user " : "")
+              << "enable --now updraftd.service\n";
+#endif
+    return 0;
+}
+#endif
+
 int Daemon::installService(const std::string& configPath, Scope scope, bool remove)
 {
 #ifdef UPDRAFTD_SCM
@@ -699,25 +727,6 @@ int Daemon::installService(const std::string& configPath, Scope scope, bool remo
         return 1;
     }
 
-    std::string why;
-    const std::string dir = base::Fs::utf8(base::Fs::path(path).parent_path());
-    if (!base::Fs::makeDirs(dir, &why) || !base::Fs::writeFileAtomic(path, text, base::Fs::Access::KeepOrShared, &why))
-    {
-        std::cerr << "error: cannot write " << path << " (" << why << ")"
-                  << (scope == Scope::System ? ": system services need root\n" : "\n");
-        return 1;
-    }
-
-    std::cerr << "wrote " << path << "\n";
-#ifdef __APPLE__
-    std::cerr << "enable with: launchctl bootstrap " << (scope == Scope::System ? "system" : "gui/$(id -u)") << " "
-              << path << "\n";
-#elif defined(__HAIKU__)
-    std::cerr << "it runs from the next restart of this computer\n"; // launch_daemon reads its jobs only then
-#else
-    std::cerr << "enable with: systemctl " << (scope == Scope::User ? "--user " : "")
-              << "enable --now updraftd.service\n";
-#endif
-    return 0;
+    return writeService(scope, path, text);
 #endif
 }

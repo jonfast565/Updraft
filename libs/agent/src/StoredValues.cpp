@@ -58,75 +58,87 @@ std::optional<minutes> StoredValues::offset(std::string_view z, bool* local)
     return z[0] == '-' ? -off : off;
 }
 
-std::optional<base::TimePoint> StoredValues::time(std::string_view s)
+bool StoredValues::readSeconds(std::string_view text, std::size_t* at, int* second, int* ms)
 {
-    int y;
-    int mo;
-    int d;
-    int h;
-    int mi;
-    int sec = 0;
+    std::size_t& i = *at;
+
+    if (i >= text.size() || text[i] != ':')
+    {
+        return true;
+    }
+
+    if (!Text::fixedDigits(text, i + 1, 2, second))
+    {
+        return false;
+    }
+
+    i += 3;
+
+    if (i >= text.size() || (text[i] != '.' && text[i] != ','))
+    {
+        return true;
+    }
+
+    const std::size_t start = ++i;
+
+    while (i < text.size() && text[i] >= '0' && text[i] <= '9')
+    {
+        ++i;
+    }
+
+    if (i == start)
+    {
+        return false;
+    }
+
+    Text::fixedDigits(text, start, std::min<std::size_t>(3, i - start), ms);
+
+    for (std::size_t digits = i - start; digits < 3; ++digits)
+    {
+        *ms *= 10;
+    }
+
+    return true;
+}
+
+std::optional<base::TimePoint> StoredValues::time(std::string_view text)
+{
+    int yearNumber;
+    int monthNumber;
+    int dayNumber;
+    int hour;
+    int minute;
+    int second = 0;
     int ms = 0;
 
-    if (s.size() < 16 || s[4] != '-' || s[7] != '-' || (s[10] != 'T' && s[10] != ' ') || s[13] != ':')
+    if (text.size() < 16 || text[4] != '-' || text[7] != '-' || (text[10] != 'T' && text[10] != ' ') || text[13] != ':')
     {
         return std::nullopt;
     }
 
-    if (!Text::fixedDigits(s, 0, 4, &y) || !Text::fixedDigits(s, 5, 2, &mo) || !Text::fixedDigits(s, 8, 2, &d) ||
-        !Text::fixedDigits(s, 11, 2, &h) || !Text::fixedDigits(s, 14, 2, &mi))
+    if (!Text::fixedDigits(text, 0, 4, &yearNumber) || !Text::fixedDigits(text, 5, 2, &monthNumber) ||
+        !Text::fixedDigits(text, 8, 2, &dayNumber) || !Text::fixedDigits(text, 11, 2, &hour) ||
+        !Text::fixedDigits(text, 14, 2, &minute))
     {
         return std::nullopt;
     }
 
-    std::size_t i = 16;
+    std::size_t zone = 16;
 
-    if (i < s.size() && s[i] == ':')
-    {
-        if (!Text::fixedDigits(s, i + 1, 2, &sec))
-        {
-            return std::nullopt;
-        }
-
-        i += 3;
-
-        if (i < s.size() && (s[i] == '.' || s[i] == ','))
-        {
-            const std::size_t start = ++i;
-
-            while (i < s.size() && s[i] >= '0' && s[i] <= '9')
-            {
-                ++i;
-            }
-
-            if (i == start)
-            {
-                return std::nullopt;
-            }
-
-            Text::fixedDigits(s, start, std::min<std::size_t>(3, i - start), &ms);
-
-            for (std::size_t k = i - start; k < 3; ++k)
-            {
-                ms *= 10;
-            }
-        }
-    }
-
-    if (h > 23 || mi > 59 || sec > 59)
+    if (!readSeconds(text, &zone, &second, &ms) || hour > 23 || minute > 59 || second > 59)
     {
         return std::nullopt;
     }
 
-    const year_month_day ymd{ year(y), month(unsigned(mo)), day(unsigned(d)) };
+    const year_month_day date{ year(yearNumber), month(unsigned(monthNumber)), day(unsigned(dayNumber)) };
 
-    if (!ymd.ok())
+    if (!date.ok())
     {
         return std::nullopt;
     }
 
     bool local = false;
-    const auto off = offset(s.substr(i), &local);
+    const auto off = offset(text.substr(zone), &local);
 
     if (!off)
     {
@@ -135,10 +147,10 @@ std::optional<base::TimePoint> StoredValues::time(std::string_view s)
 
     if (local)
     {
-        return base::LocalTime::toUtc({ y, mo, d, h, mi, sec }) + milliseconds(ms);
+        return base::LocalTime::toUtc({ yearNumber, monthNumber, dayNumber, hour, minute, second }) + milliseconds(ms);
     }
 
-    return base::TimePoint(sys_days(ymd)) + hours(h) + minutes(mi) + seconds(sec) + milliseconds(ms) - *off;
+    return base::TimePoint(sys_days(date)) + hours(hour) + minutes(minute) + seconds(second) + milliseconds(ms) - *off;
 }
 
 std::string StoredValues::localTimeText(base::TimePoint t)

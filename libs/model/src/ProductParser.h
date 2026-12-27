@@ -38,6 +38,7 @@ private:
 
     bool pins(const base::Json& o, ProductPolicy* pp);
 
+    bool overridesOf(const std::string& platform, const base::Json& channels, ProductPolicy* pp);
     bool overrides(const base::Json& o, ProductPolicy* pp);
 
     std::string m_name;

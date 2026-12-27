@@ -154,6 +154,12 @@ Completion Completion::at(View script, std::size_t position)
         --at;
     }
 
+    const auto reference = Completion::reference(before, at, next, outline);
+    return reference ? *reference : word(before, outline);
+}
+
+std::optional<Completion> Completion::reference(View before, std::size_t at, char16_t next, const Outline& outline)
+{
     const View typed = before.substr(at);
 
     if (at >= 2 && before[at - 1] == u'{' && before[at - 2] == u'$' && !escaped(before, at - 2))
@@ -178,6 +184,11 @@ Completion Completion::at(View script, std::size_t position)
         return result(typed, words, parenthesis && next != u')' ? ")" : "");
     }
 
+    return std::nullopt;
+}
+
+Completion Completion::word(View before, const Outline& outline)
+{
     std::string open;
     const auto tokens = Lexer::tokenize16(before, &open);
 

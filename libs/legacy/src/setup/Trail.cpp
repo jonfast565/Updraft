@@ -35,17 +35,8 @@ bool Trail::misled(const std::string& path, const Look& look, End end, int depth
 
         if (!seen->link.empty())
         {
-            const std::size_t slash = part.rfind('/');
-
-            const auto in = look(slash == 0 ? "/" : part.substr(0, slash));
-            if (!seen->root || !in || !in->root || (in->others && !in->sticky))
-            {
-                return true;
-            }
-
-            // root's own link, such as /tmp: the way goes on where it leads
-            const std::string to = seen->link[0] == '/' ? seen->link : part.substr(0, slash + 1) + seen->link;
-            return misled(last ? to : to + path.substr(cut), look, last ? End::Followed : end, depth + 1);
+            const auto to = followed(part, *seen, look);
+            return !to || misled(last ? *to : *to + path.substr(cut), look, last ? End::Followed : end, depth + 1);
         }
 
         if (last)
@@ -53,6 +44,21 @@ bool Trail::misled(const std::string& path, const Look& look, End end, int depth
             return false;
         }
     }
+}
+
+// Where the link `part` leads to; nullopt: somebody else than root could have made it.
+std::optional<std::string> Trail::followed(const std::string& part, const Seen& seen, const Look& look)
+{
+    const std::size_t slash = part.rfind('/');
+
+    const auto in = look(slash == 0 ? "/" : part.substr(0, slash));
+    if (!seen.root || !in || !in->root || (in->others && !in->sticky))
+    {
+        return std::nullopt;
+    }
+
+    // root's own link, such as /tmp: the way goes on where it leads
+    return seen.link[0] == '/' ? seen.link : part.substr(0, slash + 1) + seen.link;
 }
 
 } // namespace updraft::legacy

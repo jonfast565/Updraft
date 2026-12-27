@@ -99,12 +99,19 @@ private:
 
     U16 substitute(const U16& line, int file, int ln);
 
+    bool substituteOnce(const U16& line, U16* out) const; // false: there was nothing to put in
+
+    // What the ${NAME} at `at` stands for, and where its '}' is; null: nothing known is there.
+    const U16* defineAt(const U16& line, std::size_t at, std::size_t* end) const;
+
     void emitLine(const U16& text, int file, int line, int off);
 
     std::optional<std::string> loadInclude(const std::string& fromName, const U16& target16, std::string* resolved,
                                            std::string* err);
 
     void processText(int file, const U16& text, int depth);
+
+    static int indentOf(const U16& line);
 
     // Lines that only affect conditional state while skipping.
     static bool isConditional(const U16& first)

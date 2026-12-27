@@ -96,19 +96,23 @@ std::vector<std::string> OwnFile::find(const std::string& pattern, const std::st
         found.emplace_back(fs::last_write_time(p, ec), Fs::utf8(p));
     };
 
+    std::error_code ec;
+    fs::directory_iterator it;
+
     if (name.find_first_of("*?") == std::string::npos)
     {
         take(path);
     }
     else
     {
-        std::error_code ec;
-        for (fs::directory_iterator it(path.parent_path(), ec), end; !ec && it != end; it.increment(ec))
+        it = fs::directory_iterator(path.parent_path(), ec);
+    }
+
+    for (const fs::directory_iterator end{}; !ec && it != end; it.increment(ec))
+    {
+        if (BundlePack::matches(name, Fs::utf8(it->path().filename())))
         {
-            if (BundlePack::matches(name, Fs::utf8(it->path().filename())))
-            {
-                take(it->path());
-            }
+            take(it->path());
         }
     }
 
@@ -155,14 +159,9 @@ OwnFile::Tail OwnFile::tail(const std::string& path, std::int64_t max)
         tail.data.resize(std::size_t(std::min(tail.size, max)));
         std::size_t done = 0;
 
-        for (DWORD n = 0; tail.ok && done < tail.data.size(); done += n)
+        for (DWORD n = 1; tail.ok && n > 0 && done < tail.data.size(); done += n)
         {
             tail.ok = ReadFile(handle, tail.data.data() + done, DWORD(tail.data.size() - done), &n, nullptr);
-
-            if (n == 0)
-            {
-                break;
-            }
         }
 
         tail.data.resize(done);

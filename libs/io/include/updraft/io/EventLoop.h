@@ -59,7 +59,7 @@ private:
     int pollTimeoutMs() const;
     void runPosted();
     void runTimers();
-    void dispatch(const std::vector<std::pair<Id, int>>& ready);
+    void dispatch(const std::vector<std::pair<Id, int>>& ready); // each watcher and what it is ready for, 0 = nothing
 
     std::unique_ptr<Waker> m_waker;
     std::atomic<bool> m_stop{ false };

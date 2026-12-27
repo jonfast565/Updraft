@@ -12,6 +12,7 @@
 #include "updraft/desk/Picture.h"
 
 #include <atomic>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -19,6 +20,8 @@
 
 namespace updraft::desk
 {
+
+class Page;
 
 // A made-up desktop for tests and measurements: it draws a moving pattern and writes down the input it is given. It
 // touches no real screen, mouse or keyboard.
@@ -105,6 +108,13 @@ public:
 private:
     void draw(int display, int fps, FrameSink sink);
     void perform(int fps, const FrameSink& sink); // a scene, with the pointer
+    // What people do at the frame `n` of a scene; gives what that changed.
+    std::vector<Rect> act(Page* page, std::int64_t n, int fps) const;
+    Rect pointerPlace(int width, int height); // empty: there is none to see
+    static void drawGround(Picture* onto, int display);
+    static void writeLine(Picture* onto, const Rect& line, std::uint32_t seed);
+    static void writeLetter(Picture* onto, int x, int y, std::uint32_t seed);
+
     Options m_opt;
     mutable std::mutex m_lock;
     Permissions m_permissions;

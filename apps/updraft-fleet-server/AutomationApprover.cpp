@@ -363,7 +363,7 @@ AutomationApprover::Answer AutomationApprover::refuse(int status, const std::str
     return { status, Json().set("message", why).set("ok", false) };
 }
 
-AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::string& who, TimePoint now)
+std::optional<AutomationApprover::Answer> AutomationApprover::closed(TimePoint now) const
 {
     if (!on())
     {
@@ -394,6 +394,66 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
             429, "Automation approved " + std::to_string(kPerHour) + " commands in the last hour. Wait." + kDraft, now);
     }
 
+    return std::nullopt;
+}
+
+BuiltCommand AutomationApprover::sealed(Command command, const std::string& key, TimePoint now) const
+{
+    Readers machines; // work of its own can be stopped anywhere
+
+    if (const std::string why = command.action == CommandAction::Job ? "" : doubt(command.machines, &machines);
+        !why.empty())
+    {
+        return no(why);
+    }
+
+    if (command.action != CommandAction::RunScript)
+    {
+        return { std::move(command), {} };
+    }
+
+    // For the machines, and for everybody who may approve scripts themselves: somebody has to be able to read what ran.
+    return ScriptSealer::seal(std::move(command), machines, ScriptSealer::approvers(m_trust.now(), now), key);
+}
+
+AutomationApprover::Answer AutomationApprover::send(const Command& command, const std::string& key,
+                                                    const std::string& reason, const std::string& who, TimePoint now)
+{
+    const std::string envelope = CommandSigner::sign(command, key);
+
+    if (envelope.empty())
+    {
+        return refuse(500, "the command could not be approved", now);
+    }
+
+    // Noted first: nothing goes out that is not counted, or that nobody asked for.
+    if (!m_db.execute("INSERT INTO automatic_commands(command, made, who, reason) VALUES (?,?,?,?)",
+                      { command.id, seconds(now), who, reason }))
+    {
+        return refuse(500, "the server could not note it", now);
+    }
+
+    if (const std::string why = m_around.send(envelope, now); !why.empty())
+    {
+        m_db.execute("DELETE FROM automatic_commands WHERE command = ?", { command.id });
+        return refuse(400, why, now);
+    }
+
+    m_audit.changed("automation-ran", command.id,
+                    Json()
+                        .set("action", CommandCodec::actionName(command.action))
+                        .set("reason", updraft::fleet::AuditEntry::clean(reason, 200)),
+                    now);
+    return { 200, Json().set("id", command.id).set("ok", true) };
+}
+
+AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::string& who, TimePoint now)
+{
+    if (const auto refusedNow = closed(now))
+    {
+        return *refusedNow;
+    }
+
     const std::string reason = Text::trimmed(body["reason"].asString());
 
     if (reason.empty() || reason.size() > std::size_t(kMaxReason) || Text::sanitizeUtf8(reason) != reason)
@@ -409,7 +469,7 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
         return refuse(400, "valid_minutes: 1 to " + std::to_string(kMostMinutes), now);
     }
 
-    const auto me = account();
+    const auto ownAccount = account();
     const auto key = m_key.secret();
 
     if (!key.ok())
@@ -417,71 +477,31 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
         return refuse(500, key.error, now);
     }
 
-    BuiltCommand command = make(body["command"], int(*minutes), now);
+    BuiltCommand built = make(body["command"], int(*minutes), now);
 
-    if (!command.command)
+    if (!built.command)
     {
-        return refuse(400, command.error, now);
+        return refuse(400, built.error, now);
     }
 
-    command.command->account = me->id;
-    command.command->serial =
-        std::max(command.command->serial,
-                 m_queue.lastSerial(command.command->account, CommandVerifier::highestAllowedSerial(now)) + 1);
+    Command& command = *built.command;
+    command.account = ownAccount->id;
+    command.serial =
+        std::max(command.serial, m_queue.lastSerial(command.account, CommandVerifier::highestAllowedSerial(now)) + 1);
 
-    if (const std::string why = refusal(*command.command, now); !why.empty())
+    if (const std::string why = refusal(command, now); !why.empty())
     {
         return refuse(400, why, now);
     }
 
-    Readers machines; // work of its own can be stopped anywhere
+    const BuiltCommand ready = sealed(std::move(command), key.key, now);
 
-    if (const std::string why =
-            command.command->action == CommandAction::Job ? "" : doubt(command.command->machines, &machines);
-        !why.empty())
+    if (!ready.command)
     {
-        return refuse(409, why, now);
+        return refuse(409, ready.error, now);
     }
 
-    // For the machines, and for everybody who may approve scripts themselves: somebody has to be able to read what ran.
-    if (command.command->action == CommandAction::RunScript)
-    {
-        command = ScriptSealer::seal(std::move(*command.command), machines, ScriptSealer::approvers(m_trust.now(), now),
-                                     key.key);
-    }
-
-    if (!command.command)
-    {
-        return refuse(409, command.error, now);
-    }
-
-    const std::string id = command.command->id;
-    const std::string envelope = CommandSigner::sign(*command.command, key.key);
-
-    if (envelope.empty())
-    {
-        return refuse(500, "the command could not be approved", now);
-    }
-
-    // Noted first: nothing goes out that is not counted, or that nobody asked for.
-    if (!m_db.execute("INSERT INTO automatic_commands(command, made, who, reason) VALUES (?,?,?,?)",
-                      { id, seconds(now), who, reason }))
-    {
-        return refuse(500, "the server could not note it", now);
-    }
-
-    if (const std::string why = m_around.send(envelope, now); !why.empty())
-    {
-        m_db.execute("DELETE FROM automatic_commands WHERE command = ?", { id });
-        return refuse(400, why, now);
-    }
-
-    m_audit.changed("automation-ran", id,
-                    Json()
-                        .set("action", CommandCodec::actionName(command.command->action))
-                        .set("reason", updraft::fleet::AuditEntry::clean(reason, 200)),
-                    now);
-    return { 200, Json().set("id", id).set("ok", true) };
+    return send(*ready.command, key.key, reason, who, now);
 }
 
 std::optional<bool> AutomationApprover::stopped() const

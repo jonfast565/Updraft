@@ -59,14 +59,17 @@ std::vector<Approver> CommandVerifier::namedKeys(const CommandEnvelope& env, con
 
 Approver CommandVerifier::approverOf(const Account& a, const CommandEnvelope& env)
 {
-    for (const Signature& s : env.signatures)
+    for (const Signature& signature : env.signatures)
     {
-        for (const AccountCertificate& c : a.certificates)
+        const auto isItsKey = [&](const AccountCertificate& certificate)
         {
-            if (c.fingerprint() == s.key)
-            {
-                return { a.id, a.label, s.key, c.key };
-            }
+            return certificate.fingerprint() == signature.key;
+        };
+
+        const auto found = std::find_if(a.certificates.begin(), a.certificates.end(), isItsKey);
+        if (found != a.certificates.end())
+        {
+            return { a.id, a.label, signature.key, found->key };
         }
     }
 

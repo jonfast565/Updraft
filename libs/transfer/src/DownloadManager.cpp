@@ -650,34 +650,34 @@ void DownloadManager::readAvailable(Task& t, std::int64_t budget)
     emitProgress(t, false);
 }
 
-void DownloadManager::onReplyFinished(Task& t, const base::Error* error)
+void DownloadManager::onReplyFinished(Task& download, const base::Error* error)
 {
-    if (t.throttle)
+    if (download.throttle)
     {
-        m_s.cancel(std::exchange(t.throttle, 0));
+        m_s.cancel(std::exchange(download.throttle, 0));
     }
 
-    const int status = t.response.status;
+    const int status = download.response.status;
 
-    if (t.bodyAccepted)
+    if (download.bodyAccepted)
     {
-        readAvailable(t, -1); // drain whatever is buffered
+        readAvailable(download, -1); // drain whatever is buffered
     }
 
-    t.call.reset();
+    download.call.reset();
 
-    if (t.state != State::Active)
+    if (download.state != State::Active)
     {
         return; // failed while reading
     }
 
-    t.part.flush();
-    persist(t);
+    download.part.flush();
+    persist(download);
 
     // A transport failure (including the inactivity timeout) is retryable like any other network failure.
-    if (error && (status == 0 || t.bodyAccepted))
+    if (error && (status == 0 || download.bodyAccepted))
     {
-        retryOrFail(t, Error
+        retryOrFail(download, Error
         {
             Error::Kind::Network,
             error->message,
@@ -688,47 +688,17 @@ void DownloadManager::onReplyFinished(Task& t, const base::Error* error)
 
     if (status == 416)
     {
-        // Our .part may already be complete, or the remote file changed: verify, else restart.
-        if (t.req.expectedSize >= 0 && t.received == t.req.expectedSize)
-        {
-            return completeOrFail(t);
-        }
-
-        openPart(t, true);
-        persist(t);
-        retryOrFail(t, Error
-        {
-            Error::Kind::Http,
-            "range not satisfiable",
-            416
-        });
-        return;
+        return onRangeRefused(download);
     }
 
-    if (!t.bodyAccepted)
+    if (!download.bodyAccepted)
     {
-        const Error otherError
-        {
-            status == 404 ? Error::Kind::NotFound : Error::Kind::Http,
-            "HTTP " + std::to_string(status),
-            status
-        };
-
-        if (Http206::isRetryableStatus(status))
-        {
-            retryOrFail(t, otherError);
-        }
-        else
-        {
-            fail(t, otherError);
-        }
-
-        return;
+        return onBadStatus(download, status);
     }
 
-    if (t.total >= 0 && t.received < t.total)
+    if (download.total >= 0 && download.received < download.total)
     {
-        retryOrFail(t, Error
+        retryOrFail(download, Error
         {
             Error::Kind::Network,
             "connection closed early",
@@ -737,7 +707,44 @@ void DownloadManager::onReplyFinished(Task& t, const base::Error* error)
         return;
     }
 
-    completeOrFail(t);
+    completeOrFail(download);
+}
+
+void DownloadManager::onRangeRefused(Task& download)
+{
+    // Our .part may already be complete, or the remote file changed: verify, else restart.
+    if (download.req.expectedSize >= 0 && download.received == download.req.expectedSize)
+    {
+        return completeOrFail(download);
+    }
+
+    openPart(download, true);
+    persist(download);
+    retryOrFail(download, Error
+    {
+        Error::Kind::Http,
+        "range not satisfiable",
+        416
+    });
+}
+
+void DownloadManager::onBadStatus(Task& download, int status)
+{
+    const Error error
+    {
+        status == 404 ? Error::Kind::NotFound : Error::Kind::Http,
+        "HTTP " + std::to_string(status),
+        status
+    };
+
+    if (Http206::isRetryableStatus(status))
+    {
+        retryOrFail(download, error);
+    }
+    else
+    {
+        fail(download, error);
+    }
 }
 
 void DownloadManager::completeOrFail(Task& t)

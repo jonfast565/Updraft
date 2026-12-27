@@ -99,6 +99,7 @@ private:
     static QVariantMap valuesOf(const Draft& d);
     static std::vector<std::string> bootsOf(const Draft& d);
     QStringList othersOn(const std::string& hypervisor) const;
+    static QStringList othersIn(const QJsonObject& facts, const std::string& hypervisor); // on one host
 
     static bool hasSpec(const Draft& d) { return d.from == "spec" || d.from == "image"; }
 

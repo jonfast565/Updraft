@@ -95,6 +95,11 @@ private:
 
     // per platform
     bool openListener(const std::string& name, bool allowGroup, std::string* err);
+#ifndef _WIN32
+    // A socket that listens at `tmp`, or -1 with the reason, which names `path`: where it is moved to.
+    static int boundSocket(const std::string& tmp, const std::string& path, std::string* why);
+    std::string putInPlace(const std::string& tmp, const std::string& path, bool allowGroup) const; // "" = done
+#endif
     void closeListener();
     void acceptPending();
     void poll(); // Windows: accept, read and write every pipe, then again in a moment

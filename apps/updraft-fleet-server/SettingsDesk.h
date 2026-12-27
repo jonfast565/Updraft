@@ -125,6 +125,13 @@ private:
     Plan plan(const std::string& only = {}) const; // only: the software of one machine
     static std::string placeProblem(const std::string& scope, const std::string& name,
                                     const updraft::fleet::MachineCategories& categories);
+    // Why this can't be set for that scope, "" = it can.
+    static std::string settingProblem(const std::string& scope, const std::string& path, const Json& value);
+    Answer keep(const Layer& layer, const std::vector<std::string>& paths,
+                TimePoint now); // the last step of change(), which changed `paths`; no settings left = no layer
+    // Has the server approve `wanted` and keeps it as `held`; false: it waits for a person, or could not be saved.
+    bool approve(const std::string& machine, Part part, const Json& wanted, std::optional<File>* held, TimePoint now);
+    void addWaiting(const Plan& all, const Known& known, TimePoint now, Json* files) const; // of one machine
     std::optional<File> file(const std::string& machine, Part part) const;
     bool save(const std::string& machine, Part part, const File& f) const;
     bool counts(const std::string& machine, Part part, const File& f, TimePoint now) const;

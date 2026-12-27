@@ -98,7 +98,7 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
     h[154] = '\0';
     h[155] = ' ';
 
-    if (!put(h, TarFormat::kBlock))
+    const auto failed = [err]
     {
         if (err)
         {
@@ -106,6 +106,11 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
         }
 
         return false;
+    };
+
+    if (!put(h, TarFormat::kBlock))
+    {
+        return failed();
     }
 
     if (streamed)
@@ -115,32 +120,19 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
         return true;
     }
 
-    if (size > 0)
+    if (size <= 0)
     {
-        if (!put(e.data.data(), size))
-        {
-            if (err)
-            {
-                *err = "write failed";
-            }
-
-            return false;
-        }
-
-        const int pad = int((TarFormat::kBlock - size % TarFormat::kBlock) % TarFormat::kBlock);
-        static const char zeros[TarFormat::kBlock] = { 0 };
-        if (pad && !put(zeros, pad))
-        {
-            if (err)
-            {
-                *err = "write failed";
-            }
-
-            return false;
-        }
+        return true;
     }
 
-    return true;
+    if (!put(e.data.data(), size))
+    {
+        return failed();
+    }
+
+    const int pad = int((TarFormat::kBlock - size % TarFormat::kBlock) % TarFormat::kBlock);
+    static const char zeros[TarFormat::kBlock] = { 0 };
+    return pad == 0 || put(zeros, pad) || failed();
 }
 
 bool TarWriter::beginFile(const std::string& path, qint64 size, int mode, std::string* err)

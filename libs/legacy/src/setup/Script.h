@@ -88,16 +88,21 @@ private:
 
     std::string codeRefusal(const std::vector<uds::Instr>& code) const;
     std::string requirementRefusal(const uds::RequirementIR& r) const;
+    static std::string pageRefusal(const uds::PageIR& page);
+    std::string pathRefusal(const std::string& path) const;
     void setUp(Run run);
     std::string requirement(const uds::RequirementIR& r);
     std::string systems(const uds::RequirementIR& r) const;
     std::string space(const uds::RequirementIR& r);
     Flow code(const std::vector<uds::Instr>& code, int depth);
+    Flow step(const uds::Instr& in, int depth, int* at); // `at`: becomes the number of the next one
     Flow call(const std::string& function);
     Flow execute(const uds::Instr& in);
     Flow stopped(const uds::Instr& in, const std::string& why);
     std::optional<std::string> expand(const std::string& text, std::string* why, bool command = false) const;
+    bool addFlag(const std::string& name, const std::vector<std::string>& values, Call* call, std::string* why) const;
     std::optional<bool> condition(const base::Json& c, std::string* why) const;
+    std::optional<bool> conditions(const base::Json& list, bool all, std::string* why) const;
 
     std::string var(const std::string& name) const;
 
@@ -126,6 +131,13 @@ private:
     std::vector<std::string> newFolders(const std::string& folder) const;
     void takesAway(const std::string& path, base::Json::Array* undo, std::map<std::string, std::string>* backups);
     std::string put(const std::vector<Place>& files);
+    void planFolders(const std::string& folder, base::Json::Array* undo, std::set<std::string>* folders) const;
+    std::string plan(const std::vector<Place>& files, base::Json::Array* undo,
+                     std::map<std::string, std::string>* backups, std::set<std::string>* folders);
+    std::string putOne(const Place& place, const std::string& own, std::map<std::string, std::string>* backups);
+    std::string addPlace(const base::Json& entry, std::vector<Place>* files); // or makes the folder that it is
+    static bool hasControl(const Shortcut& shortcut);
+    bool makeRoom(const std::string& path, std::string* why); // for a new file: what is there goes into the journal
     std::string folder(const std::string& path);
     std::optional<std::string> text(const std::string& path, std::string* why) const; // "" for one that is not there
     std::string tree(const std::string& at, std::vector<std::string>* folders, std::vector<std::string>* files) const;

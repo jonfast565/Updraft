@@ -51,6 +51,11 @@ public:
 private:
     static std::string change(base::Json* own, const base::Json& fleet, const SettingsEdit& edit, SettingsFor whom);
     static std::string relock(base::Json* own, const SettingsEdit& edit);
+    // The other settings that lock holds, too.
+    static std::vector<std::string> othersUnder(const std::string& lock, const std::string& path);
+    // What the file gets for a value that was set; false: `why` says what is wrong with it.
+    static bool storedValue(const base::Json& own, const SettingsEdit::Change& wanted, SettingsFor whom,
+                            base::Json* value, std::string* why);
 };
 
 } // namespace updraft::settings

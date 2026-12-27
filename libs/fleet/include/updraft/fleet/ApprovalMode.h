@@ -47,6 +47,7 @@ public:
 
 private:
     static const std::vector<std::pair<ApprovalMode::Kind, std::string>>& names();
+    static std::vector<std::string> rightsUnder(Kind to, const Account& account); // all it has then
 };
 
 } // namespace updraft::fleet

@@ -23,24 +23,7 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
 
     std::string_view sps;
     std::string_view pps;
-    std::string units; // everything but the parameter sets, each behind its length
-
-    for (const std::string_view u : AnnexB::units(p.data))
-    {
-        const int type = AnnexB::type(u);
-        if (type == 7)
-        {
-            sps = u;
-        }
-        else if (type == 8)
-        {
-            pps = u;
-        }
-        else
-        {
-            lengthPrefixed(u, &units);
-        }
-    }
+    std::string units = takeApart(p.data, &sps, &pps);
 
     if (!sps.empty() && !pps.empty() && !begin(sps, pps))
     {
@@ -57,25 +40,15 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
         return refuse("a damaged picture");
     }
 
-    CfRef<CMBlockBufferRef> block;
     CfRef<CMSampleBufferRef> sample;
-    const std::size_t size = units.size();
-    OSStatus memoryBlock = CMBlockBufferCreateWithMemoryBlock(nullptr, units.data(), size, kCFAllocatorNull, nullptr, 0,
-                                                              size, 0, block.out());
 
-    if (memoryBlock == noErr)
-    {
-        memoryBlock =
-            CMSampleBufferCreateReady(nullptr, block.get(), m_format.get(), 1, 0, nullptr, 1, &size, sample.out());
-    }
-
-    if (memoryBlock != noErr)
+    if (!makeSample(&units, &sample))
     {
         return refuse("a damaged picture");
     }
 
     __block CVPixelBufferRef picture = nullptr;
-    memoryBlock = VTDecompressionSessionDecodeFrameWithOutputHandler(
+    const OSStatus decoded = VTDecompressionSessionDecodeFrameWithOutputHandler(
         m_session.get(), sample.get(), 0, nullptr,
         ^(OSStatus status, VTDecodeInfoFlags, CVImageBufferRef image, CMTime, CMTime) {
           if (status == noErr && image)
@@ -85,7 +58,7 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
         });
     VTDecompressionSessionWaitForAsynchronousFrames(m_session.get()); // the units are only borrowed
 
-    if (memoryBlock != noErr || !picture)
+    if (decoded != noErr || !picture)
     {
         if (picture)
         {
@@ -99,6 +72,45 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
     auto out = std::make_shared<PixelBufferImage>(picture);
     CVPixelBufferRelease(picture);
     return out;
+}
+
+std::string VtDecoder::takeApart(std::string_view stream, std::string_view* sps, std::string_view* pps)
+{
+    std::string units;
+
+    for (const std::string_view unit : AnnexB::units(stream))
+    {
+        const int type = AnnexB::type(unit);
+        if (type == 7)
+        {
+            *sps = unit;
+        }
+        else if (type == 8)
+        {
+            *pps = unit;
+        }
+        else
+        {
+            lengthPrefixed(unit, &units);
+        }
+    }
+
+    return units;
+}
+
+bool VtDecoder::makeSample(std::string* units, CfRef<CMSampleBufferRef>* sample) const
+{
+    CfRef<CMBlockBufferRef> block; // the sample keeps it
+    const std::size_t size = units->size();
+
+    if (CMBlockBufferCreateWithMemoryBlock(nullptr, units->data(), size, kCFAllocatorNull, nullptr, 0, size, 0,
+                                           block.out()) != noErr)
+    {
+        return false;
+    }
+
+    return CMSampleBufferCreateReady(nullptr, block.get(), m_format.get(), 1, 0, nullptr, 1, &size, sample->out()) ==
+           noErr;
 }
 
 bool VtDecoder::begin(std::string_view sps, std::string_view pps)

@@ -10,6 +10,7 @@
 #include "updraft/code_edit/Export.h"
 
 #include <QString>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
 
@@ -46,6 +47,17 @@ public:
     static int replaceAll(QTextCursor edit, const QString& what, const QString& with, bool matchCase);
 
 private:
+    // From one bracket on to the one that closes or opens it.
+    struct BracketSearch
+    {
+        QChar own;
+        QChar other;
+        int direction = 0;
+        int depth = 0;
+    };
+
+    static bool isCode(const QTextBlock& line, int column);
+    static int matchInLine(const QTextBlock& line, int from, BracketSearch* search); // its column; -1 = goes on
     static void forLines(const QTextCursor& chosen, const std::function<void(QTextCursor& line)>& change);
     static QChar partner(QChar c, int* direction);
 };

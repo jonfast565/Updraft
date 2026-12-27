@@ -27,6 +27,21 @@ int fail(const std::string& why, int code = kFail)
 
 }
 
+std::string BundleCommand::filePieces(const Json& page)
+{
+    std::string out;
+
+    for (const Json& chunk : page["chunks"].array())
+    {
+        if (chunk["stream"].asString() == "file")
+        {
+            out += chunk["data"].asString();
+        }
+    }
+
+    return out;
+}
+
 std::optional<std::string> BundleCommand::pieces(const std::string& command, const std::string& machine,
                                                  const Call& call, std::string* why)
 {
@@ -42,18 +57,12 @@ std::optional<std::string> BundleCommand::pieces(const std::string& command, con
             return std::nullopt;
         }
 
-        for (const Json& c : (*page)["chunks"].array())
-        {
-            if (c["stream"].asString() == "file")
-            {
-                out += c["data"].asString();
-            }
-        }
+        out += filePieces(*page);
 
-        const std::int64_t next = (*page)["next"].asInt(after);
-        if ((*page)["more"].asBool() && next > after)
+        const std::int64_t following = (*page)["next"].asInt(after);
+        if ((*page)["more"].asBool() && following > after)
         {
-            after = next;
+            after = following;
             continue;
         }
 

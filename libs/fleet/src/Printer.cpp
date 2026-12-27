@@ -16,20 +16,30 @@
 namespace updraft::fleet
 {
 
+std::optional<std::string> Printer::shortIn(const std::vector<Unit>& units, double amount, bool wholeOnly)
+{
+    const double step = wholeOnly ? 1 : 1000;
+    for (auto it = units.crbegin(); it != units.crend(); ++it)
+    {
+        const double count = amount / it->factor;
+        if (count >= 1 && std::abs(count * step - std::round(count * step)) < 1e-6 * step)
+        {
+            return plain(count) + " " + it->name;
+        }
+    }
+
+    return std::nullopt;
+}
+
 std::string Printer::quantity(double base, const FieldDef& f)
 {
     const std::vector<Unit>& units = f.type == FieldType::Size ? RuleSchema::sizeUnits() : RuleSchema::durationUnits();
     const double baseFactor = RuleSchema::findUnit(f.type, f.baseUnit)->factor;
     for (const bool wholeOnly : { true, false }) // prefer "90 s" to "1.5 m"
     {
-        for (auto it = units.crbegin(); it != units.crend(); ++it)
+        if (const auto text = shortIn(units, base * baseFactor, wholeOnly))
         {
-            const double q = base * baseFactor / it->factor;
-            const double step = wholeOnly ? 1 : 1000;
-            if (q >= 1 && std::abs(q * step - std::round(q * step)) < 1e-6 * step)
-            {
-                return plain(q) + " " + it->name;
-            }
+            return *text;
         }
     }
 

@@ -39,14 +39,13 @@ std::map<std::string, DiskReport> DiskStore::all(const std::string& only) const
     const auto rows = only.empty()
                           ? m_db.query("SELECT machine, report FROM machine_disks")
                           : m_db.query("SELECT machine, report FROM machine_disks WHERE machine = ?", { only });
-    for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
+    for (const updraft::db::Row& row : rows ? *rows : updraft::db::Rows{})
     {
-        if (const auto parsed = Json::parse(q.text(1)))
+        const auto parsed = Json::parse(row.text(1));
+        auto report = parsed ? DiskReport::read(*parsed) : std::nullopt;
+        if (report)
         {
-            if (auto report = DiskReport::read(*parsed))
-            {
-                out.emplace(q.text(0), std::move(*report));
-            }
+            out.emplace(row.text(0), std::move(*report));
         }
     }
 

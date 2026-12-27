@@ -53,6 +53,10 @@ private:
     };
 
     static const Field kFields[7];
+
+    static bool readText(const base::Json& value, std::string* out);
+    static bool readList(const base::Json& value, bool (*valid)(std::string_view), std::vector<std::string>* out);
+    bool readMember(const std::string& key, const base::Json& value); // false: not known, or not as it should be
 };
 
 } // namespace updraft

@@ -9,6 +9,7 @@
 #include "updraft/model/Export.h"
 #include "updraft/model/SystemItem.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -64,6 +65,13 @@ private:
 
     static std::optional<SystemItem> entry(SystemItem::Kind kind, const std::string& name, const base::Json& o,
                                            std::string* why);
+    // The parts of parse(), in this order, into this one; false with a reason.
+    static bool refuse(std::string* why, std::string reason);
+    bool readReady(const base::Json& o, std::string* why);
+    bool readGiveBack(const base::Json& list, std::string* why);
+    bool readLists(const base::Json& o, std::string* why);
+    bool readEntries(SystemItem::Kind kind, const base::Json& list, std::map<std::string, std::string>* taken,
+                     std::string* why);
 };
 
 } // namespace updraft

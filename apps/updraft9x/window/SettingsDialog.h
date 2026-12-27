@@ -45,6 +45,7 @@ private:
     void showAll(); // everything that the book says
     void showViews();
     void showLines();
+    void showLine(std::size_t number, const Book::Line& line);
     void showField();
     void showButtons();
     void showSaid();

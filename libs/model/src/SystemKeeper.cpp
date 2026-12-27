@@ -209,9 +209,9 @@ SystemKeeper::Outcome SystemKeeper::pass(const Wish& wish, std::int64_t now)
 // it.
 void SystemKeeper::undoTrial()
 {
-    for (const auto& [id, e] : std::map(m_record.all()))
+    for (const auto& [id, entry] : std::map(m_record.all()))
     {
-        if (e.trial.isNull())
+        if (entry.trial.isNull())
         {
             continue;
         }
@@ -221,47 +221,52 @@ void SystemKeeper::undoTrial()
             return;
         }
 
-        const auto item = SystemItem::of(id, e.wanted, m_system);
-        SystemPart* systemPart = item ? part(item->kind) : nullptr;
-
-        if (item && !systemPart)
-        {
-            continue; // later: this agent can't now
-        }
-
-        const auto seen = systemPart ? systemPart->look(*item) : SystemPart::Seen{};
-
-        if (systemPart && seen.state.is == Is::Unknown)
-        {
-            continue;
-        }
-
-        if (systemPart && (e.ours.isNull() ? inPlace(seen.state) : systemPart->same(seen.now, e.ours)))
-        {
-            const auto done = systemPart->restore(*item, e.trial["there"]);
-            m_out.changes.push_back({ id, done.ok ? "undone" : "failed", done.why });
-
-            if (!done.ok)
-            {
-                continue;
-            }
-        }
-
-        Entry* mine = m_record.find(id);
-        if (e.trial["fresh"].asBool())
-        {
-            m_record.forget(id);
-        }
-        else
-        {
-            mine->wanted = e.trial["wanted"];
-            mine->ours = e.trial["ours"];
-            mine->set = e.trial["set"].asBool();
-            mine->trial = Json();
-        }
-
-        save();
+        undoTrialOf(id, entry);
     }
+}
+
+void SystemKeeper::undoTrialOf(const std::string& id, const Entry& entry)
+{
+    const auto item = SystemItem::of(id, entry.wanted, m_system);
+    SystemPart* systemPart = item ? part(item->kind) : nullptr;
+
+    if (item && !systemPart)
+    {
+        return; // later: this agent can't now
+    }
+
+    const auto seen = systemPart ? systemPart->look(*item) : SystemPart::Seen{};
+
+    if (systemPart && seen.state.is == Is::Unknown)
+    {
+        return;
+    }
+
+    if (systemPart && (entry.ours.isNull() ? inPlace(seen.state) : systemPart->same(seen.now, entry.ours)))
+    {
+        const auto done = systemPart->restore(*item, entry.trial["there"]);
+        m_out.changes.push_back({ id, done.ok ? "undone" : "failed", done.why });
+
+        if (!done.ok)
+        {
+            return;
+        }
+    }
+
+    Entry* recorded = m_record.find(id);
+    if (entry.trial["fresh"].asBool())
+    {
+        m_record.forget(id);
+    }
+    else
+    {
+        recorded->wanted = entry.trial["wanted"];
+        recorded->ours = entry.trial["ours"];
+        recorded->set = entry.trial["set"].asBool();
+        recorded->trial = Json();
+    }
+
+    save();
 }
 
 // The value from before, if ours is still there. Somebody else's is left alone.
@@ -387,29 +392,37 @@ void SystemKeeper::giveBack(const Wish& wish)
 
 void SystemKeeper::sameUnderOtherNames(const std::vector<const SystemItem*>& items)
 {
-    for (const SystemItem* i : items)
+    for (const SystemItem* item : items)
     {
-        if (m_record.find(i->id()))
+        if (!m_record.find(item->id()))
+        {
+            takeOtherName(*item, items);
+        }
+    }
+}
+
+void SystemKeeper::takeOtherName(const SystemItem& item, const std::vector<const SystemItem*>& items)
+{
+    for (const auto& [id, entry] : m_record.all())
+    {
+        const auto was = SystemItem::of(id, entry.wanted, m_system);
+        if (!was || was->about() != item.about())
         {
             continue;
         }
 
-        for (const auto& [id, e] : m_record.all())
+        const auto hasId = [&id = id](const SystemItem* one)
         {
-            const auto was = SystemItem::of(id, e.wanted, m_system);
-            if (!was || was->about() != i->about() ||
-                std::any_of(items.begin(), items.end(),
-                            [&id = id](const SystemItem* o)
-                            {
-                                return o->id() == id;
-                            }))
-            {
-                continue;
-            }
+            return one->id() == id;
+        };
 
-            m_record.rename(std::string(id), i->id());
-            break;
+        if (std::any_of(items.begin(), items.end(), hasId))
+        {
+            continue;
         }
+
+        m_record.rename(std::string(id), item.id());
+        return;
     }
 }
 

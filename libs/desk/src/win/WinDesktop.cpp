@@ -245,31 +245,20 @@ void WinDesktop::capture(int display, int maxFps, const FrameSink& sink, Pointer
 
     while (m_capturing)
     {
+        if (!dup && duplicate(display, &dup))
+        {
+            begunAt = Clock::now();
+            any = false;
+            continue;
+        }
+
+        if (!dup && Clock::now() - lostAt > std::chrono::seconds(10) && ordinaryDesktop())
+        {
+            return ended("capture");
+        }
+
         if (!dup)
         {
-            // at the start, after a mode change, and while UAC's prompt is up
-            if (m_everywhere)
-            {
-                InputDesktop::follow(); // access is lost when another desktop comes to the screen
-            }
-
-            const auto all = Output::all();
-            dup.emplace();
-
-            if (std::size_t(display) < all.size() && dup->begin(all[std::size_t(display)]))
-            {
-                begunAt = Clock::now();
-                any = false;
-                continue;
-            }
-
-            dup.reset();
-
-            if (Clock::now() - lostAt > std::chrono::seconds(10) && ordinaryDesktop())
-            {
-                return ended("capture");
-            }
-
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
             continue;
         }
@@ -300,6 +289,25 @@ void WinDesktop::capture(int display, int maxFps, const FrameSink& sink, Pointer
         std::this_thread::sleep_until(last + every); // changes meanwhile are gathered into the next picture
         last = Clock::now();
     }
+}
+
+bool WinDesktop::duplicate(int display, std::optional<Duplication>* dup) const
+{
+    if (m_everywhere)
+    {
+        InputDesktop::follow(); // access is lost when another desktop comes to the screen
+    }
+
+    const auto all = Output::all();
+    dup->emplace();
+
+    if (std::size_t(display) < all.size() && (*dup)->begin(all[std::size_t(display)]))
+    {
+        return true;
+    }
+
+    dup->reset();
+    return false;
 }
 
 void WinDesktop::ended(const std::string& reason)

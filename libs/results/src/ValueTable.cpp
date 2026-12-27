@@ -9,6 +9,36 @@ namespace updraft::results
 
 using base::Json;
 
+// What it printed is here, all of it, and short enough to be one value.
+bool ValueTable::isWhole(const Row& row, const TextStore& texts)
+{
+    const bool hasAll = row.text == Row::Text::Complete || row.text == Row::Text::ServerOpened ||
+                        (row.text == Row::Text::Unproven && !row.part);
+    return hasAll && row.err.empty() && texts.size(row.out) <= std::int64_t(kMaxValue);
+}
+
+void ValueTable::addColumns(const Json& object, std::vector<std::string>* columns)
+{
+    for (const auto& [key, value] : object.object())
+    {
+        if (std::ranges::find(*columns, key) == columns->end())
+        {
+            columns->push_back(key);
+        }
+    }
+}
+
+std::string ValueTable::valueOf(const Json& object, const std::string& column)
+{
+    if (!object.contains(column))
+    {
+        return {};
+    }
+
+    const Json& value = object[column];
+    return value.isString() ? value.asString() : value.dump();
+}
+
 std::optional<ValueTable> ValueTable::of(const Report& r, const std::vector<std::size_t>& which, const TextStore& texts)
 {
     std::vector<std::pair<std::size_t, std::string>> lines;
@@ -23,9 +53,7 @@ std::optional<ValueTable> ValueTable::of(const Report& r, const std::vector<std:
             continue;
         }
 
-        if ((row.text != Row::Text::Complete && row.text != Row::Text::ServerOpened &&
-             (row.text != Row::Text::Unproven || row.part)) ||
-            !row.err.empty() || texts.size(row.out) > std::int64_t(kMaxValue))
+        if (!isWhole(row, texts))
         {
             return std::nullopt;
         }
@@ -64,15 +92,9 @@ std::optional<ValueTable> ValueTable::of(const Report& r, const std::vector<std:
         return table;
     }
 
-    for (const Json& o : objects)
+    for (const Json& object : objects)
     {
-        for (const auto& [key, v] : o.object())
-        {
-            if (std::ranges::find(table.columns, key) == table.columns.end())
-            {
-                table.columns.push_back(key);
-            }
-        }
+        addColumns(object, &table.columns);
     }
 
     if (table.columns.empty() || table.columns.size() > kMaxColumns)
@@ -88,12 +110,9 @@ std::optional<ValueTable> ValueTable::of(const Report& r, const std::vector<std:
             {}
         };
 
-        for (const std::string& c : table.columns)
+        for (const std::string& column : table.columns)
         {
-            const Json& one = objects[n][c];
-            entry.values.push_back(one.isNull() && !objects[n].contains(c) ? std::string()
-                                   : one.isString()                        ? one.asString()
-                                                                           : one.dump());
+            entry.values.push_back(valueOf(objects[n], column));
         }
 
         table.entries.push_back(std::move(entry));

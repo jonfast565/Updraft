@@ -172,6 +172,25 @@ bool Line::block()
     return false;
 }
 
+bool Line::stepInBlock()
+{
+    if (starts(m_at, m_st->close))
+    {
+        m_at += m_st->close.size();
+        return --m_st->depth == 0;
+    }
+
+    if (starts(m_at, m_st->open))
+    {
+        m_at += m_st->open.size();
+        ++m_st->depth;
+        return false;
+    }
+
+    ++m_at;
+    return false;
+}
+
 void Line::closeBlock()
 {
     if (m_st->lineStart)
@@ -189,24 +208,10 @@ void Line::closeBlock()
 
     while (m_at < m_s.size())
     {
-        if (starts(m_at, m_st->close))
+        if (stepInBlock())
         {
-            m_at += m_st->close.size();
-
-            if (--m_st->depth == 0)
-            {
-                leave();
-                return;
-            }
-        }
-        else if (starts(m_at, m_st->open))
-        {
-            m_at += m_st->open.size();
-            ++m_st->depth;
-        }
-        else
-        {
-            ++m_at;
+            leave();
+            return;
         }
     }
 }
@@ -298,6 +303,37 @@ void Line::finishQuote(std::size_t from)
     }
 }
 
+bool Line::stepInQuote()
+{
+    if (m_st->escape && m_s[m_at] == m_st->escape)
+    {
+        m_escapedEnd = m_at + 1 >= m_s.size();
+        m_at = std::min(m_at + 2, m_s.size());
+        return false;
+    }
+
+    if (starts(m_at, m_st->close))
+    {
+        m_at += m_st->close.size();
+
+        if (m_st->doubled && starts(m_at, m_st->close))
+        {
+            m_at += m_st->close.size();
+            return false;
+        }
+
+        return --m_st->depth == 0 && !nextPart();
+    }
+
+    if (starts(m_at, m_st->open))
+    {
+        ++m_st->depth;
+    }
+
+    ++m_at;
+    return false;
+}
+
 bool Line::closeQuote()
 {
     m_escapedEnd = false;
@@ -317,34 +353,9 @@ bool Line::closeQuote()
 
     while (m_at < m_s.size())
     {
-        if (m_st->escape && m_s[m_at] == m_st->escape)
+        if (stepInQuote())
         {
-            m_escapedEnd = m_at + 1 >= m_s.size();
-            m_at = std::min(m_at + 2, m_s.size());
-        }
-        else if (starts(m_at, m_st->close))
-        {
-            m_at += m_st->close.size();
-
-            if (m_st->doubled && starts(m_at, m_st->close))
-            {
-                m_at += m_st->close.size();
-                continue;
-            }
-
-            if (--m_st->depth == 0 && !nextPart())
-            {
-                return true;
-            }
-        }
-        else if (starts(m_at, m_st->open))
-        {
-            ++m_st->depth;
-            ++m_at;
-        }
-        else
-        {
-            ++m_at;
+            return true;
         }
     }
 
@@ -435,6 +446,16 @@ bool Line::quoteWord()
     return delimited(d, view == u"s" || view == u"tr" || view == u"y" ? 1 : 0);
 }
 
+std::size_t Line::regexFlags(std::size_t i) const
+{
+    while (isAlpha(at(i)) && at(i) < 0x80)
+    {
+        ++i;
+    }
+
+    return i;
+}
+
 bool Line::regex()
 {
     if (!m_r.regexes || m_s[m_at] != u'/' || m_value || m_noRegex)
@@ -442,7 +463,7 @@ bool Line::regex()
         return false;
     }
 
-    bool set = false;
+    bool inSet = false;
     for (std::size_t i = m_at + 1; i < m_s.size(); ++i)
     {
         const char16_t c = m_s[i];
@@ -455,20 +476,15 @@ bool Line::regex()
 
         if (c == u'[')
         {
-            set = true;
+            inSet = true;
         }
         else if (c == u']')
         {
-            set = false;
+            inSet = false;
         }
-        else if (c == u'/' && !set)
+        else if (c == u'/' && !inSet)
         {
-            for (++i; isAlpha(at(i)) && at(i) < 0x80;)
-            {
-                ++i;
-            }
-
-            return take(i, T::String, true);
+            return take(regexFlags(i + 1), T::String, true);
         }
     }
 

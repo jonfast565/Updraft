@@ -11,6 +11,7 @@
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
 
+#include <QJsonObject>
 #include <QMenu>
 #include <QObject>
 #include <QSettings>
@@ -96,7 +97,20 @@ private:
     void updateMaintenance();
     void updateReady();
     void change(const QString& dir, const QString& product);
+    // The steps of the constructor, in the order of the menu.
+    void addStatus();
+    void addSoftware();
+    void addUpdates();
+    void addPages();
+    void connectAgent();
     void connectNotifications();
+
+    static QString nameOf(const QJsonObject& release); // "Acme App 2.1.0"
+    void onSessionNotice(const QString& kind, const QString& text);
+    void onApprovalNeeded(const QJsonObject& release);
+    void onUpdateReady(const QJsonObject& release);
+    void onJobFinished(const QJsonObject& job);
+    void onConnectionChanged(bool isConnected);
     void announce(const QString& category, const QString& key, const QString& title, const QString& body,
                   notify::Severity sev);
 

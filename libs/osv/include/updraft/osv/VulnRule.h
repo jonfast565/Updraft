@@ -50,6 +50,9 @@ private:
     static std::optional<int> semantic(const std::string& a, const std::string& b);
 
     static std::string condition(const Subject& s, const std::vector<Exposure::Span>& safe);
+    static std::string commentOn(const Subject& s, const Exposure& exposure, const std::string& subject,
+                                 std::string* note);
+    static std::string rule(const Subject& s, const std::vector<Exposure::Span>& safe);
     static std::string listOf(const std::vector<std::string>& ids);
 };
 

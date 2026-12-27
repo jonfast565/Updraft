@@ -34,6 +34,12 @@ private:
         out->append(unit);
     }
 
+    // Gives everything but the parameter sets, each behind its length.
+    static std::string takeApart(std::string_view stream, std::string_view* sps, std::string_view* pps);
+
+    // The sample only borrows `units`.
+    bool makeSample(std::string* units, CfRef<CMSampleBufferRef>* sample) const;
+
     bool begin(std::string_view sps, std::string_view pps);
 
     void stop()

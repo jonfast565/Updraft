@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <cstdint>
 
 namespace updraft::results
@@ -10,7 +11,6 @@ namespace updraft::results
 namespace
 {
 
-using Kind = LineDiff::Kind;
 using Lines = std::vector<std::string>;
 
 Lines split(std::string_view s)
@@ -23,65 +23,6 @@ Lines split(std::string_view s)
     }
 
     return lines;
-}
-
-// The longest common subsequence of the two middles, by the usual table.
-void middle(const Lines& a, std::size_t a0, std::size_t a1, const Lines& b, std::size_t b0, std::size_t b1,
-            std::vector<LineDiff::Line>* out)
-{
-    const std::size_t n = a1 - a0;
-    const std::size_t m = b1 - b0;
-    if (n + m <= LineDiff::kMaxMiddle && n > 0 && m > 0)
-    {
-        std::vector<std::uint16_t> list((n + 1) * (m + 1), 0);
-        const auto at = [&](std::size_t i, std::size_t j) -> std::uint16_t&
-        {
-            return list[i * (m + 1) + j];
-        };
-
-        for (std::size_t i = n; i-- > 0;)
-        {
-            for (std::size_t j = m; j-- > 0;)
-            {
-                at(i, j) =
-                    a[a0 + i] == b[b0 + j] ? std::uint16_t(at(i + 1, j + 1) + 1) : std::max(at(i + 1, j), at(i, j + 1));
-            }
-        }
-
-        std::size_t i = 0;
-        std::size_t j = 0;
-
-        while (i < n && j < m)
-        {
-            if (a[a0 + i] == b[b0 + j])
-            {
-                out->push_back({ Kind::Same, a[a0 + i] });
-                ++i;
-                ++j;
-            }
-            else if (at(i + 1, j) >= at(i, j + 1))
-            {
-                out->push_back({ Kind::Removed, a[a0 + i++] });
-            }
-            else
-            {
-                out->push_back({ Kind::Added, b[b0 + j++] });
-            }
-        }
-
-        a0 += i;
-        b0 += j;
-    }
-
-    for (; a0 < a1; ++a0)
-    {
-        out->push_back({ Kind::Removed, a[a0] });
-    }
-
-    for (; b0 < b1; ++b0)
-    {
-        out->push_back({ Kind::Added, b[b0] });
-    }
 }
 
 } // namespace
@@ -111,7 +52,8 @@ std::vector<LineDiff::Line> LineDiff::between(std::string_view from, std::string
         out.push_back({ Kind::Same, lines[i] });
     }
 
-    middle(lines, head, lines.size() - tail, parts, head, parts.size() - tail, &out);
+    addMiddle(std::span(lines).subspan(head, lines.size() - tail - head),
+              std::span(parts).subspan(head, parts.size() - tail - head), &out);
 
     for (std::size_t i = lines.size() - tail; i < lines.size(); ++i)
     {
@@ -119,6 +61,72 @@ std::vector<LineDiff::Line> LineDiff::between(std::string_view from, std::string
     }
 
     return out;
+}
+
+void LineDiff::addMiddle(std::span<const std::string> from, std::span<const std::string> to, std::vector<Line>* out)
+{
+    std::size_t i = 0;
+    std::size_t j = 0;
+
+    if (from.size() + to.size() <= kMaxMiddle && !from.empty() && !to.empty())
+    {
+        lineUp(from, to, &i, &j, out);
+    }
+
+    for (; i < from.size(); ++i)
+    {
+        out->push_back({ Kind::Removed, from[i] });
+    }
+
+    for (; j < to.size(); ++j)
+    {
+        out->push_back({ Kind::Added, to[j] });
+    }
+}
+
+// The longest common subsequence of the two middles, by the usual table.
+void LineDiff::lineUp(std::span<const std::string> from, std::span<const std::string> to, std::size_t* fromDone,
+                      std::size_t* toDone, std::vector<Line>* out)
+{
+    const std::size_t n = from.size();
+    const std::size_t m = to.size();
+    std::vector<std::uint16_t> list((n + 1) * (m + 1), 0);
+    const auto at = [&](std::size_t row, std::size_t column) -> std::uint16_t&
+    {
+        return list[row * (m + 1) + column];
+    };
+
+    for (std::size_t i = n; i-- > 0;)
+    {
+        for (std::size_t j = m; j-- > 0;)
+        {
+            at(i, j) = from[i] == to[j] ? std::uint16_t(at(i + 1, j + 1) + 1) : std::max(at(i + 1, j), at(i, j + 1));
+        }
+    }
+
+    std::size_t i = 0;
+    std::size_t j = 0;
+
+    while (i < n && j < m)
+    {
+        if (from[i] == to[j])
+        {
+            out->push_back({ Kind::Same, from[i] });
+            ++i;
+            ++j;
+        }
+        else if (at(i + 1, j) >= at(i, j + 1))
+        {
+            out->push_back({ Kind::Removed, from[i++] });
+        }
+        else
+        {
+            out->push_back({ Kind::Added, to[j++] });
+        }
+    }
+
+    *fromDone = i;
+    *toDone = j;
 }
 
 std::string LineDiff::text(const std::vector<Line>& lines, int context)
@@ -144,13 +152,13 @@ std::string LineDiff::text(const std::vector<Line>& lines, int context)
 
     for (std::size_t i = 0; i < lines.size(); ++i)
     {
+        if (!keep[i] && (i == 0 || keep[i - 1]))
+        {
+            out += "…\n";
+        }
+
         if (!keep[i])
         {
-            if (i == 0 || keep[i - 1])
-            {
-                out += "…\n";
-            }
-
             continue;
         }
 

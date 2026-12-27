@@ -388,24 +388,7 @@ private:
         {
             std::uint8_t* to = out->data() + std::ptrdiff_t(y) * out->stride();
             std::memcpy(to, from + std::size_t(y) * b.pitches[0], std::size_t(b.width) * 4);
-
-            if (order->swapped)
-            {
-                for (std::uint32_t x = 0; x < b.width; ++x)
-                {
-                    std::swap(to[x * 4], to[x * 4 + 2]);
-                }
-            }
-
-            if (!order->opaque)
-            {
-                continue;
-            }
-
-            for (std::uint32_t x = 0; x < b.width; ++x)
-            {
-                to[x * 4 + 3] = 255;
-            }
+            putInOrder(to, b.width, *order);
         }
 
         sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
@@ -453,6 +436,20 @@ private:
         }
     }
 
+    // A row as blue, green, red, alpha.
+    static void putInOrder(std::uint8_t* row, std::uint32_t width, const Order& order)
+    {
+        for (std::uint32_t x = 0; order.swapped && x < width; ++x)
+        {
+            std::swap(row[x * 4], row[x * 4 + 2]);
+        }
+
+        for (std::uint32_t x = 0; order.opaque && x < width; ++x)
+        {
+            row[x * 4 + 3] = 255;
+        }
+    }
+
     // Puts what a plane shows where it shows it. `blend`: over what is there, its colours already multiplied, as cards
     // take pointers.
     static void lay(const Picture& from, const Shown& s, Picture* to, bool blend)
@@ -473,12 +470,17 @@ private:
                 continue;
             }
 
-            for (int i = 0; i < (right - left) * 4; i += 4)
+            blendRow(a, b, (right - left) * 4);
+        }
+    }
+
+    static void blendRow(const std::uint8_t* from, std::uint8_t* to, int bytes)
+    {
+        for (int i = 0; i < bytes; i += 4)
+        {
+            for (int c = 0; c < 3; ++c)
             {
-                for (int c = 0; c < 3; ++c)
-                {
-                    b[i + c] = std::uint8_t(std::min(255, a[i + c] + b[i + c] * (255 - a[i + 3]) / 255));
-                }
+                to[i + c] = std::uint8_t(std::min(255, from[i + c] + to[i + c] * (255 - from[i + 3]) / 255));
             }
         }
     }

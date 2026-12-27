@@ -67,7 +67,7 @@ public:
     bool endNow(const std::string& account); // at the computer; false: there is none
     // A signed change that ends a time or makes it for good, through the queue like any other. Everything else goes to
     // AccountKeeper::add.
-    std::string change(const std::string& command, const fleet::AccountChange& c);
+    std::string change(const std::string& command, const fleet::AccountChange& change);
 
     bool any() const;                                      // running or not taken back
     const AdminTerm* of(const std::string& account) const; // running or not taken back
@@ -103,10 +103,18 @@ private:
 
     Term* open(const std::string& account);
     Term* byId(const std::string& id);
-    std::optional<Outcome> begin(const Wanted& w, const std::string& id, const AccountReport& now);
+    std::optional<Outcome> begin(const Wanted& wanted, const std::string& id, const AccountReport& now);
+    // What is answered without giving anything; empty: a time begins, or the running one gets a new end.
+    static std::optional<Outcome> answeredAtOnce(const Term* running, const std::string& account,
+                                                 const AccountReport& now);
+    static AdminTerm shownOf(const Wanted& wanted, const std::string& id, base::TimePoint since);
+    void beginNew(Term term, const AccountReport& now);
+    void changed(const fleet::AccountChange& change);
+    void keepAdministrator(const std::string& name);
+    void noteAdded(Term& term, const AccountReport& after);
     void given(const std::string& id, const Outcome& o);
     void takeBack(Term& t);
-    void takenBack(const std::string& id, const Outcome& o, const AccountReport& after);
+    void takenBack(const std::string& id, const Outcome& outcome, const AccountReport& after);
     void close(Term& t, const std::string& end);
     void count(); // the time that has gone by
     void read(const std::string& saved);

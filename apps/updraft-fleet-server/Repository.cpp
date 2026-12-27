@@ -210,6 +210,28 @@ bool Repository::names(const Json& policy, const std::string& product, const std
     return in(in, policy["products"][product]);
 }
 
+std::optional<std::string> Repository::approverOf(const updraft::Trust& trust, const std::string& manifest,
+                                                  const std::string& signature)
+{
+    std::optional<std::string> name;
+    const auto& file = trust.file();
+
+    if (!file)
+    {
+        return name;
+    }
+
+    for (const updraft::Account& account : file->accounts)
+    {
+        if (updraft::certs::TrustEditor::approvedBy(account, { manifest, signature }))
+        {
+            name = account.label.empty() ? account.id : account.label;
+        }
+    }
+
+    return name;
+}
+
 Repository::Json Repository::describe(const std::string& product, const std::string& tag, const Json& policy,
                                       const updraft::Trust& trust, TimePoint now) const
 {
@@ -218,38 +240,32 @@ Repository::Json Repository::describe(const std::string& product, const std::str
     const auto signature = Fs::readFile(folder + "/manifest.json.sig", updraft::Signatures::kMaxBytes);
     Json out = Json().set("product", product).set("tag", tag).set("bytes", bytesIn(folder));
     std::string why;
-    const auto m = json && signature ? Manifest::fromJson(*json, &why) : std::nullopt;
+    const auto manifest = json && signature ? Manifest::fromJson(*json, &why) : std::nullopt;
 
-    if (!m)
+    if (!manifest)
     {
         return out.set("problem", why.empty() ? "it is not complete" : why);
     }
 
     Json platforms = Json::Array{};
 
-    for (const auto& a : m->artifacts)
+    for (const auto& artifact : manifest->artifacts)
     {
-        platforms.push(a.platform);
+        platforms.push(artifact.platform);
     }
 
-    out.set("version", m->version.toString())
+    out.set("version", manifest->version.toString())
         .set("platforms", std::move(platforms))
-        .set("used", names(policy, product, m->version.toString()));
+        .set("used", names(policy, product, manifest->version.toString()));
 
-    if (m->released)
+    if (manifest->released)
     {
-        out.set("released", Time::toIso(*m->released));
+        out.set("released", Time::toIso(*manifest->released));
     }
 
-    if (const auto& file = trust.file())
+    if (const auto approver = approverOf(trust, *json, *signature))
     {
-        for (const updraft::Account& a : file->accounts)
-        {
-            if (updraft::certs::TrustEditor::approvedBy(a, { *json, *signature }))
-            {
-                out.set("by", a.label.empty() ? a.id : a.label);
-            }
-        }
+        out.set("by", *approver);
     }
 
     if (why = trust.vouched(updraft::DocumentKind::Release, updraft::Right::kRelease, *json, *signature, now);
@@ -259,6 +275,18 @@ Repository::Json Repository::describe(const std::string& product, const std::str
     }
 
     return out;
+}
+
+void Repository::findTags(const files::path& product, std::set<std::pair<std::string, std::string>>* found)
+{
+    std::error_code ec;
+    for (const auto& tag : files::directory_iterator(product, ec))
+    {
+        if (found->size() < kMaxReleases && tag.is_directory(ec))
+        {
+            found->emplace(Fs::utf8(product.filename()), Fs::utf8(tag.path().filename()));
+        }
+    }
 }
 
 Repository::Answer Repository::list(TimePoint now) const
@@ -271,13 +299,7 @@ Repository::Answer Repository::list(TimePoint now) const
     std::error_code ec;
     for (const auto& product : files::directory_iterator(Fs::path(m_folder + "/releases"), ec))
     {
-        for (const auto& tag : files::directory_iterator(product.path(), ec))
-        {
-            if (found.size() < kMaxReleases && tag.is_directory(ec))
-            {
-                found.emplace(Fs::utf8(product.path().filename()), Fs::utf8(tag.path().filename()));
-            }
-        }
+        findTags(product.path(), &found);
     }
 
     for (const auto& [product, tag] : found)
@@ -464,6 +486,77 @@ std::string Repository::expect(const std::map<std::string, std::int64_t>& sizes)
     return {};
 }
 
+std::optional<Repository::Answer> Repository::joinExisting(Upload* upload, std::map<std::string, std::int64_t>* sizes)
+{
+    const std::string folder = releaseOf(upload->product, upload->tag);
+    const auto there = Fs::readFile(folder + "/manifest.json", kMaxManifest);
+
+    if (!there)
+    {
+        return std::nullopt;
+    }
+
+    if (*there == upload->json)
+    {
+        return Answer
+        {
+            200,
+            Json()
+                .set("done", true)
+                .set("product", upload->product)
+                .set("version", upload->version)
+                .set("tag", upload->tag)
+                .set("ok", true)
+        };
+    }
+
+    if (const std::string why = ReleaseJoin::problem(*there, upload->json); !why.empty())
+    {
+        return no(409, why);
+    }
+
+    const auto all = *sizes;
+    const auto isThere = [&](const auto& file)
+    {
+        // its files are there and stay
+        const bool has = Fs::existsAny(folder + "/" + file.first);
+
+        if (has)
+        {
+            sizes->erase(file.second);
+        }
+
+        return has;
+    };
+
+    std::erase_if(upload->files, isThere);
+
+    for (const auto& [name, sha256] : upload->files)
+    {
+        sizes->try_emplace(sha256, all.at(sha256)); // two names, one content
+    }
+
+    return std::nullopt;
+}
+
+Repository::Json Repository::progress(const Upload& upload) const
+{
+    Json list = Json::Array{};
+
+    for (const auto& [name, sha256] : upload.files)
+    {
+        const File& file = m_files.at(sha256);
+        list.push(Json()
+                      .set("name", name)
+                      .set("sha256", sha256)
+                      .set("size", file.size)
+                      .set("have", file.have)
+                      .set("ready", file.ready));
+    }
+
+    return list;
+}
+
 Repository::Answer Repository::begin(const Json& body, TimePoint now)
 {
     Upload upload;
@@ -477,46 +570,9 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
 
     const std::string id = Crypto::sha256Hex(upload.json + '\n' + upload.signature + '\n' + upload.tag).substr(0, 32);
 
-    if (const auto there = Fs::readFile(releaseOf(upload.product, upload.tag) + "/manifest.json", kMaxManifest))
+    if (const auto answer = joinExisting(&upload, &sizes))
     {
-        if (*there == upload.json)
-        {
-            return
-            {
-                200, Json()
-                         .set("done", true)
-                         .set("product", upload.product)
-                         .set("version", upload.version)
-                         .set("tag", upload.tag)
-                         .set("ok", true)
-            };
-        }
-
-        if (const std::string why = ReleaseJoin::problem(*there, upload.json); !why.empty())
-        {
-            return no(409, why);
-        }
-
-        const auto all = sizes;
-        const auto matches = [&](const auto& f)
-        {
-            // its files are there and stay
-            const bool has = Fs::existsAny(releaseOf(upload.product, upload.tag) + "/" + f.first);
-
-            if (has)
-            {
-                sizes.erase(f.second);
-            }
-
-            return has;
-        };
-
-        std::erase_if(upload.files, matches);
-
-        for (const auto& f : upload.files)
-        {
-            sizes.try_emplace(f.second, all.at(f.second)); // two names, one content
-        }
+        return *answer;
     }
 
     if (!m_uploads.count(id) && m_uploads.size() >= kMaxWaiting)
@@ -534,9 +590,9 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
                        .first->second; // the release may have got files since this was begun
     mine.touched = now;
 
-    const auto isReady = [this](const auto& f)
+    const auto isReady = [this](const auto& file)
     {
-        const auto it = m_files.find(f.second);
+        const auto it = m_files.find(file.second);
         return it != m_files.end() && it->second.ready;
     };
 
@@ -545,20 +601,7 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
         return place(id, now);
     }
 
-    Json list = Json::Array{};
-
-    for (const auto& [name, sha256] : mine.files)
-    {
-        const File& file = m_files.at(sha256);
-        list.push(Json()
-                      .set("name", name)
-                      .set("sha256", sha256)
-                      .set("size", file.size)
-                      .set("have", file.have)
-                      .set("ready", file.ready));
-    }
-
-    return { 200, Json().set("id", id).set("part", m_part).set("files", std::move(list)).set("ok", true) };
+    return { 200, Json().set("id", id).set("part", m_part).set("files", progress(mine)).set("ok", true) };
 }
 
 std::string Repository::append(File* f, const std::string& path, std::string_view bytes)
@@ -830,18 +873,20 @@ Repository::Answer Repository::icons(const Json& body, TimePoint now)
     return { 200, out.set("ok", true) };
 }
 
+bool Repository::lacksIcon(const Json& change, bool plain) const
+{
+    const std::string hash = change["fields"][plain ? "icon_plain" : "icon"].asString();
+    return change["do"].asString() == "describe" && updraft::KeyFingerprint::valid(hash) &&
+           !Fs::existsAny(m_folder + "/" + SoftwareIcon::place(hash, plain));
+}
+
 std::string Repository::missingIcon(const Json& changes) const
 {
-    for (const Json& c : changes.array())
+    for (const Json& change : changes.array())
     {
-        for (const bool plain : { false, true })
+        if (lacksIcon(change, false) || lacksIcon(change, true))
         {
-            const std::string hash = c["fields"][plain ? "icon_plain" : "icon"].asString();
-            if (c["do"].asString() == "describe" && updraft::KeyFingerprint::valid(hash) &&
-                !Fs::existsAny(m_folder + "/" + SoftwareIcon::place(hash, plain)))
-            {
-                return "The picture of " + c["package"].asString() + " is not on this server. Upload it first.";
-            }
+            return "The picture of " + change["package"].asString() + " is not on this server. Upload it first.";
         }
     }
 

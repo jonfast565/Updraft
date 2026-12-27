@@ -15,16 +15,25 @@
 #include "updraft/fleet/AuditEntry.h"
 #include "updraft/fleet/AuditPage.h"
 #include "updraft/fleet/BuiltCommand.h"
+#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandTarget.h"
 #include "updraft/fleet/CommandVerifier.h"
 #include "updraft/fleet/MachineTags.h"
+#include "updraft/keys/ApprovalKey.h"
+#include "updraft/model/Trust.h"
 #include "updraft/sealed_script/PageReader.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
+#include <optional>
 #include <utility>
+
+class SealedCommand;
 
 // The verbs, one handler each.
 class Verbs
@@ -150,6 +159,66 @@ public:
     int audit() const;
 
 private:
+    // What a push asks for: the part of its action, and the machines.
+    struct PushContent
+    {
+        updraft::fleet::CommandAction action = updraft::fleet::CommandAction::CheckNow;
+        updraft::fleet::Script script;
+        std::optional<updraft::fleet::TaskSchedule> times;
+        updraft::fleet::UserMessage message;
+        updraft::fleet::AccountChange account;
+        updraft::fleet::Fetch fetch;
+        updraft::fleet::Netboot netboot;
+        updraft::fleet::Packages packages;
+        updraft::fleet::Vms vms;
+        updraft::fleet::JobControl job;
+        updraft::fleet::Collect collect;
+        updraft::fleet::Macro macro;
+        updraft::fleet::Wake wake;
+        updraft::fleet::CommandTarget target;
+    };
+
+    // Who approves a push, and how it goes out.
+    struct PushWay
+    {
+        std::optional<SnapshotFirst> first;
+        updraft::keys::ApprovalKey key;
+        std::optional<updraft::Trust> trust;
+        std::string account;
+        bool needsTwo = false;
+        int minutes = 0;                       // how long it stays valid
+        std::shared_ptr<SealedCommand> sealed; // a script
+    };
+
+    // These say what is wrong on stderr.
+    bool readContent(PushContent* content) const;
+    bool readTimes(PushContent* content) const;
+    bool readPart(PushContent* content) const; // what the action needs besides a script
+
+    // Finds the key and whose it is. Anything but kOk ends the push.
+    int readApproval(const PushContent& content, PushWay* way) const;
+    static std::string pushProblem(const PushContent& content, const PushWay& way);
+    int minutesOf(const PushContent& content, const PushWay& way) const;
+
+    updraft::fleet::BuiltCommand buildClear(const PushContent& content, int minutes, std::int64_t last) const;
+    updraft::fleet::BuiltCommand build(const PushContent& content, const PushWay& way, std::int64_t last) const;
+    int buildAndSend(const PushContent& content, PushWay* way) const;
+    int send(const PushContent& content, const PushWay& way, const updraft::fleet::Command& command) const;
+
+    // What to look at next, and with which command.
+    void sayNext(const PushContent& content, int minutes, const std::string& id, std::ostream& say) const;
+    static bool hasOutput(const PushContent& content);
+
+    // One page of what follow() shows.
+    std::optional<updraft::base::Json> outputPage(const std::string& path, const std::string& log,
+                                                  const std::string& machine, std::int64_t after,
+                                                  std::string* why) const;
+    static void printChunks(const updraft::base::Json& page);
+    // The exit code after the last page: of `log`, or without one of the command `id`.
+    int finish(const updraft::base::Json& page, const std::string& id, const std::string& log,
+               const std::string& machine, bool gone) const;
+    void printPage(const updraft::fleet::AuditPage& page) const;
+
     static constexpr int kGuardedMinutes =
         60; // how long a snapshot, and a push after one, is waited for and valid; also a revert
     static constexpr int kForever = 10 * 365 * 24 * 60;

@@ -138,6 +138,7 @@ private:
     base::Json fields() const;    // as the catalogue has them; null = none
     base::Json different() const; // only what is to be changed
     Grant grant() const;
+    void fillNames(Grant* grant) const;      // what each package manager calls it
     QString judged(const char* field) const; // what the parser says about one field
     QString grantJudged(const QString& field) const;
     QString idProblem() const;

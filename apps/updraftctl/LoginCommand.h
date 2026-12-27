@@ -7,6 +7,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/Session.h"
+#include "updraft/fleet_client/SignIn.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <functional>
@@ -45,7 +46,12 @@ public:
 
 private:
     struct Client;
-    static int login(Client& c, const std::string& user, bool sso);
+    static int login(Client& client, const std::string& user, bool sso);
+    static int loginWithCompany(Client& client, const updraft::fleet_client::SignIn::Options& options);
+    static updraft::fleet_client::SignIn::Options optionsOf(Client& client);
+    // Why this person can't sign in there this way, or "".
+    static std::string problemOf(const Client& client, const updraft::fleet_client::SignIn::Options& options,
+                                 const std::string& user, bool sso);
     static int logout(Client& c);
     static int whoami(Client& c, bool json);
     static int choosePassword(Client& c, updraft::fleet_client::Session session, const std::string& current);

@@ -233,6 +233,15 @@ void ConsoleCore::onConnection(bool ok, const QString& problem)
 // The script editor, the results views and sending again.
 void ConsoleCore::connectDesks()
 {
+    m_desk = new ScriptDesk(m_client, scriptConsole(), {}, this);
+    m_resultsDesk = new ResultsDesk(m_client, this);
+    m_resultsDesk->setNames(&m_scriptNames);
+    connect(m_resultsDesk, &ResultsDesk::notificationRaised, this, &ConsoleCore::notificationRaised);
+    m_pushAgain = new PushAgain(m_client, pushConsole(), this);
+}
+
+ScriptDesk::Console ConsoleCore::scriptConsole()
+{
     ScriptDesk::Console console;
     console.send = [this](const fleet::Command& command, const keys::KeyRef& key, const PrivateScripts::To& to,
                           PushController::Done done)
@@ -292,52 +301,53 @@ void ConsoleCore::connectDesks()
         return m_selected ? m_selected() : QStringList();
     };
 
-    m_desk = new ScriptDesk(m_client, std::move(console), {}, this);
-    m_resultsDesk = new ResultsDesk(m_client, this);
-    m_resultsDesk->setNames(&m_scriptNames);
-    connect(m_resultsDesk, &ResultsDesk::notificationRaised, this, &ConsoleCore::notificationRaised);
-    PushAgain::Console otherConsole;
-    otherConsole.confirm = [this](const BuiltCommand& built, const QString& summary)
+    return console;
+}
+
+PushAgain::Console ConsoleCore::pushConsole()
+{
+    PushAgain::Console console;
+    console.confirm = [this](const BuiltCommand& built, const QString& summary)
     {
         requestControl(built, summary, {}, {}, true);
     };
 
-    otherConsole.script = [this](const ScriptRunRequest& r)
+    console.script = [this](const ScriptRunRequest& request)
     {
-        m_desk->offer(r);
+        m_desk->offer(request);
     };
 
-    otherConsole.needsTwo = [this](fleet::CommandAction action)
+    console.needsTwo = [this](fleet::CommandAction action)
     {
         return needsTwo(action);
     };
 
-    otherConsole.lastSerial = [this]
+    console.lastSerial = [this]
     {
         return lastSerial();
     };
 
-    otherConsole.notice = [this](const QString& text, Tone tone)
+    console.notice = [this](const QString& text, Tone tone)
     {
         showNotice(text, tone);
     };
 
-    otherConsole.open = [this](const fleet::Command& c)
+    console.open = [this](const fleet::Command& command)
     {
-        return m_private->open(c);
+        return m_private->open(command);
     };
 
-    otherConsole.nameOf = [this](const QString& command)
+    console.nameOf = [this](const QString& command)
     {
         return m_scriptNames.of(command);
     };
 
-    otherConsole.trust = [this]
+    console.trust = [this]
     {
         return m_trust->trust();
     };
 
-    m_pushAgain = new PushAgain(m_client, std::move(otherConsole), this);
+    return console;
 }
 
 // An older server ignores the condition and answers with every machine: an answer that does not repeat it is not used.
@@ -847,23 +857,12 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     }
 
     const auto timed = std::ranges::count_if(jobs, &JobControls::scheduled);
-    const QString later =
-        op != Op::Pause ? QString()
-        : timed == 0    ? QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.")
-        : timed == jobs.size()
-            ? QStringLiteral(" It stays paused until you resume it.")
-            : QStringLiteral(
-                  " Schedules stay paused until you resume them. The rest goes on by itself after 24 hours.");
-    std::map<QString, QStringList> machines; // one command controls one command's work, on any of its machines
-    QStringList lines;
+    const QString later = op == Op::Pause ? whenResumed(timed, jobs.size()) : QString();
+    JobMachines machines;
 
-    for (const QJsonObject& j : jobs)
+    for (const QJsonObject& job : jobs)
     {
-        const QString command = j.value(u"command").toString();
-        const QString machine = j.value(u"machine").toString();
-        machines[command] << machine;
-        lines << QStringLiteral("%1 (%2) on %3")
-                     .arg(m_scriptNames.describeJob(j), command, MachinesModel::displayName(machineById(machine)));
+        machines[job.value(u"command").toString()] << job.value(u"machine").toString();
     }
 
     if (jobs.size() == 1)
@@ -887,23 +886,74 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
                               {}, {}, true);
     }
 
+    controlSeveral(op, jobs, machines, later);
+}
+
+QString ConsoleCore::whenResumed(qsizetype timed, qsizetype all)
+{
+    if (timed == 0)
+    {
+        return QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.");
+    }
+
+    if (timed == all)
+    {
+        return QStringLiteral(" It stays paused until you resume it.");
+    }
+
+    return QStringLiteral(" Schedules stay paused until you resume them. The rest goes on by itself after 24 hours.");
+}
+
+void ConsoleCore::controlSeveral(fleet::JobControl::Op op, const QList<QJsonObject>& jobs, const JobMachines& machines,
+                                 const QString& later)
+{
     if (!operatorOrSay())
     {
         return;
     }
 
-    std::vector<fleet::Command> commands;
-    qint64 last = lastSerial();
+    QStringList lines;
     std::vector<std::string> all;
 
-    for (const QJsonObject& j : jobs)
+    for (const QJsonObject& job : jobs)
     {
-        if (std::string id = j.value(u"machine").toString().toStdString(); std::ranges::find(all, id) == all.end())
+        const QString machine = job.value(u"machine").toString();
+        lines << QStringLiteral("%1 (%2) on %3")
+                     .arg(m_scriptNames.describeJob(job), job.value(u"command").toString(),
+                          MachinesModel::displayName(machineById(machine)));
+
+        if (std::string id = machine.toStdString(); std::ranges::find(all, id) == all.end())
         {
             all.push_back(std::move(id));
         }
     }
 
+    auto commands = jobCommands(op, machines);
+
+    if (!commands)
+    {
+        return;
+    }
+
+    auto sendAll = [this, commands = std::move(*commands)](const keys::KeyRef& key)
+    {
+        sendInTurn(commands, key);
+    };
+
+    askWhichKey(fleet::CommandAction::Job,
+                QStringLiteral("%1 %2 jobs:\n%3%4")
+                    .arg(JobControls::opText(op))
+                    .arg(jobs.size())
+                    .arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()),
+                {}, m_joinDesk->doubts(all), std::move(sendAll));
+}
+
+std::optional<std::vector<fleet::Command>> ConsoleCore::jobCommands(fleet::JobControl::Op op,
+                                                                    const JobMachines& machines)
+{
+    std::vector<fleet::Command> commands;
+
+    qint64 last = lastSerial();
     for (const auto& [command, on] : machines)
     {
         BuiltCommand built = jobCommand(op, command, on, last);
@@ -915,23 +965,15 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
 
         if (!built.command)
         {
-            return showNotice(QString::fromStdString(built.error), Tone::Danger);
+            showNotice(QString::fromStdString(built.error), Tone::Danger);
+            return std::nullopt;
         }
 
         last = built.command->serial;
         commands.push_back(*built.command);
     }
 
-    askWhichKey(fleet::CommandAction::Job,
-                QStringLiteral("%1 %2 jobs:\n%3%4")
-                    .arg(JobControls::opText(op))
-                    .arg(jobs.size())
-                    .arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()),
-                {}, m_joinDesk->doubts(all),
-                [this, commands = std::move(commands)](const keys::KeyRef& key)
-                {
-                    sendInTurn(commands, key);
-                });
+    return commands;
 }
 
 void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef& key, PushController::Done done)

@@ -77,6 +77,8 @@ private:
     static void accounts(const Json& entry, std::vector<Heard>* out);
     void software(const Json& entry, std::vector<Heard>* out) const;
     static std::vector<Change> between(Known* known, const Known& now);
+    static void compare(Known* known, const std::string& item, const std::string& value,
+                        std::vector<Change>* out); // one item of between()
     static bool same(const std::string& item, const std::string& a, const std::string& b);
     static std::string listOf(const std::string& item);
     static void put(Known* k, const std::string& item, const std::string& value);

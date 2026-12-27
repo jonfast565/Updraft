@@ -30,6 +30,9 @@ public:
     bool migrate(Database& db, int target, std::string* err) const;
 
 private:
+    static bool fail(std::string* err, const std::string& why);
+    bool stepFrom(Database& db, int version, std::string* err) const; // to the next one, in a transaction
+
     std::vector<Step> m_steps;
 };
 

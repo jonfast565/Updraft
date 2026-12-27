@@ -203,6 +203,21 @@ bool TargetModel::allShown() const
     return !rows.isEmpty() && std::ranges::all_of(rows, matches);
 }
 
+QStringList TargetModel::chosenNames() const
+{
+    QStringList names;
+
+    for (const QJsonValue& machine : m_all)
+    {
+        if (m_on.contains(machine[u"id"].toString()))
+        {
+            names << MachinesModel::displayName(machine.toObject());
+        }
+    }
+
+    return names;
+}
+
 QString TargetModel::text() const
 {
     if (m_kind == Everyone)
@@ -215,21 +230,7 @@ QString TargetModel::text() const
         return {};
     }
 
-    QStringList names = m_groups.chosen();
-
-    if (m_kind == Chosen)
-    {
-        names.clear();
-
-        for (const QJsonValue& m : m_all)
-        {
-            if (m_on.contains(m[u"id"].toString()))
-            {
-                names << MachinesModel::displayName(m.toObject());
-            }
-        }
-    }
-
+    const QStringList names = m_kind == Chosen ? chosenNames() : m_groups.chosen();
     const QString shown = names.mid(0, 6).join(QStringLiteral(", "));
     const QString all = names.size() > 6 ? tr("%1 and %2 more").arg(shown).arg(names.size() - 6) : shown;
     return m_kind == Groups && !names.isEmpty() ? tr("Groups: %1").arg(all) : all;

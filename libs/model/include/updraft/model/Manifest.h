@@ -40,6 +40,9 @@ struct UPDRAFT_MODEL_EXPORT Manifest
     const Artifact* artifactFor(std::string_view platformId) const;
 
     static std::optional<Artifact> parseArtifact(const base::Json& a, std::string* error);
+
+private:
+    bool readArtifacts(const base::Json& list, std::string* error);
 };
 
 } // namespace updraft

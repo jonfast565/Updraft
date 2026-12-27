@@ -29,6 +29,7 @@ private:
     {}
 
     std::optional<Picture> picture(int wide, int high);
+    bool readRow(int y, Picture* out, bool* opaque); // `opaque` becomes true when a pixel of it isn't clear
 
     std::array<std::uint8_t, 4> pixel(std::uint64_t row, std::uint64_t x); // blue, green, red, opacity
 

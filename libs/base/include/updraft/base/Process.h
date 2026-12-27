@@ -120,6 +120,10 @@ public:
 private:
     static bool isExecutableFile(const std::filesystem::path& p);
     static std::vector<std::filesystem::path> candidates(const std::filesystem::path& p);
+    static std::string firstExecutable(const std::filesystem::path& given); // of its candidates; "" if none is one
+    static std::string firstWithEnding(const std::string& path, const std::vector<std::string>& endings,
+                                       const std::function<bool(const std::string&)>& isFile);
+    static std::string windowsArgument(const std::string& argument); // quoted where it has to be
 };
 
 } // namespace updraft::base

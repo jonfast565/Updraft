@@ -8,6 +8,7 @@
 #include "updraft/model/Signatures.h"
 #include "updraft/model/StepBack.h"
 
+#include <algorithm>
 #include <regex>
 
 namespace updraft::publish
@@ -142,8 +143,62 @@ std::string PolicyEditor::promote(const std::string& prod, const std::string& ch
     return {};
 }
 
+std::string PolicyEditor::setInstallAt(Obj* entry, const std::string& installAt)
+{
+    if (installAt.empty())
+    {
+        entry->erase("install_at");
+        return {};
+    }
+
+    const auto time = InstallSchedule::parseTime(installAt);
+
+    if (!time)
+    {
+        return "install-at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z";
+    }
+
+    if (*time < base::Time::now())
+    {
+        m_warnings.push_back("install-at is in the past: machines will install as soon as they have downloaded it");
+    }
+
+    (*entry)["install_at"] = installAt;
+
+    static const std::regex offset("(Z|[+-][0-9]{2}:?[0-9]{2})$");
+    if (!std::regex_search(installAt, offset))
+    {
+        m_warnings.push_back(
+            "install-at has no UTC offset: every machine uses its own local time (add Z or +01:00 for one moment everywhere)");
+    }
+
+    return {};
+}
+
+std::string PolicyEditor::setNext(Obj* entry, const Obj& product, const std::string& next)
+{
+    if (next.empty())
+    {
+        entry->erase("next");
+        return {};
+    }
+
+    if (const std::string badVersion = Doc::badVersion(next); !badVersion.empty())
+    {
+        return badVersion;
+    }
+
+    if (Doc::has(Json(product)["recalled"], Doc::canon(next)))
+    {
+        return next + " is recalled";
+    }
+
+    (*entry)["next"] = Doc::canon(next);
+    return {};
+}
+
 std::string PolicyEditor::setChannelOptions(const std::string& prod, const std::string& channel,
-                                            const ChannelOptions& o)
+                                            const ChannelOptions& options)
 {
     m_warnings.clear();
     Obj object = product(prod);
@@ -153,82 +208,44 @@ std::string PolicyEditor::setChannelOptions(const std::string& prod, const std::
         return prod + " has no channel '" + channel + "'";
     }
 
-    Obj otherObject = Doc::channel(object, channel);
+    Obj entry = Doc::channel(object, channel);
 
-    if (o.installAt && o.installAt->empty())
+    if (const std::string why = options.installAt ? setInstallAt(&entry, *options.installAt) : std::string();
+        !why.empty())
     {
-        otherObject.erase("install_at");
+        return why;
     }
 
-    if (o.installAt && !o.installAt->empty())
+    if (options.predownload && *options.predownload)
     {
-        const auto time = InstallSchedule::parseTime(*o.installAt);
-
-        if (!time)
-        {
-            return "install-at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z";
-        }
-
-        if (*time < base::Time::now())
-        {
-            m_warnings.push_back("install-at is in the past: machines will install as soon as they have downloaded it");
-        }
-
-        otherObject["install_at"] = *o.installAt;
-
-        static const std::regex offset("(Z|[+-][0-9]{2}:?[0-9]{2})$");
-        if (!std::regex_search(*o.installAt, offset))
-        {
-            m_warnings.push_back(
-                "install-at has no UTC offset: every machine uses its own local time (add Z or +01:00 for one moment everywhere)");
-        }
+        entry["predownload"] = true;
     }
 
-    if (o.predownload && *o.predownload)
+    if (options.predownload && !*options.predownload)
     {
-        otherObject["predownload"] = true;
+        entry.erase("predownload");
     }
 
-    if (o.predownload && !*o.predownload)
+    if (const std::string why = options.next ? setNext(&entry, object, *options.next) : std::string(); !why.empty())
     {
-        otherObject.erase("predownload");
+        return why;
     }
 
-    if (o.next && o.next->empty())
-    {
-        otherObject.erase("next");
-    }
-
-    if (o.next && !o.next->empty())
-    {
-        if (const std::string badVersion = Doc::badVersion(*o.next); !badVersion.empty())
-        {
-            return badVersion;
-        }
-
-        if (Doc::has(Json(object)["recalled"], Doc::canon(*o.next)))
-        {
-            return *o.next + " is recalled";
-        }
-
-        otherObject["next"] = Doc::canon(*o.next);
-    }
-
-    if (o.forceAfterHours && *o.forceAfterHours > 24 * 365)
+    if (options.forceAfterHours && *options.forceAfterHours > 24 * 365)
     {
         return "force-after must be at most 8760 hours";
     }
 
-    if (o.forceAfterHours && *o.forceAfterHours < 0)
+    if (options.forceAfterHours && *options.forceAfterHours < 0)
     {
-        otherObject.erase("force_after_hours");
+        entry.erase("force_after_hours");
     }
-    else if (o.forceAfterHours)
+    else if (options.forceAfterHours)
     {
-        otherObject["force_after_hours"] = *o.forceAfterHours;
+        entry["force_after_hours"] = *options.forceAfterHours;
     }
 
-    Doc::setChannel(object, channel, std::move(otherObject));
+    Doc::setChannel(object, channel, std::move(entry));
     setProduct(prod, std::move(object));
     return {};
 }
@@ -616,6 +633,11 @@ bool PolicyEditor::renewalDue(std::string_view json, base::TimePoint now)
                                 : kMonth);
 }
 
+bool PolicyEditor::hasNewKeys(const Json& channel)
+{
+    return channel.contains("install_at") || channel.contains("predownload") || channel.contains("next");
+}
+
 // The newer keys are only readable by an agent that knows them: "format": 2 says so, so an older one refuses
 // instead of ignoring them.
 bool PolicyEditor::usesNewKeys(const Json& root)
@@ -627,12 +649,14 @@ bool PolicyEditor::usesNewKeys(const Json& root)
             return true;
         }
 
-        for (const auto& [cname, c] : product["channels"].object())
+        const auto isNew = [](const auto& entry)
         {
-            if (c.contains("install_at") || c.contains("predownload") || c.contains("next"))
-            {
-                return true;
-            }
+            return hasNewKeys(entry.second);
+        };
+
+        if (std::ranges::any_of(product["channels"].object(), isNew))
+        {
+            return true;
         }
     }
 

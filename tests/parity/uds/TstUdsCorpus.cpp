@@ -368,57 +368,60 @@ public:
         {
             options.target = *uds::Target::parse(target);
 
+            uds::CompileOptions withoutPayload = options;
+            withoutPayload.payloadDir.clear();
+
             for (const QString& script : std::as_const(scripts))
             {
-                for (const bool withPayload : { true, false })
-                {
-                    uds::CompileOptions oo = options;
-
-                    if (!withPayload)
-                    {
-                        oo.payloadDir.clear();
-                    }
-
-                    const std::string src = script.toStdString();
-                    const auto got = uds::compileSource("trap.uds", src, oo);
-                    const auto want = uds::reference::compileSource("trap.uds", src, oo);
-                    QStringList texts;
-                    QStringList stringList;
-
-                    for (const auto& d : want.diagnostics)
-                    {
-                        texts << QString::fromStdString(d.toString());
-                    }
-
-                    for (const auto& d : got.diagnostics)
-                    {
-                        stringList << QString::fromStdString(d.toString());
-                    }
-
-                    const std::string wp = want.program ? want.program->dump() : std::string();
-                    const std::string hp = got.program ? got.program->dump() : std::string();
-                    compiled += got.ok();
-
-                    if (texts == stringList && wp == hp)
-                    {
-                        continue;
-                    }
-
-                    if (++failures <= 8)
-                    {
-                        qWarning().noquote()
-                            << "DIFFERS" << target << "\n source:" << script << "\n want:" << texts.join(" | ")
-                            << "\n have:" << stringList.join(" | ")
-                            << (wp == hp ? QString()
-                                         : "\n program differs at:\n " +
-                                               firstDifference(QString::fromStdString(wp), QString::fromStdString(hp)));
-                    }
-                }
+                compareTrap(target, script, options, &compiled, &failures);
+                compareTrap(target, script, withoutPayload, &compiled, &failures);
             }
         }
 
         qInfo("trap scripts: %lld, %d compiled", qint64(scripts.size()) * 6, compiled);
         UPDRAFT_COMPARE(failures, 0);
+    }
+
+private:
+    static QStringList messages(const uds::CompileResult& result)
+    {
+        QStringList texts;
+
+        for (const auto& diagnostic : result.diagnostics)
+        {
+            texts << QString::fromStdString(diagnostic.toString());
+        }
+
+        return texts;
+    }
+
+    static void compareTrap(const char* target, const QString& script, const uds::CompileOptions& options,
+                            int* compiled, int* failures)
+    {
+        const std::string source = script.toStdString();
+        const uds::CompileResult got = uds::compileSource("trap.uds", source, options);
+        const uds::CompileResult want = uds::reference::compileSource("trap.uds", source, options);
+        const QStringList wantMessages = messages(want);
+        const QStringList gotMessages = messages(got);
+        const std::string wantProgram = want.program ? want.program->dump() : std::string();
+        const std::string gotProgram = got.program ? got.program->dump() : std::string();
+        *compiled += got.ok();
+
+        if (wantMessages == gotMessages && wantProgram == gotProgram)
+        {
+            return;
+        }
+
+        if (++*failures <= 8)
+        {
+            qWarning().noquote() << "DIFFERS" << target << "\n source:" << script
+                                 << "\n want:" << wantMessages.join(" | ") << "\n have:" << gotMessages.join(" | ")
+                                 << (wantProgram == gotProgram
+                                         ? QString()
+                                         : "\n program differs at:\n " +
+                                               firstDifference(QString::fromStdString(wantProgram),
+                                                               QString::fromStdString(gotProgram)));
+        }
     }
 };
 

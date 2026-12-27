@@ -60,99 +60,120 @@ bool TimesOption::wanted(const base::CommandLine& p)
     return std::ranges::any_of(kTimes, isSet);
 }
 
-std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& p, base::TimePoint now, std::string* why)
+const char* TimesOption::conflict(const base::CommandLine& line)
 {
-    const auto refuse = [&](const char* text)
-    {
-        *why = text;
-        return std::nullopt;
-    };
+    const bool words = line.isSet("when");
 
-    const bool words = p.isSet("when");
-
-    if (int(p.isSet("at")) + int(p.isSet("every")) + int(words) != 1)
+    if (int(line.isSet("at")) + int(line.isSet("every")) + int(words) != 1)
     {
-        return refuse("say when it runs with one of --at, --every and --when");
+        return "say when it runs with one of --at, --every and --when";
     }
 
-    if (p.isSet("from") && !words)
+    if (line.isSet("from") && !words)
     {
-        return refuse("--from goes with --when");
+        return "--from goes with --when";
     }
 
-    if (words && p.isSet("on"))
+    if (words && line.isSet("on"))
     {
-        return refuse("--on goes with --at: --when names its days itself");
+        return "--on goes with --at: --when names its days itself";
     }
 
-    const std::string at = p.value("at");
+    const bool once = base::Text::contains(line.value("at"), "T");
+
+    if (once && (line.isSet("on") || line.isSet("until")))
+    {
+        return "a script that runs once has no --on and no --until";
+    }
+
+    if (!once && !line.isSet("until"))
+    {
+        return "--until DATE is needed: nothing that was approved runs for ever";
+    }
+
+    if (line.isSet("every") && (line.isSet("on") || line.isSet("catch-up")))
+    {
+        return "--on goes with --at, and --catch-up with --at or --when";
+    }
+
+    return "";
+}
+
+Json TimesOption::listOf(const std::string& text)
+{
+    Json list = Json::Array{};
+
+    for (const std::string& one : base::Text::split(text, ','))
+    {
+        list.push(one);
+    }
+
+    return list;
+}
+
+Json TimesOption::toJson(const base::CommandLine& line, base::TimePoint now)
+{
+    const bool words = line.isSet("when");
+    const std::string at = line.value("at");
     const bool once = base::Text::contains(at, "T");
-
-    if (once && (p.isSet("on") || p.isSet("until")))
-    {
-        return refuse("a script that runs once has no --on and no --until");
-    }
-
-    if (!once && !p.isSet("until"))
-    {
-        return refuse("--until DATE is needed: nothing that was approved runs for ever");
-    }
-
-    if (p.isSet("every") && (p.isSet("on") || p.isSet("catch-up")))
-    {
-        return refuse("--on goes with --at, and --catch-up with --at or --when");
-    }
-
     Json json = Json()
-                    .set("name", p.value("name"))
-                    .set("kind", p.isSet("every") ? "every"
-                                 : words          ? "rule"
-                                 : once           ? "once"
-                                                  : "daily");
+                    .set("name", line.value("name"))
+                    .set("kind", line.isSet("every") ? "every"
+                                 : words             ? "rule"
+                                 : once              ? "once"
+                                                     : "daily");
     const auto number = [&](const char* option, const char* key)
     {
-        std::int64_t n = 0;
-        if (p.isSet(option))
+        std::int64_t given = 0;
+        if (line.isSet(option))
         {
-            json.set(key, base::Text::toInt64(p.value(option), &n) ? n : -1);
+            json.set(key, base::Text::toInt64(line.value(option), &given) ? given : -1);
         }
     };
 
-    if (p.isSet("at"))
+    if (line.isSet("at"))
     {
         json.set("at", at);
     }
 
     if (words)
     {
-        json.set("rule", p.value("when"))
-            .set("from", p.isSet("from") ? p.value("from") : fleet::RuleTimes::writeDay(fleet::RuleTimes::dayOf(now)));
+        json.set("rule", line.value("when"))
+            .set("from",
+                 line.isSet("from") ? line.value("from") : fleet::RuleTimes::writeDay(fleet::RuleTimes::dayOf(now)));
     }
 
     number("every", "minutes");
     number("catch-up", "window_minutes");
 
-    if (p.isSet("on"))
+    if (line.isSet("on"))
     {
-        Json days = Json::Array{};
-
-        for (const std::string& d : base::Text::split(p.value("on"), ','))
-        {
-            days.push(d);
-        }
-
-        json.set("days", std::move(days));
+        json.set("days", listOf(line.value("on")));
     }
 
-    if (p.isSet("until"))
+    return json;
+}
+
+std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& line, base::TimePoint now, std::string* why)
+{
+    if (const std::string problem = conflict(line); !problem.empty())
+    {
+        *why = problem;
+        return std::nullopt;
+    }
+
+    Json json = toJson(line, now);
+
+    if (line.isSet("until"))
     {
         // that day is still in
         const auto day =
-            p.value("until").size() == 10 ? base::LocalTime::parse(p.value("until") + "T00:00") : std::nullopt;
+            line.value("until").size() == 10 ? base::LocalTime::parse(line.value("until") + "T00:00") : std::nullopt;
 
         if (!day)
         {
-            return refuse("--until must be a date like 2027-01-31");
+            *why = "--until must be a date like 2027-01-31";
+            return std::nullopt;
         }
 
         json.set("until", base::Time::toIso(

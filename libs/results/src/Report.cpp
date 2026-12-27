@@ -119,6 +119,19 @@ private:
         return it == m_machines.end() ? none : *it->second;
     }
 
+    static std::string subjectOf(const Json& command)
+    {
+        for (const char* key : { "subject", "file", "hosts", "product" })
+        {
+            if (const std::string& one = command[key].asString(); !one.empty())
+            {
+                return one;
+            }
+        }
+
+        return {};
+    }
+
     // What the server says about the command, from its own answer or, with an older server, from the list.
     Json about(const std::string& id, const Json& answer) const
     {
@@ -136,13 +149,9 @@ private:
 
             Json out = c;
 
-            for (const char* key : { "subject", "file", "hosts", "product" })
+            if (const std::string subject = subjectOf(c); !subject.empty())
             {
-                if (const std::string& one = c[key].asString(); !one.empty())
-                {
-                    out.set("subject", one);
-                    break;
-                }
+                out.set("subject", subject);
             }
 
             return out.set("sent", c["received"]);
@@ -322,6 +331,28 @@ private:
                                  : "not yet";
     }
 
+    // How a machine reported that its install ended, and the code it gave: the last of its reports since the push.
+    std::pair<std::string, std::string> reported(const Push& p, const std::string& machine) const
+    {
+        std::pair<std::string, std::string> found;
+        const auto it = m_s.installs.find(p.id);
+
+        if (it == m_s.installs.end())
+        {
+            return found;
+        }
+
+        for (const Json& result : it->second["results"].array())
+        {
+            if (result["machine"].asString() == machine && result["at"].asString() >= p.sent)
+            {
+                found = { result["outcome"].asString(), result["code"].asString() };
+            }
+        }
+
+        return found;
+    }
+
     // "applied" only says the agent took the job. How it ended comes from its log, else from its reports, else from the
     // version it says it has.
     void install(const Push& p, const Json& r, Row* o) const
@@ -338,18 +369,7 @@ private:
 
         if (ended.empty())
         {
-            const auto it = m_s.installs.find(p.id);
-            if (it != m_s.installs.end())
-            {
-                for (const Json& x : it->second["results"].array())
-                {
-                    if (x["machine"].asString() == o->machine && x["at"].asString() >= p.sent)
-                    {
-                        ended = x["outcome"].asString();
-                        code = x["code"].asString();
-                    }
-                }
-            }
+            std::tie(ended, code) = reported(p, o->machine);
         }
 
         if (ended == "succeeded")

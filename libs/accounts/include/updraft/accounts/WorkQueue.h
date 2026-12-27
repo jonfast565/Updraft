@@ -65,6 +65,7 @@ private:
 
     std::vector<std::string> keysOf(const From& from) const;
     void run();
+    void release(const From& from); // one of its jobs is done; with the lock held
 
     Limits m_limits;
     std::atomic<bool> m_stop{ false };

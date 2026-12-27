@@ -375,16 +375,7 @@ std::vector<SoftwareStatus> Engine::software() const
 
     if (catalog)
     {
-        for (const Catalog::Package& p : catalog->packages)
-        {
-            const auto grant = m_catalogue->grant(p.id);
-            const bool mine = m_state.chosen.count(p.id) > 0;
-            if (mine || (p.listed && p.isFor(m_config.audiences()) && grant && grant->kind == Grant::Kind::Release &&
-                         p.runsOn(m_host.platform())))
-            {
-                out.push_back(softwareOf(p.id));
-            }
-        }
+        addOffered(*catalog, &out);
     }
 
     for (const auto& [id, choice] : m_state.chosen)
@@ -398,6 +389,20 @@ std::vector<SoftwareStatus> Engine::software() const
     return out;
 }
 
+void Engine::addOffered(const Catalog& catalog, std::vector<SoftwareStatus>* out) const
+{
+    for (const Catalog::Package& package : catalog.packages)
+    {
+        const auto grant = m_catalogue->grant(package.id);
+        const bool mine = m_state.chosen.count(package.id) > 0;
+        if (mine || (package.listed && package.isFor(m_config.audiences()) && grant &&
+                     grant->kind == Grant::Kind::Release && package.runsOn(m_host.platform())))
+        {
+            out->push_back(softwareOf(package.id));
+        }
+    }
+}
+
 SoftwareStatus Engine::softwareOf(const std::string& id) const
 {
     SoftwareStatus status;
@@ -406,27 +411,7 @@ SoftwareStatus Engine::softwareOf(const std::string& id) const
 
     if (const Catalog::Package* package = facts.package)
     {
-        status.name = package->name;
-        status.summary = package->summary;
-        status.publisher = package->publisher;
-        status.icon = package->iconPlain;
-        status.tags = package->tags;
-        status.top = package->category;
-
-        for (const Catalog::Category& c : m_catalogue->current()->categories)
-        {
-            if (c.id != package->category)
-            {
-                continue;
-            }
-
-            status.category = c.name;
-
-            if (!c.parent.empty())
-            {
-                status.top = c.parent;
-            }
-        }
+        describe(&status, *package);
     }
 
     status.installed = facts.installed;
@@ -437,6 +422,31 @@ SoftwareStatus Engine::softwareOf(const std::string& id) const
     status.request = offer.request();
     status.denied = facts.asked && facts.denied;
     return status;
+}
+
+void Engine::describe(SoftwareStatus* status, const Catalog::Package& package) const
+{
+    status->name = package.name;
+    status->summary = package.summary;
+    status->publisher = package.publisher;
+    status->icon = package.iconPlain;
+    status->tags = package.tags;
+    status->top = package.category;
+
+    for (const Catalog::Category& category : m_catalogue->current()->categories)
+    {
+        if (category.id != package.category)
+        {
+            continue;
+        }
+
+        status->category = category.name;
+
+        if (!category.parent.empty())
+        {
+            status->top = category.parent;
+        }
+    }
 }
 
 void Engine::fetchIcons()

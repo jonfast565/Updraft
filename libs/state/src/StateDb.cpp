@@ -455,19 +455,23 @@ std::vector<JobRecord> StateDb::recentJobs(int limit) const
 
 double StateDb::typicalJobSeconds(const std::string& product) const
 {
+    const auto rows =
+        select(std::string(kJobCols) +
+                   " WHERE product = ? AND state = 'succeeded' AND kind <> 'uninstall' ORDER BY id DESC LIMIT 5",
+               { product });
+
+    if (!rows)
+    {
+        return -1;
+    }
+
     std::vector<double> list;
 
-    if (const auto rows =
-            select(std::string(kJobCols) +
-                       " WHERE product = ? AND state = 'succeeded' AND kind <> 'uninstall' ORDER BY id DESC LIMIT 5",
-                   { product }))
+    for (const db::Row& row : *rows)
     {
-        for (const db::Row& r : *rows)
+        if (const double seconds = Rec::job(row).seconds(); seconds >= 0)
         {
-            if (const double seconds = Rec::job(r).seconds(); seconds >= 0)
-            {
-                list.push_back(seconds);
-            }
+            list.push_back(seconds);
         }
     }
 

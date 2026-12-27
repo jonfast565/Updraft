@@ -41,6 +41,10 @@ private:
     static bool copyBytes(std::ifstream& in, std::int64_t count, std::ofstream& out);
     static std::int64_t certificateTableOffset(std::ifstream& f, std::int64_t fileSize);
     static base::Result<EmbeddedPackage> parseTrailer(std::ifstream& f, std::int64_t end, int maxPad);
+    // The two kinds of trailer, each ending at `end`.
+    static base::Result<EmbeddedPackage> withoutSignature(std::ifstream& f, std::int64_t end);
+    static base::Result<EmbeddedPackage> withSignature(std::ifstream& f, std::int64_t end);
+    static base::Error corrupt();
 };
 
 } // namespace updraft::pkg

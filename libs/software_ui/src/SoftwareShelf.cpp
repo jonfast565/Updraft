@@ -70,28 +70,7 @@ void SoftwareShelf::put(QList<Item> items)
     const QList<Item> was = std::exchange(m_items, std::move(items));
     if (same)
     {
-        // rows that keep their order are changed in place, so the view keeps its place
-        const QList<int> order = m_shown;
-        arrange();
-
-        if (order != m_shown)
-        {
-            const QList<int> next = std::exchange(m_shown, order);
-            beginResetModel();
-            m_shown = next;
-            endResetModel();
-        }
-        else
-        {
-            for (int row = 0; row < m_shown.size(); ++row)
-            {
-                if (!(was[m_shown[row]] == m_items[m_shown[row]]))
-                {
-                    emit dataChanged(index(row), index(row));
-                }
-            }
-        }
-
+        updateRows(was);
         emit rowsChanged();
         return;
     }
@@ -116,6 +95,30 @@ void SoftwareShelf::put(QList<Item> items)
     emit filtersChanged();
     emit askedChanged();
     emit rowsChanged();
+}
+
+void SoftwareShelf::updateRows(const QList<Item>& was)
+{
+    // rows that keep their order are changed in place, so the view keeps its place
+    const QList<int> order = m_shown;
+    arrange();
+
+    if (order != m_shown)
+    {
+        const QList<int> arranged = std::exchange(m_shown, order);
+        beginResetModel();
+        m_shown = arranged;
+        endResetModel();
+        return;
+    }
+
+    for (int row = 0; row < m_shown.size(); ++row)
+    {
+        if (!(was[m_shown[row]] == m_items[m_shown[row]]))
+        {
+            emit dataChanged(index(row), index(row));
+        }
+    }
 }
 
 void SoftwareShelf::change(const Item& item)
@@ -232,80 +235,31 @@ void SoftwareShelf::makeFilters()
         }
     };
 
-    QSet<QString> used;
-    QSet<QString> publishers;
-    QSet<QString> tags;
-
-    for (const Item& i : m_items)
-    {
-        used << i.category << topOf(i.category);
-
-        if (!i.publisher.isEmpty())
-        {
-            publishers << i.publisher;
-        }
-
-        for (const QString& t : i.tags)
-        {
-            tags << t;
-        }
-    }
-
-    m_publishers = publishers.values();
-    m_tags = tags.values();
-
-    for (QStringList* names : { &m_publishers, &m_tags })
-    {
-        const auto byCompare = [this](const QString& a, const QString& b)
-        {
-            return m_order.compare(a, b) < 0;
-        };
-
-        std::ranges::sort(*names, byCompare);
-    }
-
+    const QSet<QString> used = gatherNames();
     keepOnly(m_publisher, m_publishers);
     keepOnly(m_tag, m_tags);
 
     for (const Group& top : m_categories)
     {
-        if (!top.parent.isEmpty() || !used.contains(top.id))
+        if (top.parent.isEmpty() && used.contains(top.id))
         {
-            continue;
-        }
-
-        m_filters << Filter
-        {
-            kCategory + top.id,
-            top.name
-        };
-
-        for (const Group& sub : m_categories)
-        {
-            if (sub.parent == top.id && used.contains(sub.id))
-            {
-                m_filters << Filter
-                {
-                    kCategory + sub.id,
-                    categoryName(sub.id)
-                };
-            }
+            addCategory(top, used);
         }
     }
 
-    for (const Group& c : m_collections)
+    const auto isHere = [this](const QString& id)
     {
-        const auto matches = [this](const QString& id)
-        {
-            return m_at.contains(id);
-        };
+        return m_at.contains(id);
+    };
 
-        if (std::ranges::any_of(c.packages, matches))
+    for (const Group& collection : m_collections)
+    {
+        if (std::ranges::any_of(collection.packages, isHere))
         {
             m_filters << Filter
             {
-                kCollection + c.id,
-                tr("Collection: %1").arg(c.name)
+                kCollection + collection.id,
+                tr("Collection: %1").arg(collection.name)
             };
         }
     }
@@ -313,6 +267,64 @@ void SoftwareShelf::makeFilters()
     if (std::ranges::find(m_filters, m_filter, &Filter::key) == m_filters.end())
     {
         m_filter.clear();
+    }
+}
+
+QSet<QString> SoftwareShelf::gatherNames()
+{
+    QSet<QString> used;
+    QSet<QString> publishers;
+    QSet<QString> tags;
+
+    for (const Item& item : m_items)
+    {
+        used << item.category << topOf(item.category);
+
+        if (!item.publisher.isEmpty())
+        {
+            publishers << item.publisher;
+        }
+
+        for (const QString& tag : item.tags)
+        {
+            tags << tag;
+        }
+    }
+
+    m_publishers = publishers.values();
+    m_tags = tags.values();
+
+    const auto byName = [this](const QString& a, const QString& b)
+    {
+        return m_order.compare(a, b) < 0;
+    };
+
+    for (QStringList* names : { &m_publishers, &m_tags })
+    {
+        std::ranges::sort(*names, byName);
+    }
+
+    return used;
+}
+
+void SoftwareShelf::addCategory(const Group& top, const QSet<QString>& used)
+{
+    m_filters << Filter
+    {
+        kCategory + top.id,
+        top.name
+    };
+
+    for (const Group& sub : m_categories)
+    {
+        if (sub.parent == top.id && used.contains(sub.id))
+        {
+            m_filters << Filter
+            {
+                kCategory + sub.id,
+                categoryName(sub.id)
+            };
+        }
     }
 }
 

@@ -10,6 +10,7 @@
 
 #include <charconv>
 #include <cstring>
+#include <map>
 #include <vector>
 #include <windows.h>
 #include <cstddef>
@@ -72,6 +73,7 @@ public:
 
 private:
     void collect(const std::string& key, RegTree* out);
+    bool restoreKey(const std::string& name, const std::map<std::string, RegValue>& values, std::string* err);
 };
 
 } // namespace updraft::uds

@@ -178,42 +178,8 @@ void TestDesktop::perform(int fps, const FrameSink& sink)
         }
 
         Frame frame;
-        const auto every = [&](int times)
-        {
-            return n > 0 && n % std::max(1, fps / times) == 0;
-        }; // a second
-
-        if (m_opt.scene == Scene::Typing && every(8))
-        {
-            frame.dirty = page.typeLetter(int(n));
-        }
-
-        if (m_opt.scene == Scene::Scrolling && every(20))
-        {
-            frame.dirty = page.scroll(3);
-        }
-
-        if (m_opt.scene == Scene::Windows && every(1))
-        {
-            frame.dirty = page.otherWindow(n / fps % 2);
-        }
-
-        Rect at{};
-
-        if (m_opt.pointer)
-        {
-            const std::lock_guard lock(m_lock);
-
-            if (m_pointer.visible)
-            {
-                at =
-                {
-                    int(m_pointer.x * (m_opt.width - 1)), int(m_pointer.y * (m_opt.height - 1)), arrow.width,
-                    arrow.height
-                };
-            }
-        }
-
+        frame.dirty = act(&page, n, fps);
+        const Rect at = pointerPlace(arrow.width, arrow.height);
         const bool moved = !apart && (at.x != shown.x || at.y != shown.y);
 
         if (n > 0 && frame.dirty.empty() && !moved)
@@ -242,6 +208,48 @@ void TestDesktop::perform(int fps, const FrameSink& sink)
         frame.captured = Clock::now();
         sink(std::move(frame));
     }
+}
+
+std::vector<Rect> TestDesktop::act(Page* page, std::int64_t n, int fps) const
+{
+    const auto every = [&](int times)
+    {
+        return n > 0 && n % std::max(1, fps / times) == 0;
+    }; // a second
+
+    if (m_opt.scene == Scene::Typing && every(8))
+    {
+        return page->typeLetter(int(n));
+    }
+
+    if (m_opt.scene == Scene::Scrolling && every(20))
+    {
+        return page->scroll(3);
+    }
+
+    if (m_opt.scene == Scene::Windows && every(1))
+    {
+        return page->otherWindow(n / fps % 2);
+    }
+
+    return {};
+}
+
+Rect TestDesktop::pointerPlace(int width, int height)
+{
+    if (!m_opt.pointer)
+    {
+        return {};
+    }
+
+    const std::lock_guard lock(m_lock);
+
+    if (!m_pointer.visible)
+    {
+        return {};
+    }
+
+    return { int(m_pointer.x * (m_opt.width - 1)), int(m_pointer.y * (m_opt.height - 1)), width, height };
 }
 
 bool TestDesktop::pointerApart(PointerSink sink)
@@ -283,42 +291,14 @@ std::shared_ptr<Picture> TestDesktop::pattern(int width, int height, int frame, 
         height
     };
 
-    for (int y = 0; y < height; ++y)
-    {
-        auto* row = reinterpret_cast<std::uint32_t*>(out->data() + std::ptrdiff_t(y) * out->stride());
-        const std::uint32_t shade = std::uint32_t(40 + y * 80 / height);
-        for (int x = 0; x < width; ++x)
-        {
-            row[x] = 0xFF000000u | (shade << 16) | ((shade + std::uint32_t(x * 60 / width)) << 8) |
-                     std::uint32_t(120 + display * 60);
-        }
-    }
-
+    drawGround(out.get(), display);
     const Rect text = parts.text();
     TestPaint::fill(*out, text, 0xFFF7F7F5u);
 
     for (int line = 0; line * 18 < text.height; ++line)
     {
-        std::uint32_t seed = std::uint32_t(line + frame) * 2654435761u; // scrolls a line a frame
-        for (int x = 12; x + 10 < text.width; x += 9)
-        {
-            seed = seed * 1664525u + 1013904223u;
-
-            if ((seed >> 28) < 4)
-            {
-                continue; // a space
-            }
-
-            for (int dy = 0; dy < 11; dy += 2)
-            {
-                if ((seed >> dy) & 1)
-                {
-                    TestPaint::fill(*out,
-                                    Rect{ text.x + x, text.y + line * 18 + dy + 3, int(2 + ((seed >> 20) & 5)), 2 },
-                                    0xFF202428u);
-                }
-            }
-        }
+        // scrolls a line a frame
+        writeLine(out.get(), { text.x, text.y + line * 18, text.width, 18 }, std::uint32_t(line + frame) * 2654435761u);
     }
 
     const Rect win = parts.window(frame);
@@ -327,6 +307,48 @@ std::shared_ptr<Picture> TestDesktop::pattern(int width, int height, int frame, 
     TestPaint::fill(*out, Rect{ win.x + 20, win.y + 50, (win.width - 40) * (frame + 1) / 24, 16 }, 0xFF16A34Au);
     TestPaint::fill(*out, parts.clock(), (frame & 1) ? 0xFFFFFFFFu : 0xFFFFD166u);
     return out;
+}
+
+void TestDesktop::drawGround(Picture* onto, int display)
+{
+    const int width = onto->width();
+    const int height = onto->height();
+    for (int y = 0; y < height; ++y)
+    {
+        auto* row = reinterpret_cast<std::uint32_t*>(onto->data() + std::ptrdiff_t(y) * onto->stride());
+        const std::uint32_t shade = std::uint32_t(40 + y * 80 / height);
+        for (int x = 0; x < width; ++x)
+        {
+            row[x] = 0xFF000000u | (shade << 16) | ((shade + std::uint32_t(x * 60 / width)) << 8) |
+                     std::uint32_t(120 + display * 60);
+        }
+    }
+}
+
+void TestDesktop::writeLine(Picture* onto, const Rect& line, std::uint32_t seed)
+{
+    for (int x = 12; x + 10 < line.width; x += 9)
+    {
+        seed = seed * 1664525u + 1013904223u;
+
+        if ((seed >> 28) < 4)
+        {
+            continue; // a space
+        }
+
+        writeLetter(onto, line.x + x, line.y + 3, seed);
+    }
+}
+
+void TestDesktop::writeLetter(Picture* onto, int x, int y, std::uint32_t seed)
+{
+    for (int dy = 0; dy < 11; dy += 2)
+    {
+        if ((seed >> dy) & 1)
+        {
+            TestPaint::fill(*onto, Rect{ x, y + dy, int(2 + ((seed >> 20) & 5)), 2 }, 0xFF202428u);
+        }
+    }
 }
 
 std::vector<Rect> TestDesktop::changed(int width, int height, int frame)

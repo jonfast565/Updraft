@@ -103,13 +103,7 @@ void Engine::noteSystem(const SystemKeeper::Outcome& out)
 
     if (m_membership)
     {
-        for (const auto& c : out.changes)
-        {
-            if (SystemReport::tells(c.what) && now.events.size() < SystemReport::kMostEvents)
-            {
-                now.events.push_back({ c.id, c.what, c.why });
-            }
-        }
+        addEvents(out, &now);
     }
 
     if (before && before->states == now.states && now.events.size() == had)
@@ -121,6 +115,17 @@ void Engine::noteSystem(const SystemKeeper::Outcome& out)
     next.system = now.states.empty() && now.events.empty() ? std::string() : now.toJson().dump();
     std::string why;
     save(std::move(next), &why);
+}
+
+void Engine::addEvents(const SystemKeeper::Outcome& out, SystemReport* report)
+{
+    for (const auto& change : out.changes)
+    {
+        if (SystemReport::tells(change.what) && report->events.size() < SystemReport::kMostEvents)
+        {
+            report->events.push_back({ change.id, change.what, change.why });
+        }
+    }
 }
 
 // The server answered with these settings in force: there is no way back any more, and it has heard what was done.

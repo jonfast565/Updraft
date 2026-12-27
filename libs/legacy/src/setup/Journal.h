@@ -70,6 +70,7 @@ private:
 
     int count() const; // how many records there are
     std::string undo(const base::Json& item);
+    void undoAll(const base::Json& items, std::vector<std::string>* failed); // the last one first
     bool undoRegistry(const std::string& kind, const base::Json& item);
     static std::string bytes(const std::string& hex);
     void clear();

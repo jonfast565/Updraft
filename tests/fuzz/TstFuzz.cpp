@@ -1459,26 +1459,19 @@ public:
                 continue;
             }
 
-            for (const auto& [name, pp] : policy->packages)
+            for (const auto& [name, package] : policy->packages)
             {
                 REQUIRE(!policy->products.contains(name));
+                haveValidVersions(package.channels);
 
-                for (const auto& [c, v] : pp.channels)
+                for (const auto& [target, version] : package.pins)
                 {
-                    REQUIRE(PackagePolicy::validVersion(v));
+                    REQUIRE((PackagePolicy::validVersion(version) && version != "latest"));
                 }
 
-                for (const auto& [k, v] : pp.pins)
+                for (const auto& [platform, channels] : package.platformOverrides)
                 {
-                    REQUIRE((PackagePolicy::validVersion(v) && v != "latest"));
-                }
-
-                for (const auto& [plat, m] : pp.platformOverrides)
-                {
-                    for (const auto& [c, v] : m)
-                    {
-                        REQUIRE(PackagePolicy::validVersion(v));
-                    }
+                    haveValidVersions(channels);
                 }
             }
         }
@@ -2470,6 +2463,15 @@ public:
         }
 
         REQUIRE(refused > 0);
+    }
+
+private:
+    static void haveValidVersions(const std::map<std::string, std::string>& channels)
+    {
+        for (const auto& [channel, version] : channels)
+        {
+            REQUIRE(PackagePolicy::validVersion(version));
+        }
     }
 };
 

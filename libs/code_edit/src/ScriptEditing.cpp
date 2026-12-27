@@ -182,53 +182,64 @@ QChar ScriptEditing::partner(QChar c, int* direction)
     return {};
 }
 
+bool ScriptEditing::isCode(const QTextBlock& line, int column)
+{
+    const auto* data = static_cast<ScriptLineData*>(line.userData());
+    const ScriptToken token = data ? data->at(column) : ScriptToken::Plain;
+    return token != ScriptToken::String && token != ScriptToken::Comment;
+}
+
 // Brackets in strings and comments match nothing. The whole script is at most a few hundred kilobytes, read once.
 int ScriptEditing::matchingBracket(const QTextDocument& doc, int position)
 {
     QTextBlock block = doc.findBlock(position);
     int at = position - block.position();
-    int direction = 0;
-    int depth = 0;
-    const auto isCode = [](const QTextBlock& b, int column)
-    {
-        const auto* data = static_cast<ScriptLineData*>(b.userData());
-        const ScriptToken token = data ? data->at(column) : ScriptToken::Plain;
-        return token != ScriptToken::String && token != ScriptToken::Comment;
-    };
 
     if (!block.isValid() || at >= block.length() - 1)
     {
         return -1;
     }
 
-    const QChar own = block.text().at(at);
-    const QChar other = partner(own, &direction);
+    BracketSearch search;
+    search.own = block.text().at(at);
+    search.other = partner(search.own, &search.direction);
 
-    if (other.isNull() || !isCode(block, at))
+    if (search.other.isNull() || !isCode(block, at))
     {
         return -1;
     }
 
     while (block.isValid())
     {
-        const QString text = block.text();
-        for (; at >= 0 && at < text.size(); at += direction)
+        const int column = matchInLine(block, at, &search);
+        if (column >= 0)
         {
-            if ((text[at] != own && text[at] != other) || !isCode(block, at))
-            {
-                continue;
-            }
-
-            depth += text[at] == own ? 1 : -1;
-
-            if (depth == 0)
-            {
-                return block.position() + at;
-            }
+            return block.position() + column;
         }
 
-        block = direction > 0 ? block.next() : block.previous();
-        at = direction > 0 ? 0 : int(block.text().size()) - 1;
+        block = search.direction > 0 ? block.next() : block.previous();
+        at = search.direction > 0 ? 0 : int(block.text().size()) - 1;
+    }
+
+    return -1;
+}
+
+int ScriptEditing::matchInLine(const QTextBlock& line, int from, BracketSearch* search)
+{
+    const QString text = line.text();
+    for (int at = from; at >= 0 && at < text.size(); at += search->direction)
+    {
+        if ((text[at] != search->own && text[at] != search->other) || !isCode(line, at))
+        {
+            continue;
+        }
+
+        search->depth += text[at] == search->own ? 1 : -1;
+
+        if (search->depth == 0)
+        {
+            return at;
+        }
     }
 
     return -1;

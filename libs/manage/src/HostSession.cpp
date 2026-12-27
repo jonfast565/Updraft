@@ -321,88 +321,99 @@ void HostSession::sendRows(Part part, const std::vector<Item>& items)
 
 void HostSession::answer(const M::List& q)
 {
-    std::string reason;
-
-    if (q.what == M::What::Services)
-    {
-        auto found = m_machine->services();
-
-        if (found.items.size() > Limits::kServices)
-        {
-            found.items.resize(Limits::kServices);
-        }
-
-        for (Service& s : found.items)
-        {
-            s = Limits::tidy(std::move(s));
-        }
-
-        const auto matches = [](const Service& s)
-        {
-            return s.name.empty();
-        };
-
-        std::erase_if(found.items, matches);
-        sendRows(M::Services
-        {
-            .id = q.id,
-            .items = {}
-        }, found.items);
-        reason = found.reason;
-    }
-    else if (q.what == M::What::Processes)
-    {
-        auto found = m_machine->processes();
-        const auto now =
-            std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
-
-        if (found.items.size() > Limits::kProcesses)
-        {
-            found.items.resize(Limits::kProcesses);
-        }
-
-        for (Process& p : found.items)
-        {
-            p = Limits::tidy(std::move(p));
-        }
-
-        sendRows(M::Processes
-        {
-            .id = q.id,
-            .ms = std::uint64_t(now),
-            .cores = std::max(1U, std::thread::hardware_concurrency()),
-            .items = {}
-        },
-                 found.items);
-        reason = found.reason;
-    }
-    else
-    {
-        auto found = m_machine->sources();
-
-        if (found.items.size() > Limits::kSources)
-        {
-            found.items.resize(Limits::kSources);
-        }
-
-        for (std::string& s : found.items)
-        {
-            s = Limits::cut(s, Limits::kName);
-        }
-
-        sendRows(M::Sources
-        {
-            .id = q.id,
-            .items = {}
-        }, found.items);
-        reason = found.reason;
-    }
-
+    const std::string reason = sendList(q);
     send(M::Done
     {
         q.id,
         reason
     });
+}
+
+std::string HostSession::sendList(const M::List& q)
+{
+    if (q.what == M::What::Services)
+    {
+        return sendServices(q.id);
+    }
+
+    return q.what == M::What::Processes ? sendProcesses(q.id) : sendSources(q.id);
+}
+
+std::string HostSession::sendServices(std::uint32_t id)
+{
+    auto found = m_machine->services();
+
+    if (found.items.size() > Limits::kServices)
+    {
+        found.items.resize(Limits::kServices);
+    }
+
+    for (Service& service : found.items)
+    {
+        service = Limits::tidy(std::move(service));
+    }
+
+    const auto isNameless = [](const Service& service)
+    {
+        return service.name.empty();
+    };
+
+    std::erase_if(found.items, isNameless);
+    sendRows(M::Services
+    {
+        .id = id,
+        .items = {}
+    }, found.items);
+    return found.reason;
+}
+
+std::string HostSession::sendProcesses(std::uint32_t id)
+{
+    auto found = m_machine->processes();
+    const auto now =
+        std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
+
+    if (found.items.size() > Limits::kProcesses)
+    {
+        found.items.resize(Limits::kProcesses);
+    }
+
+    for (Process& process : found.items)
+    {
+        process = Limits::tidy(std::move(process));
+    }
+
+    sendRows(M::Processes
+    {
+        .id = id,
+        .ms = std::uint64_t(now),
+        .cores = std::max(1U, std::thread::hardware_concurrency()),
+        .items = {}
+    },
+             found.items);
+    return found.reason;
+}
+
+std::string HostSession::sendSources(std::uint32_t id)
+{
+    auto found = m_machine->sources();
+
+    if (found.items.size() > Limits::kSources)
+    {
+        found.items.resize(Limits::kSources);
+    }
+
+    for (std::string& source : found.items)
+    {
+        source = Limits::cut(source, Limits::kName);
+    }
+
+    sendRows(M::Sources
+    {
+        .id = id,
+        .items = {}
+    }, found.items);
+    return found.reason;
 }
 
 void HostSession::answer(const M::Act& q)

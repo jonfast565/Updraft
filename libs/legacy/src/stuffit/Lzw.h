@@ -15,6 +15,9 @@ class Lzw
 {
 public:
     static bool unpack(PackedFork& in, ForkWriter& out);
+
+private:
+    static void skipGroup(PackedFork& in, int codes, int bits); // what is left of it after so many codes
 }; // 2: as Unix's compress, up to 14 bits
 
 } // namespace updraft::legacy::stuffit

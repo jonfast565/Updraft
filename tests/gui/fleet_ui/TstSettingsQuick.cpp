@@ -39,23 +39,26 @@ namespace
 const QStringList kSections{ "server", "fleet", "keys", "publishing", "alerts", "screens", "notifications", "colors" };
 
 // Every text a desk hands to the window.
-QString everyText(const QObject* o)
+QString everyText(const QObject* desk)
 {
     QString out;
 
-    for (int i = 0; i < o->metaObject()->propertyCount(); ++i)
+    for (int i = 0; i < desk->metaObject()->propertyCount(); ++i)
     {
-        const QVariant content = o->metaObject()->property(i).read(o);
+        const QVariant content = desk->metaObject()->property(i).read(desk);
         out += content.toString() + u'\n' + content.toStringList().join(u'\n') + u'\n';
+        const auto* rows = qobject_cast<RowsModel*>(content.value<QObject*>());
 
-        if (const auto* rows = qobject_cast<RowsModel*>(content.value<QObject*>()))
+        if (!rows)
         {
-            for (const QVariantMap& r : rows->rows())
+            continue;
+        }
+
+        for (const QVariantMap& row : rows->rows())
+        {
+            for (const QVariant& one : row)
             {
-                for (const QVariant& one : r)
-                {
-                    out += one.toString() + u'\n';
-                }
+                out += one.toString() + u'\n';
             }
         }
     }

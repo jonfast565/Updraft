@@ -71,43 +71,50 @@ PushPlan PushPlanner::plan(const QJsonArray& machines, CommandAction action, con
 {
     PushPlan out;
 
-    const auto want = QtVersion::parse(version);
-    for (const QJsonValue& v : machines)
+    for (const QJsonValue& value : machines)
     {
-        const QJsonObject object = v.toObject();
+        const QJsonObject machine = value.toObject();
 
-        if (!inTarget(object, target))
+        if (!inTarget(machine, target))
         {
             continue;
         }
 
-        const QString id = object.value(u"id").toString();
+        const QString id = machine.value(u"id").toString();
 
-        const QString name = MachinesModel::displayName(object);
-        if (needsProduct(action))
+        const QString why = needsProduct(action) ? whySkipped(machine, action, product, version) : QString();
+        if (!why.isEmpty())
         {
-            bool runs = false;
-            const QString have = installedOf(object, product, &runs);
-
-            if (!runs)
-            {
-                out.skipped.append({ id, name, QStringLiteral("Doesn't run %1").arg(product) });
-                continue;
-            }
-
-            const auto cur = QtVersion::parse(have);
-            if (action == CommandAction::Install && want && cur && *want == *cur)
-            {
-                out.skipped.append({ id, name, QStringLiteral("Already on %1").arg(version) });
-                continue;
-            }
+            out.skipped.append({ id, MachinesModel::displayName(machine), why });
+            continue;
         }
 
-        const QString presence = object.value(u"presence").toString();
+        const QString presence = machine.value(u"presence").toString();
         (presence == u"Offline" || presence == u"NeverSeen" ? out.waiting : out.receive).append(id);
     }
 
     return out;
+}
+
+QString PushPlanner::whySkipped(const QJsonObject& machine, CommandAction action, const QString& product,
+                                const QString& version)
+{
+    bool runs = false;
+    const QString have = installedOf(machine, product, &runs);
+
+    if (!runs)
+    {
+        return QStringLiteral("Doesn't run %1").arg(product);
+    }
+
+    const auto wanted = QtVersion::parse(version);
+    const auto installed = QtVersion::parse(have);
+    if (action == CommandAction::Install && wanted && installed && *wanted == *installed)
+    {
+        return QStringLiteral("Already on %1").arg(version);
+    }
+
+    return {};
 }
 
 QStringList PushPlanner::groups(const QJsonArray& machines)
@@ -168,24 +175,30 @@ QStringList PushPlanner::factKeys(const QJsonArray& machines, const QString& pre
 {
     QSet<QString> all;
 
-    for (const QJsonValue& v : machines)
+    for (const QJsonValue& machine : machines)
     {
-        const QJsonObject facts = v[u"facts"].toObject();
+        const QJsonObject facts = machine[u"facts"].toObject();
         for (auto it = facts.begin(); it != facts.end(); ++it)
         {
-            for (const QString& suffix : suffixes)
-            {
-                if (it.key().startsWith(prefix) && it.key().endsWith(suffix))
-                {
-                    all.insert(it.key().mid(prefix.size(), it.key().size() - prefix.size() - suffix.size()));
-                }
-            }
+            addBetween(it.key(), prefix, suffixes, &all);
         }
     }
 
     QStringList texts(all.begin(), all.end());
     texts.sort();
     return texts;
+}
+
+void PushPlanner::addBetween(const QString& key, const QString& prefix, const QStringList& suffixes,
+                             QSet<QString>* names)
+{
+    for (const QString& suffix : suffixes)
+    {
+        if (key.startsWith(prefix) && key.endsWith(suffix))
+        {
+            names->insert(key.mid(prefix.size(), key.size() - prefix.size() - suffix.size()));
+        }
+    }
 }
 
 QStringList PushPlanner::packageChoices(const QJsonArray& machines, fleet::Packages::Op op)
@@ -208,23 +221,30 @@ QStringList PushPlanner::packageChoices(const QJsonArray& machines, fleet::Packa
     return kbs;
 }
 
+QStringList PushPlanner::versionsOn(const QJsonValue& machine, const QString& product)
+{
+    QStringList versions;
+
+    for (const QJsonValue& listed : machine[u"products"].toArray())
+    {
+        if (listed[u"product"].toString() == product)
+        {
+            versions << listed[u"installed"].toString() << listed[u"ready"].toString();
+        }
+    }
+
+    return versions;
+}
+
 QStringList PushPlanner::versions(const QJsonArray& machines, const QString& product)
 {
     QSet<QString> all;
 
-    for (const QJsonValue& v : machines)
+    for (const QJsonValue& machine : machines)
     {
-        for (const QJsonValue& p : v[u"products"].toArray())
+        for (const QString& version : versionsOn(machine, product))
         {
-            if (p[u"product"].toString() != product)
-            {
-                continue;
-            }
-
-            for (const char16_t* key : { u"installed", u"ready" })
-            {
-                all.insert(p[key].toString());
-            }
+            all.insert(version);
         }
     }
 
@@ -233,9 +253,9 @@ QStringList PushPlanner::versions(const QJsonArray& machines, const QString& pro
     const auto isBefore = [](const QString& a, const QString& b)
     {
         // newest first
-        const auto version = base::Version::parse(a.toStdString());
-        const auto parsedVersion = base::Version::parse(b.toStdString());
-        return version && parsedVersion ? *parsedVersion < *version : a > b;
+        const auto first = base::Version::parse(a.toStdString());
+        const auto second = base::Version::parse(b.toStdString());
+        return first && second ? *second < *first : a > b;
     };
 
     std::ranges::sort(texts, isBefore);

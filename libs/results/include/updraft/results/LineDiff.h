@@ -7,6 +7,8 @@
 #pragma once
 #include "updraft/results/Export.h"
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +39,12 @@ public:
     static std::vector<Line> between(std::string_view from, std::string_view to);
     // " same", "-removed", "+added", with all but `context` unchanged lines around a change left out ("…").
     static std::string text(const std::vector<Line>& lines, int context = 3);
+
+private:
+    static void addMiddle(std::span<const std::string> from, std::span<const std::string> to, std::vector<Line>* out);
+    // Until one side has ended; `fromDone` and `toDone` say how far it came on each.
+    static void lineUp(std::span<const std::string> from, std::span<const std::string> to, std::size_t* fromDone,
+                       std::size_t* toDone, std::vector<Line>* out);
 };
 
 } // namespace updraft::results

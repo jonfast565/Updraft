@@ -14,6 +14,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PackageJob.h"
 #include "updraft/agent/UpdateHolds.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
 #include "updraft/io/Scheduler.h"
 
@@ -132,6 +133,11 @@ private:
     void beginHolds(const Entry& e, PackageJob::Options* o);
     void endHolds(const Entry& e, bool applied);
     void runNext();
+    bool runsStill(); // it waited, and may be wanted no longer: then it ends here, and says why
+    PackageJob::Options jobOptions(const Entry& entry) const;
+    void sayStarted(const Entry& entry) const;
+    void postChunk(const std::shared_ptr<bool>& alive, const std::string& id, const ScriptChunk& chunk);
+    void resumeWaiting(const base::Json& saved);
     void onDone(const std::string& id, const PackageJob::Result& r);
     void save() const;
 

@@ -228,42 +228,47 @@ std::string MachineDesk::list(const std::vector<std::string>& machines, const Na
            (machines.size() > named ? " and " + std::to_string(machines.size() - named) + " more" : "");
 }
 
-std::vector<std::string> MachineDesk::describe(const std::vector<Waiting>& all, const Names& names, std::size_t named)
+void MachineDesk::addValues(const Waiting& change, Changes* changes)
 {
-    std::map<std::string, std::vector<std::string>> changes;
-
-    for (const Waiting& w : all)
+    for (const auto& entry : SettingsSchema::entries())
     {
-        for (const auto& e : SettingsSchema::entries())
-        {
-            if (e.part != w.file.part || e.part == SettingsSchema::Part::Software)
-            {
-                continue;
-            }
-
-            const Json& now = SettingsSchema::at(
-                w.file.settings, e.path); // `before` is only the server's word, so what stays is told too
-            if (!now.isNull())
-            {
-                changes[std::string(e.path) + ": " + now.dump()].push_back(w.file.machine);
-            }
-            else if (!SettingsSchema::at(w.before, e.path).isNull())
-            {
-                changes[std::string(e.path) + ": back to the machine's own"].push_back(w.file.machine);
-            }
-        }
-    }
-
-    for (const Waiting& w : all)
-    {
-        if (w.file.part != SettingsSchema::Part::Software)
+        if (entry.part != change.file.part || entry.part == SettingsSchema::Part::Software)
         {
             continue;
         }
 
-        for (const std::string& line : software(w))
+        const Json& now = SettingsSchema::at(
+            change.file.settings, entry.path); // `before` is only the server's word, so what stays is told too
+        if (!now.isNull())
         {
-            changes[line].push_back(w.file.machine);
+            (*changes)[std::string(entry.path) + ": " + now.dump()].push_back(change.file.machine);
+        }
+        else if (!SettingsSchema::at(change.before, entry.path).isNull())
+        {
+            (*changes)[std::string(entry.path) + ": back to the machine's own"].push_back(change.file.machine);
+        }
+    }
+}
+
+std::vector<std::string> MachineDesk::describe(const std::vector<Waiting>& all, const Names& names, std::size_t named)
+{
+    Changes changes;
+
+    for (const Waiting& change : all)
+    {
+        addValues(change, &changes);
+    }
+
+    for (const Waiting& change : all)
+    {
+        if (change.file.part != SettingsSchema::Part::Software)
+        {
+            continue;
+        }
+
+        for (const std::string& line : software(change))
+        {
+            changes[line].push_back(change.file.machine);
         }
     }
 
@@ -325,16 +330,30 @@ std::vector<std::string> MachineDesk::rest(const std::vector<Waiting>& all, cons
     return lines;
 }
 
+void MachineDesk::approvePart(const std::vector<Waiting>& all, SettingsSchema::Part part, const std::string& secret,
+                              Json* files)
+{
+    for (const Waiting& change : all)
+    {
+        if (change.file.part == part)
+        {
+            files->push(Json()
+                            .set("file", change.text)
+                            .set("signature", Signatures::file(DocumentKind::Settings, change.text, secret)));
+        }
+    }
+}
+
 std::optional<Json> MachineDesk::approve(const std::vector<Waiting>& all, TimePoint now, std::string* why)
 {
     // A number far ahead of the clock would stand in the way of every later change to that machine.
     const std::int64_t highest =
         std::chrono::duration_cast<std::chrono::seconds>((now + kMaxAhead).time_since_epoch()).count();
-    for (const Waiting& w : all)
+    for (const Waiting& change : all)
     {
-        if (w.file.serial > highest)
+        if (change.file.serial > highest)
         {
-            *why = "the server gave the settings of " + w.file.machine.substr(0, 8) +
+            *why = "the server gave the settings of " + change.file.machine.substr(0, 8) +
                    " a number far ahead of the clock; nothing was approved";
             return std::nullopt;
         }
@@ -344,9 +363,9 @@ std::optional<Json> MachineDesk::approve(const std::vector<Waiting>& all, TimePo
 
     for (const auto part : SettingsSchema::parts())
     {
-        const auto matches = [&](const Waiting& w)
+        const auto matches = [&](const Waiting& change)
         {
-            return w.file.part == part;
+            return change.file.part == part;
         };
 
         if (std::ranges::none_of(all, matches))
@@ -361,15 +380,7 @@ std::optional<Json> MachineDesk::approve(const std::vector<Waiting>& all, TimePo
             return std::nullopt;
         }
 
-        for (const Waiting& w : all)
-        {
-            if (w.file.part == part)
-            {
-                files.push(Json()
-                               .set("file", w.text)
-                               .set("signature", Signatures::file(DocumentKind::Settings, w.text, mine->secret)));
-            }
-        }
+        approvePart(all, part, mine->secret, &files);
     }
 
     return Json().set("files", std::move(files));

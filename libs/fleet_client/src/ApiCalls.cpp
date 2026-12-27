@@ -39,10 +39,63 @@ Json ApiCalls::objectOf(const std::string& body)
     return parsed && parsed->isObject() ? std::move(*parsed) : Json::Object();
 }
 
-void ApiCalls::send(const Call& c, Done done)
+io::HttpRequest ApiCalls::requestFor(const Call& call, const std::string& url)
 {
-    const auto base = base::Url::parse(c.base);
-    const auto url = base ? base::Url::resolve(*base, c.path) : std::nullopt;
+    io::HttpRequest request;
+    request.method = call.method;
+    request.url = url;
+
+    if (call.method != "DELETE")
+    {
+        request.body = call.body; // Qt announces a DELETE's body and then does not send it
+    }
+
+    request.timeoutMs = 15000;
+    request.setHeader("Content-Type", "application/json");
+
+    if (!call.token.empty())
+    {
+        request.setHeader("Authorization",
+                          "Bearer " + call.token); // backends never follow a redirect: the token goes here only
+    }
+
+    if (call.background)
+    {
+        request.setHeader("X-Updraft-Background", "1");
+    }
+
+    return request;
+}
+
+io::HttpClient::Handlers ApiCalls::collecting(const std::shared_ptr<State>& state)
+{
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [state](const io::HttpResponse& response)
+    {
+        state->status = response.status;
+        return true;
+    };
+
+    handlers.onData = [state](std::string_view chunk)
+    {
+        if (state->body.size() + chunk.size() <= kMostAnswer)
+        {
+            state->body.append(chunk);
+            return true;
+        }
+
+        state->status = 0; // as if it had not answered
+        state->body.clear();
+        return false;
+    };
+
+    return handlers;
+}
+
+void ApiCalls::send(const Call& request, Done done)
+{
+    const auto base = base::Url::parse(request.base);
+    const auto url = base ? base::Url::resolve(*base, request.path) : std::nullopt;
 
     if (!url)
     {
@@ -54,79 +107,28 @@ void ApiCalls::send(const Call& c, Done done)
         return;
     }
 
-    io::HttpRequest request;
-    request.method = c.method;
-    request.url = url->toString();
-
-    if (c.method != "DELETE")
-    {
-        request.body = c.body; // Qt announces a DELETE's body and then does not send it
-    }
-
-    request.timeoutMs = 15000;
-    request.setHeader("Content-Type", "application/json");
-
-    if (!c.token.empty())
-    {
-        request.setHeader("Authorization",
-                          "Bearer " + c.token); // backends never follow a redirect: the token goes here only
-    }
-
-    if (c.background)
-    {
-        request.setHeader("X-Updraft-Background", "1");
-    }
-
-    struct State
-    {
-        int status = 0;
-        std::string body;
-        std::weak_ptr<io::HttpCall> call; // m_calls owns it: the call's handlers hold this state, so no cycle
-        bool done = false;
-    };
-
-    constexpr std::size_t kMostAnswer = 64 * 1024 * 1024;
-    auto st = std::make_shared<State>();
-    io::HttpClient::Handlers handlers;
-    handlers.onResponse = [st](const io::HttpResponse& resp)
-    {
-        st->status = resp.status;
-        return true;
-    };
-
-    handlers.onData = [st](std::string_view chunk)
-    {
-        if (st->body.size() + chunk.size() <= kMostAnswer)
-        {
-            st->body.append(chunk);
-            return true;
-        }
-
-        st->status = 0; // as if it had not answered
-        st->body.clear();
-        return false;
-    };
-
-    handlers.onDone = [this, st, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error*)
+    auto state = std::make_shared<State>();
+    io::HttpClient::Handlers handlers = collecting(state);
+    handlers.onDone = [this, state, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error*)
     {
         if (alive.expired())
         {
             return;
         }
 
-        st->done = true;
-        m_calls.erase(st->call.lock());
+        state->done = true;
+        m_calls.erase(state->call.lock());
 
         if (done)
         {
-            done(st->status, objectOf(st->body));
+            done(state->status, objectOf(state->body));
         }
     };
 
-    auto call = m_http.send(std::move(request), std::move(handlers));
-    st->call = call;
+    auto call = m_http.send(requestFor(request, url->toString()), std::move(handlers));
+    state->call = call;
 
-    if (call && !st->done)
+    if (call && !state->done)
     {
         m_calls.insert(std::move(call)); // a backend may have finished it already
     }

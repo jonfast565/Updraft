@@ -98,17 +98,17 @@ std::vector<LinuxAccounts::Group> LinuxAccounts::groupsOf(const User& u) const
 }
 
 // A locked password alone locks nobody out: SSH keys go on working. An account that has run out does.
-Is LinuxAccounts::enabled(const User& u) const
+Is LinuxAccounts::enabled(const User& user) const
 {
     static const std::set<std::string, std::less<>> kNoShell{ "nologin", "false", "sync", "halt", "shutdown" };
-    if (kNoShell.contains(u.shell.substr(u.shell.rfind('/') + 1)))
+    if (kNoShell.contains(user.shell.substr(user.shell.rfind('/') + 1)))
     {
         return Is::No;
     }
 
-    if (u.password != "x")
+    if (user.password != "x")
     {
-        return u.password.starts_with('*') || u.password.starts_with('!') ? Is::Unknown : Is::Yes;
+        return user.password.starts_with('*') || user.password.starts_with('!') ? Is::Unknown : Is::Yes;
     }
 
     if (!Fs::readFile(m_root + "/etc/shadow", kMostText))
@@ -116,37 +116,42 @@ Is LinuxAccounts::enabled(const User& u) const
         return Is::Unknown;
     }
 
-    for (const auto& f : table(m_root + "/etc/shadow", 8))
+    for (const auto& fields : table(m_root + "/etc/shadow", 8))
     {
-        if (f[0] != u.name)
+        if (fields[0] != user.name)
         {
             continue;
         }
 
         std::int64_t ends = 0;
         const auto today = std::chrono::duration_cast<std::chrono::hours>(m_now.time_since_epoch()).count() / 24;
-        if (Text::toInt64(f[7], &ends) && ends >= 0 && today >= ends)
+        if (Text::toInt64(fields[7], &ends) && ends >= 0 && today >= ends)
         {
             return Is::No;
         }
 
-        if (!f[1].starts_with('!') && !f[1].starts_with('*'))
+        if (!fields[1].starts_with('!') && !fields[1].starts_with('*'))
         {
             return Is::Yes;
         }
 
-        for (const char* keys : { "/.ssh/authorized_keys", "/.ssh/authorized_keys2" })
-        {
-            if (!Text::trimmed(Fs::readRegular(m_root + u.home + keys, kMostText).value_or("")).empty())
-            {
-                return Is::Yes;
-            }
-        }
-
-        return Is::No;
+        return hasKeys(user) ? Is::Yes : Is::No;
     }
 
     return Is::Unknown;
+}
+
+bool LinuxAccounts::hasKeys(const User& user) const
+{
+    for (const char* keys : { "/.ssh/authorized_keys", "/.ssh/authorized_keys2" })
+    {
+        if (!Text::trimmed(Fs::readRegular(m_root + user.home + keys, kMostText).value_or("")).empty())
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 Is LinuxAccounts::admin(const User& u, const SudoRules& rules) const

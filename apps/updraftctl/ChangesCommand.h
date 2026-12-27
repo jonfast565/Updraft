@@ -6,6 +6,11 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Json.h"
+
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,4 +22,11 @@ public:
 
 private:
     static int bad(const std::string& why);
+    static updraft::base::CommandLine options();
+    // The exit code when there is nothing more to do: a usage mistake, or --help.
+    static std::optional<int> readArguments(const std::vector<std::string>& args, updraft::base::CommandLine* line,
+                                            std::int64_t* limit);
+    static std::optional<updraft::base::Json> fetch(const updraft::base::CommandLine& line, std::int64_t limit,
+                                                    std::string* why);
+    static void print(const updraft::base::Json& all);
 };

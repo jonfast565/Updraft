@@ -166,13 +166,18 @@ void Compiler::prescan()
         }
         else if (lower == "var")
         {
-            for (std::size_t i = 1; i < words.size(); ++i)
-            {
-                if (!T::ieq(words[i].text, "/GLOBAL"))
-                {
-                    declareVar(l, words[i], "invalid variable name '%1'");
-                }
-            }
+            declareVars(l, words);
+        }
+    }
+}
+
+void Compiler::declareVars(const Line& l, const Words& words)
+{
+    for (std::size_t i = 1; i < words.size(); ++i)
+    {
+        if (!T::ieq(words[i].text, "/GLOBAL"))
+        {
+            declareVar(l, words[i], "invalid variable name '%1'");
         }
     }
 }
@@ -828,118 +833,146 @@ void Compiler::checkActivation()
         return;
     }
 
-    auto fail = [&](const std::string& m)
+    const auto fail = [&](const std::string& message)
     {
-        diags.push_back(make(activationFile, activationLine, 1, Diagnostic::Severity::Error, m));
+        diags.push_back(make(activationFile, activationLine, 1, Diagnostic::Severity::Error, message));
     };
 
-    for (const PageIR& p : prog.pages)
+    const auto isItsPage = [&](const PageIR& page)
     {
-        if (p.type != "custom" || !T::ieq(p.id, activation.page))
-        {
-            continue;
-        }
+        return page.type == "custom" && T::ieq(page.id, activation.page);
+    };
 
-        for (const FieldIR& f : p.fields)
-        {
-            if (f.var != activation.keyVar)
-            {
-                continue;
-            }
+    const auto page = std::find_if(prog.pages.begin(), prog.pages.end(), isItsPage);
 
-            if (f.kind != "text")
-            {
-                fail(T::fmt("Activation /key %1 must be a text field", { activation.keyVar }));
-            }
-            else if (!f.showIf.empty())
-            {
-                fail(T::fmt("Activation /key %1 cannot depend on /if", { activation.keyVar }));
-            }
-            else if (T::has(activation.outVars, activation.keyVar))
-            {
-                fail("Activation /out cannot overwrite the key");
-            }
-
-            return;
-        }
-
-        fail(T::fmt("Activation: page '%1' has no field %2", { activation.page, activation.keyVar }));
-        return;
+    if (page == prog.pages.end())
+    {
+        return fail(T::fmt("Activation: no custom page '%1'", { activation.page }));
     }
 
-    fail(T::fmt("Activation: no custom page '%1'", { activation.page }));
+    const auto isKey = [&](const FieldIR& field)
+    {
+        return field.var == activation.keyVar;
+    };
+
+    const auto key = std::find_if(page->fields.begin(), page->fields.end(), isKey);
+
+    if (key == page->fields.end())
+    {
+        return fail(T::fmt("Activation: page '%1' has no field %2", { activation.page, activation.keyVar }));
+    }
+
+    if (key->kind != "text")
+    {
+        fail(T::fmt("Activation /key %1 must be a text field", { activation.keyVar }));
+    }
+    else if (!key->showIf.empty())
+    {
+        fail(T::fmt("Activation /key %1 cannot depend on /if", { activation.keyVar }));
+    }
+    else if (T::has(activation.outVars, activation.keyVar))
+    {
+        fail("Activation /out cannot overwrite the key");
+    }
 }
 
-void Compiler::checkValidator(const ValidatorUse& v)
+void Compiler::checkValidator(const ValidatorUse& use)
 {
-    auto fail = [&](std::string msg)
+    const auto fail = [&](std::string msg)
     {
-        if (v.page == "@requires")
+        if (use.page == "@requires")
         {
             msg = base::Text::replaceAll(msg, "page '@requires': validate function", "Requires check");
             msg = base::Text::replaceAll(msg, "page '@requires'", "Requires check");
             msg = base::Text::replaceAll(msg, "validate functions may", "check functions may");
         }
 
-        diags.push_back(make(v.file, v.line, v.col, Diagnostic::Severity::Error, msg));
+        diags.push_back(make(use.file, use.line, use.col, Diagnostic::Severity::Error, msg));
     };
 
-    const int root = prog.functionIndex(v.func);
+    const int root = prog.functionIndex(use.func);
 
     if (root < 0)
     {
-        fail(T::fmt("page '%1': undefined validate function '%2'", { v.page, v.func }));
+        fail(T::fmt("page '%1': undefined validate function '%2'", { use.page, use.func }));
         return;
     }
 
     if (prog.functions[std::size_t(root)].name.starts_with('.'))
     {
-        fail(T::fmt("page '%1': a callback (%2) cannot be a validate function", { v.page, v.func }));
+        fail(T::fmt("page '%1': a callback (%2) cannot be a validate function", { use.page, use.func }));
         return;
     }
 
-    std::vector<int> todo{ root };
-    std::set<int> seen{ root };
+    const Instr* forbidden = firstForbidden(root);
+
+    if (!forbidden)
+    {
+        return;
+    }
+
+    const std::string where = forbidden->file >= 0 && forbidden->file < int(prog.sources.size())
+                                  ? T::fileName(prog.sources[std::size_t(forbidden->file)])
+                                  : std::string();
+    // the line number goes in as Qt's chained arg() put it: into the lowest %N left, which a name may hold
+    fail(T::qtArg(
+        T::fmt("page '%1': validate function '%2' uses %3 (%4:%5); validate functions may only read and compare",
+               { use.page, use.func, forbidden->op, where }),
+        T::num(forbidden->line)));
+}
+
+const Instr* Compiler::firstForbidden(int function) const
+{
+    std::vector<int> todo{ function };
+    std::set<int> seen{ function };
     while (!todo.empty())
     {
         const int last = todo.back();
         todo.pop_back();
 
-        for (const Instr& in : prog.functions[std::size_t(last)].code)
+        if (const Instr* found = firstForbidden(prog.functions[std::size_t(last)].code, &seen, &todo))
         {
-            if (in.op == "Call")
-            {
-                if (in.target >= 0 && seen.insert(in.target).second)
-                {
-                    todo.push_back(in.target);
-                }
-
-                continue;
-            }
-
-            if (in.op.starts_with("__") || in.op == "Return" || in.op == "Abort")
-            {
-                continue;
-            }
-
-            const OpSpec* spec = OpTable::find(in.op);
-            if (in.op != "Quit" && in.op != "MessageBox" && in.op != "RebootRequired" && spec && !spec->mutating)
-            {
-                continue;
-            }
-
-            const std::string where = in.file >= 0 && in.file < int(prog.sources.size())
-                                          ? T::fileName(prog.sources[std::size_t(in.file)])
-                                          : std::string();
-            // the line number goes in as Qt's chained arg() put it: into the lowest %N left, which a name may hold
-            fail(T::qtArg(
-                T::fmt(
-                    "page '%1': validate function '%2' uses %3 (%4:%5); validate functions may only read and compare",
-                    { v.page, v.func, in.op, where }),
-                T::num(in.line)));
-            return;
+            return found;
         }
     }
+
+    return nullptr;
+}
+
+const Instr* Compiler::firstForbidden(const std::vector<Instr>& code, std::set<int>* seen, std::vector<int>* todo)
+{
+    for (const Instr& in : code)
+    {
+        const bool calls = in.op == "Call";
+
+        if (calls && in.target >= 0 && seen->insert(in.target).second)
+        {
+            todo->push_back(in.target);
+        }
+
+        if (!calls && !onlyReads(in))
+        {
+            return &in;
+        }
+    }
+
+    return nullptr;
+}
+
+bool Compiler::onlyReads(const Instr& in)
+{
+    if (in.op.starts_with("__") || in.op == "Return" || in.op == "Abort")
+    {
+        return true;
+    }
+
+    if (in.op == "Quit" || in.op == "MessageBox" || in.op == "RebootRequired")
+    {
+        return false;
+    }
+
+    const OpSpec* spec = OpTable::find(in.op);
+    return spec && !spec->mutating;
 }
 
 void Compiler::handle(const Line& l)
@@ -1637,10 +1670,10 @@ void Compiler::customField(const Line& l, const Words& t)
         return;
     }
 
-    FieldIR f;
+    FieldIR field;
     Words pos;
 
-    if (!fieldFlags(l, t, &f, &pos))
+    if (!fieldFlags(l, t, &field, &pos))
     {
         return;
     }
@@ -1651,83 +1684,91 @@ void Compiler::customField(const Line& l, const Words& t)
         return;
     }
 
-    f.kind = T::lower(pos[0].text);
+    if (fieldVariable(l, pos, &field) && fieldTexts(l, pos, &field) && fieldChoices(l, pos, &field))
+    {
+        curPage.fields.push_back(field);
+    }
+}
 
-    if (!T::has(ScriptWords::fieldKinds(), f.kind))
+bool Compiler::fieldVariable(const Line& l, const Words& pos, FieldIR* field)
+{
+    field->kind = T::lower(pos[0].text);
+
+    if (!T::has(ScriptWords::fieldKinds(), field->kind))
     {
         err(l, pos[0], T::fmt("unknown field kind '%1'", { pos[0].text }));
-        return;
+        return false;
     }
 
-    f.var = T::upper(pos[1].text);
+    field->var = T::upper(pos[1].text);
 
-    if (!varSet.count(f.var))
+    if (!varSet.count(field->var))
     {
         err(l, pos[1], T::fmt("field variable '%1' must be declared with Var", { pos[1].text }));
-        return;
+        return false;
     }
 
-    for (const FieldIR& o : curPage.fields)
+    for (const FieldIR& other : curPage.fields)
     {
-        if (o.var == f.var)
+        if (other.var == field->var)
         {
             err(l, pos[1], T::fmt("variable '%1' is bound by two fields of this page", { pos[1].text }));
-            return;
+            return false;
         }
     }
 
-    f.label = pos[2].text;
+    return true;
+}
+
+bool Compiler::fieldTexts(const Line& l, const Words& pos, FieldIR* field)
+{
+    field->label = pos[2].text;
 
     if (pos.size() == 4)
     {
-        f.def = pos[3].text;
+        field->def = pos[3].text;
     }
 
-    if (!checkString(l, pos[2], f.label))
-    {
-        return;
-    }
-
-    if (pos.size() == 4 && !checkString(l, pos[3], f.def))
-    {
-        return;
-    }
-
-    const bool choice = f.kind == "combo" || f.kind == "radio";
-
-    if (choice && f.options.size() < 2)
-    {
-        err(l, T::fmt("%1 fields need /options \"a|b|...\" with at least two choices", { f.kind }));
-        return;
-    }
-
-    if (!choice && !f.options.empty())
-    {
-        err(l, "/options only applies to combo and radio fields");
-        return;
-    }
-
-    if (f.kind == "check" && !f.pattern.empty())
-    {
-        err(l, "/pattern does not apply to check fields");
-        return;
-    }
-
-    if (choice && f.def.empty())
-    {
-        f.def = f.options.front();
-    }
-
-    if (choice && !T::has(f.options, f.def))
-    {
-        err(l, pos.back(), T::fmt("default '%1' is not one of the options", { f.def }));
-        return;
-    }
-
-    curPage.fields.push_back(f);
+    return checkString(l, pos[2], field->label) && (pos.size() != 4 || checkString(l, pos[3], field->def));
 }
 
-bool Compiler::fieldFlags(const Line& l, const Words& t, FieldIR* f, Words* pos)
+bool Compiler::fieldChoices(const Line& l, const Words& pos, FieldIR* field)
+{
+    const bool choice = field->kind == "combo" || field->kind == "radio";
+
+    if (choice && field->options.size() < 2)
+    {
+        err(l, T::fmt("%1 fields need /options \"a|b|...\" with at least two choices", { field->kind }));
+        return false;
+    }
+
+    if (!choice && !field->options.empty())
+    {
+        err(l, "/options only applies to combo and radio fields");
+        return false;
+    }
+
+    if (field->kind == "check" && !field->pattern.empty())
+    {
+        err(l, "/pattern does not apply to check fields");
+        return false;
+    }
+
+    if (choice && field->def.empty())
+    {
+        field->def = field->options.front();
+    }
+
+    if (choice && !T::has(field->options, field->def))
+    {
+        err(l, pos.back(), T::fmt("default '%1' is not one of the options", { field->def }));
+        return false;
+    }
+
+    return true;
+}
+
+bool Compiler::fieldFlags(const Line& l, const Words& t, FieldIR* field, Words* pos)
 {
     for (std::size_t i = 1; i < t.size(); ++i)
     {
@@ -1737,62 +1778,78 @@ bool Compiler::fieldFlags(const Line& l, const Words& t, FieldIR* f, Words* pos)
             continue;
         }
 
-        const std::string fl = T::lower(t[i].text);
+        const std::string flag = T::lower(t[i].text);
         const bool hasValue = i + 1 < t.size();
-        if (fl == "/required")
+        bool ok = true;
+
+        if (flag == "/required")
         {
-            f->required = true;
+            field->required = true;
         }
-        else if (fl == "/if" && hasValue)
+        else if (flag == "/if" && hasValue)
         {
-            // shown only while a checkbox above it on this page is ticked
-            const Word& word = t[++i];
-            const std::string ctl = T::upper(word.text);
-
-            const auto hasVar = [&](const FieldIR& o)
-            {
-                return o.var == ctl;
-            };
-
-            const auto it = std::find_if(curPage.fields.begin(), curPage.fields.end(), hasVar);
-            if (it == curPage.fields.end() || it->kind != "check")
-            {
-                err(l, word, T::fmt("/if needs a check field earlier on this page, not '%1'", { word.text }));
-                return false;
-            }
-
-            f->showIf = ctl;
+            ok = fieldCondition(l, t[++i], field);
         }
-        else if ((fl == "/pattern" || fl == "/options") && hasValue)
+        else if (flag == "/pattern" && hasValue)
+        {
+            ok = fieldPattern(l, t[++i], field);
+        }
+        else if (flag == "/options" && hasValue)
         {
             const Word& word = t[++i];
-
-            if (!checkString(l, word, word.text))
-            {
-                return false;
-            }
-
-            if (fl == "/options")
-            {
-                f->options = T::splitNonEmpty(word.text, '|');
-            }
-            else if (!base::Regex::compile(word.text))
-            {
-                err(l, word, T::fmt("invalid regular expression '%1'", { word.text }));
-                return false;
-            }
-            else
-            {
-                f->pattern = word.text;
-            }
+            ok = checkString(l, word, word.text);
+            field->options = T::splitNonEmpty(word.text, '|');
         }
         else
         {
             err(l, t[i], T::fmt("unknown or incomplete Field flag '%1'", { t[i].text }));
+            ok = false;
+        }
+
+        if (!ok)
+        {
             return false;
         }
     }
 
+    return true;
+}
+
+// Shown only while a checkbox above it on this page is ticked.
+bool Compiler::fieldCondition(const Line& l, const Word& word, FieldIR* field)
+{
+    const std::string control = T::upper(word.text);
+
+    const auto isControl = [&](const FieldIR& other)
+    {
+        return other.var == control;
+    };
+
+    const auto it = std::find_if(curPage.fields.begin(), curPage.fields.end(), isControl);
+    if (it == curPage.fields.end() || it->kind != "check")
+    {
+        err(l, word, T::fmt("/if needs a check field earlier on this page, not '%1'", { word.text }));
+        return false;
+    }
+
+    field->showIf = control;
+    return true;
+}
+
+bool Compiler::fieldPattern(const Line& l, const Word& word, FieldIR* field)
+{
+    if (!checkString(l, word, word.text))
+    {
+        return false;
+    }
+
+    if (!base::Regex::compile(word.text))
+    {
+        err(l, word, T::fmt("invalid regular expression '%1'", { word.text }));
+        return false;
+    }
+
+    field->pattern = word.text;
     return true;
 }
 
@@ -1948,47 +2005,60 @@ Compiler::Parsed Compiler::splitArgs(const Line& l, const Words& t, const OpSpec
 {
     Parsed parsed;
 
-    for (std::size_t i = 1; i < t.size(); ++i)
+    for (std::size_t i = 1; parsed.ok && i < t.size(); ++i)
     {
-        std::string name;
-        std::optional<std::string> value;
-        if (!t[i].startsQuoted && flagWord(t[i].text, &name, &value))
+        if (!takeFlag(l, t, spec, &i, &parsed))
         {
-            if (name == "nofail")
-            {
-                parsed.nofail = true;
-                continue;
-            }
-
-            if (const auto found = spec.flags.find(name); found != spec.flags.end())
-            {
-                if (value)
-                {
-                    parsed.flags[name].push_back(*value);
-                }
-                else if (found->second != 1)
-                {
-                    parsed.flags[name].push_back("1");
-                }
-                else if (i + 1 >= t.size())
-                {
-                    err(l, t[i], T::fmt("flag /%1 needs a value", { name }));
-                    parsed.ok = false;
-                    break;
-                }
-                else
-                {
-                    parsed.flags[name].push_back(t[++i].text);
-                }
-
-                continue;
-            }
+            parsed.pos.push_back(t[i]);
         }
-
-        parsed.pos.push_back(t[i]);
     }
 
     return parsed;
+}
+
+bool Compiler::takeFlag(const Line& l, const Words& t, const OpSpec& spec, std::size_t* i, Parsed* parsed)
+{
+    const Word& word = t[*i];
+    std::string name;
+    std::optional<std::string> value;
+
+    if (word.startsQuoted || !flagWord(word.text, &name, &value))
+    {
+        return false;
+    }
+
+    if (name == "nofail")
+    {
+        parsed->nofail = true;
+        return true;
+    }
+
+    const auto found = spec.flags.find(name);
+
+    if (found == spec.flags.end())
+    {
+        return false;
+    }
+
+    if (value)
+    {
+        parsed->flags[name].push_back(*value);
+    }
+    else if (found->second != 1)
+    {
+        parsed->flags[name].push_back("1");
+    }
+    else if (*i + 1 >= t.size())
+    {
+        err(l, word, T::fmt("flag /%1 needs a value", { name }));
+        parsed->ok = false;
+    }
+    else
+    {
+        parsed->flags[name].push_back(t[++*i].text);
+    }
+
+    return true;
 }
 
 std::string Compiler::arityText(const OpSpec& spec) const
@@ -2022,24 +2092,10 @@ void Compiler::compileOp(const Line& l, const Words& toks, const std::string& lc
         return;
     }
 
-    Parsed parsed = splitArgs(l, toks, *spec);
+    const Parsed parsed = splitArgs(l, toks, *spec);
 
-    if (!parsed.ok)
+    if (!parsed.ok || !argumentsFit(l, toks[0], *spec, parsed))
     {
-        return;
-    }
-
-    const int n = int(parsed.pos.size());
-
-    if (n < spec->minArgs || (spec->maxArgs >= 0 && n > spec->maxArgs))
-    {
-        err(l, toks[0], T::fmt("%1 expects %2 argument(s), got %3", { spec->name, arityText(*spec), T::num(n) }));
-        return;
-    }
-
-    if (spec->requiresSD && !parsed.flags.count("sd"))
-    {
-        err(l, toks[0], T::fmt("%1 requires /SD <default> (unattended installs cannot answer it)", { spec->name }));
         return;
     }
 
@@ -2049,21 +2105,12 @@ void Compiler::compileOp(const Line& l, const Words& toks, const std::string& lc
     in.flags = parsed.flags;
     bool ok = true;
 
-    for (int i = 0; i < n; ++i)
+    for (int i = 0; i < int(parsed.pos.size()); ++i)
     {
         ok = opArgument(l, *spec, i, parsed.pos[std::size_t(i)], &in) && ok;
     }
 
-    for (const auto& [name, values] : parsed.flags)
-    {
-        for (const std::string& v : values)
-        {
-            if (v != "1")
-            {
-                ok = checkString(l, toks[0], v) && ok;
-            }
-        }
-    }
+    ok = checkFlagValues(l, toks[0], parsed) && ok;
 
     if (spec->name == "MessageBox")
     {
@@ -2089,6 +2136,39 @@ void Compiler::compileOp(const Line& l, const Words& toks, const std::string& lc
             fixups.push_back({ idx, pos, in.args[std::size_t(pos)], l.line, l.file, toks[0].col + l.colOffset });
         }
     }
+}
+
+bool Compiler::argumentsFit(const Line& l, const Word& command, const OpSpec& spec, const Parsed& parsed)
+{
+    const int count = int(parsed.pos.size());
+    if (count < spec.minArgs || (spec.maxArgs >= 0 && count > spec.maxArgs))
+    {
+        err(l, command, T::fmt("%1 expects %2 argument(s), got %3", { spec.name, arityText(spec), T::num(count) }));
+        return false;
+    }
+
+    if (spec.requiresSD && !parsed.flags.count("sd"))
+    {
+        err(l, command, T::fmt("%1 requires /SD <default> (unattended installs cannot answer it)", { spec.name }));
+        return false;
+    }
+
+    return true;
+}
+
+bool Compiler::checkFlagValues(const Line& l, const Word& command, const Parsed& parsed)
+{
+    bool ok = true;
+
+    for (const auto& [name, values] : parsed.flags)
+    {
+        for (const std::string& value : values)
+        {
+            ok = (value == "1" || checkString(l, command, value)) && ok;
+        }
+    }
+
+    return ok;
 }
 
 bool Compiler::opArgument(const Line& l, const OpSpec& spec, int i, const Word& t, Instr* in)
@@ -2359,24 +2439,36 @@ std::optional<Cond> Compiler::parseCond(const Line& l, const Words& toks, std::s
 
     for (const auto& andGroup : groups)
     {
-        std::vector<Cond> andTerms;
+        const auto term = parseAll(l, andGroup);
 
-        for (const Words& atom : andGroup)
+        if (!term)
         {
-            auto otherAtom = parseAtom(l, atom);
-
-            if (!otherAtom)
-            {
-                return std::nullopt;
-            }
-
-            andTerms.push_back(*otherAtom);
+            return std::nullopt;
         }
 
-        orTerms.push_back(foldList("and", andTerms));
+        orTerms.push_back(*term);
     }
 
     return foldList("or", orTerms);
+}
+
+std::optional<Cond> Compiler::parseAll(const Line& l, const std::vector<Words>& atoms)
+{
+    std::vector<Cond> terms;
+
+    for (const Words& atom : atoms)
+    {
+        const auto term = parseAtom(l, atom);
+
+        if (!term)
+        {
+            return std::nullopt;
+        }
+
+        terms.push_back(*term);
+    }
+
+    return foldList("and", terms);
 }
 
 Cond Compiler::foldList(const char* kind, const std::vector<Cond>& terms)
@@ -2384,19 +2476,19 @@ Cond Compiler::foldList(const char* kind, const std::vector<Cond>& terms)
     const bool isAnd = std::string_view(kind) == "and";
     base::Json::Array dyn;
 
-    for (const Cond& c : terms)
+    for (const Cond& term : terms)
     {
-        if (c.constant)
+        if (term.constant && *term.constant != isAnd)
         {
-            if (*c.constant != isAnd)
-            {
-                return { constJson(!isAnd), !isAnd }; // and: false wins; or: true wins
-            }
+            return { constJson(!isAnd), !isAnd }; // and: false wins; or: true wins
+        }
 
+        if (term.constant)
+        {
             continue; // neutral element
         }
 
-        dyn.push_back(c.json);
+        dyn.push_back(term.json);
     }
 
     if (dyn.empty())
@@ -2846,6 +2938,17 @@ CompileResult compileFile(const std::string& path, const CompileOptions& o)
     return compileSource(absolute, *text, opts);
 }
 
+void Compiler::addNew(const std::vector<Diagnostic>& found, std::set<std::string>* seen, std::vector<Diagnostic>* all)
+{
+    for (const Diagnostic& diagnostic : found)
+    {
+        if (seen->insert(diagnostic.toString()).second)
+        {
+            all->push_back(diagnostic);
+        }
+    }
+}
+
 std::vector<Diagnostic> lintSource(const std::string& name, std::string_view source, CompileOptions o)
 {
     std::vector<Diagnostic> all;
@@ -2859,13 +2962,7 @@ std::vector<Diagnostic> lintSource(const std::string& name, std::string_view sou
             "x64"
         };
 
-        for (const Diagnostic& d : compileSource(name, source, o).diagnostics)
-        {
-            if (seen.insert(d.toString()).second)
-            {
-                all.push_back(d);
-            }
-        }
+        Compiler::addNew(compileSource(name, source, o).diagnostics, &seen, &all);
     }
 
     return all;
@@ -2886,13 +2983,7 @@ std::vector<Diagnostic> lintFile(const std::string& path, const CompileOptions& 
             "x64"
         };
 
-        for (const Diagnostic& d : compileFile(path, options).diagnostics)
-        {
-            if (seen.insert(d.toString()).second)
-            {
-                all.push_back(d);
-            }
-        }
+        Compiler::addNew(compileFile(path, options).diagnostics, &seen, &all);
     }
 
     return all;

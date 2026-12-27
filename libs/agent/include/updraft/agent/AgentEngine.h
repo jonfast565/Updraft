@@ -97,6 +97,8 @@
 namespace updraft::agent
 {
 
+struct WorkerHost;
+
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
 // update / rollback jobs one at a time through the phases
 //   resolve -> download -> verify -> preflight -> install -> health check -> commit  (or automatic rollback).
@@ -401,6 +403,8 @@ private:
         WorkHandler resume;
     };
 
+    using Gate = InstallGate::Result;
+
     static const std::map<WorkKind, WorkHandlers>& workHandlers();
     static const char* workKindName(WorkKind k);
     WorkKind workOf(const WorkRef& w) const;
@@ -483,7 +487,8 @@ private:
 
     std::string systemRefusal(const Grant& g) const;
     bool askedLately(const std::string& id) const;
-    std::vector<std::string> shownPackages(const Here& h) const;
+    std::vector<std::string> shownPackages(const Here& machine) const;
+    void addShown(const Catalog& catalog, const Here& machine, std::vector<std::string>* ids) const;
     base::Json summaryOf(const std::string& id, const Here& h) const;
     std::string installedOf(const std::string& id) const;
     std::string systemManager() const;
@@ -499,7 +504,9 @@ private:
     std::string installSystem(const Chosen::Entry& e, const PackageTarget& target);
     void removeSystem(const std::string& product, const std::string& command);
     void rememberVersion(const std::string& product, const std::string& version);
-    void rememberVersions(const PackageJob::Result& r);
+    void rememberVersions(const PackageJob::Result& result);
+    void rememberPackage(const std::string& package, const std::string& version,
+                         const std::map<std::string, std::string>& names);
     bool systemInstalled(const std::string& product, const std::string& version);
     void systemChanged(const fleet::Packages& p, const PackageJob::Result& r);
     void dropUnfinishedChoices();
@@ -520,6 +527,25 @@ private:
     PackageCache packageCache() const;
 
     std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
+
+    // steps of the constructor, in this order
+    void makeCatalogue();
+    void makeMembership();
+    void makeSource();
+    void connectTimers();
+    void connectDownloads();
+    void onDownloadProgress(const DownloadProgress& download);
+    void onDownloadFinished(int id);
+    void onDownloadFailed(int id, const base::Error& error);
+
+    // steps of start(), in this order
+    bool openState(std::string* err);
+    void addProductRecords();
+    void checkIdentity();
+    bool restoreAccepted(std::string* err);
+    void rememberBadVersions();
+    void startParts();
+    static bool refused(std::string* err, const std::string& why); // always false, for the caller to return
 
     void scheduleNext();
     void dropOriginalsWork();
@@ -565,15 +591,17 @@ private:
     // job phases
     void phaseResolve(Job& j);
     void phaseDownload(Job& j);
-    void phasePreflight(Job& j);
+    void phasePreflight(Job& job);
     void downloadFromSource(Job& j);
     void downloadFull(Job& j);
     void finishDelta(Job& j);
     void onRelease(Job& j, base::Result<Release> rel);
-    void acceptManifest(Job& j, const std::string& bytes, const std::string& sig);
+    void acceptManifest(Job& job, const std::string& bytes, const std::string& sig);
     std::string versionRefusal(const Job& j, const Manifest& m);
+    std::string manifestRefusal(const Job& job, const Manifest& manifest);
+    Gate preflightGate(const Job& job) const; // why an automatic job may not go on to its installation
     void phaseInstall(Job& j);
-    PendingRelease holdRecord(const Job& j, const std::string& reason, const std::optional<base::TimePoint>& until,
+    PendingRelease holdRecord(const Job& job, const std::string& reason, const std::optional<base::TimePoint>& until,
                               const PendingRelease& old, const HoldRule::Merge& merge) const;
     static std::string holdMessage(const std::string& version, const std::string& reason,
                                    const std::optional<base::TimePoint>& until);
@@ -600,9 +628,31 @@ private:
 
     static std::string installMode(const std::string& from,
                                    const base::Version& target); // install, upgrade, downgrade or repair
-    uds::RunResult runInstall(const InstallWork& w);
+
+    // The same for the thread that runs a vendor's installer.
+    struct ExternalWork
+    {
+        int id;
+        InstallerSpec spec;
+        std::string file;
+        std::string sha;
+        std::int64_t size;
+        std::string os;
+        std::atomic<bool>* cancel;
+        base::Json old; // what to remove before going back
+        ExternalInstaller::Applications apps;
+    };
+
+    uds::RunResult runInstall(const InstallWork& work);
+    // On the worker thread: each hands what it is told to the engine's thread.
+    void connectHost(WorkerHost& host, int id);
+    void postPreparing(int id, double fraction, const std::string& stage);
+    void postOperation(int id, int index, int count, const std::string& text);
+    void postStep(int id, std::int64_t done, std::int64_t total, const std::string& item);
+    ExternalResult runExternal(const ExternalWork& work);
+    void onExternalDone(int id, const ExternalResult& external);
     void postToJob(int id, std::function<void(Job&)> f);
-    void phaseExternal(Job& j);
+    void phaseExternal(Job& job);
     ExternalInstaller::Applications applicationsFor(const std::string& product) const;
     void onApplicationOpen(int jobId, const ExternalResult& r);
     base::Json vendorRecord(const std::string& product) const;
@@ -623,6 +673,9 @@ private:
     void onInstallDone(int jobId, const uds::RunResult& r);
     void onHealthDone(Job& j, bool ok, const std::string& why);
     void finishJob(bool ok, const std::string& state, const std::string& error);
+    void settleSucceeded(const Job& job);
+    void settleFailed(const Job& job);
+    void tellFinished(Job& job, bool ok, const std::string& state, const std::string& error);
     void failJob(const std::string& phase, const std::string& error);
     void progress(Job& j, const std::string& phase, double phaseFraction, const std::string& detail,
                   base::Json extra = {});
@@ -652,7 +705,6 @@ private:
     //   2. in ask / download-only mode, approval (or the policy's force_after_hours running out);
     //   3. a time the user chose;
     //   4. otherwise the admin's install_schedule, else the maintenance window.
-    using Gate = InstallGate::Result;
     Gate installGate(const std::string& product, const PendingRelease& pending) const;
     bool downloadsBlocked() const; // paused, or on a metered connection
     void updatePendingGate(const std::string& product, PendingRelease p, const Gate& g);
@@ -695,6 +747,8 @@ private:
     // report.commands: envelopes from the server's reply; each is verified (accounts and rights, expiry, serial,
     // target) before it runs
     void handleCommands(const base::Json& envelopes);
+    void handleCommand(const std::string& envelope);
+    void flushSoon();                         // on the next turn of the loop
     base::Json::Object commandFields() const; // what this machine tells the server so it knows which commands to send
     void startWakeLine();
     void hinted(std::optional<std::chrono::steady_clock::time_point>
@@ -721,6 +775,10 @@ private:
     void shareWithFleet(); // the machines nearby whose certificates count
     void stopDownload(Job& j);
     void startPackageRunner();
+    void abandonPackages(const std::string& saved);
+    PackageRunner::Options packageOptions(const std::string& holds);
+    PackageRunner::Host packageHost();
+    PackageProducts::Host packageProductsHost();
     void startVmRunner();
     void startDeskBroker();
     void startTerminalBroker();

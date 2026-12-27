@@ -260,7 +260,7 @@ OpOutcome opJsonSet(OpEnv& env, const OpArgs& a)
 
 OpOutcome opJsonGet(OpEnv& env, const OpArgs& a)
 {
-    const std::string text = env.path(a.a[1]);
+    const std::string file = env.path(a.a[1]);
     std::string err;
     const auto path = JsonPath::parse(a.a[2], &err);
 
@@ -270,20 +270,15 @@ OpOutcome opJsonGet(OpEnv& env, const OpArgs& a)
     }
 
     std::string raw;
-    std::optional<std::string> result;
+    std::optional<base::Json> doc;
 
-    if (isFile(text) && loadText(text, &raw, &err))
+    if (isFile(file) && loadText(file, &raw, &err))
     {
-        if (const auto doc = JsonPath::document(raw, &err))
-        {
-            if (const base::Json* json = path->get(*doc))
-            {
-                result = JsonPath::text(*json);
-            }
-        }
+        doc = JsonPath::document(raw, &err);
     }
 
-    setResult(env, a.a[0], result);
+    const base::Json* found = doc ? path->get(*doc) : nullptr;
+    setResult(env, a.a[0], found ? std::optional<std::string>(JsonPath::text(*found)) : std::nullopt);
     return {};
 }
 

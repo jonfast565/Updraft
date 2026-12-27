@@ -105,6 +105,41 @@ std::string Smtp::problem(const Server& s)
     return available() ? std::string() : "This server was built without mail";
 }
 
+// Where the mail goes and how. curl copies the strings.
+void Smtp::setServer(void* curl, const Server& s)
+{
+    const bool six = s.host.find(':') != std::string::npos;
+    const std::string url = std::string(s.security == Security::Tls ? "smtps://" : "smtp://") +
+                            (six ? "[" + s.host + "]" : s.host) + ":" + std::to_string(s.port);
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "smtp,smtps");
+#else
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, long(CURLPROTO_SMTP | CURLPROTO_SMTPS));
+#endif
+    curl_easy_setopt(curl, CURLOPT_USE_SSL, long(s.security == Security::None ? CURLUSESSL_NONE : CURLUSESSL_ALL));
+#ifdef _WIN32
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS,
+                     long(CURLSSLOPT_NATIVE_CA | CURLSSLOPT_REVOKE_BEST_EFFORT)); // as CurlHttpClient
+#endif
+
+    if (!s.caFile.empty())
+    {
+        curl_easy_setopt(curl, CURLOPT_CAINFO, s.caFile.c_str());
+    }
+
+    curl_easy_setopt(curl, CURLOPT_PROXY, ""); // a web proxy does not carry mail
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, long(s.timeout.count()));
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS,
+                     long(std::min(s.timeout, std::chrono::milliseconds(20000)).count()));
+
+    if (!s.user.empty())
+    {
+        curl_easy_setopt(curl, CURLOPT_USERNAME, s.user.c_str());
+        curl_easy_setopt(curl, CURLOPT_PASSWORD, s.password.c_str());
+    }
+}
+
 std::string Smtp::send(const Server& s, const Message& m, const std::function<bool()>& cancelled)
 {
     if (std::string why = problem(s); !why.empty())
@@ -118,68 +153,38 @@ std::string Smtp::send(const Server& s, const Message& m, const std::function<bo
     }
 
     const std::unique_ptr<CURL, EndEasy> easy(curl_easy_init());
-    CURL* currentEasy = easy.get();
+    CURL* curl = easy.get();
 
-    if (!currentEasy)
+    if (!curl)
     {
         return "no memory";
     }
 
     char detail[CURL_ERROR_SIZE] = {};
-    const bool six = s.host.find(':') != std::string::npos;
-    const std::string url = std::string(s.security == Security::Tls ? "smtps://" : "smtp://") +
-                            (six ? "[" + s.host + "]" : s.host) + ":" + std::to_string(s.port);
-    curl_easy_setopt(currentEasy, CURLOPT_URL, url.c_str());
-#if LIBCURL_VERSION_NUM >= 0x075500
-    curl_easy_setopt(currentEasy, CURLOPT_PROTOCOLS_STR, "smtp,smtps");
-#else
-    curl_easy_setopt(currentEasy, CURLOPT_PROTOCOLS, long(CURLPROTO_SMTP | CURLPROTO_SMTPS));
-#endif
-    curl_easy_setopt(currentEasy, CURLOPT_USE_SSL,
-                     long(s.security == Security::None ? CURLUSESSL_NONE : CURLUSESSL_ALL));
-#ifdef _WIN32
-    curl_easy_setopt(currentEasy, CURLOPT_SSL_OPTIONS,
-                     long(CURLSSLOPT_NATIVE_CA | CURLSSLOPT_REVOKE_BEST_EFFORT)); // as CurlHttpClient
-#endif
-
-    if (!s.caFile.empty())
-    {
-        curl_easy_setopt(currentEasy, CURLOPT_CAINFO, s.caFile.c_str());
-    }
-
-    curl_easy_setopt(currentEasy, CURLOPT_PROXY, ""); // a web proxy does not carry mail
-    curl_easy_setopt(currentEasy, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(currentEasy, CURLOPT_ERRORBUFFER, detail);
-    curl_easy_setopt(currentEasy, CURLOPT_WRITEFUNCTION, &ignore);
-    curl_easy_setopt(currentEasy, CURLOPT_TIMEOUT_MS, long(s.timeout.count()));
-    curl_easy_setopt(currentEasy, CURLOPT_CONNECTTIMEOUT_MS,
-                     long(std::min(s.timeout, std::chrono::milliseconds(20000)).count()));
-
-    if (!s.user.empty())
-    {
-        curl_easy_setopt(currentEasy, CURLOPT_USERNAME, s.user.c_str());
-        curl_easy_setopt(currentEasy, CURLOPT_PASSWORD, s.password.c_str());
-    }
+    setServer(curl, s);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, detail);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &ignore);
 
     if (cancelled)
     {
-        curl_easy_setopt(currentEasy, CURLOPT_NOPROGRESS, 0L);
-        curl_easy_setopt(currentEasy, CURLOPT_XFERINFOFUNCTION, &progress);
-        curl_easy_setopt(currentEasy, CURLOPT_XFERINFODATA, &cancelled);
+        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &progress);
+        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &cancelled);
     }
 
     const List to = listOf(m.to);
     const List headers = listOf(m.headers());
-    curl_easy_setopt(currentEasy, CURLOPT_MAIL_FROM, m.from.c_str());
-    curl_easy_setopt(currentEasy, CURLOPT_MAIL_RCPT, to.get());
-    curl_easy_setopt(currentEasy, CURLOPT_HTTPHEADER, headers.get());
-    const std::unique_ptr<curl_mime, EndMime> mime(curl_mime_init(currentEasy));
+    curl_easy_setopt(curl, CURLOPT_MAIL_FROM, m.from.c_str());
+    curl_easy_setopt(curl, CURLOPT_MAIL_RCPT, to.get());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
+    const std::unique_ptr<curl_mime, EndMime> mime(curl_mime_init(curl));
     curl_mimepart* part = curl_mime_addpart(mime.get());
     curl_mime_data(part, m.text.data(), m.text.size());
     curl_mime_type(part, "text/plain; charset=utf-8");
     curl_mime_encoder(part, "base64"); // no line is too long or starts with a dot
-    curl_easy_setopt(currentEasy, CURLOPT_MIMEPOST, mime.get());
-    const CURLcode code = curl_easy_perform(currentEasy);
+    curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime.get());
+    const CURLcode code = curl_easy_perform(curl);
 
     if (code == CURLE_OK)
     {
@@ -187,7 +192,7 @@ std::string Smtp::send(const Server& s, const Message& m, const std::function<bo
     }
 
     long answer = 0;
-    curl_easy_getinfo(currentEasy, CURLINFO_RESPONSE_CODE, &answer);
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &answer);
     return inWords(code, detail, answer);
 }
 

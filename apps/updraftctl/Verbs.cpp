@@ -337,153 +337,145 @@ int Verbs::push() const
         return kUsage;
     }
 
-    Script script;
+    PushContent content;
+    content.action = *action;
 
-    if (*action == CommandAction::RunScript && !readScript(&script))
+    if (!readContent(&content))
     {
         return kUsage;
     }
 
-    std::optional<TaskSchedule> times;
-
-    if (std::string bad; TimesOption::wanted(m_p))
-    {
-        times = *action == CommandAction::RunScript ? TimesOption::read(m_p, updraft::base::Time::now(), &bad)
-                                                    : std::nullopt;
-
-        if (!times)
-        {
-            std::cerr << "error: " << (bad.empty() ? "only a script can run at times of its own" : bad) << "\n";
-            return kUsage;
-        }
-
-        if (times->kind == TaskSchedule::Kind::Rule)
-        {
-            std::cerr << "next runs, by each machine's own clock:\n"
-                      << TimesOption::nextRuns(*times, updraft::base::Time::now(), 6);
-        }
-    }
-
-    UserMessage message;
-
-    if (std::string bad; *action == CommandAction::Message && !MessageOption::read(m_p, &message, &bad))
-    {
-        std::cerr << "error: " << bad << "\n";
-        return kUsage;
-    }
-
-    AccountChange account_;
-
-    if (*action == CommandAction::LocalAccount && !readAccount(&account_))
-    {
-        return kUsage;
-    }
-
-    Fetch fetch;
-
-    if (*action == CommandAction::Fetch && !readFetch(&fetch))
-    {
-        return kUsage;
-    }
-
-    Netboot netboot;
-
-    if (*action == CommandAction::Netboot && !readProfiles(&netboot))
-    {
-        return kUsage;
-    }
-
-    Packages packages;
-
-    if (*action == CommandAction::Packages && !readPackages(&packages))
-    {
-        return kUsage;
-    }
-
-    Vms vms;
-
-    if (*action == CommandAction::Vm && !readVms(&vms))
-    {
-        return kUsage;
-    }
-
-    JobControl job;
-
-    if (*action == CommandAction::Job && !readJob(&job))
-    {
-        return kUsage;
-    }
-
-    if (*action == CommandAction::Collect && m_p.values("entry").empty() && m_p.values("vm").empty())
-    {
-        std::cerr
-            << "error: collect needs --entry NAME (a name in the machine's collect.entries) or --vm NAME (a picture of its screen)\n";
-        return kUsage;
-    }
-
-    Macro macro;
-
-    if (*action == CommandAction::Macro && !readMacro(m_p.value("macro"), &macro))
-    {
-        return kUsage;
-    }
-
-    Wake wake;
-    wake.macs = m_p.values("mac");
-    CommandTarget target;
-
-    if (const int rc = readTarget(&target); rc != kOk)
+    if (const int rc = readTarget(&content.target); rc != kOk)
     {
         return rc;
     }
 
     const bool guarded = SnapshotFirst::wanted(m_p);
-    const auto first = guarded ? SnapshotFirst::from(m_p, *action) : std::nullopt;
+    PushWay way;
+    way.first = guarded ? SnapshotFirst::from(m_p, *action) : std::nullopt;
 
-    if ((guarded && !first) || !Confirmation::given(vms, m_p.values("confirm")))
+    if ((guarded && !way.first) || !Confirmation::given(content.vms, m_p.values("confirm")))
     {
         return kUsage;
     }
 
-    const auto key = updraft::keys::ApprovalKey::find(m_p.value("key"));
-
-    if (!key.ok())
+    if (const int rc = readApproval(content, &way); rc != kOk)
     {
-        std::cerr << "error: " << key.error << "\n";
+        return rc;
+    }
+
+    return buildAndSend(content, &way);
+}
+
+bool Verbs::readContent(PushContent* content) const
+{
+    if (content->action == updraft::fleet::CommandAction::RunScript && !readScript(&content->script))
+    {
+        return false;
+    }
+
+    if (!readTimes(content) || !readPart(content))
+    {
+        return false;
+    }
+
+    content->wake.macs = m_p.values("mac");
+    return true;
+}
+
+bool Verbs::readTimes(PushContent* content) const
+{
+    using updraft::fleet::TaskSchedule;
+
+    if (!TimesOption::wanted(m_p))
+    {
+        return true;
+    }
+
+    std::string bad;
+    content->times = content->action == updraft::fleet::CommandAction::RunScript
+                         ? TimesOption::read(m_p, updraft::base::Time::now(), &bad)
+                         : std::nullopt;
+
+    if (!content->times)
+    {
+        std::cerr << "error: " << (bad.empty() ? "only a script can run at times of its own" : bad) << "\n";
+        return false;
+    }
+
+    if (content->times->kind == TaskSchedule::Kind::Rule)
+    {
+        std::cerr << "next runs, by each machine's own clock:\n"
+                  << TimesOption::nextRuns(*content->times, updraft::base::Time::now(), 6);
+    }
+
+    return true;
+}
+
+bool Verbs::readPart(PushContent* content) const
+{
+    using updraft::fleet::CommandAction;
+
+    std::string bad;
+    switch (content->action)
+    {
+    case CommandAction::Message:
+        if (!MessageOption::read(m_p, &content->message, &bad))
+        {
+            std::cerr << "error: " << bad << "\n";
+            return false;
+        }
+
+        return true;
+    case CommandAction::LocalAccount:
+        return readAccount(&content->account);
+    case CommandAction::Fetch:
+        return readFetch(&content->fetch);
+    case CommandAction::Netboot:
+        return readProfiles(&content->netboot);
+    case CommandAction::Packages:
+        return readPackages(&content->packages);
+    case CommandAction::Vm:
+        return readVms(&content->vms);
+    case CommandAction::Job:
+        return readJob(&content->job);
+    case CommandAction::Macro:
+        return readMacro(m_p.value("macro"), &content->macro);
+    case CommandAction::Collect:
+        content->collect = { m_p.values("entry"), m_p.values("vm") };
+
+        if (m_p.values("entry").empty() && m_p.values("vm").empty())
+        {
+            std::cerr
+                << "error: collect needs --entry NAME (a name in the machine's collect.entries) or --vm NAME (a picture of its screen)\n";
+            return false;
+        }
+
+        return true;
+    default:
+        return true;
+    }
+}
+
+int Verbs::readApproval(const PushContent& content, PushWay* way) const
+{
+    way->key = updraft::keys::ApprovalKey::find(m_p.value("key"));
+
+    if (!way->key.ok())
+    {
+        std::cerr << "error: " << way->key.error << "\n";
         return kUsage;
     }
 
     std::string why;
-    const bool needsTwo = m_p.isSet("two-people");
-    const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
-    const std::string account = trust ? TrustOption::accountOf(*trust, key.key) : std::string();
-    updraft::fleet::Command lasts;
-    lasts.action = *action;
-    lasts.localAccount = account_;
+    way->needsTwo = m_p.isSet("two-people");
+    way->trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
 
-    if (trust)
+    if (way->trust)
     {
-        why = SecondApproval::pushProblem(*trust, *action, key.key, needsTwo, lasts.unusuallyLong());
+        way->account = TrustOption::accountOf(*way->trust, way->key.key);
+        why = pushProblem(content, *way);
     }
-
-    // the snapshot is waited for here, which a second person's review could make take hours
-    if (why.empty() && guarded && needsTwo)
-    {
-        why = "--snapshot-first can't be used with --two-people: push the snapshot on its own, then this command";
-    }
-
-    if (why.empty() && guarded)
-    {
-        why = SecondApproval::pushProblem(*trust, CommandAction::Vm, key.key, false);
-    }
-
-    const bool script_ = *action == CommandAction::RunScript;
-
-    const Collect collect
-    {
-        m_p.values("entry"),
-        m_p.values("vm")
-    };
 
     if (!why.empty())
     {
@@ -491,6 +483,103 @@ int Verbs::push() const
         return kUsage;
     }
 
+    return kOk;
+}
+
+std::string Verbs::pushProblem(const PushContent& content, const PushWay& way)
+{
+    updraft::fleet::Command lasts;
+    lasts.action = content.action;
+    lasts.localAccount = content.account;
+
+    if (const std::string why =
+            SecondApproval::pushProblem(*way.trust, content.action, way.key.key, way.needsTwo, lasts.unusuallyLong());
+        !why.empty() || !way.first)
+    {
+        return why;
+    }
+
+    // the snapshot is waited for here, which a second person's review could make take hours
+    if (way.needsTwo)
+    {
+        return "--snapshot-first can't be used with --two-people: push the snapshot on its own, then this command";
+    }
+
+    return SecondApproval::pushProblem(*way.trust, updraft::fleet::CommandAction::Vm, way.key.key, false);
+}
+
+int Verbs::minutesOf(const PushContent& content, const PushWay& way) const
+{
+    using namespace updraft::fleet;
+    return m_p.isSet("valid-for")                           ? std::atoi(m_p.value("valid-for").c_str())
+           : way.first || Confirmation::needed(content.vms) ? kGuardedMinutes
+           : content.action == CommandAction::Macro         ? CommandBuilder::kMacroMinutes
+           : content.action == CommandAction::Wake          ? CommandBuilder::kWakeMinutes
+                                                            : 24 * 60;
+}
+
+updraft::fleet::BuiltCommand Verbs::buildClear(const PushContent& content, int minutes, std::int64_t last) const
+{
+    using namespace updraft::fleet;
+    const auto now = updraft::base::Time::now();
+    const CommandTarget& target = content.target;
+
+    if (content.times)
+    {
+        return CommandBuilder::scheduled(CommandBuilder::buildScript(content.script, target, now, last, minutes),
+                                         *content.times);
+    }
+
+    switch (content.action)
+    {
+    case CommandAction::RunScript:
+        return CommandBuilder::buildScript(content.script, target, now, last, minutes);
+    case CommandAction::Message:
+        return CommandBuilder::buildMessage(content.message, target, now, last, minutes);
+    case CommandAction::LocalAccount:
+        return CommandBuilder::buildAccount(content.account, target, now, last, minutes);
+    case CommandAction::Fetch:
+        return CommandBuilder::buildFetch(content.fetch, target, now, last, minutes);
+    case CommandAction::Netboot:
+        return CommandBuilder::buildNetboot(content.netboot, target, now, last, minutes);
+    case CommandAction::Packages:
+        return CommandBuilder::buildPackages(content.packages, target, now, last, minutes);
+    case CommandAction::Vm:
+        return CommandBuilder::buildVms(content.vms, target, now, last, minutes);
+    case CommandAction::Job:
+        return CommandBuilder::buildJob(content.job, target, now, last, minutes);
+    case CommandAction::Collect:
+        return CommandBuilder::buildCollect(content.collect, target, now, last, minutes);
+    case CommandAction::Wake:
+        return CommandBuilder::buildWake(content.wake, target, now, last, minutes);
+    case CommandAction::Macro:
+        return CommandBuilder::buildMacro(content.macro, target, now, last, minutes);
+    default:
+        return CommandBuilder::build(content.action, m_p.value("product"), m_p.value("version"), target,
+                                     m_p.isSet("override-window"), now, last, minutes, m_p.value("accept-license"));
+    }
+}
+
+updraft::fleet::BuiltCommand Verbs::build(const PushContent& content, const PushWay& way, std::int64_t last) const
+{
+    auto clear = buildClear(content, way.minutes, last);
+
+    if (clear.command)
+    {
+        clear.command->account = way.account; // before it is sealed: what is sealed is checked whole
+    }
+
+    if (way.needsTwo)
+    {
+        clear = updraft::fleet::CommandBuilder::byTwoPeople(clear);
+    }
+
+    return way.sealed ? way.sealed->seal(std::move(clear), way.key.key, *way.trust, m_p.isSet("leave-out")) : clear;
+}
+
+int Verbs::buildAndSend(const PushContent& content, PushWay* way) const
+{
+    std::string why;
     const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
 
     if (!existing)
@@ -498,84 +587,38 @@ int Verbs::push() const
         return fail(why);
     }
 
-    const int minutes = m_p.isSet("valid-for")                 ? std::atoi(m_p.value("valid-for").c_str())
-                        : guarded || Confirmation::needed(vms) ? kGuardedMinutes
-                        : *action == CommandAction::Macro      ? CommandBuilder::kMacroMinutes
-                        : *action == CommandAction::Wake       ? CommandBuilder::kWakeMinutes
-                                                               : 24 * 60;
-    const auto sealed =
-        script_ ? SealedCommand::prepare(m_p, { m_p.value("server"), m_p.value("token-file") }, &why) : nullptr;
+    way->minutes = minutesOf(content, *way);
 
-    if (script_ && !sealed)
+    if (content.action == updraft::fleet::CommandAction::RunScript)
     {
-        return fail(why);
+        way->sealed = SealedCommand::prepare(m_p, { m_p.value("server"), m_p.value("token-file") }, &why);
+
+        if (!way->sealed)
+        {
+            return fail(why);
+        }
     }
 
-    const auto buildClear = [&](std::int64_t last)
-    {
-        const auto now = updraft::base::Time::now();
-
-        if (times)
-        {
-            return CommandBuilder::scheduled(CommandBuilder::buildScript(script, target, now, last, minutes), *times);
-        }
-
-        return *action == CommandAction::RunScript ? CommandBuilder::buildScript(script, target, now, last, minutes)
-               : *action == CommandAction::Message ? CommandBuilder::buildMessage(message, target, now, last, minutes)
-               : *action == CommandAction::LocalAccount
-                   ? CommandBuilder::buildAccount(account_, target, now, last, minutes)
-               : *action == CommandAction::Fetch   ? CommandBuilder::buildFetch(fetch, target, now, last, minutes)
-               : *action == CommandAction::Netboot ? CommandBuilder::buildNetboot(netboot, target, now, last, minutes)
-               : *action == CommandAction::Packages
-                   ? CommandBuilder::buildPackages(packages, target, now, last, minutes)
-               : *action == CommandAction::Vm      ? CommandBuilder::buildVms(vms, target, now, last, minutes)
-               : *action == CommandAction::Job     ? CommandBuilder::buildJob(job, target, now, last, minutes)
-               : *action == CommandAction::Collect ? CommandBuilder::buildCollect(collect, target, now, last, minutes)
-               : *action == CommandAction::Wake    ? CommandBuilder::buildWake(wake, target, now, last, minutes)
-               : *action == CommandAction::Macro
-                   ? CommandBuilder::buildMacro(macro, target, now, last, minutes)
-                   : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target,
-                                           m_p.isSet("override-window"), now, last, minutes,
-                                           m_p.value("accept-license"));
-    };
-
-    const auto build = [&](std::int64_t last)
-    {
-        auto clear = buildClear(last);
-
-        if (clear.command)
-        {
-            clear.command->account = account; // before it is sealed: what is sealed is checked whole
-        }
-
-        if (needsTwo)
-        {
-            clear = CommandBuilder::byTwoPeople(clear);
-        }
-
-        return sealed ? sealed->seal(std::move(clear), key.key, *trust, m_p.isSet("leave-out")) : clear;
-    };
-
     const auto waiting =
-        needsTwo ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt; // their serials are taken too
-    std::int64_t last = std::max(highestSerial(*existing, account),
-                                 waiting ? SecondApproval::highestWaitingSerial(*waiting, account) : 0);
-    auto built = build(last);
+        way->needsTwo ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt; // their serials are taken too
+    std::int64_t last = std::max(highestSerial(*existing, way->account),
+                                 waiting ? SecondApproval::highestWaitingSerial(*waiting, way->account) : 0);
+    auto built = build(content, *way, last);
 
-    if (built.command && sealed && !sealed->agreed(target, m_p.isSet("leave-out")))
+    if (built.command && way->sealed && !way->sealed->agreed(content.target, m_p.isSet("leave-out")))
     {
         return fail("not approved");
     }
 
-    if (built.command && first)
+    if (built.command && way->first)
     {
         // the push is known to be good before the snapshot is asked for
-        if (const int rc = snapshotFirst(*first, key.key, account, &last); rc != kOk)
+        if (const int rc = snapshotFirst(*way->first, way->key.key, way->account, &last); rc != kOk)
         {
             return rc;
         }
 
-        built = build(last);
+        built = build(content, *way, last);
     }
 
     if (!built.command)
@@ -584,12 +627,12 @@ int Verbs::push() const
         return kUsage;
     }
 
-    if (needsTwo)
-    {
-        return pushFirst(built, key.key);
-    }
+    return way->needsTwo ? pushFirst(built, way->key.key) : send(content, *way, *built.command);
+}
 
-    const std::string envelope = CommandSigner::sign(*built.command, key.key);
+int Verbs::send(const PushContent& content, const PushWay& way, const updraft::fleet::Command& command) const
+{
+    const std::string envelope = updraft::fleet::CommandSigner::sign(command, way.key.key);
 
     if (envelope.empty())
     {
@@ -602,6 +645,7 @@ int Verbs::push() const
         return kOk;
     }
 
+    std::string why;
     const auto sent = m_admin.call("POST", "/admin/commands", envelope, &why);
 
     if (!sent)
@@ -616,61 +660,79 @@ int Verbs::push() const
         return fail(why + " (the command was sent)");
     }
 
-    if (sealed)
+    const std::string id = (*sent)["id"].asString();
+
+    if (way.sealed)
     {
-        reader->expect((*sent)["id"].asString());
+        reader->expect(id);
     }
 
     std::ostream& say = m_p.isSet("wait") ? std::cerr : std::cout; // with --wait, stdout is the results alone
-    say << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial
-        << "); machines pick it up at their next report\n";
+    say << "queued " << id << " (serial " << command.serial << "); machines pick it up at their next report\n";
 
-    if (*action == CommandAction::Job)
+    if (content.action == updraft::fleet::CommandAction::Job)
     {
-        say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under "
-            << job.command << "\n";
-    }
-
-    if (first)
-    {
-        return afterPush(*first, (*sent)["id"].asString(), *reader);
-    }
-
-    if (times)
-    {
-        say << "runs " << times->describe()
-            << ", in each machine's own time; see all: updraftctl fleet schedules; how it went: updraftctl fleet runs --server "
-            << updraft::base::Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString()
+        say << "the agent answers under " << id << "; the work's own result shows under " << content.job.command
             << "\n";
     }
 
-    if (!times && *action != CommandAction::Message && *action != CommandAction::LocalAccount &&
-        *action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume &&
-        *action != CommandAction::Job && *action != CommandAction::Wake)
+    if (way.first)
     {
-        say << "follow it: updraftctl fleet output --server " << updraft::base::Text::shellQuote(m_p.value("server"))
-            << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
+        return afterPush(*way.first, id, *reader);
     }
 
-    if (*action == CommandAction::Collect)
+    sayNext(content, way.minutes, id, say);
+    return m_p.isSet("wait") ? ResultsCommand::afterPush(m_p, id, reader) : kOk;
+}
+
+bool Verbs::hasOutput(const PushContent& content)
+{
+    using updraft::fleet::CommandAction;
+
+    switch (content.action)
     {
-        say << "then save them: updraftctl fleet files --server "
-            << updraft::base::Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString()
-            << " --machine " << oneMachine(target) << (updraft::keys::ApprovalKey::available({}) ? "" : " --key FILE")
+    case CommandAction::Message:
+    case CommandAction::LocalAccount:
+    case CommandAction::CheckNow:
+    case CommandAction::Pause:
+    case CommandAction::Resume:
+    case CommandAction::Job:
+    case CommandAction::Wake:
+        return false;
+    default:
+        return !content.times;
+    }
+}
+
+void Verbs::sayNext(const PushContent& content, int minutes, const std::string& id, std::ostream& say) const
+{
+    using updraft::fleet::CommandAction;
+    const std::string server = updraft::base::Text::shellQuote(m_p.value("server"));
+
+    if (content.times)
+    {
+        say << "runs " << content.times->describe()
+            << ", in each machine's own time; see all: updraftctl fleet schedules; how it went: updraftctl fleet runs --server "
+            << server << " --command " << id << "\n";
+    }
+
+    if (hasOutput(content))
+    {
+        say << "follow it: updraftctl fleet output --server " << server << " --command " << id << " --machine "
+            << oneMachine(content.target) << " --follow\n";
+    }
+
+    if (content.action == CommandAction::Collect)
+    {
+        say << "then save them: updraftctl fleet files --server " << server << " --command " << id << " --machine "
+            << oneMachine(content.target) << (updraft::keys::ApprovalKey::available({}) ? "" : " --key FILE")
             << " --out FILE.tar\n";
     }
 
-    if (*action == CommandAction::Macro)
+    if (content.action == CommandAction::Macro)
     {
         say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
     }
-
-    if (m_p.isSet("wait"))
-    {
-        return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
-    }
-
-    return kOk;
 }
 
 int Verbs::readTarget(updraft::fleet::CommandTarget* target) const
@@ -808,6 +870,50 @@ int Verbs::output() const
     return rc == kPending ? kFail : rc;
 }
 
+std::optional<updraft::base::Json> Verbs::outputPage(const std::string& path, const std::string& log,
+                                                     const std::string& machine, std::int64_t after,
+                                                     std::string* why) const
+{
+    std::map<std::string, std::string> query
+    {
+        {
+            "after",
+            std::to_string(after)
+        }
+    };
+
+    if (log.empty())
+    {
+        query["machine"] = machine;
+    }
+
+    return m_admin.call("GET", path, {}, why, query);
+}
+
+void Verbs::printChunks(const updraft::base::Json& page)
+{
+    for (const updraft::base::Json& chunk : page["chunks"].array())
+    {
+        const std::string& stream = chunk["stream"].asString();
+        if (stream != "file" && stream != "sealed")
+        {
+            (stream == "err" ? std::cerr : std::cout) << chunk["data"].asString() << std::flush;
+        }
+    }
+}
+
+int Verbs::finish(const updraft::base::Json& page, const std::string& id, const std::string& log,
+                  const std::string& machine, bool gone) const
+{
+    const std::string note = page["sealed"].asString();
+    if (note == "forged" || note == "missing" || note == "server-part")
+    {
+        return kFail;
+    }
+
+    return log.empty() ? result(id, machine, page["truncated"].asBool()) : installResult(machine, log, gone);
+}
+
 int Verbs::follow(const std::string& id, const std::string& log, const std::string& machine, int minutes,
                   updraft::sealed_script::PageReader* reader, bool automatic) const
 {
@@ -819,9 +925,7 @@ int Verbs::follow(const std::string& id, const std::string& log, const std::stri
     for (bool looked = false;;)
     {
         std::string why;
-        auto page = log.empty() ? m_admin.call("GET", path, {}, &why,
-                                               { { "machine", machine }, { "after", std::to_string(after) } })
-                                : m_admin.call("GET", path, {}, &why, { { "after", std::to_string(after) } });
+        auto page = outputPage(path, log, machine, after, &why);
 
         if (!page && minutes == kGuardedMinutes && std::chrono::steady_clock::now() < until)
         {
@@ -849,20 +953,14 @@ int Verbs::follow(const std::string& id, const std::string& log, const std::stri
         }
 
         const bool gone = after == 0 && saidRemoved(*page, "the output was ");
-        const std::string note = (*page)["sealed"].asString();
 
+        const std::string note = (*page)["sealed"].asString();
         if (!note.empty() && note != std::exchange(told, note))
         {
             std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n"; // before the text it is about
         }
 
-        for (const updraft::base::Json& c : (*page)["chunks"].array())
-        {
-            if (c["stream"].asString() != "file" && c["stream"].asString() != "sealed")
-            {
-                (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
-            }
-        }
+        printChunks(*page);
 
         if (gone && (*page)["final"].asBool() && (*page)["removed"]["unfinished"].asInt() > 0)
         {
@@ -876,14 +974,9 @@ int Verbs::follow(const std::string& id, const std::string& log, const std::stri
             continue;
         }
 
-        if ((*page)["final"].asBool() && (note == "forged" || note == "missing" || note == "server-part"))
-        {
-            return kFail;
-        }
-
         if ((*page)["final"].asBool())
         {
-            return log.empty() ? result(id, machine, (*page)["truncated"].asBool()) : installResult(machine, log, gone);
+            return finish(*page, id, log, machine, gone);
         }
 
         if (minutes == 0)
@@ -955,17 +1048,31 @@ int Verbs::status() const
     return kOk;
 }
 
+void Verbs::printPage(const updraft::fleet::AuditPage& page) const
+{
+    if (m_p.isSet("json"))
+    {
+        printJson(page.toJson());
+        return;
+    }
+
+    for (const auto& entry : page.entries)
+    {
+        printEntry(entry);
+    }
+}
+
 int Verbs::audit() const
 {
     using updraft::fleet::AuditPage;
     std::string why;
-    std::map<std::string, std::string> q;
+    std::map<std::string, std::string> query;
 
     for (const char* name : { "after", "limit" })
     {
         if (m_p.isSet(name))
         {
-            q[name] = m_p.value(name);
+            query[name] = m_p.value(name);
         }
     }
 
@@ -979,7 +1086,7 @@ int Verbs::audit() const
 
     for (bool first = true;; first = false)
     {
-        const auto answer = m_admin.call("GET", "/admin/audit", {}, &why, q);
+        const auto answer = m_admin.call("GET", "/admin/audit", {}, &why, query);
 
         if (!answer)
         {
@@ -998,24 +1105,14 @@ int Verbs::audit() const
             auditRange(*page);
         }
 
-        if (m_p.isSet("json"))
-        {
-            printJson(page->toJson());
-        }
-        else
-        {
-            for (const auto& e : page->entries)
-            {
-                printEntry(e);
-            }
-        }
+        printPage(*page);
 
         if (!page->more || !m_p.isSet("after") || m_p.isSet("limit"))
         {
             return kOk;
         }
 
-        q["after"] = std::to_string(page->next);
+        query["after"] = std::to_string(page->next);
     }
 }
 

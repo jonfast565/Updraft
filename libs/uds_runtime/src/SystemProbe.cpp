@@ -110,44 +110,72 @@ bool SystemProbe::atLeast(const std::string& have, const std::string& need)
     return compare(segments(have), segments(need)) >= 0;
 }
 
+std::size_t SystemProbe::numberEnd(std::string_view text, std::size_t at, bool* dotted)
+{
+    while (at < text.size())
+    {
+        while (at < text.size() && isDigit(text[at]))
+        {
+            ++at;
+        }
+
+        if (at + 1 >= text.size() || text[at] != '.' || !isDigit(text[at + 1]))
+        {
+            break;
+        }
+
+        *dotted = true;
+        ++at;
+    }
+
+    return at;
+}
+
 std::string SystemProbe::firstVersion(std::string_view text)
 {
     for (std::size_t i = 0; i < text.size(); ++i)
     {
-        if (text[i] < '0' || text[i] > '9')
+        if (!isDigit(text[i]))
         {
             continue;
         }
 
-        std::size_t j = i;
         bool dotted = false;
-
-        while (j < text.size())
-        {
-            while (j < text.size() && text[j] >= '0' && text[j] <= '9')
-            {
-                ++j;
-            }
-
-            if (j + 1 < text.size() && text[j] == '.' && text[j + 1] >= '0' && text[j + 1] <= '9')
-            {
-                dotted = true;
-                ++j;
-                continue;
-            }
-
-            break;
-        }
+        const std::size_t end = numberEnd(text, i, &dotted);
 
         if (dotted)
         {
-            return std::string(text.substr(i, j - i));
+            return std::string(text.substr(i, end - i));
         }
 
-        i = j;
+        i = end;
     }
 
     return {};
+}
+
+std::vector<std::string> SystemProbe::wordsOf(const std::string& line)
+{
+    std::vector<std::string> words;
+
+    std::string word;
+    for (const char c : line + " ")
+    {
+        if (c != ' ' && c != '\t' && c != '\r' && c != '\v' && c != '\f')
+        {
+            word += c;
+            continue;
+        }
+
+        if (!word.empty())
+        {
+            words.push_back(word);
+        }
+
+        word.clear();
+    }
+
+    return words;
 }
 
 std::string SystemProbe::newestRuntime(std::string_view listing, const std::string& family, int major)
@@ -156,36 +184,18 @@ std::string SystemProbe::newestRuntime(std::string_view listing, const std::stri
 
     for (const std::string& line : base::Text::split(listing, '\n'))
     {
-        std::vector<std::string> list;
+        const std::vector<std::string> words = wordsOf(line);
 
-        std::string cur;
-        for (const char c : line + " ")
-        {
-            if (c == ' ' || c == '\t' || c == '\r' || c == '\v' || c == '\f')
-            {
-                if (!cur.empty())
-                {
-                    list.push_back(cur);
-                }
-
-                cur.clear();
-            }
-            else
-            {
-                cur += c;
-            }
-        }
-
-        if (list.size() < 2 || list[0] != family)
+        if (words.size() < 2 || words[0] != family)
         {
             continue;
         }
 
-        const Segments currentSegments = segments(list[1]);
-        const int vMajor = currentSegments.empty() ? 0 : int(currentSegments[0]);
-        if ((major < 0 || vMajor == major) && compare(currentSegments, best) > 0)
+        const Segments version = segments(words[1]);
+        const int versionMajor = version.empty() ? 0 : int(version[0]);
+        if ((major < 0 || versionMajor == major) && compare(version, best) > 0)
         {
-            best = currentSegments;
+            best = version;
         }
     }
 

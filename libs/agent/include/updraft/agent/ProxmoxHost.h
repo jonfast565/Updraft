@@ -85,6 +85,7 @@ private:
     }; // path: /nodes/<node>/qemu/<vmid>
 
     static std::optional<int> number(std::string_view s, int low, int high);
+    static std::int64_t sizeOf(const std::string& disk); // of one line of a VM's config; -1 = it doesn't say
     static std::string textOf(const base::Json& v);
     static bool isUuid(std::string_view s);
 

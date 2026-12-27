@@ -59,9 +59,9 @@ std::vector<uds::JournalEntry> FileJournalSink::load() const
 {
     std::vector<uds::JournalEntry> out;
 
-    std::ifstream f(Fs::path(m_path), std::ios::binary);
+    std::ifstream file(Fs::path(m_path), std::ios::binary);
     std::string line;
-    while (std::getline(f, line))
+    while (std::getline(file, line))
     {
         const auto parsed = Json::parse(Text::trimmed(line)); // a torn last line (crash mid-write) does not parse
 
@@ -70,9 +70,9 @@ std::vector<uds::JournalEntry> FileJournalSink::load() const
             continue;
         }
 
-        const std::string& text = (*parsed)["t"].asString();
+        const std::string& kind = (*parsed)["t"].asString();
         const int seq = int((*parsed)["seq"].asNumber());
-        if (text == "e")
+        if (kind == "e")
         {
             out.push_back(
             {
@@ -80,19 +80,24 @@ std::vector<uds::JournalEntry> FileJournalSink::load() const
                 (*parsed)["status"].asString()
             });
         }
-        else if (text == "s")
+        else if (kind == "s")
         {
-            for (uds::JournalEntry& e : out)
-            {
-                if (e.seq == seq)
-                {
-                    e.status = (*parsed)["status"].asString();
-                }
-            }
+            changeStatus(&out, seq, (*parsed)["status"].asString());
         }
     }
 
     return out;
+}
+
+void FileJournalSink::changeStatus(std::vector<uds::JournalEntry>* entries, int seq, const std::string& status)
+{
+    for (uds::JournalEntry& entry : *entries)
+    {
+        if (entry.seq == seq)
+        {
+            entry.status = status;
+        }
+    }
 }
 
 bool FileJournalSink::clear()

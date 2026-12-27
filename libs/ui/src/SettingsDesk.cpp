@@ -261,15 +261,15 @@ QString SettingsDesk::fromText(Source s)
     return tr("Kept here");
 }
 
-QVariantMap SettingsDesk::shown(const Row& r) const
+QVariantMap SettingsDesk::shown(const Row& setting) const
 {
-    const Now currentNow = now(r);
-    const auto* any = LocalSettings::any(r.path);
-    const auto name = SettingName::of(r.path);
-    const auto* local = LocalSettings::find(r.path);
+    const Now inForce = now(setting);
+    const auto* any = LocalSettings::any(setting.path);
+    const auto name = SettingName::of(setting.path);
+    const auto* local = LocalSettings::find(setting.path);
     const bool secret = local && local->secret;
     const bool fixed = local && *local->fixed;
-    const Control control = fixed || !currentNow.sure   ? Other
+    const Control control = fixed || !inForce.sure      ? Other
                             : any->type == Type::Flag   ? Flag
                             : any->type == Type::Choice ? Choice
                                                         : Other;
@@ -278,20 +278,14 @@ QVariantMap SettingsDesk::shown(const Row& r) const
 
     if (control == Choice)
     {
-        for (const std::string& c : any->choices)
-        {
-            if (currentNow.value.asString() == c)
-            {
-                option = int(options.size());
-            }
-
-            options << q(SettingWords::choice(r.path, c));
-        }
+        const auto chosen = std::ranges::find(any->choices, inForce.value.asString());
+        option = chosen == any->choices.end() ? -1 : int(chosen - any->choices.begin());
+        options = choiceWords(setting.path, any->choices);
     }
 
-    QString value = !currentNow.sure ? tr("Default") : words(r.path, currentNow.value);
+    QString value = !inForce.sure ? tr("Default") : words(setting.path, inForce.value);
 
-    if (r.path == "root_certificate" && !currentNow.value.isNull())
+    if (setting.path == "root_certificate" && !inForce.value.isNull())
     {
         value = q(current()->view()["root"].asString()).left(16);
     }
@@ -303,18 +297,30 @@ QVariantMap SettingsDesk::shown(const Row& r) const
 
     return
     {
-        { "key", q(r.path) },
+        { "key", q(setting.path) },
         { "group", name.section },
         { "text", name.name },
         { "value", value },
-        { "from", stands(r).isEmpty() ? fromText(currentNow.source) : stands(r) },
+        { "from", stands(setting).isEmpty() ? fromText(inForce.source) : stands(setting) },
         { "control", int(control) },
-        { "on", currentNow.value.asBool() },
+        { "on", inForce.value.asBool() },
         { "options", options },
         { "option", option },
-        { "able", whyNotChange(&r).isEmpty() },
-        { "changed", current()->drafts.changed(r.path) }
+        { "able", whyNotChange(&setting).isEmpty() },
+        { "changed", current()->drafts.changed(setting.path) }
     };
+}
+
+QStringList SettingsDesk::choiceWords(const std::string& path, const std::vector<std::string>& choices)
+{
+    QStringList all;
+
+    for (const std::string& choice : choices)
+    {
+        all << q(SettingWords::choice(path, choice));
+    }
+
+    return all;
 }
 
 // Only when it isn't as it should be: then that is what somebody looks for in the list.
@@ -329,40 +335,48 @@ QString SettingsDesk::stands(const Row& r)
     return fine ? QString() : q(SystemWords::sum(r.system));
 }
 
-void SettingsDesk::refill()
+QList<QVariantMap> SettingsDesk::fitting() const
 {
     const Agent* agent = current();
-    std::vector<std::pair<std::size_t, QVariantMap>> rows;
+
+    if (!agent || !agent->drafts.rows())
+    {
+        return {};
+    }
+
+    std::vector<std::pair<std::size_t, QVariantMap>> found; // with the place of its section
 
     const auto& sections = SettingWords::sections();
-    if (agent && agent->drafts.rows())
+    for (const Row& setting : agent->drafts.rows()->rows)
     {
-        for (const Row& r : agent->drafts.rows()->rows)
+        if (!fits(setting, now(setting)))
         {
-            if (!fits(r, now(r)))
-            {
-                continue;
-            }
-
-            const auto at = std::ranges::find(sections, SettingWords::of(r.path).section);
-            rows.emplace_back(std::size_t(at - sections.begin()), shown(r));
+            continue;
         }
+
+        const auto section = std::ranges::find(sections, SettingWords::of(setting.path).section);
+        found.emplace_back(std::size_t(section - sections.begin()), shown(setting));
     }
 
-    const auto isBefore = [](const auto& x, const auto& y)
+    const auto isBefore = [](const auto& a, const auto& b)
     {
-        return x.first < y.first;
+        return a.first < b.first;
     };
 
-    std::ranges::stable_sort(rows, isBefore);
+    std::ranges::stable_sort(found, isBefore);
     QList<QVariantMap> all;
 
-    for (auto& r : rows)
+    for (auto& [section, setting] : found)
     {
-        all << std::move(r.second);
+        all << std::move(setting);
     }
 
-    m_rows.put(all);
+    return all;
+}
+
+void SettingsDesk::refill()
+{
+    m_rows.put(fitting());
 
     if (!rowOf(m_chosen.toStdString()))
     {

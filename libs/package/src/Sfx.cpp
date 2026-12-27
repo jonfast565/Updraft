@@ -165,63 +165,68 @@ std::int64_t Sfx::certificateTableOffset(std::ifstream& f, std::int64_t fileSize
     return off && len && off + len <= fileSize ? off : 0;
 }
 
+Error Sfx::corrupt()
+{
+    return Error(Error::Kind::Parse, "corrupt installer trailer");
+}
+
 Result<EmbeddedPackage> Sfx::parseTrailer(std::ifstream& f, std::int64_t end, int maxPad)
 {
-    const auto corrupt = []
-    {
-        return Error(Error::Kind::Parse, "corrupt installer trailer");
-    };
-
     // end itself, or (signed files) up to 7 zero bytes of padding before it
     for (int pad = 0; pad < maxPad && end - pad >= kTrailer; ++pad)
     {
         const auto magic = readAt(f, end - pad - 8, 8);
 
-        if (!magic)
+        if (magic && std::memcmp(magic->data(), kMagic, 8) == 0)
         {
-            continue;
+            return withoutSignature(f, end - pad);
         }
 
-        if (std::memcmp(magic->data(), kMagic, 8) == 0)
+        if (magic && std::memcmp(magic->data(), kMagic2, 8) == 0)
         {
-            const std::int64_t at = end - pad - kTrailer;
-            const auto content = readAt(f, at, 8);
-            // compare unsigned: a size >= 2^63 must not turn negative
-            const std::uint64_t size = content ? le(content->data(), 8) : 0;
-
-            if (size == 0 || size > std::uint64_t(at))
-            {
-                return corrupt();
-            }
-
-            return EmbeddedPackage{ at - std::int64_t(size), std::int64_t(size), 0, 0 };
-        }
-
-        if (std::memcmp(magic->data(), kMagic2, 8) == 0)
-        {
-            const std::int64_t at = end - pad - kTrailer2;
-            const auto t = at < 0 ? std::nullopt : readAt(f, at, 16);
-
-            if (!t)
-            {
-                return corrupt();
-            }
-
-            const std::uint64_t size = le(t->data(), 8);
-            const std::uint64_t sig = le(t->data() + 8, 8);
-
-            if (size == 0 || sig == 0 || sig > std::uint64_t(kMaxSig) || sig > std::uint64_t(at) ||
-                size > std::uint64_t(at) - sig)
-            {
-                return corrupt();
-            }
-
-            const std::int64_t sigAt = at - std::int64_t(sig);
-            return EmbeddedPackage{ sigAt - std::int64_t(size), std::int64_t(size), sigAt, std::int64_t(sig) };
+            return withSignature(f, end - pad);
         }
     }
 
     return Error(Error::Kind::NotFound, "no embedded package");
+}
+
+Result<EmbeddedPackage> Sfx::withoutSignature(std::ifstream& f, std::int64_t end)
+{
+    const std::int64_t at = end - kTrailer;
+    const auto content = readAt(f, at, 8);
+    // compare unsigned: a size >= 2^63 must not turn negative
+    const std::uint64_t size = content ? le(content->data(), 8) : 0;
+
+    if (size == 0 || size > std::uint64_t(at))
+    {
+        return corrupt();
+    }
+
+    return EmbeddedPackage{ at - std::int64_t(size), std::int64_t(size), 0, 0 };
+}
+
+Result<EmbeddedPackage> Sfx::withSignature(std::ifstream& f, std::int64_t end)
+{
+    const std::int64_t at = end - kTrailer2;
+    const auto sizes = at < 0 ? std::nullopt : readAt(f, at, 16);
+
+    if (!sizes)
+    {
+        return corrupt();
+    }
+
+    const std::uint64_t size = le(sizes->data(), 8);
+    const std::uint64_t sig = le(sizes->data() + 8, 8);
+
+    if (size == 0 || sig == 0 || sig > std::uint64_t(kMaxSig) || sig > std::uint64_t(at) ||
+        size > std::uint64_t(at) - sig)
+    {
+        return corrupt();
+    }
+
+    const std::int64_t sigAt = at - std::int64_t(sig);
+    return EmbeddedPackage{ sigAt - std::int64_t(size), std::int64_t(size), sigAt, std::int64_t(sig) };
 }
 
 Result<bool> Sfx::write(const std::string& stubPath, const std::string& packagePath, const std::string& outPath,

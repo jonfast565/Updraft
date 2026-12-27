@@ -51,14 +51,15 @@ public:
 
     void setPauseLimit(std::chrono::milliseconds limit) { m_pauseLimit = limit; }
 
-    Progress play(const fleet::Macro& m);
+    Progress play(const fleet::Macro& macro);
     void stop(std::string reason); // any thread; also before play()
     void resume();                 // any thread
 
 private:
     using Lock = std::unique_lock<std::mutex>;
-    bool waitUntil(Clock::time_point due); // false: stopped (m_reason)
-    bool mayGoOn();                        // the time is not up and the screen is this person's
+    bool playEntries(const std::vector<MacroTimeline::Entry>& entries, int stepsBefore); // false: stopped
+    bool waitUntil(Clock::time_point due);                                               // false: stopped (m_reason)
+    bool mayGoOn(); // the time is not up and the screen is this person's
     bool personIsActive();
     bool pause(); // false: stopped or not resumed in time
     bool send(const MacroTimeline::Entry& e);

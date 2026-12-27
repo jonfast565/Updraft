@@ -10,27 +10,35 @@
 namespace updraft::desk
 {
 
-void Probes::add(const Image& now, const Rect& t)
+void Probes::add(const Image& now, const Rect& tile)
 {
     static constexpr int rows[] = { 32, 20, 44, 8, 56 };
-    static constexpr int columns[] = { 8, 16, 0 };
     int found = 0;
     for (const int y : rows)
     {
-        for (const int x : columns)
+        if (found < 2 && addFrom(now, tile.x, tile.y + y))
         {
-            const MoveFinderRow row = MoveFinderRow::of(now, t.y + y);
-
-            if (found == 2 || edges(row, t.x + x) < 8)
-            {
-                continue;
-            }
-
-            put(Roll::of(row, t.x + x), { t.x + x, t.y + y });
             ++found;
-            break;
         }
     }
+}
+
+bool Probes::addFrom(const Image& now, int x, int y)
+{
+    static constexpr int columns[] = { 8, 16, 0 };
+    const MoveFinderRow row = MoveFinderRow::of(now, y);
+    for (const int column : columns)
+    {
+        if (edges(row, x + column) < 8)
+        {
+            continue;
+        }
+
+        put(Roll::of(row, x + column), { x + column, y });
+        return true;
+    }
+
+    return false;
 }
 
 const std::pair<int, int>* Probes::at(std::uint64_t h) const

@@ -72,47 +72,57 @@ bool ApprovalMode::fleetServer(const Account& a)
     return a.kind == Account::Kind::Service && !a.allows(Right::kRelease) && !a.allows(Right::kActivation);
 }
 
+std::vector<std::string> ApprovalMode::rightsUnder(Kind to, const Account& account)
+{
+    if (fleetServer(account))
+    {
+        return to == Kind::People ? std::vector<std::string>()
+                                  : std::vector<std::string>{ Right::kPolicy, Right::kSettings, Right::kSoftware };
+    }
+
+    if (account.kind == Account::Kind::Automation && to == Kind::People)
+    {
+        return {};
+    }
+
+    std::vector<std::string> may = account.may;
+
+    if (to != Kind::TwoPeople)
+    {
+        return may;
+    }
+
+    for (const Rights::Entry& entry : Rights::table())
+    {
+        if (entry.live)
+        {
+            std::erase(may, Rights::of(entry.action));
+        }
+    }
+
+    return may;
+}
+
 ApprovalMode::Change ApprovalMode::change(Kind to, const TrustFile& file)
 {
     Change out;
 
     if (to == Kind::TwoPeople)
     {
-        for (const CommandAction a : kRunsCode)
+        for (const CommandAction action : kRunsCode)
         {
-            out.needsTwo.push_back(CommandCodec::actionName(a));
+            out.needsTwo.push_back(CommandCodec::actionName(action));
         }
     }
 
     std::sort(out.needsTwo.begin(), out.needsTwo.end());
 
-    for (const Account& a : file.accounts)
+    for (const Account& account : file.accounts)
     {
-        std::vector<std::string> may = a.may;
-
-        if (fleetServer(a))
+        std::vector<std::string> may = rightsUnder(to, account);
+        if (may != account.may)
         {
-            may = to == Kind::People ? std::vector<std::string>()
-                                     : std::vector<std::string>{ Right::kPolicy, Right::kSettings, Right::kSoftware };
-        }
-        else if (a.kind == Account::Kind::Automation && to == Kind::People)
-        {
-            may.clear();
-        }
-        else if (to == Kind::TwoPeople)
-        {
-            for (const Rights::Entry& e : Rights::table())
-            {
-                if (e.live)
-                {
-                    std::erase(may, Rights::of(e.action));
-                }
-            }
-        }
-
-        if (may != a.may)
-        {
-            out.may.emplace_back(a.id, std::move(may));
+            out.may.emplace_back(account.id, std::move(may));
         }
     }
 

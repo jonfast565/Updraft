@@ -45,6 +45,8 @@ public:
     Conditions conditions() const;
 
 private:
+    bool hasLike(const Group& group) const; // one with its id or its name
+
     std::vector<Group> m_all;
 };
 

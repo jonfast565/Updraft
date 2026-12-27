@@ -207,116 +207,146 @@ PackageTarget Policy::packageTarget(const ResolveContext& ctx) const
     return { {}, "no target for channel " + ctx.channel };
 }
 
+std::optional<Version> Policy::pinned(const ProductPolicy& policy, const ResolveContext& ctx, std::string* reason)
+{
+    if (const auto found = policy.pins.find("machine:" + ctx.machineId); found != policy.pins.end())
+    {
+        *reason = "pinned (machine)";
+        return found->second;
+    }
+
+    for (const std::string& group : ctx.hostGroups)
+    {
+        if (const auto found = policy.pins.find("host-group:" + group); found != policy.pins.end())
+        {
+            *reason = "pinned (host-group " + group + ")";
+            return found->second;
+        }
+    }
+
+    return std::nullopt;
+}
+
+bool Policy::fromChannel(const ProductPolicy& policy, const ChannelTarget& channel, const ResolveContext& ctx,
+                         std::optional<Version>* target, std::string* reason)
+{
+    // The rollout bucket only gates moving *up* to the channel version.
+    // Recalls (channel lowered, or installed version recalled) apply to every machine.
+    const int bucket = Rollout::bucket(ctx.machineId, ctx.product, channel.version.toString());
+
+    if (ctx.installed && *ctx.installed > channel.version)
+    {
+        *target = channel.version;
+        *reason = "channel " + ctx.channel + " lowered below installed version";
+        return true;
+    }
+
+    if (bucket < channel.rolloutPct)
+    {
+        *target = channel.version;
+        *reason = "channel " + ctx.channel;
+        return true;
+    }
+
+    if (!ctx.installed)
+    {
+        *target = channel.previous;
+        *reason = "outside staged rollout; installing previous";
+        return true;
+    }
+
+    if (policy.isRecalled(*ctx.installed))
+    {
+        *target = channel.previous ? channel.previous : std::optional<Version>(channel.version);
+        *reason = "installed version recalled; leaving it regardless of rollout";
+        return true;
+    }
+
+    if (channel.previous && *ctx.installed < *channel.previous)
+    {
+        *target = channel.previous;
+        *reason = "outside staged rollout; catching up to previous";
+        return true;
+    }
+
+    *reason =
+        "outside staged rollout (bucket " + std::to_string(bucket) + " >= " + std::to_string(channel.rolloutPct) + "%)";
+    return false; // stay where we are
+}
+
+bool Policy::fromPlatformOrChannel(const ProductPolicy& policy, const ChannelTarget* channel, const ResolveContext& ctx,
+                                   std::optional<Version>* target, std::string* reason)
+{
+    const auto platform = policy.platformOverrides.find(ctx.platform);
+    const auto* overrides = platform == policy.platformOverrides.end() ? nullptr : &platform->second;
+    if (overrides && overrides->count(ctx.channel))
+    {
+        *target = overrides->at(ctx.channel);
+        *reason = "platform override";
+        return true;
+    }
+
+    if (!channel)
+    {
+        *reason = "channel '" + ctx.channel + "' not defined";
+        return false;
+    }
+
+    return fromChannel(policy, *channel, ctx, target, reason);
+}
+
+Resolution::Action Policy::actionFor(const Version& target, const std::optional<Version>& installed)
+{
+    if (!installed)
+    {
+        return Resolution::Action::Install;
+    }
+
+    if (target > *installed)
+    {
+        return Resolution::Action::Upgrade;
+    }
+
+    return target < *installed ? Resolution::Action::Downgrade : Resolution::Action::None;
+}
+
 Resolution Policy::resolve(const ResolveContext& ctx) const
 {
     Resolution resolution;
-    const ProductPolicy* pp = product(ctx.product);
+    const ProductPolicy* policy = product(ctx.product);
 
-    if (!pp)
+    if (!policy)
     {
         resolution.reason = "product not in policy";
         return resolution;
     }
 
-    std::optional<Version> target;
-    std::optional<Version> fallback;
+    const auto found = policy->channels.find(ctx.channel);
+    const ChannelTarget* channel = found == policy->channels.end() ? nullptr : &found->second;
 
     // 1. Pins
-    if (auto otherFound = pp->pins.find("machine:" + ctx.machineId); otherFound != pp->pins.end())
-    {
-        target = otherFound->second;
-        resolution.reason = "pinned (machine)";
-    }
-    else
-    {
-        for (const std::string& g : ctx.hostGroups)
-        {
-            if (auto found = pp->pins.find("host-group:" + g); found != pp->pins.end())
-            {
-                target = found->second;
-                resolution.reason = "pinned (host-group " + g + ")";
-                break;
-            }
-        }
-    }
-
-    const auto cit = pp->channels.find(ctx.channel);
-    const ChannelTarget* ch = cit == pp->channels.end() ? nullptr : &cit->second;
-
-    if (ch)
-    {
-        fallback = ch->previous;
-    }
+    std::optional<Version> target = pinned(*policy, ctx, &resolution.reason);
 
     // 2. Platform override, 3. channel with staged rollout
-    if (!target)
+    if (!target && !fromPlatformOrChannel(*policy, channel, ctx, &target, &resolution.reason))
     {
-        const auto pov = pp->platformOverrides.find(ctx.platform);
-        const auto povc = pov == pp->platformOverrides.end() ? nullptr : &pov->second;
-        if (povc && povc->count(ctx.channel))
-        {
-            target = povc->at(ctx.channel);
-            resolution.reason = "platform override";
-        }
-        else if (ch)
-        {
-            // The rollout bucket only gates moving *up* to the channel version.
-            // Recalls (channel lowered, or installed version recalled) apply to every machine.
-            const Version& cv = ch->version;
-            const int bucket = Rollout::bucket(ctx.machineId, ctx.product, cv.toString());
-            if (ctx.installed && *ctx.installed > cv)
-            {
-                target = cv;
-                resolution.reason = "channel " + ctx.channel + " lowered below installed version";
-            }
-            else if (bucket < ch->rolloutPct)
-            {
-                target = cv;
-                resolution.reason = "channel " + ctx.channel;
-            }
-            else if (!ctx.installed)
-            {
-                target = ch->previous;
-                resolution.reason = "outside staged rollout; installing previous";
-            }
-            else if (pp->isRecalled(*ctx.installed))
-            {
-                target = ch->previous ? ch->previous : std::optional<Version>(cv);
-                resolution.reason = "installed version recalled; leaving it regardless of rollout";
-            }
-            else if (ch->previous && *ctx.installed < *ch->previous)
-            {
-                target = ch->previous;
-                resolution.reason = "outside staged rollout; catching up to previous";
-            }
-            else
-            {
-                resolution.reason = "outside staged rollout (bucket " + std::to_string(bucket) +
-                                    " >= " + std::to_string(ch->rolloutPct) + "%)";
-                return resolution; // stay where we are
-            }
-        }
-        else
-        {
-            resolution.reason = "channel '" + ctx.channel + "' not defined";
-            return resolution;
-        }
+        return resolution;
     }
 
     // 4. Recall guard
-    if (target && pp->isRecalled(*target))
+    if (target && policy->isRecalled(*target))
     {
-        if (fallback && !pp->isRecalled(*fallback))
-        {
-            target = fallback;
-            resolution.reason += "; target recalled, using previous";
-        }
-        else
+        const std::optional<Version> fallback = channel ? channel->previous : std::nullopt;
+
+        if (!fallback || policy->isRecalled(*fallback))
         {
             resolution.action = Resolution::Action::Blocked;
             resolution.reason += "; target recalled and no safe previous version";
             return resolution;
         }
+
+        target = fallback;
+        resolution.reason += "; target recalled, using previous";
     }
 
     if (!target)
@@ -326,24 +356,7 @@ Resolution Policy::resolve(const ResolveContext& ctx) const
     }
 
     resolution.target = target;
-
-    if (!ctx.installed)
-    {
-        resolution.action = Resolution::Action::Install;
-    }
-    else if (*target > *ctx.installed)
-    {
-        resolution.action = Resolution::Action::Upgrade;
-    }
-    else if (*target < *ctx.installed)
-    {
-        resolution.action = Resolution::Action::Downgrade;
-    }
-    else
-    {
-        resolution.action = Resolution::Action::None;
-    }
-
+    resolution.action = actionFor(*target, ctx.installed);
     return resolution;
 }
 

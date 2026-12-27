@@ -55,48 +55,62 @@ bool Plan::read(std::string_view s, const TileGrid& g, Plan* out)
     for (; moves > 0; --moves)
     {
         Moved moved;
-        moved.dx = std::int16_t(take(&s));
-        moved.dy = std::int16_t(take(&s));
 
-        if (!read(&s, take(&s), &moved.tiles))
+        if (!readMoved(&s, g, &moved))
         {
             return false;
-        }
-
-        for (const std::uint16_t t : moved.tiles)
-        {
-            if (!inside(g, t, moved))
-            {
-                return false;
-            }
         }
 
         out->moved.push_back(std::move(moved));
     }
 
-    for (Pairs* p : { &out->kept, &out->leaving })
-    {
-        std::vector<std::uint16_t> tiles;
-        std::vector<std::uint16_t> slots;
-        const std::size_t n = take(&s);
+    return readPairs(&s, g, &out->kept) && readPairs(&s, g, &out->leaving) && s.empty();
+}
 
-        if (!read(&s, n, &tiles) || !read(&s, n, &slots))
+bool Plan::readMoved(std::string_view* s, const TileGrid& g, Moved* out)
+{
+    out->dx = std::int16_t(take(s));
+    out->dy = std::int16_t(take(s));
+
+    const std::size_t count = take(s);
+    if (!read(s, count, &out->tiles))
+    {
+        return false;
+    }
+
+    for (const std::uint16_t tile : out->tiles)
+    {
+        if (!inside(g, tile, *out))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool Plan::readPairs(std::string_view* s, const TileGrid& g, Pairs* out)
+{
+    std::vector<std::uint16_t> tiles;
+    std::vector<std::uint16_t> slots;
+    const std::size_t count = take(s);
+
+    if (!read(s, count, &tiles) || !read(s, count, &slots))
+    {
+        return false;
+    }
+
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        if (tiles[i] >= g.count() || !TileGrid::whole(g.tile(tiles[i])) || slots[i] >= Index::kSlots)
         {
             return false;
         }
 
-        for (std::size_t i = 0; i < n; ++i)
-        {
-            if (tiles[i] >= g.count() || !TileGrid::whole(g.tile(tiles[i])) || slots[i] >= Index::kSlots)
-            {
-                return false;
-            }
-
-            p->emplace_back(tiles[i], slots[i]);
-        }
+        out->emplace_back(tiles[i], slots[i]);
     }
 
-    return s.empty();
+    return true;
 }
 
 bool Plan::inside(const TileGrid& g, std::uint32_t tile, const Moved& m)

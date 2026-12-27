@@ -206,6 +206,52 @@ std::string VulnRule::listOf(const std::vector<std::string>& ids)
            (ids.size() > kShown ? " and " + std::to_string(ids.size() - kShown) + " more" : std::string());
 }
 
+// Which records the rule holds and which it can't; those it doesn't check are in the note, too.
+std::string VulnRule::commentOn(const Subject& s, const Exposure& exposure, const std::string& subject,
+                                std::string* note)
+{
+    std::string comment;
+    const auto say = [&](const std::string& line)
+    {
+        comment += "# " + line + "\n";
+    };
+
+    if (!exposure.covered().empty())
+    {
+        say(subject + ": " + std::to_string(exposure.covered().size()) + " with a fix: " + listOf(exposure.covered()));
+    }
+
+    if (!exposure.unfixed().empty())
+    {
+        say(std::to_string(exposure.unfixed().size()) + " without a fix, " +
+            (s.withUnfixed ? "which no version passes: " : "not checked: ") + listOf(exposure.unfixed()));
+
+        if (!s.withUnfixed)
+        {
+            *note += subject + ": " + std::to_string(exposure.unfixed().size()) +
+                     " known vulnerabilities have no fix and are not checked\n";
+        }
+    }
+
+    if (!exposure.unreadable().empty())
+    {
+        say(std::to_string(exposure.unreadable().size()) +
+            " with versions that cannot be compared, not checked: " + listOf(exposure.unreadable()));
+        *note += subject + ": " + std::to_string(exposure.unreadable().size()) +
+                 " record(s) not checked, their versions cannot be compared: " + listOf(exposure.unreadable()) + "\n";
+    }
+
+    return comment;
+}
+
+std::string VulnRule::rule(const Subject& s, const std::vector<Exposure::Span>& safe)
+{
+    const std::string title = Text::leftUtf16(s.name, 60) +
+                              (s.withUnfixed ? ": no known vulnerability" : ": no vulnerability that has a fix");
+    return "rule " + idFor(s) + " \"" + title + "\"" +
+           (s.group.empty() ? std::string() : " for group \"" + s.group + "\"") + ": " + condition(s, safe) + "\n";
+}
+
 VulnRule::Result VulnRule::make(const Subject& s, const std::vector<Record>& records)
 {
     const auto no = [](std::string why)
@@ -240,39 +286,9 @@ VulnRule::Result VulnRule::make(const Subject& s, const std::vector<Record>& rec
     }
 
     Result out;
-    std::string comment;
-    const auto say = [&](const std::string& line)
-    {
-        comment += "# " + line + "\n";
-    };
-
     const std::string subject = s.name == s.package ? s.name : s.name + " (" + s.package + ")";
 
-    if (!exposure.covered().empty())
-    {
-        say(subject + ": " + std::to_string(exposure.covered().size()) + " with a fix: " + listOf(exposure.covered()));
-    }
-
-    if (!exposure.unfixed().empty())
-    {
-        say(std::to_string(exposure.unfixed().size()) + " without a fix, " +
-            (s.withUnfixed ? "which no version passes: " : "not checked: ") + listOf(exposure.unfixed()));
-
-        if (!s.withUnfixed)
-        {
-            out.note += subject + ": " + std::to_string(exposure.unfixed().size()) +
-                        " known vulnerabilities have no fix and are not checked\n";
-        }
-    }
-
-    if (!exposure.unreadable().empty())
-    {
-        say(std::to_string(exposure.unreadable().size()) +
-            " with versions that cannot be compared, not checked: " + listOf(exposure.unreadable()));
-        out.note += subject + ": " + std::to_string(exposure.unreadable().size()) +
-                    " record(s) not checked, their versions cannot be compared: " + listOf(exposure.unreadable()) +
-                    "\n";
-    }
+    const std::string comment = commentOn(s, exposure, subject, &out.note);
 
     if (exposure.affected().empty())
     {
@@ -287,10 +303,7 @@ VulnRule::Result VulnRule::make(const Subject& s, const std::vector<Record>& rec
         return no(subject + ": every version is affected; leave out --unfixed");
     }
 
-    const std::string title = Text::leftUtf16(s.name, 60) +
-                              (s.withUnfixed ? ": no known vulnerability" : ": no vulnerability that has a fix");
-    out.text = comment + "rule " + idFor(s) + " \"" + title + "\"" +
-               (s.group.empty() ? std::string() : " for group \"" + s.group + "\"") + ": " + condition(s, safe) + "\n";
+    out.text = comment + rule(s, safe);
 
     const auto parsed = fleet::RuleLanguage::parse(out.text);
     if (!parsed.ok())

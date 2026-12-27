@@ -70,8 +70,13 @@ struct UPDRAFT_FLEET_EXPORT TaskSchedule
     friend bool operator==(const TaskSchedule&, const TaskSchedule&) = default;
 
 private:
+    // What only that kind has, into this one.
+    bool readDaily(const base::Json& o, std::string* why);
+    bool readOnce(const base::Json& o, std::string* why);
+    bool readRule(const base::Json& o, base::TimePoint issued, std::string* why); // needs `until`
     std::optional<base::TimePoint> ruleSlot(base::TimePoint now, base::TimePoint issued) const;
     std::optional<base::TimePoint> ruleNext(base::TimePoint now, base::TimePoint issued) const;
+    std::optional<base::TimePoint> ruleNextOn(RuleTimes::Day day, base::TimePoint now, base::TimePoint issued) const;
     bool counts(base::TimePoint start, base::TimePoint issued) const;
     std::optional<base::TimePoint> startOn(const base::LocalDateTime& day) const;
 };

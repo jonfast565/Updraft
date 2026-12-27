@@ -114,16 +114,20 @@ std::int64_t Catalogue::serial() const
 
 std::set<std::string> Catalogue::icons() const
 {
+    const Catalog* catalog = current();
+
+    if (!catalog)
+    {
+        return {};
+    }
+
     std::set<std::string> all;
 
-    if (const Catalog* catalog = current())
+    for (const Catalog::Package& package : catalog->packages)
     {
-        for (const Catalog::Package& p : catalog->packages)
+        if (!package.icon.empty())
         {
-            if (!p.icon.empty())
-            {
-                all.insert(p.icon);
-            }
+            all.insert(package.icon);
         }
     }
 

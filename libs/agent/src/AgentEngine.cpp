@@ -115,15 +115,25 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_relay(std::move(io.relay)),
       m_machine(std::move(io.machine))
 {
-    const auto recordTrust = [this](const std::string& level, const std::string& m)
+    makeCatalogue();
+    makeMembership();
+    m_outbox = makeOutbox();
+    makeSource();
+    connectTimers();
+    connectDownloads();
+}
+
+void AgentEngine::makeCatalogue()
+{
+    const auto recordTrust = [this](const std::string& level, const std::string& message)
     {
-        record(level, {}, m);
+        record(level, {}, message);
     };
 
     m_trust = std::make_unique<TrustKeeper>(m_db, m_config, recordTrust);
-    const auto logCatalogue = [this](const std::string& level, const std::string& m)
+    const auto logCatalogue = [this](const std::string& level, const std::string& message)
     {
-        log(level, {}, m);
+        log(level, {}, message);
     };
 
     m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust, logCatalogue);
@@ -140,40 +150,47 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
 
     m_icons = std::make_unique<SoftwareIcons>(m_config.stateDir + "/icons", Catalog::beside(m_config.policyPath),
                                               fetchIcon, announceIcon);
+}
+
+void AgentEngine::makeMembership()
+{
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
     m_identity = std::make_unique<MachineIdentity>(m_config.stateDir);
     m_joining = std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           m_config.report.url, m_config.github.userAgent);
-    const auto recordSettings = [this](const std::string& level, const std::string& m)
+    const auto recordSettings = [this](const std::string& level, const std::string& message)
     {
-        record(level, {}, m);
+        record(level, {}, message);
     };
 
     m_settings = std::make_unique<CentralSettings>(m_config, recordSettings);
-    const auto callback = [this]
+    const auto onSettingsDue = [this]
     {
         settingsRound();
     };
 
-    m_settingsTimer.setCallback(callback);
-    m_outbox = makeOutbox();
+    m_settingsTimer.setCallback(onSettingsDue);
+}
 
-    {
-        auto options = m_downloads.options();
-        options.maxBytesPerSec = m_config.maxBytesPerSec;
-        m_downloads.setOptions(options);
-    }
-
+void AgentEngine::makeSource()
+{
+    auto options = m_downloads.options();
+    options.maxBytesPerSec = m_config.maxBytesPerSec;
+    m_downloads.setOptions(options);
     m_source = m_config.source.kind == "https"
                    ? ReleaseSource::staticHost(m_config.source.url, m_config.source.authorization, *m_http,
                                                m_config.github.userAgent)
                    : ReleaseSource::gitHub(m_client, m_config.policyRepo, m_config.policyRef);
-    const auto requestFactory = [this](const std::string& u)
+    const auto requestFactory = [this](const std::string& url)
     {
-        return m_source->downloadRequest(u);
+        return m_source->downloadRequest(url);
     };
 
     m_downloads.setRequestFactory(requestFactory);
+}
+
+void AgentEngine::connectTimers()
+{
     const auto onCheckDue = [this]
     {
         if (m_packages)
@@ -220,77 +237,96 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     };
 
     m_pauseTimer.setCallback(onPauseDue);
+}
 
+void AgentEngine::connectDownloads()
+{
     DownloadManager::Events events;
-    events.progress = [this](const DownloadProgress& p)
+    events.progress = [this](const DownloadProgress& download)
     {
-        if (!m_job || m_job->downloadId != p.id)
-        {
-            return;
-        }
-
-        const double f = p.total > 0 ? double(p.received) / double(p.total) : 0;
-        base::Json extra;
-        extra.set("bytes", double(p.received)).set("total", double(p.total)).set("rate", p.bytesPerSec);
-
-        if (p.bytesPerSec > 0 && p.total > 0)
-        {
-            extra.set("eta", double(p.total - p.received) / p.bytesPerSec);
-        }
-
-        progress(*m_job, "download", f, "Downloading " + m_job->artifact.asset, std::move(extra));
+        onDownloadProgress(download);
     };
 
     events.finished = [this](int id, const std::string&)
     {
-        if (!m_job || m_job->downloadId != id || m_job->phase != "download")
-        {
-            return;
-        }
-
-        if (!m_job->deltaPath.empty())
-        {
-            finishDelta(*m_job);
-            return;
-        }
-
-        phasePreflight(*m_job);
+        onDownloadFinished(id);
     };
 
     events.failed = [this](int id, const base::Error& error)
     {
-        if (!m_job || m_job->downloadId != id || m_job->phase != "download")
-        {
-            return;
-        }
-
-        if (m_job->downloadPaused)
-        {
-            return; // stopped by a pause; the .part file waits for the resume
-        }
-
-        if (m_job->cancel)
-        {
-            failJob("download", "cancelled");
-            return;
-        } // stopped: no fallback to the full package
-
-        if (!m_job->deltaPath.empty())
-        {
-            // a delta is only an optimisation: any problem falls back to the full package
-            Job& job = *m_job;
-            log("warn", job.spec.product,
-                "delta download failed (" + error.message + "); downloading the full package");
-            base::Fs::remove(job.deltaPath);
-            job.deltaPath.clear();
-            downloadFull(job);
-            return;
-        }
-
-        failJob("download", error.message);
+        onDownloadFailed(id, error);
     };
 
     m_downloads.setEvents(std::move(events));
+}
+
+void AgentEngine::onDownloadProgress(const DownloadProgress& download)
+{
+    if (!m_job || m_job->downloadId != download.id)
+    {
+        return;
+    }
+
+    const double fraction = download.total > 0 ? double(download.received) / double(download.total) : 0;
+    base::Json extra;
+    extra.set("bytes", double(download.received))
+        .set("total", double(download.total))
+        .set("rate", download.bytesPerSec);
+
+    if (download.bytesPerSec > 0 && download.total > 0)
+    {
+        extra.set("eta", double(download.total - download.received) / download.bytesPerSec);
+    }
+
+    progress(*m_job, "download", fraction, "Downloading " + m_job->artifact.asset, std::move(extra));
+}
+
+void AgentEngine::onDownloadFinished(int id)
+{
+    if (!m_job || m_job->downloadId != id || m_job->phase != "download")
+    {
+        return;
+    }
+
+    if (!m_job->deltaPath.empty())
+    {
+        finishDelta(*m_job);
+        return;
+    }
+
+    phasePreflight(*m_job);
+}
+
+void AgentEngine::onDownloadFailed(int id, const base::Error& error)
+{
+    if (!m_job || m_job->downloadId != id || m_job->phase != "download")
+    {
+        return;
+    }
+
+    if (m_job->downloadPaused)
+    {
+        return; // stopped by a pause; the .part file waits for the resume
+    }
+
+    if (m_job->cancel)
+    {
+        failJob("download", "cancelled");
+        return;
+    } // stopped: no fallback to the full package
+
+    if (!m_job->deltaPath.empty())
+    {
+        // a delta is only an optimisation: any problem falls back to the full package
+        Job& job = *m_job;
+        log("warn", job.spec.product, "delta download failed (" + error.message + "); downloading the full package");
+        base::Fs::remove(job.deltaPath);
+        job.deltaPath.clear();
+        downloadFull(job);
+        return;
+    }
+
+    failJob("download", error.message);
 }
 
 AgentEngine::~AgentEngine()
@@ -387,6 +423,16 @@ void AgentEngine::said(const std::string& level, const std::string& product, con
     }
 }
 
+bool AgentEngine::refused(std::string* err, const std::string& why)
+{
+    if (err)
+    {
+        *err = why;
+    }
+
+    return false;
+}
+
 bool AgentEngine::start(std::string* err)
 {
     if (m_config.machineId.empty())
@@ -399,54 +445,75 @@ bool AgentEngine::start(std::string* err)
         m_config.platform = base::Platform::currentPlatformId();
     }
 
+    if (!openState(err))
+    {
+        return false;
+    }
+
+    addProductRecords();
+    checkIdentity();
+
+    if (!restoreAccepted(err))
+    {
+        return false;
+    }
+
+    recoverInterrupted();
+    dropUnfinishedChoices();
+    m_secrecy = std::make_unique<ScriptSecrecy>(*m_identity, machineHash());
+    m_started = true;
+    rememberBadVersions();
+    startParts();
+    m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
+    armDueTimer(); // something may have been waiting for a time when the agent last stopped
+    m_openTimer.start(m_openAppInterval);
+
+    if (m_settings->onTrial())
+    {
+        m_settingsTimer.start(m_settingsEvery);
+    }
+
+    return true;
+}
+
+bool AgentEngine::openState(std::string* err)
+{
     // The state directory holds the package cache, journal backups and the self-update hand-off, all of which this
     // (usually privileged) process later trusts: it must be ours alone.
     std::string why;
-
     if (!base::TrustedPath::makePrivateDir(m_config.stateDir, 0700, &why))
     {
-        if (err)
-        {
-            *err = "unsafe state directory: " + why;
-        }
-
-        return false;
+        return refused(err, "unsafe state directory: " + why);
     }
 
     if (!base::Fs::makeDirs(m_config.stateDir + "/cache"))
     {
-        if (err)
-        {
-            *err = "cannot create " + m_config.stateDir;
-        }
-
-        return false;
+        return refused(err, "cannot create " + m_config.stateDir);
     }
 
-    if (!m_db.open(dbPath()))
-    {
-        if (err)
-        {
-            *err = m_db.lastError();
-        }
+    return m_db.open(dbPath()) || refused(err, m_db.lastError());
+}
 
-        return false;
-    }
-
-    for (const ProductConfig& p : m_config.products)
+void AgentEngine::addProductRecords()
+{
+    for (const ProductConfig& configured : m_config.products)
     {
-        if (m_db.product(p.name))
+        if (m_db.product(configured.name))
         {
             continue;
         }
 
         ProductRecord record;
-        record.name = p.name;
-        record.channel = p.channel;
-        record.installDir = p.installDir;
+        record.name = configured.name;
+        record.channel = configured.channel;
+        record.installDir = configured.installDir;
         m_db.upsertProduct(record);
     }
+}
 
+// Who this machine is, and whose signatures it goes by.
+void AgentEngine::checkIdentity()
+{
     MachineCopy::remember(m_config, MachineCopy::hardware());
 
     if (MachineCopy::hasOldWork(m_config.stateDir))
@@ -454,7 +521,7 @@ bool AgentEngine::start(std::string* err)
         dropOriginalsWork();
     }
 
-    if (!m_identity->load(&why))
+    if (std::string why; !m_identity->load(&why))
     {
         log("error", {}, why); // it goes on without its server, and says so
     }
@@ -466,41 +533,38 @@ bool AgentEngine::start(std::string* err)
         log("error", {},
             "this machine's key was made for another machine id: it has to join the fleet again (updraftd enrol)");
     }
+}
 
+bool AgentEngine::restoreAccepted(std::string* err)
+{
     if (!m_policySerials.restore(m_db.readSetting("policy.accepted").value_or("unreadable")))
     {
-        if (err)
-        {
-            *err = "the record of accepted policies is damaged";
-        }
-
-        return false;
+        return refused(err, "the record of accepted policies is damaged");
     }
 
+    std::string why;
     if (!m_catalogue->load(&why) || !m_chosen->load(&why))
     {
-        if (err)
-        {
-            *err = why;
-        }
-
-        return false;
+        return refused(err, why);
     }
 
-    recoverInterrupted();
-    dropUnfinishedChoices();
-    m_secrecy = std::make_unique<ScriptSecrecy>(*m_identity, machineHash());
-    m_started = true;
+    return true;
+}
 
-    for (const ProductConfig& p : m_config.products)
+void AgentEngine::rememberBadVersions()
+{
+    for (const ProductConfig& configured : m_config.products)
     {
-        const std::string bad = m_db.setting("self.bad." + p.name);
-        if (p.self && !bad.empty())
+        const std::string bad = m_db.setting("self.bad." + configured.name);
+        if (configured.self && !bad.empty())
         {
-            m_failedTarget[p.name] = bad; // an automatic self-rollback is not retried on its own
+            m_failedTarget[configured.name] = bad; // an automatic self-rollback is not retried on its own
         }
     }
+}
 
+void AgentEngine::startParts()
+{
     m_selfUpdate->resume();
     refreshOwn();
     resumeFetch();
@@ -526,16 +590,6 @@ bool AgentEngine::start(std::string* err)
 
     joinFleet();
     startWakeLine();
-    m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
-    armDueTimer(); // something may have been waiting for a time when the agent last stopped
-    m_openTimer.start(m_openAppInterval);
-
-    if (m_settings->onTrial())
-    {
-        m_settingsTimer.start(m_settingsEvery);
-    }
-
-    return true;
 }
 
 // This machine is a copy of a VM. What the original's fleet had asked it to do is the original's, and so are the
@@ -1694,12 +1748,7 @@ bool AgentEngine::rollback(const std::string& product, const std::string& versio
 
         if (!rec || rec->previousVersion.empty())
         {
-            if (err)
-            {
-                *err = "no previous version recorded for '" + product + "'";
-            }
-
-            return false;
+            return refused(err, "no previous version recorded for '" + product + "'");
         }
 
         text = rec->previousVersion;
@@ -1709,46 +1758,26 @@ bool AgentEngine::rollback(const std::string& product, const std::string& versio
 
     if (!target)
     {
-        if (err)
-        {
-            *err = "'" + text + "' is not a valid version";
-        }
-
-        return false;
+        return refused(err, "'" + text + "' is not a valid version");
     }
 
     // An explicit target must be older; with none, "rollback" undoes the last change (after a downgrade that is newer).
     if (const auto rec = m_db.product(product); !version.empty() && rec && !rec->installedVersion.empty())
     {
-        if (const auto cur = Version::parse(rec->installedVersion); cur && !(*target < *cur))
+        if (const auto installed = Version::parse(rec->installedVersion); installed && !(*target < *installed))
         {
-            if (err)
-            {
-                *err = text + " is not older than the installed " + rec->installedVersion + ": use install";
-            }
-
-            return false;
+            return refused(err, text + " is not older than the installed " + rec->installedVersion + ": use install");
         }
     }
 
     if (const std::string why = refusedByPolicy(product, *target); !why.empty())
     {
-        if (err)
-        {
-            *err = why;
-        }
-
-        return false;
+        return refused(err, why);
     }
 
     if (const std::string why = vendorRollbackRefusal(product); !why.empty())
     {
-        if (err)
-        {
-            *err = why;
-        }
-
-        return false;
+        return refused(err, why);
     }
 
     m_failedTarget.erase(product);
@@ -2116,15 +2145,15 @@ void AgentEngine::onRelease(Job& j, base::Result<Release> rel)
 }
 
 // The signature is checked over the raw bytes before the manifest is parsed; then the manifest must describe this job.
-void AgentEngine::acceptManifest(Job& j, const std::string& bytes, const std::string& sig)
+void AgentEngine::acceptManifest(Job& job, const std::string& bytes, const std::string& sig)
 {
     const std::string bad = m_trust->trust().verifyRelease(bytes, sig, machineHash(), m_now());
 
-    if (!bad.empty() && !j.trustAsked)
+    if (!bad.empty() && !job.trustAsked)
     {
         // whoever signed it may be newer than the file known here
-        j.trustAsked = true;
-        auto then = [this, id = j.id, bytes, sig]
+        job.trustAsked = true;
+        auto then = [this, id = job.id, bytes, sig]
         {
             if (m_job && m_job->id == id)
             {
@@ -2135,78 +2164,86 @@ void AgentEngine::acceptManifest(Job& j, const std::string& bytes, const std::st
         return fetchTrust(std::move(then));
     }
 
-    j.unvouched = !bad.empty();
+    job.unvouched = !bad.empty();
 
-    if (j.unvouched)
+    if (job.unvouched)
     {
         failJob("verify", "manifest signature: " + bad);
         return;
     }
 
-    std::string perr;
-    const auto manifest = Manifest::fromJson(bytes, &perr);
+    std::string parseError;
+    const auto manifest = Manifest::fromJson(bytes, &parseError);
 
     if (!manifest)
     {
-        failJob("verify", "manifest invalid: " + perr);
+        failJob("verify", "manifest invalid: " + parseError);
         return;
     }
 
+    if (const std::string why = manifestRefusal(job, *manifest); !why.empty())
+    {
+        failJob("verify", why);
+        return;
+    }
+
+    const Artifact& artifact = *manifest->artifactFor(m_config.platform); // there is one, or it was refused
+
+    if (artifact.external())
+    {
+        job.hosts = InstallPermit::servers(permitFacts(job.spec.product, artifact, false));
+    }
+
+    if (artifact.url.empty() && !job.release.asset(artifact.asset))
+    {
+        failJob("resolve", "release is missing asset " + artifact.asset);
+        return;
+    }
+
+    job.manifest = *manifest;
+    job.artifact = artifact;
+    phaseDownload(job);
+}
+
+// Whether this job may install what the manifest describes: "" = yes.
+std::string AgentEngine::manifestRefusal(const Job& job, const Manifest& manifest)
+{
     // The tag chooses the release, the signed manifest decides what it is: they must agree.
-    if (manifest->product != j.spec.product || manifest->version != j.target)
+    if (manifest.product != job.spec.product || manifest.version != job.target)
     {
-        failJob("verify", "manifest describes " + manifest->product + " " + manifest->version.toString() +
-                              ", expected " + j.spec.product + " " + j.spec.version);
-        return;
+        return "manifest describes " + manifest.product + " " + manifest.version.toString() + ", expected " +
+               job.spec.product + " " + job.spec.version;
     }
 
-    if (manifest->minAgent && *manifest->minAgent > OwnUpdate::running())
+    if (manifest.minAgent && *manifest.minAgent > OwnUpdate::running())
     {
-        failJob("verify", "requires agent " + manifest->minAgent->toString() + " or newer");
-        return;
+        return "requires agent " + manifest.minAgent->toString() + " or newer";
     }
 
-    const Artifact* art = manifest->artifactFor(m_config.platform);
+    const Artifact* artifact = manifest.artifactFor(m_config.platform);
 
-    if (!art)
+    if (!artifact)
     {
-        failJob("verify", "no artifact for " + m_config.platform);
-        return;
+        return "no artifact for " + m_config.platform;
     }
 
-    if (const std::string why = versionRefusal(j, *manifest); !why.empty())
+    if (std::string why = versionRefusal(job, manifest); !why.empty())
     {
-        failJob("verify", why);
-        return;
+        return why;
     }
 
-    if (const std::string why = grantRefusal(j.spec.product, *art, j.spec.kind == "rollback"); !why.empty())
+    if (std::string why = grantRefusal(job.spec.product, *artifact, job.spec.kind == "rollback"); !why.empty())
     {
-        failJob("verify", why);
-        return;
+        return why;
     }
 
-    if (art->external() && art->installer->attended && m_config.scope == Scope::System &&
-        m_chosen->find(j.spec.product))
+    if (artifact->external() && artifact->installer->attended && m_config.scope == Scope::System &&
+        m_chosen->find(job.spec.product))
     {
-        failJob("verify", "its installer needs an administrator at the machine: this agent runs in the background");
-        return;
+        return "its installer needs an administrator at the machine: this agent runs in the background";
     }
 
-    if (art->external())
-    {
-        j.hosts = InstallPermit::servers(permitFacts(j.spec.product, *art, false));
-    }
-
-    if (art->url.empty() && !j.release.asset(art->asset))
-    {
-        failJob("resolve", "release is missing asset " + art->asset);
-        return;
-    }
-
-    j.manifest = *manifest;
-    j.artifact = *art;
-    phaseDownload(j);
+    return {};
 }
 
 // Whether the release may replace the installed version: "" = yes.
@@ -2450,21 +2487,21 @@ void AgentEngine::shareWithFleet()
     }
 }
 
-void AgentEngine::phasePreflight(Job& j)
+void AgentEngine::phasePreflight(Job& job)
 {
-    if (m_nearbyServer && !j.artifact.external())
+    if (m_nearbyServer && !job.artifact.external())
     {
-        m_nearbyServer->offer(j.artifact.sha256, j.pkgPath);
+        m_nearbyServer->offer(job.artifact.sha256, job.pkgPath);
     }
 
-    j.phase = "preflight";
-    progress(j, "preflight", 0, "Checking disk space");
+    job.phase = "preflight";
+    progress(job, "preflight", 0, "Checking disk space");
 
     const std::int64_t free = base::Fs::freeBytes(m_config.stateDir);
     // a vendor installer is run in place, not unpacked; the application on a disk image is copied out of it, and takes
     // more room there
-    const int copies = !j.artifact.external() ? 3 : j.artifact.installer->type == InstallerSpec::Type::Dmg ? 4 : 2;
-    const std::int64_t needed = j.artifact.size * copies;
+    const int copies = !job.artifact.external() ? 3 : job.artifact.installer->type == InstallerSpec::Type::Dmg ? 4 : 2;
+    const std::int64_t needed = job.artifact.size * copies;
     if (free >= 0 && free < needed)
     {
         failJob("preflight", "not enough disk space (" + std::to_string(free >> 20) + " MiB free, " +
@@ -2472,37 +2509,36 @@ void AgentEngine::phasePreflight(Job& j)
         return;
     }
 
-    if (j.spec.automatic && !j.spec.approved && j.spec.kind != "rollback" && !productConfig(j.spec.product)->self)
+    if (const Gate gate = preflightGate(job); !gate.reason.empty())
     {
-        std::string reason;
-        std::optional<base::TimePoint> until;
-
-        if (!j.spec.prestage.empty())
-        {
-            reason = j.spec.prestage; // fetched ahead of time: it is not this machine's target yet
-        }
-        else
-        {
-            PendingRelease release = pending(j.spec.product);
-
-            if (release.version() != j.spec.version)
-            {
-                release = {};
-            }
-
-            const Gate gate = installGate(j.spec.product, release);
-            reason = gate.reason;
-            until = gate.until;
-        }
-
-        if (!reason.empty())
-        {
-            holdReady(j, reason, until);
-            return;
-        }
+        holdReady(job, gate.reason, gate.until);
+        return;
     }
 
-    phaseInstall(j);
+    phaseInstall(job);
+}
+
+AgentEngine::Gate AgentEngine::preflightGate(const Job& job) const
+{
+    if (!job.spec.automatic || job.spec.approved || job.spec.kind == "rollback" ||
+        productConfig(job.spec.product)->self)
+    {
+        return {};
+    }
+
+    if (!job.spec.prestage.empty())
+    {
+        return { job.spec.prestage, {} }; // fetched ahead of time: it is not this machine's target yet
+    }
+
+    PendingRelease release = pending(job.spec.product);
+
+    if (release.version() != job.spec.version)
+    {
+        release = {};
+    }
+
+    return installGate(job.spec.product, release);
 }
 
 std::string AgentEngine::installMode(const std::string& from, const Version& target)
@@ -2597,36 +2633,30 @@ void AgentEngine::postToJob(int id, std::function<void(Job&)> f)
 }
 
 // Runs on the install worker. A database connection is not thread-safe: the worker opens its own.
-uds::RunResult AgentEngine::runInstall(const InstallWork& w)
+uds::RunResult AgentEngine::runInstall(const InstallWork& work)
 {
     uds::RunResult result;
-    StateDb wdb;
+    StateDb db;
 
-    if (!wdb.open(w.dbFile))
+    if (!db.open(work.dbFile))
     {
-        result.error = "cannot open the state database: " + wdb.lastError();
+        result.error = "cannot open the state database: " + db.lastError();
         return result;
     }
 
-    uds::StateJournalSink sink(&wdb, w.id);
-    setup::SetupOptions so;
-    so.package = w.pkg;
-    so.trustedSha256 = w.sha; // from the signed manifest: stands in for a package signature
-    so.root = base::Crypto::toBase64(w.cfg.rootCertificate); // an activation server has to be of this fleet
-    so.instDir = w.instDir;
-    so.silent = true;
-    so.systemOverride = w.cfg.system;
-    so.allowForeignTarget = w.cfg.allowForeignTarget;
-    setup::SetupSession session(so);
-    // preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
-    auto loadProgress = [this, id = w.id](double f, const std::string& stdStage)
+    uds::StateJournalSink sink(&db, work.id);
+    setup::SetupOptions options;
+    options.package = work.pkg;
+    options.trustedSha256 = work.sha; // from the signed manifest: stands in for a package signature
+    options.root = base::Crypto::toBase64(work.cfg.rootCertificate); // an activation server has to be of this fleet
+    options.instDir = work.instDir;
+    options.silent = true;
+    options.systemOverride = work.cfg.system;
+    options.allowForeignTarget = work.cfg.allowForeignTarget;
+    setup::SetupSession session(options);
+    auto loadProgress = [this, id = work.id](double fraction, const std::string& stage)
     {
-        auto showPreparing = [this, f, stage = stdStage](Job& j)
-        {
-            progress(j, "install", kPrepareShare * f, stage, base::Json().set("stage", stage));
-        };
-
-        postToJob(id, std::move(showPreparing));
+        postPreparing(id, fraction, stage);
     };
 
     session.setLoadProgress(std::move(loadProgress));
@@ -2636,75 +2666,100 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
         return result;
     }
 
-    session.setJournal(&sink, uds::Journal::backupDirFor(w.stateDir, w.id));
-    session.setMode(w.mode, w.from);
+    session.setJournal(&sink, uds::Journal::backupDirFor(work.stateDir, work.id));
+    session.setMode(work.mode, work.from);
     WorkerHost host;
-    host.cancelFlag = w.cancel;
-    host.pauseFlag = w.pause;
-    host.onHold = [this, id = w.id](bool holding)
-    {
-        auto showHolding = [this, holding](Job& j)
-        {
-            onInstallHolding(j, holding);
-        };
-
-        postToJob(id, std::move(showHolding));
-    };
-
-    host.onProgress = [this, id = w.id](int i, int n, const std::string& d)
-    {
-        auto showOperation = [this, i, n, d](Job& j)
-        {
-            j.ops.op(i, n, d);
-            progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d,
-                     base::Json().set("opIndex", i).set("opCount", n));
-        };
-
-        postToJob(id, std::move(showOperation));
-    };
-
-    host.onStep = [this, id = w.id](std::int64_t done, std::int64_t total, const std::string& item)
-    {
-        auto showStep = [this, done, total, item](Job& j)
-        {
-            j.ops.step(done, total, item);
-            progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
-                     base::Json()
-                         .set("opIndex", j.ops.index())
-                         .set("opCount", j.ops.count())
-                         .set("item", item)
-                         .set("bytes", double(done))
-                         .set("total", double(total)));
-        };
-
-        postToJob(id, std::move(showStep));
-    };
-
-    host.onDetail = [this, id = w.id](const std::string& l)
-    {
-        auto showLine = [this, l](Job& j)
-        {
-            jobLine(j, l);
-        };
-
-        postToJob(id, std::move(showLine));
-    };
-
+    host.cancelFlag = work.cancel;
+    host.pauseFlag = work.pause;
+    connectHost(host, work.id);
     result = session.install(&host);
 
     // for good only once the job says so: the result comes after this
     if (result.ok)
     {
-        auto keepProgram = [dir = session.installDir(), program = session.recordedProgram()](Job& j)
+        auto keepProgram = [dir = session.installDir(), program = session.recordedProgram()](Job& job)
         {
-            j.installedIn = dir;
-            j.program = program;
+            job.installedIn = dir;
+            job.program = program;
         };
 
-        postToJob(w.id, std::move(keepProgram));
+        postToJob(work.id, std::move(keepProgram));
     }
 
     return result;
+}
+
+void AgentEngine::connectHost(WorkerHost& host, int id)
+{
+    host.onHold = [this, id](bool holding)
+    {
+        auto showHolding = [this, holding](Job& job)
+        {
+            onInstallHolding(job, holding);
+        };
+
+        postToJob(id, std::move(showHolding));
+    };
+
+    host.onProgress = [this, id](int index, int count, const std::string& text)
+    {
+        postOperation(id, index, count, text);
+    };
+
+    host.onStep = [this, id](std::int64_t done, std::int64_t total, const std::string& item)
+    {
+        postStep(id, done, total, item);
+    };
+
+    host.onDetail = [this, id](const std::string& line)
+    {
+        auto showLine = [this, line](Job& job)
+        {
+            jobLine(job, line);
+        };
+
+        postToJob(id, std::move(showLine));
+    };
+}
+
+// preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
+void AgentEngine::postPreparing(int id, double fraction, const std::string& stage)
+{
+    auto showPreparing = [this, fraction, stage](Job& job)
+    {
+        progress(job, "install", kPrepareShare * fraction, stage, base::Json().set("stage", stage));
+    };
+
+    postToJob(id, std::move(showPreparing));
+}
+
+void AgentEngine::postOperation(int id, int index, int count, const std::string& text)
+{
+    auto showOperation = [this, index, count, text](Job& job)
+    {
+        job.ops.op(index, count, text);
+        progress(job, "install", kPrepareShare + (1 - kPrepareShare) * job.ops.fraction(), text,
+                 base::Json().set("opIndex", index).set("opCount", count));
+    };
+
+    postToJob(id, std::move(showOperation));
+}
+
+void AgentEngine::postStep(int id, std::int64_t done, std::int64_t total, const std::string& item)
+{
+    auto showStep = [this, done, total, item](Job& job)
+    {
+        job.ops.step(done, total, item);
+        progress(job, "install", kPrepareShare + (1 - kPrepareShare) * job.ops.fraction(), job.ops.detail(),
+                 base::Json()
+                     .set("opIndex", job.ops.index())
+                     .set("opCount", job.ops.count())
+                     .set("item", item)
+                     .set("bytes", double(done))
+                     .set("total", double(total)));
+    };
+
+    postToJob(id, std::move(showStep));
 }
 
 // What was installed by a vendor installer, kept so a rollback knows how to remove it.
@@ -2794,112 +2849,123 @@ InstallPermit::Facts AgentEngine::permitFacts(const std::string& product, const 
 // Runs the vendor's installer from the verified cache copy on a worker thread. It cannot be rolled back from here, so a
 // failure is reported as a failure; the success path is shared with packages (record the version, health check,
 // report).
-void AgentEngine::phaseExternal(Job& j)
+void AgentEngine::phaseExternal(Job& job)
 {
-    if (j.artifact.installer->attended)
+    if (job.artifact.installer->attended)
     {
-        holdReady(j, "attended", {});
+        holdReady(job, "attended", {});
         return;
     }
 
-    j.phase = "install";
-    progress(j, "install", 0, "Running the " + InstallerSpec::typeName(j.artifact.installer->type) + " installer");
-    const int id = j.id;
-    const InstallerSpec spec = *j.artifact.installer;
-    const std::string file = j.pkgPath;
-    const std::string sha = j.artifact.sha256;
-    const std::string os = m_config.platform.substr(0, m_config.platform.find('-'));
-    const std::int64_t size = j.artifact.size;
-    std::atomic<bool>* cancelFlag = &j.cancel;
-    base::Json old =
-        j.spec.kind == "rollback" ? vendorRecord(j.spec.product) : base::Json(); // what to remove before going back
+    job.phase = "install";
+    progress(job, "install", 0, "Running the " + InstallerSpec::typeName(job.artifact.installer->type) + " installer");
+    ExternalWork work;
+    work.id = job.id;
+    work.spec = *job.artifact.installer;
+    work.file = job.pkgPath;
+    work.sha = job.artifact.sha256;
+    work.size = job.artifact.size;
+    work.os = m_config.platform.substr(0, m_config.platform.find('-'));
+    work.cancel = &job.cancel;
+    work.old = job.spec.kind == "rollback" ? vendorRecord(job.spec.product) : base::Json();
 
-    if (old["installer"]["type"].asString() == "dmg")
+    if (work.old["installer"]["type"].asString() == "dmg")
     {
-        if (spec.type != InstallerSpec::Type::Dmg)
+        if (work.spec.type != InstallerSpec::Type::Dmg)
         {
             failJob("install", "remove the application by hand first: the older version does not come on a disk image");
             return;
         }
 
-        old = {}; // it is replaced, not removed
+        work.old = {}; // it is replaced, not removed
     }
 
-    j.thread = std::thread(
-        [this, id, spec, file, sha, size, os, cancelFlag, old, apps = applicationsFor(j.spec.product)]
+    work.apps = applicationsFor(job.spec.product);
+    auto install = [this, work = std::move(work)]
+    {
+        const ExternalResult external = runExternal(work);
+        auto report = [this, id = work.id, external]
         {
-            ExternalInstaller::Host host;
-            host.cancel = cancelFlag;
-            host.apps = apps;
-            host.line = [this, id](const std::string& line)
-            {
-                auto path = [this, id, line]
-                {
-                    if (m_job && m_job->id == id)
-                    {
-                        jobLine(*m_job, line);
-                    }
-                };
+            onExternalDone(id, external);
+        };
 
-                m_scheduler->post(std::move(path));
-            };
+        m_scheduler->post(std::move(report));
+    };
 
-            ExternalResult er;
+    job.thread = std::thread(std::move(install));
+}
 
-            if (old.size() > 0)
-            {
-                er = removeVendorInstall(old, os, host);
-            }
+// Runs on the install worker.
+ExternalResult AgentEngine::runExternal(const ExternalWork& work)
+{
+    ExternalInstaller::Host host;
+    host.cancel = work.cancel;
+    host.apps = work.apps;
+    host.line = [this, id = work.id](const std::string& line)
+    {
+        auto showLine = [this, line](Job& job)
+        {
+            jobLine(job, line);
+        };
 
-            const bool removed = er.ok;
+        postToJob(id, std::move(showLine));
+    };
 
-            if (old.size() == 0 || er.ok)
-            {
-                er = ExternalInstaller::run(spec, file, sha, size, os, host);
-            }
+    ExternalResult external;
 
-            er.uninstalled = removed;
-            uds::RunResult result;
-            result.ok = er.ok;
-            result.error = er.error;
+    if (work.old.size() > 0)
+    {
+        external = removeVendorInstall(work.old, work.os, host);
+    }
 
-            // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller
-            // needs the file
-            if (er.ok && !ExternalInstaller::staysCached(spec))
-            {
-                base::Fs::remove(file);
-            }
+    const bool removed = external.ok;
 
-            auto onHealthResult = [this, id, result, er]
-            {
-                if (!er.inUse.empty())
-                {
-                    onApplicationOpen(id, er);
-                    return;
-                }
+    if (work.old.size() == 0 || external.ok)
+    {
+        external = ExternalInstaller::run(work.spec, work.file, work.sha, work.size, work.os, host);
+    }
 
-                if (m_job && m_job->id == id)
-                {
-                    m_job->application = er.application;
-                    m_job->identifier = er.identifier;
-                }
+    external.uninstalled = removed;
 
-                if (er.uninstalled)
-                {
-                    forgetVendorInstall(m_job ? m_job->spec.product : std::string());
-                }
+    // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller
+    // needs the file
+    if (external.ok && !ExternalInstaller::staysCached(work.spec))
+    {
+        base::Fs::remove(work.file);
+    }
 
-                if (er.rebootRequired && m_job && m_job->id == id)
-                {
-                    log("warn", m_job->spec.product,
-                        "the installer asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
-                }
+    return external;
+}
 
-                onInstallDone(id, result);
-            };
+void AgentEngine::onExternalDone(int id, const ExternalResult& external)
+{
+    if (!external.inUse.empty())
+    {
+        onApplicationOpen(id, external);
+        return;
+    }
 
-            m_scheduler->post(std::move(onHealthResult));
-        });
+    if (m_job && m_job->id == id)
+    {
+        m_job->application = external.application;
+        m_job->identifier = external.identifier;
+    }
+
+    if (external.uninstalled)
+    {
+        forgetVendorInstall(m_job ? m_job->spec.product : std::string());
+    }
+
+    if (external.rebootRequired && m_job && m_job->id == id)
+    {
+        log("warn", m_job->spec.product,
+            "the installer asks for a restart (exit code " + std::to_string(external.exitCode) + ")");
+    }
+
+    uds::RunResult result;
+    result.ok = external.ok;
+    result.error = external.error;
+    onInstallDone(id, result);
 }
 
 // Where the application on a disk image goes: the product's install_dir, else the applications folder of the machine
@@ -3167,7 +3233,7 @@ void AgentEngine::onHealthDone(Job& j, bool ok, const std::string& why)
     enqueue(back, &err);
 }
 
-void AgentEngine::finishJob(bool ok, const std::string& stdState, const std::string& stdError)
+void AgentEngine::finishJob(bool ok, const std::string& state, const std::string& error)
 {
     if (!m_job)
     {
@@ -3177,53 +3243,20 @@ void AgentEngine::finishJob(bool ok, const std::string& stdState, const std::str
     Job& job = *m_job;
     m_pauseUntil.erase(leaseKey({ job.spec.logId, 0 }));
     m_pauseUntil.erase(leaseKey({ {}, job.id }));
-    m_db.updateJob(job.id, stdState, ok ? std::string("done") : job.phase, ok ? 1.0 : 0.0, stdError);
+    m_db.updateJob(job.id, state, ok ? std::string("done") : job.phase, ok ? 1.0 : 0.0, error);
 
     if (ok)
     {
-        // what was waiting for approval is settled once that version (or a newer one) is installed
-        const PendingRelease release = pending(job.spec.product);
-        const auto waiting = Version::parse(release.version());
-        if (!release.empty() && (!waiting || !(job.target < *waiting)))
-        {
-            setPending(job.spec.product, {});
-        }
-
-        m_db.clearJournal(job.id);
-        base::Fs::removeTree(uds::Journal::backupDirFor(m_config.stateDir, job.id));
-        pruneCache(job.spec.product);
+        settleSucceeded(job);
     }
     else
     {
-        ProductRecord rec = productRecord(job.spec.product);
-        rec.state = "idle";
-        m_db.upsertProduct(rec);
-
-        if (job.spec.automatic)
-        {
-            m_failedTarget[job.spec.product] = job.spec.version;
-        }
-
-        if (job.unvouched)
-        {
-            m_unvouched[job.spec.product] = m_trust->trust().serial();
-        }
-        else
-        {
-            m_unvouched.erase(job.spec.product);
-        }
+        settleFailed(job);
     }
 
     const std::string product = job.spec.product;
     const bool uninstall = job.spec.kind == "uninstall";
-    const double seconds = job.clock.elapsedMs() / 1000.0;
-    queueReport(job, stdState, stdError);
-    const std::string took = base::ProgressText::duration(seconds);
-    record(ok ? "info" : "error", job.spec.product,
-           ok ? job.spec.kind + " to " + job.spec.version + " succeeded in " + took
-              : job.spec.kind + " to " + job.spec.version + " " + stdState + " after " + took + ": " + stdError);
-    emitEvent("jobFinished", jobFinishedEvent(job, ok, stdState, stdError, seconds));
-    endInstallLog(job, ok ? "succeeded" : stdState);
+    tellFinished(job, ok, state, error);
     job.joinWorker();
     const bool again = ok && job.spec.automatic && job.spec.kind != "rollback" && job.spec.prestage.empty();
     jobGone();
@@ -3237,7 +3270,7 @@ void AgentEngine::finishJob(bool ok, const std::string& stdState, const std::str
     {
         m_softwareFailed.erase(product);
     }
-    else if (stdState == "failed" || stdState == "rolledback")
+    else if (state == "failed" || state == "rolledback")
     {
         softwareFailed(product, uninstall ? "remove" : "install");
     }
@@ -3261,6 +3294,54 @@ void AgentEngine::finishJob(bool ok, const std::string& stdState, const std::str
     {
         notifyIdle();
     }
+}
+
+void AgentEngine::settleSucceeded(const Job& job)
+{
+    // what was waiting for approval is settled once that version (or a newer one) is installed
+    const PendingRelease release = pending(job.spec.product);
+    const auto waiting = Version::parse(release.version());
+    if (!release.empty() && (!waiting || !(job.target < *waiting)))
+    {
+        setPending(job.spec.product, {});
+    }
+
+    m_db.clearJournal(job.id);
+    base::Fs::removeTree(uds::Journal::backupDirFor(m_config.stateDir, job.id));
+    pruneCache(job.spec.product);
+}
+
+void AgentEngine::settleFailed(const Job& job)
+{
+    ProductRecord rec = productRecord(job.spec.product);
+    rec.state = "idle";
+    m_db.upsertProduct(rec);
+
+    if (job.spec.automatic)
+    {
+        m_failedTarget[job.spec.product] = job.spec.version;
+    }
+
+    if (job.unvouched)
+    {
+        m_unvouched[job.spec.product] = m_trust->trust().serial();
+    }
+    else
+    {
+        m_unvouched.erase(job.spec.product);
+    }
+}
+
+void AgentEngine::tellFinished(Job& job, bool ok, const std::string& state, const std::string& error)
+{
+    const double seconds = job.clock.elapsedMs() / 1000.0;
+    queueReport(job, state, error);
+    const std::string took = base::ProgressText::duration(seconds);
+    record(ok ? "info" : "error", job.spec.product,
+           ok ? job.spec.kind + " to " + job.spec.version + " succeeded in " + took
+              : job.spec.kind + " to " + job.spec.version + " " + state + " after " + took + ": " + error);
+    emitEvent("jobFinished", jobFinishedEvent(job, ok, state, error, seconds));
+    endInstallLog(job, ok ? "succeeded" : state);
 }
 
 void AgentEngine::failJob(const std::string& phase, const std::string& error)
@@ -4041,20 +4122,40 @@ void AgentEngine::startPackageRunner()
     if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled && holds.empty())
     {
         // turned off since: what was waiting ends here
-        if (!saved.empty())
-        {
-            const auto each = [this](const std::string& id)
-            {
-                reportPackages(id, { "refused", "packages-off", "", {}, 0 });
-            };
-
-            PackageRunner::abandon(saved, each);
-        }
-
-        m_db.setSetting("packages.queue", {});
+        abandonPackages(saved);
         return;
     }
 
+    m_packages = std::make_unique<PackageRunner>(*m_scheduler, packageOptions(holds), packageHost());
+
+    if (!saved.empty())
+    {
+        m_packages->resume(saved);
+    }
+
+    m_packages->upkeep(base::Time::now());
+    installGuestTools();
+    m_packageProducts =
+        std::make_unique<PackageProducts>(*m_packages, systemProducts(), m_packageDirs, packageProductsHost());
+}
+
+void AgentEngine::abandonPackages(const std::string& saved)
+{
+    if (!saved.empty())
+    {
+        const auto refuse = [this](const std::string& id)
+        {
+            reportPackages(id, { "refused", "packages-off", "", {}, 0 });
+        };
+
+        PackageRunner::abandon(saved, refuse);
+    }
+
+    m_db.setSetting("packages.queue", {});
+}
+
+PackageRunner::Options AgentEngine::packageOptions(const std::string& holds)
+{
     PackageRunner::Options options;
     options.config = m_config.osPackages;
     options.updates = m_config.osUpdates;
@@ -4067,15 +4168,20 @@ void AgentEngine::startPackageRunner()
 
     options.root = PackageRunner::isRoot();
     options.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
+    return options;
+}
+
+PackageRunner::Host AgentEngine::packageHost()
+{
     PackageRunner::Host host;
-    host.chunk = [this](const std::string& id, const ScriptChunk& c)
+    host.chunk = [this](const std::string& id, const ScriptChunk& chunk)
     {
-        onScriptChunk(id, c);
+        onScriptChunk(id, chunk);
     };
 
-    host.result = [this](const std::string& id, const PackageJob::Result& r)
+    host.result = [this](const std::string& id, const PackageJob::Result& result)
     {
-        reportPackages(id, r);
+        reportPackages(id, result);
     };
 
     host.save = [this](const std::string& state)
@@ -4093,49 +4199,45 @@ void AgentEngine::startPackageRunner()
         record(level, {}, message);
     };
 
-    host.changed = [this](const fleet::Packages& p, const PackageJob::Result& r)
+    host.changed = [this](const fleet::Packages& packages, const PackageJob::Result& result)
     {
-        systemChanged(p, r);
+        systemChanged(packages, result);
     };
 
-    m_packages = std::make_unique<PackageRunner>(*m_scheduler, std::move(options), std::move(host));
+    return host;
+}
 
-    if (!saved.empty())
-    {
-        m_packages->resume(saved);
-    }
-
-    m_packages->upkeep(base::Time::now());
-    installGuestTools();
-    PackageProducts::Host ph;
-    ph.log = [this](const std::string& level, const std::string& product, const std::string& message)
+PackageProducts::Host AgentEngine::packageProductsHost()
+{
+    PackageProducts::Host host;
+    host.log = [this](const std::string& level, const std::string& product, const std::string& message)
     {
         record(level, product, message);
     };
 
-    ph.setting = [this](const std::string& key)
+    host.setting = [this](const std::string& key)
     {
         return m_db.setting(key);
     };
 
-    ph.setSetting = [this](const std::string& key, const std::string& value)
+    host.setSetting = [this](const std::string& key, const std::string& value)
     {
         m_db.setSetting(key, value);
     };
 
-    ph.installed = [this](const std::string& product, const std::string& version)
+    host.installed = [this](const std::string& product, const std::string& version)
     {
         return systemInstalled(product, version);
     };
 
-    ph.mayGoBack =
-        [this](const ProductConfig& pc, const std::string& had, const std::string& to, const GoingBack::Older& older)
+    host.mayGoBack = [this](const ProductConfig& product, const std::string& had, const std::string& to,
+                            const GoingBack::Older& older)
     {
         const auto policy = storedPolicy();
-        return policy && goingBack(*policy).allowed(resolveContext(pc), had, to, older);
+        return policy && goingBack(*policy).allowed(resolveContext(product), had, to, older);
     };
 
-    m_packageProducts = std::make_unique<PackageProducts>(*m_packages, systemProducts(), m_packageDirs, std::move(ph));
+    return host;
 }
 
 void AgentEngine::reportPackages(const std::string& commandId, const PackageJob::Result& result)
@@ -5351,56 +5453,60 @@ void AgentEngine::handleCommands(const base::Json& envelopes)
 
     for (std::size_t i = 0; i < envelopes.size(); ++i)
     {
-        const std::string bytes = envelopes[i].dump();
-        auto taken = m_intake->take(bytes, base::Time::now());
-
-        if (taken.notForThisMachine)
-        {
-            continue;
-        }
-
-        if (!taken.command)
-        {
-            record("warn", {}, "ignored a command: " + taken.error);
-
-            if (const auto refusal = m_intake->refusal(taken, bytes, base::Time::now()))
-            {
-                queueRecord(*refusal);
-            }
-
-            continue;
-        }
-
-        std::string why;
-        if (const std::string code = m_secrecy->open(&*taken.command, &why); !code.empty())
-        {
-            record("warn", {},
-                   "command " + taken.command->id + " (run-script): refused (" + code + ")" +
-                       (why.empty() ? "" : ": " + why));
-            queueCommandResult(taken.command->id, "refused", code, taken.approvedBy);
-            const auto path = [this]
-            {
-                flushReports();
-            };
-
-            m_scheduler->post(path);
-            continue;
-        }
-
-        EngineCommands target(*this, bytes);
-        const auto result = CommandExecutor(target).run(taken);
-        record("info", taken.command->product,
-               "command " + taken.command->id + " (" + fleet::CommandCodec::actionName(taken.command->action) + ")" +
-                   " approved by " + taken.approvedBy.describe() + ": " + result.outcome);
-        setCommandApprovedBy({});
-        queueCommandResult(taken.command->id, result.outcome, result.code, taken.approvedBy);
-        const auto flushSoon = [this]
-        {
-            flushReports();
-        };
-
-        m_scheduler->post(flushSoon);
+        handleCommand(envelopes[i].dump());
     }
+}
+
+void AgentEngine::handleCommand(const std::string& envelope)
+{
+    auto taken = m_intake->take(envelope, base::Time::now());
+
+    if (taken.notForThisMachine)
+    {
+        return;
+    }
+
+    if (!taken.command)
+    {
+        record("warn", {}, "ignored a command: " + taken.error);
+
+        if (const auto refusal = m_intake->refusal(taken, envelope, base::Time::now()))
+        {
+            queueRecord(*refusal);
+        }
+
+        return;
+    }
+
+    std::string why;
+    if (const std::string code = m_secrecy->open(&*taken.command, &why); !code.empty())
+    {
+        record("warn", {},
+               "command " + taken.command->id + " (run-script): refused (" + code + ")" +
+                   (why.empty() ? "" : ": " + why));
+        queueCommandResult(taken.command->id, "refused", code, taken.approvedBy);
+        flushSoon();
+        return;
+    }
+
+    EngineCommands target(*this, envelope);
+    const auto result = CommandExecutor(target).run(taken);
+    record("info", taken.command->product,
+           "command " + taken.command->id + " (" + fleet::CommandCodec::actionName(taken.command->action) + ")" +
+               " approved by " + taken.approvedBy.describe() + ": " + result.outcome);
+    setCommandApprovedBy({});
+    queueCommandResult(taken.command->id, result.outcome, result.code, taken.approvedBy);
+    flushSoon();
+}
+
+void AgentEngine::flushSoon()
+{
+    const auto flush = [this]
+    {
+        flushReports();
+    };
+
+    m_scheduler->post(flush);
 }
 
 // Signed installs of something this machine did not know when they came.
@@ -6092,7 +6198,7 @@ void AgentEngine::holdReady(Job& j, const std::string& reason, const std::option
 }
 
 // The record kept for a held release (the "pending.<product>" setting): what it is, since when and why it waits.
-PendingRelease AgentEngine::holdRecord(const Job& j, const std::string& reason,
+PendingRelease AgentEngine::holdRecord(const Job& job, const std::string& reason,
                                        const std::optional<base::TimePoint>& until, const PendingRelease& old,
                                        const HoldRule::Merge& merge) const
 {
@@ -6107,24 +6213,24 @@ PendingRelease AgentEngine::holdRecord(const Job& j, const std::string& reason,
         release.setTime("since", m_now());
     }
 
-    release.set("version", j.spec.version)
-        .set("from", j.from)
-        .set("mode", installModeFor(j.spec.product))
+    release.set("version", job.spec.version)
+        .set("from", job.from)
+        .set("mode", installModeFor(job.spec.product))
         .set("reason", reason)
-        .set("notes", base::Text::leftUtf16(j.manifest.notesMarkdown, 64 * 1024));
+        .set("notes", base::Text::leftUtf16(job.manifest.notesMarkdown, 64 * 1024));
 
-    if (j.manifest.released)
+    if (job.manifest.released)
     {
-        release.set("released", base::Time::toIso(*j.manifest.released, false));
+        release.set("released", base::Time::toIso(*job.manifest.released, false));
     }
 
     if (reason == "attended")
     {
         release.set("external", base::Json()
-                                    .set("installer", j.artifact.installer->toJson())
-                                    .set("sha256", j.artifact.sha256)
-                                    .set("size", double(j.artifact.size))
-                                    .set("url", j.artifact.url));
+                                    .set("installer", job.artifact.installer->toJson())
+                                    .set("sha256", job.artifact.sha256)
+                                    .set("size", double(job.artifact.size))
+                                    .set("url", job.artifact.url));
     }
 
     if (until)
@@ -6132,37 +6238,34 @@ PendingRelease AgentEngine::holdRecord(const Job& j, const std::string& reason,
         release.setTime("installAt", *until);
     }
 
-    if (merge.keepApproval)
+    for (const char* key : { "approved", "when" })
     {
-        for (const char* k : { "approved", "when" })
+        if (merge.keepApproval && old.has(key))
         {
-            if (old.has(k))
-            {
-                release.set(k, old.member(k));
-            }
+            release.set(key, old.member(key));
         }
     }
 
     if (reason == "in-use")
     {
-        release.set("app", j.openApp);
+        release.set("app", job.openApp);
 
-        if (!j.spec.automatic)
+        if (!job.spec.automatic)
         {
             release.set("approved", true).set("when", "now");
         }
     }
 
-    if (j.spec.forceAfterHours >= 0 && !HoldRule::fetchedAhead(reason))
+    if (job.spec.forceAfterHours >= 0 && !HoldRule::fetchedAhead(reason))
     {
         base::TimePoint base = release.time("since").value_or(m_now());
 
-        if (const auto fl = Lookup::value(m_targetInfo, j.spec.product).floor; fl && *fl > base)
+        if (const auto fl = Lookup::value(m_targetInfo, job.spec.product).floor; fl && *fl > base)
         {
             base = *fl;
         }
 
-        release.setTime("forceAt", base + std::chrono::hours(j.spec.forceAfterHours));
+        release.setTime("forceAt", base + std::chrono::hours(job.spec.forceAfterHours));
     }
 
     return release;

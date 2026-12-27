@@ -183,6 +183,8 @@ private:
     void fetch();
     void take(int status, const QJsonObject& body);
     void rebuild();
+    QVariantMap rowOf(const QJsonObject& listed) const;
+    void moveToChosen(const QList<QVariantMap>& rows); // the cursor, to the first one that is chosen
     void follow();
     void poll();
     void forgetScript();

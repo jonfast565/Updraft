@@ -198,6 +198,19 @@ void RuleForm::fill(const QJsonObject& r)
     offerValues();
 }
 
+int RuleForm::packageFix(PackageOp op)
+{
+    for (int i = 0; i < int(std::size(kPackageFixes)); ++i)
+    {
+        if (kPackageFixes[i].op == op)
+        {
+            return languages() + i;
+        }
+    }
+
+    return 0;
+}
+
 void RuleForm::loadFix(const QJsonObject& fix)
 {
     m_keptFix = {};
@@ -217,14 +230,7 @@ void RuleForm::loadFix(const QJsonObject& fix)
 
     if (parsed && parsed->packages)
     {
-        for (int i = 0; i < int(std::size(kPackageFixes)); ++i)
-        {
-            if (kPackageFixes[i].op == parsed->packages->op)
-            {
-                m_fix = languages() + i;
-            }
-        }
-
+        m_fix = packageFix(parsed->packages->op);
         m_packages.choose(PushPlanner::packageNames(*parsed->packages).split(u' ', Qt::SkipEmptyParts));
         offerPackages();
 
@@ -279,32 +285,34 @@ void RuleForm::offerFacts()
 
     for (const auto& object : RuleSchema::objects())
     {
-        for (const auto& f : object.fields)
+        if (object.keyed)
         {
-            if (!object.keyed)
-            {
-                m_facts << QString::fromStdString(f.factKey);
-            }
+            continue;
+        }
+
+        for (const auto& known : object.fields)
+        {
+            m_facts << QString::fromStdString(known.factKey);
         }
     }
 
-    for (const QString& p : PushPlanner::products(m_machines))
+    for (const QString& product : PushPlanner::products(m_machines))
     {
-        m_facts << QStringLiteral("product.%1.installed").arg(p);
+        m_facts << QStringLiteral("product.%1.installed").arg(product);
     }
 
-    for (const QString& p :
+    for (const QString& package :
          PushPlanner::factKeys(m_machines, QStringLiteral("package."), { QStringLiteral(".version") }))
     {
-        m_facts << QStringLiteral("package.%1.version").arg(p);
+        m_facts << QStringLiteral("package.%1.version").arg(package);
     }
 
     const QStringList ofVolumes{ QStringLiteral(".free"), QStringLiteral(".used_percent") };
-    for (const QString& v : PushPlanner::factKeys(m_machines, QStringLiteral("volume."), ofVolumes))
+    for (const QString& volume : PushPlanner::factKeys(m_machines, QStringLiteral("volume."), ofVolumes))
     {
-        for (const QString& f : ofVolumes)
+        for (const QString& figure : ofVolumes)
         {
-            m_facts << QStringLiteral("volume.") + v + f;
+            m_facts << QStringLiteral("volume.") + volume + figure;
         }
     }
 
@@ -400,12 +408,15 @@ QStringList RuleForm::ops() const
 
     for (const RuleOp op : m_ops)
     {
-        for (const auto& o : kOps)
+        const auto isSame = [op](const auto& known)
         {
-            if (o.op == op)
-            {
-                out << QCoreApplication::translate("RuleForm", o.text);
-            }
+            return known.op == op;
+        };
+
+        const auto known = std::ranges::find_if(kOps, isSame);
+        if (known != std::end(kOps))
+        {
+            out << QCoreApplication::translate("RuleForm", known->text);
         }
     }
 

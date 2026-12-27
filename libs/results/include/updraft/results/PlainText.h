@@ -23,7 +23,13 @@ public:
     static std::string clean(std::string_view s);
 
 private:
+    static unsigned char byteAt(std::string_view s, std::size_t at)
+    {
+        return static_cast<unsigned char>(at < s.size() ? s[at] : '\0');
+    }
+
     static std::size_t pastEscape(std::string_view s, std::size_t i, char kind);
+    static std::size_t pastString(std::string_view s, std::size_t i);
 };
 
 } // namespace updraft::results

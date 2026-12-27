@@ -122,13 +122,14 @@ std::string GuestProbe::fromPci(const std::string& root)
     fs::directory_iterator end;
     for (; !ec && it != end; it.increment(ec))
     {
-        const std::string vendor = firstLine(it->path().string() + "/vendor");
-        for (const PciRule& r : kPci)
+        const auto isMaker = [vendor = firstLine(it->path().string() + "/vendor")](const PciRule& rule)
         {
-            if (vendor == r.vendor)
-            {
-                return r.hypervisor;
-            }
+            return vendor == rule.vendor;
+        };
+
+        if (const auto rule = std::ranges::find_if(kPci, isMaker); rule != std::end(kPci))
+        {
+            return rule->hypervisor;
         }
     }
 

@@ -162,7 +162,6 @@ void ScreenTiles::pack(std::string* out, std::uint32_t tile, const std::uint8_t*
 bool ScreenTiles::changes(std::size_t most, int milliseconds, std::string* out)
 {
     const std::uint64_t began = m_screen.milliseconds();
-    const std::size_t tileBytes = std::size_t(kTile * bitsOf(m_shape.layout) / 8);
     do
     {
         const int row = m_next / across();
@@ -176,24 +175,9 @@ bool ScreenTiles::changes(std::size_t most, int milliseconds, std::string* out)
             return false;
         }
 
-        for (int x = m_next % across(); x < across(); ++x, ++m_next)
+        if (!addRow(rows, stride, height, most, out))
         {
-            if (out->size() >= most)
-            {
-                return true;
-            }
-
-            const int width = std::min(kTile, m_shape.width - x * kTile);
-            const std::uint8_t* at = rows + std::size_t(x) * tileBytes;
-            const std::uint64_t now = sum(at, stride, std::size_t(width * bitsOf(m_shape.layout) + 7) / 8, height);
-
-            if (now == m_sums[std::size_t(m_next)])
-            {
-                continue;
-            }
-
-            m_sums[std::size_t(m_next)] = now;
-            pack(out, std::uint32_t(m_next), at, stride, width, height);
+            return true;
         }
 
         if (m_next == across() * down())
@@ -202,6 +186,32 @@ bool ScreenTiles::changes(std::size_t most, int milliseconds, std::string* out)
             return true;
         }
     } while (m_screen.milliseconds() - began < std::uint64_t(milliseconds));
+
+    return true;
+}
+
+bool ScreenTiles::addRow(const std::uint8_t* rows, int stride, int height, std::size_t most, std::string* out)
+{
+    const std::size_t tileBytes = std::size_t(kTile * bitsOf(m_shape.layout) / 8);
+    for (int x = m_next % across(); x < across(); ++x, ++m_next)
+    {
+        if (out->size() >= most)
+        {
+            return false;
+        }
+
+        const int width = std::min(kTile, m_shape.width - x * kTile);
+        const std::uint8_t* at = rows + std::size_t(x) * tileBytes;
+        const std::uint64_t now = sum(at, stride, std::size_t(width * bitsOf(m_shape.layout) + 7) / 8, height);
+
+        if (now == m_sums[std::size_t(m_next)])
+        {
+            continue;
+        }
+
+        m_sums[std::size_t(m_next)] = now;
+        pack(out, std::uint32_t(m_next), at, stride, width, height);
+    }
 
     return true;
 }

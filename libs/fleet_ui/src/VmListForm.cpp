@@ -529,23 +529,32 @@ QVariantMap VmListForm::choices() const
 // Of hosts whose owner lets any VM be copied; for the chosen hypervisor, or for all while none is chosen.
 QStringList VmListForm::othersOn(const std::string& hypervisor) const
 {
-    const QString key = QStringLiteral("vms.others.") + q(hypervisor);
     QStringList out;
 
-    for (const QJsonValue& m : m_machines)
+    for (const QJsonValue& machine : m_machines)
     {
-        const QJsonObject facts = m[u"facts"].toObject();
-        for (auto it = facts.begin(); it != facts.end(); ++it)
-        {
-            if (it.key() == key || it.key().startsWith(hypervisor.empty() ? key : key + QLatin1Char('.')))
-            {
-                out += it.value().toString().split(QLatin1Char('/'), Qt::SkipEmptyParts);
-            }
-        }
+        out += othersIn(machine[u"facts"].toObject(), hypervisor);
     }
 
     out.removeDuplicates();
     out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
+QStringList VmListForm::othersIn(const QJsonObject& facts, const std::string& hypervisor)
+{
+    const QString key = QStringLiteral("vms.others.") + q(hypervisor);
+    const QString start = hypervisor.empty() ? key : key + QLatin1Char('.');
+    QStringList out;
+
+    for (auto it = facts.begin(); it != facts.end(); ++it)
+    {
+        if (it.key() == key || it.key().startsWith(start))
+        {
+            out += it.value().toString().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        }
+    }
+
     return out;
 }
 

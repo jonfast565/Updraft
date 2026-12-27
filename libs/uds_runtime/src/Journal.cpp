@@ -82,6 +82,36 @@ std::string Journal::describe(const JournalEntry& e)
     return e.op + " " + (args ? args->dump() : e.argsJson);
 }
 
+bool Journal::undo(const JournalEntry& entry, RollbackReport* report)
+{
+    const auto actions = base::Json::parse(entry.undoJson);
+
+    if (!actions || !actions->isArray())
+    {
+        // a damaged row: say so rather than call it undone
+        report->warnings.push_back("undo of " + entry.op + " failed: its journal row cannot be read");
+        return false;
+    }
+
+    bool allOk = true;
+
+    const base::Json::Array& list = actions->array();
+    for (auto action = list.rbegin(); action != list.rend(); ++action)
+    {
+        const std::string err = Undo::apply(*action);
+
+        if (err.empty())
+        {
+            continue;
+        }
+
+        allOk = false;
+        report->warnings.push_back("undo of " + entry.op + " failed: " + err);
+    }
+
+    return allOk;
+}
+
 RollbackReport Journal::rollback()
 {
     RollbackReport rep;
@@ -102,32 +132,7 @@ RollbackReport Journal::rollback()
             continue;
         }
 
-        bool allOk = true;
-        const auto actions = base::Json::parse(entry.undoJson);
-
-        if (!actions || !actions->isArray())
-        {
-            // a damaged row: say so rather than call it undone
-            allOk = false;
-            rep.warnings.push_back("undo of " + entry.op + " failed: its journal row cannot be read");
-        }
-
-        const base::Json::Array none;
-        const base::Json::Array& list = actions && actions->isArray() ? actions->array() : none;
-        for (auto a = list.rbegin(); a != list.rend(); ++a)
-        {
-            const std::string err = Undo::apply(*a);
-
-            if (err.empty())
-            {
-                continue;
-            }
-
-            allOk = false;
-            rep.warnings.push_back("undo of " + entry.op + " failed: " + err);
-        }
-
-        if (!allOk)
+        if (!undo(entry, &rep))
         {
             rep.ok = false;
             continue;

@@ -39,6 +39,13 @@ private:
     // same silent command line the deb and rpm use
     std::string postinstall(const std::string& rel, const std::string& enrol) const;
 
+    int checkSettings() const;
+
+    // The app and its postinstall script as a component package in `work`.
+    int buildComponent(const std::string& work, const std::string& identifier) const;
+
+    int buildProduct(const std::string& component, const std::string& identifier) const;
+
     const base::CommandLine& m_p;
     std::string m_app;
     std::string m_plist;

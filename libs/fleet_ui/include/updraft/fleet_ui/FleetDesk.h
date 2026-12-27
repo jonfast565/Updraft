@@ -72,6 +72,7 @@ private:
     static QString q(const std::string& s);
 
     void look();
+    static QVariantMap accountRow(const Account& account, base::TimePoint now);
     void say(const QString& problem, const QString& said = {});
     void take(const certs::Certificate& root,
               const std::string& before); // before: the root that was asked about, "" for none

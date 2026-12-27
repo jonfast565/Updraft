@@ -122,6 +122,7 @@ private:
     static std::string person(); // who is at the screen, "" = nobody
     static std::vector<std::string> commandLine(const legacy::RunRequest& request);
     [[noreturn]] static void become(char* const* argv, const char* folder, int output);
+    static legacy::RunResult resultOf(int status); // as waitpid gives it, of one that ended by itself
     static legacy::RunResult wait(int child, int seconds);
 
     legacy::ProgressFile m_progress{ *this, programFolder() + "/progress.ini" };

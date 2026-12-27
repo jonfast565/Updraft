@@ -72,94 +72,110 @@ std::size_t McpAnswer::weight(const Json& v)
     return v.isArray() || v.isObject() ? n : 8;
 }
 
-bool McpAnswer::cut(Json* v, std::size_t excess, const std::string& place, Json* what)
+bool McpAnswer::cut(Json* value, std::size_t excess, const std::string& place, Json* what)
 {
-    const std::size_t mine = weight(*v);
+    const std::size_t mine = weight(*value);
     const std::size_t keep = mine > excess ? mine - excess : 0;
 
-    if (v->isObject())
+    if (value->isObject())
     {
-        const Json::Object::Entry* largest = nullptr;
-
-        std::size_t most = 0;
-        for (const auto& e : v->object())
-        {
-            if (const std::size_t w = weight(e.second); w > most)
-            {
-                most = w;
-                largest = &e;
-            }
-        }
-
-        if (!largest)
-        {
-            return false;
-        }
-
-        const std::string name = largest->first;
-        Json inside = largest->second;
-
-        if (!cut(&inside, excess, place.empty() ? name : place + "." + name, what))
-        {
-            return false;
-        }
-
-        v->set(name, std::move(inside));
-        return true;
+        return cutObject(value, excess, place, what);
     }
 
-    if (v->isArray() && v->size() > 0)
+    if (value->isArray() && value->size() > 0)
     {
-        Json::Array kept;
-
-        std::size_t used = 2;
-        for (const Json& one : v->array())
-        {
-            used += weight(one) + 1;
-
-            if (used > keep)
-            {
-                break;
-            }
-
-            kept.push_back(one);
-        }
-
-        if (kept.empty() && v->size() == 1)
-        {
-            // it is one large thing: some of that is better than nothing
-            Json inside = (*v)[0];
-
-            if (!cut(&inside, excess, place + "[0]", what))
-            {
-                return false;
-            }
-
-            *v = Json(Json::Array{ std::move(inside) });
-            return true;
-        }
-
-        if (kept.empty())
-        {
-            kept.push_back((*v)[0]);
-        }
-
-        if (kept.size() == v->size())
-        {
-            return false;
-        }
-
-        *what = Json().set("where", place).set("given", std::int64_t(kept.size())).set("of", std::int64_t(v->size()));
-        *v = std::move(kept);
-        return true;
+        return cutArray(value, excess, keep, place, what);
     }
 
-    if (!v->isString() || v->asString().size() < 200)
+    return value->isString() && cutText(value, keep, place, what);
+}
+
+bool McpAnswer::cutObject(Json* object, std::size_t excess, const std::string& place, Json* what)
+{
+    const Json::Object::Entry* largest = nullptr;
+
+    std::size_t most = 0;
+    for (const auto& entry : object->object())
+    {
+        if (const std::size_t size = weight(entry.second); size > most)
+        {
+            most = size;
+            largest = &entry;
+        }
+    }
+
+    if (!largest)
     {
         return false;
     }
 
-    const std::string& text = v->asString();
+    const std::string name = largest->first;
+    Json inside = largest->second;
+
+    if (!cut(&inside, excess, place.empty() ? name : place + "." + name, what))
+    {
+        return false;
+    }
+
+    object->set(name, std::move(inside));
+    return true;
+}
+
+bool McpAnswer::cutArray(Json* array, std::size_t excess, std::size_t keep, const std::string& place, Json* what)
+{
+    Json::Array kept;
+
+    std::size_t used = 2;
+    for (const Json& one : array->array())
+    {
+        used += weight(one) + 1;
+
+        if (used > keep)
+        {
+            break;
+        }
+
+        kept.push_back(one);
+    }
+
+    if (kept.empty() && array->size() == 1)
+    {
+        // it is one large thing: some of that is better than nothing
+        Json inside = (*array)[0];
+
+        if (!cut(&inside, excess, place + "[0]", what))
+        {
+            return false;
+        }
+
+        *array = Json(Json::Array{ std::move(inside) });
+        return true;
+    }
+
+    if (kept.empty())
+    {
+        kept.push_back((*array)[0]);
+    }
+
+    if (kept.size() == array->size())
+    {
+        return false;
+    }
+
+    *what = Json().set("where", place).set("given", std::int64_t(kept.size())).set("of", std::int64_t(array->size()));
+    *array = std::move(kept);
+    return true;
+}
+
+bool McpAnswer::cutText(Json* string, std::size_t keep, const std::string& place, Json* what)
+{
+    const std::string& text = string->asString();
+
+    if (text.size() < 200)
+    {
+        return false;
+    }
+
     std::size_t end = std::min(std::max<std::size_t>(keep, 100), text.size() - 1);
 
     while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
@@ -168,7 +184,7 @@ bool McpAnswer::cut(Json* v, std::size_t excess, const std::string& place, Json*
     }
 
     *what = Json().set("where", place).set("given", std::int64_t(end)).set("of", std::int64_t(text.size()));
-    *v = text.substr(0, end);
+    *string = text.substr(0, end);
     return true;
 }
 

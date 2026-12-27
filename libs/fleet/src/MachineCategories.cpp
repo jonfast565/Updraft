@@ -4,6 +4,7 @@
 #include "updraft/fleet/MachineTags.h"
 
 #include <algorithm>
+#include <iterator>
 #include <set>
 
 namespace updraft::fleet
@@ -112,6 +113,35 @@ std::string MachineCategories::idFor(std::string_view name)
     return id;
 }
 
+std::string MachineCategories::readValues(const Json& list, Category* category)
+{
+    if (list.size() > kMaxValues)
+    {
+        return category->name + " can have at most " + std::to_string(kMaxValues) + " values";
+    }
+
+    for (const Json& value : list.array())
+    {
+        if (!only(value, { "id", "name" }))
+        {
+            return "a value has an id and a name";
+        }
+
+        if (const std::string bad = read(value, "value", &category->values); !bad.empty())
+        {
+            return category->name + ": " + bad;
+        }
+
+        const std::string tag = category->tag(category->values.back());
+        if (!MachineTags::valid(tag))
+        {
+            return category->name + ": \"" + tag + "\" is too long: " + MachineTags::kTagRule;
+        }
+    }
+
+    return {};
+}
+
 std::optional<MachineCategories> MachineCategories::parse(const Json& list, std::string* why)
 {
     const auto refuse = [&](const std::string& reason)
@@ -143,30 +173,9 @@ std::optional<MachineCategories> MachineCategories::parse(const Json& list, std:
             return refuse(bad);
         }
 
-        Category& category = out.m_all.back();
-
-        if (o["values"].size() > kMaxValues)
+        if (const std::string bad = readValues(o["values"], &out.m_all.back()); !bad.empty())
         {
-            return refuse(category.name + " can have at most " + std::to_string(kMaxValues) + " values");
-        }
-
-        for (const Json& v : o["values"].array())
-        {
-            if (!only(v, { "id", "name" }))
-            {
-                return refuse("a value has an id and a name");
-            }
-
-            if (const std::string bad = read(v, "value", &category.values); !bad.empty())
-            {
-                return refuse(category.name + ": " + bad);
-            }
-
-            if (!MachineTags::valid(category.tag(category.values.back())))
-            {
-                return refuse(category.name + ": \"" + category.tag(category.values.back()) +
-                              "\" is too long: " + MachineTags::kTagRule);
-            }
+            return refuse(bad);
         }
     }
 
@@ -245,15 +254,14 @@ std::vector<std::string> MachineCategories::valuesIn(const std::vector<std::stri
 {
     std::vector<std::string> out;
 
-    for (const Category& c : m_all)
+    for (const Category& category : m_all)
     {
-        for (const std::string& t : tags)
+        const auto isItsValue = [&](const std::string& tag)
         {
-            if (owner(t) == &c && value(t))
-            {
-                out.push_back(t);
-            }
-        }
+            return owner(tag) == &category && value(tag);
+        };
+
+        std::copy_if(tags.begin(), tags.end(), std::back_inserter(out), isItsValue);
     }
 
     return out;

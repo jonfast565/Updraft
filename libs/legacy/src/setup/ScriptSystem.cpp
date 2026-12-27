@@ -412,20 +412,9 @@ std::string Script::shortcut(const Call& c)
         words(c.arg(2))
     };
 
-    for (const std::string* v :
+    if (hasControl(shortcut))
     {
-        &shortcut.path, &shortcut.target, &shortcut.arguments, &shortcut.icon, &shortcut.description, &shortcut.folder
-    })
-    {
-        const auto matches = [](char ch)
-        {
-            return static_cast<unsigned char>(ch) < 0x20;
-        };
-
-        if (std::any_of(v->begin(), v->end(), matches))
-        {
-            return "it holds a control character";
-        }
+        return "it holds a control character";
     }
 
     const std::string ending = m_ground.computer.shortcutEnding(m_ground.native(shortcut.target));
@@ -449,39 +438,23 @@ std::string Script::shortcut(const Call& c)
         return why;
     }
 
-    base::Json::Array undo;
-    std::map<std::string, std::string> backups;
     std::string why;
 
-    if (m_ground.there(shortcut.path))
-    {
-        takesAway(shortcut.path, &undo, &backups);
-    }
-    else
-    {
-        undo.push_back(Journal::removeFile(shortcut.path));
-    }
-
-    if (!m_journal.record(std::move(undo), &why))
+    if (!makeRoom(shortcut.path, &why))
     {
         return why;
     }
 
-    if (!backups.empty() && !m_ground.move(shortcut.path, backups.begin()->second))
-    {
-        return "cannot replace " + shortcut.path;
-    }
-
     const std::string shown = shortcut.path;
 
-    for (std::string* p : { &shortcut.path, &shortcut.target })
+    for (std::string* needed : { &shortcut.path, &shortcut.target })
     {
-        *p = m_ground.native(*p);
+        *needed = m_ground.native(*needed);
     }
 
-    for (std::string* p : { &shortcut.icon, &shortcut.folder })
+    for (std::string* optional : { &shortcut.icon, &shortcut.folder })
     {
-        *p = p->empty() ? *p : m_ground.native(path(*p));
+        *optional = optional->empty() ? *optional : m_ground.native(path(*optional));
     }
 
     if (why = m_ground.safe(shown) ? m_ground.computer.makeShortcut(shortcut) : "cannot write " + shown; why.empty())
@@ -490,6 +463,55 @@ std::string Script::shortcut(const Call& c)
     }
 
     return why;
+}
+
+bool Script::hasControl(const Shortcut& shortcut)
+{
+    const auto isControl = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20;
+    };
+
+    for (const std::string* text :
+    {
+        &shortcut.path, &shortcut.target, &shortcut.arguments, &shortcut.icon, &shortcut.description, &shortcut.folder
+    })
+    {
+        if (std::any_of(text->begin(), text->end(), isControl))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool Script::makeRoom(const std::string& path, std::string* why)
+{
+    base::Json::Array undo;
+    std::map<std::string, std::string> backups;
+
+    if (m_ground.there(path))
+    {
+        takesAway(path, &undo, &backups);
+    }
+    else
+    {
+        undo.push_back(Journal::removeFile(path));
+    }
+
+    if (!m_journal.record(std::move(undo), why))
+    {
+        return false;
+    }
+
+    if (!backups.empty() && !m_ground.move(path, backups.begin()->second))
+    {
+        *why = "cannot replace " + path;
+        return false;
+    }
+
+    return true;
 }
 
 std::string Script::uninstallEntry(const Call& c)

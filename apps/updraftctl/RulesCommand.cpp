@@ -161,14 +161,27 @@ int RulesCommand::check(const std::vector<std::string>& args)
     return kOk;
 }
 
+Json RulesCommand::withKept(Json mine, const Json& old)
+{
+    for (const char* kept : { "fix", "notice" })
+    {
+        if (old.contains(kept) && !mine.contains(kept))
+        {
+            mine.set(kept, old[kept]); // the text of a rule has no word for them
+        }
+    }
+
+    return mine;
+}
+
 Json RulesCommand::merged(const Json& theirs, const Json& mine, int* replaced)
 {
     Json out = Json::Array();
     std::map<std::string, const Json*> fresh;
 
-    for (const Json& r : mine.array())
+    for (const Json& rule : mine.array())
     {
-        fresh[r["id"].asString()] = &r;
+        fresh[rule["id"].asString()] = &rule;
     }
 
     for (const Json& old : theirs.array())
@@ -181,26 +194,16 @@ Json RulesCommand::merged(const Json& theirs, const Json& mine, int* replaced)
             continue;
         }
 
-        Json second = *it->second;
-
-        for (const char* kept : { "fix", "notice" })
-        {
-            if (old.contains(kept) && !second.contains(kept))
-            {
-                second.set(kept, old[kept]); // the text of a rule has no word for them
-            }
-        }
-
-        out.push(std::move(second));
+        out.push(withKept(*it->second, old));
         fresh.erase(it);
         ++*replaced;
     }
 
-    for (const Json& r : mine.array())
+    for (const Json& rule : mine.array())
     {
-        if (fresh.count(r["id"].asString()))
+        if (fresh.count(rule["id"].asString()))
         {
-            out.push(r);
+            out.push(rule);
         }
     }
 
@@ -314,6 +317,45 @@ bool RulesCommand::readFile(const std::string& path, const std::vector<std::stri
     return true;
 }
 
+bool RulesCommand::readFolder(const std::string& path, const std::vector<std::string>& packages,
+                              std::map<std::string, Record>* out, std::string* why)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::size_t files = 0;
+
+    for (fs::directory_iterator it(Fs::path(path), ec), end; !ec && it != end; it.increment(ec))
+    {
+        const std::string file = Fs::utf8(it->path());
+
+        if (!file.ends_with(".json"))
+        {
+            continue;
+        }
+
+        ++files;
+
+        if (!readFile(file, packages, out, why))
+        {
+            return false;
+        }
+    }
+
+    if (ec)
+    {
+        *why = "cannot read " + path + ": " + ec.message();
+        return false;
+    }
+
+    if (files == 0)
+    {
+        *why = path + " has no .json files";
+        return false;
+    }
+
+    return true;
+}
+
 bool RulesCommand::readRecords(const std::vector<std::string>& paths, const std::vector<std::string>& packages,
                                std::map<std::string, Record>* out, std::string* why)
 {
@@ -328,45 +370,10 @@ bool RulesCommand::readRecords(const std::vector<std::string>& paths, const std:
         }
 
         std::error_code ec;
-
-        if (!fs::is_directory(Fs::path(path), ec))
+        const bool isRead = fs::is_directory(Fs::path(path), ec) ? readFolder(path, packages, out, why)
+                                                                 : readFile(path, packages, out, why);
+        if (!isRead)
         {
-            if (!readFile(path, packages, out, why))
-            {
-                return false;
-            }
-
-            continue;
-        }
-
-        std::size_t files = 0;
-
-        for (fs::directory_iterator it(Fs::path(path), ec), end; !ec && it != end; it.increment(ec))
-        {
-            const std::string file = Fs::utf8(it->path());
-
-            if (!file.ends_with(".json"))
-            {
-                continue;
-            }
-
-            ++files;
-
-            if (!readFile(file, packages, out, why))
-            {
-                return false;
-            }
-        }
-
-        if (ec)
-        {
-            *why = "cannot read " + path + ": " + ec.message();
-            return false;
-        }
-
-        if (files == 0)
-        {
-            *why = path + " has no .json files";
             return false;
         }
     }
@@ -374,7 +381,7 @@ bool RulesCommand::readRecords(const std::vector<std::string>& paths, const std:
     return true;
 }
 
-int RulesCommand::fromOsv(const std::vector<std::string>& args)
+CommandLine RulesCommand::osvOptions()
 {
     CommandLine line("updraftctl fleet rules from-osv",
                      "Rules for versions with known vulnerabilities, from downloaded OSV records");
@@ -404,6 +411,51 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
         .add({ "group", "group", "Only machines in this host group", "" })
         .add({ "unfixed", "", "Also fail versions with a vulnerability nobody has fixed", "" })
         .positionals(1, 1000, "FILE-OR-FOLDER ...");
+    return line;
+}
+
+bool RulesCommand::addSubjects(const CommandLine& line, bool product, std::vector<VulnRule::Subject>* subjects)
+{
+    for (const std::string& given : line.values(product ? "product" : "package"))
+    {
+        const std::size_t eq = given.rfind('=');
+
+        if (product && eq == std::string::npos)
+        {
+            return false;
+        }
+
+        subjects->push_back(
+        {
+            line.value("ecosystem"), given.substr(0, eq), eq == std::string::npos ? given : given.substr(eq + 1),
+            product, line.value("group"), line.isSet("unfixed")
+        });
+    }
+
+    return true;
+}
+
+std::vector<Record> RulesCommand::takeAll(std::map<std::string, Record>* found, std::string* newest)
+{
+    std::vector<Record> records;
+
+    for (auto& [id, record] : *found)
+    {
+        if (newest->empty() ||
+            *updraft::base::Time::parseIso(*newest) < *updraft::base::Time::parseIso(record.modified))
+        {
+            *newest = record.modified;
+        }
+
+        records.push_back(std::move(record));
+    }
+
+    return records;
+}
+
+int RulesCommand::fromOsv(const std::vector<std::string>& args)
+{
+    CommandLine line = osvOptions();
     std::string why;
 
     if (!line.parse(args, &why) || line.helpRequested())
@@ -412,31 +464,22 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
     }
 
     std::vector<VulnRule::Subject> subjects;
-    std::vector<std::string> packages;
 
-    for (const bool product : { false, true })
+    if (!addSubjects(line, false, &subjects) || !addSubjects(line, true, &subjects))
     {
-        for (const std::string& v : line.values(product ? "product" : "package"))
-        {
-            const std::size_t eq = v.rfind('=');
-
-            if (product && eq == std::string::npos)
-            {
-                return usage("--product needs PACKAGE=PRODUCT");
-            }
-
-            subjects.push_back(
-            {
-                line.value("ecosystem"), v.substr(0, eq), eq == std::string::npos ? v : v.substr(eq + 1), product,
-                line.value("group"), line.isSet("unfixed")
-            });
-            packages.push_back(subjects.back().package);
-        }
+        return usage("--product needs PACKAGE=PRODUCT");
     }
 
     if (subjects.empty() || line.value("ecosystem").empty())
     {
         return usage("from-osv needs --ecosystem and at least one --package or --product");
+    }
+
+    std::vector<std::string> packages;
+
+    for (const VulnRule::Subject& subject : subjects)
+    {
+        packages.push_back(subject.package);
     }
 
     std::map<std::string, Record> found;
@@ -446,24 +489,14 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
         return fail(why);
     }
 
-    std::vector<Record> records;
     std::string newest;
+    const std::vector<Record> records = takeAll(&found, &newest);
     std::string text;
     std::string notes;
 
-    for (auto& [id, r] : found)
+    for (const VulnRule::Subject& subject : subjects)
     {
-        if (newest.empty() || *updraft::base::Time::parseIso(newest) < *updraft::base::Time::parseIso(r.modified))
-        {
-            newest = r.modified;
-        }
-
-        records.push_back(std::move(r));
-    }
-
-    for (const VulnRule::Subject& s : subjects)
-    {
-        const VulnRule::Result result = VulnRule::make(s, records);
+        const VulnRule::Result result = VulnRule::make(subject, records);
 
         if (!result.ok())
         {

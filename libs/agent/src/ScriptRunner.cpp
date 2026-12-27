@@ -47,6 +47,48 @@ std::string ScriptRunner::missing(const std::string& interpreter, const std::str
     return ScriptLanguages::locate(interpreter, os).empty() ? def->missingCode : std::string();
 }
 
+base::Process::Options ScriptRunner::processOptions(const Options& options, int timeoutSec, const std::string& folder,
+                                                    OutputChunker& chunks)
+{
+    base::Process::Options process;
+    process.timeoutMs = int(std::min<std::int64_t>(std::int64_t(timeoutSec) * 1000, INT32_MAX));
+    process.environment = ExternalInstaller::cleanEnvironment(options.os);
+
+    for (const auto& [name, value] : options.extraEnv)
+    {
+        process.environment->insert(name, value);
+    }
+
+    process.workingDir = folder;
+    process.mergeStderr = false;
+    process.captureStderr = true;
+    process.onOutput = [&chunks](std::string_view bytes)
+    {
+        chunks.add("out", bytes);
+    };
+
+    process.onErrorOutput = [&chunks](std::string_view bytes)
+    {
+        chunks.add("err", bytes);
+    };
+
+    // polled about every 100 ms while the script runs: the clock for flushing quiet output
+    process.cancelled = [&chunks, &options]
+    {
+        chunks.tick();
+        return options.cancel && options.cancel->load();
+    };
+
+    process.processGroup = true;
+    process.paused = [&options]
+    {
+        return options.pause && options.pause->load();
+    };
+
+    process.onPauseChanged = options.onPaused;
+    return process;
+}
+
 ScriptResult ScriptRunner::run(const fleet::Script& script, const Options& options)
 {
     ScriptResult result;
@@ -77,58 +119,23 @@ ScriptResult ScriptRunner::run(const fleet::Script& script, const Options& optio
     line.insert(line.end(), script.args.begin(), script.args.end());
 
     OutputChunker chunks(options);
-    base::Process::Options otherOptions;
-    otherOptions.timeoutMs = int(std::min<std::int64_t>(std::int64_t(script.timeoutSec) * 1000, INT32_MAX));
-    otherOptions.environment = ExternalInstaller::cleanEnvironment(options.os);
-
-    for (const auto& [name, value] : options.extraEnv)
-    {
-        otherOptions.environment->insert(name, value);
-    }
-
-    otherOptions.workingDir = work.path();
-    otherOptions.mergeStderr = false;
-    otherOptions.captureStderr = true;
-    otherOptions.onOutput = [&chunks](std::string_view b)
-    {
-        chunks.add("out", b);
-    };
-
-    otherOptions.onErrorOutput = [&chunks](std::string_view b)
-    {
-        chunks.add("err", b);
-    };
-
-    // polled about every 100 ms while the script runs: the clock for flushing quiet output
-    otherOptions.cancelled = [&chunks, &options]
-    {
-        chunks.tick();
-        return options.cancel && options.cancel->load();
-    };
-
-    otherOptions.processGroup = true;
-    otherOptions.paused = [&options]
-    {
-        return options.pause && options.pause->load();
-    };
-
-    otherOptions.onPauseChanged = options.onPaused;
+    const auto process = processOptions(options, script.timeoutSec, work.path(), chunks);
     const std::string program = line.front();
     line.erase(line.begin());
-    const auto otherResult = base::Process::run(program, line, otherOptions);
+    const auto outcome = base::Process::run(program, line, process);
     chunks.finish();
 
-    result.started = otherResult.started;
-    result.timedOut = otherResult.timedOut;
-    result.cancelled = otherResult.cancelled;
-    result.crashed = otherResult.crashed;
-    result.exitCode = otherResult.exitCode;
+    result.started = outcome.started;
+    result.timedOut = outcome.timedOut;
+    result.cancelled = outcome.cancelled;
+    result.crashed = outcome.crashed;
+    result.exitCode = outcome.exitCode;
     result.bytes = chunks.bytes();
     result.truncated = chunks.truncated();
 
-    if (!otherResult.started)
+    if (!outcome.started)
     {
-        result.error = otherResult.error;
+        result.error = outcome.error;
         return result;
     }
 

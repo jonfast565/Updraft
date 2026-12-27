@@ -338,104 +338,37 @@ public:
 
     std::string sourceName(int file) const { return Files::fileName(sourcePath(file)); }
 
-    std::optional<bool> eval(const base::Json& c, std::string* err)
+    std::optional<bool> eval(const base::Json& condition, std::string* err)
     {
-        const std::string& otherText = c["k"].asString();
+        const std::string& kind = condition["k"].asString();
 
-        if (otherText == "const")
+        if (kind == "const")
         {
-            return c["v"].asBool();
+            return condition["v"].asBool();
         }
 
-        if (otherText == "not")
+        if (kind == "not")
         {
-            const auto currentEval = eval(c["c"], err);
-            return currentEval ? std::optional<bool>(!*currentEval) : std::nullopt;
+            const auto holds = eval(condition["c"], err);
+            return holds ? std::optional<bool>(!*holds) : std::nullopt;
         }
 
-        if (otherText == "and" || otherText == "or")
+        if (kind == "and" || kind == "or")
         {
-            const bool isAnd = otherText == "and";
-
-            for (const base::Json& t : c["c"].array())
-            {
-                const auto currentEval = eval(t, err);
-
-                if (!currentEval)
-                {
-                    return std::nullopt;
-                }
-
-                if (*currentEval != isAnd)
-                {
-                    return *currentEval; // short circuit
-                }
-            }
-
-            return isAnd;
+            return evalAll(condition["c"].array(), kind == "and", err);
         }
 
-        if (otherText == "pred")
+        if (kind == "pred")
         {
-            const std::string& text = c["n"].asString();
-
-            if (text == "Silent")
-            {
-                return opt.silent;
-            }
-
-            const auto expanded = expand(c["a"].asString(), err);
-
-            if (!expanded)
-            {
-                return std::nullopt;
-            }
-
-            const std::string path = env.path(*expanded);
-
-            if (text == "FileExists")
-            {
-                return Files::isFile(path) || Files::isLink(path);
-            }
-
-            if (text == "DirExists")
-            {
-                return Files::isDir(path);
-            }
-
-            *err = "unknown predicate " + text;
-            return std::nullopt;
+            return evalPredicate(condition, err);
         }
 
-        if (otherText == "cmp")
+        if (kind == "cmp")
         {
-            const auto expanded = expand(c["a"].asString(), err);
-            const auto otherExpanded = expanded ? expand(c["b"].asString(), err) : std::nullopt;
-
-            if (!expanded || !otherExpanded)
-            {
-                return std::nullopt;
-            }
-
-            const std::string& op = c["op"].asString();
-
-            if (op.starts_with('V'))
-            {
-                const auto order = Strings::compareVersions(op, *expanded, *otherExpanded);
-
-                if (!order)
-                {
-                    warnings.push_back("version comparison with a non-version value ('" + *expanded + "' " + op + " '" +
-                                       *otherExpanded + "') is false");
-                }
-
-                return order.value_or(false);
-            }
-
-            return Strings::compareValues(op, *expanded, *otherExpanded);
+            return evalComparison(condition, err);
         }
 
-        *err = "unknown condition kind '" + otherText + "'";
+        *err = "unknown condition kind '" + kind + "'";
         return std::nullopt;
     }
 
@@ -499,56 +432,9 @@ public:
         OpArgs args;
         args.data = in.data;
 
-        // flag values are script text like arguments (/icon "$INSTDIR/app.ico", /modify "... $INSTDIR")
-        for (const auto& [name, raws] : in.flags)
+        if (!expandFlags(in, *spec, &args) || !expandArgs(in, *spec, &args))
         {
-            std::vector<std::string> vals;
-
-            for (const std::string& raw : raws)
-            {
-                std::string err;
-                const auto expanded = expand(raw, &err, spec->isCommand(name));
-
-                if (!expanded)
-                {
-                    setError(in, err);
-                    return Flow::Fail;
-                }
-
-                vals.push_back(*expanded);
-            }
-
-            args.flags[name] = vals;
-        }
-
-        for (int i = 0; i < int(in.args.size()); ++i)
-        {
-            const std::string& raw = in.args[std::size_t(i)];
-
-            if (spec->isOutVar(i) || spec->isLabel(i))
-            {
-                args.a.push_back(raw);
-                continue;
-            }
-
-            std::string err;
-            // on a Mac a file type is given an application's path, not a command
-            const bool command =
-                spec->isCommand(i) && !in.flags.contains("words") && !(op == "RegisterFileAssoc" && env.os == "macos");
-            const auto expanded = expand(raw, &err, command);
-
-            if (expanded)
-            {
-                err = answerProblem(op, raw, *expanded);
-            }
-
-            if (!expanded || !err.empty())
-            {
-                setError(in, err);
-                return Flow::Fail;
-            }
-
-            args.a.push_back(*expanded);
+            return Flow::Fail;
         }
 
         const int idx = opCounter++;
@@ -557,21 +443,7 @@ public:
 
         if (opt.dryRun && spec->mutating)
         {
-            if (host.wantsTrace())
-            {
-                TraceEvent event = traceBase(in, "op");
-                event.args = args.a;
-                event.dryRun = true;
-                host.trace(event);
-            }
-
-            detail("[dry-run] " + in.op + ' ' + base::Text::join(args.a, " "));
-
-            if (in.op == "SetOutPath")
-            {
-                vars["OUTDIR"] = env.path(args.a[0]); // relative paths keep resolving
-            }
-
+            showDryRun(in, args);
             return Flow::Next;
         }
 
@@ -580,70 +452,16 @@ public:
             return Flow::Crash;
         }
 
-        const bool tracing = host.wantsTrace();
-        Vars before;
-        const int rowsBefore = env.rows;
-
-        if (tracing)
-        {
-            before = vars;
-        }
-
-        const OpOutcome outcome = (*impl)(env, args);
-        learn(in, *spec);
-
-        if (tracing)
-        {
-            traceOp(in, args.a, outcome, before, rowsBefore);
-        }
-
-        warnings.insert(warnings.end(), env.warnings.begin(), env.warnings.end()); // what the operation had to say
-        env.warnings.clear();
-
-        if (outcome.crash)
-        {
-            return Flow::Crash;
-        }
+        const OpOutcome outcome = perform(in, *spec, *impl, args);
 
         // "crash before execute" on an op that never reached its journal write (nothing to do) still counts
-        if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute)
+        if (outcome.crash || (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute))
         {
             return Flow::Crash;
         }
 
-        if (!outcome.ok)
-        {
-            if (!in.nofail)
-            {
-                setError(in, op + ": " + outcome.error);
-                return Flow::Fail;
-            }
-
-            warnings.push_back(ignoredFailure(in, outcome.error));
-            vars["LASTERROR"] = "1";
-        }
-        else if (outcome.jump >= 0)
-        {
-            std::int64_t t = 0;
-            if (base::Text::toInt64(args.arg(std::size_t(outcome.jump)), &t) && t >= 0 &&
-                t <= std::numeric_limits<int>::max())
-            {
-                jump = int(t);
-            }
-        }
-
-        if (opt.fault.crashAtOp == idx && !opt.fault.crashBeforeExecute)
-        {
-            return Flow::Crash;
-        }
-
-        if (opt.fault.failAtOp == idx)
-        {
-            setError(in, "injected failure after op " + std::to_string(idx));
-            return Flow::Fail;
-        }
-
-        return Flow::Next;
+        const Flow flow = settle(in, args, outcome);
+        return flow == Flow::Next ? injectedFault(in, idx) : flow;
     }
 
     Flow runCode(const std::vector<Instr>& code, int depth)
@@ -657,98 +475,11 @@ public:
                 return Flow::Fail;
             }
 
-            const Instr& in = code[pc];
-
-            if (in.op == "__jmp")
-            {
-                pc = in.target;
-                continue;
-            }
-
-            if (in.op == "__jf")
-            {
-                std::string err;
-                const auto currentEval = eval(in.data, &err);
-
-                if (!currentEval)
-                {
-                    setError(in, err);
-                    return Flow::Fail;
-                }
-
-                if (host.wantsTrace())
-                {
-                    TraceEvent event = traceBase(in, "if");
-                    event.op = "If";
-                    event.ok = *currentEval;
-                    host.trace(event);
-                }
-
-                pc = *currentEval ? pc + 1 : in.target;
-                continue;
-            }
-
-            if (in.op == "Return")
-            {
-                return Flow::Return;
-            }
-
-            if (in.op == "Quit")
-            {
-                return Flow::Quit;
-            }
-
-            if (in.op == "Abort")
-            {
-                std::string err;
-                std::string msg = "aborted by script";
-
-                if (!in.args.empty())
-                {
-                    const auto expanded = expand(in.args[0], &err);
-                    if (expanded)
-                    {
-                        msg = *expanded;
-                    }
-                }
-
-                setError(in, msg);
-                return Flow::Fail;
-            }
-
-            if (in.op == "Call")
-            {
-                if (depth >= 64)
-                {
-                    setError(in, "call depth exceeded (recursion?)");
-                    return Flow::Fail;
-                }
-
-                if (in.target < 0 || in.target >= int(prog.functions.size()))
-                {
-                    setError(in, "bad call target");
-                    return Flow::Fail;
-                }
-
-                const Flow flow = runCode(prog.functions[in.target].code, depth + 1);
-                if (flow != Flow::Next && flow != Flow::Return)
-                {
-                    return flow;
-                }
-
-                ++pc;
-                continue;
-            }
-
-            jump = -1;
-
-            const Flow flow = executeOp(in);
+            const Flow flow = runOne(code[pc], depth, &pc);
             if (flow != Flow::Next)
             {
                 return flow;
             }
-
-            pc = jump >= 0 ? jump : pc + 1;
         }
 
         return Flow::Next;
@@ -790,6 +521,336 @@ public:
         }
 
         return n;
+    }
+
+private:
+    // "and" / "or": the first condition that decides ends it.
+    std::optional<bool> evalAll(const base::Json::Array& conditions, bool isAnd, std::string* err)
+    {
+        for (const base::Json& condition : conditions)
+        {
+            const auto holds = eval(condition, err);
+
+            if (!holds)
+            {
+                return std::nullopt;
+            }
+
+            if (*holds != isAnd)
+            {
+                return *holds; // short circuit
+            }
+        }
+
+        return isAnd;
+    }
+
+    std::optional<bool> evalPredicate(const base::Json& condition, std::string* err)
+    {
+        const std::string& name = condition["n"].asString();
+
+        if (name == "Silent")
+        {
+            return opt.silent;
+        }
+
+        const auto expanded = expand(condition["a"].asString(), err);
+
+        if (!expanded)
+        {
+            return std::nullopt;
+        }
+
+        const std::string path = env.path(*expanded);
+
+        if (name == "FileExists")
+        {
+            return Files::isFile(path) || Files::isLink(path);
+        }
+
+        if (name == "DirExists")
+        {
+            return Files::isDir(path);
+        }
+
+        *err = "unknown predicate " + name;
+        return std::nullopt;
+    }
+
+    std::optional<bool> evalComparison(const base::Json& condition, std::string* err)
+    {
+        const auto left = expand(condition["a"].asString(), err);
+        const auto right = left ? expand(condition["b"].asString(), err) : std::nullopt;
+
+        if (!left || !right)
+        {
+            return std::nullopt;
+        }
+
+        const std::string& op = condition["op"].asString();
+
+        if (!op.starts_with('V'))
+        {
+            return Strings::compareValues(op, *left, *right);
+        }
+
+        const auto order = Strings::compareVersions(op, *left, *right);
+
+        if (!order)
+        {
+            warnings.push_back("version comparison with a non-version value ('" + *left + "' " + op + " '" + *right +
+                               "') is false");
+        }
+
+        return order.value_or(false);
+    }
+
+    // The texts with their variables filled in; nothing, and the error set, when one of them can't be.
+    std::optional<std::vector<std::string>> expandValues(const Instr& in, const std::vector<std::string>& raws,
+                                                         bool command)
+    {
+        std::vector<std::string> values;
+
+        for (const std::string& raw : raws)
+        {
+            std::string err;
+            const auto expanded = expand(raw, &err, command);
+
+            if (!expanded)
+            {
+                setError(in, err);
+                return std::nullopt;
+            }
+
+            values.push_back(*expanded);
+        }
+
+        return values;
+    }
+
+    // flag values are script text like arguments (/icon "$INSTDIR/app.ico", /modify "... $INSTDIR")
+    bool expandFlags(const Instr& in, const OpSpec& spec, OpArgs* args)
+    {
+        for (const auto& [name, raws] : in.flags)
+        {
+            const auto values = expandValues(in, raws, spec.isCommand(name));
+
+            if (!values)
+            {
+                return false;
+            }
+
+            args->flags[name] = *values;
+        }
+
+        return true;
+    }
+
+    bool expandArgs(const Instr& in, const OpSpec& spec, OpArgs* args)
+    {
+        for (int i = 0; i < int(in.args.size()); ++i)
+        {
+            const std::string& raw = in.args[std::size_t(i)];
+
+            if (spec.isOutVar(i) || spec.isLabel(i))
+            {
+                args->a.push_back(raw);
+                continue;
+            }
+
+            std::string err;
+            // on a Mac a file type is given an application's path, not a command
+            const bool command = spec.isCommand(i) && !in.flags.contains("words") &&
+                                 !(in.op == "RegisterFileAssoc" && env.os == "macos");
+            const auto expanded = expand(raw, &err, command);
+
+            if (expanded)
+            {
+                err = answerProblem(in.op, raw, *expanded);
+            }
+
+            if (!expanded || !err.empty())
+            {
+                setError(in, err);
+                return false;
+            }
+
+            args->a.push_back(*expanded);
+        }
+
+        return true;
+    }
+
+    void showDryRun(const Instr& in, const OpArgs& args)
+    {
+        if (host.wantsTrace())
+        {
+            TraceEvent event = traceBase(in, "op");
+            event.args = args.a;
+            event.dryRun = true;
+            host.trace(event);
+        }
+
+        detail("[dry-run] " + in.op + ' ' + base::Text::join(args.a, " "));
+
+        if (in.op == "SetOutPath")
+        {
+            vars["OUTDIR"] = env.path(args.a[0]); // relative paths keep resolving
+        }
+    }
+
+    // Runs the operation itself, and keeps what it learned, changed and had to say.
+    OpOutcome perform(const Instr& in, const OpSpec& spec, const OpImpl& impl, const OpArgs& args)
+    {
+        const bool tracing = host.wantsTrace();
+        Vars before;
+        const int rowsBefore = env.rows;
+
+        if (tracing)
+        {
+            before = vars;
+        }
+
+        const OpOutcome outcome = impl(env, args);
+        learn(in, spec);
+
+        if (tracing)
+        {
+            traceOp(in, args.a, outcome, before, rowsBefore);
+        }
+
+        warnings.insert(warnings.end(), env.warnings.begin(), env.warnings.end()); // what the operation had to say
+        env.warnings.clear();
+        return outcome;
+    }
+
+    // A failure ends the run unless the script ignores it; a success may name the instruction to go on with.
+    Flow settle(const Instr& in, const OpArgs& args, const OpOutcome& outcome)
+    {
+        if (!outcome.ok && !in.nofail)
+        {
+            setError(in, in.op + ": " + outcome.error);
+            return Flow::Fail;
+        }
+
+        if (!outcome.ok)
+        {
+            warnings.push_back(ignoredFailure(in, outcome.error));
+            vars["LASTERROR"] = "1";
+            return Flow::Next;
+        }
+
+        std::int64_t target = 0;
+        if (outcome.jump >= 0 && base::Text::toInt64(args.arg(std::size_t(outcome.jump)), &target) && target >= 0 &&
+            target <= std::numeric_limits<int>::max())
+        {
+            jump = int(target);
+        }
+
+        return Flow::Next;
+    }
+
+    // What a test asked to go wrong after this operation.
+    Flow injectedFault(const Instr& in, int idx)
+    {
+        if (opt.fault.crashAtOp == idx && !opt.fault.crashBeforeExecute)
+        {
+            return Flow::Crash;
+        }
+
+        if (opt.fault.failAtOp == idx)
+        {
+            setError(in, "injected failure after op " + std::to_string(idx));
+            return Flow::Fail;
+        }
+
+        return Flow::Next;
+    }
+
+    // One instruction; *pc becomes the place of the next one.
+    Flow runOne(const Instr& in, int depth, int* pc)
+    {
+        if (in.op == "__jmp")
+        {
+            *pc = in.target;
+            return Flow::Next;
+        }
+
+        if (in.op == "__jf")
+        {
+            return branch(in, pc);
+        }
+
+        if (in.op == "Return")
+        {
+            return Flow::Return;
+        }
+
+        if (in.op == "Quit")
+        {
+            return Flow::Quit;
+        }
+
+        if (in.op == "Abort")
+        {
+            const auto message = in.args.empty() ? std::nullopt : expand(in.args[0], nullptr);
+            setError(in, message.value_or("aborted by script"));
+            return Flow::Fail;
+        }
+
+        if (in.op == "Call")
+        {
+            const Flow flow = call(in, depth);
+            *pc += flow == Flow::Next ? 1 : 0;
+            return flow;
+        }
+
+        jump = -1;
+        const Flow flow = executeOp(in);
+        *pc = jump >= 0 ? jump : *pc + 1;
+        return flow;
+    }
+
+    // `If`: goes on with the next instruction when the condition holds, else at the target.
+    Flow branch(const Instr& in, int* pc)
+    {
+        std::string err;
+        const auto holds = eval(in.data, &err);
+
+        if (!holds)
+        {
+            setError(in, err);
+            return Flow::Fail;
+        }
+
+        if (host.wantsTrace())
+        {
+            TraceEvent event = traceBase(in, "if");
+            event.op = "If";
+            event.ok = *holds;
+            host.trace(event);
+        }
+
+        *pc = *holds ? *pc + 1 : in.target;
+        return Flow::Next;
+    }
+
+    Flow call(const Instr& in, int depth)
+    {
+        if (depth >= 64)
+        {
+            setError(in, "call depth exceeded (recursion?)");
+            return Flow::Fail;
+        }
+
+        if (in.target < 0 || in.target >= int(prog.functions.size()))
+        {
+            setError(in, "bad call target");
+            return Flow::Fail;
+        }
+
+        const Flow flow = runCode(prog.functions[in.target].code, depth + 1);
+        return flow == Flow::Return ? Flow::Next : flow;
     }
 };
 

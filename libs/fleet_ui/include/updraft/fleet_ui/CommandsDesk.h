@@ -165,7 +165,7 @@ private:
 
     const DraftWatcher::Draft* draft() const { return m_core->drafts()->find(m_chosenWaiting); }
 
-    void putDraftFacts(const DraftWatcher::Draft& d);
+    void putDraftFacts(const DraftWatcher::Draft& draft);
     void refresh();
     void putFacts(const QJsonObject& command);
     void refreshWaiting();

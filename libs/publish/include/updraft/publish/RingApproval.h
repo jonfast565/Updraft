@@ -25,6 +25,8 @@
 namespace updraft::publish
 {
 
+class PolicyView;
+
 // Approves exactly one ring: the next one, now, with a key the caller loaded for it. It asks the state machine first,
 // so the console and updraftctl cannot approve past a halt or a soak unless a person gives a reason.
 //
@@ -74,8 +76,12 @@ private:
     static int elsewhere(const rollout::VersionChange& v, const std::vector<std::string>& groups,
                          const rollout::Inventory& inv);
 
-    static std::string policyProblem(const rollout::Plan& p, int ring, const std::string& json,
-                                     const rollout::Inventory& inv);
+    static std::string policyProblem(const rollout::Plan& plan, int ring, const std::string& json,
+                                     const rollout::Inventory& inventory);
+    // The parts of it: what stands in the way of the ring's groups, and of its percentage.
+    static std::string groupsProblem(const rollout::Plan& plan, int ring, const PolicyView& now,
+                                     const rollout::Inventory& inventory);
+    static std::string percentProblem(const rollout::Plan& plan, int ring, const PolicyView& now);
     static std::string mayEdit(const PolicyFile& f, std::string_view secretKey, const Trust& trust, bool byServer);
     static std::optional<PolicyFile> apply(const PolicyFile& policy, const PolicyChanges& changes,
                                            std::string_view secretKey, std::string* why,

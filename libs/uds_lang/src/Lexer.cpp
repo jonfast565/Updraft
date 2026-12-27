@@ -58,60 +58,79 @@ std::vector<Lexer::Token16> Lexer::tokenize16(std::u16string_view line, std::str
         Token16 token16;
         token16.col = int(i) + 1;
         token16.startsQuoted = isQuote(line[i]);
+        const bool closed = readWord(line, &i, &token16);
 
-        bool prevEq = true; // a quote may open at word start or right after '='
-        while (i < n && !isSpace(line[i]))
+        if (!closed && error)
         {
-            const char16_t c = line[i];
+            *error = "unterminated string starting at column " + std::to_string(token16.col);
+        }
 
-            if (isQuote(c) && prevEq)
-            {
-                const char16_t q = c;
-                ++i;
-                bool closed = false;
-
-                while (i < n)
-                {
-                    if (line[i] == u'$' && i + 2 < n && line[i + 1] == u'\\')
-                    {
-                        token16.text += line.substr(i, 3); // keep $\x escape intact, even $\"
-                        i += 3;
-                        continue;
-                    }
-
-                    if (line[i] == q)
-                    {
-                        closed = true;
-                        ++i;
-                        break;
-                    }
-
-                    token16.text += line[i++];
-                }
-
-                if (!closed)
-                {
-                    if (error)
-                    {
-                        *error = "unterminated string starting at column " + std::to_string(token16.col);
-                    }
-
-                    return out;
-                }
-
-                prevEq = false;
-                continue;
-            }
-
-            prevEq = c == u'=';
-            token16.text += c;
-            ++i;
+        if (!closed)
+        {
+            return out;
         }
 
         out.push_back(std::move(token16));
     }
 
     return out;
+}
+
+bool Lexer::readWord(std::u16string_view line, std::size_t* at, Token16* token)
+{
+    bool mayOpen = true; // a quote may open at word start or right after '='
+    while (*at < line.size() && !isSpace(line[*at]))
+    {
+        const char16_t c = line[*at];
+        const bool opens = isQuote(c) && mayOpen;
+
+        if (opens && !readQuoted(line, at, &token->text))
+        {
+            return false;
+        }
+
+        if (opens)
+        {
+            mayOpen = false;
+            continue;
+        }
+
+        mayOpen = c == u'=';
+        token->text += c;
+        ++*at;
+    }
+
+    return true;
+}
+
+bool Lexer::readQuoted(std::u16string_view line, std::size_t* at, std::u16string* text)
+{
+    const char16_t quote = line[(*at)++];
+    while (*at < line.size())
+    {
+        if (isEscape(line, *at))
+        {
+            *text += line.substr(*at, 3); // keep $\x escape intact, even $\"
+            *at += 3;
+            continue;
+        }
+
+        const char16_t c = line[(*at)++];
+
+        if (c == quote)
+        {
+            return true;
+        }
+
+        *text += c;
+    }
+
+    return false;
+}
+
+bool Lexer::isEscape(std::u16string_view line, std::size_t at)
+{
+    return line[at] == u'$' && at + 2 < line.size() && line[at + 1] == u'\\';
 }
 
 std::u16string Lexer::stripComments16(std::u16string_view line, bool* inBlock)
@@ -126,36 +145,31 @@ std::u16string Lexer::stripComments16(std::u16string_view line, bool* inBlock)
     {
         const char16_t c = line[i];
 
+        const bool blockEnds = *inBlock && c == u'*' && i + 1 < n && line[i + 1] == u'/';
+        if (blockEnds)
+        {
+            *inBlock = false;
+            i += 2;
+            out += u' ';
+            continue;
+        }
+
         if (*inBlock)
         {
-            if (c == u'*' && i + 1 < n && line[i + 1] == u'/')
-            {
-                *inBlock = false;
-                i += 2;
-                out += u' ';
-            }
-            else
-            {
-                ++i;
-            }
+            ++i;
+            continue;
+        }
 
+        if (quote && isEscape(line, i))
+        {
+            out += line.substr(i, 3);
+            i += 3;
             continue;
         }
 
         if (quote)
         {
-            if (c == u'$' && i + 2 < n && line[i + 1] == u'\\')
-            {
-                out += line.substr(i, 3);
-                i += 3;
-                continue;
-            }
-
-            if (c == quote)
-            {
-                quote = 0;
-            }
-
+            quote = c == quote ? char16_t(0) : quote;
             out += c;
             ++i;
             continue;
@@ -200,18 +214,13 @@ bool Lexer::endsWithContinuation16(std::u16string_view line)
     for (std::size_t i = 0; i < text.size(); ++i)
     {
         const char16_t c = text[i];
-        if (quote)
+        if (quote && isEscape(text, i))
         {
-            if (c == u'$' && i + 2 < text.size() && text[i + 1] == u'\\')
-            {
-                i += 2;
-                continue;
-            }
-
-            if (c == quote)
-            {
-                quote = 0;
-            }
+            i += 2;
+        }
+        else if (quote)
+        {
+            quote = c == quote ? char16_t(0) : quote;
         }
         else if (isQuote(c) && (i == 0 || isSpace(text[i - 1]) || text[i - 1] == u'='))
         {

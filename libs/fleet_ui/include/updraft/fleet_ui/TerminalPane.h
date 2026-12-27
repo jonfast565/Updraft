@@ -98,6 +98,17 @@ private:
         auto operator<=>(const Place&) const = default;
     };
 
+    struct Look
+    {
+        QColor fore;
+        QColor back;
+        bool bold = false;
+        bool italic = false;
+        bool underline = false;
+        bool strike = false;
+        bool operator==(const Look&) const = default;
+    };
+
     static QColor colour(const terminal_screen::Colour& c, const QColor& otherwise);
     static terminal_screen::Modifiers modifiers(Qt::KeyboardModifiers m);
     static bool clipboardKey(const QKeyEvent& e, int key);
@@ -109,7 +120,10 @@ private:
     void typeKey(const QKeyEvent& e);
     void send(const std::string& bytes);
     void showOutput();
-    void drawLine(QPainter& p, std::int64_t line, qreal y) const;
+    void drawLine(QPainter& painter, std::int64_t line, qreal y) const;
+    static Look lookOf(const terminal_screen::Cell& cell, bool isSelected);
+    void drawRun(QPainter& painter, const QRectF& box, const Look& look,
+                 const QString& run) const; // cells that look alike
     void drawCursor(QPainter& p, bool focused) const;
     Place placeAt(QPointF at) const;
     bool selected(std::int64_t line, int col) const;

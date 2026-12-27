@@ -4,6 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet_setup/ServerService.h"
 
+#include <algorithm>
 #include <cstdlib>
 #ifndef _WIN32
 #include <unistd.h>
@@ -34,15 +35,16 @@ std::string ServerUnit::launchd(const ServerService::Spec& s)
 std::string ServerUnit::systemd(const ServerService::Spec& s)
 {
     std::string command;
+    const auto isControl = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20;
+    };
 
     for (const std::string& word : { s.program, std::string("--config"), s.config })
     {
-        for (const char c : word)
+        if (std::ranges::any_of(word, isControl))
         {
-            if (static_cast<unsigned char>(c) < 0x20)
-            {
-                return {};
-            }
+            return {};
         }
 
         std::string safe = word;

@@ -25,22 +25,27 @@ std::vector<Output> Output::all()
     ComPtr<IDXGIAdapter1> adapter;
     for (UINT a = 0; factory->EnumAdapters1(a, adapter.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++a)
     {
-        ComPtr<IDXGIOutput> raw;
-        for (UINT i = 0; adapter->EnumOutputs(i, raw.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++i)
-        {
-            Output output;
-            output.adapter = adapter;
-
-            if (FAILED(raw.As(&output.output)) || FAILED(raw->GetDesc(&output.desc)) || !output.desc.AttachedToDesktop)
-            {
-                continue;
-            }
-
-            out.push_back(output);
-        }
+        addOf(adapter, &out);
     }
 
     return out;
+}
+
+void Output::addOf(const ComPtr<IDXGIAdapter1>& adapter, std::vector<Output>* out)
+{
+    ComPtr<IDXGIOutput> raw;
+    for (UINT i = 0; adapter->EnumOutputs(i, raw.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++i)
+    {
+        Output output;
+        output.adapter = adapter;
+
+        if (FAILED(raw.As(&output.output)) || FAILED(raw->GetDesc(&output.desc)) || !output.desc.AttachedToDesktop)
+        {
+            continue;
+        }
+
+        out->push_back(output);
+    }
 }
 
 } // namespace updraft::desk

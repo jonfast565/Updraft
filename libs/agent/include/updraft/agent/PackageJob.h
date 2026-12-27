@@ -56,7 +56,7 @@ public:
         std::map<std::string, std::string> before;   // of a removal: name -> version it had
     };
 
-    static Result run(const fleet::Packages& packages, const Options& o);
+    static Result run(const fleet::Packages& packages, const Options& options);
     // The installed version of one package: "" when not installed, nullopt when the tool cannot say.
     static std::optional<std::string> installed(PackageManager::Kind kind, const std::string& name,
                                                 const std::vector<std::string>& dirs);
@@ -73,6 +73,12 @@ private:
         std::string outputTail;
     };
 
+    using Versions = std::map<std::string, std::string>;
+
+    static void perform(const fleet::Packages& asked, const Options& options, OutputChunker* out, Result* result,
+                        Versions* before);
+    static std::vector<PackageManager::Argv> steps(fleet::Packages::Op op, const fleet::Packages& packages,
+                                                   const Options& options, bool byName);
     static std::string shown(const PackageManager::Argv& argv);
     static base::Process::Options quiet();
     static base::Environment macEnvironment();
@@ -82,12 +88,17 @@ private:
                         const Options& o, OutputChunker* out);
     static fleet::Packages onlyInstalled(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
     static void upgradeByWinget(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
-    static void updateMac(const Options& o, OutputChunker* out, Result* r);
+    static void updateMac(const Options& options, OutputChunker* out, Result* result);
+    // `args`: what softwareupdate was asked for; `items`: what is still listed after it.
+    static void tellMac(const std::vector<OsUpdates::MacItem>& items, const std::vector<std::string>& args,
+                        OutputChunker* out, Result* result);
     static std::optional<std::vector<OsUpdates::MacItem>> macWaiting(const std::string& program, const Options& o,
                                                                      OutputChunker* out, Result* r);
     static std::optional<std::string> windowsSays(const char* script, std::map<std::string, std::string> values,
                                                   const Options& o, OutputChunker* out, Result* r);
-    static void updateWindows(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
+    static void updateWindows(const fleet::Packages& packages, const Options& options, OutputChunker* out,
+                              Result* result);
+    static std::optional<OsUpdates::WindowsResult> windowsDid(const std::string& said, Result* result);
     static void holdOnWindows(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
     static bool failed(const Step& s, PackageManager::Kind kind, Result* r);
     static void countWaiting(const Options& o, OutputChunker* out, Result* r);

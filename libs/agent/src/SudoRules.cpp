@@ -90,6 +90,25 @@ void SudoRules::file(const std::string& root, const std::string& path, int depth
     line(root, *text, depth);
 }
 
+void SudoRules::folder(const std::string& root, const std::string& path, int depth)
+{
+    std::error_code ec;
+
+    for (const auto& entry : std::filesystem::directory_iterator(Fs::path(root + path), ec))
+    {
+        const std::string name = Fs::utf8(entry.path().filename());
+        if (name.find('.') == std::string::npos && !name.ends_with('~'))
+        {
+            file(root, path + "/" + name, depth); // sudo skips the others too
+        }
+    }
+
+    if (ec && ec != std::errc::no_such_file_or_directory)
+    {
+        m_allUnclear = true;
+    }
+}
+
 void SudoRules::line(const std::string& root, std::string_view text, int depth)
 {
     std::string joined;
@@ -105,15 +124,15 @@ void SudoRules::line(const std::string& root, std::string_view text, int depth)
         }
 
         const std::string trimmed = Text::trimmed(std::exchange(joined, {}));
-        const bool folder = startsWord(trimmed, "#includedir") || startsWord(trimmed, "@includedir");
+        const bool isFolder = startsWord(trimmed, "#includedir") || startsWord(trimmed, "@includedir");
 
-        if (!folder && !startsWord(trimmed, "#include") && !startsWord(trimmed, "@include"))
+        if (!isFolder && !startsWord(trimmed, "#include") && !startsWord(trimmed, "@include"))
         {
             rule(Text::trimmed(withoutComment(trimmed)));
             continue;
         }
 
-        const std::string path = Text::trimmed(trimmed.substr(folder ? 11 : 8));
+        const std::string path = Text::trimmed(trimmed.substr(isFolder ? 11 : 8));
 
         if (!path.starts_with('/') || path.find_first_of("%\"\\ ") != std::string::npos)
         {
@@ -121,26 +140,13 @@ void SudoRules::line(const std::string& root, std::string_view text, int depth)
             continue;
         }
 
-        if (!folder)
+        if (isFolder)
+        {
+            folder(root, path, depth + 1);
+        }
+        else
         {
             file(root, path, depth + 1);
-            continue;
-        }
-
-        std::error_code ec;
-
-        for (const auto& e : std::filesystem::directory_iterator(Fs::path(root + path), ec))
-        {
-            const std::string name = Fs::utf8(e.path().filename());
-            if (name.find('.') == std::string::npos && !name.ends_with('~'))
-            {
-                file(root, path + "/" + name, depth + 1); // sudo skips the others too
-            }
-        }
-
-        if (ec && ec != std::errc::no_such_file_or_directory)
-        {
-            m_allUnclear = true;
         }
     }
 

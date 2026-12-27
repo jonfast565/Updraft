@@ -9,9 +9,13 @@
 #include "updraft/fleet/Condition.h"
 #include "updraft/fleet/FieldDef.h"
 #include "updraft/fleet/FieldType.h"
+#include "updraft/fleet/Unit.h"
 
 #include <cmath>
 #include <cstdio>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace updraft::fleet
 {
@@ -40,6 +44,10 @@ public:
 
     // Precedence: 0 = or, 1 = and, 2 = not/leaf. A child that binds looser than its parent needs parentheses.
     static std::optional<std::string> node(const base::Json& n, int parentPrec);
+
+private:
+    // In the largest unit that gives a short number; `amount` is in the smallest one.
+    static std::optional<std::string> shortIn(const std::vector<Unit>& units, double amount, bool wholeOnly);
 };
 
 } // namespace updraft::fleet

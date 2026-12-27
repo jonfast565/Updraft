@@ -343,6 +343,32 @@ std::string Script::requirementRefusal(const uds::RequirementIR& r) const
                                      "), which this client cannot look for";
 }
 
+std::string Script::pageRefusal(const uds::PageIR& page)
+{
+    for (const auto& field : page.fields)
+    {
+        if (field.required && field.showIf.empty() && (field.kind == "check" ? field.def != "1" : field.def.empty()))
+        {
+            return "It needs an answer (" + field.label + "), and this client cannot ask";
+        }
+    }
+
+    return {};
+}
+
+std::string Script::pathRefusal(const std::string& path) const
+{
+    for (const std::string& part : Text::split(path, '/'))
+    {
+        if (const std::string why = m_ground.impossible(part); !why.empty())
+        {
+            return "The name " + part + " " + why;
+        }
+    }
+
+    return {};
+}
+
 std::string Script::refusal() const
 {
     if (m_program.execLevel == "admin" && !m_ground.computer.administrator())
@@ -355,25 +381,26 @@ std::string Script::refusal() const
         return "It has to be activated, which this client cannot do";
     }
 
-    for (const auto& r : m_program.requirements)
+    for (const auto& requirement : m_program.requirements)
     {
-        if (const std::string why = requirementRefusal(r); !why.empty())
+        if (const std::string why = requirementRefusal(requirement); !why.empty())
         {
             return why;
         }
     }
 
-    for (const auto& s : m_program.sections)
+    for (const auto& section : m_program.sections)
     {
-        if (const std::string why = s.optional && !s.required ? "" : codeRefusal(s.code); !why.empty())
+        if (const std::string why = section.optional && !section.required ? "" : codeRefusal(section.code);
+            !why.empty())
         {
             return why;
         }
     }
 
-    for (const auto& f : m_program.functions)
+    for (const auto& function : m_program.functions)
     {
-        if (const std::string why = codeRefusal(f.code); !why.empty())
+        if (const std::string why = codeRefusal(function.code); !why.empty())
         {
             return why;
         }
@@ -381,23 +408,17 @@ std::string Script::refusal() const
 
     for (const auto& page : m_program.pages)
     {
-        for (const auto& f : page.fields)
+        if (const std::string why = pageRefusal(page); !why.empty())
         {
-            if (f.required && f.showIf.empty() && (f.kind == "check" ? f.def != "1" : f.def.empty()))
-            {
-                return "It needs an answer (" + f.label + "), and this client cannot ask";
-            }
+            return why;
         }
     }
 
     for (const auto& [path, item] : m_package.items)
     {
-        for (const std::string& part : Text::split(path, '/'))
+        if (const std::string why = pathRefusal(path); !why.empty())
         {
-            if (const std::string why = m_ground.impossible(part); !why.empty())
-            {
-                return "The name " + part + " " + why;
-            }
+            return why;
         }
     }
 
@@ -570,77 +591,80 @@ Script::Flow Script::stopped(const Instr& in, const std::string& why)
 
 Script::Flow Script::code(const std::vector<Instr>& code, int depth)
 {
-    constexpr std::int64_t kMostSteps = 5'000'000;
     for (int at = 0; at >= 0 && at < int(code.size());)
     {
-        const Instr& in = code[std::size_t(at)];
-        std::string why;
-
-        if (++m_steps > kMostSteps)
-        {
-            return stopped(in, "The script never ends");
-        }
-
-        if (in.op == "Return")
-        {
-            return Flow::Return;
-        }
-
-        if (in.op == "Quit")
-        {
-            return Flow::Quit;
-        }
-
-        if (in.op == "Abort")
-        {
-            return stopped(in, in.args.empty() ? "Stopped by its script"
-                                               : expand(in.args[0], &why).value_or("Stopped by its script"));
-        }
-
-        if (in.op == "__jmp")
-        {
-            at = in.target;
-            continue;
-        }
-
-        if (in.op == "__jf")
-        {
-            const auto yes = condition(in.data, &why);
-
-            if (!yes)
-            {
-                return stopped(in, why);
-            }
-
-            at = *yes ? at + 1 : in.target;
-            continue;
-        }
-
-        m_jump = -1;
-        Flow flow = Flow::Next;
-
-        if (in.op != "Call")
-        {
-            flow = execute(in);
-        }
-        else if (depth >= 32)
-        {
-            return stopped(in, "Functions call each other without end");
-        }
-        else
-        {
-            flow = this->code(m_program.functions[std::size_t(in.target)].code, depth + 1);
-        }
-
-        if (flow != Flow::Next && !(in.op == "Call" && flow == Flow::Return))
+        const Flow flow = step(code[std::size_t(at)], depth, &at);
+        if (flow != Flow::Next)
         {
             return flow;
         }
-
-        at = m_jump >= 0 && in.op != "Call" ? m_jump : at + 1;
     }
 
     return Flow::Next;
+}
+
+Script::Flow Script::step(const Instr& in, int depth, int* at)
+{
+    constexpr std::int64_t kMostSteps = 5'000'000;
+    std::string why;
+
+    if (++m_steps > kMostSteps)
+    {
+        return stopped(in, "The script never ends");
+    }
+
+    if (in.op == "Return")
+    {
+        return Flow::Return;
+    }
+
+    if (in.op == "Quit")
+    {
+        return Flow::Quit;
+    }
+
+    if (in.op == "Abort")
+    {
+        return stopped(in, in.args.empty() ? "Stopped by its script"
+                                           : expand(in.args[0], &why).value_or("Stopped by its script"));
+    }
+
+    if (in.op == "__jmp")
+    {
+        *at = in.target;
+        return Flow::Next;
+    }
+
+    if (in.op == "__jf")
+    {
+        const auto yes = condition(in.data, &why);
+
+        if (!yes)
+        {
+            return stopped(in, why);
+        }
+
+        *at = *yes ? *at + 1 : in.target;
+        return Flow::Next;
+    }
+
+    m_jump = -1;
+
+    if (in.op != "Call")
+    {
+        const Flow flow = execute(in);
+        *at = m_jump >= 0 ? m_jump : *at + 1;
+        return flow;
+    }
+
+    if (depth >= 32)
+    {
+        return stopped(in, "Functions call each other without end");
+    }
+
+    const Flow flow = code(m_program.functions[std::size_t(in.target)].code, depth + 1);
+    ++*at;
+    return flow == Flow::Return ? Flow::Next : flow;
 }
 
 Script::Flow Script::execute(const Instr& in)
@@ -673,16 +697,9 @@ Script::Flow Script::execute(const Instr& in)
 
     for (const auto& [name, values] : in.flags)
     {
-        for (const std::string& raw : values.empty() ? std::vector<std::string>{ "" } : values)
+        if (!addFlag(name, values, &call, &why))
         {
-            const auto expanded = expand(raw, &why);
-
-            if (!expanded)
-            {
-                return stopped(in, why);
-            }
-
-            call.flags[name].push_back(*expanded);
+            return stopped(in, why);
         }
     }
 
@@ -705,39 +722,48 @@ Script::Flow Script::execute(const Instr& in)
     return Flow::Next;
 }
 
+bool Script::addFlag(const std::string& name, const std::vector<std::string>& values, Call* call,
+                     std::string* why) const
+{
+    for (const std::string& raw : values.empty() ? std::vector<std::string>{ "" } : values)
+    {
+        const auto expanded = expand(raw, why);
+
+        if (!expanded)
+        {
+            return false;
+        }
+
+        call->flags[name].push_back(*expanded);
+    }
+
+    return true;
+}
+
 std::optional<bool> Script::condition(const Json& c, std::string* why) const
 {
-    const std::string& text = c["k"].asString();
+    const std::string& kind = c["k"].asString();
 
-    if (text == "const")
+    if (kind == "const")
     {
         return c["v"].asBool();
     }
 
-    if (text == "not")
+    if (kind == "not")
     {
-        const auto currentCondition = condition(c["c"], why);
-        return currentCondition ? std::optional<bool>(!*currentCondition) : std::nullopt;
+        const auto holds = condition(c["c"], why);
+        return holds ? std::optional<bool>(!*holds) : std::nullopt;
     }
 
-    if (text == "and" || text == "or")
+    if (kind == "and" || kind == "or")
     {
-        for (const Json& t : c["c"].array())
-        {
-            const auto currentCondition = condition(t, why);
-            if (!currentCondition || *currentCondition != (text == "and"))
-            {
-                return currentCondition;
-            }
-        }
-
-        return text == "and";
+        return conditions(c["c"], kind == "and", why);
     }
 
     const std::string& name = c["n"].asString();
     const std::string& op = c["op"].asString();
 
-    if (text == "pred" && name == "Silent")
+    if (kind == "pred" && name == "Silent")
     {
         return true;
     }
@@ -749,29 +775,44 @@ std::optional<bool> Script::condition(const Json& c, std::string* why) const
         return std::nullopt;
     }
 
-    if (text == "pred" && name == "FileExists")
+    if (kind == "pred" && name == "FileExists")
     {
         return m_ground.there(path(*expanded)) && !isFolder(path(*expanded));
     }
 
-    if (text == "pred" && name == "DirExists")
+    if (kind == "pred" && name == "DirExists")
     {
         return isFolder(path(*expanded));
     }
 
-    const auto b = text == "cmp" ? expand(c["b"].asString(), why) : std::nullopt;
-    if (b)
+    const auto other = kind == "cmp" ? expand(c["b"].asString(), why) : std::nullopt;
+    if (other)
     {
-        return !op.empty() && op[0] == 'V' ? Strings::compareVersions(op, *expanded, *b).value_or(false)
-                                           : Strings::compareValues(op, *expanded, *b);
+        return !op.empty() && op[0] == 'V' ? Strings::compareVersions(op, *expanded, *other).value_or(false)
+                                           : Strings::compareValues(op, *expanded, *other);
     }
 
-    if (text != "cmp")
+    if (kind != "cmp")
     {
-        *why = "unknown condition " + (name.empty() ? text : name);
+        *why = "unknown condition " + (name.empty() ? kind : name);
     }
 
     return std::nullopt;
+}
+
+// All of them, or one: the first that differs from `all` decides.
+std::optional<bool> Script::conditions(const Json& list, bool all, std::string* why) const
+{
+    for (const Json& one : list.array())
+    {
+        const auto holds = condition(one, why);
+        if (!holds || *holds != all)
+        {
+            return holds;
+        }
+    }
+
+    return all;
 }
 
 } // namespace updraft::legacy

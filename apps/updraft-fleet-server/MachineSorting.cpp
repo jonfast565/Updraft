@@ -96,30 +96,36 @@ MachineSorting::Answer MachineSorting::save(const std::string& name, const Json&
               : refuse(500, m_db.lastError());
 }
 
+void MachineSorting::countTags(const std::vector<std::string>& tags, const MachineCategories& all, TagCounts* counts,
+                               TagCounts* loose)
+{
+    for (const std::string& tag : tags)
+    {
+        if (all.owner(tag))
+        {
+            ++(all.value(tag) ? *counts : *loose)[tag];
+        }
+    }
+}
+
 MachineSorting::Answer MachineSorting::showCategories() const
 {
     const MachineCategories all = categories(m_db);
-    std::map<std::string, std::int64_t> counts;
-    std::map<std::string, std::int64_t> loose;
+    TagCounts counts;
+    TagCounts loose;
 
     for (const auto& [id, about] : MachineAbout(m_db).all())
     {
-        for (const std::string& t : about.tags)
-        {
-            if (all.owner(t))
-            {
-                ++(all.value(t) ? counts : loose)[t];
-            }
-        }
+        countTags(about.tags, all, &counts, &loose);
     }
 
-    const auto object = [](const std::map<std::string, std::int64_t>& m)
+    const auto object = [](const TagCounts& tagCounts)
     {
         Json json = Json::Object{};
 
-        for (const auto& [tag, n] : m)
+        for (const auto& [tag, count] : tagCounts)
         {
-            json.set(tag, n);
+            json.set(tag, count);
         }
 
         return json;
@@ -136,6 +142,18 @@ MachineSorting::Answer MachineSorting::showCategories() const
     };
 }
 
+void MachineSorting::countLost(const std::vector<std::string>& values, const MachineCategories& next,
+                               std::map<std::string, int>* lost)
+{
+    for (const std::string& value : values)
+    {
+        if (!next.value(value))
+        {
+            ++(*lost)[value];
+        }
+    }
+}
+
 // Taking away a value takes nothing from the machines that have it, so they have to go first; and none may end up with
 // two.
 std::string MachineSorting::inTheWay(const MachineCategories& next) const
@@ -146,13 +164,7 @@ std::string MachineSorting::inTheWay(const MachineCategories& next) const
 
     for (const auto& [id, about] : MachineAbout(m_db).all())
     {
-        for (const std::string& t : before.valuesIn(about.tags))
-        {
-            if (!next.value(t))
-            {
-                ++left[t];
-            }
-        }
+        countLost(before.valuesIn(about.tags), next, &left);
 
         if (const std::string bad = next.problem(about.tags); !bad.empty())
         {
@@ -172,12 +184,12 @@ std::string MachineSorting::inTheWay(const MachineCategories& next) const
                ". Remove the others first.";
     }
 
-    for (const auto& r :
+    for (const auto& layer :
          m_db.query("SELECT name FROM settings_layers WHERE scope = 'category'").value_or(updraft::db::Rows{}))
     {
-        if (!next.value(r.text(0)))
+        if (!next.value(layer.text(0)))
         {
-            return "There are settings for \"" + before.label(r.text(0)) + "\". Remove those first.";
+            return "There are settings for \"" + before.label(layer.text(0)) + "\". Remove those first.";
         }
     }
 

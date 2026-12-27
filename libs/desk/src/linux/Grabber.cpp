@@ -68,35 +68,42 @@ bool Grabber::run(const std::atomic<bool>& on)
             tellPointer();
         }
 
-        if (any || (!m_apart && movePointer(&frame.dirty)) || first)
+        const bool isNew = any || (!m_apart && movePointer(&frame.dirty)) || first;
+
+        if (first)
         {
-            if (first)
-            {
-                frame.dirty.clear();
-            }
-
-            if (!m_image->grab(m_monitor.x, m_monitor.y))
-            {
-                return false;
-            }
-
-            auto picture = std::make_shared<Picture>(m_monitor.width, m_monitor.height);
-            Pixels::copy(m_image->data(), m_image->stride(), picture.get(),
-                         { 0, 0, picture->width(), picture->height() });
-
-            if (!m_apart)
-            {
-                Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
-            }
-
-            frame.image = std::move(picture);
-            m_sink(std::move(frame));
-            first = false;
+            frame.dirty.clear();
         }
 
+        if (isNew && !show(std::move(frame)))
+        {
+            return false;
+        }
+
+        first = false;
         std::this_thread::sleep_until(due);
     }
 
+    return true;
+}
+
+bool Grabber::show(Frame frame)
+{
+    if (!m_image->grab(m_monitor.x, m_monitor.y))
+    {
+        return false;
+    }
+
+    auto picture = std::make_shared<Picture>(m_monitor.width, m_monitor.height);
+    Pixels::copy(m_image->data(), m_image->stride(), picture.get(), { 0, 0, picture->width(), picture->height() });
+
+    if (!m_apart)
+    {
+        Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
+    }
+
+    frame.image = std::move(picture);
+    m_sink(std::move(frame));
     return true;
 }
 

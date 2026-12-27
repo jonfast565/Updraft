@@ -31,6 +31,77 @@ constexpr int kGoing = 36;
 
 }
 
+std::optional<manage::Service> LaunchdMachine::serviceIn(const std::string& line)
+{
+    const std::size_t space = line.find(' ');
+    const std::size_t tab = line.rfind('\t');
+    std::uint64_t pid = 0;
+
+    if (space == std::string::npos || tab == std::string::npos || !Text::toUInt64(line.substr(0, space), &pid))
+    {
+        return std::nullopt;
+    }
+
+    Service service;
+    service.name = line.substr(tab + 1);
+    service.pid = pid;
+    service.state = pid ? ServiceState::Running : ServiceState::Stopped;
+    service.atStart = AtStart::On;
+    return service;
+}
+
+std::map<std::string, manage::Service> LaunchdMachine::servicesIn(const std::string& printed)
+{
+    std::map<std::string, Service> found;
+
+    bool inside = false;
+    for (const std::string& line : Text::split(printed, '\n'))
+    {
+        if (line == "\tservices = {")
+        {
+            inside = true;
+            continue;
+        }
+
+        if (inside && line == "\t}")
+        {
+            break;
+        }
+
+        if (auto service = inside ? serviceIn(Text::trimmed(line)) : std::nullopt)
+        {
+            found[service->name] = std::move(*service);
+        }
+    }
+
+    return found;
+}
+
+void LaunchdMachine::noteDisabled(const std::string& printed, std::map<std::string, Service>* services)
+{
+    for (const std::string& line : Text::split(printed, '\n'))
+    {
+        const std::size_t open = line.find('"');
+        const std::size_t close = line.rfind('"');
+
+        if (open == std::string::npos || close <= open || !(line.ends_with("=> disabled") || line.ends_with("=> true")))
+        {
+            continue;
+        }
+
+        const std::string name = line.substr(open + 1, close - open - 1);
+        Service& service = (*services)[name];
+
+        if (service.name.empty())
+        {
+            service.state = ServiceState::Stopped;
+        }
+
+        service.name = name;
+        service.atStart = AtStart::Off;
+    }
+}
+
 // "launchctl print system" has a part "services = {" with lines of a pid (0: not running), how it last ended, and the
 // name;
 // "print-disabled" says which of all known ones do not start.
@@ -43,79 +114,23 @@ manage::Machine::Found<manage::Service> LaunchdMachine::services()
         return { why, {} };
     }
 
-    std::map<std::string, Service> found;
-
-    bool inside = false;
-    for (const std::string& line : Text::split(result.output, '\n'))
-    {
-        if (line == "\tservices = {")
-        {
-            inside = true;
-        }
-        else if (inside && line == "\t}")
-        {
-            break;
-        }
-        else if (inside)
-        {
-            const std::string trimmed = Text::trimmed(line);
-            const std::size_t space = trimmed.find(' ');
-            const std::size_t tab = trimmed.rfind('\t');
-            std::uint64_t pid = 0;
-
-            if (space == std::string::npos || tab == std::string::npos ||
-                !Text::toUInt64(trimmed.substr(0, space), &pid))
-            {
-                continue;
-            }
-
-            Service service;
-            service.name = trimmed.substr(tab + 1);
-            service.pid = pid;
-            service.state = pid ? ServiceState::Running : ServiceState::Stopped;
-            service.atStart = AtStart::On;
-            found[service.name] = std::move(service);
-        }
-    }
-
-    const auto disabled = m_tools.run(kLaunchctl, { "print-disabled", "system" });
-    for (const std::string& line : Text::split(disabled.output, '\n'))
-    {
-        const std::size_t otherFound = line.find('"');
-        const std::size_t rfind = line.rfind('"');
-
-        if (otherFound == std::string::npos || rfind <= otherFound ||
-            !(line.ends_with("=> disabled") || line.ends_with("=> true")))
-        {
-            continue;
-        }
-
-        Service& service = found[line.substr(otherFound + 1, rfind - otherFound - 1)];
-
-        if (service.name.empty())
-        {
-            service.state = ServiceState::Stopped;
-        }
-
-        service.name = line.substr(otherFound + 1, rfind - otherFound - 1);
-        service.atStart = AtStart::Off;
-    }
-
+    std::map<std::string, Service> found = servicesIn(result.output);
+    noteDisabled(m_tools.run(kLaunchctl, { "print-disabled", "system" }).output, &found);
     Found<Service> out;
 
-    for (auto& [name, s] : found)
+    for (auto& [name, service] : found)
     {
         if (name.starts_with("com.apple."))
         {
-            s.fixed = "system-service";
+            service.fixed = "system-service";
         }
 
-        if (name == ServiceUnit::launchdLabel(Scope::System) || (m_tools.self && s.pid == m_tools.self))
+        if (name == ServiceUnit::launchdLabel(Scope::System) || (m_tools.self && service.pid == m_tools.self))
         {
-            s.fixed = "own-service";
+            service.fixed = "own-service";
         }
 
-        out.items.push_back(std::move(s));
+        out.items.push_back(std::move(service));
     }
 
     return out;

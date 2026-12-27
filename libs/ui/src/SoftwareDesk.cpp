@@ -195,61 +195,62 @@ SoftwareShelf::Item SoftwareDesk::item(const Json& p) const
 
 void SoftwareDesk::refresh()
 {
-    const client::PortalClient& portalClient = client();
-    if (portalClient.loaded())
+    const client::PortalClient& portal = client();
+
+    if (!portal.loaded())
     {
-        m_offered = portalClient.offers();
-        QList<SoftwareShelf::Group> categories;
-        QList<SoftwareShelf::Group> collections;
-
-        for (const Json& g : portalClient.categories())
-        {
-            categories << SoftwareShelf::Group
-            {
-                words(g["id"]),
-                words(g["name"]),
-                words(g["parent"]),
-                {}
-            };
-        }
-
-        for (const Json& g : portalClient.collections())
-        {
-            QStringList in;
-
-            for (const Json& p : g["packages"].array())
-            {
-                in << words(p);
-            }
-
-            collections << SoftwareShelf::Group
-            {
-                words(g["id"]),
-                words(g["name"]),
-                {},
-                in
-            };
-        }
-
-        QList<SoftwareShelf::Item> items;
-
-        for (const Json& p : portalClient.packages())
-        {
-            items << item(p);
-        }
-
-        m_shelf.put(std::move(items));
-        m_shelf.groups(std::move(categories), std::move(collections));
-
-        if (m_open)
-        {
-            m_link.client().loadDetails(m_shelf.current().toStdString());
-        }
+        m_shelf.waiting(portal.connected() && portal.problem().empty() ? SoftwareShelf::Loading
+                                                                       : SoftwareShelf::Failed);
+        emit changed();
+        return;
     }
-    else
+
+    m_offered = portal.offers();
+    QList<SoftwareShelf::Group> categories;
+    QList<SoftwareShelf::Group> collections;
+
+    for (const Json& category : portal.categories())
     {
-        m_shelf.waiting(portalClient.connected() && portalClient.problem().empty() ? SoftwareShelf::Loading
-                                                                                   : SoftwareShelf::Failed);
+        categories << SoftwareShelf::Group
+        {
+            words(category["id"]),
+            words(category["name"]),
+            words(category["parent"]),
+            {}
+        };
+    }
+
+    for (const Json& collection : portal.collections())
+    {
+        QStringList packages;
+
+        for (const Json& package : collection["packages"].array())
+        {
+            packages << words(package);
+        }
+
+        collections << SoftwareShelf::Group
+        {
+            words(collection["id"]),
+            words(collection["name"]),
+            {},
+            packages
+        };
+    }
+
+    QList<SoftwareShelf::Item> items;
+
+    for (const Json& package : portal.packages())
+    {
+        items << item(package);
+    }
+
+    m_shelf.put(std::move(items));
+    m_shelf.groups(std::move(categories), std::move(collections));
+
+    if (m_open)
+    {
+        m_link.client().loadDetails(m_shelf.current().toStdString());
     }
 
     emit changed();

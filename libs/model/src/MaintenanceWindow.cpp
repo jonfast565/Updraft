@@ -50,6 +50,20 @@ bool MaintenanceWindow::contains(TimePoint t) const
     return false;
 }
 
+TimePoint MaintenanceWindow::firstMinute(TimePoint candidate, TimePoint from) const
+{
+    using namespace std::chrono;
+
+    // the start falls in a daylight-saving gap (02:30 does not exist that day) and was moved forward by the
+    // length of the gap, which can be past the end of the window: use the first minute that does exist
+    while (candidate - minutes(1) > from && contains(candidate - minutes(1)))
+    {
+        candidate -= minutes(1);
+    }
+
+    return candidate;
+}
+
 TimePoint MaintenanceWindow::nextStart(TimePoint from) const
 {
     using namespace std::chrono;
@@ -76,12 +90,7 @@ TimePoint MaintenanceWindow::nextStart(TimePoint from) const
 
         if (!LocalTime::exists(start))
         {
-            // the start falls in a daylight-saving gap (02:30 does not exist that day) and was moved forward by the
-            // length of the gap, which can be past the end of the window: use the first minute that does exist
-            while (candidate - minutes(1) > from && contains(candidate - minutes(1)))
-            {
-                candidate -= minutes(1);
-            }
+            candidate = firstMinute(candidate, from);
         }
 
         if (candidate > from)

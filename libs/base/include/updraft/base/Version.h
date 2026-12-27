@@ -65,6 +65,9 @@ public:
 
 private:
     static int cmpUnsigned(unsigned long long a, unsigned long long b);
+    static int compareIdentifiers(const std::string& a, const std::string& b); // -1, 0 or 1
+    // The dot-separated identifiers; nullopt when one is not valid.
+    static std::optional<std::vector<std::string>> identifiers(std::string_view text, bool isPreRelease);
 
     int m_major = 0;
     int m_minor = 0;

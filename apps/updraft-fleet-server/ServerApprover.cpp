@@ -119,6 +119,24 @@ struct ServerApprover::Paper
         std::int64_t serial = 0;
         std::string changes;
         std::vector<std::string> warnings;
+
+        // what whoever asked for it is told
+        Json told() const
+        {
+            Json said = Json::Array{};
+
+            for (const std::string& warning : warnings)
+            {
+                said.push(warning);
+            }
+
+            return Json()
+                .set("serial", serial)
+                .set("file", json)
+                .set("signature", signature)
+                .set("warnings", std::move(said))
+                .set("ok", true);
+        }
     };
 
     DocumentKind kind;
@@ -468,6 +486,36 @@ ServerApprover::Answer ServerApprover::changeCatalog(const Json& body, const std
     return change(Paper::catalog(), body, who, now);
 }
 
+std::string ServerApprover::baseProblem(const Paper& paper, const PolicyFile& there, const Json& body,
+                                        const updraft::Trust& trust, TimePoint now)
+{
+    const std::string name = paper.name;
+
+    if (body["base"].asString() != (there.json.empty() ? std::string() : Crypto::sha256Hex(there.json)))
+    {
+        return "Someone changed the " + name + ". Review it again.";
+    }
+
+    // What somebody changed without a signature that counts is never approved over, unless a person looked through it
+    // and says so.
+    const bool resign = body["changes"].size() == 1 && body["changes"][0]["do"].asString() == "resign";
+
+    if (there.json.empty())
+    {
+        return resign ? "There is no " + name + " to approve." : std::string();
+    }
+
+    if (resign)
+    {
+        return {};
+    }
+
+    const std::string why = trust.vouched(paper.kind, paper.right, there.json, there.signature, now);
+    return why.empty()
+               ? std::string()
+               : "No machine accepts the current " + name + " (" + why + "). Review it and approve it again first.";
+}
+
 ServerApprover::Answer ServerApprover::change(const Paper& paper, const Json& body, const std::string& who,
                                               TimePoint now)
 {
@@ -483,8 +531,6 @@ ServerApprover::Answer ServerApprover::change(const Paper& paper, const Json& bo
     {
         return refuse(429, "Too many changes in a short time. Wait a minute.", now);
     }
-
-    const std::string name = paper.name;
 
     if (!body["changes"].isArray() || !body["base"].isString())
     {
@@ -514,28 +560,9 @@ ServerApprover::Answer ServerApprover::change(const Paper& paper, const Json& bo
         return refuse(500, there.error().message, now);
     }
 
-    if (body["base"].asString() != (there->json.empty() ? std::string() : Crypto::sha256Hex(there->json)))
+    if (why = baseProblem(paper, *there, body, trust, now); !why.empty())
     {
-        return refuse(409, "Someone changed the " + name + ". Review it again.", now);
-    }
-
-    // What somebody changed without a signature that counts is never approved over, unless a person looked through it
-    // and says so.
-    const bool resign = body["changes"].size() == 1 && body["changes"][0]["do"].asString() == "resign";
-
-    if (!there->json.empty() && !resign)
-    {
-        if (why = trust.vouched(paper.kind, paper.right, there->json, there->signature, now); !why.empty())
-        {
-            return refuse(
-                409, "No machine accepts the current " + name + " (" + why + "). Review it and approve it again first.",
-                now);
-        }
-    }
-
-    if (there->json.empty() && resign)
-    {
-        return refuse(409, "There is no " + name + " to approve.", now);
+        return refuse(409, why, now);
     }
 
     int status = 400;
@@ -556,20 +583,5 @@ ServerApprover::Answer ServerApprover::change(const Paper& paper, const Json& bo
                         .set("serial", made->serial)
                         .set("changes", updraft::fleet::AuditEntry::clean(made->changes, kMaxRecorded)),
                     now);
-    Json said = Json::Array{};
-
-    for (const std::string& w : made->warnings)
-    {
-        said.push(w);
-    }
-
-    return
-    {
-        200, Json()
-                 .set("serial", made->serial)
-                 .set("file", made->json)
-                 .set("signature", made->signature)
-                 .set("warnings", std::move(said))
-                 .set("ok", true)
-    };
+    return { 200, made->told() };
 }

@@ -37,6 +37,20 @@ public:
     bool find(char32_t c, Stroke* out) const;
 
 private:
+    struct Wanted
+    {
+        char32_t character;
+        xkb_keysym_t symbol;
+        // the modifiers that may be held for it
+        xkb_mod_mask_t shift;
+        xkb_mod_mask_t third;
+    };
+
+    bool findOnKey(xkb_keycode_t key, const Wanted& wanted, Stroke* out) const;
+    xkb_layout_index_t groupOf(xkb_keycode_t key) const;
+    bool makes(xkb_keycode_t key, xkb_level_index_t level, const Wanted& wanted) const;
+    bool holdable(xkb_keycode_t key, xkb_level_index_t level, const Wanted& wanted, Stroke* out) const;
+
     xkb_context* m_context = nullptr;
     xkb_keymap* m_map = nullptr;
     std::uint32_t m_group = 0;

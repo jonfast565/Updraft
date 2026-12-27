@@ -14,6 +14,32 @@ bool ScriptLint::isWordChar(char c)
     return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
 }
 
+bool ScriptLint::hasToken(std::string_view line, std::string_view prefix, std::size_t least)
+{
+    for (std::size_t at = line.find(prefix); at != std::string_view::npos; at = line.find(prefix, at + 1))
+    {
+        if (at > 0 && isWordChar(line[at - 1]))
+        {
+            continue;
+        }
+
+        const std::size_t from = at + prefix.size();
+        std::size_t length = 0;
+
+        while (from + length < line.size() && (isWordChar(line[from + length]) || line[from + length] == '-'))
+        {
+            ++length;
+        }
+
+        if (length >= least)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 // Tokens with a known beginning, long enough to be one.
 bool ScriptLint::knownToken(std::string_view line)
 {
@@ -79,31 +105,67 @@ bool ScriptLint::knownToken(std::string_view line)
         }
     };
 
-    for (const Prefix& p : prefixes)
+    for (const Prefix& prefix : prefixes)
     {
-        for (std::size_t at = line.find(p.text); at != std::string_view::npos; at = line.find(p.text, at + 1))
+        if (hasToken(line, prefix.text, prefix.rest))
         {
-            if (at > 0 && isWordChar(line[at - 1]))
-            {
-                continue;
-            }
-
-            std::size_t n = at + std::string_view(p.text).size();
-            std::size_t len = 0;
-
-            while (n + len < line.size() && (isWordChar(line[n + len]) || line[n + len] == '-'))
-            {
-                ++len;
-            }
-
-            if (len >= p.rest)
-            {
-                return true;
-            }
+            return true;
         }
     }
 
     return Text::contains(line, "-----BEGIN ") && Text::contains(line, "PRIVATE KEY");
+}
+
+std::size_t ScriptLint::pastQuotes(std::string_view line, std::size_t i)
+{
+    while (i < line.size() && (line[i] == '"' || line[i] == '\'' || line[i] == ' '))
+    {
+        ++i;
+    }
+
+    return i;
+}
+
+// Whether something that looks like a value written out follows the name that ends at `end`.
+bool ScriptLint::valueFollows(std::string_view low, std::size_t end, bool isOption)
+{
+    std::size_t i = pastQuotes(low, end);
+    const bool assigned = i < low.size() && (low[i] == '=' || low[i] == ':');
+
+    if (!assigned && !(isOption && i > end))
+    {
+        return false;
+    }
+
+    if (assigned)
+    {
+        ++i;
+    }
+
+    i = pastQuotes(low, i);
+    const std::size_t from = i;
+
+    while (i < low.size() && !std::isspace(static_cast<unsigned char>(low[i])) &&
+           std::string_view("\"';,)").find(low[i]) == std::string_view::npos)
+    {
+        ++i;
+    }
+
+    return i - from >= 6 && std::string_view("$%<{(@[=!").find(low[from]) == std::string_view::npos;
+}
+
+bool ScriptLint::secretAfter(std::string_view low, std::string_view name)
+{
+    for (std::size_t at = low.find(name); at != std::string_view::npos; at = low.find(name, at + 1))
+    {
+        const bool isOption = at >= 2 && low[at - 1] == '-' && low[at - 2] == '-';
+        if (valueFollows(low, at + name.size(), isOption))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 // `password=hunter22`, `"token": "abc..."`, `--password hunter22`, but not `password=$1` or `password=<yours>`.
@@ -118,45 +180,9 @@ bool ScriptLint::namedSecret(std::string_view line)
     const std::string low = Text::lower(line);
     for (const char* name : names)
     {
-        for (std::size_t at = low.find(name); at != std::string::npos; at = low.find(name, at + 1))
+        if (secretAfter(low, name))
         {
-            std::size_t i = at + std::string_view(name).size();
-            const bool flag = at >= 2 && low[at - 1] == '-' && low[at - 2] == '-';
-
-            while (i < low.size() && (low[i] == '"' || low[i] == '\'' || low[i] == ' '))
-            {
-                ++i;
-            }
-
-            const bool assigned = i < low.size() && (low[i] == '=' || low[i] == ':');
-
-            if (!assigned && !(flag && i > at + std::string_view(name).size()))
-            {
-                continue;
-            }
-
-            if (assigned)
-            {
-                ++i;
-            }
-
-            while (i < low.size() && (low[i] == '"' || low[i] == '\'' || low[i] == ' '))
-            {
-                ++i;
-            }
-
-            const std::size_t from = i;
-
-            while (i < low.size() && !std::isspace(static_cast<unsigned char>(low[i])) &&
-                   std::string_view("\"';,)").find(low[i]) == std::string_view::npos)
-            {
-                ++i;
-            }
-
-            if (i - from >= 6 && std::string_view("$%<{(@[=!").find(low[from]) == std::string_view::npos)
-            {
-                return true;
-            }
+            return true;
         }
     }
 

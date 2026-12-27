@@ -49,6 +49,49 @@ TimePoint InstallSchedule::nextAllowed(TimePoint now) const
     return time;
 }
 
+std::optional<MaintenanceWindow> InstallSchedule::slotFromJson(const base::Json& o, std::string* error)
+{
+    const auto at = Clock::parseHhMm(o["at"].asString());
+
+    if (!at)
+    {
+        ScheduleRefusal::fail(error, "a weekly schedule needs \"at\" as HH:mm");
+        return std::nullopt;
+    }
+
+    const int minutes = Clock::intOr(o["duration_minutes"], 120);
+
+    if (minutes < 1 || minutes > 1439)
+    {
+        ScheduleRefusal::fail(error, "duration_minutes must be 1..1439");
+        return std::nullopt;
+    }
+
+    base::Json json;
+    json.set("start", Clock::hhMm(*at)).set("end", Clock::hhMm((*at + minutes) % 1440));
+
+    if (o.contains("days"))
+    {
+        json.set("days", o["days"]);
+    }
+
+    std::string why;
+    const auto window = MaintenanceWindow::fromJson(json, &why);
+
+    if (!window)
+    {
+        const std::string from = "maintenance_window";
+        if (const auto found = why.find(from); found != std::string::npos)
+        {
+            why.replace(found, from.size(), "schedule");
+        }
+
+        ScheduleRefusal::fail(error, why);
+    }
+
+    return window;
+}
+
 std::optional<InstallSchedule> InstallSchedule::fromJson(const base::Json& o, std::string* error)
 {
     InstallSchedule schedule;
@@ -67,46 +110,14 @@ std::optional<InstallSchedule> InstallSchedule::fromJson(const base::Json& o, st
 
     if (o.contains("at") || o.contains("days") || o.contains("duration_minutes"))
     {
-        const auto at = Clock::parseHhMm(o["at"].asString());
+        const auto slot = slotFromJson(o, error);
 
-        if (!at)
+        if (!slot)
         {
-            ScheduleRefusal::fail(error, "a weekly schedule needs \"at\" as HH:mm");
             return std::nullopt;
         }
 
-        const int minutes = Clock::intOr(o["duration_minutes"], 120);
-
-        if (minutes < 1 || minutes > 1439)
-        {
-            ScheduleRefusal::fail(error, "duration_minutes must be 1..1439");
-            return std::nullopt;
-        }
-
-        base::Json json;
-        json.set("start", Clock::hhMm(*at)).set("end", Clock::hhMm((*at + minutes) % 1440));
-
-        if (o.contains("days"))
-        {
-            json.set("days", o["days"]);
-        }
-
-        std::string why;
-        const auto win = MaintenanceWindow::fromJson(json, &why);
-
-        if (!win)
-        {
-            const std::string from = "maintenance_window";
-            if (const auto at2 = why.find(from); at2 != std::string::npos)
-            {
-                why.replace(at2, from.size(), "schedule");
-            }
-
-            ScheduleRefusal::fail(error, why);
-            return std::nullopt;
-        }
-
-        schedule.slot = *win;
+        schedule.slot = *slot;
     }
 
     if (schedule.empty())

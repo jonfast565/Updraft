@@ -80,6 +80,23 @@ std::vector<int> RuleTimes::minutesOn(int offset) const
     return out;
 }
 
+bool RuleTimes::tooClose(int offset, const std::vector<int>& times, std::optional<int>* before)
+{
+    for (const int time : times)
+    {
+        const int at = offset * 1440 + time;
+
+        if (*before && at - **before < kLeastMinutes)
+        {
+            return true;
+        }
+
+        *before = at;
+    }
+
+    return false;
+}
+
 std::string RuleTimes::spacing() const
 {
     const std::vector<Day> all = days();
@@ -90,9 +107,9 @@ std::string RuleTimes::spacing() const
     }
 
     std::optional<int> before;
-    for (const Day d : all)
+    for (const Day day : all)
     {
-        const int offset = int((d - m_start).count());
+        const int offset = int((day - m_start).count());
         const std::vector<int> on = minutesOn(offset);
 
         if (on.size() > kMostADay)
@@ -100,16 +117,9 @@ std::string RuleTimes::spacing() const
             return "It can run at most 12 times a day";
         }
 
-        for (const int m : on)
+        if (tooClose(offset, on, &before))
         {
-            const int at = offset * 1440 + m;
-
-            if (before && at - *before < kLeastMinutes)
-            {
-                return "There must be 15 minutes between two runs";
-            }
-
-            before = at;
+            return "There must be 15 minutes between two runs";
         }
     }
 

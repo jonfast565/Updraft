@@ -77,6 +77,19 @@ void Lexer::comment()
     push(Token::Comment, start, m_pos, slice(start, m_pos));
 }
 
+bool Lexer::backslash()
+{
+    const bool good = m_pos + 1 < size() && (m_text[m_pos + 1] == u'"' || m_text[m_pos + 1] == u'\\');
+
+    if (!good)
+    {
+        error(m_pos, m_pos + 2, "only \\\" and \\\\ can follow a backslash");
+    }
+
+    ++m_pos;
+    return good;
+}
+
 void Lexer::string()
 {
     const int start = m_pos++;
@@ -84,16 +97,9 @@ void Lexer::string()
 
     while (m_pos < size() && m_text[m_pos] != u'"' && m_text[m_pos] != u'\n')
     {
-        if (m_text[m_pos] == u'\\')
+        if (m_text[m_pos] == u'\\' && !backslash())
         {
-            if (m_pos + 1 >= size() || (m_text[m_pos + 1] != u'"' && m_text[m_pos + 1] != u'\\'))
-            {
-                error(m_pos, m_pos + 2, "only \\\" and \\\\ can follow a backslash");
-                ++m_pos;
-                continue;
-            }
-
-            ++m_pos;
+            continue;
         }
 
         value += m_text[m_pos++];

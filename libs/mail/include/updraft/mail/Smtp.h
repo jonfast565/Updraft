@@ -47,6 +47,7 @@ public:
     static std::string send(const Server& s, const Message& m, const std::function<bool()>& cancelled = {});
 
 private:
+    static void setServer(void* curl, const Server& s); // curl: a CURL*
     static std::size_t ignore(char*, std::size_t size, std::size_t n, void*);
 };
 

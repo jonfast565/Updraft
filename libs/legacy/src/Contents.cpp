@@ -159,18 +159,22 @@ void Contents::read(std::string_view statusIni)
 
 std::vector<Contents::Row> Contents::rows(Tab tab) const
 {
-    const auto shown = [](const std::string& s)
+    const auto shown = [](const std::string& text)
     {
-        return s.empty() ? std::string("-") : s;
+        return text.empty() ? std::string("-") : text;
     };
 
     std::vector<Row> out;
 
     if (tab == Tab::Updates)
     {
-        for (const View::Software* s : products())
+        for (const View::Software* software : products())
         {
-            out.push_back({ s->name, shown(s->installed), shown(s->target), s->channel, s->state.text });
+            out.push_back(
+            {
+                software->name, shown(software->installed), shown(software->target), software->channel,
+                software->state.text
+            });
         }
     }
 
@@ -186,13 +190,7 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
 
     if (tab == Tab::History)
     {
-        for (const View::Event& e : m_view.history)
-        {
-            if (passes(e))
-            {
-                out.push_back({ e.when, e.product, e.version, e.result.text, e.note });
-            }
-        }
+        addHistory(&out);
     }
 
     if (tab == Tab::Computer)
@@ -205,13 +203,24 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
 
     if (tab == Tab::Programs)
     {
-        for (const Program* p : m_running.shown())
+        for (const Program* program : m_running.shown())
         {
-            out.push_back({ p->name, p->window, Running::size(p->bytes) });
+            out.push_back({ program->name, program->window, Running::size(program->bytes) });
         }
     }
 
     return out;
+}
+
+void Contents::addHistory(std::vector<Row>* out) const
+{
+    for (const View::Event& event : m_view.history)
+    {
+        if (passes(event))
+        {
+            out->push_back({ event.when, event.product, event.version, event.result.text, event.note });
+        }
+    }
 }
 
 void Contents::look(Programs& programs)
@@ -555,100 +564,114 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
 {
     if (action == Action::End && m_running.canEnd())
     {
-        const Program& program = *m_running.chosen();
+        return endQuestion();
+    }
 
-        if (program.service)
-        {
-            return Question
-            {
-                "Restart a Service",
-                "Restart " + program.name + "? What uses it stops for a moment.",
-                "Restart",
-                {},
-                false
-            };
-        }
+    if (action == Action::Help)
+    {
+        return helpQuestion();
+    }
 
-        if (m_running.forces())
-        {
-            return Question
-            {
-                "Force a Program to End",
-                "Force " + program.name + " to end? What it has not saved is lost.",
-                "End",
-                {},
-                false
-            };
-        }
+    const View::Package* package = m_shelf.chosen();
+    if (package && (action == Action::Remove || action == Action::Ask))
+    {
+        return packageQuestion(action, *package);
+    }
 
+    const View::Software* software = product();
+    return software && action < Action::Get ? productQuestion(action, *software, now) : std::nullopt;
+}
+
+Contents::Question Contents::endQuestion() const
+{
+    const Program& program = *m_running.chosen();
+
+    if (program.service)
+    {
         return Question
         {
-            "End a Program",
-            "End " + program.name + "? It may ask what to save first.",
+            "Restart a Service",
+            "Restart " + program.name + "? What uses it stops for a moment.",
+            "Restart",
+            {},
+            false
+        };
+    }
+
+    if (m_running.forces())
+    {
+        return Question
+        {
+            "Force a Program to End",
+            "Force " + program.name + " to end? What it has not saved is lost.",
             "End",
             {},
             false
         };
     }
 
-    if (action == Action::Help)
+    return Question
     {
-        const HelpRequest::Subject& about = HelpRequest::subjects().at(std::size_t(m_subject));
-        const bool other = std::string_view(about.code) == "other";
-        return Question
-        {
-            "Ask for Help",
-            std::string(about.text) +
-                ". An administrator sees your note and this computer's ID; everyone here sees the answer. Note" +
-                (other ? ":" : " (optional):"),
-            "Ask",
-            {},
-            true,
-            true,
-            other
-        };
-    }
+        "End a Program",
+        "End " + program.name + "? It may ask what to save first.",
+        "End",
+        {},
+        false
+    };
+}
 
-    const View::Package* p = m_shelf.chosen();
+Contents::Question Contents::helpQuestion() const
+{
+    const HelpRequest::Subject& about = HelpRequest::subjects().at(std::size_t(m_subject));
+    const bool other = std::string_view(about.code) == "other";
+    return Question
+    {
+        "Ask for Help",
+        std::string(about.text) +
+            ". An administrator sees your note and this computer's ID; everyone here sees the answer. Note" +
+            (other ? ":" : " (optional):"),
+        "Ask",
+        {},
+        true,
+        true,
+        other
+    };
+}
 
-    if (action == Action::Remove && p)
+Contents::Question Contents::packageQuestion(Action action, const View::Package& package)
+{
+    if (action == Action::Remove)
     {
         return Question
         {
             "Remove",
-            "Remove " + p->name + "? It is removed for everyone who uses this computer.",
+            "Remove " + package.name + "? It is removed for everyone who uses this computer.",
             "Remove",
             {},
             false
         };
     }
 
-    if (action == Action::Ask && p)
+    return Question
     {
-        return Question
-        {
-            "Ask for Software",
-            "Ask for " + p->name + ". An administrator sees this computer's ID and your note (optional):",
-            "Ask",
-            {},
-            true,
-            true
-        };
-    }
+        "Ask for Software",
+        "Ask for " + package.name + ". An administrator sees this computer's ID and your note (optional):",
+        "Ask",
+        {},
+        true,
+        true
+    };
+}
 
-    const View::Software* software = product();
-
-    if (!software || action >= Action::Get)
-    {
-        return std::nullopt;
-    }
-
+std::optional<Contents::Question> Contents::productQuestion(Action action, const View::Software& software,
+                                                            base::TimePoint now)
+{
     if (action == Action::AtTime)
     {
         return Question
         {
             "Install Later",
-            "Install " + software->name + " " + software->target + " at (year-month-day hour:minute):",
+            "Install " + software.name + " " + software.target + " at (year-month-day hour:minute):",
             "Save",
             Engine::when(now + std::chrono::hours(12)),
             true
@@ -660,9 +683,9 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
         return Question
         {
             "Channel",
-            "Get " + software->name + " from the channel:",
+            "Get " + software.name + " from the channel:",
             "Change",
-            software->channel,
+            software.channel,
             true
         };
     }
@@ -672,8 +695,8 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
         return Question
         {
             "Roll Back",
-            "Go back from " + software->name + " " + software->installed + " to " + software->previous +
-                "? " + software->installed + " is then skipped.",
+            "Go back from " + software.name + " " + software.installed + " to " + software.previous +
+                "? " + software.installed + " is then skipped.",
             "Roll Back",
             {},
             false

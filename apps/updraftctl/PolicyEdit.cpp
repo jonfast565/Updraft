@@ -43,15 +43,15 @@ int PolicyEdit::run()
         return ReleaseUpload::usage("give one of --server URL (it approves), --file FILE (local) or --repo owner/repo");
     }
 
-    const auto cur = current();
+    const auto policy = current();
 
-    if (!cur)
+    if (!policy)
     {
-        return ReleaseUpload::fail(cur.error().message);
+        return ReleaseUpload::fail(policy.error().message);
     }
 
-    m_there = !cur->empty();
-    auto editor = publish::PolicyEditor::parse(*cur);
+    m_there = !policy->empty();
+    auto editor = publish::PolicyEditor::parse(*policy);
 
     if (!editor)
     {
@@ -60,7 +60,7 @@ int PolicyEdit::run()
 
     if (m_action == "show")
     {
-        std::cout << (cur->empty() ? std::string("(no policy yet)\n") : *cur);
+        std::cout << (policy->empty() ? std::string("(no policy yet)\n") : *policy);
         return GitHub::kOk;
     }
 
@@ -72,24 +72,9 @@ int PolicyEdit::run()
         return ReleaseUpload::fail(why);
     }
 
-    // What somebody changed without a signature that counts is never signed over; `approve-again` is for a signer
-    // who has gone since.
-    if (const std::string bad = m_byServer || cur->empty() ? std::string()
-                                                           : m_trust->vouched(DocumentKind::Policy, Right::kPolicy,
-                                                                              *cur, signature(), base::Time::now());
-        !bad.empty())
+    if (why = problemOf(*policy); !why.empty())
     {
-        if (m_action != "approve-again")
-        {
-            return ReleaseUpload::fail(
-                "the current policy does not verify: " + bad +
-                ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl policy approve-again");
-        }
-
-        if (why = Question::unverified("policy", bad, *cur, m_p.isSet("yes")); !why.empty())
-        {
-            return ReleaseUpload::fail(why);
-        }
+        return ReleaseUpload::fail(why);
     }
 
     warnFromFleet();
@@ -113,22 +98,49 @@ int PolicyEdit::run()
         return ReleaseUpload::fail(why);
     }
 
-    for (const std::string& w : warnings)
+    for (const std::string& warning : warnings)
     {
-        std::cerr << "warning: " << w << "\n";
+        std::cerr << "warning: " << warning << "\n";
     }
 
     const std::vector<std::string> back =
-        m_action == "recall" ? publish::WayBack::targets(*cur, changes, arg(0), arg(1)) : std::vector<std::string>();
+        m_action == "recall" ? publish::WayBack::targets(*policy, changes, arg(0), arg(1)) : std::vector<std::string>();
 
     if (!m_byServer)
     {
         return keepBack(back, &*editor), save(*editor);
     }
 
+    return saveOnServer(*policy, back, &changes);
+}
+
+std::string PolicyEdit::problemOf(const std::string& policy) const
+{
+    // What somebody changed without a signature that counts is never signed over; `approve-again` is for a signer
+    // who has gone since.
+    const std::string bad = m_byServer || policy.empty() ? std::string()
+                                                         : m_trust->vouched(DocumentKind::Policy, Right::kPolicy,
+                                                                            policy, signature(), base::Time::now());
+
+    if (bad.empty())
+    {
+        return {};
+    }
+
+    if (m_action != "approve-again")
+    {
+        return "the current policy does not verify: " + bad +
+               ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl policy approve-again";
+    }
+
+    return Question::unverified("policy", bad, policy, m_p.isSet("yes"));
+}
+
+int PolicyEdit::saveOnServer(const std::string& policy, const std::vector<std::string>& back, PolicyChanges* changes)
+{
     const std::string stay =
-        back.empty() ? std::string() : letBack(back, publish::WayBack::said(*cur, changes, arg(0), arg(1)), &changes);
-    const int code = ask(*cur, changes);
+        back.empty() ? std::string() : letBack(back, publish::WayBack::said(policy, *changes, arg(0), arg(1)), changes);
+    const int code = ask(policy, *changes);
 
     if (code == GitHub::kOk && !back.empty())
     {
@@ -318,7 +330,22 @@ std::string PolicyEdit::promote(PolicyChanges* c) const
     return missing.empty() && otherJson.size() > 3 ? add(c, {}, otherJson) : missing;
 }
 
-std::string PolicyEdit::schedule(PolicyChanges* c) const
+base::Json PolicyEdit::listOf(const std::string& text)
+{
+    base::Json list = base::Json::Array();
+
+    for (const std::string& one : base::Text::split(text, ','))
+    {
+        if (!one.empty())
+        {
+            list.push(one);
+        }
+    }
+
+    return list;
+}
+
+std::string PolicyEdit::schedule(PolicyChanges* changes) const
 {
     base::Json object = base::Json::Object();
 
@@ -334,17 +361,7 @@ std::string PolicyEdit::schedule(PolicyChanges* c) const
 
     if (m_p.isSet("days"))
     {
-        base::Json array = base::Json::Array();
-
-        for (const std::string& x : base::Text::split(m_p.value("days"), ','))
-        {
-            if (!x.empty())
-            {
-                array.push(x);
-            }
-        }
-
-        object.set("days", std::move(array));
+        object.set("days", listOf(m_p.value("days")));
     }
 
     if (m_p.isSet("duration"))
@@ -352,7 +369,8 @@ std::string PolicyEdit::schedule(PolicyChanges* c) const
         object.set("duration_minutes", number("duration"));
     }
 
-    return add(c, needOption(1, "group"), change("schedule").set("group", m_p.value("group")).set("schedule", object));
+    return add(changes, needOption(1, "group"),
+               change("schedule").set("group", m_p.value("group")).set("schedule", object));
 }
 
 std::string PolicyEdit::expire(PolicyChanges* c) const

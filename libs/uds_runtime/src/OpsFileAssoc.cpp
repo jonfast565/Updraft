@@ -74,28 +74,29 @@ std::string mergeDefaultAssociations(const std::string& file, const std::string&
     std::map<std::string, std::pair<std::string, std::string>, Utf16Less> entries; // .ext -> (ProgId, ApplicationName)
     std::string why;
 
-    if (const auto text = base::Fs::readFile(file, 16 << 20))
+    const auto text = base::Fs::readFile(file, 16 << 20);
+    base::XmlElement old;
+
+    if (text && !base::Xml::read(*text, &old, &why))
     {
-        base::XmlElement old;
+        *error = file + " is not valid XML (" + why + "); it is not replaced";
+        return {};
+    }
 
-        if (!base::Xml::read(*text, &old, &why))
-        {
-            *error = file + " is not valid XML (" + why + "); it is not replaced";
-            return {};
-        }
+    const auto textOf = [](const base::XmlElement& element, const char* name)
+    {
+        const std::string* attribute = element.attribute(name);
+        return attribute ? Text::readUtf8(*attribute) : std::string();
+    };
 
-        const auto attr = [](const base::XmlElement& e, const char* k)
+    for (const base::XmlElement& element : old.children)
+    {
+        if (element.name == "Association")
         {
-            const std::string* attribute = e.attribute(k);
-            return attribute ? Text::readUtf8(*attribute) : std::string();
-        };
-
-        for (const base::XmlElement& e : old.children)
-        {
-            if (e.name == "Association")
+            entries[Text::lowerUnicode(textOf(element, "Identifier"))] =
             {
-                entries[Text::lowerUnicode(attr(e, "Identifier"))] = { attr(e, "ProgId"), attr(e, "ApplicationName") };
-            }
+                textOf(element, "ProgId"), textOf(element, "ApplicationName")
+            };
         }
     }
 
@@ -109,9 +110,9 @@ std::string mergeDefaultAssociations(const std::string& file, const std::string&
         {}
     };
 
-    for (const auto& [id, v] : entries)
+    for (const auto& [id, names] : entries)
     {
-        root.add("Association").set("Identifier", id).set("ProgId", v.first).set("ApplicationName", v.second);
+        root.add("Association").set("Identifier", id).set("ProgId", names.first).set("ApplicationName", names.second);
     }
 
     const std::string xml = base::Xml::write(root, &why);
@@ -221,21 +222,16 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
         return OpOutcome::fail("RegisterFileAssoc: a value contains a control character");
     }
 
-    // the ProgId: what opening a file runs, its icon, its description
     OpOutcome out;
-
-    if (!Reg::put(env, op, classes + "\\" + progId, {}, { "sz", desc }, &out))
+    const auto put = [&](const std::string& key, const std::string& name, const std::string& data)
     {
-        return out;
-    }
+        return Reg::put(env, op, key, name, { "sz", data }, &out);
+    };
 
-    if (!Reg::put(env, op, classes + "\\" + progId + "\\DefaultIcon", {}, { "sz", icon }, &out))
-    {
-        return out;
-    }
-
-    if (!Reg::put(env, op, classes + "\\" + progId + "\\shell\\open\\command", {},
-                  { "sz", Strings::windowsCommand(command) }, &out))
+    // the ProgId: what opening a file runs, its icon, its description
+    const std::string progKey = classes + "\\" + progId;
+    if (!put(progKey, {}, desc) || !put(progKey + "\\DefaultIcon", {}, icon) ||
+        !put(progKey + "\\shell\\open\\command", {}, Strings::windowsCommand(command)))
     {
         return out;
     }
@@ -247,32 +243,19 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
 
     // listed under "Open with" (after the extension's own value: undo and uninstall run backwards, so the key that
     // value may have created is emptied last and removed with it)
-    if (!Reg::put(env, op, classes + "\\" + ext + "\\OpenWithProgids", progId, { "sz", "" }, &out))
+    if (!put(classes + "\\" + ext + "\\OpenWithProgids", progId, {}))
     {
         return out;
     }
 
     // Default Apps: Capabilities + RegisteredApplications
     const std::string app = AssocNames::registeredAppName(env);
+
     const std::string capsRel = "Software\\" + AssocNames::appBase(env) + "\\Capabilities";
     const std::string caps = hive + "\\" + capsRel;
-
-    if (!Reg::put(env, op, caps, "ApplicationName", { "sz", app }, &out))
-    {
-        return out;
-    }
-
-    if (!Reg::put(env, op, caps, "ApplicationDescription", { "sz", desc }, &out))
-    {
-        return out;
-    }
-
-    if (!Reg::put(env, op, caps + "\\FileAssociations", ext, { "sz", progId }, &out))
-    {
-        return out;
-    }
-
-    if (!Reg::put(env, op, hive + "\\Software\\RegisteredApplications", app, { "sz", capsRel }, &out))
+    if (!put(caps, "ApplicationName", app) || !put(caps, "ApplicationDescription", desc) ||
+        !put(caps + "\\FileAssociations", ext, progId) ||
+        !put(hive + "\\Software\\RegisteredApplications", app, capsRel))
     {
         return out;
     }

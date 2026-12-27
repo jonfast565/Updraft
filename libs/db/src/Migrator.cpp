@@ -19,55 +19,64 @@ int Migrator::currentVersion(Database& db) const
     return number ? static_cast<int>(*number) : 0;
 }
 
+bool Migrator::fail(std::string* err, const std::string& why)
+{
+    if (err)
+    {
+        *err = why;
+    }
+
+    return false;
+}
+
 bool Migrator::migrate(Database& db, int target, std::string* err) const
 {
-    auto fail = [&](const std::string& why)
-    {
-        if (err)
-        {
-            *err = why;
-        }
-
-        return false;
-    };
-
     if (!db.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)"))
     {
-        return fail(db.lastError());
+        return fail(err, db.lastError());
     }
 
     int current = currentVersion(db);
 
     if (current > latestVersion())
     {
-        return fail("database schema v" + std::to_string(current) + " is newer than this build (v" +
-                    std::to_string(latestVersion()) + ")");
+        return fail(err, "database schema v" + std::to_string(current) + " is newer than this build (v" +
+                             std::to_string(latestVersion()) + ")");
     }
 
     for (; current < target; ++current)
     {
-        Transaction tx(db);
-
-        if (!tx.started())
+        if (!stepFrom(db, current, err))
         {
-            return fail(db.lastError());
+            return false;
         }
+    }
 
-        for (const std::string& stmt : m_steps[static_cast<std::size_t>(current)])
-        {
-            if (!db.execute(stmt))
-            {
-                return fail(db.lastError() + " [" + stmt.substr(0, 80) + "]");
-            }
-        }
+    return true;
+}
 
-        const bool ok = current == 0
-                            ? db.execute("INSERT INTO schema_version(version) VALUES (1)")
-                            : db.execute("UPDATE schema_version SET version = ?", { std::int64_t(current + 1) });
-        if (!ok || !tx.commit())
+bool Migrator::stepFrom(Database& db, int version, std::string* err) const
+{
+    Transaction tx(db);
+
+    if (!tx.started())
+    {
+        return fail(err, db.lastError());
+    }
+
+    for (const std::string& statement : m_steps[static_cast<std::size_t>(version)])
+    {
+        if (!db.execute(statement))
         {
-            return fail(db.lastError());
+            return fail(err, db.lastError() + " [" + statement.substr(0, 80) + "]");
         }
+    }
+
+    const bool ok = version == 0 ? db.execute("INSERT INTO schema_version(version) VALUES (1)")
+                                 : db.execute("UPDATE schema_version SET version = ?", { std::int64_t(version + 1) });
+    if (!ok || !tx.commit())
+    {
+        return fail(err, db.lastError());
     }
 
     return true;

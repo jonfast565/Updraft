@@ -54,22 +54,8 @@ std::vector<UinputDevice::Event> UinputDevice::events(const InputEvent& e)
 
         break;
     case InputEvent::Kind::Button:
-    {
-        static constexpr MouseButton order[] =
-        {
-            MouseButton::Left, MouseButton::Right, MouseButton::Middle, MouseButton::Back, MouseButton::Forward
-        };
-
-        for (std::size_t i = 0; i < std::size(order); ++i)
-        {
-            if (order[i] == e.button)
-            {
-                out.push_back({ kKey, kButtons[i], e.down });
-            }
-        }
-
+        addButton(e, &out);
         break;
-    }
     case InputEvent::Kind::Scroll:
     {
         const auto wheel = [&out](double lines, std::uint16_t whole, std::uint16_t fine, int sign)
@@ -110,6 +96,22 @@ std::vector<UinputDevice::Event> UinputDevice::events(const InputEvent& e)
     }
 
     return out;
+}
+
+void UinputDevice::addButton(const InputEvent& e, std::vector<Event>* out)
+{
+    static constexpr MouseButton order[] =
+    {
+        MouseButton::Left, MouseButton::Right, MouseButton::Middle, MouseButton::Back, MouseButton::Forward
+    };
+
+    for (std::size_t i = 0; i < std::size(order); ++i)
+    {
+        if (order[i] == e.button)
+        {
+            out->push_back({ kKey, kButtons[i], e.down });
+        }
+    }
 }
 
 std::pair<double, double> UinputDevice::place(const std::vector<std::pair<int, int>>& sizes, const InputEvent& e)

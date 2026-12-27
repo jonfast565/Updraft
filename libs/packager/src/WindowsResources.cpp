@@ -75,6 +75,22 @@ std::uint64_t WindowsResources::placeOf(std::uint32_t address) const
     return kNowhere;
 }
 
+std::optional<std::uint32_t> WindowsResources::entryOf(std::uint64_t folder, std::uint32_t entries,
+                                                       std::optional<std::uint32_t> wanted) const
+{
+    for (std::uint32_t i = 0; i < entries && i < kMostEntries; ++i)
+    {
+        const std::uint64_t entry = folder + 16 + std::uint64_t(i) * 8;
+        const auto place = !wanted || m_file.u32(entry) == *wanted ? m_file.u32(entry + 4) : std::nullopt;
+        if (place)
+        {
+            return place;
+        }
+    }
+
+    return std::nullopt;
+}
+
 std::string_view WindowsResources::block(std::uint32_t kind, std::optional<std::uint32_t> name) const
 {
     std::uint64_t folder = m_root;
@@ -83,16 +99,7 @@ std::string_view WindowsResources::block(std::uint32_t kind, std::optional<std::
     {
         const std::uint32_t entries = m_file.u16(folder + 12).value_or(0) + m_file.u16(folder + 14).value_or(0);
         const auto wanted = depth == 0 ? std::optional(kind) : depth == 1 ? name : std::nullopt;
-        std::optional<std::uint32_t> next;
-
-        for (std::uint32_t i = 0; i < entries && i < kMostEntries && !next; ++i)
-        {
-            const std::uint64_t entry = folder + 16 + std::uint64_t(i) * 8;
-            if (!wanted || m_file.u32(entry) == *wanted)
-            {
-                next = m_file.u32(entry + 4);
-            }
-        }
+        const auto next = entryOf(folder, entries, wanted);
 
         if (!next || ((*next & kFolder) != 0) != (depth < 2))
         {

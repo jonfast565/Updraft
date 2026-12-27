@@ -140,7 +140,13 @@ private:
     // Calls `method` and, when it succeeds, stores `key` of the result (or all of it) in `into` and runs `changed`.
     void fetch(const std::string& method, const base::Json& params, const char* key, base::Json AgentClient::* into,
                std::function<void()> AgentClient::Listener::* changed);
-    void onEvent(const std::string& name, const base::Json& p);
+    void onEvent(const std::string& name, const base::Json& event);
+    void onJobProgress(const base::Json& event);
+    void onJobFinished(const base::Json& event);
+    void onStateChanged(const base::Json& event);
+    void onRelease(const std::function<void(const base::Json&)>& tell, const base::Json& event);
+    void onLog();
+    void onSessionNotice(const base::Json& event);
 
     static void fire(const std::function<void()>& f)
     {

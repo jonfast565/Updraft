@@ -9,6 +9,7 @@
 #include <vector>
 
 #ifndef _WIN32
+#include <deque>
 #include <sys/stat.h>
 #endif
 
@@ -72,6 +73,8 @@ private:
     bool walk(const std::string& path, Missing folders, LastLink last);
     bool step(const std::string& part, Missing folders);
     bool mayFollow(const struct stat& link) const;
+    // Puts what the link leads to in front of the parts still to go.
+    bool follow(const std::string& part, const struct stat& link, std::deque<std::string>* parts, int* links);
     bool fail(const std::string& why);
     void enter(int fd);
 

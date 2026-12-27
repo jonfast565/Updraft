@@ -384,29 +384,8 @@ void MainWindow::copy()
 
 void MainWindow::command(int id, int what)
 {
-    if (id == IDC_SEEK)
+    if (searchCommand(id, what))
     {
-        return what == EN_CHANGE ? seek() : setEnter(); // the others: it got the focus or lost it
-    }
-
-    if (id == IDM_FIND)
-    {
-        return find();
-    }
-
-    if (id == IDCANCEL && seeking() && !m_contents.sought(m_tab).empty())
-    {
-        SetDlgItemTextA(m_window, IDC_SEEK, "");
-        return;
-    } // Escape empties the search first
-
-    if (id == IDOK && m_tab != Tab::Software)
-    {
-        if (send(IDC_LIST, LVM_GETITEMCOUNT) > 0)
-        {
-            SetFocus(list());
-        }
-
         return;
     }
 
@@ -425,29 +404,81 @@ void MainWindow::command(int id, int what)
         return;
     }
 
+    if (!actionCommand(id))
+    {
+        menuCommand(id);
+    }
+}
+
+// The field, and the keys that mean something else while somebody searches.
+bool MainWindow::searchCommand(int id, int what)
+{
+    if (id == IDC_SEEK)
+    {
+        what == EN_CHANGE ? seek() : setEnter(); // the others: it got the focus or lost it
+        return true;
+    }
+
+    if (id == IDM_FIND)
+    {
+        find();
+        return true;
+    }
+
+    // Escape empties the search first
+    if (id == IDCANCEL && seeking() && !m_contents.sought(m_tab).empty())
+    {
+        SetDlgItemTextA(m_window, IDC_SEEK, "");
+        return true;
+    }
+
+    if (id != IDOK || m_tab == Tab::Software)
+    {
+        return false;
+    }
+
+    if (send(IDC_LIST, LVM_GETITEMCOUNT) > 0)
+    {
+        SetFocus(list());
+    }
+
+    return true;
+}
+
+bool MainWindow::actionCommand(int id)
+{
     if (id == IDC_ACT)
     {
-        return m_tab == Tab::Programs ? endProgram() : subjects();
+        m_tab == Tab::Programs ? endProgram() : subjects();
+        return true;
     }
 
     if (id >= IDM_SUBJECT && id < IDM_SUBJECT + int(Contents::subjects().size()))
     {
-        return askForHelp(id - IDM_SUBJECT);
+        askForHelp(id - IDM_SUBJECT);
+        return true;
     }
 
-    for (const auto& a : kActions)
+    for (const auto& entry : kActions)
     {
-        if (a.id == id)
+        if (entry.id == id)
         {
-            return perform(a.action);
+            perform(entry.action);
+            return true;
         }
     }
 
     if (id == IDM_PAUSE)
     {
-        return perform(m_contents.isPaused() ? Action::Resume : Action::Pause);
+        perform(m_contents.isPaused() ? Action::Resume : Action::Pause);
+        return true;
     }
 
+    return false;
+}
+
+void MainWindow::menuCommand(int id)
+{
     if (id >= IDM_ALL && id <= IDM_PROBLEMS)
     {
         return showFilter(Contents::Filter(id - IDM_ALL));
@@ -844,9 +875,9 @@ bool MainWindow::changeRows(const std::vector<Contents::Row>& rows)
     {
         std::vector<std::string> out;
 
-        for (const auto& r : all)
+        for (const auto& row : all)
         {
-            out.push_back(r[0]);
+            out.push_back(row[0]);
         }
 
         return out;
@@ -859,20 +890,25 @@ bool MainWindow::changeRows(const std::vector<Contents::Row>& rows)
 
     for (std::size_t i = 0; i < rows.size(); ++i)
     {
-        for (std::size_t n = 1; n < rows[i].size(); ++n)
-        {
-            LVITEMA cell = {};
-            cell.iSubItem = int(n);
-            cell.pszText = const_cast<char*>(rows[i][n].c_str());
-
-            if (rows[i][n] != m_rows[i][n])
-            {
-                send(IDC_LIST, LVM_SETITEMTEXTA, WPARAM(i), reinterpret_cast<LPARAM>(&cell));
-            }
-        }
+        changeRow(i, rows[i]);
     }
 
     return true;
+}
+
+void MainWindow::changeRow(std::size_t number, const Contents::Row& row)
+{
+    for (std::size_t n = 1; n < row.size(); ++n)
+    {
+        LVITEMA cell = {};
+        cell.iSubItem = int(n);
+        cell.pszText = const_cast<char*>(row[n].c_str());
+
+        if (row[n] != m_rows[number][n])
+        {
+            send(IDC_LIST, LVM_SETITEMTEXTA, WPARAM(number), reinterpret_cast<LPARAM>(&cell));
+        }
+    }
 }
 
 void MainWindow::showDetail()

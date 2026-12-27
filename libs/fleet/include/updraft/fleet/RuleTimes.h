@@ -60,6 +60,8 @@ private:
 
     std::vector<int> minutesOn(int offset) const;
     std::string spacing() const;
+    // Whether one of a day's times follows the run before it too soon; `before` moves on, in minutes since the start.
+    static bool tooClose(int offset, const std::vector<int>& times, std::optional<int>* before);
     std::string m_text;
     std::string m_problem = "Say when it runs";
     Day m_start{};

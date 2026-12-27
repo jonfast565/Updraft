@@ -474,24 +474,13 @@ public:
         {
             for (const char* b : kValues)
             {
-                for (const char* op : kOps)
-                {
-                    const bool order = old::compareValues(op, QString::fromUtf8(a), QString::fromUtf8(b));
-                    const bool n = Strings::compareValues(op, a, b);
-                    if (order != n && !acceptedCompare(a, b))
-                    {
-                        diff << QStringLiteral("'%1' %2 '%3': qt %4 std %5")
-                                    .arg(QString::fromUtf8(a), op, QString::fromUtf8(b))
-                                    .arg(order)
-                                    .arg(n);
-                    }
-                }
+                diff << valueDifferences(a, b);
             }
         }
 
-        for (const QString& d : diff.mid(0, 40))
+        for (const QString& difference : diff.mid(0, 40))
         {
-            qWarning().noquote() << d;
+            qWarning().noquote() << difference;
         }
 
         REQUIRE_MESSAGE(diff.isEmpty(), qPrintable(QString::number(diff.size())));
@@ -505,21 +494,13 @@ public:
         {
             for (const char* b : kValues)
             {
-                for (const char* op : kVersionOps)
-                {
-                    const auto order = old::compareVersions(op, QString::fromUtf8(a), QString::fromUtf8(b));
-                    const auto otherOrder = Strings::compareVersions(op, a, b);
-                    if (order != otherOrder)
-                    {
-                        diff << QStringLiteral("'%1' %2 '%3'").arg(QString::fromUtf8(a), op, QString::fromUtf8(b));
-                    }
-                }
+                diff << versionDifferences(a, b);
             }
         }
 
-        for (const QString& d : diff.mid(0, 40))
+        for (const QString& difference : diff.mid(0, 40))
         {
-            qWarning().noquote() << d;
+            qWarning().noquote() << difference;
         }
 
         REQUIRE_MESSAGE(diff.isEmpty(), qPrintable(QString::number(diff.size())));
@@ -597,6 +578,44 @@ public:
             UPDRAFT_COMPARE(QString::fromStdString(Strings::normalizePath(p)),
                             old::normalizePath(QString::fromUtf8(p)));
         }
+    }
+
+private:
+    static QStringList valueDifferences(const char* a, const char* b)
+    {
+        QStringList out;
+
+        for (const char* op : kOps)
+        {
+            const bool qtResult = old::compareValues(op, QString::fromUtf8(a), QString::fromUtf8(b));
+            const bool stdResult = Strings::compareValues(op, a, b);
+            if (qtResult != stdResult && !acceptedCompare(a, b))
+            {
+                out << QStringLiteral("'%1' %2 '%3': qt %4 std %5")
+                           .arg(QString::fromUtf8(a), op, QString::fromUtf8(b))
+                           .arg(qtResult)
+                           .arg(stdResult);
+            }
+        }
+
+        return out;
+    }
+
+    static QStringList versionDifferences(const char* a, const char* b)
+    {
+        QStringList out;
+
+        for (const char* op : kVersionOps)
+        {
+            const auto qtResult = old::compareVersions(op, QString::fromUtf8(a), QString::fromUtf8(b));
+            const auto stdResult = Strings::compareVersions(op, a, b);
+            if (qtResult != stdResult)
+            {
+                out << QStringLiteral("'%1' %2 '%3'").arg(QString::fromUtf8(a), op, QString::fromUtf8(b));
+            }
+        }
+
+        return out;
     }
 };
 

@@ -53,6 +53,7 @@ private:
         static Edition policy(const Json& file);
         static Edition catalog(const Json& file);
         bool concerns(const Edition& before, const std::vector<std::string>& products) const;
+        void addParts(const Json& byName); // {"<product>": {...}}
     };
 
     struct File

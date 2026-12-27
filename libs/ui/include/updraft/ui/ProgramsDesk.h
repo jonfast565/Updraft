@@ -11,12 +11,15 @@
 #include "updraft/quick_style/RowsModel.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui/PortalLink.h"
+#include "updraft/ui_style/Theme.h"
 
 #include <QObject>
 #include <QTimer>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace updraft::ui
@@ -141,6 +144,13 @@ private:
         std::function<void()> yes;
     };
 
+    // How a service stands, in words.
+    struct Said
+    {
+        QString text;
+        ui_style::Tone tone;
+    };
+
     static QString clean(const std::string& s);
 
     static QString key(const manage::Process& p) { return QString::number(p.pid) + u'/' + QString::number(p.started); }
@@ -151,6 +161,9 @@ private:
     void take(std::vector<manage::Process> all);
     void order();
     void askServices();
+    static Said stateWords(const std::string& state, bool isKnown); // isKnown: the agent has looked at them
+    Said standingOf(const base::Json& service) const;
+    QVariantMap serviceRow(const base::Json& service, bool isBusy) const; // isBusy: one of them is being restarted
     void say(const QString& text, int tone);
     void end(const manage::Process& p, bool force);
 

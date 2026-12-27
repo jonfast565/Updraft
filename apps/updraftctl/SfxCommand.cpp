@@ -100,7 +100,7 @@ int SfxCommand::signInPlace(const std::string& cmd, const std::string& outFile, 
     return kOk;
 }
 
-int SfxCommand::run(const std::vector<std::string>& args)
+base::CommandLine SfxCommand::options()
 {
     base::CommandLine line("updraftctl sfx", "A single-file installer: the setup stub with the package appended");
     line.add({ "stub", "file", "setup executable to use as the stub (default: updraft-setup next to updraftctl)", "" })
@@ -113,38 +113,43 @@ int SfxCommand::run(const std::vector<std::string>& args)
                 ""
             })
         .positionals(0, 64, "FILE.upkg");
+    return line;
+}
 
+std::optional<int> SfxCommand::readArguments(const std::vector<std::string>& args, base::CommandLine* line)
+{
     std::string why;
-    if (!line.parse(args, &why))
+    if (!line->parse(args, &why))
     {
         std::cerr << "error: " << why << "\n";
         return kUsage;
     }
 
-    if (line.helpRequested())
+    if (line->helpRequested())
     {
-        std::cout << line.helpText();
+        std::cout << line->helpText();
         return kOk;
     }
 
-    if (line.positional().size() != 1)
+    if (line->positional().size() != 1)
     {
         std::cerr << "error: expected 1 argument(s)\n";
         return kUsage;
     }
 
-    if (!line.isSet("output"))
+    if (!line->isSet("output"))
     {
         std::cerr << "error: sfx needs -o\n";
         return kUsage;
     }
 
-    const std::string stub = line.value("stub").empty() ? defaultStub() : line.value("stub");
-    const std::string pkgPath = line.positional()[0];
-    const std::string outFile = line.value("output");
-    const std::string sigPath = line.isSet("signature") ? line.value("signature") : pkgPath + ".sig";
-    std::string signature;
+    return std::nullopt;
+}
 
+int SfxCommand::readSignature(const base::CommandLine& line, std::string* signature)
+{
+    const std::string pkgPath = line.positional()[0];
+    const std::string sigPath = line.isSet("signature") ? line.value("signature") : pkgPath + ".sig";
     if (exists(sigPath))
     {
         const auto content = Fs::readFile(sigPath, updraft::CarriedProof::kMaxBytes);
@@ -155,7 +160,7 @@ int SfxCommand::run(const std::vector<std::string>& args)
             return kFail;
         }
 
-        signature = *content;
+        *signature = *content;
     }
     else if (line.isSet("signature"))
     {
@@ -166,6 +171,28 @@ int SfxCommand::run(const std::vector<std::string>& args)
     {
         std::cerr << "note: " << pkgPath
                   << " has no .sig; installers with a root certificate built in will refuse it\n";
+    }
+
+    return kOk;
+}
+
+int SfxCommand::run(const std::vector<std::string>& args)
+{
+    base::CommandLine line = options();
+
+    if (const auto code = readArguments(args, &line))
+    {
+        return *code;
+    }
+
+    const std::string stub = line.value("stub").empty() ? defaultStub() : line.value("stub");
+    const std::string pkgPath = line.positional()[0];
+    const std::string outFile = line.value("output");
+    std::string signature;
+
+    if (const int code = readSignature(line, &signature); code != kOk)
+    {
+        return code;
     }
 
     const auto written = pkg::Sfx::write(stub, pkgPath, outFile, signature);

@@ -363,6 +363,41 @@ int MachinesCommand::list()
     return kOk;
 }
 
+bool MachinesCommand::isNamed(const EnrolledMachine& machine, const std::vector<std::string>& named)
+{
+    const auto matches = [&](const std::string& start)
+    {
+        return start.size() >= 6 && machine.machine.starts_with(start);
+    };
+
+    return std::ranges::any_of(named, matches);
+}
+
+bool MachinesCommand::needsVouch(const EnrolledMachine& machine, const std::string& name)
+{
+    return machine.access == "open" &&
+           (machine.standing != EnrolledMachine::Standing::Vouched || !machine.called(name));
+}
+
+std::string MachinesCommand::missing(const EnrolledMachine& machine, const std::string& name,
+                                     const std::map<std::string, std::string>& called) const
+{
+    // vouched for, but under another name
+    if (machine.standing == EnrolledMachine::Standing::Vouched)
+    {
+        return m_p.isSet("name") ? std::string()
+                                 : machine.machine + nameNote(machine, called) +
+                                       ". If that is right, vouch for it with --name \"" + name + "\"\n";
+    }
+
+    const bool sure = machine.standing == EnrolledMachine::Standing::Fits ||
+                      (m_p.isSet("fingerprint") && m_p.value("fingerprint") == KeyFingerprint::of(machine.key));
+    return sure
+               ? std::string()
+               : machine.machine +
+                     ": it did not join with a code of yours. Compare its fingerprint (updraftd fingerprint) and give it with --fingerprint\n";
+}
+
 int MachinesCommand::vouch()
 {
     std::string why;
@@ -389,63 +424,35 @@ int MachinesCommand::vouch()
     int done = 0;
     int left = 0;
 
-    for (const EnrolledMachine& m : m_desk->read(*answer))
+    for (const EnrolledMachine& machine : m_desk->read(*answer))
     {
-        const auto matches = [&](const std::string& n)
-        {
-            return n.size() >= 6 && m.machine.starts_with(n);
-        };
+        const bool isMeant = named.empty() || isNamed(machine, named);
+        const std::string name = nameOf(machine, *called);
 
-        const bool meant = named.empty() || std::ranges::any_of(named, matches);
-        const std::string name = nameOf(m, *called);
-        const bool renamed = m.standing == EnrolledMachine::Standing::Vouched && !m.called(name);
-
-        if (!meant || (m.standing == EnrolledMachine::Standing::Vouched && !renamed) || m.access != "open")
+        if (!isMeant || !needsVouch(machine, name))
         {
             continue;
         }
 
         if (m_p.isSet("name") && m_p.value("name") != name)
         {
-            return fail(m.machine + " is not called that: \"" + name + "\"");
+            return fail(machine.machine + " is not called that: \"" + name + "\"");
         }
 
-        if (renamed && !m_p.isSet("name"))
+        if (const std::string gap = missing(machine, name, *called); !gap.empty())
         {
             ++left;
-
-            if (!named.empty())
-            {
-                std::cerr << m.machine << nameNote(m, *called) << ". If that is right, vouch for it with --name \""
-                          << name << "\"\n";
-            }
-
+            std::cerr << (named.empty() ? std::string() : gap);
             continue;
         }
 
-        const bool sure = renamed || m.standing == EnrolledMachine::Standing::Fits ||
-                          (m_p.isSet("fingerprint") && m_p.value("fingerprint") == KeyFingerprint::of(m.key));
-        if (!sure)
-        {
-            ++left;
-
-            if (!named.empty())
-            {
-                std::cerr
-                    << m.machine
-                    << ": it did not join with a code of yours. Compare its fingerprint (updraftd fingerprint) and give it with --fingerprint\n";
-            }
-
-            continue;
-        }
-
-        const auto body = m_desk->vouch(m, name, Time::now(), &why);
-        if (!body || !call("POST", "/admin/machines/" + m.machine + "/vouch", *body, &why))
+        const auto body = m_desk->vouch(machine, name, Time::now(), &why);
+        if (!body || !call("POST", "/admin/machines/" + machine.machine + "/vouch", *body, &why))
         {
             return fail(why);
         }
 
-        std::cout << "vouched for " << m.machine << (name.empty() ? "" : "  " + name) << "\n";
+        std::cout << "vouched for " << machine.machine << (name.empty() ? "" : "  " + name) << "\n";
         ++done;
     }
 
@@ -455,6 +462,22 @@ int MachinesCommand::vouch()
     }
 
     return named.empty() || done ? kOk : kFail;
+}
+
+std::vector<std::string> MachinesCommand::idsOf(const Json& machines, const std::string& given)
+{
+    std::vector<std::string> found;
+
+    for (const Json& machine : machines.array())
+    {
+        const std::string& id = machine["machine"].asString();
+        if (given.size() >= 6 && id.starts_with(given))
+        {
+            found.push_back(id);
+        }
+    }
+
+    return found;
 }
 
 int MachinesCommand::access(const char* what)
@@ -474,22 +497,14 @@ int MachinesCommand::access(const char* what)
         return fail(why);
     }
 
-    for (const std::string& g : given)
+    for (const std::string& one : given)
     {
-        std::vector<std::string> found;
-
-        for (const Json& m : (*answer)["machines"].array())
-        {
-            if (g.size() >= 6 && m["machine"].asString().starts_with(g))
-            {
-                found.push_back(m["machine"].asString());
-            }
-        }
+        const std::vector<std::string> found = idsOf((*answer)["machines"], one);
 
         if (found.size() != 1)
         {
-            return fail(found.empty() ? "no machine is \"" + g + "\" (updraftctl fleet enrolled lists them)"
-                                      : "\"" + g + "\" could be several machines");
+            return fail(found.empty() ? "no machine is \"" + one + "\" (updraftctl fleet enrolled lists them)"
+                                      : "\"" + one + "\" could be several machines");
         }
 
         if (!call("POST", "/admin/machines/" + found[0] + "/access", Json().set("access", what), &why))
@@ -625,6 +640,21 @@ int MachinesCommand::showMachine(const std::string& given)
     return kOk;
 }
 
+Json MachinesCommand::listOf(const std::string& text)
+{
+    Json list = Json::Array{};
+
+    for (const std::string& one : Text::split(text, ','))
+    {
+        if (!one.empty())
+        {
+            list.push(one);
+        }
+    }
+
+    return list;
+}
+
 std::optional<Json> MachinesCommand::valueOf(const std::string& path, const std::string& text, std::string* why)
 {
     const auto* found = SettingsSchema::find(path);
@@ -635,24 +665,16 @@ std::optional<Json> MachinesCommand::valueOf(const std::string& path, const std:
         return std::nullopt;
     }
 
-    using T = SettingsSchema::Type;
+    using Type = SettingsSchema::Type;
     Json json;
 
-    if (found->type == T::Text || found->type == T::Choice)
+    if (found->type == Type::Text || found->type == Type::Choice)
     {
         json = text;
     }
-    else if (found->type == T::Texts && !text.starts_with('['))
+    else if (found->type == Type::Texts && !text.starts_with('['))
     {
-        json = Json::Array{};
-
-        for (const std::string& one : Text::split(text, ','))
-        {
-            if (!one.empty())
-            {
-                json.push(one);
-            }
-        }
+        json = listOf(text);
     }
     else
     {

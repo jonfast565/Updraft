@@ -12,8 +12,10 @@
 #include "updraft/fleet/ScriptSpan.h"
 #include "updraft/fleet/ScriptToken.h"
 
+#include <QSet>
 #include <QString>
 
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -36,6 +38,8 @@ public:
     Completions complete(const QString& script, int position) const override;
 
 private:
+    static void addWords(const std::vector<std::string>& list, QSet<QString>* words);
+
     QString m_id;
     const fleet::ScriptLexer* m_lexer;
 };

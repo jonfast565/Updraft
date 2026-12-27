@@ -9,57 +9,50 @@ namespace updraft::desk
 std::shared_ptr<Picture> Picture::scaled(const Image& from, int width, int height)
 {
     auto out = std::make_shared<Picture>(width, height);
-    const std::uint8_t* src = from.pixels();
 
-    if (!src)
+    if (!from.pixels())
     {
         return nullptr;
     }
 
-    struct Column
-    {
-        int at;
-        int next;
-        std::uint32_t part;
-    };
-
-    std::vector<Column> columns(static_cast<std::size_t>(width));
-    const auto map = [](int i, int n, int m)
-    {
-        // where output pixel i of n falls among m
-        const std::int64_t most = std::max<std::int64_t>(0, (std::int64_t(2 * i + 1) * m * 256 / (2 * n)) - 128);
-        const int at = std::min(int(most >> 8), m - 1);
-        return Column
-        {
-            at,
-            std::min(at + 1, m - 1),
-            std::uint32_t(most & 255)
-        };
-    };
+    std::vector<Between> columns(static_cast<std::size_t>(width));
 
     for (int x = 0; x < width; ++x)
     {
-        columns[std::size_t(x)] = map(x, width, from.width());
+        columns[std::size_t(x)] = fallsAt(x, width, from.width());
     }
 
     for (int y = 0; y < height; ++y)
     {
-        const Column column = map(y, height, from.height());
-        const std::uint8_t* a = src + std::ptrdiff_t(column.at) * from.stride();
-        const std::uint8_t* b = src + std::ptrdiff_t(column.next) * from.stride();
-        std::uint8_t* to = out->data() + std::ptrdiff_t(y) * out->stride();
-        for (const Column& c : columns)
-        {
-            for (int k = 0; k < 4; ++k)
-            {
-                const std::uint32_t top = a[c.at * 4 + k] * (256 - c.part) + a[c.next * 4 + k] * c.part;
-                const std::uint32_t low = b[c.at * 4 + k] * (256 - c.part) + b[c.next * 4 + k] * c.part;
-                *to++ = std::uint8_t((top * (256 - column.part) + low * column.part) >> 16);
-            }
-        }
+        scaleRow(from, fallsAt(y, height, from.height()), columns, out->data() + std::ptrdiff_t(y) * out->stride());
     }
 
     return out;
+}
+
+Picture::Between Picture::fallsAt(int i, int count, int sourceCount)
+{
+    const std::int64_t most =
+        std::max<std::int64_t>(0, (std::int64_t(2 * i + 1) * sourceCount * 256 / (2 * count)) - 128);
+    const int at = std::min(int(most >> 8), sourceCount - 1);
+    return { at, std::min(at + 1, sourceCount - 1), std::uint32_t(most & 255) };
+}
+
+void Picture::scaleRow(const Image& from, const Between& row, const std::vector<Between>& columns, std::uint8_t* to)
+{
+    const std::uint8_t* upper = from.pixels() + std::ptrdiff_t(row.at) * from.stride();
+    const std::uint8_t* lower = from.pixels() + std::ptrdiff_t(row.next) * from.stride();
+    const std::uint32_t lowerPart = row.part;
+    for (const Between& column : columns)
+    {
+        const std::uint32_t part = column.part;
+        for (int k = 0; k < 4; ++k)
+        {
+            const std::uint32_t top = upper[column.at * 4 + k] * (256 - part) + upper[column.next * 4 + k] * part;
+            const std::uint32_t low = lower[column.at * 4 + k] * (256 - part) + lower[column.next * 4 + k] * part;
+            *to++ = std::uint8_t((top * (256 - lowerPart) + low * lowerPart) >> 16);
+        }
+    }
 }
 
 } // namespace updraft::desk

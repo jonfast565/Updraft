@@ -13,6 +13,7 @@
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/RunResult.h"
 #include "updraft/legacy/State.h"
 #include "updraft/model/Trust.h"
 
@@ -88,7 +89,12 @@ private:
     static std::string fileBytes(const std::string& interpreter, const std::string& body);
 
     Outcome obey(Waiting& w, const Updates& updates, base::Json* result);
-    Outcome script(const Waiting& w, base::Json* result);
+    bool takeOne(const std::string& envelope); // false: it couldn't be remembered, so it doesn't count
+    Outcome script(const Waiting& waiting, base::Json* result);
+    RunResult runScript(const fleet::Script& script, const std::string& file, const std::string& said);
+    base::Json checked(const fleet::Script& script, const RunResult& ran, const std::string& text,
+                       bool* pass) const; // what each of its checks came to
+    static Outcome outcomeOf(const RunResult& ran, bool pass);
     Outcome schedule(const Waiting& w);
     Outcome message(const Waiting& w);
     Outcome

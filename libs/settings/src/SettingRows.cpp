@@ -87,33 +87,38 @@ Json SettingRows::toJson() const
 {
     Json list = Json::Array{};
 
-    for (const SettingRow& r : rows)
+    for (const SettingRow& row : rows)
     {
-        Json json = Json().set("path", r.path).set("source", sourceName(r.source));
-
-        for (const auto& [key, v] :
-             { std::pair<const char*, const Json*>{ "value", &r.value }, { "own", &r.own }, { "fleet", &r.fleet } })
-        {
-            if (!v->isNull())
-            {
-                json.set(key, *v);
-            }
-        }
-
-        if (!r.lock.empty())
-        {
-            json.set("lock", r.lock);
-        }
-
-        if (!r.system.empty())
-        {
-            json.set("system", SystemReport::toJson(r.system));
-        }
-
-        list.push(std::move(json));
+        list.push(rowJson(row));
     }
 
     return Json().set("version", version).set("rows", std::move(list));
+}
+
+Json SettingRows::rowJson(const SettingRow& row)
+{
+    Json json = Json().set("path", row.path).set("source", sourceName(row.source));
+
+    for (const auto& [key, value] :
+         { std::pair<const char*, const Json*>{ "value", &row.value }, { "own", &row.own }, { "fleet", &row.fleet } })
+    {
+        if (!value->isNull())
+        {
+            json.set(key, *value);
+        }
+    }
+
+    if (!row.lock.empty())
+    {
+        json.set("lock", row.lock);
+    }
+
+    if (!row.system.empty())
+    {
+        json.set("system", SystemReport::toJson(row.system));
+    }
+
+    return json;
 }
 
 std::optional<SettingRows> SettingRows::fromJson(const Json& o)

@@ -371,6 +371,20 @@ std::string ProxmoxSetup::checkNewBridge()
     return {};
 }
 
+std::string ProxmoxSetup::wayOut() const
+{
+    std::error_code ec;
+    for (const auto& port : fs::directory_iterator(Fs::path(m_opt.sysNet + "/" + m_opt.bridge + "/brif"), ec))
+    {
+        if (std::string name = Fs::utf8(port.path().filename()); !guestPort(name))
+        {
+            return name;
+        }
+    }
+
+    return {};
+}
+
 // The boot server answers DHCP: never on a bridge with a way out of this machine.
 std::string ProxmoxSetup::checkNetboot()
 {
@@ -379,14 +393,10 @@ std::string ProxmoxSetup::checkNetboot()
         return {};
     }
 
-    std::error_code ec;
-    for (const auto& port : fs::directory_iterator(Fs::path(m_opt.sysNet + "/" + m_opt.bridge + "/brif"), ec))
+    if (const std::string port = wayOut(); !port.empty())
     {
-        if (const std::string name = Fs::utf8(port.path().filename()); !guestPort(name))
-        {
-            return m_opt.bridge + " has the port " + name +
-                   ": a boot server answers DHCP, so it needs a bridge without one";
-        }
+        return m_opt.bridge + " has the port " + port +
+               ": a boot server answers DHCP, so it needs a bridge without one";
     }
 
     const Json& old = m_config["netboot"];
@@ -403,7 +413,14 @@ std::string ProxmoxSetup::checkNetboot()
     const std::string state = m_config["state_dir"].isString() ? m_config["state_dir"].asString() : "/var/lib/updraft";
     m_downloads =
         m_config["downloads"]["dir"].isString() ? m_config["downloads"]["dir"].asString() : state + "/downloads";
+    findLoaders();
+    return m_loaders.empty() ? "--netboot needs dnsmasq and iPXE: apt install --no-install-recommends dnsmasq-base ipxe"
+                             : "";
+}
 
+// The first of each kind that is there.
+void ProxmoxSetup::findLoaders()
+{
     struct Known
     {
         const char* key;
@@ -411,7 +428,7 @@ std::string ProxmoxSetup::checkNetboot()
         const char* name;
     };
 
-    for (const Known& k :
+    for (const Known& known :
          {
              Known
              {
@@ -439,22 +456,19 @@ std::string ProxmoxSetup::checkNetboot()
              }
          })
     {
-        const std::string from = m_opt.loaders + "/" + k.file;
-        const auto hasKey = [&](const Loader& l)
+        const std::string from = m_opt.loaders + "/" + known.file;
+        const auto hasKey = [&](const Loader& loader)
         {
-            return l.key == k.key;
+            return loader.key == known.key;
         };
 
         const bool have = std::ranges::any_of(m_loaders, hasKey);
         const auto digest = have ? std::nullopt : base::Sha256::file(from);
         if (digest)
         {
-            m_loaders.push_back({ k.key, from, k.name, base::Crypto::toHex(*digest) });
+            m_loaders.push_back({ known.key, from, known.name, base::Crypto::toHex(*digest) });
         }
     }
-
-    return m_loaders.empty() ? "--netboot needs dnsmasq and iPXE: apt install --no-install-recommends dnsmasq-base ipxe"
-                             : "";
 }
 
 // A token is shown once, when it is made. One the config does not hold may be another agent's.

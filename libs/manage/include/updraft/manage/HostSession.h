@@ -91,6 +91,11 @@ private:
     bool stale(int turn) const; // this log is not wanted any more
 
     void answer(const Messages::List& q);
+    // Each sends what there is and says why there is no more of it.
+    std::string sendList(const Messages::List& q);
+    std::string sendServices(std::uint32_t id);
+    std::string sendProcesses(std::uint32_t id);
+    std::string sendSources(std::uint32_t id);
     void answer(const Messages::Act& q);
     void answer(const Messages::End& q);
     std::string endProcess(const Messages::End& q, std::string* name);

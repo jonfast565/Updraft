@@ -1086,59 +1086,21 @@ void HostSession::welcome()
 
 void HostSession::sendPicture(Clock::time_point now)
 {
-    Frame frame;
-    Pacer::Quality quality;
-    bool key = false;
+    auto due = takeDue(now);
 
+    // looked at again for every picture, not only now and then
+    if (!due || !usableOrKeyNext())
     {
-        const std::lock_guard lock(m_lock);
-
-        if (m_state != State::Live || !m_pacer || !m_pacer->maySend(now) || linkFull())
-        {
-            return;
-        }
-
-        quality = m_pacer->quality();
-        key = m_needKey;
-
-        if (m_slot)
-        {
-            frame = std::move(*m_slot);
-            m_slot.reset();
-            m_touchUps = m_codec == Codec::H264 ? 3 : 0;
-        }
-        else if (m_last && (key || (m_touchUps > 0 && now >= m_pacer->nextAt() + milliseconds(100))))
-        {
-            frame.image =
-                m_last; // an idle screen: a key frame that was asked for, or a sharper copy of the last picture
-            frame.captured = now;
-            --m_touchUps;
-        }
-        else
-        {
-            return;
-        }
-
-        m_needKey = false;
-        m_pacer->began(now);
-    }
-
-    if (!usable())
-    {
-        // looked at again for every picture, not only now and then
-        const std::lock_guard lock(m_lock);
-        m_needKey = true;
         return;
     }
 
+    Frame& frame = due->frame;
+    const Pacer::Quality& quality = due->quality;
     m_last = frame.image;
 
     if (quality.scale < 1)
     {
-        const int w = std::max(2, int(frame.image->width() * quality.scale) & ~1);
-        const int h = std::max(2, int(frame.image->height() * quality.scale) & ~1);
-        frame.image = Picture::scaled(*frame.image, w, h);
-        frame.dirty.clear();
+        shrink(&frame, quality.scale);
     }
 
     if (!frame.image)
@@ -1149,13 +1111,11 @@ void HostSession::sendPicture(Clock::time_point now)
     const double pixels = double(frame.image->width()) * frame.image->height() / (1920.0 * 1080);
     m_encoder->configure({ int(quality.bitrate * std::clamp(pixels, 0.5, 2.5)), quality.fps });
     std::string why;
-    const auto encoded = m_encoder->encode(frame, key, &why);
+    const auto encoded = m_encoder->encode(frame, due->key, &why);
 
-    if (!usable())
+    // locked while it was encoded: the viewer does not get it, so the next must stand alone
+    if (!usableOrKeyNext())
     {
-        // locked while it was encoded: the viewer does not get it, so the next must stand alone
-        const std::lock_guard lock(m_lock);
-        m_needKey = true;
         return;
     }
 
@@ -1174,7 +1134,68 @@ void HostSession::sendPicture(Clock::time_point now)
         return end("capture");
     }
 
-    const std::lock_guard lock(m_lock); // the system's encoder gave up: go on without it
+    goOnWithTiles();
+}
+
+std::optional<HostSession::DuePicture> HostSession::takeDue(Clock::time_point now)
+{
+    const std::lock_guard lock(m_lock);
+
+    if (m_state != State::Live || !m_pacer || !m_pacer->maySend(now) || linkFull())
+    {
+        return std::nullopt;
+    }
+
+    DuePicture due;
+    due.quality = m_pacer->quality();
+    due.key = m_needKey;
+
+    if (m_slot)
+    {
+        due.frame = std::move(*m_slot);
+        m_slot.reset();
+        m_touchUps = m_codec == Codec::H264 ? 3 : 0;
+    }
+    else if (m_last && (due.key || (m_touchUps > 0 && now >= m_pacer->nextAt() + milliseconds(100))))
+    {
+        // an idle screen: a key frame that was asked for, or a sharper copy of the last picture
+        due.frame.image = m_last;
+        due.frame.captured = now;
+        --m_touchUps;
+    }
+    else
+    {
+        return std::nullopt;
+    }
+
+    m_needKey = false;
+    m_pacer->began(now);
+    return due;
+}
+
+bool HostSession::usableOrKeyNext()
+{
+    if (usable())
+    {
+        return true;
+    }
+
+    const std::lock_guard lock(m_lock);
+    m_needKey = true;
+    return false;
+}
+
+void HostSession::shrink(Frame* frame, double scale)
+{
+    const int width = std::max(2, int(frame->image->width() * scale) & ~1);
+    const int height = std::max(2, int(frame->image->height() * scale) & ~1);
+    frame->image = Picture::scaled(*frame->image, width, height);
+    frame->dirty.clear();
+}
+
+void HostSession::goOnWithTiles()
+{
+    const std::lock_guard lock(m_lock);
     m_codec = m_tiles;
     m_encoder = Codecs::encoder(m_tiles);
     m_pacer = std::make_unique<Pacer>(m_viewerFps, false);

@@ -132,22 +132,25 @@ int ResultsDesk::count(const QJsonObject& targets) const
 
     QSet<QString> ids;
 
-    for (const QJsonValue& m : named)
+    for (const QJsonValue& id : named)
     {
-        if (!m_client->machine(m.toString()).isEmpty())
+        if (!m_client->machine(id.toString()).isEmpty())
         {
-            ids.insert(m.toString());
+            ids.insert(id.toString());
         }
     }
 
-    for (const QJsonValue& m : machines)
+    const auto isTargeted = [&groups](const QJsonValue& group)
     {
-        for (const QJsonValue& g : m[u"host_groups"].toArray())
+        return groups.contains(group);
+    };
+
+    for (const QJsonValue& machine : machines)
+    {
+        const QJsonArray its = machine[u"host_groups"].toArray();
+        if (std::ranges::any_of(its, isTargeted))
         {
-            if (groups.contains(g))
-            {
-                ids.insert(m[u"id"].toString());
-            }
+            ids.insert(machine[u"id"].toString());
         }
     }
 

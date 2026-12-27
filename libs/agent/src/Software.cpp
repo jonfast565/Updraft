@@ -524,25 +524,32 @@ void AgentEngine::rememberVersion(const std::string& product, const std::string&
     }
 }
 
-void AgentEngine::rememberVersions(const PackageJob::Result& r)
+void AgentEngine::rememberVersions(const PackageJob::Result& result)
 {
     const auto names = m_catalogue->systemNames(systemManager(), m_now());
-    for (const auto* versions : { &r.before, &r.versions })
+    for (const auto* versions : { &result.before, &result.versions })
     {
         for (const auto& [package, version] : *versions)
         {
-            if (const auto it = names.find(package); it != names.end())
-            {
-                rememberVersion(it->second, version);
-            }
+            rememberPackage(package, version, names);
+        }
+    }
+}
 
-            for (const ProductConfig& pc : systemProducts())
-            {
-                if (pc.package == package)
-                {
-                    rememberVersion(pc.name, version);
-                }
-            }
+// names: package -> the product it is in the catalogue.
+void AgentEngine::rememberPackage(const std::string& package, const std::string& version,
+                                  const std::map<std::string, std::string>& names)
+{
+    if (const auto it = names.find(package); it != names.end())
+    {
+        rememberVersion(it->second, version);
+    }
+
+    for (const ProductConfig& product : systemProducts())
+    {
+        if (product.package == package)
+        {
+            rememberVersion(product.name, version);
         }
     }
 }
@@ -782,36 +789,42 @@ bool AgentEngine::askedLately(const std::string& id) const
     return at && SoftwareOffer::stands(*at, m_now());
 }
 
+void AgentEngine::addShown(const Catalog& catalog, const Here& machine, std::vector<std::string>* ids) const
+{
+    for (const Catalog::Package& package : catalog.packages)
+    {
+        if (package.id == OwnUpdate::kId)
+        {
+            continue; // it keeps itself up to date: nothing to choose here
+        }
+
+        const auto grant = m_catalogue->grant(package.id, m_now());
+        const bool here = grant &&
+                          (grant->kind == Grant::Kind::Release || !grant->systemName(machine.manager).empty()) &&
+                          package.runsOn(m_config.platform);
+        if (m_chosen->find(package.id) ||
+            (package.listed && package.isFor(m_config.audiences()) && (here || !installedOf(package.id).empty())))
+        {
+            ids->push_back(package.id);
+        }
+    }
+}
+
 // Somebody looking for software sees what could ever be installed here, and everything that is.
-std::vector<std::string> AgentEngine::shownPackages(const Here& h) const
+std::vector<std::string> AgentEngine::shownPackages(const Here& machine) const
 {
     std::vector<std::string> ids;
 
     if (const Catalog* catalog = m_catalogue->current())
     {
-        for (const Catalog::Package& p : catalog->packages)
-        {
-            if (p.id == OwnUpdate::kId)
-            {
-                continue; // it keeps itself up to date: nothing to choose here
-            }
-
-            const auto grant = m_catalogue->grant(p.id, m_now());
-            const bool here = grant && (grant->kind == Grant::Kind::Release || !grant->systemName(h.manager).empty()) &&
-                              p.runsOn(m_config.platform);
-            if (m_chosen->find(p.id) ||
-                (p.listed && p.isFor(m_config.audiences()) && (here || !installedOf(p.id).empty())))
-            {
-                ids.push_back(p.id);
-            }
-        }
+        addShown(*catalog, machine, &ids);
     }
 
-    for (const Chosen::Entry* e : m_chosen->all())
+    for (const Chosen::Entry* entry : m_chosen->all())
     {
-        if (!m_catalogue->find(e->id))
+        if (!m_catalogue->find(entry->id))
         {
-            ids.push_back(e->id);
+            ids.push_back(entry->id);
         }
     }
 

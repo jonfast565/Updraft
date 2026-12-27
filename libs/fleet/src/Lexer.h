@@ -54,6 +54,7 @@ private:
 
     void comment();
 
+    bool backslash(); // moves past the one in a text; false when nothing that may follow it does
     void string();
 
     void word();

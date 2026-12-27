@@ -29,6 +29,11 @@ struct UPDRAFT_RESULTS_EXPORT ValueTable
 
     // nullopt when some output is something else, cut short or missing.
     static std::optional<ValueTable> of(const Report& r, const std::vector<std::size_t>& which, const TextStore& texts);
+
+private:
+    static bool isWhole(const Row& row, const TextStore& texts);
+    static void addColumns(const base::Json& object, std::vector<std::string>* columns);
+    static std::string valueOf(const base::Json& object, const std::string& column);
 };
 
 } // namespace updraft::results

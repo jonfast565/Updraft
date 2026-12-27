@@ -81,6 +81,7 @@ public:
 private:
     static std::string walk(const base::Json& settings, const std::string& before,
                             const std::function<std::string(const SettingsSchema::Entry&, const base::Json&)>& each);
+    static base::Json byName(const base::Json& below, base::Json value); // laid over it entry by entry
 };
 
 } // namespace updraft

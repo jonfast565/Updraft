@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <string>
 
 namespace updraft::base
 {
@@ -34,6 +35,9 @@ public:
     }
 
     static LocalDateTime from(local_seconds t);
+
+private:
+    static const time_zone* called(const std::string& name); // null when the database has none of that name
 };
 
 #endif

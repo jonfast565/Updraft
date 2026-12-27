@@ -396,41 +396,46 @@ bool PolicyChanges::only(std::string_view what) const
     return m_list.size() == 1 && m_list[0]["do"].asString() == what;
 }
 
+std::string PolicyChanges::describeOne(const Json& change)
+{
+    if (const auto back = StepBack::parse(text(change, "document"), nullptr))
+    {
+        return "step-back " + back->product + " " + back->from + " -> " + back->to + " (until " +
+               base::Time::toIso(back->until) + ")";
+    }
+
+    std::vector<std::string> words{ text(change, "do") };
+    std::vector<std::string> more;
+
+    for (const PolicyChangesField& field : kinds().at(text(change, "do")).fields)
+    {
+        if (!change.contains(field.name))
+        {
+            continue;
+        }
+
+        const Json& given = change[field.name];
+        const std::string value = given.isString() ? given.asString() : given.dump();
+        if (field.needed && field.type == PolicyChangesType::Text && std::string(field.name) != "channel")
+        {
+            words.push_back(value);
+        }
+        else
+        {
+            more.push_back(std::string(field.name) + " " + value);
+        }
+    }
+
+    return base::Text::join(words, " ") + (more.empty() ? "" : " (" + base::Text::join(more, ", ") + ")");
+}
+
 std::string PolicyChanges::describe() const
 {
     std::vector<std::string> all;
 
-    for (const Json& c : m_list)
+    for (const Json& change : m_list)
     {
-        if (const auto back = StepBack::parse(text(c, "document"), nullptr))
-        {
-            all.push_back("step-back " + back->product + " " + back->from + " -> " + back->to + " (until " +
-                          base::Time::toIso(back->until) + ")");
-            continue;
-        }
-
-        std::vector<std::string> words{ text(c, "do") };
-        std::vector<std::string> more;
-
-        for (const PolicyChangesField& f : kinds().at(text(c, "do")).fields)
-        {
-            if (!c.contains(f.name))
-            {
-                continue;
-            }
-
-            const std::string value = c[f.name].isString() ? c[f.name].asString() : c[f.name].dump();
-            if (f.needed && f.type == PolicyChangesType::Text && std::string(f.name) != "channel")
-            {
-                words.push_back(value);
-            }
-            else
-            {
-                more.push_back(std::string(f.name) + " " + value);
-            }
-        }
-
-        all.push_back(base::Text::join(words, " ") + (more.empty() ? "" : " (" + base::Text::join(more, ", ") + ")"));
+        all.push_back(describeOne(change));
     }
 
     return base::Text::join(all, "; ");

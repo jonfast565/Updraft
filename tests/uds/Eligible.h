@@ -28,7 +28,8 @@ public:
     static bool program(const uds::Program& p);
 
 private:
-    static bool code(const std::vector<uds::Instr>& c);
+    static bool code(const std::vector<uds::Instr>& instructions);
+    static bool insideTexts(const std::vector<std::string>& texts);
 
     // Text that cannot name a place outside the sandbox: no absolute path, drive, home or parent folder.
     static bool insideText(const std::string& s);

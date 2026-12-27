@@ -40,6 +40,8 @@ private:
         [m_view showAll];
     }
 
+    bool shelfStep(const std::string& what, const std::string& with, int number); // what the tab with the software does
+
     bool program(const std::string& name);
 
     static NSButton* button(NSView* in, NSString* title);

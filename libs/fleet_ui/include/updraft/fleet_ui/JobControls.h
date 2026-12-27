@@ -39,6 +39,11 @@ public:
     static bool paused(const QJsonObject& job);
     static QString describe(const QJsonObject& job); // "Script (bash)", "Install acme 2.1.0"
     static QString opText(fleet::JobControl::Op op); // "Stop", "Pause", "Resume"
+private:
+    static Allowed anyTime(const QJsonObject& job);
+    static Allowed whileWaiting(const QJsonObject& job);
+    static Allowed onlyStop(const QJsonObject& job);
+    static Allowed neverForVms(const QJsonObject& job);
 };
 
 } // namespace updraft::fleet_ui

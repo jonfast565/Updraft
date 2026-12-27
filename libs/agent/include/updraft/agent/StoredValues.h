@@ -10,6 +10,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/base/Time.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -43,6 +44,8 @@ public:
 
 private:
     static std::optional<std::chrono::minutes> offset(std::string_view zone, bool* local);
+    // Reads ":SS[.fff]" from *at on and moves *at behind it; true as well when there is none.
+    static bool readSeconds(std::string_view text, std::size_t* at, int* second, int* ms);
 };
 
 } // namespace updraft::agent

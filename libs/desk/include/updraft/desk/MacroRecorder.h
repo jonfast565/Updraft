@@ -47,6 +47,8 @@ private:
     void button(const InputEvent& e, Clock::time_point at);
     void keyDown(std::uint16_t usage, Clock::time_point at);
     void keyUp(std::uint16_t usage, Clock::time_point at);
+    void addHeldModifiers(fleet::MacroStep* step) const;
+    void takeOut(std::size_t step);
     void reach(Clock::time_point at); // the pause and the move before a step
     fleet::MacroStep& push(fleet::MacroStep::Kind kind);
 

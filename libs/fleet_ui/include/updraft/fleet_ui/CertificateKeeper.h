@@ -81,6 +81,10 @@ private:
 
     static std::optional<Due> expiry(const std::string& policy,
                                      base::TimePoint now); // by the date in the policy itself
+    // The certificate of `key`, if it ends later than `last`.
+    static std::optional<Due> later(std::optional<Due> last, const Account& account, const std::string& key);
+    static QList<Due> policyDue(const TrustFile& file, const std::string& policy, const std::string& signature,
+                                base::TimePoint now);
     void askForMine(base::TimePoint now);
     void leave(const std::string& fingerprint, const std::string& request);
     void renewWithSavedRoot();

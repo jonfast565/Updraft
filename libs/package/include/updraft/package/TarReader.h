@@ -46,7 +46,15 @@ private:
     static bool parseOctal(const char* p, int n, std::uint64_t* out);
     static std::string field(const char* p, int n);
 
+    static const char* kindOf(char type);
+    static std::optional<base::Error> readHeader(const char* b, TarEntry* entry);
+    static std::optional<base::Error> checkRest(const char* data, std::int64_t size);
+
     std::optional<base::Error> block(const char* b);
+    std::optional<base::Error> endEntry();
+    // The next piece, as much of it as belongs together: `*taken` bytes.
+    std::optional<base::Error> take(const char* data, std::int64_t size, std::int64_t* taken);
+    std::optional<base::Error> takeData(const char* data, std::int64_t size, std::int64_t* taken);
     Handler m_h;
     std::string m_buf;
     std::int64_t m_dataLeft = 0;

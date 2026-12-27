@@ -31,24 +31,7 @@ std::vector<X11DesktopMonitor> X11DesktopMonitor::all(const X& x)
 {
     std::vector<X11DesktopMonitor> out;
 #ifdef UPDRAFT_DESK_XRANDR
-    int n = 0;
-
-    if (XRRMonitorInfo* info = XRRGetMonitors(x.d, x.root(), True, &n))
-    {
-        for (int i = 0; i < n; ++i)
-        {
-            char* name = XGetAtomName(x.d, info[i].name);
-            out.push_back(
-                { name ? name : "Display", info[i].x, info[i].y, info[i].width, info[i].height, info[i].primary != 0 });
-
-            if (name)
-            {
-                XFree(name);
-            }
-        }
-
-        XRRFreeMonitors(info);
-    }
+    out = fromXrandr(x);
 #endif
 
     if (out.empty())
@@ -59,5 +42,34 @@ std::vector<X11DesktopMonitor> X11DesktopMonitor::all(const X& x)
 
     return out;
 }
+
+#ifdef UPDRAFT_DESK_XRANDR
+std::vector<X11DesktopMonitor> X11DesktopMonitor::fromXrandr(const X& x)
+{
+    std::vector<X11DesktopMonitor> out;
+    int count = 0;
+    XRRMonitorInfo* info = XRRGetMonitors(x.d, x.root(), True, &count);
+
+    if (!info)
+    {
+        return out;
+    }
+
+    for (int i = 0; i < count; ++i)
+    {
+        char* name = XGetAtomName(x.d, info[i].name);
+        out.push_back(
+            { name ? name : "Display", info[i].x, info[i].y, info[i].width, info[i].height, info[i].primary != 0 });
+
+        if (name)
+        {
+            XFree(name);
+        }
+    }
+
+    XRRFreeMonitors(info);
+    return out;
+}
+#endif
 
 } // namespace updraft::desk

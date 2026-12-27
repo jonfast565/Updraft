@@ -6,6 +6,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
 #include "updraft/fleet/SerialsJson.h"
@@ -138,6 +139,13 @@ struct UPDRAFT_LEGACY_EXPORT State
 
     std::string toJson() const;
     static std::optional<State> fromJson(std::string_view json, std::string* error);
+
+private:
+    void writeProducts(base::Json* all) const; // and what became of them
+    void writeFleet(base::Json* all) const;    // what it knows as a member of one
+    void writeReports(base::Json* all) const;  // to its server
+    bool readProducts(const base::Json& doc, std::string* error);
+    void readReports(const base::Json& doc); // and the history
 };
 
 } // namespace updraft::legacy

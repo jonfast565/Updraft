@@ -368,23 +368,55 @@ std::string FleetCommand::profilesFor(const std::string& profiles, const std::st
     return Json().set("profiles", Json::Array{ std::move(profile) }).dump(2) + "\n";
 }
 
-// updraftctl fleet vm example --dir DIR --hypervisor NAME: a VM list and the netboot profiles that install it (Debian
-// or Windows, the hypervisor's guest tools), with the same MAC in both.
-int FleetCommand::vm(const std::vector<std::string>& args)
+CommandLine FleetCommand::vmOptions()
 {
-    using updraft::fleet::ProfilesFile;
     CommandLine line("updraftctl fleet vm", "Virtual machines for the VM host role");
     line.add({ "dir", "folder", "where to write vms.json, profiles.json and the answer file", "" })
         .add({ "hypervisor", "name", updraft::fleet::Vms::hypervisorList(), "" })
         .add({ "guest", "name", "debian (default) or windows", "" })
         .add({ "arch", "name", "arm64 or amd64 (default: arm64 on a Mac's hypervisors, amd64 on the others)", "" })
         .positionals(1, 1, "example");
+    return line;
+}
+
+Json FleetCommand::vmSpec(const std::string& guest, const std::string& arch)
+{
+    const bool windows = guest == "windows";
+    return Json()
+        .set("arch", arch)
+        .set("cpus", windows ? 4 : 2)
+        .set("memory_mib", windows ? 4096 : 2048)
+        .set("disk_gib", windows ? 64 : 20)
+        .set("guest", guest);
+}
+
+void FleetCommand::sayNext(const std::string& dir, const std::string& guest, const std::string& arch)
+{
+    std::cout
+        << (guest == "windows"
+                ? "next: copy WinPE's files out of the ISO (updraftctl fleet netboot windows-files), fetch them, the drivers, the\n"
+                  "      tools .zip and ipxe-" +
+                      arch + ".efi to the VM host, set the lab password, put their SHA-256s in, then\n"
+                : "next: fetch the " + arch + " kernel and initrd and ipxe-" + arch +
+                      ".efi to the VM host, put their SHA-256s in, then\n")
+        << "      updraftctl fleet push ... --action netboot --profiles " << dir
+        << "/profiles.json --machine VM_HOST_ID\n"
+        << "      updraftctl fleet push ... --action vm --vms " << dir << "/vms.json --machine VM_HOST_ID\n";
+}
+
+// updraftctl fleet vm example --dir DIR --hypervisor NAME: a VM list and the netboot profiles that install it (Debian
+// or Windows, the hypervisor's guest tools), with the same MAC in both.
+int FleetCommand::vm(const std::vector<std::string>& args)
+{
+    using updraft::fleet::ProfilesFile;
+    CommandLine line = vmOptions();
     std::string why;
-    const std::string hv = line.parse(args, &why) && !line.helpRequested() ? line.value("hypervisor") : std::string();
+    const std::string hypervisor =
+        line.parse(args, &why) && !line.helpRequested() ? line.value("hypervisor") : std::string();
     const std::string guest = line.isSet("guest") ? line.value("guest") : "debian";
-    const auto matches = [&](const VmExample& e)
+    const auto matches = [&](const VmExample& example)
     {
-        return hv == e.hypervisor;
+        return hypervisor == example.hypervisor;
     };
 
     const auto found = std::find_if(std::begin(kVmExamples), std::end(kVmExamples), matches);
@@ -401,28 +433,22 @@ int FleetCommand::vm(const std::vector<std::string>& args)
         return Verbs::kUsage;
     }
 
-    const bool windows = guest == "windows";
     const ProfilesFile::Example example = ProfilesFile::example(guest, arch, found->guestTools);
     Json vm;
     vm.set("op", "create")
         .set("name", "lab01")
-        .set("hypervisor", hv)
+        .set("hypervisor", hypervisor)
         .set("mac", found->mac)
         .set("network", "lab")
         .set("boot", found->boot)
         .set("start", true);
 
-    if (hv == "tart")
+    if (hypervisor == "tart")
     {
         return tartExample(std::move(vm), line.value("dir"));
     }
 
-    vm.set("spec", Json()
-                       .set("arch", arch)
-                       .set("cpus", windows ? 4 : 2)
-                       .set("memory_mib", windows ? 4096 : 2048)
-                       .set("disk_gib", windows ? 64 : 20)
-                       .set("guest", guest));
+    vm.set("spec", vmSpec(guest, arch));
     Json list = Json::Array{};
     list.push(std::move(vm));
 
@@ -446,18 +472,9 @@ int FleetCommand::vm(const std::vector<std::string>& args)
         return rc;
     }
 
-    std::cout
-        << "wrote " << dir << "/vms.json, profiles.json and " << example.configName << " (lab01, " << found->mac
-        << ", on the owner's network \"lab\")\n"
-        << (windows
-                ? "next: copy WinPE's files out of the ISO (updraftctl fleet netboot windows-files), fetch them, the drivers, the\n"
-                  "      tools .zip and ipxe-" +
-                      arch + ".efi to the VM host, set the lab password, put their SHA-256s in, then\n"
-                : "next: fetch the " + arch + " kernel and initrd and ipxe-" + arch +
-                      ".efi to the VM host, put their SHA-256s in, then\n")
-        << "      updraftctl fleet push ... --action netboot --profiles " << dir
-        << "/profiles.json --machine VM_HOST_ID\n"
-        << "      updraftctl fleet push ... --action vm --vms " << dir << "/vms.json --machine VM_HOST_ID\n";
+    std::cout << "wrote " << dir << "/vms.json, profiles.json and " << example.configName << " (lab01, " << found->mac
+              << ", on the owner's network \"lab\")\n";
+    sayNext(dir, guest, arch);
     return Verbs::kOk;
 }
 
@@ -568,16 +585,40 @@ std::string FleetCommand::newestVersionLine(const Json& product, double maxRate,
            Verbs::num(newest["failed"]) + " failed (" + pct + "%)";
 }
 
+bool FleetCommand::isWholeId(const std::string& id)
+{
+    return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+// The ids that `given` could mean: a whole id, the start of one, or a label.
+std::vector<std::string> FleetCommand::idsOf(const Json& machines, const std::string& given)
+{
+    std::vector<std::string> found;
+
+    for (const Json& machine : machines.array())
+    {
+        const std::string& id = machine["id"].asString();
+        const std::string& label = machine["label"].asString();
+
+        if (id == given)
+        {
+            return { id };
+        }
+
+        if (label == given || (given.size() >= kShortestId && id.starts_with(given)))
+        {
+            found.push_back(id);
+        }
+    }
+
+    return found;
+}
+
 std::optional<std::vector<std::string>> FleetCommand::machineIds(const std::string& server, const std::string& token,
                                                                  const std::vector<std::string>& given,
                                                                  std::string* error)
 {
-    const auto whole = [](const std::string& id)
-    {
-        return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos;
-    };
-
-    if (std::ranges::all_of(given, whole))
+    if (std::ranges::all_of(given, isWholeId))
     {
         return given;
     }
@@ -591,44 +632,27 @@ std::optional<std::vector<std::string>> FleetCommand::machineIds(const std::stri
 
     std::vector<std::string> out;
 
-    for (const std::string& g : given)
+    for (const std::string& one : given)
     {
-        if (whole(g))
+        if (isWholeId(one))
         {
-            out.push_back(g);
+            out.push_back(one);
             continue;
         }
 
-        std::vector<std::string> found;
-
-        for (const Json& m : (*answer)["machines"].array())
-        {
-            const std::string& id = m["id"].asString();
-            const std::string& label = m["label"].asString();
-
-            if (id == g)
-            {
-                found = { id };
-                break;
-            }
-
-            if (label == g || (g.size() >= kShortestId && id.starts_with(g)))
-            {
-                found.push_back(id);
-            }
-        }
+        const std::vector<std::string> found = idsOf((*answer)["machines"], one);
 
         if (found.size() != 1)
         {
-            *error = found.empty() ? "no machine is \"" + g + "\" (updraftctl fleet machines lists them)"
-                                   : "\"" + g + "\" could be " + std::to_string(found.size()) +
+            *error = found.empty() ? "no machine is \"" + one + "\" (updraftctl fleet machines lists them)"
+                                   : "\"" + one + "\" could be " + std::to_string(found.size()) +
                                          " machines: " + Text::join(found, ", ");
             return std::nullopt;
         }
 
-        if (found[0] != g)
+        if (found[0] != one)
         {
-            std::cerr << g << " is " << found[0] << "\n";
+            std::cerr << one << " is " << found[0] << "\n";
         }
 
         out.push_back(found[0]);
@@ -660,116 +684,128 @@ bool FleetCommand::completeIds(CommandLine* p, const std::vector<std::string>& o
     return true;
 }
 
-int FleetCommand::run(const std::vector<std::string>& args)
+std::optional<int> FleetCommand::runOther(const std::vector<std::string>& args)
 {
-    if (!args.empty() && LoginCommand::owns(args[0]))
+    if (args.empty())
+    {
+        return std::nullopt;
+    }
+
+    if (LoginCommand::owns(args[0]))
     {
         return LoginCommand::run(args);
     }
 
-    if (!args.empty() && CareCommand::owns(args[0]))
+    if (CareCommand::owns(args[0]))
     {
         return CareCommand::run(args);
     }
 
-    if (!args.empty() && SortingCommand::owns(args[0]))
+    if (SortingCommand::owns(args[0]))
     {
         return SortingCommand::run(args);
     }
 
-    if (!args.empty() && AssignCommand::owns(args[0]))
+    if (AssignCommand::owns(args[0]))
     {
         return AssignCommand::run(args);
     }
 
-    if (!args.empty() && MachinesCommand::owns(args[0]))
+    if (MachinesCommand::owns(args[0]))
     {
         return MachinesCommand::run(args);
     }
 
-    if (!args.empty() && args[0] == "trust")
+    if (args[0] == "trust")
     {
         return CertCommand::trust({ args.begin() + 1, args.end() }, { std::cout, std::cerr });
     }
 
-    if (!args.empty() && args[0] == "init")
+    using Command = int (*)(const std::vector<std::string>&);
+
+    static const std::map<std::string, Command> kCommands
     {
-        return EnrolCommand::run({ args.begin() + 1, args.end() });
+        {
+            "init",
+            &EnrolCommand::run
+        },
+        {
+            "doctor",
+            &DoctorCommand::run
+        },
+        {
+            "help",
+            &HelpCommand::run
+        },
+        {
+            "access-keys",
+            &AccessKeysCommand::run
+        },
+        {
+            "automation",
+            &AutomationCommand::run
+        },
+        {
+            "drafts",
+            &DraftsCommand::run
+        },
+        {
+            "alerts",
+            &AlertsCommand::run
+        },
+        {
+            "changes",
+            &ChangesCommand::run
+        },
+        {
+            "schedules",
+            &SchedulesCommand::run
+        },
+        {
+            "wake",
+            &WakeCommand::run
+        },
+        {
+            "rules",
+            &RulesCommand::run
+        },
+        {
+            "netboot",
+            &Verbs::netboot
+        },
+        {
+            "vm",
+            &FleetCommand::vm
+        },
+        {
+            "rollout",
+            &RolloutCommand::run
+        },
+        {
+            "macro",
+            &Verbs::macro
+        },
+        {
+            "results",
+            &ResultsCommand::run
+        }
+    };
+
+    const auto command = kCommands.find(args[0]);
+
+    if (command == kCommands.end())
+    {
+        return std::nullopt;
     }
 
-    if (!args.empty() && args[0] == "doctor")
-    {
-        return DoctorCommand::run({ args.begin() + 1, args.end() });
-    }
+    return command->second({ args.begin() + 1, args.end() });
+}
 
-    if (!args.empty() && args[0] == "help")
+int FleetCommand::run(const std::vector<std::string>& args)
+{
+    if (const auto code = runOther(args))
     {
-        return HelpCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "access-keys")
-    {
-        return AccessKeysCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "automation")
-    {
-        return AutomationCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "drafts")
-    {
-        return DraftsCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "alerts")
-    {
-        return AlertsCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "changes")
-    {
-        return ChangesCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "schedules")
-    {
-        return SchedulesCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "wake")
-    {
-        return WakeCommand::run({ args.begin() + 1, args.end() });
-    }
-
-    if (!args.empty() && args[0] == "rules")
-    {
-        return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
-    }
-
-    if (!args.empty() && args[0] == "netboot")
-    {
-        return Verbs::netboot(std::vector<std::string>(args.begin() + 1, args.end()));
-    }
-
-    if (!args.empty() && args[0] == "vm")
-    {
-        return vm(std::vector<std::string>(args.begin() + 1, args.end()));
-    }
-
-    if (!args.empty() && args[0] == "rollout")
-    {
-        return RolloutCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
-    }
-
-    if (!args.empty() && args[0] == "macro")
-    {
-        return Verbs::macro(std::vector<std::string>(args.begin() + 1, args.end()));
-    }
-
-    if (!args.empty() && args[0] == "results")
-    {
-        return ResultsCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
+        return *code;
     }
 
     if (args == std::vector<std::string>{ "scripts", "languages" })
@@ -778,8 +814,8 @@ int FleetCommand::run(const std::vector<std::string>& args)
     }
 
     CommandLine line = options();
-    std::string why;
 
+    std::string why;
     if (!line.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n" << kUsageText;
@@ -792,6 +828,33 @@ int FleetCommand::run(const std::vector<std::string>& args)
         return Verbs::kOk;
     }
 
+    return runVerb(line);
+}
+
+std::string FleetCommand::completeMachines(CommandLine* line)
+{
+    std::string why;
+    const bool push = line->positional()[0] == "push";
+    for (const char* option : { "machine", "vm-host" })
+    {
+        const auto typed = line->values(option);
+
+        if (!completeIds(line, { option }, &why))
+        {
+            return why;
+        }
+
+        if (push && !NamedMachines::meant(*line, typed, line->values(option)))
+        {
+            return "not approved";
+        }
+    }
+
+    return {};
+}
+
+int FleetCommand::runVerb(CommandLine& line)
+{
     using Handler = int (Verbs::*)() const;
 
     static const std::map<std::string, Handler> kVerbs
@@ -863,20 +926,9 @@ int FleetCommand::run(const std::vector<std::string>& args)
         return Verbs::kUsage;
     }
 
-    const bool push = line.positional()[0] == "push";
-    for (const char* option : { "machine", "vm-host" })
+    if (const std::string why = completeMachines(&line); !why.empty())
     {
-        const auto typed = line.values(option);
-
-        if (!completeIds(&line, { option }, &why))
-        {
-            return Verbs::fail(why);
-        }
-
-        if (push && !NamedMachines::meant(line, typed, line.values(option)))
-        {
-            return Verbs::fail("not approved");
-        }
+        return Verbs::fail(why);
     }
 
     const Verbs verbs(line);

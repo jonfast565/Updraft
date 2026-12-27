@@ -29,6 +29,12 @@ struct UfwRule
     static UfwRule of(const std::string& line);
 
     static std::string joined(const std::vector<std::string>& w, std::size_t from);
+
+private:
+    // Where the word behind `word` is, looked for from `from` on; 0 = nowhere.
+    static std::size_t after(const std::vector<std::string>& words, std::string_view word, std::size_t from);
+    void readLong(const std::vector<std::string>& words); // "from any to any port 22 proto tcp"
+    void readShort(const std::string& what);              // "22/tcp" or the name of an application
 };
 
 } // namespace updraft::agent

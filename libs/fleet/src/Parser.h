@@ -69,6 +69,10 @@ private:
         }
     }
 
+    // The parts of a rule in their order. The last two may be left out; false: there is one, and it is wrong.
+    std::optional<Token> ruleId();
+    bool ruleTitle(ComplianceRule* rule);
+    bool ruleGroup(ComplianceRule* rule);
     std::optional<ComplianceRule> rule();
 
     static Node group(const char* key, std::vector<base::Json> kids);

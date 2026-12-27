@@ -19,13 +19,6 @@ QList<AnsiText::Run> AnsiText::take(const QString& more)
 
 void AnsiText::read(QChar c, QList<Run>* out)
 {
-    constexpr qsizetype kMostNumbers = 64;
-    constexpr char16_t kEscape = 0x1B;
-    constexpr char16_t kCancel = 0x18;
-    constexpr char16_t kSubstitute = 0x1A;
-    constexpr char16_t kBell = 0x07;
-    constexpr char16_t kStringEnd = 0x9C;
-
     if (c == kCancel || c == kSubstitute)
     {
         m_in = In::Text;
@@ -38,62 +31,19 @@ void AnsiText::read(QChar c, QList<Run>* out)
         if (c == kEscape)
         {
             m_in = In::Escape;
-        }
-        else
-        {
-            text(c, out);
+            return;
         }
 
-        return;
+        return text(c, out);
     case In::Escape:
         return escape(c);
     case In::OneMore:
         m_in = In::Text;
         return;
     case In::Sequence:
-        if (c == kEscape)
-        {
-            m_in = In::Escape;
-            return;
-        }
-
-        if (c == u'\n')
-        {
-            m_in = In::Text;
-            return text(c, out);
-        } // it was never finished
-
-        if (c >= u'@' && c <= u'~')
-        {
-            if (c == u'm')
-            {
-                style();
-            }
-
-            m_in = In::Text;
-        }
-        else if (m_numbers.size() < kMostNumbers)
-        {
-            m_numbers += c;
-        }
-
-        return;
+        return sequence(c, out);
     case In::String:
-        if (c == kEscape)
-        {
-            m_in = In::StringEscape;
-        }
-        else if (c == kBell || c == kStringEnd)
-        {
-            m_in = In::Text;
-        }
-        else if (c == u'\n')
-        {
-            m_in = In::Text;
-            text(c, out);
-        } // it takes no more than its line
-
-        return;
+        return string(c, out);
     case In::StringEscape:
         m_in = In::Text;
 
@@ -103,6 +53,60 @@ void AnsiText::read(QChar c, QList<Run>* out)
         }
 
         return;
+    }
+}
+
+void AnsiText::sequence(QChar c, QList<Run>* out)
+{
+    constexpr qsizetype kMostNumbers = 64;
+
+    if (c == kEscape)
+    {
+        m_in = In::Escape;
+        return;
+    }
+
+    if (c == u'\n')
+    {
+        // it was never finished
+        m_in = In::Text;
+        return text(c, out);
+    }
+
+    const bool isLast = c >= u'@' && c <= u'~';
+    if (!isLast)
+    {
+        if (m_numbers.size() < kMostNumbers)
+        {
+            m_numbers += c;
+        }
+
+        return;
+    }
+
+    if (c == u'm')
+    {
+        style();
+    }
+
+    m_in = In::Text;
+}
+
+void AnsiText::string(QChar c, QList<Run>* out)
+{
+    if (c == kEscape)
+    {
+        m_in = In::StringEscape;
+    }
+    else if (c == kBell || c == kStringEnd)
+    {
+        m_in = In::Text;
+    }
+    else if (c == u'\n')
+    {
+        // it takes no more than its line
+        m_in = In::Text;
+        text(c, out);
     }
 }
 

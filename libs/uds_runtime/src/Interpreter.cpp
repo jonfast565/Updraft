@@ -376,6 +376,44 @@ RunResult Interpreter::uninstall(const Program& program, const InstallLog& log, 
     return result;
 }
 
+void Interpreter::removeSection(Session& session, const SectionIR& section, InstallLog* kept, int* count,
+                                FlowChain* chain)
+{
+    Machine& machine = session.machine;
+    const std::string key = sectionKey(section);
+    machine.detail("Removing section: " + section.name);
+
+    if (machine.prog.functionIndex("un." + key) >= 0)
+    {
+        chain->step(machine.runCallback("un." + key));
+    }
+
+    InstallLog mine;
+    InstallLog rest;
+
+    for (const InstallLogEntry& entry : *kept)
+    {
+        (base::Text::equalsIgnoreCase(entry.section, key) ? mine : rest).push_back(entry);
+    }
+
+    if (chain->ok())
+    {
+        chain->step(replayEntries(session, mine, count, machine.opEstimate));
+    }
+
+    // a folder another section still uses stays in place; it stays in the log too, so uninstall removes it later
+    for (InstallLogEntry entry : mine)
+    {
+        if ((entry.kind == "dir" || entry.kind == "pending_delete") && Files::existsAny(entry.target))
+        {
+            entry.section.clear();
+            rest.push_back(entry);
+        }
+    }
+
+    *kept = rest;
+}
+
 RunResult Interpreter::modify(const Program& program, const InstallLog& log, const std::vector<std::string>& remove,
                               const std::vector<std::string>& add, const RunOptions& optIn)
 {
@@ -384,86 +422,51 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
     opt.selectionGiven = true;
     opt.selectedSections = add; // sectionSelected() for the sections that run
     InstallLog kept;
-    const auto body = [&](Session& s)
+    const auto body = [&](Session& session)
     {
-        Machine& machine = s.machine;
-        int est = 0;
+        Machine& machine = session.machine;
+        int estimate = 0;
 
-        for (const SectionIR& sec : program.sections)
+        for (const SectionIR& section : program.sections)
         {
-            if (sectionNamedIn(add, sec))
+            if (sectionNamedIn(add, section))
             {
-                est += Machine::countOps(sec.code);
+                estimate += Machine::countOps(section.code);
             }
         }
 
-        machine.opEstimate = std::max<int>(1, est + int(log.size()));
+        machine.opEstimate = std::max<int>(1, estimate + int(log.size()));
         kept = log;
 
         FlowChain chain;
         chain.step(ensureRequirements(machine));
         chain.step(machine.runCallback(".onInit"));
 
-        int n = 0;
+        int removedCount = 0;
         for (int i = int(program.sections.size()) - 1; i >= 0 && chain.ok(); --i)
         {
-            const SectionIR& sec = program.sections[i];
-
-            if (!sectionNamedIn(remove, sec) || sec.required)
+            const SectionIR& section = program.sections[i];
+            if (sectionNamedIn(remove, section) && !section.required)
             {
-                continue;
+                removeSection(session, section, &kept, &removedCount, &chain);
             }
-
-            const std::string key = sectionKey(sec);
-            machine.detail("Removing section: " + sec.name);
-
-            if (program.functionIndex("un." + key) >= 0)
-            {
-                chain.step(machine.runCallback("un." + key));
-            }
-
-            InstallLog mine;
-            InstallLog rest;
-
-            for (const InstallLogEntry& e : kept)
-            {
-                (base::Text::equalsIgnoreCase(e.section, key) ? mine : rest).push_back(e);
-            }
-
-            if (chain.ok())
-            {
-                chain.step(replayEntries(s, mine, &n, machine.opEstimate));
-            }
-
-            // a folder another section still uses stays in place; it stays in the log too, so uninstall removes it
-            // later
-            for (InstallLogEntry e : mine)
-            {
-                if ((e.kind == "dir" || e.kind == "pending_delete") && Files::existsAny(e.target))
-                {
-                    e.section.clear();
-                    rest.push_back(e);
-                }
-            }
-
-            kept = rest;
         }
 
-        for (const SectionIR& sec : program.sections)
+        for (const SectionIR& section : program.sections)
         {
             if (!chain.ok())
             {
                 break;
             }
 
-            if (!sectionNamedIn(add, sec))
+            if (!sectionNamedIn(add, section))
             {
                 continue;
             }
 
-            machine.detail("Section: " + sec.name);
-            machine.env.currentSection = sectionKey(sec);
-            const Flow flow = machine.runCode(sec.code, 0);
+            machine.detail("Section: " + section.name);
+            machine.env.currentSection = sectionKey(section);
+            const Flow flow = machine.runCode(section.code, 0);
             machine.env.currentSection.clear();
             chain.step(flow == Flow::Return ? Flow::Next : flow);
         }

@@ -543,22 +543,7 @@ std::string FormSource::shown(const std::string& text) const
     {
         // one define may be made of another
         const std::string before = out;
-
-        for (const auto& [variable, command] : { std::pair{ "$NAME", "name" }, std::pair{ "$VERSION", "version" } })
-        {
-            if (Text::contains(out, variable))
-            {
-                out = Text::replaceAll(out, variable, header(command));
-            }
-        }
-
-        for (const Line& l : m_lines)
-        {
-            if (l.command == "!define" && l.tokens.size() > 2)
-            {
-                out = Text::replaceAll(out, "${" + l.word(1) + "}", l.word(2));
-            }
-        }
+        out = filledIn(out);
 
         if (out == before || out.size() > 4096)
         {
@@ -567,6 +552,27 @@ std::string FormSource::shown(const std::string& text) const
     }
 
     return out;
+}
+
+std::string FormSource::filledIn(std::string text) const
+{
+    for (const auto& [variable, command] : { std::pair{ "$NAME", "name" }, std::pair{ "$VERSION", "version" } })
+    {
+        if (Text::contains(text, variable))
+        {
+            text = Text::replaceAll(text, variable, header(command));
+        }
+    }
+
+    for (const Line& line : m_lines)
+    {
+        if (line.command == "!define" && line.tokens.size() > 2)
+        {
+            text = Text::replaceAll(text, "${" + line.word(1) + "}", line.word(2));
+        }
+    }
+
+    return text;
 }
 
 bool FormSource::declared(const std::string& variable) const
@@ -818,44 +824,16 @@ void FormSource::undeclare(const std::string& variable, Draft* d) const
 
     for (int i = 1; i <= int(m_lines.size()); ++i)
     {
-        const Line& line = m_lines[std::size_t(i) - 1];
-
-        if (!line.whole && Text::contains(T::upper(utf8(line.raw)), variable))
+        if (!declarationsAt(i, variable, *d, &declarations))
         {
-            return; // can't tell
-        }
-
-        for (const std::string& text : d->now(i))
-        {
-            const Line now = d->changed(i) ? Line::of(text) : line;
-
-            if (now.uses(variable).empty())
-            {
-                continue;
-            }
-
-            if (now.command != "var")
-            {
-                return;
-            }
-
-            declarations.push_back(i);
+            return;
         }
     }
 
     for (const int i : declarations)
     {
         const Line line = Line::of(d->now(i).front());
-        std::string rest;
-
-        for (std::size_t t = 1; t < line.tokens.size(); ++t)
-        {
-            if (!T::ieq(line.word(t), variable))
-            {
-                rest += " " + line.word(t);
-            }
-        }
-
+        const std::string rest = otherVariables(line, variable);
         const bool others = !rest.empty() && !T::ieq(rest, " /GLOBAL");
         if (others)
         {
@@ -866,6 +844,51 @@ void FormSource::undeclare(const std::string& variable, Draft* d) const
             d->remove(i);
         }
     }
+}
+
+bool FormSource::declarationsAt(int number, const std::string& variable, const Draft& d,
+                                std::vector<int>* declarations) const
+{
+    const Line& line = m_lines[std::size_t(number) - 1];
+
+    if (!line.whole && Text::contains(T::upper(utf8(line.raw)), variable))
+    {
+        return false; // can't tell
+    }
+
+    for (const std::string& text : d.now(number))
+    {
+        const Line now = d.changed(number) ? Line::of(text) : line;
+
+        if (now.uses(variable).empty())
+        {
+            continue;
+        }
+
+        if (now.command != "var")
+        {
+            return false;
+        }
+
+        declarations->push_back(number);
+    }
+
+    return true;
+}
+
+std::string FormSource::otherVariables(const Line& declaration, const std::string& variable)
+{
+    std::string others;
+
+    for (std::size_t i = 1; i < declaration.tokens.size(); ++i)
+    {
+        if (!T::ieq(declaration.word(i), variable))
+        {
+            others += " " + declaration.word(i);
+        }
+    }
+
+    return others;
 }
 
 void FormSource::rename(const std::string& from, const std::string& to, Draft* d) const

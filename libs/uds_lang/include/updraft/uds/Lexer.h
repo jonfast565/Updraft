@@ -45,6 +45,11 @@ public:
     static std::u16string_view trimmed(std::u16string_view s);
 
 private:
+    // Reads on from `at`. False: a quote in it is not closed.
+    static bool readWord(std::u16string_view line, std::size_t* at, Token16* token);
+    static bool readQuoted(std::u16string_view line, std::size_t* at, std::u16string* text); // `at`: the opening quote
+    // `$\x` at `at`, inside of quotes: x does not close them.
+    static bool isEscape(std::u16string_view line, std::size_t at);
     static bool isQuote(char16_t c);
 };
 

@@ -22,8 +22,10 @@
 #endif
 #include <sys/ipc.h>
 #include <sys/shm.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <thread>
 
@@ -102,31 +104,35 @@ void X11DesktopLocalEvents::run(int opcode)
 {
     while (m_on)
     {
-        while (XPending(m_x.d))
-        {
-            XEvent event;
-            XNextEvent(m_x.d, &event);
-
-            if (event.xcookie.type != GenericEvent || event.xcookie.extension != opcode)
-            {
-                continue;
-            }
-
-            if (m_grabbed.empty())
-            {
-                m_last = Clock::now();
-            }
-            else
-            {
-                heldEvent(event.xcookie);
-            }
-        }
-
+        readEvents(opcode);
         keepHold();
         std::this_thread::sleep_for(std::chrono::milliseconds(15));
     }
 
     letGo();
+}
+
+void X11DesktopLocalEvents::readEvents(int opcode)
+{
+    while (XPending(m_x.d))
+    {
+        XEvent event;
+        XNextEvent(m_x.d, &event);
+
+        if (event.xcookie.type != GenericEvent || event.xcookie.extension != opcode)
+        {
+            continue;
+        }
+
+        if (m_grabbed.empty())
+        {
+            m_last = Clock::now();
+        }
+        else
+        {
+            heldEvent(event.xcookie);
+        }
+    }
 }
 
 std::map<int, bool> X11DesktopLocalEvents::real() const
@@ -177,22 +183,7 @@ bool X11DesktopLocalEvents::anyDown(int id) const
     const XInputClass* data = state ? state->data : nullptr;
     for (int i = 0; state && i < state->num_classes; ++i)
     {
-        if (data->c_class == KeyClass)
-        {
-            for (const char b : reinterpret_cast<const XKeyState*>(data)->keys)
-            {
-                down |= b != 0;
-            }
-        }
-
-        if (data->c_class == ButtonClass)
-        {
-            for (const char b : reinterpret_cast<const XButtonState*>(data)->buttons)
-            {
-                down |= b != 0;
-            }
-        }
-
+        down |= isPressed(*data);
         data = reinterpret_cast<const XInputClass*>(reinterpret_cast<const char*>(data) + data->length);
     }
 
@@ -207,6 +198,28 @@ bool X11DesktopLocalEvents::anyDown(int id) const
     }
 
     return down;
+}
+
+bool X11DesktopLocalEvents::isPressed(const XInputClass& state)
+{
+    const auto isSet = [](char bits)
+    {
+        return bits != 0;
+    };
+
+    if (state.c_class == KeyClass)
+    {
+        const auto& keys = reinterpret_cast<const XKeyState&>(state).keys;
+        return std::any_of(std::begin(keys), std::end(keys), isSet);
+    }
+
+    if (state.c_class == ButtonClass)
+    {
+        const auto& buttons = reinterpret_cast<const XButtonState&>(state).buttons;
+        return std::any_of(std::begin(buttons), std::end(buttons), isSet);
+    }
+
+    return false;
 }
 
 void X11DesktopLocalEvents::keepHold()

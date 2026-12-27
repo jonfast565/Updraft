@@ -11,6 +11,7 @@
 #include "updraft/uds/RegValue.h"
 #include "updraft/uds_runtime/Export.h"
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -34,7 +35,10 @@ public:
     static std::string applyUndo(const base::Json& action); // reg_value / reg_tree
 
     static base::Json treeToJson(const RegTree& t);
-    static bool treeFromJson(const base::Json& j, RegTree* out); // false when the shape is wrong
+    static bool treeFromJson(const base::Json& json, RegTree* out); // false when the shape is wrong
+
+private:
+    static bool valuesFromJson(const base::Json& values, std::map<std::string, RegValue>* out);
 };
 
 // Undo handler for the reg_value / reg_tree / service_remove / os_cmd / ls_default kinds (called from Undo::apply).

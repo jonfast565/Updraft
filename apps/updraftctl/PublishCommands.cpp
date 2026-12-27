@@ -317,6 +317,76 @@ int PublishCommands::releaseSigner(const CommandLine& p, const std::string& key)
                        : ReleaseUpload::fail("machines would refuse a release approved with this key: " + why);
 }
 
+int PublishCommands::readInput(const CommandLine& line, const std::vector<std::string>& packages,
+                               publish::ManifestInput* in)
+{
+    in->packages = packages;
+    in->product = line.value("product");
+    in->version = line.value("version");
+    std::string why;
+    const auto externals = ExternalCommand::load(line.values("external"), &why);
+
+    if (!externals)
+    {
+        return ReleaseUpload::fail(why);
+    }
+
+    in->externals = *externals;
+
+    if (line.isSet("notes-file"))
+    {
+        const auto notes = PolicyEdit::read(line.value("notes-file"));
+
+        if (!notes)
+        {
+            return ReleaseUpload::fail("cannot read " + line.value("notes-file"));
+        }
+
+        in->notesMarkdown = *notes;
+    }
+
+    in->minAgent = line.value("min-agent");
+    in->upgradeFrom = line.value("upgrade-from");
+    in->downgradeAllowed = line.isSet("allow-downgrade") && !line.isSet("no-downgrade");
+    in->undoAllowed = !line.isSet("no-undo");
+    in->requiresReboot = line.isSet("requires-reboot");
+    in->released = line.value("released");
+
+    for (const std::string& spec : line.values("delta"))
+    {
+        const std::size_t eq = spec.find('=');
+
+        if (eq == 0 || eq == std::string::npos)
+        {
+            return ReleaseUpload::usage("--delta expects FROMVERSION=FILE.udelta");
+        }
+
+        in->deltas.push_back({ spec.substr(0, eq), spec.substr(eq + 1) });
+    }
+
+    return GitHub::kOk;
+}
+
+std::vector<std::string> PublishCommands::filesOf(const publish::ManifestInput& in)
+{
+    std::vector<std::string> files = in.packages;
+
+    for (const auto& external : in.externals)
+    {
+        if (!external.file.empty())
+        {
+            files.push_back(external.file);
+        }
+    }
+
+    for (const auto& delta : in.deltas)
+    {
+        files.push_back(delta.second);
+    }
+
+    return files;
+}
+
 int PublishCommands::release(const std::vector<std::string>& args)
 {
     if (args.empty() || args[0] != "create")
@@ -354,48 +424,10 @@ int PublishCommands::release(const std::vector<std::string>& args)
     }
 
     publish::ManifestInput in;
-    in.packages = pos;
-    in.product = line.value("product");
-    in.version = line.value("version");
-    std::string why;
-    const auto externals = ExternalCommand::load(line.values("external"), &why);
 
-    if (!externals)
+    if (const int bad = readInput(line, pos, &in); bad != GitHub::kOk)
     {
-        return ReleaseUpload::fail(why);
-    }
-
-    in.externals = *externals;
-
-    if (line.isSet("notes-file"))
-    {
-        const auto notes = PolicyEdit::read(line.value("notes-file"));
-
-        if (!notes)
-        {
-            return ReleaseUpload::fail("cannot read " + line.value("notes-file"));
-        }
-
-        in.notesMarkdown = *notes;
-    }
-
-    in.minAgent = line.value("min-agent");
-    in.upgradeFrom = line.value("upgrade-from");
-    in.downgradeAllowed = line.isSet("allow-downgrade") && !line.isSet("no-downgrade");
-    in.undoAllowed = !line.isSet("no-undo");
-    in.requiresReboot = line.isSet("requires-reboot");
-    in.released = line.value("released");
-
-    for (const std::string& spec : line.values("delta"))
-    {
-        const std::size_t eq = spec.find('=');
-
-        if (eq == 0 || eq == std::string::npos)
-        {
-            return ReleaseUpload::usage("--delta expects FROMVERSION=FILE.udelta");
-        }
-
-        in.deltas.push_back({ spec.substr(0, eq), spec.substr(eq + 1) });
+        return bad;
     }
 
     if (line.isSet("out-dir") && (line.isSet("delta-from") || line.isSet("delta-last")))
@@ -417,22 +449,7 @@ int PublishCommands::release(const std::vector<std::string>& args)
         return ReleaseUpload::fail(built.error().message);
     }
 
-    std::vector<std::string> files = pos; // what travels with the release besides the manifest
-
-    for (const auto& e : in.externals)
-    {
-        if (!e.file.empty())
-        {
-            files.push_back(e.file);
-        }
-    }
-
-    for (const auto& d : in.deltas)
-    {
-        files.push_back(d.second);
-    }
-
-    const ReleaseUpload release(line, std::move(*built), std::move(files));
+    const ReleaseUpload release(line, std::move(*built), filesOf(in));
 
     if (line.isSet("out-dir"))
     {
@@ -659,6 +676,43 @@ std::optional<SignedFile> PublishCommands::kindOf(const std::string& text)
     return std::nullopt;
 }
 
+int PublishCommands::failed(const std::string& why)
+{
+    std::cerr << "FAILED: " << why << "\n";
+    return ReleaseUpload::kFail;
+}
+
+int PublishCommands::verifyTrust(const CommandLine& line, const std::string& doc, const std::string& signature)
+{
+    const std::string path = line.positional()[0];
+    const auto from = [&](std::string*)
+    {
+        return std::optional(TrustOption::Files
+        {
+            doc,
+            signature,
+            base::Fs::readFile(RootChain::beside(path), RootChain::kMaxBytes).value_or(std::string())
+        });
+    };
+
+    std::string why;
+    const auto found = TrustOption::find(line, from, &why);
+
+    if (!found)
+    {
+        return failed(why);
+    }
+
+    if (found->json() != doc)
+    {
+        return failed("a newer trust file is known here: serial " + std::to_string(found->serial()));
+    }
+
+    std::cout << "OK: trust file serial " << found->serial() << ", " << found->file()->accounts.size()
+              << " account(s), approved by the root\n";
+    return GitHub::kOk;
+}
+
 int PublishCommands::verify(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl verify",
@@ -680,46 +734,16 @@ int PublishCommands::verify(const std::vector<std::string>& args)
         return ReleaseUpload::fail("cannot read " + path);
     }
 
-    const std::string sig =
+    const std::string signature =
         PolicyEdit::read(line.isSet("sig") ? line.value("sig") : path + ".sig").value_or(std::string());
-    const auto failed = [](const std::string& why)
-    {
-        std::cerr << "FAILED: " << why << "\n";
-        return ReleaseUpload::kFail;
-    };
-
-    std::string why;
-    std::string said;
 
     if (base::Json::parse(*doc).value_or(base::Json()).contains("accounts"))
     {
-        const auto from = [&](std::string*)
-        {
-            return std::optional(TrustOption::Files
-            {
-                *doc,
-                sig,
-                base::Fs::readFile(RootChain::beside(path), RootChain::kMaxBytes).value_or(std::string())
-            });
-        };
-
-        const auto found = TrustOption::find(line, from, &why);
-
-        if (!found)
-        {
-            return failed(why);
-        }
-
-        if (found->json() != *doc)
-        {
-            return failed("a newer trust file is known here: serial " + std::to_string(found->serial()));
-        }
-
-        std::cout << "OK: trust file serial " << found->serial() << ", " << found->file()->accounts.size()
-                  << " account(s), approved by the root\n";
-        return GitHub::kOk;
+        return verifyTrust(line, *doc, signature);
     }
 
+    std::string why;
+    std::string said;
     const auto kind = kindOf(*doc);
 
     if (!kind)
@@ -734,7 +758,8 @@ int PublishCommands::verify(const std::vector<std::string>& args)
         return ReleaseUpload::fail(why);
     }
 
-    if (const std::string bad = trust->vouched(kind->kind, kind->right, *doc, sig, base::Time::now()); !bad.empty())
+    if (const std::string bad = trust->vouched(kind->kind, kind->right, *doc, signature, base::Time::now());
+        !bad.empty())
     {
         return failed(bad);
     }

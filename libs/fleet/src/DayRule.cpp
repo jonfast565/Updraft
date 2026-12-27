@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <iterator>
 
 namespace updraft::fleet
 {
@@ -43,9 +44,96 @@ bool DayRule::countsFromStart() const
     return std::any_of(m_parts.begin(), m_parts.end(), matches);
 }
 
+// Months count from the first one that has a day on or after the start: from 15 December, "every other month on the
+// 1st" is 1 January.
+std::chrono::year_month DayRule::firstMonth(const MonthDays& picked, const Part& part, Day start)
+{
+    const year_month startMonth = MonthDays::monthOf(start);
+
+    if (part.everyMonths <= 1)
+    {
+        return startMonth;
+    }
+
+    const auto counts = [start](Day day)
+    {
+        return day >= start;
+    };
+
+    const year_month end = startMonth + years(4);
+    for (year_month month = startMonth; month <= end; month += months(1))
+    {
+        const auto all = picked.allowed(month) ? picked.of(part.days, month) : std::vector<Day>();
+        if (std::any_of(all.begin(), all.end(), counts))
+        {
+            return month;
+        }
+    }
+
+    return startMonth;
+}
+
+int DayRule::monthsLater(const Part& part)
+{
+    int most = 0;
+
+    for (const Days& group : part.days)
+    {
+        for (const int count : group.later)
+        {
+            most = std::max(most, count / 28 + 1);
+        }
+    }
+
+    return most;
+}
+
+std::optional<DayRule::Day> DayRule::shifted(Day day, Shift shift)
+{
+    const unsigned weekday = MonthDays::weekday(day);
+
+    if (weekday < 6 || shift == Shift::None)
+    {
+        return day;
+    }
+
+    if (shift == Shift::Skip)
+    {
+        return std::nullopt;
+    }
+
+    if (shift == Shift::Before || (shift == Shift::Nearest && weekday == 6))
+    {
+        return day - std::chrono::days(weekday - 5);
+    }
+
+    return day + std::chrono::days(8 - weekday);
+}
+
+std::vector<DayRule::Day> DayRule::daysOf(const MonthDays& picked, const Part& part, std::chrono::year_month month)
+{
+    std::vector<Day> out;
+
+    const std::vector<Day> without = picked.of(part.without, month);
+    for (const Day day : picked.of(part.days, month))
+    {
+        if (std::find(without.begin(), without.end(), day) != without.end())
+        {
+            continue;
+        }
+
+        if (const auto moved = shifted(day, part.shift))
+        {
+            out.push_back(*moved);
+        }
+    }
+
+    return out;
+}
+
 std::vector<DayRule::Day> DayRule::days(const Part& part, Day start, Day from, Day to) const
 {
-    const MonthDays months_(part, start);
+    const MonthDays picked(part, start);
     from = std::max(from, start);
     std::vector<Day> out;
 
@@ -54,83 +142,23 @@ std::vector<DayRule::Day> DayRule::days(const Part& part, Day start, Day from, D
         return out;
     }
 
-    // Months count from the first one that has a day on or after the start: from 15 December, "every other month on the
-    // 1st" is 1 January.
-    year_month origin = MonthDays::monthOf(start);
-
-    if (part.everyMonths > 1)
+    const auto isAskedFor = [from, to](Day day)
     {
-        const year_month end = origin + years(4);
-        const auto fits = [&](year_month m)
-        {
-            const auto all = months_.allowed(m) ? months_.of(part.days, m) : std::vector<Day>();
-            auto matches = [start](Day d)
-            {
-                return d >= start;
-            };
+        return day >= from && day <= to;
+    };
 
-            return std::any_of(all.begin(), all.end(), std::move(matches));
-        };
-
-        for (year_month m = origin; m <= end; m += months(1))
-        {
-            if (fits(m))
-            {
-                origin = m;
-                break;
-            }
-        }
-    }
-
-    int later = 0; // the farthest a day can be from the month that has it
-
-    for (const Days& d : part.days)
-    {
-        for (const int n : d.later)
-        {
-            later = std::max(later, n / 28 + 1);
-        }
-    }
-
+    const year_month origin = firstMonth(picked, part, start);
     const year_month end = MonthDays::monthOf(to) + months(1);
-    for (year_month m = MonthDays::monthOf(from) - months(1 + later); m <= end; m += months(1))
+    for (year_month month = MonthDays::monthOf(from) - months(1 + monthsLater(part)); month <= end; month += months(1))
     {
-        const auto since = (m - origin).count();
-        if (since < 0 || since % part.everyMonths != 0 || !months_.allowed(m))
+        const auto since = (month - origin).count();
+        if (since < 0 || since % part.everyMonths != 0 || !picked.allowed(month))
         {
             continue;
         }
 
-        const std::vector<Day> drop = months_.of(part.without, m);
-        for (Day d : months_.of(part.days, m))
-        {
-            if (std::find(drop.begin(), drop.end(), d) != drop.end())
-            {
-                continue;
-            }
-
-            if (const unsigned w = MonthDays::weekday(d); w >= 6)
-            {
-                if (part.shift == Shift::Skip)
-                {
-                    continue;
-                }
-
-                if (part.shift == Shift::Before || (part.shift == Shift::Nearest && w == 6))
-                {
-                    d -= std::chrono::days(w - 5);
-                }
-                else if (part.shift != Shift::None)
-                {
-                    d += std::chrono::days(8 - w);
-                }
-            }
-
-            if (d >= from && d <= to)
-            {
-                out.push_back(d);
-            }
-        }
+        const std::vector<Day> all = daysOf(picked, part, month);
+        std::copy_if(all.begin(), all.end(), std::back_inserter(out), isAskedFor);
     }
 
     std::sort(out.begin(), out.end());

@@ -395,15 +395,30 @@ void FleetCare::history(const ResponderPtr& s, const Request& r, const By&) cons
     answer(s, ComplianceHistory(m_db).read(rule, m_machines.rules()));
 }
 
-void FleetCare::changeAbout(const ResponderPtr& s, const Request& r, const std::vector<std::string>& machines,
-                            const Json& body, const By& who) const
+std::optional<std::string> FleetCare::steeringTag(const std::vector<std::string>& machines,
+                                                  const MachineAbout::Change& change) const
+{
+    const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
+    for (const std::string& tag : MachineAbout(m_db).touched(machines, change))
+    {
+        if (steering.contains(tag))
+        {
+            return tag;
+        }
+    }
+
+    return std::nullopt;
+}
+
+void FleetCare::changeAbout(const ResponderPtr& responder, const Request& request,
+                            const std::vector<std::string>& machines, const Json& body, const By& who) const
 {
     std::string why;
     const auto change = MachineAbout::Change::parse(body, &why);
 
     if (!change)
     {
-        return refuse(s, r, 400, why);
+        return refuse(responder, request, 400, why);
     }
 
     const auto known = m_machines.known();
@@ -411,29 +426,23 @@ void FleetCare::changeAbout(const ResponderPtr& s, const Request& r, const std::
     {
         if (!known.contains(id))
         {
-            return refuse(s, r, 404, "unknown machine");
+            return refuse(responder, request, 404, "unknown machine");
         }
     }
 
-    if (!who.approves.may)
+    if (const auto tag = who.approves.may ? std::nullopt : steeringTag(machines, *change))
     {
-        const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
-        for (const std::string& t : MachineAbout(m_db).touched(machines, *change))
-        {
-            if (steering.contains(t))
-            {
-                return refuse(s, r, 403, who.approves.refusal(Assignments::steeringRefusal(t)), who.approves.hint);
-            }
-        }
+        return refuse(responder, request, 403, who.approves.refusal(Assignments::steeringRefusal(*tag)),
+                      who.approves.hint);
     }
 
     if (!MachineAbout(m_db).change(machines, *change, MachineSorting::categories(m_db), who.name, Time::now(), &why))
     {
-        return refuse(s, r, 400, why);
+        return refuse(responder, request, 400, why);
     }
 
     m_audit.changed("tags-changed", machines.size() == 1 ? machines[0] : std::string(),
                     change->summary().set("machines", std::int64_t(machines.size())), Time::now());
     m_changed({ "machines", "compliance" });
-    answer(s);
+    answer(responder);
 }

@@ -82,6 +82,60 @@ void Picture::set(int x, int y, std::uint8_t red, std::uint8_t green, std::uint8
     m_pixels[currentPlace + 3] = char(opacity);
 }
 
+Picture::Sum Picture::sumOf(const Area& area) const
+{
+    Sum sum;
+
+    for (int y = int(area.top); y < std::min<double>(m_height, std::ceil(area.bottom)); ++y)
+    {
+        for (int x = int(area.left); x < std::min<double>(m_width, std::ceil(area.right)); ++x)
+        {
+            addPixel(x, y, area, &sum);
+        }
+    }
+
+    return sum;
+}
+
+void Picture::addPixel(int x, int y, const Area& area, Sum* sum) const
+{
+    const double part = (std::min<double>(x + 1, area.right) - std::max<double>(x, area.left)) *
+                        (std::min<double>(y + 1, area.bottom) - std::max<double>(y, area.top));
+
+    if (part <= 0)
+    {
+        return;
+    }
+
+    const double opaque = part * at(x, y, 3);
+
+    for (int c = 0; c < 3; ++c)
+    {
+        sum->colours[std::size_t(c)] += opaque * at(x, y, c);
+    }
+
+    sum->colours[3] += opaque;
+    sum->all += part;
+}
+
+void Picture::setAverage(int x, int y, const Sum& sum, Picture* out)
+{
+    const double opaque = sum.colours[3];
+
+    if (opaque <= 0 || sum.all <= 0)
+    {
+        return;
+    }
+
+    const auto byte = [](double value)
+    {
+        return std::uint8_t(std::clamp(std::lround(value), 0L, 255L));
+    };
+
+    out->set(x, y, byte(sum.colours[0] / opaque), byte(sum.colours[1] / opaque), byte(sum.colours[2] / opaque),
+             byte(opaque / sum.all));
+}
+
 // Each new pixel is the average of what it covers, counted by how opaque that is, so that nothing invisible colours an
 // edge.
 Picture Picture::scaled(int width, int height) const
@@ -94,44 +148,15 @@ Picture Picture::scaled(int width, int height) const
     {
         for (int x = 0; x < width; ++x)
         {
-            std::array<double, 4> sum{};
-            double all = 0;
-
-            for (int v = int(y * dy); v < std::min<double>(m_height, std::ceil((y + 1) * dy)); ++v)
+            const Area area
             {
-                for (int u = int(x * dx); u < std::min<double>(m_width, std::ceil((x + 1) * dx)); ++u)
-                {
-                    const double part = (std::min<double>(u + 1, (x + 1) * dx) - std::max<double>(u, x * dx)) *
-                                        (std::min<double>(v + 1, (y + 1) * dy) - std::max<double>(v, y * dy));
-
-                    if (part <= 0)
-                    {
-                        continue;
-                    }
-
-                    const double opaque = part * at(u, v, 3);
-
-                    for (int c = 0; c < 3; ++c)
-                    {
-                        sum[std::size_t(c)] += opaque * at(u, v, c);
-                    }
-
-                    sum[3] += opaque;
-                    all += part;
-                }
-            }
-
-            if (sum[3] <= 0 || all <= 0)
-            {
-                continue;
-            }
-
-            const auto byte = [](double d)
-            {
-                return std::uint8_t(std::clamp(std::lround(d), 0L, 255L));
+                x * dx,
+                (x + 1) * dx,
+                y * dy,
+                (y + 1) * dy
             };
 
-            out.set(x, y, byte(sum[0] / sum[3]), byte(sum[1] / sum[3]), byte(sum[2] / sum[3]), byte(sum[3] / all));
+            setAverage(x, y, sumOf(area), &out);
         }
     }
 

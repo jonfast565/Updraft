@@ -5,6 +5,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/keys/Export.h"
 #include "updraft/keys/SavedKey.h"
@@ -133,6 +134,8 @@ private:
     static std::unique_ptr<KeyRing>& current();
 
     std::optional<Index> readIndex(std::string* why) const;
+    static std::optional<Index> parseIndex(const std::string& text, std::string* reason);
+    static std::optional<SavedKey> parseKey(const base::Json& entry);
     bool writeIndex(const Index& index, std::string* why);
     Loaded load(const SavedKey& k);
     bool store(const std::string& key, std::string* why);

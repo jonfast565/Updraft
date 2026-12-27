@@ -335,111 +335,124 @@ Json AgentClient::progressNow() const
     return progress;
 }
 
-void AgentClient::onEvent(const std::string& name, const Json& p)
+// A listener may destroy the client, so whatever follows one checks `alive` first.
+void AgentClient::onJobProgress(const Json& event)
 {
-    // Each handler may end in a listener that destroys the client: the follow-up calls check first.
     const std::weak_ptr<bool> alive = m_alive;
-    const auto then = [&](auto&& f)
-    {
-        if (!alive.expired())
-        {
-            f();
-        }
-    };
+    const bool newJob = m_progress["job"].integer().value_or(-1) != event["job"].integer().value_or(-2);
+    const bool newPhase = newJob || m_progress["phase"].asString() != event["phase"].asString();
+    m_progress = event;
+    m_progressAt = Clock::now();
+    fire(m_listener.progressChanged);
 
+    if (newJob && !alive.expired())
+    {
+        loadJobs(); // the running job appears in the list
+    }
+
+    if (newPhase && !alive.expired())
+    {
+        loadWork(); // what may be paused or stopped depends on the phase
+    }
+}
+
+void AgentClient::onJobFinished(const Json& event)
+{
+    const std::weak_ptr<bool> alive = m_alive;
+    m_progress = Json::Object();
+    fire(m_listener.progressChanged);
+
+    if (!alive.expired() && m_listener.jobFinished)
+    {
+        m_listener.jobFinished(event);
+    }
+
+    if (alive.expired())
+    {
+        return;
+    }
+
+    refresh();
+    loadHistory();
+    loadJobs();
+    loadWork();
+}
+
+void AgentClient::onStateChanged(const Json& event)
+{
+    const std::weak_ptr<bool> alive = m_alive;
+    m_status = event;
+    fire(m_listener.statusChanged);
+
+    if (!alive.expired())
+    {
+        fetch("listProducts", Json::Object(), "products", &AgentClient::m_products, &Listener::productsChanged);
+    }
+}
+
+void AgentClient::onRelease(const std::function<void(const Json&)>& tell, const Json& event)
+{
+    const std::weak_ptr<bool> alive = m_alive;
+
+    if (tell)
+    {
+        tell(event);
+    }
+
+    if (!alive.expired())
+    {
+        refresh();
+    }
+}
+
+void AgentClient::onLog()
+{
+    const std::weak_ptr<bool> alive = m_alive;
+    loadHistory();
+
+    if (!alive.expired())
+    {
+        loadWork(); // scripts and fetches from the fleet say what they do in the log
+    }
+}
+
+void AgentClient::onSessionNotice(const Json& event)
+{
+    if (m_listener.sessionNotice)
+    {
+        m_listener.sessionNotice(event["kind"].asString(), event["text"].asString());
+    }
+}
+
+void AgentClient::onEvent(const std::string& name, const Json& event)
+{
     if (name == "jobProgress")
     {
-        const bool newJob = m_progress["job"].integer().value_or(-1) != p["job"].integer().value_or(-2);
-        const bool newPhase = newJob || m_progress["phase"].asString() != p["phase"].asString();
-        m_progress = p;
-        m_progressAt = Clock::now();
-        fire(m_listener.progressChanged);
-
-        if (newJob)
-        {
-            const auto seen = [&]
-            {
-                loadJobs();
-            };
-
-            then(seen); // the running job appears in the list
-        }
-
-        if (newPhase)
-        {
-            const auto seen = [&]
-            {
-                loadWork();
-            };
-
-            then(seen); // what may be paused or stopped depends on the phase
-        }
+        onJobProgress(event);
     }
     else if (name == "jobFinished")
     {
-        m_progress = Json::Object();
-        fire(m_listener.progressChanged);
-        const auto seen = [&]
-        {
-            if (m_listener.jobFinished)
-            {
-                m_listener.jobFinished(p);
-            }
-        };
-
-        then(seen);
-        const auto loadEverything = [&]
-        {
-            refresh();
-            loadHistory();
-            loadJobs();
-            loadWork();
-        };
-
-        then(loadEverything);
+        onJobFinished(event);
     }
     else if (name == "stateChanged")
     {
-        m_status = p;
-        fire(m_listener.statusChanged);
-        const auto seen = [&]
-        {
-            fetch("listProducts", Json::Object(), "products", &AgentClient::m_products, &Listener::productsChanged);
-        };
-
-        then(seen);
+        onStateChanged(event);
     }
-    else if (name == "updateReady" || name == "approvalNeeded")
+    else if (name == "updateReady")
     {
-        const auto& f = name == "updateReady" ? m_listener.updateReady : m_listener.approvalNeeded;
-        if (f)
-        {
-            f(p);
-        }
-
-        const auto seen = [&]
-        {
-            refresh();
-        };
-
-        then(seen);
+        onRelease(m_listener.updateReady, event);
+    }
+    else if (name == "approvalNeeded")
+    {
+        onRelease(m_listener.approvalNeeded, event);
     }
     else if (name == "log")
     {
-        loadHistory();
-        const auto seen = [&]
-        {
-            loadWork();
-        };
-
-        then(seen); // scripts and fetches from the fleet say what they do in the log
+        onLog();
     }
     else if (name == "sessionNotice")
     {
-        if (m_listener.sessionNotice)
-        {
-            m_listener.sessionNotice(p["kind"].asString(), p["text"].asString());
-        }
+        onSessionNotice(event);
     }
     else if (name == "workChanged")
     {

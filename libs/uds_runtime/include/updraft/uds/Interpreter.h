@@ -22,6 +22,14 @@ namespace updraft::uds
 
 class OpRegistry;
 
+namespace internal
+{
+
+struct FlowChain;
+class Session;
+
+}
+
 class UPDRAFT_UDS_RUNTIME_EXPORT Interpreter
 {
 public:
@@ -60,6 +68,10 @@ private:
     static std::string hostOsName();
 
     static RunOptions readOnly(const RunOptions& options);
+
+    // Takes a section off the machine and out of `kept`, the log of what stays; *count goes on counting its entries.
+    static void removeSection(internal::Session& session, const SectionIR& section, InstallLog* kept, int* count,
+                              internal::FlowChain* chain);
 };
 
 } // namespace updraft::uds

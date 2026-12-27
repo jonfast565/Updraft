@@ -161,9 +161,9 @@ void ShelfView::fill()
 
     if (!shelf.icons())
     {
-        for (const Contents::Column& c : Contents::columns(Contents::Tab::Software))
+        for (const Contents::Column& column : Contents::columns(Contents::Tab::Software))
         {
-            percents.push_back(c.percent);
+            percents.push_back(column.percent);
         }
     }
 
@@ -174,24 +174,7 @@ void ShelfView::fill()
 
     for (const Contents::Row& row : m_contents.rows(Contents::Tab::Software))
     {
-        LVITEMA cell = {};
-        cell.iItem = n;
-        const legacy::View::Package& package = shelf.at(n++);
-        cell.iImage = picture(package);
-
-        for (const std::string& text : row)
-        {
-            const std::string shown = shelf.icons() ? label(package) : text;
-            cell.mask = cell.iSubItem == 0 ? LVIF_TEXT | LVIF_IMAGE : LVIF_TEXT;
-            cell.pszText = const_cast<char*>(shown.c_str());
-            send(IDC_SHELF, cell.iSubItem == 0 ? LVM_INSERTITEMA : LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&cell));
-            ++cell.iSubItem;
-
-            if (shelf.icons())
-            {
-                break;
-            }
-        }
+        addRow(n++, row);
     }
 
     if (shelf.icons())
@@ -220,6 +203,29 @@ void ShelfView::fill()
     m_filling = false;
     marks();
     showChosen();
+}
+
+void ShelfView::addRow(int number, const Contents::Row& row)
+{
+    const Shelf& shelf = m_contents.shelf();
+    LVITEMA cell = {};
+    cell.iItem = number;
+    const legacy::View::Package& package = shelf.at(number);
+    cell.iImage = picture(package);
+
+    for (const std::string& text : row)
+    {
+        const std::string shown = shelf.icons() ? label(package) : text;
+        cell.mask = cell.iSubItem == 0 ? LVIF_TEXT | LVIF_IMAGE : LVIF_TEXT;
+        cell.pszText = const_cast<char*>(shown.c_str());
+        send(IDC_SHELF, cell.iSubItem == 0 ? LVM_INSERTITEMA : LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&cell));
+        ++cell.iSubItem;
+
+        if (shelf.icons())
+        {
+            break;
+        }
+    }
 }
 
 // Two lines under the icon: the name and how it stands, or a long name where a mark says that.

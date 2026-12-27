@@ -111,6 +111,30 @@ std::string StaticLayout::indexJson(const std::string& tag,
     return json.dump(4) + "\n";
 }
 
+std::map<std::string, std::int64_t> StaticLayout::listedIn(const std::string& dir)
+{
+    std::map<std::string, std::int64_t> listed;
+    const auto index = base::Fs::readFile(dir + "/index.json", 4 * 1024 * 1024);
+    const auto doc = index ? Json::parse(*index) : std::nullopt;
+
+    if (!doc)
+    {
+        return listed;
+    }
+
+    std::error_code ec;
+    for (const Json& asset : (*doc)["assets"].array())
+    {
+        const std::string& name = asset["name"].asString();
+        if (validSegment(name) && std::filesystem::exists(base::Fs::path(dir + "/" + name), ec))
+        {
+            listed[name] = asset["size"].asInt();
+        }
+    }
+
+    return listed;
+}
+
 bool StaticLayout::writeRelease(const std::string& root, const std::string& product, const std::string& tag,
                                 const std::map<std::string, std::string>& files, std::string* error, Take take)
 {
@@ -138,22 +162,7 @@ bool StaticLayout::writeRelease(const std::string& root, const std::string& prod
 
     std::error_code ec;
     // keep what is already published there, replacing assets of the same name
-    std::map<std::string, std::int64_t> listed;
-
-    if (const auto old = base::Fs::readFile(dir + "/index.json", 4 * 1024 * 1024))
-    {
-        if (const auto doc = Json::parse(*old))
-        {
-            for (const Json& v : (*doc)["assets"].array())
-            {
-                if (const std::string& name = v["name"].asString();
-                    validSegment(name) && std::filesystem::exists(base::Fs::path(dir + "/" + name), ec))
-                {
-                    listed[name] = v["size"].asInt();
-                }
-            }
-        }
-    }
+    std::map<std::string, std::int64_t> listed = listedIn(dir);
 
     for (const auto& [name, source] : files)
     {

@@ -290,41 +290,51 @@ std::optional<std::string> Parser::string()
     std::string out;
     while (m_i < m_s.size())
     {
-        const unsigned char c = static_cast<unsigned char>(m_s[m_i]);
-
-        if (c == '"')
+        if (m_s[m_i] == '"')
         {
             ++m_i;
             return out;
         }
 
-        if (c < 0x20)
+        if (!stringPart(out))
         {
-            fail("control character in string");
-            return std::nullopt;
-        }
-
-        if (c == '\\')
-        {
-            if (!escape(out))
-            {
-                return std::nullopt;
-            }
-        }
-        else if (c < 0x80)
-        {
-            out += char(c);
-            ++m_i;
-        }
-        else if (!copyUtf8(out))
-        {
-            fail("invalid UTF-8");
             return std::nullopt;
         }
     }
 
     fail("unterminated string");
     return std::nullopt;
+}
+
+bool Parser::stringPart(std::string& out)
+{
+    const unsigned char c = static_cast<unsigned char>(m_s[m_i]);
+
+    if (c < 0x20)
+    {
+        fail("control character in string");
+        return false;
+    }
+
+    if (c == '\\')
+    {
+        return escape(out);
+    }
+
+    if (c < 0x80)
+    {
+        out += char(c);
+        ++m_i;
+        return true;
+    }
+
+    if (!copyUtf8(out))
+    {
+        fail("invalid UTF-8");
+        return false;
+    }
+
+    return true;
 }
 
 bool Parser::escape(std::string& out)

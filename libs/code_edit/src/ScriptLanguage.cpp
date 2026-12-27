@@ -25,6 +25,14 @@ QString ScriptLanguage::lineComment() const
     return language ? QString::fromStdString(language->lineComment) : QString();
 }
 
+void ScriptLanguage::addWords(const std::vector<std::string>& list, QSet<QString>* words)
+{
+    for (const std::string& word : list)
+    {
+        words->insert(QString::fromStdString(word));
+    }
+}
+
 // The language's own words and the longer ones already in the script.
 CodeLanguage::Completions ScriptLanguage::complete(const QString& script, int position) const
 {
@@ -40,13 +48,8 @@ CodeLanguage::Completions ScriptLanguage::complete(const QString& script, int po
 
     if (m_lexer)
     {
-        for (const auto* list : { &m_lexer->keywords(), &m_lexer->builtins() })
-        {
-            for (const std::string& w : *list)
-            {
-                words.insert(QString::fromStdString(w));
-            }
-        }
+        addWords(m_lexer->keywords(), &words);
+        addWords(m_lexer->builtins(), &words);
     }
 
     static const QRegularExpression name(QStringLiteral("[A-Za-z_][A-Za-z0-9_]{2,}"));
@@ -63,11 +66,11 @@ CodeLanguage::Completions ScriptLanguage::complete(const QString& script, int po
         {}
     };
 
-    for (const QString& w : std::as_const(words))
+    for (const QString& word : std::as_const(words))
     {
-        if (w.startsWith(prefix, Qt::CaseInsensitive))
+        if (word.startsWith(prefix, Qt::CaseInsensitive))
         {
-            completions.words << w;
+            completions.words << word;
         }
     }
 

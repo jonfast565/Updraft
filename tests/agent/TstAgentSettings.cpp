@@ -56,7 +56,7 @@ const char* const kFull =
  "source":{"kind":"https","url":"https://u.example.org/","authorization":"Bearer x"},"policy_repo":"a/b","policy_ref":"dev","policy_path":"p.json","min_policy_serial":4,"github_token":"t",
  "netboot":{"enabled":true,"dhcp":"dnsmasq","interface":"en7","address":"10.0.0.1","serve_as":"10.1.0.1","netmask":"255.255.0.0","dhcp_range":["10.0.0.5","10.0.0.9"],"router":"10.0.0.2","dns":["1.1.1.1"],"lease_minutes":5,"http_port":81,
             "ipxe":{"efi":{"name":"ipxe.efi","sha256":"0000000000000000000000000000000000000000000000000000000000000000"}},"dnsmasq":"/x/dnsmasq","work_dir":"/tmp/n","report_clients":true},
- "system":{"apply":"keep"},"ipc_name":"/tmp/x.sock","platform":"linux-riscv64"})";   // none that the tests run on
+ "system":{"apply":"keep"},"ipc_name":"/tmp/x.sock","platform":"linux-riscv64"})"; // none that the tests run on
 
 std::set<std::string> knownWords()
 {

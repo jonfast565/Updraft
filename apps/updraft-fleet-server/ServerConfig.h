@@ -22,8 +22,9 @@
 class ServerConfig
 {
 public:
-    // The file's settings into *o; false and *why for an unknown key, a wrong type, a bad port or half a TLS pair.
-    static bool parse(const std::string& text, const std::string& dir, FleetServer::Options* o, std::string* why);
+    // The file's settings into *options; false and *why for an unknown key, a wrong type, a bad port or half a TLS
+    // pair.
+    static bool parse(const std::string& text, const std::string& dir, FleetServer::Options* options, std::string* why);
     // Reads `path` (refused when another user could have written it, or its folder) and parses it.
     static bool load(const std::string& path, FleetServer::Options* o, std::string* why);
     // A first config when there is none: the folder made private to this account (and SYSTEM and Administrators),
@@ -33,6 +34,9 @@ public:
     static std::string freshToken(); // 32 random bytes, hex
 
 private:
+    // One key of the config; false and *why when it is unknown or its value is no good.
+    static bool set(const std::string& key, const updraft::base::Json& value, const std::string& dir,
+                    FleetServer::Options* options, std::string* why);
     static bool housekeeping(const std::string& key, const updraft::base::Json& v, const std::string& dir,
                              FleetServer::Options* o, std::string* why);
     static bool sso(const updraft::base::Json& v, FleetServer::Options* o, std::string* why);

@@ -19,6 +19,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -88,6 +89,11 @@ private:
     void open();
     void openSocket();
     void openRequest();
+    io::HttpRequest request(bool stream) const;
+    std::shared_ptr<Attempt> current(const std::weak_ptr<Attempt>& attempt) const; // null once it is over
+    // Of a request: a part of the answer (false = no more of it), and its end.
+    bool received(std::weak_ptr<Attempt> attempt, std::string_view chunk, bool stream);
+    void answered(std::weak_ptr<Attempt> attempt, const base::Error* error, bool stream);
     void heard(const std::string& text);
     void ended(int status);
     void drop();

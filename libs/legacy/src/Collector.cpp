@@ -50,32 +50,9 @@ Collector::Entry Collector::find(const std::string& name) const
         0
     };
 
-    const Paths paths = m_host.paths();
     for (const std::string& pattern : m_config.entries.at(name))
     {
-        const std::string folder = paths.folderOf(pattern);
-        const std::string file = paths.nameOf(pattern);
-
-        if (paths.within(m_host.realPath(folder), m_host.realPath(m_folder)))
-        {
-            continue;
-        }
-
-        for (const Host::Listed& l : m_host.list(folder))
-        {
-            const std::string path = paths.join(folder, l.name);
-            const auto hasPath = [&](const Found& f)
-            {
-                return f.path == path;
-            };
-
-            const bool known = std::any_of(entry.files.begin(), entry.files.end(), hasPath);
-            if (!known && paths.matches(file, l.name))
-            {
-                entry.files.push_back(
-                    { path, BundlePack::safeName(Charset::toUtf8(l.name, m_host.charset())), l.size, l.changed });
-            }
-        }
+        addFiles(pattern, &entry.files);
     }
 
     const auto isBefore = [](const Found& a, const Found& b)
@@ -94,27 +71,62 @@ Collector::Entry Collector::find(const std::string& name) const
     return entry;
 }
 
+void Collector::addFiles(const std::string& pattern, std::vector<Found>* files) const
+{
+    const Paths paths = m_host.paths();
+    const std::string folder = paths.folderOf(pattern);
+    const std::string file = paths.nameOf(pattern);
+
+    if (paths.within(m_host.realPath(folder), m_host.realPath(m_folder)))
+    {
+        return;
+    }
+
+    for (const Host::Listed& listed : m_host.list(folder))
+    {
+        const std::string path = paths.join(folder, listed.name);
+        const auto hasPath = [&](const Found& found)
+        {
+            return found.path == path;
+        };
+
+        const bool known = std::any_of(files->begin(), files->end(), hasPath);
+        if (!known && paths.matches(file, listed.name))
+        {
+            files->push_back(
+            {
+                path, BundlePack::safeName(Charset::toUtf8(listed.name, m_host.charset())), listed.size, listed.changed
+            });
+        }
+    }
+}
+
 std::int64_t Collector::tailFor(const std::vector<Entry>& entries, std::int64_t room) const
 {
     for (std::int64_t tail = kLongestTail; tail >= kShortestTail; tail /= 2)
     {
-        std::int64_t all = 0;
-
-        for (const Entry& e : entries)
-        {
-            for (const Found& f : e.files)
-            {
-                all += std::min(f.size, tail) + kAround;
-            }
-        }
-
-        if (all <= room)
+        if (sizeWith(entries, tail) <= room)
         {
             return tail;
         }
     }
 
     return 0;
+}
+
+std::int64_t Collector::sizeWith(const std::vector<Entry>& entries, std::int64_t tail)
+{
+    std::int64_t all = 0;
+
+    for (const Entry& entry : entries)
+    {
+        for (const Found& file : entry.files)
+        {
+            all += std::min(file.size, tail) + kAround;
+        }
+    }
+
+    return all;
 }
 
 // The end of it. It may have grown since it was listed.
@@ -168,21 +180,22 @@ std::string Collector::freeName(const std::string& name, const std::vector<Bundl
     return out;
 }
 
-Collector::Made Collector::make(const fleet::Collect& c, const std::string& command, const std::string& machine) const
+Collector::Made Collector::make(const fleet::Collect& collect, const std::string& command,
+                                const std::string& machine) const
 {
     std::vector<Entry> found;
 
-    for (const std::string& name : c.names)
+    for (const std::string& name : collect.names)
     {
         found.push_back(find(name));
     }
 
-    const auto matches = [](const Entry& e)
+    const auto hasNoFiles = [](const Entry& entry)
     {
-        return e.files.empty();
+        return entry.files.empty();
     };
 
-    if (std::all_of(found.begin(), found.end(), matches))
+    if (std::all_of(found.begin(), found.end(), hasNoFiles))
     {
         return { "nothing", {}, {} };
     }
@@ -196,51 +209,56 @@ Collector::Made Collector::make(const fleet::Collect& c, const std::string& comm
 
     std::vector<BundlePack::Entry> entries;
 
-    for (const Entry& e : found)
+    for (const Entry& entry : found)
     {
-        BundlePack::Entry one
-        {
-            e.name,
-            {},
-            e.skipped
-        };
-
-        for (const Found& f : e.files)
-        {
-            BundlePack::File file
-            {
-                freeName(f.name, one.files),
-                {},
-                0
-            };
-
-            if (read(f, tail, &file))
-            {
-                one.files.push_back(std::move(file));
-            }
-            else
-            {
-                ++one.skipped;
-            }
-        }
-
-        entries.push_back(std::move(one));
+        entries.push_back(packed(entry, tail));
     }
 
     std::string tar;
 
-    const auto why = [&tar](std::string_view b)
+    const auto append = [&tar](std::string_view bytes)
     {
-        tar += b;
+        tar += bytes;
         return true;
     };
 
-    if (!BundlePack::write(entries, command, machine, m_host.now(), why))
+    if (!BundlePack::write(entries, command, machine, m_host.now(), append))
     {
         return { "too-large", {}, {} };
     }
 
     return { {}, StoredZstd::of(tar), BundlePack::summary(entries) };
+}
+
+BundlePack::Entry Collector::packed(const Entry& entry, std::int64_t tail) const
+{
+    BundlePack::Entry out
+    {
+        entry.name,
+        {},
+        entry.skipped
+    };
+
+    for (const Found& found : entry.files)
+    {
+        BundlePack::File file
+        {
+            freeName(found.name, out.files),
+            {},
+            0
+        };
+
+        if (read(found, tail, &file))
+        {
+            out.files.push_back(std::move(file));
+        }
+        else
+        {
+            ++out.skipped;
+        }
+    }
+
+    return out;
 }
 
 } // namespace updraft::legacy

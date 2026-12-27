@@ -475,25 +475,7 @@ void SettingsDialog::showLines()
 
     for (std::size_t i = 0; i < all.size(); ++i)
     {
-        const bool there = i < std::size_t(send(IDC_SETTINGS, LVM_GETITEMCOUNT));
-        int n = 0;
-        for (const auto part : { &Book::Line::name, &Book::Line::value, &Book::Line::from })
-        {
-            LVITEMA cell = {};
-            cell.mask = LVIF_TEXT;
-            cell.iItem = int(i);
-            cell.iSubItem = n++;
-            cell.pszText = const_cast<char*>((all[i].*part).c_str());
-
-            if (!there && cell.iSubItem == 0)
-            {
-                send(IDC_SETTINGS, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&cell));
-            }
-            else if (!there || i >= m_lines.size() || m_lines[i].*part != all[i].*part)
-            {
-                send(IDC_SETTINGS, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&cell));
-            }
-        }
+        showLine(i, all[i]);
     }
 
     m_lines = std::move(all);
@@ -514,6 +496,29 @@ void SettingsDialog::showLines()
     }
 
     m_filling = before;
+}
+
+void SettingsDialog::showLine(std::size_t number, const Book::Line& line)
+{
+    const bool there = number < std::size_t(send(IDC_SETTINGS, LVM_GETITEMCOUNT));
+    int column = 0;
+    for (const auto part : { &Book::Line::name, &Book::Line::value, &Book::Line::from })
+    {
+        LVITEMA cell = {};
+        cell.mask = LVIF_TEXT;
+        cell.iItem = int(number);
+        cell.iSubItem = column++;
+        cell.pszText = const_cast<char*>((line.*part).c_str());
+
+        if (!there && cell.iSubItem == 0)
+        {
+            send(IDC_SETTINGS, LVM_INSERTITEMA, 0, reinterpret_cast<LPARAM>(&cell));
+        }
+        else if (!there || number >= m_lines.size() || m_lines[number].*part != line.*part)
+        {
+            send(IDC_SETTINGS, LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&cell));
+        }
+    }
 }
 
 void SettingsDialog::showField()

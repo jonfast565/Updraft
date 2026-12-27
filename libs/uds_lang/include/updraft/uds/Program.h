@@ -87,6 +87,12 @@ struct UPDRAFT_UDS_LANG_EXPORT Program
     static PageIR pageFrom(const base::Json& po);
     static ActivationIR activationFrom(const base::Json& a);
     static RequirementIR requirementFrom(const base::Json& r);
+
+private:
+    static bool inRange(const Instr& instr, int instrCount, int fnCount, int nSources); // what it points to
+    static base::Json sectionJson(const SectionIR& section);
+    base::Json wizardJson() const;
+    base::Json langStringsJson() const;
 };
 
 } // namespace updraft::uds

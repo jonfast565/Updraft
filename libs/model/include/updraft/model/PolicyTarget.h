@@ -53,6 +53,8 @@ public:
 
 private:
     static const ChannelTarget* channel(const Policy& policy, const ResolveContext& ctx);
+    static std::vector<InstallSchedule> schedulesFor(const Policy& policy, const ResolveContext& ctx);
+    bool moveOn(base::TimePoint* time) const; // past every schedule that doesn't allow it, once; false: all do
 };
 
 } // namespace updraft

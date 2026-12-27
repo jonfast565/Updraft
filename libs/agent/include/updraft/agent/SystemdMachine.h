@@ -7,7 +7,12 @@
 #pragma once
 #include "updraft/agent/ManagedSystem.h"
 
+#include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace updraft::agent
 {
@@ -42,7 +47,13 @@ private:
     static std::int64_t number(std::string_view s, std::int64_t otherwise = 0);
 
     bool systemd();
-    Seen seen(const Properties& p) const;
+    Seen seen(const Properties& properties) const;
+    static ServiceState stateOf(const std::string& active, const std::string& sub);
+    static AtStart atStartOf(const std::string& unitFile);
+    static std::vector<std::string> journalArgs(manage::LogLevel level, const std::vector<std::string>& more);
+    static void addPast(const Entry& entry, const manage::LogFilter& filter, const Sink& sink, Past* past);
+    // `newest`: the cursor of the last line that was there, "" = there was none; `from`: when that was looked at.
+    std::string follow(const manage::LogFilter& filter, const Sink& sink, const std::string& newest, std::int64_t from);
     std::vector<Seen> show(const std::vector<std::string>& names);
     std::optional<bool> m_systemd;
 };

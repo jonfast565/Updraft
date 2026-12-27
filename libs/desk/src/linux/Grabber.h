@@ -56,6 +56,9 @@ public:
     bool run(const std::atomic<bool>& on);
 
 private:
+    // Takes the picture as it is now and gives it on; false: there is none.
+    bool show(Frame frame);
+
     // Without XDamage anything may have changed, and the codec finds out what did.
     bool changed(std::vector<Rect>* dirty);
 

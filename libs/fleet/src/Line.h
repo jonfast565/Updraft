@@ -96,6 +96,7 @@ private:
 
     // Moves past the end of the block, or to the end of the line when it goes on.
     void closeBlock();
+    bool stepInBlock(); // one character or bracket further; true: that closed the last one
 
     void leave()
     {
@@ -118,6 +119,7 @@ private:
     void finishQuote(std::size_t from);
 
     bool closeQuote();
+    bool stepInQuote(); // the same in a quote; true: it ends here
 
     // perl's s{a}{b} and s/a/b/: the second part starts at once, or after its own opening bracket.
     bool nextPart();
@@ -137,6 +139,7 @@ private:
         return in(u"wWiIqQrx", m_s[m_at + 1]) && in(u"([{<|/!", m_s[m_at + 2]) && delimited(m_at + 2, 0);
     }
 
+    std::size_t regexFlags(std::size_t i) const; // where the letters behind it end
     bool regex();
 
     bool hereDoc();

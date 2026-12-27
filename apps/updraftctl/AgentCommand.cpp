@@ -1,6 +1,7 @@
 #include "AgentCommand.h"
 
 #include "JobFollower.h"
+#include "Request.h"
 #include "Requests.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/CommandLine.h"
@@ -74,41 +75,15 @@ void AgentCommand::printJobs(const Json& result)
 }
 
 // Qt's indented JSON, which this command always printed: like dump(4), but an empty array or object spans two lines.
-void AgentCommand::printJson(const Json& j, int depth, bool top)
+void AgentCommand::printJson(const Json& value, int depth, bool top)
 {
-    const std::string pad(std::size_t(depth) * 4, ' ');
-    const std::string inner(std::size_t(depth + 1) * 4, ' ');
-    if (j.isArray() || j.isObject())
+    if (value.isArray() || value.isObject())
     {
-        const bool arr = j.isArray();
-        std::cout << (arr ? "[\n" : "{\n");
-
-        std::size_t i = 0;
-        const std::size_t n = j.size();
-        if (arr)
-        {
-            for (const Json& v : j.array())
-            {
-                std::cout << inner;
-                printJson(v, depth + 1, false);
-                std::cout << (++i < n ? ",\n" : "\n");
-            }
-        }
-        else
-        {
-            for (const auto& [k, v] : j.object())
-            {
-                std::cout << inner << Json(k).dump() << ": ";
-                printJson(v, depth + 1, false);
-                std::cout << (++i < n ? ",\n" : "\n");
-            }
-        }
-
-        std::cout << pad << (arr ? "]" : "}");
+        printContainer(value, depth);
     }
     else
     {
-        std::cout << j.dump();
+        std::cout << value.dump();
     }
 
     if (top)
@@ -117,7 +92,38 @@ void AgentCommand::printJson(const Json& j, int depth, bool top)
     }
 }
 
-int AgentCommand::run(const std::vector<std::string>& args)
+void AgentCommand::printContainer(const Json& container, int depth)
+{
+    const std::string pad(std::size_t(depth) * 4, ' ');
+    const std::string inner(std::size_t(depth + 1) * 4, ' ');
+    const bool isArray = container.isArray();
+    std::cout << (isArray ? "[\n" : "{\n");
+
+    std::size_t i = 0;
+    const std::size_t count = container.size();
+    if (isArray)
+    {
+        for (const Json& value : container.array())
+        {
+            std::cout << inner;
+            printJson(value, depth + 1, false);
+            std::cout << (++i < count ? ",\n" : "\n");
+        }
+    }
+    else
+    {
+        for (const auto& [key, value] : container.object())
+        {
+            std::cout << inner << Json(key).dump() << ": ";
+            printJson(value, depth + 1, false);
+            std::cout << (++i < count ? ",\n" : "\n");
+        }
+    }
+
+    std::cout << pad << (isArray ? "]" : "}");
+}
+
+base::CommandLine AgentCommand::options()
 {
     base::CommandLine line("updraftctl agent", "Control a running updraftd");
     line.add({ "user", "", "talk to the per-user agent (default: system agent, falling back to user)", "" })
@@ -131,6 +137,113 @@ int AgentCommand::run(const std::vector<std::string>& args)
         .add({ "tonight", "", "approve: install in the next maintenance window instead of now", "" })
         .add({ "at", "time", "approve: install at this date and time (local time), e.g. \"2026-12-20 02:00\"", "" })
         .positionals(0, 64, "SUBCOMMAND [ARGS]");
+    return line;
+}
+
+std::vector<std::string> AgentCommand::socketNames(const base::CommandLine& line)
+{
+    using base::AppPaths;
+
+    if (line.isSet("socket"))
+    {
+        return { line.value("socket") };
+    }
+
+    if (line.isSet("user"))
+    {
+        return { AppPaths::ipcSocketName(AppPaths::Scope::User) };
+    }
+
+    return { AppPaths::ipcSocketName(AppPaths::Scope::System), AppPaths::ipcSocketName(AppPaths::Scope::User) };
+}
+
+bool AgentCommand::connect(ipc::Client& client, const std::vector<std::string>& names)
+{
+    for (const std::string& name : names)
+    {
+        if (client.connect(name, 1500, nullptr))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void AgentCommand::printResult(const Json& result, const base::CommandLine& line)
+{
+    const std::string& sub = line.positional()[0];
+
+    if (sub == "jobs" && !line.isSet("json"))
+    {
+        printJobs(result);
+        return;
+    }
+
+    if (line.isSet("json") || sub == "status" || sub == "products" || sub == "history" || sub == "work")
+    {
+        printJson(result);
+    }
+    else if (result["pending"].asBool())
+    {
+        std::cout << "ok: it takes effect at its next safe point\n";
+    }
+    else
+    {
+        std::cout << "ok\n";
+    }
+}
+
+int AgentCommand::ask(ipc::Client& client, const Request& request, const base::CommandLine& line)
+{
+    const std::string& sub = line.positional()[0];
+
+    // --wait: listen before asking, so not even the first progress event of the job is missed
+    const bool wait = line.isSet("wait") && (sub == "install" || sub == "rollback" || sub == "uninstall");
+    base::ConsoleProgress bar(wait ? base::ConsoleProgress::autoMode() : base::ConsoleProgress::Mode::Off);
+    JobFollower follower(request.params, bar);
+
+    if (wait)
+    {
+        const auto onEvent = [&](const std::string& name, const Json& event)
+        {
+            follower.onEvent(name, event);
+        };
+
+        client.onEvent(onEvent);
+    }
+
+    const ipc::Reply reply = client.call(request.method, request.params, 15000);
+
+    if (reply.failed())
+    {
+        std::cerr << "error: " << reply.error << "\n";
+        return JobFollower::kFail;
+    }
+
+    if (wait && !reply.result["pending"].asBool())
+    {
+        // a system package has no job to follow
+        const auto isDone = [&]
+        {
+            return follower.done();
+        };
+
+        if (!follower.done() && client.wait(isDone) == ipc::Client::Wait::Closed)
+        {
+            follower.lost();
+        }
+
+        return follower.report();
+    }
+
+    printResult(reply.result.isObject() ? reply.result : Json::Object(), line);
+    return JobFollower::kOk;
+}
+
+int AgentCommand::run(const std::vector<std::string>& args)
+{
+    base::CommandLine line = options();
 
     std::string why;
     if (!line.parse(args, &why))
@@ -161,104 +274,14 @@ int AgentCommand::run(const std::vector<std::string>& args)
         return kUsage;
     }
 
-    const std::string& sub = pos[0];
-
-    using base::AppPaths;
-    std::vector<std::string> candidates;
-
-    if (line.isSet("socket"))
-    {
-        candidates = { line.value("socket") };
-    }
-    else if (line.isSet("user"))
-    {
-        candidates = { AppPaths::ipcSocketName(AppPaths::Scope::User) };
-    }
-    else
-    {
-        candidates =
-        {
-            AppPaths::ipcSocketName(AppPaths::Scope::System), AppPaths::ipcSocketName(AppPaths::Scope::User)
-        };
-    }
-
+    const std::vector<std::string> candidates = socketNames(line);
     ipc::Client client;
-    bool connected = false;
 
-    for (const std::string& name : candidates)
-    {
-        if (client.connect(name, 1500, nullptr))
-        {
-            connected = true;
-            break;
-        }
-    }
-
-    if (!connected)
+    if (!connect(client, candidates))
     {
         std::cerr << "error: cannot reach an updraftd agent (tried " << base::Text::join(candidates, ", ") << ")\n";
         return JobFollower::kFail;
     }
 
-    // --wait: listen before asking, so not even the first progress event of the job is missed
-    const bool wait = line.isSet("wait") && (sub == "install" || sub == "rollback" || sub == "uninstall");
-    base::ConsoleProgress bar(wait ? base::ConsoleProgress::autoMode() : base::ConsoleProgress::Mode::Off);
-    JobFollower follower(req->params, bar);
-
-    if (wait)
-    {
-        const auto onEvent = [&](const std::string& name, const Json& e)
-        {
-            follower.onEvent(name, e);
-        };
-
-        client.onEvent(onEvent);
-    }
-
-    const ipc::Reply reply = client.call(req->method, req->params, 15000);
-
-    if (reply.failed())
-    {
-        std::cerr << "error: " << reply.error << "\n";
-        return JobFollower::kFail;
-    }
-
-    if (wait && !reply.result["pending"].asBool())
-    {
-        // a system package has no job to follow
-        const auto body = [&]
-        {
-            return follower.done();
-        };
-
-        if (!follower.done() && client.wait(body) == ipc::Client::Wait::Closed)
-        {
-            follower.lost();
-        }
-
-        return follower.report();
-    }
-
-    const Json result = reply.result.isObject() ? reply.result : Json::Object();
-
-    if (sub == "jobs" && !line.isSet("json"))
-    {
-        printJobs(result);
-        return JobFollower::kOk;
-    }
-
-    if (line.isSet("json") || sub == "status" || sub == "products" || sub == "history" || sub == "work")
-    {
-        printJson(result);
-    }
-    else if (result["pending"].asBool())
-    {
-        std::cout << "ok: it takes effect at its next safe point\n";
-    }
-    else
-    {
-        std::cout << "ok\n";
-    }
-
-    return JobFollower::kOk;
+    return ask(client, *req, line);
 }

@@ -82,6 +82,20 @@ struct UPDRAFT_MODEL_EXPORT InstallerSpec
     // object.
     static std::optional<InstallerSpec> fromJson(const base::Json& o, std::string* error = nullptr);
     base::Json toJson() const;
+
+private:
+    static bool refuse(std::string* error, const std::string& why);
+    static bool plainDmg(const base::Json& o, std::string* error); // it has nothing that only a program takes
+    // The parts of fromJson(), in this order, into this one. Its type is there already.
+    bool readArgs(const base::Json& o, std::string* error);
+    bool readCodes(const base::Json& o, std::string* error);
+    bool readRun(const base::Json& o, std::string* error);
+    bool readUninstall(const base::Json& o, std::string* error);
+    bool readSigner(const base::Json& o, std::string* error);
+    bool readLicense(const base::Json& o, std::string* error);
+    static base::Json codesJson(const std::vector<int>& codes);
+    static base::Json uninstallJson(const Uninstall& removal);
+    static base::Json licenseJson(const License& terms);
 };
 
 } // namespace updraft

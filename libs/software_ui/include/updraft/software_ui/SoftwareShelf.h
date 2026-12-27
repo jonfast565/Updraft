@@ -13,6 +13,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QCollator>
+#include <QSet>
 #include <QSettings>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -212,7 +213,10 @@ private:
     bool found(const Item& i) const;
     bool before(const Item& a, const Item& b) const;
     int compared(const Item& a, const Item& b) const;
+    void updateRows(const QList<Item>& was); // the same packages, with something about them changed
     void makeFilters();
+    QSet<QString> gatherNames();                                   // publishers and tags; the categories in use
+    void addCategory(const Group& top, const QSet<QString>& used); // and those below it
     static void keepOnly(QString& chosen, const QStringList& names);
     template <typename Change>
     void ask(Change change); // looks for something else

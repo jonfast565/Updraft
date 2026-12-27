@@ -42,93 +42,91 @@ std::optional<Error> compressTarget(ZSTD_CCtx* cctx, std::ifstream& target, std:
                                     const std::string& outPath)
 {
     std::string in(kChunk, '\0');
-    std::string ob(ZSTD_CStreamOutSize(), '\0');
-    for (bool last = false; !last;)
+    std::string packed(ZSTD_CStreamOutSize(), '\0');
+    ZSTD_inBuffer input{ in.data(), 0, 0 };
+    bool last = false;
+    for (;;)
     {
-        target.read(in.data(), std::streamsize(in.size()));
+        if (!last && input.pos == input.size)
+        {
+            target.read(in.data(), std::streamsize(in.size()));
+            const size_t n = size_t(target.gcount());
+            last = n == 0;
+            input = { in.data(), n, 0 };
+        }
 
         if (target.bad())
         {
             return ioError("read error on the target package");
         }
 
-        const size_t n = size_t(target.gcount());
-        last = n == 0;
+        ZSTD_outBuffer output{ packed.data(), packed.size(), 0 };
+        const size_t remaining = ZSTD_compressStream2(cctx, &output, &input, last ? ZSTD_e_end : ZSTD_e_continue);
 
-        ZSTD_inBuffer ib{ in.data(), n, 0 };
-        for (;;)
+        if (ZSTD_isError(remaining))
         {
-            ZSTD_outBuffer buffer{ ob.data(), ob.size(), 0 };
-            const size_t rem = ZSTD_compressStream2(cctx, &buffer, &ib, last ? ZSTD_e_end : ZSTD_e_continue);
+            return ioError(std::string("zstd: ") + ZSTD_getErrorName(remaining));
+        }
 
-            if (ZSTD_isError(rem))
-            {
-                return ioError(std::string("zstd: ") + ZSTD_getErrorName(rem));
-            }
+        if (output.pos && !out.write(packed.data(), std::streamsize(output.pos)))
+        {
+            return ioError("write failed for " + outPath);
+        }
 
-            if (buffer.pos && !out.write(ob.data(), std::streamsize(buffer.pos)))
-            {
-                return ioError("write failed for " + outPath);
-            }
-
-            if (last ? rem == 0 : ib.pos == ib.size)
-            {
-                break;
-            }
+        if (last && remaining == 0)
+        {
+            return std::nullopt;
         }
     }
-
-    return std::nullopt;
 }
 
 std::optional<Error> decompressInto(ZSTD_DCtx* dctx, std::ifstream& df, PartFile& out, std::int64_t limit,
                                     std::int64_t* written)
 {
     std::string in(kChunk, '\0');
-    std::string ob(ZSTD_DStreamOutSize(), '\0');
+    std::string unpacked(ZSTD_DStreamOutSize(), '\0');
+    ZSTD_inBuffer input{ in.data(), 0, 0 };
     for (;;)
     {
-        df.read(in.data(), std::streamsize(in.size()));
+        if (input.pos == input.size)
+        {
+            df.read(in.data(), std::streamsize(in.size()));
+            input = { in.data(), size_t(df.gcount()), 0 };
+        }
 
         if (df.bad())
         {
             return ioError("read error on the delta");
         }
 
-        const size_t n = size_t(df.gcount());
-
-        if (n == 0)
+        if (input.size == 0)
         {
             return Error(Error::Kind::Parse, "truncated delta");
         }
 
-        ZSTD_inBuffer ib{ in.data(), n, 0 };
-        while (ib.pos < ib.size)
+        ZSTD_outBuffer output{ unpacked.data(), unpacked.size(), 0 };
+        const size_t result = ZSTD_decompressStream(dctx, &output, &input);
+
+        if (ZSTD_isError(result))
         {
-            ZSTD_outBuffer buffer{ ob.data(), ob.size(), 0 };
-            const size_t result = ZSTD_decompressStream(dctx, &buffer, &ib);
+            return Error(Error::Kind::Parse, std::string("corrupt delta: ") + ZSTD_getErrorName(result));
+        }
 
-            if (ZSTD_isError(result))
-            {
-                return Error(Error::Kind::Parse, std::string("corrupt delta: ") + ZSTD_getErrorName(result));
-            }
+        *written += std::int64_t(output.pos);
 
-            *written += std::int64_t(buffer.pos);
+        if (*written > limit)
+        {
+            return Error(Error::Kind::SizeMismatch, "delta expands beyond the declared size");
+        }
 
-            if (*written > limit)
-            {
-                return Error(Error::Kind::SizeMismatch, "delta expands beyond the declared size");
-            }
+        if (output.pos && !out.write(std::string_view(unpacked.data(), output.pos)))
+        {
+            return ioError("write failed for " + out.path());
+        }
 
-            if (buffer.pos && !out.write(std::string_view(ob.data(), buffer.pos)))
-            {
-                return ioError("write failed for " + out.path());
-            }
-
-            if (result == 0)
-            {
-                return std::nullopt;
-            }
+        if (result == 0)
+        {
+            return std::nullopt;
         }
     }
 }
@@ -243,7 +241,7 @@ Result<DeltaInfo> Delta::make(const std::string& basePath, const std::string& ta
         return ioError("empty package");
     }
 
-    const int wl = windowLogFor(baseSize, targetSize);
+    const int windowLog = windowLogFor(baseSize, targetSize);
 
     base::MappedFile baseMap;
 
@@ -261,7 +259,7 @@ Result<DeltaInfo> Delta::make(const std::string& basePath, const std::string& ta
 
     std::unique_ptr<ZSTD_CCtx, CCtxFree> cctx(ZSTD_createCCtx());
     ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_compressionLevel, level);
-    ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_windowLog, wl);
+    ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_windowLog, windowLog);
     ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_enableLongDistanceMatching, 1);
     ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_checksumFlag, 1);
     ZSTD_CCtx_setPledgedSrcSize(cctx.get(), std::uint64_t(targetSize));
@@ -271,6 +269,18 @@ Result<DeltaInfo> Delta::make(const std::string& basePath, const std::string& ta
         return ioError("zstd: cannot use the base package as reference");
     }
 
+    const std::string header = headerBytes(*baseSha, *targetSha, targetSize, windowLog);
+    if (auto err = write(cctx.get(), header, target, outPath))
+    {
+        return *err;
+    }
+
+    return DeltaInfo{ Crypto::toHex(*baseSha), Crypto::toHex(*targetSha), targetSize, windowLog };
+}
+
+std::optional<Error> Delta::write(ZSTD_CCtx_s* cctx, const std::string& header, std::ifstream& target,
+                                  const std::string& outPath)
+{
     // written next to the target and renamed into place only when complete
     const std::string tmp = outPath + ".part";
     std::error_code ec;
@@ -285,9 +295,8 @@ Result<DeltaInfo> Delta::make(const std::string& basePath, const std::string& ta
             return ioError("cannot write " + outPath);
         }
 
-        const std::string header = headerBytes(*baseSha, *targetSha, targetSize, wl);
         out.write(header.data(), std::streamsize(header.size()));
-        err = compressTarget(cctx.get(), target, out, outPath);
+        err = compressTarget(cctx, target, out, outPath);
         out.close();
 
         if (!err && !out)
@@ -309,10 +318,9 @@ Result<DeltaInfo> Delta::make(const std::string& basePath, const std::string& ta
     if (err)
     {
         fs::remove(tmp, ec);
-        return *err;
     }
 
-    return DeltaInfo{ Crypto::toHex(*baseSha), Crypto::toHex(*targetSha), targetSize, wl };
+    return err;
 }
 
 Result<DeltaInfo> Delta::apply(const std::string& basePath, const std::string& deltaPath, const std::string& outPath)
@@ -367,9 +375,9 @@ Result<DeltaInfo> Delta::apply(const std::string& basePath, const std::string& d
 
     std::int64_t written = 0;
 
-    if (auto currentDecompressInto = decompressInto(dctx.get(), df, part, info->targetSize, &written))
+    if (auto err = decompressInto(dctx.get(), df, part, info->targetSize, &written))
     {
-        return *currentDecompressInto;
+        return *err;
     }
 
     if (!part.close())

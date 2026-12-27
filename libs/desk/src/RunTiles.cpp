@@ -35,35 +35,51 @@ bool RunTiles::list(const std::uint32_t* pixels, std::size_t count)
     std::uint8_t number = 0;
     for (std::size_t i = 0; i < count; ++i)
     {
-        const std::uint32_t c = pixels[i];
-        if (c != last)
+        const std::uint32_t colour = pixels[i];
+
+        if (colour == last)
         {
-            std::size_t at = (c ^ c >> 7 ^ c >> 15) % m_find.size();
-
-            while (m_find[at] >= 0 && m_colours[std::size_t(m_find[at])] != c)
-            {
-                at = (at + 1) % m_find.size();
-            }
-
-            if (m_find[at] < 0)
-            {
-                if (m_count == m_colours.size())
-                {
-                    return false;
-                }
-
-                m_colours[m_count] = c;
-                m_find[at] = std::int16_t(m_count++);
-            }
-
-            number = std::uint8_t(m_find[at]);
-            last = c;
+            m_numbers[i] = number;
+            continue;
         }
 
+        const int found = numberOf(colour);
+
+        if (found < 0)
+        {
+            return false;
+        }
+
+        number = std::uint8_t(found);
+        last = colour;
         m_numbers[i] = number;
     }
 
     return true;
+}
+
+int RunTiles::numberOf(std::uint32_t colour)
+{
+    std::size_t at = (colour ^ colour >> 7 ^ colour >> 15) % m_find.size();
+
+    while (m_find[at] >= 0 && m_colours[std::size_t(m_find[at])] != colour)
+    {
+        at = (at + 1) % m_find.size();
+    }
+
+    if (m_find[at] >= 0)
+    {
+        return m_find[at];
+    }
+
+    if (m_count == m_colours.size())
+    {
+        return -1;
+    }
+
+    m_colours[m_count] = colour;
+    m_find[at] = std::int16_t(m_count++);
+    return m_find[at];
 }
 
 void RunTiles::add(std::string* data, std::uint32_t tile, const std::uint32_t* pixels, int width, int height)

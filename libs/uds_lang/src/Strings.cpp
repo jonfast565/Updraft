@@ -146,30 +146,30 @@ bool walk(std::string_view s, const OnText& onText, const OnVar& var, std::strin
             continue;
         }
 
-        if (n == '\\')
+        const auto escape = n == '\\' && i + 2 < s.size() ? escapeChar(s[i + 2]) : std::nullopt;
+
+        if (n == '\\' && !escape)
         {
-            const auto e = i + 2 < s.size() ? escapeChar(s[i + 2]) : std::nullopt;
+            return fail(error, "invalid escape '$\\" +
+                                   std::string(i + 2 < s.size() ? charAt(s, i + 2) : std::string_view()) + "'");
+        }
 
-            if (!e)
-            {
-                return fail(error, "invalid escape '$\\" +
-                                       std::string(i + 2 < s.size() ? charAt(s, i + 2) : std::string_view()) + "'");
-            }
-
-            onText(std::string_view(&*e, 1));
+        if (escape)
+        {
+            onText(std::string_view(&*escape, 1));
             i += 2;
             continue;
         }
 
+        size_t end = 0;
+
+        if (n == '(' && !parenthesized(s, i, &end, var, error))
+        {
+            return false;
+        }
+
         if (n == '(')
         {
-            size_t end = 0;
-
-            if (!parenthesized(s, i, &end, var, error))
-            {
-                return false;
-            }
-
             i = end;
             continue;
         }

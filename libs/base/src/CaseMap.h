@@ -631,20 +631,21 @@ private:
     static void map(char32_t c, const CaseException (&table)[N], utf8proc_int32_t (*fn)(utf8proc_int32_t),
                     std::u32string& out)
     {
-        if (const CaseException* exception = find(c, table))
-        {
-            for (const char32_t t : exception->to)
-            {
-                if (t)
-                {
-                    out += t;
-                }
-            }
+        const CaseException* exception = find(c, table);
 
+        if (!exception)
+        {
+            out += static_cast<char32_t>(fn(static_cast<utf8proc_int32_t>(c)));
             return;
         }
 
-        out += static_cast<char32_t>(fn(static_cast<utf8proc_int32_t>(c)));
+        for (const char32_t mapped : exception->to)
+        {
+            if (mapped)
+            {
+                out += mapped;
+            }
+        }
     }
 
     // A one-letter mapping: a newer letter Qt does not know keeps its case; multi-letter cases take utf8proc's simple

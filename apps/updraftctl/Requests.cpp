@@ -107,6 +107,55 @@ Requests::Make Requests::work(const char* method)
     };
 }
 
+Requests::Make Requests::numbered(const char* method, const char* name)
+{
+    return [method, name](const std::vector<std::string>& pos, const auto&) -> std::optional<Request>
+    {
+        if (pos.size() != 2)
+        {
+            return std::nullopt;
+        }
+
+        Request request
+        {
+            method
+        };
+
+        request.params.set(name, toInt(pos[1]));
+        return request;
+    };
+}
+
+std::optional<Request> Requests::install(const std::vector<std::string>& pos, const base::CommandLine&)
+{
+    if (pos.size() != 3)
+    {
+        return std::nullopt;
+    }
+
+    Request request
+    {
+        "install"
+    };
+
+    request.params.set("product", pos[1]).set("version", pos[2]);
+    return request;
+}
+
+std::optional<Request> Requests::approve(const std::vector<std::string>& pos, const base::CommandLine& line)
+{
+    auto request = product("approve")(pos, line);
+
+    if (request)
+    {
+        request->params.set("when", line.isSet("at")        ? line.value("at")
+                                    : line.isSet("tonight") ? std::string("window")
+                                                            : std::string("now"));
+    }
+
+    return request;
+}
+
 const std::map<std::string, Requests::Make>& Requests::table()
 {
     static const std::map<std::string, Make> kTable
@@ -141,21 +190,7 @@ const std::map<std::string, Requests::Make>& Requests::table()
         },
         {
             "install",
-            [](const std::vector<std::string>& pos, const auto&) -> std::optional<Request>
-            {
-                if (pos.size() != 3)
-                {
-                    return std::nullopt;
-                }
-
-                Request request
-                {
-                    "install"
-                };
-
-                request.params.set("product", pos[1]).set("version", pos[2]);
-                return request;
-            }
+            &Requests::install
         },
         {
             "rollback",
@@ -167,21 +202,7 @@ const std::map<std::string, Requests::Make>& Requests::table()
         },
         {
             "cancel",
-            [](const std::vector<std::string>& pos, const auto&) -> std::optional<Request>
-            {
-                if (pos.size() != 2)
-                {
-                    return std::nullopt;
-                }
-
-                Request request
-                {
-                    "cancel"
-                };
-
-                request.params.set("job", toInt(pos[1]));
-                return request;
-            }
+            numbered("cancel", "job")
         },
         {
             "work",
@@ -201,19 +222,7 @@ const std::map<std::string, Requests::Make>& Requests::table()
         },
         {
             "approve",
-            [](const std::vector<std::string>& pos, const base::CommandLine& p) -> std::optional<Request>
-            {
-                auto currentProduct = product("approve")(pos, p);
-
-                if (currentProduct)
-                {
-                    currentProduct->params.set("when", p.isSet("at")        ? p.value("at")
-                                                       : p.isSet("tonight") ? std::string("window")
-                                                                            : std::string("now"));
-                }
-
-                return currentProduct;
-            }
+            &Requests::approve
         },
         {
             "launch",
@@ -225,21 +234,7 @@ const std::map<std::string, Requests::Make>& Requests::table()
         },
         {
             "postpone-restart",
-            [](const std::vector<std::string>& pos, const auto&) -> std::optional<Request>
-            {
-                if (pos.size() != 2)
-                {
-                    return std::nullopt;
-                }
-
-                Request request
-                {
-                    "postponeRestart"
-                };
-
-                request.params.set("minutes", toInt(pos[1]));
-                return request;
-            }
+            numbered("postponeRestart", "minutes")
         },
     };
 

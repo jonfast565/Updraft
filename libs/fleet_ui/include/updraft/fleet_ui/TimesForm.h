@@ -143,6 +143,9 @@ private:
     std::optional<fleet::TaskSchedule> made() const; // from the fields, whether or not it may be so
     static constexpr int kMonths = 2;                // side by side
     void look();                                     // works out the runs of the rule, then says so
+    static QDateTime shown(base::TimePoint at);
+    void workOut(const fleet::TaskSchedule& times);
+    void addDay(const fleet::TaskSchedule& times, fleet::RuleTimes::Day day, base::TimePoint now);
     QDate firstMonth() const;
     template <class T>
     void put(T* field, const T& value);

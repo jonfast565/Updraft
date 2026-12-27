@@ -211,15 +211,7 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
         MacroStep& step = m_steps.back();
         step.kind = Kind::Key;
         step.keys.key = usage;
-
-        for (const Held& m : m_held)
-        {
-            if (Keys::modifier(m.usage))
-            {
-                step.keys.modifiers.push_back(m.usage);
-            }
-        }
-
+        addHeldModifiers(&step);
         m_last = at;
         return;
     }
@@ -235,22 +227,37 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
     const bool onlyKeys = Keys::modifier(usage) && !alone && std::all_of(from, m_steps.end(), matches);
     if (onlyKeys)
     {
-        m_steps.erase(m_steps.begin() + std::ptrdiff_t(held.step));
-
-        for (Held& o : m_held)
-        {
-            if (o.step > held.step)
-            {
-                --o.step;
-            }
-        }
-
+        takeOut(held.step);
         m_last = at;
         return;
     }
 
     reach(at);
     push(Kind::Release).keys.key = usage;
+}
+
+void MacroRecorder::addHeldModifiers(MacroStep* step) const
+{
+    for (const Held& held : m_held)
+    {
+        if (Keys::modifier(held.usage))
+        {
+            step->keys.modifiers.push_back(held.usage);
+        }
+    }
+}
+
+void MacroRecorder::takeOut(std::size_t step)
+{
+    m_steps.erase(m_steps.begin() + std::ptrdiff_t(step));
+
+    for (Held& held : m_held)
+    {
+        if (held.step > step)
+        {
+            --held.step;
+        }
+    }
 }
 
 std::optional<Macro> MacroRecorder::finish(const std::string& name)

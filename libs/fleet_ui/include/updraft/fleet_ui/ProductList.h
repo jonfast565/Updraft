@@ -6,9 +6,12 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/qt_convert/QtVersion.h"
 
 #include <QJsonArray>
 #include <QList>
+#include <QMap>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -37,6 +40,20 @@ public:
     }; // vendorMachines: installed by the vendor's own installer; late: which machines are behind
 
     static QList<Product> of(const QJsonArray& machines); // by product name; versions newest first
+
+private:
+    struct Has
+    {
+        QString machine;
+        QString channel;
+    };
+
+    using Installs = QMap<QString, QList<Has>>; // one product's machines by version
+
+    static Product summed(const Installs& installs);
+    static bool isNewer(const Version& a, const Version& b);
+    static QStringList lateOn(const Installs& installs, const QString& newest, const QtVersion& best);
+    static QStringList machinesIn(const QSet<QString>& channels, const QList<Has>& all);
 };
 
 } // namespace updraft::fleet_ui

@@ -54,13 +54,15 @@ std::string Payload::gatherFolder(const std::string& from, const std::string& to
 
         const std::string name = Fs::utf8(it->path().filename());
 
-        if (Archive::isLitter(name))
-        {
-            if (!it->is_symlink(ec) && it->is_directory(ec))
-            {
-                it.disable_recursion_pending();
-            }
+        const bool isLitter = Archive::isLitter(name);
 
+        if (isLitter && !it->is_symlink(ec) && it->is_directory(ec))
+        {
+            it.disable_recursion_pending();
+        }
+
+        if (isLitter)
+        {
             continue;
         }
 

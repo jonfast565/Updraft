@@ -56,6 +56,9 @@ public:
     static QList<Vm> vmsOf(const QJsonObject& facts);
     static Allowed allowed(const QString& lastOp);
     static QString lastOpText(const QString& lastOp);
+
+private:
+    static void readParts(const QStringList& parts, Snapshot* snapshot); // three of them
 };
 
 } // namespace updraft::fleet_ui

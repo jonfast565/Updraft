@@ -62,14 +62,8 @@ bool SystemdMachine::systemd()
     return *m_systemd;
 }
 
-SystemdMachine::Seen SystemdMachine::seen(const Properties& p) const
+manage::ServiceState SystemdMachine::stateOf(const std::string& active, const std::string& sub)
 {
-    const auto of = [&p](const char* key)
-    {
-        const auto it = p.find(key);
-        return it == p.end() ? std::string() : it->second;
-    };
-
     static const std::map<std::string, ServiceState> kStates
     {
         {
@@ -102,6 +96,13 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties& p) const
         }
     };
 
+    const auto it = kStates.find(active);
+    const ServiceState state = it == kStates.end() ? Service().state : it->second;
+    return state == ServiceState::Running && sub == "exited" ? ServiceState::Finished : state;
+}
+
+manage::AtStart SystemdMachine::atStartOf(const std::string& unitFile)
+{
     static const std::map<std::string, AtStart> kStarts
     {
         {
@@ -118,6 +119,18 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties& p) const
         }
     };
 
+    const auto it = kStarts.find(unitFile);
+    return it == kStarts.end() ? AtStart::Fixed : it->second;
+}
+
+SystemdMachine::Seen SystemdMachine::seen(const Properties& properties) const
+{
+    const auto of = [&properties](const char* key)
+    {
+        const auto it = properties.find(key);
+        return it == properties.end() ? std::string() : it->second;
+    };
+
     Seen seen;
 
     const std::string load = of("LoadState");
@@ -131,18 +144,8 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties& p) const
     seen.service.title = of("Description");
     seen.service.pid = std::uint64_t(number(of("MainPID")));
 
-    if (const auto it = kStates.find(of("ActiveState")); it != kStates.end())
-    {
-        seen.service.state = it->second;
-    }
-
-    if (seen.service.state == ServiceState::Running && of("SubState") == "exited")
-    {
-        seen.service.state = ServiceState::Finished;
-    }
-
-    const auto start = kStarts.find(of("UnitFileState"));
-    seen.service.atStart = start == kStarts.end() ? AtStart::Fixed : start->second;
+    seen.service.state = stateOf(of("ActiveState"), of("SubState"));
+    seen.service.atStart = atStartOf(of("UnitFileState"));
 
     // systemd lets these be stopped, but without them the log, devices or signing in end for the whole machine.
     static const std::set<std::string, std::less<>> kNeeded
@@ -287,18 +290,16 @@ manage::Machine::Found<std::string> SystemdMachine::sources()
         if (!result.ok())
         {
             why = reason(result);
+            continue;
         }
-        else
+
+        for (std::string& source : Text::split(result.output, '\n'))
         {
-            for (std::string& s : Text::split(result.output, '\n'))
-            {
-                if (!s.empty())
-                {
-                    all.insert(std::move(s));
-                }
-            }
+            all.insert(std::move(source));
         }
     }
+
+    all.erase(""); // the output ends in an empty line
 
     if (!all.empty())
     {
@@ -354,22 +355,44 @@ std::optional<SystemdMachine::Entry> SystemdMachine::entry(std::string_view json
     return entry;
 }
 
+std::vector<std::string> SystemdMachine::journalArgs(LogLevel level, const std::vector<std::string>& more)
+{
+    static constexpr const char* kLevels[] = { "3", "4", "6", "7" };
+    std::vector<std::string> args
+    {
+        "-q", "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_COMM,_SYSTEMD_UNIT",
+        "-p", kLevels[std::size_t(level)]
+    };
+
+    args.insert(args.end(), more.begin(), more.end());
+    return args;
+}
+
+// The past comes newest first.
+void SystemdMachine::addPast(const Entry& entry, const LogFilter& filter, const Sink& sink, Past* past)
+{
+    sink.reached(entry.line.ms);
+
+    if (!filter.matches(entry.line, entry.unit))
+    {
+        return;
+    }
+
+    if (past->lines.size() >= past->most)
+    {
+        past->cut = true;
+    }
+    else
+    {
+        past->lines.push_front(manage::Limits::tidy(entry.line));
+    }
+}
+
 // The past is read from its end, so that a large journal answers at once; what comes after goes on where that began.
 std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
 {
-    static constexpr const char* kLevels[] = { "3", "4", "6", "7" };
-    const std::vector<std::string> common
-    {
-        "-q", "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_COMM,_SYSTEMD_UNIT",
-        "-p", kLevels[std::size_t(filter.level)]
-    };
-
-    const auto now = std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count();
-    const auto with = [&common](std::vector<std::string> more)
-    {
-        more.insert(more.begin(), common.begin(), common.end());
-        return more;
-    };
+    const std::int64_t now =
+        std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count();
 
     Past past
     {
@@ -385,39 +408,25 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
 
     const auto passPastEntry = [&](std::string_view line)
     {
-        const auto nullopt = past.cut ? std::nullopt : entry(line);
+        const auto passed = past.cut ? std::nullopt : entry(line);
 
-        if (!nullopt)
+        if (!passed)
         {
             return;
         }
 
         if (newest.empty())
         {
-            newest = nullopt->cursor;
+            newest = passed->cursor;
         }
 
-        sink.reached(nullopt->line.ms);
-
-        if (!filter.matches(nullopt->line, nullopt->unit))
-        {
-            return;
-        }
-
-        if (past.lines.size() >= past.most)
-        {
-            past.cut = true;
-        }
-        else
-        {
-            past.lines.push_front(manage::Limits::tidy(nullopt->line));
-        }
+        addPast(*passed, filter, sink, &past);
     };
 
     const auto ignoreEnd = [] {};
-    const auto result = m_tools.stream(
-        kJournalctl, with({ "-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60) }),
-        passPastEntry, ignoreEnd, enough);
+    const std::string since = "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60);
+    const auto result =
+        m_tools.stream(kJournalctl, journalArgs(filter.level, { "-r", since }), passPastEntry, ignoreEnd, enough);
 
     if (!result.started)
     {
@@ -437,23 +446,23 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
     past.early = result.cancelled;
     past.tellTo(sink);
 
-    if (!filter.follow || sink.stopped())
-    {
-        return {};
-    }
+    return !filter.follow || sink.stopped() ? std::string() : follow(filter, sink, newest, now);
+}
 
+std::string SystemdMachine::follow(const LogFilter& filter, const Sink& sink, const std::string& newest,
+                                   std::int64_t from)
+{
     const auto passEntry = [&](std::string_view line)
     {
-        if (auto currentEntry = entry(line); currentEntry && filter.matches(currentEntry->line, currentEntry->unit))
+        if (auto passed = entry(line); passed && filter.matches(passed->line, passed->unit))
         {
-            sink.line(std::move(currentEntry->line));
+            sink.line(std::move(passed->line));
         }
     };
 
-    const auto live = m_tools.stream(
-        kJournalctl,
-        with({ "-f", "--no-tail", newest.empty() ? "--since=@" + std::to_string(now) : "--after-cursor=" + newest }),
-        passEntry, sink.flush, sink.stopped);
+    const std::string start = newest.empty() ? "--since=@" + std::to_string(from) : "--after-cursor=" + newest;
+    const auto live = m_tools.stream(kJournalctl, journalArgs(filter.level, { "-f", "--no-tail", start }), passEntry,
+                                     sink.flush, sink.stopped);
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }
 

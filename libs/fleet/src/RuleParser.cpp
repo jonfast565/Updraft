@@ -252,6 +252,24 @@ Json RuleParser::conditionToJson(const Condition& c)
     return json;
 }
 
+bool RuleParser::validParts(const Json& parts, int depth, int* leaves, std::string* why)
+{
+    if (!parts.isArray() || parts.size() < 2)
+    {
+        return fail(why, "all/any need at least two parts");
+    }
+
+    for (const Json& part : parts.array())
+    {
+        if (!part.isObject() || !validExpr(part, depth, leaves, why))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 bool RuleParser::validExpr(const Json& node, int depth, int* leaves, std::string* why)
 {
     if (depth > ComplianceRule::kMaxDepth)
@@ -270,22 +288,7 @@ bool RuleParser::validExpr(const Json& node, int depth, int* leaves, std::string
 
     if (all || any)
     {
-        const Json& kids = node[all ? "all" : "any"];
-
-        if (!kids.isArray() || kids.size() < 2)
-        {
-            return fail(why, "all/any need at least two parts");
-        }
-
-        for (const Json& k : kids.array())
-        {
-            if (!k.isObject() || !validExpr(k, depth + 1, leaves, why))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return validParts(node[all ? "all" : "any"], depth + 1, leaves, why);
     }
 
     if (no)
@@ -408,37 +411,42 @@ Json RuleParser::toJson(const ComplianceRule& r)
     return json;
 }
 
+std::optional<RuleFix> RuleParser::packagesFix(const Json& o, std::string* why)
+{
+    RuleFix fix;
+
+    if (o.size() != 1)
+    {
+        fail(why, "a fix is a script or a packages operation, not both");
+        return std::nullopt;
+    }
+
+    std::string reason;
+    if (!Packages::read(o["packages"], &fix.packages.emplace(), &reason))
+    {
+        if (why)
+        {
+            *why = "the fix: " + reason;
+        }
+
+        return std::nullopt;
+    }
+
+    // its end date would pass while the rule stays
+    if (fix.packages->op == Packages::Op::HoldUpdates)
+    {
+        fail(why, "holding updates back cannot be a fix");
+        return std::nullopt;
+    }
+
+    return fix;
+}
+
 std::optional<RuleFix> RuleParser::fixFromJson(const Json& o, std::string* why)
 {
     if (o.isObject() && o.contains("packages"))
     {
-        RuleFix fix;
-
-        if (o.size() != 1)
-        {
-            fail(why, "a fix is a script or a packages operation, not both");
-            return std::nullopt;
-        }
-
-        std::string reason;
-        if (!Packages::read(o["packages"], &fix.packages.emplace(), &reason))
-        {
-            if (why)
-            {
-                *why = "the fix: " + reason;
-            }
-
-            return std::nullopt;
-        }
-
-        // its end date would pass while the rule stays
-        if (fix.packages->op == Packages::Op::HoldUpdates)
-        {
-            fail(why, "holding updates back cannot be a fix");
-            return std::nullopt;
-        }
-
-        return fix;
+        return packagesFix(o, why);
     }
 
     if (!o.isObject() || !o["interpreter"].isString() || !o["script"].isString())

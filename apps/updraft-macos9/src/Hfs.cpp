@@ -42,6 +42,60 @@ OSErr Hfs::spec(short volume, long folder, const unsigned char* path, FSSpec* ou
     return FSMakeFSSpec(volume, folder, path, out);
 }
 
+// `name` is "Disk:".
+OSErr Hfs::disk(const std::string& name, FSSpec* out)
+{
+    HParamBlockRec pb;
+    std::memset(&pb, 0, sizeof pb);
+    Str255 text;
+    MacFile::pstring(name, text);
+    pb.volumeParam.ioNamePtr = text;
+    pb.volumeParam.ioVolIndex = -1;
+
+    if (PBHGetVInfoSync(&pb) != noErr)
+    {
+        return nsvErr;
+    }
+
+    MacFile::pstring(name.substr(0, name.size() - 1), text);
+    std::memcpy(out->name, text, std::size_t(text[0]) + 1);
+    out->vRefNum = pb.volumeParam.ioVRefNum;
+    out->parID = kTopParent;
+    return noErr;
+}
+
+// Afterwards in->vRefNum and in->parID are those of the folder `path`.
+OSErr Hfs::enter(short volume, long folder, const std::string& path, FSSpec* in)
+{
+    Str255 text;
+    MacFile::pstring(path.find(':') == std::string::npos ? path + ":" : path, text);
+
+    if (old(volume, folder, text, in) != noErr)
+    {
+        return dirNFErr;
+    }
+
+    if (in->parID == kTopParent)
+    {
+        in->parID = MacFolders::kTopFolder;
+        return noErr;
+    }
+
+    CInfoPBRec pb;
+    std::memset(&pb, 0, sizeof pb);
+    pb.dirInfo.ioNamePtr = in->name;
+    pb.dirInfo.ioVRefNum = in->vRefNum;
+    pb.dirInfo.ioDrDirID = in->parID;
+
+    if (PBGetCatInfoSync(&pb) != noErr || !(pb.hFileInfo.ioFlAttrib & 0x10))
+    {
+        return dirNFErr;
+    }
+
+    in->parID = pb.dirInfo.ioDrDirID;
+    return noErr;
+}
+
 // `path` is one name in that folder, or a whole path when both are 0.
 OSErr Hfs::old(short volume, long folder, const unsigned char* path, FSSpec* out)
 {
@@ -51,24 +105,7 @@ OSErr Hfs::old(short volume, long folder, const unsigned char* path, FSSpec* out
 
     if (last == all.size() - 1 && last == all.find(':'))
     {
-        // "Disk:"
-        HParamBlockRec pb;
-        std::memset(&pb, 0, sizeof pb);
-        Str255 name;
-        MacFile::pstring(all, name);
-        pb.volumeParam.ioNamePtr = name;
-        pb.volumeParam.ioVolIndex = -1;
-
-        if (PBHGetVInfoSync(&pb) != noErr)
-        {
-            return nsvErr;
-        }
-
-        MacFile::pstring(all.substr(0, last), name);
-        std::memcpy(out->name, name, std::size_t(name[0]) + 1);
-        out->vRefNum = pb.volumeParam.ioVRefNum;
-        out->parID = kTopParent;
-        return noErr;
+        return disk(all, out);
     }
 
     FSSpec in = {};
@@ -84,33 +121,10 @@ OSErr Hfs::old(short volume, long folder, const unsigned char* path, FSSpec* out
     if (last != std::string::npos)
     {
         // first the folder it is in
-        const std::string parent = all.substr(0, last);
-        Str255 text;
-        MacFile::pstring(parent.find(':') == std::string::npos ? parent + ":" : parent, text);
-
-        if (old(volume, folder, text, &in) != noErr)
+        const OSErr error = enter(volume, folder, all.substr(0, last), &in);
+        if (error != noErr)
         {
-            return dirNFErr;
-        }
-
-        if (in.parID == kTopParent)
-        {
-            in.parID = MacFolders::kTopFolder;
-        }
-        else
-        {
-            CInfoPBRec pb;
-            std::memset(&pb, 0, sizeof pb);
-            pb.dirInfo.ioNamePtr = in.name;
-            pb.dirInfo.ioVRefNum = in.vRefNum;
-            pb.dirInfo.ioDrDirID = in.parID;
-
-            if (PBGetCatInfoSync(&pb) != noErr || !(pb.hFileInfo.ioFlAttrib & 0x10))
-            {
-                return dirNFErr;
-            }
-
-            in.parID = pb.dirInfo.ioDrDirID;
+            return error;
         }
     }
 

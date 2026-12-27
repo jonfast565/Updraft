@@ -167,33 +167,36 @@ bool JsonPath::set(Json& root, Json value, std::string* err) const
     return setAt(root, m_segs, 0, value, err);
 }
 
+const Json* JsonPath::follow(const Json& from, const Segment& segment)
+{
+    if (!segment.isIndex())
+    {
+        return from.isObject() ? from.object().find(segment.key) : nullptr;
+    }
+
+    if (!from.isArray() || std::size_t(segment.index) >= from.array().size())
+    {
+        return nullptr;
+    }
+
+    return &from.array()[std::size_t(segment.index)];
+}
+
 const Json* JsonPath::get(const Json& root) const
 {
-    const Json* cur = &root;
+    const Json* found = &root;
 
-    for (const Segment& s : m_segs)
+    for (const Segment& segment : m_segs)
     {
-        if (s.isIndex())
-        {
-            if (!cur->isArray() || std::size_t(s.index) >= cur->array().size())
-            {
-                return nullptr;
-            }
+        found = follow(*found, segment);
 
-            cur = &cur->array()[std::size_t(s.index)];
-        }
-        else
+        if (!found)
         {
-            cur = cur->isObject() ? cur->object().find(s.key) : nullptr;
-
-            if (!cur)
-            {
-                return nullptr;
-            }
+            return nullptr;
         }
     }
 
-    return cur;
+    return found;
 }
 
 std::optional<Json> JsonPath::value(const std::string& arg, std::string* err)

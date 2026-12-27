@@ -33,51 +33,53 @@ bool WindowsRegistryEnvBackend::changePath(OpEnv& env, const std::string& how, c
         return false;
     }
 
-    RegValue cur;
-    const bool had = reg.get(key, "Path", &cur);
-    std::vector<std::string> parts = had ? entries(cur.data) : std::vector<std::string>();
+    RegValue current;
+    const bool had = reg.get(key, "Path", &current);
+    std::vector<std::string> parts = had ? entries(current.data) : std::vector<std::string>();
     const auto same = [&](const std::string& p)
     {
         return base::Text::equalsIgnoreCase(winPath(p), dir);
     };
 
     const bool present = std::any_of(parts.begin(), parts.end(), same);
-    if (how == "remove")
+    const bool removing = how == "remove";
+
+    if (removing && !present)
     {
-        if (!present)
+        return true;
+    }
+
+    if (!removing && present)
+    {
+        if (env.insideInstDir(dir))
         {
-            return true;
+            env.logInstall("envpath", dir, scope);
         }
 
+        return true;
+    }
+
+    if (removing)
+    {
         std::erase_if(parts, same);
     }
     else
     {
-        if (present)
-        {
-            if (env.insideInstDir(dir))
-            {
-                env.logInstall("envpath", dir, scope);
-            }
-
-            return true;
-        }
-
         parts.insert(how == "prepend" ? parts.begin() : parts.end(), dir);
     }
 
     const RegValue value
     {
-        had ? cur.type : std::string("expand"),
+        had ? current.type : std::string("expand"),
         base::Text::join(parts, ";")
     };
 
-    if (!write(env, reg, key, "Path", had ? &cur : nullptr, value, "EnvPath" + how, err))
+    if (!write(env, reg, key, "Path", had ? &current : nullptr, value, "EnvPath" + how, err))
     {
         return false;
     }
 
-    if (how != "remove")
+    if (!removing)
     {
         env.logInstall("envpath", dir, scope);
     }

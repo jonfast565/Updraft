@@ -15,7 +15,10 @@
 #include <dxgi1_2.h>
 #include <wtsapi32.h>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 namespace updraft::desk
 {
@@ -37,6 +40,18 @@ public:
     Got next(Frame* out, UINT waitMs, PointerTeller& apart);
 
 private:
+    // The texture, as the panel scans it.
+    struct Panel
+    {
+        const std::uint8_t* pixels;
+        int pitch;
+        int width;
+        int height;
+    };
+
+    using ReadPixel = void (*)(const std::vector<std::uint8_t>&, const DXGI_OUTDUPL_POINTER_SHAPE_INFO&, int, int,
+                               std::uint32_t*, std::uint8_t*);
+
     bool rotated() const
     {
         return m_output.desc.Rotation != DXGI_MODE_ROTATION_IDENTITY &&
@@ -54,7 +69,9 @@ private:
     bool copy(IDXGIResource* resource, const std::vector<Rect>& dirty);
 
     // The texture is as the panel scans it; the desktop is turned.
-    void turn(const std::uint8_t* from, int pitch, int w, int h) const;
+    void turn(const Panel& from) const;
+    void turnRow(const Panel& from, int y) const;
+    std::pair<int, int> onPanel(const Panel& panel, int x, int y) const; // where a pixel of the desktop is on it
 
     void readPointer(const DXGI_OUTDUPL_FRAME_INFO& info);
 

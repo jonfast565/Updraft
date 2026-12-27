@@ -55,6 +55,9 @@ public:
                              Take take = Take::Copy);
     // Path characters that stay as they are; everything else (spaces, non-ASCII bytes) becomes %XX.
     static std::string encodeSegment(std::string_view s);
+
+private:
+    static std::map<std::string, std::int64_t> listedIn(const std::string& dir); // its index, of what is still there
 };
 
 } // namespace updraft

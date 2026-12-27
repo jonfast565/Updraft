@@ -16,7 +16,6 @@ bool Snap::step(const std::string& step)
     const std::size_t colon = step.find(':');
     const std::string what = step.substr(0, colon);
     const std::string with = colon == std::string::npos ? std::string() : step.substr(colon + 1);
-    ShelfView* shelf = [m_view shelf];
     const int number = std::atoi(with.c_str());
     if (what == "tab")
     {
@@ -42,7 +41,41 @@ bool Snap::step(const std::string& step)
     {
         return press(with);
     }
-    else if (what == "icons" || what == "list")
+    else if (what == "find")
+    {
+        return [m_view lookFor:[MainView string:with]];
+    }
+    else if (what == "return")
+    {
+        [m_view pressReturn];
+        return ![m_controller contents]->isBusy();
+    }
+    else if (what == "shot")
+    {
+        draw(with, m_view);
+    }
+    else if (what == "settings")
+    {
+        m_settings = [[SettingsPanel alloc] initWithFolder:with];
+        [[m_settings panel] setFrameOrigin:NSMakePoint(-9000, -9000)];
+        [[m_settings panel] orderBack:nil];
+    }
+    else if (what.rfind("set-", 0) == 0)
+    {
+        return m_settings && set(what.substr(4), with, number);
+    }
+    else
+    {
+        return shelfStep(what, with, number);
+    }
+
+    return true;
+}
+
+bool Snap::shelfStep(const std::string& what, const std::string& with, int number)
+{
+    ShelfView* shelf = [m_view shelf];
+    if (what == "icons" || what == "list")
     {
         [shelf setIcons:what == "icons"];
     }
@@ -58,15 +91,6 @@ bool Snap::step(const std::string& step)
     {
         [shelf lookFor:[MainView string:with]];
     }
-    else if (what == "find")
-    {
-        return [m_view lookFor:[MainView string:with]];
-    }
-    else if (what == "return")
-    {
-        [m_view pressReturn];
-        return ![m_controller contents]->isBusy();
-    }
     else if (what == "filter")
     {
         [shelf choose:std::atoi(with.substr(with.find(',') + 1).c_str()) of:number];
@@ -81,20 +105,6 @@ bool Snap::step(const std::string& step)
     else if (what == "key")
     {
         [shelf type:[NSString stringWithFormat:@"%C", (unichar)number]];
-    }
-    else if (what == "shot")
-    {
-        draw(with, m_view);
-    }
-    else if (what == "settings")
-    {
-        m_settings = [[SettingsPanel alloc] initWithFolder:with];
-        [[m_settings panel] setFrameOrigin:NSMakePoint(-9000, -9000)];
-        [[m_settings panel] orderBack:nil];
-    }
-    else if (what.rfind("set-", 0) == 0)
-    {
-        return m_settings && set(what.substr(4), with, number);
     }
     else
     {

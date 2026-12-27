@@ -8,38 +8,42 @@
 namespace updraft::desk
 {
 
-void Pixels::drawPointer(Picture* onto, const PointerShape& p, int x, int y)
+void Pixels::drawPointer(Picture* onto, const PointerShape& pointer, int x, int y)
 {
-    if (p.argb.size() < std::size_t(p.width) * std::size_t(p.height))
+    if (pointer.argb.size() < std::size_t(pointer.width) * std::size_t(pointer.height))
     {
         return;
     }
 
-    const Rect rect = Rect{ x, y, p.width, p.height }.clipped(onto->width(), onto->height());
+    const Rect rect = Rect{ x, y, pointer.width, pointer.height }.clipped(onto->width(), onto->height());
     for (int py = rect.y; py < rect.y + rect.height; ++py)
     {
         std::uint8_t* to = onto->data() + std::ptrdiff_t(py) * onto->stride() + rect.x * 4;
         for (int px = rect.x; px < rect.x + rect.width; ++px, to += 4)
         {
-            const std::size_t i = std::size_t(py - y) * std::size_t(p.width) + std::size_t(px - x);
-
-            if (!p.invert.empty() && p.invert[i])
-            {
-                for (int k = 0; k < 3; ++k)
-                {
-                    to[k] = std::uint8_t(255 - to[k]);
-                }
-
-                continue;
-            }
-
-            const std::uint32_t c = p.argb[i];
-            const std::uint32_t keep = 255 - (c >> 24);
-            for (int k = 0; k < 3; ++k)
-            {
-                to[k] = std::uint8_t(std::min<std::uint32_t>(255, ((c >> (8 * k)) & 255) + to[k] * keep / 255));
-            }
+            const std::size_t i = std::size_t(py - y) * std::size_t(pointer.width) + std::size_t(px - x);
+            const bool inverts = !pointer.invert.empty() && pointer.invert[i];
+            drawPixel(to, pointer.argb[i], inverts);
         }
+    }
+}
+
+void Pixels::drawPixel(std::uint8_t* pixel, std::uint32_t argb, bool inverts)
+{
+    if (inverts)
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            pixel[k] = std::uint8_t(255 - pixel[k]);
+        }
+
+        return;
+    }
+
+    const std::uint32_t keep = 255 - (argb >> 24);
+    for (int k = 0; k < 3; ++k)
+    {
+        pixel[k] = std::uint8_t(std::min<std::uint32_t>(255, ((argb >> (8 * k)) & 255) + pixel[k] * keep / 255));
     }
 }
 

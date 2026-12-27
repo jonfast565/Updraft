@@ -368,39 +368,39 @@ void Server::readFrom(ConnId id)
 
     std::string got;
     char buf[64 * 1024];
+    DWORD lastError = 0;
+
     for (;;)
     {
         DWORD n = 0;
-        if (ReadFile(HANDLE(connection->handle), buf, sizeof buf, &n, nullptr) && n > 0)
+
+        if (!ReadFile(HANDLE(connection->handle), buf, sizeof buf, &n, nullptr) || n == 0)
         {
-            if (!std::exchange(connection->proven, true) && !Peer::stillWrites(connection->handle, connection->peer))
-            {
-                return drop(id);
-            }
-
-            got.append(buf, n);
-
-            if (got.size() > kMaxLine)
-            {
-                return onInput(id, got); // what is left signals again
-            }
-
-            continue; // only a read that failed says why
+            lastError = GetLastError(); // only a read that failed says why
+            break;
         }
 
-        const DWORD lastError = GetLastError();
-
-        if (!got.empty())
+        if (!std::exchange(connection->proven, true) && !Peer::stillWrites(connection->handle, connection->peer))
         {
-            onInput(id, got);
+            return drop(id);
         }
 
-        if (lastError != ERROR_NO_DATA && find(id))
-        {
-            drop(id);
-        }
+        got.append(buf, n);
 
-        return;
+        if (got.size() > kMaxLine)
+        {
+            return onInput(id, got); // what is left signals again
+        }
+    }
+
+    if (!got.empty())
+    {
+        onInput(id, got);
+    }
+
+    if (lastError != ERROR_NO_DATA && find(id))
+    {
+        drop(id);
     }
 }
 
@@ -514,7 +514,6 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
     const std::string dir = path.substr(0, path.find_last_of('/') + 1);
     std::string tmpDir = dir + ".updraft-XXXXXX";
     std::string tmp = tmpDir + "/s"; // the same length once mkdtemp fills in the name
-    sockaddr_un addr{};
     const auto fail = [&](std::string why, int fd)
     {
         if (fd != -1)
@@ -533,7 +532,7 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
         return false;
     };
 
-    if (std::max(path.size(), tmp.size()) >= sizeof addr.sun_path)
+    if (std::max(path.size(), tmp.size()) >= sizeof(sockaddr_un::sun_path))
     {
         return fail("socket path too long: " + path, -1);
     }
@@ -551,40 +550,17 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
     }
 
     tmp = tmpDir + "/s";
-    std::memcpy(addr.sun_path, tmp.c_str(), tmp.size() + 1);
-    addr.sun_family = AF_UNIX;
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    std::string why;
+    const int fd = boundSocket(tmp, path, &why);
 
     if (fd == -1)
     {
-        return fail(sysError("socket"), -1);
+        return fail(why, -1);
     }
 
-    prepare(fd);
-
-    if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0)
+    if (why = putInPlace(tmp, path, allowGroup); !why.empty())
     {
-        return fail(sysError("cannot bind " + path), fd);
-    }
-
-    if (::listen(fd, 16) != 0)
-    {
-        return fail(sysError("cannot listen on " + path), fd);
-    }
-
-    if (::chmod(tmp.c_str(), m_openToUsers && allowGroup ? 0777 : allowGroup ? 0770 : 0700) != 0)
-    {
-        return fail(sysError("cannot set the mode of " + path), fd);
-    }
-
-    if (m_owner >= 0 && ::chown(tmp.c_str(), uid_t(m_owner), gid_t(-1)) != 0)
-    {
-        return fail(sysError("cannot give away " + path), fd);
-    }
-
-    if (::rename(tmp.c_str(), path.c_str()) != 0)
-    {
-        return fail(sysError("cannot move the socket to " + path), fd);
+        return fail(why, fd);
     }
 
     ::rmdir(tmpDir.c_str());
@@ -600,6 +576,58 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
 
     m_listenWatch = m_reactor.watch(fd, io::Reactor::Read, callback);
     return true;
+}
+
+int Server::boundSocket(const std::string& tmp, const std::string& path, std::string* why)
+{
+    sockaddr_un addr{};
+    std::memcpy(addr.sun_path, tmp.c_str(), tmp.size() + 1);
+    addr.sun_family = AF_UNIX;
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+
+    if (fd == -1)
+    {
+        *why = sysError("socket");
+        return -1;
+    }
+
+    prepare(fd);
+
+    if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0)
+    {
+        *why = sysError("cannot bind " + path);
+        ::close(fd);
+        return -1;
+    }
+
+    if (::listen(fd, 16) != 0)
+    {
+        *why = sysError("cannot listen on " + path);
+        ::close(fd);
+        return -1;
+    }
+
+    return fd;
+}
+
+std::string Server::putInPlace(const std::string& tmp, const std::string& path, bool allowGroup) const
+{
+    if (::chmod(tmp.c_str(), m_openToUsers && allowGroup ? 0777 : allowGroup ? 0770 : 0700) != 0)
+    {
+        return sysError("cannot set the mode of " + path);
+    }
+
+    if (m_owner >= 0 && ::chown(tmp.c_str(), uid_t(m_owner), gid_t(-1)) != 0)
+    {
+        return sysError("cannot give away " + path);
+    }
+
+    if (::rename(tmp.c_str(), path.c_str()) != 0)
+    {
+        return sysError("cannot move the socket to " + path);
+    }
+
+    return {};
 }
 
 void Server::poll() {}
@@ -633,13 +661,13 @@ void Server::acceptPending()
     {
         const int fd = ::accept(int(m_listener), nullptr, nullptr);
 
+        if (fd == -1 && errno == EINTR)
+        {
+            continue;
+        }
+
         if (fd == -1)
         {
-            if (errno == EINTR)
-            {
-                continue;
-            }
-
             return; // EAGAIN: nothing more pending (or a transient error: the next readiness retries)
         }
 
@@ -668,16 +696,14 @@ void Server::readFrom(ConnId id)
         if (n > 0)
         {
             got.append(buf, std::size_t(n));
-
-            if (got.size() > kMaxLine)
-            {
-                break; // the splitter decides; read the rest next time
-            }
-
-            continue;
         }
 
-        if (n < 0 && errno == EINTR)
+        if (got.size() > kMaxLine)
+        {
+            break; // the splitter decides; read the rest next time
+        }
+
+        if (n > 0 || (n < 0 && errno == EINTR))
         {
             continue;
         }

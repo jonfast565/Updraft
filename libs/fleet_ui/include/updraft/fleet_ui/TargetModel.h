@@ -78,6 +78,7 @@ signals:
 private:
     void put();
     bool shows(const QJsonObject& m) const;
+    QStringList chosenNames() const;
     Kind m_kind = Nobody;
     QJsonArray m_all;
     QStringList m_on;

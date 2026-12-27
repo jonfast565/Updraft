@@ -38,6 +38,8 @@ public:
 private:
     // "~" sorts before the end, letters before other characters.
     static int weight(std::string_view s);
+    // The parts up to the next digit of each, and moves past them while they are the same.
+    static int compareText(std::string_view* a, std::string_view* b);
 };
 
 } // namespace updraft::fleet

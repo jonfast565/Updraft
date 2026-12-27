@@ -42,25 +42,27 @@ bool PosixPty::read(std::string* out, std::size_t max)
 
     while (!m_hungUp)
     {
-        if (!ready(POLLIN))
-        {
-            if (reap())
-            {
-                return false; // something it left behind may still hold the terminal open
-            }
+        const bool isReady = ready(POLLIN);
 
+        if (!isReady && reap())
+        {
+            return false; // something it left behind may still hold the terminal open
+        }
+
+        if (!isReady)
+        {
             continue;
         }
 
-        const ssize_t n = ::read(m_master, out->data(), max);
+        const ssize_t count = ::read(m_master, out->data(), max);
 
-        if (n > 0)
+        if (count > 0)
         {
-            out->resize(std::size_t(n));
+            out->resize(std::size_t(count));
             return true;
         }
 
-        if (n < 0 && (errno == EINTR || errno == EAGAIN))
+        if (count < 0 && (errno == EINTR || errno == EAGAIN))
         {
             continue;
         }
@@ -80,22 +82,24 @@ bool PosixPty::write(std::string_view data)
             return false;
         }
 
-        if (!ready(POLLOUT))
-        {
-            if (reap())
-            {
-                return false;
-            }
+        const bool isReady = ready(POLLOUT);
 
+        if (!isReady && reap())
+        {
+            return false;
+        }
+
+        if (!isReady)
+        {
             continue;
         }
 
-        const ssize_t n = ::write(m_master, data.data(), data.size());
-        if (n > 0)
+        const ssize_t count = ::write(m_master, data.data(), data.size());
+        if (count > 0)
         {
-            data.remove_prefix(std::size_t(n));
+            data.remove_prefix(std::size_t(count));
         }
-        else if (n < 0 && errno != EINTR && errno != EAGAIN)
+        else if (count < 0 && errno != EINTR && errno != EAGAIN)
         {
             return false;
         }

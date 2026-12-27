@@ -25,6 +25,8 @@ public:
     int y() const { return m_y; }
 
 private:
+    static int firstVisible(const std::uint8_t* row, int width); // width: none is
+
     int m_x = 0;
     int m_y = 0;
     int m_width = 0;

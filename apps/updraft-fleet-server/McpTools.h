@@ -87,7 +87,7 @@ public:
     // Null for a tool without one.
     static const updraft::accounts::Endpoint* endpoint(const Entry& e);
 
-    static std::optional<Request> request(const Entry& e, const Json& arguments, std::string* why);
+    static std::optional<Request> request(const Entry& entry, const Json& arguments, std::string* why);
     static Request plain(std::string_view method, std::string_view path, const Json& body = {});
 
     static constexpr int kUsualPage = 50;
@@ -113,4 +113,5 @@ private:
 
     static std::vector<Entry> made();
     static bool pathPart(const std::string& s);
+    static std::string queryText(const Json& argument); // as it stands in a query, "" = left out
 };

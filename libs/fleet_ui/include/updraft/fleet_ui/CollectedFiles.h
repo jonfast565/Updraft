@@ -30,7 +30,7 @@ public:
     std::vector<std::string> machineKeys; // QtFleetClient::machineKeys: whose signature counts
     // With `key`; a saved one stands for every key saved here. nullopt and *why when none of them opens it.
     std::optional<bundle::BundleReader::Bundle> open(const keys::KeyRef& key, QString* why) const;
-    static Pictures picturesIn(const bundle::BundleReader::Bundle& b); // the VM screens, by VM
+    static Pictures picturesIn(const bundle::BundleReader::Bundle& opened); // the VM screens, by VM
     static QString suggestedPath(const QString& machine);
     static QString save(const bundle::BundleReader::Bundle& b,
                         const QString& path); // readable only by its owner; why not, or ""

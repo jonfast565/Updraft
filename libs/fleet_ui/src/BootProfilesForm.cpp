@@ -238,22 +238,32 @@ QVariantMap BootProfilesForm::values() const
     return out;
 }
 
-FileRef* BootProfilesForm::fileOf(Profile& p, const QString& key)
+FileRef* BootProfilesForm::fileOf(Profile& profile, const QString& key)
 {
     if (key.startsWith(u"drivers."))
     {
-        const int n = key.section(u'.', 1, 1).toInt();
-        return n >= 0 && n < int(p.drivers.size()) ? &p.drivers[std::size_t(n)] : nullptr;
+        const int index = key.section(u'.', 1, 1).toInt();
+        return index >= 0 && index < int(profile.drivers.size()) ? &profile.drivers[std::size_t(index)] : nullptr;
     }
 
-    for (const auto k : Netboot::kinds())
+    for (const auto kind : Netboot::kinds())
     {
-        for (const auto& slot : Netboot::files(k))
+        if (FileRef* file = fileOfKind(profile, kind, key))
         {
-            if (key == QLatin1String(slot.key))
-            {
-                return &(p.*slot.file);
-            }
+            return file;
+        }
+    }
+
+    return nullptr;
+}
+
+FileRef* BootProfilesForm::fileOfKind(Profile& profile, Profile::Kind kind, const QString& key)
+{
+    for (const auto& slot : Netboot::files(kind))
+    {
+        if (key == QLatin1String(slot.key))
+        {
+            return &(profile.*slot.file);
         }
     }
 
@@ -397,6 +407,27 @@ void BootProfilesForm::drop()
     m_all.remove();
 }
 
+void BootProfilesForm::clearPlaceholders(Profile* profile)
+{
+    const std::string unset(64, '0'); // the starters' hashes are only placeholders
+
+    for (const auto& slot : Netboot::files(profile->kind))
+    {
+        if ((profile->*slot.file).sha256 == unset)
+        {
+            (profile->*slot.file).sha256.clear();
+        }
+    }
+
+    for (FileRef& driver : profile->drivers)
+    {
+        if (driver.sha256 == unset)
+        {
+            driver.sha256.clear();
+        }
+    }
+}
+
 QString BootProfilesForm::read(const QString& path)
 {
     Netboot netboot;
@@ -412,28 +443,12 @@ QString BootProfilesForm::read(const QString& path)
         return tr("it lists no machines. To clear the boot server, choose “Clear all profiles”");
     }
 
-    const std::string unset(64, '0'); // the starters' hashes are only placeholders
     QList<Profile> all;
 
-    for (Profile p : netboot.profiles)
+    for (Profile profile : netboot.profiles)
     {
-        for (const auto& slot : Netboot::files(p.kind))
-        {
-            if ((p.*slot.file).sha256 == unset)
-            {
-                (p.*slot.file).sha256.clear();
-            }
-        }
-
-        for (FileRef& d : p.drivers)
-        {
-            if (d.sha256 == unset)
-            {
-                d.sha256.clear();
-            }
-        }
-
-        all << p;
+        clearPlaceholders(&profile);
+        all << profile;
     }
 
     m_copy.stop();
@@ -555,20 +570,29 @@ void BootProfilesForm::putFiles()
 void BootProfilesForm::take(const QString& file, const QString& name)
 {
     set(file + QStringLiteral(".name"), name);
+    set(file + QStringLiteral(".sha256"), knownHash(name)); // without one: it was another file's
+}
 
-    for (const auto& i : m_all.items())
+QString BootProfilesForm::knownHash(const QString& name) const
+{
+    for (const auto& item : m_all.items())
     {
-        Profile profile = i.entry;
-        for (const auto& slot : Netboot::files(profile.kind))
+        const Profile& profile = item.entry;
+        const auto files = Netboot::files(profile.kind);
+        const auto isKnown = [&](const auto& slot)
         {
-            if (const FileRef& fileRef = profile.*slot.file; q(fileRef.name) == name && !fileRef.sha256.empty())
-            {
-                return set(file + QStringLiteral(".sha256"), q(fileRef.sha256));
-            }
+            const FileRef& file = profile.*slot.file;
+            return q(file.name) == name && !file.sha256.empty();
+        };
+
+        const auto known = std::ranges::find_if(files, isKnown);
+        if (known != files.end())
+        {
+            return q((profile.*known->file).sha256);
         }
     }
 
-    set(file + QStringLiteral(".sha256"), QString()); // it was another file's
+    return {};
 }
 
 void BootProfilesForm::addDriver()

@@ -49,23 +49,19 @@ public:
         const auto end = Clock::now() + std::chrono::milliseconds(timeoutMs);
         for (;;)
         {
-            HANDLE fileA = CreateFileA(path.c_str(), kPipeAccess, 0, nullptr, OPEN_EXISTING,
-                                       SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
-            if (fileA != INVALID_HANDLE_VALUE)
+            HANDLE pipe = CreateFileA(path.c_str(), kPipeAccess, 0, nullptr, OPEN_EXISTING,
+                                      SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+            if (pipe != INVALID_HANDLE_VALUE)
             {
-                return std::make_unique<Channel>(fileA);
+                return std::make_unique<Channel>(pipe);
             }
 
             if (GetLastError() == ERROR_ACCESS_DENIED)
             {
-                if (err)
-                {
-                    *err =
-                        "access to " + path +
-                        " was refused: update the agent and this program to the same version, or run it as the agent's user";
-                }
-
-                return nullptr;
+                return refused(
+                    err,
+                    "access to " + path +
+                        " was refused: update the agent and this program to the same version, or run it as the agent's user");
             }
 
             if (GetLastError() == ERROR_PIPE_BUSY && WaitNamedPipeA(path.c_str(), DWORD(remaining(end))) &&
@@ -74,12 +70,7 @@ public:
                 continue;
             }
 
-            if (err)
-            {
-                *err = "cannot open " + path;
-            }
-
-            return nullptr;
+            return refused(err, "cannot open " + path);
         }
     }
 
@@ -103,16 +94,7 @@ public:
 
             if (avail > 0)
             {
-                std::string buf(std::min<DWORD>(avail, 64 * 1024), '\0');
-                DWORD n = 0;
-
-                if (!ReadFile(m_h, buf.data(), DWORD(buf.size()), &n, nullptr) || n == 0)
-                {
-                    return Read::Closed;
-                }
-
-                out->assign(buf.data(), n);
-                return Read::Data;
+                return take(avail, out);
             }
 
             if (remaining(end) == 0)
@@ -125,6 +107,30 @@ public:
     }
 
 private:
+    static std::unique_ptr<Channel> refused(std::string* err, const std::string& why)
+    {
+        if (err)
+        {
+            *err = why;
+        }
+
+        return nullptr;
+    }
+
+    Read take(DWORD avail, std::string* out)
+    {
+        std::string buf(std::min<DWORD>(avail, 64 * 1024), '\0');
+        DWORD n = 0;
+
+        if (!ReadFile(m_h, buf.data(), DWORD(buf.size()), &n, nullptr) || n == 0)
+        {
+            return Read::Closed;
+        }
+
+        out->assign(buf.data(), n);
+        return Read::Data;
+    }
+
     HANDLE m_h;
 };
 #else

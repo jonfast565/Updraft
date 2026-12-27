@@ -115,7 +115,7 @@ const Token& Parser::take()
     return token;
 }
 
-std::optional<ComplianceRule> Parser::rule()
+std::optional<Token> Parser::ruleId()
 {
     const Token head = take();
     if (!isWord(head, "rule"))
@@ -140,44 +140,73 @@ std::optional<ComplianceRule> Parser::rule()
     }
 
     m_ids.insert(id.text);
-    ComplianceRule rule;
-    rule.id = id.text;
-    rule.title = id.text;
+    return id;
+}
 
-    if (peek().kind == Token::String)
+bool Parser::ruleTitle(ComplianceRule* rule)
+{
+    if (peek().kind != Token::String)
     {
-        const Token title = take();
-
-        const size_t n = base::Text::utf16Length(title.text);
-        if (n == 0 || n > 120)
-        {
-            report(title, "a title is 1-120 characters");
-            return std::nullopt;
-        }
-
-        rule.title = title.text;
+        return true;
     }
 
-    if (atWord("for"))
+    const Token title = take();
+
+    const size_t length = base::Text::utf16Length(title.text);
+    if (length == 0 || length > 120)
     {
-        take();
+        report(title, "a title is 1-120 characters");
+        return false;
+    }
 
-        if (!atWord("group"))
-        {
-            report(peek(), "expected 'group' after 'for', found " + describe(peek()));
-            return std::nullopt;
-        }
+    rule->title = title.text;
+    return true;
+}
 
-        take();
-        const Token token = take();
+bool Parser::ruleGroup(ComplianceRule* rule)
+{
+    if (!atWord("for"))
+    {
+        return true;
+    }
 
-        if (token.kind != Token::String || !nameOk(token.text, false))
-        {
-            report(token, "expected a group name in quotes (letters, digits . _ -), found " + describe(token));
-            return std::nullopt;
-        }
+    take();
 
-        rule.hostGroup = token.text;
+    if (!atWord("group"))
+    {
+        report(peek(), "expected 'group' after 'for', found " + describe(peek()));
+        return false;
+    }
+
+    take();
+    const Token group = take();
+
+    if (group.kind != Token::String || !nameOk(group.text, false))
+    {
+        report(group, "expected a group name in quotes (letters, digits . _ -), found " + describe(group));
+        return false;
+    }
+
+    rule->hostGroup = group.text;
+    return true;
+}
+
+std::optional<ComplianceRule> Parser::rule()
+{
+    const auto id = ruleId();
+
+    if (!id)
+    {
+        return std::nullopt;
+    }
+
+    ComplianceRule rule;
+    rule.id = id->text;
+    rule.title = id->text;
+
+    if (!ruleTitle(&rule) || !ruleGroup(&rule))
+    {
+        return std::nullopt;
     }
 
     const Token colon = take();
@@ -204,7 +233,7 @@ std::optional<ComplianceRule> Parser::rule()
     int leaves = 0;
     if (!RuleParser::validExpr(*node, 1, &leaves, &why))
     {
-        report(id, why);
+        report(*id, why);
         return std::nullopt;
     }
 

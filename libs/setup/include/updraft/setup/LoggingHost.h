@@ -71,9 +71,11 @@ public:
     // one line per step ("" for DetailPrint, whose own text follows), then what happened at the end (warnings,
     // rollback, the result).
     static std::string stepLine(int index, int count, const std::string& detail);
-    static std::vector<std::string> resultLines(const uds::RunResult& r, bool uninstall = false);
+    static std::vector<std::string> resultLines(const uds::RunResult& result, bool uninstall = false);
 
 private:
+    static void addSuccess(const uds::RunResult& result, bool uninstall, std::vector<std::string>* list);
+    static void addRollback(const uds::RollbackReport& rollback, std::vector<std::string>* list);
     void write(const std::string& line);
     uds::Host* m_inner;
     std::string m_log;

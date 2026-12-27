@@ -19,5 +19,7 @@ public:
     static std::string text(const std::string& path); // "" for one that load() was not given
 
 private:
+    // The file that the argument at `index` names, if it is one of the two options.
+    static bool loadAt(const std::vector<std::string>& args, std::size_t index, std::string* why);
     static std::map<std::string, std::string>& all();
 };

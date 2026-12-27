@@ -93,6 +93,9 @@ struct UPDRAFT_FLEET_EXPORT Vms
 
     static bool hex(char c);
     static int hexValue(char c);
+
+private:
+    static void setNew(const VmEntry& e, base::Json* json); // what only `create` has
 };
 
 } // namespace updraft::fleet

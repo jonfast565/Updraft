@@ -156,8 +156,14 @@ private:
 
     void show();
     void putList();
+    QVariantMap signingInRow() const;
+    bool isFound(const QJsonObject& account) const; // every word of the search is in it
+    static QVariantMap accountRow(const QJsonObject& account);
     void look();
     void showPolicy();
+    static const QList<QPair<QString, QString>>& policyRules(); // key, text
+    QString whyNotRule(const QString& key) const;
+    void putCompanyFacts();
     void putFacts();
     static QString stateOf(const QJsonObject& account);
     static QString waysOf(const QJsonObject& account);

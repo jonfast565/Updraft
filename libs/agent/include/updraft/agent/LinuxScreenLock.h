@@ -30,6 +30,7 @@ private:
 
     bool gnomeLocks(int seconds) const;
     IniText::Groups gnomeValues(std::string* why) const;
+    static void put(const IniText::Groups& values, IniText::Groups* all); // over those that are there
     int gnomeSeconds(int minutes) const;
     int kdeMinutes(int minutes) const;
     bool kdeLocks(int minutes) const;

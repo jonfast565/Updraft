@@ -128,12 +128,12 @@ std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule& r)
 
 std::optional<std::vector<WindowsFirewall::Rule>> rules()
 {
-    const auto currentPolicy = policy();
+    const auto firewall = policy();
     ComPtr<INetFwRules> all;
     ComPtr<IUnknown> unknown;
     ComPtr<IEnumVARIANT> each;
 
-    if (!currentPolicy || FAILED(currentPolicy->get_Rules(&all)) || FAILED(all->get__NewEnum(&unknown)) ||
+    if (!firewall || FAILED(firewall->get_Rules(&all)) || FAILED(all->get__NewEnum(&unknown)) ||
         FAILED(unknown.As(&each)))
     {
         return std::nullopt;
@@ -146,7 +146,7 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
         // "Block all incoming connections"
         VARIANT_BOOL shut = VARIANT_FALSE;
 
-        if (FAILED(currentPolicy->get_BlockAllInboundTraffic(profile, &shut)))
+        if (FAILED(firewall->get_BlockAllInboundTraffic(profile, &shut)))
         {
             return std::nullopt;
         }
@@ -159,24 +159,22 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
 
     for (;;)
     {
-        VARIANT v;
-        VariantInit(&v);
+        VARIANT item;
+        VariantInit(&item);
 
-        if (each->Next(1, &v, nullptr) != S_OK)
+        if (each->Next(1, &item, nullptr) != S_OK)
         {
             return out;
         }
 
         ComPtr<INetFwRule> com;
-        if (v.vt == VT_DISPATCH && SUCCEEDED(v.pdispVal->QueryInterface(IID_PPV_ARGS(&com))))
+        const bool isRule = item.vt == VT_DISPATCH && SUCCEEDED(item.pdispVal->QueryInterface(IID_PPV_ARGS(&com)));
+        if (auto rule = isRule ? ruleOf(*com.Get()) : std::nullopt)
         {
-            if (auto one = ruleOf(*com.Get()))
-            {
-                out.push_back(std::move(*one));
-            }
+            out.push_back(std::move(*rule));
         }
 
-        VariantClear(&v);
+        VariantClear(&item);
     }
 }
 

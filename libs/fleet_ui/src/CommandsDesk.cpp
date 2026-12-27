@@ -567,8 +567,15 @@ QString CommandsDesk::waitingNote() const
 
 // drafts of AI clients: a person reads one, and approves a command of their own that does the same
 
-void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& d)
+void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& draft)
 {
+    if (!draft.command)
+    {
+        m_waitingFacts.put({});
+        return;
+    }
+
+    const fleet::Command& command = *draft.command;
     QList<QVariantMap> rows;
     const auto fact = [&rows](const QString& name, const QString& value)
     {
@@ -589,35 +596,30 @@ void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& d)
         };
     };
 
-    if (d.command)
+    fact(tr("For"),
+         PushAgain::whom({ command.allMachines, command.hostGroups, command.machines }, m_core->client()->machines()));
+    QStringList apart{ QStringLiteral("Valid until") }; // counted anew when it is approved
+
+    if (command.machines.empty())
     {
-        fact(tr("For"), PushAgain::whom({ d.command->allMachines, d.command->hostGroups, d.command->machines },
-                                        m_core->client()->machines()));
-        QStringList apart{ QStringLiteral("Valid until") }; // counted anew when it is approved
-
-        if (d.command->machines.empty())
-        {
-            apart << QStringLiteral("Targets"); // "For" says the same; the ids of named machines are shown too
-        }
-
-        for (const auto& t : fleet::CommandReview::textsOf(*d.command))
-        {
-            apart << QString::fromStdString(t.name); // stand above, in full
-        }
-
-        for (const auto& f : fleet::CommandReview::factsOf(*d.command))
-        {
-            if (!apart.contains(QString::fromStdString(f.name)))
-            {
-                fact(QString::fromStdString(f.name), QString::fromStdString(f.value));
-            }
-        }
-
-        const int minutes =
-            int(std::chrono::duration_cast<std::chrono::minutes>(d.command->expires - d.command->issued).count());
-        fact(tr("Valid for"), minutes % 60 ? tr("%1 min").arg(minutes) : tr("%1 h").arg(minutes / 60));
+        apart << QStringLiteral("Targets"); // "For" says the same; the ids of named machines are shown too
     }
 
+    for (const auto& text : fleet::CommandReview::textsOf(command))
+    {
+        apart << QString::fromStdString(text.name); // stand above, in full
+    }
+
+    for (const auto& known : fleet::CommandReview::factsOf(command))
+    {
+        if (!apart.contains(QString::fromStdString(known.name)))
+        {
+            fact(QString::fromStdString(known.name), QString::fromStdString(known.value));
+        }
+    }
+
+    const int minutes = int(std::chrono::duration_cast<std::chrono::minutes>(command.expires - command.issued).count());
+    fact(tr("Valid for"), minutes % 60 ? tr("%1 min").arg(minutes) : tr("%1 h").arg(minutes / 60));
     m_waitingFacts.put(rows);
 }
 

@@ -68,6 +68,7 @@ public:
 
 private:
     static bool only(const base::Json& o, std::initializer_list<std::string_view> names);
+    static std::string readValues(const base::Json& list, Category* category); // "" or why not
 
     std::vector<Category> m_all;
 };

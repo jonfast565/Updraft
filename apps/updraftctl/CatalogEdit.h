@@ -113,6 +113,8 @@ private:
     using Handler = std::string (*)(const CatalogEdit&, const publish::CatalogEditor&, publish::CatalogChanges*);
 
     std::string place();
+    // Why the catalogue that is there can't be worked with, or "".
+    std::string problemOf(const publish::PolicyFile& current) const;
 
     static TrustOption::Fetch published(const publish::PolicyPublisher& there);
 
@@ -123,7 +125,8 @@ private:
         return m_args.size() < n ? "not enough arguments for '" + m_action + "'" : std::string();
     }
 
-    std::string grantOf(Grant* g) const;
+    std::string grantOf(Grant* grant) const;
+    std::string systemGrant(Grant* grant) const;
 
     std::string approve(Grant g, const publish::CatalogEditor& e, publish::CatalogChanges* c) const;
 

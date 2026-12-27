@@ -3,6 +3,7 @@
 #include "Bits.h"
 #include "updraft/desk/LocalInput.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <filesystem>
 #include <fcntl.h>
@@ -10,6 +11,7 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#include <vector>
 
 namespace updraft::desk
 {
@@ -101,25 +103,30 @@ void EvdevHold::run()
             grab();
         }
 
-        std::vector<pollfd> all;
-
-        for (const auto& [path, d] : m_devices)
-        {
-            all.push_back({ d.fd, POLLIN, 0 });
-        }
-
-        ::poll(all.data(), nfds_t(all.size()), 50);
-
-        for (const pollfd& p : all)
-        {
-            if (p.revents && !read(p.fd))
-            {
-                break;
-            }
-        }
+        readAll();
     }
 
     drop();
+}
+
+void EvdevHold::readAll()
+{
+    std::vector<pollfd> all;
+
+    for (const auto& [path, device] : m_devices)
+    {
+        all.push_back({ device.fd, POLLIN, 0 });
+    }
+
+    ::poll(all.data(), nfds_t(all.size()), 50);
+
+    for (const pollfd& one : all)
+    {
+        if (one.revents && !read(one.fd))
+        {
+            return;
+        }
+    }
 }
 
 // All or none: a mouse alone would lock somebody out who has no Escape to press. The release of a key that is down
@@ -221,30 +228,27 @@ void EvdevHold::drop()
 // False: everything was given back, so nothing else is read.
 bool EvdevHold::read(int fd)
 {
-    input_event e[32];
-    ssize_t n = 0;
-
-    while ((n = ::read(fd, e, sizeof e)) > 0)
+    // 2: it repeats
+    const auto letsGo = [this](const input_event& event)
     {
-        for (std::size_t i = 0; i < std::size_t(n) / sizeof e[0]; ++i)
+        return event.type == EV_KEY && event.value != 2 &&
+               m_state.key(event.code, event.code == KEY_ESC, event.value == 1) == LocalHold::Answer::Out;
+    };
+
+    input_event events[32];
+    ssize_t bytes = 0;
+
+    while ((bytes = ::read(fd, events, sizeof events)) > 0)
+    {
+        if (std::any_of(events, events + std::size_t(bytes) / sizeof events[0], letsGo))
         {
-            if (e[i].type != EV_KEY || e[i].value == 2)
-            {
-                continue; // 2: it repeats
-            }
-
-            if (m_state.key(e[i].code, e[i].code == KEY_ESC, e[i].value == 1) != LocalHold::Answer::Out)
-            {
-                continue;
-            }
-
             drop();
             m_out();
             return false;
         }
     }
 
-    if (n < 0 && errno == EAGAIN)
+    if (bytes < 0 && errno == EAGAIN)
     {
         return true;
     }

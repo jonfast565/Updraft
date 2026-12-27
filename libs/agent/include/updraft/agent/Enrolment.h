@@ -36,7 +36,7 @@ public:
     // What the window asks for: {"server", "root", "code"} in a file only its user can read, and the file's hash.
     static bool read(const std::string& file, const std::string& sha256, Request* r, std::string* why);
     // The config to join with; written only when the request says something new. nullopt and why when it can't be.
-    static std::optional<AgentConfig> prepare(const Request& r, std::string* why);
+    static std::optional<AgentConfig> prepare(const Request& request, std::string* why);
     // `done`: "" when the machine is in, or why not.
     static void join(const AgentConfig& config, const std::string& code, std::unique_ptr<io::HttpClient> http,
                      std::function<void(const std::string& why)> done);
@@ -51,6 +51,10 @@ private:
     static std::string machineOf(const AgentConfig& c);
 
     static std::string reportUrl(std::string server);
+
+    static std::optional<base::Json> ownFile(const Request& request, std::string* why); // or what a new one begins with
+    static bool setRoot(const Request& request, base::Json* object, std::string* why);
+    static void setServer(const std::string& server, base::Json* object);
 };
 
 } // namespace updraft::agent

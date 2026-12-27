@@ -41,6 +41,7 @@ public:
 private:
     void addColumns();
     void addFilters();
+    void addRow(int number, const legacy::Contents::Row& row);
     void setIcons(bool icons);
     void sort(int column);
     void showAll();

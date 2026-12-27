@@ -90,13 +90,13 @@ std::optional<std::vector<Record>> Record::parse(std::string_view text, std::str
     {
         auto read = fromJson(o, &reason);
 
+        if (!read && why)
+        {
+            *why = reason;
+        }
+
         if (!read)
         {
-            if (why)
-            {
-                *why = reason;
-            }
-
             return std::nullopt;
         }
 

@@ -171,7 +171,12 @@ private:
     static std::string idIn(const Request& r, std::size_t segment);
     static std::string clientLabel(const Json& body);
 
-    bool allowed(const ResponderPtr& s, const Request& r, const updraft::accounts::Endpoint& e, const Caller& c) const;
+    bool allowed(const ResponderPtr& responder, const Request& request, const updraft::accounts::Endpoint& endpoint,
+                 const Caller& caller) const;
+    // The parts of allowed(): what needs no sign-in, and what needs a role.
+    bool openAllowed(const ResponderPtr& responder, const Request& request) const;
+    bool roleAllowed(const ResponderPtr& responder, const Request& request, const updraft::accounts::Endpoint& endpoint,
+                     const Caller& caller) const;
     bool stillAdmin(const Request& r) const;      // after a worker ran: the session may have ended meanwhile
     bool passwordAllowed(const Account& a) const; // under company sign-in only
 

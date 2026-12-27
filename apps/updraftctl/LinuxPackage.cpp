@@ -65,28 +65,35 @@ std::string LinuxPackage::nativeVersion(const std::string& semver)
     return semver.substr(0, dash) + '~' + Text::replaceAll(semver.substr(dash + 1), "-", ".");
 }
 
+const char* LinuxPackage::dashesFor(unsigned char byte)
+{
+    // one '-' per UTF-16 unit of a non-ASCII character, as before
+    if (byte < 0xC0)
+    {
+        return "";
+    }
+
+    return byte >= 0xF0 ? "--" : "-";
+}
+
 std::string LinuxPackage::debianName(const std::string& product)
 {
     std::string text;
 
     for (std::size_t i = 0; i < product.size(); ++i)
     {
-        const auto c = static_cast<unsigned char>(product[i]);
+        const auto character = static_cast<unsigned char>(product[i]);
 
-        if (c >= 0x80)
+        if (character >= 0x80)
         {
-            // one '-' per UTF-16 unit of a non-ASCII character, as before
-            if (c >= 0xC0)
-            {
-                text += c >= 0xF0 ? "--" : "-";
-            }
-
+            text += dashesFor(character);
             continue;
         }
 
-        const char l = char(std::tolower(c));
-        const bool ok = (l >= 'a' && l <= 'z') || (l >= '0' && l <= '9') || l == '+' || l == '.' || l == '-';
-        text += ok ? l : '-';
+        const char lower = char(std::tolower(character));
+        const bool isAllowed = (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9') || lower == '+' ||
+                               lower == '.' || lower == '-';
+        text += isAllowed ? lower : '-';
     }
 
     if (text.size() < 2)
@@ -405,47 +412,41 @@ std::string LinuxPackage::gzipStored(const std::string& data)
     return out + le(crc32Of(data), 4) + le(std::uint32_t(data.size()), 4);
 }
 
-std::string LinuxPackage::buildRpm(const Spec& s, std::string*)
+void LinuxPackage::addAbout(RpmHeader* header, const Spec& spec, std::uint32_t size)
 {
-    const std::string name = debianName(s.product);
-    const std::string version = nativeVersion(s.version);
-    RpmFiles files;
-
-    std::uint32_t ino = 1;
-    for (const FileEntry& f : payloadFiles(s))
-    {
-        if (!f.dir || f.path == setupDirFor(s.product))
-        {
-            files.add(f, ino++); // shared parents (/usr/lib …) belong to the system
-        }
-    }
-
-    files.payload += RpmFiles::cpioEntry(0, 0, "TRAILER!!!", {});
-    const auto uncompressedPayload =
-        std::uint32_t(files.payload.size()); // the signature header's payload size is the uncompressed one
-    const std::string payload = gzipStored(files.payload);
-
-    const std::string post = "#!/bin/sh\nset -e\n" + postInstallBody(s);
-    // $1 is the number of installed versions after this transaction: 0 only when the last one is being removed
-    const std::string preun = "#!/bin/sh\nif [ \"$1\" -eq 0 ]; then\n" + preRemoveBody(s) + "fi\nexit 0\n";
-
-    RpmHeader rpmHeader;
+    RpmHeader& rpmHeader = *header;
+    const std::string name = debianName(spec.product);
+    const std::string version = nativeVersion(spec.version);
     rpmHeader.string(1000, name);
     rpmHeader.string(1001, version);
     rpmHeader.string(1002, "1");
-    rpmHeader.string(1004, s.description, true);
-    rpmHeader.string(1005, s.description, true);
+    rpmHeader.string(1004, spec.description, true);
+    rpmHeader.string(1005, spec.description, true);
     rpmHeader.int32(1006, { 0u });
     rpmHeader.string(1007, "localhost");
-    rpmHeader.int32(1009, { std::uint32_t(files.total) });
+    rpmHeader.int32(1009, { size });
     rpmHeader.string(1014, "Proprietary");
     rpmHeader.string(1016, "Applications/System", true);
     rpmHeader.string(1021, "linux");
-    rpmHeader.string(1022, s.arch);
+    rpmHeader.string(1022, spec.arch);
+}
+
+void LinuxPackage::addScripts(RpmHeader* header, const Spec& spec)
+{
+    RpmHeader& rpmHeader = *header;
+    const std::string post = "#!/bin/sh\nset -e\n" + postInstallBody(spec);
+    // $1 is the number of installed versions after this transaction: 0 only when the last one is being removed
+    const std::string preun = "#!/bin/sh\nif [ \"$1\" -eq 0 ]; then\n" + preRemoveBody(spec) + "fi\nexit 0\n";
+
     rpmHeader.string(1024, post);
     rpmHeader.string(1025, preun);
     rpmHeader.string(1086, "/bin/sh");
     rpmHeader.string(1087, "/bin/sh");
+}
+
+void LinuxPackage::addFiles(RpmHeader* header, const RpmFiles& files)
+{
+    RpmHeader& rpmHeader = *header;
     rpmHeader.int32(1028, files.sizes);
     rpmHeader.int16(1030, files.modes);
     rpmHeader.int16(1033, files.rdevs);
@@ -462,6 +463,11 @@ std::string LinuxPackage::buildRpm(const Spec& s, std::string*)
     rpmHeader.int32(1116, files.dirIdx);
     rpmHeader.strings(1117, files.basenames);
     rpmHeader.strings(1118, files.dirnames);
+}
+
+void LinuxPackage::addPayload(RpmHeader* header, const std::string& payload)
+{
+    RpmHeader& rpmHeader = *header;
     rpmHeader.string(1124, "cpio");
     rpmHeader.string(1125, "gzip");
     rpmHeader.string(1126, "9");
@@ -469,6 +475,11 @@ std::string LinuxPackage::buildRpm(const Spec& s, std::string*)
     // modern rpm refuses a package with no payload digest ("no digest"): SHA-256 of the payload as stored
     rpmHeader.strings(5092, { Crypto::sha256Hex(payload) });
     rpmHeader.int32(5093, { 8u });
+}
+
+void LinuxPackage::addRelations(RpmHeader* header, const std::string& name, const std::string& version)
+{
+    RpmHeader& rpmHeader = *header;
     rpmHeader.strings(1047, { name });
     rpmHeader.int32(1112, { 8u });
     rpmHeader.strings(1113, { version + "-1" });
@@ -476,32 +487,72 @@ std::string LinuxPackage::buildRpm(const Spec& s, std::string*)
         1049, { "/bin/sh", "rpmlib(CompressedFileNames)", "rpmlib(PayloadFilesHavePrefix)", "rpmlib(FileDigests)" });
     rpmHeader.int32(1048, { 0u, 0x1000000u | 0xAu, 0x1000000u | 0xAu, 0x1000000u | 0xAu });
     rpmHeader.strings(1050, { std::string(), "3.0.4-1", "4.0-1", "4.6.0-1" });
-    const std::string header = rpmHeader.build(63);
+}
 
-    RpmHeader sig;
-    sig.string(269, Crypto::toHex(LegacyDigest::sha1(header)));
-    sig.string(273, Crypto::sha256Hex(header));
-    sig.int32(1000, { std::uint32_t(header.size() + payload.size()) });
-    sig.bin(1004, LegacyDigest::md5(header + payload));
-    sig.int32(1007, { uncompressedPayload });
-    std::string sigBlob = sig.build(62);
+std::string LinuxPackage::rpmSignature(const std::string& header, const std::string& payload,
+                                       std::uint32_t unpackedSize)
+{
+    RpmHeader signature;
+    signature.string(269, Crypto::toHex(LegacyDigest::sha1(header)));
+    signature.string(273, Crypto::sha256Hex(header));
+    signature.int32(1000, { std::uint32_t(header.size() + payload.size()) });
+    signature.bin(1004, LegacyDigest::md5(header + payload));
+    signature.int32(1007, { unpackedSize });
+    std::string blob = signature.build(62);
 
-    while (sigBlob.size() % 8)
+    while (blob.size() % 8)
     {
-        sigBlob += '\0';
+        blob += '\0';
     }
 
+    return blob;
+}
+
+std::string LinuxPackage::rpmLead(const std::string& package, const std::string& arch)
+{
     std::string lead;
     RpmHeader::be32(lead, 0xedabeedb);
     lead += char(3);
     lead += char(0);
     RpmHeader::be16(lead, 0); // binary package
-    RpmHeader::be16(lead, s.arch == "aarch64" ? 19 : 1);
-    lead += padRight((name + '-' + version + "-1").substr(0, 65), 66, '\0');
+    RpmHeader::be16(lead, arch == "aarch64" ? 19 : 1);
+    lead += padRight(package.substr(0, 65), 66, '\0');
     RpmHeader::be16(lead, 1); // linux
     RpmHeader::be16(lead, 5); // header-style signature
     lead += std::string(16, '\0');
-    return lead + sigBlob + header + payload;
+    return lead;
+}
+
+std::string LinuxPackage::buildRpm(const Spec& spec, std::string*)
+{
+    const std::string name = debianName(spec.product);
+    const std::string version = nativeVersion(spec.version);
+    RpmFiles files;
+
+    std::uint32_t ino = 1;
+    for (const FileEntry& file : payloadFiles(spec))
+    {
+        if (!file.dir || file.path == setupDirFor(spec.product))
+        {
+            files.add(file, ino++); // shared parents (/usr/lib …) belong to the system
+        }
+    }
+
+    files.payload += RpmFiles::cpioEntry(0, 0, "TRAILER!!!", {});
+    const auto uncompressedPayload =
+        std::uint32_t(files.payload.size()); // the signature header's payload size is the uncompressed one
+    const std::string payload = gzipStored(files.payload);
+
+    RpmHeader rpmHeader;
+    addAbout(&rpmHeader, spec, std::uint32_t(files.total));
+    addScripts(&rpmHeader, spec);
+    addFiles(&rpmHeader, files);
+    addPayload(&rpmHeader, payload);
+    addRelations(&rpmHeader, name, version);
+    const std::string header = rpmHeader.build(63);
+
+    return rpmLead(name + '-' + version + "-1", spec.arch) + rpmSignature(header, payload, uncompressedPayload) +
+           header + payload;
 }
 
 } // namespace updraft::nativepkg

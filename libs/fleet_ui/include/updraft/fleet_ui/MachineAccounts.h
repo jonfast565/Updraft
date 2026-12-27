@@ -62,6 +62,8 @@ signals:
 
 private:
     void rebuild();
+    QVariantMap accountRow(const AccountReport::Account& account) const;
+    static QString accountLine(const AccountReport::Account& account, const AdminTerm* adminTerm);
     QString refusal(const fleet::AccountChange& c) const; // a sentence, "" = it may
     static QString termLine(const AdminTerm& t);
     static int toneOf(const AdminTerm& t);

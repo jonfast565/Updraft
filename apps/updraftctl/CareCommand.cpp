@@ -176,6 +176,19 @@ std::vector<std::string> CareCommand::chosen() const
     return ids;
 }
 
+std::optional<std::string> CareCommand::firstInvalid(const std::vector<std::string>& tags)
+{
+    for (const std::string& tag : tags)
+    {
+        if (!MachineTags::valid(tag))
+        {
+            return tag;
+        }
+    }
+
+    return std::nullopt;
+}
+
 int CareCommand::tag() const
 {
     const auto add = m_p.values("add");
@@ -193,12 +206,9 @@ int CareCommand::tag() const
 
     for (const auto& list : { add, remove, m_p.values("tag") })
     {
-        for (const std::string& t : list)
+        if (const auto invalid = firstInvalid(list))
         {
-            if (!MachineTags::valid(t))
-            {
-                return bad("\"" + t + "\": " + MachineTags::kTagRule);
-            }
+            return bad("\"" + *invalid + "\": " + MachineTags::kTagRule);
         }
     }
 

@@ -75,6 +75,7 @@ private:
     {}
 
     static bool plainServer(std::string_view name);
+    static std::optional<std::string> folderOn(Kind kind, std::string path, std::string* why);
 
     Paths m_paths;
     Kind m_kind = Kind::Folder;

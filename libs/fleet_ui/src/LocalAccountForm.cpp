@@ -46,23 +46,33 @@ void LocalAccountForm::begin()
     emit changed();
 }
 
+void LocalAccountForm::learn(const QJsonObject& accounts, QSet<QString>* names)
+{
+    const auto report = MachineAccounts::read(accounts);
+    m_untold = m_untold || !report || !report->whole || !report->reason.empty();
+
+    if (!report)
+    {
+        return;
+    }
+
+    for (const auto& account : report->accounts)
+    {
+        if (account.fixed != AccountReport::Fixed::System)
+        {
+            names->insert(QString::fromStdString(account.name));
+        }
+    }
+}
+
 void LocalAccountForm::setMachines(const QJsonArray& machines)
 {
     QSet<QString> names;
     m_untold = false;
 
-    for (const QJsonValue& m : machines)
+    for (const QJsonValue& machine : machines)
     {
-        const auto report = MachineAccounts::read(m[u"accounts"].toObject());
-        m_untold = m_untold || !report || !report->whole || !report->reason.empty();
-
-        for (const auto& a : report ? report->accounts : std::vector<AccountReport::Account>{})
-        {
-            if (a.fixed != AccountReport::Fixed::System)
-            {
-                names.insert(QString::fromStdString(a.name));
-            }
-        }
+        learn(machine[u"accounts"].toObject(), &names);
     }
 
     m_known = QStringList(names.begin(), names.end());

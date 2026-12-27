@@ -46,6 +46,8 @@ private:
     static bool validValue(const base::Json& v);
     static bool isVersionOp(RuleOp op);
     static bool isPackageOp(RuleOp op);
+    static bool validParts(const base::Json& parts, int depth, int* leaves, std::string* why); // of an all or any
+    static std::optional<RuleFix> packagesFix(const base::Json& o, std::string* why);
 };
 
 } // namespace updraft::fleet

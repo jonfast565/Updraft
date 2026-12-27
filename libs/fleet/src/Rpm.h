@@ -38,6 +38,7 @@ private:
     // "~" makes a version older than one without it. "^" makes it newer than one that ends there, and older than one
     // that goes on. nullopt = neither has it here; 0 = both, and both moved past it.
     static std::optional<int> marker(std::string_view* a, std::string_view* b, char m, int otherEnds);
+    static std::optional<int> markers(std::string_view* a, std::string_view* b); // the same for both, "~" first
 };
 
 } // namespace updraft::fleet

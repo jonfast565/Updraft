@@ -223,65 +223,84 @@ private:
         put("\"");
     }
 
-    // {"format": "updraft-results", "version": 1, ...}: documented in docs/fleet-console.md. Each text is there once.
-    void json()
+    Json pushes() const
     {
-        const Summary summary = m_r.summary();
-        Json pushes = Json::Array{};
-        Json rings = Json::Array{};
-        Json by = Json::Object{};
+        Json list = Json::Array{};
+
+        for (const Push& push : m_r.pushes)
+        {
+            list.push(Json()
+                          .set("id", push.id)
+                          .set("action", push.action)
+                          .set("subject", push.subject)
+                          .set("version", push.version)
+                          .set("sent", push.sent)
+                          .set("expires", push.expires)
+                          .set("expired", push.expired)
+                          .set("known", push.known));
+        }
+
+        return list;
+    }
+
+    Json rings() const
+    {
+        Json list = Json::Array{};
+
+        for (const RingCount& ring : m_r.rings)
+        {
+            list.push(Json()
+                          .set("name", ring.name)
+                          .set("healthy", ring.healthy)
+                          .set("failed", ring.failed)
+                          .set("refused", ring.refused)
+                          .set("waiting", ring.waitingKnown ? Json(ring.waiting) : Json())
+                          .set("waiting_estimate", ring.waitingEstimate));
+        }
+
+        return list;
+    }
+
+    static Json summaryOf(const Summary& summary)
+    {
+        Json outcomes = Json::Object{};
         Json exits = Json::Object{};
 
-        for (const Push& p : m_r.pushes)
+        for (const auto& [state, count] : summary.states)
         {
-            pushes.push(Json()
-                            .set("id", p.id)
-                            .set("action", p.action)
-                            .set("subject", p.subject)
-                            .set("version", p.version)
-                            .set("sent", p.sent)
-                            .set("expires", p.expires)
-                            .set("expired", p.expired)
-                            .set("known", p.known));
+            outcomes.set(Row::stateName(state), count);
         }
 
-        for (const RingCount& c : m_r.rings)
+        for (const auto& [code, count] : summary.exitCodes)
         {
-            Json currentJson;
-            currentJson.set("name", c.name).set("healthy", c.healthy).set("failed", c.failed).set("refused", c.refused);
-            currentJson.set("waiting", c.waitingKnown ? Json(c.waiting) : Json())
-                .set("waiting_estimate", c.waitingEstimate);
-            rings.push(std::move(currentJson));
+            exits.set(std::to_string(code), count);
         }
 
-        for (const auto& [state, n] : summary.states)
-        {
-            by.set(Row::stateName(state), n);
-        }
-
-        for (const auto& [code, n] : summary.exitCodes)
-        {
-            exits.set(std::to_string(code), n);
-        }
-
-        Json sum;
-        sum.set("machines", summary.machines)
+        Json out;
+        out.set("machines", summary.machines)
             .set("finished", summary.finished)
-            .set("outcomes", std::move(by))
+            .set("outcomes", std::move(outcomes))
             .set("exit_codes", std::move(exits));
 
         if (summary.typicalSeconds)
         {
-            sum.set("typical_seconds", *summary.typicalSeconds)
+            out.set("typical_seconds", *summary.typicalSeconds)
                 .set("slowest_seconds", *summary.slowestSeconds)
                 .set("slowest", summary.slowest);
         }
 
+        return out;
+    }
+
+    // {"format": "updraft-results", "version": 1, ...}: documented in docs/fleet-console.md. Each text is there once.
+    void json()
+    {
+        const Summary summary = m_r.summary();
         put("{\"format\":\"updraft-results\",\"version\":" + std::to_string(kJsonVersion) + ",\"generated\":" +
             Json(m_o.generated.empty() ? base::Time::toIso(base::Time::now()) : m_o.generated).dump() +
             ",\"title\":" + quoted(m_r.title) + ",\"complete\":" + (summary.complete() ? "true" : "false") +
-            ",\"commands\":" + escaped(pushes.dump()) + ",\"rings\":" + escaped(rings.dump()) +
-            ",\"summary\":" + escaped(sum.dump()) + ",\"machines\":[");
+            ",\"commands\":" + escaped(pushes().dump()) + ",\"rings\":" + escaped(rings().dump()) +
+            ",\"summary\":" + escaped(summaryOf(summary).dump()) + ",\"machines\":[");
         std::set<std::string> texts;
 
         for (std::size_t n = 0; n < m_which.size(); ++n)

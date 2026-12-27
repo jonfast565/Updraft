@@ -207,7 +207,14 @@ private:
 
     QString listedKey(const QJsonObject& account) const;
     void show();
-    void look(); // for what is chosen
+    void look();                                // for what is chosen
+    bool isFound(const QVariantMap& row) const; // by the search
+    QList<QVariantMap> fleetRows() const;
+    QList<QVariantMap> requestRows() const;
+    QList<QVariantMap> approverRows(Account::Kind kind) const;
+    static QVariantMap approverRow(const Account& account);
+    std::optional<certs::Renewal> chosenRequest() const;
+    std::optional<Account> chosenAccount() const;
     void check();
 
     int present() const { return m_work.file() ? ApproverChange::modeOf(*m_work.file()) : -1; }

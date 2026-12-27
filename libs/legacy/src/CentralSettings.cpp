@@ -17,19 +17,24 @@ Json CentralSettings::plainProducts(const Json& list)
 {
     Json out = Json::Array{};
 
-    for (const Json& p : list.array())
+    for (const Json& product : list.array())
     {
-        Json one = Json::Object{};
+        out.push(plainProduct(product));
+    }
 
-        for (const char* key : { "name", "channel", "tag_prefix", "install_mode", "install_schedule", "self" })
+    return out;
+}
+
+Json CentralSettings::plainProduct(const Json& product)
+{
+    Json out = Json::Object{};
+
+    for (const char* key : { "name", "channel", "tag_prefix", "install_mode", "install_schedule", "self" })
+    {
+        if (product.contains(key))
         {
-            if (p.contains(key))
-            {
-                one.set(key, p[key]);
-            }
+            out.set(key, product[key]);
         }
-
-        out.push(std::move(one));
     }
 
     return out;

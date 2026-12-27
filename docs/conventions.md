@@ -1,6 +1,7 @@
 # How the C++ code is written
 
 `cppherd` (https://github.com/jonfast565/cppherd, `cppherd check`, `cppherd fix`) applies the rules marked *tool* to the whole repository; the others are for whoever writes or reviews code.
+The test `conventions` runs `cppherd check` where cppherd is built, and says that it was skipped elsewhere.
 
 ## Files and classes
 1. One class, struct or enum per file, and the file has its name (*tool*). A nested type stays in its class.

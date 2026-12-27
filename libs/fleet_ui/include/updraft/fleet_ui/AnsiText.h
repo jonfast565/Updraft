@@ -35,6 +35,12 @@ public:
     QList<Run> take(const QString& more);
 
 private:
+    static constexpr char16_t kEscape = 0x1B;
+    static constexpr char16_t kCancel = 0x18;
+    static constexpr char16_t kSubstitute = 0x1A;
+    static constexpr char16_t kBell = 0x07;
+    static constexpr char16_t kStringEnd = 0x9C;
+
     enum class In
     {
         Text,
@@ -48,7 +54,9 @@ private:
     void text(QChar c, QList<Run>* out);
     void put(QChar c, QList<Run>* out);
     void escape(QChar c);
-    void style(); // ESC [ ... m
+    void sequence(QChar c, QList<Run>* out); // within ESC [ ...
+    void string(QChar c, QList<Run>* out);   // within a title or the like, which is left out
+    void style();                            // ESC [ ... m
     void set(int code);
     static bool reorders(QChar c); // marks that show text in another order than it is in
 

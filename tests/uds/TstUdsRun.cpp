@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -101,6 +102,87 @@ class TstUdsRun
     }
 
     static const char* kScript;
+
+    // What is not as it was before.
+    static std::vector<std::string> differences(const std::map<std::string, std::string>& before,
+                                                const std::map<std::string, std::string>& after)
+    {
+        std::vector<std::string> diff;
+
+        for (const auto& [path, state] : before)
+        {
+            if (::updraft::test::MapOps::value(after, path) != state)
+            {
+                ::updraft::test::ListOps::append(diff, { "changed/missing: " + path });
+            }
+        }
+
+        for (const auto& [path, state] : after)
+        {
+            if (!before.contains(path))
+            {
+                ::updraft::test::ListOps::append(diff, { "extra: " + path });
+            }
+        }
+
+        return diff;
+    }
+
+    // Where a run was made to crash, for the messages.
+    struct CrashPoint
+    {
+        std::string mode;
+        std::string point;
+    };
+
+    // Runs the program until it "dies" and returns its job in the database.
+    int crash(const Program& program, const std::string& sb, const FaultInjection& fault, const CrashPoint& at)
+    {
+        StateDb db;
+        REQUIRE(db.open(sb + "-state.db"));
+        const int job = db.createJob("t", "install", "", "1.0.0");
+        REQUIRE(job > 0);
+        StateJournalSink sink(&db, job);
+        RunOptions runOptions = options(sb);
+        runOptions.journalSink = &sink;
+        runOptions.backupDir = Journal::backupDirFor(sb + "-state", job);
+        runOptions.autoRollback = false;
+        runOptions.fault = fault;
+
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE_MESSAGE(result.crashed,
+                        ("mode " + at.mode + " point " + at.point + " did not crash: " + result.error).c_str());
+        db.close(); // the process "dies": nothing but files remain
+        return job;
+    }
+
+    void crashAndRecover(const Program& program, const std::string& sb, const FaultInjection& fault,
+                         const CrashPoint& at)
+    {
+        const auto before = snapshot(sb);
+        const int job = crash(program, sb, fault, at);
+        const std::string dbPath = sb + "-state.db";
+        const std::string stateDir = sb + "-state";
+
+        StateDb db; // restart
+        REQUIRE(db.open(dbPath));
+        const RollbackReport report = recoverJob(&db, job, Journal::backupDirFor(stateDir, job));
+        REQUIRE_MESSAGE(report.ok, (::updraft::base::Text::join(report.warnings, "; ")).c_str());
+        REQUIRE(recoverJob(&db, job, Journal::backupDirFor(stateDir, job)).ok); // idempotent
+
+        const auto after = snapshot(sb);
+        if (before != after)
+        {
+            FAIL(("not restored after crash (mode " + at.mode + ", point " + at.point + "):\n" +
+                  ::updraft::base::Text::join(differences(before, after), std::string(1, '\n')))
+                     .c_str());
+        }
+
+        db.close();
+        ::updraft::test::Dir(sb).removeRecursively();
+        ::updraft::test::Dir(stateDir).removeRecursively();
+        ::updraft::test::File::remove(dbPath);
+    }
 
 public:
     void initTestCase()
@@ -946,8 +1028,7 @@ SectionEnd
         // clean run to learn the op count
         const std::string ref = base + "/ref";
         seed(ref);
-        RunOptions o0 = options(ref);
-        const RunResult clean = Interpreter::run(program, o0);
+        const RunResult clean = Interpreter::run(program, options(ref));
         REQUIRE_MESSAGE(clean.ok, (clean.error).c_str());
         const int ops = clean.opsExecuted;
         REQUIRE(ops > 15);
@@ -976,28 +1057,10 @@ SectionEnd
             const auto after = snapshot(sb);
             if (before != after)
             {
-                std::vector<std::string> diff;
-
-                for (auto it = before.begin(); it != before.end(); ++it)
-                {
-                    if (::updraft::test::MapOps::value(after, it->first) != it->second)
-                    {
-                        ::updraft::test::ListOps::append(diff, { "changed/missing: " + it->first });
-                    }
-                }
-
-                for (auto it = after.begin(); it != after.end(); ++it)
-                {
-                    if (!before.contains(it->first))
-                    {
-                        ::updraft::test::ListOps::append(diff, { "extra: " + it->first });
-                    }
-                }
-
                 FAIL((::updraft::base::Text::qtArg(
                           ::updraft::base::Text::qtArg(std::string("sandbox differs after failure at op %1:\n%2"),
                                                        std::to_string(k)),
-                          ::updraft::base::Text::join(diff, std::string(1, '\n'))))
+                          ::updraft::base::Text::join(differences(before, after), std::string(1, '\n'))))
                          .c_str());
             }
 
@@ -1046,94 +1109,27 @@ SectionEnd
 
         for (const Mode mode : { AfterOp, BeforeOp, AtRow })
         {
-            const int n = mode == AtRow ? clean.journalRows : clean.opsExecuted;
-            for (int k = 0; k < n; ++k)
+            const int points = mode == AtRow ? clean.journalRows : clean.opsExecuted;
+            for (int k = 0; k < points; ++k)
             {
+                FaultInjection fault;
+
+                if (mode == AtRow)
+                {
+                    fault.crashAtRow = k;
+                }
+                else
+                {
+                    fault.crashAtOp = k;
+                    fault.crashBeforeExecute = mode == BeforeOp;
+                }
+
                 const std::string sb =
                     base + ::updraft::base::Text::qtArg(
                                ::updraft::base::Text::qtArg(std::string("/%1_%2"), std::to_string(int(mode))),
                                std::to_string(k));
                 seed(sb);
-                const auto before = snapshot(sb);
-                const std::string dbPath = sb + "-state.db";
-                const std::string stateDir = sb + "-state";
-                int job = 0;
-
-                {
-                    StateDb db;
-                    REQUIRE(db.open(dbPath));
-                    job = db.createJob("t", "install", "", "1.0.0");
-                    REQUIRE(job > 0);
-                    StateJournalSink sink(&db, job);
-                    RunOptions runOptions = options(sb);
-                    runOptions.journalSink = &sink;
-                    runOptions.backupDir = Journal::backupDirFor(stateDir, job);
-                    runOptions.autoRollback = false;
-
-                    if (mode == AtRow)
-                    {
-                        runOptions.fault.crashAtRow = k;
-                    }
-                    else
-                    {
-                        runOptions.fault.crashAtOp = k;
-                        runOptions.fault.crashBeforeExecute = mode == BeforeOp;
-                    }
-
-                    const RunResult result = Interpreter::run(program, runOptions);
-                    REQUIRE_MESSAGE(
-                        result.crashed,
-                        (::updraft::base::Text::qtArg(
-                             ::updraft::base::Text::qtArg(
-                                 ::updraft::base::Text::qtArg(std::string("mode %1 point %2 did not crash: %3"),
-                                                              std::to_string(int(mode))),
-                                 std::to_string(k)),
-                             result.error))
-                            .c_str());
-                    db.close(); // the process "dies": nothing but files remain
-                }
-
-                StateDb db2; // restart
-                REQUIRE(db2.open(dbPath));
-                const RollbackReport rep = recoverJob(&db2, job, Journal::backupDirFor(stateDir, job));
-                REQUIRE_MESSAGE(rep.ok, (::updraft::base::Text::join(rep.warnings, "; ")).c_str());
-                REQUIRE(recoverJob(&db2, job, Journal::backupDirFor(stateDir, job)).ok); // idempotent
-
-                const auto after = snapshot(sb);
-                if (before != after)
-                {
-                    std::vector<std::string> diff;
-
-                    for (auto it = before.begin(); it != before.end(); ++it)
-                    {
-                        if (::updraft::test::MapOps::value(after, it->first) != it->second)
-                        {
-                            ::updraft::test::ListOps::append(diff, { "changed/missing: " + it->first });
-                        }
-                    }
-
-                    for (auto it = after.begin(); it != after.end(); ++it)
-                    {
-                        if (!before.contains(it->first))
-                        {
-                            ::updraft::test::ListOps::append(diff, { "extra: " + it->first });
-                        }
-                    }
-
-                    FAIL((::updraft::base::Text::qtArg(
-                              ::updraft::base::Text::qtArg(
-                                  ::updraft::base::Text::qtArg(
-                                      std::string("not restored after crash (mode %1, point %2):\n%3"),
-                                      std::to_string(int(mode))),
-                                  std::to_string(k)),
-                              ::updraft::base::Text::join(diff, std::string(1, '\n'))))
-                             .c_str());
-                }
-
-                db2.close();
-                ::updraft::test::Dir(sb).removeRecursively();
-                ::updraft::test::Dir(stateDir).removeRecursively();
-                ::updraft::test::File::remove(dbPath);
+                crashAndRecover(program, sb, fault, { std::to_string(int(mode)), std::to_string(k) });
                 ++sweeps;
             }
         }

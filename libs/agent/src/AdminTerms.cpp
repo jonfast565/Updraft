@@ -179,9 +179,10 @@ std::string AdminTerms::give(const Wanted& w, const std::string& command, Done d
 
 // Written down before anything is given. Whoever has the rights already keeps them: nothing here may end what it did
 // not begin.
-std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std::string& id, const AccountReport& now)
+std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& wanted, const std::string& id,
+                                                     const AccountReport& now)
 {
-    const fleet::AccountChange change{ Op::Admin, w.account, 0 };
+    const fleet::AccountChange change{ Op::Admin, wanted.account, 0 };
     if (const std::string why = change.refusal(now); !why.empty())
     {
         return Outcome
@@ -193,79 +194,29 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
 
     count();
     const auto since = m_host.now();
-    Term* running = open(w.account);
+    Term* running = open(wanted.account);
 
-    if (running && !running->end.empty())
+    if (const auto answer = answeredAtOnce(running, wanted.account, now))
     {
-        return Outcome
-        {
-            "refused",
-            "rights-ending"
-        };
-    }
-
-    const Is is = now.find(w.account)->admin;
-    if (!running && is != Is::No)
-    {
-        return is == Is::Yes ? Outcome{ "applied", "unchanged" } : Outcome{ "refused", "admin-unknown" };
-    }
-
-    if (!running && now.find(w.account)->enabled == Is::No)
-    {
-        return Outcome
-        {
-            "refused",
-            "account-locked"
-        };
+        return answer;
     }
 
     Term term;
-
-    term.shown =
-    {
-        id,
-        w.account,
-        Time::toIso(since),
-        Time::toIso(since + std::chrono::minutes(w.minutes)),
-        w.minutes,
-        w.how,
-        AdminTerm::line(w.by),
-        AdminTerm::line(w.why),
-        State::Running,
-        {},
-        {},
-        {},
-        {}
-    };
-
-    if (running)
-    {
-        // the rights are there: only their end moves
-        term.before = running->before;
-        term.alone = running->alone;
-        term.phase = Phase::Given;
-        *running = term;
-    }
-    else
-    {
-        term.before = administrators(now);
-        const auto matches = [](const auto& a)
-        {
-            return a.admin == Is::Yes && a.enabled == Is::Yes;
-        };
-
-        term.alone = std::ranges::none_of(now.accounts, matches);
-        m_terms.push_back(term);
-    }
-
-    keep();
-    m_timer.start(kLook);
+    term.shown = shownOf(wanted, id, since);
 
     if (!running)
     {
+        beginNew(std::move(term), now);
         return std::nullopt;
     }
 
+    // the rights are there: only their end moves
+    term.before = running->before;
+    term.alone = running->alone;
+    term.phase = Phase::Given;
+    *running = term;
+    keep();
+    m_timer.start(kLook);
     m_host.record("warn", sentence(term));
     m_host.changed();
 
@@ -274,6 +225,71 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
         "applied",
         {}
     };
+}
+
+std::optional<AdminTerms::Outcome> AdminTerms::answeredAtOnce(const Term* running, const std::string& account,
+                                                              const AccountReport& now)
+{
+    if (running)
+    {
+        return running->end.empty() ? std::nullopt : std::optional(Outcome
+        {
+            "refused",
+            "rights-ending"
+        });
+    }
+
+    const auto* found = now.find(account);
+
+    if (found->admin != Is::No)
+    {
+        return found->admin == Is::Yes ? Outcome{ "applied", "unchanged" } : Outcome{ "refused", "admin-unknown" };
+    }
+
+    if (found->enabled == Is::No)
+    {
+        return Outcome
+        {
+            "refused",
+            "account-locked"
+        };
+    }
+
+    return std::nullopt;
+}
+
+AdminTerm AdminTerms::shownOf(const Wanted& wanted, const std::string& id, base::TimePoint since)
+{
+    return
+    {
+        id,
+        wanted.account,
+        Time::toIso(since),
+        Time::toIso(since + std::chrono::minutes(wanted.minutes)),
+        wanted.minutes,
+        wanted.how,
+        AdminTerm::line(wanted.by),
+        AdminTerm::line(wanted.why),
+        State::Running,
+        {},
+        {},
+        {},
+        {}
+    };
+}
+
+void AdminTerms::beginNew(Term term, const AccountReport& now)
+{
+    term.before = administrators(now);
+    const auto canAdminister = [](const auto& account)
+    {
+        return account.admin == Is::Yes && account.enabled == Is::Yes;
+    };
+
+    term.alone = std::ranges::none_of(now.accounts, canAdminister);
+    m_terms.push_back(std::move(term));
+    keep();
+    m_timer.start(kLook);
 }
 
 void AdminTerms::given(const std::string& id, const Outcome& o)
@@ -334,45 +350,53 @@ bool AdminTerms::endNow(const std::string& account)
     return true;
 }
 
-std::string AdminTerms::change(const std::string& command, const fleet::AccountChange& c)
+std::string AdminTerms::change(const std::string& command, const fleet::AccountChange& change)
 {
     AccountKeeper::Job job;
     job.id = command;
-    job.work = [c](AccountSystem& system)
+    job.work = [change](AccountSystem& system)
     {
-        return AccountSystem::carryOut(system, c);
+        return AccountSystem::carryOut(system, change);
     };
 
-    job.done = [this, c](const Outcome& o, const AccountReport&)
+    job.done = [this, change](const Outcome& outcome, const AccountReport&)
     {
-        if (o.outcome != "applied")
+        if (outcome.outcome == "applied")
         {
-            return;
-        }
-
-        if (c.op == Op::Admin)
-        {
-            for (Term& t : m_terms)
-            {
-                if (t.phase != Phase::Over && !has(t.before, c.name))
-                {
-                    t.before.push_back(c.name); // that one is meant to stay
-                }
-            }
-        }
-
-        Term* term = open(c.name);
-        if (term && (c.op == Op::Admin || c.op == Op::NoAdmin))
-        {
-            close(*term, c.op == Op::Admin ? "for-good" : "command");
-        }
-        else
-        {
-            keep();
+            changed(change);
         }
     };
 
     return m_host.accounts().add(std::move(job));
+}
+
+void AdminTerms::changed(const fleet::AccountChange& change)
+{
+    if (change.op == Op::Admin)
+    {
+        keepAdministrator(change.name);
+    }
+
+    Term* term = open(change.name);
+    if (term && (change.op == Op::Admin || change.op == Op::NoAdmin))
+    {
+        close(*term, change.op == Op::Admin ? "for-good" : "command");
+    }
+    else
+    {
+        keep();
+    }
+}
+
+void AdminTerms::keepAdministrator(const std::string& name)
+{
+    for (Term& term : m_terms)
+    {
+        if (term.phase != Phase::Over && !has(term.before, name))
+        {
+            term.before.push_back(name); // that one is meant to stay
+        }
+    }
 }
 
 void AdminTerms::takeBack(Term& t)
@@ -397,7 +421,7 @@ void AdminTerms::takeBack(Term& t)
     m_host.accounts().add(std::move(job));
 }
 
-void AdminTerms::takenBack(const std::string& id, const Outcome& o, const AccountReport& after)
+void AdminTerms::takenBack(const std::string& id, const Outcome& outcome, const AccountReport& after)
 {
     Term* term = byId(id);
 
@@ -408,25 +432,18 @@ void AdminTerms::takenBack(const std::string& id, const Outcome& o, const Accoun
 
     term->working = false;
 
-    if (o.outcome == "applied")
+    if (outcome.outcome == "applied")
     {
-        for (const std::string& n : administrators(after))
-        {
-            if (!has(term->before, n) && !open(n) && term->shown.added.size() < AdminTerm::kMostAdded)
-            {
-                term->shown.added.push_back(n);
-            }
-        }
-
-        return close(*term, o.code == "no-account" ? "account-gone" : term->end);
+        noteAdded(*term, after);
+        return close(*term, outcome.code == "no-account" ? "account-gone" : term->end);
     }
 
     const auto wait = ++term->tries < 10 ? kAgain : kLater;
     term->again = m_host.now() + wait;
     term->againUp = m_host.boot().uptimeMs + std::chrono::milliseconds(wait).count();
-    const bool news = term->shown.state != State::Kept || term->shown.trouble != o.code;
+    const bool news = term->shown.state != State::Kept || term->shown.trouble != outcome.code;
     term->shown.state = State::Kept;
-    term->shown.trouble = o.code;
+    term->shown.trouble = outcome.code;
     keep();
 
     if (!news)
@@ -435,8 +452,19 @@ void AdminTerms::takenBack(const std::string& id, const Outcome& o, const Accoun
     }
 
     m_host.record("error", "the administrator rights of " + term->shown.account + " could not be taken back (" +
-                               o.code + "); it is tried again");
+                               outcome.code + "); it is tried again");
     m_host.changed();
+}
+
+void AdminTerms::noteAdded(Term& term, const AccountReport& after)
+{
+    for (const std::string& name : administrators(after))
+    {
+        if (!has(term.before, name) && !open(name) && term.shown.added.size() < AdminTerm::kMostAdded)
+        {
+            term.shown.added.push_back(name);
+        }
+    }
 }
 
 void AdminTerms::close(Term& t, const std::string& end)

@@ -23,11 +23,7 @@ bool Lzw::unpack(PackedFork& in, ForkWriter& out)
 
         if (code == LzwWords::kClear)
         {
-            for (; codes % 8 != 0; ++codes)
-            {
-                in.lowBits(bits);
-            }
-
+            skipGroup(in, codes, bits);
             words.clear();
         }
         else if (!words.take(code, out))
@@ -42,6 +38,14 @@ bool Lzw::unpack(PackedFork& in, ForkWriter& out)
     }
 
     return true;
+}
+
+void Lzw::skipGroup(PackedFork& in, int codes, int bits)
+{
+    for (; codes % 8 != 0; ++codes)
+    {
+        in.lowBits(bits);
+    }
 }
 
 } // namespace updraft::legacy::stuffit

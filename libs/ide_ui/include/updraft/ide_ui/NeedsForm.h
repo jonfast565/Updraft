@@ -17,6 +17,9 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace updraft::ide_ui
 {
@@ -88,6 +91,8 @@ private:
     NeedRow* made(const NeedRow::Kind& kind, std::optional<Change> (NeedsForm::*change)(const NeedRow&) const);
     int only(const char* kind) const; // the line of that kind the form stands for, or -1
     bool inForm(int index) const;
+    // What is said of one system; nothing when it isn't among them.
+    static std::optional<QString> versionOf(const QString& system, const std::vector<std::string>& values);
     void fill();
     void fillPrograms();
     static NeedRow::Kind kindOf(const Requirement& r);

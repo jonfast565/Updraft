@@ -276,18 +276,19 @@ bool Scanner::readPackageJson()
     return true;
 }
 
-std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, const Package::ByteProgress& progress)
+// What the archive's reader tells this object; `progress` outlives it.
+TarReader::Handler Scanner::handler(const Package::ByteProgress& progress)
 {
     const auto onEntryBegin = [this](const TarEntry& e)
     {
         return onEntry(e);
     };
 
-    const auto onEntryData = [this, &progress](const char* d, std::int64_t n)
+    const auto onEntryData = [this, report = &progress](const char* d, std::int64_t n)
     {
-        if (progress && (m_lastReport < 0 || m_inPos - m_lastReport >= std::int64_t(Builder::kChunk)))
+        if (*report && (m_lastReport < 0 || m_inPos - m_lastReport >= std::int64_t(Builder::kChunk)))
         {
-            progress(m_lastReport = m_inPos, m_inSize);
+            (*report)(m_lastReport = m_inPos, m_inSize);
         }
 
         return onData(d, n);
@@ -298,7 +299,12 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
         return onEntryEnd();
     };
 
-    TarReader tar({ onEntryBegin, onEntryData, onEntryFinished });
+    return { onEntryBegin, onEntryData, onEntryFinished };
+}
+
+std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, const Package::ByteProgress& progress)
+{
+    TarReader tar(handler(progress));
     ZstdDecompressor decompressor;
     GzipDecompressor gz;
     std::optional<bool> gzip; // told by the first bytes
@@ -334,20 +340,20 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
                 return fail("package expands beyond the allowed size (decompression bomb?)");
             }
 
-            const auto te = tar.feed(part.data(), std::int64_t(part.size()));
-            return te ? fail(te->message) : true;
+            const auto refused = tar.feed(part.data(), std::int64_t(part.size()));
+            return refused ? fail(refused->message) : true;
         };
 
-        const auto zerr = *gzip ? gz.feed(bytes, unpacked) : decompressor.feed(bytes, unpacked);
+        const auto damaged = *gzip ? gz.feed(bytes, unpacked) : decompressor.feed(bytes, unpacked);
 
         if (!m_failure.empty())
         {
             return parseErr(m_failure);
         }
 
-        if (zerr)
+        if (damaged)
         {
-            return zerr;
+            return damaged;
         }
     }
 
@@ -356,12 +362,7 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
         return parseErr("package is truncated");
     }
 
-    if (auto te = tar.finish())
-    {
-        return te;
-    }
-
-    return std::nullopt;
+    return tar.finish();
 }
 
 Result<PackageContents> Scanner::run(const std::string& path, const Package::ByteProgress& progress)

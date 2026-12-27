@@ -29,6 +29,9 @@ struct Output
     int width() const { return int(desc.DesktopCoordinates.right - desc.DesktopCoordinates.left); }
 
     int height() const { return int(desc.DesktopCoordinates.bottom - desc.DesktopCoordinates.top); }
+
+private:
+    static void addOf(const ComPtr<IDXGIAdapter1>& adapter, std::vector<Output>* out);
 };
 
 } // namespace updraft::desk

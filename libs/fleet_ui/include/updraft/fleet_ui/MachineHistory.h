@@ -42,6 +42,9 @@ signals:
 private:
     void ask(qint64 before);
     void took(const QJsonObject& page, qint64 before);
+    static QVariantMap rowOf(const QJsonValue& change);
+    static qint64 idOf(const QVariantMap& row);
+    static void addOlder(const QList<QVariantMap>& had, QList<QVariantMap>* rows); // that `rows` doesn't have
     QtFleetClient* m_client;
     LiveTimer m_timer;
     RowsModel m_rows;

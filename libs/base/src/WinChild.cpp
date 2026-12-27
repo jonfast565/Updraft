@@ -88,50 +88,20 @@ Process::Outcome WinChild::run(const std::string& program, const std::vector<std
 bool WinChild::spawn(const std::string& program, const std::vector<std::string>& args)
 {
     SECURITY_ATTRIBUTES sa{ sizeof sa, nullptr, TRUE };
-    HANDLE write = nullptr;
+    ChildEnds ends;
 
-    if (!CreatePipe(&m_read, &write, &sa, 0))
+    if (!openPipes(&sa, &ends))
     {
-        m_out.error = "CreatePipe failed";
         return false;
     }
 
-    SetHandleInformation(m_read, HANDLE_FLAG_INHERIT, 0);
-    HANDLE writeErr = nullptr;
-
-    const bool separate =
-        !m_options.mergeStderr && m_options.captureStderr && !m_options.discardOutput && !m_options.forwardOutput;
-    if (separate && !CreatePipe(&m_readErr, &writeErr, &sa, 0))
-    {
-        CloseHandle(write);
-        m_out.error = "CreatePipe failed";
-        return false;
-    }
-
-    if (m_readErr)
-    {
-        SetHandleInformation(m_readErr, HANDLE_FLAG_INHERIT, 0);
-    }
-
-    HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+    openNulls(&sa, &ends);
     STARTUPINFOW si{};
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = nul;
-    HANDLE nulOut = m_options.discardOutput ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                                          &sa, OPEN_EXISTING, 0, nullptr)
-                                            : nullptr;
-    si.hStdOutput = m_options.forwardOutput ? GetStdHandle(STD_OUTPUT_HANDLE) : nulOut ? nulOut : write;
-    HANDLE nulErr =
-        !nulOut && !m_options.mergeStderr && m_options.discardStderr
-            ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr)
-            : nullptr;
-    si.hStdError = m_options.forwardOutput ? GetStdHandle(STD_ERROR_HANDLE)
-                   : nulOut                ? nulOut
-                   : m_options.mergeStderr ? write
-                   : writeErr              ? writeErr
-                   : nulErr                ? nulErr
-                                           : GetStdHandle(STD_ERROR_HANDLE);
+    si.hStdInput = ends.nul;
+    si.hStdOutput = outputEnd(ends);
+    si.hStdError = errorEnd(ends);
     std::vector<std::string> argv{ WinProgram::native(program) };
 
     if (argv.front().empty())
@@ -141,41 +111,21 @@ bool WinChild::spawn(const std::string& program, const std::vector<std::string>&
 
     argv.insert(argv.end(), args.begin(), args.end());
     const std::string line = Process::windowsCommandLine(argv);
-    std::wstring wline = Fs::path(line).wstring();
-    const std::wstring wdir = Fs::path(m_options.workingDir).wstring();
+    std::wstring wideLine = Fs::path(line).wstring();
+    const std::wstring wideDir = Fs::path(m_options.workingDir).wstring();
     EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
     // in a job object, the child starts suspended so nothing it starts can run before it is in the job
     const DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | (m_options.processGroup ? CREATE_SUSPENDED : 0);
     const BOOL ok =
-        !argv.front().empty() && CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, flags, env.windows(),
-                                                wdir.empty() ? nullptr : wdir.c_str(), &si, &m_pi);
+        !argv.front().empty() && CreateProcessW(nullptr, wideLine.data(), nullptr, nullptr, TRUE, flags, env.windows(),
+                                                wideDir.empty() ? nullptr : wideDir.c_str(), &si, &m_pi);
 
     if (ok && m_options.processGroup)
     {
         joinJob();
     }
 
-    if (nulErr && nulErr != INVALID_HANDLE_VALUE)
-    {
-        CloseHandle(nulErr);
-    }
-
-    CloseHandle(write);
-
-    if (writeErr)
-    {
-        CloseHandle(writeErr);
-    }
-
-    if (nul != INVALID_HANDLE_VALUE)
-    {
-        CloseHandle(nul);
-    }
-
-    if (nulOut && nulOut != INVALID_HANDLE_VALUE)
-    {
-        CloseHandle(nulOut);
-    }
+    closeEnds(ends);
 
     if (!ok)
     {
@@ -189,6 +139,99 @@ bool WinChild::spawn(const std::string& program, const std::vector<std::string>&
     }
 
     return true;
+}
+
+bool WinChild::openPipes(SECURITY_ATTRIBUTES* sa, ChildEnds* ends)
+{
+    if (!CreatePipe(&m_read, &ends->write, sa, 0))
+    {
+        m_out.error = "CreatePipe failed";
+        return false;
+    }
+
+    SetHandleInformation(m_read, HANDLE_FLAG_INHERIT, 0);
+
+    const bool separate =
+        !m_options.mergeStderr && m_options.captureStderr && !m_options.discardOutput && !m_options.forwardOutput;
+    if (separate && !CreatePipe(&m_readErr, &ends->writeErr, sa, 0))
+    {
+        CloseHandle(ends->write);
+        m_out.error = "CreatePipe failed";
+        return false;
+    }
+
+    if (m_readErr)
+    {
+        SetHandleInformation(m_readErr, HANDLE_FLAG_INHERIT, 0);
+    }
+
+    return true;
+}
+
+void WinChild::openNulls(SECURITY_ATTRIBUTES* sa, ChildEnds* ends) const
+{
+    ends->nul = openNull(GENERIC_READ, sa);
+
+    if (m_options.discardOutput)
+    {
+        ends->nulOut = openNull(GENERIC_WRITE, sa);
+    }
+
+    if (!ends->nulOut && !m_options.mergeStderr && m_options.discardStderr)
+    {
+        ends->nulErr = openNull(GENERIC_WRITE, sa);
+    }
+}
+
+HANDLE WinChild::openNull(DWORD access, SECURITY_ATTRIBUTES* sa)
+{
+    return CreateFileW(L"NUL", access, FILE_SHARE_READ | FILE_SHARE_WRITE, sa, OPEN_EXISTING, 0, nullptr);
+}
+
+HANDLE WinChild::outputEnd(const ChildEnds& ends) const
+{
+    if (m_options.forwardOutput)
+    {
+        return GetStdHandle(STD_OUTPUT_HANDLE);
+    }
+
+    return ends.nulOut ? ends.nulOut : ends.write;
+}
+
+HANDLE WinChild::errorEnd(const ChildEnds& ends) const
+{
+    if (m_options.forwardOutput)
+    {
+        return GetStdHandle(STD_ERROR_HANDLE);
+    }
+
+    if (ends.nulOut)
+    {
+        return ends.nulOut;
+    }
+
+    if (m_options.mergeStderr)
+    {
+        return ends.write;
+    }
+
+    if (ends.writeErr)
+    {
+        return ends.writeErr;
+    }
+
+    return ends.nulErr ? ends.nulErr : GetStdHandle(STD_ERROR_HANDLE);
+}
+
+void WinChild::closeEnds(const ChildEnds& ends)
+{
+    for (HANDLE end : { ends.nulErr, ends.write, ends.writeErr, ends.nul, ends.nulOut })
+    {
+        if (end && end != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(end);
+        }
+    }
 }
 
 void WinChild::joinJob()

@@ -108,7 +108,13 @@ int ResultsCommand::afterPush(const CommandLine& p, const std::string& command,
     return ResultsCommandRunner(p, { { command }, std::nullopt, true }, kGroupOutput, std::move(reader)).run(-1);
 }
 
-int ResultsCommand::run(const std::vector<std::string>& args)
+int ResultsCommand::usage(const std::string& why)
+{
+    std::cerr << "error: " << why << "\n" << kUsageText;
+    return kUsage;
+}
+
+CommandLine ResultsCommand::options()
 {
     CommandLine line("updraftctl fleet results", "What a push came to on every machine");
     line.add({ "server", "url", "Fleet server base URL (a rollout knows its own)", "" })
@@ -130,32 +136,85 @@ int ResultsCommand::run(const std::vector<std::string>& args)
     TrustOption::add(&line);
     addOptions(&line, "");
     line.positionals(0, 100, "COMMAND...");
-    std::string why;
-    const auto usage = [](const std::string& e)
-    {
-        std::cerr << "error: " << e << "\n" << kUsageText;
-        return kUsage;
-    };
+    return line;
+}
 
-    if (!line.parse(args, &why))
+std::optional<int> ResultsCommand::readArguments(const std::vector<std::string>& args, CommandLine* line)
+{
+    std::string why;
+    if (!line->parse(args, &why))
     {
         return usage(why);
     }
 
-    if (line.helpRequested())
+    if (line->helpRequested())
     {
-        std::cout << kUsageText << "\n" << line.helpText();
+        std::cout << kUsageText << "\n" << line->helpText();
         return 0;
     }
 
-    if (line.positional().empty() == !line.isSet("rollout"))
+    if (line->positional().empty() == !line->isSet("rollout"))
     {
         return usage("name the commands, or a rollout with --rollout ID");
     }
 
-    if (const std::string bad = badOptions(line); !bad.empty())
+    if (const std::string bad = badOptions(*line); !bad.empty())
     {
         return usage(bad);
+    }
+
+    return std::nullopt;
+}
+
+std::optional<int> ResultsCommand::readRollout(const std::vector<std::string>& args, const CommandLine& line,
+                                               Collector::Request* request, int* ring)
+{
+    if (!line.isSet("rollout"))
+    {
+        return std::nullopt;
+    }
+
+    std::string why;
+    const publish::PlanStore store(line.isSet("dir") ? base::Fs::absolutePath(line.value("dir"))
+                                                     : publish::PlanStore::defaultDir());
+    request->plan = store.load(line.value("rollout"), &why);
+
+    if (!request->plan)
+    {
+        std::cerr << "error: " << why << "\n";
+        return ResultsCommandRunner::kFail;
+    }
+
+    if (!request->plan->started())
+    {
+        std::cerr << "error: no ring of that rollout is approved yet\n";
+        return ResultsCommandRunner::kFail;
+    }
+
+    *ring = line.isSet("ring") ? std::atoi(line.value("ring").c_str()) - 1 : -1;
+    if (line.isSet("ring") && (*ring < 0 || std::size_t(*ring) >= request->plan->approvedRings.size()))
+    {
+        return usage("--ring must be an approved ring, from 1");
+    }
+
+    if (!line.isSet("server"))
+    {
+        // the plan names the server whose answers it is judged by
+        std::vector<std::string> with = args;
+        with.insert(with.end(), { "--server", request->plan->server });
+        return run(with);
+    }
+
+    return std::nullopt;
+}
+
+int ResultsCommand::run(const std::vector<std::string>& args)
+{
+    CommandLine line = options();
+
+    if (const auto code = readArguments(args, &line))
+    {
+        return *code;
     }
 
     Collector::Request request
@@ -167,41 +226,14 @@ int ResultsCommand::run(const std::vector<std::string>& args)
 
     int ring = -1;
 
-    if (line.isSet("rollout"))
+    if (const auto code = readRollout(args, line, &request, &ring))
     {
-        const publish::PlanStore store(line.isSet("dir") ? base::Fs::absolutePath(line.value("dir"))
-                                                         : publish::PlanStore::defaultDir());
-        request.plan = store.load(line.value("rollout"), &why);
-
-        if (!request.plan)
-        {
-            std::cerr << "error: " << why << "\n";
-            return ResultsCommandRunner::kFail;
-        }
-
-        if (!request.plan->started())
-        {
-            std::cerr << "error: no ring of that rollout is approved yet\n";
-            return ResultsCommandRunner::kFail;
-        }
-
-        ring = line.isSet("ring") ? std::atoi(line.value("ring").c_str()) - 1 : -1;
-
-        if (line.isSet("ring") && (ring < 0 || std::size_t(ring) >= request.plan->approvedRings.size()))
-        {
-            return usage("--ring must be an approved ring, from 1");
-        }
-
-        if (!line.isSet("server"))
-        {
-            // the plan names the server whose answers it is judged by
-            std::vector<std::string> with = args;
-            with.insert(with.end(), { "--server", request.plan->server });
-            return run(with);
-        }
+        return *code;
     }
 
     FleetProfile::fill(&line);
+
+    std::string why;
 
     const auto url = base::Url::parse(line.value("server"));
     if (!url || (url->scheme() != "https" && url->scheme() != "http"))

@@ -9,6 +9,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -107,27 +108,27 @@ std::string NativeRegistry::decode(DWORD type, const std::vector<char>& raw)
     {
     case REG_DWORD:
     {
-        std::uint32_t v = 0;
+        std::uint32_t value = 0;
 
         if (raw.size() < 4)
         {
             return {};
         }
 
-        std::memcpy(&v, raw.data(), 4);
-        return std::to_string(v);
+        std::memcpy(&value, raw.data(), 4);
+        return std::to_string(value);
     }
     case REG_QWORD:
     {
-        std::uint64_t v = 0;
+        std::uint64_t value = 0;
 
         if (raw.size() < 8)
         {
             return {};
         }
 
-        std::memcpy(&v, raw.data(), 8);
-        return std::to_string(v);
+        std::memcpy(&value, raw.data(), 8);
+        return std::to_string(value);
     }
     default:
         return base::Crypto::toBase64(std::string_view(raw.data(), raw.size()));
@@ -140,27 +141,20 @@ std::string NativeRegistry::decode(DWORD type, const std::vector<char>& raw)
             text.pop_back(); // the end of the last text, and the list's
         }
 
-        for (char& c : text)
-        {
-            if (c == '\0')
-            {
-                c = '\n';
-            }
-        }
-
+        std::replace(text.begin(), text.end(), '\0', '\n');
         return text;
     }
     case REG_SZ:
     case REG_EXPAND_SZ:
     {
-        std::size_t n = 0;
+        std::size_t length = 0;
 
-        while (n < units && wide[n] != 0)
+        while (length < units && wide[length] != 0)
         {
-            ++n;
+            ++length;
         }
 
-        return utf8(wide, n);
+        return utf8(wide, length);
     }
     }
 }
@@ -175,13 +169,13 @@ std::vector<char> NativeRegistry::encode(const std::string& type, const std::str
 
     if (type == "dword")
     {
-        const auto otherNumber = number<std::uint32_t>(data);
-        bytes(&otherNumber, 4);
+        const auto value = number<std::uint32_t>(data);
+        bytes(&value, 4);
     }
     else if (type == "qword")
     {
-        const auto otherNumber = number<std::uint64_t>(data);
-        bytes(&otherNumber, 8);
+        const auto value = number<std::uint64_t>(data);
+        bytes(&value, 8);
     }
     else if (type == "bin" || type.starts_with("type"))
     {
@@ -197,14 +191,7 @@ std::vector<char> NativeRegistry::encode(const std::string& type, const std::str
 
         if (type == "multi")
         {
-            for (char16_t& c : wide)
-            {
-                if (c == u'\n')
-                {
-                    c = 0;
-                }
-            }
-
+            std::replace(wide.begin(), wide.end(), u'\n', char16_t(0));
             wide += char16_t(0);
         }
 
@@ -352,28 +339,37 @@ bool NativeRegistry::removeTree(const std::string& key, std::string* err)
     return true;
 }
 
+bool NativeRegistry::restoreKey(const std::string& name, const std::map<std::string, RegValue>& values,
+                                std::string* err)
+{
+    HKEY root;
+    HKEY key;
+    std::string sub;
+    if (values.empty() && splitKey(name, &root, &sub) &&
+        RegCreateKeyExW(root, w(sub).c_str(), 0, nullptr, 0, KEY_READ | view(), nullptr, &key, nullptr) ==
+            ERROR_SUCCESS)
+    {
+        RegCloseKey(key);
+    }
+
+    for (const auto& [valueName, value] : values)
+    {
+        if (!set(name, valueName, value, err))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 bool NativeRegistry::restoreTree(const RegTree& tree, std::string* err)
 {
-    for (const auto& [k, vals] : tree)
+    for (const auto& [name, values] : tree)
     {
-        if (vals.empty())
+        if (!restoreKey(name, values, err))
         {
-            HKEY key;
-            HKEY otherKey;
-            std::string text;
-            if (splitKey(k, &key, &text) && RegCreateKeyExW(key, w(text).c_str(), 0, nullptr, 0, KEY_READ | view(),
-                                                            nullptr, &otherKey, nullptr) == ERROR_SUCCESS)
-            {
-                RegCloseKey(otherKey);
-            }
-        }
-
-        for (const auto& [name, v] : vals)
-        {
-            if (!set(k, name, v, err))
-            {
-                return false;
-            }
+            return false;
         }
     }
 

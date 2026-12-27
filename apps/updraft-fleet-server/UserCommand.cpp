@@ -147,54 +147,54 @@ int UserCommand::run(const std::vector<std::string>& args)
     return act(line, store, admin);
 }
 
-int UserCommand::act(const CommandLine& c, AccountStore& store, Admin& admin)
+std::map<std::string, UserCommand::OnAccount> UserCommand::accountVerbs(Admin& admin)
 {
-    const std::string verb = c.positional()[0];
-    const std::string what = c.positional().size() > 1 ? c.positional()[1] : std::string();
-
     const Admin::By by
     {
         "local command",
         ""
     };
 
-    using OnAccount = std::function<std::string(const Account&)>;
-
-    const std::map<std::string, OnAccount> onAccount =
+    return
     {
         {
             "enable",
-            [&](const Account& a)
+            [&admin, by](const Account& account)
             {
-                return admin.setEnabled(a.id, true, by);
+                return admin.setEnabled(account.id, true, by);
             }
         },
         {
             "disable",
-            [&](const Account& a)
+            [&admin, by](const Account& account)
             {
-                return admin.setEnabled(a.id, false, by);
+                return admin.setEnabled(account.id, false, by);
             }
         },
         {
             "reset-2fa",
-            [&](const Account& a)
+            [&admin, by](const Account& account)
             {
-                return admin.clearSecondFactor(a.id, by);
+                return admin.clearSecondFactor(account.id, by);
             }
         },
         {
             "reset-password",
-            [&](const Account& a)
+            [&admin, by](const Account& account)
             {
             std::string why;
-            const auto hash = newPasswordHash(a.name, &why);
-            return hash ? admin.setPassword(a.id, *hash, false, by)
-            : why;
+            const auto hash = newPasswordHash(account.name, &why);
+            return hash ? admin.setPassword(account.id, *hash, false, by) : why;
             }
         }
     };
+}
 
+int UserCommand::act(const CommandLine& line, AccountStore& store, Admin& admin)
+{
+    const std::string verb = line.positional()[0];
+    const std::string what = line.positional().size() > 1 ? line.positional()[1] : std::string();
+    const auto onAccount = accountVerbs(admin);
     std::string problem;
 
     if (verb == "list" && what.empty())
@@ -203,7 +203,7 @@ int UserCommand::act(const CommandLine& c, AccountStore& store, Admin& admin)
     }
     else if (verb == "add" && !what.empty())
     {
-        problem = add(c, admin, what);
+        problem = add(line, admin, what);
     }
     else if ((verb == "shared-token" || verb == "sso-only") && (what == "on" || what == "off"))
     {

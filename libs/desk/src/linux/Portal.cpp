@@ -126,51 +126,20 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
                               std::string* err, int timeoutMs)
 {
     const bool control = scope == Scope::Control;
-
-    if (!std::exchange(m_listening, true))
-    {
-        const auto onPortalSignal = [this](const std::string& path, const std::string& member, const Json& args)
-        {
-            onSignal(path, member, args);
-        };
-
-        m_bus->listen("type='signal',sender='org.freedesktop.portal.Desktop'", onPortalSignal);
-        // a portal that crashed closes no session
-        m_bus->call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",
-                    {
-                        std::string("type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='") +
-                        kBus + "'"
-                    });
-    }
+    listen();
 
     {
         const std::lock_guard lock(m_lock);
         m_interrupted = m_gone = false;
     }
 
-    Json results;
     const char* owner = control ? kRemote : kCast;
-    Outcome outcome = request(
-        owner, "CreateSession", {},
-        { { "session_handle_token", std::string("updraft") + base::Crypto::toHex(base::Crypto::randomBytes(4)) } },
-        &results, err, 10000);
+    std::string handle;
+    Outcome outcome = createSession(owner, &handle, err);
 
     if (outcome != Outcome::Ok)
     {
         return outcome;
-    }
-
-    const std::string handle = results["session_handle"].asString();
-
-    if (handle.empty() || handle[0] != '/')
-    {
-        *err = "the portal's answer is not understood";
-        return Outcome::Failed;
-    }
-
-    {
-        const std::lock_guard lock(m_lock);
-        m_session = handle;
     }
 
     const BusArg::Path session
@@ -178,40 +147,17 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
         handle
     };
 
-    BusArg::Options sources
-    {
-        { "types", std::uint32_t(PortalFacts::Monitor) },
-        { "multiple", true }
-    };
-
-    BusArg::Options devices;
-
-    if (facts.cursors & PortalFacts::CursorEmbedded)
-    {
-        sources.push_back({ "cursor_mode", std::uint32_t(PortalFacts::CursorEmbedded) });
-    }
-
-    // the token goes to whichever interface owns the session; 2 = until the person takes it back
-    BusArg::Options& keeper = control ? devices : sources;
-    if (control ? facts.remoteTokens() : facts.castTokens())
-    {
-        keeper.push_back({ "persist_mode", std::uint32_t(2) });
-
-        if (!token.empty())
-        {
-            keeper.push_back({ "restore_token", token });
-        }
-    }
+    const Choices choices = choicesFor(control, facts, token);
+    Json results;
 
     if (control)
     {
-        devices.push_back({ "types", std::uint32_t(PortalFacts::Keyboard | PortalFacts::Pointer) });
-        outcome = request(kRemote, "SelectDevices", { session }, devices, &results, err, 10000);
+        outcome = request(kRemote, "SelectDevices", { session }, choices.devices, &results, err, 10000);
     }
 
     if (outcome == Outcome::Ok)
     {
-        outcome = request(kCast, "SelectSources", { session }, sources, &results, err, 10000);
+        outcome = request(kCast, "SelectSources", { session }, choices.sources, &results, err, 10000);
     }
 
     if (outcome == Outcome::Ok)
@@ -243,6 +189,84 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
 
     *grant = *readGrant;
     return Outcome::Ok;
+}
+
+void Portal::listen()
+{
+    if (std::exchange(m_listening, true))
+    {
+        return;
+    }
+
+    const auto onPortalSignal = [this](const std::string& path, const std::string& member, const Json& args)
+    {
+        onSignal(path, member, args);
+    };
+
+    m_bus->listen("type='signal',sender='org.freedesktop.portal.Desktop'", onPortalSignal);
+    // a portal that crashed closes no session
+    m_bus->call(
+        "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",
+        { std::string("type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='") + kBus + "'" });
+}
+
+Portal::Outcome Portal::createSession(const char* owner, std::string* handle, std::string* err)
+{
+    Json results;
+
+    const Outcome outcome = request(
+        owner, "CreateSession", {},
+        { { "session_handle_token", std::string("updraft") + base::Crypto::toHex(base::Crypto::randomBytes(4)) } },
+        &results, err, 10000);
+    if (outcome != Outcome::Ok)
+    {
+        return outcome;
+    }
+
+    *handle = results["session_handle"].asString();
+
+    if (handle->empty() || handle->front() != '/')
+    {
+        *err = "the portal's answer is not understood";
+        return Outcome::Failed;
+    }
+
+    const std::lock_guard lock(m_lock);
+    m_session = *handle;
+    return Outcome::Ok;
+}
+
+Portal::Choices Portal::choicesFor(bool control, const PortalFacts& facts, const std::string& token)
+{
+    Choices choices;
+    choices.sources.push_back({ "types", std::uint32_t(PortalFacts::Monitor) });
+    choices.sources.push_back({ "multiple", true });
+
+    if (facts.cursors & PortalFacts::CursorEmbedded)
+    {
+        choices.sources.push_back({ "cursor_mode", std::uint32_t(PortalFacts::CursorEmbedded) });
+    }
+
+    // the token goes to whichever interface owns the session; 2 = until the person takes it back
+    BusArg::Options& keeper = control ? choices.devices : choices.sources;
+    const bool keepsTokens = control ? facts.remoteTokens() : facts.castTokens();
+
+    if (keepsTokens)
+    {
+        keeper.push_back({ "persist_mode", std::uint32_t(2) });
+    }
+
+    if (keepsTokens && !token.empty())
+    {
+        keeper.push_back({ "restore_token", token });
+    }
+
+    if (control)
+    {
+        choices.devices.push_back({ "types", std::uint32_t(PortalFacts::Keyboard | PortalFacts::Pointer) });
+    }
+
+    return choices;
 }
 
 void Portal::interrupt()

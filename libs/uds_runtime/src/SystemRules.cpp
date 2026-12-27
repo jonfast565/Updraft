@@ -178,79 +178,94 @@ std::string SystemRules::haikuJob(const std::string& name, const std::vector<std
         return {};
     }
 
+    // launch_daemon puts folders in for words like $HOME and has no way to write a plain $
+    const auto cannotBeWritten = [](const std::string& word)
+    {
+        return hasControlChars(word) || Text::contains(word, "$");
+    };
+
+    if (std::any_of(argv.begin(), argv.end(), cannotBeWritten))
+    {
+        if (error)
+        {
+            *error = "a service's command cannot have a $ or a control character on Haiku";
+        }
+
+        return {};
+    }
+
     // Haiku (beta 6) hands a job its own path again as the first argument. env takes that for the program to run,
     // itself, and then runs ours.
     std::string line = " \"/bin/env\" \"HOME=/boot/home\""; // the one user's; a job gets none
 
     for (const std::string& word : argv)
     {
-        // launch_daemon puts folders in for words like $HOME and has no way to write a plain $
-        if (hasControlChars(word) || Text::contains(word, "$"))
-        {
-            if (error)
-            {
-                *error = "a service's command cannot have a $ or a control character on Haiku";
-            }
-
-            return {};
-        }
-
         line += " \"" + Text::replaceAll(Text::replaceAll(word, "\\", "\\\\"), "\"", "\\\"") + '"';
     }
 
     return "service " + name + " {\n\tlaunch" + line + '\n' + (onDemand ? "\ton_demand\n" : "") + "}\n";
 }
 
-SystemRules::Commands SystemRules::firewallAdd(const std::string& os, const FirewallRule& r, std::string* note)
+SystemRules::Commands SystemRules::windowsFirewallAdd(const FirewallRule& rule)
+{
+    Command command
+    {
+        "netsh",
+        "advfirewall",
+        "firewall",
+        "add",
+        "rule",
+        "name=" + rule.name,
+        "dir=in",
+        "action=allow",
+        "enable=yes"
+    };
+
+    if (!rule.program.empty())
+    {
+        command.push_back("program=" + nativePath(rule.program));
+    }
+
+    if (rule.port > 0)
+    {
+        command.push_back("protocol=" + upperAscii(rule.proto));
+        command.push_back("localport=" + std::to_string(rule.port));
+    }
+
+    return { command };
+}
+
+SystemRules::Commands SystemRules::macFirewallAdd(const FirewallRule& rule, std::string* note)
+{
+    if (rule.port > 0 && note)
+    {
+        *note = "the macOS application firewall filters by program, not port; the port was ignored";
+    }
+
+    if (rule.program.empty())
+    {
+        if (note)
+        {
+            *note = "macOS firewall rules need a program";
+        }
+
+        return {};
+    }
+
+    const std::string tool = "/usr/libexec/ApplicationFirewall/socketfilterfw";
+    return { { tool, "--add", rule.program }, { tool, "--unblockapp", rule.program } };
+}
+
+SystemRules::Commands SystemRules::firewallAdd(const std::string& os, const FirewallRule& rule, std::string* note)
 {
     if (os == "windows")
     {
-        Command command
-        {
-            "netsh",
-            "advfirewall",
-            "firewall",
-            "add",
-            "rule",
-            "name=" + r.name,
-            "dir=in",
-            "action=allow",
-            "enable=yes"
-        };
-
-        if (!r.program.empty())
-        {
-            command.push_back("program=" + nativePath(r.program));
-        }
-
-        if (r.port > 0)
-        {
-            command.push_back("protocol=" + upperAscii(r.proto));
-            command.push_back("localport=" + std::to_string(r.port));
-        }
-
-        return { command };
+        return windowsFirewallAdd(rule);
     }
 
     if (os == "macos")
     {
-        if (r.port > 0 && note)
-        {
-            *note = "the macOS application firewall filters by program, not port; the port was ignored";
-        }
-
-        if (r.program.empty())
-        {
-            if (note)
-            {
-                *note = "macOS firewall rules need a program";
-            }
-
-            return {};
-        }
-
-        const std::string tool = "/usr/libexec/ApplicationFirewall/socketfilterfw";
-        return { { tool, "--add", r.program }, { tool, "--unblockapp", r.program } };
+        return macFirewallAdd(rule, note);
     }
 
     if (os == "haiku")
@@ -264,7 +279,7 @@ SystemRules::Commands SystemRules::firewallAdd(const std::string& os, const Fire
     }
 
     // linux: ufw or firewalld, whichever is installed
-    if (r.port <= 0)
+    if (rule.port <= 0)
     {
         if (note)
         {
@@ -274,7 +289,7 @@ SystemRules::Commands SystemRules::firewallAdd(const std::string& os, const Fire
         return {};
     }
 
-    const std::string spec = std::to_string(r.port) + "/" + r.proto;
+    const std::string spec = std::to_string(rule.port) + "/" + rule.proto;
 
     if (installed("ufw"))
     {

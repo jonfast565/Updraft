@@ -74,31 +74,40 @@ Json Registry::treeToJson(const RegTree& t)
     return json;
 }
 
-bool Registry::treeFromJson(const Json& j, RegTree* out)
+bool Registry::valuesFromJson(const Json& values, std::map<std::string, RegValue>* out)
 {
-    if (!j.isObject())
+    if (!values.isObject())
+    {
+        return false;
+    }
+
+    for (const auto& [name, value] : values.object())
+    {
+        if (!value.isObject() || !value["t"].isString() || !value["v"].isString())
+        {
+            return false;
+        }
+
+        (*out)[name] = { value["t"].asString(), value["v"].asString() };
+    }
+
+    return true;
+}
+
+bool Registry::treeFromJson(const Json& json, RegTree* out)
+{
+    if (!json.isObject())
     {
         return false;
     }
 
     RegTree tree;
 
-    for (const auto& [k, vals] : j.object())
+    for (const auto& [key, values] : json.object())
     {
-        if (!vals.isObject())
+        if (!valuesFromJson(values, &tree[key]))
         {
             return false;
-        }
-
-        auto& key = tree[k];
-        for (const auto& [name, v] : vals.object())
-        {
-            if (!v.isObject() || !v["t"].isString() || !v["v"].isString())
-            {
-                return false;
-            }
-
-            key[name] = { v["t"].asString(), v["v"].asString() };
         }
     }
 

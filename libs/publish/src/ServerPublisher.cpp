@@ -246,6 +246,37 @@ std::string ServerPublisher::put(const std::string& id, std::size_t number, cons
     }
 }
 
+std::string ServerPublisher::putAll(const Json& upload, const std::map<std::string, std::string>& named) const
+{
+    const std::int64_t part = upload["part"].asInt();
+    const Json::Array& wanted = upload["files"].array();
+    std::int64_t all = 0;
+    std::int64_t before = 0;
+
+    for (const Json& file : wanted)
+    {
+        all += file["size"].asInt();
+    }
+
+    for (std::size_t i = 0; i < wanted.size(); before += wanted[i++]["size"].asInt())
+    {
+        if (wanted[i]["ready"].asBool())
+        {
+            continue;
+        }
+
+        const auto it = named.find(wanted[i]["name"].asString());
+        const std::string why = put(upload["id"].asString(), i, wanted[i],
+                                    it == named.end() ? std::string() : it->second, part, before, all);
+        if (!why.empty())
+        {
+            return why;
+        }
+    }
+
+    return {};
+}
+
 base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest built,
                                                                 const std::vector<std::string>& files,
                                                                 std::string_view secretKey,
@@ -297,10 +328,7 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
             };
         }
 
-        const std::int64_t part = reply.json["part"].asInt();
-        const Json::Array& wanted = reply.json["files"].array();
-
-        if (part <= 0 || wanted.empty())
+        if (reply.json["part"].asInt() <= 0 || reply.json["files"].array().empty())
         {
             return base::Error
             {
@@ -309,32 +337,13 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
             };
         }
 
-        std::int64_t all = 0;
-        std::int64_t before = 0;
-
-        for (const Json& f : wanted)
+        if (const std::string why = putAll(reply.json, named); !why.empty())
         {
-            all += f["size"].asInt();
-        }
-
-        for (std::size_t i = 0; i < wanted.size(); before += wanted[i++]["size"].asInt())
-        {
-            if (wanted[i]["ready"].asBool())
+            return base::Error
             {
-                continue;
-            }
-
-            const auto it = named.find(wanted[i]["name"].asString());
-            const std::string why = put(reply.json["id"].asString(), i, wanted[i],
-                                        it == named.end() ? std::string() : it->second, part, before, all);
-            if (!why.empty())
-            {
-                return base::Error
-                {
-                    why == kCancelled ? Kind::Cancelled : Kind::Io,
-                    why
-                };
-            }
+                why == kCancelled ? Kind::Cancelled : Kind::Io,
+                why
+            };
         }
     }
 

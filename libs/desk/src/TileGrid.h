@@ -39,6 +39,9 @@ struct TileGrid
     // The tiles that differ from `last`, looking only where the capture said something changed.
     std::vector<std::uint32_t> changed(const Frame& f, const Picture& last) const;
     static bool same(const Image& a, const Rect& at, const Image& b, int bx, int by);
+
+private:
+    void mark(const Rect& rect, std::vector<char>* tiles) const; // those it touches
 };
 
 } // namespace updraft::desk

@@ -11,6 +11,7 @@
 #include "updraft/package/PackageContents.h"
 #include "updraft/package/PackageLimits.h"
 #include "updraft/package/TarEntry.h"
+#include "updraft/package/TarReader.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -70,6 +71,7 @@ private:
     bool onData(const char* d, std::int64_t n);
     bool onEntryEnd();
     bool readPackageJson();
+    TarReader::Handler handler(const Package::ByteProgress& progress);
     std::optional<base::Error> pump(std::ifstream& in, const std::string& path, const Package::ByteProgress& progress);
     base::Result<PackageContents> result();
 

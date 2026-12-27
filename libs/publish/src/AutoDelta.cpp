@@ -155,6 +155,29 @@ AutoDelta::Outcome AutoDelta::make(const std::vector<std::string>& older, const 
     return out;
 }
 
+std::vector<std::string> AutoDelta::packagesFor(const std::vector<Input>& to, const Manifest& manifest,
+                                                const std::string& dir)
+{
+    std::vector<std::string> found;
+
+    for (const Artifact& artifact : manifest.artifacts)
+    {
+        const auto hasPlatform = [&](const Input& input)
+        {
+            return input.platform == artifact.platform;
+        };
+
+        const std::string file = dir + "/" + artifact.asset;
+        const bool wanted = std::ranges::any_of(to, hasPlatform);
+        if (wanted && !artifact.external() && StaticLayout::validSegment(artifact.asset) && Fs::existsAny(file))
+        {
+            found.push_back(file);
+        }
+    }
+
+    return found;
+}
+
 std::vector<std::string> AutoDelta::lastReleases(const std::string& root, const std::vector<std::string>& packages,
                                                  int versions, std::string* error)
 {
@@ -184,18 +207,11 @@ std::vector<std::string> AutoDelta::lastReleases(const std::string& root, const 
             continue;
         }
 
-        for (const Artifact& a : manifest->artifacts)
+        // a release with nothing for these platforms doesn't count as one
+        if (const std::vector<std::string> files = packagesFor(to, *manifest, dir); !files.empty())
         {
-            const auto hasPlatform = [&](const Input& n)
-            {
-                return n.platform == a.platform;
-            };
-
-            const bool wanted = std::ranges::any_of(to, hasPlatform);
-            if (wanted && !a.external() && StaticLayout::validSegment(a.asset) && Fs::existsAny(dir + "/" + a.asset))
-            {
-                found[manifest->version].push_back(dir + "/" + a.asset);
-            }
+            std::vector<std::string>& all = found[manifest->version];
+            all.insert(all.end(), files.begin(), files.end());
         }
     }
 

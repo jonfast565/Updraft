@@ -86,58 +86,15 @@ LocalDateTime LocalTime::addDays(const LocalDateTime& l, int n)
     return time;
 }
 
-std::optional<TimePoint> LocalTime::parse(std::string_view text)
+std::optional<TimePoint> LocalTime::parse(std::string_view given)
 {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
-    {
-        text.remove_prefix(1);
-    }
-
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
-    {
-        text.remove_suffix(1);
-    }
-
+    const std::string_view text = withoutBlanks(given);
     LocalDateTime time;
+    std::size_t at = 16;
 
-    if (text.size() < 16 || text[4] != '-' || text[7] != '-' || (text[10] != 'T' && text[10] != ' ') || text[13] != ':')
+    if (!readToMinutes(text, &time) || !readSeconds(text, &at, &time.second))
     {
         return std::nullopt;
-    }
-
-    if (!Text::fixedDigits(text, 0, 4, &time.year) || !Text::fixedDigits(text, 5, 2, &time.month) ||
-        !Text::fixedDigits(text, 8, 2, &time.day) || !Text::fixedDigits(text, 11, 2, &time.hour) ||
-        !Text::fixedDigits(text, 14, 2, &time.minute))
-    {
-        return std::nullopt;
-    }
-
-    std::size_t i = 16;
-
-    if (i < text.size() && text[i] == ':')
-    {
-        if (!Text::fixedDigits(text, i + 1, 2, &time.second))
-        {
-            return std::nullopt;
-        }
-
-        i += 3;
-
-        if (i < text.size() && text[i] == '.')
-        {
-            // fractions of a second: accepted, dropped
-            const std::size_t start = ++i;
-
-            while (i < text.size() && text[i] >= '0' && text[i] <= '9')
-            {
-                ++i;
-            }
-
-            if (i == start)
-            {
-                return std::nullopt;
-            }
-        }
     }
 
     if (time.hour > 23 || time.minute > 59 || time.second > 59 ||
@@ -146,7 +103,7 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
         return std::nullopt;
     }
 
-    const std::string_view zone = text.substr(i);
+    const std::string_view zone = text.substr(at);
 
     if (zone.empty())
     {
@@ -169,6 +126,63 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
     }
 
     return Time::parseIso(iso);
+}
+
+std::string_view LocalTime::withoutBlanks(std::string_view text)
+{
+    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
+    {
+        text.remove_prefix(1);
+    }
+
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
+    {
+        text.remove_suffix(1);
+    }
+
+    return text;
+}
+
+bool LocalTime::readToMinutes(std::string_view text, LocalDateTime* time)
+{
+    if (text.size() < 16 || text[4] != '-' || text[7] != '-' || (text[10] != 'T' && text[10] != ' ') || text[13] != ':')
+    {
+        return false;
+    }
+
+    return Text::fixedDigits(text, 0, 4, &time->year) && Text::fixedDigits(text, 5, 2, &time->month) &&
+           Text::fixedDigits(text, 8, 2, &time->day) && Text::fixedDigits(text, 11, 2, &time->hour) &&
+           Text::fixedDigits(text, 14, 2, &time->minute);
+}
+
+bool LocalTime::readSeconds(std::string_view text, std::size_t* at, int* second)
+{
+    if (*at >= text.size() || text[*at] != ':')
+    {
+        return true;
+    }
+
+    if (!Text::fixedDigits(text, *at + 1, 2, second))
+    {
+        return false;
+    }
+
+    *at += 3;
+
+    if (*at >= text.size() || text[*at] != '.')
+    {
+        return true;
+    }
+
+    // fractions of a second: accepted, dropped
+    const std::size_t start = ++*at;
+
+    while (*at < text.size() && text[*at] >= '0' && text[*at] <= '9')
+    {
+        ++*at;
+    }
+
+    return *at != start;
 }
 
 std::string LocalTime::text(TimePoint t)

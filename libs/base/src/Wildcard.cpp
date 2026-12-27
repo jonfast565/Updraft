@@ -15,39 +15,49 @@ std::optional<std::string> Wildcard::translate(std::string_view wc)
 
     for (std::size_t i = 0; i < wc.size();)
     {
-        const char c = wc[i++];
-        if (c == '*')
+        if (!translateNext(wc, &i, &rx))
         {
-            rx += "[^/]*";
-
-            while (i < wc.size() && wc[i] == '*')
-            {
-                ++i;
-            }
-        }
-        else if (c == '?')
-        {
-            rx += "[^/]";
-        }
-        else if (c == '[')
-        {
-            if (!charClass(wc, &i, &rx))
-            {
-                return std::nullopt;
-            }
-        }
-        else
-        {
-            if (std::string_view("\\$()+.^{|}").find(c) != std::string_view::npos)
-            {
-                rx += '\\';
-            }
-
-            rx += c;
+            return std::nullopt;
         }
     }
 
     return rx + ")";
+}
+
+bool Wildcard::translateNext(std::string_view wc, std::size_t* i, std::string* rx)
+{
+    const char c = wc[(*i)++];
+
+    if (c == '[')
+    {
+        return charClass(wc, i, rx);
+    }
+
+    if (c == '?')
+    {
+        *rx += "[^/]";
+        return true;
+    }
+
+    if (c == '*')
+    {
+        *rx += "[^/]*";
+
+        while (*i < wc.size() && wc[*i] == '*')
+        {
+            ++*i;
+        }
+
+        return true;
+    }
+
+    if (std::string_view("\\$()+.^{|}").find(c) != std::string_view::npos)
+    {
+        *rx += '\\';
+    }
+
+    *rx += c;
+    return true;
 }
 
 bool Wildcard::charClass(std::string_view wc, std::size_t* i, std::string* rx)

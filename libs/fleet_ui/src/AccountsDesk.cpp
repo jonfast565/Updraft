@@ -158,97 +158,82 @@ void AccountsDesk::putList()
 
     if (m_known && m_search.isEmpty())
     {
-        rows << QVariantMap
-        {
-            {
-                "key",
-                kRules
-            },
-            {
-                "group",
-                tr("Server")
-            },
-            {
-                "text",
-                tr("Signing in")
-            },
-            {
-                "line",
-                company()
-            },
-            {
-                "tone",
-                int(Tone::Neutral)
-            }
-        };
+        rows << signingInRow();
     }
 
-    for (const QJsonValue& v : m_accounts)
+    for (const QJsonValue& value : m_accounts)
     {
-        const QJsonObject object = v.toObject();
-        const QString user = object.value(u"user").toString();
-        const QString name = object.value(u"display_name").toString();
-        const QString role = object.value(u"role").toString();
-        const QString state = stateOf(object);
+        const QJsonObject account = value.toObject();
 
-        if (user == m_wanted)
+        if (account.value(u"user").toString() == m_wanted)
         {
             // the list may still be the one before
-            m_chosen = object.value(u"id").toString();
+            m_chosen = account.value(u"id").toString();
             m_wanted.clear();
         }
 
-        const QString all = QStringList{ user, name, role, state }.join(u' ');
-        const QStringList words = m_search.split(u' ', Qt::SkipEmptyParts);
-        const auto matches = [&](const QString& w)
+        if (isFound(account))
         {
-            return all.contains(w, Qt::CaseInsensitive);
-        };
-
-        if (!std::ranges::all_of(words, matches))
-        {
-            continue;
+            rows << accountRow(account);
         }
-
-        const bool active = object.value(u"enabled").toBool() && !object.value(u"must_change").toBool();
-        QStringList line{ role };
-
-        if (!name.isEmpty())
-        {
-            line.prepend(name);
-        }
-
-        if (!active)
-        {
-            line << state.toLower();
-        }
-
-        rows << QVariantMap
-        {
-            {
-                "key",
-                object.value(u"id").toString()
-            },
-            {
-                "group",
-                tr("Accounts")
-            },
-            {
-                "text",
-                user
-            },
-            {
-                "line",
-                line.join(QStringLiteral(" · "))
-            },
-            {
-                "tone",
-                int(Tone::Neutral)
-            }
-        };
     }
 
     m_list.put(rows);
+}
+
+QVariantMap AccountsDesk::signingInRow() const
+{
+    return QVariantMap
+    {
+        { "key", kRules },
+        { "group", tr("Server") },
+        { "text", tr("Signing in") },
+        { "line", company() },
+        { "tone", int(Tone::Neutral) }
+    };
+}
+
+bool AccountsDesk::isFound(const QJsonObject& account) const
+{
+    const QString all = QStringList
+    {
+        account.value(u"user").toString(), account.value(u"display_name").toString(), account.value(u"role").toString(),
+        stateOf(account)
+    }
+                            .join(u' ');
+    const QStringList words = m_search.split(u' ', Qt::SkipEmptyParts);
+    const auto matches = [&](const QString& word)
+    {
+        return all.contains(word, Qt::CaseInsensitive);
+    };
+
+    return std::ranges::all_of(words, matches);
+}
+
+QVariantMap AccountsDesk::accountRow(const QJsonObject& account)
+{
+    const QString name = account.value(u"display_name").toString();
+    const bool active = account.value(u"enabled").toBool() && !account.value(u"must_change").toBool();
+    QStringList line{ account.value(u"role").toString() };
+
+    if (!name.isEmpty())
+    {
+        line.prepend(name);
+    }
+
+    if (!active)
+    {
+        line << stateOf(account).toLower();
+    }
+
+    return QVariantMap
+    {
+        { "key", account.value(u"id").toString() },
+        { "group", tr("Accounts") },
+        { "text", account.value(u"user").toString() },
+        { "line", line.join(QStringLiteral(" · ")) },
+        { "tone", int(Tone::Neutral) }
+    };
 }
 
 int AccountsDesk::state() const
@@ -625,6 +610,53 @@ QString AccountsDesk::company() const
 
 void AccountsDesk::showPolicy()
 {
+    QList<QVariantMap> rows;
+
+    for (const auto& [key, text] : policyRules())
+    {
+        const bool now = m_settings.value(key).toBool();
+
+        if (m_marked.contains(key) && m_marked.value(key) == now)
+        {
+            m_marked.remove(key);
+        }
+
+        if (m_settings.isEmpty())
+        {
+            continue;
+        }
+
+        rows << QVariantMap
+        {
+            {
+                "key",
+                key
+            },
+            {
+                "text",
+                text
+            },
+            {
+                "ticked",
+                m_marked.value(key, now)
+            },
+            {
+                "marked",
+                m_marked.contains(key)
+            },
+            {
+                "whyNot",
+                whyNotRule(key)
+            }
+        };
+    }
+
+    m_policy.put(rows);
+    putCompanyFacts();
+}
+
+const QList<QPair<QString, QString>>& AccountsDesk::policyRules()
+{
     static const QList<QPair<QString, QString>> rules
     {
         {
@@ -653,55 +685,28 @@ void AccountsDesk::showPolicy()
         }
     };
 
-    const QJsonObject object = m_settings.value(u"sso").toObject();
-    QList<QVariantMap> rows;
-    QList<QVariantMap> facts;
+    return rules;
+}
 
-    for (const auto& [key, text] : rules)
+QString AccountsDesk::whyNotRule(const QString& key) const
+{
+    if (key == kShared && !m_settings.value(u"shared_token_configured").toBool())
     {
-        const bool now = m_settings.value(key).toBool();
-
-        if (m_marked.contains(key) && m_marked.value(key) == now)
-        {
-            m_marked.remove(key);
-        }
-
-        const QString why = key == kShared && !m_settings.value(u"shared_token_configured").toBool()
-                                ? tr("The server was started without one.")
-                            : key == kCompanyOnly && object.isEmpty()
-                                ? tr("Company sign-in is set up in the server's config file.")
-                                : QString();
-
-        if (m_settings.isEmpty())
-        {
-            continue;
-        }
-
-        rows << QVariantMap
-        {
-            {
-                "key",
-                key
-            },
-            {
-                "text",
-                text
-            },
-            {
-                "ticked",
-                m_marked.value(key, now)
-            },
-            {
-                "marked",
-                m_marked.contains(key)
-            },
-            {
-                "whyNot",
-                why
-            }
-        };
+        return tr("The server was started without one.");
     }
 
+    if (key == kCompanyOnly && m_settings.value(u"sso").toObject().isEmpty())
+    {
+        return tr("Company sign-in is set up in the server's config file.");
+    }
+
+    return {};
+}
+
+void AccountsDesk::putCompanyFacts()
+{
+    const QJsonObject provider = m_settings.value(u"sso").toObject();
+    QList<QVariantMap> facts;
     const auto add = [&](const QString& name, const QString& value)
     {
         facts << QVariantMap
@@ -721,16 +726,15 @@ void AccountsDesk::showPolicy()
         };
     };
 
-    if (!object.isEmpty())
+    if (!provider.isEmpty())
     {
-        add(tr("Issuer"), object.value(u"issuer").toString());
+        add(tr("Issuer"), provider.value(u"issuer").toString());
         add(tr("Accounts disabled there"),
-            tr("End here within %1 minutes").arg(object.value(u"session_minutes").toInt()));
-        add(tr("Address"), object.value(u"public_url").toString());
-        add(tr("Redirect address"), object.value(u"redirect_uri").toString());
+            tr("End here within %1 minutes").arg(provider.value(u"session_minutes").toInt()));
+        add(tr("Address"), provider.value(u"public_url").toString());
+        add(tr("Redirect address"), provider.value(u"redirect_uri").toString());
     }
 
-    m_policy.put(rows);
     m_companyFacts.put(facts);
 }
 

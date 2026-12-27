@@ -42,6 +42,7 @@ private:
     bool load(const std::string& file);
     std::string fetch(const mbedtls_x509_crt& of); // its authority's list into m_revoked
     static std::vector<std::string> lists(const mbedtls_x509_crt& of);
+    static void addAddresses(Der point, std::vector<std::string>* found);
     static int each(void* pass, mbedtls_x509_crt* one, int depth, std::uint32_t* flags);
 
     Host& m_host;

@@ -74,6 +74,24 @@ bool MachineSelector::among(const std::vector<std::string>& all, const std::stri
     return std::find(all.begin(), all.end(), one) != all.end();
 }
 
+bool MachineSelector::readEntries(const Json& list, bool (*valid)(const std::string&), std::vector<std::string>* out)
+{
+    for (const Json& one : list.array())
+    {
+        if (!one.isString() || !valid(one.asString()))
+        {
+            return false;
+        }
+
+        if (!among(*out, one.asString()))
+        {
+            out->push_back(one.asString());
+        }
+    }
+
+    return true;
+}
+
 bool MachineSelector::readPart(const Json& o, MachineSelector::Part* out, std::string* why)
 {
     for (const auto& [key, value] : o.object())
@@ -97,18 +115,10 @@ bool MachineSelector::readPart(const Json& o, MachineSelector::Part* out, std::s
             return false;
         }
 
-        for (const Json& one : value.array())
+        if (!readEntries(value, found->valid, &(out->*(found->list))))
         {
-            if (!one.isString() || !found->valid(one.asString()))
-            {
-                *why = std::string(found->key) + " has an entry that can't be one";
-                return false;
-            }
-
-            if (!among(out->*(found->list), one.asString()))
-            {
-                (out->*(found->list)).push_back(one.asString());
-            }
+            *why = std::string(found->key) + " has an entry that can't be one";
+            return false;
         }
     }
 
@@ -289,21 +299,26 @@ Verdict MachineSelector::matches(const Subject& m, const SmartGroups::Conditions
     return no == Verdict::Unknown ? Verdict::Unknown : yes;
 }
 
+void MachineSelector::addSteering(const Part& part, const SmartGroups::Conditions& smart, std::set<std::string>* tags)
+{
+    tags->insert(part.tags.begin(), part.tags.end());
+
+    for (const std::string& id : part.smart)
+    {
+        if (const auto it = smart.find(id); it != smart.end())
+        {
+            tagsIn(it->second, tags);
+        }
+    }
+}
+
 std::set<std::string> MachineSelector::steeredBy(const SmartGroups::Conditions& smart) const
 {
     std::set<std::string> tags;
 
-    for (const Part* p : { &include, &except })
+    for (const Part* part : { &include, &except })
     {
-        tags.insert(p->tags.begin(), p->tags.end());
-
-        for (const std::string& id : p->smart)
-        {
-            if (const auto it = smart.find(id); it != smart.end())
-            {
-                tagsIn(it->second, &tags);
-            }
-        }
+        addSteering(*part, smart, &tags);
     }
 
     return tags;

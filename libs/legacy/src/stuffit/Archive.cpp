@@ -68,13 +68,15 @@ std::optional<PackedFile> Archive::next(std::string* why)
             return std::nullopt;
         }
 
-        if (header.kind == Header::Kind::FolderEnd)
-        {
-            if (m_folders.empty())
-            {
-                return fail(ClassicArchive::kDamaged);
-            }
+        const bool ends = header.kind == Header::Kind::FolderEnd;
 
+        if (ends && m_folders.empty())
+        {
+            return fail(ClassicArchive::kDamaged);
+        }
+
+        if (ends)
+        {
             m_folders.pop_back();
             continue;
         }
@@ -86,21 +88,23 @@ std::optional<PackedFile> Archive::next(std::string* why)
 
         PackedFile file = std::move(header.file);
 
-        for (const Folder& f : m_folders)
+        for (const Folder& folder : m_folders)
         {
-            file.entry.path.push_back(f.name);
+            file.entry.path.push_back(folder.name);
         }
 
         file.entry.path.push_back(header.name);
 
-        if (header.kind == Header::Kind::Folder)
-        {
-            constexpr std::size_t kDeepest = 32;
-            if (m_folders.size() == kDeepest)
-            {
-                return fail("The archive's folders are too deep");
-            }
+        constexpr std::size_t kDeepest = 32;
+        const bool isFolder = header.kind == Header::Kind::Folder;
 
+        if (isFolder && m_folders.size() == kDeepest)
+        {
+            return fail("The archive's folders are too deep");
+        }
+
+        if (isFolder)
+        {
             m_folders.push_back({ header.name, header.at });
             file.entry.folder = true;
             return file;

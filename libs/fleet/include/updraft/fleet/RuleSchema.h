@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
+#include "updraft/fleet/FieldDef.h"
 #include "updraft/fleet/FieldType.h"
 #include "updraft/fleet/ObjectDef.h"
 #include "updraft/fleet/ResolvedField.h"
@@ -54,6 +55,9 @@ private:
     static bool startsWith(std::string_view s, std::string_view p);
     static bool endsWith(std::string_view s, std::string_view p);
     static std::vector<std::string> unitNames(const std::vector<Unit>& units);
+    // The path when the field, or one of the object's, reads that fact; "" = no.
+    static std::string pathOf(const ObjectDef& object, const FieldDef& field, std::string_view factKey);
+    static std::string pathIn(const ObjectDef& object, std::string_view factKey);
 };
 
 } // namespace updraft::fleet

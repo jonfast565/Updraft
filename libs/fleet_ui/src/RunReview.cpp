@@ -97,72 +97,92 @@ QString RunReview::fingerprint() const
 
 QVariantList RunReview::facts() const
 {
-    const ScriptRunRequest& request = m_question.request;
-    const fleet::Script& script = request.script;
     QVariantList out;
-    const auto add = [&out](const QString& name, const QString& value)
-    {
-        out << QVariantMap
-        {
-            {
-                "name",
-                name
-            },
-            {
-                "value",
-                value
-            }
-        };
-    };
+    addScript(&out);
+    addLimits(&out);
+    addTargets(&out);
+    return out;
+}
 
-    add(tr("Script"), name());
-    const auto* def = ScriptLanguages::find(script.interpreter);
-    const QString before = def ? q(base::Text::join(def->before, " ")) : QString();
-    add(tr("Language"),
-        !def ? language()
-             : tr("%1, run as %2")
-                   .arg(language(), before.isEmpty() ? q(def->program) : q(def->program) + u' ' + before));
+void RunReview::addFact(QVariantList* out, const QString& name, const QString& value)
+{
+    *out << QVariantMap
+    {
+        {
+            "name",
+            name
+        },
+        {
+            "value",
+            value
+        }
+    };
+}
+
+void RunReview::addScript(QVariantList* out) const
+{
+    const fleet::Script& script = m_question.request.script;
+    addFact(out, tr("Script"), name());
+    const auto* known = ScriptLanguages::find(script.interpreter);
+    const QString before = known ? q(base::Text::join(known->before, " ")) : QString();
+    addFact(out, tr("Language"),
+            !known ? language()
+                   : tr("%1, run as %2")
+                         .arg(language(), before.isEmpty() ? q(known->program) : q(known->program) + u' ' + before));
     const auto lines = std::ranges::count(script.body, '\n') + (script.body.empty() || script.body.back() != '\n');
     const bool crlf = script.body.find("\r\n") != std::string::npos;
-    add(tr("Size"), tr("%1 bytes, %2, lines end in %3")
-                        .arg(QLocale().toString(qulonglong(script.body.size())),
-                             lines == 1 ? tr("1 line") : tr("%1 lines").arg(lines),
-                             ScriptText::eolName(crlf ? ScriptText::Eol::Crlf : ScriptText::Eol::Lf)));
+    addFact(out, tr("Size"),
+            tr("%1 bytes, %2, lines end in %3")
+                .arg(QLocale().toString(qulonglong(script.body.size())),
+                     lines == 1 ? tr("1 line") : tr("%1 lines").arg(lines),
+                     ScriptText::eolName(crlf ? ScriptText::Eol::Crlf : ScriptText::Eol::Lf)));
     QStringList args;
 
-    for (const std::string& a : script.args)
+    for (const std::string& argument : script.args)
     {
-        args << u'[' + q(a) + u']';
+        args << u'[' + q(argument) + u']';
     }
 
     if (!args.isEmpty())
     {
-        add(tr("Arguments"), args.join(u' '));
+        addFact(out, tr("Arguments"), args.join(u' '));
     }
+}
 
-    for (const fleet::ScriptCheck& c : script.checks)
+void RunReview::addLimits(QVariantList* out) const
+{
+    const ScriptRunRequest& request = m_question.request;
+    const fleet::Script& script = request.script;
+
+    for (const fleet::ScriptCheck& check : script.checks)
     {
-        add(tr("Check"), LimitsText::check(c));
+        addFact(out, tr("Check"), LimitsText::check(check));
     }
 
-    add(tr("Time limit"), tr("%1 min").arg(script.timeoutSec / 60));
-    add(tr("Valid for"), request.validMinutes < 120 ? tr("%1 min").arg(request.validMinutes)
-                                                    : tr("%1 h").arg(request.validMinutes / 60));
+    addFact(out, tr("Time limit"), tr("%1 min").arg(script.timeoutSec / 60));
+    addFact(out, tr("Valid for"),
+            request.validMinutes < 120 ? tr("%1 min").arg(request.validMinutes)
+                                       : tr("%1 h").arg(request.validMinutes / 60));
+}
+
+void RunReview::addTargets(QVariantList* out) const
+{
+    const ScriptRunRequest& request = m_question.request;
     QStringList groups;
 
-    for (const std::string& g : request.target.groups)
+    for (const std::string& group : request.target.groups)
     {
-        groups << q(g);
+        groups << q(group);
     }
 
     if (request.target.all)
     {
-        add(tr("On"), tr("Every machine"));
+        addFact(out, tr("On"), tr("Every machine"));
     }
 
     if (!groups.isEmpty())
     {
-        add(tr("Host groups"), groups.join(QStringLiteral(", ")));
+        addFact(out, tr("Host groups"), groups.join(QStringLiteral(", ")));
     }
 
     QStringList names = m_offer.names; // whom it is encrypted for, as the server lists them now
@@ -175,10 +195,8 @@ QVariantList RunReview::facts() const
 
     if (!names.isEmpty())
     {
-        add(tr("Machines"), names.join(QStringLiteral(", ")));
+        addFact(out, tr("Machines"), names.join(QStringLiteral(", ")));
     }
-
-    return out;
 }
 
 QStringList RunReview::notes() const

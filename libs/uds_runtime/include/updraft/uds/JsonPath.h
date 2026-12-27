@@ -47,6 +47,8 @@ public:
 
 private:
     static bool parsePart(const std::string& p, std::vector<JsonPath::Segment>* out, bool* range);
+    // One step down from `from`; nullptr when nothing is there.
+    static const base::Json* follow(const base::Json& from, const Segment& segment);
 
     static void writeIndented(const base::Json& v, int level, std::string* out);
     static bool setAt(base::Json& cur, const std::vector<Segment>& segs, std::size_t i, base::Json& value,

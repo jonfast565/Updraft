@@ -7,6 +7,8 @@
 #pragma once
 #include "updraft/pictures/Export.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -50,9 +52,27 @@ public:
     Picture square(int side) const;
 
 private:
+    // What one new pixel covers of this picture.
+    struct Area
+    {
+        double left;
+        double right;
+        double top;
+        double bottom;
+    };
+
+    struct Sum
+    {
+        std::array<double, 4> colours{}; // red, green and blue counted by how opaque they are, and that
+        double all = 0;                  // how much was added up
+    };
+
     std::size_t place(int x, int y) const { return (std::size_t(y) * std::size_t(m_width) + std::size_t(x)) * 4; }
 
     Picture scaled(int width, int height) const;
+    Sum sumOf(const Area& area) const;
+    void addPixel(int x, int y, const Area& area, Sum* sum) const;
+    static void setAverage(int x, int y, const Sum& sum, Picture* out);
 
     int m_width = 0;
     int m_height = 0;

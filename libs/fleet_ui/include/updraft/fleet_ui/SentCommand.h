@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
 
@@ -25,6 +26,15 @@ public:
     static double failureRate(const QJsonObject& command, int* answers = nullptr);
     static bool tripped(const QJsonObject& command);
     static QString describe(const QJsonObject& command); // "Install acme-app 2.1.0"
+
+private:
+    struct Words
+    {
+        QString text;
+        QString field; // of the command, for %1; "" for none
+    };
+
+    static const QHash<QString, Words>& words(); // by action, for those that need no more than one field
 };
 
 } // namespace updraft::fleet_ui

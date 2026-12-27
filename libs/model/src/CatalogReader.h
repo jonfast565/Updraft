@@ -133,6 +133,8 @@ private:
         return true;
     }
 
+    bool hasAll(const Catalog::Collection& collection, const std::set<std::string>& packages);
+
     // What can only be said about all of it together.
     bool together(const Catalog& c);
 };

@@ -44,6 +44,19 @@ std::string TrustFile::rightsProblem(const Account& a)
     return tooLong ? "a certificate of automation lasts at most 30 days" : Right::automationProblem(a.may);
 }
 
+bool TrustFile::addKeys(const Account& account, std::set<std::string>* keys)
+{
+    for (const AccountCertificate& certificate : account.certificates)
+    {
+        if (!keys->insert(certificate.key).second)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 // What can only be said about all accounts together.
 std::string TrustFile::together(const TrustFile& f)
 {
@@ -69,12 +82,9 @@ std::string TrustFile::together(const TrustFile& f)
             return a.id + ": its name looks the same as another account's";
         }
 
-        for (const AccountCertificate& c : a.certificates)
+        if (!addKeys(a, &keys))
         {
-            if (!keys.insert(c.key).second)
-            {
-                return a.id + ": a key is listed twice";
-            }
+            return a.id + ": a key is listed twice";
         }
 
         const std::string rights = rightsProblem(a);
@@ -224,42 +234,47 @@ std::string TrustFile::problem() const
     return parse(dump(), &why) ? std::string() : why;
 }
 
+void TrustFile::warnOfTwo(const std::string& action, std::vector<std::string>* out) const
+{
+    const auto isPersonWhoMay = [&](const Account& account)
+    {
+        return account.kind == Account::Kind::Person && account.allows(Right::forCommand(action));
+    };
+
+    const auto able = std::count_if(accounts.begin(), accounts.end(), isPersonWhoMay);
+    if (able < 2)
+    {
+        out->push_back(action + " needs two people, and " + std::to_string(able) + " may approve it");
+    }
+
+    for (const Account& account : accounts)
+    {
+        if (account.kind == Account::Kind::Automation && account.allows(Right::forCommand(action)))
+        {
+            out->push_back(action + " needs two people, so " + account.name() + " can't approve it");
+        }
+    }
+}
+
 std::vector<std::string> TrustFile::warnings(base::TimePoint now) const
 {
     std::vector<std::string> out;
 
     for (const std::string& action : twoPersonActions)
     {
-        const auto matches = [&](const Account& a)
-        {
-            return a.kind == Account::Kind::Person && a.allows(Right::forCommand(action));
-        };
-
-        const auto able = std::count_if(accounts.begin(), accounts.end(), matches);
-        if (able < 2)
-        {
-            out.push_back(action + " needs two people, and " + std::to_string(able) + " may approve it");
-        }
-
-        for (const Account& a : accounts)
-        {
-            if (a.kind == Account::Kind::Automation && a.allows(Right::forCommand(action)))
-            {
-                out.push_back(action + " needs two people, so " + a.name() + " can't approve it");
-            }
-        }
+        warnOfTwo(action, &out);
     }
 
-    for (const Account& a : accounts)
+    const auto isStillGood = [now](const AccountCertificate& certificate)
     {
-        auto matches = [now](const AccountCertificate& c)
-        {
-            return now < c.until;
-        };
+        return now < certificate.until;
+    };
 
-        if (std::none_of(a.certificates.begin(), a.certificates.end(), std::move(matches)))
+    for (const Account& account : accounts)
+    {
+        if (std::none_of(account.certificates.begin(), account.certificates.end(), isStillGood))
         {
-            out.push_back(a.name() + "'s certificate has ended");
+            out.push_back(account.name() + "'s certificate has ended");
         }
     }
 
@@ -285,14 +300,16 @@ const Account* TrustFile::find(std::string_view id) const
 
 const Account* TrustFile::holder(std::string_view fingerprint) const
 {
-    for (const Account& a : accounts)
+    const auto isIt = [&](const AccountCertificate& certificate)
     {
-        for (const AccountCertificate& c : a.certificates)
+        return certificate.fingerprint() == fingerprint;
+    };
+
+    for (const Account& account : accounts)
+    {
+        if (std::any_of(account.certificates.begin(), account.certificates.end(), isIt))
         {
-            if (c.fingerprint() == fingerprint)
-            {
-                return &a;
-            }
+            return &account;
         }
     }
 

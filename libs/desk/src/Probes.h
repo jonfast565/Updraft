@@ -20,13 +20,14 @@ namespace updraft::desk
 class Probes
 {
 public:
-    void add(const Image& now, const Rect& t);
+    void add(const Image& now, const Rect& tile);
 
     bool empty() const { return m_places.empty(); }
 
     const std::pair<int, int>* at(std::uint64_t h) const;
 
 private:
+    bool addFrom(const Image& now, int x, int y); // the first good run of this row; false: it has none
     static int edges(const MoveFinderRow& r, int x);
 
     void put(std::uint64_t h, std::pair<int, int> at)

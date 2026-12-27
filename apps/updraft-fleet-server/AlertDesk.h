@@ -111,8 +111,14 @@ private:
     };
 
     void judgeContact(TimePoint now);
+    void noteLine(const MachineStore::Contact& contact, TimePoint now);          // whether its live line stands
+    std::map<std::string, const MachineStore::Contact*> watchedContacts() const; // by machine, into m_contacts
+    void judgeSilence(const MachineStore::Contact& contact, TimePoint now);
     void judgeRules(TimePoint now);
+    void takeAskedFindings(TimePoint now);
+    void takeFindings(const std::string& only, TimePoint now); // only: one machine, "" = all
     void judgeEvents(TimePoint now);
+    std::map<Key, Event> wantedEvents() const;
     static std::string eventTitle(const std::string& rule); // "" = a compliance rule
     bool wanted(const std::string& kind) const;
     void takeFinding(const std::string& machine, const updraft::fleet::Finding& f, TimePoint now);

@@ -199,6 +199,21 @@ bool SelfUpdate::trusted(const SwapDir& d)
     return true;
 }
 
+int SelfUpdate::confirmMs(const std::string& product) const
+{
+    int ms = m_config.ownUpdate.confirmMs;
+
+    for (const ProductConfig& configured : m_config.products)
+    {
+        if (configured.name == product)
+        {
+            ms = configured.selfConfirmMs;
+        }
+    }
+
+    return ms;
+}
+
 void SelfUpdate::resume()
 {
     const SwapDir swapDir = dir();
@@ -256,17 +271,7 @@ void SelfUpdate::resume()
     // manager restarted earlier (during the install) is the old binary and must never confirm.
     if (st->phase == Phase::Starting)
     {
-        int ms = m_config.ownUpdate.confirmMs;
-
-        for (const ProductConfig& p : m_config.products)
-        {
-            if (p.name == plan->product)
-            {
-                ms = p.selfConfirmMs;
-            }
-        }
-
-        m_confirm.start(std::chrono::milliseconds(ms));
+        m_confirm.start(std::chrono::milliseconds(confirmMs(plan->product)));
     }
 
     m_poll.start(std::chrono::milliseconds(250));

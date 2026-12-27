@@ -13,20 +13,24 @@ std::vector<Rect> Page::fill(int first)
 
     for (int line = 0; (line + 1) * kLine < m_text.height; ++line)
     {
-        std::uint32_t seed = std::uint32_t(first + line) * 2654435761u + 17;
-        const int length = int(seed >> 24) % (m_text.width / 9 - 4);
-        for (int i = 0; i < length; ++i)
-        {
-            seed = seed * 1664525u + 1013904223u;
-
-            if ((seed >> 28) >= 3)
-            {
-                letter(m_text.x + 12 + i * 9, m_text.y + line * kLine + 4, seed);
-            }
-        }
+        write(line, std::uint32_t(first + line) * 2654435761u + 17);
     }
 
     return { m_text };
+}
+
+void Page::write(int line, std::uint32_t seed)
+{
+    const int length = int(seed >> 24) % (m_text.width / 9 - 4);
+    for (int i = 0; i < length; ++i)
+    {
+        seed = seed * 1664525u + 1013904223u;
+
+        if ((seed >> 28) >= 3)
+        {
+            letter(m_text.x + 12 + i * 9, m_text.y + line * kLine + 4, seed);
+        }
+    }
 }
 
 void Page::letter(int x, int y, std::uint32_t seed)

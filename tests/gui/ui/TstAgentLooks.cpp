@@ -159,18 +159,7 @@ public:
                 for (const QColor& gray : { main, QColor(), QColor(0x5c5c5c) })
                 {
                     const Palette palette(dark, main, gray);
-
-                    for (const QColor& on :
-                    {
-                        palette.page, palette.ground, palette.raised, palette.selected, palette.soft, palette.quiet
-                    })
-                    {
-                        for (const QColor& word : { palette.ink, palette.muted, palette.accent })
-                        {
-                            least = std::min(least, Palette::contrast(word, on));
-                        }
-                    }
-
+                    least = std::min(least, leastContrast(palette));
                     edge = std::min(
                     {
                         edge, Palette::contrast(palette.edge, palette.page),
@@ -848,6 +837,23 @@ public:
     }
 
 private:
+    // Of any word on anything it can stand on.
+    static double leastContrast(const quick_style::Palette& palette)
+    {
+        double least = 21;
+
+        for (const QColor& on :
+             { palette.page, palette.ground, palette.raised, palette.selected, palette.soft, palette.quiet })
+        {
+            for (const QColor& word : { palette.ink, palette.muted, palette.accent })
+            {
+                least = std::min(least, quick_style::Palette::contrast(word, on));
+            }
+        }
+
+        return least;
+    }
+
     QTemporaryDir m_dir;
 };
 

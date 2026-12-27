@@ -47,11 +47,11 @@ std::optional<bundle::BundleReader::Bundle> CollectedFiles::open(const keys::Key
 }
 
 // They come from a machine, so only the two formats an agent sends are read, and none larger than a screen could be.
-CollectedFiles::Pictures CollectedFiles::picturesIn(const bundle::BundleReader::Bundle& b)
+CollectedFiles::Pictures CollectedFiles::picturesIn(const bundle::BundleReader::Bundle& opened)
 {
     Pictures out;
 
-    for (const std::string& path : b.files)
+    for (const std::string& path : opened.files)
     {
         const QFileInfo file(QString::fromStdString(path));
 
@@ -61,18 +61,20 @@ CollectedFiles::Pictures CollectedFiles::picturesIn(const bundle::BundleReader::
             continue;
         }
 
-        QByteArray bytes = QByteArray::fromStdString(bundle::BundleReader::content(b, path));
+        QByteArray bytes = QByteArray::fromStdString(bundle::BundleReader::content(opened, path));
         QBuffer buffer(&bytes);
         QImageReader reader(&buffer, file.suffix().toLatin1());
         reader.setAutoDetectImageFormat(false);
 
         const QSize size = reader.size();
-        if (size.isValid() && size.width() <= kMaxSide && size.height() <= kMaxSide)
+        if (!size.isValid() || size.width() > kMaxSide || size.height() > kMaxSide)
         {
-            if (const QImage image = reader.read(); !image.isNull())
-            {
-                out << std::pair{ file.completeBaseName(), image };
-            }
+            continue;
+        }
+
+        if (const QImage image = reader.read(); !image.isNull())
+        {
+            out << std::pair{ file.completeBaseName(), image };
         }
     }
 

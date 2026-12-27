@@ -48,6 +48,10 @@ private:
     bool handle(UINT message, WPARAM w, LPARAM l);
     void setUp();
     void command(int id, int what);
+    // true: it was one of these
+    bool searchCommand(int id, int what);
+    bool actionCommand(int id);
+    void menuCommand(int id);
     void perform(Action action); // asks first where it has to
     void open();
     void close();
@@ -68,6 +72,7 @@ private:
     void addRows();
     bool changeRows(
         const std::vector<legacy::Contents::Row>& rows); // the same number: only what is new, so that nothing flickers
+    void changeRow(std::size_t number, const legacy::Contents::Row& row);
     bool put(int id, const RECT& at) const;
     int needed(const std::string& text, long width) const;
     void arrange(); // the list, and below it what is said

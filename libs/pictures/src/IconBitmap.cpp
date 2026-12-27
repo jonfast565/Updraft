@@ -57,17 +57,9 @@ std::optional<Picture> IconBitmap::picture(int wide, int high)
 
     for (int y = 0; y < high; ++y)
     {
-        for (int x = 0; x < wide; ++x)
+        if (!readRow(y, &out, &opaque))
         {
-            const auto currentPixel = pixel(std::uint64_t(high - 1 - y), std::uint64_t(x));
-
-            if (!m_r.ok)
-            {
-                return std::nullopt;
-            }
-
-            opaque = opaque || currentPixel[3] != 0;
-            out.set(x, y, currentPixel[2], currentPixel[1], currentPixel[0], currentPixel[3]);
+            return std::nullopt;
         }
     }
 
@@ -86,6 +78,24 @@ std::optional<Picture> IconBitmap::picture(int wide, int high)
     }
 
     return out;
+}
+
+bool IconBitmap::readRow(int y, Picture* out, bool* opaque)
+{
+    for (int x = 0; x < out->width(); ++x)
+    {
+        const auto colours = pixel(std::uint64_t(out->height() - 1 - y), std::uint64_t(x));
+
+        if (!m_r.ok)
+        {
+            return false;
+        }
+
+        *opaque = *opaque || colours[3] != 0;
+        out->set(x, y, colours[2], colours[1], colours[0], colours[3]);
+    }
+
+    return true;
 }
 
 std::array<std::uint8_t, 4> IconBitmap::pixel(std::uint64_t row, std::uint64_t x)

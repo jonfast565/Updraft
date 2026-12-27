@@ -6,8 +6,10 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,4 +24,9 @@ private:
     static int fail(const std::string& why);
     static void line(const std::string& text);
     static void print(const updraft::base::Json& r);
+    static updraft::base::CommandLine options();
+    // The exit code when there is nothing more to do: a usage mistake, or --help.
+    static std::optional<int> readArguments(const std::vector<std::string>& args, updraft::base::CommandLine* line);
+    static int change(const updraft::base::CommandLine& line, const std::string& server, const std::string& token);
+    static int list(const updraft::base::CommandLine& line, const std::string& server, const std::string& token);
 };

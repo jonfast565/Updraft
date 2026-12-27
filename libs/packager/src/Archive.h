@@ -8,8 +8,11 @@
 #include "Unpacker.h"
 // Unpacks archives with the system's own tools.
 
+#include <filesystem>
 #include <functional>
 #include <string>
+#include <system_error>
+#include <vector>
 
 namespace updraft::packager
 {
@@ -29,6 +32,8 @@ public:
     static std::string strayLink(const std::string& folder);
 
 private:
+    static std::vector<std::filesystem::directory_entry> entriesOf(const std::string& folder,
+                                                                   std::error_code& ec); // without litter
     static Unpacker unpackerFor(const std::string& file, const std::string& folder);
 };
 

@@ -6,6 +6,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/model/Manifest.h"
 #include "updraft/publish/Export.h"
 
 #include <cstdint>
@@ -52,6 +53,9 @@ public:
 private:
     struct Input;
     static bool read(const std::vector<std::string>& paths, std::vector<Input>* out, std::string* error);
+    // The packages of the release in `dir` that are for the same platforms as `to`.
+    static std::vector<std::string> packagesFor(const std::vector<Input>& to, const Manifest& manifest,
+                                                const std::string& dir);
     static bool one(const Input& from, const Input& to, const std::string& dir, int level,
                     Outcome* out); // false: out->error
 };

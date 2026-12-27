@@ -126,8 +126,11 @@ private:
 
     static QString q(const std::string& s);
 
-    static fleet::FileRef* fileOf(Profile& p, const QString& key); // "kernel", "drivers.2"
-    static const QStringList& examples();                          // every example's answer file
+    static fleet::FileRef* fileOf(Profile& profile, const QString& key); // "kernel", "drivers.2"
+    static fleet::FileRef* fileOfKind(Profile& profile, Profile::Kind kind, const QString& key);
+    static void clearPlaceholders(Profile* profile);
+    QString knownHash(const QString& name) const; // that a machine here has for this file; "" for none
+    static const QStringList& examples();         // every example's answer file
     fleet::Netboot netboot() const;
     void putFiles();
     QStringList knownFor(const QString& file, Profile::Kind kind) const;

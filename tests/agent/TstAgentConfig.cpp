@@ -597,8 +597,8 @@ public:
 
         // A platform named in a file reads as the default on a machine that is one.
         std::string golden = f.readAll();
-        const std::string named = " platform=" + base::Platform::currentPlatformId() + "\n";
 
+        const std::string named = " platform=" + base::Platform::currentPlatformId() + "\n";
         for (std::size_t at; (at = golden.find(named)) != std::string::npos;)
         {
             golden.replace(at, named.size(), " platform=<default>\n");

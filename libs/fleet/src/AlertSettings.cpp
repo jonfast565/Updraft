@@ -111,48 +111,53 @@ std::string AlertSettings::webhookProblem(const std::string& url)
     return {};
 }
 
-std::string AlertSettings::problem(Field f) const
+std::string AlertSettings::quietEndProblem() const
 {
-    const bool tags = contact.on && !contact.tag.empty();
-    switch (f)
+    if (!minuteOfDay(quiet.to))
     {
-    case Field::ContactMinutes:
-        return contact.on ? minutesProblem(contact.minutes, kLeastSilentMinutes) : std::string();
-    case Field::ContactTag:
-        return tags && !MachineTags::valid(contact.tag) ? "That is not a tag" : std::string();
-    case Field::QuietFrom:
-        return quiet.on && !minuteOfDay(quiet.from) ? "A time like 22:00" : std::string();
-    case Field::QuietTo:
-        return !quiet.on                ? std::string()
-               : !minuteOfDay(quiet.to) ? "A time like 07:00"
-               : quiet.from == quiet.to ? "Must differ from the start"
-                                        : std::string();
-    default:
-        break;
+        return "A time like 07:00";
     }
 
-    if (f == Field::WebhookUrl)
-    {
-        return webhook.on ? webhookProblem(webhook.url) : std::string();
-    }
+    return quiet.from == quiet.to ? "Must differ from the start" : std::string();
+}
 
-    if (f == Field::WebhookSecret)
-    {
-        if (!webhook.on || (webhook.secret.empty() && webhook.secretSet))
-        {
-            return {};
-        }
-
-        return webhook.secret.size() < kLeastWebhookSecret || !plainText(webhook.secret, kMaxSecret)
-                   ? "At least 16 characters"
-                   : std::string();
-    }
-
-    if (!mail.on)
+std::string AlertSettings::webhookSecretProblem() const
+{
+    if (!webhook.on || (webhook.secret.empty() && webhook.secretSet))
     {
         return {};
     }
 
+    return webhook.secret.size() < kLeastWebhookSecret || !plainText(webhook.secret, kMaxSecret)
+               ? "At least 16 characters"
+               : std::string();
+}
+
+std::string AlertSettings::receiversProblem() const
+{
+    if (mail.to.empty())
+    {
+        return "Who gets the mail?";
+    }
+
+    if (mail.to.size() > kMaxReceivers)
+    {
+        return "At most 20 addresses";
+    }
+
+    for (const std::string& address : mail.to)
+    {
+        if (!MailAddress::valid(address))
+        {
+            return "Not an address: " + Text::leftUtf16(address, 60);
+        }
+    }
+
+    return {};
+}
+
+std::string AlertSettings::mailProblem(Field f) const
+{
     switch (f)
     {
     case Field::MailServer:
@@ -181,27 +186,31 @@ std::string AlertSettings::problem(Field f) const
     case Field::MailFrom:
         return MailAddress::valid(mail.from) ? std::string() : "An address like updraft@example.com";
     case Field::MailTo:
-        if (mail.to.empty())
-        {
-            return "Who gets the mail?";
-        }
-
-        if (mail.to.size() > kMaxReceivers)
-        {
-            return "At most 20 addresses";
-        }
-
-        for (const std::string& a : mail.to)
-        {
-            if (!MailAddress::valid(a))
-            {
-                return "Not an address: " + Text::leftUtf16(a, 60);
-            }
-        }
-
-        return {};
+        return receiversProblem();
     default:
         return {};
+    }
+}
+
+std::string AlertSettings::problem(Field f) const
+{
+    const bool tags = contact.on && !contact.tag.empty();
+    switch (f)
+    {
+    case Field::ContactMinutes:
+        return contact.on ? minutesProblem(contact.minutes, kLeastSilentMinutes) : std::string();
+    case Field::ContactTag:
+        return tags && !MachineTags::valid(contact.tag) ? "That is not a tag" : std::string();
+    case Field::QuietFrom:
+        return quiet.on && !minuteOfDay(quiet.from) ? "A time like 22:00" : std::string();
+    case Field::QuietTo:
+        return quiet.on ? quietEndProblem() : std::string();
+    case Field::WebhookUrl:
+        return webhook.on ? webhookProblem(webhook.url) : std::string();
+    case Field::WebhookSecret:
+        return webhookSecretProblem();
+    default:
+        return mail.on ? mailProblem(f) : std::string();
     }
 }
 
@@ -278,6 +287,32 @@ Json AlertSettings::toJson(bool secrets) const
         .set("webhook", std::move(otherJson));
 }
 
+void AlertSettings::readMail(const Json& o, Mail* out, std::string* why)
+{
+    Members in(o, "mail", why);
+    in.flag("on", &out->on)
+        .text("server", &out->server)
+        .number("port", &out->port)
+        .text("security", &out->security)
+        .text("user", &out->user);
+    in.text("password", &out->password).flag("password_set", &out->passwordSet).text("from", &out->from);
+
+    const Json* to = in.take("to");
+    if (to && (!to->isArray() || to->size() > kMaxReceivers))
+    {
+        in.fail("to must be a list of at most 20 addresses");
+    }
+    else if (to)
+    {
+        for (const Json& address : to->array())
+        {
+            out->to.push_back(address.asString());
+        }
+    }
+
+    in.end();
+}
+
 // Only the shape; whether it can be used is problem(), after the secrets are there.
 std::optional<AlertSettings> AlertSettings::read(const Json& j, std::string* why)
 {
@@ -322,30 +357,7 @@ std::optional<AlertSettings> AlertSettings::read(const Json& j, std::string* why
 
     if (const Json* taken = all.take("mail"))
     {
-        Members in(*taken, "mail", why);
-        in.flag("on", &settings.mail.on)
-            .text("server", &settings.mail.server)
-            .number("port", &settings.mail.port)
-            .text("security", &settings.mail.security)
-            .text("user", &settings.mail.user);
-        in.text("password", &settings.mail.password)
-            .flag("password_set", &settings.mail.passwordSet)
-            .text("from", &settings.mail.from);
-
-        const Json* to = in.take("to");
-        if (to && (!to->isArray() || to->size() > kMaxReceivers))
-        {
-            in.fail("to must be a list of at most 20 addresses");
-        }
-        else if (to)
-        {
-            for (const Json& a : to->array())
-            {
-                settings.mail.to.push_back(a.asString());
-            }
-        }
-
-        in.end();
+        readMail(*taken, &settings.mail, why);
     }
 
     all.end();

@@ -24,6 +24,8 @@ public:
     static std::optional<std::string> translate(std::string_view wc);
 
 private:
+    // One character, a run of '*' or a class from `*i` on, which moves past it.
+    static bool translateNext(std::string_view wc, std::size_t* i, std::string* rx);
     // "[...]" from just after '['; "[!" is a negated class and a ']' right after the opening is a member.
     static bool charClass(std::string_view wc, std::size_t* i, std::string* rx);
 };

@@ -35,7 +35,7 @@ public:
     // The same with the roots and accounts behind it: what this computer knows, or for --root a fleet that is forgotten
     // afterwards.
     // `files`: the trust file it goes by, as it is published.
-    static std::shared_ptr<updraft::keys::KnownFleet> fleet(const updraft::base::CommandLine& p, const Fetch& fetch,
+    static std::shared_ptr<updraft::keys::KnownFleet> fleet(const updraft::base::CommandLine& line, const Fetch& fetch,
                                                             std::string* why, Files* files = nullptr);
     static bool given(const updraft::base::CommandLine& p); // whether find() has a root to start from
     static Fetch fromServer(const std::string& server);     // its update folder, which anybody may read
@@ -49,4 +49,13 @@ private:
 
     static std::string rootFile(const updraft::base::CommandLine& p);
     static std::optional<Files> read(const std::string& file, std::string* why);
+
+    // What this computer knows, or for a root in a file a fleet that is forgotten afterwards; nullptr when that file
+    // is no good.
+    static std::shared_ptr<updraft::keys::KnownFleet> fleetOf(const std::string& rootAt, std::string* why);
+    // Takes the trust file that was found; false when it is refused and nothing else counts. `chosen`: a person named
+    // that file.
+    static bool take(updraft::keys::KnownFleet* fleet, const std::optional<Files>& found, bool chosen,
+                     std::string* why);
+    static void switchToNewKey(updraft::keys::KnownFleet* fleet);
 };

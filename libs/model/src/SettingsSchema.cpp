@@ -886,35 +886,42 @@ void SettingsSchema::set(Json* settings, std::string_view path, Json value)
     *settings = Json(std::move(object));
 }
 
+Json SettingsSchema::byName(const Json& below, Json value)
+{
+    if (!below.isObject())
+    {
+        return value;
+    }
+
+    Json both = below;
+
+    for (const auto& [name, one] : value.object())
+    {
+        both.set(name, one);
+    }
+
+    return both;
+}
+
 Json SettingsSchema::overlay(const Json& beneath, const Json& over, const std::vector<std::string>& locks)
 {
     Json out = beneath.isObject() ? beneath : Json(Json::Object{});
 
-    for (const Entry* e : in(over))
+    for (const Entry* entry : in(over))
     {
-        if (locked(e->path, locks))
+        if (locked(entry->path, locks))
         {
             continue;
         }
 
-        Json value = at(over, e->path);
+        Json value = at(over, entry->path);
 
-        if (e->byName)
+        if (entry->byName)
         {
-            if (const Json& below = at(out, e->path); below.isObject())
-            {
-                Json both = below;
-
-                for (const auto& [name, one] : value.object())
-                {
-                    both.set(name, one);
-                }
-
-                value = std::move(both);
-            }
+            value = byName(at(out, entry->path), std::move(value));
         }
 
-        set(&out, e->path, std::move(value));
+        set(&out, entry->path, std::move(value));
     }
 
     return out;

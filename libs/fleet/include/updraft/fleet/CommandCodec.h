@@ -56,6 +56,8 @@ private:
     static bool readJob(const base::Json& o, Command* c, std::string* why);
     static bool readDesktop(const base::Json& o, Command* c, std::string* why);
     static base::Json fetchJson(const Fetch& f);
+    static void setPayload(const Command& c, base::Json* json);
+    static void setTargets(const Command& c, base::Json* json);
     static bool readAction(const base::Json& o, Command* c, std::string* why);
     static bool readHeader(const base::Json& o, Command* c, std::string* why);
 };

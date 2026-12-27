@@ -129,6 +129,9 @@ private:
         Json was;
     }; // typed: as it stands in the fields; was: before anybody typed
 
+    static std::vector<std::string> textsIn(const Json& list);
+    void fillItems(const Json& now); // only with a shape
+
     const Item* current() const;
 
     Item* current() { return const_cast<Item*>(static_cast<const SettingEditor*>(this)->current()); }
@@ -139,6 +142,7 @@ private:
 
     std::string nameProblem(const Item& i) const;
     std::string itemProblem(const Item& i, bool missing) const; // missing: also what is not filled in
+    std::string firstItemProblem() const;                       // of all entries, and which one it is
     std::string title(const Item& i) const;
     std::string numberProblem(const std::string& text) const;
     Json built() const;

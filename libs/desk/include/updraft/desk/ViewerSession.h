@@ -189,8 +189,9 @@ private:
     void decode(std::uint32_t frame, const Packet& p, std::uint64_t captured);
     void stop(const std::string& reason);
     void post(const Wire::Any& m);
-    void seal(const Wire::Any& m); // with m_sendLock held, as is the next
+    void seal(const Wire::Any& m); // with m_sendLock held, as are the next two
     void sendMove(Clock::time_point now, std::uint32_t ack = 0);
+    void addStep(const InputEvent& move, Clock::time_point now); // to the way that waits to go out
     void acknowledge(std::uint32_t frame);
     std::chrono::milliseconds moveEvery() const;
 

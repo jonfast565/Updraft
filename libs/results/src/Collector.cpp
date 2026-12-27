@@ -211,28 +211,33 @@ void Collector::poll()
     next();
 }
 
+// The product and the version, from the command's own answer or, with an older server, from the list.
+std::pair<std::string, std::string> Collector::installOf(const std::string& id, const Json& answer) const
+{
+    std::pair<std::string, std::string> install;
+
+    if (answer["action"].asString() == "install")
+    {
+        install = { answer["subject"].asString(), answer["version"].asString() };
+    }
+
+    for (const Json& command : m_sources.list.array())
+    {
+        if (install.first.empty() && command["id"].asString() == id && command["action"].asString() == "install")
+        {
+            install = { command["product"].asString(), command["version"].asString() };
+        }
+    }
+
+    return install;
+}
+
 // Machines that send no install logs still report how an install of that version went.
 void Collector::askInstalls()
 {
     for (const auto& [id, answer] : m_sources.commands)
     {
-        std::string product;
-        std::string version;
-
-        if (answer["action"].asString() == "install")
-        {
-            product = answer["subject"].asString();
-            version = answer["version"].asString();
-        }
-
-        for (const Json& c : m_sources.list.array())
-        {
-            if (product.empty() && c["id"].asString() == id && c["action"].asString() == "install")
-            {
-                product = c["product"].asString();
-                version = c["version"].asString();
-            }
-        }
+        const auto [product, version] = installOf(id, answer);
 
         if (product.empty() || version.empty())
         {
@@ -262,49 +267,7 @@ void Collector::outcomes()
 {
     if (!m_failed && !m_refused)
     {
-        // half an answer would show machines as silent that are not
-        m_report = Report::read(m_sources);
-
-        const auto matches = [](const Push& p)
-        {
-            return p.known;
-        };
-
-        const bool none = !m_request.plan && std::ranges::none_of(m_report.pushes, matches);
-        if (none && !m_report.pushes.empty())
-        {
-            m_refused = true;
-            m_problem = m_report.pushes[0].removed
-                            ? "the fleet server removed that command and its results"
-                            : "the fleet server does not have that command (it keeps the newest 500)";
-        }
-
-        m_wanted.clear();
-
-        for (std::size_t i = 0; i < m_report.rows.size(); ++i)
-        {
-            Row& row = m_report.rows[i];
-            const auto it = m_got.find(keyOf(row));
-
-            if (it == m_got.end() && row.hasText())
-            {
-                // nobody may take it for what the machine printed until it is here
-                m_wanted[i] = row.text;
-                row.text = m_request.output ? Row::Text::Fetching : Row::Text::NotFetched;
-            }
-
-            if (it == m_got.end() || row.text == Row::Text::None)
-            {
-                continue;
-            }
-
-            row.text = it->second.text;
-            row.part = it->second.part;
-            row.out = it->second.out;
-            row.err = it->second.err;
-        }
-
-        changed();
+        readReport(); // half an answer would show machines as silent that are not
     }
 
     for (const auto& [id, answer] : m_sources.commands)
@@ -320,13 +283,7 @@ void Collector::outcomes()
 
     if (wanted)
     {
-        for (const std::string& id : m_marked)
-        {
-            if (!m_automatic.count(id))
-            {
-                askWhoApproved(id);
-            }
-        }
+        askWhoApproved();
     }
 
     m_then = [this, wanted]
@@ -345,6 +302,69 @@ void Collector::outcomes()
     };
 
     next();
+}
+
+void Collector::readReport()
+{
+    m_report = Report::read(m_sources);
+
+    const auto isKnown = [](const Push& push)
+    {
+        return push.known;
+    };
+
+    const bool none = !m_request.plan && std::ranges::none_of(m_report.pushes, isKnown);
+    if (none && !m_report.pushes.empty())
+    {
+        m_refused = true;
+        m_problem = m_report.pushes[0].removed
+                        ? "the fleet server removed that command and its results"
+                        : "the fleet server does not have that command (it keeps the newest 500)";
+    }
+
+    m_wanted.clear();
+
+    for (std::size_t i = 0; i < m_report.rows.size(); ++i)
+    {
+        fillIn(i);
+    }
+
+    changed();
+}
+
+// The output of a row that is here already, or that it is still to come.
+void Collector::fillIn(std::size_t index)
+{
+    Row& row = m_report.rows[index];
+    const auto it = m_got.find(keyOf(row));
+
+    if (it == m_got.end() && row.hasText())
+    {
+        // nobody may take it for what the machine printed until it is here
+        m_wanted[index] = row.text;
+        row.text = m_request.output ? Row::Text::Fetching : Row::Text::NotFetched;
+    }
+
+    if (it == m_got.end() || row.text == Row::Text::None)
+    {
+        return;
+    }
+
+    row.text = it->second.text;
+    row.part = it->second.part;
+    row.out = it->second.out;
+    row.err = it->second.err;
+}
+
+void Collector::askWhoApproved()
+{
+    for (const std::string& id : m_marked)
+    {
+        if (!m_automatic.count(id))
+        {
+            askWhoApproved(id);
+        }
+    }
 }
 
 // The server's mark is only the reason to look. Without an answer nothing is decided, and the next round asks again.
@@ -389,17 +409,14 @@ void Collector::outputs()
             continue;
         }
 
-        if (row.command.empty())
-        {
-            if (row.settled)
-            {
-                findLog(i);
-            }
+        const bool isOfPolicy = row.command.empty();
 
-            continue;
+        if (isOfPolicy && row.settled)
+        {
+            findLog(i);
         }
 
-        if (row.text != Row::Text::Fetching)
+        if (isOfPolicy || row.text != Row::Text::Fetching)
         {
             continue;
         }

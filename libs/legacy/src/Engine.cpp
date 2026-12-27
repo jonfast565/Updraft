@@ -109,26 +109,7 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         out.push_back({ name, value });
     }
 
-    const ComputerDetails computerDetails = details();
-    for (const auto& [name, value] :
-    {
-        std::pair{ "Computer name", computerDetails.name },
-        { "System", computerDetails.system },
-        { "Maker", computerDetails.maker },
-        { "Model", computerDetails.model },
-        { "Serial number", computerDetails.serial },
-        { "Processor", computerDetails.processor },
-        { "Signed in", computerDetails.user },
-        { "IP address", Text::join(computerDetails.addresses, ", ") },
-        { "MAC address", Text::join(computerDetails.macs, ", ") }
-    })
-    {
-        if (!value.empty())
-        {
-            out.push_back({ name, value });
-        }
-    }
-
+    addDetails(&out);
     out.push_back(
     {
         "Policy serial", m_state.policies.lastSerial() < 0 ? "none yet" : std::to_string(m_state.policies.lastSerial())
@@ -141,54 +122,7 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
 
     if (hasFleet())
     {
-        const State::Member& me = m_state.member;
-        const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
-        const auto sent = SettingsSchema::in(keeper.over(base::Json(base::Json::Object{})));
-        const auto matches = [this](const auto* e)
-        {
-            return !SettingsSchema::locked(e->path, m_config.locks);
-        };
-
-        const auto set = std::count_if(sent.begin(), sent.end(), matches);
-        const std::size_t not_here = CentralSettings::ignored(keeper, m_host).size();
-        out.push_back(
-        {
-            "Fleet server",
-            m_config.report.server->text() +
-                (m_fleetTrouble.empty() ? me.joined() ? "" : ", not joined" : ": " + m_fleetTrouble)
-        });
-
-        if (me.joined())
-        {
-            out.push_back({ "Key of this computer", KeyFingerprint::of(std::string_view(me.key).substr(32)) });
-        }
-
-        const std::string more =
-            std::string(m_config.scripts.enabled ? ", scripts" : "") + (m_config.collect.enabled ? ", files" : "");
-        out.push_back({ "Commands", m_config.report.commands ? "yes" + more : "no" });
-
-        const Config::Desktop& desktop = m_config.desktop;
-        if (m_host.screen())
-        {
-            out.push_back(
-            {
-                "Screen sharing", !desktop.enabled
-                                      ? "no"
-                                      : std::string(desktop.control ? "see and control" : "see") +
-                                            (desktop.ask ? ", asks each time" : ", without asking")
-            });
-        }
-
-        if (!m_state.commands.last.empty())
-        {
-            out.push_back({ "Last command", m_state.commands.last });
-        }
-
-        out.push_back(
-            {
-                "Settings by the fleet",
-                std::to_string(set) + (not_here ? ", " + std::to_string(not_here) + " of them not possible here" : "")
-            });
+        addFleet(&out);
     }
 
     out.push_back({ "Updates", m_state.paused ? "paused" : "on" });
@@ -198,20 +132,7 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         out.push_back({ "Proxy", proxy->text() });
     }
 
-    const Catalog* catalog = m_catalogue ? m_catalogue->current() : nullptr;
-    out.push_back(
-    {
-        "Software catalogue", !m_catalogueTrouble.empty() ? m_catalogueTrouble
-                              : catalog ? std::to_string(catalog->serial) + ", " +
-                                              std::to_string(catalog->packages.size()) + " packages"
-                                        : "none yet"
-    });
-    out.push_back(
-    {
-        "Vendors' installers", !m_config.external.enabled       ? "off"
-                               : m_config.external.withoutGrant ? "on, without a grant for its own products"
-                                                                : "as the catalogue allows"
-    });
+    addCatalogue(&out);
 
     if (!m_config.locks.empty())
     {
@@ -224,6 +145,103 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
     }
 
     return out;
+}
+
+void Engine::addDetails(Facts* out) const
+{
+    const ComputerDetails computer = details();
+    for (const auto& [name, value] :
+    {
+        std::pair{ "Computer name", computer.name },
+        { "System", computer.system },
+        { "Maker", computer.maker },
+        { "Model", computer.model },
+        { "Serial number", computer.serial },
+        { "Processor", computer.processor },
+        { "Signed in", computer.user },
+        { "IP address", Text::join(computer.addresses, ", ") },
+        { "MAC address", Text::join(computer.macs, ", ") }
+    })
+    {
+        if (!value.empty())
+        {
+            out->push_back({ name, value });
+        }
+    }
+}
+
+void Engine::addFleet(Facts* out) const
+{
+    const State::Member& me = m_state.member;
+    const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
+    const auto sent = SettingsSchema::in(keeper.over(base::Json(base::Json::Object{})));
+    const auto isInForce = [this](const auto* entry)
+    {
+        return !SettingsSchema::locked(entry->path, m_config.locks);
+    };
+
+    const auto inForce = std::count_if(sent.begin(), sent.end(), isInForce);
+    const std::size_t ignored = CentralSettings::ignored(keeper, m_host).size();
+    out->push_back(
+        {
+            "Fleet server", m_config.report.server->text() +
+                                (m_fleetTrouble.empty() ? me.joined() ? "" : ", not joined" : ": " + m_fleetTrouble)
+        });
+
+    if (me.joined())
+    {
+        out->push_back({ "Key of this computer", KeyFingerprint::of(std::string_view(me.key).substr(32)) });
+    }
+
+    addCommands(out);
+    out->push_back(
+        {
+            "Settings by the fleet",
+            std::to_string(inForce) + (ignored ? ", " + std::to_string(ignored) + " of them not possible here" : "")
+        });
+}
+
+void Engine::addCommands(Facts* out) const
+{
+    const std::string more =
+        std::string(m_config.scripts.enabled ? ", scripts" : "") + (m_config.collect.enabled ? ", files" : "");
+    out->push_back({ "Commands", m_config.report.commands ? "yes" + more : "no" });
+
+    const Config::Desktop& desktop = m_config.desktop;
+    if (m_host.screen())
+    {
+        out->push_back(
+        {
+            "Screen sharing", !desktop.enabled
+                                  ? "no"
+                                  : std::string(desktop.control ? "see and control" : "see") +
+                                        (desktop.ask ? ", asks each time" : ", without asking")
+        });
+    }
+
+    if (!m_state.commands.last.empty())
+    {
+        out->push_back({ "Last command", m_state.commands.last });
+    }
+}
+
+void Engine::addCatalogue(Facts* out) const
+{
+    const Catalog* catalog = m_catalogue ? m_catalogue->current() : nullptr;
+    out->push_back(
+    {
+        "Software catalogue", !m_catalogueTrouble.empty() ? m_catalogueTrouble
+                              : catalog ? std::to_string(catalog->serial) + ", " +
+                                              std::to_string(catalog->packages.size()) + " packages"
+                                        : "none yet"
+    });
+    out->push_back(
+    {
+        "Vendors' installers", !m_config.external.enabled ? "off"
+                               : m_config.external.withoutGrant
+                                   ? "on, without a grant for its own products"
+                                   : "as the catalogue allows"
+    });
 }
 
 bool Engine::open(std::string* why)
@@ -583,59 +601,20 @@ base::Json Engine::about() const
 {
     using base::Json;
     Json all = Json::Array{};
-    Json products = Json::Array{};
     Json groups = Json::Array{};
     const std::string machine = scopeId();
 
-    for (const std::string& g : m_config.hostGroups)
+    for (const std::string& group : m_config.hostGroups)
     {
-        groups.push(g);
+        groups.push(group);
     }
 
     if (m_config.report.state)
     {
-        Json trust = Json()
-                         .set("type", "trust")
-                         .set("machine", machine)
-                         .set("root", KeyFingerprint::of(m_trust.root()))
-                         .set("serial", m_trust.serial());
-
-        if (m_state.policies.lastSerial() >= 0)
-        {
-            trust.set("policy", m_state.policies.lastSerial());
-        }
-
-        if (!m_trustRefused.empty())
-        {
-            trust.set("problem", "refused");
-        }
-
-        all.push(std::move(trust));
+        all.push(trustReport());
     }
 
-    for (const Product& p : m_config.products)
-    {
-        const auto it = m_state.products.find(p.name);
-        Json json = Json()
-                        .set("product", p.name)
-                        .set("channel", p.channel)
-                        .set("install_mode", p.automatic ? "auto" : "ask")
-                        .set("delivery", "vendor");
-        json.set("installed", it != m_state.products.end() && it->second.installed ? it->second.installed->toString()
-                                                                                   : std::string());
-
-        const auto offer = m_offers.find(p.name);
-        const bool waits = offer != m_offers.end() && offer->second.kind == Offer::Kind::Waiting;
-        if (offer != m_offers.end() && (waits || offer->second.kind == Offer::Kind::Ready))
-        {
-            json.set("ready", offer->second.version->toString())
-                .set("ready_reason", waits                      ? "scheduled"
-                                     : offer->second.attended() ? "attended"
-                                                                : readyReason(p, offer->second));
-        }
-
-        products.push(std::move(json));
-    }
+    Json products = productsReport();
 
     if (m_config.report.software)
     {
@@ -644,27 +623,7 @@ base::Json Engine::about() const
 
     if (m_config.report.state)
     {
-        Json state = Json()
-                         .set("type", "state")
-                         .set("machine", machine)
-                         .set("platform", platform())
-                         .set("agent", kVersion.toString())
-                         .set("products", std::move(products))
-                         .set("host_groups", groups);
-
-        if (const std::string name =
-                m_config.report.identify ? reportedName(m_host.machineName(), m_host.charset()) : std::string();
-            !name.empty())
-        {
-            state.set("hostname", name);
-        }
-
-        if (m_config.report.details)
-        {
-            state.set("computer", details().toJson());
-        }
-
-        all.push(std::move(state));
+        all.push(stateReport(std::move(products), groups));
     }
 
     Json disks = Json().set("type", "disks").set("machine", machine); // without a report the server forgets what it had
@@ -691,24 +650,111 @@ base::Json Engine::about() const
 
     if (m_config.report.telemetry)
     {
-        Json facts = Json().set("agent.version", kVersion.toString()).set("agent.old_system", true);
-
-        if (const std::string systemVersion = m_host.systemVersion(); !systemVersion.empty())
-        {
-            facts.set("os.version", systemVersion);
-        }
-
-        all.push(Json()
-                     .set("type", "telemetry")
-                     .set("machine", machine)
-                     .set("platform", platform())
-                     .set("agent", kVersion.toString())
-                     .set("check_interval_minutes", 24 * 60)
-                     .set("facts", std::move(facts))
-                     .set("host_groups", groups));
+        all.push(telemetryReport(groups));
     }
 
     return all;
+}
+
+base::Json Engine::trustReport() const
+{
+    using base::Json;
+    Json trust = Json()
+                     .set("type", "trust")
+                     .set("machine", scopeId())
+                     .set("root", KeyFingerprint::of(m_trust.root()))
+                     .set("serial", m_trust.serial());
+
+    if (m_state.policies.lastSerial() >= 0)
+    {
+        trust.set("policy", m_state.policies.lastSerial());
+    }
+
+    if (!m_trustRefused.empty())
+    {
+        trust.set("problem", "refused");
+    }
+
+    return trust;
+}
+
+base::Json Engine::productsReport() const
+{
+    using base::Json;
+    Json products = Json::Array{};
+
+    for (const Product& product : m_config.products)
+    {
+        const auto known = m_state.products.find(product.name);
+        Json about = Json()
+                         .set("product", product.name)
+                         .set("channel", product.channel)
+                         .set("install_mode", product.automatic ? "auto" : "ask")
+                         .set("delivery", "vendor");
+        about.set("installed", known != m_state.products.end() && known->second.installed
+                                   ? known->second.installed->toString()
+                                   : std::string());
+
+        const auto offer = m_offers.find(product.name);
+        const bool waits = offer != m_offers.end() && offer->second.kind == Offer::Kind::Waiting;
+        if (offer != m_offers.end() && (waits || offer->second.kind == Offer::Kind::Ready))
+        {
+            about.set("ready", offer->second.version->toString())
+                .set("ready_reason", waits                      ? "scheduled"
+                                     : offer->second.attended() ? "attended"
+                                                                : readyReason(product, offer->second));
+        }
+
+        products.push(std::move(about));
+    }
+
+    return products;
+}
+
+base::Json Engine::stateReport(base::Json products, const base::Json& groups) const
+{
+    using base::Json;
+    Json state = Json()
+                     .set("type", "state")
+                     .set("machine", scopeId())
+                     .set("platform", platform())
+                     .set("agent", kVersion.toString())
+                     .set("products", std::move(products))
+                     .set("host_groups", groups);
+
+    if (const std::string name =
+            m_config.report.identify ? reportedName(m_host.machineName(), m_host.charset()) : std::string();
+        !name.empty())
+    {
+        state.set("hostname", name);
+    }
+
+    if (m_config.report.details)
+    {
+        state.set("computer", details().toJson());
+    }
+
+    return state;
+}
+
+base::Json Engine::telemetryReport(const base::Json& groups) const
+{
+    using base::Json;
+    Json facts = Json().set("agent.version", kVersion.toString()).set("agent.old_system", true);
+
+    if (const std::string systemVersion = m_host.systemVersion(); !systemVersion.empty())
+    {
+        facts.set("os.version", systemVersion);
+    }
+
+    return Json()
+        .set("type", "telemetry")
+        .set("machine", scopeId())
+        .set("platform", platform())
+        .set("agent", kVersion.toString())
+        .set("check_interval_minutes", 24 * 60)
+        .set("facts", std::move(facts))
+        .set("host_groups", groups);
 }
 
 void Engine::tellEnd(const Product& product, const Attempt& a, const std::string& from)
@@ -1006,9 +1052,9 @@ std::vector<std::string> Engine::ownGroups() const
     return m_config.own.empty() ? m_config.hostGroups : ResolveContext::groupsIn(m_config.own);
 }
 
-Engine::Offer Engine::offerFor(const Policy& policy, const Product& product) const
+ResolveContext Engine::contextOf(const Product& product) const
 {
-    ResolveContext ctx
+    ResolveContext context
     {
         product.name,
         product.channel,
@@ -1019,11 +1065,17 @@ Engine::Offer Engine::offerFor(const Policy& policy, const Product& product) con
         ownGroups()
     };
 
-    if (const auto it = m_state.products.find(product.name); it != m_state.products.end())
+    if (const auto known = m_state.products.find(product.name); known != m_state.products.end())
     {
-        ctx.installed = it->second.installed;
+        context.installed = known->second.installed;
     }
 
+    return context;
+}
+
+Engine::Offer Engine::offerFor(const Policy& policy, const Product& product) const
+{
+    const ResolveContext ctx = contextOf(product);
     const Resolution resolution = resolved(policy, ctx);
     using Action = Resolution::Action;
 
@@ -1053,6 +1105,12 @@ Engine::Offer Engine::offerFor(const Policy& policy, const Product& product) con
         return { Offer::Kind::Current, {}, ctx.installed ? std::string() : resolution.reason, {} };
     }
 
+    return offerOf(policy, product, ctx, resolution);
+}
+
+Engine::Offer Engine::offerOf(const Policy& policy, const Product& product, const ResolveContext& ctx,
+                              const Resolution& resolution) const
+{
     const auto manifest = this->manifest(product, *resolution.target);
 
     if (!manifest)
@@ -2411,90 +2469,102 @@ ProductStatus Engine::statusOf(const Product& product) const
 }
 
 // The most pressing thing first.
-void Engine::describe(ProductStatus& s, const Product& product, const ProductState& p, const Offer& offer) const
+void Engine::describe(ProductStatus& status, const Product& product, const ProductState& state,
+                      const Offer& offer) const
 {
     using R = Attempt::Result;
     using K = ProductStatus::Kind;
-    const auto say = [&s](K kind, std::string state, std::string message, std::string advice = {})
-    {
-        s.kind = kind;
-        s.state = std::move(state);
-        s.message = std::move(message);
-        s.advice = std::move(advice);
-    };
-
     const bool same =
         !offer.version ||
-        p.last.version == *offer.version; // an older version's trouble is over once a newer one is offered
+        state.last.version == *offer.version; // an older version's trouble is over once a newer one is offered
 
     if (product.self && m_handedOver)
     {
-        return say(K::Restart, "Restart", "Updraft starts again as " + p.last.version.toString());
+        return tell(&status, K::Restart, "Restart", "Updraft starts again as " + state.last.version.toString());
     }
 
-    if (same && p.last.result == R::Started)
+    if (same && state.last.result == R::Started)
     {
-        return say(K::Failed, "Interrupted", "Interrupted: " + p.last.version.toString() + " may be half installed",
-                   "Install it again.");
+        return tell(&status, K::Failed, "Interrupted",
+                    "Interrupted: " + state.last.version.toString() + " may be half installed", "Install it again.");
     }
 
-    if (s.skipped)
+    if (status.skipped)
     {
-        return say(K::Skipped, "Skipped", "Skipped until there is a version after " + s.available);
+        return tell(&status, K::Skipped, "Skipped", "Skipped until there is a version after " + status.available);
     }
 
     if (offer.kind == Offer::Kind::Waiting)
     {
-        return say(K::Waiting, "Waiting", offer.reason);
+        return tell(&status, K::Waiting, "Waiting", offer.reason);
     }
 
     if (offer.kind == Offer::Kind::Refused)
     {
-        return say(K::Blocked, "Blocked", offer.reason,
-                   offer.settings ? "This computer's administrator can change that in the settings."
-                                  : "Tell whoever publishes it.");
+        return tell(&status, K::Blocked, "Blocked", offer.reason,
+                    offer.settings ? "This computer's administrator can change that in the settings."
+                                   : "Tell whoever publishes it.");
     }
 
-    if (same && p.last.result == R::Failed)
+    if (same && state.last.result == R::Failed)
     {
-        return say(K::Failed, "Failed", "Failed: " + p.last.message, "Try again, or tell whoever publishes it.");
+        return tell(&status, K::Failed, "Failed", "Failed: " + state.last.message,
+                    "Try again, or tell whoever publishes it.");
     }
 
-    if (same && p.last.result == R::Opened)
+    if (same && state.last.result == R::Opened)
     {
-        return say(K::Waiting, "Opened", p.last.message);
+        return tell(&status, K::Waiting, "Opened", state.last.message);
     }
 
-    if (s.restart)
+    if (status.restart)
     {
-        return say(K::Restart, "Restart", "Restart to finish", "Restart this computer.");
+        return tell(&status, K::Restart, "Restart", "Restart to finish", "Restart this computer.");
     }
+
+    describeOffer(status, product, state, offer);
+}
+
+// Nothing went wrong and nobody has to do anything first.
+void Engine::describeOffer(ProductStatus& status, const Product& product, const ProductState& state,
+                           const Offer& offer) const
+{
+    using K = ProductStatus::Kind;
 
     if (offer.kind == Offer::Kind::Ready)
     {
         const auto currentGate = gate(product, offer);
-        const bool byItself = !s.attended && !m_state.paused && !currentGate.reason.empty() && currentGate.until;
-        const std::string manual = offer.back ? "The publisher goes back to " + s.available : "Ready to install";
-        return say(K::Ready, byItself && currentGate.reason != "approval" ? "Scheduled" : "Ready",
-                   byItself ? "Installs by itself after " + when(*currentGate.until) : manual);
+        const bool byItself = !status.attended && !m_state.paused && !currentGate.reason.empty() && currentGate.until;
+        const std::string manual = offer.back ? "The publisher goes back to " + status.available : "Ready to install";
+        return tell(&status, K::Ready, byItself && currentGate.reason != "approval" ? "Scheduled" : "Ready",
+                    byItself ? "Installs by itself after " + when(*currentGate.until) : manual);
     }
 
-    if (product.self && p.installed && *p.installed != kVersion)
+    if (product.self && state.installed && *state.installed != kVersion)
     {
-        return say(K::Restart, "Restart", "Open Updraft again to finish", "Quit Updraft and open it again.");
+        return tell(&status, K::Restart, "Restart", "Open Updraft again to finish", "Quit Updraft and open it again.");
     }
 
-    if (offer.kind == Offer::Kind::Current && p.installed)
+    if (offer.kind == Offer::Kind::Current && state.installed)
     {
-        return say(K::Current, "Up to date", "Up to date");
+        return tell(&status, K::Current, "Up to date", "Up to date");
     }
 
     if (offer.kind == Offer::Kind::Current)
     {
-        return say(K::Unknown, "No update", "Nothing to install: " + offer.reason);
+        return tell(&status, K::Unknown, "No update", "Nothing to install: " + offer.reason);
     }
 
-    say(K::Unknown, "Not checked", "Not checked");
+    tell(&status, K::Unknown, "Not checked", "Not checked");
+}
+
+void Engine::tell(ProductStatus* status, ProductStatus::Kind kind, std::string state, std::string message,
+                  std::string advice)
+{
+    status->kind = kind;
+    status->state = std::move(state);
+    status->message = std::move(message);
+    status->advice = std::move(advice);
 }
 
 std::string Engine::headline(const std::vector<ProductStatus>& all)

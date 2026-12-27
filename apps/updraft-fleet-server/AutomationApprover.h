@@ -108,6 +108,12 @@ private:
     std::optional<updraft::certs::EnrolledMachine> machine(const std::string& id) const;
     std::int64_t lastHour(TimePoint now) const;
     Answer refuse(int status, const std::string& why, TimePoint now) const;
+    // The steps of run(): whether it approves anything now (nullopt = it does), then the command for machines that are
+    // who they seem to be, a script sealed for whoever has to read it, and last its way into the queue.
+    std::optional<Answer> closed(TimePoint now) const;
+    Built sealed(Command command, const std::string& key, TimePoint now) const;
+    Answer send(const Command& command, const std::string& key, const std::string& reason, const std::string& who,
+                TimePoint now);
 
     updraft::db::Database& m_db;
     FleetTrust& m_trust;

@@ -45,6 +45,7 @@ public:
 
 private:
     static bool forDos(const std::string& program);
+    std::string findIn(const std::string& in, const std::string& program) const; // "" = not in this folder
     static std::string folder(UINT(WINAPI* get)(LPSTR, UINT));
     std::string save(void* link, const legacy::Shortcut& shortcut) const; // `link`: the shell's IShellLinkA
     WinRegistry m_registry;

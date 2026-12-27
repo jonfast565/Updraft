@@ -8,8 +8,11 @@
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
+#include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet/Command.h"
+#include "updraft/model/Trust.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -46,6 +49,15 @@ private:
     int list() const;
     int show(const std::string& id) const;
     int approve(const std::string& id) const;
+    std::optional<std::int64_t> lastSerial(const std::string& account, std::string* why) const;
+    // A command of one's own that does what the draft does.
+    updraft::fleet::BuiltCommand again(const updraft::fleet::Command& draft, const std::string& account,
+                                       std::int64_t lastSerial) const;
+    // A script is sealed to the machines it is for. The exit code when it was not.
+    std::optional<int> seal(const updraft::fleet::Command& draft, const std::string& secretKey,
+                            const updraft::Trust& trust, updraft::fleet::BuiltCommand* built) const;
+    int send(const updraft::fleet::Command& command, const std::string& secretKey) const;
+    int settle(const std::string& id, const std::string& command) const;
     int deny(const std::string& id) const;
 
     const updraft::base::CommandLine& m_p;

@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/base/Export.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -62,6 +63,15 @@ public:
 
 private:
     std::string authority() const;
+    static bool isScheme(std::string_view text);
+    // Takes `mark` and what follows it off the end of `rest`; false when that has a character it must not have.
+    static bool cutTail(std::string_view* rest, char mark, bool* found, std::string* tail);
+    bool readAuthority(std::string_view authority);
+    // How much of the authority is the host, as "[...]" or as a name; nullopt when that is no host.
+    static std::optional<std::size_t> bracketedLength(std::string_view authority);
+    static std::optional<std::size_t> nameLength(std::string_view authority);
+    bool readPort(std::string_view digits);
+
     std::string m_scheme;
     std::string m_host;
     std::string m_userInfo;

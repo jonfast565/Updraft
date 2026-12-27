@@ -52,6 +52,8 @@ struct Hub::Impl : std::enable_shared_from_this<Hub::Impl>
     void erase(std::map<std::uint64_t, HubLine>::iterator it);
     void hello(std::uint64_t id, const std::string& text);
     void run();
+    std::vector<std::uint64_t> dueLines() const;
+    void tellAll(const std::vector<std::uint64_t>& due, std::unique_lock<std::mutex>& guard); // unlocks for each
     Clock::time_point upkeep();
     void tell(std::uint64_t id, int nth);
     void take(HubLine& l, std::uint64_t id, const std::string& key);
@@ -340,16 +342,7 @@ void Hub::Impl::run()
     while (!stopping)
     {
         const auto until = upkeep();
-        std::vector<std::uint64_t> due;
-
-        const auto now = Clock::now();
-        for (const auto& [id, l] : lines)
-        {
-            if (l.due && l.last + l.who.apart <= now)
-            {
-                due.push_back(id);
-            }
-        }
+        const std::vector<std::uint64_t> due = dueLines();
 
         if (due.empty())
         {
@@ -363,18 +356,39 @@ void Hub::Impl::run()
             continue;
         }
 
-        int nth = 0;
-        for (const std::uint64_t id : due)
-        {
-            if (stopping)
-            {
-                return;
-            }
+        tellAll(due, guard);
+    }
+}
 
-            guard.unlock();
-            tell(id, nth++);
-            guard.lock();
+std::vector<std::uint64_t> Hub::Impl::dueLines() const
+{
+    std::vector<std::uint64_t> due;
+
+    const auto now = Clock::now();
+    for (const auto& [id, line] : lines)
+    {
+        if (line.due && line.last + line.who.apart <= now)
+        {
+            due.push_back(id);
         }
+    }
+
+    return due;
+}
+
+void Hub::Impl::tellAll(const std::vector<std::uint64_t>& due, std::unique_lock<std::mutex>& guard)
+{
+    int nth = 0;
+    for (const std::uint64_t id : due)
+    {
+        if (stopping)
+        {
+            return;
+        }
+
+        guard.unlock();
+        tell(id, nth++);
+        guard.lock();
     }
 }
 

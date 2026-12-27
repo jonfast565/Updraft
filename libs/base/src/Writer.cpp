@@ -62,47 +62,50 @@ void Writer::number(double d)
                             : Decimal::write(d, buf, buf + sizeof buf));
 }
 
+const char* Writer::shortEscape(unsigned char c)
+{
+    switch (c)
+    {
+    case '"':
+        return "\\\"";
+    case '\\':
+        return "\\\\";
+    case '\n':
+        return "\\n";
+    case '\r':
+        return "\\r";
+    case '\t':
+        return "\\t";
+    case '\b':
+        return "\\b";
+    case '\f':
+        return "\\f";
+    default:
+        return nullptr;
+    }
+}
+
 void Writer::string(const std::string& s)
 {
     m_out += '"';
 
     for (const unsigned char c : s)
     {
-        switch (c)
+        if (const char* escape = shortEscape(c))
         {
-        case '"':
-            m_out += "\\\"";
-            break;
-        case '\\':
-            m_out += "\\\\";
-            break;
-        case '\n':
-            m_out += "\\n";
-            break;
-        case '\r':
-            m_out += "\\r";
-            break;
-        case '\t':
-            m_out += "\\t";
-            break;
-        case '\b':
-            m_out += "\\b";
-            break;
-        case '\f':
-            m_out += "\\f";
-            break;
-        default:
-            if (c < 0x20)
-            {
-                char b[8];
-                std::snprintf(b, sizeof b, "\\u%04x", c);
-                m_out += b;
-            }
-            else
-            {
-                m_out += char(c);
-            }
+            m_out += escape;
+            continue;
         }
+
+        if (c >= 0x20)
+        {
+            m_out += char(c);
+            continue;
+        }
+
+        char escaped[8];
+        std::snprintf(escaped, sizeof escaped, "\\u%04x", c);
+        m_out += escaped;
     }
 
     m_out += '"';

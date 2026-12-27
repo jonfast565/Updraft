@@ -166,18 +166,25 @@ private:
     std::string in(std::string_view typed) const { return Charset::toUtf8(typed, m_charset); }
 
     std::vector<const Row*> rows() const;
+    void addRows(const std::string& section, std::vector<const Row*>* all) const; // those that fit
     const Row* row() const;
     bool fits(const Row& r) const;
     Line line(const Row& r) const;
     static bool fine(const Row& r);
+    static std::string textOf(const Editor::Field& field); // as the list shows it
+    Field settingField() const;
+    std::string entryTitle() const; // what title() ends with below a list
     std::string value(const Row& r, const Json& v) const;
     std::string whyNot(const Row& r) const;
     std::string aboutRow(const Row& r) const;
     std::string checkText(const std::string& text) const; // of the one field of the first list
     std::string tickProblem() const;
+    std::string partProblem(const std::string& name) const;
     void again(); // the editor of the chosen row
     void open();
     void openTicks(const std::string& part);
+    void addNames();
+    void addTicks(const Editor::Field& field);
     void takeTicks();
     void add();
     void remove();

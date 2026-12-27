@@ -144,6 +144,38 @@ base::Result<std::string> GitHubPublisher::asset(const ReleaseAsset& a) const
     return out;
 }
 
+std::optional<base::Error> GitHubPublisher::addManifests(const Json& page, std::vector<Manifest>* out) const
+{
+    for (const Json& entry : page.array())
+    {
+        const auto release = GitHubClient::parseRelease(entry);
+        const ReleaseAsset* manifestAsset = release && !release->draft ? release->asset("manifest.json") : nullptr;
+        const ReleaseAsset* signatureAsset = manifestAsset ? release->asset("manifest.json.sig") : nullptr;
+
+        if (!signatureAsset)
+        {
+            continue;
+        }
+
+        const auto manifest = asset(*manifestAsset);
+        const auto signature = asset(*signatureAsset);
+
+        if (!manifest)
+        {
+            return manifest.error();
+        }
+
+        if (!signature)
+        {
+            return signature.error();
+        }
+
+        out->push_back({ release->tag, *manifest, *signature });
+    }
+
+    return std::nullopt;
+}
+
 base::Result<std::vector<GitHubPublisher::Manifest>> GitHubPublisher::manifests(const Repo& repo) const
 {
     constexpr int kPage = 100;
@@ -162,31 +194,9 @@ base::Result<std::vector<GitHubPublisher::Manifest>> GitHubPublisher::manifests(
             return httpError(reply, "releases of " + repo.owner + "/" + repo.name);
         }
 
-        for (const Json& j : list->array())
+        if (const auto error = addManifests(*list, &out))
         {
-            const auto release = GitHubClient::parseRelease(j);
-            const ReleaseAsset* releaseAsset = release && !release->draft ? release->asset("manifest.json") : nullptr;
-            const ReleaseAsset* currentAsset = releaseAsset ? release->asset("manifest.json.sig") : nullptr;
-
-            if (!currentAsset)
-            {
-                continue;
-            }
-
-            const auto manifest = asset(*releaseAsset);
-            const auto signature = asset(*currentAsset);
-
-            if (!manifest)
-            {
-                return manifest.error();
-            }
-
-            if (!signature)
-            {
-                return signature.error();
-            }
-
-            out.push_back({ release->tag, *manifest, *signature });
+            return *error;
         }
 
         if (list->size() < std::size_t(kPage))

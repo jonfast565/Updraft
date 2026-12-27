@@ -154,25 +154,36 @@ int CertCommand::run(const std::vector<std::string>& args)
     return run(args, { std::cout, std::cerr });
 }
 
-int CertCommand::run(const std::vector<std::string>& args, const World& w)
+int CertCommand::run(const std::vector<std::string>& args, const World& world)
 {
     CommandLine line = options();
 
     std::string why;
     if (!line.parse(args, &why))
     {
-        w.err << "error: " << why << "\n" << kText;
+        world.err << "error: " << why << "\n" << kText;
         return kUsage;
     }
 
     if (line.helpRequested())
     {
-        w.out << kText << "\n" << line.helpText();
+        world.out << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    using Verb = int (CertCommand::*)() const;
+    const auto verb = verbs().find(line.positional()[0]);
 
+    if (verb == verbs().end())
+    {
+        world.err << kText;
+        return kUsage;
+    }
+
+    return (CertCommand(line, world).*verb->second)();
+}
+
+const std::map<std::string, CertCommand::Verb>& CertCommand::verbs()
+{
     static const std::map<std::string, Verb> kVerbs
     {
         {
@@ -233,15 +244,7 @@ int CertCommand::run(const std::vector<std::string>& args, const World& w)
         }
     };
 
-    const auto verb = kVerbs.find(line.positional()[0]);
-
-    if (verb == kVerbs.end())
-    {
-        w.err << kText;
-        return kUsage;
-    }
-
-    return (CertCommand(line, w).*verb->second)();
+    return kVerbs;
 }
 
 std::optional<Issuer::Validity> CertCommand::validity(int days, std::string* why) const
@@ -405,6 +408,21 @@ int CertCommand::request() const
     return kOk;
 }
 
+std::vector<std::string> CertCommand::commandRights() const
+{
+    std::vector<std::string> out;
+
+    for (const auto& entry : fleet::Rights::table())
+    {
+        if (m_p.isSet("automation") ? entry.automation : entry.person)
+        {
+            out.push_back(fleet::Rights::of(entry.action));
+        }
+    }
+
+    return out;
+}
+
 std::vector<std::string> CertCommand::rights(std::string* why) const
 {
     std::vector<std::string> out;
@@ -415,14 +433,8 @@ std::vector<std::string> CertCommand::rights(std::string* why) const
 
         if (trimmed == "commands")
         {
-            for (const auto& e : fleet::Rights::table())
-            {
-                if (m_p.isSet("automation") ? e.automation : e.person)
-                {
-                    out.push_back(fleet::Rights::of(e.action));
-                }
-            }
-
+            const std::vector<std::string> all = commandRights();
+            out.insert(out.end(), all.begin(), all.end());
             continue;
         }
 

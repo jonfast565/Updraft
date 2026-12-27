@@ -22,9 +22,9 @@ void MachinesModel::update(const QJsonArray& machines)
 {
     QHash<QString, QJsonObject> now;
 
-    for (const QJsonValue& m : machines)
+    for (const QJsonValue& machine : machines)
     {
-        now.insert(m.toObject().value(u"id").toString(), m.toObject());
+        now.insert(machine.toObject().value(u"id").toString(), machine.toObject());
     }
 
     for (int i = int(m_rows.size()) - 1; i >= 0; --i)
@@ -47,26 +47,33 @@ void MachinesModel::update(const QJsonArray& machines)
         }
     }
 
-    if (!now.isEmpty())
-    {
-        beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + now.size()) - 1);
-
-        for (const QJsonValue& m : machines)
-        {
-            if (now.remove(m.toObject().value(u"id").toString()))
-            {
-                m_rows.append(m);
-            }
-        }
-
-        m_rowOf.clear();
-        endInsertRows();
-    }
+    appendNew(machines, std::move(now));
 
     if (!m_rows.isEmpty())
     {
         emit dataChanged(index(0, 0), index(int(m_rows.size()) - 1, 0), { LastSeenText }); // "3 min ago" ages by itself
     }
+}
+
+void MachinesModel::appendNew(const QJsonArray& machines, QHash<QString, QJsonObject> added)
+{
+    if (added.isEmpty())
+    {
+        return;
+    }
+
+    beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + added.size()) - 1);
+
+    for (const QJsonValue& machine : machines)
+    {
+        if (added.remove(machine.toObject().value(u"id").toString()))
+        {
+            m_rows.append(machine);
+        }
+    }
+
+    m_rowOf.clear();
+    endInsertRows();
 }
 
 QHash<int, QByteArray> MachinesModel::roleNames() const
@@ -310,85 +317,100 @@ QVariant MachinesModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    const QJsonObject one = m_rows[index.row()].toObject();
+    const QJsonObject machine = m_rows[index.row()].toObject();
     switch (role)
     {
     case Qt::DisplayRole:
-        return display(one, index.column());
+        return display(machine, index.column());
     case Qt::ToolTipRole:
-        if (index.column() == LastSeen)
-        {
-            return one.value(u"last_seen").toString();
-        }
-
-        if (index.column() == Name)
-        {
-            return one.value(u"id").toString();
-        }
-
-        if (index.column() == Tags && !one.value(u"note").toString().isEmpty())
-        {
-            return one.value(u"note").toString().toHtmlEscaped();
-        }
-
-        return {};
+        return toolTip(machine, index.column());
     case IdRole:
-        return one.value(u"id").toString();
+        return machine.value(u"id").toString();
     case PresenceRole:
-        return one.value(u"presence").toString();
+        return machine.value(u"presence").toString();
     case GroupsRole:
-        return one.value(u"host_groups").toVariant();
+        return machine.value(u"host_groups").toVariant();
     case TagsRole:
-        return one.value(u"tags").toVariant();
+        return machine.value(u"tags").toVariant();
     case ComputerRole:
-        return ui_style::ComputerWords::searched(one.value(u"computer").toObject());
+        return ui_style::ComputerWords::searched(machine.value(u"computer").toObject());
     case NoteRole:
-        return one.value(u"note").toString();
+        return machine.value(u"note").toString();
     case NameText:
-        return display(one, Name);
+        return display(machine, Name);
     case StatusTone:
-        return int(presenceTone(one.value(u"presence").toString()));
+        return int(presenceTone(machine.value(u"presence").toString()));
     case GroupsText:
-        return display(one, Groups);
+        return display(machine, Groups);
     case TagsText:
-        return display(one, Tags);
+        return display(machine, Tags);
     case SoftwareText:
-        return softwareText(one);
+        return softwareText(machine);
     case LastSeenText:
-        return display(one, LastSeen);
+        return display(machine, LastSeen);
     case SeenAtText:
-        return seenAt(one);
+        return seenAt(machine);
     case ComplianceText:
-        return complianceText(one);
+        return complianceText(machine);
     case ComplianceTone:
-        return int(complianceTone(one));
+        return int(complianceTone(machine));
     case SortRole:
-        if (index.column() == LastSeen)
-        {
-            return one.value(u"last_seen").toString();
-        }
-
-        if (index.column() == Compliance)
-        {
-            return one.value(u"compliance").toObject().value(u"rate").toDouble(-1);
-        }
-
-        return display(one, index.column()).toLower();
+        return sortValue(machine, index.column());
     case ToneRole:
-        if (index.column() == Status)
-        {
-            return int(presenceTone(one.value(u"presence").toString()));
-        }
-
-        if (index.column() == Compliance)
-        {
-            return int(complianceTone(one));
-        }
-
-        return int(Tone::None);
+        return int(columnTone(machine, index.column()));
     }
 
     return {};
+}
+
+QVariant MachinesModel::toolTip(const QJsonObject& machine, int column)
+{
+    if (column == LastSeen)
+    {
+        return machine.value(u"last_seen").toString();
+    }
+
+    if (column == Name)
+    {
+        return machine.value(u"id").toString();
+    }
+
+    if (column == Tags && !machine.value(u"note").toString().isEmpty())
+    {
+        return machine.value(u"note").toString().toHtmlEscaped();
+    }
+
+    return {};
+}
+
+QVariant MachinesModel::sortValue(const QJsonObject& machine, int column) const
+{
+    if (column == LastSeen)
+    {
+        return machine.value(u"last_seen").toString();
+    }
+
+    if (column == Compliance)
+    {
+        return machine.value(u"compliance").toObject().value(u"rate").toDouble(-1);
+    }
+
+    return display(machine, column).toLower();
+}
+
+Tone MachinesModel::columnTone(const QJsonObject& machine, int column)
+{
+    if (column == Status)
+    {
+        return presenceTone(machine.value(u"presence").toString());
+    }
+
+    if (column == Compliance)
+    {
+        return complianceTone(machine);
+    }
+
+    return Tone::None;
 }
 
 QVariant MachinesModel::headerData(int section, Qt::Orientation o, int role) const

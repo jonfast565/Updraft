@@ -69,6 +69,9 @@ struct UPDRAFT_FLEET_EXPORT Packages
     static bool refuse(std::string* why, const std::string& msg);
     static bool alnum(char c);
     static bool wordOf(std::string_view s, std::size_t max, std::string_view extra);
+
+private:
+    static bool readPackage(const base::Json& o, Op op, PackageRef* out, std::string* why);
 };
 
 } // namespace updraft::fleet

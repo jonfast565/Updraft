@@ -23,110 +23,119 @@ bool SentCommand::tripped(const QJsonObject& c)
     return n >= kMinAnswers && currentFailureRate >= kFailureThreshold;
 }
 
-QString SentCommand::describe(const QJsonObject& c)
+QString SentCommand::describe(const QJsonObject& command)
 {
-    const QString action = c.value(u"action").toString();
-    const QString product = c.value(u"product").toString();
+    const QString action = command.value(u"action").toString();
 
     if (action == u"install")
     {
-        return QStringLiteral("Install %1 %2").arg(product, c.value(u"version").toString());
+        return QStringLiteral("Install %1 %2")
+            .arg(command.value(u"product").toString(), command.value(u"version").toString());
     }
-
-    if (action == u"rollback")
-    {
-        return QStringLiteral("Roll back %1").arg(product);
-    }
-
-    if (action == u"uninstall")
-    {
-        return QStringLiteral("Remove %1").arg(product);
-    }
-
-    if (action == u"check-now")
-    {
-        return QStringLiteral("Check now");
-    }
-
-    if (action == u"restart")
-    {
-        return QStringLiteral("Restart the machine");
-    }
-
-    if (action == u"wake")
-    {
-        return QStringLiteral("Wake %1").arg(c.value(u"subject").toString());
-    }
-
-    if (action == u"collect")
-    {
-        return QStringLiteral("Collect files: %1").arg(c.value(u"subject").toString());
-    }
-
-    const QString subject = c.value(u"subject").toString();
 
     if (action == u"run-script")
     {
+        const QString subject = command.value(u"subject").toString();
         return subject.isEmpty() ? QStringLiteral("Run a script") : QStringLiteral("Scheduled script: %1").arg(subject);
-    }
-
-    if (action == u"message")
-    {
-        return QStringLiteral("Message: %1").arg(subject);
-    }
-
-    if (action == u"local-account")
-    {
-        return subject;
-    }
-
-    if (action == u"fetch")
-    {
-        return QStringLiteral("Download %1").arg(c.value(u"file").toString());
     }
 
     if (action == u"netboot")
     {
-        const QString hosts = c.value(u"hosts").toString();
+        const QString hosts = command.value(u"hosts").toString();
         return hosts.isEmpty() ? QStringLiteral("Clear network boot") : QStringLiteral("Network boot %1").arg(hosts);
     }
 
-    if (action == u"packages")
+    const auto known = words().constFind(action);
+
+    if (known == words().constEnd())
     {
-        return QStringLiteral("OS packages: %1").arg(c.value(u"subject").toString());
+        return QStringLiteral("Resume");
     }
 
-    if (action == u"vm")
+    if (known->field.isEmpty())
     {
-        return QStringLiteral("VMs: %1").arg(c.value(u"subject").toString());
+        return known->text;
     }
 
-    if (action == u"desktop")
-    {
-        return QStringLiteral("Screen sharing");
-    }
+    const QString text = known->text.arg(command.value(known->field).toString());
+    return action == u"terminal" || action == u"macro" ? text.trimmed() : text;
+}
 
-    if (action == u"terminal")
+const QHash<QString, SentCommand::Words>& SentCommand::words()
+{
+    static const QHash<QString, Words> all
     {
-        return QStringLiteral("Terminal %1").arg(c.value(u"subject").toString()).trimmed();
-    }
+        {
+            "rollback",
+            { "Roll back %1", "product" }
+        },
+        {
+            "uninstall",
+            { "Remove %1", "product" }
+        },
+        {
+            "check-now",
+            { "Check now", {} }
+        },
+        {
+            "restart",
+            { "Restart the machine", {} }
+        },
+        {
+            "wake",
+            { "Wake %1", "subject" }
+        },
+        {
+            "collect",
+            { "Collect files: %1", "subject" }
+        },
+        {
+            "message",
+            { "Message: %1", "subject" }
+        },
+        {
+            "local-account",
+            { "%1", "subject" }
+        },
+        {
+            "fetch",
+            { "Download %1", "file" }
+        },
+        {
+            "packages",
+            { "OS packages: %1", "subject" }
+        },
+        {
+            "vm",
+            { "VMs: %1", "subject" }
+        },
+        {
+            "desktop",
+            { "Screen sharing", {} }
+        },
+        {
+            "terminal",
+            { "Terminal %1", "subject" }
+        },
+        {
+            "manage",
+            { "Services and logs", {} }
+        },
+        {
+            "macro",
+            { "Macro %1", "subject" }
+        },
+        {
+            "job",
+            { "Job control: %1", "subject" }
+        },
+        {
+            "pause",
+            { "Pause", {} }
+        }
+    };
 
-    if (action == u"manage")
-    {
-        return QStringLiteral("Services and logs");
-    }
-
-    if (action == u"macro")
-    {
-        return QStringLiteral("Macro %1").arg(c.value(u"subject").toString()).trimmed();
-    }
-
-    if (action == u"job")
-    {
-        return QStringLiteral("Job control: %1").arg(c.value(u"subject").toString());
-    }
-
-    return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
+    return all;
 }
 
 } // namespace updraft::fleet_ui

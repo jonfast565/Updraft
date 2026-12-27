@@ -90,6 +90,8 @@ private:
     std::string checkBridge();
     std::string checkNewBridge();
     std::string checkNetboot();
+    std::string wayOut() const; // a port of the bridge that no guest has
+    void findLoaders();
     std::string checkToken();
     std::string makeBridge();
     std::string makeRights();

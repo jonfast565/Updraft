@@ -54,7 +54,30 @@ public:
     Process::Outcome run(const std::string& program, const std::vector<std::string>& args);
 
 private:
+    // What the child gets as its stdin, stdout and stderr; closed here once it runs.
+    struct ChildEnds
+    {
+        HANDLE write = nullptr;
+        HANDLE writeErr = nullptr;
+        HANDLE nul = nullptr;
+        HANDLE nulOut = nullptr;
+        HANDLE nulErr = nullptr;
+    };
+
     bool spawn(const std::string& program, const std::vector<std::string>& args);
+
+    bool openPipes(SECURITY_ATTRIBUTES* sa, ChildEnds* ends);
+
+    // The null devices the options ask for.
+    void openNulls(SECURITY_ATTRIBUTES* sa, ChildEnds* ends) const;
+
+    static HANDLE openNull(DWORD access, SECURITY_ATTRIBUTES* sa);
+
+    HANDLE outputEnd(const ChildEnds& ends) const;
+
+    HANDLE errorEnd(const ChildEnds& ends) const;
+
+    static void closeEnds(const ChildEnds& ends);
 
     // A job of its own, so TerminateJobObject ends what the child started; without one (a job that does not allow
     // nesting) only the child itself is stopped. Then the child's first thread runs.

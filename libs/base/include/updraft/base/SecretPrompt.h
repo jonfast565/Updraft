@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/base/Export.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 
@@ -28,7 +29,10 @@ public:
     static std::optional<std::string> fromFile(const std::string& path, std::string* why);
 
 private:
+    static constexpr std::size_t kMaxFileBytes = 4096;
+
     static std::optional<std::string> line(std::string* why);
+    static bool readContent(const std::string& path, std::string* text, std::string* why);
 };
 
 } // namespace updraft::base

@@ -44,6 +44,8 @@ public:
     void enter() override;
 
 private:
+    void checkRequirements();
+
     const setup::SetupSession& m_session;
     SetupWords m_says;
     QStringList m_missing;

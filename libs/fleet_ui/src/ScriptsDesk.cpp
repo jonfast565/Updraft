@@ -143,54 +143,25 @@ void ScriptsDesk::rebuild()
     QList<QVariantMap> rows;
     QSet<QString> there;
 
-    for (const QJsonValue& v : m_jobs)
+    for (const QJsonValue& value : m_jobs)
     {
-        const QJsonObject object = v.toObject();
+        const QJsonObject listed = value.toObject();
 
-        if (m_kind == Scripts && object.value(u"action").toString() != u"run-script")
+        if (m_kind == Scripts && listed.value(u"action").toString() != u"run-script")
         {
             continue;
         }
 
-        const QString key = keyOf(object);
-        const QString name = nameOf(object.value(u"machine").toString());
-        const QString line = tr("%1 · %2").arg(ResultText::outcome(object), m_core->scriptNames().describeJob(object));
+        const QVariantMap row = rowOf(listed);
 
-        if (!words.in(name + u' ' + line))
+        if (!words.in(row.value(QStringLiteral("text")).toString() + u' ' +
+                      row.value(QStringLiteral("line")).toString()))
         {
             continue;
         }
 
-        there.insert(key);
-
-        const QDateTime when = QDateTime::fromString(object.value(u"updated").toString(), Qt::ISODate).toLocalTime();
-        rows << QVariantMap
-        {
-            {
-                "key",
-                key
-            },
-            {
-                "text",
-                name
-            },
-            {
-                "line",
-                line
-            },
-            {
-                "tone",
-                int(CommandOutput::toneOf(object))
-            },
-            {
-                "when",
-                QLocale().toString(when, tr("MMM d, HH:mm"))
-            },
-            {
-                "chosen",
-                m_chosen.contains(key)
-            }
-        };
+        there.insert(keyOf(listed));
+        rows << row;
     }
 
     m_list.put(rows);
@@ -203,14 +174,7 @@ void ScriptsDesk::rebuild()
 
     if (!m_chosen.isEmpty() && !m_chosen.contains(m_cursor))
     {
-        for (const QVariantMap& r : rows)
-        {
-            if (const QString key = r.value(QStringLiteral("key")).toString(); m_chosen.contains(key))
-            {
-                m_cursor = m_anchor = key;
-                break;
-            }
-        }
+        moveToChosen(rows);
     }
 
     if (m_chosen.isEmpty() && !rows.isEmpty())
@@ -220,6 +184,35 @@ void ScriptsDesk::rebuild()
     }
 
     follow();
+}
+
+QVariantMap ScriptsDesk::rowOf(const QJsonObject& listed) const
+{
+    const QString key = keyOf(listed);
+    const QDateTime when = QDateTime::fromString(listed.value(u"updated").toString(), Qt::ISODate).toLocalTime();
+    return QVariantMap
+    {
+        { "key", key },
+        { "text", nameOf(listed.value(u"machine").toString()) },
+        {
+            "line", tr("%1 · %2").arg(ResultText::outcome(listed), m_core->scriptNames().describeJob(listed))
+        },
+        { "tone", int(CommandOutput::toneOf(listed)) },
+        { "when", QLocale().toString(when, tr("MMM d, HH:mm")) },
+        { "chosen", m_chosen.contains(key) }
+    };
+}
+
+void ScriptsDesk::moveToChosen(const QList<QVariantMap>& rows)
+{
+    for (const QVariantMap& row : rows)
+    {
+        if (const QString key = row.value(QStringLiteral("key")).toString(); m_chosen.contains(key))
+        {
+            m_cursor = m_anchor = key;
+            return;
+        }
+    }
 }
 
 QString ScriptsDesk::nameOf(const QString& machine) const

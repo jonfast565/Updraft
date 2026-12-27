@@ -24,55 +24,64 @@ std::string LoggingHost::stepLine(int index, int count, const std::string& detai
     return "[" + std::to_string(index + 1) + "/" + std::to_string(std::max(count, index + 1)) + "] " + detail;
 }
 
-std::vector<std::string> LoggingHost::resultLines(const uds::RunResult& r, bool uninstall)
+std::vector<std::string> LoggingHost::resultLines(const uds::RunResult& result, bool uninstall)
 {
     std::vector<std::string> list;
 
-    for (const std::string& w : r.warnings)
+    for (const std::string& warning : result.warnings)
     {
-        list.push_back("Warning: " + w);
+        list.push_back("Warning: " + warning);
     }
 
-    if (r.ok)
+    if (result.ok)
     {
-        list.push_back(std::string(uninstall ? "Removal" : "Installation") + " completed (" +
-                       std::to_string(r.opsExecuted) + " operations).");
-
-        if (r.rebootRequired)
-        {
-            list.push_back("A restart is needed to finish replacing files that were in use.");
-        }
-
-        for (const std::string& f : r.followUps)
-        {
-            if (f.starts_with("default-apps "))
-            {
-                list.push_back("To open its files by default, choose it in Settings > Default apps (" +
-                               f.substr(f.find(' ') + 1) + ").");
-            }
-        }
-
+        addSuccess(result, uninstall, &list);
         return list;
     }
 
-    list.push_back(r.cancelled ? std::string("Cancelled.") : "Error: " + r.error);
+    list.push_back(result.cancelled ? std::string("Cancelled.") : "Error: " + result.error);
 
-    if (r.rolledBack || r.rollback.entriesUndone > 0)
+    if (result.rolledBack || result.rollback.entriesUndone > 0)
     {
-        list.push_back("Rolled back: " + std::to_string(r.rollback.entriesUndone) + " change(s) undone.");
-
-        for (const std::string& w : r.rollback.warnings)
-        {
-            list.push_back("Rollback warning: " + w);
-        }
-
-        for (const std::string& i : r.rollback.irreversible)
-        {
-            list.push_back("Could not be undone: " + i);
-        }
+        addRollback(result.rollback, &list);
     }
 
     return list;
+}
+
+void LoggingHost::addSuccess(const uds::RunResult& result, bool uninstall, std::vector<std::string>* list)
+{
+    list->push_back(std::string(uninstall ? "Removal" : "Installation") + " completed (" +
+                    std::to_string(result.opsExecuted) + " operations).");
+
+    if (result.rebootRequired)
+    {
+        list->push_back("A restart is needed to finish replacing files that were in use.");
+    }
+
+    for (const std::string& followUp : result.followUps)
+    {
+        if (followUp.starts_with("default-apps "))
+        {
+            list->push_back("To open its files by default, choose it in Settings > Default apps (" +
+                            followUp.substr(followUp.find(' ') + 1) + ").");
+        }
+    }
+}
+
+void LoggingHost::addRollback(const uds::RollbackReport& rollback, std::vector<std::string>* list)
+{
+    list->push_back("Rolled back: " + std::to_string(rollback.entriesUndone) + " change(s) undone.");
+
+    for (const std::string& warning : rollback.warnings)
+    {
+        list->push_back("Rollback warning: " + warning);
+    }
+
+    for (const std::string& what : rollback.irreversible)
+    {
+        list->push_back("Could not be undone: " + what);
+    }
 }
 
 void LoggingHost::write(const std::string& line)

@@ -89,39 +89,45 @@ std::optional<std::string> SecretPrompt::readNew(const std::string& prompt, std:
     return std::nullopt;
 }
 
-std::optional<std::string> SecretPrompt::fromFile(const std::string& path, std::string* why)
+// Into the string of the caller, who wipes it.
+bool SecretPrompt::readContent(const std::string& path, std::string* text, std::string* why)
 {
-    constexpr std::size_t kMost = 4096;
-    std::string text;
-
-    if (path == "-")
+    if (path != "-")
     {
-        if (!std::getline(std::cin, text))
-        {
-            if (why)
-            {
-                *why = "there is nothing on standard input";
-            }
-
-            return std::nullopt;
-        }
-    }
-    else
-    {
-        auto read = Fs::readFile(path, kMost, why);
+        auto read = Fs::readFile(path, kMaxFileBytes, why);
 
         if (!read)
         {
-            return std::nullopt;
+            return false;
         }
 
-        text = std::move(*read);
+        *text = std::move(*read);
+        return true;
+    }
+
+    const bool hasLine = bool(std::getline(std::cin, *text));
+
+    if (!hasLine && why)
+    {
+        *why = "there is nothing on standard input";
+    }
+
+    return hasLine;
+}
+
+std::optional<std::string> SecretPrompt::fromFile(const std::string& path, std::string* why)
+{
+    std::string text;
+
+    if (!readContent(path, &text, why))
+    {
+        return std::nullopt;
     }
 
     std::string secret(Text::trimmed(text));
     Secret::wipe(text);
 
-    if (!secret.empty() && secret.size() <= kMost && secret.find_first_of("\r\n") == std::string::npos)
+    if (!secret.empty() && secret.size() <= kMaxFileBytes && secret.find_first_of("\r\n") == std::string::npos)
     {
         return secret;
     }

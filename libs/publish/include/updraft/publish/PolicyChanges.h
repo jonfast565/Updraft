@@ -51,6 +51,7 @@ public:
 
 private:
     static std::string problem(const base::Json& c);
+    static std::string describeOne(const base::Json& change);
 
     base::Json::Array m_list;
 };

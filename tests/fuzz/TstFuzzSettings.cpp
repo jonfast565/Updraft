@@ -89,26 +89,11 @@ public:
                 continue;
             }
 
-            for (const auto* e : LocalSettings::all())
+            for (const auto* entry : LocalSettings::all())
             {
                 for (const Json& value : { *parsed, (*parsed)[0], (*parsed)[1], (*parsed)[2] })
                 {
-                    SettingEditor form(*e, LocalSettings::shown(e->path, value));
-                    form.add();
-
-                    for (const auto& f : form.fields())
-                    {
-                        form.setPart(f.key, mutate(rng, "1:2.3"));
-                    }
-
-                    form.rows();
-
-                    const Json made = form.value();
-                    if (!made.isNull())
-                    {
-                        std::string why;
-                        LocalSettings::stored(e->path, made, value, &why);
-                    }
+                    fillForm(rng, *entry, value);
                 }
             }
         }
@@ -226,6 +211,27 @@ public:
         {
             const std::string once = SystemRecord::parse(mutate(rng, seed)).dump();
             REQUIRE(SystemRecord::parse(once).dump() == once);
+        }
+    }
+
+private:
+    static void fillForm(test::Random& rng, const SettingEditor::Entry& entry, const Json& value)
+    {
+        SettingEditor form(entry, LocalSettings::shown(entry.path, value));
+        form.add();
+
+        for (const auto& field : form.fields())
+        {
+            form.setPart(field.key, mutate(rng, "1:2.3"));
+        }
+
+        form.rows();
+
+        const Json made = form.value();
+        if (!made.isNull())
+        {
+            std::string why;
+            LocalSettings::stored(entry.path, made, value, &why);
         }
     }
 };

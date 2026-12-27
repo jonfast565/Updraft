@@ -108,14 +108,16 @@ const AccountCertificate* Renewal::provenBy(const TrustFile& file) const
         return nullptr;
     }
 
-    for (const AccountCertificate& c : found->certificates)
+    for (const AccountCertificate& certificate : found->certificates)
     {
-        for (const Signature& s : m_signatures)
+        const auto isBy = [&](const Signature& signature)
         {
-            if (s.verify(DocumentKind::Request, m_pem, c.key))
-            {
-                return &c;
-            }
+            return signature.verify(DocumentKind::Request, m_pem, certificate.key);
+        };
+
+        if (std::ranges::any_of(m_signatures, isBy))
+        {
+            return &certificate;
         }
     }
 

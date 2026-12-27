@@ -395,6 +395,47 @@ std::string Vms::describe(const VmEntry& e)
     return opName(e.op) + " " + e.name;
 }
 
+void Vms::setNew(const VmEntry& e, Json* json)
+{
+    json->set("hypervisor", e.hypervisor)
+        .set("mac", e.mac)
+        .set("network", e.network)
+        .set("boot", e.boot)
+        .set("start", e.start);
+
+    if (!e.templateName.empty())
+    {
+        json->set("template", e.templateName);
+    }
+
+    if (!e.copyOf.empty())
+    {
+        json->set("copy_of", e.copyOf);
+    }
+
+    if (!e.image.empty())
+    {
+        json->set("image", e.image);
+    }
+
+    if (!e.fromVm.empty())
+    {
+        json->set("from_vm", e.fromVm);
+    }
+
+    if (!e.spec)
+    {
+        return;
+    }
+
+    json->set("spec", Json()
+                          .set("arch", e.spec->arch)
+                          .set("cpus", e.spec->cpus)
+                          .set("memory_mib", e.spec->memoryMib)
+                          .set("disk_gib", e.spec->diskGib)
+                          .set("guest", e.spec->guest));
+}
+
 Json Vms::toJson(const Vms& v)
 {
     Json list = Json::Array{};
@@ -411,41 +452,7 @@ Json Vms::toJson(const Vms& v)
 
         if (e.op == VmEntry::Op::Create)
         {
-            json.set("hypervisor", e.hypervisor)
-                .set("mac", e.mac)
-                .set("network", e.network)
-                .set("boot", e.boot)
-                .set("start", e.start);
-
-            if (!e.templateName.empty())
-            {
-                json.set("template", e.templateName);
-            }
-
-            if (!e.copyOf.empty())
-            {
-                json.set("copy_of", e.copyOf);
-            }
-
-            if (!e.image.empty())
-            {
-                json.set("image", e.image);
-            }
-
-            if (!e.fromVm.empty())
-            {
-                json.set("from_vm", e.fromVm);
-            }
-
-            if (e.spec)
-            {
-                json.set("spec", Json()
-                                     .set("arch", e.spec->arch)
-                                     .set("cpus", e.spec->cpus)
-                                     .set("memory_mib", e.spec->memoryMib)
-                                     .set("disk_gib", e.spec->diskGib)
-                                     .set("guest", e.spec->guest));
-            }
+            setNew(e, &json);
         }
 
         list.push(std::move(json));

@@ -62,6 +62,12 @@ private:
     static size_t onWrite(char* data, size_t size, size_t n, void* self);
     static curl_socket_t onOpen(void* self, curlsocktype purpose, curl_sockaddr* to);
     void keepPublic(CURL* e);
+    // The parts of configure(), in this order: a later one may replace what an earlier one set.
+    void setConnection(CURL* curl);
+    void setTrust(CURL* curl);
+    void setRoute(CURL* curl); // straight there, or over which proxy
+    void setHeaders(CURL* curl);
+    void setMethod(CURL* curl);
     bool head(); // hands the head over once; false = the caller cancelled
     size_t take(std::string_view chunk);
 

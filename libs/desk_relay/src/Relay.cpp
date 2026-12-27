@@ -262,34 +262,37 @@ void Relay::Impl::sweep()
 {
     const auto now = base::Time::now();
     const auto tick = Clock::now();
-    const auto matches = [&](auto& s)
+    const auto hasEnded = [&](auto& entry)
     {
-        if (s.second.until > now)
+        if (entry.second.until > now)
         {
             return false;
         }
 
-        close(s.first, s.second, "expired");
+        close(entry.first, entry.second, "expired");
         return true;
     };
 
-    std::erase_if(sessions, matches);
+    std::erase_if(sessions, hasEnded);
     std::vector<std::pair<RelayPath, SidePtr>> all;
 
-    for (const auto& [id, s] : sessions)
+    for (const auto& [id, session] : sessions)
     {
         for (const bool agent : { false, true })
         {
-            if (s.sides[agent])
-            {
-                all.push_back({ { id, agent }, s.sides[agent] });
-            }
+            all.push_back({ { id, agent }, session.sides[agent] });
         }
     }
 
+    const auto isEmpty = [](const auto& entry)
+    {
+        return !entry.second;
+    };
+
+    std::erase_if(all, isEmpty);
     soon = false;
 
-    for (const auto& [p, side] : all)
+    for (const auto& [path, side] : all)
     {
         side->tick(tick);
 
@@ -300,16 +303,16 @@ void Relay::Impl::sweep()
 
         if (side->left(tick))
         {
-            leave(p, side.get());
+            leave(path, side.get());
         }
     }
 
-    const auto byUntil = [&](const Leftover& l)
+    const auto isOver = [&](const Leftover& leftover)
     {
-        return l.until < tick;
+        return leftover.until < tick;
     };
 
-    std::erase_if(leftovers, byUntil);
+    std::erase_if(leftovers, isOver);
 }
 
 void Relay::Impl::sweepLoop()

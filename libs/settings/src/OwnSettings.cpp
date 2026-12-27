@@ -55,11 +55,11 @@ std::vector<std::string> OwnSettings::differences(const Json& before, const Json
 std::vector<std::string> OwnSettings::without(const std::vector<std::string>& locks, const std::string& path)
 {
     std::vector<std::string> out;
-    const auto add = [&out](const std::string& l)
+    const auto add = [&out](const std::string& lock)
     {
-        if (std::find(out.begin(), out.end(), l) == out.end())
+        if (std::find(out.begin(), out.end(), lock) == out.end())
         {
-            out.push_back(l);
+            out.push_back(lock);
         }
     };
 
@@ -76,16 +76,28 @@ std::vector<std::string> OwnSettings::without(const std::vector<std::string>& lo
             continue;
         }
 
-        for (const auto* e : LocalSettings::all())
+        for (const std::string& other : othersUnder(lock, path))
         {
-            if (path != e->path && SettingsSchema::find(e->path) && SettingsSchema::locked(e->path, { lock }))
-            {
-                add(e->path);
-            }
+            add(other);
         }
     }
 
     return out;
+}
+
+std::vector<std::string> OwnSettings::othersUnder(const std::string& lock, const std::string& path)
+{
+    std::vector<std::string> others;
+
+    for (const auto* entry : LocalSettings::all())
+    {
+        if (path != entry->path && SettingsSchema::find(entry->path) && SettingsSchema::locked(entry->path, { lock }))
+        {
+            others.emplace_back(entry->path);
+        }
+    }
+
+    return others;
 }
 
 std::string OwnSettings::relock(Json* own, const SettingsEdit& edit)
@@ -139,46 +151,49 @@ std::string OwnSettings::change(Json* own, const Json& fleet, const SettingsEdit
 
     std::string why;
     const auto locks = SettingsKeeper::locksOf(*own, &why);
-    for (const auto& c : edit.changes)
+    for (const auto& wanted : edit.changes)
     {
-        if (FleetActions::aboutFleet(c.what))
+        if (FleetActions::aboutFleet(wanted.what))
         {
             continue;
         }
 
-        const auto* local = LocalSettings::find(c.path);
-        if (c.path == "assigned" || (local && *local->fixed))
+        const auto* local = LocalSettings::find(wanted.path);
+        if (wanted.path == "assigned" || (local && *local->fixed))
         {
-            return "'" + c.path + "' can't be changed here";
+            return "'" + wanted.path + "' can't be changed here";
         }
 
         // It would be written, and nothing would happen: say so instead.
-        if (!SettingsSchema::at(fleet, c.path).isNull() && !SettingsSchema::locked(c.path, locks))
+        if (!SettingsSchema::at(fleet, wanted.path).isNull() && !SettingsSchema::locked(wanted.path, locks))
         {
-            return "the fleet decides '" + c.path + "': keep an own value first";
+            return "the fleet decides '" + wanted.path + "': keep an own value first";
         }
 
         Json value;
 
-        if (c.what == Do::Set)
+        if (wanted.what == Do::Set && !storedValue(*own, wanted, whom, &value, &why))
         {
-            if (const std::string wrong = LocalSettings::problem(c.path, c.value, whom); !wrong.empty())
-            {
-                return wrong;
-            }
-
-            value = LocalSettings::stored(c.path, c.value, SettingsSchema::at(*own, c.path), &why);
-
-            if (!why.empty())
-            {
-                return why;
-            }
+            return why;
         }
 
-        SettingsSchema::set(own, c.path, std::move(value));
+        SettingsSchema::set(own, wanted.path, std::move(value));
     }
 
     return {};
+}
+
+bool OwnSettings::storedValue(const Json& own, const SettingsEdit::Change& wanted, SettingsFor whom, Json* value,
+                              std::string* why)
+{
+    if (const std::string wrong = LocalSettings::problem(wanted.path, wanted.value, whom); !wrong.empty())
+    {
+        *why = wrong;
+        return false;
+    }
+
+    *value = LocalSettings::stored(wanted.path, wanted.value, SettingsSchema::at(own, wanted.path), why);
+    return why->empty();
 }
 
 std::optional<std::string> OwnSettings::apply(std::string_view text, const SettingsKeeper& fleet,

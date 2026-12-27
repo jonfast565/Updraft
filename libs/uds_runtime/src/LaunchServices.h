@@ -39,6 +39,9 @@ private:
     static bool nativeRegister(const std::string& appPath, std::string* err);
     static std::string nativeDefault(const std::string& ext);
     static bool nativeSetDefault(const std::string& ext, const std::string& bundleId, std::string* err, bool* pending);
+
+    // PlatformMac.mm only
+    static bool withoutAnswer(const std::string& ext, const std::string& bundleId, std::string* err, bool* pending);
 };
 
 } // namespace updraft::uds

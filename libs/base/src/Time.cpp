@@ -1,5 +1,6 @@
 #include "updraft/base/Time.h"
 
+#include "updraft/base/LocalDateTime.h"
 #include "updraft/base/Text.h"
 
 #include <cstdio>
@@ -36,92 +37,102 @@ std::string Time::toIso(TimePoint t, bool withMillis)
 
 std::optional<TimePoint> Time::parseIso(std::string_view s)
 {
-    int y;
-    int mo;
-    int d;
-    int h;
-    int mi;
-    int sec;
+    LocalDateTime written; // as in the text, whatever its offset
 
     if (s.size() < 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':')
     {
         return std::nullopt;
     }
 
-    if (!Text::fixedDigits(s, 0, 4, &y) || !Text::fixedDigits(s, 5, 2, &mo) || !Text::fixedDigits(s, 8, 2, &d) ||
-        !Text::fixedDigits(s, 11, 2, &h) || !Text::fixedDigits(s, 14, 2, &mi) || !Text::fixedDigits(s, 17, 2, &sec))
+    if (!Text::fixedDigits(s, 0, 4, &written.year) || !Text::fixedDigits(s, 5, 2, &written.month) ||
+        !Text::fixedDigits(s, 8, 2, &written.day) || !Text::fixedDigits(s, 11, 2, &written.hour) ||
+        !Text::fixedDigits(s, 14, 2, &written.minute) || !Text::fixedDigits(s, 17, 2, &written.second))
     {
         return std::nullopt;
     }
 
-    if (h > 23 || mi > 59 || sec > 59)
+    if (written.hour > 23 || written.minute > 59 || written.second > 59)
     {
         return std::nullopt;
     }
 
-    const year_month_day ymd{ year(y), month(unsigned(mo)), day(unsigned(d)) };
+    const year_month_day ymd{ year(written.year), month(unsigned(written.month)), day(unsigned(written.day)) };
 
     if (!ymd.ok())
     {
         return std::nullopt;
     }
 
-    std::size_t i = 19;
-    int ms = 0;
+    std::size_t at = 19;
+    int millis = 0;
 
-    if (s[i] == '.')
-    {
-        const std::size_t start = ++i;
-
-        while (i < s.size() && s[i] >= '0' && s[i] <= '9')
-        {
-            ++i;
-        }
-
-        if (i == start)
-        {
-            return std::nullopt;
-        }
-
-        int frac = 0;
-        Text::fixedDigits(s, start, std::min<std::size_t>(3, i - start), &frac);
-
-        for (std::size_t k = i - start; k < 3; ++k)
-        {
-            frac *= 10;
-        }
-
-        ms = frac;
-    }
-
-    minutes offset{ 0 };
-
-    if (i < s.size() && s[i] == 'Z' && i + 1 == s.size())
-    {
-    }
-    else if (i + 6 == s.size() && (s[i] == '+' || s[i] == '-') && s[i + 3] == ':')
-    {
-        int oh;
-        int om;
-
-        if (!Text::fixedDigits(s, i + 1, 2, &oh) || !Text::fixedDigits(s, i + 4, 2, &om) || oh > 23 || om > 59)
-        {
-            return std::nullopt;
-        }
-
-        offset = hours(oh) + minutes(om);
-
-        if (s[i] == '-')
-        {
-            offset = -offset;
-        }
-    }
-    else
+    if (!readFraction(s, &at, &millis))
     {
         return std::nullopt;
     }
 
-    return TimePoint(sys_days(ymd)) + hours(h) + minutes(mi) + seconds(sec) + milliseconds(ms) - offset;
+    const auto offset = readOffset(s.substr(at));
+
+    if (!offset)
+    {
+        return std::nullopt;
+    }
+
+    return TimePoint(sys_days(ymd)) + hours(written.hour) + minutes(written.minute) + seconds(written.second) +
+           milliseconds(millis) - *offset;
+}
+
+bool Time::readFraction(std::string_view s, std::size_t* at, int* millis)
+{
+    if (s[*at] != '.')
+    {
+        return true;
+    }
+
+    const std::size_t start = ++*at;
+
+    while (*at < s.size() && s[*at] >= '0' && s[*at] <= '9')
+    {
+        ++*at;
+    }
+
+    if (*at == start)
+    {
+        return false;
+    }
+
+    Text::fixedDigits(s, start, std::min<std::size_t>(3, *at - start), millis);
+
+    for (std::size_t k = *at - start; k < 3; ++k)
+    {
+        *millis *= 10;
+    }
+
+    return true;
+}
+
+std::optional<minutes> Time::readOffset(std::string_view zone)
+{
+    if (zone == "Z")
+    {
+        return minutes(0);
+    }
+
+    if (zone.size() != 6 || (zone[0] != '+' && zone[0] != '-') || zone[3] != ':')
+    {
+        return std::nullopt;
+    }
+
+    int hour;
+    int minute;
+
+    if (!Text::fixedDigits(zone, 1, 2, &hour) || !Text::fixedDigits(zone, 4, 2, &minute) || hour > 23 || minute > 59)
+    {
+        return std::nullopt;
+    }
+
+    const minutes offset = hours(hour) + minutes(minute);
+    return zone[0] == '-' ? -offset : offset;
 }
 
 } // namespace updraft::base

@@ -339,72 +339,68 @@ bool ServerConfig::fail(std::string* why, const std::string& msg)
     return false;
 }
 
-bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetServer::Options* o, std::string* why)
+bool ServerConfig::set(const std::string& key, const Json& value, const std::string& dir, FleetServer::Options* options,
+                       std::string* why)
+{
+    if (key == "sso")
+    {
+        return sso(value, options, why); // a group of keys with their own reasons
+    }
+
+    if (key == "approver" || key == "automation")
+    {
+        OwnKey::Options& own = key == "approver" ? options->approver : options->automation;
+
+        const bool known =
+            value.isObject() && value.size() == 2 && value["account"].isString() && path(value["keys"], dir, &own.keys);
+        if (!known)
+        {
+            return fail(why, "'" + key + "' takes {\"account\", \"keys\"}");
+        }
+
+        own.account = value["account"].asString();
+        return true;
+    }
+
+    const auto setter = setters().find(key);
+    if (setter != setters().end())
+    {
+        return setter->second(value, dir, options) || fail(why, "'" + key + "' has the wrong type or value");
+    }
+
+    if (key.find('-') != std::string::npos ||
+        !HousekeepingOptions::known(updraft::base::Text::replaceAll(key, "_", "-")))
+    {
+        return fail(why, "unknown key '" + key + "'");
+    }
+
+    std::string reason;
+    return housekeeping(key, value, dir, options, &reason) || fail(why, "'" + key + "': " + reason);
+}
+
+bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetServer::Options* options,
+                         std::string* why)
 {
     std::string err;
-    const auto otherParsed = Json::parse(text, &err);
+    const auto config = Json::parse(text, &err);
 
-    if (!otherParsed)
+    if (!config)
     {
         return fail(why, "not JSON: " + err);
     }
 
-    if (!otherParsed->isObject())
+    if (!config->isObject())
     {
         return fail(why, "the config must be a JSON object");
     }
 
-    FleetServer::Options parsed = *o;
+    FleetServer::Options parsed = *options;
 
-    for (const auto& [key, value] : otherParsed->object())
+    for (const auto& [key, value] : config->object())
     {
-        if (key == "sso")
+        if (!set(key, value, dir, &parsed, &err))
         {
-            // a group of keys with their own reasons
-            if (!sso(value, &parsed, &err))
-            {
-                return fail(why, err);
-            }
-
-            continue;
-        }
-
-        if (key == "approver" || key == "automation")
-        {
-            OwnKey::Options& own = key == "approver" ? parsed.approver : parsed.automation;
-
-            const bool known = value.isObject() && value.size() == 2 && value["account"].isString() &&
-                               path(value["keys"], dir, &own.keys);
-            if (!known)
-            {
-                return fail(why, "'" + key + "' takes {\"account\", \"keys\"}");
-            }
-
-            own.account = value["account"].asString();
-            continue;
-        }
-
-        const auto found = setters().find(key);
-
-        if (found == setters().end())
-        {
-            if (key.find('-') != std::string::npos ||
-                !HousekeepingOptions::known(updraft::base::Text::replaceAll(key, "_", "-")))
-            {
-                return fail(why, "unknown key '" + key + "'");
-            }
-
-            if (std::string reason; !housekeeping(key, value, dir, &parsed, &reason))
-            {
-                return fail(why, "'" + key + "': " + reason);
-            }
-
-            continue;
-        }
-
-        if (!found->second(value, dir, &parsed))
-        {
-            return fail(why, "'" + key + "' has the wrong type or value");
+            return fail(why, err);
         }
     }
 
@@ -413,7 +409,7 @@ bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetS
         return fail(why, "tls and tls_key go together");
     }
 
-    *o = parsed;
+    *options = parsed;
     return true;
 }
 

@@ -182,21 +182,26 @@ std::string Rights::of(CommandAction a)
     return Right::forCommand(CommandCodec::actionName(a));
 }
 
+std::vector<std::string> Rights::automated()
+{
+    std::vector<std::string> commands;
+
+    for (const Entry& entry : table())
+    {
+        if (entry.automation)
+        {
+            commands.push_back(of(entry.action));
+        }
+    }
+
+    return commands;
+}
+
 std::vector<std::string> Rights::possible(Account::Kind kind)
 {
     if (kind == Account::Kind::Automation)
     {
-        std::vector<std::string> commands;
-
-        for (const Entry& e : table())
-        {
-            if (e.automation)
-            {
-                commands.push_back(of(e.action));
-            }
-        }
-
-        return commands;
+        return automated();
     }
 
     const bool service = kind == Account::Kind::Service;
@@ -208,17 +213,17 @@ std::vector<std::string> Rights::possible(Account::Kind kind)
     }
     else
     {
-        for (const char* r : { Right::kGrant, Right::kEnrol, Right::kProtectedSettings, Right::kUnlimitedTime })
+        for (const char* right : { Right::kGrant, Right::kEnrol, Right::kProtectedSettings, Right::kUnlimitedTime })
         {
-            can.emplace_back(r);
+            can.emplace_back(right);
         }
     }
 
-    for (const Entry& e : table())
+    for (const Entry& entry : table())
     {
-        if (!service && e.person)
+        if (!service && entry.person)
         {
-            can.push_back(of(e.action));
+            can.push_back(of(entry.action));
         }
     }
 

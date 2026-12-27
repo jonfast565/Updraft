@@ -206,6 +206,25 @@ BYTE WinInput::keyOf(unsigned scan)
         { 0x15D, VK_APPS }
     };
 
+    for (const auto& other : kOthers)
+    {
+        if (other.scan == scan)
+        {
+            return other.key;
+        }
+    }
+
+    if (scan >= 0x100)
+    {
+        return 0;
+    }
+
+    const BYTE digit = isOn(VK_NUMLOCK) ? padKeyOf(scan) : BYTE(0);
+    return digit ? digit : BYTE(MapVirtualKeyA(scan, 1));
+}
+
+BYTE WinInput::padKeyOf(unsigned scan)
+{
     static constexpr struct
     {
         unsigned scan;
@@ -225,31 +244,15 @@ BYTE WinInput::keyOf(unsigned scan)
         { 0x53, VK_DECIMAL }
     };
 
-    for (const auto& k : kOthers)
+    for (const auto& place : kPad)
     {
-        if (k.scan == scan)
+        if (place.scan == scan)
         {
-            return k.key;
+            return place.key;
         }
     }
 
-    if (scan >= 0x100)
-    {
-        return 0;
-    }
-
-    if (isOn(VK_NUMLOCK))
-    {
-        for (const auto& k : kPad)
-        {
-            if (k.scan == scan)
-            {
-                return k.key;
-            }
-        }
-    }
-
-    return BYTE(MapVirtualKeyA(scan, 1));
+    return 0;
 }
 
 bool WinInput::type(const std::string& text) const

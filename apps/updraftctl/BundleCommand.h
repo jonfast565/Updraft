@@ -23,6 +23,7 @@ public:
     static int save(const updraft::base::CommandLine& p, const Call& call);
 
 private:
+    static std::string filePieces(const updraft::base::Json& page);
     // The output's "file" pieces, joined.
     static std::optional<std::string> pieces(const std::string& command, const std::string& machine, const Call& call,
                                              std::string* why);

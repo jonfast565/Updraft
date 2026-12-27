@@ -63,8 +63,8 @@ std::string SettingPart::problem(const std::string& typed) const
     const std::string whole = base::Text::trimmed(typed);
     if (kind == Number && !whole.empty())
     {
-        std::int64_t n = 0;
-        return base::Text::toInt64(whole, &n) && n >= least && n <= most
+        std::int64_t number = 0;
+        return base::Text::toInt64(whole, &number) && number >= least && number <= most
                    ? std::string()
                    : "A number from " + std::to_string(least) + " to " + std::to_string(most) + ".";
     }
@@ -79,33 +79,45 @@ std::string SettingPart::problem(const std::string& typed) const
         return {};
     }
 
-    for (const std::string& line : base::Text::split(typed, '\n'))
+    for (const std::string& line : filledIn(typed, '\n'))
     {
-        if (const std::string one = base::Text::trimmed(line); !one.empty())
+        if (const std::string why = check(line); !why.empty())
         {
-            if (const std::string why = check(one); !why.empty())
-            {
-                return why;
-            }
+            return why;
         }
     }
 
     return {};
 }
 
+std::vector<std::string> SettingPart::filledIn(const std::string& text, char separator)
+{
+    std::vector<std::string> all;
+
+    for (const std::string& piece : base::Text::split(text, separator))
+    {
+        if (std::string trimmed = base::Text::trimmed(piece); !trimmed.empty())
+        {
+            all.push_back(std::move(trimmed));
+        }
+    }
+
+    return all;
+}
+
 void SettingPart::write(Json* entry, const std::string& typed) const
 {
     const std::string one = base::Text::trimmed(typed);
-    std::int64_t n = 0;
+    std::int64_t number = 0;
 
     if (kind == Choice || kind == Number)
     {
-        base::Text::toInt64(one, &n);
+        base::Text::toInt64(one, &number);
     }
 
     if (pick)
     {
-        return pick(entry, int(n));
+        return pick(entry, int(number));
     }
 
     if (kind == Secret && one.empty())
@@ -122,7 +134,7 @@ void SettingPart::write(Json* entry, const std::string& typed) const
 
     if (kind == Choice)
     {
-        json = values.at(std::size_t(std::clamp<std::int64_t>(n, 0, std::int64_t(values.size()) - 1)));
+        json = values.at(std::size_t(std::clamp<std::int64_t>(number, 0, std::int64_t(values.size()) - 1)));
     }
     else if (one.empty() || !problem(typed).empty())
     {
@@ -134,18 +146,15 @@ void SettingPart::write(Json* entry, const std::string& typed) const
     }
     else if (kind == Number)
     {
-        json = Json(n);
+        json = Json(number);
     }
     else
     {
         json = Json(Json::Array{});
 
-        for (const std::string& line : base::Text::split(one, kind == Days ? ' ' : '\n'))
+        for (const std::string& line : filledIn(one, kind == Days ? ' ' : '\n'))
         {
-            if (const std::string trimmed = base::Text::trimmed(line); !trimmed.empty())
-            {
-                json.push(trimmed);
-            }
+            json.push(line);
         }
     }
 

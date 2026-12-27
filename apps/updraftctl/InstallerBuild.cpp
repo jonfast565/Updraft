@@ -29,16 +29,12 @@ int InstallerBuild::run()
         return code;
     }
 
-    const std::string identifier = m_p.isSet("identifier") ? m_p.value("identifier") : m_bundleId + ".pkg";
-
-    for (const std::string& s : m_p.values("set"))
+    if (const int code = checkSettings(); code != AppBuild::kOk)
     {
-        if (s.find('=') == std::string::npos || s.front() == '=')
-        {
-            return Tools::usage("--set needs NAME=VALUE (got '" + s + "')");
-        }
+        return code;
     }
 
+    const std::string identifier = m_p.isSet("identifier") ? m_p.value("identifier") : m_bundleId + ".pkg";
     const base::ScratchDir work;
 
     if (!work.isValid())
@@ -46,9 +42,32 @@ int InstallerBuild::run()
         return Tools::fail("cannot create a temporary folder");
     }
 
+    if (const int code = buildComponent(work.path(), identifier); code != AppBuild::kOk)
+    {
+        return code;
+    }
+
+    return buildProduct(work.path() + "/component.pkg", identifier);
+}
+
+int InstallerBuild::checkSettings() const
+{
+    for (const std::string& setting : m_p.values("set"))
+    {
+        if (setting.find('=') == std::string::npos || setting.front() == '=')
+        {
+            return Tools::usage("--set needs NAME=VALUE (got '" + setting + "')");
+        }
+    }
+
+    return AppBuild::kOk;
+}
+
+int InstallerBuild::buildComponent(const std::string& work, const std::string& identifier) const
+{
     const std::string rel = "Library/Application Support/Updraft/Setup/" + Tools::fileName(m_app);
-    const std::string root = work.path() + "/root";
-    const std::string scripts = work.path() + "/scripts";
+    const std::string root = work + "/root";
+    const std::string scripts = work + "/scripts";
     Tools::makeDir(root + "/Library/Application Support/Updraft/Setup");
     Tools::makeDir(scripts);
 
@@ -71,8 +90,8 @@ int InstallerBuild::run()
 
     Tools::setMode(scripts + "/postinstall", fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec |
                                                  fs::perms::others_read | fs::perms::others_exec);
-    const std::string component = work.path() + "/component.pkg";
 
+    const std::string component = work + "/component.pkg";
     if (!Tools::run("/usr/bin/pkgbuild",
     {
         "--root", root, "--identifier", identifier, "--version", m_version, "--scripts", scripts, "--install-location",
@@ -82,20 +101,25 @@ int InstallerBuild::run()
         return Tools::kFail;
     }
 
+    return AppBuild::kOk;
+}
+
+int InstallerBuild::buildProduct(const std::string& component, const std::string& identifier) const
+{
     const std::string outPkg = Tools::clean(m_p.value("output"));
     std::error_code ec;
     fs::remove(base::Fs::path(outPkg), ec);
-    std::vector<std::string> pb{ "--package", component };
+    std::vector<std::string> arguments{ "--package", component };
 
     if (m_p.isSet("sign"))
     {
-        pb.push_back("--sign");
-        pb.push_back(m_p.value("sign"));
+        arguments.push_back("--sign");
+        arguments.push_back(m_p.value("sign"));
     }
 
-    pb.push_back(outPkg);
+    arguments.push_back(outPkg);
 
-    if (!Tools::run("/usr/bin/productbuild", pb))
+    if (!Tools::run("/usr/bin/productbuild", arguments))
     {
         return Tools::kFail;
     }

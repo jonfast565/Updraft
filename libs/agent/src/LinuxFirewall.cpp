@@ -112,18 +112,17 @@ std::string LinuxFirewall::field(const std::string& text, const std::string& nam
     for (const std::string& raw : Text::split(text, '\n'))
     {
         const std::string line = Text::trimmed(raw);
-        if (const std::size_t colon = line.find(':'); colon != std::string::npos && line.find(' ') > colon)
+        const std::size_t colon = line.find(':');
+        const bool begins = colon != std::string::npos && line.find(' ') > colon;
+
+        if (begins)
         {
             in = line.substr(0, colon) == name;
-
-            if (in)
-            {
-                out += line.substr(colon + 1);
-            }
         }
-        else if (in)
+
+        if (in)
         {
-            out += " " + line;
+            out += begins ? line.substr(colon + 1) : " " + line;
         }
     }
 

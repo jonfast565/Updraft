@@ -63,44 +63,18 @@ std::optional<Url> Url::parse(std::string_view text)
     Url url;
     const auto colon = text.find(':');
 
-    if (colon == std::string_view::npos || colon == 0 || !Chars::alpha(text[0]))
+    if (colon == std::string_view::npos || !isScheme(text.substr(0, colon)))
     {
         return std::nullopt;
-    }
-
-    for (char c : text.substr(0, colon))
-    {
-        if (!Chars::alpha(c) && !Chars::digit(c) && c != '+' && c != '-' && c != '.')
-        {
-            return std::nullopt;
-        }
     }
 
     url.m_scheme = Chars::lower(text.substr(0, colon));
     std::string_view rest = text.substr(colon + 1);
 
-    if (const auto hash = rest.find('#'); hash != std::string_view::npos)
+    if (!cutTail(&rest, '#', &url.m_hasFragment, &url.m_fragment) ||
+        !cutTail(&rest, '?', &url.m_hasQuery, &url.m_query))
     {
-        if (!Chars::valid(rest.substr(hash + 1), ":@/?"))
-        {
-            return std::nullopt;
-        }
-
-        url.m_hasFragment = true;
-        url.m_fragment = std::string(rest.substr(hash + 1));
-        rest = rest.substr(0, hash);
-    }
-
-    if (const auto found = rest.find('?'); found != std::string_view::npos)
-    {
-        if (!Chars::valid(rest.substr(found + 1), ":@/?"))
-        {
-            return std::nullopt;
-        }
-
-        url.m_hasQuery = true;
-        url.m_query = std::string(rest.substr(found + 1));
-        rest = rest.substr(0, found);
+        return std::nullopt;
     }
 
     if (rest.substr(0, 2) == "//")
@@ -108,96 +82,13 @@ std::optional<Url> Url::parse(std::string_view text)
         url.m_hasAuthority = true;
         rest = rest.substr(2);
         const auto slash = rest.find('/');
-        std::string_view authority = rest.substr(0, slash);
+        const std::string_view authority = rest.substr(0, slash);
         rest = slash == std::string_view::npos ? std::string_view() : rest.substr(slash);
 
-        if (const auto at = authority.rfind('@'); at != std::string_view::npos)
+        if (!url.readAuthority(authority))
         {
-            if (!Chars::valid(authority.substr(0, at), ":"))
-            {
-                return std::nullopt;
-            }
-
-            url.m_userInfo = std::string(authority.substr(0, at));
-
-            if (url.m_userInfo.empty())
-            {
-                url.m_userInfo = "@"; // "https://@host" still names (empty) credentials
-            }
-
-            authority = authority.substr(at + 1);
+            return std::nullopt;
         }
-
-        std::string_view host = authority;
-
-        if (!authority.empty() && authority.front() == '[')
-        {
-            const auto close = authority.find(']');
-
-            if (close == std::string_view::npos)
-            {
-                return std::nullopt;
-            }
-
-            for (char c : authority.substr(1, close - 1))
-            {
-                if (!Chars::hex(c) && c != ':' && c != '.')
-                {
-                    return std::nullopt;
-                }
-            }
-
-            host = authority.substr(0, close + 1);
-            authority = authority.substr(close + 1);
-
-            if (!authority.empty() && authority.front() != ':')
-            {
-                return std::nullopt;
-            }
-        }
-        else
-        {
-            const auto pc = authority.find(':');
-            host = authority.substr(0, pc);
-            authority = pc == std::string_view::npos ? std::string_view() : authority.substr(pc);
-
-            if (!Chars::valid(host, "") || host.find('%') != std::string_view::npos)
-            {
-                return std::nullopt;
-            }
-        }
-
-        if (!authority.empty())
-        {
-            // ":port"
-            const std::string_view part = authority.substr(1);
-
-            if (part.empty() || part.size() > 5)
-            {
-                return std::nullopt;
-            }
-
-            int port = 0;
-
-            for (char c : part)
-            {
-                if (!Chars::digit(c))
-                {
-                    return std::nullopt;
-                }
-
-                port = port * 10 + (c - '0');
-            }
-
-            if (port > 65535)
-            {
-                return std::nullopt;
-            }
-
-            url.m_port = port;
-        }
-
-        url.m_host = Chars::lower(host);
     }
 
     if (!Chars::valid(rest, ":@/"))
@@ -207,6 +98,142 @@ std::optional<Url> Url::parse(std::string_view text)
 
     url.m_path = std::string(rest);
     return url;
+}
+
+bool Url::isScheme(std::string_view text)
+{
+    if (text.empty() || !Chars::alpha(text[0]))
+    {
+        return false;
+    }
+
+    for (const char c : text)
+    {
+        if (!Chars::alpha(c) && !Chars::digit(c) && c != '+' && c != '-' && c != '.')
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool Url::cutTail(std::string_view* rest, char mark, bool* found, std::string* tail)
+{
+    const auto at = rest->find(mark);
+
+    if (at == std::string_view::npos)
+    {
+        return true;
+    }
+
+    if (!Chars::valid(rest->substr(at + 1), ":@/?"))
+    {
+        return false;
+    }
+
+    *found = true;
+    *tail = std::string(rest->substr(at + 1));
+    *rest = rest->substr(0, at);
+    return true;
+}
+
+bool Url::readAuthority(std::string_view authority)
+{
+    if (const auto at = authority.rfind('@'); at != std::string_view::npos)
+    {
+        if (!Chars::valid(authority.substr(0, at), ":"))
+        {
+            return false;
+        }
+
+        m_userInfo = std::string(authority.substr(0, at));
+
+        if (m_userInfo.empty())
+        {
+            m_userInfo = "@"; // "https://@host" still names (empty) credentials
+        }
+
+        authority = authority.substr(at + 1);
+    }
+
+    const bool isBracketed = !authority.empty() && authority.front() == '[';
+    const auto length = isBracketed ? bracketedLength(authority) : nameLength(authority);
+
+    if (!length)
+    {
+        return false;
+    }
+
+    // what is left is ":port" or nothing
+    const std::string_view port = authority.substr(*length);
+    if (!port.empty() && (port.front() != ':' || !readPort(port.substr(1))))
+    {
+        return false;
+    }
+
+    m_host = Chars::lower(authority.substr(0, *length));
+    return true;
+}
+
+std::optional<std::size_t> Url::bracketedLength(std::string_view authority)
+{
+    const auto close = authority.find(']');
+
+    if (close == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+
+    for (const char c : authority.substr(1, close - 1))
+    {
+        if (!Chars::hex(c) && c != ':' && c != '.')
+        {
+            return std::nullopt;
+        }
+    }
+
+    return close + 1;
+}
+
+std::optional<std::size_t> Url::nameLength(std::string_view authority)
+{
+    const std::string_view host = authority.substr(0, authority.find(':'));
+
+    if (!Chars::valid(host, "") || host.find('%') != std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+
+    return host.size();
+}
+
+bool Url::readPort(std::string_view digits)
+{
+    if (digits.empty() || digits.size() > 5)
+    {
+        return false;
+    }
+
+    int port = 0;
+
+    for (const char c : digits)
+    {
+        if (!Chars::digit(c))
+        {
+            return false;
+        }
+
+        port = port * 10 + (c - '0');
+    }
+
+    if (port > 65535)
+    {
+        return false;
+    }
+
+    m_port = port;
+    return true;
 }
 
 std::string Url::authority() const

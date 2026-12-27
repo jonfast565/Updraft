@@ -49,6 +49,8 @@ public:
 
 private:
     static void nearest(int (&rgb)[3], Colours colours);
+    static void dot(SoftwareIcon::Pixel pixel, SoftwareIcon::Pixel paper, Colours colours, int* here, int* under,
+                    std::string* out);
     static std::string drawn(const std::string& category);
     bool fetchOne(const std::string& hash);
 

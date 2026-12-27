@@ -60,6 +60,29 @@ std::string LaunchServices::nativeDefault(const std::string& ext)
     }
 }
 
+// No answer in time. Usually macOS is showing the user a confirmation ("Do you want to change the default app…?"): the
+// change happens when they confirm, so this is not a failure.
+bool LaunchServices::withoutAnswer(const std::string& ext, const std::string& bundleId, std::string* err, bool* pending)
+{
+    if (nativeDefault(ext) == bundleId)
+    {
+        return true;
+    }
+
+    if (pending)
+    {
+        *pending = true;
+        return true;
+    }
+
+    if (err)
+    {
+        *err = "macOS did not confirm the default app for " + ext + " in time";
+    }
+
+    return false;
+}
+
 bool LaunchServices::nativeSetDefault(const std::string& ext, const std::string& bundleId, std::string* err,
                                       bool* pending)
 {
@@ -123,25 +146,7 @@ bool LaunchServices::nativeSetDefault(const std::string& ext, const std::string&
 
         if (!finished)
         {
-            // No answer in time. Usually macOS is showing the user a confirmation ("Do you want to change the default
-            // app…?"): the change happens when they confirm, so this is not a failure.
-            if (nativeDefault(ext) == bundleId)
-            {
-                return true;
-            }
-
-            if (pending)
-            {
-                *pending = true;
-                return true;
-            }
-
-            if (err)
-            {
-                *err = "macOS did not confirm the default app for " + ext + " in time";
-            }
-
-            return false;
+            return withoutAnswer(ext, bundleId, err, pending);
         }
 
         if (failure)

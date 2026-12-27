@@ -57,14 +57,14 @@ bool BlockReader::fill(Block* block)
         std::uint32_t times = 1;
         std::size_t index = 0;
 
-        if (kind < 2)
+        const bool again = kind < 2; // repeats() goes on to the next one
+
+        if (again && !repeats(&kind, &times, block->room))
         {
-            if (!repeats(&kind, &times, block->room))
-            {
-                return false;
-            }
+            return false;
         }
-        else
+
+        if (!again)
         {
             index = kind == 2 ? 1
                               : (std::size_t(1) << (kind - 2)) +

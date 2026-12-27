@@ -212,7 +212,12 @@ signals:
     void serverChosen(const QUrl& url);           // to remember the address; never carries a token
 
 private:
+    using JobMachines =
+        std::map<QString, QStringList>; // one command controls one command's work, on any of its machines
+
     void connectDesks();
+    ScriptDesk::Console scriptConsole();
+    PushAgain::Console pushConsole();
     void onConnection(bool ok, const QString& problem);
     void checkEvents();
     void loadRules();
@@ -221,6 +226,11 @@ private:
     std::string account() const;
     void askForKey(); // to open encrypted output
     void wake(const fleet::WakePlan& plan);
+    static QString whenResumed(qsizetype timed, qsizetype all); // of the paused jobs: those that are schedules
+    void controlSeveral(fleet::JobControl::Op op, const QList<QJsonObject>& jobs, const JobMachines& machines,
+                        const QString& later);
+    // None, and a notice says why, when one of them can't be made.
+    std::optional<std::vector<fleet::Command>> jobCommands(fleet::JobControl::Op op, const JobMachines& machines);
     void sendAtOnce(const fleet::Command& command, const QString& summary, PushController::Done done);
     void sendApproved(const BuiltCommand& built, const keys::KeyRef& key, PushController::Done done);
     void

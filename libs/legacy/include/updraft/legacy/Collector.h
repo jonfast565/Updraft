@@ -38,7 +38,7 @@ public:
     {}
 
     std::string refusal(const fleet::Collect& c) const; // the agent's codes
-    Made make(const fleet::Collect& c, const std::string& command, const std::string& machine) const;
+    Made make(const fleet::Collect& collect, const std::string& command, const std::string& machine) const;
 
 private:
     struct Found
@@ -57,6 +57,9 @@ private:
     };
 
     Entry find(const std::string& name) const;
+    void addFiles(const std::string& pattern, std::vector<Found>* files) const;         // that aren't among them yet
+    static std::int64_t sizeWith(const std::vector<Entry>& entries, std::int64_t tail); // of the archive
+    bundle::BundlePack::Entry packed(const Entry& entry, std::int64_t tail) const;
     std::int64_t tailFor(const std::vector<Entry>& entries,
                          std::int64_t room) const; // of each file; 0 = they don't fit at all
     bool read(const Found& f, std::int64_t tail, bundle::BundlePack::File* out) const;

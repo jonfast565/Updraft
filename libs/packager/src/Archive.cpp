@@ -94,20 +94,27 @@ bool Archive::isLitter(const std::string& name)
     return std::ranges::find(names, name) != names.end();
 }
 
+std::vector<fs::directory_entry> Archive::entriesOf(const std::string& folder, std::error_code& ec)
+{
+    std::vector<fs::directory_entry> found;
+
+    for (fs::directory_iterator it(Fs::path(folder), ec), end; !ec && it != end; it.increment(ec))
+    {
+        if (!isLitter(Fs::utf8(it->path().filename())))
+        {
+            found.push_back(*it);
+        }
+    }
+
+    return found;
+}
+
 std::string Archive::contents(std::string folder)
 {
     for (int depth = 0; depth < 8; ++depth)
     {
-        std::vector<fs::directory_entry> found;
         std::error_code ec;
-
-        for (fs::directory_iterator it(Fs::path(folder), ec), end; !ec && it != end; it.increment(ec))
-        {
-            if (!isLitter(Fs::utf8(it->path().filename())))
-            {
-                found.push_back(*it);
-            }
-        }
+        const std::vector<fs::directory_entry> found = entriesOf(folder, ec);
 
         const bool one = !ec && found.size() == 1 && !found.front().is_symlink(ec) && found.front().is_directory(ec);
         if (!one || Text::lower(Fs::utf8(found.front().path())).ends_with(".app"))

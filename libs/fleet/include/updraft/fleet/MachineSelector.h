@@ -64,9 +64,12 @@ public:
 
 private:
     static bool among(const std::vector<std::string>& all, const std::string& one);
+    // Each entry once; false: one that `valid` doesn't take.
+    static bool readEntries(const base::Json& list, bool (*valid)(const std::string&), std::vector<std::string>* out);
     static bool readPart(const base::Json& o, MachineSelector::Part* out, std::string* why);
     static base::Json partJson(const MachineSelector::Part& p);
     static void tagsIn(const base::Json& node, std::set<std::string>* out);
+    static void addSteering(const Part& part, const SmartGroups::Conditions& smart, std::set<std::string>* tags);
 
     static Verdict in(const Part& p, const Subject& m, const SmartGroups::Conditions& smart);
 };

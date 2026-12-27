@@ -96,6 +96,52 @@ std::string Catalog::problem() const
     return parse(dump(), &why) ? std::string() : why;
 }
 
+Json Catalog::packageJson(const Package& package)
+{
+    Json one = Json().set("id", package.id).set("name", package.name);
+
+    for (const auto& [key, value] :
+    {
+        std::pair{ "summary", &package.summary },
+        { "description", &package.description },
+        { "publisher", &package.publisher },
+        { "homepage", &package.homepage },
+        { "category", &package.category },
+        { "icon", &package.icon },
+        { "icon_plain", &package.iconPlain }
+    })
+    {
+        CatalogText::put(&one, key, *value);
+    }
+
+    for (const auto& [key, value] :
+         { std::pair{ "tags", &package.tags }, { "platforms", &package.platforms }, { "audience", &package.audience } })
+    {
+        CatalogText::put(&one, key, *value);
+    }
+
+    if (!package.listed)
+    {
+        one.set("listed", false);
+    }
+
+    if (package.approval)
+    {
+        one.set("approval", true);
+    }
+
+    if (!package.removable)
+    {
+        one.set("removable", false);
+    }
+
+    const auto signatures = Signatures::parse(package.grantSignatures, nullptr);
+    one.set(
+        "grant",
+        Json().set("text", package.grant).set("signatures", signatures ? signatures->toJson() : Json(Json::Array{})));
+    return one;
+}
+
 std::string Catalog::dump() const
 {
     Json json = Json().set("format", 1).set("serial", serial).set("issued", Time::toIso(issued));
@@ -137,49 +183,9 @@ std::string Catalog::dump() const
         json.set("collections", std::exchange(all, Json::Array{}));
     }
 
-    for (const Package& p : packages)
+    for (const Package& package : packages)
     {
-        Json one = Json().set("id", p.id).set("name", p.name);
-
-        for (const auto& [key, value] :
-        {
-            std::pair{ "summary", &p.summary },
-            { "description", &p.description },
-            { "publisher", &p.publisher },
-            { "homepage", &p.homepage },
-            { "category", &p.category },
-            { "icon", &p.icon },
-            { "icon_plain", &p.iconPlain }
-        })
-        {
-            CatalogText::put(&one, key, *value);
-        }
-
-        for (const auto& [key, value] :
-             { std::pair{ "tags", &p.tags }, { "platforms", &p.platforms }, { "audience", &p.audience } })
-        {
-            CatalogText::put(&one, key, *value);
-        }
-
-        if (!p.listed)
-        {
-            one.set("listed", false);
-        }
-
-        if (p.approval)
-        {
-            one.set("approval", true);
-        }
-
-        if (!p.removable)
-        {
-            one.set("removable", false);
-        }
-
-        const auto signatures = Signatures::parse(p.grantSignatures, nullptr);
-        one.set("grant",
-                Json().set("text", p.grant).set("signatures", signatures ? signatures->toJson() : Json(Json::Array{})));
-        all.push(std::move(one));
+        all.push(packageJson(package));
     }
 
     return json.set("packages", std::move(all)).dump(1) + "\n";

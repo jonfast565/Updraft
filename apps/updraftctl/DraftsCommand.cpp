@@ -250,8 +250,6 @@ int DraftsCommand::approve(const std::string& id) const
     }
 
     const bool needsTwo = m_p.isSet("two-people");
-    const bool script = found->command->action == CommandAction::RunScript;
-
     if (why = SecondApproval::pushProblem(*trust, found->command->action, key.key, needsTwo,
                                           found->command->unusuallyLong());
         !why.empty())
@@ -269,50 +267,22 @@ int DraftsCommand::approve(const std::string& id) const
         return kFail;
     }
 
-    // their serials are taken
-    const auto sent = call("GET", "/admin/commands", {}, &why);
-    const auto pending = sent ? call("GET", "/admin/pending", {}, &why) : std::nullopt;
+    const std::string account = TrustOption::accountOf(*trust, key.key);
+    const auto last = lastSerial(account, &why);
 
-    if (!pending)
+    if (!last)
     {
         return fail(why);
     }
 
-    const std::string account = TrustOption::accountOf(*trust, key.key);
-    const std::int64_t last = std::max(
-        CommandBuilder::highestSerial((*sent)["commands"], account, CommandVerifier::highestAllowedSerial(Time::now())),
-        SecondApproval::highestWaitingSerial(*pending, account));
-    auto built = CommandBuilder::again(
-        *found->command, { found->command->allMachines, found->command->hostGroups, found->command->machines },
-        Time::now(), last);
+    BuiltCommand built = again(*found->command, account, *last);
 
-    if (built.command)
+    if (found->command->action == CommandAction::RunScript)
     {
-        built.command->account = account; // before it is sealed: what is sealed is checked whole
-    }
-
-    if (needsTwo)
-    {
-        built = CommandBuilder::byTwoPeople(std::move(built));
-    }
-
-    if (script)
-    {
-        const auto sealed = SealedCommand::prepare(m_p, { m_server, m_p.value("token-file") }, &why);
-
-        if (!sealed)
+        if (const auto code = seal(*found->command, key.key, *trust, &built))
         {
-            return fail(why);
+            return *code;
         }
-
-        if (!sealed->agreed({ found->command->allMachines, found->command->hostGroups, found->command->machines },
-                            m_p.isSet("leave-out")))
-        {
-            std::cout << "not approved; it still waits\n";
-            return kFail;
-        }
-
-        built = sealed->seal(std::move(built), key.key, *trust, m_p.isSet("leave-out"));
     }
 
     if (!built.command)
@@ -320,7 +290,67 @@ int DraftsCommand::approve(const std::string& id) const
         return fail(built.error);
     }
 
-    if (needsTwo)
+    if (const int code = send(*built.command, key.key); code != kOk)
+    {
+        return code;
+    }
+
+    return settle(id, built.command->id);
+}
+
+std::optional<std::int64_t> DraftsCommand::lastSerial(const std::string& account, std::string* why) const
+{
+    // their serials are taken
+    const auto sent = call("GET", "/admin/commands", {}, why);
+    const auto pending = sent ? call("GET", "/admin/pending", {}, why) : std::nullopt;
+
+    if (!pending)
+    {
+        return std::nullopt;
+    }
+
+    return std::max(
+        CommandBuilder::highestSerial((*sent)["commands"], account, CommandVerifier::highestAllowedSerial(Time::now())),
+        SecondApproval::highestWaitingSerial(*pending, account));
+}
+
+BuiltCommand DraftsCommand::again(const Command& draft, const std::string& account, std::int64_t lastSerial) const
+{
+    auto built =
+        CommandBuilder::again(draft, { draft.allMachines, draft.hostGroups, draft.machines }, Time::now(), lastSerial);
+
+    if (built.command)
+    {
+        built.command->account = account; // before it is sealed: what is sealed is checked whole
+    }
+
+    return m_p.isSet("two-people") ? CommandBuilder::byTwoPeople(std::move(built)) : built;
+}
+
+std::optional<int> DraftsCommand::seal(const Command& draft, const std::string& secretKey, const updraft::Trust& trust,
+                                       BuiltCommand* built) const
+{
+    std::string why;
+    const auto sealed = SealedCommand::prepare(m_p, { m_server, m_p.value("token-file") }, &why);
+
+    if (!sealed)
+    {
+        return fail(why);
+    }
+
+    if (!sealed->agreed({ draft.allMachines, draft.hostGroups, draft.machines }, m_p.isSet("leave-out")))
+    {
+        std::cout << "not approved; it still waits\n";
+        return kFail;
+    }
+
+    *built = sealed->seal(std::move(*built), secretKey, trust, m_p.isSet("leave-out"));
+    return std::nullopt;
+}
+
+int DraftsCommand::send(const Command& command, const std::string& secretKey) const
+{
+    if (m_p.isSet("two-people"))
     {
         const auto admin =
             [this](const std::string& method, const std::string& path, const std::string& body, std::string* error)
@@ -328,31 +358,32 @@ int DraftsCommand::approve(const std::string& id) const
             return call(method, path, body, error);
         };
 
-        if (const int rc = SecondApproval::pushFirst(admin, *built.command, key.key, false); rc != kOk)
-        {
-            return rc;
-        }
+        return SecondApproval::pushFirst(admin, command, secretKey, false);
     }
-    else
+
+    std::string why;
+    const std::string envelope = CommandSigner::sign(command, secretKey);
+
+    if (envelope.empty())
     {
-        const std::string envelope = CommandSigner::sign(*built.command, key.key);
-
-        if (envelope.empty())
-        {
-            return fail("could not approve the command with that key");
-        }
-
-        if (!call("POST", "/admin/commands", envelope, &why))
-        {
-            return fail(why);
-        }
-
-        std::cout << "queued " << built.command->id << " (serial " << built.command->serial
-                  << "); machines pick it up at their next report\n";
+        return fail("could not approve the command with that key");
     }
 
+    if (!call("POST", "/admin/commands", envelope, &why))
+    {
+        return fail(why);
+    }
+
+    std::cout << "queued " << command.id << " (serial " << command.serial
+              << "); machines pick it up at their next report\n";
+    return kOk;
+}
+
+int DraftsCommand::settle(const std::string& id, const std::string& command) const
+{
+    std::string why;
     const std::string settled = std::string(kPath) + "/" + updraft::base::Url::percentEncode(id) + "/sent";
-    if (!call("POST", settled, Json().set("command", built.command->id).dump(), &why))
+    if (!call("POST", settled, Json().set("command", command).dump(), &why))
     {
         return fail("the command was sent, but the draft still waits (" + why +
                     "): deny it, or it could be sent twice");

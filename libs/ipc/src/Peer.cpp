@@ -148,6 +148,45 @@ bool Peer::stillWrites(std::intptr_t handle, const Peer& peer)
     return !user.empty() && sidText(reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid) == peer.user;
 }
 
+void Peer::readTokens(void* theirs, void* own)
+{
+    const auto theirUser = tokenInfo(theirs, TokenUser);
+    const auto ownUser = tokenInfo(own, TokenUser);
+    const auto groups = tokenInfo(theirs, TokenGroups);
+
+    if (theirUser.empty() || ownUser.empty())
+    {
+        return;
+    }
+
+    const PSID sid = reinterpret_cast<const TOKEN_USER*>(theirUser.data())->User.Sid;
+    known = true;
+    user = sidText(sid);
+    sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER*>(ownUser.data())->User.Sid) != FALSE;
+    admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE || hasAdministrators(groups);
+}
+
+// `groups`: TOKEN_GROUPS, or nothing. Only a group that is enabled counts.
+bool Peer::hasAdministrators(const std::vector<char>& groups)
+{
+    if (groups.empty())
+    {
+        return false;
+    }
+
+    const auto* list = reinterpret_cast<const TOKEN_GROUPS*>(groups.data());
+    for (DWORD i = 0; i < list->GroupCount; ++i)
+    {
+        if ((list->Groups[i].Attributes & SE_GROUP_ENABLED) &&
+            IsWellKnownSid(list->Groups[i].Sid, WinBuiltinAdministratorsSid))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 // The pipe's client process -> its token -> user SID and enabled groups.
 Peer Peer::of(std::intptr_t handle)
 {
@@ -180,30 +219,7 @@ Peer Peer::of(std::intptr_t handle)
 
     if (ok)
     {
-        const auto user = tokenInfo(tok, TokenUser);
-        const auto myUser = tokenInfo(mine, TokenUser);
-        const auto groups = tokenInfo(tok, TokenGroups);
-        if (!user.empty() && !myUser.empty())
-        {
-            const PSID sid = reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid;
-            peer.known = true;
-            peer.user = sidText(sid);
-            peer.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER*>(myUser.data())->User.Sid) != FALSE;
-            peer.admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
-
-            if (!groups.empty())
-            {
-                const auto* g = reinterpret_cast<const TOKEN_GROUPS*>(groups.data());
-                for (DWORD i = 0; i < g->GroupCount; ++i)
-                {
-                    if ((g->Groups[i].Attributes & SE_GROUP_ENABLED) &&
-                        IsWellKnownSid(g->Groups[i].Sid, WinBuiltinAdministratorsSid))
-                    {
-                        peer.admin = true;
-                    }
-                }
-            }
-        }
+        peer.readTokens(tok, mine);
     }
 
     if (tok)

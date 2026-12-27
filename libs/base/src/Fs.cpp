@@ -369,58 +369,10 @@ std::string Fs::cleanPath(std::string_view in)
 #else
     const bool unc = false;
 #endif
-    // the root: "/", "//" (UNC on Windows), or "C:/"; then segments
-    std::string root;
-    std::size_t i = 0;
-
-    if (unc)
-    {
-        root = "//";
-        i = 2;
-    }
-    else if (text[0] == '/')
-    {
-        root = "/";
-        i = 1;
-    }
-#ifdef _WIN32
-    else if (text.size() > 1 && text[1] == ':' && std::isalpha(static_cast<unsigned char>(text[0])))
-    {
-        root = text.substr(0, 2);
-        i = 2;
-
-        if (text.size() > 2 && text[2] == '/')
-        {
-            root += '/';
-            i = 3;
-        }
-    }
-#endif
-
-    std::vector<std::string> parts;
-
-    while (i <= text.size())
-    {
-        const std::size_t slash = std::min(text.find('/', i), text.size());
-        const std::string seg = text.substr(i, slash - i);
-        i = slash + 1;
-
-        if (seg.empty() || seg == ".")
-        {
-            continue;
-        }
-
-        if (seg == "..")
-        {
-            if (!parts.empty() && parts.back() != "..")
-            {
-                parts.pop_back();
-                continue;
-            } // else kept, as Qt kept it ("/..")
-        }
-
-        parts.push_back(seg);
-    }
+    // the root, then segments
+    std::size_t start = 0;
+    std::string root = rootOf(text, unc, &start);
+    const std::vector<std::string> parts = cleanSegments(text, start);
 
     if (unc && parts.empty())
     {
@@ -450,6 +402,69 @@ std::string Fs::cleanPath(std::string_view in)
     }
 
     return out;
+}
+
+// "/", "//" (UNC on Windows), or "C:/"; "" for a relative path. `*start` is where the segments begin.
+std::string Fs::rootOf(const std::string& text, bool isUnc, std::size_t* start)
+{
+    if (isUnc)
+    {
+        *start = 2;
+        return "//";
+    }
+
+    if (text[0] == '/')
+    {
+        *start = 1;
+        return "/";
+    }
+
+#ifdef _WIN32
+    const bool hasDrive = text.size() > 1 && text[1] == ':' && std::isalpha(static_cast<unsigned char>(text[0]));
+
+    if (hasDrive && text.size() > 2 && text[2] == '/')
+    {
+        *start = 3;
+        return text.substr(0, 3);
+    }
+
+    if (hasDrive)
+    {
+        *start = 2;
+        return text.substr(0, 2);
+    }
+#endif
+
+    *start = 0;
+    return {};
+}
+
+std::vector<std::string> Fs::cleanSegments(const std::string& text, std::size_t start)
+{
+    std::vector<std::string> parts;
+
+    std::size_t i = start;
+    while (i <= text.size())
+    {
+        const std::size_t slash = std::min(text.find('/', i), text.size());
+        const std::string segment = text.substr(i, slash - i);
+        i = slash + 1;
+
+        if (segment.empty() || segment == ".")
+        {
+            continue;
+        }
+
+        if (segment == ".." && !parts.empty() && parts.back() != "..")
+        {
+            parts.pop_back();
+            continue;
+        } // else kept, as Qt kept it ("/..")
+
+        parts.push_back(segment);
+    }
+
+    return parts;
 }
 
 std::string Fs::absolutePath(std::string_view in)

@@ -11,6 +11,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/ScriptChunk.h"
 #include "updraft/agent/ScriptResult.h"
+#include "updraft/base/Process.h"
 #include "updraft/fleet/Script.h"
 #include "updraft/fleet/ScriptCheck.h"
 
@@ -24,6 +25,8 @@
 
 namespace updraft::agent
 {
+
+class OutputChunker;
 
 // Runs the script of a verified run-script command: the body goes to a private (0700) scratch folder, which is deleted
 // afterwards, and the interpreter runs it without a shell, with a scrubbed environment and the command's time limit
@@ -61,6 +64,9 @@ public:
     static std::string missing(const std::string& interpreter, const std::string& os);
 
 private:
+    // `options` and `chunks` have to outlive what is returned.
+    static base::Process::Options processOptions(const Options& options, int timeoutSec, const std::string& folder,
+                                                 OutputChunker& chunks);
     static void evaluate(const fleet::Script& script, const std::string& captured, const Options& options,
                          ScriptResult* r);
     static bool checkHolds(const fleet::ScriptCheck& c, const std::string& captured, const ScriptResult& r,

@@ -22,6 +22,9 @@ using namespace updraft;
 class MainConsole
 {
 public:
+    static int main(QApplication& app);
+
+private:
     static int run(QApplication& app, QSettings& settings, const QUrl& url, const QString& token,
                    secret_store::SecretStore* store);
 };

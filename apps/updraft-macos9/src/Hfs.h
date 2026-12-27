@@ -7,6 +7,8 @@
 #pragma once
 #include <Files.h>
 
+#include <string>
+
 namespace updraft::macos9
 {
 
@@ -28,6 +30,8 @@ public:
 
 private:
     static HParamBlockRec block(const FSSpec& item);
+    static OSErr disk(const std::string& name, FSSpec* out);
+    static OSErr enter(short volume, long folder, const std::string& path, FSSpec* in);
     static OSErr old(short volume, long folder, const unsigned char* path, FSSpec* out);
 };
 

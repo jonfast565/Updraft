@@ -67,31 +67,29 @@ int InstallLogs::removeStale(const InstallLog& oldLog, const InstallLog& newLog)
 {
     std::set<std::pair<std::string, std::string>> keep;
 
-    for (const InstallLogEntry& e : newLog)
+    for (const InstallLogEntry& entry : newLog)
     {
-        keep.insert({ e.kind, e.target });
+        keep.insert({ entry.kind, entry.target });
     }
 
     std::vector<std::string> dirs;
     int removed = 0;
 
-    for (const InstallLogEntry& e : oldLog)
+    for (const InstallLogEntry& entry : oldLog)
     {
-        if (keep.contains({ e.kind, e.target }))
+        if (keep.contains({ entry.kind, entry.target }))
         {
             continue;
         }
 
-        if (e.kind == "file" || e.kind == "symlink" || e.kind == "pending_delete")
+        const bool isFile = entry.kind == "file" || entry.kind == "symlink" || entry.kind == "pending_delete";
+        if (isFile && uds::Files::removeFileOrLink(entry.target))
         {
-            if (uds::Files::removeFileOrLink(e.target))
-            {
-                ++removed;
-            }
+            ++removed;
         }
-        else if (e.kind == "dir")
+        else if (entry.kind == "dir")
         {
-            dirs.push_back(e.target);
+            dirs.push_back(entry.target);
         }
     }
 
@@ -102,13 +100,13 @@ int InstallLogs::removeStale(const InstallLog& oldLog, const InstallLog& newLog)
 
     std::ranges::sort(dirs, bySize);
 
-    for (const std::string& d : dirs)
+    for (const std::string& dir : dirs)
     {
         // only empty folders go
         std::error_code ec;
-        if (std::filesystem::is_directory(std::filesystem::symlink_status(base::Fs::path(d), ec)))
+        if (std::filesystem::is_directory(std::filesystem::symlink_status(base::Fs::path(dir), ec)))
         {
-            std::filesystem::remove(base::Fs::path(d), ec);
+            std::filesystem::remove(base::Fs::path(dir), ec);
         }
     }
 

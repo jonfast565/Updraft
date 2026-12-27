@@ -31,6 +31,8 @@ namespace updraft::agent
 {
 
 #ifdef _WIN32
+class Events;
+
 class WindowsMachine : public ManagedSystem
 {
     static std::wstring wide(const std::string& s)
@@ -75,6 +77,10 @@ private:
     // Only numbers go into it: what the operator looks for is looked for here, never in a query.
     static EVT_HANDLE query(const manage::LogFilter& filter, std::uint64_t ms, bool newestFirst);
 
+    // What comes after the past. `newest`: the last record number of each channel that was seen.
+    std::string follow(const manage::LogFilter& filter, const Sink& sink, Events& events,
+                       std::map<std::string, std::uint64_t> newest);
+
     template <class F>
     static void each(EVT_HANDLE all, F f)
     {
@@ -85,10 +91,7 @@ private:
             for (DWORD i = 0; i < count; ++i)
             {
                 const EventHandle one(some[i]);
-                if (more)
-                {
-                    more = f(one.get());
-                }
+                more = more && f(one.get());
             }
         }
     }

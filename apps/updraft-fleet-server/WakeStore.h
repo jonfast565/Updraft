@@ -41,6 +41,8 @@ private:
     };
 
     std::map<std::string, Entry> all() const;
+    // `senders`: by network, whoever may send there.
+    static void addNetwork(const Entry& entry, const std::map<std::string, Json>& senders, Json* machine);
 
     updraft::db::Database& m_db;
 };

@@ -83,8 +83,10 @@ private:
     bool versionRecord(const base::Json& o, const Plan& p, ApprovedRing* r);
 
     // A machine is in one ring and one command only: naming it twice would run the script twice.
-    bool commandRecord(const base::Json& o, ApprovedRing* r, std::set<std::string>* machines,
+    bool commandRecord(const base::Json& record, ApprovedRing* ring, std::set<std::string>* machines,
                        std::set<std::string>* commands);
+    bool sendRecord(const base::Json& record, Send* send, std::set<std::string>* machines,
+                    std::set<std::string>* commands);
 
     static bool plain(const std::string& s)
     {

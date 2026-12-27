@@ -372,6 +372,17 @@ Json PackageForm::different() const
     return out;
 }
 
+void PackageForm::fillNames(Grant* grant) const
+{
+    for (const std::string& manager : Grant::managers())
+    {
+        if (const QString name = text(manager.c_str()); !name.isEmpty())
+        {
+            grant->names[manager] = name.toStdString();
+        }
+    }
+}
+
 Grant PackageForm::grant() const
 {
     Grant grant;
@@ -382,15 +393,7 @@ Grant PackageForm::grant() const
     if (m_kind == System)
     {
         grant.kind = Grant::Kind::System;
-
-        for (const std::string& m : Grant::managers())
-        {
-            if (const QString name = text(m.c_str()); !name.isEmpty())
-            {
-                grant.names[m] = name.toStdString();
-            }
-        }
-
+        fillNames(&grant);
         return grant;
     }
 

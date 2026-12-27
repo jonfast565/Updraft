@@ -46,83 +46,100 @@ SelectorModel::SelectorModel(QObject* parent)
       m_rows({ "group", "text", "ticked" })
 {}
 
-// Every value of a category, also one that no machine has yet: a standing assignment can wait for it.
 QList<SelectorModel::One> SelectorModel::known(const QJsonArray& machines, const FleetSorting& sorting)
 {
     QMap<QString, int> groups;
     QMap<QString, int> tags;
-    QList<One> single;
 
-    for (const QJsonValue& v : machines)
+    for (const QJsonValue& value : machines)
     {
-        const QJsonObject object = v.toObject();
+        const QJsonObject machine = value.toObject();
 
-        for (const QJsonValue& g : object.value(u"host_groups").toArray())
+        for (const QJsonValue& group : machine.value(u"host_groups").toArray())
         {
-            ++groups[g.toString()];
+            ++groups[group.toString()];
         }
 
-        for (const QJsonValue& t : object.value(u"tags").toArray())
+        for (const QJsonValue& tag : machine.value(u"tags").toArray())
         {
-            ++tags[t.toString()];
+            ++tags[tag.toString()];
         }
+    }
 
-        single << One
+    QList<One> all = ofCategories(sorting, &tags);
+    all << ofCounts(QStringLiteral("group:"), tr("Host groups"), groups);
+
+    for (const auto& smart : sorting.groups().all())
+    {
+        all << One
         {
-            QStringLiteral("machine:") + object.value(u"id").toString(),
-            tr("Machines"),
-            MachinesModel::displayName(object)
+            QStringLiteral("smart:") + q(smart.id),
+            tr("Smart groups"),
+            q(smart.name)
         };
     }
 
-    const auto with = [](const QString& name, int n)
-    {
-        return tr("%1 (%2)").arg(name).arg(n);
-    };
+    all << ofCounts(QStringLiteral("tag:"), tr("Tags"), tags);
+    return all + ofMachines(machines);
+}
 
+QString SelectorModel::counted(const QString& name, int count)
+{
+    return tr("%1 (%2)").arg(name).arg(count);
+}
+
+// Every value of a category, also one that no machine has yet: a standing assignment can wait for it.
+QList<SelectorModel::One> SelectorModel::ofCategories(const FleetSorting& sorting, QMap<QString, int>* tags)
+{
     QList<One> all;
 
-    for (const auto& c : sorting.categories().all())
+    for (const auto& category : sorting.categories().all())
     {
-        for (const auto& value : c.values)
+        for (const auto& value : category.values)
         {
-            const QString tag = q(c.id + "." + value.id);
+            const QString tag = q(category.id + "." + value.id);
             all << One
             {
                 QStringLiteral("tag:") + tag,
-                q(c.name),
-                with(q(value.name), tags.take(tag))
+                q(category.name),
+                counted(q(value.name), tags->take(tag))
             };
         }
     }
 
-    for (auto it = groups.cbegin(); it != groups.cend(); ++it)
+    return all;
+}
+
+QList<SelectorModel::One> SelectorModel::ofCounts(const QString& prefix, const QString& group,
+                                                  const QMap<QString, int>& counts)
+{
+    QList<One> all;
+
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it)
     {
         all << One
         {
-            QStringLiteral("group:") + it.key(),
-            tr("Host groups"),
-            with(it.key(), it.value())
+            prefix + it.key(),
+            group,
+            counted(it.key(), it.value())
         };
     }
 
-    for (const auto& g : sorting.groups().all())
-    {
-        all << One
-        {
-            QStringLiteral("smart:") + q(g.id),
-            tr("Smart groups"),
-            q(g.name)
-        };
-    }
+    return all;
+}
 
-    for (auto it = tags.cbegin(); it != tags.cend(); ++it)
+QList<SelectorModel::One> SelectorModel::ofMachines(const QJsonArray& machines)
+{
+    QList<One> all;
+
+    for (const QJsonValue& value : machines)
     {
+        const QJsonObject machine = value.toObject();
         all << One
         {
-            QStringLiteral("tag:") + it.key(),
-            tr("Tags"),
-            with(it.key(), it.value())
+            QStringLiteral("machine:") + machine.value(u"id").toString(),
+            tr("Machines"),
+            MachinesModel::displayName(machine)
         };
     }
 
@@ -131,8 +148,8 @@ QList<SelectorModel::One> SelectorModel::known(const QJsonArray& machines, const
         return a.text.compare(b.text, Qt::CaseInsensitive) < 0;
     };
 
-    std::ranges::sort(single, isBefore);
-    return all + single;
+    std::ranges::sort(all, isBefore);
+    return all;
 }
 
 QStringList SelectorModel::keysOf(const Part& part)
@@ -180,12 +197,15 @@ SelectorModel::Part SelectorModel::part() const
 
     for (const QString& key : m_on)
     {
-        for (const SelectorModelKind& k : kKinds)
+        const auto isOfKind = [&key](const SelectorModelKind& kind)
         {
-            if (key.startsWith(QLatin1String(k.key)))
-            {
-                (part.*k.list).push_back(key.mid(QLatin1String(k.key).size()).toStdString());
-            }
+            return key.startsWith(QLatin1String(kind.key));
+        };
+
+        const auto kind = std::ranges::find_if(kKinds, isOfKind);
+        if (kind != std::end(kKinds))
+        {
+            (part.*kind->list).push_back(key.mid(QLatin1String(kind->key).size()).toStdString());
         }
     }
 

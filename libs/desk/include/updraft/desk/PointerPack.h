@@ -23,6 +23,10 @@ public:
     static std::shared_ptr<const Pointer::Look> open(const Messages::PointerLook& m); // null: damaged
     // What a backend has. Pixels that invert the screen become black with a light edge, seen on any ground.
     static std::shared_ptr<const Pointer::Look> look(const PointerShape& s, int hotX, int hotY);
+
+private:
+    static bool inverts(const PointerShape& s, int x, int y); // false outside of it
+    static std::uint32_t colourAt(const PointerShape& s, int x, int y);
 };
 
 } // namespace updraft::desk

@@ -75,21 +75,30 @@ std::string BlockDevices::dirOf(const std::string& name, std::string* disk) cons
 
 std::string BlockDevices::byNumber(const std::string& majorMinor) const
 {
-    for (const std::string& d : list(kBlock))
+    for (const std::string& disk : list(kBlock))
     {
-        const std::string dir = kBlock + "/" + d;
-
-        if (line(dir + "/dev") == majorMinor)
+        if (line(kBlock + "/" + disk + "/dev") == majorMinor)
         {
-            return d;
+            return disk;
         }
 
-        for (const std::string& p : list(dir))
+        if (std::string part = partByNumber(disk, majorMinor); !part.empty())
         {
-            if (p.starts_with(d) && line(dir + "/" + p + "/dev") == majorMinor)
-            {
-                return p;
-            }
+            return part;
+        }
+    }
+
+    return {};
+}
+
+std::string BlockDevices::partByNumber(const std::string& disk, const std::string& majorMinor) const
+{
+    const std::string dir = kBlock + "/" + disk;
+    for (const std::string& part : list(dir))
+    {
+        if (part.starts_with(disk) && line(dir + "/" + part + "/dev") == majorMinor)
+        {
+            return part;
         }
     }
 

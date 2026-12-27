@@ -82,7 +82,84 @@ bool Enrolment::read(const std::string& file, const std::string& sha256, Request
     return true;
 }
 
-std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why)
+std::optional<Json> Enrolment::ownFile(const Request& request, std::string* why)
+{
+    if (Fs::existsAny(request.config))
+    {
+        const auto text = Fs::readFile(request.config, CentralSettings::kMaxOwn, why);
+        const auto parsed = text ? Json::parse(*text, why) : std::nullopt;
+
+        if (!parsed || !parsed->isObject())
+        {
+            *why = request.config + ": " + (why->empty() ? "it is not an object" : *why);
+            return std::nullopt;
+        }
+
+        return parsed;
+    }
+
+    if (request.server.empty() || (request.rootFile.empty() && request.root.empty()))
+    {
+        *why = "there is no " + request.config + " yet: give --server and --root";
+        return std::nullopt;
+    }
+
+    Json object = Json::Object{};
+    object.set("scope", request.scope == Scope::User ? "user" : "system").set("products", Json::Array{});
+    return object;
+}
+
+bool Enrolment::setRoot(const Request& request, Json* object, std::string* why)
+{
+    if (request.rootFile.empty() && request.root.empty())
+    {
+        return true;
+    }
+
+    const auto pem =
+        request.root.empty() ? Fs::readFile(request.rootFile, Certificate::kMaxPem, why) : std::optional(request.root);
+    const auto root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
+
+    if (!root)
+    {
+        *why = (request.root.empty() ? request.rootFile : "the root certificate") + ": " + *why;
+        return false;
+    }
+
+    const std::string& has = (*object)["root_certificate"].asString();
+    if (!has.empty() && has != root->text())
+    {
+        *why = "this machine belongs to a fleet with another root certificate: remove " + request.config +
+               " and its state first";
+        return false;
+    }
+
+    object->set("root_certificate", root->text());
+    return true;
+}
+
+void Enrolment::setServer(const std::string& server, Json* object)
+{
+    if (server.empty())
+    {
+        return;
+    }
+
+    const std::string url = reportUrl(server);
+    Json report = (*object)["report"].isObject() ? (*object)["report"]
+                                                 : Json().set("commands", true).set("live", true).set("identify", true);
+    object->set("report", report.set("url", url));
+
+    if (!object->contains("source") && !object->contains("policy_repo"))
+    {
+        object->set("source",
+                    Json()
+                        .set("kind", "https")
+                        .set("url", url.substr(0, url.size() - std::string("v1/report").size()) + "updates/"));
+    }
+}
+
+std::optional<AgentConfig> Enrolment::prepare(const Request& request, std::string* why)
 {
     const auto fail = [why](const std::string& reason)
     {
@@ -90,76 +167,27 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
         return std::nullopt;
     };
 
-    const bool there = Fs::existsAny(r.config);
-    Json object = Json::Object{};
+    auto object = ownFile(request, why);
 
-    if (there)
+    if (!object)
     {
-        const auto text = Fs::readFile(r.config, CentralSettings::kMaxOwn, why);
-        const auto parsed = text ? Json::parse(*text, why) : std::nullopt;
-
-        if (!parsed || !parsed->isObject())
-        {
-            return fail(r.config + ": " + (why->empty() ? "it is not an object" : *why));
-        }
-
-        object = *parsed;
-    }
-    else
-    {
-        if (r.server.empty() || (r.rootFile.empty() && r.root.empty()))
-        {
-            return fail("there is no " + r.config + " yet: give --server and --root");
-        }
-
-        object.set("scope", r.scope == Scope::User ? "user" : "system").set("products", Json::Array{});
+        return std::nullopt;
     }
 
-    const std::string before = object.dump();
+    const std::string before = object->dump();
 
-    if (!r.rootFile.empty() || !r.root.empty())
+    if (!setRoot(request, &*object, why))
     {
-        const auto pem = r.root.empty() ? Fs::readFile(r.rootFile, Certificate::kMaxPem, why) : std::optional(r.root);
-        const auto root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
-
-        if (!root)
-        {
-            return fail((r.root.empty() ? r.rootFile : "the root certificate") + ": " + *why);
-        }
-
-        const std::string& has = object["root_certificate"].asString();
-        if (!has.empty() && has != root->text())
-        {
-            return fail("this machine belongs to a fleet with another root certificate: remove " + r.config +
-                        " and its state first");
-        }
-
-        object.set("root_certificate", root->text());
+        return std::nullopt;
     }
 
-    if (!r.server.empty())
-    {
-        const std::string url = reportUrl(r.server);
-        Json report = object["report"].isObject()
-                          ? object["report"]
-                          : Json().set("commands", true).set("live", true).set("identify", true);
-        object.set("report", report.set("url", url));
-
-        if (!object.contains("source") && !object.contains("policy_repo"))
-        {
-            object.set("source",
-                       Json()
-                           .set("kind", "https")
-                           .set("url", url.substr(0, url.size() - std::string("v1/report").size()) + "updates/"));
-        }
-    }
-
-    const std::string text = object.dump(2) + "\n";
+    setServer(request.server, &*object);
+    const std::string text = object->dump(2) + "\n";
     auto config = AgentConfig::fromJson(text, why);
 
     if (!config)
     {
-        return fail(r.config + ": " + *why);
+        return fail(request.config + ": " + *why);
     }
 
     if (config->report.url.empty())
@@ -167,9 +195,9 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
         return fail("this agent has no fleet server: give --server");
     }
 
-    config->file = r.config;
+    config->file = request.config;
 
-    if (object.dump() != before && !Fs::writeFileAtomic(r.config, text, Fs::Access::Private, why))
+    if (object->dump() != before && !Fs::writeFileAtomic(request.config, text, Fs::Access::Private, why))
     {
         return fail(*why);
     }

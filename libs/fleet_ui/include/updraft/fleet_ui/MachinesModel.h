@@ -100,6 +100,10 @@ public:
 
 private:
     QString display(const QJsonObject& m, int column) const;
+    static QVariant toolTip(const QJsonObject& machine, int column);
+    QVariant sortValue(const QJsonObject& machine, int column) const;
+    static ui_style::Tone columnTone(const QJsonObject& machine, int column);
+    void appendNew(const QJsonArray& machines, QHash<QString, QJsonObject> added); // added: by id
     void forget();
     QJsonArray m_rows;
     mutable QHash<QString, int> m_rowOf; // both by id, made when they are asked for

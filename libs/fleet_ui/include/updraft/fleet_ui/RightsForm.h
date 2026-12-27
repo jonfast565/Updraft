@@ -120,6 +120,7 @@ private:
     void countOthers(const TrustFile& file, const std::string& mine);
     QString tooMany() const;
     QString reachesFurther() const;
+    QStringList nameDoubts() const; // of the machines chosen, whose names nobody vouched for
     TrustFile m_file;
     std::set<std::string> m_automated; // machines of the other automation accounts
     QString m_server;

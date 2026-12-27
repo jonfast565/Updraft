@@ -442,40 +442,13 @@ void TimesForm::look()
     m_ruleProblem =
         m_kind == Words ? QString::fromStdString(fleet::DayRule::parse(m_rule.toStdString()).error()) : QString();
 
-    const auto s =
+    const auto times =
         m_on && m_kind == Words && m_ruleProblem.isEmpty() && fromProblem().isEmpty() && dateProblem().isEmpty()
             ? made()
             : std::nullopt;
-    if (s)
+    if (times)
     {
-        const auto now = base::Time::now();
-        const auto shown = [](base::TimePoint t)
-        {
-            return QtTime::fromStd(t).toLocalTime();
-        };
-
-        m_ruleProblem = QString::fromStdString(s->rule.problem());
-
-        for (const auto day : m_ruleProblem.isEmpty() ? s->rule.days() : std::vector<RuleTimes::Day>())
-        {
-            for (const auto at : s->rule.startsOn(day))
-            {
-                if (at > now && at < s->until)
-                {
-                    m_runs[shown(at).date()] << QLocale().toString(shown(at).time(), QStringLiteral("HH:mm"));
-                }
-            }
-        }
-
-        for (const auto at : m_ruleProblem.isEmpty() ? s->upcoming(now, now, kNext) : std::vector<base::TimePoint>())
-        {
-            m_next << QLocale().toString(shown(at), tr("ddd, MMM d, HH:mm"));
-        }
-
-        if (m_ruleProblem.isEmpty() && m_next.isEmpty())
-        {
-            m_ruleProblem = tr("It has no such day before its last day");
-        }
+        workOut(*times);
     }
 
     if (!later() && m_page > 0)
@@ -484,6 +457,48 @@ void TimesForm::look()
     }
 
     emit changed();
+}
+
+QDateTime TimesForm::shown(base::TimePoint at)
+{
+    return QtTime::fromStd(at).toLocalTime();
+}
+
+void TimesForm::workOut(const TaskSchedule& times)
+{
+    const auto now = base::Time::now();
+    m_ruleProblem = QString::fromStdString(times.rule.problem());
+
+    if (!m_ruleProblem.isEmpty())
+    {
+        return;
+    }
+
+    for (const auto day : times.rule.days())
+    {
+        addDay(times, day, now);
+    }
+
+    for (const auto at : times.upcoming(now, now, kNext))
+    {
+        m_next << QLocale().toString(shown(at), tr("ddd, MMM d, HH:mm"));
+    }
+
+    if (m_next.isEmpty())
+    {
+        m_ruleProblem = tr("It has no such day before its last day");
+    }
+}
+
+void TimesForm::addDay(const TaskSchedule& times, RuleTimes::Day day, base::TimePoint now)
+{
+    for (const auto at : times.rule.startsOn(day))
+    {
+        if (at > now && at < times.until)
+        {
+            m_runs[shown(at).date()] << QLocale().toString(shown(at).time(), QStringLiteral("HH:mm"));
+        }
+    }
 }
 
 QDate TimesForm::firstMonth() const

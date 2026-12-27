@@ -10,16 +10,30 @@ void WelcomePage::enter()
 
     if (m_says.mode() != Mode::Uninstall && !m_session.program().requirements.empty())
     {
-        for (const uds::RequirementStatus& r : m_session.requirements())
-        {
-            if (!r.met)
-            {
-                r.willInstall ? m_installs << SetupWords::q(r.what) : m_missing << SetupWords::q(r.message);
-            }
-        }
+        checkRequirements();
     }
 
     emit changed();
+}
+
+void WelcomePage::checkRequirements()
+{
+    for (const uds::RequirementStatus& requirement : m_session.requirements())
+    {
+        if (requirement.met)
+        {
+            continue;
+        }
+
+        if (requirement.willInstall)
+        {
+            m_installs << SetupWords::q(requirement.what);
+        }
+        else
+        {
+            m_missing << SetupWords::q(requirement.message);
+        }
+    }
 }
 
 QString WelcomePage::why() const

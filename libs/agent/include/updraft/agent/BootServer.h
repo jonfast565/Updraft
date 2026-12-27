@@ -29,6 +29,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace updraft::http
@@ -106,6 +107,9 @@ private:
     static std::vector<const fleet::FileRef*> profileFiles(const NetbootConfig& c, const fleet::BootProfile& p);
     static std::string agentExtension(const fleet::BootProfile& p);
     static bool hashMatches(const std::string& path, const std::string& sha256);
+
+    std::string profileRefusal(const fleet::BootProfile& profile) const;
+    std::vector<std::pair<std::string, fleet::FileRef>> filesToCheck() const; // each once, with the first host of it
 
     void route(const std::shared_ptr<http::Responder>& r, const http::Request& q);
     void serveBoot(const std::shared_ptr<http::Responder>& r, const std::string& mac);

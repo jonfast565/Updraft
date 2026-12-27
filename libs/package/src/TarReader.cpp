@@ -99,6 +99,31 @@ std::optional<Error> TarReader::block(const char* b)
 
     m_zeroBlocks = 0;
 
+    TarEntry entry;
+
+    if (auto err = readHeader(b, &entry))
+    {
+        return err;
+    }
+
+    if (m_h.onEntry && !m_h.onEntry(entry))
+    {
+        return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
+    }
+
+    m_dataLeft = entry.size;
+    m_padLeft = entry.size ? (TarFormat::kBlock - entry.size % TarFormat::kBlock) % TarFormat::kBlock : 0;
+
+    if (m_dataLeft == 0)
+    {
+        return endEntry();
+    }
+
+    return std::nullopt;
+}
+
+std::optional<Error> TarReader::readHeader(const char* b, TarEntry* entry)
+{
     quint64 stored = 0;
     if (!parseOctal(b + 148, 8, &stored) || stored != TarFormat::sumHeader(b))
     {
@@ -110,15 +135,14 @@ std::optional<Error> TarReader::block(const char* b)
         return Error(Error::Kind::Parse, "unsupported archive format (not POSIX ustar)");
     }
 
-    TarEntry entry;
-    entry.type = b[156] == '\0' ? '0' : b[156];
+    entry->type = b[156] == '\0' ? '0' : b[156];
     const std::string name = field(b, 100);
     const std::string prefix = field(b + 345, 155);
-    entry.path = prefix.empty() ? name : prefix + '/' + name;
+    entry->path = prefix.empty() ? name : prefix + '/' + name;
 
-    if (!entry.path.empty() && entry.path.back() == '/')
+    if (!entry->path.empty() && entry->path.back() == '/')
     {
-        entry.path.pop_back();
+        entry->path.pop_back();
     }
 
     quint64 mode = 0;
@@ -134,23 +158,16 @@ std::optional<Error> TarReader::block(const char* b)
         return Error(Error::Kind::Parse, "corrupt archive: bad size field (large-file extensions are not supported)");
     }
 
-    entry.mode = int(mode & 07777);
-    entry.linkName = field(b + 157, 100);
+    entry->mode = int(mode & 07777);
+    entry->linkName = field(b + 157, 100);
 
-    if (entry.type != '0' && entry.type != '5')
+    if (entry->type != '0' && entry->type != '5')
     {
-        const char t = entry.type;
-        const char* kind = t == '1'                 ? "hard link"
-                           : t == '2'               ? "symbolic link"
-                           : (t == 'x' || t == 'g') ? "pax extended header"
-                           : (t == 'L' || t == 'K') ? "GNU long-name extension"
-                           : (t == '3' || t == '4') ? "device node"
-                           : t == '6'               ? "FIFO"
-                                                    : "special";
-        return Error(Error::Kind::Parse, "unsupported archive entry '" + entry.path + "' (" + kind + ")");
+        return Error(Error::Kind::Parse,
+                     "unsupported archive entry '" + entry->path + "' (" + kindOf(entry->type) + ")");
     }
 
-    if (entry.type == '5')
+    if (entry->type == '5')
     {
         size = 0;
     }
@@ -160,17 +177,38 @@ std::optional<Error> TarReader::block(const char* b)
         return Error(Error::Kind::Parse, "corrupt archive: absurd entry size");
     }
 
-    entry.size = qint64(size);
+    entry->size = qint64(size);
+    return std::nullopt;
+}
 
-    if (m_h.onEntry && !m_h.onEntry(entry))
+// The kinds of entry a package can't have, in words.
+const char* TarReader::kindOf(char type)
+{
+    switch (type)
     {
-        return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
+    case '1':
+        return "hard link";
+    case '2':
+        return "symbolic link";
+    case 'x':
+    case 'g':
+        return "pax extended header";
+    case 'L':
+    case 'K':
+        return "GNU long-name extension";
+    case '3':
+    case '4':
+        return "device node";
+    case '6':
+        return "FIFO";
+    default:
+        return "special";
     }
+}
 
-    m_dataLeft = entry.size;
-    m_padLeft = entry.size ? (TarFormat::kBlock - entry.size % TarFormat::kBlock) % TarFormat::kBlock : 0;
-
-    if (m_dataLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd())
+std::optional<Error> TarReader::endEntry()
+{
+    if (m_h.onEntryEnd && !m_h.onEntryEnd())
     {
         return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
     }
@@ -188,71 +226,80 @@ std::optional<Error> TarReader::feed(const char* data, qint64 size)
     qint64 pos = 0;
     while (pos < size)
     {
-        if (m_end)
+        qint64 taken = 0;
+
+        if (const auto err = take(data + pos, size - pos, &taken))
         {
-            // Anything after the end marker must be zero padding (compressors/tar tools pad to 10 KiB).
-            for (; pos < size; ++pos)
-            {
-                if (data[pos])
-                {
-                    return Error(Error::Kind::Parse, "unexpected data after the end of the archive");
-                }
-            }
-
-            break;
-        }
-
-        if (m_dataLeft > 0)
-        {
-            const qint64 n = std::min(m_dataLeft, size - pos);
-
-            if (m_h.onData && !m_h.onData(data + pos, n))
-            {
-                return m_failure.value_or(Error(Error::Kind::Parse, "entry data refused"));
-            }
-
-            m_dataLeft -= n;
-            pos += n;
-
-            if (m_dataLeft == 0 && m_padLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd())
-            {
-                return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
-            }
-
-            continue;
-        }
-
-        if (m_padLeft > 0)
-        {
-            const qint64 n = std::min(m_padLeft, size - pos);
-            m_padLeft -= n;
-            pos += n;
-
-            if (m_padLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd())
-            {
-                return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
-            }
-
-            continue;
-        }
-
-        const qint64 need = TarFormat::kBlock - qint64(m_buf.size());
-        const qint64 n = std::min(need, size - pos);
-        m_buf.append(data + pos, size_t(n));
-        pos += n;
-
-        if (m_buf.size() != size_t(TarFormat::kBlock))
-        {
-            continue;
-        }
-
-        const auto err = block(m_buf.data());
-        m_buf.clear();
-
-        if (err)
-        {
-            m_failure = err;
             return err;
+        }
+
+        pos += taken;
+    }
+
+    return std::nullopt;
+}
+
+std::optional<Error> TarReader::take(const char* data, qint64 size, qint64* taken)
+{
+    if (m_end)
+    {
+        *taken = size;
+        return checkRest(data, size);
+    }
+
+    if (m_dataLeft > 0)
+    {
+        return takeData(data, size, taken);
+    }
+
+    if (m_padLeft > 0)
+    {
+        *taken = std::min(m_padLeft, size);
+        m_padLeft -= *taken;
+        return m_padLeft == 0 ? endEntry() : std::nullopt;
+    }
+
+    const qint64 need = TarFormat::kBlock - qint64(m_buf.size());
+    *taken = std::min(need, size);
+    m_buf.append(data, size_t(*taken));
+
+    if (m_buf.size() != size_t(TarFormat::kBlock))
+    {
+        return std::nullopt;
+    }
+
+    const auto err = block(m_buf.data());
+    m_buf.clear();
+
+    if (err)
+    {
+        m_failure = err;
+    }
+
+    return err;
+}
+
+std::optional<Error> TarReader::takeData(const char* data, qint64 size, qint64* taken)
+{
+    *taken = std::min(m_dataLeft, size);
+
+    if (m_h.onData && !m_h.onData(data, *taken))
+    {
+        return m_failure.value_or(Error(Error::Kind::Parse, "entry data refused"));
+    }
+
+    m_dataLeft -= *taken;
+    return m_dataLeft == 0 && m_padLeft == 0 ? endEntry() : std::nullopt;
+}
+
+// Anything after the end marker must be zero padding (compressors/tar tools pad to 10 KiB).
+std::optional<Error> TarReader::checkRest(const char* data, qint64 size)
+{
+    for (qint64 i = 0; i < size; ++i)
+    {
+        if (data[i])
+        {
+            return Error(Error::Kind::Parse, "unexpected data after the end of the archive");
         }
     }
 

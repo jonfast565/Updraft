@@ -334,6 +334,22 @@ VmSource FusionHost::source(const std::string& vmx)
     return source;
 }
 
+std::set<std::string> FusionHost::vmxFilesIn(const std::filesystem::path& bundle)
+{
+    std::set<std::string> files;
+
+    std::error_code ec;
+    for (const auto& file : std::filesystem::directory_iterator(bundle, ec))
+    {
+        if (file.path().extension() == ".vmx")
+        {
+            files.insert(Fs::utf8(file.path()));
+        }
+    }
+
+    return files;
+}
+
 // Fusion has no command for it: its own list of VMs, and the folder it makes them in.
 std::optional<std::vector<VmOther>> FusionHost::others(std::string*)
 {
@@ -354,16 +370,9 @@ std::optional<std::vector<VmOther>> FusionHost::others(std::string*)
     }
 
     std::error_code ec;
-    std::error_code inner;
     for (const auto& bundle : std::filesystem::directory_iterator(home / "Virtual Machines.localized", ec))
     {
-        for (const auto& file : std::filesystem::directory_iterator(bundle.path(), inner))
-        {
-            if (file.path().extension() == ".vmx")
-            {
-                files.insert(Fs::utf8(file.path()));
-            }
-        }
+        files.merge(vmxFilesIn(bundle.path()));
     }
 
     std::vector<VmOther> all;
@@ -380,10 +389,10 @@ std::optional<std::vector<VmOther>> FusionHost::others(std::string*)
     return all;
 }
 
-VmCreated FusionHost::create(const VmCreate& c)
+VmCreated FusionHost::create(const VmCreate& wanted)
 {
-    const fleet::VmEntry& entry = c.entry;
-    const std::string vmx = vmxPath(c.dir, entry.name);
+    const fleet::VmEntry& entry = wanted.entry;
+    const std::string vmx = vmxPath(wanted.dir, entry.name);
     const std::string bundle = Fs::utf8(Fs::path(vmx).parent_path());
 
     if (Fs::existsAny(bundle))
@@ -391,63 +400,20 @@ VmCreated FusionHost::create(const VmCreate& c)
         return { {}, {}, "exists", vmx + " is already there" };
     }
 
-    base::Process::Outcome outcome;
-    if (entry.spec)
+    if (const VmCreated made = entry.spec ? madeNew(wanted, vmx, bundle) : cloned(wanted, vmx); !made.code.empty())
     {
-        // vmcli writes NAME.vmx into the folder it is given, so it gets the bundle; a bundle it left half made is
-        // removed (it was not there before: "exists" above).
-        outcome = m_exec(m_vmcli, { "VM", "Create", "-n", entry.name, "-d", bundle, "-c", guestType(*entry.spec) });
-
-        if (!outcome.ok() || !Fs::existsAny(vmx))
-        {
-            std::error_code ec;
-            std::filesystem::remove_all(Fs::path(bundle), ec);
-
-            return
-            {
-                {},
-                {},
-                "tool",
-                !outcome.ok() ? failure("vmcli VM Create", outcome) : "vmcli VM Create made no " + vmx
-            };
-        }
-
-        const std::string disk = Fs::utf8(Fs::path(vmx).parent_path() / (entry.name + ".vmdk"));
-        std::error_code ec;
-        std::filesystem::remove(Fs::path(disk),
-                                ec); // VM Create's own 20 GB disk, which the .vmx does not use: made to size below
-
-        if (!c.disk.empty())
-        {
-            if (const std::string why = takeDisk(c.disk, disk); !why.empty())
-            {
-                return { vmx, {}, "tool", why };
-            }
-        }
-        else if (outcome = m_exec(m_vmcli,
-        {
-            vmx, "Disk", "Create", "-f", disk, "-a", "lsilogic", "-s", std::to_string(entry.spec->diskGib) + "GB", "-t",
-            "0"
-        });
-                 !outcome.ok())
-        {
-            return { vmx, {}, "tool", failure("vmcli Disk Create", outcome) };
-        }
-    }
-    else if (const VmCreated copy = cloned(c, vmx); !copy.code.empty())
-    {
-        return copy;
+        return made;
     }
 
-    if (!c.bootDisk.empty())
+    if (!wanted.bootDisk.empty())
     {
-        if (const std::string why = attachBootDisk(vmx, c.bootDisk); !why.empty())
+        if (const std::string why = attachBootDisk(vmx, wanted.bootDisk); !why.empty())
         {
             return { vmx, {}, "tool", why };
         }
     }
 
-    for (const auto& [key, value] : entries(c, bool(entry.spec)))
+    for (const auto& [key, value] : entries(wanted, bool(entry.spec)))
     {
         if (const std::string why = set(vmx, key, value); !why.empty())
         {
@@ -456,6 +422,43 @@ VmCreated FusionHost::create(const VmCreate& c)
     }
 
     return { vmx, macFrom(Fs::readFile(vmx, 1 << 20).value_or("")), {}, {} };
+}
+
+VmCreated FusionHost::madeNew(const VmCreate& wanted, const std::string& vmx, const std::string& bundle)
+{
+    const fleet::VmEntry& entry = wanted.entry;
+    // vmcli writes NAME.vmx into the folder it is given, so it gets the bundle; a bundle it left half made is
+    // removed (it was not there before: "exists" in create()).
+    const auto created =
+        m_exec(m_vmcli, { "VM", "Create", "-n", entry.name, "-d", bundle, "-c", guestType(*entry.spec) });
+    std::error_code ec;
+
+    if (!created.ok() || !Fs::existsAny(vmx))
+    {
+        std::filesystem::remove_all(Fs::path(bundle), ec);
+
+        return
+        {
+            {},
+            {},
+            "tool",
+            !created.ok() ? failure("vmcli VM Create", created) : "vmcli VM Create made no " + vmx
+        };
+    }
+
+    const std::string disk = Fs::utf8(Fs::path(vmx).parent_path() / (entry.name + ".vmdk"));
+    std::filesystem::remove(Fs::path(disk),
+                            ec); // VM Create's own 20 GB disk, which the .vmx does not use: made to size below
+
+    if (!wanted.disk.empty())
+    {
+        const std::string why = takeDisk(wanted.disk, disk);
+        return why.empty() ? VmCreated{} : VmCreated{ vmx, {}, "tool", why };
+    }
+
+    const std::string size = std::to_string(entry.spec->diskGib) + "GB";
+    const auto sized = m_exec(m_vmcli, { vmx, "Disk", "Create", "-f", disk, "-a", "lsilogic", "-s", size, "-t", "0" });
+    return sized.ok() ? VmCreated{} : VmCreated{ vmx, {}, "tool", failure("vmcli Disk Create", sized) };
 }
 
 std::string FusionHost::start(const std::string& vmx)

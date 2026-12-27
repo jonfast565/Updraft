@@ -16,7 +16,9 @@
 #include "updraft/fleet/VmSpec.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -83,6 +85,8 @@ public:
 private:
     std::string set(const std::string& vmx, const std::string& key, const std::string& value);
     VmCreated cloned(const VmCreate& c, const std::string& vmx);
+    VmCreated madeNew(const VmCreate& wanted, const std::string& vmx, const std::string& bundle); // no code = done
+    static std::set<std::string> vmxFilesIn(const std::filesystem::path& bundle);
     std::string detachBootDisk(const std::string& vmx);
     std::string oneCard(const std::string& vmx);
     std::string attachBootDisk(const std::string& vmx, const std::string& image);

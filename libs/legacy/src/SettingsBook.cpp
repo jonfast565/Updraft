@@ -81,16 +81,21 @@ std::vector<const SettingsBook::Row*> SettingsBook::rows() const
 
     for (const std::string& section : SettingWords::sections())
     {
-        for (const Row& r : m_drafts.rows()->rows)
-        {
-            if (SettingWords::of(r.path).section == section && fits(r))
-            {
-                all.push_back(&r);
-            }
-        }
+        addRows(section, &all);
     }
 
     return all;
+}
+
+void SettingsBook::addRows(const std::string& section, std::vector<const Row*>* all) const
+{
+    for (const Row& row : m_drafts.rows()->rows)
+    {
+        if (SettingWords::of(row.path).section == section && fits(row))
+        {
+            all->push_back(&row);
+        }
+    }
 }
 
 const SettingsBook::Row* SettingsBook::row() const
@@ -104,19 +109,21 @@ std::vector<std::string> SettingsBook::views() const
 {
     std::vector<std::string> all(std::begin(kViews), std::end(kViews));
 
-    if (m_drafts.rows())
+    if (!m_drafts.rows())
     {
-        for (const std::string& s : SettingWords::sections())
-        {
-            const auto matches = [&](const Row& r)
-            {
-                return SettingWords::of(r.path).section == s;
-            };
+        return all;
+    }
 
-            if (std::any_of(m_drafts.rows()->rows.begin(), m_drafts.rows()->rows.end(), matches))
-            {
-                all.push_back(out(s));
-            }
+    for (const std::string& section : SettingWords::sections())
+    {
+        const auto isInSection = [&](const Row& row)
+        {
+            return SettingWords::of(row.path).section == section;
+        };
+
+        if (std::any_of(m_drafts.rows()->rows.begin(), m_drafts.rows()->rows.end(), isInSection))
+        {
+            all.push_back(out(section));
         }
     }
 
@@ -193,42 +200,25 @@ std::vector<SettingsBook::Line> SettingsBook::lines() const
 
     if (first())
     {
-        for (const Row* r : rows())
+        for (const Row* row : rows())
         {
-            all.push_back(line(*r));
+            all.push_back(line(*row));
         }
     }
 
     if (m_level == Level::Entries)
     {
-        for (const auto& e : m_editor.rows())
+        for (const auto& row : m_editor.rows())
         {
-            all.push_back({ out(e.text), out(e.line), {} });
+            all.push_back({ out(row.text), out(row.line), {} });
         }
     }
 
     if (m_level == Level::Fields)
     {
-        for (const auto& f : fields())
+        for (const auto& field : fields())
         {
-            std::string text = f.kind == SettingPart::Choice   ? f.choices[std::size_t(f.choice)]
-                               : f.kind == SettingPart::Secret ? f.set || !f.text.empty() ? "Set" : "Not set"
-                                                               : Text::replaceAll(f.text, "\n", ", ");
-
-            if (f.kind == SettingPart::Days)
-            {
-                text.clear();
-
-                for (const std::string& d : Text::split(f.text, ' '))
-                {
-                    if (!d.empty())
-                    {
-                        text += (text.empty() ? "" : ", ") + dayName(d);
-                    }
-                }
-            }
-
-            all.push_back({ out(f.label), out(text), {} });
+            all.push_back({ out(field.label), out(textOf(field)), {} });
         }
     }
 
@@ -237,9 +227,9 @@ std::vector<SettingsBook::Line> SettingsBook::lines() const
         return all;
     }
 
-    for (const Tick& t : m_ticks)
+    for (const Tick& tick : m_ticks)
     {
-        all.push_back({ out(dayName(t.name)), t.on ? "Yes" : "No", {} });
+        all.push_back({ out(dayName(tick.name)), tick.on ? "Yes" : "No", {} });
     }
 
     if (!fixedNames())
@@ -248,6 +238,36 @@ std::vector<SettingsBook::Line> SettingsBook::lines() const
     }
 
     return all;
+}
+
+std::string SettingsBook::textOf(const Editor::Field& field)
+{
+    if (field.kind == SettingPart::Choice)
+    {
+        return field.choices[std::size_t(field.choice)];
+    }
+
+    if (field.kind == SettingPart::Secret)
+    {
+        return field.set || !field.text.empty() ? "Set" : "Not set";
+    }
+
+    if (field.kind != SettingPart::Days)
+    {
+        return Text::replaceAll(field.text, "\n", ", ");
+    }
+
+    std::string text;
+
+    for (const std::string& day : Text::split(field.text, ' '))
+    {
+        if (!day.empty())
+        {
+            text += (text.empty() ? "" : ", ") + dayName(day);
+        }
+    }
+
+    return text;
 }
 
 void SettingsBook::choose(int row)
@@ -308,33 +328,7 @@ SettingsBook::Field SettingsBook::field() const
 
     if (first())
     {
-        const Row* currentRow = row();
-        const auto now = m_drafts.now(*currentRow);
-        const Kind kind = m_editor.kind();
-
-        const auto* local = LocalSettings::find(currentRow->path);
-        if ((kind != Kind::Options && kind != Kind::Text) || (local && *local->fixed))
-        {
-            return field;
-        }
-
-        field.label = out(SettingWords::of(currentRow->path).name);
-        field.can = whyNot(*currentRow).empty();
-        const bool flag = entry()->type == Type::Flag;
-        field.control = kind == Kind::Text ? Control::Text : flag ? Control::Check : Control::Choice;
-        field.on = now.value.asBool();
-        field.text = out(m_editor.text());
-
-        if (kind == Kind::Options && !flag)
-        {
-            for (const std::string& w : m_editor.optionWords())
-            {
-                field.choices.push_back(out(w));
-            }
-        }
-
-        field.choice = m_editor.option();
-        return field;
+        return settingField();
     }
 
     if (m_level == Level::Ticks)
@@ -358,14 +352,47 @@ SettingsBook::Field SettingsBook::field() const
 
     field.control = one.kind == SettingPart::Choice ? Control::Choice : Control::Text;
 
-    for (const std::string& c : one.choices)
+    for (const std::string& choice : one.choices)
     {
-        field.choices.push_back(out(c));
+        field.choices.push_back(out(choice));
     }
 
     field.choice = one.choice;
     field.text = out(one.text);
     field.secret = one.kind == SettingPart::Secret;
+    return field;
+}
+
+// The same in the first list: only a setting without parts has one.
+SettingsBook::Field SettingsBook::settingField() const
+{
+    Field field;
+    const Row* chosen = row();
+    const auto now = m_drafts.now(*chosen);
+    const Kind kind = m_editor.kind();
+
+    const auto* local = LocalSettings::find(chosen->path);
+    if ((kind != Kind::Options && kind != Kind::Text) || (local && *local->fixed))
+    {
+        return field;
+    }
+
+    field.label = out(SettingWords::of(chosen->path).name);
+    field.can = whyNot(*chosen).empty();
+    const bool flag = entry()->type == Type::Flag;
+    field.control = kind == Kind::Text ? Control::Text : flag ? Control::Check : Control::Choice;
+    field.on = now.value.asBool();
+    field.text = out(m_editor.text());
+
+    if (kind == Kind::Options && !flag)
+    {
+        for (const std::string& word : m_editor.optionWords())
+        {
+            field.choices.push_back(out(word));
+        }
+    }
+
+    field.choice = m_editor.option();
     return field;
 }
 
@@ -401,20 +428,12 @@ std::string SettingsBook::tickProblem() const
 
     if (!m_part.empty())
     {
-        for (const SettingPart& p : m_editor.shape()->parts)
-        {
-            if (p.key == (m_part == Editor::kValue ? "" : m_part) && p.check)
-            {
-                return p.check(name);
-            }
-        }
-
-        return {};
+        return partProblem(name);
     }
 
-    const auto hasName = [&](const Tick& t)
+    const auto hasName = [&](const Tick& tick)
     {
-        return t.name == name;
+        return tick.name == name;
     };
 
     if (std::any_of(m_ticks.begin(), m_ticks.end(), hasName))
@@ -423,6 +442,19 @@ std::string SettingsBook::tickProblem() const
     }
 
     return SettingCheck::text(entry()->path, name, kOld);
+}
+
+std::string SettingsBook::partProblem(const std::string& name) const
+{
+    for (const SettingPart& part : m_editor.shape()->parts)
+    {
+        if (part.key == (m_part == Editor::kValue ? "" : m_part) && part.check)
+        {
+            return part.check(name);
+        }
+    }
+
+    return {};
 }
 
 std::string SettingsBook::aboutRow(const Row& r) const
@@ -821,63 +853,68 @@ void SettingsBook::openTicks(const std::string& part)
 {
     m_part = part;
     m_ticks.clear();
-    const auto has = [this](const std::string& n)
-    {
-        const auto hasName = [&](const Tick& t)
-        {
-            return t.name == n;
-        };
-
-        return std::any_of(m_ticks.begin(), m_ticks.end(), hasName);
-    };
 
     if (part.empty())
     {
-        const auto known = m_known.find(entry()->path);
-        for (const std::string& n : known != m_known.end() ? known->second : SettingCheck::known(*entry()))
-        {
-            const auto& now = m_editor.names();
-            m_ticks.push_back({ n, std::find(now.begin(), now.end(), n) != now.end() });
-        }
-
-        for (const std::string& n : m_editor.names())
-        {
-            if (!has(n))
-            {
-                m_ticks.push_back({ n, true });
-            }
-        }
+        addNames();
     }
 
-    for (const auto& f : fields())
+    for (const auto& field : fields())
     {
-        if (part.empty() || f.key != part)
+        if (!part.empty() && field.key == part)
         {
-            continue;
-        }
-
-        const auto now = Text::split(f.text, f.kind == SettingPart::Days ? ' ' : '\n');
-        if (f.kind == SettingPart::Days)
-        {
-            for (const char* d : kDays)
-            {
-                m_ticks.push_back({ d, std::find(now.begin(), now.end(), d) != now.end() });
-            }
-        }
-        else
-        {
-            for (const std::string& l : now)
-            {
-                if (!Text::trimmed(l).empty())
-                {
-                    m_ticks.push_back({ l, true });
-                }
-            }
+            addTicks(field);
         }
     }
 
     m_level = Level::Ticks;
     choose(0);
+}
+
+// What this computer has to choose from, and what is chosen besides.
+void SettingsBook::addNames()
+{
+    const auto known = m_known.find(entry()->path);
+    for (const std::string& name : known != m_known.end() ? known->second : SettingCheck::known(*entry()))
+    {
+        const auto& now = m_editor.names();
+        m_ticks.push_back({ name, std::find(now.begin(), now.end(), name) != now.end() });
+    }
+
+    for (const std::string& name : m_editor.names())
+    {
+        const auto hasName = [&](const Tick& tick)
+        {
+            return tick.name == name;
+        };
+
+        if (std::none_of(m_ticks.begin(), m_ticks.end(), hasName))
+        {
+            m_ticks.push_back({ name, true });
+        }
+    }
+}
+
+void SettingsBook::addTicks(const Editor::Field& field)
+{
+    if (field.kind == SettingPart::Days)
+    {
+        const auto now = Text::split(field.text, ' ');
+        for (const char* day : kDays)
+        {
+            m_ticks.push_back({ day, std::find(now.begin(), now.end(), day) != now.end() });
+        }
+
+        return;
+    }
+
+    for (const std::string& line : Text::split(field.text, '\n'))
+    {
+        if (!Text::trimmed(line).empty())
+        {
+            m_ticks.push_back({ line, true });
+        }
+    }
 }
 
 void SettingsBook::takeTicks()
@@ -984,24 +1021,33 @@ std::string SettingsBook::title() const
 
     if (m_editor.listed() && m_level != Level::Entries)
     {
-        for (const auto& e : m_editor.rows())
-        {
-            if (e.id == m_editor.chosen())
-            {
-                all += ": " + e.text;
-            }
-        }
+        all += entryTitle();
     }
 
-    for (const auto& f : fields())
+    for (const auto& field : fields())
     {
-        if (!m_part.empty() && f.key == m_part)
+        if (!m_part.empty() && field.key == m_part)
         {
-            all += ": " + f.label;
+            all += ": " + field.label;
         }
     }
 
     return out(all);
+}
+
+std::string SettingsBook::entryTitle() const
+{
+    std::string all;
+
+    for (const auto& row : m_editor.rows())
+    {
+        if (row.id == m_editor.chosen())
+        {
+            all += ": " + row.text;
+        }
+    }
+
+    return all;
 }
 
 // Whatever the check after it said: the settings are saved, unless the client says that they are not.

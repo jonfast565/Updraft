@@ -183,7 +183,19 @@ signals:
     void approveDone();
 
 private:
+    using Offers = std::map<QString, QVariantMap>; // by key, each once
+
+    struct Stand
+    {
+        QString machine;
+        SystemReport::States states;
+    };
+
     void offerKnown(const QJsonArray& machines);
+    static QStringList channelsOf(const QJsonArray& machines);
+    QStringList reportedGroups() const;
+    // What it sets, and to what: "Updates: Channel", "stable".
+    static std::vector<std::pair<QString, QString>> changesOf(const keys::MachineDesk::Waiting& waiting);
 
     static QString keyOf(const Place& p) { return p.scope + u':' + p.name; }
 
@@ -208,14 +220,18 @@ private:
     void showSettings();
     void showOffers();
     void showStands();
-
-    struct Stand
-    {
-        QString machine;
-        SystemReport::States states;
-    };
-
-    std::vector<Stand> standsOf(const std::string& path) const; // of this place's machines
+    std::vector<Place> placesOf(const QString& scope) const;
+    QVariantMap placeRow(const Place& place, const QString& title) const;
+    void addOffer(Offers* found, const Place& place, const QString& text,
+                  const QString& line) const; // if the search finds it
+    void offerCategories(Offers* found) const;
+    void offerGroups(Offers* found) const;
+    void offerMachines(Offers* found) const;
+    static int standTone(bool wrong, bool fine);
+    QList<QVariantMap> entryStands(const std::vector<Stand>& stands) const;
+    QList<QVariantMap> machineStands(const std::vector<Stand>& stands) const;
+    static void shorten(QList<QVariantMap>* rows, const QString& key); // to the first few, and how many more
+    std::vector<Stand> standsOf(const std::string& path) const;        // of this place's machines
     bool covers(const QJsonObject& machine) const;
     bool asleep(const SettingsSchema::Entry& e, const base::Json& here, const base::Json& everyone) const;
     QString standNote(const std::string& path) const; // "" = all of it is in place, or nobody said

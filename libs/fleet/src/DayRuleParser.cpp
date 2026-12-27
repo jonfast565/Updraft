@@ -797,6 +797,14 @@ bool DayRuleParser::dayGroup(std::vector<Days>* out)
     return numbered(out);
 }
 
+void DayRuleParser::addLater(std::vector<Days>* all, std::size_t from, int offset)
+{
+    for (std::size_t i = from; i < all->size(); ++i)
+    {
+        (*all)[i].later.push_back(offset);
+    }
+}
+
 // days = day-group , { list-and , ( day-group | later ) }
 bool DayRuleParser::days(std::vector<Days>* out)
 {
@@ -832,11 +840,7 @@ bool DayRuleParser::days(std::vector<Days>* out)
 
         if (later(&offset))
         {
-            for (std::size_t i = group; i < got.size(); ++i)
-            {
-                got[i].later.push_back(offset);
-            }
-
+            addLater(&got, group, offset);
             continue;
         }
 
@@ -854,17 +858,31 @@ bool DayRuleParser::days(std::vector<Days>* out)
     return true;
 }
 
-// cycle = ( "every" | "each" ) , [ count ] , period | "daily" | "weekly" | ...
-bool DayRuleParser::cycle(Cycle* c)
+template <class List>
+bool DayRuleParser::cycleIn(const List& all, int count, Cycle* c)
 {
-    struct Name
+    const auto isNext = [this](const CycleWord& one)
     {
-        std::string_view word;
-        Cycle::Unit unit;
-        int n;
+        return is(one.word);
     };
 
-    static constexpr Name periods[] =
+    const auto it = std::find_if(std::begin(all), std::end(all), isNext);
+
+    if (it == std::end(all))
+    {
+        return false;
+    }
+
+    ++m_at;
+    c->unit = it->unit;
+    c->n = it->n * count;
+    return true;
+}
+
+// period = "day" | "days" | "week" | ...
+bool DayRuleParser::period(int count, Cycle* c)
+{
+    static constexpr CycleWord periods[] =
     {
         {
             "day",
@@ -928,7 +946,13 @@ bool DayRuleParser::cycle(Cycle* c)
         }
     };
 
-    static constexpr Name single[] =
+    return cycleIn(periods, count, c);
+}
+
+// "daily" | "weekly" | ...
+bool DayRuleParser::cycleWord(Cycle* c)
+{
+    static constexpr CycleWord words[] =
     {
         {
             "daily",
@@ -977,40 +1001,27 @@ bool DayRuleParser::cycle(Cycle* c)
         }
     };
 
+    return cycleIn(words, 1, c);
+}
+
+// cycle = ( "every" | "each" ) , [ count ] , period | "daily" | "weekly" | ...
+bool DayRuleParser::cycle(Cycle* c)
+{
     const std::size_t start = m_at;
-    const auto one = [&](const auto& names, int n)
-    {
-        const auto matches = [this](const Name& x)
-        {
-            return is(x.word);
-        };
-
-        const auto it = std::find_if(std::begin(names), std::end(names), matches);
-
-        if (it == std::end(names))
-        {
-            return false;
-        }
-
-        ++m_at;
-        c->unit = it->unit;
-        c->n = it->n * n;
-        return true;
-    };
 
     if (!takeAny({ "every", "each" }))
     {
-        return one(single, 1);
+        return cycleWord(c);
     }
 
-    int n = 1;
+    int number = 1;
 
-    if (!count(&n) && stopped())
+    if (!count(&number) && stopped())
     {
         return false;
     }
 
-    if (one(periods, n))
+    if (period(number, c))
     {
         return true;
     }
@@ -1169,52 +1180,47 @@ bool DayRuleParser::onWeekend()
     return back(start);
 }
 
+// What follows "the" in a target; None: nothing that fits, and the position may have moved.
+DayRule::Shift DayRuleParser::targetAfterThe()
+{
+    if (takeAll({ "friday", "before" }))
+    {
+        return Shift::Before;
+    }
+
+    if (takeAll({ "monday", "after" }))
+    {
+        return Shift::After;
+    }
+
+    if (weekdayWord())
+    {
+        if (take("before"))
+        {
+            return Shift::Before;
+        }
+
+        return take("after") ? Shift::After : Shift::None;
+    }
+
+    const Shift shift = take("previous")                    ? Shift::Before
+                        : take("next")                      ? Shift::After
+                        : takeAny({ "nearest", "closest" }) ? Shift::Nearest
+                                                            : Shift::None;
+    return shift != Shift::None && weekdayWord() ? shift : Shift::None;
+}
+
 // target = "the" , ( "friday" , "before" | "monday" , "after" | weekday-word , ( "before" | "after" ) | ( "previous" |
 // "next" | "nearest" | "closest" ) , weekday-word )
-bool DayRuleParser::target(Shift* s)
+bool DayRuleParser::target(Shift* shift)
 {
     const std::size_t start = m_at;
-    const auto to = [s](Shift shift)
+
+    const Shift found = take("the") ? targetAfterThe() : Shift::None;
+    if (found != Shift::None)
     {
-        *s = shift;
+        *shift = found;
         return true;
-    };
-
-    if (take("the"))
-    {
-        if (takeAll({ "friday", "before" }))
-        {
-            return to(Shift::Before);
-        }
-
-        if (takeAll({ "monday", "after" }))
-        {
-            return to(Shift::After);
-        }
-
-        if (weekdayWord())
-        {
-            if (take("before"))
-            {
-                return to(Shift::Before);
-            }
-
-            if (take("after"))
-            {
-                return to(Shift::After);
-            }
-        }
-        else
-        {
-            const Shift shift = take("previous")                    ? Shift::Before
-                                : take("next")                      ? Shift::After
-                                : takeAny({ "nearest", "closest" }) ? Shift::Nearest
-                                                                    : Shift::None;
-            if (shift != Shift::None && weekdayWord())
-            {
-                return to(shift);
-            }
-        }
     }
 
     m_at = start;

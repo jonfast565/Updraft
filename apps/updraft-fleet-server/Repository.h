@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -128,6 +129,14 @@ private:
     Answer place(const std::string& id, TimePoint now);
     Json describe(const std::string& product, const std::string& tag, const Json& policy, const updraft::Trust& trust,
                   TimePoint now) const;
+    // Whose certificate the release goes by, nullopt = nobody's in the trust file.
+    static std::optional<std::string> approverOf(const updraft::Trust& trust, const std::string& manifest,
+                                                 const std::string& signature);
+    static void findTags(const std::filesystem::path& product, std::set<std::pair<std::string, std::string>>* found);
+    // Takes out of the upload what the release has already; an answer when there is nothing to upload, or it can't be.
+    std::optional<Answer> joinExisting(Upload* upload, std::map<std::string, std::int64_t>* sizes);
+    Json progress(const Upload& upload) const; // its files, and how much of each is there
+    bool lacksIcon(const Json& change, bool plain) const;
     static std::string append(File* f, const std::string& path, std::string_view bytes);
     static void check(File* f, const std::string& path); // goes on with it, for a while
 

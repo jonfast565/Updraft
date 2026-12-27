@@ -71,6 +71,14 @@ private:
 
     static bool openPipe(int fds[2], std::string* err);
 
+    // The pipes the options ask for; -1 stays in the ends of one that isn't needed.
+    bool openPipes(int fds[2], int errFds[2]);
+
+    // Where the child's stdout and stderr go.
+    void addOutput(posix_spawn_file_actions_t* fa, int outputFd, int errorFd) const;
+
+    static void closeOpen(int fd); // nothing for -1
+
 public:
     static std::vector<char*> argv(const std::string& program, const std::vector<std::string>& args);
 

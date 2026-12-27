@@ -110,22 +110,8 @@ BundleMaker::Entry BundleMaker::gather(const std::string& name, const Options& o
         0
     };
 
-    std::vector<std::string> paths;
     std::vector<std::string> names;
-
-    const auto patterns = o.entries.find(name);
-    for (const std::string& p : patterns == o.entries.end() ? std::vector<std::string>{} : patterns->second)
-    {
-        for (const std::string& f : OwnFile::find(p, o.never))
-        {
-            if (std::find(paths.begin(), paths.end(), f) == paths.end())
-            {
-                paths.push_back(f);
-            }
-        }
-    }
-
-    for (const std::string& p : paths)
+    for (const std::string& path : pathsOf(name, o))
     {
         if (cancelled(o))
         {
@@ -133,27 +119,57 @@ BundleMaker::Entry BundleMaker::gather(const std::string& name, const Options& o
         }
 
         const std::int64_t max = std::min(tail, *room);
-        auto t = int(entry.files.size()) < BundlePack::kMaxFiles && max > 0 ? OwnFile::tail(p, max) : OwnFile::Tail{};
+        const bool hasRoom = int(entry.files.size()) < BundlePack::kMaxFiles && max > 0;
+        auto newest = hasRoom ? OwnFile::tail(path, max) : OwnFile::Tail{};
 
-        if (!t.ok)
+        if (!newest.ok)
         {
             ++entry.skipped;
             continue;
         }
 
-        *room -= std::int64_t(t.data.size());
-        std::string safeName = BundlePack::safeName(fileName(p));
+        *room -= std::int64_t(newest.data.size());
+        std::string safeName = BundlePack::safeName(fileName(path));
 
         for (int i = 2; std::find(names.begin(), names.end(), safeName) != names.end(); ++i)
         {
-            safeName = std::to_string(i) + "-" + BundlePack::safeName(fileName(p));
+            safeName = std::to_string(i) + "-" + BundlePack::safeName(fileName(path));
         }
 
         names.push_back(safeName);
-        entry.files.push_back({ safeName, std::move(t.data), t.size });
+        entry.files.push_back({ safeName, std::move(newest.data), newest.size });
     }
 
     return entry;
+}
+
+std::vector<std::string> BundleMaker::pathsOf(const std::string& name, const Options& o)
+{
+    std::vector<std::string> paths;
+    const auto patterns = o.entries.find(name);
+
+    if (patterns == o.entries.end())
+    {
+        return paths;
+    }
+
+    for (const std::string& pattern : patterns->second)
+    {
+        addNew(OwnFile::find(pattern, o.never), &paths);
+    }
+
+    return paths;
+}
+
+void BundleMaker::addNew(const std::vector<std::string>& found, std::vector<std::string>* paths)
+{
+    for (const std::string& path : found)
+    {
+        if (std::find(paths->begin(), paths->end(), path) == paths->end())
+        {
+            paths->push_back(path);
+        }
+    }
 }
 
 std::string BundleMaker::archive(const std::vector<Entry>& entries, const Options& o)

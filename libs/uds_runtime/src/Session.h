@@ -166,13 +166,9 @@ inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOption
         result.rollback = journal.rollback();
         result.rolledBack = result.rollback.ok;
 
-        if (!failCallback.empty())
+        if (!failCallback.empty() && m.runCallback(failCallback) == Flow::Fail)
         {
-            const Flow callback = m.runCallback(failCallback);
-            if (callback == Flow::Fail)
-            {
-                warnings.push_back(failCallback + " failed: " + m.error);
-            }
+            warnings.push_back(failCallback + " failed: " + m.error);
         }
 
         if (result.rollback.ok)

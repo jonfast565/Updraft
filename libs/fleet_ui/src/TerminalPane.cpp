@@ -371,75 +371,21 @@ void TerminalPane::paint(QPainter& p, bool focused, const QColor& ring)
 
 // Cells that look alike are drawn together. Anything but plain letters is drawn by itself, so that no character moves
 // or reorders its neighbours.
-void TerminalPane::drawLine(QPainter& p, std::int64_t line, qreal y) const
+void TerminalPane::drawLine(QPainter& painter, std::int64_t line, qreal y) const
 {
-    struct Look
-    {
-        QColor fore;
-        QColor back;
-        bool bold = false;
-        bool italic = false;
-        bool underline = false;
-        bool strike = false;
-        bool operator==(const Look&) const = default;
-    };
-
     QString run;
     Look now;
     int start = 0;
     const auto flush = [&](int end)
     {
         const QRectF box(kMargin + start * m_cell.width(), y, (end - start) * m_cell.width(), m_cell.height());
-
-        if (now.back != kBackground)
-        {
-            p.fillRect(box, now.back);
-        }
-
-        if (run.trimmed().isEmpty() && !now.underline && !now.strike)
-        {
-            return;
-        }
-
-        QFont font = m_font;
-        font.setBold(now.bold);
-        font.setItalic(now.italic);
-        font.setUnderline(now.underline);
-        font.setStrikeOut(now.strike);
-        p.setFont(font);
-        p.setPen(now.fore);
-        p.drawText(QPointF(box.x(), y + m_ascent), run);
+        drawRun(painter, box, now, run);
     };
 
     for (int col = 0; col < m_screen->cols();)
     {
         const Cell cell = m_screen->cell(line, col);
-
-        Look look
-        {
-            colour(cell.foreground, kForeground),
-            colour(cell.background, kBackground),
-            cell.bold,
-            cell.italic,
-            cell.underline,
-            cell.strike
-        };
-
-        if (cell.reverse)
-        {
-            std::swap(look.fore, look.back);
-        }
-
-        if (selected(line, col))
-        {
-            look.back = kSelection;
-        }
-
-        if (cell.hidden)
-        {
-            look.fore = look.back;
-        }
-
+        const Look look = lookOf(cell, selected(line, col));
         const bool plain = cell.width == 1 && (cell.text.empty() || (cell.text.size() == 1 && cell.text[0] < 0x7f));
 
         if (!run.isEmpty() && (!plain || !(look == now)))
@@ -471,6 +417,58 @@ void TerminalPane::drawLine(QPainter& p, std::int64_t line, qreal y) const
     {
         flush(m_screen->cols());
     }
+}
+
+TerminalPane::Look TerminalPane::lookOf(const Cell& cell, bool isSelected)
+{
+    Look look
+    {
+        colour(cell.foreground, kForeground),
+        colour(cell.background, kBackground),
+        cell.bold,
+        cell.italic,
+        cell.underline,
+        cell.strike
+    };
+
+    if (cell.reverse)
+    {
+        std::swap(look.fore, look.back);
+    }
+
+    if (isSelected)
+    {
+        look.back = kSelection;
+    }
+
+    if (cell.hidden)
+    {
+        look.fore = look.back;
+    }
+
+    return look;
+}
+
+void TerminalPane::drawRun(QPainter& painter, const QRectF& box, const Look& look, const QString& run) const
+{
+    if (look.back != kBackground)
+    {
+        painter.fillRect(box, look.back);
+    }
+
+    if (run.trimmed().isEmpty() && !look.underline && !look.strike)
+    {
+        return;
+    }
+
+    QFont font = m_font;
+    font.setBold(look.bold);
+    font.setItalic(look.italic);
+    font.setUnderline(look.underline);
+    font.setStrikeOut(look.strike);
+    painter.setFont(font);
+    painter.setPen(look.fore);
+    painter.drawText(QPointF(box.x(), box.y() + m_ascent), run);
 }
 
 QRectF TerminalPane::cursorRect() const

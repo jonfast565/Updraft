@@ -170,109 +170,131 @@ int LoginCommand::run(const std::vector<std::string>& args, const World& world)
     return login(client, line.value("user"), line.isSet("sso"));
 }
 
-int LoginCommand::login(Client& c, const std::string& user, bool sso)
+SignIn::Options LoginCommand::optionsOf(Client& client)
 {
     SignIn::Options options;
-    const auto m_offer = [&](const SignIn::Options& x)
+    const auto take = [&](const SignIn::Options& offered)
     {
-        options = x;
-        c.loop.stop();
+        options = offered;
+        client.loop.stop();
     };
 
-    c.signIn.options(m_offer);
-    c.loop.run();
+    client.signIn.options(take);
+    client.loop.run();
+    return options;
+}
 
+std::string LoginCommand::problemOf(const Client& client, const SignIn::Options& options, const std::string& user,
+                                    bool sso)
+{
     if (!options.reached)
     {
-        return c.fail("can't reach the fleet server");
+        return "can't reach the fleet server";
     }
 
     if (!options.accounts)
     {
-        return c.fail("this server has no accounts yet (it is older); use --token-file");
+        return "this server has no accounts yet (it is older); use --token-file";
     }
 
     if (sso && options.ssoName.empty())
     {
-        return c.fail("this server has no company sign-in");
+        return "this server has no company sign-in";
     }
 
     if (!sso && user.empty())
     {
-        return c.fail(options.ssoName.empty() ? "say who you are with --user NAME"
-                                              : "use --user NAME, or --sso to sign in with " + options.ssoName);
+        return options.ssoName.empty() ? "say who you are with --user NAME"
+                                       : "use --user NAME, or --sso to sign in with " + options.ssoName;
     }
 
-    if (!c.world.store.persistent())
+    if (!client.world.store.persistent())
     {
-        return c.fail(
-            "this computer has no secret store to keep a session in, and it is not written to a file; use the console, or UPDRAFT_FLEET_TOKEN");
+        return "this computer has no secret store to keep a session in, and it is not written to a file; use the console, or UPDRAFT_FLEET_TOKEN";
+    }
+
+    return {};
+}
+
+int LoginCommand::loginWithCompany(Client& client, const SignIn::Options& options)
+{
+    const auto open = [&](const std::string& url)
+    {
+        client.world.err << "Sign in with " << options.ssoName << " in your browser. If it does not open:\n  " << url
+                         << "\n";
+        client.world.openBrowser(url); // the address is on screen too
+        return true;
+    };
+
+    const auto start = [&](SignIn::Done done)
+    {
+        client.signIn.sso(options, open, std::move(done));
+    };
+
+    const auto result = client.wait(start);
+    return result.kind == Kind::SignedIn ? keep(client, result.session) : client.fail(result.message);
+}
+
+int LoginCommand::login(Client& client, const std::string& user, bool sso)
+{
+    const SignIn::Options options = optionsOf(client);
+
+    if (const std::string problem = problemOf(client, options, user, sso); !problem.empty())
+    {
+        return client.fail(problem);
     }
 
     if (sso)
     {
-        const auto open = [&](const std::string& url)
-        {
-            c.world.err << "Sign in with " << options.ssoName << " in your browser. If it does not open:\n  " << url
-                        << "\n";
-            c.world.openBrowser(url); // the address is on screen too
-            return true;
-        };
-
-        const auto start = [&](SignIn::Done done)
-        {
-            c.signIn.sso(options, open, std::move(done));
-        };
-
-        const auto result = c.wait(start);
-        return result.kind == Kind::SignedIn ? keep(c, result.session) : c.fail(result.message);
+        return loginWithCompany(client, options);
     }
 
     std::string why;
-    const auto password = c.world.secret("Password for " + user, &why);
+    const auto password = client.world.secret("Password for " + user, &why);
 
     if (!password)
     {
-        return c.fail(why);
+        return client.fail(why);
     }
 
     const auto signInWithPassword = [&](SignIn::Done done)
     {
-        c.signIn.password(user, *password, SavedSession::device(c.world.store, c.server, user), std::move(done));
+        client.signIn.password(user, *password, SavedSession::device(client.world.store, client.server, user),
+                               std::move(done));
     };
 
-    auto result = c.wait(signInWithPassword);
+    auto result = client.wait(signInWithPassword);
 
     if (result.kind == Kind::CodeNeeded)
     {
-        const auto code = c.world.secret("Code from your authenticator app, or a recovery code", &why);
+        const auto code = client.world.secret("Code from your authenticator app, or a recovery code", &why);
 
         if (!code)
         {
-            return c.fail(why);
+            return client.fail(why);
         }
 
         const auto start = [&](SignIn::Done done)
         {
-            c.signIn.code(result.challenge, *code, std::move(done));
+            client.signIn.code(result.challenge, *code, std::move(done));
         };
 
-        result = c.wait(start);
+        result = client.wait(start);
     }
 
     if (result.kind != Kind::SignedIn)
     {
-        return c.fail(result.message);
+        return client.fail(result.message);
     }
 
-    SavedSession::keepDevice(c.world.store, c.server, user, result.device);
+    SavedSession::keepDevice(client.world.store, client.server, user, result.device);
 
     if (result.session.owes == "password")
     {
-        return choosePassword(c, result.session, *password);
+        return choosePassword(client, result.session, *password);
     }
 
-    return keep(c, result.session);
+    return keep(client, result.session);
 }
 
 // The first password came from an admin; this one is the person's own.

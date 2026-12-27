@@ -1,14 +1,23 @@
 #include "FleetServerMain.h"
 
+#include "EventLog.h"
 #include "FleetServer.h"
 #include "HousekeepingOptions.h"
 #include "ServerConfig.h"
+#include "SetupCommand.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/SecretPrompt.h"
+#include "updraft/base/ServiceHost.h"
 #include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/io/Termination.h"
+#include "UserCommand.h"
+#ifdef UPDRAFT_HAVE_POSTGRES
+#include "updraft/db_postgres/PostgresDriver.h"
+#endif
 
 #include <cstdlib>
 #include <iostream>
@@ -125,11 +134,14 @@ bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::
         return false;
     }
 
-    if (c.isSet("port") && !port(c.value("port"), o, err))
-    {
-        return false;
-    }
+    takeTexts(c, o);
+    takeSwitches(c, o);
+    return readPorts(c, o, err) && readAdminToken(c, o, err) && readProxies(c, o, err) && fitTogether(c, *o, err) &&
+           updates(c, &o->updates, err) && uploads(c, o, err) && HousekeepingOptions::read(c, o, err);
+}
 
+void FleetServerMain::takeTexts(const updraft::base::CommandLine& c, FleetServer::Options* o)
+{
     const std::pair<const char*, std::string*> overrides[] =
     {
         {
@@ -171,6 +183,14 @@ bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::
         {
             "automate-keys",
             &o->automation.keys
+        },
+        {
+            "mcp-sign-in",
+            &o->mcpSignIn
+        },
+        {
+            "desk-url",
+            &o->desk.url
         }
     };
 
@@ -181,69 +201,70 @@ bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::
             *field = c.value(name);
         }
     }
+}
 
-    if (c.isSet("admin-token-file"))
-    {
-        const auto token = updraft::base::SecretPrompt::fromFile(c.value("admin-token-file"), err);
-
-        if (!token)
-        {
-            *err = "--admin-token-file: " + *err;
-            return false;
-        }
-
-        o->adminToken = *token;
-    }
-
-    if (c.isSet("trusted-proxies"))
-    {
-        const auto proxies =
-            updraft::http::TrustedProxies::parse(updraft::base::Text::split(c.value("trusted-proxies"), ','), err);
-
-        if (!proxies)
-        {
-            *err = "--trusted-proxies: " + *err;
-            return false;
-        }
-
-        o->http.proxies = *proxies;
-    }
-
-    if (o->http.tlsCert.empty() != o->http.tlsKey.empty())
-    {
-        *err = "--tls and --tls-key go together";
-        return false;
-    }
-
+void FleetServerMain::takeSwitches(const updraft::base::CommandLine& c, FleetServer::Options* o)
+{
     if (c.isSet("mcp"))
     {
         o->mcp = true;
-    }
-
-    if (c.isSet("mcp-sign-in"))
-    {
-        o->mcpSignIn = c.value("mcp-sign-in");
     }
 
     if (c.isSet("desk"))
     {
         o->desk.on = true;
     }
+}
+
+bool FleetServerMain::readAdminToken(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
+{
+    if (!c.isSet("admin-token-file"))
+    {
+        return true;
+    }
+
+    const auto token = updraft::base::SecretPrompt::fromFile(c.value("admin-token-file"), err);
+
+    if (!token)
+    {
+        *err = "--admin-token-file: " + *err;
+        return false;
+    }
+
+    o->adminToken = *token;
+    return true;
+}
+
+bool FleetServerMain::readProxies(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
+{
+    if (!c.isSet("trusted-proxies"))
+    {
+        return true;
+    }
+
+    const auto proxies =
+        updraft::http::TrustedProxies::parse(updraft::base::Text::split(c.value("trusted-proxies"), ','), err);
+
+    if (!proxies)
+    {
+        *err = "--trusted-proxies: " + *err;
+        return false;
+    }
+
+    o->http.proxies = *proxies;
+    return true;
+}
+
+bool FleetServerMain::readPorts(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
+{
+    if (c.isSet("port") && !port(c.value("port"), o, err))
+    {
+        return false;
+    }
 
     if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port))
     {
         *err = "invalid --desk-port";
-        return false;
-    }
-
-    if (c.isSet("desk-url"))
-    {
-        o->desk.url = c.value("desk-url");
-    }
-
-    if (!o->desk.url.empty() && !o->desk.on && o->desk.port < 0)
-    {
-        *err = "--desk-url needs --desk";
         return false;
     }
 
@@ -253,18 +274,34 @@ bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::
         return false;
     }
 
-    if (!o->updates.bind.empty() || c.isSet("updates-bind"))
+    return true;
+}
+
+// Options that make no sense without another one
+bool FleetServerMain::fitTogether(const updraft::base::CommandLine& c, const FleetServer::Options& o, std::string* err)
+{
+    if (o.http.tlsCert.empty() != o.http.tlsKey.empty())
     {
-        const bool any = o->oldClientsPort >= 0 || o->updates.httpPort >= 0 || o->updates.gopherPort >= 0 ||
-                         c.isSet("updates-port") || c.isSet("gopher-port");
-        if (!any)
-        {
-            *err = "--updates-bind needs --updates-port, --gopher-port or --old-clients-port";
-            return false;
-        }
+        *err = "--tls and --tls-key go together";
+        return false;
     }
 
-    return updates(c, &o->updates, err) && uploads(c, o, err) && HousekeepingOptions::read(c, o, err);
+    if (!o.desk.url.empty() && !o.desk.on && o.desk.port < 0)
+    {
+        *err = "--desk-url needs --desk";
+        return false;
+    }
+
+    const bool wantsUpdates = !o.updates.bind.empty() || c.isSet("updates-bind");
+    const bool servesUpdates = o.oldClientsPort >= 0 || o.updates.httpPort >= 0 || o.updates.gopherPort >= 0 ||
+                               c.isSet("updates-port") || c.isSet("gopher-port");
+    if (wantsUpdates && !servesUpdates)
+    {
+        *err = "--updates-bind needs --updates-port, --gopher-port or --old-clients-port";
+        return false;
+    }
+
+    return true;
 }
 
 void FleetServerMain::keepOutput(const updraft::base::CommandLine& c)
@@ -419,4 +456,115 @@ bool FleetServerMain::readPort(const std::string& text, int* port)
 
     *port = int(n);
     return true;
+}
+
+int FleetServerMain::main(int argc, char** argv)
+{
+    updraft::io::Termination::block(); // before the server thread starts
+#ifdef UPDRAFT_HAVE_POSTGRES
+    updraft::db::PostgresDriver::install();
+#endif
+    const auto args = updraft::base::Process::arguments(argc, argv);
+
+    if (!args.empty() && args[0] == "setup")
+    {
+        return SetupCommand::run({ args.begin() + 1, args.end() });
+    }
+
+    if (!args.empty() && args[0] == "user")
+    {
+        return UserCommand::run({ args.begin() + 1, args.end() });
+    }
+
+    FleetServer::Options options;
+    bool asService = false;
+    const std::optional<int> code = read(argc, argv, &options, &asService);
+    return code ? *code : serve(options, asService);
+}
+
+// An exit code when the command line was wrong, or asked for nothing but an answer
+std::optional<int> FleetServerMain::read(int argc, char** argv, FleetServer::Options* options, bool* asService)
+{
+    updraft::base::CommandLine line = commandLine();
+    std::string why;
+    const bool parsed = line.parse(argc, argv, &why);
+
+    if (parsed)
+    {
+        keepOutput(line);
+    }
+
+    const bool wantsAnswer = line.helpRequested() || line.versionRequested();
+    if (!parsed || (!wantsAnswer && !FleetServerMain::options(line, options, &why)))
+    {
+        std::cerr << "error: " << why << " (see --help)\n";
+        return 2;
+    }
+
+    if (line.answered())
+    {
+        return 0;
+    }
+
+    options->accounts.events = EventLog::write;
+    *asService = line.isSet("service");
+    return std::nullopt;
+}
+
+int FleetServerMain::serve(const FleetServer::Options& options, bool asService)
+{
+    FleetServer server(options);
+
+    std::string why;
+    if (!server.start(&why))
+    {
+        std::cerr << "error: " << why << "\n";
+        return 1;
+    }
+
+    sayWhereItListens(options, server);
+    notes(options, server);
+    std::cerr << HousekeepingOptions::note(options.retention);
+
+    if (asService)
+    {
+        return runAsService();
+    }
+
+    updraft::io::Termination::wait();
+    return 0;
+}
+
+void FleetServerMain::sayWhereItListens(const FleetServer::Options& options, FleetServer& server)
+{
+    std::cout << "listening on " << server.scheme() << "://" << options.http.bindAddress << ':' << server.port()
+              << std::endl;
+
+    if (server.desk().on())
+    {
+        std::cout << "desktop relay on " << server.desk().scheme() << "://" << options.http.bindAddress << ':'
+                  << (server.desk().ownPort() ? server.desk().ownPort() : server.port()) << std::endl;
+    }
+
+    sayWhereUpdatesAre(options, server);
+    sayWhereOldClientsGo(server);
+}
+
+int FleetServerMain::runAsService()
+{
+    const auto stop = []
+    {
+        updraft::io::Termination::request();
+    };
+
+    std::string why;
+    if (!updraft::base::ServiceHost::begin(stop, &why))
+    {
+        std::cerr << "error: " << why << "\n";
+        return 1;
+    }
+
+    updraft::io::Termination::wait();
+    updraft::base::ServiceHost::end(0);
+    return 0;
 }

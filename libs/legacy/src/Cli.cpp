@@ -283,38 +283,15 @@ int Cli::work(const std::vector<std::string>& args)
     }
 
     const std::string about = args.size() > 1 ? args[1] + ": " : std::string();
-    std::string why;
 
+    std::string why;
     if (verb->order == Order::First && !verb->act(*m_engine, args, &why))
     {
         return fail(about + why);
     }
 
     m_host.working("Checking");
-    int code = Ok;
-
-    if (verb->order == Order::Alone)
-    {
-        const bool done = verb->act(*m_engine, args, &why);
-        check(); // only for what the window shows
-
-        if (!done)
-        {
-            code = fail(why);
-        }
-    }
-    else if (!check())
-    {
-        code = Failed;
-    }
-    else if (verb->order == Order::After)
-    {
-        code = verb->act(*m_engine, args, &why) ? int(Ok) : fail(about + why);
-    }
-    else
-    {
-        m_engine->installAutomatic(); // nothing, while paused
-    }
+    const int code = checkWith(*verb, args, about);
 
     if (takesOver)
     {
@@ -326,15 +303,44 @@ int Cli::work(const std::vector<std::string>& args)
         m_engine->fetchIcons();
     }
 
-    // How it went, and signed commands; settings that come now are for the next time.
+    obeyAndTalk();
+    return code;
+}
+
+int Cli::checkWith(const Verb& verb, const std::vector<std::string>& args, const std::string& about)
+{
+    std::string why;
+
+    if (verb.order == Order::Alone)
+    {
+        const bool done = verb.act(*m_engine, args, &why);
+        check(); // only for what the window shows
+        return done ? int(Ok) : fail(why);
+    }
+
+    if (!check())
+    {
+        return Failed;
+    }
+
+    if (verb.order == Order::After)
+    {
+        return verb.act(*m_engine, args, &why) ? int(Ok) : fail(about + why);
+    }
+
+    m_engine->installAutomatic(); // nothing, while paused
+    return Ok;
+}
+
+// How it went, and signed commands; settings that come now are for the next time.
+void Cli::obeyAndTalk()
+{
     int rounds = 3;
     do
     {
         m_engine->obey();
         m_engine->talk(rounds-- > 0);
     } while (m_engine->hasOrders());
-
-    return code;
 }
 
 // As the C library over there takes it apart: a quote in a word has a backslash before it, and so has every backslash
@@ -356,25 +362,30 @@ std::string Cli::commandLine(const std::vector<std::string>& words)
             continue;
         }
 
-        std::size_t slashes = 0;
-        line += '"';
-
-        for (const char c : word)
-        {
-            if (c == '"')
-            {
-                line.append(slashes + 1, '\\');
-            }
-
-            slashes = c == '\\' ? slashes + 1 : 0;
-            line += c;
-        }
-
-        line.append(slashes, '\\');
-        line += '"';
+        line += quoted(word);
     }
 
     return line;
+}
+
+std::string Cli::quoted(const std::string& word)
+{
+    std::string out = "\"";
+    std::size_t slashes = 0;
+
+    for (const char c : word)
+    {
+        if (c == '"')
+        {
+            out.append(slashes + 1, '\\');
+        }
+
+        slashes = c == '\\' ? slashes + 1 : 0;
+        out += c;
+    }
+
+    out.append(slashes, '\\');
+    return out + '"';
 }
 
 bool Cli::answersVersion(const std::vector<std::string>& args, int* code)

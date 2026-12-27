@@ -44,110 +44,111 @@ std::optional<Command> CommandQueue::open(std::string_view envelope, std::string
 }
 
 // What the product column holds for a command that has no product: the file, the host names, the packages or the VMs.
-std::string CommandQueue::subject(const Command& c)
+std::string CommandQueue::subject(const Command& command)
 {
-    std::vector<std::string> names;
-
-    if (c.action == CommandAction::Fetch)
+    if (const auto single = singleSubject(command))
     {
-        return c.fetch.name;
+        return *single;
     }
 
-    if (c.action == CommandAction::Desktop)
-    {
-        return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope);
-    }
-
-    if (c.action == CommandAction::Terminal)
-    {
-        return {};
-    }
-
-    if (c.action == CommandAction::Manage)
-    {
-        return updraft::fleet::ManageGrant::scopeName(c.manage.control);
-    }
-
-    if (c.action == CommandAction::Macro)
-    {
-        return c.macro.name;
-    }
-
-    if (c.action == CommandAction::Message)
-    {
-        return c.message.title;
-    }
-
-    if (c.action == CommandAction::LocalAccount)
-    {
-        return c.localAccount.describe();
-    }
-
-    if (c.action == CommandAction::RunScript)
-    {
-        return c.schedule ? c.schedule->name : std::string();
-    }
-
-    if (c.action == CommandAction::Wake)
-    {
-        return std::to_string(c.wake.macs.size()) +
-               (c.wake.macs.size() == 1 ? " address" : " addresses"); // not which: viewers read this
-    }
-
-    if (c.action == CommandAction::Netboot)
-    {
-        for (const auto& p : c.netboot.profiles)
-        {
-            names.push_back(p.hostname);
-        }
-    }
-
-    if (c.action == CommandAction::Packages)
-    {
-        names.push_back(Packages::opName(c.packages.op));
-
-        for (const auto& p : c.packages.packages)
-        {
-            names.push_back(p.version.empty() ? p.name : p.name + "=" + p.version);
-        }
-    }
-
-    if (c.action == CommandAction::Collect)
-    {
-        names = c.collect.names;
-
-        for (const std::string& vm : c.collect.vms)
-        {
-            names.push_back("screen of " + vm);
-        }
-    }
-
-    if (c.action == CommandAction::Vm)
-    {
-        for (const auto& v : c.vms.vms)
-        {
-            names.push_back(Vms::describe(v));
-        }
-    }
-
-    if (c.action == CommandAction::Job)
-    {
-        return updraft::fleet::JobControl::opName(c.job.op) + " " + c.job.command;
-    }
+    const std::vector<std::string> names = subjectNames(command);
 
     if (names.empty())
     {
-        return c.action == CommandAction::Netboot ? std::string() : c.product;
+        return command.action == CommandAction::Netboot ? std::string() : command.product;
     }
 
     std::string text = names.front();
 
     for (std::size_t i = 1; i < names.size(); ++i)
     {
-        text += (c.action == CommandAction::Packages && i == 1 ? " " : ", ") + names[i];
+        text += (command.action == CommandAction::Packages && i == 1 ? " " : ", ") + names[i];
     }
 
     return text.size() > 200 ? text.substr(0, text.rfind(", ", 200)) + ", ..." : text;
+}
+
+std::optional<std::string> CommandQueue::singleSubject(const Command& command)
+{
+    switch (command.action)
+    {
+    case CommandAction::Fetch:
+        return command.fetch.name;
+
+    case CommandAction::Desktop:
+        return updraft::fleet::DesktopGrant::scopeName(command.desktop.scope);
+
+    case CommandAction::Terminal:
+        return std::string();
+
+    case CommandAction::Manage:
+        return updraft::fleet::ManageGrant::scopeName(command.manage.control);
+
+    case CommandAction::Macro:
+        return command.macro.name;
+
+    case CommandAction::Message:
+        return command.message.title;
+
+    case CommandAction::LocalAccount:
+        return command.localAccount.describe();
+
+    case CommandAction::RunScript:
+        return command.schedule ? command.schedule->name : std::string();
+
+    case CommandAction::Wake:
+        return std::to_string(command.wake.macs.size()) +
+               (command.wake.macs.size() == 1 ? " address" : " addresses"); // not which: viewers read this
+
+    case CommandAction::Job:
+        return updraft::fleet::JobControl::opName(command.job.op) + " " + command.job.command;
+
+    default:
+        return std::nullopt;
+    }
+}
+
+std::vector<std::string> CommandQueue::subjectNames(const Command& command)
+{
+    std::vector<std::string> names;
+
+    if (command.action == CommandAction::Netboot)
+    {
+        for (const auto& profile : command.netboot.profiles)
+        {
+            names.push_back(profile.hostname);
+        }
+    }
+
+    if (command.action == CommandAction::Packages)
+    {
+        names.push_back(Packages::opName(command.packages.op));
+
+        for (const auto& package : command.packages.packages)
+        {
+            names.push_back(package.version.empty() ? package.name : package.name + "=" + package.version);
+        }
+    }
+
+    if (command.action == CommandAction::Collect)
+    {
+        names = command.collect.names;
+
+        for (const std::string& vm : command.collect.vms)
+        {
+            names.push_back("screen of " + vm);
+        }
+    }
+
+    if (command.action == CommandAction::Vm)
+    {
+        for (const auto& vm : command.vms.vms)
+        {
+            names.push_back(Vms::describe(vm));
+        }
+    }
+
+    return names;
 }
 
 bool CommandQueue::createTables(std::string* err) const
@@ -302,27 +303,32 @@ std::string CommandQueue::store(const CommandEnvelope& env, TimePoint now) const
     return stored ? std::string() : "a command with this id or serial already exists";
 }
 
-CommandQueue::Seen CommandQueue::Seen::of(const Json& report)
+updraft::fleet::Serials CommandQueue::Seen::serials(const Json& accounts)
 {
-    Seen seen;
+    updraft::fleet::Serials out;
 
-    for (const auto& [name, into] :
-         { std::pair{ "after", &seen.after }, std::pair{ "after_cosigned", &seen.afterByTwo } })
+    for (const auto& [account, serial] : accounts.object())
     {
-        for (const auto& [account, serial] : report[name].object())
+        if (out.size() < updraft::TrustFile::kMaxAccounts)
         {
-            if (into->size() < updraft::TrustFile::kMaxAccounts)
-            {
-                (*into)[account] = serial.asInt();
-            }
+            out[account] = serial.asInt();
         }
     }
 
-    for (const Json& h : report["refused"].array())
+    return out;
+}
+
+CommandQueue::Seen CommandQueue::Seen::of(const Json& report)
+{
+    Seen seen;
+    seen.after = serials(report["after"]);
+    seen.afterByTwo = serials(report["after_cosigned"]);
+
+    for (const Json& hash : report["refused"].array())
     {
         if (seen.refused.size() < 100)
         {
-            seen.refused.insert(h.asString());
+            seen.refused.insert(hash.asString());
         }
     }
 

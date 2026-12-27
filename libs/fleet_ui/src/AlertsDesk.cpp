@@ -88,84 +88,17 @@ void AlertsDesk::put(const QJsonObject& answer)
 {
     QList<QVariantMap> rows;
     QList<QVariantMap> silences;
-    const QDateTime now = QDateTime::currentDateTimeUtc();
     m_fresh = 0;
 
-    for (const QJsonValue& a : answer[u"alerts"].toArray())
+    for (const QJsonValue& alert : answer[u"alerts"].toArray())
     {
-        const QString seen = a[u"acknowledged_by"].toString();
-        const bool fresh = a[u"acknowledged"].toString().isEmpty();
-
-        QStringList line
-        {
-            tr("Since %1").arg(QLocale().toString(timeOf(a[u"since"]).toLocalTime(), QLocale::ShortFormat)),
-            a[u"evidence"].toString()
-        };
-
-        if (!fresh)
-        {
-            line << tr("Seen by %1").arg(seen);
-        }
-
-        if (a[u"silenced"].toBool())
-        {
-            line << tr("Silenced");
-        }
-
-        line.removeAll(QString());
-        m_fresh += fresh;
-
-        rows << QVariantMap
-        {
-            {
-                "key",
-                QString::number(a[u"id"].toInteger())
-            },
-            {
-                "text",
-                tr("%1: %2").arg(a[u"name"].toString(), a[u"title"].toString())
-            },
-            {
-                "line",
-                line.join(QStringLiteral(" · "))
-            },
-            {
-                "tone",
-                int(fresh ? Tone::Danger : Tone::Neutral)
-            },
-            {
-                "machine",
-                a[u"machine"].toString()
-            },
-            {
-                "fresh",
-                fresh
-            }
-        };
+        m_fresh += isFresh(alert);
+        rows << alertRow(alert);
     }
 
-    for (const QJsonValue& s : answer[u"silences"].toArray())
+    for (const QJsonValue& silence : answer[u"silences"].toArray())
     {
-        const QString tag = s[u"tag"].toString();
-        const QString machine = s[u"machine"].toString();
-        silences << QVariantMap
-        {
-            {
-                "key",
-                tag.isEmpty() ? "machine:" + machine : "tag:" + tag
-            },
-            {
-                "text",
-                tag.isEmpty() ? tr("Silenced: %1").arg(nameOf(machine))
-                              : tr("Silenced: machines tagged “%1”").arg(tag)
-            },
-            {
-                "line",
-                tr("Until %1, by %2")
-                    .arg(QLocale().toString(timeOf(s[u"until"]).toLocalTime(), QLocale::ShortFormat),
-                         s[u"by"].toString())
-            }
-        };
+        silences << silenceRow(silence);
     }
 
     m_total = answer[u"total"].toInt();
@@ -173,6 +106,64 @@ void AlertsDesk::put(const QJsonObject& answer)
     m_rows.put(rows);
     m_silences.put(silences);
     emit changed();
+}
+
+bool AlertsDesk::isFresh(const QJsonValue& alert)
+{
+    return alert[u"acknowledged"].toString().isEmpty();
+}
+
+QVariantMap AlertsDesk::alertRow(const QJsonValue& alert)
+{
+    const bool fresh = isFresh(alert);
+
+    QStringList line
+    {
+        tr("Since %1").arg(QLocale().toString(timeOf(alert[u"since"]).toLocalTime(), QLocale::ShortFormat)),
+        alert[u"evidence"].toString()
+    };
+
+    if (!fresh)
+    {
+        line << tr("Seen by %1").arg(alert[u"acknowledged_by"].toString());
+    }
+
+    if (alert[u"silenced"].toBool())
+    {
+        line << tr("Silenced");
+    }
+
+    line.removeAll(QString());
+
+    return QVariantMap
+    {
+        { "key", QString::number(alert[u"id"].toInteger()) },
+        { "text", tr("%1: %2").arg(alert[u"name"].toString(), alert[u"title"].toString()) },
+        { "line", line.join(QStringLiteral(" · ")) },
+        { "tone", int(fresh ? Tone::Danger : Tone::Neutral) },
+        { "machine", alert[u"machine"].toString() },
+        { "fresh", fresh }
+    };
+}
+
+QVariantMap AlertsDesk::silenceRow(const QJsonValue& silence) const
+{
+    const QString tag = silence[u"tag"].toString();
+    const QString machine = silence[u"machine"].toString();
+    return QVariantMap
+    {
+        { "key", tag.isEmpty() ? "machine:" + machine : "tag:" + tag },
+        {
+            "text", tag.isEmpty() ? tr("Silenced: %1").arg(nameOf(machine))
+                                  : tr("Silenced: machines tagged “%1”").arg(tag)
+        },
+        {
+            "line",
+            tr("Until %1, by %2")
+                .arg(QLocale().toString(timeOf(silence[u"until"]).toLocalTime(), QLocale::ShortFormat),
+                     silence[u"by"].toString())
+        }
+    };
 }
 
 QString AlertsDesk::title() const

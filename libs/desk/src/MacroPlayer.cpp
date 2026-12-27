@@ -12,12 +12,12 @@ using fleet::MacroStep;
 using Kind = MacroStep::Kind;
 using std::chrono::milliseconds;
 
-MacroPlayer::Progress MacroPlayer::play(const Macro& m)
+MacroPlayer::Progress MacroPlayer::play(const Macro& macro)
 {
-    const int perPass = int(m.steps.size());
+    const int perPass = int(macro.steps.size());
     m_state = {};
     m_state.running = true;
-    m_state.of = perPass * m.repeat;
+    m_state.of = perPass * macro.repeat;
     m_base = Clock::now();
 
     if (m_longest.count() > 0)
@@ -28,38 +28,25 @@ MacroPlayer::Progress MacroPlayer::play(const Macro& m)
     m_ignoreBefore = m_base + milliseconds(300); // the click that allowed it
     report();
     std::optional<MacroTimeline::Point> from;
-    std::int64_t passMs = 0;
+    milliseconds passLength{ 0 };
 
-    for (const MacroStep& s : m.steps)
+    for (const MacroStep& step : macro.steps)
     {
-        passMs += s.durationMs();
+        passLength += milliseconds(step.durationMs());
     }
 
-    for (int pass = 0; pass < m.repeat; ++pass)
+    for (int pass = 0; pass < macro.repeat; ++pass)
     {
-        bool on = true;
-
-        for (const MacroTimeline::Entry& e : MacroTimeline::expand(m, from))
-        {
-            m_state.steps = pass * perPass + e.step;
-            on = waitUntil(m_base + milliseconds(e.atMs)) && send(e);
-
-            if (!on)
-            {
-                break;
-            }
-        }
-
-        on = on && waitUntil(m_base + milliseconds(passMs)); // the last wait
-
-        if (!on)
+        const bool isDone = playEntries(MacroTimeline::expand(macro, from), pass * perPass) &&
+                            waitUntil(m_base + passLength); // the last wait
+        if (!isDone)
         {
             break;
         }
 
         m_state.steps = (pass + 1) * perPass;
-        m_base += milliseconds(passMs);
-        from = MacroTimeline::endsAt(m);
+        m_base += passLength;
+        from = MacroTimeline::endsAt(macro);
         report();
     }
 
@@ -69,6 +56,22 @@ MacroPlayer::Progress MacroPlayer::play(const Macro& m)
     m_state.running = m_state.paused = false;
     m_state.reason = m_reason.empty() ? "done" : m_reason;
     return m_state;
+}
+
+bool MacroPlayer::playEntries(const std::vector<MacroTimeline::Entry>& entries, int stepsBefore)
+{
+    for (const MacroTimeline::Entry& entry : entries)
+    {
+        m_state.steps = stepsBefore + entry.step;
+
+        // a pause moves m_base, so it is looked at for each
+        if (!waitUntil(m_base + milliseconds(entry.atMs)) || !send(entry))
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool MacroPlayer::mayGoOn()
@@ -150,17 +153,17 @@ bool MacroPlayer::waitUntil(Clock::time_point due)
         }
 
         const auto now = Clock::now();
+        const bool interrupted = personIsActive();
+        const auto pausedAt = Clock::now();
 
-        if (personIsActive())
+        if (interrupted && !pause())
         {
-            const auto before = Clock::now();
+            return false;
+        }
 
-            if (!pause())
-            {
-                return false;
-            }
-
-            const auto waited = Clock::now() - before;
+        if (interrupted)
+        {
+            const auto waited = Clock::now() - pausedAt;
             m_base += waited;
             due += waited;
             continue;

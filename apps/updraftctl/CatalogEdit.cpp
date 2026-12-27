@@ -65,27 +65,9 @@ int CatalogEdit::run()
         return fail(why);
     }
 
-    const bool mine =
-        m_to.kind !=
-        publish::Destination::Kind::Server; // with a server it is the server that approves, and it looks for itself
-    if (const std::string bad = current->json.empty()
-                                    ? std::string()
-                                    : m_trust->vouched(DocumentKind::Catalog, Right::kSoftware, current->json,
-                                                       current->signature, base::Time::now());
-        !bad.empty())
+    if (why = problemOf(*current); !why.empty())
     {
-        if (m_action != "approve-again")
-        {
-            return fail(
-                "the current catalogue does not verify: " + bad +
-                ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl catalog approve-again");
-        }
-
-        if (why = mine ? Question::unverified("catalogue", bad, current->json, m_p.isSet("yes")) : std::string();
-            !why.empty())
-        {
-            return fail(why);
-        }
+        return fail(why);
     }
 
     const auto handler = handlers().find(m_action);
@@ -121,6 +103,28 @@ int CatalogEdit::run()
     }
 
     return code;
+}
+
+std::string CatalogEdit::problemOf(const publish::PolicyFile& current) const
+{
+    const std::string bad = current.json.empty() ? std::string()
+                                                 : m_trust->vouched(DocumentKind::Catalog, Right::kSoftware,
+                                                                    current.json, current.signature, base::Time::now());
+
+    if (bad.empty())
+    {
+        return {};
+    }
+
+    if (m_action != "approve-again")
+    {
+        return "the current catalogue does not verify: " + bad +
+               ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl catalog approve-again";
+    }
+
+    // with a server it is the server that approves, and it looks for itself
+    const bool mine = m_to.kind != publish::Destination::Kind::Server;
+    return mine ? Question::unverified("catalogue", bad, current.json, m_p.isSet("yes")) : std::string();
 }
 
 std::string CatalogEdit::place()
@@ -184,7 +188,7 @@ TrustOption::Fetch CatalogEdit::published(const publish::PolicyPublisher& there)
     };
 }
 
-std::string CatalogEdit::grantOf(Grant* g) const
+std::string CatalogEdit::grantOf(Grant* grant) const
 {
     const bool release =
         m_p.isSet("github") || m_p.isSet("vendor-installer") || m_p.isSet("vendor-host") || m_p.isSet("license");
@@ -195,22 +199,11 @@ std::string CatalogEdit::grantOf(Grant* g) const
 
     if (m_p.isSet("system"))
     {
-        g->kind = Grant::Kind::System;
-
-        for (const std::string& one : m_p.values("system"))
-        {
-            const auto at = one.find('=');
-            if (at == std::string::npos || !g->names.emplace(one.substr(0, at), one.substr(at + 1)).second)
-            {
-                return "--system takes MANAGER=NAME, once for each of " + base::Text::join(Grant::managers(), ", ");
-            }
-        }
-
-        return {};
+        return systemGrant(grant);
     }
 
-    g->kind = Grant::Kind::Release;
-    g->repo = m_p.value("github");
+    grant->kind = Grant::Kind::Release;
+    grant->repo = m_p.value("github");
 
     if (!m_p.isSet("vendor-installer"))
     {
@@ -219,11 +212,27 @@ std::string CatalogEdit::grantOf(Grant* g) const
                    : std::string();
     }
 
-    g->vendor = Grant::Vendor
+    grant->vendor = Grant::Vendor
     {
         m_p.values("vendor-host"),
         m_p.values("license")
     };
+    return {};
+}
+
+std::string CatalogEdit::systemGrant(Grant* grant) const
+{
+    grant->kind = Grant::Kind::System;
+
+    for (const std::string& one : m_p.values("system"))
+    {
+        const auto at = one.find('=');
+        if (at == std::string::npos || !grant->names.emplace(one.substr(0, at), one.substr(at + 1)).second)
+        {
+            return "--system takes MANAGER=NAME, once for each of " + base::Text::join(Grant::managers(), ", ");
+        }
+    }
+
     return {};
 }
 

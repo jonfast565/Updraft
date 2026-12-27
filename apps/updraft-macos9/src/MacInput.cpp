@@ -245,7 +245,7 @@ bool MacInput::type(const std::string& utf8)
 // Programs go by the character; the key's number is the one that has it, or that of A.
 void MacInput::typeOne(unsigned char c)
 {
-    const Step nothing
+    const Step release
     {
         Do::Key,
         0,
@@ -256,21 +256,33 @@ void MacInput::typeOne(unsigned char c)
 
     for (const int modifiers : { 0, int(shiftKey), int(optionKey), int(shiftKey | optionKey) })
     {
-        for (int key = 0; key < 0x40; ++key)
-        {
-            if (translated(key, modifiers) != c)
-            {
-                continue;
-            }
+        const int key = keyFor(c, modifiers);
 
-            put({ Do::Key, std::uint8_t(key), short(modifiers), m_at, 0x80000000u | c });
-            put({ Do::Key, std::uint8_t(key), short(modifiers), m_at, c });
-            return;
+        if (key < 0)
+        {
+            continue;
         }
+
+        put({ Do::Key, std::uint8_t(key), short(modifiers), m_at, 0x80000000u | c });
+        put({ Do::Key, std::uint8_t(key), short(modifiers), m_at, c });
+        return;
     }
 
     put({ Do::Key, 0, 0, m_at, 0x80000000u | c });
-    put(nothing);
+    put(release);
+}
+
+int MacInput::keyFor(unsigned char c, int modifiers)
+{
+    for (int key = 0; key < 0x40; ++key)
+    {
+        if (translated(key, modifiers) == c)
+        {
+            return key;
+        }
+    }
+
+    return -1;
 }
 
 // The one in use; the system keeps a pointer to it.

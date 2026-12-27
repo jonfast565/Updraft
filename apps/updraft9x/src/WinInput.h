@@ -36,6 +36,7 @@ private:
     bool wheel(const desk::InputEvent& e) const;
     bool key(const desk::InputEvent& e);
     static BYTE keyOf(unsigned scan);
+    static BYTE padKeyOf(unsigned scan); // of the number pad while Num Lock is on, 0 = not one of it
     bool type(const std::string& text) const;
     static bool typeUnicode(const std::string& text);
     bool typeOne(char c) const; // of Windows' own characters

@@ -85,6 +85,12 @@ struct EisInput::Impl
 
     bool ready() const { return pointer && keyboard && buttons; }
 
+    bool readyNow()
+    {
+        const std::lock_guard guard(lock);
+        return ready();
+    }
+
     void run()
     {
         while (on && !lost)
@@ -215,13 +221,9 @@ std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
 
     for (int i = 0; i < 100 && !impl->lost; ++i)
     {
+        if (impl->readyNow())
         {
-            const std::lock_guard guard(impl->lock);
-
-            if (impl->ready())
-            {
-                return std::unique_ptr<EisInput>(new EisInput(std::move(impl)));
-            }
+            return std::unique_ptr<EisInput>(new EisInput(std::move(impl)));
         }
 
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

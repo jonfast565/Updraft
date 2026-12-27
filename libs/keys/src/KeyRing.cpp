@@ -88,71 +88,55 @@ std::string KeyRing::entry(const std::string& publicKey)
     return "signing key " + Crypto::toBase64(publicKey);
 }
 
-// No file is no keys. One that does not read whole is a problem, and is never written over.
-std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
+std::optional<SavedKey> KeyRing::parseKey(const Json& entry)
 {
-    const auto bad = [&](const std::string& reason)
-    {
-        if (why)
-        {
-            *why = "The list of saved keys can't be read (" + reason + "): " + m_file;
-        }
+    const auto pub = Crypto::fromBase64(entry["public_key"].asString(), Crypto::kPublicKeyBytes);
+    const std::string& state = entry["state"].asString();
 
+    if (!pub || (state != "active" && state != "retired" && state != "next"))
+    {
         return std::nullopt;
-    };
-
-    std::string text = m_text;
-
-    if (!m_file.empty())
-    {
-        if (!Fs::existsAny(m_file))
-        {
-            return Index();
-        }
-
-        std::string reason;
-        const auto bytes = Fs::readFile(m_file, kMaxIndex, &reason);
-
-        if (!bytes)
-        {
-            return bad(reason);
-        }
-
-        text = *bytes;
     }
 
+    return SavedKey
+    {
+        *pub,
+        state == "active" ? State::Active
+        : state == "next" ? State::Next
+                          : State::Retired,
+        entry["added"].asString()
+    };
+}
+
+std::optional<KeyRing::Index> KeyRing::parseIndex(const std::string& text, std::string* reason)
+{
     if (text.empty())
     {
-        return m_file.empty() ? std::optional(Index()) : bad("it is empty");
+        *reason = "it is empty";
+        return std::nullopt;
     }
 
     const auto parsed = Json::parse(text);
 
     if (!parsed || !(*parsed)["keys"].isArray())
     {
-        return bad("not a list of keys");
+        *reason = "not a list of keys";
+        return std::nullopt;
     }
 
     Index index;
 
-    for (const Json& j : (*parsed)["keys"].array())
+    for (const Json& entry : (*parsed)["keys"].array())
     {
-        const auto pub = Crypto::fromBase64(j["public_key"].asString(), Crypto::kPublicKeyBytes);
-        const std::string& state = j["state"].asString();
+        auto key = parseKey(entry);
 
-        if (!pub || (state != "active" && state != "retired" && state != "next"))
+        if (!key)
         {
-            return bad("an entry is damaged");
+            *reason = "an entry is damaged";
+            return std::nullopt;
         }
 
-        index.keys.push_back(
-        {
-            *pub,
-            state == "active" ? State::Active
-            : state == "next" ? State::Next
-                              : State::Retired,
-            j["added"].asString()
-        });
+        index.keys.push_back(std::move(*key));
     }
 
     for (const Json& api : (*parsed)["github"].array())
@@ -166,12 +150,33 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
 
         if (!pub)
         {
-            return bad("an entry is damaged");
+            *reason = "an entry is damaged";
+            return std::nullopt;
         }
 
         index.root = *pub;
         index.rootSaved = (*parsed)["root_saved"].asString();
         index.rootCopied = (*parsed)["root_copied"].asBool();
+    }
+
+    return index;
+}
+
+// No file is no keys. One that does not read whole is a problem, and is never written over.
+std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
+{
+    if (m_file.empty() ? m_text.empty() : !Fs::existsAny(m_file))
+    {
+        return Index();
+    }
+
+    std::string reason;
+    const auto text = m_file.empty() ? std::optional(m_text) : Fs::readFile(m_file, kMaxIndex, &reason);
+    auto index = text ? parseIndex(*text, &reason) : std::nullopt;
+
+    if (!index && why)
+    {
+        *why = "The list of saved keys can't be read (" + reason + "): " + m_file;
     }
 
     return index;
@@ -306,17 +311,16 @@ std::vector<std::string> KeyRing::openingKeys(std::string* problem)
     const std::lock_guard lock(m_mutex);
     std::vector<std::string> out;
 
-    for (const SavedKey& k : all(problem))
+    for (const SavedKey& saved : all(problem))
     {
-        Loaded loaded = load(k);
-        if (!loaded.ok())
+        Loaded loaded = load(saved);
+
+        if (!loaded.ok() && problem)
         {
-            if (problem)
-            {
-                *problem = loaded.error;
-            }
+            *problem = loaded.error;
         }
-        else if (std::ranges::find(out, loaded.key) == out.end())
+
+        if (loaded.ok() && std::ranges::find(out, loaded.key) == out.end())
         {
             out.push_back(std::move(loaded.key));
         }

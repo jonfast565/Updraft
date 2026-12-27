@@ -133,6 +133,7 @@ private slots:
 
 private:
     bool choosing(int key);
+    static std::pair<qsizetype, qsizetype> placeOf(const QString& text, int column); // what of a line to underline
     code_edit::CodeLanguage::Completions completions() const;
     void offer(const QStringList& words, bool pickFirst = true);
     bool startsWord() const;

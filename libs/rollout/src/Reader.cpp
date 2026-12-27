@@ -306,49 +306,60 @@ bool Reader::versionRecord(const base::Json& o, const Plan& p, ApprovedRing* r)
     return ordered || fail("signed: policy serials must rise");
 }
 
-bool Reader::commandRecord(const base::Json& o, ApprovedRing* r, std::set<std::string>* machines,
+bool Reader::commandRecord(const base::Json& record, ApprovedRing* ring, std::set<std::string>* machines,
                            std::set<std::string>* commands)
 {
-    if (o.contains("mark") || o.contains("policy_serial"))
+    if (record.contains("mark") || record.contains("policy_serial"))
     {
         return fail("signed: a command rollout edits no policy");
     }
 
-    if (!o["sends"].isArray())
+    if (!record["sends"].isArray())
     {
         return fail("sends: expected a list");
     }
 
-    for (const base::Json& so : o["sends"].array())
+    for (const base::Json& one : record["sends"].array())
     {
         Send send;
 
-        if (!keys(so, "sends", { "command", "machines", "confirmed" }) || !text(so, "command", 64, &send.command))
+        if (!sendRecord(one, &send, machines, commands))
         {
             return false;
         }
 
-        if (!names(so["machines"], "machines", 1000, &send.machines) || !so["confirmed"].isBool())
+        ring->sends.push_back(std::move(send));
+    }
+
+    return true;
+}
+
+bool Reader::sendRecord(const base::Json& record, Send* send, std::set<std::string>* machines,
+                        std::set<std::string>* commands)
+{
+    if (!keys(record, "sends", { "command", "machines", "confirmed" }) || !text(record, "command", 64, &send->command))
+    {
+        return false;
+    }
+
+    if (!names(record["machines"], "machines", 1000, &send->machines) || !record["confirmed"].isBool())
+    {
+        return fail("sends: confirmed must be true or false");
+    }
+
+    send->confirmed = record["confirmed"].asBool();
+
+    if (!plain(send->command) || !commands->insert(send->command).second)
+    {
+        return fail("sends: invalid or repeated command id");
+    }
+
+    for (const std::string& machine : send->machines)
+    {
+        if (!plain(machine) || !machines->insert(machine).second)
         {
-            return fail("sends: confirmed must be true or false");
+            return fail("sends: invalid machine id, or a machine named twice");
         }
-
-        send.confirmed = so["confirmed"].asBool();
-
-        if (!plain(send.command) || !commands->insert(send.command).second)
-        {
-            return fail("sends: invalid or repeated command id");
-        }
-
-        for (const std::string& m : send.machines)
-        {
-            if (!plain(m) || !machines->insert(m).second)
-            {
-                return fail("sends: invalid machine id, or a machine named twice");
-            }
-        }
-
-        r->sends.push_back(std::move(send));
     }
 
     return true;

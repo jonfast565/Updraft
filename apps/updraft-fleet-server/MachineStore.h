@@ -130,6 +130,7 @@ private:
     void addTelemetry(std::map<std::string, Row>& rows, const std::string& only) const;
     void addTrust(std::map<std::string, Row>& rows, const std::string& only) const;
     void addDetails(std::map<std::string, Row>& rows, const std::string& only) const;
+    static void addComputerFacts(const Json& details, Facts* facts);
     void addNames(std::map<std::string, Row>& rows, const std::string& only) const;
     void addDisks(std::map<std::string, Row>& rows, const std::string& only) const;
     void addSystem(std::map<std::string, Row>& rows, const std::string& only) const;
@@ -139,6 +140,15 @@ private:
     void addSnapshots(std::map<std::string, Row>& rows, const std::string& only) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;
     static Json objectOf(const Facts& facts);
+    static bool refuse(std::string* why, const std::string& reason); // false, always; `why` may be null
+    static void applyExceptions(const std::string& machine, const ExceptionStore::Map& exceptions,
+                                std::vector<updraft::fleet::Finding>* findings);
+    // The rules that this machine fails and that are to be shown on it.
+    static void addAdvice(const Row& row, const std::vector<updraft::fleet::ComplianceRule>& rules,
+                          updraft::FleetAdvice* out);
+    // What compliance() says of one rule; `facts`: of each of `rows`, in the same order.
+    static Json complianceWith(const updraft::fleet::ComplianceRule& rule, const std::vector<Row>& rows,
+                               const std::vector<Json>& facts, const ExceptionStore::Map& exceptions);
     static Json toJson(const Row& r, updraft::base::TimePoint now,
                        const std::vector<updraft::fleet::ComplianceRule>& rules, const ExceptionStore::Map& exceptions,
                        bool detail);

@@ -9,6 +9,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <wtsapi32.h>
+#include <algorithm>
 #include <vector>
 #elif defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>
@@ -95,31 +96,24 @@ std::string firmwareSerial()
     {
         const std::size_t texts = at + list[at + 1];
         const int wanted = list[at] == 1 && list[at + 1] > 7 && at + 7 < list.size() ? list[at + 7] : 0;
-        std::size_t otherTexts = texts;
+        std::size_t next = texts;
+        std::string found;
 
-        for (int n = 1; otherTexts < list.size() && list[otherTexts] != 0; ++n)
+        for (int n = 1; next < list.size() && list[next] != 0; ++n)
         {
-            std::string one;
+            const auto begin = list.begin() + std::ptrdiff_t(next);
+            const auto end = std::find(begin, list.end(), static_cast<unsigned char>(0));
 
-            while (otherTexts < list.size() && list[otherTexts] != 0)
-            {
-                one += char(list[otherTexts++]);
-            }
-
-            ++otherTexts;
-
-            if (n == wanted)
-            {
-                return one;
-            }
+            found = n == wanted ? std::string(begin, end) : found;
+            next = std::size_t(end - list.begin()) + 1;
         }
 
         if (list[at] == 1)
         {
-            return {};
+            return found;
         }
 
-        at = otherTexts == texts ? otherTexts + 2 : otherTexts + 1;
+        at = next == texts ? next + 2 : next + 1;
     }
 
     return {};

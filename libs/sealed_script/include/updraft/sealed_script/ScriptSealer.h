@@ -43,6 +43,9 @@ public:
     static std::optional<fleet::Script> open(const fleet::Command& c, std::string_view mySecret, std::string* why);
     // Whoever may sign such a command, by the trust file: the second person has to be able to read it.
     static std::vector<std::string> approvers(const Trust& trust, base::TimePoint now);
+
+private:
+    static void addValidKeys(const Account& account, base::TimePoint now, std::vector<std::string>* keys);
 };
 
 } // namespace updraft::sealed_script

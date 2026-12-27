@@ -192,35 +192,37 @@ bool NeedsForm::inForm(int index) const
     return index == only("os") || index == only("memory") || index == only("diskspace");
 }
 
+std::optional<QString> NeedsForm::versionOf(const QString& system, const std::vector<std::string>& values)
+{
+    std::optional<QString> version;
+
+    for (const std::string& value : values)
+    {
+        if (const auto [name, from] = parts(value); name.compare(system, Qt::CaseInsensitive) == 0)
+        {
+            version = from;
+        }
+    }
+
+    return version;
+}
+
 void NeedsForm::fill()
 {
     const auto& all = m_source->requirements();
 
     const int os = only("os");
-    for (NeedRow* s : std::as_const(m_systems))
+    for (NeedRow* row : std::as_const(m_systems))
     {
-        QString version;
-        bool on = false;
-
-        if (os >= 0)
-        {
-            for (const std::string& v : all[std::size_t(os)].values)
-            {
-                if (const auto [name, from] = parts(v); name.compare(s->id(), Qt::CaseInsensitive) == 0)
-                {
-                    on = true;
-                    version = from;
-                }
-            }
-        }
-
-        s->fill(os, on, {}, version);
+        const std::optional<QString> version =
+            os >= 0 ? versionOf(row->id(), all[std::size_t(os)].values) : std::nullopt;
+        row->fill(os, version.has_value(), {}, version.value_or(QString()));
     }
 
-    for (NeedRow* s : std::as_const(m_sizes))
+    for (NeedRow* row : std::as_const(m_sizes))
     {
-        const int at = only(s->id().toLatin1().constData());
-        s->fill(at, at >= 0, {}, at < 0 ? QString() : q(all[std::size_t(at)].values.front()));
+        const int at = only(row->id().toLatin1().constData());
+        row->fill(at, at >= 0, {}, at < 0 ? QString() : q(all[std::size_t(at)].values.front()));
     }
 
     fillPrograms();

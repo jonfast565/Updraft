@@ -127,31 +127,33 @@ QVariantList HealthDesk::needs() const
 {
     QVariantList all;
 
-    if (known())
+    if (!known())
     {
-        for (const Json& d : m_health["disks"]["disks"].array())
-        {
-            if (d["health"].asString() == "failing")
-            {
-                all << need(tr("The disk %1 is failing").arg(q(d["model"]).isEmpty() ? q(d["name"]) : q(d["model"])),
-                            tr("Save your files elsewhere now, and tell whoever looks after this computer."),
-                            Tone::Danger);
-            }
-        }
+        return all;
+    }
 
-        for (const QVariant& v : volumes())
+    for (const Json& disk : m_health["disks"]["disks"].array())
+    {
+        if (disk["health"].asString() == "failing")
         {
-            if (const QVariantMap map = v.toMap(); map[QStringLiteral("full")].toBool())
-            {
-                all << need(tr("%1 is almost full").arg(map[QStringLiteral("name")].toString()),
-                            tr("Delete what you no longer need, or move it elsewhere."), Tone::Warning);
-            }
+            all << need(
+                tr("The disk %1 is failing").arg(q(disk["model"]).isEmpty() ? q(disk["name"]) : q(disk["model"])),
+                tr("Save your files elsewhere now, and tell whoever looks after this computer."), Tone::Danger);
         }
+    }
 
-        if (m_health["restart"].asBool())
+    for (const QVariant& one : volumes())
+    {
+        if (const QVariantMap volume = one.toMap(); volume[QStringLiteral("full")].toBool())
         {
-            all << need(tr("A restart is waiting"), tr("Updates finish with it."), Tone::Accent);
+            all << need(tr("%1 is almost full").arg(volume[QStringLiteral("name")].toString()),
+                        tr("Delete what you no longer need, or move it elsewhere."), Tone::Warning);
         }
+    }
+
+    if (m_health["restart"].asBool())
+    {
+        all << need(tr("A restart is waiting"), tr("Updates finish with it."), Tone::Accent);
     }
 
     return all;

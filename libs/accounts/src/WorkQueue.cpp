@@ -99,12 +99,12 @@ void WorkQueue::run()
     std::unique_lock guard(m_lock);
     for (;;)
     {
-        const auto rule = [this]
+        const auto isDue = [this]
         {
             return m_stop || !m_items.empty();
         };
 
-        m_wake.wait(guard, rule);
+        m_wake.wait(guard, isDue);
 
         if (m_stop)
         {
@@ -118,12 +118,17 @@ void WorkQueue::run()
         item.job = nullptr; // what it holds goes before the lock is taken again
         guard.lock();
 
-        for (const std::string& k : keysOf(item.from))
+        release(item.from);
+    }
+}
+
+void WorkQueue::release(const From& from)
+{
+    for (const std::string& key : keysOf(from))
+    {
+        if (const auto found = m_pending.find(key); found != m_pending.end() && --found->second == 0)
         {
-            if (const auto found = m_pending.find(k); found != m_pending.end() && --found->second == 0)
-            {
-                m_pending.erase(found);
-            }
+            m_pending.erase(found);
         }
     }
 }

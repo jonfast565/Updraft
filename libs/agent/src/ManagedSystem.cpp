@@ -99,25 +99,11 @@ std::string ManagedSystem::settle(ServiceOp op, const Seen& before)
     constexpr auto kStep = std::chrono::milliseconds(500);
     for (std::chrono::milliseconds waited{ 0 };; waited += kStep)
     {
-        Seen now = look(before.service.name);
+        const Seen now = look(before.service.name);
 
         if (done(op, before, now))
         {
-            if (op == ServiceOp::Enable || op == ServiceOp::Disable)
-            {
-                return {};
-            }
-
-            m_tools.pause(std::chrono::milliseconds(1500)); // the second look
-            now = look(before.service.name);
-            const ServiceState state = now.service.state;
-
-            if (op == ServiceOp::Stop)
-            {
-                return state == ServiceState::Running || state == ServiceState::Busy ? "comes-back" : "";
-            }
-
-            return state == ServiceState::Failed || state == ServiceState::Stopped ? "did-not-stay" : "";
+            return stayed(op, before.service.name);
         }
 
         if (op != ServiceOp::Stop && now.service.state == ServiceState::Failed && now.run != before.run)
@@ -132,6 +118,24 @@ std::string ManagedSystem::settle(ServiceOp op, const Seen& before)
 
         m_tools.pause(kStep);
     }
+}
+
+std::string ManagedSystem::stayed(ServiceOp op, const std::string& name)
+{
+    if (op == ServiceOp::Enable || op == ServiceOp::Disable)
+    {
+        return {};
+    }
+
+    m_tools.pause(std::chrono::milliseconds(1500));
+    const ServiceState state = look(name).service.state;
+
+    if (op == ServiceOp::Stop)
+    {
+        return state == ServiceState::Running || state == ServiceState::Busy ? "comes-back" : "";
+    }
+
+    return state == ServiceState::Failed || state == ServiceState::Stopped ? "did-not-stay" : "";
 }
 
 void ManagedSystem::Past::add(manage::LogLine l)

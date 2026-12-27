@@ -41,6 +41,7 @@ private:
     static std::string withoutComment(const std::string& s);
 
     void file(const std::string& root, const std::string& path, int depth);
+    void folder(const std::string& root, const std::string& path, int depth);
     void line(const std::string& root, std::string_view text, int depth);
     void rule(const std::string& text);
     May of(const std::string& subject) const;

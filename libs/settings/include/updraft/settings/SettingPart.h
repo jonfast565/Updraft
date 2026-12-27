@@ -57,6 +57,10 @@ struct UPDRAFT_SETTINGS_EXPORT SettingPart
     void
     write(Json* entry,
           const std::string& text) const; // nothing for text that is wrong; empty text takes it out, but not a secret
+
+private:
+    // The trimmed pieces of the text that are not empty.
+    static std::vector<std::string> filledIn(const std::string& text, char separator);
 };
 
 } // namespace updraft::settings

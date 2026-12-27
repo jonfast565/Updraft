@@ -70,6 +70,7 @@ private:
     static std::string baseName(const std::string& path);
     static std::vector<std::string> shebangWords(std::string_view body);
     static std::string withoutMinorVersion(std::string name);
+    static Detected byShebang(const std::string& program);
     static std::string code(const std::string& s);
     static std::string codes(const std::vector<std::string>& items, const std::string& before = {});
 

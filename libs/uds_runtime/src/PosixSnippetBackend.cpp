@@ -29,23 +29,24 @@ bool PosixSnippetBackend::changePath(OpEnv& env, const std::string& how, const s
     }
 
     EnvSnippet snippet = Snippets::load(backend);
+    const bool removing = how == "remove";
 
-    if (how == "remove")
+    if (!removing && snippet.hasPath(dir))
+    {
+        if (env.insideInstDir(dir))
+        {
+            env.logInstall("envpath", dir, scope);
+        }
+
+        return true;
+    }
+
+    if (removing)
     {
         snippet.removePath(dir);
     }
     else
     {
-        if (snippet.hasPath(dir))
-        {
-            if (env.insideInstDir(dir))
-            {
-                env.logInstall("envpath", dir, scope);
-            }
-
-            return true;
-        }
-
         (how == "prepend" ? snippet.prepend : snippet.append).push_back(dir);
     }
 
@@ -54,7 +55,7 @@ bool PosixSnippetBackend::changePath(OpEnv& env, const std::string& how, const s
         return false;
     }
 
-    if (how != "remove")
+    if (!removing)
     {
         env.logInstall("envpath", dir, scope);
     }

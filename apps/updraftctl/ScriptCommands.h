@@ -9,6 +9,8 @@
 #include "Cli.h"
 #include "TraceHost.h"
 #include "updraft/base/Json.h"
+#include "updraft/package/BuildOptions.h"
+#include "updraft/uds/CompileOptions.h"
 #include "updraft/uds/Diagnostic.h"
 #include "updraft/uds/Program.h"
 #include "updraft/uds/RunOptions.h"
@@ -16,6 +18,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 
 using namespace updraft;
 
@@ -49,6 +52,12 @@ private:
     static int inspectScript(const std::string& path);
 
     static uds::RunOptions runOptions(const Cli& c);
+
+    // package --uninstall: the compiled script, "" when there is none; nullopt after saying what is wrong with it.
+    static std::optional<std::string> uninstallScript(const Cli& cli, const uds::CompileOptions& options);
+
+    // package --level and --compression, for a package of this platform.
+    static int readBuildOptions(const Cli& cli, const std::string& platform, pkg::BuildOptions* options);
 
     static std::vector<std::string> nonEmpty(std::vector<std::string> v)
     {

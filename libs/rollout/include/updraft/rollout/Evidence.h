@@ -24,7 +24,9 @@ public:
 private:
     static Answer versionAnswer(const Plan& p, const base::Json& r, const Inventory& inv);
     static Answer commandAnswer(const Plan& p, const base::Json& r, const Inventory& inv);
-    static void versionReach(const Plan& p, const Inventory& inv, Observation* o);
+    static void versionReach(const Plan& plan, const Inventory& inventory, Observation* observation);
+    // Adds the machine to each of the first `rings` rings that names a group of it.
+    static void countByGroups(const Plan& plan, const Inventory::Machine& machine, int rings, std::vector<int>* reach);
 };
 
 } // namespace updraft::rollout

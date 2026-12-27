@@ -1123,61 +1123,65 @@ bool McpTools::pathPart(const std::string& s)
     return !s.empty() && s != "." && s != ".." && std::ranges::none_of(s, matches);
 }
 
-std::optional<McpTools::Request> McpTools::request(const Entry& e, const Json& arguments, std::string* why)
+std::string McpTools::queryText(const Json& argument)
 {
-    std::string path(e.pattern);
+    std::vector<std::string> words;
+
+    for (const Json& one : argument.array())
+    {
+        words.push_back(one.asString());
+    }
+
+    return argument.isArray()    ? Text::join(words, ",")
+           : argument.isBool()   ? (argument.asBool() ? "1" : "")
+           : argument.isNumber() ? std::to_string(argument.asInt())
+                                 : argument.asString();
+}
+
+std::optional<McpTools::Request> McpTools::request(const Entry& entry, const Json& arguments, std::string* why)
+{
+    std::string path(entry.pattern);
     std::string query;
     std::size_t at = 0;
     Json sent = Json::Object{};
 
-    for (const Param& p : e.params)
+    for (const Param& param : entry.params)
     {
-        const Json& argument = arguments[p.name];
-        const std::string& as = p.as.empty() ? p.name : p.as;
+        const Json& argument = arguments[param.name];
+        const std::string& as = param.as.empty() ? param.name : param.as;
 
-        if (p.place == Place::Path)
+        if (param.place == Place::Path && !pathPart(argument.asString()))
         {
-            if (!pathPart(argument.asString()))
-            {
-                *why = p.name + " is not valid";
-                return std::nullopt;
-            }
+            *why = param.name + " is not valid";
+            return std::nullopt;
+        }
 
+        if (param.place == Place::Path)
+        {
             at = path.find('*', at);
             path.replace(at, 1, argument.asString());
             at += argument.asString().size();
             continue;
         }
 
-        if (!arguments.contains(p.name))
+        if (!arguments.contains(param.name))
         {
             continue;
         }
 
-        if (p.place == Place::Body)
+        if (param.place == Place::Body)
         {
             sent.set(as, argument);
             continue;
         }
 
-        std::vector<std::string> words;
-
-        for (const Json& one : argument.array())
-        {
-            words.push_back(one.asString());
-        }
-
-        const std::string text = argument.isArray()    ? Text::join(words, ",")
-                                 : argument.isBool()   ? (argument.asBool() ? "1" : "")
-                                 : argument.isNumber() ? std::to_string(argument.asInt())
-                                                       : argument.asString();
-        if (!text.empty())
+        if (const std::string text = queryText(argument); !text.empty())
         {
             query += (query.empty() ? "" : "&") + as + "=" + Url::percentEncode(text);
         }
     }
 
-    Request request = plain(e.method, path, e.method == "GET" || e.method == "DELETE" ? Json() : sent);
+    Request request = plain(entry.method, path, entry.method == "GET" || entry.method == "DELETE" ? Json() : sent);
     request.query = updraft::http::Query::parse(query);
     return request;
 }

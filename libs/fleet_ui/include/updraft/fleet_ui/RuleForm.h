@@ -189,6 +189,7 @@ private:
     std::optional<fleet::ResolvedField> field() const;
     void fill(const QJsonObject& rule);
     void loadFix(const QJsonObject& fix);
+    static int packageFix(fleet::Packages::Op op); // its place among the fixes, 0 for none
     void offerFacts();
     void offerValues();
     void offerPackages();

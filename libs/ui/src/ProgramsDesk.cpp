@@ -431,14 +431,8 @@ void ProgramsDesk::askServices()
     m_link->client().call("services", {}, body);
 }
 
-QVariantList ProgramsDesk::services() const
+ProgramsDesk::Said ProgramsDesk::stateWords(const std::string& state, bool isKnown)
 {
-    struct Said
-    {
-        QString text;
-        Tone tone;
-    };
-
     static const std::map<std::string, Said> states
     {
         {
@@ -467,63 +461,53 @@ QVariantList ProgramsDesk::services() const
         }
     };
 
-    const auto& all = m_services["services"].array();
-    const auto matches = [](const Json& s)
+    const auto it = states.find(state);
+    return it != states.end() ? it->second : Said{ isKnown ? tr("Unknown") : tr("Looking"), Tone::Neutral };
+}
+
+ProgramsDesk::Said ProgramsDesk::standingOf(const Json& service) const
+{
+    if (service["doing"].asBool())
     {
-        return s["doing"].asBool();
+        return { tr("Restarting"), Tone::Accent };
+    }
+
+    const Said now = stateWords(service["state"].asString(), m_services["known"].asBool());
+    const QString why = reasonText(QString::fromStdString(service["result"].asString()));
+    return why.isEmpty() ? now : Said{ tr("%1. Not restarted: %2").arg(now.text, why), Tone::Danger };
+}
+
+QVariantMap ProgramsDesk::serviceRow(const Json& service, bool isBusy) const
+{
+    const Said now = standingOf(service);
+    const bool isMissing = service["state"].asString() == "missing";
+    const QString whyNot = isBusy ? tr("One at a time.") : QString();
+    return
+    {
+        { "name", clean(service["name"].asString()) },
+        { "key", QString::fromStdString(service["name"].asString()) },
+        { "title", clean(service["title"].asString()) },
+        { "state", now.text },
+        { "tone", int(now.tone) },
+        { "on", !isBusy && !isMissing },
+        { "why", isMissing ? now.text : whyNot }
+    };
+}
+
+QVariantList ProgramsDesk::services() const
+{
+    const auto& all = m_services["services"].array();
+    const auto isDoing = [](const Json& service)
+    {
+        return service["doing"].asBool();
     };
 
-    const bool busy = std::ranges::any_of(all, matches);
+    const bool isBusy = std::ranges::any_of(all, isDoing);
     QVariantList out;
 
-    for (const Json& s : all)
+    for (const Json& service : all)
     {
-        const std::string& state = s["state"].asString();
-        const auto it = states.find(state);
-        Said now = s["doing"].asBool() ? Said{ tr("Restarting"), Tone::Accent }
-                   : it != states.end()
-                       ? it->second
-                       : Said{ m_services["known"].asBool() ? tr("Unknown") : tr("Looking"), Tone::Neutral };
-
-        if (const QString why = reasonText(QString::fromStdString(s["result"].asString()));
-            !why.isEmpty() && !s["doing"].asBool())
-        {
-            now = { tr("%1. Not restarted: %2").arg(now.text, why), Tone::Danger };
-        }
-
-        out << QVariantMap
-        {
-            {
-                "name",
-                clean(s["name"].asString())
-            },
-            {
-                "key",
-                QString::fromStdString(s["name"].asString())
-            },
-            {
-                "title",
-                clean(s["title"].asString())
-            },
-            {
-                "state",
-                now.text
-            },
-            {
-                "tone",
-                int(now.tone)
-            },
-            {
-                "on",
-                !busy && state != "missing"
-            },
-            {
-                "why",
-                state == "missing" ? now.text
-                : busy             ? tr("One at a time.")
-                                   : QString()
-            }
-        };
+        out << serviceRow(service, isBusy);
     }
 
     return out;

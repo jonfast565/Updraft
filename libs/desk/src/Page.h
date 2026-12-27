@@ -43,6 +43,8 @@ private:
 
     std::vector<Rect> fill(int first);
 
+    void write(int line, std::uint32_t seed); // words and gaps that depend on the seed alone
+
     void letter(int x, int y, std::uint32_t seed);
 
     std::shared_ptr<Picture> m_picture;

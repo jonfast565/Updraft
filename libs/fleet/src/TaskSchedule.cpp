@@ -105,6 +105,58 @@ std::string TaskSchedule::problem(TimePoint issued) const
     return kind == Kind::Rule ? rule.problem() : std::string();
 }
 
+bool TaskSchedule::readDaily(const Json& o, std::string* why)
+{
+    const auto at = Written::minuteOf(o["at"].asString());
+
+    if (!at)
+    {
+        return TaskScheduleReader::refuse(why, "schedule.at must be a time like 03:00");
+    }
+
+    atMinute = *at;
+
+    if (!TaskScheduleReader::days(o["days"], &days))
+    {
+        return TaskScheduleReader::refuse(
+            why, "schedule.days must be a list of mon, tue, wed, thu, fri, sat and sun, each once");
+    }
+
+    return true;
+}
+
+bool TaskSchedule::readOnce(const Json& o, std::string* why)
+{
+    const auto at = Written::date(o["at"].asString());
+
+    if (!at)
+    {
+        return TaskScheduleReader::refuse(why, "schedule.at must be a local date and time like 2026-12-31T03:00");
+    }
+
+    date = *at;
+    return true;
+}
+
+bool TaskSchedule::readRule(const Json& o, TimePoint issued, std::string* why)
+{
+    const auto from = RuleTimes::readDay(o["from"].asString());
+
+    if (!from)
+    {
+        return TaskScheduleReader::refuse(why, "schedule.from must be a date like 2026-12-26");
+    }
+
+    rule = RuleTimes::make(o["rule"].asString(), *from, issued, until);
+
+    if (rule.text() != o["rule"].asString())
+    {
+        return TaskScheduleReader::refuse(why, "schedule.rule must be text without spaces around it");
+    }
+
+    return true;
+}
+
 bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std::string* why)
 {
     if (!o.isObject())
@@ -156,51 +208,19 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
         return TaskScheduleReader::refuse(why, "schedule.minutes must be a number of minutes");
     }
 
-    if (schedule.kind == Kind::Daily)
+    if (schedule.kind == Kind::Daily && !schedule.readDaily(o, why))
     {
-        const auto at = Written::minuteOf(o["at"].asString());
-
-        if (!at)
-        {
-            return TaskScheduleReader::refuse(why, "schedule.at must be a time like 03:00");
-        }
-
-        schedule.atMinute = *at;
-
-        if (!TaskScheduleReader::days(o["days"], &schedule.days))
-        {
-            return TaskScheduleReader::refuse(
-                why, "schedule.days must be a list of mon, tue, wed, thu, fri, sat and sun, each once");
-        }
+        return false;
     }
 
-    if (schedule.kind == Kind::Once)
+    if (schedule.kind == Kind::Once && !schedule.readOnce(o, why))
     {
-        const auto date = Written::date(o["at"].asString());
-
-        if (!date)
-        {
-            return TaskScheduleReader::refuse(why, "schedule.at must be a local date and time like 2026-12-31T03:00");
-        }
-
-        schedule.date = *date;
+        return false;
     }
 
-    if (schedule.kind == Kind::Rule)
+    if (schedule.kind == Kind::Rule && !schedule.readRule(o, issued, why))
     {
-        const auto from = RuleTimes::readDay(o["from"].asString());
-
-        if (!from)
-        {
-            return TaskScheduleReader::refuse(why, "schedule.from must be a date like 2026-12-26");
-        }
-
-        schedule.rule = RuleTimes::make(o["rule"].asString(), *from, issued, schedule.until);
-
-        if (schedule.rule.text() != o["rule"].asString())
-        {
-            return TaskScheduleReader::refuse(why, "schedule.rule must be text without spaces around it");
-        }
+        return false;
     }
 
     if (std::string bad = schedule.problem(issued); !bad.empty())
@@ -282,17 +302,36 @@ std::optional<TimePoint> TaskSchedule::startOn(const LocalDateTime& day) const
 // the order in time.
 std::optional<TimePoint> TaskSchedule::ruleSlot(TimePoint now, TimePoint issued) const
 {
-    std::optional<TimePoint> found;
+    std::vector<TimePoint> starts;
 
     for (int d = -2; d <= 1; ++d)
     {
-        for (const TimePoint start : rule.startsOn(RuleTimes::dayOf(now) + std::chrono::days(d)))
+        const std::vector<TimePoint> ofDay = rule.startsOn(RuleTimes::dayOf(now) + std::chrono::days(d));
+        starts.insert(starts.end(), ofDay.begin(), ofDay.end());
+    }
+
+    std::optional<TimePoint> found;
+
+    for (const TimePoint start : starts)
+    {
+        if (counts(start, issued) && start <= now && now < start + minutes(windowMinutes) && (!found || start > *found))
         {
-            if (counts(start, issued) && start <= now && now < start + minutes(windowMinutes) &&
-                (!found || start > *found))
-            {
-                found = start;
-            }
+            found = start;
+        }
+    }
+
+    return found;
+}
+
+std::optional<TimePoint> TaskSchedule::ruleNextOn(RuleTimes::Day day, TimePoint now, TimePoint issued) const
+{
+    std::optional<TimePoint> found;
+
+    for (const TimePoint start : rule.startsOn(day))
+    {
+        if (start > now && counts(start, issued) && (!found || start < *found))
+        {
+            found = start;
         }
     }
 
@@ -311,17 +350,15 @@ std::optional<TimePoint> TaskSchedule::ruleNext(TimePoint now, TimePoint issued)
             continue;
         }
 
-        const bool later = found.has_value(); // one more day than needed: the clock may change at midnight
+        const bool isLast = found.has_value(); // one more day than needed: the clock may change at midnight
 
-        for (const TimePoint start : rule.startsOn(day))
+        const auto start = ruleNextOn(day, now, issued);
+        if (start && (!found || *start < *found))
         {
-            if (start > now && counts(start, issued) && (!found || start < *found))
-            {
-                found = start;
-            }
+            found = start;
         }
 
-        if (later)
+        if (isLast)
         {
             break;
         }

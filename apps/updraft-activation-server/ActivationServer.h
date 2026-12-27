@@ -89,6 +89,7 @@ private:
     void adminFault(const ResponderPtr& s, const Request& r);
     void adminKeys(const ResponderPtr& s, const Request& r, const Parts& parts);
     void addKey(const ResponderPtr& s, const Request& r);
+    Json activationsOf(const std::string& key) const;
     void adminActivations(const ResponderPtr& s, const Request& r, const Parts& parts);
     void reply(const ResponderPtr& s, int status, const Json& body, bool sign = false);
     std::string proven(const std::string& text, const std::string& key) const; // what installers check

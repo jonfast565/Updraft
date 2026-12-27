@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -45,7 +46,12 @@ bool Eligible::program(const uds::Program& p)
     return true;
 }
 
-bool Eligible::code(const std::vector<uds::Instr>& c)
+bool Eligible::insideTexts(const std::vector<std::string>& texts)
+{
+    return std::ranges::all_of(texts, &Eligible::insideText);
+}
+
+bool Eligible::code(const std::vector<uds::Instr>& instructions)
 {
     // processes, services, the firewall, scheduled tasks, the clock and facts about this machine
     static const std::set<std::string> outside =
@@ -55,33 +61,22 @@ bool Eligible::code(const std::vector<uds::Instr>& c)
         "CheckDiskSpace", "OSVersion", "IsUserAdmin"
     };
 
-    for (const uds::Instr& in : c)
+    for (const uds::Instr& instruction : instructions)
     {
-        if (outside.count(in.op))
+        if (outside.count(instruction.op) || !insideTexts(instruction.args))
         {
             return false;
         }
 
-        for (const std::string& a : in.args)
+        for (const auto& [flag, values] : instruction.flags)
         {
-            if (!insideText(a))
+            if (!insideTexts(values))
             {
                 return false;
             }
         }
 
-        for (const auto& [k, vs] : in.flags)
-        {
-            for (const std::string& v : vs)
-            {
-                if (!insideText(v))
-                {
-                    return false;
-                }
-            }
-        }
-
-        if (!insideText(in.data.dump()))
+        if (!insideText(instruction.data.dump()))
         {
             return false;
         }

@@ -1053,14 +1053,14 @@ public:
     // Every text can be read on what it stands on, in light and dark.
     void coloursCanBeRead()
     {
-        const auto light = [](const QColor& c)
+        const auto light = [](const QColor& color)
         {
-            const auto part = [](double v)
+            const auto part = [](double value)
             {
-                return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+                return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
             };
 
-            return 0.2126 * part(c.redF()) + 0.7152 * part(c.greenF()) + 0.0722 * part(c.blueF());
+            return 0.2126 * part(color.redF()) + 0.7152 * part(color.greenF()) + 0.0722 * part(color.blueF());
         };
 
         const auto ratio = [&](const QColor& a, const QColor& b)
@@ -1079,18 +1079,16 @@ public:
             for (const QColor& under :
                  { theme->page(), theme->panel(), theme->ground(), theme->raised(), theme->selected() })
             {
-                for (const QColor& c : { theme->ink(), theme->muted(), theme->accent() })
+                for (const QColor& word : { theme->ink(), theme->muted(), theme->accent() })
                 {
-                    REQUIRE_MESSAGE(ratio(c, under) >= 4.5, qPrintable(c.name() + " on " + under.name()));
+                    REQUIRE_MESSAGE(ratio(word, under) >= 4.5, qPrintable(word.name() + " on " + under.name()));
                 }
 
+                const bool isGround = under == theme->ground(); // no tones on it
                 for (int i = 1; i < theme->tones().size(); ++i)
                 {
-                    if (under != theme->ground())
-                    {
-                        REQUIRE_MESSAGE(ratio(theme->tones()[i], under) >= 4.5,
-                                        qPrintable(theme->tones()[i].name() + " on " + under.name()));
-                    }
+                    REQUIRE_MESSAGE((isGround || ratio(theme->tones()[i], under) >= 4.5),
+                                    qPrintable(theme->tones()[i].name() + " on " + under.name()));
                 }
 
                 if (under != theme->selected())
@@ -1105,9 +1103,9 @@ public:
                                 qPrintable(theme->tones()[i].name()));
             }
 
-            for (const QColor& h : theme->hues())
+            for (const QColor& hue : theme->hues())
             {
-                REQUIRE_MESSAGE(ratio(h, theme->page()) >= 4.5, qPrintable(h.name()));
+                REQUIRE_MESSAGE(ratio(hue, theme->page()) >= 4.5, qPrintable(hue.name()));
             }
 
             REQUIRE(

@@ -58,6 +58,7 @@ private:
 
     static void pick(const std::vector<Day>& all, const std::vector<int>& nths, std::vector<Day>* out);
 
+    std::vector<Day> numbered(const Days& d, year_month m) const;
     std::vector<Day> counted(const Days& d, year_month m) const;
 
     const DayRule::Part& m_part;

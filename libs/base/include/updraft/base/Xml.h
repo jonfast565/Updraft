@@ -33,6 +33,7 @@ public:
 private:
     static bool nextCodePoint(std::string_view s, std::size_t& i, char32_t& cp);
     static bool isXmlChar(char32_t c);
+    static bool isRepeated(const XmlElement& e, std::size_t index); // an attribute before it has the same name
     static bool checkTree(const XmlElement& e, std::string* error);
     static bool entitiesKnown(std::string_view d, std::string* error);
 };

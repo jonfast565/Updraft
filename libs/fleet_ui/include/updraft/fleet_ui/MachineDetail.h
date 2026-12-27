@@ -136,6 +136,13 @@ private:
     void took(const QJsonObject& detail);
     void failed();
     void put();
+    QList<QVariantMap> securityRows() const;
+    QList<QVariantMap> softwareRows() const;
+    QList<QVariantMap> findingRows() const;
+    static QString oneDecimal(double value);
+    QVariantMap processorLoad(double percent) const;
+    QVariantMap memoryLoad(double used, double total) const; // in GB
+    static QVariantMap diskLoad(double used, double total);
     QString titleOf(const QString& rule) const;
     void putComputer();
     void putDisks();

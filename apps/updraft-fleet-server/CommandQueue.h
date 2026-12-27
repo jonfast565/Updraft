@@ -103,6 +103,9 @@ public:
         updraft::fleet::Serials afterByTwo;
         std::set<std::string> refused; // SHA-256 of envelopes it has refused
         static Seen of(const updraft::base::Json& report);
+
+    private:
+        static updraft::fleet::Serials serials(const updraft::base::Json& accounts); // no more than a fleet can have
     };
 
     // A JSON array of the envelopes addressed to this machine.
@@ -141,7 +144,7 @@ public:
     static updraft::db::Value approversOf(const updraft::base::Json& result);
     static updraft::base::Json approversJson(const std::string& stored);
     static std::string
-    subject(const updraft::fleet::Command& c); // the product column: product, fetch file or netboot host names
+    subject(const updraft::fleet::Command& command); // the product column: product, fetch file or netboot host names
     static bool validResult(const std::string& machine, const std::string& command, const std::string& outcome,
                             const std::string& code);
     static bool allOf(const std::string& s, std::size_t min, std::size_t max, bool (*ok)(char));
@@ -152,6 +155,11 @@ public:
     updraft::base::Json page(const std::string& log, const std::string& machine,
                              std::int64_t after) const; // chunks, next, more
     bool installEnded(const std::string& machine, const std::string& log, bool* truncated) const;
+
+private:
+    // The two kinds of subject(): one text (nullopt: this action has none), or a list of names.
+    static std::optional<std::string> singleSubject(const updraft::fleet::Command& command);
+    static std::vector<std::string> subjectNames(const updraft::fleet::Command& command);
 
     updraft::db::Database& m_db;
 };

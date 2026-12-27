@@ -66,48 +66,56 @@ void Commands::take(const Json& envelopes)
         return;
     }
 
-    for (const Json& one : envelopes.array())
+    for (const Json& envelope : envelopes.array())
     {
-        const std::string bytes = one.dump();
-        State::Commands& mine = m_state.commands;
-        const auto open = mine.open;
-        bool saved = true;
-        const auto save = [&](const fleet::Command& c, bool runs)
+        if (!takeOne(envelope.dump()))
         {
-            std::string why;
+            return; // it comes again, and before the ones after it
+        }
+    }
+}
 
-            if (runs)
-            {
-                mine.open.push_back(c.id);
-            }
+bool Commands::takeOne(const std::string& envelope)
+{
+    State::Commands& mine = m_state.commands;
+    const auto open = mine.open;
+    bool saved = true;
+    const auto save = [&](const fleet::Command& command, bool runs)
+    {
+        std::string why;
 
-            return saved = m_save(&why);
-        };
-
-        auto admit = fleet::CommandDoor::admit(
-            bytes, m_trust,
-            { m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedByTwo, m_config.automation },
-            &mine.used, &mine.usedByTwo, save);
-
-        if (!admit.command)
+        if (runs)
         {
-            mine.open = open;
-
-            if (!saved)
-            {
-                return; // it comes again, and before the ones after it
-            }
-
-            if (const auto refusal = m_door.refusal(admit, m_machine, bytes, m_host.now()))
-            {
-                m_state.report(refusal->dump());
-            }
-
-            continue;
+            mine.open.push_back(command.id);
         }
 
-        m_waiting.push_back({ std::move(*admit.command), std::move(admit.approvedBy) });
+        return saved = m_save(&why);
+    };
+
+    auto admitted = fleet::CommandDoor::admit(
+        envelope, m_trust,
+        { m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedByTwo, m_config.automation }, &mine.used,
+        &mine.usedByTwo, save);
+
+    if (admitted.command)
+    {
+        m_waiting.push_back({ std::move(*admitted.command), std::move(admitted.approvedBy) });
+        return true;
     }
+
+    mine.open = open;
+
+    if (!saved)
+    {
+        return false;
+    }
+
+    if (const auto refusal = m_door.refusal(admitted, m_machine, envelope, m_host.now()))
+    {
+        m_state.report(refusal->dump());
+    }
+
+    return true;
 }
 
 void Commands::interrupted(const std::string& version)
@@ -304,54 +312,31 @@ std::string Commands::printed(const std::string& file, std::int64_t* bytes) cons
     return m_host.printed(out);
 }
 
-Commands::Outcome Commands::script(const Waiting& w, Json* result)
+Commands::Outcome Commands::script(const Waiting& waiting, Json* result)
 {
-    const fleet::Script& script = w.command.script;
+    const fleet::Script& script = waiting.command.script;
     std::string file;
-    std::string why;
 
     if (const std::string no = scriptRefusal(script, &file); !no.empty())
     {
         return { "refused", no };
     }
 
-    const std::string work = m_host.paths().join(m_folder, "work");
-    const std::string said = m_host.paths().join(work, "output.txt");
-    const std::string bytes = fileBytes(script.interpreter, script.body);
-    m_host.working("Running a script by " + w.by.describe());
-    RunResult runResult;
-    m_host.remove(said);
-    m_host.remove(file);
-
-    if (m_host.makeFolder(work) && Files::writePrivate(m_host, said, {}, &why) &&
-        Files::writePrivate(m_host, file, bytes, &why) &&
-        Files::matches(m_host, file, std::int64_t(bytes.size()), Crypto::sha256Hex(bytes)))
-    {
-        runResult = m_host.run(
-        {
-            file,
-            work,
-            InstallerSpec::Type::Custom,
-            script.args,
-            script.timeoutSec,
-            std::int64_t(bytes.size()),
-            false,
-            {},
-            said
-        });
-    }
+    const std::string said = m_host.paths().join(m_host.paths().join(m_folder, "work"), "output.txt");
+    m_host.working("Running a script by " + waiting.by.describe());
+    const RunResult ran = runScript(script, file, said);
 
     std::int64_t count = 0;
     std::string text = printed(said, &count);
     const bool cut =
         std::size_t(count) > std::size_t(std::min(m_config.scripts.maxOutputKib, SealedOutput::kMaxKib)) * 1024;
 
-    if (!runResult.error.empty())
+    if (!ran.error.empty())
     {
-        text += Charset::toUtf8(runResult.error, m_host.charset()) + "\n";
+        text += Charset::toUtf8(ran.error, m_host.charset()) + "\n";
     }
 
-    if (runResult.end != RunResult::End::TimedOut)
+    if (ran.end != RunResult::End::TimedOut)
     {
         m_host.remove(file);
     }
@@ -360,50 +345,94 @@ Commands::Outcome Commands::script(const Waiting& w, Json* result)
 
     for (std::size_t at = 0; at < text.size(); at += SealedOutput::kChunkBytes)
     {
-        put(w, "out", std::string_view(text).substr(at, SealedOutput::kChunkBytes));
+        put(waiting, "out", std::string_view(text).substr(at, SealedOutput::kChunkBytes));
     }
 
-    const bool ended = runResult.end == RunResult::End::Exited;
-    Json checks = Json::Array{};
     bool pass = true;
-
-    for (const ScriptCheck& c : script.checks)
-    {
-        const auto exists = [this](const std::string& path)
-        {
-            return Files::exists(m_host, path);
-        };
-
-        const bool holds = c.holds(ended, runResult.exitCode, text, exists).value_or(false);
-        checks.push(Json().set("name", c.name).set("pass", holds));
-        pass = pass && holds;
-    }
-
-    const std::string code = runResult.end == RunResult::End::TimedOut ? "timeout"
-                             : !ended                                  ? "start"
-                             : runResult.exitCode != 0                 ? "exit"
-                             : pass                                    ? ""
-                                                                       : "check";
-
-    const Outcome outcome
-    {
-        code.empty() ? "applied" : "failed",
-        code
-    };
-
-    put(w, SealedOutput::kEnd,
+    Json checks = checked(script, ran, text, &pass);
+    const Outcome outcome = outcomeOf(ran, pass);
+    put(waiting, SealedOutput::kEnd,
         Json()
             .set("outcome", outcome.outcome)
-            .set("code", code)
-            .set("exit_code", runResult.exitCode)
+            .set("code", outcome.code)
+            .set("exit_code", ran.exitCode)
             .set("bytes", count)
             .dump());
-    result->set("exit_code", runResult.exitCode)
-        .set("timed_out", runResult.end == RunResult::End::TimedOut)
+    result->set("exit_code", ran.exitCode)
+        .set("timed_out", ran.end == RunResult::End::TimedOut)
         .set("bytes", count)
         .set("truncated", cut)
         .set("checks", std::move(checks));
     return outcome;
+}
+
+RunResult Commands::runScript(const fleet::Script& script, const std::string& file, const std::string& said)
+{
+    const std::string work = m_host.paths().join(m_folder, "work");
+    const std::string bytes = fileBytes(script.interpreter, script.body);
+    std::string why;
+    m_host.remove(said);
+    m_host.remove(file);
+
+    const bool isThere = m_host.makeFolder(work) && Files::writePrivate(m_host, said, {}, &why) &&
+                         Files::writePrivate(m_host, file, bytes, &why) &&
+                         Files::matches(m_host, file, std::int64_t(bytes.size()), Crypto::sha256Hex(bytes));
+    if (!isThere)
+    {
+        return {};
+    }
+
+    return m_host.run(
+    {
+        file,
+        work,
+        InstallerSpec::Type::Custom,
+        script.args,
+        script.timeoutSec,
+        std::int64_t(bytes.size()),
+        false,
+        {},
+        said
+    });
+}
+
+Json Commands::checked(const fleet::Script& script, const RunResult& ran, const std::string& text, bool* pass) const
+{
+    const bool ended = ran.end == RunResult::End::Exited;
+    Json checks = Json::Array{};
+    const auto exists = [this](const std::string& path)
+    {
+        return Files::exists(m_host, path);
+    };
+
+    for (const ScriptCheck& check : script.checks)
+    {
+        const bool holds = check.holds(ended, ran.exitCode, text, exists).value_or(false);
+        checks.push(Json().set("name", check.name).set("pass", holds));
+        *pass = *pass && holds;
+    }
+
+    return checks;
+}
+
+Commands::Outcome Commands::outcomeOf(const RunResult& ran, bool pass)
+{
+    if (ran.end == RunResult::End::TimedOut)
+    {
+        return { "failed", "timeout" };
+    }
+
+    if (ran.end != RunResult::End::Exited)
+    {
+        return { "failed", "start" };
+    }
+
+    if (ran.exitCode != 0)
+    {
+        return { "failed", "exit" };
+    }
+
+    return pass ? Outcome{ "applied", "" } : Outcome{ "failed", "check" };
 }
 
 bool Commands::keepTasks()

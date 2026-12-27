@@ -46,6 +46,8 @@ private:
 
     static int bitsOf(Screen::Layout l);
     static std::uint64_t sum(const std::uint8_t* rows, int stride, std::size_t bytes, int height);
+    bool addRow(const std::uint8_t* rows, int stride, int height, std::size_t most,
+                std::string* out); // from m_next on; false: there is no more room
     void pack(std::string* out, std::uint32_t tile, const std::uint8_t* rows, int stride, int width, int height);
     void numbers(const std::uint8_t* row, int width, std::uint8_t* out) const;
     void colours(const std::uint8_t* row, int width, std::uint32_t* out) const;

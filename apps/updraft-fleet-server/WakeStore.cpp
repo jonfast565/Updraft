@@ -51,24 +51,17 @@ std::map<std::string, WakeStore::Entry> WakeStore::all() const
     std::map<std::string, Entry> out;
 
     const auto rows = m_db.query("SELECT machine, network, macs, sender FROM machine_wake");
-    for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
+    for (const updraft::db::Row& row : rows ? *rows : updraft::db::Rows{})
     {
         Entry entry
         {
-            q.text(1),
-            {},
-            q.integer(3) != 0
+            row.text(1),
+            Text::split(row.text(2), ','),
+            row.integer(3) != 0
         };
 
-        for (const std::string& mac : Text::split(q.text(2), ','))
-        {
-            if (!mac.empty())
-            {
-                entry.macs.push_back(mac);
-            }
-        }
-
-        out.emplace(q.text(0), std::move(entry));
+        std::erase(entry.macs, std::string());
+        out.emplace(row.text(0), std::move(entry));
     }
 
     return out;
@@ -79,19 +72,21 @@ WakeStore::Json WakeStore::plan(const std::vector<std::string>& ids, const Json&
     const auto entries = all();
     std::map<std::string, const Json*> byId;
     std::map<std::string, Json> senders; // network -> the first machine there that is online and may send
-    const auto named = [](const Json& m)
+    const auto named = [](const Json& machine)
     {
-        return Json().set("id", m["id"]).set("name", m["label"].asString().empty() ? m["hostname"] : m["label"]);
+        return Json()
+            .set("id", machine["id"])
+            .set("name", machine["label"].asString().empty() ? machine["hostname"] : machine["label"]);
     };
 
-    for (const Json& m : machines.array())
+    for (const Json& machine : machines.array())
     {
-        byId[m["id"].asString()] = &m;
+        byId[machine["id"].asString()] = &machine;
 
-        const auto found = entries.find(m["id"].asString());
-        if (found != entries.end() && found->second.sender && m["presence"].asString() == "Online")
+        const auto entry = entries.find(machine["id"].asString());
+        if (entry != entries.end() && entry->second.sender && machine["presence"].asString() == "Online")
         {
-            senders.emplace(found->second.network, named(m));
+            senders.emplace(entry->second.network, named(machine));
         }
     }
 
@@ -99,35 +94,33 @@ WakeStore::Json WakeStore::plan(const std::vector<std::string>& ids, const Json&
 
     for (const std::string& id : ids)
     {
-        const auto nextFound = byId.find(id);
+        const auto machine = byId.find(id);
 
-        if (nextFound == byId.end())
+        if (machine == byId.end())
         {
             continue;
         }
 
-        Json json = named(*nextFound->second);
-        json.set("presence", (*nextFound->second)["presence"]);
+        Json json = named(*machine->second);
+        json.set("presence", (*machine->second)["presence"]);
 
-        if (const auto otherFound = entries.find(id); otherFound != entries.end())
+        if (const auto entry = entries.find(id); entry != entries.end())
         {
-            Json macs = Json::Array{};
-
-            for (const std::string& mac : otherFound->second.macs)
-            {
-                macs.push(mac);
-            }
-
-            json.set("network", otherFound->second.network).set("macs", std::move(macs));
-
-            if (const auto found = senders.find(otherFound->second.network); found != senders.end())
-            {
-                json.set("sender", found->second);
-            }
+            addNetwork(entry->second, senders, &json);
         }
 
         out.push(std::move(json));
     }
 
     return Json().set("machines", std::move(out));
+}
+
+void WakeStore::addNetwork(const Entry& entry, const std::map<std::string, Json>& senders, Json* machine)
+{
+    machine->set("network", entry.network).set("macs", Json::Array(entry.macs.begin(), entry.macs.end()));
+
+    if (const auto sender = senders.find(entry.network); sender != senders.end())
+    {
+        machine->set("sender", sender->second);
+    }
 }

@@ -480,17 +480,7 @@ void ViewerSession::send(const InputEvent& e)
     {
         if (m_light)
         {
-            if (m_move && m_move->display != e.display)
-            {
-                sendMove(now);
-            }
-
-            if (m_steps.size() == M::kMaxSteps)
-            {
-                sendMove(now);
-            }
-
-            m_steps.push_back(m_trail.stepTo(e.x, e.y));
+            addStep(e, now);
         }
 
         m_move = e;
@@ -506,6 +496,21 @@ void ViewerSession::send(const InputEvent& e)
     {
         seal(e);
     }
+}
+
+void ViewerSession::addStep(const InputEvent& move, Clock::time_point now)
+{
+    if (m_move && m_move->display != move.display)
+    {
+        sendMove(now);
+    }
+
+    if (m_steps.size() == M::kMaxSteps)
+    {
+        sendMove(now);
+    }
+
+    m_steps.push_back(m_trail.stepTo(move.x, move.y));
 }
 
 std::chrono::milliseconds ViewerSession::moveEvery() const

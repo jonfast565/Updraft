@@ -44,6 +44,7 @@ public:
 
 private:
     static std::vector<std::string_view> values(std::string_view attributes, std::string_view oid);
+    static void addValues(Der set, std::vector<std::string_view>* found);
     bool readSigner(Der signer, const Chain& certificates);
 
     // m_signed: the attributes, without tag and length

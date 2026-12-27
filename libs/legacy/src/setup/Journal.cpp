@@ -192,14 +192,7 @@ std::string Journal::putBack()
             return "The record of what was changed cannot be read";
         }
 
-        const auto& all = items->array();
-        for (auto i = all.rbegin(); i != all.rend(); ++i)
-        {
-            if (const std::string currentUndo = undo(*i); !currentUndo.empty())
-            {
-                failed.push_back(currentUndo);
-            }
-        }
+        undoAll(*items, &failed);
 
         if (!failed.empty())
         {
@@ -216,6 +209,18 @@ std::string Journal::putBack()
 
     clear();
     return {};
+}
+
+void Journal::undoAll(const Json& items, std::vector<std::string>* failed)
+{
+    const auto& all = items.array();
+    for (auto i = all.rbegin(); i != all.rend(); ++i)
+    {
+        if (const std::string trouble = undo(*i); !trouble.empty())
+        {
+            failed->push_back(trouble);
+        }
+    }
 }
 
 void Journal::clear()

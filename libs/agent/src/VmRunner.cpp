@@ -68,6 +68,22 @@ VmRunner::VmRunner(io::Scheduler& scheduler, Options options, Host host, const s
     m_opt.hosts["proxmox"] = std::make_shared<ProxmoxHost>(vms.proxmox, ProxmoxApi::overHttps(vms.proxmox), quitting);
 }
 
+std::vector<std::string> VmRunner::othersOn(VmHost& host)
+{
+    std::vector<std::string> names;
+
+    std::string why;
+    for (const VmOther& other : host.others(&why).value_or(std::vector<VmOther>{}))
+    {
+        if (fleet::Vms::validOtherName(other.name))
+        {
+            names.push_back(other.name);
+        }
+    }
+
+    return names;
+}
+
 // The names of the host's own VMs, for whoever may copy them: read aside, since a hypervisor may take its time.
 void VmRunner::look()
 {
@@ -84,9 +100,9 @@ void VmRunner::look()
     m_looking = true;
     std::vector<std::pair<std::string, std::shared_ptr<VmHost>>> hosts;
 
-    for (const std::string& h : m_opt.config.hypervisors)
+    for (const std::string& hypervisor : m_opt.config.hypervisors)
     {
-        if (const auto it = m_opt.hosts.find(h); it != m_opt.hosts.end() && mayDrive(h))
+        if (const auto it = m_opt.hosts.find(hypervisor); it != m_opt.hosts.end() && mayDrive(hypervisor))
         {
             hosts.push_back(*it);
         }
@@ -98,17 +114,13 @@ void VmRunner::look()
 
         for (const auto& [hypervisor, host] : hosts)
         {
-            std::string why;
-            for (const VmOther& o : host->others(&why).value_or(std::vector<VmOther>{}))
+            for (const std::string& name : othersOn(*host))
             {
-                if (fleet::Vms::validOtherName(o.name))
-                {
-                    found[hypervisor].push_back(o.name);
-                }
+                found[hypervisor].push_back(name);
             }
         }
 
-        auto path = [this, alive, found]
+        auto keep = [this, alive, found]
         {
             if (!*alive)
             {
@@ -119,7 +131,7 @@ void VmRunner::look()
             m_looking = false;
         };
 
-        m_scheduler.post(std::move(path));
+        m_scheduler.post(std::move(keep));
     };
 
     m_looker = std::thread(std::move(work));
@@ -518,74 +530,9 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
 
     m_workerView = m_owned;
     m_workerBoot = { m_opt.bootUrl, m_opt.ipxeFor };
-    const auto alive = m_alive;
-    auto work = [this, alive, id, vms]
+    auto work = [this, alive = m_alive, id, vms]
     {
-        ScriptRunner::Options options;
-        options.maxOutput = m_opt.maxOutput;
-        options.lastSeq = 1; // after the "started" result
-        options.onChunk = [this, alive, id](ScriptChunk c)
-        {
-            auto path = [this, alive, id, c]
-            {
-                if (*alive && m_host.chunk)
-                {
-                    m_host.chunk(id, c);
-                }
-            };
-
-            m_scheduler.post(std::move(path));
-        };
-
-        OutputChunker out(options);
-
-        Step last
-        {
-            "applied",
-            {},
-            {}
-        };
-
-        const auto wrong = preflight(vms.vms, out);
-
-        if (wrong)
-        {
-            last = *wrong;
-        }
-
-        for (const fleet::VmEntry& e : wrong ? std::vector<fleet::VmEntry>{} : vms.vms)
-        {
-            if (last.outcome != "applied")
-            {
-                out.add("out", e.name + ": skipped\n");
-                continue;
-            }
-
-            last = runEntry(e, out);
-        }
-
-        out.finish();
-        auto reportResult = [this, alive, id, last]
-        {
-            if (!*alive)
-            {
-                return;
-            }
-
-            m_running = false;
-
-            if (m_host.running)
-            {
-                m_host.running({});
-            }
-
-            if (m_host.result)
-            {
-                m_host.result(id, last.outcome, last.code, last.detail);
-            }
-        };
-
-        m_scheduler.post(std::move(reportResult));
+        runAll(id, vms, alive);
     };
 
     m_worker = std::thread(std::move(work));
@@ -596,6 +543,83 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
     }
 
     return true;
+}
+
+void VmRunner::runAll(const std::string& id, const fleet::Vms& vms, const std::shared_ptr<bool>& alive)
+{
+    ScriptRunner::Options options;
+    options.maxOutput = m_opt.maxOutput;
+    options.lastSeq = 1; // after the "started" result
+    options.onChunk = [this, alive, id](ScriptChunk chunk)
+    {
+        postChunk(alive, id, chunk);
+    };
+
+    OutputChunker out(options);
+
+    Step last
+    {
+        "applied",
+        {},
+        {}
+    };
+
+    const auto wrong = preflight(vms.vms, out);
+
+    if (wrong)
+    {
+        last = *wrong;
+    }
+
+    for (const fleet::VmEntry& entry : wrong ? std::vector<fleet::VmEntry>{} : vms.vms)
+    {
+        if (last.outcome != "applied")
+        {
+            out.add("out", entry.name + ": skipped\n");
+            continue;
+        }
+
+        last = runEntry(entry, out);
+    }
+
+    out.finish();
+    auto reportResult = [this, alive, id, last]
+    {
+        if (*alive)
+        {
+            onDone(id, last);
+        }
+    };
+
+    m_scheduler.post(std::move(reportResult));
+}
+
+void VmRunner::postChunk(const std::shared_ptr<bool>& alive, const std::string& id, const ScriptChunk& chunk)
+{
+    auto deliver = [this, alive, id, chunk]
+    {
+        if (*alive && m_host.chunk)
+        {
+            m_host.chunk(id, chunk);
+        }
+    };
+
+    m_scheduler.post(std::move(deliver));
+}
+
+void VmRunner::onDone(const std::string& id, const Step& last)
+{
+    m_running = false;
+
+    if (m_host.running)
+    {
+        m_host.running({});
+    }
+
+    if (m_host.result)
+    {
+        m_host.result(id, last.outcome, last.code, last.detail);
+    }
 }
 
 void VmRunner::resume(const std::string& runningId)
@@ -807,82 +831,164 @@ std::optional<VmRunner::Step> VmRunner::fromImage(const VmHost& host, const flee
                                 });
 }
 
+std::optional<VmRunner::Step> VmRunner::findSource(VmHost& host, const fleet::VmEntry& entry, VmCreate* order,
+                                                   bool* seeded) const
+{
+    if (!entry.fromVm.empty())
+    {
+        return findOther(host, entry, order);
+    }
+
+    if (entry.copyOf.empty())
+    {
+        return std::nullopt;
+    }
+
+    const OwnedVm* source = seen(entry.copyOf);
+
+    if (!source || source->hypervisor != entry.hypervisor)
+    {
+        return Step
+        {
+            "failed",
+            "no-source",
+            fleet::Vms::copyReason("no-source")
+        };
+    }
+
+    order->sourceId = source->id;
+    order->sourceHasBootDisk = source->bootDisk;
+    *seeded = source->seeded;
+    auto wrong = copyProblem(host, *source);
+
+    if (wrong)
+    {
+        wrong->detail = entry.copyOf + ": " + wrong->detail;
+    }
+
+    return wrong;
+}
+
+std::optional<VmRunner::Step> VmRunner::writeBootDisk(const fleet::VmEntry& entry, bool seededCopy,
+                                                      VmCreate* order) const
+{
+    if (entry.boot == "ipxe-disk")
+    {
+        const std::string arch = archOf(entry);
+        const auto archEnum = arch == "arm64" ? fleet::BootProfile::Arch::Arm64 : fleet::BootProfile::Arch::Amd64;
+        order->bootDisk = base::Fs::utf8(base::Fs::path(order->dir) / (entry.name + "-boot.img"));
+
+        if (const std::string why =
+                BootDisk::write(order->bootDisk, archEnum, m_workerBoot.ipxeFor.at(arch), m_workerBoot.url);
+            !why.empty())
+        {
+            return Step
+            {
+                "failed",
+                "boot",
+                why
+            };
+        }
+    }
+
+    if (seededCopy)
+    {
+        order->bootDisk = base::Fs::utf8(base::Fs::path(order->dir) / (entry.name + "-seed.img"));
+
+        if (const std::string why = BootDisk::writeSeed(order->bootDisk, entry.name, {}); !why.empty())
+        {
+            return Step
+            {
+                "failed",
+                "image-seed",
+                why
+            };
+        }
+    }
+
+    return std::nullopt;
+}
+
+VmRunner::Step VmRunner::judged(const fleet::VmEntry& entry, const VmCreated& made)
+{
+    if (made.code.empty() && made.mac != entry.mac)
+    {
+        return
+        {
+            "failed", "mac",
+            entry.hypervisor + " gave it " + (made.mac.empty() ? std::string("no MAC") : made.mac) + ", not " +
+                entry.mac
+        };
+    }
+
+    return { "failed", made.code, made.error };
+}
+
+std::string VmRunner::createdText(const fleet::VmEntry& entry, const OwnedVm& vm)
+{
+    const bool copy = !entry.copyOf.empty() || !entry.fromVm.empty();
+    const std::string what = entry.spec ? archOf(entry) + ", " + std::to_string(entry.spec->cpus) + " CPUs, " +
+                                              std::to_string(entry.spec->memoryMib) + " MiB, " +
+                                              std::to_string(entry.spec->diskGib) + " GiB" +
+                                              (entry.image.empty() ? "" : ", from " + entry.image)
+                             : copy     ? "copy of " + entry.copyOf + entry.fromVm
+                                        : "from " + entry.templateName;
+    return entry.name + ": created on " + entry.hypervisor + " (" + what + "), " + entry.mac + " on " + entry.network +
+           (!vm.bootDisk ? ""
+            : !vm.seeded ? ", iPXE boot disk"
+                         : ", with a seed disk") +
+           "\n";
+}
+
+VmRunner::Step VmRunner::startNew(VmHost& host, OwnedVm vm, OutputChunker& out)
+{
+    if (const std::string why = host.start(vm.id); !why.empty())
+    {
+        return { "failed", "tool", why };
+    }
+
+    vm.lastOp = "started";
+    record(vm, true);
+    out.add("out", vm.name + ": started\n");
+    return { "applied", {}, {} };
+}
+
 // Made, its MAC read back (a hypervisor that picked another one fails the entry, the VM kept so it can be deleted),
 // then started when asked. The boot disk is written for this VM and removed once the hypervisor has its copy.
-VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
+VmRunner::Step VmRunner::create(const fleet::VmEntry& entry, OutputChunker& out)
 {
-    VmHost* host = hostFor(e.hypervisor);
+    VmHost* host = hostFor(entry.hypervisor);
 
     if (!host)
     {
-        return { "failed", "hypervisor-off", e.hypervisor + " is not available here" };
+        return { "failed", "hypervisor-off", entry.hypervisor + " is not available here" };
     }
 
     VmCreate order
     {
-        e,
+        entry,
         m_opt.config.dir,
-        e.templateName.empty() ? std::string() : m_opt.config.templates.at(e.templateName),
+        entry.templateName.empty() ? std::string() : m_opt.config.templates.at(entry.templateName),
         {},
-        m_opt.config.networks.at(e.network)
+        m_opt.config.networks.at(entry.network)
     };
 
-    const bool copy = !e.copyOf.empty() || !e.fromVm.empty();
-    bool seeded = !e.image.empty() && !m_opt.config.images.at(e.image).seed.empty();
+    const bool copy = !entry.copyOf.empty() || !entry.fromVm.empty();
+    bool seeded = !entry.image.empty() && !m_opt.config.images.at(entry.image).seed.empty();
 
-    if (!e.fromVm.empty())
+    if (const auto wrong = findSource(*host, entry, &order, &seeded))
     {
-        if (const auto wrong = findOther(*host, e, &order))
-        {
-            return *wrong;
-        }
-    }
-    else if (copy)
-    {
-        const OwnedVm* source = seen(e.copyOf);
-
-        if (!source || source->hypervisor != e.hypervisor)
-        {
-            return { "failed", "no-source", fleet::Vms::copyReason("no-source") };
-        }
-
-        order.sourceId = source->id;
-        order.sourceHasBootDisk = source->bootDisk;
-        seeded = source->seeded;
-
-        if (const auto wrong = copyProblem(*host, *source))
-        {
-            return { wrong->outcome, wrong->code, e.copyOf + ": " + wrong->detail };
-        }
+        return *wrong;
     }
 
     base::Fs::makeDirs(order.dir);
-    const std::string arch = archOf(e);
 
-    const auto archEnum = arch == "arm64" ? fleet::BootProfile::Arch::Arm64 : fleet::BootProfile::Arch::Amd64;
-    if (e.boot == "ipxe-disk")
+    if (const auto wrong = writeBootDisk(entry, copy && seeded, &order))
     {
-        order.bootDisk = base::Fs::utf8(base::Fs::path(order.dir) / (e.name + "-boot.img"));
-
-        if (const std::string why =
-                BootDisk::write(order.bootDisk, archEnum, m_workerBoot.ipxeFor.at(arch), m_workerBoot.url);
-            !why.empty())
-        {
-            return { "failed", "boot", why };
-        }
+        return *wrong;
     }
 
-    if (copy && seeded)
-    {
-        order.bootDisk = base::Fs::utf8(base::Fs::path(order.dir) / (e.name + "-seed.img"));
-
-        if (const std::string why = BootDisk::writeSeed(order.bootDisk, e.name, {}); !why.empty())
-        {
-            return { "failed", "image-seed", why };
-        }
-    }
-
-    const auto noImage = e.image.empty() ? std::nullopt : fromImage(*host, e, &order);
+    const auto noImage = entry.image.empty() ? std::nullopt : fromImage(*host, entry, &order);
     const VmCreated made = noImage ? VmCreated{ {}, {}, noImage->code, noImage->detail } : host->create(order);
 
     for (const std::string& file : { order.bootDisk, order.disk })
@@ -893,33 +999,18 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
         }
     }
 
-    Step failed
-    {
-        "failed",
-        made.code,
-        made.error
-    };
-
-    if (made.code.empty() && made.mac != e.mac)
-    {
-        failed =
-        {
-            "failed", "mac",
-            e.hypervisor + " gave it " + (made.mac.empty() ? std::string("no MAC") : made.mac) + ", not " +
-                e.mac
-        };
-    }
+    Step failed = judged(entry, made);
 
     if (copy && !failed.code.empty() && !made.unfinished)
     {
-        discard(*host, made.id, &failed, e);
+        discard(*host, made.id, &failed, entry);
         return failed;
     }
 
-    OwnedVm vm
+    const OwnedVm vm
     {
-        e.name,
-        e.hypervisor,
+        entry.name,
+        entry.hypervisor,
         made.id,
         "created",
         VmSnapshotList{},
@@ -937,31 +1028,8 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
         return failed;
     }
 
-    const std::string what =
-        e.spec ? arch + ", " + std::to_string(e.spec->cpus) + " CPUs, " + std::to_string(e.spec->memoryMib) + " MiB, " +
-                     std::to_string(e.spec->diskGib) + " GiB" + (e.image.empty() ? "" : ", from " + e.image)
-        : copy ? "copy of " + e.copyOf + e.fromVm
-               : "from " + e.templateName;
-    out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network +
-                       (order.bootDisk.empty() ? ""
-                        : !seeded              ? ", iPXE boot disk"
-                                               : ", with a seed disk") +
-                       "\n");
-
-    if (!e.start)
-    {
-        return { "applied", {}, {} };
-    }
-
-    if (const std::string why = host->start(made.id); !why.empty())
-    {
-        return { "failed", "tool", why };
-    }
-
-    vm.lastOp = "started";
-    record(vm, true);
-    out.add("out", e.name + ": started\n");
-    return { "applied", {}, {} };
+    out.add("out", createdText(entry, vm));
+    return entry.start ? startNew(*host, vm, out) : Step{ "applied", {}, {} };
 }
 
 namespace

@@ -172,20 +172,29 @@ ProxySettings SystemProxy::fromDictionary(const void* cfDictionary)
         settings.pacUrl = text(CFDictionaryGetValue(dictionary, kCFNetworkProxiesProxyAutoConfigURLString));
     }
 
-    const CFTypeRef list = CFDictionaryGetValue(dictionary, kCFNetworkProxiesExceptionsList);
-    if (list && CFGetTypeID(list) == CFArrayGetTypeID())
+    settings.exceptions = textsIn(CFDictionaryGetValue(dictionary, kCFNetworkProxiesExceptionsList));
+    return settings;
+}
+
+std::vector<std::string> SystemProxy::textsIn(const void* cfArray)
+{
+    std::vector<std::string> texts;
+
+    if (!cfArray || CFGetTypeID(cfArray) != CFArrayGetTypeID())
     {
-        const auto array = static_cast<CFArrayRef>(list);
-        for (CFIndex i = 0; i < CFArrayGetCount(array); ++i)
+        return texts;
+    }
+
+    const auto array = static_cast<CFArrayRef>(cfArray);
+    for (CFIndex i = 0; i < CFArrayGetCount(array); ++i)
+    {
+        if (std::string one = text(CFArrayGetValueAtIndex(array, i)); !one.empty())
         {
-            if (std::string currentText = text(CFArrayGetValueAtIndex(array, i)); !currentText.empty())
-            {
-                settings.exceptions.push_back(std::move(currentText));
-            }
+            texts.push_back(std::move(one));
         }
     }
 
-    return settings;
+    return texts;
 }
 
 ProxyChoice SystemProxy::runPac(const std::string& pacUrl, const std::string& url, std::chrono::milliseconds timeout)
@@ -411,27 +420,24 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
         bypass = take(ie.lpszProxyBypass);
     }
 
-    if (list.empty() && bypass.empty())
+    // no user settings (a service): the machine's WinHTTP default
+    WINHTTP_PROXY_INFO def{};
+    if (list.empty() && bypass.empty() && WinHttpGetDefaultProxyConfiguration(&def))
     {
-        // no user settings (a service): the machine's WinHTTP default
-        WINHTTP_PROXY_INFO def{};
-        if (WinHttpGetDefaultProxyConfiguration(&def))
+        std::string defaultList = take(def.lpszProxy);
+        std::string defaultBypass = take(def.lpszProxyBypass);
+        if (def.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY)
         {
-            std::string taken = take(def.lpszProxy);
-            std::string text = take(def.lpszProxyBypass);
-            if (def.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY)
-            {
-                list = std::move(taken);
-                bypass = std::move(text);
-            }
+            list = std::move(defaultList);
+            bypass = std::move(defaultBypass);
         }
     }
 
     if ((hasUser && ie.fAutoDetect) || !pac.empty())
     {
-        if (const auto currentAutoProxy = autoProxy(url, hasUser && ie.fAutoDetect, pac))
+        if (const auto choice = autoProxy(url, hasUser && ie.fAutoDetect, pac))
         {
-            return *currentAutoProxy;
+            return *choice;
         }
     }
 
