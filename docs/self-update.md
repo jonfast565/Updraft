@@ -29,7 +29,7 @@ Then put the version in the policy, on the console's Software page or with `updr
 
 - A part that is there already is adopted, also when somebody put it there by hand. One that isn't there is installed only when it is chosen or assigned.
 - `"self_update": {"enabled": false}` switches all of it off for one machine; the fleet can set it too, and `locks` keeps it as it is.
-- The console lists the parts with the machine's software. People at the machine don't see the agent in **Get software** and can't remove it.
+- The console lists the parts with the machine's software. People at the machine don't see the agent in **Get software** and can't remove it, nor the fleet server. An approved `uninstall` can remove the server.
 - Everything goes to the folder the part is in, so settings, services and state stay as they are.
 
 ## Ways back

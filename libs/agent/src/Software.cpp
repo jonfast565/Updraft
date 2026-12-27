@@ -423,7 +423,8 @@ SoftwareOffer::Facts AgentEngine::removalFacts(const std::string &id) const
     f.chosen = mine != nullptr;
     const auto assigned = m_settings->assigned();
     const auto it = assigned.find(id);
-    f.required = it != assigned.end() && it->second.required;
+    const OwnParts::Part *part = OwnParts::find(id);
+    f.required = (it != assigned.end() && it->second.required) || (part && part->staysUp);   // a whole fleet needs its server
     f.package = m_catalogue->find(id);
     f.platform = m_config.platform;
     f.groups = m_config.audiences();

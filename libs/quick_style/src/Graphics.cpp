@@ -4,6 +4,8 @@
 #include <QProcess>
 #include <QQuickWindow>
 
+#include <algorithm>
+
 namespace updraft::quick_style {
 
 namespace {
@@ -17,6 +19,11 @@ Graphics::Graphics(int argc, char **argv, const QStringList &again) : m_argument
 #ifdef Q_OS_HAIKU
     // OpenGL is drawn by the processor there as well, by a driver that crashes now and then in a thread of its own.
     if (!qEnvironmentVariableIsSet(kBackend)) qputenv(kBackend, "software");
+#endif
+#ifdef Q_OS_LINUX
+    // What only prints a line needs no screen, and over SSH there is none.
+    const bool prints = std::any_of(argv + 1, argv + argc, [](const char *a) { return !qstrcmp(a, "--version") || !qstrcmp(a, "--help"); });
+    if (prints && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
 #endif
     for (int i = 1; i < argc; ++i) if (const QString a = QString::fromLocal8Bit(argv[i]); !again.contains(a)) m_arguments << a;
 }

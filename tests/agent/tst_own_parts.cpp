@@ -256,6 +256,8 @@ public:
         m.f.offer(m.id(), Fixture::release());
         m.start();
         CHECK_EQ(m.installed(), "2.0.0");
+        CHECK_EQ(m.e->portalRemove(m.id()), "required");   // whoever sits there doesn't take the server from the whole fleet
+        CHECK_EQ(m.installed(), "2.0.0");
     }
 
     void theWindowIsFoundBesideTheAgent()
