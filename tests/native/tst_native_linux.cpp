@@ -12,6 +12,7 @@
 #include "Utility.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -94,6 +95,8 @@ public:
         o.system = system();
         o.instDir = home + "/app";
         o.backupDir = home + "/backup";
+        REQUIRE((base::Fs::makeDirs(o.instDir) && write(o.instDir + "/tool", "#!/bin/sh\n")));   // xdg-mime passes over an entry whose program isn't there
+        std::filesystem::permissions(base::Fs::path(o.instDir + "/tool"), std::filesystem::perms::owner_all);
         const RunResult r = Interpreter::run(p, o);
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
         REQUIRE(test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));

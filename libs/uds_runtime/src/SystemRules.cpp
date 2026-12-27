@@ -5,6 +5,8 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
+
 namespace updraft::uds {
 
 using base::Text;
@@ -78,6 +80,9 @@ std::string SystemRules::desktopExecArg(const std::string &arg)
 {
     // Desktop Entry spec: inside double quotes, escape " ` $ and \ with a backslash; then the key's own \ escaping
     // doubles every backslash
+    // Quotes only where needed: xdg-mime takes them for a part of the program's name and passes over the entry.
+    const auto plain = [](char c) { return Text::contains("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._-+:,@%", std::string(1, c)); };
+    if (!arg.empty() && std::ranges::all_of(arg, plain)) return Text::replaceAll(arg, "%", "%%");
     std::string r;
     for (const char c : arg) {
         if (c == '"' || c == '`' || c == '$' || c == '\\') r += '\\';

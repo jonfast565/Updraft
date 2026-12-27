@@ -926,7 +926,7 @@ public:
         QuickLook::settle();
         form->set("kind", "windows");
         form->set("hypervisor", "qemu");
-        QuickLook::settle();
+        test::Wait::wait(60);                                      // the other fields are laid out with the next frame
         QuickLook::item(w, "example")->forceActiveFocus();         // which brings it into view
         test::Wait::wait(60);
         REQUIRE(QuickLook::click(w, "example"));

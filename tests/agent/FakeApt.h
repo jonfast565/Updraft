@@ -9,7 +9,7 @@
 
 namespace updraft::test {
 
-// A folder of fake tools. `mode` (a file) makes apt-get succeed, fail, report a lock, or succeed without installing.
+// A folder of fake tools. `mode` (a file) makes apt-get succeed, fail, report a lock, succeed without installing, or wait until it says something else (hold).
 class FakeApt {
 public:
     FakeApt()
@@ -20,6 +20,7 @@ public:
                         "[ \"$mode\" = lock ] && { echo 'E: Could not get lock /var/lib/dpkg/lock-frontend' >&2; exit 100; }\n"
                         "[ \"$mode\" = fail ] && { echo 'E: Unable to locate package' >&2; exit 100; }\n"
                         "[ \"$mode\" = sleep ] && sleep 5\n"
+                        "while [ \"$mode\" = hold ]; do sleep 0.05; mode=$(cat " + d + "/mode 2>/dev/null); done\n"
                         "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n"   // as the real one
                         "op=; for a; do\n"
                         "  case $a in dist-upgrade) [ \"$mode\" = odd ] && { echo what; exit 0; }; n=$(cat " + d + "/waiting 2>/dev/null || echo 0)\n"
