@@ -71,8 +71,8 @@ public:
         w.has(0, R"([{"id":"atlas","kind":"release","version":"2.1.0","by":"fleet"}])");
         w.has(1, "[]");
         UPDRAFT_TRY_COMPARE(w.said(0), QString("On its way"), 10000);
-        UPDRAFT_COMPARE(w.said(1), QString("Installed"));
-        REQUIRE((!d->failed() && d->untold().isEmpty()));
+        UPDRAFT_TRY_COMPARE(w.said(1), QString("Installed"), 10000); // each machine's word comes by itself
+        UPDRAFT_TRY((!d->failed() && d->untold().isEmpty()), 10000);
         const qint64 number = QDateTime::currentSecsSinceEpoch(); // the number it was given, or a little later
         w.has(1, "[]", R"({"atlas":{"number":)" + std::to_string(number) + R"(,"why":"failed"}})");
         UPDRAFT_TRY(d->failed(), 10000);
