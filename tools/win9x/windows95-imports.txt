@@ -90,7 +90,10 @@ MSVCRT.DLL fseek
 MSVCRT.DLL fwrite
 MSVCRT.DLL getenv
 MSVCRT.DLL isalnum
+MSVCRT.DLL isdigit
+MSVCRT.DLL islower
 MSVCRT.DLL isspace
+MSVCRT.DLL isupper
 MSVCRT.DLL iswctype
 MSVCRT.DLL localeconv
 MSVCRT.DLL localtime

@@ -13,6 +13,7 @@
 #include "ReportStore.h"
 #include "Retention.h"
 #include "LiveChannel.h"
+#include "UpdateFolder.h"
 #include "updraft/httpserver/HttpServer.h"
 
 #include "updraft/db/Database.h"
@@ -45,6 +46,7 @@
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
 //   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
 //   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or --desk-port)
+//   GET  /updates/...   -> a file of the signed update folder (UpdateFolder.h, --updates); no token
 //   GET  /health
 //
 // Who may use /admin/: AccountsApi.h (accounts and sessions; the admin token is the old shared one).
@@ -65,6 +67,7 @@ public:
         AuditExport::Options auditExport;
         updraft::live::Hub::Options live;   // the live channel of agents and consoles
         DeskRelay::Options desk;   // the relay for screen sharing; off by default
+        UpdateFolder::Options updates;   // the update folder, handed out to agents; off by default
         AccountsApi::Options accounts;   // adminToken and https are filled in by start()
         bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
     };
@@ -77,6 +80,7 @@ public:
     static std::string sqliteFile(const Options &o);   // "" for another engine or in memory
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }
     const DeskRelay &desk() const { return m_desk; }
+    const UpdateFolder &updates() const { return m_updates; }
     std::string scheme() const { return m_http ? m_http->scheme() : "http"; }
     std::vector<std::string> receivedBodies() const;
     void clearReceivedBodies();
@@ -131,6 +135,7 @@ private:
     std::unique_ptr<FleetMetrics> m_metrics;   // only with a metrics token
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;
+    UpdateFolder m_updates;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<LiveChannel> m_live;

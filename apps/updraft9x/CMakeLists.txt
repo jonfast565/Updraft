@@ -11,6 +11,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 add_executable(updraft9x src/main.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtSystem.cpp src/NtSystem.h
+  src/Winsock.cpp src/Winsock.h
   src/client.rc)
 target_link_libraries(updraft9x PRIVATE updraft_lite_core)
 option(UPDRAFT_NT_FEATURES "Use what Windows NT to 7 have and 95 does not, where the program finds it" ON)

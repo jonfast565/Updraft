@@ -19,6 +19,7 @@ public:
     std::unique_ptr<lite::Stream> open(const std::string &path, bool write) override;
     bool remove(const std::string &path) override;
     bool rename(const std::string &from, const std::string &to) override;
+    std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
 

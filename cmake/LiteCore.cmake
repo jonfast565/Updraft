@@ -53,7 +53,7 @@ endforeach()
 foreach(_f IN ITEMS InstallSchedule Manifest Policy Rollout SignedDocument)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Paths Host Files Config State Release Engine Cli MacBinary Charset View Contents
+foreach(_f IN ITEMS Paths Address Download Host Files Config State Release Engine Cli MacBinary Charset View Contents
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()

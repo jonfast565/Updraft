@@ -14,24 +14,23 @@ namespace {
 constexpr std::size_t kMaxPolicy = 4 * 1024 * 1024, kMaxManifest = 1024 * 1024, kMaxSignature = 4096;
 }
 
-base::Result<std::string> Release::verified(Host &host, const std::string &path, std::size_t max, const std::string &publicKey)
+base::Result<std::string> Release::verified(Host &host, const Address &file, std::size_t max, const std::string &publicKey)
 {
     std::string why;
-    const auto bytes = Files::read(host, path, max, &why);
+    const auto bytes = Files::read(host, file, max, &why);
     if (!bytes) return Error{Kind::Io, why};
-    const auto signature = Files::read(host, path + ".sig", kMaxSignature, &why);
+    const auto signature = Files::read(host, file.beside(".sig"), kMaxSignature, &why);
     if (!signature) return Error{Kind::Signature, why};
     const std::string bad = SignedDocument::verify(*bytes, *signature, publicKey);
-    if (!bad.empty()) return Error{Kind::Signature, path + ": " + bad};
+    if (!bad.empty()) return Error{Kind::Signature, file.text() + ": " + bad};
     return *bytes;
 }
 
 base::Result<Release::SignedPolicy> Release::policy(Host &host, const Config &config)
 {
-    const Paths paths = host.paths();
-    std::string path = config.updates;
-    for (const std::string &part : base::Text::split(config.policyPath, '/')) path = paths.join(path, part);
-    const auto bytes = verified(host, path, kMaxPolicy, config.publicKey);
+    Address file = config.updates;
+    for (const std::string &part : base::Text::split(config.policyPath, '/')) file = file.under(part);
+    const auto bytes = verified(host, file, kMaxPolicy, config.publicKey);
     if (!bytes) return bytes.error();
     std::string why;
     auto policy = Policy::fromJson(*bytes, &why);
@@ -39,16 +38,15 @@ base::Result<Release::SignedPolicy> Release::policy(Host &host, const Config &co
     return SignedPolicy{std::move(*policy), base::Crypto::sha256Hex(*bytes)};
 }
 
-std::string Release::folder(const Paths &paths, const Config &config, const Product &product, const base::Version &version)
+Address Release::folder(const Config &config, const Product &product, const base::Version &version)
 {
-    return paths.join(paths.join(paths.join(config.updates, "releases"), product.name), product.tagPrefix + version.toString());
+    return config.updates.under("releases").under(product.name).under(product.tagPrefix + version.toString());
 }
 
 base::Result<Manifest> Release::manifest(Host &host, const Config &config, const Product &product, const base::Version &version)
 {
     if (!Paths::validName(product.tagPrefix + version.toString())) return Error{Kind::Parse, "version " + version.toString() + " cannot be a folder name here"};
-    const Paths paths = host.paths();
-    const auto bytes = verified(host, paths.join(folder(paths, config, product, version), "manifest.json"), kMaxManifest, config.publicKey);
+    const auto bytes = verified(host, folder(config, product, version).under("manifest.json"), kMaxManifest, config.publicKey);
     if (!bytes) return bytes.error();
     std::string why;
     auto m = Manifest::fromJson(*bytes, &why);

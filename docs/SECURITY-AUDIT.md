@@ -601,6 +601,12 @@ person is two steps: the account ends at once, the key when it is gone from the 
   file's hash right before it runs are the agent's own code. The systems below are not supported by their makers: an attacker who is already on one needs no help from Updraft.
 - **Who may change the settings.** On Mac OS X root refuses to work unless only root can change the folder, the settings and the client. On Windows 2000 to 7 an administrator refuses
   in the same way. Windows 95 to Me and Mac OS 9 have no permissions, and on Windows NT 4 nothing is checked: anyone at the computer decides what runs.
+- **HTTP and gopher.** These systems cannot do today's TLS, so what arrives is treated as if anyone had written it: nothing is parsed before its signature is right, nothing runs before size and SHA-256 are.
+  An attacker on the way sees what is fetched and can hold updates back until the policy expires, or answer a **new** installation with an older policy that was once valid: set `min_policy_serial` there. The answer's
+  head is limited to 16 KB, the documents and files as ever, and the time by an average speed (`tst_lite_network`, `tst_fuzz_lite`). The agent has no gopher and does not need it.
+- **The fleet server's update folder** (`--updates`, off by default) is read without a token, as any mirror of it would be. `UpdateFolder::find` is the one door for all ports: allowed are policies and files of
+  releases, by names without `..`, separators, colons or a leading dot, whose real path is inside the folder; never `.key` or `.pem` (`tst_update_folder`, with random requests). Each old-style port serves nothing else.
+  Gopher connections are limited in number (128, 16 per address) and time.
 - **The clock** decides whether a policy has expired. Whoever can set it back can keep an old policy alive, but not one with a lower serial.
 - **No keys.** These systems have no random source fit for keys, so the programs hold only public ones and the build fails if key-making code gets in.
 - **Archives and disk images.** They are opened only after signature, size and SHA-256 were checked. The StuffIt reader is our own code (`libs/lite/src/stuffit`): it takes sizes, names and offsets as untrusted,

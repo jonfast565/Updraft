@@ -4,7 +4,8 @@
 #   apps/updraft9x/test/run.sh IMAGE [VENDOR-INSTALLER.EXE [ARG]...]
 #
 # Three machines run side by side: one for the quick cases, one for the installer that never ends and the vendor's own, and one
-# for the window, which leaves pictures of itself in build/win95-test/run/window/result.
+# for the window, which leaves pictures of itself in build/win95-test/run/window/result. With QEMU=1 a fourth one gets its
+# updates from updraft-fleet-server, over HTTP and gopher.
 # Needs build/win9x, build/mac-debug (or CTL=<updraftctl>), dosbox-x and mtools; CONF as in run-on-windows95.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -25,12 +26,13 @@ publish() {   # machine product file [external-add options]
   "$CTL" policy promote "$product" 1.0.0 --file "$to/channels.json" --key "$KEY" >/dev/null
 }
 script() { printf '%b' "$2" > "$OUT/files/$1"; echo "$OUT/files/$1"; }
-settings() {   # machine products...
-  local machine=$1 names; shift
+settings() {   # machine products...; URL and APP for other than the folder on its disk
+  local at="$OUT/$1/${APP:-APP}" names; shift
+  mkdir -p "$at"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"public_key":"%s","source":{"url":"file:///C:/UPDRAFT/UPDATES"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$PUB" "$(printf '"%s",' "$@")" "$names" > "$OUT/$machine/APP/config.jsn"
-  cp "$ROOT/build/win9x/updraft9x.exe" "$OUT/$machine/APP/UPDRAFT9X.EXE"
+  printf '{"public_key":"%s","source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$PUB" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  cp "$ROOT/build/win9x/updraft9x.exe" "$at/UPDRAFT9X.EXE"
 }
 
 publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
@@ -81,10 +83,37 @@ cp "$ROOT/build/win9x/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$ROOT/buil
   printf 'DRIVE.EXE key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP close > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
 } > "$OUT/window/GO.BAT"
 
+SERVER=
+stop_server() { [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; }
+trap stop_server EXIT
+if [ -n "${QEMU:-}" ]; then
+  publish server good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT'
+  publish server script "$OUT/files/SCRIPT.BAT" --arg one --arg two
+  publish server tampered "$SETUP"
+  printf 'X' | dd of="$OUT/server/UPDATES/releases/tampered/v1.0.0/$(basename "$SETUP")" bs=1 seek=500 conv=notrunc 2>/dev/null
+  "${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/server/UPDATES" --updates-port 0 --gopher-port 0 >"$OUT/server/log.txt" 2>&1 & SERVER=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do grep -qs gopher "$OUT/server/log.txt" && break; sleep 0.5; done
+  port() { sed -n "s|^updates on $1://127.0.0.1:\\([0-9]*\\)/.*|\\1|p" "$OUT/server/log.txt" | tail -1; }
+  URL=http://10.0.2.100/updates APP=HTTP settings network good script tampered
+  URL=gopher://updates.test/1/updates APP=GOPHER settings network good script tampered
+  URL=http://10.0.2.100:81/updates APP=NOBODY settings network good
+  printf '127.0.0.1 localhost\r\n10.0.2.100 updates.test\r\n' > "$OUT/network/HOSTS"
+  {
+    printf 'copy HOSTS C:\\WINDOWS\\HOSTS\r\n'
+    for at in HTTP GOPHER; do
+      printf 'cd %s\r\nUPDRAFT9X.EXE check > ..\\C_%s.TXT\r\n' $at $at
+      for p in good script tampered; do printf 'UPDRAFT9X.EXE install %s > I_%s.TXT\r\n' $p "$(echo $p | cut -c1-6)"; done
+      printf 'UPDRAFT9X.EXE status > ..\\S_%s.TXT\r\ncopy I_tamper.TXT ..\\T_%s.TXT\r\ncopy "..\\GOOD ONE.TXT" ..\\G_%s.TXT\r\ndel "..\\GOOD ONE.TXT"\r\ncd ..\r\n' $at $at $at
+    done
+    printf 'cd NOBODY\r\nUPDRAFT9X.EXE check > ..\\C_NOBODY.TXT\r\ncd ..\r\n'
+  } > "$OUT/network/GO.BAT"
+  SERVE="80:$(port http) 70:$(port gopher)" "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/network" 240 & D=$!
+fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/window" 240 & C=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
 failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1
+[ -z "$SERVER" ] || wait $D || failed=1
 
 expect() {   # machine file text
   if grep -qF -- "$3" "$OUT/$1/result/$2"* 2>/dev/null; then echo "ok    $3"; else echo "FAIL  $1/$2 has no: $3"; failed=1; fi
@@ -108,5 +137,17 @@ for line in 'Status=4' 'Title=good is up to date' 'Title=bad 1.0.0 failed' 'Titl
   expect window STATUS.INI "$line"
 done
 expect slow STATUS.TXT 'endless  -  Failed: Not finished after 1 min'
+if [ -n "$SERVER" ]; then
+  for at in HTTP GOPHER; do
+    expect network C_$at.TXT 'good  - -> 1.0.0  Ready to install'
+    expect network G_$at.TXT 'installed by testsetup'
+    expect network S_$at.TXT 'good  1.0.0'
+    expect network S_$at.TXT 'script  1.0.0'
+    expect network T_$at.TXT 'is not the file the publisher signed'
+  done
+  expect network C_NOBODY.TXT 'Cannot reach 10.0.2.100: nobody answers on port 81'
+else
+  echo "not tested: updates over HTTP and gopher (QEMU=1)"
+fi
 [ ${#slow[@]} -eq 1 ] || expect slow STATUS.TXT 'vendor  1.0.0'
 exit $failed

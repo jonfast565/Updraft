@@ -35,7 +35,7 @@ public:
     static CommandLine commandLine()
     {
         CommandLine c("updraft-fleet-server", "Fleet report server for Updraft agents");
-        c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, report_token, admin_token, tls, tls_key, sso); made with fresh tokens when missing.", ""})
+        c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, report_token, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.", ""})
             .add({"service", "", "Run under the Windows Service Control Manager."})
             .add({"db-url", "url", "Database url: sqlite:///path/file.db or postgres://user:pw@host/db (overrides --data).", ""})
             .add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
@@ -46,6 +46,10 @@ public:
             .add({"desk", "", "Also relay screen-sharing sessions and terminals, on the same port (off by default).", ""})
             .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
+            .add({"updates", "folder", "Hand out this signed update folder to agents at /updates/, without a token (off by default).", ""})
+            .add({"updates-port", "port", "The same over plain HTTP on a port of its own, for old systems (0 = any free port).", ""})
+            .add({"gopher-port", "port", "The same over gopher, usually 70 (0 = any free port).", ""})
+            .add({"updates-bind", "address", "Address for these two ports (default: that of --bind).", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});
         HousekeepingOptions::add(c);
@@ -70,7 +74,17 @@ public:
         if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port)) { *err = "invalid --desk-port"; return false; }
         if (c.isSet("desk-url")) o->desk.url = c.value("desk-url");
         if (!o->desk.url.empty() && !o->desk.on && o->desk.port < 0) { *err = "--desk-url needs --desk"; return false; }
-        return HousekeepingOptions::read(c, o, err);
+        return updates(c, &o->updates, err) && HousekeepingOptions::read(c, o, err);
+    }
+
+    static bool updates(const CommandLine &c, UpdateFolder::Options *o, std::string *err)
+    {
+        if (c.isSet("updates")) o->folder = c.value("updates");
+        if (c.isSet("updates-bind")) o->bind = c.value("updates-bind");
+        for (const auto &[name, field] : {std::pair{"updates-port", &o->httpPort}, std::pair{"gopher-port", &o->gopherPort}})
+            if (c.isSet(name) && !readPort(c.value(name), field)) { *err = std::string("invalid --") + name; return false; }
+        *err = UpdateFolder::Options::problem(*o);
+        return err->empty();
     }
 
     static void defaults(const CommandLine &c, FleetServer::Options *o)
@@ -78,6 +92,14 @@ public:
         port(c.value("port"), o, nullptr);
         o->http.bindAddress = c.value("bind");
         o->http.maxRequest = 4 * 1024 * 1024;   // a report batch may carry 20 chunks of script output
+    }
+
+    static void sayWhereUpdatesAre(const FleetServer::Options &o, const FleetServer &server)
+    {
+        const UpdateFolder &u = server.updates();
+        if (u.on()) std::cout << "updates on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port() << "/updates" << std::endl;
+        if (u.httpPort()) std::cout << "updates on http://" << u.bind() << ':' << u.httpPort() << "/updates" << std::endl;
+        if (u.gopherPort()) std::cout << "updates on gopher://" << u.bind() << ':' << u.gopherPort() << "/1/updates" << std::endl;
     }
 
     static void notes(const FleetServer::Options &o, FleetServer &server)
@@ -142,6 +164,7 @@ int main(int argc, char **argv)
     if (!server.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
     std::cout << "listening on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port() << std::endl;
     if (server.desk().on()) std::cout << "desktop relay on " << server.desk().scheme() << "://" << o.http.bindAddress << ':' << (server.desk().ownPort() ? server.desk().ownPort() : server.port()) << std::endl;
+    FleetServerMain::sayWhereUpdatesAre(o, server);
     FleetServerMain::notes(o, server);
     std::cerr << HousekeepingOptions::note(o.retention);
     if (!c.isSet("service")) {

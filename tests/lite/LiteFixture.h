@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,11 @@ public:
         if (spec.type == InstallerSpec::Type::Msi) return "No msi here";
         return extension == ".exe" || extension == ".bat" ? std::string() : "Cannot run " + extension;
     }
+    std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override
+    {
+        return onConnect ? onConnect(server, port, why) : Host::connect(server, port, why);
+    }
+    std::function<std::unique_ptr<lite::Stream>(const std::string &, int, std::string *)> onConnect;
     lite::Charset::Name charset() const override { return characters; }
     lite::Charset::Name characters = lite::Charset::Name::Ascii;
     lite::RunResult run(const lite::RunRequest &request) override

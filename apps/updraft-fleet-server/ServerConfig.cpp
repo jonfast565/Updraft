@@ -34,6 +34,14 @@ bool path(const Json &v, const std::string &dir, std::string *out)
     return true;
 }
 
+bool port(const Json &v, int *out)
+{
+    const double n = v.asNumber(-1);
+    if (!v.isNumber() || n < 0 || n > 65535 || std::floor(n) != n) return false;
+    *out = int(n);
+    return true;
+}
+
 // Ageing out and the server's record: the command line's names with _ for -, their limits included. A number may be written
 // as one, publisher_key may be a list, and the secret's file is beside the config.
 bool housekeeping(const std::string &key, const Json &v, const std::string &dir, FleetServer::Options *o, std::string *why)
@@ -70,8 +78,8 @@ const std::map<std::string, Setter> &setters()
     static const std::map<std::string, Setter> s = {
         {"bind", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->http.bindAddress); }},
         {"port", [](const Json &v, const std::string &, FleetServer::Options *o) {
-             const double n = v.asNumber(-1);
-             if (!v.isNumber() || n < 0 || n > 65535 || std::floor(n) != n) return false;
+             int n = 0;
+             if (!port(v, &n)) return false;
              o->http.port = std::uint16_t(n);
              return true;
          }},
@@ -87,12 +95,13 @@ const std::map<std::string, Setter> &setters()
          }},
         {"desk", [](const Json &v, const std::string &, FleetServer::Options *o) { o->desk.on = v.asBool(); return v.isBool(); }},
         {"desk_port", [](const Json &v, const std::string &, FleetServer::Options *o) {
-             const double n = v.asNumber(-1);
-             if (!v.isNumber() || n < 0 || n > 65535 || std::floor(n) != n) return false;
-             o->desk.port = int(n);
-             return true;
+             return port(v, &o->desk.port);
          }},
         {"desk_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->desk.url); }},
+        {"updates", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->updates.folder); }},
+        {"updates_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.httpPort); }},
+        {"gopher_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.gopherPort); }},
+        {"updates_bind", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->updates.bind); }},
         {"data", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->dataFile); }},
         {"db_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->dbUrl); }},
         {"report_token", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->reportToken); }},

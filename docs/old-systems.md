@@ -14,7 +14,7 @@ Everything newer runs the agent: Windows 10 and 11, Macs with Apple silicon, Lin
 
 ## What they do
 
-- Read a signed update folder from a disk, a CD or a file server: `channels.json`, `manifest.json` and their signatures. **No network code, no TLS, no reports, no commands from the console.**
+- Read a signed update folder from a disk, a CD, a file server, or over HTTP or gopher: `channels.json`, `manifest.json` and their signatures. **No TLS, no reports, no commands from the console.**
 - Check the signature over the raw bytes before parsing; the policy serial never goes back; expiry, pins, recalls and staged rollouts count.
 - Run what the machine's owner allowed by name in `external_installers`, after checking size and SHA-256 on a private copy.
 - Remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.
@@ -33,7 +33,23 @@ updraftctl release create --key release.key --product fix --version 1.0.0 --exte
 updraftctl policy promote fix 1.0.0 --file /path/to/updates/channels.json --key release.key
 ```
 
-Copy the folder to a CD or a file share. The old computers only read it.
+Copy the folder to a CD or a file share, or serve it. The old computers only read it.
+
+### Over HTTP and gopher
+
+Any web server can hand out the folder over plain HTTP. `updraft-fleet-server` does it over both, on ports of their own that have nothing else on them:
+
+```
+updraft-fleet-server --port 8444 ... --updates /srv/updates --updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10
+```
+
+The clients then use `http://192.0.2.10:8080/updates` or `gopher://192.0.2.10/1/updates`. New agents can take the same folder from the server's own port, over HTTPS: `https://fleet.example.com:8444/updates`.
+
+- **Neither is encrypted.** Nobody can change an update on the way, because the client checks signature, size and SHA-256 as always. Whoever sees the traffic knows what is fetched, and can hold it back.
+- **Anyone who can reach these ports can read the updates**, without a token. Do not publish secrets in scripts, and keep the ports inside your network.
+- The server hands out policies (`*.json`, `*.json.sig`) and what lies in `releases/<product>/<tag>/`: no list of what there is, no key files, no hidden files, nothing outside the folder. It never writes there: publish with `updraftctl`, on that machine or by copying.
+- The clients ask with HTTP/1.0 and send nothing about the computer. They give up on a server that does not answer for 30 seconds, and refuse redirects and packed answers.
+- The server's ports were tried on a Mac only, not on Windows or Linux.
 
 ### Applications in `.sit` and `.dmg`
 
@@ -61,6 +77,7 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
 ```
 
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
+  On all of them also `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address. `https:` is refused with the reason.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version.
 - `applications` (Macs only): a full path to use instead of the system's Applications folder. It must be on the client's disk.
 - Also: `policy_path`, `min_policy_serial`, `machine_id`, `host_groups`, and per product `channel`.
@@ -89,6 +106,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **Windows 95 to Me and Mac OS 9 have no file permissions.** Anyone at the computer can change the settings and records; signatures protect against bad updates, not against that person.
 - On Windows 2000 to 7 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.
   On XP a new file belongs to the person who made it: give the folder to the Administrators group if several administrators, or a scheduled task, use it. On NT 4 this is not checked.
+- No proxy is used, whatever the system's browser has set. Windows 95 needs TCP/IP installed; Mac OS 9 a network set up in the TCP/IP control panel. After a broken connection a download starts from the beginning at the next try.
 - One file per installer. Whatever needs files beside it has to be wrapped into one first.
 - A time limit stops the program that was started, and from Windows 2000 on and on Mac OS X everything it started itself. On older Windows that goes on.
 - Windows 95 to Me: a batch file's own commands (`copy`, `del`) set no error code; `exit` counts as failed; a 16-bit installer is never recorded as installed. The original Windows 95 needs Microsoft's runtime update for `MSVCRT.DLL`.
@@ -116,7 +134,8 @@ it the linker puts some variables on top of others: the first build quit on its 
 
 - `tst_stuffit`: the unpacker, with an archive DropStuff made. `tools/oldsystems/mksit.py` packs archives for the other tests.
 - `tst_lite`, `tst_fuzz_lite`: the engine with a made-up computer, and damaged settings, records and archives. `tst_lite` also has what the windows show and when their buttons rest.
-- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there.
-- `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac.
-- `apps/updraft-macosx/test/run.sh`: the client on this Mac, native or the Intel build under Rosetta, without administrator rights. `setup.sh` and installing a package are not tested.
+- `tst_lite_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
+- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP and gopher against the real fleet server.
+- `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac. `URL=` makes the client get them from a server; QEMU's `sungem` network card works with 9.2.
+- `apps/updraft-macosx/test/run.sh`: the client on this Mac, native or the Intel build under Rosetta, without administrator rights, from a folder and from the fleet server. `setup.sh` and installing a package are not tested.
   `snap` (built with it) draws the window into a picture and can press "Update Now"; the controls look as on this Mac, not as on the old system, and the open tab's name is missing.

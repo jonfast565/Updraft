@@ -1,6 +1,7 @@
 #include "updraft/lite/Files.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/lite/Download.h"
 
 #include <functional>
 #include <memory>
@@ -50,11 +51,31 @@ bool Files::exists(Host &host, const std::string &path) { return host.open(path,
 std::optional<std::string> Files::read(Host &host, const std::string &path, std::size_t max, std::string *why)
 {
     const auto in = host.open(path, false);
-    if (!in) { *why = "cannot open " + path; return std::nullopt; }
+    if (in) return read(*in, path, max, why);
+    *why = "cannot open " + path;
+    return std::nullopt;
+}
+
+std::optional<std::string> Files::read(Host &host, const Address &file, std::size_t max, std::string *why)
+{
+    const auto in = open(host, file, why);
+    return in ? read(*in, file.text(), max, why) : std::nullopt;
+}
+
+std::unique_ptr<Stream> Files::open(Host &host, const Address &file, std::string *why)
+{
+    if (file.kind() != Address::Kind::Folder) return Download::open(host, file, why);
+    auto in = host.open(file.path(), false);
+    if (!in) *why = "cannot open " + file.path();
+    return in;
+}
+
+std::optional<std::string> Files::read(Stream &in, const std::string &name, std::size_t max, std::string *why)
+{
     std::string out;
-    const auto end = Blocks::each(*in, [&](std::string_view b) { return out.size() + b.size() <= max && (out.append(b), true); });
+    const auto end = Blocks::each(in, [&](std::string_view b) { return out.size() + b.size() <= max && (out.append(b), true); });
     if (end == Blocks::End::All) return out;
-    *why = end == Blocks::End::Error ? "cannot read " + path : path + " is too large";
+    *why = end == Blocks::End::Error ? "cannot read " + name : name + " is too large";
     return std::nullopt;
 }
 
@@ -67,10 +88,10 @@ bool Files::write(Host &host, const std::string &path, std::string_view bytes, s
     return false;
 }
 
-bool Files::copyChecked(Host &host, const std::string &from, const std::string &to, std::int64_t size, const std::string &sha256, std::string *why)
+bool Files::copyChecked(Host &host, const Address &from, const std::string &to, std::int64_t size, const std::string &sha256, std::string *why)
 {
-    const auto in = host.open(from, false);
-    if (!in) { *why = "cannot open " + from; return false; }
+    const auto in = open(host, from, why);
+    if (!in) return false;
     const auto out = host.open(to, true);
     if (!out) { *why = "cannot write " + to; return false; }
     Measure measure(size);
@@ -79,7 +100,7 @@ bool Files::copyChecked(Host &host, const std::string &from, const std::string &
     wrote = out->finish() && wrote;
     if (wrote && end == Blocks::End::All && measure.is(sha256)) return true;
     host.remove(to);
-    *why = !wrote ? "cannot write " + to + " (is the disk full?)" : end == Blocks::End::Error ? "cannot read " + from : from + " is not the file the publisher signed";
+    *why = !wrote ? "cannot write " + to + " (is the disk full?)" : end == Blocks::End::Error ? "cannot read " + from.text() : from.text() + " is not the file the publisher signed";
     return false;
 }
 

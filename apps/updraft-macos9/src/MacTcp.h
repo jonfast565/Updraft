@@ -1,0 +1,23 @@
+#pragma once
+#include "updraft/lite/Host.h"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace updraft::macos9 {
+
+// TCP through the MacTCP driver, which Mac OS 9 still answers for older programs. Everything is asked for without waiting, and
+// `idle` runs until the answer is there.
+class MacTcp {
+public:
+    using Idle = std::function<void()>;
+    static std::unique_ptr<lite::Stream> connect(const std::string &server, int port, int patience, const Idle &idle, std::string *why);
+
+private:
+    static std::optional<std::uint32_t> address(const std::string &server, int patience, const Idle &idle);
+};
+
+} // namespace updraft::macos9

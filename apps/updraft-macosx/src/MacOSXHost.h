@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/lite/Host.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,7 @@ public:
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
     bool rename(const std::string &from, const std::string &to) override;
+    std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
