@@ -68,12 +68,12 @@ bool hasControlChars(const QString& s)
 
 QString systemdArg(const QString& arg)
 {
-    QString r = arg;
-    r.replace(u'\\', QStringLiteral("\\\\"))
+    QString text = arg;
+    text.replace(u'\\', QStringLiteral("\\\\"))
         .replace(u'"', QStringLiteral("\\\""))
         .replace(u'%', QStringLiteral("%%"))
         .replace(u'$', QStringLiteral("$$"));
-    return u'"' + r + u'"';
+    return u'"' + text + u'"';
 }
 
 QString systemdText(const QString& text)
@@ -91,21 +91,21 @@ QString desktopExecArg(const QString& arg)
 
     // Desktop Entry spec: inside double quotes, escape " ` $ and \ with a backslash; then the key's own \ escaping
     // doubles every backslash
-    QString r;
+    QString text;
 
     for (const QChar c : arg)
     {
         if (c == u'"' || c == u'`' || c == u'$' || c == u'\\')
         {
-            r += u'\\';
+            text += u'\\';
         }
 
-        r += c;
+        text += c;
     }
 
-    r.replace(u'\\', QStringLiteral("\\\\"));
-    r.replace(u'%', QStringLiteral("%%"));
-    return u'"' + r + u'"';
+    text.replace(u'\\', QStringLiteral("\\\\"));
+    text.replace(u'%', QStringLiteral("%%"));
+    return u'"' + text + u'"';
 }
 
 QString shellArg(const QString& arg)
@@ -128,14 +128,14 @@ QString quoteWin(const QString& s)
 
 QStringList argvOf(const TaskDef& t)
 {
-    QStringList v{ t.command };
+    QStringList texts{ t.command };
 
     if (!t.args.trimmed().isEmpty())
     {
-        v += QProcess::splitCommand(t.args);
+        texts += QProcess::splitCommand(t.args);
     }
 
-    return v;
+    return texts;
 }
 
 }
@@ -144,7 +144,7 @@ QList<QStringList> firewallAdd(const QString& os, const FirewallRule& r, QString
 {
     if (os == u"windows")
     {
-        QStringList a
+        QStringList texts
         {
             QStringLiteral("netsh"), QStringLiteral("advfirewall"), QStringLiteral("firewall"), QStringLiteral("add"),
             QStringLiteral("rule"), QStringLiteral("name=") + r.name, QStringLiteral("dir=in"),
@@ -153,15 +153,15 @@ QList<QStringList> firewallAdd(const QString& os, const FirewallRule& r, QString
 
         if (!r.program.isEmpty())
         {
-            a << QStringLiteral("program=") + nativePath(r.program);
+            texts << QStringLiteral("program=") + nativePath(r.program);
         }
 
         if (r.port > 0)
         {
-            a << QStringLiteral("protocol=") + r.proto.toUpper() << QStringLiteral("localport=%1").arg(r.port);
+            texts << QStringLiteral("protocol=") + r.proto.toUpper() << QStringLiteral("localport=%1").arg(r.port);
         }
 
-        return { a };
+        return { texts };
     }
 
     if (os == u"macos")
@@ -285,7 +285,7 @@ QList<QStringList> windowsTaskCreate(const TaskDef& t)
         tr += u' ' + t.args;
     }
 
-    QStringList a
+    QStringList texts
     {
         QStringLiteral("schtasks"), QStringLiteral("/Create"), QStringLiteral("/TN"), t.name, QStringLiteral("/TR"), tr,
         QStringLiteral("/F")
@@ -293,23 +293,23 @@ QList<QStringList> windowsTaskCreate(const TaskDef& t)
 
     if (t.trigger == u"boot")
     {
-        a << QStringLiteral("/SC") << QStringLiteral("ONSTART");
+        texts << QStringLiteral("/SC") << QStringLiteral("ONSTART");
     }
     else if (t.trigger == u"daily")
     {
-        a << QStringLiteral("/SC") << QStringLiteral("DAILY") << QStringLiteral("/ST") << t.at;
+        texts << QStringLiteral("/SC") << QStringLiteral("DAILY") << QStringLiteral("/ST") << t.at;
     }
     else
     {
-        a << QStringLiteral("/SC") << QStringLiteral("ONLOGON");
+        texts << QStringLiteral("/SC") << QStringLiteral("ONLOGON");
     }
 
     if (!t.user)
     {
-        a << QStringLiteral("/RU") << QStringLiteral("SYSTEM");
+        texts << QStringLiteral("/RU") << QStringLiteral("SYSTEM");
     }
 
-    return { a };
+    return { texts };
 }
 
 QList<QStringList> windowsTaskDelete(const QString& name)
@@ -393,48 +393,48 @@ namespace
 QStringList tokens(const QByteArray& doc)
 {
     QStringList out;
-    QXmlStreamReader r(doc);
+    QXmlStreamReader reader(doc);
 
     QString text;
-    while (!r.atEnd())
+    while (!reader.atEnd())
     {
-        r.readNext();
+        reader.readNext();
 
-        if (r.isDTD())
+        if (reader.isDTD())
         {
-            out << "dtd " + r.text().toString();
+            out << "dtd " + reader.text().toString();
         }
-        else if (r.isStartElement())
+        else if (reader.isStartElement())
         {
-            QString t = "<" + r.qualifiedName().toString();
+            QString otherText = "<" + reader.qualifiedName().toString();
 
-            for (const QXmlStreamAttribute& a : r.attributes())
+            for (const QXmlStreamAttribute& a : reader.attributes())
             {
-                t += " " + a.qualifiedName().toString() + "=" + a.value().toString();
+                otherText += " " + a.qualifiedName().toString() + "=" + a.value().toString();
             }
 
-            out << t;
+            out << otherText;
             text.clear();
         }
-        else if (r.isCharacters())
+        else if (reader.isCharacters())
         {
-            text += r.text().toString();
+            text += reader.text().toString();
         }
-        else if (r.isEndElement())
+        else if (reader.isEndElement())
         {
-            if (!out.isEmpty() && out.last().startsWith("<" + r.qualifiedName().toString()))
+            if (!out.isEmpty() && out.last().startsWith("<" + reader.qualifiedName().toString()))
             {
                 out << "text " + text;
             }
 
-            out << "</" + r.qualifiedName().toString();
+            out << "</" + reader.qualifiedName().toString();
             text.clear();
         }
     }
 
-    if (r.hasError())
+    if (reader.hasError())
     {
-        out << "error " + r.errorString();
+        out << "error " + reader.errorString();
     }
 
     return out;
@@ -446,14 +446,14 @@ QList<QStringList> qt(const SystemRules::Commands& c)
 
     for (const auto& cmd : c)
     {
-        QStringList l;
+        QStringList texts;
 
         for (const auto& w : cmd)
         {
-            l << QString::fromStdString(w);
+            texts << QString::fromStdString(w);
         }
 
-        out << l;
+        out << texts;
     }
 
     return out;
@@ -475,26 +475,30 @@ public:
         QRandomGenerator rng(1912);
         const auto text = [&]
         {
-            QString s;
+            QString currentText;
 
             for (int i = int(rng.bounded(5)); i > 0; --i)
             {
-                s += pieces[int(rng.bounded(pieces.size()))];
+                currentText += pieces[int(rng.bounded(pieces.size()))];
             }
 
-            return s;
+            return currentText;
         };
 
         for (int round = 0; round < 20000; ++round)
         {
-            const QString a = text();
-            const std::string s = a.toStdString();
-            UPDRAFT_COMPARE(SystemRules::validTime(s), reference::validTime(a));
-            UPDRAFT_COMPARE(SystemRules::hasControlChars(s), reference::hasControlChars(a));
-            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::systemdArg(s)), reference::systemdArg(a));
-            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::systemdText(s)), reference::systemdText(a));
-            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::desktopExecArg(s)), reference::desktopExecArg(a));
-            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::shellArg(s)), reference::shellArg(a));
+            const QString currentText = text();
+            const std::string otherCurrentText = currentText.toStdString();
+            UPDRAFT_COMPARE(SystemRules::validTime(otherCurrentText), reference::validTime(currentText));
+            UPDRAFT_COMPARE(SystemRules::hasControlChars(otherCurrentText), reference::hasControlChars(currentText));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::systemdArg(otherCurrentText)),
+                            reference::systemdArg(currentText));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::systemdText(otherCurrentText)),
+                            reference::systemdText(currentText));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::desktopExecArg(otherCurrentText)),
+                            reference::desktopExecArg(currentText));
+            UPDRAFT_COMPARE(QString::fromStdString(SystemRules::shellArg(otherCurrentText)),
+                            reference::shellArg(currentText));
 
             const char* oses[] = { "windows", "macos", "linux" };
             const QString os = oses[rng.bounded(3)];

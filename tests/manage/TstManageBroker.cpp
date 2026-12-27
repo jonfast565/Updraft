@@ -22,9 +22,9 @@ public:
     {
         const auto said = [](auto change)
         {
-            AgentRig r;
-            change(r);
-            return r.begin();
+            AgentRig rig;
+            change(rig);
+            return rig.begin();
         };
 
         const auto text = [](AgentRig& r)
@@ -69,9 +69,9 @@ public:
 
     void aSessionFromCommandToHistory()
     {
-        AgentRig r;
+        AgentRig rig;
 
-        r.world.past =
+        rig.world.past =
         {
             {
                 1,
@@ -81,27 +81,27 @@ public:
             }
         };
 
-        UPDRAFT_COMPARE(r.begin(), std::string());
-        UPDRAFT_COMPARE(r.broker->start(r.command(), AgentRig::kJon), std::string("busy"));
-        r.startViewer();
+        UPDRAFT_COMPARE(rig.begin(), std::string());
+        UPDRAFT_COMPARE(rig.broker->start(rig.command(), AgentRig::kJon), std::string("busy"));
+        rig.startViewer();
         const auto done = [&]
         {
-            return r.welcome.has_value();
+            return rig.welcome.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(done), r.said());
-        r.v->list(What::Processes);
-        r.answer(r.v->readLog({ 60, LogLevel::Info, {}, "secretword", 200, true }));
-        UPDRAFT_COMPARE(r.answer(r.v->act(ServiceOp::Restart, "ssh.service")), std::string());
-        UPDRAFT_COMPARE(r.answer(r.v->endProcess(42, 1000, false)), std::string());
-        r.v->end();
+        REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
+        rig.v->list(What::Processes);
+        rig.answer(rig.v->readLog({ 60, LogLevel::Info, {}, "secretword", 200, true }));
+        UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Restart, "ssh.service")), std::string());
+        UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(42, 1000, false)), std::string());
+        rig.v->end();
         const auto hasEnded = [&]
         {
-            return !r.broker->active();
+            return !rig.broker->active();
         };
 
         REQUIRE(test::Wait::waitFor(hasEnded, 10000));
-        REQUIRE((r.results.size() == 1 && r.results.begin()->second == "applied/ended-by-viewer"));
+        REQUIRE((rig.results.size() == 1 && rig.results.begin()->second == "applied/ended-by-viewer"));
 
         for (const char* line :
         {
@@ -109,29 +109,29 @@ public:
             "2 actions"
         })
         {
-            REQUIRE_MESSAGE(Text::contains(r.history, line), r.history);
+            REQUIRE_MESSAGE(Text::contains(rig.history, line), rig.history);
         }
 
         UPDRAFT_COMPARE(
-            r.notices,
+            rig.notices,
             std::string(
                 "Jon opened this computer's services and logs\nJon closed this computer's services and logs\n"));
-        REQUIRE(!Text::contains(r.history, "secretword")); // neither arguments nor lines nor what was looked for
+        REQUIRE(!Text::contains(rig.history, "secretword")); // neither arguments nor lines nor what was looked for
     }
 
     void theCommandIsForOneMachineAndWhole()
     {
-        AgentRig r;
-        const std::string good = fleet::CommandCodec::encode(r.command());
+        AgentRig rig;
+        const std::string good = fleet::CommandCodec::encode(rig.command());
         std::string why;
         const auto back = fleet::CommandCodec::decode(good, &why);
         REQUIRE_MESSAGE(back, why);
         REQUIRE((back->manage.control && back->sessionGrant() == &back->manage));
         const auto refused = [&](auto change, const std::string& words)
         {
-            Json j = *Json::parse(good);
-            change(j);
-            REQUIRE(!fleet::CommandCodec::decode(j.dump(), &why));
+            Json parsed = *Json::parse(good);
+            change(parsed);
+            REQUIRE(!fleet::CommandCodec::decode(parsed.dump(), &why));
             REQUIRE_MESSAGE(Text::contains(why, words), why);
         };
 
@@ -161,15 +161,15 @@ public:
         refused(setCheckAction, "belongs to the manage action");
         const auto setScopeAll = [](Json& j)
         {
-            Json m = j["manage"];
-            j.set("manage", m.set("scope", "all"));
+            Json manage = j["manage"];
+            j.set("manage", manage.set("scope", "all"));
         };
 
         refused(setScopeAll, "manage.scope");
         const auto addShell = [](Json& j)
         {
-            Json m = j["manage"];
-            j.set("manage", m.set("shell", "sh"));
+            Json manage = j["manage"];
+            j.set("manage", manage.set("shell", "sh"));
         };
 
         refused(addShell, "unknown field");

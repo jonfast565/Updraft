@@ -28,7 +28,7 @@ public:
 
     static void forget(const std::string& relay)
     {
-        const std::lock_guard l(s_lock);
+        const std::lock_guard guard(s_lock);
         s_known.erase(relay);
     }
 

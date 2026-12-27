@@ -18,19 +18,19 @@ class Registry
 public:
     static Registry& instance()
     {
-        static Registry r;
-        return r;
+        static Registry registry;
+        return registry;
     }
 
     void add(const std::string& scheme, Database::Factory f)
     {
-        std::lock_guard l(m_lock);
+        std::lock_guard guard(m_lock);
         m_factories[scheme] = std::move(f);
     }
 
     Database::Factory find(const std::string& scheme)
     {
-        std::lock_guard l(m_lock);
+        std::lock_guard guard(m_lock);
         const auto it = m_factories.find(scheme);
         return it == m_factories.end() ? nullptr : it->second;
     }

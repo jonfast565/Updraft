@@ -103,14 +103,14 @@ private:
             return true;
         }
 
-        const LocalHold::Answer a = MacEvents::ask(state, type, event);
+        const LocalHold::Answer answer = MacEvents::ask(state, type, event);
 
-        if (a == LocalHold::Answer::Out)
+        if (answer == LocalHold::Answer::Out)
         {
             out();
         }
 
-        return a == LocalHold::Answer::Passes;
+        return answer == LocalHold::Answer::Passes;
     }
 };
 

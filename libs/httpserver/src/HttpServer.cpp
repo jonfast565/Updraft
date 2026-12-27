@@ -89,14 +89,14 @@ std::string HttpServer::reasonPhrase(int status)
 
 std::optional<base::Json> HttpServer::parseObject(std::string_view body)
 {
-    auto j = base::Json::parse(body);
+    auto parsed = base::Json::parse(body);
 
-    if (!j || !j->isObject())
+    if (!parsed || !parsed->isObject())
     {
         return std::nullopt;
     }
 
-    return j;
+    return parsed;
 }
 
 bool HttpServer::bearerMatches(const Request& r, std::string_view token)

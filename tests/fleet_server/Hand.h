@@ -31,10 +31,10 @@ struct Hand
 
     std::string header(const std::string& path, const std::string& body, const std::string& method = "POST")
     {
-        MachineProof p;
-        p.machine = machine;
-        p.run = run;
-        p.counter = ++counter;
-        return p.header({ method, path, body }, realm, key.secretKey);
+        MachineProof proof;
+        proof.machine = machine;
+        proof.run = run;
+        proof.counter = ++counter;
+        return proof.header({ method, path, body }, realm, key.secretKey);
     }
 };

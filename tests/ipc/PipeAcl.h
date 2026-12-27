@@ -37,13 +37,13 @@ class PipeAcl
 public:
     static std::string of(const std::string& path)
     {
-        const RawSocket c(path, READ_CONTROL | GENERIC_READ);
+        const RawSocket socket(path, READ_CONTROL | GENERIC_READ);
         PACL dacl = nullptr;
         PSECURITY_DESCRIPTOR sd = nullptr;
 
-        if (!c.ok() || GetSecurityInfo(c.handle(), SE_KERNEL_OBJECT,
-                                       DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr,
-                                       nullptr, &dacl, nullptr, &sd) != ERROR_SUCCESS)
+        if (!socket.ok() || GetSecurityInfo(socket.handle(), SE_KERNEL_OBJECT,
+                                            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr,
+                                            nullptr, &dacl, nullptr, &sd) != ERROR_SUCCESS)
         {
             return {};
         }

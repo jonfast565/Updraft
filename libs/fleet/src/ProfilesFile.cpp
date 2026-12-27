@@ -279,10 +279,10 @@ ProfilesFile::Example ProfilesFile::example(std::string_view kind, std::string_v
         return kind == k.kind;
     };
 
-    const auto* e = std::find_if(std::begin(kExamples), std::end(kExamples), matches);
+    const auto* found = std::find_if(std::begin(kExamples), std::end(kExamples), matches);
     const auto hv = GuestTools::hypervisorFromName(hypervisor);
 
-    if (e == std::end(kExamples) || !Netboot::archFromName(arch) || !hv)
+    if (found == std::end(kExamples) || !Netboot::archFromName(arch) || !hv)
     {
         return {};
     }
@@ -294,36 +294,36 @@ ProfilesFile::Example ProfilesFile::example(std::string_view kind, std::string_v
         return Json().set("name", ExampleNames::forArch(name, arm, true)).set("sha256", fill);
     };
 
-    Json p;
+    Json json;
     // VMware takes static MACs only in 00:50:56:00:00:00-3f:ff:ff
-    p.set("mac", *hv == BootProfile::Hypervisor::Vmware ? "00:50:56:00:12:34" : "52:54:00:12:34:56")
+    json.set("mac", *hv == BootProfile::Hypervisor::Vmware ? "00:50:56:00:12:34" : "52:54:00:12:34:56")
         .set("hostname", "lab01");
-    p.set("kind", e->kind).set("kernel", file(e->kernel)).set("initrd", file(e->initrd));
+    json.set("kind", found->kind).set("kernel", file(found->kernel)).set("initrd", file(found->initrd));
 
-    if (e->iso)
+    if (found->iso)
     {
-        p.set("iso", file(e->iso));
+        json.set("iso", file(found->iso));
     }
 
-    if (*e->cmdline)
+    if (*found->cmdline)
     {
-        p.set("cmdline", ExampleNames::forArch(e->cmdline, arm, false));
+        json.set("cmdline", ExampleNames::forArch(found->cmdline, arm, false));
     }
 
     if (arm)
     {
-        p.set("arch", "arm64");
+        json.set("arch", "arm64");
     }
 
     if (*hv != BootProfile::Hypervisor::None)
     {
-        p.set("hypervisor", std::string(hypervisor));
+        json.set("hypervisor", std::string(hypervisor));
     }
 
-    p.set("config", std::string("@") + e->configName);
+    json.set("config", std::string("@") + found->configName);
     Json doc;
-    doc.set("profiles", Json::Array{ std::move(p) });
-    return { doc.dump(2) + "\n", e->configName, ExampleNames::forArch(e->config, arm, false) };
+    doc.set("profiles", Json::Array{ std::move(json) });
+    return { doc.dump(2) + "\n", found->configName, ExampleNames::forArch(found->config, arm, false) };
 }
 
 ProfilesFile::Example ProfilesFile::windowsExample(std::string_view arch, std::string_view hypervisor)
@@ -336,23 +336,23 @@ ProfilesFile::Example ProfilesFile::windowsExample(std::string_view arch, std::s
     }
 
     const bool arm = arch == "arm64";
-    Json p = ExampleNames::windowsProfile(arm, *hv);
-    p.set("mac", *hv == BootProfile::Hypervisor::Vmware ? "00:50:56:00:12:34" : "52:54:00:12:34:56")
+    Json windowsProfile = ExampleNames::windowsProfile(arm, *hv);
+    windowsProfile.set("mac", *hv == BootProfile::Hypervisor::Vmware ? "00:50:56:00:12:34" : "52:54:00:12:34:56")
         .set("hostname", "lab01");
 
     if (arm)
     {
-        p.set("arch", "arm64");
+        windowsProfile.set("arch", "arm64");
     }
 
     if (*hv != BootProfile::Hypervisor::None)
     {
-        p.set("hypervisor", std::string(hypervisor));
+        windowsProfile.set("hypervisor", std::string(hypervisor));
     }
 
-    p.set("config", "@lab01.autounattend.xml");
+    windowsProfile.set("config", "@lab01.autounattend.xml");
     Json doc;
-    doc.set("profiles", Json::Array{ std::move(p) });
+    doc.set("profiles", Json::Array{ std::move(windowsProfile) });
     const std::string config =
         arm ? std::string(kWindowsConfig) : base::Text::replaceAll(kWindowsConfig, "\"arm64\"", "\"amd64\"");
     return { doc.dump(2) + "\n", "lab01.autounattend.xml", config };

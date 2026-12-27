@@ -141,9 +141,9 @@ QVariantList HealthDesk::needs() const
 
         for (const QVariant& v : volumes())
         {
-            if (const QVariantMap m = v.toMap(); m[QStringLiteral("full")].toBool())
+            if (const QVariantMap map = v.toMap(); map[QStringLiteral("full")].toBool())
             {
-                all << need(tr("%1 is almost full").arg(m[QStringLiteral("name")].toString()),
+                all << need(tr("%1 is almost full").arg(map[QStringLiteral("name")].toString()),
                             tr("Delete what you no longer need, or move it elsewhere."), Tone::Warning);
             }
         }
@@ -238,8 +238,8 @@ QVariantList HealthDesk::volumes() const
 
 QString HealthDesk::healthText(const Json& disk)
 {
-    const std::string& h = disk["health"].asString();
-    return h == "good" ? tr("Good") : h == "failing" ? tr("Failing") : tr("Not known");
+    const std::string& health = disk["health"].asString();
+    return health == "good" ? tr("Good") : health == "failing" ? tr("Failing") : tr("Not known");
 }
 
 QVariantList HealthDesk::facts() const
@@ -275,10 +275,10 @@ QVariantList HealthDesk::facts() const
              d["health"].asString() == "failing" ? Tone::Danger : Tone::Neutral);
     }
 
-    if (const Json& m = m_health["memory"]; m.isObject())
+    if (const Json& memory = m_health["memory"]; memory.isObject())
     {
         fact(tr("Memory"),
-             tr("%1 of %2 GB in use").arg(number(m["used_gb"].asNumber()), number(m["total_gb"].asNumber())));
+             tr("%1 of %2 GB in use").arg(number(memory["used_gb"].asNumber()), number(memory["total_gb"].asNumber())));
     }
 
     if (m_health["cpu_percent"].isNumber())
@@ -286,9 +286,10 @@ QVariantList HealthDesk::facts() const
         fact(tr("Processor"), tr("%1% busy").arg(qRound(m_health["cpu_percent"].asNumber())));
     }
 
-    if (const qint64 s = m_health["uptime_s"].asInt(); s > 0)
+    if (const qint64 uptimeS = m_health["uptime_s"].asInt(); uptimeS > 0)
     {
-        fact(tr("Running since"), QLocale().toString(QDateTime::currentDateTime().addSecs(-s), QLocale::ShortFormat));
+        fact(tr("Running since"),
+             QLocale().toString(QDateTime::currentDateTime().addSecs(-uptimeS), QLocale::ShortFormat));
     }
 
     return all;

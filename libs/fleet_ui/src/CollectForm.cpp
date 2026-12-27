@@ -44,10 +44,10 @@ void CollectForm::begin()
 
 fleet::Collect CollectForm::collect() const
 {
-    fleet::Collect c;
-    c.names = QtText::toStd(m_lists.chosen());
-    c.vms = QtText::toStd(m_vms.chosen());
-    return c;
+    fleet::Collect collect;
+    collect.names = QtText::toStd(m_lists.chosen());
+    collect.vms = QtText::toStd(m_vms.chosen());
+    return collect;
 }
 
 QString CollectForm::problem() const

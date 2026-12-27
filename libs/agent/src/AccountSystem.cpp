@@ -48,26 +48,26 @@ AccountSystem::Outcome AccountSystem::endTerm(AccountSystem& system, const std::
         return { "failed", before.reason };
     }
 
-    const auto* a = before.find(name);
+    const auto* found = before.find(name);
 
-    if (!a)
+    if (!found)
     {
         return before.whole ? Outcome{ "applied", "no-account" } : Outcome{ "failed", "no-account" };
     }
 
-    if (a->fixed != Fixed::No)
+    if (found->fixed != Fixed::No)
     {
-        return { "refused", a->fixed == Fixed::Own ? "own-account" : "system-account" };
+        return { "refused", found->fixed == Fixed::Own ? "own-account" : "system-account" };
     }
 
-    if (a->admin == Is::No)
+    if (found->admin == Is::No)
     {
         return { "applied", "unchanged" };
     }
 
-    auto matches = [a](const auto& o)
+    auto matches = [found](const auto& o)
     {
-        return &o != a && o.enabled == Is::Yes && o.admin == Is::Yes;
+        return &o != found && o.enabled == Is::Yes && o.admin == Is::Yes;
     };
 
     const bool another = std::ranges::any_of(before.accounts, std::move(matches));

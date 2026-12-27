@@ -28,15 +28,15 @@ bool Loaded::load(const Cli& c, const std::string& input, bool forUninstall)
         return false;
     }
 
-    const auto r = uds::compileFile(input, co);
-    Common::print(r.diagnostics);
+    const auto compiled = uds::compileFile(input, co);
+    Common::print(compiled.diagnostics);
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
         return false;
     }
 
-    program = r.program;
+    program = compiled.program;
     payloadDir = co.payloadDir;
     return true;
 }
@@ -44,24 +44,25 @@ bool Loaded::load(const Cli& c, const std::string& input, bool forUninstall)
 bool Loaded::unpack(const std::string& input, bool forUninstall)
 {
     tmp = std::make_unique<base::ScratchDir>();
-    const auto r = pkg::Package::extract(input, tmp->path() + "/x");
+    const auto extracted = pkg::Package::extract(input, tmp->path() + "/x");
 
-    if (!r)
+    if (!extracted)
     {
-        std::cerr << "error: " << r.error().message << "\n";
+        std::cerr << "error: " << extracted.error().message << "\n";
         return false;
     }
 
-    const std::string& ir = forUninstall && !r->uninstallScript.empty() ? r->uninstallScript : r->installScript;
-    std::string e;
-    program = uds::Program::parse(ir, &e);
+    const std::string& ir =
+        forUninstall && !extracted->uninstallScript.empty() ? extracted->uninstallScript : extracted->installScript;
+    std::string text;
+    program = uds::Program::parse(ir, &text);
 
     if (!program)
     {
-        std::cerr << "error: package script is invalid: " << e << "\n";
+        std::cerr << "error: package script is invalid: " << text << "\n";
         return false;
     }
 
-    payloadDir = r->payloadDir;
+    payloadDir = extracted->payloadDir;
     return true;
 }

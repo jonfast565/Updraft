@@ -153,15 +153,15 @@ private:
 
     void step()
     {
-        const int r = SSL_connect(m_ssl.get());
+        const int result = SSL_connect(m_ssl.get());
 
-        if (r == 1)
+        if (result == 1)
         {
             m_encrypted = true;
             return;
         }
 
-        if (!retry(r))
+        if (!retry(result))
         {
             fail();
         }
@@ -169,8 +169,8 @@ private:
 
     bool retry(int r) const
     {
-        const int e = SSL_get_error(m_ssl.get(), r);
-        return e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE;
+        const int result = SSL_get_error(m_ssl.get(), r);
+        return result == SSL_ERROR_WANT_READ || result == SSL_ERROR_WANT_WRITE;
     }
 
     void fail()

@@ -226,7 +226,7 @@ std::vector<int> PackageManager::appInstallerVersion(const std::string& folder)
     }
 
     const std::string rest = folder.substr(kPrefix.size());
-    std::vector<int> v;
+    std::vector<int> list;
 
     for (const std::string& part : Text::split(rest.substr(0, rest.find('_')), '.'))
     {
@@ -240,10 +240,10 @@ std::vector<int> PackageManager::appInstallerVersion(const std::string& folder)
             return {};
         }
 
-        v.push_back(std::stoi(part));
+        list.push_back(std::stoi(part));
     }
 
-    return v;
+    return list;
 }
 
 std::string PackageManager::find(const std::string& tool, const std::vector<std::string>& dirs)
@@ -270,8 +270,8 @@ std::optional<Kind> PackageManager::detect(const std::string& choice, const std:
 {
     if (choice != "auto")
     {
-        const auto k = fromName(choice);
-        return k && !find(backend(*k).tool, toolDirs(*k, dirs)).empty() ? k : std::nullopt;
+        const auto name = fromName(choice);
+        return name && !find(backend(*name).tool, toolDirs(*name, dirs)).empty() ? name : std::nullopt;
     }
 
     for (const Backend& b : kBackends)
@@ -306,16 +306,16 @@ Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef>& refs,
     {
     case Kind::Apt:
     {
-        Argv a = { "apt-get", "-y", "-q" };
-        a.insert(a.end(), kAptLock.begin(), kAptLock.end());
+        Argv argv = { "apt-get", "-y", "-q" };
+        argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
 
         if (downgrade)
         {
-            a.push_back("--allow-downgrades");
+            argv.push_back("--allow-downgrades");
         }
 
-        a.push_back("install");
-        return withRefs(a, k, refs);
+        argv.push_back("install");
+        return withRefs(argv, k, refs);
     }
     case Kind::Dnf:
     case Kind::Yum:
@@ -332,7 +332,7 @@ Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef>& refs,
         // the grant is the consent: unattended winget must accept the package and source agreements.
         // Machine-wide, for every user: the agent runs as SYSTEM, whose own profile no one logs on to. The community
         // source only: an id the Microsoft Store also lists is otherwise refused as ambiguous.
-        Argv a =
+        Argv argv =
         {
             "winget", "install", "--exact", "--silent", "--disable-interactivity", "--accept-package-agreements",
             "--accept-source-agreements", "--scope", "machine", "--source", "winget", "--id",
@@ -341,10 +341,10 @@ Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef>& refs,
 
         if (!refs.empty() && !refs[0].version.empty())
         {
-            a.insert(a.end(), { "--version", refs[0].version });
+            argv.insert(argv.end(), { "--version", refs[0].version });
         }
 
-        return a;
+        return argv;
     }
     }
 
@@ -364,10 +364,10 @@ Argv PackageManager::remove(Kind k, const std::vector<fleet::PackageRef>& refs)
     {
     case Kind::Apt:
     {
-        Argv a = { "apt-get", "-y", "-q" };
-        a.insert(a.end(), kAptLock.begin(), kAptLock.end());
-        a.push_back("remove");
-        return withRefs(a, k, names);
+        Argv argv = { "apt-get", "-y", "-q" };
+        argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
+        argv.push_back("remove");
+        return withRefs(argv, k, names);
     }
     case Kind::Dnf:
     case Kind::Yum:
@@ -427,13 +427,13 @@ Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef>& refs)
     {
     case Kind::Apt:
     {
-        Argv a = { "apt-get", "-y", "-q" };
-        a.insert(a.end(), kAptLock.begin(), kAptLock.end());
+        Argv argv = { "apt-get", "-y", "-q" };
+        argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
         // nobody is there to answer: the owner's edited configuration files stay
-        a.insert(a.end(), { "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold" });
+        argv.insert(argv.end(), { "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold" });
         const Argv what = refs.empty() ? Argv{ "--with-new-pkgs", "upgrade" } : Argv{ "--only-upgrade", "install" };
-        a.insert(a.end(), what.begin(), what.end());
-        return withRefs(a, k, refs);
+        argv.insert(argv.end(), what.begin(), what.end());
+        return withRefs(argv, k, refs);
     }
     case Kind::Dnf:
     case Kind::Yum:
@@ -447,15 +447,15 @@ Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef>& refs)
     case Kind::Winget:
     {
         // machine-wide and from the community source, as install does; never --allow-reboot
-        Argv a =
+        Argv argv =
         {
             "winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements",
             "--accept-source-agreements", "--scope", "machine", "--source", "winget"
         };
 
         const Argv what = refs.empty() ? Argv{ "--all" } : Argv{ "--exact", "--id", refs[0].name };
-        a.insert(a.end(), what.begin(), what.end());
-        return a;
+        argv.insert(argv.end(), what.begin(), what.end());
+        return argv;
     }
     }
 
@@ -484,9 +484,9 @@ std::optional<int> PackageManager::waitingFrom(Kind k, const std::string& output
         return std::nullopt;
     }
 
-    const PostureFact f =
+    const PostureFact fact =
         k == Kind::Dnf ? PostureParser::dnfCheckUpdate(exitCode, output) : PostureParser::aptSimulation(output);
-    return f.known() && f.value.isNumber() ? std::optional(int(f.value.asNumber())) : std::nullopt;
+    return fact.known() && fact.value.isNumber() ? std::optional(int(fact.value.asNumber())) : std::nullopt;
 }
 
 bool PackageManager::succeeded(Kind k, int exitCode)
@@ -629,14 +629,15 @@ std::optional<int> PackageManager::compareFrom(Kind k, const std::string& output
 
 std::optional<int> PackageManager::compareNumbers(const std::string& a, const std::string& b)
 {
-    const auto x = Text::split(a, '.');
-    const auto y = Text::split(b, '.');
-    for (std::size_t i = 0; i < std::max(x.size(), y.size()); ++i)
+    const auto parts = Text::split(a, '.');
+    const auto otherParts = Text::split(b, '.');
+    for (std::size_t i = 0; i < std::max(parts.size(), otherParts.size()); ++i)
     {
         std::int64_t m = 0;
         std::int64_t n = 0;
 
-        if ((i < x.size() && !Text::toInt64(x[i], &m)) || (i < y.size() && !Text::toInt64(y[i], &n)) || m < 0 || n < 0)
+        if ((i < parts.size() && !Text::toInt64(parts[i], &m)) ||
+            (i < otherParts.size() && !Text::toInt64(otherParts[i], &n)) || m < 0 || n < 0)
         {
             return std::nullopt;
         }

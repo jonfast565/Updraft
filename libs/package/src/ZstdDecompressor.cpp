@@ -32,11 +32,11 @@ std::optional<Error> ZstdDecompressor::feed(std::string_view data, const std::fu
         }
 
         ZSTD_outBuffer ob{ d->out.data(), d->out.size(), 0 };
-        const size_t r = ZSTD_decompressStream(d->ctx, &ob, &in);
+        const size_t result = ZSTD_decompressStream(d->ctx, &ob, &in);
 
-        if (ZSTD_isError(r))
+        if (ZSTD_isError(result))
         {
-            return Error(Error::Kind::Parse, std::string("corrupt compressed data: ") + ZSTD_getErrorName(r));
+            return Error(Error::Kind::Parse, std::string("corrupt compressed data: ") + ZSTD_getErrorName(result));
         }
 
         if (ob.pos > 0 && !sink(std::string_view(d->out.data(), ob.pos)))
@@ -44,9 +44,9 @@ std::optional<Error> ZstdDecompressor::feed(std::string_view data, const std::fu
             return Error(Error::Kind::TooLarge, "package is larger than the allowed limit");
         }
 
-        m_midFrame = r != 0;
+        m_midFrame = result != 0;
 
-        if (r == 0)
+        if (result == 0)
         {
             m_frameDone = true;
         }

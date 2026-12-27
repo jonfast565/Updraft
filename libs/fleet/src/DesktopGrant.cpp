@@ -9,9 +9,9 @@ using base::Json;
 
 bool DesktopGrant::read(const Json& o, DesktopGrant* out, std::string* why)
 {
-    DesktopGrant g;
+    DesktopGrant grant;
 
-    if (!readCommon(o, "desktop", "scope", &g, why))
+    if (!readCommon(o, "desktop", "scope", &grant, why))
     {
         return false;
     }
@@ -23,8 +23,8 @@ bool DesktopGrant::read(const Json& o, DesktopGrant* out, std::string* why)
         return false;
     }
 
-    g.scope = control ? Scope::Control : Scope::View;
-    *out = std::move(g);
+    grant.scope = control ? Scope::Control : Scope::View;
+    *out = std::move(grant);
     return true;
 }
 

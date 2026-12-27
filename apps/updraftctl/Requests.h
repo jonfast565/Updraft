@@ -22,8 +22,8 @@ class Requests
     static int toInt(const std::string& s)
     {
         int v = 0;
-        const auto r = std::from_chars(s.data(), s.data() + s.size(), v);
-        return r.ec == std::errc() && r.ptr == s.data() + s.size() ? v : 0;
+        const auto result = std::from_chars(s.data(), s.data() + s.size(), v);
+        return result.ec == std::errc() && result.ptr == s.data() + s.size() ? v : 0;
     }
 
 public:

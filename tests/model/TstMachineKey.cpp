@@ -124,10 +124,10 @@ public:
         for (int i = 0; i < 4; ++i)
         {
             keys.push_back(secret());
-            const auto m =
+            const auto key =
                 MachineKey::parse(MachineKey::make(kMachine, keys[i], i ? keys[i - 1] : std::string()), &why);
-            REQUIRE_MESSAGE(m, why);
-            chain.push_back(*m);
+            REQUIRE_MESSAGE(key, why);
+            chain.push_back(*key);
         }
 
         for (int from = 0; from < 4; ++from)
@@ -165,25 +165,25 @@ public:
     void aProofIsForOneRequest()
     {
         const std::string own = secret();
-        MachineProof p;
-        p.machine = kMachine;
-        p.run = kRun;
-        p.counter = 1766534400000;
+        MachineProof machineProof;
+        machineProof.machine = kMachine;
+        machineProof.run = kRun;
+        machineProof.counter = 1766534400000;
 
-        const MachineProof::Request r
+        const MachineProof::Request request
         {
             "POST",
             "/v1/report",
             "{}"
         };
 
-        const std::string header = p.header(r, kRealm, own);
+        const std::string header = machineProof.header(request, kRealm, own);
         const auto read = MachineProof::parse(header);
         REQUIRE(read);
-        REQUIRE((read->machine == kMachine && read->run == kRun && read->counter == p.counter));
-        REQUIRE(read->by(pub(own), r, kRealm));
-        REQUIRE(!read->by(pub(secret()), r, kRealm));
-        REQUIRE(!read->by(pub(own), r, "realm-2"));
+        REQUIRE((read->machine == kMachine && read->run == kRun && read->counter == machineProof.counter));
+        REQUIRE(read->by(pub(own), request, kRealm));
+        REQUIRE(!read->by(pub(secret()), request, kRealm));
+        REQUIRE(!read->by(pub(own), request, "realm-2"));
         REQUIRE(read->by(pub(own), { "POST", "/behind/a/proxy/v1/report", "{}" }, kRealm));
 
         for (const MachineProof::Request& other :
@@ -191,11 +191,11 @@ public:
             MachineProof::Request
             {
                 "GET",
-                r.path,
-                r.body
+                request.path,
+                request.body
             },
-            { r.method, "/v1/live", r.body },
-            { r.method, r.path, "{} " }
+            { request.method, "/v1/live", request.body },
+            { request.method, request.path, "{} " }
         })
         {
             REQUIRE(!read->by(pub(own), other, kRealm));
@@ -207,8 +207,8 @@ public:
                  Text::replaceAll(header, "1766534400000", "1766534400001")
              })
         {
-            const auto o = MachineProof::parse(other);
-            REQUIRE((o && !o->by(pub(own), r, kRealm)));
+            const auto proof = MachineProof::parse(other);
+            REQUIRE((proof && !proof->by(pub(own), request, kRealm)));
         }
 
         for (const std::string& bad :

@@ -145,21 +145,21 @@ void IdeDesk::setContent(const ScriptText::Loaded& loaded, const QString& path)
 
 void IdeDesk::start()
 {
-    ScriptText::Loaded l;
-    l.text = QString::fromLatin1(kTemplate);
-    setContent(l, {});
+    ScriptText::Loaded loaded;
+    loaded.text = QString::fromLatin1(kTemplate);
+    setContent(loaded, {});
 }
 
 QString IdeDesk::load(const QString& path)
 {
-    QFile f(path);
+    QFile file(path);
 
-    if (!f.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly))
     {
-        return tr("Can't open %1: %2.").arg(QFileInfo(path).fileName(), f.errorString());
+        return tr("Can't open %1: %2.").arg(QFileInfo(path).fileName(), file.errorString());
     }
 
-    const auto loaded = ScriptText::load(f.read(ScriptText::kMaxOpen + 1), ScriptText::Eol::Lf);
+    const auto loaded = ScriptText::load(file.read(ScriptText::kMaxOpen + 1), ScriptText::Eol::Lf);
 
     if (!loaded.error.isEmpty())
     {
@@ -173,8 +173,8 @@ QString IdeDesk::load(const QString& path)
 
 bool IdeDesk::outdated() const
 {
-    QFile f(m_path);
-    return !modified() && f.open(QIODevice::ReadOnly) && f.read(ScriptText::kMaxOpen + 1) != bytes();
+    QFile file(m_path);
+    return !modified() && file.open(QIODevice::ReadOnly) && file.read(ScriptText::kMaxOpen + 1) != bytes();
 }
 
 QByteArray IdeDesk::bytes() const
@@ -204,11 +204,11 @@ bool IdeDesk::saveTo(const QString& path)
         return false;
     }
 
-    QSaveFile f(path);
+    QSaveFile file(path);
     const QByteArray bytes = this->bytes();
-    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
     {
-        say(tr("Couldn't save %1: %2.").arg(QFileInfo(path).fileName(), f.errorString()), Tone::Danger);
+        say(tr("Couldn't save %1: %2.").arg(QFileInfo(path).fileName(), file.errorString()), Tone::Danger);
         return false;
     }
 
@@ -527,8 +527,8 @@ void IdeDesk::preview()
     commit();
     emit previewEnding();
     m_preview.reset();
-    auto p = std::make_unique<Preview>();
-    const std::string file = p->folder.path() + "/preview.upkg";
+    auto preview = std::make_unique<Preview>();
+    const std::string file = preview->folder.path() + "/preview.upkg";
 
     const auto made = ScriptBuild::preview(script(), file);
     if (!made.ok())
@@ -537,23 +537,23 @@ void IdeDesk::preview()
         return say(tr("Can't preview: %1").arg(q(made.error)), Tone::Danger);
     }
 
-    setup::SetupOptions o;
-    o.package = file;
-    o.trustedSha256 = base::Crypto::toHex(base::Sha256::file(file).value_or("")); // made a moment ago, here
-    o.sandbox = p->folder.path() + "/computer";
-    o.dryRun = true;
+    setup::SetupOptions options;
+    options.package = file;
+    options.trustedSha256 = base::Crypto::toHex(base::Sha256::file(file).value_or("")); // made a moment ago, here
+    options.sandbox = preview->folder.path() + "/computer";
+    options.dryRun = true;
     std::error_code ec;
-    std::filesystem::create_directories(base::Fs::path(o.sandbox), ec);
-    p->session = std::make_unique<setup::SetupSession>(o);
+    std::filesystem::create_directories(base::Fs::path(options.sandbox), ec);
+    preview->session = std::make_unique<setup::SetupSession>(options);
 
     std::string why;
-    if (!p->session->load(&why))
+    if (!preview->session->load(&why))
     {
         return say(tr("Can't preview: %1").arg(q(why)), Tone::Danger);
     }
 
     say({});
-    m_preview = std::move(p);
+    m_preview = std::move(preview);
     emit previewMade();
 }
 

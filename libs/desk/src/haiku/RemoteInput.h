@@ -63,9 +63,9 @@ private:
 
     BMessage* made(std::uint32_t what) const
     {
-        auto* m = new BMessage(what);
-        m->AddInt64("when", system_time());
-        return m;
+        auto* bMessage = new BMessage(what);
+        bMessage->AddInt64("when", system_time());
+        return bMessage;
     }
 
     void send(BMessage* m)
@@ -103,8 +103,8 @@ private:
 
     std::uint32_t modifiers() const
     {
-        const Map m;
-        return m.map ? m_keys.modifiers(*m.map, m_locks) : m_locks;
+        const Map map;
+        return map.map ? m_keys.modifiers(*map.map, m_locks) : m_locks;
     }
 
     void key(std::int32_t code, bool down);

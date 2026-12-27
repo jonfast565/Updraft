@@ -34,14 +34,14 @@ MessageController::MessageController(const QStringList& agents, notify::Notifier
 
     for (const QString& name : agents)
     {
-        auto c = std::make_unique<client::MessageClient>(m_reactor, name.toStdString());
-        c->setEvery(std::chrono::milliseconds(everyMs));
-        c->onChanged(
-            [this, from = c.get()](const std::vector<ReceivedMessage>& w)
+        auto otherClient = std::make_unique<client::MessageClient>(m_reactor, name.toStdString());
+        otherClient->setEvery(std::chrono::milliseconds(everyMs));
+        otherClient->onChanged(
+            [this, from = otherClient.get()](const std::vector<ReceivedMessage>& w)
             {
                 onWaiting(from, w);
             });
-        m_clients.push_back(std::move(c));
+        m_clients.push_back(std::move(otherClient));
     }
 }
 

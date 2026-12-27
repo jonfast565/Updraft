@@ -20,14 +20,14 @@ using base::Json;
 
 Json Program::codeJson(const std::vector<Instr>& c)
 {
-    Json a = Json::Array{};
+    Json array = Json::Array{};
 
     for (const Instr& i : c)
     {
-        a.push(i.toJson());
+        array.push(i.toJson());
     }
 
-    return a;
+    return array;
 }
 
 bool Program::readCode(const Json& a, std::vector<Instr>* out, int fnCount, int nSources, std::string* err)
@@ -35,27 +35,27 @@ bool Program::readCode(const Json& a, std::vector<Instr>* out, int fnCount, int 
     const int n = int(a.size());
     for (const Json& v : a.array())
     {
-        auto i = Instr::fromJson(v, err);
+        auto instr = Instr::fromJson(v, err);
 
-        if (!i)
+        if (!instr)
         {
             return false;
         }
 
-        const bool jump = i->op == "__jmp" || i->op == "__jf";
-        if ((jump && (i->target < 0 || i->target > n)) ||
-            (i->op == "Call" && (i->target < 0 || i->target >= fnCount)) || i->file < 0 ||
-            i->file >= std::max(1, nSources))
+        const bool jump = instr->op == "__jmp" || instr->op == "__jf";
+        if ((jump && (instr->target < 0 || instr->target > n)) ||
+            (instr->op == "Call" && (instr->target < 0 || instr->target >= fnCount)) || instr->file < 0 ||
+            instr->file >= std::max(1, nSources))
         {
             if (err)
             {
-                *err = "instruction target out of range (op " + i->op + ")";
+                *err = "instruction target out of range (op " + instr->op + ")";
             }
 
             return false;
         }
 
-        out->push_back(std::move(*i));
+        out->push_back(std::move(*instr));
     }
 
     return true;
@@ -109,36 +109,36 @@ Json Program::pageJson(const PageIR& p)
 
 Json Program::requirementJson(const RequirementIR& r)
 {
-    Json o = Json::Object{};
-    o.set("kind", r.kind).set("args", ProgramJson::strArray(r.args)).set("file", r.file).set("line", r.line);
+    Json object = Json::Object{};
+    object.set("kind", r.kind).set("args", ProgramJson::strArray(r.args)).set("file", r.file).set("line", r.line);
 
     if (!r.dir.empty())
     {
-        o.set("dir", r.dir);
+        object.set("dir", r.dir);
     }
 
     if (!r.installer.empty())
     {
-        o.set("installer", r.installer);
+        object.set("installer", r.installer);
     }
 
     if (!r.installerArgs.empty())
     {
-        o.set("installer_args", r.installerArgs);
+        object.set("installer_args", r.installerArgs);
     }
 
     if (!r.detect.empty())
     {
-        o.set("detect", r.detect);
+        object.set("detect", r.detect);
     }
 
-    return o;
+    return object;
 }
 
 Json Program::activationJson(const ActivationIR& a)
 {
-    Json o = Json::Object{};
-    o.set("url", a.url)
+    Json object = Json::Object{};
+    object.set("url", a.url)
         .set("page", a.page)
         .set("key", a.keyVar)
         .set("out", ProgramJson::strArray(a.outVars))
@@ -147,10 +147,10 @@ Json Program::activationJson(const ActivationIR& a)
 
     if (!a.deactivateUrl.empty())
     {
-        o.set("deactivate", a.deactivateUrl);
+        object.set("deactivate", a.deactivateUrl);
     }
 
-    return o;
+    return object;
 }
 
 PageIR Program::pageFrom(const Json& po)
@@ -241,24 +241,24 @@ Json Program::toJson() const
     // the rest only when used, so programs without them stay byte-identical
     if (!wizardIcon.empty() || !wizardImage.empty() || !wizardColor.empty())
     {
-        Json w = Json::Object{};
+        Json object = Json::Object{};
 
         if (!wizardIcon.empty())
         {
-            w.set("icon", wizardIcon);
+            object.set("icon", wizardIcon);
         }
 
         if (!wizardImage.empty())
         {
-            w.set("image", wizardImage);
+            object.set("image", wizardImage);
         }
 
         if (!wizardColor.empty())
         {
-            w.set("color", wizardColor);
+            object.set("color", wizardColor);
         }
 
-        root.set("wizard", w);
+        root.set("wizard", object);
     }
 
     if (!macBundleId.empty())
@@ -289,14 +289,14 @@ Json Program::toJson() const
 
         for (const auto& [n, per] : langStrings)
         {
-            Json o = Json::Object{};
+            Json object = Json::Object{};
 
             for (const auto& [lang, text] : per)
             {
-                o.set(lang, text);
+                object.set(lang, text);
             }
 
-            ls.set(n, o);
+            ls.set(n, object);
         }
 
         root.set("lang_strings", ls);
@@ -324,60 +324,61 @@ std::optional<Program> Program::parse(std::string_view udsc, std::string* err)
 
 std::optional<Program> Program::fromJson(const Json& o, std::string* err)
 {
-    if (const int f = ProgramJson::num(o["format"]); f < 1 || f > kFormat)
+    if (const int number = ProgramJson::num(o["format"]); number < 1 || number > kFormat)
     {
         if (err)
         {
-            *err = "unsupported script format " + std::to_string(f);
+            *err = "unsupported script format " + std::to_string(number);
         }
 
         return std::nullopt;
     }
 
-    Program p;
-    p.minFormat = ProgramJson::num(o["format"]); // what it was written as: re-writing it must not lower the number
-    p.target = ProgramJson::str(o["target"]);
-    p.product = ProgramJson::str(o["product"]);
-    p.name = ProgramJson::str(o["name"]);
-    p.version = ProgramJson::str(o["version"]);
-    p.execLevel = ProgramJson::str(o["exec_level"]);
-    p.installDir = ProgramJson::str(o["install_dir"]);
-    p.vars = ProgramJson::strs(o["vars"]);
-    p.sources = ProgramJson::strs(o["sources"]);
-    p.wizardIcon = ProgramJson::str(o["wizard"]["icon"]);
-    p.wizardImage = ProgramJson::str(o["wizard"]["image"]);
-    p.wizardColor = ProgramJson::str(o["wizard"]["color"]);
-    p.macBundleId = ProgramJson::str(o["mac_bundle_id"]);
-    p.activation = activationFrom(o["activation"]);
+    Program program;
+    program.minFormat =
+        ProgramJson::num(o["format"]); // what it was written as: re-writing it must not lower the number
+    program.target = ProgramJson::str(o["target"]);
+    program.product = ProgramJson::str(o["product"]);
+    program.name = ProgramJson::str(o["name"]);
+    program.version = ProgramJson::str(o["version"]);
+    program.execLevel = ProgramJson::str(o["exec_level"]);
+    program.installDir = ProgramJson::str(o["install_dir"]);
+    program.vars = ProgramJson::strs(o["vars"]);
+    program.sources = ProgramJson::strs(o["sources"]);
+    program.wizardIcon = ProgramJson::str(o["wizard"]["icon"]);
+    program.wizardImage = ProgramJson::str(o["wizard"]["image"]);
+    program.wizardColor = ProgramJson::str(o["wizard"]["color"]);
+    program.macBundleId = ProgramJson::str(o["mac_bundle_id"]);
+    program.activation = activationFrom(o["activation"]);
 
     for (const Json& r : o["requires"].array())
     {
-        p.requirements.push_back(requirementFrom(r));
+        program.requirements.push_back(requirementFrom(r));
     }
 
     for (const auto& [n, per] : o["lang_strings"].object())
     {
         for (const auto& [lang, text] : per.object())
         {
-            p.langStrings[n][lang] = text.asString();
+            program.langStrings[n][lang] = text.asString();
         }
     }
 
     for (const Json& pg : o["pages"].array())
     {
-        p.pages.push_back(pageFrom(pg));
+        program.pages.push_back(pageFrom(pg));
     }
 
     const Json& fns = o["functions"];
 
     for (const Json& v : fns.array())
     {
-        p.functions.push_back({ ProgramJson::str(v["name"]), {} });
+        program.functions.push_back({ ProgramJson::str(v["name"]), {} });
     }
 
     for (std::size_t i = 0; i < fns.size(); ++i)
     {
-        if (!readCode(fns[i]["code"], &p.functions[i].code, int(fns.size()), int(p.sources.size()), err))
+        if (!readCode(fns[i]["code"], &program.functions[i].code, int(fns.size()), int(program.sources.size()), err))
         {
             return std::nullopt;
         }
@@ -394,15 +395,15 @@ std::optional<Program> Program::fromJson(const Json& o, std::string* err)
             {}
         };
 
-        if (!readCode(so["code"], &s.code, int(fns.size()), int(p.sources.size()), err))
+        if (!readCode(so["code"], &s.code, int(fns.size()), int(program.sources.size()), err))
         {
             return std::nullopt;
         }
 
-        p.sections.push_back(std::move(s));
+        program.sections.push_back(std::move(s));
     }
 
-    return p;
+    return program;
 }
 
 std::string Program::family(std::string_view platform)
@@ -471,25 +472,25 @@ std::string Program::langText(const std::string& name, const std::string& langua
         return {};
     }
 
-    std::string l = base::Text::replaceAll(base::Text::lowerUnicode(language), "_", "-");
+    std::string replaced = base::Text::replaceAll(base::Text::lowerUnicode(language), "_", "-");
     for (;;)
     {
-        if (!l.empty())
+        if (!replaced.empty())
         {
-            if (const auto t = it->second.find(l); t != it->second.end())
+            if (const auto found = it->second.find(replaced); found != it->second.end())
             {
-                return t->second;
+                return found->second;
             }
         }
 
-        const std::size_t dash = l.rfind('-');
+        const std::size_t dash = replaced.rfind('-');
 
         if (dash == std::string::npos)
         {
             break;
         }
 
-        l.resize(dash);
+        replaced.resize(dash);
     }
 
     if (const auto en = it->second.find("en"); en != it->second.end())
@@ -507,8 +508,8 @@ std::string Program::expandLangText(const std::string& text, const std::string& 
         return langStrings.contains(n) ? langText(n, language) : "$" + n;
     };
 
-    const auto r = Strings::interpolate(text, lookup, nullptr);
-    return r.value_or(text);
+    const auto interpolate = Strings::interpolate(text, lookup, nullptr);
+    return interpolate.value_or(text);
 }
 
 } // namespace updraft::uds

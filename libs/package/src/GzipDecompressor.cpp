@@ -61,9 +61,9 @@ std::optional<Error> GzipDecompressor::feed(std::string_view data, const std::fu
 
         d->z.next_out = reinterpret_cast<Bytef*>(d->out.data());
         d->z.avail_out = uInt(d->out.size());
-        const int r = inflate(&d->z, Z_NO_FLUSH);
+        const int currentInflate = inflate(&d->z, Z_NO_FLUSH);
 
-        if (r != Z_OK && r != Z_STREAM_END && r != Z_BUF_ERROR)
+        if (currentInflate != Z_OK && currentInflate != Z_STREAM_END && currentInflate != Z_BUF_ERROR)
         {
             return Error(Error::Kind::Parse, "corrupt compressed data"); // Z_BUF_ERROR: it needs more input
         }
@@ -74,7 +74,7 @@ std::optional<Error> GzipDecompressor::feed(std::string_view data, const std::fu
             return Error(Error::Kind::TooLarge, "package is larger than the allowed limit");
         }
 
-        m_done = r == Z_STREAM_END;
+        m_done = currentInflate == Z_STREAM_END;
         more = d->z.avail_in > 0 || d->z.avail_out == 0 || m_done;
 
         if (m_done && d->z.avail_in == 0)

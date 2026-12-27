@@ -20,17 +20,18 @@ bool Ground::absolute(std::string_view p)
 
 std::string Ground::clean(std::string_view in)
 {
-    const std::string p = Text::replaceAll(in, "\\", "/");
-    std::string root = p.rfind("//", 0) == 0 ? "//" : p.rfind('/', 0) == 0 ? "/" : "";
+    const std::string replaced = Text::replaceAll(in, "\\", "/");
+    std::string root = replaced.rfind("//", 0) == 0 ? "//" : replaced.rfind('/', 0) == 0 ? "/" : "";
 
-    if (p.size() > 1 && p[1] == ':')
+    if (replaced.size() > 1 && replaced[1] == ':')
     {
-        root = p.substr(0, 2) + "/";
+        root = replaced.substr(0, 2) + "/";
     }
 
     std::vector<std::string> parts;
 
-    for (const std::string& s : Text::split(std::string_view(p).substr(std::min(root.size(), p.size())), '/'))
+    for (const std::string& s :
+         Text::split(std::string_view(replaced).substr(std::min(root.size(), replaced.size())), '/'))
     {
         if (s == ".." && !parts.empty())
         {
@@ -64,9 +65,9 @@ std::string Ground::folderOf(const std::string& path)
 
 bool Ground::inside(const std::string& path, const std::string& folder)
 {
-    const std::string p = Text::lower(path);
-    const std::string f = Text::lower(folder);
-    return !f.empty() && (p == f || p.rfind(f.back() == '/' ? f : f + "/", 0) == 0);
+    const std::string lower = Text::lower(path);
+    const std::string text = Text::lower(folder);
+    return !text.empty() && (lower == text || lower.rfind(text.back() == '/' ? text : text + "/", 0) == 0);
 }
 
 std::string Ground::written(const std::string& path) const

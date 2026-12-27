@@ -52,19 +52,19 @@ Mutator::Mutator(const Corpus& c)
 
 std::string Mutator::mutate(QRandomGenerator& rng, const std::string& source) const
 {
-    QString s = QString::fromStdString(source);
+    QString text = QString::fromStdString(source);
 
     for (int n = rng.bounded(4u) == 0 ? 2 : 1; n > 0; --n)
     {
-        s = once(rng, s);
+        text = once(rng, text);
     }
 
     if (rng.bounded(3u) == 0)
     {
-        return ::mutate(rng, s.toUtf8()).toStdString();
+        return ::mutate(rng, text.toUtf8()).toStdString();
     }
 
-    return s.toStdString();
+    return text.toStdString();
 }
 
 QString Mutator::once(QRandomGenerator& rng, const QString& s) const
@@ -112,24 +112,25 @@ QString Mutator::once(QRandomGenerator& rng, const QString& s) const
             break;
         }
 
-        QStringList w = lines[li].split(u' ');
+        QStringList texts = lines[li].split(u' ');
 
-        const int wi = int(rng.bounded(quint32(w.size())));
+        const int wi = int(rng.bounded(quint32(texts.size())));
         const quint32 k = rng.bounded(4u);
         if (k == 0)
         {
-            w[wi] = m_words[rng.bounded(quint32(m_words.size()))];
+            texts[wi] = m_words[rng.bounded(quint32(m_words.size()))];
         }
         else if (k == 1)
         {
-            w[wi] = rng.bounded(2u) ? w[wi].toUpper() : w[wi].toLower();
+            texts[wi] = rng.bounded(2u) ? texts[wi].toUpper() : texts[wi].toLower();
         }
         else
         {
-            w[wi].insert(int(rng.bounded(quint32(w[wi].size() + 1))), tricky[rng.bounded(quint32(tricky.size()))]);
+            texts[wi].insert(int(rng.bounded(quint32(texts[wi].size() + 1))),
+                             tricky[rng.bounded(quint32(tricky.size()))]);
         }
 
-        lines[li] = w.join(u' ');
+        lines[li] = texts.join(u' ');
     }
     }
 

@@ -106,15 +106,15 @@ legacy::RunResult MacApplication::start(FSSpec spec)
     launch.launchControlFlags = launchContinue | kNoFileFlags;
     launch.launchAppSpec = &spec;
 
-    const OSErr e = LaunchApplication(&launch);
-    if (e == noErr)
+    const OSErr error = LaunchApplication(&launch);
+    if (error == noErr)
     {
         result.end = legacy::RunResult::End::Unknown;
     }
     else
     {
-        result.error = e == memFullErr ? "Not enough memory: quit other applications"
-                                       : "Mac OS could not open it (error " + std::to_string(e) + ")";
+        result.error = error == memFullErr ? "Not enough memory: quit other applications"
+                                           : "Mac OS could not open it (error " + std::to_string(error) + ")";
     }
 
     return result;

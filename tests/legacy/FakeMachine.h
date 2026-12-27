@@ -200,15 +200,15 @@ public:
     {
         fetched.push_back((proxy ? proxy->text() + " " : "") + file.text());
         answer->length = -1;
-        auto s = onFetch ? onFetch(file) : nullptr;
+        auto currentOnFetch = onFetch ? onFetch(file) : nullptr;
 
-        if (!s)
+        if (!currentOnFetch)
         {
             *why = "it does not have that file";
             answer->elsewhere = elsewhere;
         }
 
-        return s;
+        return currentOnFetch;
     }
 
     bool tellsPeople() const override { return tells; }

@@ -11,32 +11,32 @@ pugi::xml_node DomainWriter::with(pugi::xml_node parent, const char* name,
                                   const std::vector<std::pair<const char*, std::string>>& attributes,
                                   const std::string& text)
 {
-    pugi::xml_node n = parent.append_child(name);
+    pugi::xml_node node = parent.append_child(name);
 
     for (const auto& [key, value] : attributes)
     {
-        n.append_attribute(key).set_value(value.c_str());
+        node.append_attribute(key).set_value(value.c_str());
     }
 
     if (!text.empty())
     {
-        n.text().set(text.c_str());
+        node.text().set(text.c_str());
     }
 
-    return n;
+    return node;
 }
 
 void DomainWriter::disk(pugi::xml_node devices, const std::string& file, const char* format, const char* target,
                         const char* bus, const char* order)
 {
-    pugi::xml_node d = with(devices, "disk", { { "type", "file" }, { "device", "disk" } });
-    with(d, "driver", { { "name", "qemu" }, { "type", format } });
-    with(d, "source", { { "file", file } });
-    with(d, "target", { { "dev", target }, { "bus", bus } });
+    pugi::xml_node node = with(devices, "disk", { { "type", "file" }, { "device", "disk" } });
+    with(node, "driver", { { "name", "qemu" }, { "type", format } });
+    with(node, "source", { { "file", file } });
+    with(node, "target", { { "dev", target }, { "bus", bus } });
 
     if (*order)
     {
-        with(d, "boot", { { "order", order } });
+        with(node, "boot", { { "order", order } });
     }
 }
 
@@ -44,15 +44,15 @@ void DomainWriter::network(pugi::xml_node devices, const VmCreate& c, const char
 {
     const std::string& net = c.network.libvirt;
     const bool bridge = net.starts_with("bridge:");
-    pugi::xml_node i = with(devices, "interface", { { "type", bridge ? "bridge" : "user" } });
-    with(i, "mac", { { "address", c.entry.mac } });
+    pugi::xml_node node = with(devices, "interface", { { "type", bridge ? "bridge" : "user" } });
+    with(node, "mac", { { "address", c.entry.mac } });
 
     if (bridge)
     {
-        with(i, "source", { { "bridge", net.substr(7) } });
+        with(node, "source", { { "bridge", net.substr(7) } });
     }
 
-    with(i, "model", { { "type", model } });
+    with(node, "model", { { "type", model } });
 }
 
 std::string DomainWriter::text(const pugi::xml_document& doc)

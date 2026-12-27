@@ -26,14 +26,14 @@ BoundedFetch::Reply BoundedFetch::run(io::HttpRequest request, const Limits& lim
         loop.stop();
     };
 
-    io::HttpClient::Handlers h;
-    h.onResponse = [&](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [&](const io::HttpResponse& r)
     {
         reply.status = r.status;
         return true;
     };
 
-    h.onData = [&](std::string_view chunk)
+    handlers.onData = [&](std::string_view chunk)
     {
         if (reply.body.size() + chunk.size() > limits.bytes)
         {
@@ -47,7 +47,7 @@ BoundedFetch::Reply BoundedFetch::run(io::HttpRequest request, const Limits& lim
         return problem.empty();
     };
 
-    h.onDone = [&](const base::Error* e)
+    handlers.onDone = [&](const base::Error* e)
     {
         if (e && problem.empty())
         {
@@ -75,7 +75,7 @@ BoundedFetch::Reply BoundedFetch::run(io::HttpRequest request, const Limits& lim
     loop.after(limits.total, callback);
     watch();
     request.timeoutMs = int(limits.total.count());
-    const auto call = client.send(std::move(request), std::move(h));
+    const auto call = client.send(std::move(request), std::move(handlers));
     loop.run();
 
     if (!problem.empty() && call)

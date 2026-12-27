@@ -28,15 +28,15 @@ std::string MachineVouch::make(const std::string& machine, std::string_view key,
                                       .set("name", name)
                                       .set("made", Time::toIso(now))
                                       .dump();
-    const auto s = Signature::make(DocumentKind::Vouch, statement, secretKey);
+    const auto signature = Signature::make(DocumentKind::Vouch, statement, secretKey);
 
-    if (!s)
+    if (!signature)
     {
         return {};
     }
 
     Signatures list;
-    list.list.push_back(*s);
+    list.list.push_back(*signature);
     return Json()
         .set("format", 1)
         .set("statement", Crypto::toBase64(statement))
@@ -95,13 +95,13 @@ std::optional<MachineVouch> MachineVouch::parse(std::string_view text, std::stri
         return fail("that vouches for no machine");
     }
 
-    MachineVouch v(*certificate);
-    v.m_statement = *statement;
-    v.m_machine = (*inner)["machine"].asString();
-    v.m_key = *key;
-    v.m_name = (*inner)["name"].asString();
-    v.m_made = *made;
-    return v;
+    MachineVouch vouch(*certificate);
+    vouch.m_statement = *statement;
+    vouch.m_machine = (*inner)["machine"].asString();
+    vouch.m_key = *key;
+    vouch.m_name = (*inner)["name"].asString();
+    vouch.m_made = *made;
+    return vouch;
 }
 
 std::string MachineVouch::problem(const Trust& trust, const std::vector<Certificate>& roots) const
@@ -138,14 +138,14 @@ std::string MachineVouch::problem(const Trust& trust, const std::vector<Certific
         return one.id == by();
     };
 
-    const auto a = std::ranges::find_if(accounts, hasId);
+    const auto found = std::ranges::find_if(accounts, hasId);
 
-    if (a == accounts.end() || a->kind != Account::Kind::Person)
+    if (found == accounts.end() || found->kind != Account::Kind::Person)
     {
         return by() + " is not in the fleet any more";
     }
 
-    return a->allows(Right::kEnrol) ? "" : by() + " may not vouch for machines any more";
+    return found->allows(Right::kEnrol) ? "" : by() + " may not vouch for machines any more";
 }
 
 } // namespace updraft::certs

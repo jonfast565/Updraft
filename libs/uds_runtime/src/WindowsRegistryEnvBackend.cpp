@@ -26,15 +26,15 @@ bool WindowsRegistryEnvBackend::changePath(OpEnv& env, const std::string& how, c
         return false;
     }
 
-    Reg c;
+    Reg reg;
 
-    if (!c.open(env, err))
+    if (!reg.open(env, err))
     {
         return false;
     }
 
     RegValue cur;
-    const bool had = c.get(key, "Path", &cur);
+    const bool had = reg.get(key, "Path", &cur);
     std::vector<std::string> parts = had ? entries(cur.data) : std::vector<std::string>();
     const auto same = [&](const std::string& p)
     {
@@ -66,13 +66,13 @@ bool WindowsRegistryEnvBackend::changePath(OpEnv& env, const std::string& how, c
         parts.insert(how == "prepend" ? parts.begin() : parts.end(), dir);
     }
 
-    const RegValue v
+    const RegValue value
     {
         had ? cur.type : std::string("expand"),
         base::Text::join(parts, ";")
     };
 
-    if (!write(env, c, key, "Path", had ? &cur : nullptr, v, "EnvPath" + how, err))
+    if (!write(env, reg, key, "Path", had ? &cur : nullptr, value, "EnvPath" + how, err))
     {
         return false;
     }
@@ -101,19 +101,19 @@ bool WindowsRegistryEnvBackend::changeVar(OpEnv& env, bool set, const std::strin
         return false;
     }
 
-    Reg c;
+    Reg reg;
 
-    if (!c.open(env, err))
+    if (!reg.open(env, err))
     {
         return false;
     }
 
     RegValue cur;
-    const bool had = c.get(key, name, &cur);
+    const bool had = reg.get(key, name, &cur);
 
     if (set)
     {
-        if (!write(env, c, key, name, had ? &cur : nullptr, { "sz", value }, "EnvSet", err))
+        if (!write(env, reg, key, name, had ? &cur : nullptr, { "sz", value }, "EnvSet", err))
         {
             return false;
         }
@@ -127,13 +127,13 @@ bool WindowsRegistryEnvBackend::changeVar(OpEnv& env, bool set, const std::strin
         return true;
     }
 
-    if (!env.record("EnvDelete", { scope, name }, c.valueUndo(key, name, &cur, true)))
+    if (!env.record("EnvDelete", { scope, name }, reg.valueUndo(key, name, &cur, true)))
     {
         *err = env.abortOutcome().error;
         return false;
     }
 
-    if (!c.removeValue(key, name, err))
+    if (!reg.removeValue(key, name, err))
     {
         return false;
     }

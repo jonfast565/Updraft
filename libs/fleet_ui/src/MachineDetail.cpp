@@ -240,9 +240,9 @@ void MachineDetail::put()
 
     for (const QJsonValue& v : m_detail.value(u"findings").toArray())
     {
-        const QJsonObject f = v.toObject();
-        const QString rule = f.value(u"rule").toString();
-        const QString result = f.value(u"verdict").toString();
+        const QJsonObject object = v.toObject();
+        const QString rule = object.value(u"rule").toString();
+        const QString result = object.value(u"verdict").toString();
         findings << QVariantMap
         {
             {
@@ -263,7 +263,7 @@ void MachineDetail::put()
             },
             {
                 "evidence",
-                f.value(u"evidence").toString()
+                object.value(u"evidence").toString()
             }
         };
     }
@@ -528,17 +528,17 @@ int MachineDetail::failing() const
 // Only what the machine reports: a figure that is missing has no row.
 QVariantList MachineDetail::load() const
 {
-    const QJsonObject f = facts();
+    const QJsonObject object = facts();
     const auto gigabytes = [](double v)
     {
         return QLocale().toString(v, 'f', 1);
     };
 
-    const double memory = f.value(u"memory.total_gb").toDouble();
-    const double disk = f.value(u"disk.total_gb").toDouble();
+    const double memory = object.value(u"memory.total_gb").toDouble();
+    const double disk = object.value(u"disk.total_gb").toDouble();
     QVariantList out;
 
-    if (f.value(u"cpu.percent").isDouble())
+    if (object.value(u"cpu.percent").isDouble())
     {
         out << QVariantMap
         {
@@ -548,7 +548,7 @@ QVariantList MachineDetail::load() const
             },
             {
                 "now",
-                QLocale().toString(f.value(u"cpu.percent").toDouble(), 'f', 1) + u'%'
+                QLocale().toString(object.value(u"cpu.percent").toDouble(), 'f', 1) + u'%'
             },
             {
                 "points",
@@ -569,7 +569,7 @@ QVariantList MachineDetail::load() const
         };
     }
 
-    if (memory > 0 && f.value(u"memory.used_gb").isDouble())
+    if (memory > 0 && object.value(u"memory.used_gb").isDouble())
     {
         out << QVariantMap
         {
@@ -579,7 +579,7 @@ QVariantList MachineDetail::load() const
             },
             {
                 "now",
-                tr("%1 of %2 GB").arg(gigabytes(f.value(u"memory.used_gb").toDouble()), gigabytes(memory))
+                tr("%1 of %2 GB").arg(gigabytes(object.value(u"memory.used_gb").toDouble()), gigabytes(memory))
             },
             {
                 "points",
@@ -600,10 +600,10 @@ QVariantList MachineDetail::load() const
         };
     }
 
-    if (disk > 0 && f.value(u"disk.used_gb").isDouble() && volumes().isEmpty())
+    if (disk > 0 && object.value(u"disk.used_gb").isDouble() && volumes().isEmpty())
     {
         // else it is among them
-        const double used = f.value(u"disk.used_gb").toDouble();
+        const double used = object.value(u"disk.used_gb").toDouble();
         out << QVariantMap
         {
             {

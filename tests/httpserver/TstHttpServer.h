@@ -137,14 +137,14 @@ class TstHttpServer
     static HttpServer::Options options()
     {
         UPDRAFT_FETCH(bool, qt);
-        HttpServer::Options o;
+        HttpServer::Options currentOptions;
 
         if (qt)
         {
-            o.transport = Transports::qt();
+            currentOptions.transport = Transports::qt();
         }
 
-        return o;
+        return currentOptions;
     }
 
 public:
@@ -152,14 +152,14 @@ public:
 
     void answersAndRefuses()
     {
-        HttpServer::Options o = options();
-        o.maxRequest = 1024;
+        HttpServer::Options currentOptions = options();
+        currentOptions.maxRequest = 1024;
         std::mutex lock;
         Request seen;
         const auto keepAndAnswer = [&](const ResponderPtr& s, const Request& r)
         {
             {
-                std::lock_guard g(lock);
+                std::lock_guard guard(lock);
                 seen = r;
             }
 
@@ -167,7 +167,7 @@ public:
             s->sendJson(HttpServer::bearerMatches(r, "tok") ? 200 : 401, body.set("path", r.path));
         };
 
-        HttpServer server(o, keepAndAnswer);
+        HttpServer server(currentOptions, keepAndAnswer);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         const std::string ok = exchange(
@@ -177,7 +177,7 @@ public:
         UPDRAFT_COMPARE(bodyOf(ok), std::string(R"({"path":"/v1/x y"})"));
         const Request got = [&]
         {
-            std::lock_guard g(lock);
+            std::lock_guard guard(lock);
             return seen;
         }();
         UPDRAFT_COMPARE(got.method, std::string("POST"));
@@ -215,13 +215,13 @@ public:
         ResponderPtr held;
         const auto kept = [&]
         {
-            std::lock_guard g(lock);
+            std::lock_guard guard(lock);
             return held;
         };
 
         const auto holdResponder = [&](const ResponderPtr& s, const Request&)
         {
-            std::lock_guard g(lock);
+            std::lock_guard guard(lock);
             held = s;
         };
 
@@ -339,10 +339,10 @@ public:
 
         ::updraft::test::Wait::wait(100);
         UPDRAFT_COMPARE(statusOf(exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=0-9\r\n\r\n")), 206);
-        HttpServer::Options o = options();
-        o.tlsCert = cert;
-        o.tlsKey = key;
-        HttpServer secure(o, handler);
+        HttpServer::Options currentOptions = options();
+        currentOptions.tlsCert = cert;
+        currentOptions.tlsKey = key;
+        HttpServer secure(currentOptions, handler);
         REQUIRE(secure.start(&err));
         const std::string overTls = exchangeTls(secure.port(), "GET /img HTTP/1.1\r\nRange: bytes=1-\r\n\r\n");
         UPDRAFT_COMPARE(statusOf(overTls), 206);
@@ -352,21 +352,21 @@ public:
     void readsByteRanges()
     {
         using updraft::http::ByteRange;
-        ByteRange r;
-        UPDRAFT_COMPARE(ByteRange::parse("", 100, &r), ByteRange::Kind::Whole);
-        UPDRAFT_COMPARE(r.length, std::uint64_t(100));
-        UPDRAFT_COMPARE(ByteRange::parse("bytes=10-", 100, &r), ByteRange::Kind::Part);
-        UPDRAFT_COMPARE(r.first, std::uint64_t(10));
-        UPDRAFT_COMPARE(r.length, std::uint64_t(90));
-        UPDRAFT_COMPARE(ByteRange::parse("bytes=10-500", 100, &r), ByteRange::Kind::Part);
-        UPDRAFT_COMPARE(r.length, std::uint64_t(90));
-        UPDRAFT_COMPARE(ByteRange::parse("bytes=100-", 100, &r), ByteRange::Kind::Unsatisfiable);
+        ByteRange range;
+        UPDRAFT_COMPARE(ByteRange::parse("", 100, &range), ByteRange::Kind::Whole);
+        UPDRAFT_COMPARE(range.length, std::uint64_t(100));
+        UPDRAFT_COMPARE(ByteRange::parse("bytes=10-", 100, &range), ByteRange::Kind::Part);
+        UPDRAFT_COMPARE(range.first, std::uint64_t(10));
+        UPDRAFT_COMPARE(range.length, std::uint64_t(90));
+        UPDRAFT_COMPARE(ByteRange::parse("bytes=10-500", 100, &range), ByteRange::Kind::Part);
+        UPDRAFT_COMPARE(range.length, std::uint64_t(90));
+        UPDRAFT_COMPARE(ByteRange::parse("bytes=100-", 100, &range), ByteRange::Kind::Unsatisfiable);
 
         for (const char* junk :
              { "bytes=-5", "bytes=1-2,4-5", "bytes=5-1", "items=1-", "bytes=x-", "bytes=1-y", "bytes=1" })
         {
-            UPDRAFT_COMPARE(ByteRange::parse(junk, 100, &r), ByteRange::Kind::Whole);
-            UPDRAFT_COMPARE(r.length, std::uint64_t(100));
+            UPDRAFT_COMPARE(ByteRange::parse(junk, 100, &range), ByteRange::Kind::Whole);
+            UPDRAFT_COMPARE(range.length, std::uint64_t(100));
         }
     }
 
@@ -402,15 +402,15 @@ public:
         std::string err;
         using Key = updraft::tls::OpenSsl::KeyType;
         REQUIRE_MESSAGE(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, rsa ? Key::Rsa : Key::Ec), err.c_str());
-        HttpServer::Options o = options();
-        o.tlsCert = cert;
-        o.tlsKey = key;
+        HttpServer::Options currentOptions = options();
+        currentOptions.tlsCert = cert;
+        currentOptions.tlsKey = key;
         const auto answerSecure = [](const ResponderPtr& s, const Request& r)
         {
             s->send(200, "secure " + r.body);
         };
 
-        HttpServer server(o, answerSecure);
+        HttpServer server(currentOptions, answerSecure);
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         UPDRAFT_COMPARE(server.scheme(), std::string("https"));
         std::string tlsError;
@@ -435,15 +435,15 @@ public:
         const std::string key = dir.filePath(std::string("key.pem"));
         std::string err;
         REQUIRE(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, updraft::tls::OpenSsl::KeyType::Rsa));
-        HttpServer::Options o = options();
-        o.tlsCert = cert;
-        o.tlsKey = key;
+        HttpServer::Options currentOptions = options();
+        currentOptions.tlsCert = cert;
+        currentOptions.tlsKey = key;
         const auto answerLong = [](const ResponderPtr& s, const Request&)
         {
             s->send(200, std::string(64 * 1024, 'x'));
         };
 
-        HttpServer server(o, answerLong);
+        HttpServer server(currentOptions, answerLong);
         REQUIRE(server.start(&err));
 
         for (int i = 0; i < 30; ++i)
@@ -486,11 +486,11 @@ public:
         REQUIRE(updraft::tls::OpenSsl::writeSelfSigned(other, otherKey, &err));
         const auto fails = [&](const std::string& c, const std::string& k)
         {
-            HttpServer::Options o = options();
-            o.tlsCert = c;
-            o.tlsKey = k;
+            HttpServer::Options currentOptions = options();
+            currentOptions.tlsCert = c;
+            currentOptions.tlsKey = k;
             const auto ignoreRequest = [](const ResponderPtr&, const Request&) {};
-            HttpServer server(o, ignoreRequest);
+            HttpServer server(currentOptions, ignoreRequest);
             std::string why;
             return !server.start(&why) && !why.empty();
         };
@@ -508,10 +508,10 @@ public:
 
     void refusesABadBindAddress()
     {
-        HttpServer::Options o = options();
-        o.bindAddress = "not an address";
+        HttpServer::Options currentOptions = options();
+        currentOptions.bindAddress = "not an address";
         const auto ignoreRequest = [](const ResponderPtr&, const Request&) {};
-        HttpServer server(o, ignoreRequest);
+        HttpServer server(currentOptions, ignoreRequest);
         std::string err;
         REQUIRE(!server.start(&err));
         REQUIRE(!err.empty());

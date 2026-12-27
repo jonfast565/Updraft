@@ -78,9 +78,9 @@ std::string SettingCheck::service(const std::string& t)
 
 std::string SettingCheck::api(const std::string& t)
 {
-    const auto u = Url::parse(t);
-    const bool here = u && (u->host() == "127.0.0.1" || u->host() == "localhost");
-    return u && u->userInfo().empty() && (u->scheme() == "https" || here) ? "" : "An https address.";
+    const auto url = Url::parse(t);
+    const bool here = url && (url->host() == "127.0.0.1" || url->host() == "localhost");
+    return url && url->userInfo().empty() && (url->scheme() == "https" || here) ? "" : "An https address.";
 }
 
 std::string SettingCheck::interfaceName(const std::string& t)
@@ -177,10 +177,10 @@ std::string SettingCheck::ipv4(const std::string& t)
 
 std::string SettingCheck::peer(const std::string& t)
 {
-    const auto u = Url::parse(t);
-    const bool plain = u && (u->scheme() == "http" || u->scheme() == "https") && !u->host().empty() &&
-                       u->userInfo().empty() && (u->path().empty() || u->path() == "/") && !u->hasQuery() &&
-                       !u->hasFragment() && u->port() != 0;
+    const auto url = Url::parse(t);
+    const bool plain = url && (url->scheme() == "http" || url->scheme() == "https") && !url->host().empty() &&
+                       url->userInfo().empty() && (url->path().empty() || url->path() == "/") && !url->hasQuery() &&
+                       !url->hasFragment() && url->port() != 0;
     return plain ? "" : "An address like http://10.0.0.5:8071.";
 }
 
@@ -198,15 +198,16 @@ std::string SettingCheck::repo(const std::string& t)
 
 std::string SettingCheck::source(const std::string& t)
 {
-    const auto u = Url::parse(t);
+    const auto url = Url::parse(t);
 
-    if (u && !u->userInfo().empty())
+    if (url && !url->userInfo().empty())
     {
         return "Without a user name or password.";
     }
 
-    const bool here = u && u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost");
-    return u && (u->scheme() == "https" || u->scheme() == "file" || here) && !u->hasQuery() && !u->hasFragment()
+    const bool here = url && url->scheme() == "http" && (url->host() == "127.0.0.1" || url->host() == "localhost");
+    return url && (url->scheme() == "https" || url->scheme() == "file" || here) && !url->hasQuery() &&
+                   !url->hasFragment()
                ? ""
                : "An https address, without ? or #.";
 }

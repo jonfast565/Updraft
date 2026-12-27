@@ -69,10 +69,10 @@ public:
 
     Rig()
     {
-        RelayServer::Options o;
-        o.agentKey = "report";
-        o.viewerKey = "viewer";
-        relay = std::make_unique<RelayServer>(o);
+        RelayServer::Options options;
+        options.agentKey = "report";
+        options.viewerKey = "viewer";
+        relay = std::make_unique<RelayServer>(options);
         std::string why;
         REQUIRE_MESSAGE(relay->start(&why), why);
         relay->allow(session, base::Time::now() + std::chrono::minutes(5));
@@ -90,13 +90,14 @@ public:
 
     std::unique_ptr<RelayLink> link(bool agent) const
     {
-        RelayLink::Options o;
-        o.url = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
-        o.session = session;
-        o.transports = agent ? hostVia : viewerVia;
-        o.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
-        o.ticket = agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("viewer", session);
-        return std::make_unique<RelayLink>(o);
+        RelayLink::Options options;
+        options.url = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
+        options.session = session;
+        options.transports = agent ? hostVia : viewerVia;
+        options.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
+        options.ticket =
+            agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("viewer", session);
+        return std::make_unique<RelayLink>(options);
     }
 
     void startHost()
@@ -104,8 +105,8 @@ public:
         host.session = session;
         host.viewerKey = viewer.keys.publicKey;
         host.machineId = machineId;
-        HostSession::Events e;
-        e.live = [this]
+        HostSession::Events events;
+        events.live = [this]
         {
             const auto key = [&]
             {
@@ -115,7 +116,7 @@ public:
             set(key);
         };
 
-        e.ended = [this](const HostSession::Summary& s)
+        events.ended = [this](const HostSession::Summary& s)
         {
             const auto key = [&]
             {
@@ -125,12 +126,13 @@ public:
             set(key);
         };
 
-        h = std::make_unique<HostSession>(host, std::move(e));
-        const std::string t =
+        h = std::make_unique<HostSession>(host, std::move(events));
+        const std::string text =
             fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId, approvedFor);
         h->start(
         {
-            machine.publicKey, updraft::Signature::make(updraft::DocumentKind::Session, t, machine.secretKey)->signature
+            machine.publicKey,
+            updraft::Signature::make(updraft::DocumentKind::Session, text, machine.secretKey)->signature
         },
                  link(true));
     }
@@ -139,8 +141,8 @@ public:
     {
         viewer.session = session;
         viewer.machineId = machineId;
-        ViewerSession::Events e;
-        e.answered = [this](const std::string& key, const std::string& c, bool k)
+        ViewerSession::Events events;
+        events.answered = [this](const std::string& key, const std::string& c, bool k)
         {
             const auto keepAnswer = [&]
             {
@@ -153,7 +155,7 @@ public:
             set(keepAnswer);
         };
 
-        e.welcome = [this](const Messages::Welcome& w)
+        events.welcome = [this](const Messages::Welcome& w)
         {
             const auto keepWelcome = [&]
             {
@@ -163,7 +165,7 @@ public:
             set(keepWelcome);
         };
 
-        e.output = [this](const std::string& d)
+        events.output = [this](const std::string& d)
         {
             const auto keepOutput = [&]
             {
@@ -184,7 +186,7 @@ public:
             }
         };
 
-        e.ended = [this](const std::string& r, std::optional<int> c)
+        events.ended = [this](const std::string& r, std::optional<int> c)
         {
             const auto keepEnd = [&]
             {
@@ -195,7 +197,7 @@ public:
             set(keepEnd);
         };
 
-        v = std::make_unique<ViewerSession>(link(false), viewer, std::move(e));
+        v = std::make_unique<ViewerSession>(link(false), viewer, std::move(events));
         viewing = v.get();
         v->start();
     }
@@ -231,13 +233,13 @@ public:
     template <class F>
     bool waitFor(F f, int ms = 15000)
     {
-        std::unique_lock l(lock);
-        return m_changed.wait_for(l, std::chrono::milliseconds(ms), f);
+        std::unique_lock guard(lock);
+        return m_changed.wait_for(guard, std::chrono::milliseconds(ms), f);
     }
 
     std::string said()
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         return "host: " + (summary ? summary->reason : "-") + ", viewer: " + viewerEnded +
                ", output: " + output.substr(0, 600);
     }
@@ -247,7 +249,7 @@ private:
     void set(F f)
     {
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             f();
         }
 

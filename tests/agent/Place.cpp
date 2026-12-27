@@ -16,14 +16,14 @@
 
 ExternalInstaller::Host Place::host()
 {
-    ExternalInstaller::Host h;
-    h.apps = { root + "/Applications", root + "/area", true };
-    h.line = [this](const std::string& l)
+    ExternalInstaller::Host host;
+    host.apps = { root + "/Applications", root + "/area", true };
+    host.line = [this](const std::string& l)
     {
         lines.push_back(l);
     };
 
-    return h;
+    return host;
 }
 
 ExternalResult Place::install(const std::string& image, const std::string& team)

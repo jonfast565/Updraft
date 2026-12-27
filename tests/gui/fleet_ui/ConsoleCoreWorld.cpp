@@ -16,23 +16,24 @@ using namespace updraft::fleet_ui;
 
 ConsoleCoreWorld::ConsoleCoreWorld(const test::TestFleet* fleet)
 {
-    FleetServer::Options o;
-    o.http.port = 0;
-    o.adminToken = "admin";
-    o.dataFile = file();
-    o.rootFile = dir.filePath("root.pem").toStdString(); // asked to check nothing before a test gives it a trust file
-    o.updates.folder = dir.filePath("updates").toStdString();
-    o.retention.auditDays = 365;
+    FleetServer::Options options;
+    options.http.port = 0;
+    options.adminToken = "admin";
+    options.dataFile = file();
+    options.rootFile =
+        dir.filePath("root.pem").toStdString(); // asked to check nothing before a test gives it a trust file
+    options.updates.folder = dir.filePath("updates").toStdString();
+    options.retention.auditDays = 365;
     QDir().mkpath(dir.filePath("updates"));
     const test::TestFleet own;
-    REQUIRE(base::Fs::writeFileAtomic(o.rootFile, (fleet ? *fleet : own).root.front().pem()));
+    REQUIRE(base::Fs::writeFileAtomic(options.rootFile, (fleet ? *fleet : own).root.front().pem()));
 
     if (fleet)
     {
         publish(*fleet);
     }
 
-    server = std::make_unique<FleetServer>(o);
+    server = std::make_unique<FleetServer>(options);
     QString err;
     REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
     machine(kId, "Lab host", R"({"vm.lab01":"suspended","vm.lab02":"started"})");
@@ -66,10 +67,10 @@ ConsoleCoreWorld::ConsoleCoreWorld(const test::TestFleet* fleet)
 
 void ConsoleCoreWorld::vm(VmOp op, const QString& name, const QString& snapshot)
 {
-    fleet::VmEntry e;
-    e.op = op;
-    e.name = name.toStdString();
-    e.snapshot = snapshot.toStdString();
+    fleet::VmEntry entry;
+    entry.op = op;
+    entry.name = name.toStdString();
+    entry.snapshot = snapshot.toStdString();
     core.requestControl(ConsoleCore::vmCommand(op, { name }, kId, next(), snapshot),
-                        ConsoleCore::vmSummary(e, "Lab host"), QString::fromStdString(fleet::Vms::warning(e)));
+                        ConsoleCore::vmSummary(entry, "Lab host"), QString::fromStdString(fleet::Vms::warning(entry)));
 }

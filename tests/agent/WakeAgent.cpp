@@ -15,7 +15,7 @@ using namespace updraft::agent;
 
 WakeAgent::WakeAgent()
 {
-    WakeLine::Settings s
+    WakeLine::Settings settings
     {
         "http://127.0.0.1/v1/live",
         "test",
@@ -26,13 +26,13 @@ WakeAgent::WakeAgent()
         { live::Transport::Poll }
     };
 
-    s.retry = std::chrono::milliseconds(40);
-    s.longestRetry = std::chrono::milliseconds(400);
+    settings.retry = std::chrono::milliseconds(40);
+    settings.longestRetry = std::chrono::milliseconds(400);
     const auto seenSerial = [this]
     {
-        base::Json::Object o;
-        o["after"] = std::int64_t(serial);
-        return o;
+        base::Json::Object object;
+        object["after"] = std::int64_t(serial);
+        return object;
     };
 
     const auto onWake = [this](std::optional<WakeLine::Clock::time_point> check)
@@ -41,12 +41,13 @@ WakeAgent::WakeAgent()
         checks += check.has_value();
     };
 
-    line = std::make_unique<WakeLine>(loop, std::unique_ptr<io::HttpClient>(http), s, WakeLine::Hooks
-    {
-        seenSerial,
-        {},
-        onWake
-    });
+    line = std::make_unique<WakeLine>(loop, std::unique_ptr<io::HttpClient>(http), settings,
+                                      WakeLine::Hooks
+                                      {
+                                          seenSerial,
+                                          {},
+                                          onWake
+                                      });
 }
 
 void WakeAgent::run(int ms)

@@ -37,14 +37,14 @@ AgentSettingsRunning::AgentSettingsRunning(const std::string& more)
         base::Fs::Access::Private));
     const auto work = [this]
     {
-        base::Process::Options o;
-        o.timeoutMs = 60000;
-        o.cancelled = [this]
+        base::Process::Options options;
+        options.timeoutMs = 60000;
+        options.cancelled = [this]
         {
             return over.load();
         };
 
-        base::Process::run(UPDRAFTD_EXE, { "--config", file }, o);
+        base::Process::run(UPDRAFTD_EXE, { "--config", file }, options);
     };
 
     thread = std::thread(work);
@@ -62,14 +62,14 @@ bool AgentSettingsRunning::answers(const std::function<bool(const base::Json&)>&
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     while (std::chrono::steady_clock::now() < end)
     {
-        ipc::Client c;
+        ipc::Client client;
         std::string why;
-        if (c.connect(pipe + socket, 1000, &why))
+        if (client.connect(pipe + socket, 1000, &why))
         {
-            const auto r = c.call(method);
-            last = r.result;
+            const auto answer = client.call(method);
+            last = answer.result;
 
-            if (!r.failed() && good(r.result))
+            if (!answer.failed() && good(answer.result))
             {
                 return true;
             }
@@ -89,9 +89,9 @@ SettingRows AgentSettingsRunning::rows()
     };
 
     REQUIRE(answers(good));
-    const auto r = SettingRows::fromJson(last["settings"]);
-    REQUIRE(r);
-    return *r;
+    const auto rows = SettingRows::fromJson(last["settings"]);
+    REQUIRE(rows);
+    return *rows;
 }
 
 base::Process::Outcome AgentSettingsRunning::change(const SettingsEdit& e, const std::string& hash)

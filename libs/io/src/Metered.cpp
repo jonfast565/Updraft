@@ -63,7 +63,7 @@ Metered::State Metered::state()
 {
     const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const bool mine = SUCCEEDED(init); // RPC_E_CHANGED_MODE: the thread has COM already, use it
-    State s = State::Unknown;
+    State state = State::Unknown;
 
     INetworkCostManager* mgr = nullptr;
     if (SUCCEEDED(CoCreateInstance(CLSID_NetworkListManager, nullptr, CLSCTX_ALL, IID_INetworkCostManager,
@@ -72,7 +72,7 @@ Metered::State Metered::state()
         DWORD cost = 0;
         if (SUCCEEDED(mgr->GetCost(&cost, nullptr)))
         {
-            s = fromWindowsCost(cost);
+            state = fromWindowsCost(cost);
         }
 
         mgr->Release();
@@ -83,7 +83,7 @@ Metered::State Metered::state()
         CoUninitialize();
     }
 
-    return s;
+    return state;
 }
 
 #endif
@@ -100,11 +100,12 @@ Metered::State Metered::state()
 
     sd_bus_error err = SD_BUS_ERROR_NULL;
     uint32_t v = 0;
-    const int r = sd_bus_get_property_trivial(bus, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
-                                              "org.freedesktop.NetworkManager", "Metered", &err, 'u', &v);
+    const int result =
+        sd_bus_get_property_trivial(bus, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
+                                    "org.freedesktop.NetworkManager", "Metered", &err, 'u', &v);
     sd_bus_error_free(&err);
     sd_bus_unref(bus);
-    return r < 0 ? State::Unknown : fromNetworkManager(v);
+    return result < 0 ? State::Unknown : fromNetworkManager(v);
 }
 
 #endif

@@ -98,23 +98,23 @@ QTextCharFormat ScriptHighlighter::formatFor(ScriptToken kind, bool dark)
         },
     };
 
-    QTextCharFormat f;
+    QTextCharFormat format;
     const auto it = table.constFind(kind);
 
     if (it == table.constEnd())
     {
-        return f;
+        return format;
     }
 
-    f.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
+    format.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
 
     if (it->bold)
     {
-        f.setFontWeight(QFont::DemiBold);
+        format.setFontWeight(QFont::DemiBold);
     }
 
-    f.setFontItalic(it->italic);
-    return f;
+    format.setFontItalic(it->italic);
+    return format;
 }
 
 // The block state is a digest of what the line leaves open (which here-document, which quote), so that a change there

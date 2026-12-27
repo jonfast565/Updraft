@@ -40,16 +40,16 @@ std::string Mac9Host::machineName() const // as in the File Sharing control pane
 ComputerDetails Mac9Host::details() const
 {
     constexpr short kOwnerName = -16096; // of the File Sharing control panel: there is no signing in
-    ComputerDetails d;
-    d.maker = "Apple";
+    ComputerDetails details;
+    details.maker = "Apple";
 
     const StringHandle owner = GetString(kOwnerName);
     if (owner)
     {
-        d.user = MacFile::text(*owner);
+        details.user = MacFile::text(*owner);
     }
 
-    return d;
+    return details;
 }
 
 // The volume with the System is the first. The numbers are what old programs are told: at most 2 GB of a larger volume,
@@ -111,8 +111,8 @@ std::string Mac9Host::systemVersion() const // 0x0922 is 9.2.2
 
 std::string Mac9Host::systemName() const // it is called Mac OS since 7.6
 {
-    const std::string v = systemVersion();
-    return v.empty() ? v : (v < "7.6" && v[1] == '.' ? "System " : "Mac OS ") + v;
+    const std::string text = systemVersion();
+    return text.empty() ? text : (text < "7.6" && text[1] == '.' ? "System " : "Mac OS ") + text;
 }
 
 long Mac9Host::secondsFromGmt()
@@ -175,14 +175,14 @@ std::string Mac9Host::realPath(const std::string& folder) const
 std::unique_ptr<legacy::Stream> Mac9Host::open(const std::string& path, bool write)
 {
     FSSpec spec;
-    const OSErr e = MacFile::spec(path, &spec);
+    const OSErr error = MacFile::spec(path, &spec);
 
-    if (e == fnfErr && write && Hfs::create(spec, MacFile::kCreator, 'TEXT') != noErr)
+    if (error == fnfErr && write && Hfs::create(spec, MacFile::kCreator, 'TEXT') != noErr)
     {
         return nullptr;
     }
 
-    if (e != noErr && !(e == fnfErr && write))
+    if (error != noErr && !(error == fnfErr && write))
     {
         return nullptr;
     }
@@ -208,9 +208,9 @@ std::uint64_t Mac9Host::microseconds()
         return std::uint64_t(TickCount()) * 1000000 / 60;
     }
 
-    UnsignedWide t = {};
-    Microseconds(&t);
-    return std::uint64_t(t.hi) << 32 | t.lo;
+    UnsignedWide wide = {};
+    Microseconds(&wide);
+    return std::uint64_t(wide.hi) << 32 | wide.lo;
 }
 
 void Mac9Host::happened(const void* event, std::size_t size)
@@ -349,8 +349,10 @@ legacy::RunResult Mac9Host::runInstalled(const legacy::RunRequest& request)
         return run(request);
     }
 
-    const legacy::RunResult r = MacApplication::start(spec);
-    return r.end == End::Unknown ? legacy::RunResult{ r.end, -1, "Mac OS cannot tell how an application ended" } : r;
+    const legacy::RunResult result = MacApplication::start(spec);
+    return result.end == End::Unknown
+               ? legacy::RunResult{ result.end, -1, "Mac OS cannot tell how an application ended" }
+               : result;
 }
 
 } // namespace updraft::macos9

@@ -227,7 +227,7 @@ void MachineChanges::disks(const Json& entry, std::vector<Heard>* out)
 {
     const auto report = DiskReport::read(entry["report"]);
 
-    Heard h
+    Heard heard
     {
         "disks",
         {},
@@ -254,16 +254,16 @@ void MachineChanges::disks(const Json& entry, std::vector<Heard>* out)
 
         if (FleetFields::plainText(name, 200))
         {
-            h.now.items["disk." + name] = DiskReport::healthName(d.health);
+            heard.now.items["disk." + name] = DiskReport::healthName(d.health);
         }
     }
 
     if (whole)
     {
-        h.now.whole.insert("disk");
+        heard.now.whole.insert("disk");
     }
 
-    out->push_back(std::move(h));
+    out->push_back(std::move(heard));
 }
 
 // How the operating system's settings stand. One that nobody can tell makes the list no whole list.
@@ -272,7 +272,7 @@ void MachineChanges::system(const Json& entry, std::vector<Heard>* out)
     using Is = updraft::SystemState::Is;
     const auto report = updraft::SystemReport::read(entry["report"]);
 
-    Heard h
+    Heard heard
     {
         "system",
         {},
@@ -284,15 +284,15 @@ void MachineChanges::system(const Json& entry, std::vector<Heard>* out)
     for (const auto& [id, s] : report ? report->states : updraft::SystemReport::States{})
     {
         whole = whole && s.is != Is::Unknown;
-        put(&h.now, "kept." + id, updraft::SystemState::word(s.is));
+        put(&heard.now, "kept." + id, updraft::SystemState::word(s.is));
     }
 
     if (whole)
     {
-        h.now.whole.insert("kept");
+        heard.now.whole.insert("kept");
     }
 
-    out->push_back(std::move(h));
+    out->push_back(std::move(heard));
 }
 
 // What the agent did about them. A report that comes a second time tells nothing new.
@@ -338,7 +338,7 @@ void MachineChanges::accounts(const Json& entry, std::vector<Heard>* out)
     using Is = updraft::AccountReport::Is;
     const auto report = updraft::AccountReport::read(entry["report"]);
 
-    Heard h
+    Heard heard
     {
         "accounts",
         {},
@@ -353,16 +353,16 @@ void MachineChanges::accounts(const Json& entry, std::vector<Heard>* out)
 
         if (a.admin == Is::Yes)
         {
-            put(&h.now, "admin." + a.name, "yes");
+            put(&heard.now, "admin." + a.name, "yes");
         }
     }
 
     if (whole)
     {
-        h.now.whole.insert("admin");
+        heard.now.whole.insert("admin");
     }
 
-    out->push_back(std::move(h));
+    out->push_back(std::move(heard));
 }
 
 // Times as administrator are events, not a state: each begins and ends in the history, the first ones and those that
@@ -421,19 +421,19 @@ void MachineChanges::terms(const Json& entry, const std::string& now) const
 // Only system packages: products are in the state already. With facts about packages (telemetry) those say it better.
 void MachineChanges::software(const Json& entry, std::vector<Heard>* out) const
 {
-    Heard h
+    Heard heard
     {
         "software",
         {}
     };
 
-    h.now.whole.insert("software");
+    heard.now.whole.insert("software");
 
     for (const Json& p : entry["packages"].array())
     {
         if (p["kind"].asString() == "system")
         {
-            put(&h.now, "software." + p["id"].asString(), p["version"].asString());
+            put(&heard.now, "software." + p["id"].asString(), p["version"].asString());
         }
     }
 
@@ -442,7 +442,7 @@ void MachineChanges::software(const Json& entry, std::vector<Heard>* out) const
         return forget(entry["machine"].asString(), "software", false);
     }
 
-    out->push_back(std::move(h));
+    out->push_back(std::move(heard));
 }
 
 // What a kernel calls all of the memory differs by a few MB from version to version.
@@ -552,35 +552,35 @@ void MachineChanges::note(const Json& entry, const std::string& now) const
 bool MachineChanges::knows(const std::string& machine, const std::string& source, const std::string& item) const
 {
     bool any = false;
-    const Known k = known(machine, source, &any);
-    const auto it = k.items.lower_bound(item);
-    return it != k.items.end() && (item.ends_with(".") ? it->first.starts_with(item) : it->first == item);
+    const Known currentKnown = known(machine, source, &any);
+    const auto it = currentKnown.items.lower_bound(item);
+    return it != currentKnown.items.end() && (item.ends_with(".") ? it->first.starts_with(item) : it->first == item);
 }
 
 MachineChanges::Known MachineChanges::known(const std::string& machine, const std::string& source, bool* any) const
 {
-    Known k;
+    Known known;
     const auto row =
         m_db.queryRow("SELECT items FROM machine_known WHERE machine = ? AND source = ?", { machine, source });
-    const auto j = row ? Json::parse(row->text(0)) : std::nullopt;
-    *any = j.has_value();
+    const auto parsed = row ? Json::parse(row->text(0)) : std::nullopt;
+    *any = parsed.has_value();
 
-    if (!j)
+    if (!parsed)
     {
-        return k;
+        return known;
     }
 
-    for (const auto& [item, value] : (*j)["items"].object())
+    for (const auto& [item, value] : (*parsed)["items"].object())
     {
-        k.items[item] = value.asString();
+        known.items[item] = value.asString();
     }
 
-    for (const Json& w : (*j)["whole"].array())
+    for (const Json& w : (*parsed)["whole"].array())
     {
-        k.whole.insert(w.asString());
+        known.whole.insert(w.asString());
     }
 
-    return k;
+    return known;
 }
 
 void MachineChanges::keep(const std::string& machine, const std::string& source, const Known& k) const

@@ -42,26 +42,26 @@ public:
     // twice).
     void aLocalTimeInTheGapIsNotLost()
     {
-        const auto t = InstallSchedule::parseTime("2026-03-29T02:30");
-        REQUIRE(t);
+        const auto time = InstallSchedule::parseTime("2026-03-29T02:30");
+        REQUIRE(time);
         // Qt resolves a missing local time forward: it must not be earlier than the gap and not later than 03:30
         REQUIRE_MESSAGE(
-            (Q(*t) >= ::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(3, 0)) &&
-             Q(*t) <= ::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(3, 30))),
-            (Q(*t).toString(::updraft::test::DateTime::ISODate)).c_str());
-        InstallSchedule s;
-        s.notBefore = *t;
-        REQUIRE(
-            !s.allows(S(::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(1, 59)))));
-        REQUIRE(
-            s.allows(S(::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(3, 30)))));
+            (Q(*time) >= ::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(3, 0)) &&
+             Q(*time) <= ::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(3, 30))),
+            (Q(*time).toString(::updraft::test::DateTime::ISODate)).c_str());
+        InstallSchedule schedule;
+        schedule.notBefore = *time;
+        REQUIRE(!schedule.allows(
+            S(::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(1, 59)))));
+        REQUIRE(schedule.allows(
+            S(::updraft::test::DateTime(::updraft::test::Date(2026, 3, 29), ::updraft::test::Time(3, 30)))));
     }
 
     void anAmbiguousLocalTimeUsesTheFirstOccurrence()
     {
-        const auto t = InstallSchedule::parseTime("2026-10-25T02:30");
-        REQUIRE(t);
-        UPDRAFT_COMPARE(Q(*t).toUTC(),
+        const auto time = InstallSchedule::parseTime("2026-10-25T02:30");
+        REQUIRE(time);
+        UPDRAFT_COMPARE(Q(*time).toUTC(),
                         ::updraft::test::DateTime(::updraft::test::Date(2026, 10, 25), ::updraft::test::Time(0, 30),
                                                   ::updraft::test::DateTime::UTC)); // 02:30 CEST (UTC+2), not 02:30 CET
     }
@@ -69,7 +69,7 @@ public:
     void aWeeklySlotInTheGapStillOpens()
     {
         std::string why;
-        const auto s = InstallSchedule::fromJson(
+        const auto schedule = InstallSchedule::fromJson(
             J(::updraft::test::JsonOps::object(
             {
                 { "days", ::updraft::test::JsonOps::array({ "sun" }) },
@@ -77,19 +77,19 @@ public:
                 { "duration_minutes", 60 }
             })),
             &why);
-        REQUIRE_MESSAGE(s, why.c_str());
+        REQUIRE_MESSAGE(schedule, why.c_str());
         const ::updraft::test::DateTime sat(::updraft::test::Date(2026, 3, 28), ::updraft::test::Time(12, 0));
-        const ::updraft::test::DateTime next = Q(s->nextAllowed(S(sat)));
+        const ::updraft::test::DateTime next = Q(schedule->nextAllowed(S(sat)));
         UPDRAFT_COMPARE(next.date(), ::updraft::test::Date(2026, 3, 29));
         UPDRAFT_COMPARE(next.time(),
                         ::updraft::test::Time(3, 0)); // 02:30 does not exist that day: the first minute that does
-        REQUIRE(s->allows(S(next)));
+        REQUIRE(schedule->allows(S(next)));
     }
 
     void aWeeklySlotOnTheRepeatedHourOpensOnce()
     {
         std::string why;
-        const auto s = InstallSchedule::fromJson(
+        const auto schedule = InstallSchedule::fromJson(
             J(::updraft::test::JsonOps::object(
             {
                 { "days", ::updraft::test::JsonOps::array({ "sun" }) },
@@ -97,12 +97,12 @@ public:
                 { "duration_minutes", 30 }
             })),
             &why);
-        const ::updraft::test::DateTime next = Q(s->nextAllowed(
+        const ::updraft::test::DateTime next = Q(schedule->nextAllowed(
             S(::updraft::test::DateTime(::updraft::test::Date(2026, 10, 24), ::updraft::test::Time(12, 0)))));
         UPDRAFT_COMPARE(next.date(), ::updraft::test::Date(2026, 10, 25));
         REQUIRE(next.isValid());
         // after the slot has passed it is next Sunday, not the repeated hour an hour later
-        const ::updraft::test::DateTime after = Q(s->nextAllowed(
+        const ::updraft::test::DateTime after = Q(schedule->nextAllowed(
             S(::updraft::test::DateTime(::updraft::test::Date(2026, 10, 25), ::updraft::test::Time(5, 0)))));
         UPDRAFT_COMPARE(after.date(), ::updraft::test::Date(2026, 11, 1));
     }

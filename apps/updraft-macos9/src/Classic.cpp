@@ -45,18 +45,18 @@ enum : short
 
 void draw(const std::string& text)
 {
-    Str255 s;
-    MacFile::pstring(text, s);
-    DrawString(s);
+    Str255 otherText;
+    MacFile::pstring(text, otherText);
+    DrawString(otherText);
 }
 
 }
 
 short Classic::width(const std::string& text)
 {
-    Str255 s;
-    MacFile::pstring(text, s);
-    return StringWidth(s);
+    Str255 otherText;
+    MacFile::pstring(text, otherText);
+    return StringWidth(otherText);
 }
 
 Classic::Part* Classic::find(ControlHandle control)
@@ -66,8 +66,8 @@ Classic::Part* Classic::find(ControlHandle control)
         return p.control == control;
     };
 
-    const auto i = std::find_if(s_parts.begin(), s_parts.end(), std::move(hasControl));
-    return i == s_parts.end() ? nullptr : &*i;
+    const auto found = std::find_if(s_parts.begin(), s_parts.end(), std::move(hasControl));
+    return found == s_parts.end() ? nullptr : &*found;
 }
 
 bool Classic::visible(const Part& part)
@@ -141,13 +141,13 @@ ControlHandle Classic::make(WindowPtr window, const Rect& place, const unsigned 
                          : kind == kCheckBox      ? kSystemCheckBox
                          : kind == kLiveScrollBar ? kScrollBar
                                                   : own;
-    Rect r = place;
-    const ControlHandle c = NewControl(window, &r, title, true, value, 0, most, system, reference);
+    Rect rect = place;
+    const ControlHandle handle = NewControl(window, &rect, title, true, value, 0, most, system, reference);
     Part part;
-    part.control = c;
+    part.control = handle;
     part.kind = kind;
     s_parts.push_back(part);
-    return c;
+    return handle;
 }
 
 long Classic::answer(short variant, ControlHandle control, short message, long parameter)
@@ -168,8 +168,8 @@ long Classic::answer(short variant, ControlHandle control, short message, long p
 
     if (message == kRegions || message == kRegion || message == kThumbRegion)
     {
-        const Rect r = (**control).contrlRect;
-        RectRgn(reinterpret_cast<RgnHandle>(message == kRegions ? parameter & 0x7fffffff : parameter), &r);
+        const Rect rect = (**control).contrlRect;
+        RectRgn(reinterpret_cast<RgnHandle>(message == kRegions ? parameter & 0x7fffffff : parameter), &rect);
     }
 
     return 0;
@@ -178,16 +178,16 @@ long Classic::answer(short variant, ControlHandle control, short message, long p
 void Classic::draw(const Part& part, short kind)
 {
     const Port port((**part.control).contrlOwner);
-    Rect r = (**part.control).contrlRect;
+    Rect rect = (**part.control).contrlRect;
 
     if (kind == 0)
     {
-        return drawTabs(part, r);
+        return drawTabs(part, rect);
     }
 
     if (kind == 2)
     {
-        return drawText(part.text, r, part.small);
+        return drawText(part.text, rect, part.small);
     }
 
     if (kind == 1)
@@ -195,13 +195,13 @@ void Classic::draw(const Part& part, short kind)
         const std::string title = MacFile::text((**part.control).contrlTitle);
         TextFont(kChicago);
         TextSize(12);
-        Rect frame = r;
-        Rect gap = r;
-        frame.top = short(r.top + 8);
+        Rect frame = rect;
+        Rect gap = rect;
+        frame.top = short(rect.top + 8);
         FrameRect(&frame);
-        gap.left = short(r.left + 8);
+        gap.left = short(rect.left + 8);
         gap.right = short(gap.left + width(title) + 8);
-        gap.bottom = short(r.top + 16);
+        gap.bottom = short(rect.top + 16);
 
         if (title.empty())
         {
@@ -209,45 +209,45 @@ void Classic::draw(const Part& part, short kind)
         }
 
         EraseRect(&gap);
-        MoveTo(short(gap.left + 4), short(r.top + 12));
+        MoveTo(short(gap.left + 4), short(rect.top + 12));
         return macos9::draw(title);
     }
 
-    const int all = r.right - r.left - 2, most = std::max<int>(1, (**part.control).contrlMax);
-    EraseRect(&r);
-    FrameRect(&r);
-    InsetRect(&r, 1, 1);
+    const int all = rect.right - rect.left - 2, most = std::max<int>(1, (**part.control).contrlMax);
+    EraseRect(&rect);
+    FrameRect(&rect);
+    InsetRect(&rect, 1, 1);
 
     if (part.unknown)
     {
         // a block that wanders
-        r.left = short(r.left + all * (s_phase % 8) / 8);
-        r.right = short(r.left + all / 8);
+        rect.left = short(rect.left + all * (s_phase % 8) / 8);
+        rect.right = short(rect.left + all / 8);
     }
     else
     {
-        r.right = short(r.left + long(all) * (**part.control).contrlValue / most);
+        rect.right = short(rect.left + long(all) * (**part.control).contrlValue / most);
     }
 
-    if (r.right > r.left)
+    if (rect.right > rect.left)
     {
-        PaintRect(&r);
+        PaintRect(&rect);
     }
 }
 
 short Classic::tabAt(const Part& part, Point at)
 {
     const Port port((**part.control).contrlOwner);
-    const Rect r = (**part.control).contrlRect;
+    const Rect rect = (**part.control).contrlRect;
     TextFont(kChicago);
     TextSize(12);
 
-    int left = r.left + 8;
+    int left = rect.left + 8;
     for (std::size_t i = 0; i < part.tabs.size(); ++i)
     {
         const int right = left + width(part.tabs[i]) + kTabGap;
 
-        if (at.v >= r.top && at.v < r.top + kTabHeight && at.h >= left && at.h < right)
+        if (at.v >= rect.top && at.v < rect.top + kTabHeight && at.h >= left && at.h < right)
         {
             return short(i + 1);
         }
@@ -292,20 +292,20 @@ void Classic::drawTabs(const Part& part, const Rect& all)
 
 void Classic::drawText(const std::string& text, const Rect& in, bool small)
 {
-    Rect r = in;
+    Rect rect = in;
     TextFont(small ? kGeneva : kChicago);
     TextSize(small ? 9 : 12);
-    TETextBox(const_cast<char*>(text.data()), long(text.size()), &r, 0);
+    TETextBox(const_cast<char*>(text.data()), long(text.size()), &rect, 0);
 }
 
 // Around the button that Return presses.
 void Classic::drawRing(const Part& part)
 {
     const Port port((**part.control).contrlOwner);
-    Rect r = (**part.control).contrlRect;
-    InsetRect(&r, -4, -4);
+    Rect rect = (**part.control).contrlRect;
+    InsetRect(&rect, -4, -4);
     PenSize(3, 3);
-    FrameRoundRect(&r, 16, 16);
+    FrameRoundRect(&rect, 16, 16);
 }
 
 long Classic::RegisterAppearanceClient()
@@ -327,19 +327,19 @@ OSErr Classic::CreateRootControl(WindowPtr, ControlHandle* root)
 OSErr Classic::GetDialogItemAsControl(DialogPtr dialog, short item, ControlHandle* control)
 {
     short kind = 0;
-    Rect r;
-    Handle h = nullptr;
-    GetDialogItem(dialog, item, &kind, &h, &r);
-    *control = ControlHandle(h);
+    Rect rect;
+    Handle handle = nullptr;
+    GetDialogItem(dialog, item, &kind, &handle, &rect);
+    *control = ControlHandle(handle);
     return noErr;
 }
 
 long Classic::DrawThemeListBoxFrame(const Rect* box, unsigned long)
 {
-    Rect r = *box;
+    Rect rect = *box;
     PenNormal();
-    InsetRect(&r, -1, -1);
-    FrameRect(&r);
+    InsetRect(&rect, -1, -1);
+    FrameRect(&rect);
     return noErr;
 }
 
@@ -351,31 +351,31 @@ long Classic::DrawThemeButton(const Rect* box, unsigned short kind, const Button
         return drawPopUp(*box, look->state == kActive), noErr;
     }
 
-    Rect r = *box;
-    EraseRect(&r);
-    MoveTo(r.left, short(r.bottom - 1));
-    LineTo(short(r.right - 1), short(r.bottom - 1));
-    LineTo(short(r.right - 1), r.top);
+    Rect rect = *box;
+    EraseRect(&rect);
+    MoveTo(rect.left, short(rect.bottom - 1));
+    LineTo(short(rect.right - 1), short(rect.bottom - 1));
+    LineTo(short(rect.right - 1), rect.top);
     return noErr;
 }
 
 // A box with a shadow and a triangle, as System 7 has them; one that rests has no triangle.
 void Classic::drawPopUp(const Rect& box, bool can)
 {
-    Rect r = box;
-    --r.right;
-    --r.bottom;
+    Rect rect = box;
+    --rect.right;
+    --rect.bottom;
     PenNormal();
-    EraseRect(&r);
-    FrameRect(&r);
-    MoveTo(short(r.left + 3), r.bottom);
-    LineTo(r.right, r.bottom);
-    LineTo(r.right, short(r.top + 3));
+    EraseRect(&rect);
+    FrameRect(&rect);
+    MoveTo(short(rect.left + 3), rect.bottom);
+    LineTo(rect.right, rect.bottom);
+    LineTo(rect.right, short(rect.top + 3));
 
     for (short i = 0; can && i < 6; ++i)
     {
-        MoveTo(short(r.right - 20 + i), short(r.top + 7 + i));
-        LineTo(short(r.right - 10 - i), short(r.top + 7 + i));
+        MoveTo(short(rect.right - 20 + i), short(rect.top + 7 + i));
+        LineTo(short(rect.right - 10 - i), short(rect.top + 7 + i));
     }
 }
 
@@ -388,10 +388,10 @@ long Classic::UseThemeFont(unsigned short, short)
 
 OSErr Classic::EmbedControl(ControlHandle control, ControlHandle inside)
 {
-    if (Part* p = find(control))
+    if (Part* part = find(control))
     {
-        p->inside = inside;
-        apply(*p);
+        part->inside = inside;
+        apply(*part);
     }
 
     return noErr;
@@ -399,10 +399,10 @@ OSErr Classic::EmbedControl(ControlHandle control, ControlHandle inside)
 
 OSErr Classic::ActivateControl(ControlHandle control)
 {
-    if (Part* p = find(control))
+    if (Part* part = find(control))
     {
-        p->enabled = true;
-        apply(*p);
+        part->enabled = true;
+        apply(*part);
         return noErr;
     }
 
@@ -418,10 +418,10 @@ OSErr Classic::ActivateControl(ControlHandle control)
 
 OSErr Classic::DeactivateControl(ControlHandle control)
 {
-    if (Part* p = find(control))
+    if (Part* part = find(control))
     {
-        p->enabled = false;
-        apply(*p);
+        part->enabled = false;
+        apply(*part);
         return noErr;
     }
 
@@ -437,9 +437,9 @@ OSErr Classic::DeactivateControl(ControlHandle control)
 
 OSErr Classic::SetControlVisibility(ControlHandle control, Boolean shown, Boolean)
 {
-    if (Part* p = find(control))
+    if (Part* part = find(control))
     {
-        p->shown = shown;
+        part->shown = shown;
     }
 
     for (const Part& p : s_parts)
@@ -452,9 +452,9 @@ OSErr Classic::SetControlVisibility(ControlHandle control, Boolean shown, Boolea
 
 OSErr Classic::SetControlFontStyle(ControlHandle control, const FontStyle*)
 {
-    if (Part* p = find(control))
+    if (Part* part = find(control))
     {
-        p->small = true;
+        part->small = true;
     }
 
     return noErr;
@@ -462,32 +462,32 @@ OSErr Classic::SetControlFontStyle(ControlHandle control, const FontStyle*)
 
 OSErr Classic::SetControlData(ControlHandle control, short part, OSType what, long size, const void* data)
 {
-    Part* p = find(control);
+    Part* found = find(control);
 
-    if (!p)
+    if (!found)
     {
         return noErr;
     }
 
     if (what == kTextTag)
     {
-        p->text.assign(static_cast<const char*>(data), std::size_t(size));
+        found->text.assign(static_cast<const char*>(data), std::size_t(size));
     }
 
     if (what == kDefaultTag)
     {
-        p->ring = *static_cast<const Boolean*>(data);
+        found->ring = *static_cast<const Boolean*>(data);
     }
 
     if (what == kIndeterminateTag)
     {
-        p->unknown = *static_cast<const Boolean*>(data);
+        found->unknown = *static_cast<const Boolean*>(data);
     }
 
     if (what == kTabTag)
     {
-        p->tabs.resize(std::max<std::size_t>(p->tabs.size(), std::size_t(part)));
-        p->tabs[std::size_t(part - 1)] = MacFile::text(static_cast<const TabInfo*>(data)->name);
+        found->tabs.resize(std::max<std::size_t>(found->tabs.size(), std::size_t(part)));
+        found->tabs[std::size_t(part - 1)] = MacFile::text(static_cast<const TabInfo*>(data)->name);
     }
 
     return noErr;
@@ -502,11 +502,11 @@ ControlHandle Classic::FindControlUnderMouse(Point where, WindowPtr window, shor
 
 short Classic::HandleControlClick(ControlHandle control, Point where, short, ControlActionUPP action)
 {
-    const Part* p = find(control);
+    const Part* found = find(control);
 
-    if (p && p->kind == kLargeTabs)
+    if (found && found->kind == kLargeTabs)
     {
-        const short tab = tabAt(*p, where);
+        const short tab = tabAt(*found, where);
 
         if (tab)
         {
@@ -517,7 +517,8 @@ short Classic::HandleControlClick(ControlHandle control, Point where, short, Con
     }
 
     ControlHandle at = nullptr;
-    const bool thumb = p && p->kind == kLiveScrollBar && FindControl(where, (**control).contrlOwner, &at) == kThumb;
+    const bool thumb =
+        found && found->kind == kLiveScrollBar && FindControl(where, (**control).contrlOwner, &at) == kThumb;
     const short part = TrackControl(control, where, thumb ? nullptr : action);
 
     if (!thumb || !part || !action)
@@ -622,8 +623,8 @@ pascal Boolean alertKeys(DialogPtr dialog, EventRecord* e, short* item)
 
 short Classic::height(const unsigned char* text, const Rect& at)
 {
-    Rect r = at;
-    const TEHandle lines = TENew(&r, &r);
+    Rect rect = at;
+    const TEHandle lines = TENew(&rect, &rect);
 
     if (!lines)
     {
@@ -654,17 +655,17 @@ void Classic::fit(DialogPtr dialog, const unsigned char* title, const unsigned c
     {
         short what;
         Handle none;
-        Rect r;
-        GetDialogItem(dialog, number, &what, &none, &r);
-        return r;
+        Rect rect;
+        GetDialogItem(dialog, number, &what, &none, &rect);
+        return rect;
     };
 
     const auto place = [dialog](short number, const Rect& to)
     {
         short what;
         Handle thing;
-        Rect r;
-        GetDialogItem(dialog, number, &what, &thing, &r);
+        Rect rect;
+        GetDialogItem(dialog, number, &what, &thing, &rect);
         SetDialogItem(dialog, number, what, thing, &to);
     };
 
@@ -681,14 +682,14 @@ void Classic::fit(DialogPtr dialog, const unsigned char* title, const unsigned c
 
     for (const short number : { kYes, kNo })
     {
-        Rect r = at(number);
-        OffsetRect(&r, 0, short(-up));
-        place(number, r);
+        Rect rect = at(number);
+        OffsetRect(&rect, 0, short(-up));
+        place(number, rect);
 
-        ControlHandle c = nullptr;
-        if (GetDialogItemAsControl(dialog, number, &c) == noErr && c)
+        ControlHandle handle = nullptr;
+        if (GetDialogItemAsControl(dialog, number, &handle) == noErr && handle)
         {
-            MoveControl(c, r.left, r.top);
+            MoveControl(handle, rect.left, rect.top);
         }
     }
 
@@ -717,9 +718,9 @@ OSErr Classic::StandardAlert(short kind, const unsigned char* error, const unsig
 
     const auto item = [dialog](short number)
     {
-        ControlHandle c;
-        GetDialogItemAsControl(dialog, number, &c);
-        return c;
+        ControlHandle handle;
+        GetDialogItemAsControl(dialog, number, &handle);
+        return handle;
     };
 
     SetDialogItemText(Handle(item(kTitle)), error);
@@ -740,13 +741,13 @@ OSErr Classic::StandardAlert(short kind, const unsigned char* error, const unsig
     }
 
     short what = 0;
-    Rect r;
+    Rect rect;
     Handle none = nullptr;
-    GetDialogItem(dialog, kIcon, &what, &none, &r);
+    GetDialogItem(dialog, kIcon, &what, &none, &rect);
 
     if (const Handle icon = GetIcon(kind))
     {
-        SetDialogItem(dialog, kIcon, what, icon, &r);
+        SetDialogItem(dialog, kIcon, what, icon, &rect);
     }
 
     fit(dialog, error, explanation);

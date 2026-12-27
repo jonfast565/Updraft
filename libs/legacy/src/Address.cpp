@@ -61,7 +61,7 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
         return fail("source.url must be a file:, http: or gopher: address, such as file:///D:/updates");
     }
 
-    Address a(paths);
+    Address address(paths);
 
     if (url->scheme() == "https" && !secure)
     {
@@ -77,8 +77,8 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
             return std::nullopt;
         }
 
-        a.m_path = *folder;
-        return a;
+        address.m_path = *folder;
+        return address;
     }
 
     if (url->hasQuery() || url->hasFragment() || !url->userInfo().empty())
@@ -91,9 +91,9 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
         return fail("source.url needs the server's name or IPv4 address");
     }
 
-    a.m_server = url->host();
-    a.m_kind = url->scheme() == "http" ? Kind::Http : url->scheme() == "https" ? Kind::Https : Kind::Gopher;
-    a.m_port = url->port() > 0 ? url->port() : a.usualPort();
+    address.m_server = url->host();
+    address.m_kind = url->scheme() == "http" ? Kind::Http : url->scheme() == "https" ? Kind::Https : Kind::Gopher;
+    address.m_port = url->port() > 0 ? url->port() : address.usualPort();
 
     std::string path = url->path();
 
@@ -102,7 +102,7 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
         return fail("source.url must not have . or .. in it");
     }
 
-    if (a.m_kind == Kind::Gopher && path.size() > 1)
+    if (address.m_kind == Kind::Gopher && path.size() > 1)
     {
         // gopher://server/1/updates: a letter for the kind of thing, then the selector
         if (path.size() > 2 && path[2] != '/')
@@ -118,7 +118,7 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
         path.pop_back();
     }
 
-    if (a.m_kind == Kind::Gopher)
+    if (address.m_kind == Kind::Gopher)
     {
         path = Url::percentDecode(path);
     }
@@ -133,8 +133,8 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
         return fail("source.url has a folder this client cannot ask for");
     }
 
-    a.m_path = path;
-    return a;
+    address.m_path = path;
+    return address;
 }
 
 std::optional<Address> Address::redirected(std::string_view location, std::string* why) const
@@ -166,47 +166,47 @@ std::optional<Address> Address::redirected(std::string_view location, std::strin
         return fail("its grant does not allow " + url->host());
     }
 
-    Address a = *this;
-    a.m_kind = url->scheme() == "https" ? Kind::Https : Kind::Http;
-    a.m_server = url->host();
-    a.m_port = url->port() > 0 ? url->port() : a.usualPort();
-    a.m_path = url->path() + (url->hasQuery() ? "?" + url->query() : std::string());
+    Address address = *this;
+    address.m_kind = url->scheme() == "https" ? Kind::Https : Kind::Http;
+    address.m_server = url->host();
+    address.m_port = url->port() > 0 ? url->port() : address.usualPort();
+    address.m_path = url->path() + (url->hasQuery() ? "?" + url->query() : std::string());
 
     const auto matches = [](unsigned char c)
     {
         return c <= 0x20 || c >= 0x7f;
     };
 
-    if (std::any_of(a.m_path.begin(), a.m_path.end(), matches))
+    if (std::any_of(address.m_path.begin(), address.m_path.end(), matches))
     {
         return fail("that address cannot be used here");
     }
 
-    return a;
+    return address;
 }
 
 Address Address::under(std::string_view name) const
 {
-    Address a = *this;
-    a.m_file = true;
+    Address address = *this;
+    address.m_file = true;
 
     if (m_kind == Kind::Folder)
     {
-        a.m_path = m_paths.join(m_path, name);
+        address.m_path = m_paths.join(m_path, name);
     }
     else
     {
-        a.m_path += "/" + (web() ? Url::percentEncode(name) : std::string(name));
+        address.m_path += "/" + (web() ? Url::percentEncode(name) : std::string(name));
     }
 
-    return a;
+    return address;
 }
 
 Address Address::beside(std::string_view ending) const
 {
-    Address a = *this;
-    a.m_path += ending;
-    return a;
+    Address address = *this;
+    address.m_path += ending;
+    return address;
 }
 
 std::string Address::text() const

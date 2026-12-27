@@ -73,11 +73,11 @@ int HelperMain::run(const std::vector<std::string>& args)
         return 0;
     }
 
-    DeskHelper::Options h;
-    h.agent = o["--socket"];
-    h.pass = pass(o["--pass-file"]);
+    DeskHelper::Options options;
+    options.agent = o["--socket"];
+    options.pass = pass(o["--pass-file"]);
 
-    if (args.size() % 2 || h.agent.empty() || (h.pass.empty() && o["--wait"].empty()))
+    if (args.size() % 2 || options.agent.empty() || (options.pass.empty() && o["--wait"].empty()))
     {
         std::fputs("updraft-desk: only the Updraft agent starts this\n", stderr);
         return 2;
@@ -87,20 +87,20 @@ int HelperMain::run(const std::vector<std::string>& args)
 
     if (o["--wait"].empty())
     {
-        return session(h);
+        return session(options);
     }
 
     // A Mac's sign-in screen: it starts this, and each session of the agent's leaves its pass in the file.
-    for (std::string done; !s_stop; h.pass = pass(o["--pass-file"]))
+    for (std::string done; !s_stop; options.pass = pass(o["--pass-file"]))
     {
-        if (h.pass.empty() || h.pass == done)
+        if (options.pass.empty() || options.pass == done)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
         }
         else
         {
-            done = h.pass;
-            session(h);
+            done = options.pass;
+            session(options);
         }
     }
 

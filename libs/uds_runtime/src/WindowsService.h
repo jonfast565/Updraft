@@ -29,9 +29,9 @@ public:
     {
         const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
         const std::wstring wide(name.begin(), name.end());
-        const Handle s(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_CONFIG) : nullptr);
+        const Handle handle(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_CONFIG) : nullptr);
 
-        if (!s.h)
+        if (!handle.h)
         {
             return std::nullopt;
         }
@@ -40,7 +40,7 @@ public:
         DWORD size = 0;
         auto* c = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buf);
 
-        if (!QueryServiceConfigW(s.h, c, sizeof buf, &size))
+        if (!QueryServiceConfigW(handle.h, c, sizeof buf, &size))
         {
             return std::nullopt;
         }
@@ -52,9 +52,9 @@ public:
     {
         const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
         const std::wstring wide(name.begin(), name.end());
-        const Handle s(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_STATUS) : nullptr);
+        const Handle handle(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_STATUS) : nullptr);
         SERVICE_STATUS st{};
-        return s.h && QueryServiceStatus(s.h, &st) && st.dwCurrentState != SERVICE_STOPPED;
+        return handle.h && QueryServiceStatus(handle.h, &st) && st.dwCurrentState != SERVICE_STOPPED;
     }
 
     // An absent or stopped one is fine.
@@ -68,14 +68,14 @@ public:
         }
 
         const std::wstring wide(name.begin(), name.end());
-        const Handle s(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS));
+        const Handle handle(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS));
 
-        if (!s.h)
+        if (!handle.h)
         {
             return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST || fail(err, "opening the service");
         }
 
-        stopAndWait(s.h);
+        stopAndWait(handle.h);
         return true;
     }
 
@@ -90,15 +90,15 @@ public:
         }
 
         const std::wstring wide(name.begin(), name.end()); // Svc::validName allows ASCII only
-        const Handle s(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE));
+        const Handle handle(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE));
 
-        if (!s.h)
+        if (!handle.h)
         {
             return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST || fail(err, "opening the service");
         }
 
-        stopAndWait(s.h);
-        return DeleteService(s.h) || GetLastError() == ERROR_SERVICE_MARKED_FOR_DELETE ||
+        stopAndWait(handle.h);
+        return DeleteService(handle.h) || GetLastError() == ERROR_SERVICE_MARKED_FOR_DELETE ||
                fail(err, "deleting the service");
     }
 

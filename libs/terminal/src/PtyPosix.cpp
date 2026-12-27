@@ -76,14 +76,14 @@ bool usable(const std::string& program)
 
 std::optional<Shell> Shell::find(const std::string& configured, std::string* why)
 {
-    Shell s;
+    Shell shell;
     std::string login;
 
-    if (const passwd* p = ::getpwuid(::getuid()))
+    if (const passwd* otherPasswd = ::getpwuid(::getuid()))
     {
-        s.account = p->pw_name;
-        s.home = p->pw_dir;
-        login = p->pw_shell;
+        shell.account = otherPasswd->pw_name;
+        shell.home = otherPasswd->pw_dir;
+        login = otherPasswd->pw_shell;
     }
 
     std::vector<std::string> tries{ login, "/bin/zsh", "/bin/bash", "/bin/sh" };
@@ -105,8 +105,8 @@ std::optional<Shell> Shell::find(const std::string& configured, std::string* why
         return std::nullopt;
     }
 
-    s.program = *it;
-    return s;
+    shell.program = *it;
+    return shell;
 }
 
 base::Environment Shell::environment(base::Environment clean) const

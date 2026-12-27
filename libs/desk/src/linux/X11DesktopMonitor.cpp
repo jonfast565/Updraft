@@ -33,12 +33,13 @@ std::vector<X11DesktopMonitor> X11DesktopMonitor::all(const X& x)
 #ifdef UPDRAFT_DESK_XRANDR
     int n = 0;
 
-    if (XRRMonitorInfo* m = XRRGetMonitors(x.d, x.root(), True, &n))
+    if (XRRMonitorInfo* info = XRRGetMonitors(x.d, x.root(), True, &n))
     {
         for (int i = 0; i < n; ++i)
         {
-            char* name = XGetAtomName(x.d, m[i].name);
-            out.push_back({ name ? name : "Display", m[i].x, m[i].y, m[i].width, m[i].height, m[i].primary != 0 });
+            char* name = XGetAtomName(x.d, info[i].name);
+            out.push_back(
+                { name ? name : "Display", info[i].x, info[i].y, info[i].width, info[i].height, info[i].primary != 0 });
 
             if (name)
             {
@@ -46,7 +47,7 @@ std::vector<X11DesktopMonitor> X11DesktopMonitor::all(const X& x)
             }
         }
 
-        XRRFreeMonitors(m);
+        XRRFreeMonitors(info);
     }
 #endif
 

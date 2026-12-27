@@ -35,8 +35,8 @@ struct Shape
 
     static QPointF onCircle(qreal cx, qreal cy, qreal r, qreal deg)
     {
-        const qreal a = qDegreesToRadians(deg);
-        return { cx + r * std::cos(a), cy - r * std::sin(a) };
+        const qreal toRadians = qDegreesToRadians(deg);
+        return { cx + r * std::cos(toRadians), cy - r * std::sin(toRadians) };
     }
 
     static void poly(QPainterPath& p, std::initializer_list<QPointF> pts, bool close = false);

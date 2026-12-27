@@ -11,41 +11,43 @@ namespace updraft::pictures
 
 std::optional<Picture> IconBitmap::read(std::string_view bytes)
 {
-    IconBitmap b
+    IconBitmap bitmap
     {
         {
             bytes
         }
     };
 
-    Reader& r = b.m_r;
-    const std::uint32_t head = r.u32(0);
-    const std::uint32_t wide = r.u32(4);
-    const std::uint32_t high = r.u32(8) / 2;
-    b.m_bits = r.u16(14);
+    Reader& reader = bitmap.m_r;
+    const std::uint32_t head = reader.u32(0);
+    const std::uint32_t wide = reader.u32(4);
+    const std::uint32_t high = reader.u32(8) / 2;
+    bitmap.m_bits = reader.u16(14);
 
-    const bool plain = r.u32(16) == 0;
-    if (!r.ok || head < 40 || head > 200 || !plain || wide == 0 || high == 0 || wide > std::uint32_t(kMaxBitmap) ||
+    const bool plain = reader.u32(16) == 0;
+    if (!reader.ok || head < 40 || head > 200 || !plain || wide == 0 || high == 0 || wide > std::uint32_t(kMaxBitmap) ||
         high > std::uint32_t(kMaxBitmap))
     {
         return std::nullopt;
     }
 
-    const std::uint32_t used = r.u32(32);
-    const std::uint32_t colours = b.m_bits > 8 ? 0 : used == 0 ? 1u << b.m_bits : used;
+    const std::uint32_t used = reader.u32(32);
+    const std::uint32_t colours = bitmap.m_bits > 8 ? 0 : used == 0 ? 1u << bitmap.m_bits : used;
 
-    if ((b.m_bits != 1 && b.m_bits != 4 && b.m_bits != 8 && b.m_bits != 24 && b.m_bits != 32) || colours > 256)
+    if ((bitmap.m_bits != 1 && bitmap.m_bits != 4 && bitmap.m_bits != 8 && bitmap.m_bits != 24 &&
+         bitmap.m_bits != 32) ||
+        colours > 256)
     {
         return std::nullopt;
     }
 
-    b.m_palette = head;
-    b.m_colours = colours;
-    b.m_rows = std::uint64_t(head) + colours * 4;
-    b.m_stride = (std::uint64_t(wide) * b.m_bits + 31) / 32 * 4;
-    b.m_mask = b.m_rows + b.m_stride * high;
-    b.m_maskStride = (std::uint64_t(wide) + 31) / 32 * 4;
-    return b.picture(int(wide), int(high));
+    bitmap.m_palette = head;
+    bitmap.m_colours = colours;
+    bitmap.m_rows = std::uint64_t(head) + colours * 4;
+    bitmap.m_stride = (std::uint64_t(wide) * bitmap.m_bits + 31) / 32 * 4;
+    bitmap.m_mask = bitmap.m_rows + bitmap.m_stride * high;
+    bitmap.m_maskStride = (std::uint64_t(wide) + 31) / 32 * 4;
+    return bitmap.picture(int(wide), int(high));
 }
 
 std::optional<Picture> IconBitmap::picture(int wide, int high)
@@ -57,15 +59,15 @@ std::optional<Picture> IconBitmap::picture(int wide, int high)
     {
         for (int x = 0; x < wide; ++x)
         {
-            const auto c = pixel(std::uint64_t(high - 1 - y), std::uint64_t(x));
+            const auto currentPixel = pixel(std::uint64_t(high - 1 - y), std::uint64_t(x));
 
             if (!m_r.ok)
             {
                 return std::nullopt;
             }
 
-            opaque = opaque || c[3] != 0;
-            out.set(x, y, c[2], c[1], c[0], c[3]);
+            opaque = opaque || currentPixel[3] != 0;
+            out.set(x, y, currentPixel[2], currentPixel[1], currentPixel[0], currentPixel[3]);
         }
     }
 
@@ -116,13 +118,13 @@ std::array<std::uint8_t, 4> IconBitmap::pixel(std::uint64_t row, std::uint64_t x
 
 bool IconBitmap::masked(std::uint64_t row, std::uint64_t x) const
 {
-    Reader r
+    Reader reader
     {
         m_r.data
     };
 
-    const std::uint32_t bits = r.u8(m_mask + row * m_maskStride + x / 8);
-    return r.ok && (bits >> (7 - x % 8) & 1) != 0;
+    const std::uint32_t bits = reader.u8(m_mask + row * m_maskStride + x / 8);
+    return reader.ok && (bits >> (7 - x % 8) & 1) != 0;
 }
 
 } // namespace updraft::pictures

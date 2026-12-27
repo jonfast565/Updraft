@@ -191,7 +191,7 @@ public:
             loop.post(keepThread);
         };
 
-        std::thread t(work);
+        std::thread thread(work);
         const auto callback = [&]
         {
             loop.stop();
@@ -200,7 +200,7 @@ public:
         loop.after(10s,
                    callback); // a safety net, never reached
         loop.run();
-        t.join();
+        thread.join();
         UPDRAFT_COMPARE(sum.load(), 5050);
         UPDRAFT_COMPARE(ranOn, std::this_thread::get_id());
     }
@@ -214,9 +214,9 @@ public:
             loop.stop();
         };
 
-        std::thread t(work);
+        std::thread thread(work);
         loop.run(); // returns, or the test times out
-        t.join();
+        thread.join();
     }
 
     // A server torn down right after start() stops its loop before the thread has entered run().
@@ -256,9 +256,9 @@ public:
         {
             REQUIRE((ready & EventLoop::Read));
             char buf[16];
-            const auto n = ::read(fds[0], buf, sizeof buf);
+            const auto content = ::read(fds[0], buf, sizeof buf);
 
-            if (n <= 0)
+            if (content <= 0)
             {
                 // the writer closed: the end of the stream is reported as readable
                 loop.unwatch(w);
@@ -266,7 +266,7 @@ public:
                 return;
             }
 
-            got.append(buf, std::size_t(n));
+            got.append(buf, std::size_t(content));
         };
 
         w = loop.watch(fds[0], EventLoop::Read, callback);

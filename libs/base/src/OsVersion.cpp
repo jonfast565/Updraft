@@ -24,7 +24,7 @@ namespace
 // RtlGetVersion: the real version (GetVersionEx answers what the manifest claims).
 WinVersion winVersion()
 {
-    WinVersion v;
+    WinVersion version;
     using Fn = LONG(WINAPI*)(OSVERSIONINFOEXW*);
     const auto fn = reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
     OSVERSIONINFOEXW info{};
@@ -32,10 +32,13 @@ WinVersion winVersion()
 
     if (fn && fn(&info) == 0)
     {
-        v = { info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber, info.wProductType == VER_NT_WORKSTATION };
+        version =
+        {
+            info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber, info.wProductType == VER_NT_WORKSTATION
+        };
     }
 
-    return v;
+    return version;
 }
 
 std::string registryString(const wchar_t* name)
@@ -180,45 +183,45 @@ bool OsVersion::readEtcFile(const std::string& content, const std::string& idKey
 std::string OsVersion::linuxPrettyName(const std::function<std::string(const std::string&)>& read,
                                        const std::string& unameFallback)
 {
-    Release r;
+    Release release;
     const auto firstLine = [&](const std::string& path)
     {
-        const std::string c = read(path);
-        return Text::trimmed(c.substr(0, c.find('\n')));
+        const std::string content = read(path);
+        return Text::trimmed(content.substr(0, content.find('\n')));
     };
 
     const auto osRelease = [&](const std::string& path)
     {
-        return readEtcFile(read(path), "ID=", "VERSION_ID=", "PRETTY_NAME=", r);
+        return readEtcFile(read(path), "ID=", "VERSION_ID=", "PRETTY_NAME=", release);
     };
 
     if (osRelease("/etc/os-release") || osRelease("/usr/lib/os-release"))
     {
-        return r.pretty.empty() ? unameFallback : r.pretty;
+        return release.pretty.empty() ? unameFallback : release.pretty;
     }
 
     const bool lsb =
-        readEtcFile(read("/etc/lsb-release"), "DISTRIB_ID=", "DISTRIB_RELEASE=", "DISTRIB_DESCRIPTION=", r);
+        readEtcFile(read("/etc/lsb-release"), "DISTRIB_ID=", "DISTRIB_RELEASE=", "DISTRIB_DESCRIPTION=", release);
 
-    if (lsb && (r.pretty.empty() || r.pretty == r.type))
+    if (lsb && (release.pretty.empty() || release.pretty == release.type))
     {
         // some distributions repeat the id as the description: /etc/<id>-release may say more
-        const std::string more = read("/etc/" + Text::lower(r.type) + "-release");
-        if (more.size() > Text::utf16Length(r.pretty))
+        const std::string more = read("/etc/" + Text::lower(release.type) + "-release");
+        if (more.size() > Text::utf16Length(release.pretty))
         {
-            r.pretty = Text::trimmed(more);
+            release.pretty = Text::trimmed(more);
         }
     }
 
-    if (!(lsb && !(r.type.empty() && r.version.empty())))
+    if (!(lsb && !(release.type.empty() && release.version.empty())))
     {
         if (const std::string rh = firstLine("/etc/redhat-release"); !rh.empty())
         {
-            r.pretty = rh;
+            release.pretty = rh;
         }
     }
 
-    return r.pretty.empty() ? unameFallback : r.pretty;
+    return release.pretty.empty() ? unameFallback : release.pretty;
 }
 
 std::string OsVersion::prettyName()

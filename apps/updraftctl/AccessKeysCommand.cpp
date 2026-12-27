@@ -116,10 +116,10 @@ int AccessKeysCommand::make(const CommandLine& p, const std::string& server, con
 
 int AccessKeysCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p(
+    CommandLine line(
         "updraftctl fleet access-keys",
         "Keys that let a program, such as an AI client, use the fleet server's /mcp in your name. Without --make or --end: yours, and for an admin everybody's, with the programs that were connected by signing in");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add({ "make", "name", "Make one with this name", "" })
         .add(
             {
@@ -135,45 +135,45 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
         .add({ "json", "", "Print the server's answer", "" });
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (p.isSet("make") && p.isSet("end"))
+    if (line.isSet("make") && line.isSet("end"))
     {
         return bad("--make or --end, not both");
     }
 
-    if (!p.isSet("make") && (p.isSet("scope") || p.isSet("days")))
+    if (!line.isSet("make") && (line.isSet("scope") || line.isSet("days")))
     {
         return bad("--scope and --days go with --make");
     }
 
-    const std::string server = p.value("server");
+    const std::string server = line.value("server");
     const std::string token = FleetCommand::tokenFor(server, {});
 
-    if (p.isSet("make"))
+    if (line.isSet("make"))
     {
-        return make(p, server, token);
+        return make(line, server, token);
     }
 
-    if (p.isSet("end"))
+    if (line.isSet("end"))
     {
-        const std::string id = p.value("end");
+        const std::string id = line.value("end");
 
         const auto matches = [](unsigned char c)
         {
@@ -201,7 +201,7 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
         return fail(why);
     }
 
-    if (p.isSet("json"))
+    if (line.isSet("json"))
     {
         std::cout << all->dump() << "\n";
         return kOk;

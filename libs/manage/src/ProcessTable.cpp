@@ -41,15 +41,15 @@ using base::Text;
 
 std::string ProcessTable::commandLine(const std::string& nulSeparated)
 {
-    std::string s = nulSeparated;
+    std::string text = nulSeparated;
 
-    while (!s.empty() && s.back() == '\0')
+    while (!text.empty() && text.back() == '\0')
     {
-        s.pop_back();
+        text.pop_back();
     }
 
-    std::ranges::replace(s, '\0', ' ');
-    return s;
+    std::ranges::replace(text, '\0', ' ');
+    return text;
 }
 
 // "123 (a name) S 1 ...": the name may hold brackets and spaces itself, so it ends at the last bracket.
@@ -63,21 +63,22 @@ std::optional<Process> ProcessTable::fromStat(const std::string& stat, std::uint
         return std::nullopt;
     }
 
-    const std::vector<std::string> f = Text::split(std::string_view(stat).substr(close + 2), ' '); // f[0] is field 3
+    const std::vector<std::string> parts =
+        Text::split(std::string_view(stat).substr(close + 2), ' '); // f[0] is field 3
 
-    if (f.size() < 22 || f[0] == "Z" || f[0] == "X")
+    if (parts.size() < 22 || parts[0] == "Z" || parts[0] == "X")
     {
         return std::nullopt; // one that ended and was not collected is gone
     }
 
-    Process p;
-    p.pid = Proc::num(std::string_view(stat).substr(0, open));
-    p.name = stat.substr(open + 2, close - open - 2);
-    p.parent = Proc::num(f[1]);
-    p.cpuMs = (Proc::num(f[11]) + Proc::num(f[12])) * 1000 / ticks;
-    p.started = Proc::num(f[19]);
-    p.memory = Proc::num(f[21]) * page;
-    return p.pid ? std::optional(p) : std::nullopt;
+    Process process;
+    process.pid = Proc::num(std::string_view(stat).substr(0, open));
+    process.name = stat.substr(open + 2, close - open - 2);
+    process.parent = Proc::num(parts[1]);
+    process.cpuMs = (Proc::num(parts[11]) + Proc::num(parts[12])) * 1000 / ticks;
+    process.started = Proc::num(parts[19]);
+    process.memory = Proc::num(parts[21]) * page;
+    return process.pid ? std::optional(process) : std::nullopt;
 }
 
 std::vector<Process> ProcessTable::fromProc(const std::string& root, std::uint64_t ticks, std::uint64_t page,
@@ -97,23 +98,23 @@ std::vector<Process> ProcessTable::fromProc(const std::string& root, std::uint64
             continue;
         }
 
-        auto p = fromStat(Proc::read(dir + "/stat"), ticks, page);
+        auto stat = fromStat(Proc::read(dir + "/stat"), ticks, page);
 
-        if (!p)
+        if (!stat)
         {
             continue; // it ended meanwhile
         }
 
-        p->command = commandLine(Proc::read(dir + "/cmdline"));
-        p->user = user(Proc::uid(Proc::read(dir + "/status")));
+        stat->command = commandLine(Proc::read(dir + "/cmdline"));
+        stat->user = user(Proc::uid(Proc::read(dir + "/status")));
 
-        if (p->command.empty() && (p->pid == 2 || p->parent == 2))
+        if (stat->command.empty() && (stat->pid == 2 || stat->parent == 2))
         {
-            p->fixed = "system-process"; // a part of the kernel
+            stat->fixed = "system-process"; // a part of the kernel
         }
 
-        protect(&*p, self);
-        out.push_back(std::move(*p));
+        protect(&*stat, self);
+        out.push_back(std::move(*stat));
     }
 
     return out;
@@ -243,8 +244,8 @@ std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool for
 {
     const auto is = [&]
     {
-        const auto p = one(pid);
-        return p && p->started == started ? p : std::nullopt;
+        const auto currentOne = one(pid);
+        return currentOne && currentOne->started == started ? currentOne : std::nullopt;
     };
 
     const auto p = is();
@@ -287,20 +288,20 @@ std::vector<Process> ProcessTable::list()
 
 std::optional<Process> ProcessTable::one(std::uint64_t pid)
 {
-    auto p = fromStat(Proc::read("/proc/" + std::to_string(pid) + "/stat"), std::uint64_t(sysconf(_SC_CLK_TCK)),
-                      std::uint64_t(sysconf(_SC_PAGESIZE)));
+    auto stat = fromStat(Proc::read("/proc/" + std::to_string(pid) + "/stat"), std::uint64_t(sysconf(_SC_CLK_TCK)),
+                         std::uint64_t(sysconf(_SC_PAGESIZE)));
 
-    if (p && (pid == 2 || p->parent == 2))
+    if (stat && (pid == 2 || stat->parent == 2))
     {
-        p->fixed = "system-process";
+        stat->fixed = "system-process";
     }
 
-    if (p)
+    if (stat)
     {
-        protect(&*p, std::uint64_t(getpid()));
+        protect(&*stat, std::uint64_t(getpid()));
     }
 
-    return p;
+    return stat;
 }
 
 // Through a handle where the kernel has them (5.3): it stands for the process it was opened for, whatever the number is
@@ -358,11 +359,11 @@ std::vector<Process> ProcessTable::list()
             continue;
         }
 
-        Process p = MacProcess::from(k);
-        p.command = commandLine(MacProcess::arguments(k.kp_proc.p_pid));
-        p.user = user(k.kp_eproc.e_ucred.cr_uid);
-        protect(&p, std::uint64_t(getpid()));
-        out.push_back(std::move(p));
+        Process process = MacProcess::from(k);
+        process.command = commandLine(MacProcess::arguments(k.kp_proc.p_pid));
+        process.user = user(k.kp_eproc.e_ucred.cr_uid);
+        protect(&process, std::uint64_t(getpid()));
+        out.push_back(std::move(process));
     }
 
     return out;
@@ -379,9 +380,9 @@ std::optional<Process> ProcessTable::one(std::uint64_t pid)
         return std::nullopt;
     }
 
-    Process p = MacProcess::from(k);
-    protect(&p, std::uint64_t(getpid()));
-    return p;
+    Process process = MacProcess::from(k);
+    protect(&process, std::uint64_t(getpid()));
+    return process;
 }
 
 std::string ProcessTable::tell(const Process& p, bool force)

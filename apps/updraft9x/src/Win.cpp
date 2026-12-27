@@ -39,18 +39,18 @@ bool Win::is32Bit(const std::string& file)
 {
     char head[64] = {};
     char mark[4] = {};
-    std::FILE* f = std::fopen(file.c_str(), "rb");
+    std::FILE* otherFile = std::fopen(file.c_str(), "rb");
 
-    if (!f)
+    if (!otherFile)
     {
         return false;
     }
 
     long at = 0;
-    const bool read = std::fread(head, 1, sizeof head, f) == sizeof head && std::memcmp(head, "MZ", 2) == 0 &&
-                      (std::memcpy(&at, head + 60, 4), at > 0) && std::fseek(f, at, SEEK_SET) == 0 &&
-                      std::fread(mark, 1, 4, f) == 4;
-    std::fclose(f);
+    const bool read = std::fread(head, 1, sizeof head, otherFile) == sizeof head && std::memcmp(head, "MZ", 2) == 0 &&
+                      (std::memcpy(&at, head + 60, 4), at > 0) && std::fseek(otherFile, at, SEEK_SET) == 0 &&
+                      std::fread(mark, 1, 4, otherFile) == 4;
+    std::fclose(otherFile);
     return read && std::memcmp(mark, "PE\0\0", 4) == 0;
 }
 

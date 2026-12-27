@@ -99,7 +99,7 @@ bool Exposure::spansOf(const Record::Range& r, std::vector<Span>* out) const
     std::optional<Span> open;
     const auto close = [&](const std::optional<Bound>& to)
     {
-        Span s
+        Span span
         {
             open->from,
             limit && (!to || compare(*limit, *to) < 0) ? limit : to
@@ -107,9 +107,9 @@ bool Exposure::spansOf(const Record::Range& r, std::vector<Span>* out) const
 
         open.reset();
 
-        if (!s.from || !s.to || compare(*s.from, *s.to) < 0)
+        if (!span.from || !span.to || compare(*span.from, *span.to) < 0)
         {
-            out->push_back(std::move(s));
+            out->push_back(std::move(span));
         }
     };
 

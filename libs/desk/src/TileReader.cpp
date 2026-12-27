@@ -33,9 +33,9 @@ bool TileReader::next()
     }
 
     m_bits = RunTiles::bitsFor(colours);
-    const Rect r = place();
-    m_row = r.width;
-    m_total = r.width * r.height;
+    const Rect rect = place();
+    m_row = rect.width;
+    m_total = rect.width * rect.height;
 
     if (colours == 1)
     {
@@ -74,9 +74,9 @@ bool TileReader::step()
         return false;
     }
 
-    const std::uint32_t b = byte();
-    const int n = int(b & 63) + 1;
-    switch (b >> 6)
+    const std::uint32_t currentByte = byte();
+    const int n = int(currentByte & 63) + 1;
+    switch (currentByte >> 6)
     {
     case 0:
         return m_at + n <= m_total && literal(n);

@@ -38,7 +38,7 @@ void check(const std::string& script, const FormSource::Change& c)
 
     if (c.ok())
     {
-        FormSource f(FormSource::apply(script, c.edits));
+        FormSource source(FormSource::apply(script, c.edits));
     }
 }
 
@@ -49,31 +49,31 @@ TEST_CASE("fuzz: form")
     test::Random rng(0x61);
     for (int i = 0; i < kTextIters; ++i)
     {
-        const std::string s = mutate(rng, kForm);
-        const FormSource f(s);
-        check(s, f.addPage("New"));
-        f.programName();
-        check(s, f.addRequirement({ .kind = "memory", .values = { "1GB" } }));
+        const std::string text = mutate(rng, kForm);
+        const FormSource source(text);
+        check(text, source.addPage("New"));
+        source.programName();
+        check(text, source.addRequirement({ .kind = "memory", .values = { "1GB" } }));
 
-        for (int r = 0; r < int(f.requirements().size()); ++r)
+        for (int r = 0; r < int(source.requirements().size()); ++r)
         {
-            check(s, f.changeRequirement(r, f.requirements()[std::size_t(r)]));
-            check(s, f.removeRequirement(r));
+            check(text, source.changeRequirement(r, source.requirements()[std::size_t(r)]));
+            check(text, source.removeRequirement(r));
         }
 
-        for (int p = 0; p < int(f.pages().size()); ++p)
+        for (int p = 0; p < int(source.pages().size()); ++p)
         {
-            check(s, f.retitle(p, "Other"));
-            check(s, f.removePage(p));
-            check(s, f.addField(p, "radio"));
+            check(text, source.retitle(p, "Other"));
+            check(text, source.removePage(p));
+            check(text, source.addField(p, "radio"));
 
-            for (int n = 0; n < int(f.pages()[std::size_t(p)].fields.size()); ++n)
+            for (int n = 0; n < int(source.pages()[std::size_t(p)].fields.size()); ++n)
             {
-                uds::FieldIR to = f.pages()[std::size_t(p)].fields[std::size_t(n)].ir;
+                uds::FieldIR to = source.pages()[std::size_t(p)].fields[std::size_t(n)].ir;
                 to.var = "RENAMED";
-                check(s, f.change(p, n, to));
-                check(s, f.move(p, n, 1));
-                check(s, f.removeField(p, n));
+                check(text, source.change(p, n, to));
+                check(text, source.move(p, n, 1));
+                check(text, source.removeField(p, n));
             }
         }
     }
@@ -84,10 +84,10 @@ TEST_CASE("fuzz: completion")
     test::Random rng(0x62);
     for (int i = 0; i < kTextIters; ++i)
     {
-        const std::u16string s = base::Text::toUtf16(mutate(rng, kForm));
-        const std::size_t at = rng.bounded(std::uint32_t(s.size() + 1));
-        const auto c = uds::Completion::at(s, at);
-        REQUIRE(c.length >= 0);
-        REQUIRE(std::size_t(c.length) <= at);
+        const std::u16string wide = base::Text::toUtf16(mutate(rng, kForm));
+        const std::size_t at = rng.bounded(std::uint32_t(wide.size() + 1));
+        const auto one = uds::Completion::at(wide, at);
+        REQUIRE(one.length >= 0);
+        REQUIRE(std::size_t(one.length) <= at);
     }
 }

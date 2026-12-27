@@ -58,24 +58,24 @@ std::string packed(const std::vector<pkg::TarEntry>& entries)
         return true;
     };
 
-    pkg::TarWriter w(sink);
+    pkg::TarWriter writer(sink);
 
     for (const auto& e : entries)
     {
-        REQUIRE_MESSAGE(w.addEntry(e, &why), why);
+        REQUIRE_MESSAGE(writer.addEntry(e, &why), why);
     }
 
-    w.finish();
+    writer.finish();
     return pkg::ZstdCompressor::compress(tar);
 }
 
 pkg::TarEntry entry(const std::string& path, const std::string& data, char type = '0')
 {
-    pkg::TarEntry e;
-    e.path = path;
-    e.data = data;
-    e.type = type;
-    return e;
+    pkg::TarEntry tarEntry;
+    tarEntry.path = path;
+    tarEntry.data = data;
+    tarEntry.type = type;
+    return tarEntry;
 }
 
 std::string listOf(const std::string& entry, const std::string& file, const std::string& command = "cmd-1")
@@ -113,95 +113,96 @@ public:
 
     void packedSealedAndOpenedAgain()
     {
-        Folder f;
-        const std::string one = f.file("a.log", "first\n");
-        const std::string two = f.file("b.log", std::string("\0\xff bytes", 8));
-        f.file("notes.txt", "not asked for");
-        const auto r =
-            BundleMaker::make(f.ask({ "web", "empty" }), f.options(
-            {
-                { "web", { f.root + "/*.log", one } },
-                { "empty", { f.root + "/*.nothing" } },
-                { "other", { f.root + "/notes.txt" } }
-            }));
-        REQUIRE_MESSAGE(r.ok(), r.code);
-        REQUIRE(base::Text::contains(r.summary, "web: 2 files, 1 KiB\n"));
-        REQUIRE(base::Text::contains(r.summary, "empty: no files\n"));
-        REQUIRE(!base::Text::contains(r.summary, ".log")); // the server sees this text
-        REQUIRE(!base::Text::contains(r.sealed, "first"));
-        const auto b = f.open(r.sealed);
-        REQUIRE_MESSAGE(b.ok(), b.problem);
-        UPDRAFT_COMPARE(b.files.size(), std::size_t(2)); // a.log once, though two patterns name it
-        REQUIRE(base::Text::contains(b.tar, std::string_view("\0\xff bytes", 8)));
-        REQUIRE(!base::Text::contains(b.tar, "not asked for"));
-        REQUIRE(!base::Text::contains(b.tar, f.root)); // no folder names of the machine
+        Folder folder;
+        const std::string one = folder.file("a.log", "first\n");
+        const std::string two = folder.file("b.log", std::string("\0\xff bytes", 8));
+        folder.file("notes.txt", "not asked for");
+        const auto made = BundleMaker::make(folder.ask({ "web", "empty" }),
+                                            folder.options(
+                                            {
+                                                { "web", { folder.root + "/*.log", one } },
+                                                { "empty", { folder.root + "/*.nothing" } },
+                                                { "other", { folder.root + "/notes.txt" } }
+                                            }));
+        REQUIRE_MESSAGE(made.ok(), made.code);
+        REQUIRE(base::Text::contains(made.summary, "web: 2 files, 1 KiB\n"));
+        REQUIRE(base::Text::contains(made.summary, "empty: no files\n"));
+        REQUIRE(!base::Text::contains(made.summary, ".log")); // the server sees this text
+        REQUIRE(!base::Text::contains(made.sealed, "first"));
+        const auto opened = folder.open(made.sealed);
+        REQUIRE_MESSAGE(opened.ok(), opened.problem);
+        UPDRAFT_COMPARE(opened.files.size(), std::size_t(2)); // a.log once, though two patterns name it
+        REQUIRE(base::Text::contains(opened.tar, std::string_view("\0\xff bytes", 8)));
+        REQUIRE(!base::Text::contains(opened.tar, "not asked for"));
+        REQUIRE(!base::Text::contains(opened.tar, folder.root)); // no folder names of the machine
 
         Folder stranger;
-        REQUIRE(base::Text::contains(stranger.open(r.sealed).problem, "This key does not open"));
-        std::string changed = r.sealed;
+        REQUIRE(base::Text::contains(stranger.open(made.sealed).problem, "This key does not open"));
+        std::string changed = made.sealed;
         changed[changed.size() / 2] ^= 1;
-        REQUIRE(!f.open(changed).ok());
-        REQUIRE(!f.open(r.sealed.substr(0, r.sealed.size() - 1)).ok());
-        const std::string text = Crypto::toBase64(r.sealed);
-        REQUIRE(!BundleReader::open(text, f.key.secretKey, "cmd-2", "abcdef01", {}).ok()); // from another command
-        REQUIRE(!BundleReader::open(text, f.key.secretKey, "cmd-1", "abcdef02", {}).ok()); // or as another machine
-        const auto unknown = BundleReader::open(text, f.key.secretKey, "cmd-1", "abcdef01", {});
-        REQUIRE((unknown.ok() && unknown.unchecked && !b.unchecked)); // nobody vouched for it
+        REQUIRE(!folder.open(changed).ok());
+        REQUIRE(!folder.open(made.sealed.substr(0, made.sealed.size() - 1)).ok());
+        const std::string text = Crypto::toBase64(made.sealed);
+        REQUIRE(!BundleReader::open(text, folder.key.secretKey, "cmd-2", "abcdef01", {}).ok()); // from another command
+        REQUIRE(!BundleReader::open(text, folder.key.secretKey, "cmd-1", "abcdef02", {}).ok()); // or as another machine
+        const auto unknown = BundleReader::open(text, folder.key.secretKey, "cmd-1", "abcdef01", {});
+        REQUIRE((unknown.ok() && unknown.unchecked && !opened.unchecked)); // nobody vouched for it
         REQUIRE(base::Text::contains(
-            BundleReader::open(text, f.key.secretKey, "cmd-1", "abcdef01", { stranger.machine.publicKey }).problem,
+            BundleReader::open(text, folder.key.secretKey, "cmd-1", "abcdef01", { stranger.machine.publicKey }).problem,
             "not from that machine"));
-        REQUIRE(BundleReader::open(text, f.key.secretKey, "cmd-1", "abcdef01",
-                                   { f.machine.publicKey, stranger.machine.publicKey })
+        REQUIRE(BundleReader::open(text, folder.key.secretKey, "cmd-1", "abcdef01",
+                                   { folder.machine.publicKey, stranger.machine.publicKey })
                     .ok()); // sent before its key was renewed
     }
 
     void neverThroughALink()
     {
-        Folder f;
-        const std::string secret = f.file("secret", "root only");
-        REQUIRE(base::Fs::makeDirs(f.root + "/logs"));
-        REQUIRE(base::Fs::makeDirs(f.root + "/state"));
-        f.file("state/machine.json", "the agent's own");
+        Folder folder;
+        const std::string secret = folder.file("secret", "root only");
+        REQUIRE(base::Fs::makeDirs(folder.root + "/logs"));
+        REQUIRE(base::Fs::makeDirs(folder.root + "/state"));
+        folder.file("state/machine.json", "the agent's own");
         std::error_code ec;
-        std::filesystem::create_hard_link(base::Fs::path(secret), base::Fs::path(f.root + "/logs/hard.log"), ec);
+        std::filesystem::create_hard_link(base::Fs::path(secret), base::Fs::path(folder.root + "/logs/hard.log"), ec);
         const bool hard = !ec;
-        std::filesystem::create_symlink(base::Fs::path(secret), base::Fs::path(f.root + "/logs/soft.log"), ec);
+        std::filesystem::create_symlink(base::Fs::path(secret), base::Fs::path(folder.root + "/logs/soft.log"), ec);
         const bool soft = !ec; // Windows gives an ordinary user no such right
         REQUIRE((hard || soft));
 
         if (soft)
         {
-            REQUIRE(!OwnFile::tail(f.root + "/logs/soft.log", 100).ok);
+            REQUIRE(!OwnFile::tail(folder.root + "/logs/soft.log", 100).ok);
         }
 
         if (hard)
         {
-            REQUIRE(!OwnFile::tail(f.root + "/logs/hard.log", 100).ok);
+            REQUIRE(!OwnFile::tail(folder.root + "/logs/hard.log", 100).ok);
         }
 
-        REQUIRE(!OwnFile::tail(f.root + "/logs", 100).ok);
-        const auto r = BundleMaker::make(f.ask({ "logs" }),
-                                         f.options({ { "logs", { f.root + "/logs/*", f.root + "/state/*" } } }));
-        UPDRAFT_COMPARE(r.code, std::string("nothing"));
-        REQUIRE(r.sealed.empty());
+        REQUIRE(!OwnFile::tail(folder.root + "/logs", 100).ok);
+        const auto made =
+            BundleMaker::make(folder.ask({ "logs" }),
+                              folder.options({ { "logs", { folder.root + "/logs/*", folder.root + "/state/*" } } }));
+        UPDRAFT_COMPARE(made.code, std::string("nothing"));
+        REQUIRE(made.sealed.empty());
     }
 
     void longLogsAreCutToTheirNewestPart()
     {
-        Folder f;
-        f.file("big.log", noise(3 * 1024 * 1024) + "the last line\n");
-        auto o = f.options({ { "logs", { f.root + "/big.log" } } });
-        o.maxSealed = 600 * 1024;
-        const auto r = BundleMaker::make(f.ask({ "logs" }), o);
-        REQUIRE_MESSAGE(r.ok(), r.code);
-        REQUIRE(r.sealed.size() <= o.maxSealed);
-        REQUIRE(base::Text::contains(r.summary, "1 cut to the newest part"));
-        REQUIRE(base::Text::contains(f.open(r.sealed).tar, "the last line\n"));
-        o.maxSealed = 1024;
-        UPDRAFT_COMPARE(BundleMaker::make(f.ask({ "logs" }), o).code, std::string("too-large"));
+        Folder folder;
+        folder.file("big.log", noise(3 * 1024 * 1024) + "the last line\n");
+        auto options = folder.options({ { "logs", { folder.root + "/big.log" } } });
+        options.maxSealed = 600 * 1024;
+        const auto made = BundleMaker::make(folder.ask({ "logs" }), options);
+        REQUIRE_MESSAGE(made.ok(), made.code);
+        REQUIRE(made.sealed.size() <= options.maxSealed);
+        REQUIRE(base::Text::contains(made.summary, "1 cut to the newest part"));
+        REQUIRE(base::Text::contains(folder.open(made.sealed).tar, "the last line\n"));
+        options.maxSealed = 1024;
+        UPDRAFT_COMPARE(BundleMaker::make(folder.ask({ "logs" }), options).code, std::string("too-large"));
         const std::atomic<bool> stop{ true };
-        o.cancel = &stop;
-        UPDRAFT_COMPARE(BundleMaker::make(f.ask({ "logs" }), o).code, std::string("cancelled"));
+        options.cancel = &stop;
+        UPDRAFT_COMPARE(BundleMaker::make(folder.ask({ "logs" }), options).code, std::string("cancelled"));
     }
 
     // A machine is not trusted either, so the archive itself is checked like any hostile file.
@@ -236,24 +237,24 @@ public:
 
     void theCommand()
     {
-        Folder f;
-        fleet::Command c;
-        c.id = "cmd-1";
-        c.account = "alex";
-        c.serial = 5;
-        c.action = fleet::CommandAction::Collect;
-        c.allMachines = true;
-        c.issued = base::Time::now();
-        c.expires = c.issued + std::chrono::hours(1);
-        c.collect = f.ask({ "web", "system-log" });
+        Folder folder;
+        fleet::Command command;
+        command.id = "cmd-1";
+        command.account = "alex";
+        command.serial = 5;
+        command.action = fleet::CommandAction::Collect;
+        command.allMachines = true;
+        command.issued = base::Time::now();
+        command.expires = command.issued + std::chrono::hours(1);
+        command.collect = folder.ask({ "web", "system-log" });
         std::string why;
-        const auto back = fleet::CommandCodec::decode(fleet::CommandCodec::encode(c), &why);
+        const auto back = fleet::CommandCodec::decode(fleet::CommandCodec::encode(command), &why);
         REQUIRE_MESSAGE(back, why);
-        UPDRAFT_COMPARE(back->collect.names, c.collect.names);
+        UPDRAFT_COMPARE(back->collect.names, command.collect.names);
         const auto refused = [&](std::vector<std::string> names)
         {
-            c.collect = { std::move(names) };
-            return !fleet::CommandCodec::decode(fleet::CommandCodec::encode(c));
+            command.collect = { std::move(names) };
+            return !fleet::CommandCodec::decode(fleet::CommandCodec::encode(command));
         };
 
         REQUIRE(refused({}));
@@ -263,7 +264,7 @@ public:
         REQUIRE(refused(std::vector<std::string>(17, "a")));
 
         // pictures of VMs, alone or with files
-        c.collect =
+        command.collect =
         {
             {},
             {
@@ -271,7 +272,7 @@ public:
             }
         };
 
-        const auto pictures = fleet::CommandCodec::decode(fleet::CommandCodec::encode(c), &why);
+        const auto pictures = fleet::CommandCodec::decode(fleet::CommandCodec::encode(command), &why);
         REQUIRE_MESSAGE(pictures, why);
         UPDRAFT_COMPARE(pictures->collect.vms, std::vector<std::string>{ "lab01" });
         UPDRAFT_COMPARE((fleet::Collect
@@ -291,22 +292,22 @@ public:
                  { { "vm-screens" }, { "lab01" } }
              })
         {
-            c.collect = bad;
-            REQUIRE(!fleet::CommandCodec::decode(fleet::CommandCodec::encode(c)));
+            command.collect = bad;
+            REQUIRE(!fleet::CommandCodec::decode(fleet::CommandCodec::encode(command)));
         }
     }
 
     void allOfItOrNothing()
     {
-        Folder f;
-        f.file("a.log", noise(100000));
+        Folder folder;
+        folder.file("a.log", noise(100000));
         int room = 500;
         std::vector<std::string> results;
         std::vector<std::string> streams;
         std::vector<std::string> saved;
         std::string files;
-        agent::BundleRunner::Host h;
-        h.chunk = [&](const std::string&, const agent::ScriptChunk& c)
+        agent::BundleRunner::Host host;
+        host.chunk = [&](const std::string&, const agent::ScriptChunk& c)
         {
             UPDRAFT_COMPARE(c.seq, std::int64_t(streams.size() + 1));
             REQUIRE(c.data.size() <= 20 * 1024);
@@ -318,81 +319,83 @@ public:
             }
         };
 
-        h.result = [&](const std::string& id, const std::string& o, const std::string& code)
+        host.result = [&](const std::string& id, const std::string& o, const std::string& code)
         {
             results.push_back(id + " " + o + "/" + code);
         };
 
-        h.running = [&](const std::string& id)
+        host.running = [&](const std::string& id)
         {
             saved.push_back(id);
         };
 
-        h.room = [&]
+        host.room = [&]
         {
             return room;
         };
 
-        const auto me = f.identity();
+        const auto me = folder.identity();
 
         AgentConfig::Collect config
         {
             true,
-            { { "logs", { f.root + "/a.log" } } },
+            { { "logs", { folder.root + "/a.log" } } },
             2048
         };
 
-        agent::BundleRunner r(test::TestLoop::loop(), { config, "abcdef01", {}, me.get() }, h);
-        UPDRAFT_COMPARE(r.start("cmd-1", f.ask({ "passwords" }), { f.key.publicKey }), std::string("not-listed"));
-        UPDRAFT_COMPARE(r.start("cmd-1", f.ask({ "logs" }), { f.key.publicKey }), std::string());
-        UPDRAFT_COMPARE(r.start("cmd-2", f.ask({ "logs" }), { f.key.publicKey }), std::string("busy"));
+        agent::BundleRunner runner(test::TestLoop::loop(), { config, "abcdef01", {}, me.get() }, host);
+        UPDRAFT_COMPARE(runner.start("cmd-1", folder.ask({ "passwords" }), { folder.key.publicKey }),
+                        std::string("not-listed"));
+        UPDRAFT_COMPARE(runner.start("cmd-1", folder.ask({ "logs" }), { folder.key.publicKey }), std::string());
+        UPDRAFT_COMPARE(runner.start("cmd-2", folder.ask({ "logs" }), { folder.key.publicKey }), std::string("busy"));
         UPDRAFT_TRY(results.size() == 1, 10000);
         UPDRAFT_COMPARE(results[0], std::string("cmd-1 applied/"));
-        const auto b = BundleReader::open(files, f.key.secretKey, "cmd-1", "abcdef01", { f.machine.publicKey });
-        REQUIRE_MESSAGE(b.ok(), b.problem);
+        const auto opened =
+            BundleReader::open(files, folder.key.secretKey, "cmd-1", "abcdef01", { folder.machine.publicKey });
+        REQUIRE_MESSAGE(opened.ok(), opened.problem);
         streams.clear();
         room = 55; // the pieces and other reports would push the oldest out
-        UPDRAFT_COMPARE(r.start("cmd-3", f.ask({ "logs" }), { f.key.publicKey }), std::string());
+        UPDRAFT_COMPARE(runner.start("cmd-3", folder.ask({ "logs" }), { folder.key.publicKey }), std::string());
         UPDRAFT_TRY(results.size() == 2, 10000);
         UPDRAFT_COMPARE(results[1], std::string("cmd-3 failed/backlog"));
         UPDRAFT_COMPARE(streams, (std::vector<std::string>{ "out" }));
         streams.clear();
-        r.start("cmd-4", f.ask({ "logs" }), { f.key.publicKey });
-        r.cancel();
+        runner.start("cmd-4", folder.ask({ "logs" }), { folder.key.publicKey });
+        runner.cancel();
         UPDRAFT_TRY(results.size() == 3, 10000);
         UPDRAFT_COMPARE(results[2], std::string("cmd-4 failed/cancelled"));
         REQUIRE(saved.back().empty());
-        r.interrupted("cmd-0");
+        runner.interrupted("cmd-0");
         UPDRAFT_COMPARE(results[3], std::string("cmd-0 failed/interrupted"));
     }
 
     // Pictures come back whole, next to the files; a VM that gives none is said, and does not stop the others.
     void picturesOfVms()
     {
-        Folder f;
-        f.file("a.log", "line\n");
+        Folder folder;
+        folder.file("a.log", "line\n");
         const std::string png = "\x89PNG\r\n\x1a\n" + noise(200000);
         std::vector<std::string> results;
         std::string files;
         std::string said;
-        agent::BundleRunner::Host h;
-        h.chunk = [&](const std::string&, const agent::ScriptChunk& c)
+        agent::BundleRunner::Host host;
+        host.chunk = [&](const std::string&, const agent::ScriptChunk& c)
         {
             (c.stream == "file" ? files : said) += c.data;
         };
 
-        h.result = [&](const std::string& id, const std::string& o, const std::string& code)
+        host.result = [&](const std::string& id, const std::string& o, const std::string& code)
         {
             results.push_back(id + " " + o + "/" + code);
         };
 
-        h.running = [](const std::string&) {};
-        h.room = []
+        host.running = [](const std::string&) {};
+        host.room = []
         {
             return 500;
         };
 
-        h.picture = [&](const std::string& vm, agent::VmRunner::Picture* job) -> std::string
+        host.picture = [&](const std::string& vm, agent::VmRunner::Picture* job) -> std::string
         {
             if (vm == "theirs")
             {
@@ -410,31 +413,33 @@ public:
             return {};
         };
 
-        const auto me = f.identity();
-        agent::BundleRunner r(
-            test::TestLoop::loop(),
-            {
-                AgentConfig::Collect
-                {
-                  true,
-                  { { "logs", { f.root + "/a.log" } } },
-                  2048
-                },
-                "abcdef01",
-                {},
-                me.get()
-            }, h);
-        UPDRAFT_COMPARE(r.start("cmd-1", { {}, { "theirs" } }, { f.key.publicKey }), std::string("not-ours"));
-        UPDRAFT_COMPARE(r.start("cmd-1", { { "logs" }, { "lab01", "off" } }, { f.key.publicKey }), std::string());
+        const auto me = folder.identity();
+        agent::BundleRunner runner(test::TestLoop::loop(),
+                                   {
+                                       AgentConfig::Collect
+                                       {
+                                           true,
+                                           { { "logs", { folder.root + "/a.log" } } },
+                                           2048
+                                       },
+                                       "abcdef01",
+                                       {},
+                                       me.get()
+                                   },
+                                   host);
+        UPDRAFT_COMPARE(runner.start("cmd-1", { {}, { "theirs" } }, { folder.key.publicKey }), std::string("not-ours"));
+        UPDRAFT_COMPARE(runner.start("cmd-1", { { "logs" }, { "lab01", "off" } }, { folder.key.publicKey }),
+                        std::string());
         UPDRAFT_TRY(results.size() == 1, 10000);
         UPDRAFT_COMPARE(results[0], std::string("cmd-1 applied/"));
         REQUIRE(base::Text::contains(said, "off: no picture: it is not running"));
-        const auto b = BundleReader::open(files, f.key.secretKey, "cmd-1", "abcdef01", { f.machine.publicKey });
-        REQUIRE_MESSAGE(b.ok(), b.problem);
-        UPDRAFT_COMPARE(b.files, (std::vector<std::string>{ "logs/a.log", "vm-screens/lab01.png" }));
-        REQUIRE(BundleReader::content(b, "vm-screens/lab01.png") == png);
-        REQUIRE(BundleReader::content(b, "vm-screens/x.png").empty());
-        UPDRAFT_COMPARE(r.start("cmd-2", { {}, { "off" } }, { f.key.publicKey }), std::string());
+        const auto opened =
+            BundleReader::open(files, folder.key.secretKey, "cmd-1", "abcdef01", { folder.machine.publicKey });
+        REQUIRE_MESSAGE(opened.ok(), opened.problem);
+        UPDRAFT_COMPARE(opened.files, (std::vector<std::string>{ "logs/a.log", "vm-screens/lab01.png" }));
+        REQUIRE(BundleReader::content(opened, "vm-screens/lab01.png") == png);
+        REQUIRE(BundleReader::content(opened, "vm-screens/x.png").empty());
+        UPDRAFT_COMPARE(runner.start("cmd-2", { {}, { "off" } }, { folder.key.publicKey }), std::string());
         UPDRAFT_TRY(results.size() == 2, 10000);
         UPDRAFT_COMPARE(results[1], std::string("cmd-2 failed/nothing"));
         // an owner's own list may have the folder's name
@@ -444,25 +449,26 @@ public:
                                     AgentConfig::Collect
                                     {
                                         true,
-                                        { { "vm-screens", { f.root + "/a.log" } } },
+                                        { { "vm-screens", { folder.root + "/a.log" } } },
                                         2048
                                     },
                                     "abcdef01",
                                     {},
                                     me.get()
                                 },
-                                h);
-        UPDRAFT_COMPARE(own.start("cmd-3", { { "vm-screens" } }, { f.key.publicKey }), std::string());
+                                host);
+        UPDRAFT_COMPARE(own.start("cmd-3", { { "vm-screens" } }, { folder.key.publicKey }), std::string());
         UPDRAFT_TRY(results.size() == 3, 10000);
-        UPDRAFT_COMPARE(BundleReader::open(files, f.key.secretKey, "cmd-3", "abcdef01", { f.machine.publicKey }).files,
-                        std::vector<std::string>{ "vm-screens/a.log" });
+        UPDRAFT_COMPARE(
+            BundleReader::open(files, folder.key.secretKey, "cmd-3", "abcdef01", { folder.machine.publicKey }).files,
+            std::vector<std::string>{ "vm-screens/a.log" });
         // the owner turned pictures on, but not files
-        agent::BundleRunner only(test::TestLoop::loop(), { AgentConfig::Collect{}, "abcdef01", {}, me.get() }, h);
+        agent::BundleRunner only(test::TestLoop::loop(), { AgentConfig::Collect{}, "abcdef01", {}, me.get() }, host);
         UPDRAFT_COMPARE(only.refusal({ { "logs" } }), std::string("collect-off"));
         UPDRAFT_COMPARE(only.refusal({ {}, { "lab01" } }), std::string());
-        h.picture = nullptr;
+        host.picture = nullptr;
         UPDRAFT_COMPARE(
-            agent::BundleRunner(test::TestLoop::loop(), { AgentConfig::Collect{}, "abcdef01", {}, me.get() }, h)
+            agent::BundleRunner(test::TestLoop::loop(), { AgentConfig::Collect{}, "abcdef01", {}, me.get() }, host)
                 .refusal({ {}, { "lab01" } }),
             std::string("pictures-off"));
     }
@@ -492,12 +498,12 @@ public:
     // Agent -> outbox -> relay -> updraftctl. The relay holds only sealed bytes.
     void fromTheMachineToTheOneWhoApproved()
     {
-        Fixture f;
-        REQUIRE(f.init());
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
         std::string err;
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
         FleetServer::Options so;
         so.adminToken = "admin";
         so.keepBodies = true;
@@ -506,11 +512,11 @@ public:
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), err);
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const std::string log = "WARN disk nearly full\n";
-        const std::string keyFile = f.root + "/pub.key";
-        const std::string out = f.root + "/got.tar";
-        REQUIRE(writeFile(f.root + "/app.log", noise(700000) + log)); // more than one upload
-        REQUIRE(writeFile(keyFile, Crypto::toBase64(f.keys.secretKey)));
-        AgentConfig cfg = f.config();
+        const std::string keyFile = fixture.root + "/pub.key";
+        const std::string out = fixture.root + "/got.tar";
+        REQUIRE(writeFile(fixture.root + "/app.log", noise(700000) + log)); // more than one upload
+        REQUIRE(writeFile(keyFile, Crypto::toBase64(fixture.keys.secretKey)));
+        AgentConfig cfg = fixture.config();
         cfg.report.url = base + "/v1/report";
         ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.commands = true;
@@ -519,7 +525,7 @@ public:
         {
             true,
             {
-                { "app", { f.root + "/*.log" } }
+                { "app", { fixture.root + "/*.log" } }
             },
             2048
         };
@@ -527,10 +533,10 @@ public:
         const std::string me = agenttest::Fixture::machineHash(cfg);
         const auto ctl = [&](std::vector<std::string> a)
         {
-            test::Process p;
+            test::Process process;
             base::Environment env = base::Environment::system();
-            f.fleet.tell(f.root, &env);
-            p.setProcessEnvironment(env);
+            fixture.fleet.tell(fixture.root, &env);
+            process.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
 
             for (const char* x :
@@ -542,15 +548,15 @@ public:
                 a.push_back(x);
             }
 
-            p.start(UPDRAFTCTL_EXE, a);
+            process.start(UPDRAFTCTL_EXE, a);
             const auto done = [&]
             {
-                return p.state() == test::Process::NotRunning;
+                return process.state() == test::Process::NotRunning;
             };
 
             test::Wait::waitFor(done, 30000);
-            return std::pair<int, std::string>(p.exitCode(),
-                                               std::string(p.readAllStandardOutput() + p.readAllStandardError()));
+            return std::pair<int, std::string>(
+                process.exitCode(), std::string(process.readAllStandardOutput() + process.readAllStandardError()));
         };
 
         const auto get = [&](const std::string& path)
@@ -563,14 +569,14 @@ public:
         REQUIRE_MESSAGE(pushed.first == 0, pushed.second);
         const std::string id = get("/admin/commands")["commands"][0]["id"].asString();
         UPDRAFT_COMPARE(get("/admin/commands")["commands"][0]["subject"].asString(), std::string("app"));
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&err), err);
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&err), err);
         const auto result = [&]
         {
             return get("/admin/commands/" + id + "/machines")["machines"][0];
         };
 
-        e.checkNow();
+        engine.checkNow();
         UPDRAFT_TRY(result()["final"].asBool(), 30000);
         UPDRAFT_COMPARE(result()["outcome"].asString(), std::string("applied"));
         REQUIRE(!base::Text::contains(FleetServerTest::bodies(server), "app.log")); // not even the file's name

@@ -22,9 +22,9 @@ struct Rights
 
     static Rights of(const std::string& s)
     {
-        Rights r;
+        Rights rights;
         Rights read;
-        return std::sscanf(s.c_str(), "%o %d %d", &read.mode, &read.owner, &read.group) == 3 ? read : r;
+        return std::sscanf(s.c_str(), "%o %d %d", &read.mode, &read.owner, &read.group) == 3 ? read : rights;
     }
 
     std::string text() const

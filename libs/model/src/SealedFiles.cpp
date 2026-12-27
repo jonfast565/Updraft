@@ -34,17 +34,17 @@ std::optional<SealedFiles::Opened> SealedFiles::open(std::string_view command, s
                                                      std::string_view sealed, std::string_view mySecret)
 {
     const std::string where = about(command, machine);
-    const auto o = SealedLetter::open(mySecret, where, sealed);
+    const auto opened = SealedLetter::open(mySecret, where, sealed);
 
-    if (!o.text || o.text->size() <= Crypto::kSignatureBytes)
+    if (!opened.text || opened.text->size() <= Crypto::kSignatureBytes)
     {
         return std::nullopt;
     }
 
     Opened out
     {
-        o.text->substr(Crypto::kSignatureBytes),
-        o.text->substr(0, Crypto::kSignatureBytes),
+        opened.text->substr(Crypto::kSignatureBytes),
+        opened.text->substr(0, Crypto::kSignatureBytes),
         {}
     };
 

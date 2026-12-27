@@ -128,18 +128,20 @@ std::string BootFiles::bootScript(const NetbootConfig& c, const NetbootPlan* pla
         return localBootScript();
     }
 
-    const BootProfile& p = plan->netboot.profiles[std::size_t(i)];
+    const BootProfile& profile = plan->netboot.profiles[std::size_t(i)];
 
-    if (p.windows())
+    if (profile.windows())
     {
-        return windowsBootScript(c, p, plan->tokens[std::size_t(i)]);
+        return windowsBootScript(c, profile, plan->tokens[std::size_t(i)]);
     }
 
     const std::string base = c.baseUrl();
-    return "#!ipxe\necho Updraft: installing " + p.hostname + " (" + fleet::Netboot::kindName(p.kind) + ")\n" +
-           "kernel " + base + "/f/" + p.kernel.name + " initrd=" + p.initrd.name + ' ' +
-           kernelArgs(c, p, plan->tokens[std::size_t(i)]) + '\n' + "initrd " + base + "/f/" + p.initrd.name + "\n" +
-           (p.proxmox() ? "initrd " + base + "/f/" + p.iso.name + " proxmox.iso\n" : std::string()) + "boot\n";
+    return "#!ipxe\necho Updraft: installing " + profile.hostname + " (" + fleet::Netboot::kindName(profile.kind) +
+           ")\n" + "kernel " + base + "/f/" + profile.kernel.name + " initrd=" + profile.initrd.name + ' ' +
+           kernelArgs(c, profile, plan->tokens[std::size_t(i)]) + '\n' + "initrd " + base + "/f/" +
+           profile.initrd.name + "\n" +
+           (profile.proxmox() ? "initrd " + base + "/f/" + profile.iso.name + " proxmox.iso\n" : std::string()) +
+           "boot\n";
 }
 
 std::string BootFiles::kernelArgs(const NetbootConfig& c, const BootProfile& p, const std::string& token)
@@ -208,9 +210,9 @@ std::string BootFiles::winpeShell()
 // Every value here was checked for cmd: host names, file names, the owner's share and account (WindowsSource::cmdSafe).
 std::string BootFiles::winpeScript(const NetbootConfig& c, const BootProfile& p)
 {
-    const WindowsSource& w = c.windows;
+    const WindowsSource& source = c.windows;
     std::string out =
-        "@echo off\nsetlocal\necho Updraft: installing " + p.hostname + " from " + w.share + "\nwpeinit\n";
+        "@echo off\nsetlocal\necho Updraft: installing " + p.hostname + " from " + source.share + "\nwpeinit\n";
     out += "mkdir X:\\updraft\\drivers\n";
 
     for (const fleet::FileRef& d : p.drivers)
@@ -227,13 +229,13 @@ std::string BootFiles::winpeScript(const NetbootConfig& c, const BootProfile& p)
     }
 
     out += "wpeutil InitializeNetwork\n";
-    out += "for /l %%i in (1,1,90) do ping -n 1 -w 1000 " + shareHost(w.share) + " >nul && goto :net\n";
+    out += "for /l %%i in (1,1,90) do ping -n 1 -w 1000 " + shareHost(source.share) + " >nul && goto :net\n";
     out += "echo Updraft: no network; is a driver for this network card in the profile? & goto :eof\n:net\n";
     // the network can answer ping before SMB connects: try for a minute
-    out += "for /l %%i in (1,1,12) do net use S: " + w.share + " /user:" + w.shareUser + ' ' + w.sharePassword +
-           (w.sharePort ? " /TCPPORT:" + std::to_string(w.sharePort) : std::string()) +
+    out += "for /l %%i in (1,1,12) do net use S: " + source.share + " /user:" + source.shareUser + ' ' +
+           source.sharePassword + (source.sharePort ? " /TCPPORT:" + std::to_string(source.sharePort) : std::string()) +
            " /persistent:no >nul 2>&1 && goto :mapped || ping -n 6 127.0.0.1 >nul\n";
-    out += "echo Updraft: cannot map " + w.share + " & goto :eof\n:mapped\n";
+    out += "echo Updraft: cannot map " + source.share + " & goto :eof\n:mapped\n";
 
     if (p.hypervisor != BootProfile::Hypervisor::None) // Windows 11's TPM and Secure Boot checks, for lab VMs only
     {
@@ -378,14 +380,14 @@ std::string BootFiles::proxmoxFirstBoot(const NetbootConfig& c, const BootProfil
 std::vector<std::string> BootFiles::proxmoxMacs(std::string_view body)
 {
     std::vector<std::string> out;
-    const auto o = Json::parse(body);
+    const auto parsed = Json::parse(body);
 
-    if (!o || !(*o)["network_interfaces"].isArray())
+    if (!parsed || !(*parsed)["network_interfaces"].isArray())
     {
         return out;
     }
 
-    for (const Json& n : (*o)["network_interfaces"].array())
+    for (const Json& n : (*parsed)["network_interfaces"].array())
     {
         if (const std::string mac = base::Text::lower(n["mac"].asString()); fleet::Netboot::validMac(mac))
         {
@@ -444,15 +446,15 @@ std::string BootFiles::agentInstall(const NetbootConfig& c, const BootProfile& p
 // is written for the lab's Linux machines, whose paths mean nothing there.
 std::string BootFiles::agentConfigFile(const NetbootConfig& c, const BootProfile& p)
 {
-    base::Json o = c.agentConfig;
-    o.set("label", p.hostname);
+    base::Json agentConfig = c.agentConfig;
+    agentConfig.set("label", p.hostname);
 
     if (p.windows())
     {
-        o.erase("state_dir");
+        agentConfig.erase("state_dir");
     }
 
-    return o.dump(2) + '\n';
+    return agentConfig.dump(2) + '\n';
 }
 
 std::string BootFiles::macFromHyphens(std::string_view hexhyp)

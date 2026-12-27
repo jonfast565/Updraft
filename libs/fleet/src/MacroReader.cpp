@@ -22,19 +22,19 @@ bool MacroReader::read(const base::Json& o, Macro* out)
         return fail("a macro has only name, display, repeat and steps");
     }
 
-    Macro m;
+    Macro macro;
 
-    if (!name(o["name"], &m.name))
+    if (!name(o["name"], &macro.name))
     {
         return false;
     }
 
-    if (!whole(o, "display", Number::Display, 0, &m.display))
+    if (!whole(o, "display", Number::Display, 0, &macro.display))
     {
         return fail("display must be 0 to 15");
     }
 
-    if (!whole(o, "repeat", Number::Repeat, 1, &m.repeat))
+    if (!whole(o, "repeat", Number::Repeat, 1, &macro.repeat))
     {
         return fail("repeat must be 1 to 1000");
     }
@@ -53,27 +53,27 @@ bool MacroReader::read(const base::Json& o, Macro* out)
 
     for (std::size_t i = 0; i < steps.size(); ++i)
     {
-        MacroStep s;
+        MacroStep macroStep;
 
-        if (!step(steps[i], &s))
+        if (!step(steps[i], &macroStep))
         {
             return fail(at(i) + m_reason);
         }
 
-        m.steps.push_back(std::move(s));
+        macro.steps.push_back(std::move(macroStep));
     }
 
-    if (const auto wrong = Macro::heldWrongly(m.steps))
+    if (const auto wrong = Macro::heldWrongly(macro.steps))
     {
         return fail(at(wrong->step) + wrong->why);
     }
 
-    if (m.durationMs() > Macro::kMaxMs)
+    if (macro.durationMs() > Macro::kMaxMs)
     {
         return fail("a macro can run for at most 10 minutes, repeats included");
     }
 
-    *out = std::move(m);
+    *out = std::move(macro);
     return true;
 }
 
@@ -186,14 +186,14 @@ bool MacroReader::whole(const base::Json& o, const char* key, Number which, int 
         return true;
     }
 
-    const auto n = o[key].integer();
+    const auto one = o[key].integer();
 
-    if (!n || !Macro::range(which).holds(double(*n)))
+    if (!one || !Macro::range(which).holds(double(*one)))
     {
         return false;
     }
 
-    *out = int(*n);
+    *out = int(*one);
     return true;
 }
 
@@ -206,14 +206,14 @@ bool MacroReader::point(const base::Json& v, double* x, double* y)
 
     *x = v[0].asNumber();
     *y = v[1].asNumber();
-    const Macro::Range r = Macro::range(Number::Position);
-    return r.holds(*x) && r.holds(*y);
+    const Macro::Range range = Macro::range(Number::Position);
+    return range.holds(*x) && range.holds(*y);
 }
 
 bool MacroReader::drag(const base::Json& o, MacroStep* s)
 {
-    const base::Json& v = o["drag"];
-    if (!v.isArray() || v.size() != 2 || !point(v[0], &s->x, &s->y) || !point(v[1], &s->toX, &s->toY))
+    const base::Json& drag = o["drag"];
+    if (!drag.isArray() || drag.size() != 2 || !point(drag[0], &s->x, &s->y) || !point(drag[1], &s->toX, &s->toY))
     {
         return fail("drag must be [[x, y], [x, y]] with all from 0 to 1");
     }
@@ -223,50 +223,50 @@ bool MacroReader::drag(const base::Json& o, MacroStep* s)
 
 bool MacroReader::click(const base::Json& o, MacroStep* s)
 {
-    const auto b = Keys::button(o["click"].asString());
+    const auto button = Keys::button(o["click"].asString());
 
-    if (!b)
+    if (!button)
     {
         return fail("click must be left, right, middle, back or forward");
     }
 
-    s->button = *b;
+    s->button = *button;
     return whole(o, "count", Number::Clicks, 1, &s->count) || fail("count must be 1 to 3");
 }
 
 bool MacroReader::key(const base::Json& o, MacroStep* s)
 {
-    const auto c = KeyCombo::parse(o["key"].asString());
+    const auto combo = KeyCombo::parse(o["key"].asString());
 
-    if (!c)
+    if (!combo)
     {
         return fail("unknown key \"" + shown(o["key"].asString()) + "\"");
     }
 
-    s->keys = *c;
+    s->keys = *combo;
     return true;
 }
 
 bool MacroReader::hold(const base::Json& o, MacroStep* s)
 {
-    const std::string& n = o[s->kind == Kind::Press ? "press" : "release"].asString();
-    const auto u = Keys::usage(n);
+    const std::string& one = o[s->kind == Kind::Press ? "press" : "release"].asString();
+    const auto usage = Keys::usage(one);
 
-    if (!u)
+    if (!usage)
     {
-        return fail("unknown key \"" + shown(n) + "\"");
+        return fail("unknown key \"" + shown(one) + "\"");
     }
 
-    s->keys.key = *u;
+    s->keys.key = *usage;
     return true;
 }
 
 bool MacroReader::text(const base::Json& o, MacroStep* s)
 {
-    const base::Json& v = o["text"];
-    s->text = v.asString();
+    const base::Json& text = o["text"];
+    s->text = text.asString();
 
-    if (!v.isString() || !Macro::goodText(s->text))
+    if (!text.isString() || !Macro::goodText(s->text))
     {
         return fail("text must be 1 to 2000 characters without control characters");
     }
@@ -276,12 +276,12 @@ bool MacroReader::text(const base::Json& o, MacroStep* s)
 
 bool MacroReader::scroll(const base::Json& o, MacroStep* s)
 {
-    const base::Json& v = o["scroll"];
-    const auto dx = v[0].integer();
-    const auto dy = v[1].integer();
+    const base::Json& scroll = o["scroll"];
+    const auto dx = scroll[0].integer();
+    const auto dy = scroll[1].integer();
 
-    const Macro::Range r = Macro::range(Number::Lines);
-    if (!v.isArray() || v.size() != 2 || !dx || !dy || !r.holds(double(*dx)) || !r.holds(double(*dy)))
+    const Macro::Range range = Macro::range(Number::Lines);
+    if (!scroll.isArray() || scroll.size() != 2 || !dx || !dy || !range.holds(double(*dx)) || !range.holds(double(*dy)))
     {
         return fail("scroll must be [x, y] in whole lines from -100 to 100");
     }

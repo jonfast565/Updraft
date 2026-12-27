@@ -15,8 +15,8 @@ using ipc::Reply;
 
 Json BootHelper::worded(const Problem& p)
 {
-    Json o = Json::Object();
-    return p ? o.set("problem", p.code).set("detail", p.detail) : o;
+    Json object = Json::Object();
+    return p ? object.set("problem", p.code).set("detail", p.detail) : object;
 }
 
 BootHelper::BootHelper(io::Reactor& reactor, Options options, Log log)
@@ -115,24 +115,24 @@ Reply BootHelper::serve(const Json& params)
         return Reply::ok();
     }
 
-    const Problem p = begin(hosts);
+    const Problem problem = begin(hosts);
 
-    if (p)
+    if (problem)
     {
         m_runner.reset();
     }
 
-    m_log(p ? "dnsmasq does not run: " + p.detail : "dnsmasq runs on " + m_o.config.network.interfaceName);
-    return Reply::ok(worded(p));
+    m_log(problem ? "dnsmasq does not run: " + problem.detail : "dnsmasq runs on " + m_o.config.network.interfaceName);
+    return Reply::ok(worded(problem));
 }
 
 Problem BootHelper::begin(const std::vector<boot_net::BootHost>& hosts)
 {
-    const boot_net::BootNetwork& n = m_o.config.network;
+    const boot_net::BootNetwork& network = m_o.config.network;
 
-    if (!boot_net::Ipv4::onInterface(n.interfaceName, n.address))
+    if (!boot_net::Ipv4::onInterface(network.interfaceName, network.address))
     {
-        return { "interface", n.interfaceName + " does not carry " + n.address };
+        return { "interface", network.interfaceName + " does not carry " + network.address };
     }
 
     ++m_run;
@@ -140,7 +140,7 @@ Problem BootHelper::begin(const std::vector<boot_net::BootHost>& hosts)
     m_runner = std::make_unique<boot_net::DnsmasqRunner>(
         boot_net::DnsmasqRunner::Options
         {
-            n,
+            network,
             m_o.places.work,
             m_o.places.files(),
             {},
@@ -149,8 +149,8 @@ Problem BootHelper::begin(const std::vector<boot_net::BootHost>& hosts)
             m_o.settle
         },
         events());
-    const Problem p = m_runner->prepare(hosts);
-    return p ? p : m_runner->run();
+    const Problem problem = m_runner->prepare(hosts);
+    return problem ? problem : m_runner->run();
 }
 
 // They come on a thread of the runner's: here they are said on the reactor's, unless that dnsmasq has been ended since.
@@ -169,8 +169,8 @@ boot_net::DnsmasqRunner::Events BootHelper::events()
         m_reactor.post(std::move(path));
     };
 
-    boot_net::DnsmasqRunner::Events e;
-    e.lease = [this, post](const boot_net::DhcpLease& l)
+    boot_net::DnsmasqRunner::Events events;
+    events.lease = [this, post](const boot_net::DhcpLease& l)
     {
         auto path = [this, l]
         {
@@ -180,7 +180,7 @@ boot_net::DnsmasqRunner::Events BootHelper::events()
         post(std::move(path));
     };
 
-    e.gaveUp = [this, post](const Problem& p)
+    events.gaveUp = [this, post](const Problem& p)
     {
         auto path = [this, p]
         {
@@ -191,7 +191,7 @@ boot_net::DnsmasqRunner::Events BootHelper::events()
         post(std::move(path));
     };
 
-    return e;
+    return events;
 }
 
 void BootHelper::end(const std::string& why)

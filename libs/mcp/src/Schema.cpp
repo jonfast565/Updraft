@@ -9,24 +9,24 @@ using base::Json;
 
 Schema Schema::text(std::string about, std::size_t most)
 {
-    Schema s(Kind::Text, std::move(about));
-    s.m_most = std::int64_t(most);
-    return s;
+    Schema schema(Kind::Text, std::move(about));
+    schema.m_most = std::int64_t(most);
+    return schema;
 }
 
 Schema Schema::choice(std::string about, std::vector<std::string> values)
 {
-    Schema s(Kind::Choice, std::move(about));
-    s.m_values = std::move(values);
-    return s;
+    Schema schema(Kind::Choice, std::move(about));
+    schema.m_values = std::move(values);
+    return schema;
 }
 
 Schema Schema::whole(std::string about, std::int64_t least, std::int64_t most)
 {
-    Schema s(Kind::Whole, std::move(about));
-    s.m_least = least;
-    s.m_most = most;
-    return s;
+    Schema schema(Kind::Whole, std::move(about));
+    schema.m_least = least;
+    schema.m_most = most;
+    return schema;
 }
 
 Schema Schema::flag(std::string about)
@@ -46,48 +46,48 @@ Schema Schema::any(std::string about)
 
 Schema Schema::list(std::string about, Schema of, std::size_t most)
 {
-    Schema s(Kind::List, std::move(about));
-    s.m_of.push_back(std::move(of));
-    s.m_most = std::int64_t(most);
-    return s;
+    Schema schema(Kind::List, std::move(about));
+    schema.m_of.push_back(std::move(of));
+    schema.m_most = std::int64_t(most);
+    return schema;
 }
 
 Schema Schema::object(std::string about, std::vector<Field> fields)
 {
-    Schema s(Kind::Object, std::move(about));
-    s.m_fields = std::move(fields);
-    return s;
+    Schema schema(Kind::Object, std::move(about));
+    schema.m_fields = std::move(fields);
+    return schema;
 }
 
 Json Schema::toJson() const
 {
     static const char* const kNames[] = { "string", "string", "integer", "boolean", "array", "object", "object", "" };
     const std::string name = kNames[int(m_kind)];
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     if (!name.empty())
     {
-        o.set("type", m_null ? Json(Json::Array{ Json(name), Json("null") }) : Json(name));
+        object.set("type", m_null ? Json(Json::Array{ Json(name), Json("null") }) : Json(name));
     }
 
     if (!m_about.empty())
     {
-        o.set("description", m_about);
+        object.set("description", m_about);
     }
 
     if (m_kind == Kind::Text)
     {
-        o.set("maxLength", m_most);
+        object.set("maxLength", m_most);
     }
 
     if (m_kind == Kind::Whole)
     {
-        o.set("minimum", m_least).set("maximum", m_most);
+        object.set("minimum", m_least).set("maximum", m_most);
     }
 
     if (m_kind == Kind::List)
     {
-        o.set("items", m_of.front().toJson()).set("maxItems", m_most);
+        object.set("items", m_of.front().toJson()).set("maxItems", m_most);
     }
 
     if (m_kind == Kind::Choice)
@@ -104,12 +104,12 @@ Json Schema::toJson() const
             values.push(Json());
         }
 
-        o.set("enum", std::move(values));
+        object.set("enum", std::move(values));
     }
 
     if (m_kind != Kind::Object)
     {
-        return o;
+        return object;
     }
 
     Json properties = Json::Object{};
@@ -125,14 +125,14 @@ Json Schema::toJson() const
         }
     }
 
-    o.set("properties", std::move(properties)).set("additionalProperties", false);
+    object.set("properties", std::move(properties)).set("additionalProperties", false);
 
     if (needed.size() > 0)
     {
-        o.set("required", std::move(needed));
+        object.set("required", std::move(needed));
     }
 
-    return o;
+    return object;
 }
 
 std::string Schema::problem(const Json& v, const std::string& place) const
@@ -173,8 +173,8 @@ std::string Schema::problem(const Json& v, const std::string& place) const
     }
     case Kind::Whole:
     {
-        const auto n = v.integer();
-        return n && *n >= m_least && *n <= m_most
+        const auto number = v.integer();
+        return number && *number >= m_least && *number <= m_most
                    ? std::string()
                    : what + " must be a whole number from " + std::to_string(m_least) + " to " + std::to_string(m_most);
     }

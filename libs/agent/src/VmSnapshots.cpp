@@ -176,21 +176,21 @@ VmSnapshots::Step VmSnapshots::checkRevert(const fleet::VmEntry& e, const VmSpac
 
 VmSnapshots::Step VmSnapshots::run(const fleet::VmEntry& e)
 {
-    if (Step s = check(e); !s.code.empty())
+    if (Step step = check(e); !step.code.empty())
     {
-        return s;
+        return step;
     }
 
-    Step s = e.op == Op::Snapshot ? take(e, VmSpace(m_space), m_power)
-             : e.op == Op::Revert ? revert(e, m_power)
-                                  : drop(e, m_names.size());
+    Step step = e.op == Op::Snapshot ? take(e, VmSpace(m_space), m_power)
+                : e.op == Op::Revert ? revert(e, m_power)
+                                     : drop(e, m_names.size());
 
-    if (!s.list)
+    if (!step.list)
     {
-        s.list = listed();
+        step.list = listed();
     }
 
-    return s;
+    return step;
 }
 
 // The list now, with what is known of each snapshot this agent took. One made by hand counts, and is never named.
@@ -203,18 +203,18 @@ std::optional<VmSnapshotList> VmSnapshots::listed() const
         return std::nullopt;
     }
 
-    VmSnapshotList l;
-    l.total = int(names->size());
+    VmSnapshotList list;
+    list.total = int(names->size());
 
     for (const VmSnapshot& s : m_known ? m_known->taken : std::vector<VmSnapshot>{})
     {
         if (std::ranges::count(*names, s.name) == 1)
         {
-            l.taken.push_back(s);
+            list.taken.push_back(s);
         }
     }
 
-    return l;
+    return list;
 }
 
 // After a failure: what the VM is doing now, and whether the snapshot is there.
@@ -232,17 +232,17 @@ std::string VmSnapshots::leftBehind(const std::string& name)
 VmSnapshot VmSnapshots::added(const std::string& name, const VmSpace& before, const std::optional<VmSpace>& after,
                               VmPower power)
 {
-    VmSnapshot s;
-    s.name = name;
+    VmSnapshot snapshot;
+    snapshot.name = name;
 
     if (power == VmPower::Stopped)
     {
-        s.memory = Memory::Without;
+        snapshot.memory = Memory::Without;
     }
 
     if (!after)
     {
-        return s;
+        return snapshot;
     }
 
     if (after->states)
@@ -251,14 +251,14 @@ VmSnapshot VmSnapshots::added(const std::string& name, const VmSpace& before, co
         const auto state = after->states->find(name);
         if (state != after->states->end())
         {
-            s.memory = state->second > 0 ? Memory::With : Memory::Without;
+            snapshot.memory = state->second > 0 ? Memory::With : Memory::Without;
         }
 
-        s.bytes = std::max<std::int64_t>(0, after->total() - before.total());
-        return s;
+        snapshot.bytes = std::max<std::int64_t>(0, after->total() - before.total());
+        return snapshot;
     }
 
-    s.bytes = 0;
+    snapshot.bytes = 0;
 
     for (const auto& [file, bytes] : after->files)
     {
@@ -267,15 +267,15 @@ VmSnapshot VmSnapshots::added(const std::string& name, const VmSpace& before, co
             continue;
         }
 
-        s.bytes += bytes;
+        snapshot.bytes += bytes;
 
         if (file.ends_with(".vmem") && Text::contains(file, "-Snapshot") && bytes > 0)
         {
-            s.memory = Memory::With;
+            snapshot.memory = Memory::With;
         }
     }
 
-    return s;
+    return snapshot;
 }
 
 VmSnapshots::Step VmSnapshots::take(const fleet::VmEntry& e, const VmSpace& before, VmPower power)
@@ -297,8 +297,8 @@ VmSnapshots::Step VmSnapshots::take(const fleet::VmEntry& e, const VmSpace& befo
         };
     }
 
-    VmSnapshot s = added(e.snapshot, before, m_host.space(m_id), power);
-    s.time = base::Time::toIso(m_clock());
+    VmSnapshot snapshot = added(e.snapshot, before, m_host.space(m_id), power);
+    snapshot.time = base::Time::toIso(m_clock());
 
     if (!m_known)
     {
@@ -307,37 +307,38 @@ VmSnapshots::Step VmSnapshots::take(const fleet::VmEntry& e, const VmSpace& befo
 
     const auto hasName = [&](const VmSnapshot& k)
     {
-        return k.name == s.name;
+        return k.name == snapshot.name;
     };
 
     std::erase_if(m_known->taken,
                   hasName); // one deleted by hand since
-    m_known->taken.push_back(s);
+    m_known->taken.push_back(snapshot);
 
-    const std::string memory = s.memory == Memory::With      ? "with its memory"
-                               : s.memory == Memory::Without ? "disk only, the VM was off"
-                                                             : "whether its memory is in it is not known";
+    const std::string memory = snapshot.memory == Memory::With      ? "with its memory"
+                               : snapshot.memory == Memory::Without ? "disk only, the VM was off"
+                                                                    : "whether its memory is in it is not known";
     return
     {
         {},
         {},
-        "snapshot " + s.name + " taken (" + memory + (s.bytes < 0 ? "" : ", " + Text::bytesIec(double(s.bytes))) +
-            "); the VM is " + powerText(m_host.power(m_id))
+        "snapshot " + snapshot.name + " taken (" + memory +
+            (snapshot.bytes < 0 ? "" : ", " + Text::bytesIec(double(snapshot.bytes))) + "); the VM is " +
+            powerText(m_host.power(m_id))
     };
 }
 
 // After a stop that worked: the hypervisor's list may take a moment to follow.
 VmPower VmSnapshots::settled()
 {
-    VmPower p = m_host.power(m_id);
+    VmPower power = m_host.power(m_id);
 
-    for (int i = 0; i < 20 && p == VmPower::Running; ++i)
+    for (int i = 0; i < 20 && power == VmPower::Running; ++i)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        p = m_host.power(m_id);
+        power = m_host.power(m_id);
     }
 
-    return p;
+    return power;
 }
 
 // A running VM is powered off first; what it held goes with the revert anyway. Every check was done before that.

@@ -148,14 +148,14 @@ std::string PackageProducts::heldBack(const ProductConfig& pc, const Move& m) co
 
 std::optional<std::string> PackageProducts::installedNow(const ProductConfig& pc) const
 {
-    const auto v = PackageJob::installed(*m_runner.kind(), pc.package, m_dirs);
+    const auto installed = PackageJob::installed(*m_runner.kind(), pc.package, m_dirs);
 
-    if (v && !v->empty() && m_host.setting(hadKey(pc.name)) != *v)
+    if (installed && !installed->empty() && m_host.setting(hadKey(pc.name)) != *installed)
     {
-        m_host.setSetting(hadKey(pc.name), *v);
+        m_host.setSetting(hadKey(pc.name), *installed);
     }
 
-    return v;
+    return installed;
 }
 
 PackageProducts::Move PackageProducts::moveFor(const ProductConfig& pc, const std::string& installed,
@@ -163,36 +163,37 @@ PackageProducts::Move PackageProducts::moveFor(const ProductConfig& pc, const st
 {
     const PackageManager::Kind kind = *m_runner.kind();
 
-    Move m
+    Move move
     {
         installed,
         target,
         target == "latest"
     };
 
-    m.wanted = !m_host.installed || m_host.installed(pc.name, installed);
-    m.downgrade = !m.latest && !m.from.empty() && PackageJob::older(kind, m.to, m.from, m_dirs).value_or(false);
-    m.held = heldBack(pc, m);
-    return m;
+    move.wanted = !m_host.installed || m_host.installed(pc.name, installed);
+    move.downgrade =
+        !move.latest && !move.from.empty() && PackageJob::older(kind, move.to, move.from, m_dirs).value_or(false);
+    move.held = heldBack(pc, move);
+    return move;
 }
 
 std::string PackageProducts::submit(const ProductConfig& pc, const Move& move, base::TimePoint now,
                                     PackageRunner::Done done)
 {
-    PackageRunner::Extras x;
-    x.refreshFirst = move.latest;
-    x.downgrade = move.downgrade;
-    x.healthCheck = pc.healthCheck;
-    x.healthCheckTimeoutMs = pc.healthCheckTimeoutMs;
+    PackageRunner::Extras extras;
+    extras.refreshFirst = move.latest;
+    extras.downgrade = move.downgrade;
+    extras.healthCheck = pc.healthCheck;
+    extras.healthCheckTimeoutMs = pc.healthCheckTimeoutMs;
 
-    const fleet::Packages p
+    const fleet::Packages packages
     {
         fleet::Packages::Op::Install,
         { { pc.package, move.latest ? std::string() : move.to } }
     };
 
     const auto from = std::make_shared<std::string>(move.from);
-    x.again = [this, pc, from, to = move.to](PackageRunner::Extras& mine) -> std::string
+    extras.again = [this, pc, from, to = move.to](PackageRunner::Extras& mine) -> std::string
     {
         const auto installed = installedNow(pc);
 
@@ -217,9 +218,9 @@ std::string PackageProducts::submit(const ProductConfig& pc, const Move& move, b
         }
     };
 
-    if (!m_runner.submit(pc.name, p, x, finished))
+    if (!m_runner.submit(pc.name, packages, extras, finished))
     {
-        return m_runner.refusal(p);
+        return m_runner.refusal(packages);
     }
 
     m_attempts[pc.name] = { move.to, now };
@@ -270,10 +271,10 @@ void PackageProducts::rollBack(const ProductConfig& pc, const std::string& from,
         return m_host.log("warn", pc.name, why + "; it was not installed before, so it stays");
     }
 
-    PackageRunner::Extras x;
-    x.downgrade = true;
+    PackageRunner::Extras extras;
+    extras.downgrade = true;
 
-    const fleet::Packages p
+    const fleet::Packages packages
     {
         fleet::Packages::Op::Install,
         { { pc.package, from } }
@@ -291,10 +292,10 @@ void PackageProducts::rollBack(const ProductConfig& pc, const std::string& from,
                        (r.detail.empty() ? "" : ": " + r.detail) + "); it may no longer be in the repositories");
     };
 
-    const bool queued = m_runner.submit(pc.name, p, x, std::move(done));
+    const bool queued = m_runner.submit(pc.name, packages, extras, std::move(done));
     if (!queued)
     {
-        m_host.log("error", pc.name, "rollback-unavailable: " + m_runner.refusal(p));
+        m_host.log("error", pc.name, "rollback-unavailable: " + m_runner.refusal(packages));
     }
 }
 

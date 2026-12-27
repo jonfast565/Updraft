@@ -31,11 +31,11 @@ QVariantList ChartItem::pointsOf(const QJsonArray& history)
 
     for (const QJsonValue& v : history)
     {
-        const QJsonObject p = v.toObject();
-        const QDateTime when = QDateTime::fromString(p.value(u"ts").toString(), Qt::ISODate);
-        if (p.value(u"value").isDouble() && when.isValid())
+        const QJsonObject object = v.toObject();
+        const QDateTime when = QDateTime::fromString(object.value(u"ts").toString(), Qt::ISODate);
+        if (object.value(u"value").isDouble() && when.isValid())
         {
-            samples.append({ when, p.value(u"value").toDouble() });
+            samples.append({ when, object.value(u"value").toDouble() });
         }
     }
 
@@ -122,13 +122,14 @@ std::pair<double, double> ChartItem::scale() const
 
 QPointF ChartItem::at(int i) const
 {
-    const QRectF r = QRectF(0, 0, width(), height()).adjusted(1, 3, -4, -3);
+    const QRectF adjusted = QRectF(0, 0, width(), height()).adjusted(1, 3, -4, -3);
     const auto [lo, hi] = scale();
     const double whole = m_at.last().when - m_at.first().when;
     const double x = whole > 0 ? (m_at[i].when - m_at.first().when) / whole : 1;
     return
     {
-        r.left() + r.width() * x, r.bottom() - r.height() * std::clamp((m_at[i].value - lo) / (hi - lo), 0.0, 1.0)
+        adjusted.left() + adjusted.width() * x,
+        adjusted.bottom() - adjusted.height() * std::clamp((m_at[i].value - lo) / (hi - lo), 0.0, 1.0)
     };
 }
 

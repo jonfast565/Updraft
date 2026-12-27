@@ -22,17 +22,17 @@ namespace
 Json json(const std::string& text)
 {
     std::string why;
-    const auto o = Json::parse(text, &why);
-    REQUIRE_MESSAGE(o, why);
-    return *o;
+    const auto parsed = Json::parse(text, &why);
+    REQUIRE_MESSAGE(parsed, why);
+    return *parsed;
 }
 
 SystemItems items(const std::string& text)
 {
     std::string why;
-    const auto s = SystemItems::parse(json(text), &why);
-    REQUIRE_MESSAGE(s, why);
-    return *s;
+    const auto parsedItems = SystemItems::parse(json(text), &why);
+    REQUIRE_MESSAGE(parsedItems, why);
+    return *parsedItems;
 }
 
 std::string refused(const std::string& text)
@@ -48,16 +48,16 @@ class TstSystemItems
 public:
     void everythingIsRead()
     {
-        const auto s =
+        const auto currentItems =
             items(R"({"apply":"keep","firewall":"on","screen_lock":"10","updates":"leave","give_back":["updates"],
             "services":{"web":{"system":"linux","service":"nginx.service","state":"running"},"spool":{"system":"windows","service":"Spooler","state":"off"},"gone":{"leave":true}},
             "files":{"motd":{"system":"linux","path":"/etc/motd","text":"Hello\n","readers":"everyone","restart":"ssh"}},
             "registry":{"theme":{"key":"SOFTWARE\\Example","name":"Dark","type":"dword","value":"1"}},
             "preferences":{"window":{"file":"com.apple.loginwindow","key":"SHOWFULLNAME","type":"yesno","value":"yes"}}})");
-        REQUIRE(s.apply == SystemItems::Apply::Keep);
+        REQUIRE(currentItems.apply == SystemItems::Apply::Keep);
         std::vector<std::string> ids;
 
-        for (const auto& i : s.items)
+        for (const auto& i : currentItems.items)
         {
             ids.push_back(i.id());
         }
@@ -65,10 +65,11 @@ public:
         UPDRAFT_COMPARE(
             Text::join(ids, " "),
             std::string("firewall screen_lock service:spool service:web file:motd registry:theme preference:window"));
-        REQUIRE((s.items[1].minutes == 10 && !s.items[2].running && s.items[3].running && s.items[4].service == "ssh" &&
-                 s.items[4].text == "Hello\n"));
-        REQUIRE((s.items[5].system == "windows" && s.items[6].system == "macos" &&
-                 s.giveBack == std::vector<std::string>{ "updates" }));
+        REQUIRE((currentItems.items[1].minutes == 10 && !currentItems.items[2].running &&
+                 currentItems.items[3].running && currentItems.items[4].service == "ssh" &&
+                 currentItems.items[4].text == "Hello\n"));
+        REQUIRE((currentItems.items[5].system == "windows" && currentItems.items[6].system == "macos" &&
+                 currentItems.giveBack == std::vector<std::string>{ "updates" }));
         REQUIRE((SystemItems::parse(Json(), nullptr)->apply == SystemItems::Apply::Off));
     }
 
@@ -252,9 +253,10 @@ public:
         UPDRAFT_COMPARE(both["collect"].dump(),
                         std::string(R"({"entries":{"y":["/y"]}})")); // as before: the later one as a whole
         std::string why;
-        const auto s = SystemItems::parse(both["system"], &why);
-        REQUIRE_MESSAGE(s, why);
-        REQUIRE((s->items.size() == 2 && s->items[0].id() == "service:a" && s->items[1].id() == "service:c"));
+        const auto items = SystemItems::parse(both["system"], &why);
+        REQUIRE_MESSAGE(items, why);
+        REQUIRE(
+            (items->items.size() == 2 && items->items[0].id() == "service:a" && items->items[1].id() == "service:c"));
         UPDRAFT_COMPARE(SettingsSchema::overlay(all, lab, { "system.services" })["system"].dump(),
                         all["system"].dump());
         UPDRAFT_COMPARE(SettingsSchema::overlay(all, lab, { "system" })["system"].dump(), all["system"].dump());
@@ -262,17 +264,17 @@ public:
 
     void theValueFromBeforeStays()
     {
-        SystemRecord r;
-        SystemItem i = items(R"({"files":{"motd":{"system":"linux","path":"/etc/motd","text":"one"}}})").items[0];
-        r.begin(i, "old", 100);
-        i.text = "two";
-        r.begin(i, "one", 200);
-        const SystemRecord again = SystemRecord::parse(r.dump());
-        const auto* e = again.find("file:motd");
-        REQUIRE(e);
-        UPDRAFT_COMPARE(e->before.asString(), std::string("old"));
-        REQUIRE((e->wanted == i.wanted() && e->tried == 200 && !e->set));
-        UPDRAFT_COMPARE(again.dump(), r.dump());
+        SystemRecord record;
+        SystemItem item = items(R"({"files":{"motd":{"system":"linux","path":"/etc/motd","text":"one"}}})").items[0];
+        record.begin(item, "old", 100);
+        item.text = "two";
+        record.begin(item, "one", 200);
+        const SystemRecord again = SystemRecord::parse(record.dump());
+        const auto* found = again.find("file:motd");
+        REQUIRE(found);
+        UPDRAFT_COMPARE(found->before.asString(), std::string("old"));
+        REQUIRE((found->wanted == item.wanted() && found->tried == 200 && !found->set));
+        UPDRAFT_COMPARE(again.dump(), record.dump());
 
         for (const char* damaged : { "", "{", "[]", R"({"entries":{"a":5}})" })
         {
@@ -282,23 +284,24 @@ public:
 
     void itStopsFighting()
     {
-        SystemRecord r;
-        SystemItem i;
-        i.name = "firewall";
+        SystemRecord record;
+        SystemItem item;
+        item.name = "firewall";
         const std::int64_t day = SystemRecord::kDay;
-        r.begin(i, false, 1000);
+        record.begin(item, false, 1000);
 
         for (int n = 0; n < SystemRecord::kFights; ++n)
         {
-            REQUIRE(r.mayPutBack("firewall", 1000 + n));
+            REQUIRE(record.mayPutBack("firewall", 1000 + n));
         }
 
-        r.find("firewall")->tried = 1002;
-        REQUIRE(!r.mayPutBack("firewall", 1003));
-        REQUIRE(!SystemRecord::parse(r.dump()).mayPutBack("firewall", 1000 + day / 2)); // a restart doesn't forget it
-        REQUIRE(r.mayPutBack("firewall", 1002 + day));
-        r.find("firewall")->tried = 5 * day;
-        REQUIRE(r.mayPutBack("firewall", 2 * day)); // the clock was set back
+        record.find("firewall")->tried = 1002;
+        REQUIRE(!record.mayPutBack("firewall", 1003));
+        REQUIRE(
+            !SystemRecord::parse(record.dump()).mayPutBack("firewall", 1000 + day / 2)); // a restart doesn't forget it
+        REQUIRE(record.mayPutBack("firewall", 1002 + day));
+        record.find("firewall")->tried = 5 * day;
+        REQUIRE(record.mayPutBack("firewall", 2 * day)); // the clock was set back
     }
 
     void everyStateHasAWord()
@@ -319,7 +322,7 @@ public:
     {
         using Is = SystemState::Is;
 
-        SystemReport r
+        SystemReport report
         {
             "2026-12-26T10:00:00Z",
             {
@@ -333,15 +336,15 @@ public:
             }
         };
 
-        const auto back = SystemReport::read(r.toJson());
+        const auto back = SystemReport::read(report.toJson());
         REQUIRE(back);
-        REQUIRE((back->states == r.states && back->events.size() == 1)); // a first setting is told by its state
-        UPDRAFT_COMPARE(r.facts()["kept.differing"].asInt(), std::int64_t(1));
-        UPDRAFT_COMPARE(r.facts()["setting.service.web.state"].asString(), std::string("in-place"));
-        r.states["updates"] = { Is::Unknown, "failed" };
-        UPDRAFT_COMPARE(r.facts()["kept.differing"].asString(), std::string("unknown")); // never a pass
-        r.states["updates"] = { Is::Failed, "one\nline\x01 " + std::string(500, 'x') };
-        REQUIRE(SystemReport::read(r.toJson())); // whatever a tool says can be sent
+        REQUIRE((back->states == report.states && back->events.size() == 1)); // a first setting is told by its state
+        UPDRAFT_COMPARE(report.facts()["kept.differing"].asInt(), std::int64_t(1));
+        UPDRAFT_COMPARE(report.facts()["setting.service.web.state"].asString(), std::string("in-place"));
+        report.states["updates"] = { Is::Unknown, "failed" };
+        UPDRAFT_COMPARE(report.facts()["kept.differing"].asString(), std::string("unknown")); // never a pass
+        report.states["updates"] = { Is::Failed, "one\nline\x01 " + std::string(500, 'x') };
+        REQUIRE(SystemReport::read(report.toJson())); // whatever a tool says can be sent
 
         for (const char* bad :
              {
@@ -366,7 +369,7 @@ public:
     {
         using Is = SystemState::Is;
 
-        SystemReport::States s
+        SystemReport::States states
         {
             {
                 "service:a",
@@ -386,9 +389,9 @@ public:
             }
         };
 
-        UPDRAFT_COMPARE(SystemWords::sum(s), std::string("2 of 4 not in place"));
+        UPDRAFT_COMPARE(SystemWords::sum(states), std::string("2 of 4 not in place"));
         UPDRAFT_COMPARE(
-            base::Text::join(SystemWords::lines(s, 3), "|"),
+            base::Text::join(SystemWords::lines(states, 3), "|"),
             std::string(
                 "b: Could not be set: there is no such service|d: Not possible: this system has nothing like it|and 2 more"));
         UPDRAFT_COMPARE(SystemWords::lines({ { "firewall", { Is::Failed, "no-rule: sshd (22/tcp)" } } }, 5).front(),

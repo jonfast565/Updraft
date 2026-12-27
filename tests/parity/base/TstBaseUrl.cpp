@@ -50,26 +50,26 @@ public:
     void agreesWithQUrl()
     {
         UPDRAFT_FETCH(QString, text);
-        const QUrl q(text, QUrl::StrictMode);
-        const auto u = Url::parse(text.toStdString());
+        const QUrl url(text, QUrl::StrictMode);
+        const auto parsedUrl = Url::parse(text.toStdString());
 
         // We may be stricter than Qt (non-ASCII), never looser.
-        if (u)
+        if (parsedUrl)
         {
-            REQUIRE_MESSAGE(q.isValid(), "accepted what Qt rejects");
+            REQUIRE_MESSAGE(url.isValid(), "accepted what Qt rejects");
         }
 
-        if (!u || !q.isValid())
+        if (!parsedUrl || !url.isValid())
         {
             return;
         }
 
-        UPDRAFT_COMPARE(QString::fromStdString(u->scheme()), q.scheme());
-        UPDRAFT_COMPARE(u->userInfo().empty(), q.userInfo().isEmpty() && !text.contains("@"));
-        UPDRAFT_COMPARE(u->hasFragment(), q.hasFragment());
-        UPDRAFT_COMPARE(u->port(), q.port());
-        const QString host = q.host().contains(':') ? '[' + q.host() + ']' : q.host();
-        UPDRAFT_COMPARE(QString::fromStdString(u->host()), host);
+        UPDRAFT_COMPARE(QString::fromStdString(parsedUrl->scheme()), url.scheme());
+        UPDRAFT_COMPARE(parsedUrl->userInfo().empty(), url.userInfo().isEmpty() && !text.contains("@"));
+        UPDRAFT_COMPARE(parsedUrl->hasFragment(), url.hasFragment());
+        UPDRAFT_COMPARE(parsedUrl->port(), url.port());
+        const QString host = url.host().contains(':') ? '[' + url.host() + ']' : url.host();
+        UPDRAFT_COMPARE(QString::fromStdString(parsedUrl->host()), host);
     }
 
     // RFC 3986 section 5.4: normal and abnormal examples against http://a/b/c/d;p?q
@@ -132,10 +132,10 @@ public:
         UPDRAFT_FETCH(QString, ref);
         UPDRAFT_FETCH(QString, expected);
         const auto base = Url::parse("http://a/b/c/d;p?q");
-        const auto r = Url::resolve(*base, ref.toStdString());
-        REQUIRE(r);
-        UPDRAFT_COMPARE(QString::fromStdString(r->toString()), expected);
-        UPDRAFT_COMPARE(QString::fromStdString(r->toString()),
+        const auto resolved = Url::resolve(*base, ref.toStdString());
+        REQUIRE(resolved);
+        UPDRAFT_COMPARE(QString::fromStdString(resolved->toString()), expected);
+        UPDRAFT_COMPARE(QString::fromStdString(resolved->toString()),
                         QUrl("http://a/b/c/d;p?q").resolved(QUrl(ref)).toString(QUrl::FullyEncoded));
     }
 };

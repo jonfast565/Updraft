@@ -40,15 +40,15 @@ public:
                 base::Text::sanitizeUtf8(mutate(rng, seeds[rng.bounded(std::uint32_t(seeds.size()))])));
             const std::string& id = ScriptLanguages::ids()[rng.bounded(std::uint32_t(ScriptLanguages::ids().size()))];
             const ScriptLexer* lexer = ScriptLexer::forInterpreter(id);
-            ScriptLexState a;
-            ScriptLexState b;
+            ScriptLexState state;
+            ScriptLexState scriptLexState;
             for (std::size_t from = 0; from <= text.size();)
             {
                 const std::size_t end = std::min(text.find(u'\n', from), text.size());
                 const std::u16string_view line = std::u16string_view(text).substr(from, end - from);
 
                 int last = 0;
-                for (const ScriptSpan& s : lexer->line(line, &a))
+                for (const ScriptSpan& s : lexer->line(line, &state))
                 {
                     REQUIRE(s.offset >= last);
                     REQUIRE(s.length > 0);
@@ -56,8 +56,8 @@ public:
                     REQUIRE(std::size_t(last) <= line.size());
                 }
 
-                lexer->line(line, &b);
-                REQUIRE(a == b);
+                lexer->line(line, &scriptLexState);
+                REQUIRE(state == scriptLexState);
                 from = end + 1;
             }
         }
@@ -72,8 +72,8 @@ public:
         {
             const std::string body = mutate(rng, seed);
             const std::string file = mutate(rng, "C:\\dir/file.name.PS1");
-            const auto d = ScriptLanguages::detect(file, body);
-            REQUIRE((d.id.empty() || ScriptLanguages::find(d.id)));
+            const auto languages = ScriptLanguages::detect(file, body);
+            REQUIRE((languages.id.empty() || ScriptLanguages::find(languages.id)));
 
             for (const std::string& id : ScriptLanguages::ids())
             {
@@ -98,24 +98,24 @@ public:
                                   "2Kc\r\n\xE2\x80\xAE=1+1 web serial=77 \x1bP\x1b\\";
         for (int i = 0; i < kTextIters; ++i)
         {
-            results::Sources s;
-            const auto a = base::Json::parse(mutate(rng, answer));
-            const auto m = base::Json::parse(mutate(rng, machines));
+            results::Sources sources;
+            const auto parsed = base::Json::parse(mutate(rng, answer));
+            const auto otherParsed = base::Json::parse(mutate(rng, machines));
 
-            s.commands =
+            sources.commands =
             {
                 {
                     "cmd-1",
-                    a.value_or(base::Json())
+                    parsed.value_or(base::Json())
                 }
             };
 
-            s.machines = m.value_or(base::Json());
-            const results::Report r = results::Report::read(s);
-            const results::Summary sum = r.summary();
+            sources.machines = otherParsed.value_or(base::Json());
+            const results::Report report = results::Report::read(sources);
+            const results::Summary sum = report.summary();
             REQUIRE(sum.finished <= sum.machines);
-            REQUIRE(sum.machines == int(r.rows.size()));
-            results::ResultFile::summaryText(r);
+            REQUIRE(sum.machines == int(report.rows.size()));
+            results::ResultFile::summaryText(report);
             const std::string clean = results::PlainText::clean(mutate(rng, nasty));
 
             for (const char c : clean)
@@ -125,10 +125,10 @@ public:
 
             REQUIRE(results::ResultFile::csvField(clean).front() == '"');
 
-            if (!r.rows.empty())
+            if (!report.rows.empty())
             {
                 results::IgnoreRules{ true, true, results::IgnoreRules::parse(mutate(rng, "serial=*, pid *")) }.apply(
-                    mutate(rng, nasty), r.rows[0]);
+                    mutate(rng, nasty), report.rows[0]);
             }
         }
     }

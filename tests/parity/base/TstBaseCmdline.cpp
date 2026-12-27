@@ -71,15 +71,15 @@ public:
             }
 
             std::string err;
-            const bool o = ours.parse(args, &err);
-            const bool q = qt.parse(qargs);
+            const bool currentOurs = ours.parse(args, &err);
+            const bool parsed = qt.parse(qargs);
 
-            if (!o)
+            if (!currentOurs)
             {
                 continue; // stricter is allowed (e.g. a non-repeatable option given twice)
             }
 
-            REQUIRE_MESSAGE(q, qPrintable(qargs.join(' ')));
+            REQUIRE_MESSAGE(parsed, qPrintable(qargs.join(' ')));
             ++bothAccepted;
             UPDRAFT_COMPARE(QString::fromStdString(ours.value("platform")), qt.value("platform"));
             QStringList defs;

@@ -68,14 +68,14 @@ public:
     {
         Net::startup();
         m_fd = ::socket(AF_INET, SOCK_STREAM, 0);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        socklen_t n = sizeof a;
-        REQUIRE(::bind(m_fd, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t n = sizeof address;
+        REQUIRE(::bind(m_fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
         REQUIRE(::listen(m_fd, 8) == 0);
-        REQUIRE(::getsockname(m_fd, reinterpret_cast<sockaddr*>(&a), &n) == 0);
-        m_port = ntohs(a.sin_port);
+        REQUIRE(::getsockname(m_fd, reinterpret_cast<sockaddr*>(&address), &n) == 0);
+        m_port = ntohs(address.sin_port);
         Net::nonBlocking(m_fd);
         const auto work = [this]
         {
@@ -98,13 +98,13 @@ public:
 
     std::vector<Mail> mails() const
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         return m_mails;
     }
 
     std::string talk() const
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         return m_talk;
     } // every line a client said
 
@@ -120,16 +120,16 @@ private:
                 continue;
             }
 
-            const Net::Fd c = ::accept(m_fd, nullptr, nullptr);
+            const Net::Fd accepted = ::accept(m_fd, nullptr, nullptr);
 
-            if (c == Net::invalid)
+            if (accepted == Net::invalid)
             {
                 continue;
             }
 
-            Net::nonBlocking(c);
-            serve(c);
-            Net::close(c);
+            Net::nonBlocking(accepted);
+            serve(accepted);
+            Net::close(accepted);
         }
     }
 
@@ -188,7 +188,7 @@ private:
         for (std::string l; line(c, &l);)
         {
             {
-                const std::lock_guard k(m_lock);
+                const std::lock_guard guard(m_lock);
                 m_talk += l + "\n";
             }
 
@@ -222,7 +222,7 @@ private:
                 }
 
                 {
-                    const std::lock_guard k(m_lock);
+                    const std::lock_guard guard(m_lock);
                     m_mails.push_back(mail);
                 }
 

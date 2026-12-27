@@ -89,7 +89,7 @@ std::string ExternalInstaller::sha256Of(const std::string& path, std::int64_t* s
         return {};
     }
 
-    base::Sha256 h;
+    base::Sha256 hash;
     std::vector<char> buf(1 << 16);
     std::int64_t total = 0;
 
@@ -103,7 +103,7 @@ std::string ExternalInstaller::sha256Of(const std::string& path, std::int64_t* s
             break;
         }
 
-        h.add(std::string_view(buf.data(), std::size_t(n)));
+        hash.add(std::string_view(buf.data(), std::size_t(n)));
         total += n;
     }
 
@@ -113,19 +113,19 @@ std::string ExternalInstaller::sha256Of(const std::string& path, std::int64_t* s
     }
 
     *size = total;
-    return base::Crypto::toHex(h.finish());
+    return base::Crypto::toHex(hash.finish());
 }
 
 std::string ExternalInstaller::lastLines(const std::string& output, std::size_t maxUnits)
 {
-    std::string s = Text::trimmedUnicode(Text::sanitizeUtf8(output));
+    std::string trimmed = Text::trimmedUnicode(Text::sanitizeUtf8(output));
 
-    if (Text::utf16Length(s) > maxUnits)
+    if (Text::utf16Length(trimmed) > maxUnits)
     {
-        s = "…" + Text::rightUtf16(s, maxUnits);
+        trimmed = "…" + Text::rightUtf16(trimmed, maxUnits);
     }
 
-    return s;
+    return trimmed;
 }
 
 std::string ExternalInstaller::joined(const std::vector<std::string>& v)
@@ -236,15 +236,15 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
             return std::nullopt;
         }
 
-        Command c;
-        c.program = r.program[0] ? std::string(r.program) : file;
+        Command command;
+        command.program = r.program[0] ? std::string(r.program) : file;
 
         for (const std::string& a : args)
         {
-            c.args.push_back(expand(a, file, spec.root));
+            command.args.push_back(expand(a, file, spec.root));
         }
 
-        return c;
+        return command;
     }
 
     *why = spec.type == InstallerSpec::Type::Dmg ? "dmg installers run on macos only" : "unknown installer type";
@@ -350,48 +350,48 @@ ExternalResult ExternalInstaller::execute(const Command& cmd, const InstallerSpe
     ExternalResult res;
     const base::ScratchDir work; // the installer's working directory: not the cache, not the install location
     OutputLines lines(host);
-    base::Process::Options o;
-    o.timeoutMs = int(std::min<std::int64_t>(std::int64_t(spec.timeoutMinutes) * 60 * 1000, INT32_MAX));
-    o.environment = cleanEnvironment(os);
-    o.workingDir = work.path();
-    o.onOutput = [&lines](std::string_view b)
+    base::Process::Options options;
+    options.timeoutMs = int(std::min<std::int64_t>(std::int64_t(spec.timeoutMinutes) * 60 * 1000, INT32_MAX));
+    options.environment = cleanEnvironment(os);
+    options.workingDir = work.path();
+    options.onOutput = [&lines](std::string_view b)
     {
         lines.add(b);
     };
 
-    o.cancelled = [&host]
+    options.cancelled = [&host]
     {
         return host.cancel && host.cancel->load();
     };
 
-    const auto r = base::Process::run(cmd.program, cmd.args, o);
+    const auto result = base::Process::run(cmd.program, cmd.args, options);
 
-    if (!r.started)
+    if (!result.started)
     {
-        res.error = "cannot start the installer: " + r.error;
+        res.error = "cannot start the installer: " + result.error;
         return res;
     }
 
-    if (r.cancelled)
+    if (result.cancelled)
     {
         res.error = "cancelled; the installer was stopped part-way and may have left a partial install";
         return res;
     }
 
-    if (r.timedOut)
+    if (result.timedOut)
     {
         res.error =
             "the installer did not finish in " + std::to_string(spec.timeoutMinutes) + " minutes and was stopped";
         return res;
     }
 
-    if (r.crashed)
+    if (result.crashed)
     {
         res.error = "the installer crashed";
         return res;
     }
 
-    res.exitCode = r.exitCode;
+    res.exitCode = result.exitCode;
 
     if (has(spec.successCodes, res.exitCode))
     {
@@ -434,7 +434,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
         return std::nullopt;
     }
 
-    Command c;
+    Command command;
 
     if (spec.type == InstallerSpec::Type::Msi)
     {
@@ -444,19 +444,19 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
             return std::nullopt;
         }
 
-        c.program = "msiexec";
-        c.args = spec.uninstall->args.empty() ? std::vector<std::string>{ "/x", "{file}", "/qn", "/norestart" }
-                                              : spec.uninstall->args;
+        command.program = "msiexec";
+        command.args = spec.uninstall->args.empty() ? std::vector<std::string>{ "/x", "{file}", "/qn", "/norestart" }
+                                                    : spec.uninstall->args;
     }
     else
     {
-        c.program = spec.uninstall->program;
-        c.args = spec.uninstall->args;
+        command.program = spec.uninstall->program;
+        command.args = spec.uninstall->args;
     }
 
-    c.program = expand(c.program, file, spec.root);
+    command.program = expand(command.program, file, spec.root);
 
-    for (std::string& a : c.args)
+    for (std::string& a : command.args)
     {
         a = expand(a, file, spec.root);
     }
@@ -469,13 +469,13 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
         return std::nullopt;
     }
 
-    if (spec.type != InstallerSpec::Type::Msi && !Fs::isAbsolute(c.program))
+    if (spec.type != InstallerSpec::Type::Msi && !Fs::isAbsolute(command.program))
     {
         *why = "the uninstaller must be an absolute path, not looked up on PATH";
         return std::nullopt;
     }
 
-    return c;
+    return command;
 }
 
 ExternalResult ExternalInstaller::uninstall(const InstallerSpec& spec, const std::string& file,

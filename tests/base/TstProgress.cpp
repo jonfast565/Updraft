@@ -26,18 +26,20 @@ std::string formatDuration(double seconds)
         return std::string("--:--");
     }
 
-    const std::int64_t s = std::int64_t(std::llround(seconds));
+    const std::int64_t result = std::int64_t(std::llround(seconds));
 
-    if (s < 3600)
+    if (result < 3600)
     {
-        return ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1:%2"), std::to_string(s / 60)),
-                                            ::updraft::test::TextOps::formatNumber(s % 60, 2, 10, '0'));
+        return ::updraft::base::Text::qtArg(
+            ::updraft::base::Text::qtArg(std::string("%1:%2"), std::to_string(result / 60)),
+            ::updraft::test::TextOps::formatNumber(result % 60, 2, 10, '0'));
     }
 
     return ::updraft::base::Text::qtArg(
-        ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("%1:%2:%3"), std::to_string(s / 3600)),
-                                     ::updraft::test::TextOps::formatNumber((s % 3600) / 60, 2, 10, '0')),
-        ::updraft::test::TextOps::formatNumber(s % 60, 2, 10, '0'));
+        ::updraft::base::Text::qtArg(
+            ::updraft::base::Text::qtArg(std::string("%1:%2:%3"), std::to_string(result / 3600)),
+            ::updraft::test::TextOps::formatNumber((result % 3600) / 60, 2, 10, '0')),
+        ::updraft::test::TextOps::formatNumber(result % 60, 2, 10, '0'));
 }
 
 std::string textProgressBar(double f, int width)
@@ -102,11 +104,11 @@ public:
         ::updraft::base::ConsoleProgress p(::updraft::base::ConsoleProgress::Mode::Off, clock());
         const std::string stage = std::string("Εγκατάσταση 😀 πακέτου με πολύ μακρύ όνομα που δεν χωράει");
         p.update(0.5, stage);
-        const std::string t = p.lastText();
+        const std::string lastText = p.lastText();
         ::updraft::test::Env::unset("COLUMNS"); // before the checks, so a failure here does not narrow the later cases
-        UPDRAFT_COMPARE(::updraft::base::Text::utf16Length(t), std::size_t(59));
-        REQUIRE(t.ends_with("…"));
-        REQUIRE(::updraft::base::Text::contains(t, std::string("Εγκατάσταση")));
+        UPDRAFT_COMPARE(::updraft::base::Text::utf16Length(lastText), std::size_t(59));
+        REQUIRE(lastText.ends_with("…"));
+        REQUIRE(::updraft::base::Text::contains(lastText, std::string("Εγκατάσταση")));
     }
 
     void neverGoesBackwards()
@@ -192,15 +194,15 @@ public:
     void throttle()
     {
         now = 0;
-        base::ProgressThrottle t(200, clock());
-        REQUIRE(t.due()); // the first one always
+        base::ProgressThrottle progressThrottle(200, clock());
+        REQUIRE(progressThrottle.due()); // the first one always
         now = 100;
-        REQUIRE(!t.due());
-        REQUIRE(t.due(true)); // forced
+        REQUIRE(!progressThrottle.due());
+        REQUIRE(progressThrottle.due(true)); // forced
         now = 250;
-        REQUIRE(!t.due());
+        REQUIRE(!progressThrottle.due());
         now = 300;
-        REQUIRE(t.due());
+        REQUIRE(progressThrottle.due());
     }
 
     void consoleBar()

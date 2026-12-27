@@ -91,14 +91,14 @@ BeastRequest::State BeastRequest::fill(bhttp::request<bhttp::string_body>&& m, R
         return refuse(State::Bad, "bad request target", why);
     }
 
-    Request r;
-    r.method = std::string(m.method_string());
-    const std::size_t q = target.find('?');
-    r.path = base::Url::percentDecode(target.substr(0, q));
+    Request request;
+    request.method = std::string(m.method_string());
+    const std::size_t found = target.find('?');
+    request.path = base::Url::percentDecode(target.substr(0, found));
 
-    if (q != std::string_view::npos)
+    if (found != std::string_view::npos)
     {
-        r.query = Query::parse(target.substr(q + 1));
+        request.query = Query::parse(target.substr(found + 1));
     }
 
     for (const auto& f : m)
@@ -110,13 +110,13 @@ BeastRequest::State BeastRequest::fill(bhttp::request<bhttp::string_body>&& m, R
             ch = char(std::tolower(static_cast<unsigned char>(ch)));
         }
 
-        std::string& kept = r.headers[name];
+        std::string& kept = request.headers[name];
         kept = name == "x-forwarded-for" && !kept.empty() ? kept + "," + std::string(f.value())
                                                           : std::string(f.value()); // one list, however it is spread
     }
 
-    r.body = std::move(m.body());
-    *out = std::move(r);
+    request.body = std::move(m.body());
+    *out = std::move(request);
     return State::Complete;
 }
 

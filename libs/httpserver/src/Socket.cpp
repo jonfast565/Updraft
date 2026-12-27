@@ -186,36 +186,36 @@ int Socket::accept(int listener, Peer* peer)
 {
     sockaddr_storage from{};
     socklen_t size = sizeof from;
-    const auto s = ::accept(listener, reinterpret_cast<sockaddr*>(&from), &size);
+    const auto accepted = ::accept(listener, reinterpret_cast<sockaddr*>(&from), &size);
 
 #ifdef _WIN32
-    if (s == INVALID_SOCKET)
+    if (accepted == INVALID_SOCKET)
     {
         return -1;
     }
 #else
-    if (s < 0)
+    if (accepted < 0)
     {
         return -1;
     }
 #endif
 
-    prepare(int(s));
+    prepare(int(accepted));
 
     if (peer)
     {
         *peer = peerOf(from);
     }
 
-    return int(s);
+    return int(accepted);
 }
 
 long Socket::receive(int fd, char* buf, std::size_t size)
 {
-    const auto n = ::recv(fd, buf, int(size), 0);
-    if (n >= 0)
+    const auto result = ::recv(fd, buf, int(size), 0);
+    if (result >= 0)
     {
-        return long(n);
+        return long(result);
     }
 
     return wouldBlock() ? -1 : -2;

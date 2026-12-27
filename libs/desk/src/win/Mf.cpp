@@ -15,24 +15,24 @@ namespace updraft::desk
 
 ComPtr<IMFMediaType> Mf::type(const GUID& subtype, int w, int h, int fps)
 {
-    ComPtr<IMFMediaType> t;
+    ComPtr<IMFMediaType> com;
 
-    if (FAILED(MFCreateMediaType(&t)))
+    if (FAILED(MFCreateMediaType(&com)))
     {
         return nullptr;
     }
 
-    t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-    t->SetGUID(MF_MT_SUBTYPE, subtype);
-    t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-    t->SetUINT32(MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709);
-    t->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
-    t->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709);
-    t->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235);
-    MFSetAttributeSize(t.Get(), MF_MT_FRAME_SIZE, UINT32(w), UINT32(h));
-    MFSetAttributeRatio(t.Get(), MF_MT_FRAME_RATE, UINT32(fps), 1);
-    MFSetAttributeRatio(t.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
-    return t;
+    com->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+    com->SetGUID(MF_MT_SUBTYPE, subtype);
+    com->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+    com->SetUINT32(MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709);
+    com->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
+    com->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709);
+    com->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235);
+    MFSetAttributeSize(com.Get(), MF_MT_FRAME_SIZE, UINT32(w), UINT32(h));
+    MFSetAttributeRatio(com.Get(), MF_MT_FRAME_RATE, UINT32(fps), 1);
+    MFSetAttributeRatio(com.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+    return com;
 }
 
 void Mf::set(IMFTransform* t, const GUID& property, ULONG value, bool flag)

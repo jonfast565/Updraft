@@ -21,12 +21,12 @@ using Kind = base::Error::Kind;
 // The API conventions (URLs, headers, the token's origin rule) are GitHubApi's, shared with the agent's client.
 GitHubConfig GitHubPublisher::apiConfig() const
 {
-    GitHubConfig c;
-    c.apiBase = m_config.apiBase;
-    c.token = m_config.token;
-    c.userAgent = m_config.userAgent;
-    c.timeoutMs = m_config.timeoutMs;
-    return c;
+    GitHubConfig config;
+    config.apiBase = m_config.apiBase;
+    config.token = m_config.token;
+    config.userAgent = m_config.userAgent;
+    config.timeoutMs = m_config.timeoutMs;
+    return config;
 }
 
 std::string GitHubPublisher::repoPath(const Repo& repo)
@@ -66,20 +66,20 @@ GitHubPublisher::Reply GitHubPublisher::send(const std::string& verb, const std:
     io::EventLoop loop;
     io::CurlHttpClient client(loop);
     Reply out;
-    io::HttpClient::Handlers h;
-    h.onResponse = [&out](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [&out](const io::HttpResponse& r)
     {
         out.status = r.status;
         return true;
     };
 
-    h.onData = [&out](std::string_view chunk)
+    handlers.onData = [&out](std::string_view chunk)
     {
         out.body.append(chunk);
         return true;
     };
 
-    h.onDone = [&](const base::Error* e)
+    handlers.onDone = [&](const base::Error* e)
     {
         if (e)
         {
@@ -90,7 +90,7 @@ GitHubPublisher::Reply GitHubPublisher::send(const std::string& verb, const std:
         loop.stop();
     };
 
-    const auto call = client.send(std::move(req), std::move(h));
+    const auto call = client.send(std::move(req), std::move(handlers));
     loop.run();
     return out;
 }
@@ -151,30 +151,30 @@ base::Result<std::vector<GitHubPublisher::Manifest>> GitHubPublisher::manifests(
     std::vector<Manifest> out;
     for (int page = 1; page <= kMaxPages; ++page)
     {
-        const Reply r =
+        const Reply reply =
             send("GET",
                  api(repoPath(repo) + "/releases?per_page=" + std::to_string(kPage) + "&page=" + std::to_string(page)),
                  {}, {});
-        const auto list = r.status == 200 ? Json::parse(r.body) : std::nullopt;
+        const auto list = reply.status == 200 ? Json::parse(reply.body) : std::nullopt;
 
         if (!list || !list->isArray())
         {
-            return httpError(r, "releases of " + repo.owner + "/" + repo.name);
+            return httpError(reply, "releases of " + repo.owner + "/" + repo.name);
         }
 
         for (const Json& j : list->array())
         {
             const auto release = GitHubClient::parseRelease(j);
-            const ReleaseAsset* m = release && !release->draft ? release->asset("manifest.json") : nullptr;
-            const ReleaseAsset* s = m ? release->asset("manifest.json.sig") : nullptr;
+            const ReleaseAsset* releaseAsset = release && !release->draft ? release->asset("manifest.json") : nullptr;
+            const ReleaseAsset* currentAsset = releaseAsset ? release->asset("manifest.json.sig") : nullptr;
 
-            if (!s)
+            if (!currentAsset)
             {
                 continue;
             }
 
-            const auto manifest = asset(*m);
-            const auto signature = asset(*s);
+            const auto manifest = asset(*releaseAsset);
+            const auto signature = asset(*currentAsset);
 
             if (!manifest)
             {
@@ -212,21 +212,21 @@ base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::createRelease(con
         .set("body", notes)
         .set("draft", false)
         .set("prerelease", prerelease);
-    const Reply r = send("POST", api(repoPath(repo) + "/releases"), "application/json", body.dump());
+    const Reply reply = send("POST", api(repoPath(repo) + "/releases"), "application/json", body.dump());
 
-    if (r.status != 201)
+    if (reply.status != 201)
     {
-        return httpError(r, "creating release " + tag);
+        return httpError(reply, "creating release " + tag);
     }
 
-    const auto o = Json::parse(r.body);
-    CreatedRelease c;
-    c.id = o ? (*o)["id"].asInt() : 0;
-    c.tag = o && (*o)["tag_name"].isString() ? (*o)["tag_name"].asString() : tag;
-    const std::string up = o ? (*o)["upload_url"].asString() : std::string();
-    c.uploadUrl = up.substr(0, up.find('{')); // without the "{?name,label}" URI template
+    const auto parsed = Json::parse(reply.body);
+    CreatedRelease release;
+    release.id = parsed ? (*parsed)["id"].asInt() : 0;
+    release.tag = parsed && (*parsed)["tag_name"].isString() ? (*parsed)["tag_name"].asString() : tag;
+    const std::string up = parsed ? (*parsed)["upload_url"].asString() : std::string();
+    release.uploadUrl = up.substr(0, up.find('{')); // without the "{?name,label}" URI template
 
-    if (c.id == 0 || !base::Url::parse(c.uploadUrl))
+    if (release.id == 0 || !base::Url::parse(release.uploadUrl))
     {
         return base::Error
         {
@@ -235,22 +235,22 @@ base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::createRelease(con
         };
     }
 
-    return c;
+    return release;
 }
 
 base::Result<std::int64_t> GitHubPublisher::uploadAsset(const CreatedRelease& release, const std::string& name,
                                                         std::string_view data)
 {
-    const Reply r =
+    const Reply reply =
         send("POST", release.uploadUrl + "?name=" + GitHubApi::encode(name), "application/octet-stream", data);
 
-    if (r.status != 201)
+    if (reply.status != 201)
     {
-        return httpError(r, "uploading " + name);
+        return httpError(reply, "uploading " + name);
     }
 
-    const auto o = Json::parse(r.body);
-    return o ? (*o)["id"].asInt() : std::int64_t(0);
+    const auto parsed = Json::parse(reply.body);
+    return parsed ? (*parsed)["id"].asInt() : std::int64_t(0);
 }
 
 base::Result<std::string> GitHubPublisher::putFile(const Repo& repo, const std::string& path, const std::string& branch,
@@ -278,15 +278,15 @@ base::Result<std::string> GitHubPublisher::putFile(const Repo& repo, const std::
         body.set("sha", (*existing)["sha"].asString()); // update, guarded by the blob just read
     }
 
-    const Reply r = send("PUT", url, "application/json", body.dump());
+    const Reply reply = send("PUT", url, "application/json", body.dump());
 
-    if (r.status != 200 && r.status != 201)
+    if (reply.status != 200 && reply.status != 201)
     {
-        return httpError(r, "writing " + path);
+        return httpError(reply, "writing " + path);
     }
 
-    const auto o = Json::parse(r.body);
-    return o ? (*o)["content"]["sha"].asString() : std::string();
+    const auto parsed = Json::parse(reply.body);
+    return parsed ? (*parsed)["content"]["sha"].asString() : std::string();
 }
 
 base::Result<std::optional<std::string>> GitHubPublisher::readFile(const Repo& repo, const std::string& path,

@@ -41,56 +41,56 @@ SystemServices::Found SystemServices::find(const std::string& name)
 
 std::string SystemServices::act(ServiceOp op, const std::string& name)
 {
-    const Found f = find(name);
+    const Found found = find(name);
 
-    if (!f.trouble.empty())
+    if (!found.trouble.empty())
     {
-        return f.trouble;
+        return found.trouble;
     }
 
-    if (!f.service)
+    if (!found.service)
     {
         return "no-service";
     }
 
-    if (!f.service->fixed.empty())
+    if (!found.service->fixed.empty())
     {
-        return f.service->fixed;
+        return found.service->fixed;
     }
 
     m_all.reset();
-    return m_machine->act(op, f.service->name);
+    return m_machine->act(op, found.service->name);
 }
 
 std::string SystemServices::forbid(const std::string& name)
 {
-    const Found f = find(name);
+    const Found found = find(name);
 
-    if (!f.service)
+    if (!found.service)
     {
-        return f.trouble.empty() ? "no-service" : f.trouble;
+        return found.trouble.empty() ? "no-service" : found.trouble;
     }
 
-    if (!f.service->fixed.empty())
+    if (!found.service->fixed.empty())
     {
-        return f.service->fixed;
+        return found.service->fixed;
     }
 
     m_all.reset();
-    return m_machine->forbid(f.service->name);
+    return m_machine->forbid(found.service->name);
 }
 
 std::string SystemServices::bring(const std::string& name, bool wanted, AtStart start)
 {
-    const Found f = find(name);
+    const Found found = find(name);
 
-    if (!f.service)
+    if (!found.service)
     {
-        return f.trouble.empty() ? "no-service" : f.trouble;
+        return found.trouble.empty() ? "no-service" : found.trouble;
     }
 
     // First whether it starts with the system: one that is kept running by the system would come back after a stop.
-    if (start != f.service->atStart && f.service->atStart != AtStart::Fixed &&
+    if (start != found.service->atStart && found.service->atStart != AtStart::Fixed &&
         (start == AtStart::On || start == AtStart::Off))
     {
         if (const std::string why = act(start == AtStart::On ? ServiceOp::Enable : ServiceOp::Disable, name);

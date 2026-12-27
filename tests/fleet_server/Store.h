@@ -113,31 +113,31 @@ struct Store
     static fleet::Command command(const std::string& id, std::int64_t serial, fleet::CommandAction action,
                                   base::TimePoint sent, std::chrono::minutes valid = std::chrono::hours(1))
     {
-        fleet::Command c;
-        c.id = id;
-        c.serial = serial;
-        c.issued = sent - std::chrono::minutes(1);
-        c.expires = sent + valid;
-        c.action = action;
+        fleet::Command currentCommand;
+        currentCommand.id = id;
+        currentCommand.serial = serial;
+        currentCommand.issued = sent - std::chrono::minutes(1);
+        currentCommand.expires = sent + valid;
+        currentCommand.action = action;
 
         if (action == fleet::CommandAction::RunScript)
         {
-            c.script.interpreter = "sh";
-            c.script.body = "echo SCRIPT-BODY\n";
+            currentCommand.script.interpreter = "sh";
+            currentCommand.script.body = "echo SCRIPT-BODY\n";
         }
 
         if (action == fleet::CommandAction::Install || action == fleet::CommandAction::Rollback)
         {
-            c.product = "acme";
+            currentCommand.product = "acme";
         }
 
         if (action == fleet::CommandAction::Install)
         {
-            c.version = "1.2.3";
+            currentCommand.version = "1.2.3";
         }
 
-        c.machines = { kMachine };
-        return c;
+        currentCommand.machines = { kMachine };
+        return currentCommand;
     }
 
     void push(const fleet::Command& c, base::TimePoint sent) const
@@ -160,8 +160,8 @@ struct Store
     void result(const std::string& id, const std::string& outcome, const std::string& code, bool final, int days,
                 const std::string& machine = kMachine) const
     {
-        base::Json o;
-        o.set("type", "command_result")
+        base::Json json;
+        json.set("type", "command_result")
             .set("machine", machine)
             .set("command", id)
             .set("outcome", outcome)
@@ -169,17 +169,17 @@ struct Store
 
         if (final)
         {
-            o.set("final", true);
+            json.set("final", true);
         }
 
-        report(std::move(o), days);
+        report(std::move(json), days);
     }
 
     void output(const std::string& id, std::int64_t seq, const std::string& data, int days,
                 const std::string& machine = kMachine) const
     {
-        base::Json o;
-        report(o.set("type", "command_output")
+        base::Json json;
+        report(json.set("type", "command_output")
                    .set("machine", machine)
                    .set("command", id)
                    .set("seq", seq)
@@ -190,8 +190,8 @@ struct Store
 
     void install(const std::string& log, const std::string& state, int days) const
     {
-        base::Json o;
-        report(o.set("type", "install_log")
+        base::Json json;
+        report(json.set("type", "install_log")
                    .set("machine", kMachine)
                    .set("log", log)
                    .set("product", "acme")
@@ -203,8 +203,8 @@ struct Store
 
     void job(const std::string& machine, const std::string& version, const std::string& outcome, int days) const
     {
-        base::Json o;
-        report(o.set("machine", machine)
+        base::Json json;
+        report(json.set("machine", machine)
                    .set("product", "acme")
                    .set("version", version)
                    .set("outcome", outcome)

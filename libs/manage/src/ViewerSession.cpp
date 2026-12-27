@@ -27,8 +27,8 @@ ViewerSession::~ViewerSession()
 
 session::ViewerLine::Events ViewerSession::events()
 {
-    session::ViewerLine::Events e;
-    e.answered = [this](const std::string& key, const std::string& code, bool known)
+    session::ViewerLine::Events events;
+    events.answered = [this](const std::string& key, const std::string& code, bool known)
     {
         if (m_events.answered)
         {
@@ -36,17 +36,17 @@ session::ViewerLine::Events ViewerSession::events()
         }
     };
 
-    e.ready = [this]
+    events.ready = [this]
     {
         post(M::Ready{});
     };
 
-    e.received = [this](const std::string& plain)
+    events.received = [this](const std::string& plain)
     {
         received(plain);
     };
 
-    e.ping = [](std::uint64_t stamp)
+    events.ping = [](std::uint64_t stamp)
     {
         return Wire::encode(M::Ping
         {
@@ -54,7 +54,7 @@ session::ViewerLine::Events ViewerSession::events()
         });
     };
 
-    e.bye = []
+    events.bye = []
     {
         return Wire::encode(M::Bye
         {
@@ -62,7 +62,7 @@ session::ViewerLine::Events ViewerSession::events()
         });
     };
 
-    e.ended = [this](const std::string& reason)
+    events.ended = [this](const std::string& reason)
     {
         if (m_events.ended)
         {
@@ -70,7 +70,7 @@ session::ViewerLine::Events ViewerSession::events()
         }
     };
 
-    return e;
+    return events;
 }
 
 template <class Q>
@@ -123,7 +123,7 @@ std::uint32_t ViewerSession::readLog(const LogFilter& filter)
 
 std::uint32_t ViewerSession::list(M::What what)
 {
-    M::List q
+    M::List list
     {
         0,
         what
@@ -137,12 +137,12 @@ std::uint32_t ViewerSession::list(M::What what)
             return 0;
         }
 
-        q.id = ++m_last;
-        m_open[q.id].what = what;
+        list.id = ++m_last;
+        m_open[list.id].what = what;
     }
 
-    post(q);
-    return q.id;
+    post(list);
+    return list.id;
 }
 
 void ViewerSession::stopLog()
@@ -175,22 +175,22 @@ void ViewerSession::tell(const Wire::Any& m)
 void ViewerSession::consumed(std::size_t bytes)
 {
     const std::lock_guard inOrder(m_ackLock); // a total that goes back ends the session at the other side
-    M::Ack a;
+    M::Ack ack;
 
     {
         const std::lock_guard lock(m_lock);
         m_consumed = std::min(m_consumed + bytes, m_received);
-        a.total = m_consumed;
+        ack.total = m_consumed;
     }
 
-    post(a);
+    post(ack);
 }
 
 void ViewerSession::received(const std::string& plain)
 {
-    const auto m = Wire::decode(plain);
+    const auto wire = Wire::decode(plain);
 
-    if (!m)
+    if (!wire)
     {
         return m_line.end("protocol");
     }
@@ -200,8 +200,8 @@ void ViewerSession::received(const std::string& plain)
     {
         const std::lock_guard lock(m_lock);
 
-        const bool early = std::holds_alternative<M::Welcome>(*m) || std::holds_alternative<M::Pong>(*m) ||
-                           std::holds_alternative<M::Bye>(*m);
+        const bool early = std::holds_alternative<M::Welcome>(*wire) || std::holds_alternative<M::Pong>(*wire) ||
+                           std::holds_alternative<M::Bye>(*wire);
         if (!m_live && !early)
         {
             return m_line.end("protocol");
@@ -213,7 +213,7 @@ void ViewerSession::received(const std::string& plain)
         on(x);
     };
 
-    std::visit(handleMessage, *m);
+    std::visit(handleMessage, *wire);
 }
 
 void ViewerSession::on(const M::Welcome& m)
@@ -272,10 +272,10 @@ void ViewerSession::on(const M::Processes& m)
         return m_line.end("protocol");
     }
 
-    Processes& p = it->second.processes;
-    p.ms = m.ms;
-    p.cores = m.cores;
-    p.items.insert(p.items.end(), m.items.begin(), m.items.end());
+    Processes& processes = it->second.processes;
+    processes.ms = m.ms;
+    processes.cores = m.cores;
+    processes.items.insert(processes.items.end(), m.items.begin(), m.items.end());
 }
 
 void ViewerSession::on(const M::Lines& m)
@@ -298,19 +298,19 @@ void ViewerSession::on(const M::Lines& m)
 
 void ViewerSession::on(const M::Done& m)
 {
-    std::optional<Answer> a;
+    std::optional<Answer> answer;
 
     {
         const std::lock_guard lock(m_lock);
 
         if (const auto it = m_open.find(m.id); it != m_open.end())
         {
-            a = std::move(it->second);
+            answer = std::move(it->second);
             m_open.erase(it);
         }
     }
 
-    if (!a)
+    if (!answer)
     {
         if (m_events.done)
         {
@@ -320,19 +320,19 @@ void ViewerSession::on(const M::Done& m)
         return;
     }
 
-    if (a->what == M::What::Services && m_events.services)
+    if (answer->what == M::What::Services && m_events.services)
     {
-        m_events.services(std::move(a->services), m.code);
+        m_events.services(std::move(answer->services), m.code);
     }
 
-    if (a->what == M::What::Processes && m_events.processes)
+    if (answer->what == M::What::Processes && m_events.processes)
     {
-        m_events.processes(std::move(a->processes), m.code);
+        m_events.processes(std::move(answer->processes), m.code);
     }
 
-    if (a->what == M::What::Sources && m_events.sources)
+    if (answer->what == M::What::Sources && m_events.sources)
     {
-        m_events.sources(std::move(a->sources), m.code);
+        m_events.sources(std::move(answer->sources), m.code);
     }
 }
 

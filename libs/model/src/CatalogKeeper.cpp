@@ -77,8 +77,8 @@ const Catalog* CatalogKeeper::current() const
 
 const Catalog::Package* CatalogKeeper::find(std::string_view package) const
 {
-    const Catalog* c = current();
-    return c ? c->find(package) : nullptr;
+    const Catalog* catalog = current();
+    return catalog ? catalog->find(package) : nullptr;
 }
 
 std::optional<Grant> CatalogKeeper::checked(const Catalog::Package& p, base::TimePoint now,
@@ -91,21 +91,21 @@ std::optional<Grant> CatalogKeeper::checked(const Catalog::Package& p, base::Tim
     }
 
     const std::string hash = Crypto::sha256Hex(p.grant + "\n" + p.grantSignatures).substr(0, 32);
-    auto g = known.count(hash) ? Catalog::grantIn(p, why) : Catalog::grantOf(p, m_trust, m_machine(), now, why);
+    auto grant = known.count(hash) ? Catalog::grantIn(p, why) : Catalog::grantOf(p, m_trust, m_machine(), now, why);
 
-    if (g)
+    if (grant)
     {
         next->good.insert(hash);
     }
 
-    return g;
+    return grant;
 }
 
 // Also when whoever signed that has gone since, or nobody did: it only ever forbids.
 bool CatalogKeeper::saysWithdrawn(const Catalog::Package& p)
 {
-    const auto g = Catalog::grantIn(p, nullptr);
-    return g && g->kind == Grant::Kind::Withdrawn;
+    const auto grant = Catalog::grantIn(p, nullptr);
+    return grant && grant->kind == Grant::Kind::Withdrawn;
 }
 
 std::string CatalogKeeper::judge(base::TimePoint now)
@@ -133,22 +133,22 @@ std::string CatalogKeeper::judge(base::TimePoint now)
     const std::set<std::string> known = std::exchange(next.good, {}); // only what is still in the catalogue is kept
     for (const Catalog::Package& p : m_catalog->packages)
     {
-        Judged& j = m_judged[p.id];
-        j.grant = checked(p, now, known, &next, &j.why);
+        Judged& judged = m_judged[p.id];
+        judged.grant = checked(p, now, known, &next, &judged.why);
 
-        if (!j.grant)
+        if (!judged.grant)
         {
-            j.withdrawn = saysWithdrawn(p);
+            judged.withdrawn = saysWithdrawn(p);
         }
 
-        if (j.grant && !numbers.take(*j.grant, nullptr))
+        if (judged.grant && !numbers.take(*judged.grant, nullptr))
         {
-            j = { std::nullopt, "its grant is older than one that was seen here", true };
+            judged = { std::nullopt, "its grant is older than one that was seen here", true };
         }
 
-        if (j.grant && j.grant->kind == Grant::Kind::Withdrawn)
+        if (judged.grant && judged.grant->kind == Grant::Kind::Withdrawn)
         {
-            j = { std::nullopt, "it was withdrawn", true };
+            judged = { std::nullopt, "it was withdrawn", true };
         }
     }
 
@@ -211,16 +211,16 @@ std::optional<Grant> CatalogKeeper::grant(std::string_view package, base::TimePo
         return std::nullopt;
     };
 
-    const Catalog* c = current();
+    const Catalog* catalog = current();
 
-    if (!c)
+    if (!catalog)
     {
         return no("there is no software catalogue here");
     }
 
-    if (c->expired(now))
+    if (catalog->expired(now))
     {
-        return no("the software catalogue expired at " + base::Time::toIso(*c->expires));
+        return no("the software catalogue expired at " + base::Time::toIso(*catalog->expires));
     }
 
     const auto it = m_judged.find(package);
@@ -243,8 +243,8 @@ std::map<std::string, std::string> CatalogKeeper::systemNames(std::string_view m
 {
     std::map<std::string, std::string> out;
 
-    const Catalog* c = current();
-    if (!c || c->expired(now))
+    const Catalog* catalog = current();
+    if (!catalog || catalog->expired(now))
     {
         return out;
     }

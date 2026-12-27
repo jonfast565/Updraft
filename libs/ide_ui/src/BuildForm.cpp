@@ -65,9 +65,9 @@ void BuildForm::name()
 
 ScriptBuild::Script BuildForm::script() const
 {
-    ScriptBuild::Script s = m_script;
-    s.payload = m_payload.trimmed().toStdString();
-    return s;
+    ScriptBuild::Script script = m_script;
+    script.payload = m_payload.trimmed().toStdString();
+    return script;
 }
 
 void BuildForm::setPayload(const QString& path)

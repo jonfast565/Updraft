@@ -96,18 +96,18 @@ Json Destination::toJson() const
 
 std::optional<Destination> Destination::fromJson(const Json& o)
 {
-    Destination d;
+    Destination destination;
     const std::string kind = o["kind"].asString();
 
     if (kind == "none")
     {
-        return d;
+        return destination;
     }
 
     if (kind == "server")
     {
-        d.kind = Kind::Server;
-        return d;
+        destination.kind = Kind::Server;
+        return destination;
     }
 
     if (kind != "folder" && kind != "github")
@@ -115,26 +115,26 @@ std::optional<Destination> Destination::fromJson(const Json& o)
         return std::nullopt;
     }
 
-    d.kind = kind == "folder" ? Kind::Folder : Kind::GitHub;
-    d.folder = o["folder"].asString();
-    d.repo = o["repo"].asString();
+    destination.kind = kind == "folder" ? Kind::Folder : Kind::GitHub;
+    destination.folder = o["folder"].asString();
+    destination.repo = o["repo"].asString();
 
     if (o["branch"].isString())
     {
-        d.branch = o["branch"].asString();
+        destination.branch = o["branch"].asString();
     }
 
     if (o["api"].isString())
     {
-        d.api = o["api"].asString();
+        destination.api = o["api"].asString();
     }
 
     if (o["path"].isString())
     {
-        d.path = o["path"].asString();
+        destination.path = o["path"].asString();
     }
 
-    return d.problem().empty() ? std::optional(d) : std::nullopt;
+    return destination.problem().empty() ? std::optional(destination) : std::nullopt;
 }
 
 } // namespace updraft::publish

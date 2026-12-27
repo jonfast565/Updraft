@@ -76,10 +76,10 @@ std::string day(base::TimePoint t)
 
 CommandLine CertCommand::options()
 {
-    CommandLine p("updraftctl cert", "Certificates, accounts and the trust file");
-    TrustOption::add(&p);
-    TrustPlace::add(&p);
-    p.add({ "root-key", "file", "The root's private key", "" })
+    CommandLine line("updraftctl cert", "Certificates, accounts and the trust file");
+    TrustOption::add(&line);
+    TrustPlace::add(&line);
+    line.add({ "root-key", "file", "The root's private key", "" })
         .add(
             { "new-root", "file", "change-root: the certificate that takes over (updraftctl cert root makes one)", "" })
         .add({ "new-root-key", "file", "change-root: its private key", "" })
@@ -115,7 +115,7 @@ CommandLine CertCommand::options()
         .positionals(
             1, 3,
             "root|request|status|issue|renew|replace|drop|revoke|allow|mode|two-people|change-root|publish|show [...]");
-    return p;
+    return line;
 }
 
 int CertCommand::daysOf(Account::Kind k)
@@ -156,18 +156,18 @@ int CertCommand::run(const std::vector<std::string>& args)
 
 int CertCommand::run(const std::vector<std::string>& args, const World& w)
 {
-    CommandLine p = options();
+    CommandLine line = options();
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         w.err << "error: " << why << "\n" << kText;
         return kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        w.out << kText << "\n" << p.helpText();
+        w.out << kText << "\n" << line.helpText();
         return kOk;
     }
 
@@ -233,7 +233,7 @@ int CertCommand::run(const std::vector<std::string>& args, const World& w)
         }
     };
 
-    const auto verb = kVerbs.find(p.positional()[0]);
+    const auto verb = kVerbs.find(line.positional()[0]);
 
     if (verb == kVerbs.end())
     {
@@ -241,7 +241,7 @@ int CertCommand::run(const std::vector<std::string>& args, const World& w)
         return kUsage;
     }
 
-    return (CertCommand(p, w).*verb->second)();
+    return (CertCommand(line, w).*verb->second)();
 }
 
 std::optional<Issuer::Validity> CertCommand::validity(int days, std::string* why) const
@@ -268,9 +268,9 @@ int CertCommand::root() const
     const std::string out = m_p.isSet("out") ? m_p.value("out") : "root.pem";
     const std::string keyOut = m_p.isSet("key-out") ? m_p.value("key-out") : "root.key";
     std::string why;
-    const auto v = validity(kRootDays, &why);
+    const auto currentValidity = validity(kRootDays, &why);
 
-    if (name.empty() || !v)
+    if (name.empty() || !currentValidity)
     {
         return bad(why.empty() ? "root needs the fleet's name" : why);
     }
@@ -284,21 +284,21 @@ int CertCommand::root() const
     }
 
     const auto pair = Crypto::generateKeyPair();
-    const auto c = Issuer::makeRoot(name, pair.secretKey, *v, &why);
+    const auto root = Issuer::makeRoot(name, pair.secretKey, *currentValidity, &why);
 
-    if (!c)
+    if (!root)
     {
         return fail(why);
     }
 
     if (!Fs::writeFileAtomic(keyOut, Crypto::toBase64(pair.secretKey) + "\n", Fs::Access::Private, &why) ||
-        !Fs::writeFileAtomic(out, c->pem(), Fs::Access::KeepOrShared, &why))
+        !Fs::writeFileAtomic(out, root->pem(), Fs::Access::KeepOrShared, &why))
     {
         return fail(why);
     }
 
     m_w.out
-        << "root certificate: " << out << ", until " << day(c->until())
+        << "root certificate: " << out << ", until " << day(root->until())
         << ". Every machine and console gets this file\n"
         << "its private key: " << keyOut
         << ". Keep it and a copy offline. Anyone who has it controls the fleet; without it no account can be added or renewed\n";
@@ -339,14 +339,14 @@ std::optional<std::string> CertCommand::ownKey(std::string* why) const
     const auto waits = next ? next : active && !KnownFleet::shared().holder(active->publicKey) ? active : std::nullopt;
     if (waits)
     {
-        auto l = ring.secretOf(waits->publicKey);
+        auto secret = ring.secretOf(waits->publicKey);
 
-        if (!l.ok())
+        if (!secret.ok())
         {
-            *why = l.error;
+            *why = secret.error;
         }
 
-        return l.ok() ? std::optional(l.key) : std::nullopt;
+        return secret.ok() ? std::optional(secret.key) : std::nullopt;
     }
 
     const bool saved = active ? ring.addNext(pair.secretKey, why) : ring.add(pair.secretKey, why);
@@ -411,9 +411,9 @@ std::vector<std::string> CertCommand::rights(std::string* why) const
 
     for (const std::string& part : Text::split(m_p.value("may"), ','))
     {
-        const std::string r = Text::trimmed(part);
+        const std::string trimmed = Text::trimmed(part);
 
-        if (r == "commands")
+        if (trimmed == "commands")
         {
             for (const auto& e : fleet::Rights::table())
             {
@@ -426,15 +426,16 @@ std::vector<std::string> CertCommand::rights(std::string* why) const
             continue;
         }
 
-        const bool command = r.starts_with("command:");
-        const bool known = command ? fleet::CommandCodec::actionFromName(r.substr(8)).has_value() : Right::known(r);
+        const bool command = trimmed.starts_with("command:");
+        const bool known =
+            command ? fleet::CommandCodec::actionFromName(trimmed.substr(8)).has_value() : Right::known(trimmed);
         if (!known)
         {
-            *why = "\"" + r + "\" is not a right";
+            *why = "\"" + trimmed + "\" is not a right";
             return {};
         }
 
-        out.push_back(r);
+        out.push_back(trimmed);
     }
 
     std::ranges::sort(out);
@@ -465,9 +466,9 @@ std::optional<Renewal> CertCommand::readRequest(std::string* why) const
         return text ? Renewal::parse(*text, why) : std::nullopt;
     }
 
-    const auto r = !m_p.isSet("trust") ? m_place.read(why) : std::nullopt;
+    const auto content = !m_p.isSet("trust") ? m_place.read(why) : std::nullopt;
 
-    if (!r)
+    if (!content)
     {
         if (why->empty())
         {
@@ -479,7 +480,7 @@ std::optional<Renewal> CertCommand::readRequest(std::string* why) const
 
     std::vector<Renewal> those;
 
-    for (const Renewal& one : r->requests)
+    for (const Renewal& one : content->requests)
     {
         if (one.account() == what)
         {
@@ -507,7 +508,7 @@ std::optional<Renewal> CertCommand::readRequest(std::string* why) const
         return one.account() == what;
     };
 
-    *why = std::ranges::none_of(r->requests, hasAccount)
+    *why = std::ranges::none_of(content->requests, hasAccount)
                ? "no request of " + what + " waits"
                : "more than one key waits as " + what +
                      ", and one may be a thief's: say which with --fingerprint, as its owner reads it out";
@@ -596,35 +597,36 @@ std::optional<TrustEditor> CertCommand::editor(std::string* why) const
 
     why->clear();
     const bool ours = !seen.root().empty() && (seen.root() == key || seen.home() == key || after.root() == key);
-    auto e = m_from.edit(std::move(*root), ours ? seen : given, why);
+    auto edited = m_from.edit(std::move(*root), ours ? seen : given, why);
 
-    if (!e && m_p.isSet("trust") && !m_place.onServer() && !m_p.isSet("round"))
+    if (!edited && m_p.isSet("trust") && !m_place.onServer() && !m_p.isSet("round"))
     {
         *why = m_p.value("trust") + ": " + *why;
     }
 
-    return e;
+    return edited;
 }
 
 int CertCommand::save(TrustEditor& e, const std::string& said, const std::string& roots) const
 {
     std::string why;
     std::string next;
-    const auto s = e.finish(Time::now(), &why);
+    const auto result = e.finish(Time::now(), &why);
 
-    if (!s)
+    if (!result)
     {
         return fail(why);
     }
 
     const std::string& chain = roots.empty() ? m_from.roots : roots;
 
-    if (why = m_place.write(m_from, *s, chain, &next); !why.empty())
+    if (why = m_place.write(m_from, *result, chain, &next); !why.empty())
     {
         return fail(why);
     }
 
-    KnownFleet::shared().take(s->json, s->signature, &why, chain); // the newest this computer knows of from now on
+    KnownFleet::shared().take(result->json, result->signature, &why,
+                              chain); // the newest this computer knows of from now on
 
     for (const std::string& w : e.file().warnings(Time::now()))
     {
@@ -649,9 +651,9 @@ int CertCommand::issue() const
     const auto kind = m_p.isSet("service")      ? Account::Kind::Service
                       : m_p.isSet("automation") ? Account::Kind::Automation
                                                 : Account::Kind::Person;
-    const auto v = validity(daysOf(kind), &why);
+    const auto currentValidity = validity(daysOf(kind), &why);
 
-    if (!request || may.empty() || !v)
+    if (!request || may.empty() || !currentValidity)
     {
         return bad(why);
     }
@@ -661,9 +663,9 @@ int CertCommand::issue() const
         return fail(why);
     }
 
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
@@ -676,12 +678,13 @@ int CertCommand::issue() const
         m_p.values("machine")
     };
 
-    if (why = e->add(request->request(), who, *v); !why.empty())
+    if (why = currentEditor->add(request->request(), who, *currentValidity); !why.empty())
     {
         return fail(why);
     }
 
-    return save(*e, "issued a certificate to " + request->account() + ", until " + day(v->until));
+    return save(*currentEditor,
+                "issued a certificate to " + request->account() + ", until " + day(currentValidity->until));
 }
 
 int CertCommand::renewOne() const
@@ -694,22 +697,22 @@ int CertCommand::renewOne() const
         return bad(why);
     }
 
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
 
-    const Account* there = e->file().find(request->account());
-    const auto v = validity(there ? daysOf(*there) : kDays, &why);
+    const Account* there = currentEditor->file().find(request->account());
+    const auto currentValidity = validity(there ? daysOf(*there) : kDays, &why);
 
-    if (!v)
+    if (!currentValidity)
     {
         return bad(why);
     }
 
-    const int kept = e->keepReleasesOf(request->account(), m_from.releases);
+    const int kept = currentEditor->keepReleasesOf(request->account(), m_from.releases);
     std::vector<Renewal> waiting{ *request }; // and what waits beside it: another key in its name is a rival
 
     for (const Renewal& r : m_from.requests)
@@ -720,7 +723,7 @@ int CertCommand::renewOne() const
         }
     }
 
-    if (ReadOut::needed(Renewal::states(waiting, e->file()).front()))
+    if (ReadOut::needed(Renewal::states(waiting, currentEditor->file()).front()))
     {
         if (why = unproven(*request); !why.empty())
         {
@@ -728,14 +731,16 @@ int CertCommand::renewOne() const
         }
     }
 
-    if (why = request->provenBy(e->file()) ? e->renew(*request, *v) : e->renew(request->request(), *v); !why.empty())
+    if (why = request->provenBy(currentEditor->file()) ? currentEditor->renew(*request, *currentValidity)
+                                                       : currentEditor->renew(request->request(), *currentValidity);
+        !why.empty())
     {
         return fail(why);
     }
 
-    return save(*e, request->account() + " has a new certificate, until " + day(v->until) +
-                        ". The one before counts until it ends or you drop it" +
-                        (kept ? "; " + std::to_string(kept) + " release(s) stay good after that" : ""));
+    return save(*currentEditor, request->account() + " has a new certificate, until " + day(currentValidity->until) +
+                                    ". The one before counts until it ends or you drop it" +
+                                    (kept ? "; " + std::to_string(kept) + " release(s) stay good after that" : ""));
 }
 
 int CertCommand::renew() const
@@ -746,21 +751,21 @@ int CertCommand::renew() const
     }
 
     std::string why;
-    const auto v = validity(kDays, &why);
+    const auto currentValidity = validity(kDays, &why);
 
-    if (!v)
+    if (!currentValidity)
     {
         return bad(why);
     }
 
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
 
-    const auto done = m_from.renewAll(&*e, *v);
+    const auto done = m_from.renewAll(&*currentEditor, *currentValidity);
 
     for (const std::string& r : done.refused)
     {
@@ -779,8 +784,8 @@ int CertCommand::renew() const
         return done.refused.empty() ? kOk : kFail;
     }
 
-    return save(*e, "renewed until " + day(v->until) + ": " + Text::join(done.renewed, ", ") +
-                        (done.kept ? "; " + std::to_string(done.kept) + " release(s) stay good" : ""));
+    return save(*currentEditor, "renewed until " + day(currentValidity->until) + ": " + Text::join(done.renewed, ", ") +
+                                    (done.kept ? "; " + std::to_string(done.kept) + " release(s) stay good" : ""));
 }
 
 int CertCommand::replace() const
@@ -793,9 +798,9 @@ int CertCommand::replace() const
         return bad(why);
     }
 
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
@@ -805,26 +810,27 @@ int CertCommand::replace() const
         return fail(why);
     }
 
-    const Account* old = e->file().find(word(1));
-    const auto v = validity(old ? daysOf(*old) : kDays, &why);
+    const Account* old = currentEditor->file().find(word(1));
+    const auto currentValidity = validity(old ? daysOf(*old) : kDays, &why);
 
-    if (!v)
+    if (!currentValidity)
     {
         return bad(why);
     }
 
-    const int gone = e->forgetReleasesOf(word(1), m_from.releases);
+    const int gone = currentEditor->forgetReleasesOf(word(1), m_from.releases);
     const std::string end = atTheLatest(old);
 
-    if (why = e->replace(word(1), request->request(), *v); !why.empty())
+    if (why = currentEditor->replace(word(1), request->request(), *currentValidity); !why.empty())
     {
         return fail(why);
     }
 
     return save(
-        *e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " +
-                word(1) + " approved is no longer valid: review what is still in use and approve it again" +
-                (gone ? " (" + std::to_string(gone) + " release(s) had outlived a certificate; those too)" : "") + end);
+        *currentEditor,
+        word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(currentValidity->until) +
+            ". What " + word(1) + " approved is no longer valid: review what is still in use and approve it again" +
+            (gone ? " (" + std::to_string(gone) + " release(s) had outlived a certificate; those too)" : "") + end);
 }
 
 int CertCommand::changeRoot() const
@@ -839,9 +845,9 @@ int CertCommand::changeRoot() const
         }
     }
 
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
@@ -869,13 +875,13 @@ int CertCommand::changeRoot() const
 
     const std::string name = next->certificate().name();
 
-    if (why = e->changeRoot(std::move(*next), &chain); !why.empty())
+    if (why = currentEditor->changeRoot(std::move(*next), &chain); !why.empty())
     {
         return fail(why);
     }
 
     return save(
-        *e,
+        *currentEditor,
         "the root is now " + name +
             ". Machines follow it by themselves. Set up new ones with its certificate, and keep the old key safe: machines that know only the old root still trust it",
         chain.dump());
@@ -891,18 +897,18 @@ int CertCommand::mode() const
         return bad("mode takes central, two-people or people");
     }
 
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
 
-    const auto change = fleet::ApprovalMode::change(*to, e->file());
+    const auto change = fleet::ApprovalMode::change(*to, currentEditor->file());
 
     for (const auto& [id, may] : change.may)
     {
-        if (why = e->allow(id, may); !why.empty())
+        if (why = currentEditor->allow(id, may); !why.empty())
         {
             return fail(why);
         }
@@ -910,14 +916,15 @@ int CertCommand::mode() const
         m_w.out << id << " may now: " << (may.empty() ? "nothing" : Text::join(may, ", ")) << "\n";
     }
 
-    if (why = e->twoPeople(change.needsTwo); !why.empty())
+    if (why = currentEditor->twoPeople(change.needsTwo); !why.empty())
     {
         return fail(why);
     }
 
     return save(
-        *e, "mode " + word(1) +
-                (change.needsTwo.empty() ? "" : ". Two people have to approve: " + Text::join(change.needsTwo, ", ")));
+        *currentEditor,
+        "mode " + word(1) +
+            (change.needsTwo.empty() ? "" : ". Two people have to approve: " + Text::join(change.needsTwo, ", ")));
 }
 
 int CertCommand::publish() const
@@ -930,14 +937,14 @@ int CertCommand::publish() const
     }
 
     const auto text = Fs::readFile(word(1), certs::RenewalRound::kMaxBytes, &why);
-    const auto o = text ? base::Json::parse(*text, &why) : std::nullopt;
+    const auto parsed = text ? base::Json::parse(*text, &why) : std::nullopt;
 
-    if (!o)
+    if (!parsed)
     {
         return fail(why);
     }
 
-    if (why = m_place.send(*o); !why.empty())
+    if (why = m_place.send(*parsed); !why.empty())
     {
         return fail(why);
     }
@@ -949,16 +956,16 @@ int CertCommand::publish() const
 int CertCommand::status() const
 {
     std::string why;
-    const auto r = m_place.read(&why);
+    const auto content = m_place.read(&why);
 
-    if (!r)
+    if (!content)
     {
         return fail(why);
     }
 
     if (m_p.isSet("out"))
     {
-        if (!Fs::writeFileAtomic(m_p.value("out"), r->toJson().dump() + "\n", Fs::Access::KeepOrShared, &why))
+        if (!Fs::writeFileAtomic(m_p.value("out"), content->toJson().dump() + "\n", Fs::Access::KeepOrShared, &why))
         {
             return fail(why);
         }
@@ -969,9 +976,9 @@ int CertCommand::status() const
         return kOk;
     }
 
-    const auto file = TrustFile::parse(r->json, &why);
+    const auto file = TrustFile::parse(content->json, &why);
 
-    if (!r->json.empty() && !file)
+    if (!content->json.empty() && !file)
     {
         return fail("the trust file there can't be read: " + why);
     }
@@ -1018,11 +1025,11 @@ int CertCommand::status() const
         }
     };
 
-    const auto states = Renewal::states(r->requests, file.value_or(TrustFile()));
+    const auto states = Renewal::states(content->requests, file.value_or(TrustFile()));
     for (std::size_t i = 0; i < states.size(); ++i)
     {
-        m_w.out << "  waits: " << r->requests[i].account() << ", key ending in "
-                << ReadOut::tail(r->requests[i].fingerprint()) << "\n    " << kSay.at(states[i]) << "\n";
+        m_w.out << "  waits: " << content->requests[i].account() << ", key ending in "
+                << ReadOut::tail(content->requests[i].fingerprint()) << "\n    " << kSay.at(states[i]) << "\n";
     }
 
     return kOk;
@@ -1054,21 +1061,21 @@ int CertCommand::drop() const
 {
     std::string why;
     std::string whole;
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
 
-    const Account* a = e->file().find(word(1));
+    const Account* account = currentEditor->file().find(word(1));
 
-    if (!a)
+    if (!account)
     {
         return fail("there is no account " + word(1));
     }
 
-    for (const AccountCertificate& c : a->certificates)
+    for (const AccountCertificate& c : account->certificates)
     {
         if (word(2).size() >= 8 && c.fingerprint().starts_with(word(2)))
         {
@@ -1078,37 +1085,39 @@ int CertCommand::drop() const
 
     if (whole.empty())
     {
-        return fail(a->id + " has no certificate with that key (updraftctl cert show " + m_p.value("trust") + ")");
+        return fail(account->id + " has no certificate with that key (updraftctl cert show " + m_p.value("trust") +
+                    ")");
     }
 
-    if (why = e->drop(a->id, whole); !why.empty())
+    if (why = currentEditor->drop(account->id, whole); !why.empty())
     {
         return fail(why);
     }
 
-    return save(*e, "dropped " + KeyFingerprint::shortForm(whole) + " of " + word(1) +
-                        ". Approve what it approved and is still in use once more");
+    return save(*currentEditor, "dropped " + KeyFingerprint::shortForm(whole) + " of " + word(1) +
+                                    ". Approve what it approved and is still in use once more");
 }
 
 int CertCommand::revoke() const
 {
     std::string why;
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
 
-    const std::string end = atTheLatest(e->file().find(word(1)));
+    const std::string end = atTheLatest(currentEditor->file().find(word(1)));
 
-    if (why = e->revoke(word(1)); !why.empty())
+    if (why = currentEditor->revoke(word(1)); !why.empty())
     {
         return fail(why);
     }
 
-    return save(*e, "revoked " + word(1) +
-                        ". Policies and releases it approved are now invalid: approve those still in use again" + end);
+    return save(*currentEditor,
+                "revoked " + word(1) +
+                    ". Policies and releases it approved are now invalid: approve those still in use again" + end);
 }
 
 int CertCommand::allow() const
@@ -1121,27 +1130,27 @@ int CertCommand::allow() const
         return bad(why);
     }
 
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
 
-    if (why = e->allow(word(1), may); !why.empty())
+    if (why = currentEditor->allow(word(1), may); !why.empty())
     {
         return fail(why);
     }
 
     if (m_p.isSet("machine"))
     {
-        if (why = e->reach(word(1), m_p.values("machine")); !why.empty())
+        if (why = currentEditor->reach(word(1), m_p.values("machine")); !why.empty())
         {
             return fail(why);
         }
     }
 
-    return save(*e, word(1) + " may now: " + Text::join(may, ", "));
+    return save(*currentEditor, word(1) + " may now: " + Text::join(may, ", "));
 }
 
 int CertCommand::twoPeople() const
@@ -1150,43 +1159,43 @@ int CertCommand::twoPeople() const
 
     for (const std::string& part : Text::split(word(1), ','))
     {
-        const std::string a = Text::trimmed(part);
+        const std::string trimmed = Text::trimmed(part);
 
-        if (a.empty())
+        if (trimmed.empty())
         {
             continue;
         }
 
-        const auto action = fleet::CommandCodec::actionFromName(a);
+        const auto action = fleet::CommandCodec::actionFromName(trimmed);
 
         if (!action)
         {
-            return bad("\"" + a + "\" is not a command");
+            return bad("\"" + trimmed + "\" is not a command");
         }
 
         if (fleet::Rights::find(*action)->live)
         {
-            return bad(a + " is a live session: it can't wait for a second person");
+            return bad(trimmed + " is a live session: it can't wait for a second person");
         }
 
-        actions.push_back(a);
+        actions.push_back(trimmed);
     }
 
     std::string why;
-    auto e = editor(&why);
+    auto currentEditor = editor(&why);
 
-    if (!e)
+    if (!currentEditor)
     {
         return fail(why);
     }
 
-    if (why = e->twoPeople(actions); !why.empty())
+    if (why = currentEditor->twoPeople(actions); !why.empty())
     {
         return fail(why);
     }
 
-    return save(*e, actions.empty() ? "no command needs two people"
-                                    : "two people have to approve: " + Text::join(actions, ", "));
+    return save(*currentEditor, actions.empty() ? "no command needs two people"
+                                                : "two people have to approve: " + Text::join(actions, ", "));
 }
 
 void CertCommand::print(const TrustFile& f, std::ostream& out)
@@ -1233,23 +1242,24 @@ int CertCommand::show() const
         return fail(why);
     }
 
-    if (const auto f = TrustFile::parse(*text, nullptr))
+    if (const auto parsed = TrustFile::parse(*text, nullptr))
     {
-        print(*f, m_w.out);
+        print(*parsed, m_w.out);
         m_w.out << "(its signature was not checked: updraftctl verify " << word(1) << ")\n";
         return kOk;
     }
 
-    if (const auto r = Renewal::parse(*text, nullptr))
+    if (const auto renewal = Renewal::parse(*text, nullptr))
     {
-        m_w.out << "request of " << r->account() << " for a key ending in " << ReadOut::tail(r->fingerprint())
-                << (r->hasProof() ? ", approved with a key it has" : "") << "\n";
+        m_w.out << "request of " << renewal->account() << " for a key ending in "
+                << ReadOut::tail(renewal->fingerprint()) << (renewal->hasProof() ? ", approved with a key it has" : "")
+                << "\n";
         return kOk;
     }
 
-    const auto c = Certificate::parsePem(*text, &why);
+    const auto pem = Certificate::parsePem(*text, &why);
 
-    if (!c)
+    if (!pem)
     {
         return fail("neither a certificate nor a request nor a trust file: " + why);
     }
@@ -1278,12 +1288,12 @@ int CertCommand::show() const
         }
     };
 
-    m_w.out << kKinds.at(c->kind()) << " certificate of " << c->name() << ", " << day(c->from()) << " to "
-            << day(c->until()) << "\nkey " << KeyFingerprint::of(c->key()) << "\n";
+    m_w.out << kKinds.at(pem->kind()) << " certificate of " << pem->name() << ", " << day(pem->from()) << " to "
+            << day(pem->until()) << "\nkey " << KeyFingerprint::of(pem->key()) << "\n";
 
-    if (c->kind() == Certificate::Kind::Root)
+    if (pem->kind() == Certificate::Kind::Root)
     {
-        m_w.out << "\"root_certificate\": \"" << c->text() << "\"\n";
+        m_w.out << "\"root_certificate\": \"" << pem->text() << "\"\n";
     }
 
     return kOk;
@@ -1291,9 +1301,10 @@ int CertCommand::show() const
 
 int CertCommand::trust(const std::vector<std::string>& args, const World& w)
 {
-    CommandLine p("updraftctl fleet trust", "The fleet this computer works for");
-    TrustOption::add(&p);
-    p.add({ "server", "url", "Take the newest trust file from this fleet server", "" }).positionals(0, 1, "[ROOT.pem]");
+    CommandLine line("updraftctl fleet trust", "The fleet this computer works for");
+    TrustOption::add(&line);
+    line.add({ "server", "url", "Take the newest trust file from this fleet server", "" })
+        .positionals(0, 1, "[ROOT.pem]");
     std::string why;
     const auto fail = [&](const std::string& text)
     {
@@ -1301,21 +1312,21 @@ int CertCommand::trust(const std::vector<std::string>& args, const World& w)
         return kFail;
     };
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
-        w.err << "error: " << why << "\n" << p.helpText();
+        w.err << "error: " << why << "\n" << line.helpText();
         return kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        w.out << p.helpText();
+        w.out << line.helpText();
         return kOk;
     }
 
-    if (!p.positional().empty())
+    if (!line.positional().empty())
     {
-        const auto pem = Fs::readFile(p.positional()[0], Certificate::kMaxPem, &why);
+        const auto pem = Fs::readFile(line.positional()[0], Certificate::kMaxPem, &why);
         const auto root = pem ? Certificate::parseRoot(*pem, &why) : std::nullopt;
 
         if (!root || !KnownFleet::shared().setRoot(*root, &why))
@@ -1326,22 +1337,22 @@ int CertCommand::trust(const std::vector<std::string>& args, const World& w)
         w.out << "this computer trusts the root of " << root->name() << ": " << KeyFingerprint::of(root->key()) << "\n";
     }
 
-    const bool look = p.isSet("server") || p.isSet("trust") || p.positional().empty();
+    const bool look = line.isSet("server") || line.isSet("trust") || line.positional().empty();
     if (!look)
     {
         return kOk;
     }
 
-    const auto t = TrustOption::find(
-        p, p.isSet("server") ? TrustOption::fromServer(p.value("server")) : TrustOption::Fetch(), &why);
+    const auto found = TrustOption::find(
+        line, line.isSet("server") ? TrustOption::fromServer(line.value("server")) : TrustOption::Fetch(), &why);
 
-    if (!t)
+    if (!found)
     {
         return fail(why);
     }
 
-    w.out << "root " << KeyFingerprint::of(t->root()) << "\n";
-    print(*t->file(), w.out);
+    w.out << "root " << KeyFingerprint::of(found->root()) << "\n";
+    print(*found->file(), w.out);
 
     const auto mine = KeyRing::shared().approver();
     const auto me = mine ? KnownFleet::shared().holder(mine->publicKey) : std::nullopt;

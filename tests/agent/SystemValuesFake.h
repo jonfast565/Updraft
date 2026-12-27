@@ -28,11 +28,11 @@ struct SystemValuesFake
 
     static Outcome printed(std::string text, int exitCode = 0)
     {
-        Outcome o;
-        o.started = true;
-        o.exitCode = exitCode;
-        o.output = std::move(text);
-        return o;
+        Outcome outcome;
+        outcome.started = true;
+        outcome.exitCode = exitCode;
+        outcome.output = std::move(text);
+        return outcome;
     }
 
     test::TempDir dir{ base::Fs::utf8(std::filesystem::temp_directory_path()) + "/values-XXXXXX" };

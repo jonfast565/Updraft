@@ -114,14 +114,14 @@ std::optional<OwnParts::Place> OwnParts::server(const AgentConfig& c)
 std::optional<OwnParts::Place> OwnParts::application(const std::string& folder, const std::string& name,
                                                      const std::string& identifier)
 {
-    Place p
+    Place place
     {
         folder,
         folder + "/" + name,
         {}
     };
 
-    const auto about = mac_apps::AppBundle::read(p.program);
+    const auto about = mac_apps::AppBundle::read(place.program);
 
     if (about && about->identifier != identifier)
     {
@@ -130,10 +130,10 @@ std::optional<OwnParts::Place> OwnParts::application(const std::string& folder, 
 
     if (about)
     {
-        p.version = valid(about->version);
+        place.version = valid(about->version);
     }
 
-    return p;
+    return place;
 }
 
 std::optional<OwnParts::Place> OwnParts::folder(const std::string& dir)
@@ -158,8 +158,8 @@ std::optional<OwnParts::Place> OwnParts::registered(const AgentConfig& c, const 
 
     const auto value = [&](const char* key)
     {
-        uds::RegValue v;
-        return registry->get("HKLM\\Software\\" + name, key, &v) ? v.data : std::string();
+        uds::RegValue regValue;
+        return registry->get("HKLM\\Software\\" + name, key, &regValue) ? regValue.data : std::string();
     };
 
     const std::string dir = value("InstallDir");
@@ -180,8 +180,8 @@ std::optional<OwnParts::Place> OwnParts::registered(const AgentConfig& c, const 
 
 std::string OwnParts::valid(const std::string& version)
 {
-    const auto v = base::Version::parse(base::Text::trimmed(version));
-    return v ? v->toString() : std::string();
+    const auto parsedVersion = base::Version::parse(base::Text::trimmed(version));
+    return parsedVersion ? parsedVersion->toString() : std::string();
 }
 
 } // namespace updraft::agent

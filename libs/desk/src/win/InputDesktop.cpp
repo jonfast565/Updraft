@@ -15,24 +15,24 @@ namespace updraft::desk
 bool InputDesktop::follow()
 {
     thread_local InputDesktop mine;
-    const HDESK d = OpenInputDesktop(0, FALSE, GENERIC_ALL);
+    const HDESK inputDesktop = OpenInputDesktop(0, FALSE, GENERIC_ALL);
 
-    if (!d)
+    if (!inputDesktop)
     {
         return false;
     }
 
-    std::wstring name = nameOf(d);
+    std::wstring name = nameOf(inputDesktop);
 
     if (mine.m_desk && name == mine.m_name)
     {
-        CloseDesktop(d);
+        CloseDesktop(inputDesktop);
         return true;
     }
 
-    if (!SetThreadDesktop(d))
+    if (!SetThreadDesktop(inputDesktop))
     {
-        CloseDesktop(d);
+        CloseDesktop(inputDesktop);
         return false;
     }
 
@@ -41,22 +41,22 @@ bool InputDesktop::follow()
         CloseDesktop(mine.m_desk);
     }
 
-    mine.m_desk = d;
+    mine.m_desk = inputDesktop;
     mine.m_name = std::move(name);
     return true;
 }
 
 bool InputDesktop::followed()
 {
-    const HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+    const HDESK inputDesktop = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
 
-    if (!d)
+    if (!inputDesktop)
     {
         return false;
     }
 
-    const std::wstring name = nameOf(d);
-    CloseDesktop(d);
+    const std::wstring name = nameOf(inputDesktop);
+    CloseDesktop(inputDesktop);
     return name == nameOf(GetThreadDesktop(GetCurrentThreadId()));
 }
 

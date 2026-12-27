@@ -37,7 +37,7 @@ std::string MachineKey::make(const std::string& machine, std::string_view newSec
 
     const std::string statement =
         Json().set("machine", machine).set("key", Crypto::toBase64(publicHalf(newSecret))).dump();
-    Signatures s;
+    Signatures signatures;
 
     for (const std::string_view key : { newSecret, before })
     {
@@ -53,10 +53,14 @@ std::string MachineKey::make(const std::string& machine, std::string_view newSec
             return {};
         }
 
-        s.list.push_back(*one);
+        signatures.list.push_back(*one);
     }
 
-    return Json().set("format", 1).set("statement", Crypto::toBase64(statement)).set("signatures", s.toJson()).dump();
+    return Json()
+        .set("format", 1)
+        .set("statement", Crypto::toBase64(statement))
+        .set("signatures", signatures.toJson())
+        .dump();
 }
 
 std::optional<MachineKey> MachineKey::parse(std::string_view text, std::string* why)
@@ -82,9 +86,9 @@ std::optional<MachineKey> MachineKey::parse(std::string_view text, std::string* 
         return fail("that is not a machine's statement of its key");
     }
 
-    MachineKey m;
-    m.m_statement = *statement;
-    m.m_signatures = *signatures;
+    MachineKey machineKey;
+    machineKey.m_statement = *statement;
+    machineKey.m_signatures = *signatures;
     // Its own signature can only be checked with the key inside. Nothing in it counts before that.
     const auto inner = Json::parse(*statement);
     const auto key = inner && inner->isObject() && inner->size() == 2
@@ -96,14 +100,14 @@ std::optional<MachineKey> MachineKey::parse(std::string_view text, std::string* 
         return fail("that is not a machine's statement of its key");
     }
 
-    if (!m.follows(*key))
+    if (!machineKey.follows(*key))
     {
         return fail("the machine's statement is not signed with the key it names");
     }
 
-    m.m_machine = (*inner)["machine"].asString();
-    m.m_key = *key;
-    return m;
+    machineKey.m_machine = (*inner)["machine"].asString();
+    machineKey.m_key = *key;
+    return machineKey;
 }
 
 bool MachineKey::follows(std::string_view keyBefore) const

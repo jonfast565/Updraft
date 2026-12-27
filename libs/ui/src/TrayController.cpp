@@ -26,38 +26,38 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
 {
     QPixmap pm(64, 64);
     pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
+    QPainter painter(&pm);
+    painter.setRenderHint(QPainter::Antialiasing);
     QColor base = monochrome ? QColor(Qt::black) : QColor("#3b82f6");
-    p.setBrush(base);
-    p.setPen(Qt::NoPen);
-    p.drawRect(6, 6, 52, 52);
+    painter.setBrush(base);
+    painter.setPen(Qt::NoPen);
+    painter.drawRect(6, 6, 52, 52);
 
     // A template image (macOS) only has shape, not colour: the glyph must be cut out of the disc to show at all.
     if (monochrome)
     {
-        p.setCompositionMode(QPainter::CompositionMode_Clear);
+        painter.setCompositionMode(QPainter::CompositionMode_Clear);
     }
 
-    p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
-    p.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    painter.setBrush(Qt::NoBrush);
 
     if (s == TrayState::Working && progress >= 0)
     {
         // progress ring: a thin full track, and a thick arc clockwise from 12 o'clock for how far the job is
         QColor track(Qt::white);
         track.setAlpha(monochrome ? 255 : 90);
-        p.setPen(QPen(track, 2));
-        p.drawEllipse(17, 17, 30, 30);
-        p.setPen(QPen(Qt::white, 7, Qt::SolidLine, Qt::FlatCap));
+        painter.setPen(QPen(track, 2));
+        painter.drawEllipse(17, 17, 30, 30);
+        painter.setPen(QPen(Qt::white, 7, Qt::SolidLine, Qt::FlatCap));
 
         const int span = int(-360 * 16 * std::clamp(progress, 0.0, 1.0));
         if (span != 0)
         {
-            p.drawArc(17, 17, 30, 30, 90 * 16, span);
+            painter.drawArc(17, 17, 30, 30, 90 * 16, span);
         }
 
-        p.end();
+        painter.end();
         QIcon icon(pm);
         icon.setIsMask(monochrome);
         return icon;
@@ -67,34 +67,34 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
     {
         // glyph in the disc: an up arrow (idle), arrows/dots/bang for other states
     case TrayState::Idle:
-        p.drawLine(32, 44, 32, 20);
-        p.drawLine(22, 29, 32, 19);
-        p.drawLine(42, 29, 32, 19);
+        painter.drawLine(32, 44, 32, 20);
+        painter.drawLine(22, 29, 32, 19);
+        painter.drawLine(42, 29, 32, 19);
         break;
     case TrayState::UpdateAvailable:
-        p.drawLine(32, 20, 32, 44);
-        p.drawLine(22, 35, 32, 45);
-        p.drawLine(42, 35, 32, 45);
+        painter.drawLine(32, 20, 32, 44);
+        painter.drawLine(22, 35, 32, 45);
+        painter.drawLine(42, 35, 32, 45);
         break;
     case TrayState::Working:
     case TrayState::Checking:
-        p.drawArc(20, 20, 24, 24, 40 * 16, 270 * 16);
+        painter.drawArc(20, 20, 24, 24, 40 * 16, 270 * 16);
         break;
     case TrayState::Paused:
-        p.drawLine(25, 22, 25, 42);
-        p.drawLine(39, 22, 39, 42);
+        painter.drawLine(25, 22, 25, 42);
+        painter.drawLine(39, 22, 39, 42);
         break;
     case TrayState::Error:
-        p.drawLine(32, 20, 32, 35);
-        p.drawPoint(32, 44);
+        painter.drawLine(32, 20, 32, 35);
+        painter.drawPoint(32, 44);
         break;
     case TrayState::Offline:
-        p.drawLine(22, 22, 42, 42);
-        p.drawLine(42, 22, 22, 42);
+        painter.drawLine(22, 22, 42, 42);
+        painter.drawLine(42, 22, 22, 42);
         break;
     }
 
-    p.end();
+    painter.end();
     QIcon icon(pm);
     icon.setIsMask(monochrome); // macOS template image: adapts to light/dark menu bars
     return icon;
@@ -197,24 +197,24 @@ void TrayController::updateReady()
 
     for (const QJsonValue& v : m_agent->products())
     {
-        const ProductView p(v.toObject());
+        const ProductView view(v.toObject());
 
-        if (p.available().isEmpty() || !(p.asks() || p.updateHeld().isEmpty()) || m_ready.size() == kReady)
+        if (view.available().isEmpty() || !(view.asks() || view.updateHeld().isEmpty()) || m_ready.size() == kReady)
         {
             continue;
         }
 
-        auto* a =
-            new QAction(ui_style::icon(ui_style::Glyph::Update),
-                        tr("%1 %2 is ready…").arg(p.name(), p.available()).replace(u'&', QStringLiteral("&&")), this);
-        auto onTriggered = [this, name = p.name()]
+        auto* qAction = new QAction(
+            ui_style::icon(ui_style::Glyph::Update),
+            tr("%1 %2 is ready…").arg(view.name(), view.available()).replace(u'&', QStringLiteral("&&")), this);
+        auto onTriggered = [this, name = view.name()]
         {
             emit productRequested(name);
         };
 
-        connect(a, &QAction::triggered, this, std::move(onTriggered));
-        m_menu.insertAction(m_readyEnd, a);
-        m_ready << a;
+        connect(qAction, &QAction::triggered, this, std::move(onTriggered));
+        m_menu.insertAction(m_readyEnd, qAction);
+        m_ready << qAction;
     }
 }
 
@@ -225,12 +225,12 @@ void TrayController::updateMaintenance()
 
     for (const QJsonValue& v : m_agent->products())
     {
-        const QJsonObject p = v.toObject();
-        const QString name = p.value("name").toString();
-        const QString version = p.value("installed").toString();
-        const QString dir = p.value("changeDir").toString();
+        const QJsonObject object = v.toObject();
+        const QString name = object.value("name").toString();
+        const QString version = object.value("installed").toString();
+        const QString dir = object.value("changeDir").toString();
 
-        if (!p.value("repairable").toBool())
+        if (!object.value("repairable").toBool())
         {
             continue;
         }
@@ -272,20 +272,20 @@ void TrayController::change(const QString& dir, const QString& product)
 
 void TrayController::update()
 {
-    const TrayState s = m_managed ? TrayState::Idle : m_agent->trayState();
-    const QJsonObject p = m_agent->progressNow();
+    const TrayState state = m_managed ? TrayState::Idle : m_agent->trayState();
+    const QJsonObject progressNow = m_agent->progressNow();
     const QString tip = m_managed ? tr("Updraft: an administrator manages the updates")
-                                  : QtAgentClient::trayTooltip(s, m_agent->status(), p);
+                                  : QtAgentClient::trayTooltip(state, m_agent->status(), progressNow);
 #ifdef Q_OS_MACOS
     constexpr bool mono = true;
 #else
     constexpr bool mono = false;
 #endif
-    const bool working = s == TrayState::Working && !p.isEmpty();
-    m_tray.setIcon(iconFor(s, mono, working ? p.value("progress").toDouble() : -1));
+    const bool working = state == TrayState::Working && !progressNow.isEmpty();
+    m_tray.setIcon(iconFor(state, mono, working ? progressNow.value("progress").toDouble() : -1));
     m_tray.setToolTip(tip);
     m_status->setText(tip);
-    m_time->setText(QtAgentClient::progressTimeText(p));
+    m_time->setText(QtAgentClient::progressTimeText(progressNow));
     m_time->setVisible(working && !m_time->text().isEmpty());
 
     if (working && !m_tick.isActive())

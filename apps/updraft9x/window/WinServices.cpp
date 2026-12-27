@@ -39,9 +39,9 @@ std::vector<std::string> WinServices::names()
 {
     constexpr DWORD kPart = 32 * 1024; // NT 3.x and XP take no more than 64 KB at once
     std::vector<std::string> out;
-    const WinServicesCalls* c = WinServicesCalls::get();
+    const WinServicesCalls* calls = WinServicesCalls::get();
     const SC_HANDLE manager =
-        c ? c->manager(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE) : nullptr;
+        calls ? calls->manager(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE) : nullptr;
 
     std::vector<ENUM_SERVICE_STATUSA> part(kPart / sizeof(ENUM_SERVICE_STATUSA));
     DWORD needed = 0;
@@ -49,7 +49,8 @@ std::vector<std::string> WinServices::names()
     DWORD next = 0;
     for (bool more = manager != nullptr; more;)
     {
-        const bool all = c->list(manager, SERVICE_WIN32, SERVICE_STATE_ALL, part.data(), kPart, &needed, &count, &next);
+        const bool all =
+            calls->list(manager, SERVICE_WIN32, SERVICE_STATE_ALL, part.data(), kPart, &needed, &count, &next);
         more = !all && GetLastError() == ERROR_MORE_DATA && count > 0;
 
         for (DWORD i = 0; (all || more) && i < count; ++i)
@@ -60,7 +61,7 @@ std::vector<std::string> WinServices::names()
 
     if (manager)
     {
-        c->close(manager);
+        calls->close(manager);
     }
 
     std::sort(out.begin(), out.end());
@@ -69,39 +70,41 @@ std::vector<std::string> WinServices::names()
 
 legacy::Program WinServices::about(const std::string& name)
 {
-    legacy::Program p;
-    p.id = "service " + name;
-    p.name = name;
-    p.service = true;
-    const Service s(name, SERVICE_QUERY_STATUS);
+    legacy::Program program;
+    program.id = "service " + name;
+    program.name = name;
+    program.service = true;
+    const Service service(name, SERVICE_QUERY_STATUS);
 
-    if (!s)
+    if (!service)
     {
-        return p.window = "Service", p.fixed = reason(s.error()), p;
+        return program.window = "Service", program.fixed = reason(service.error()), program;
     }
 
-    const DWORD state = s.state();
-    p.window = state == SERVICE_RUNNING   ? "Service, runs"
-               : state == SERVICE_STOPPED ? "Service, stopped"
-                                          : "Service, busy";
-    return p;
+    const DWORD state = service.state();
+    program.window = state == SERVICE_RUNNING   ? "Service, runs"
+                     : state == SERVICE_STOPPED ? "Service, stopped"
+                                                : "Service, busy";
+    return program;
 }
 
 std::string WinServices::restart(const std::string& name)
 {
-    Service s(name, SERVICE_QUERY_STATUS | SERVICE_START | SERVICE_STOP);
+    Service service(name, SERVICE_QUERY_STATUS | SERVICE_START | SERVICE_STOP);
 
-    if (!s || !s.stop())
+    if (!service || !service.stop())
     {
-        return reason(s.error());
+        return reason(service.error());
     }
 
-    if (!s.comesTo(SERVICE_STOPPED))
+    if (!service.comesTo(SERVICE_STOPPED))
     {
         return "It did not stop in time.";
     }
 
-    return s.start() && s.comesTo(SERVICE_RUNNING) ? "" : "It stopped, but did not start again. Tell an administrator.";
+    return service.start() && service.comesTo(SERVICE_RUNNING)
+               ? ""
+               : "It stopped, but did not start again. Tell an administrator.";
 }
 
 } // namespace updraft::win9x

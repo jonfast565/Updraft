@@ -38,8 +38,8 @@ struct Approvals : TrustFolder, AccountsQuickWorld
 
     void ask(const std::string& request)
     {
-        const auto a = s.call("POST", "/admin/requests", s.token("oscar"), base::Json().set("request", request));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
+        const auto answer = s.call("POST", "/admin/requests", s.token("oscar"), base::Json().set("request", request));
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 
     void openApprovals()

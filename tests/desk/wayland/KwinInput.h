@@ -37,16 +37,16 @@ public:
             return false;
         }
 
-        auto r = m_bus->call("org.kde.KWin", "/org/kde/KWin/EIS/RemoteDesktop", "org.kde.KWin.EIS.RemoteDesktop",
-                             "connectToEIS", { std::int32_t(3) });
+        auto answer = m_bus->call("org.kde.KWin", "/org/kde/KWin/EIS/RemoteDesktop", "org.kde.KWin.EIS.RemoteDesktop",
+                                  "connectToEIS", { std::int32_t(3) });
 
-        if (!r.ok || r.message.fds.empty())
+        if (!answer.ok || answer.message.fds.empty())
         {
-            *err = "connectToEIS: " + r.error;
+            *err = "connectToEIS: " + answer.error;
             return false;
         }
 
-        m_input = updraft::desk::EisInput::connect(std::move(r.message.fds.front()), err);
+        m_input = updraft::desk::EisInput::connect(std::move(answer.message.fds.front()), err);
         return m_input != nullptr;
     }
 
@@ -104,14 +104,14 @@ private:
         {
         case InputEvent::Kind::Move:
         {
-            updraft::desk::PortalStream s;
+            updraft::desk::PortalStream stream;
 
             if (const char* id = std::getenv("KWIN_MAPPING"))
             {
-                s.mapping = id;
+                stream.mapping = id;
             }
 
-            return m_input->move(s, e.x, e.y, err);
+            return m_input->move(stream, e.x, e.y, err);
         }
         case InputEvent::Kind::Button:
             return m_input->button(kButtons[int(e.button)], e.down, err);

@@ -45,9 +45,9 @@ public:
 
     int u8(int max)
     {
-        const int v = num<std::uint8_t>();
-        check(v <= max);
-        return v;
+        const int number = num<std::uint8_t>();
+        check(number <= max);
+        return number;
     }
 
     bool flag() { return u8(1) == 1; }
@@ -70,9 +70,9 @@ public:
 
     std::string_view rest()
     {
-        const std::string_view r = m_s;
+        const std::string_view currentText = m_s;
         m_s = {};
-        return r;
+        return currentText;
     }
 
     void check(bool ok) { m_ok = m_ok && ok; }

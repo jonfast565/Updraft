@@ -76,14 +76,14 @@ std::uint64_t Sfx::le(const char* p, int bytes)
 
 std::string Sfx::le64(std::uint64_t v)
 {
-    std::string s(8, '\0');
+    std::string text(8, '\0');
 
     for (int i = 0; i < 8; ++i)
     {
-        s[size_t(i)] = char((v >> (8 * i)) & 0xff);
+        text[size_t(i)] = char((v >> (8 * i)) & 0xff);
     }
 
-    return s;
+    return text;
 }
 
 // Exactly `n` bytes at `at`, or nullopt.
@@ -96,15 +96,15 @@ std::optional<std::string> Sfx::readAt(std::ifstream& f, std::int64_t at, std::s
         return std::nullopt;
     }
 
-    std::string s(n, '\0');
-    f.read(s.data(), std::streamsize(n));
+    std::string text(n, '\0');
+    f.read(text.data(), std::streamsize(n));
 
     if (std::size_t(f.gcount()) != n)
     {
         return std::nullopt;
     }
 
-    return s;
+    return text;
 }
 
 bool Sfx::copyBytes(std::ifstream& in, std::int64_t count, std::ofstream& out)
@@ -139,29 +139,29 @@ std::int64_t Sfx::certificateTableOffset(std::ifstream& f, std::int64_t fileSize
     }
 
     const std::int64_t pe = std::int64_t(le(dos->data() + 0x3c, 4));
-    std::optional<std::string> h =
+    std::optional<std::string> content =
         readAt(f, pe, 24 + 240); // "PE\0\0", COFF header, optional header incl. data directories (PE32+)
 
-    if (!h)
+    if (!content)
     {
-        h = readAt(f, pe, 24 + 96 + 5 * 8);
+        content = readAt(f, pe, 24 + 96 + 5 * 8);
     }
 
-    if (!h || std::memcmp(h->data(), "PE\0\0", 4) != 0)
+    if (!content || std::memcmp(content->data(), "PE\0\0", 4) != 0)
     {
         return 0;
     }
 
-    const auto magic = le(h->data() + 24, 2);
+    const auto magic = le(content->data() + 24, 2);
     const int dirs = magic == 0x20b ? 24 + 112 : (magic == 0x10b ? 24 + 96 : -1);
 
-    if (dirs < 0 || std::int64_t(h->size()) < dirs + 5 * 8)
+    if (dirs < 0 || std::int64_t(content->size()) < dirs + 5 * 8)
     {
         return 0;
     }
 
-    const std::int64_t off = std::int64_t(le(h->data() + dirs + 4 * 8, 4));
-    const std::int64_t len = std::int64_t(le(h->data() + dirs + 4 * 8 + 4, 4));
+    const std::int64_t off = std::int64_t(le(content->data() + dirs + 4 * 8, 4));
+    const std::int64_t len = std::int64_t(le(content->data() + dirs + 4 * 8 + 4, 4));
     return off && len && off + len <= fileSize ? off : 0;
 }
 
@@ -185,9 +185,9 @@ Result<EmbeddedPackage> Sfx::parseTrailer(std::ifstream& f, std::int64_t end, in
         if (std::memcmp(magic->data(), kMagic, 8) == 0)
         {
             const std::int64_t at = end - pad - kTrailer;
-            const auto t = readAt(f, at, 8);
+            const auto content = readAt(f, at, 8);
             // compare unsigned: a size >= 2^63 must not turn negative
-            const std::uint64_t size = t ? le(t->data(), 8) : 0;
+            const std::uint64_t size = content ? le(content->data(), 8) : 0;
 
             if (size == 0 || size > std::uint64_t(at))
             {
@@ -267,10 +267,10 @@ Result<bool> Sfx::write(const std::string& stubPath, const std::string& packageP
         return bool(out.write(trailer.data(), std::streamsize(trailer.size())));
     };
 
-    auto r = writeAtomically(outPath, fill);
-    if (!r)
+    auto atomically = writeAtomically(outPath, fill);
+    if (!atomically)
     {
-        return r;
+        return atomically;
     }
 
     fs::permissions(outPath, fs::status(stubPath, ec).permissions(), ec);
@@ -305,48 +305,48 @@ Result<EmbeddedPackage> Sfx::find(const std::string& exePath)
 
 Result<std::string> Sfx::readSignature(const std::string& exePath)
 {
-    const auto e = find(exePath);
+    const auto found = find(exePath);
 
-    if (!e.ok())
+    if (!found.ok())
     {
-        return e.error();
+        return found.error();
     }
 
-    if (e->sigSize == 0)
+    if (found->sigSize == 0)
     {
         return std::string();
     }
 
     std::ifstream in(exePath, std::ios::binary);
-    const auto s = in ? readAt(in, e->sigOffset, size_t(e->sigSize)) : std::nullopt;
+    const auto content = in ? readAt(in, found->sigOffset, size_t(found->sigSize)) : std::nullopt;
 
-    if (!s)
+    if (!content)
     {
         return ioErr("cannot read " + exePath);
     }
 
-    return *s;
+    return *content;
 }
 
 Result<bool> Sfx::copyPackage(const std::string& exePath, const std::string& destPath)
 {
-    const auto e = find(exePath);
+    const auto found = find(exePath);
 
-    if (!e.ok())
+    if (!found.ok())
     {
-        return e.error();
+        return found.error();
     }
 
     std::ifstream in(exePath, std::ios::binary);
 
-    if (!in || !in.seekg(e->offset))
+    if (!in || !in.seekg(found->offset))
     {
         return ioErr("cannot read " + exePath);
     }
 
     const auto fill = [&](std::ofstream& out)
     {
-        return copyBytes(in, e->size, out);
+        return copyBytes(in, found->size, out);
     };
 
     return writeAtomically(destPath, fill);

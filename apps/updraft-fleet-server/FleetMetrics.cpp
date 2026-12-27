@@ -138,14 +138,14 @@ void FleetMetrics::versions(MetricsText* out) const
 
     for (std::size_t i = 0; i < rows->size(); ++i)
     {
-        const updraft::db::Row& q = (*rows)[i];
+        const updraft::db::Row& row = (*rows)[i];
         if (i < kMaxVersions)
         {
-            out->sample({ { "product", q.text(0) }, { "version", q.text(1) } }, double(q.integer(2)));
+            out->sample({ { "product", row.text(0) }, { "version", row.text(1) } }, double(row.integer(2)));
         }
         else
         {
-            others += q.integer(2);
+            others += row.integer(2);
         }
     }
 

@@ -63,11 +63,11 @@ void setResult(OpEnv& env, const std::string& var, const std::optional<std::stri
 
 OpOutcome opFileWrite(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
+    const std::string path = env.path(a.a[0]);
     bool existed = false;
 
     OpOutcome out;
-    if (!env.beginWrite("FileWrite", { p }, p, &existed, &out))
+    if (!env.beginWrite("FileWrite", { path }, path, &existed, &out))
     {
         return out;
     }
@@ -75,18 +75,18 @@ OpOutcome opFileWrite(OpEnv& env, const OpArgs& a)
     std::string data;
 
     std::string err;
-    if (a.flag("append") && existed && !loadText(p, &data, &err))
+    if (a.flag("append") && existed && !loadText(path, &data, &err))
     {
         return fail(err);
     }
 
     data += a.a[1];
-    return store(env, p, data, existed);
+    return store(env, path, data, existed);
 }
 
 OpOutcome opFileReplace(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
+    const std::string path = env.path(a.a[0]);
 
     if (a.a[1].empty())
     {
@@ -96,12 +96,12 @@ OpOutcome opFileReplace(OpEnv& env, const OpArgs& a)
     std::string data;
     std::string err;
 
-    if (!isFile(p))
+    if (!isFile(path))
     {
-        return fail(p + " does not exist");
+        return fail(path + " does not exist");
     }
 
-    if (!loadText(p, &data, &err))
+    if (!loadText(path, &data, &err))
     {
         return fail(err);
     }
@@ -114,17 +114,17 @@ OpOutcome opFileReplace(OpEnv& env, const OpArgs& a)
     bool existed = false;
 
     OpOutcome out;
-    if (!env.beginWrite("FileReplace", { p }, p, &existed, &out))
+    if (!env.beginWrite("FileReplace", { path }, path, &existed, &out))
     {
         return out;
     }
 
-    return store(env, p, Text::replaceAll(data, a.a[1], a.a[2]), existed);
+    return store(env, path, Text::replaceAll(data, a.a[1], a.a[2]), existed);
 }
 
 OpOutcome opWriteIni(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
+    const std::string path = env.path(a.a[0]);
 
     if (a.a[1].empty() || a.a[2].empty())
     {
@@ -134,7 +134,7 @@ OpOutcome opWriteIni(OpEnv& env, const OpArgs& a)
     std::string raw;
 
     std::string err;
-    if (isFile(p) && !loadText(p, &raw, &err))
+    if (isFile(path) && !loadText(path, &raw, &err))
     {
         return fail(err);
     }
@@ -142,28 +142,28 @@ OpOutcome opWriteIni(OpEnv& env, const OpArgs& a)
     bool existed = false;
 
     OpOutcome out;
-    if (!env.beginWrite("WriteINIStr", { p, a.a[1], a.a[2] }, p, &existed, &out))
+    if (!env.beginWrite("WriteINIStr", { path, a.a[1], a.a[2] }, path, &existed, &out))
     {
         return out;
     }
 
     IniText ini = IniText::parse(raw);
     ini.set(a.a[1], a.a[2], a.a[3]);
-    return store(env, p, ini.serialize(), existed);
+    return store(env, path, ini.serialize(), existed);
 }
 
 OpOutcome opDeleteIni(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
+    const std::string path = env.path(a.a[0]);
     std::string raw;
     std::string err;
 
-    if (!isFile(p))
+    if (!isFile(path))
     {
         return {};
     }
 
-    if (!loadText(p, &raw, &err))
+    if (!loadText(path, &raw, &err))
     {
         return fail(err);
     }
@@ -178,23 +178,23 @@ OpOutcome opDeleteIni(OpEnv& env, const OpArgs& a)
     bool existed = false;
 
     OpOutcome out;
-    if (!env.beginWrite("DeleteINIStr", { p, a.a[1], a.a[2] }, p, &existed, &out))
+    if (!env.beginWrite("DeleteINIStr", { path, a.a[1], a.a[2] }, path, &existed, &out))
     {
         return out;
     }
 
     ini.remove(a.a[1], a.a[2]);
-    return store(env, p, ini.serialize(), existed);
+    return store(env, path, ini.serialize(), existed);
 }
 
 OpOutcome opReadIni(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[1]);
+    const std::string path = env.path(a.a[1]);
     std::string raw;
     std::string err;
     std::optional<std::string> v;
 
-    if (isFile(p) && loadText(p, &raw, &err))
+    if (isFile(path) && loadText(path, &raw, &err))
     {
         v = IniText::parse(raw).get(a.a[2], a.a[3]);
     }
@@ -205,7 +205,7 @@ OpOutcome opReadIni(OpEnv& env, const OpArgs& a)
 
 OpOutcome opJsonSet(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
+    const std::string text = env.path(a.a[0]);
     std::string err;
     const auto path = JsonPath::parse(a.a[1], &err);
 
@@ -223,11 +223,11 @@ OpOutcome opJsonSet(OpEnv& env, const OpArgs& a)
 
     base::Json root = base::Json::Object{};
 
-    if (isFile(p))
+    if (isFile(text))
     {
         std::string raw;
 
-        if (!loadText(p, &raw, &err))
+        if (!loadText(text, &raw, &err))
         {
             return fail(err);
         }
@@ -236,7 +236,7 @@ OpOutcome opJsonSet(OpEnv& env, const OpArgs& a)
 
         if (!doc)
         {
-            return fail(p + " is not valid JSON: " + Text::readUtf8(err));
+            return fail(text + " is not valid JSON: " + Text::readUtf8(err));
         }
 
         root = std::move(*doc);
@@ -250,17 +250,17 @@ OpOutcome opJsonSet(OpEnv& env, const OpArgs& a)
     bool existed = false;
 
     OpOutcome out;
-    if (!env.beginWrite("JsonSet", { p, a.a[1] }, p, &existed, &out))
+    if (!env.beginWrite("JsonSet", { text, a.a[1] }, text, &existed, &out))
     {
         return out;
     }
 
-    return store(env, p, JsonPath::write(root), existed);
+    return store(env, text, JsonPath::write(root), existed);
 }
 
 OpOutcome opJsonGet(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[1]);
+    const std::string text = env.path(a.a[1]);
     std::string err;
     const auto path = JsonPath::parse(a.a[2], &err);
 
@@ -272,13 +272,13 @@ OpOutcome opJsonGet(OpEnv& env, const OpArgs& a)
     std::string raw;
     std::optional<std::string> result;
 
-    if (isFile(p) && loadText(p, &raw, &err))
+    if (isFile(text) && loadText(text, &raw, &err))
     {
         if (const auto doc = JsonPath::document(raw, &err))
         {
-            if (const base::Json* v = path->get(*doc))
+            if (const base::Json* json = path->get(*doc))
             {
-                result = JsonPath::text(*v);
+                result = JsonPath::text(*json);
             }
         }
     }

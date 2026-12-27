@@ -413,9 +413,9 @@ bool Line::quoteWord()
         ++to;
     }
 
-    const View w = m_s.substr(m_at, to - m_at);
+    const View view = m_s.substr(m_at, to - m_at);
 
-    if (isWord(at(to)) || std::find(m_r.quoteWords.begin(), m_r.quoteWords.end(), w) == m_r.quoteWords.end())
+    if (isWord(at(to)) || std::find(m_r.quoteWords.begin(), m_r.quoteWords.end(), view) == m_r.quoteWords.end())
     {
         return false;
     }
@@ -432,7 +432,7 @@ bool Line::quoteWord()
         return false;
     }
 
-    return delimited(d, w == u"s" || w == u"tr" || w == u"y" ? 1 : 0);
+    return delimited(d, view == u"s" || view == u"tr" || view == u"y" ? 1 : 0);
 }
 
 bool Line::regex()
@@ -832,14 +832,14 @@ bool Line::word()
     const bool member = m_at > 0 && m_s[m_at - 1] == u'.' && m_r.wordExtra.empty(); // x.then is not the keyword
     if (!member && to - m_at < kMaxMark)
     {
-        const std::string w = ascii(m_at, to, m_r.ignoreCase);
+        const std::string text = ascii(m_at, to, m_r.ignoreCase);
 
-        if (m_r.keywordSet.count(w))
+        if (m_r.keywordSet.count(text))
         {
             return take(to, T::Keyword, false);
         }
 
-        if (m_r.builtinSet.count(w))
+        if (m_r.builtinSet.count(text))
         {
             return take(to, T::Builtin, m_r.vars != Rules::Vars::Perl); // perl: split /,/ takes a pattern
         }

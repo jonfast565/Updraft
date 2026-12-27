@@ -62,19 +62,19 @@ std::string TrayText::humanEta(double s)
         return "--";
     }
 
-    const auto t = std::int64_t(std::ceil(s));
+    const auto result = std::int64_t(std::ceil(s));
 
-    if (t < 60)
+    if (result < 60)
     {
-        return std::to_string(t) + " s";
+        return std::to_string(result) + " s";
     }
 
-    if (t < 3600)
+    if (result < 3600)
     {
-        return std::to_string(t / 60) + " min " + std::to_string(t % 60) + " s";
+        return std::to_string(result / 60) + " min " + std::to_string(result % 60) + " s";
     }
 
-    return std::to_string(t / 3600) + " h " + std::to_string((t % 3600) / 60) + " min";
+    return std::to_string(result / 3600) + " h " + std::to_string((result % 3600) / 60) + " min";
 }
 
 std::string TrayText::progressTimeText(const Json& p)
@@ -84,49 +84,49 @@ std::string TrayText::progressTimeText(const Json& p)
         return {};
     }
 
-    std::string t = base::ProgressText::duration(p["elapsed"].asNumber()) + " elapsed";
+    std::string text = base::ProgressText::duration(p["elapsed"].asNumber()) + " elapsed";
 
     const double left = p["remaining"].asNumber(-1);
     if (left >= 1)
     {
-        t += " · about " + base::ProgressText::duration(left) + " left";
+        text += " · about " + base::ProgressText::duration(left) + " left";
     }
     else if (left >= 0 && p["progress"].asNumber() >= 0.9)
     {
-        t += " · almost done";
+        text += " · almost done";
     }
 
-    return t;
+    return text;
 }
 
 std::string TrayText::working(const Json& p)
 {
-    std::string t = "Updraft: " + p["kind"].asString() + " " + p["product"].asString() + " " + p["version"].asString() +
-                    " (" + std::to_string(int(p["progress"].asNumber() * 100)) + "%)";
+    std::string text = "Updraft: " + p["kind"].asString() + " " + p["product"].asString() + " " +
+                       p["version"].asString() + " (" + std::to_string(int(p["progress"].asNumber() * 100)) + "%)";
 
     if (p["of"].asInt() > 1)
     {
-        t += " · " + std::to_string(p["number"].asInt()) + " of " + std::to_string(p["of"].asInt());
+        text += " · " + std::to_string(p["number"].asInt()) + " of " + std::to_string(p["of"].asInt());
     }
 
     const bool download = p["phase"].asString() == "download";
 
     if (download && p.contains("rate"))
     {
-        t += " · " + base::Text::bytesIec(p["rate"].asNumber()) + "/s";
+        text += " · " + base::Text::bytesIec(p["rate"].asNumber()) + "/s";
     }
 
     const double left = p["remaining"].asNumber(-1);
     if (left >= 1)
     {
-        t += " · about " + base::ProgressText::duration(left) + " left";
+        text += " · about " + base::ProgressText::duration(left) + " left";
     }
     else if (download && p.contains("eta"))
     {
-        t += " · download ETA " + humanEta(p["eta"].asNumber(-1));
+        text += " · download ETA " + humanEta(p["eta"].asNumber(-1));
     }
 
-    return t;
+    return text;
 }
 
 std::string TrayText::tooltip(TrayState s, const Json& st, const Json& p)

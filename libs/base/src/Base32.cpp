@@ -23,7 +23,7 @@ std::string Base32::encode(std::string_view raw)
 
 std::optional<std::string> Base32::decode(std::string_view text)
 {
-    BitReader r(5);
+    BitReader reader(5);
 
     for (char c : text)
     {
@@ -44,15 +44,15 @@ std::optional<std::string> Base32::decode(std::string_view text)
             return std::nullopt;
         }
 
-        r.add(std::uint32_t(at));
+        reader.add(std::uint32_t(at));
     }
 
-    if (!r.clean())
+    if (!reader.clean())
     {
         return std::nullopt;
     }
 
-    return r.take();
+    return reader.take();
 }
 
 } // namespace updraft::base

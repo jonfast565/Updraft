@@ -40,14 +40,14 @@ Duplication::Got Duplication::next(Frame* out, UINT waitMs, PointerTeller& apart
 {
     DXGI_OUTDUPL_FRAME_INFO info{};
     ComPtr<IDXGIResource> resource;
-    const HRESULT r = m_dup->AcquireNextFrame(waitMs, &info, &resource);
+    const HRESULT status = m_dup->AcquireNextFrame(waitMs, &info, &resource);
 
-    if (r == DXGI_ERROR_WAIT_TIMEOUT)
+    if (status == DXGI_ERROR_WAIT_TIMEOUT)
     {
         return Got::Nothing;
     }
 
-    if (FAILED(r))
+    if (FAILED(status))
     {
         return Got::Lost;
     }
@@ -277,35 +277,35 @@ void Duplication::readPointer(const DXGI_OUTDUPL_FRAME_INFO& info)
     }
 
     const bool mono = s.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME;
-    PointerShape p;
-    p.width = int(s.Width);
-    p.height = int(mono ? s.Height / 2 : s.Height);
+    PointerShape shape;
+    shape.width = int(s.Width);
+    shape.height = int(mono ? s.Height / 2 : s.Height);
 
-    if (std::size_t(s.Pitch) * s.Height > bytes.size() || p.width > 512 || p.height > 512)
+    if (std::size_t(s.Pitch) * s.Height > bytes.size() || shape.width > 512 || shape.height > 512)
     {
         return;
     }
 
-    p.argb.resize(std::size_t(p.width) * std::size_t(p.height));
-    p.invert.resize(p.argb.size());
+    shape.argb.resize(std::size_t(shape.width) * std::size_t(shape.height));
+    shape.invert.resize(shape.argb.size());
 
-    for (int y = 0; y < p.height; ++y)
+    for (int y = 0; y < shape.height; ++y)
     {
-        for (int x = 0; x < p.width; ++x)
+        for (int x = 0; x < shape.width; ++x)
         {
-            const std::size_t i = std::size_t(y) * std::size_t(p.width) + std::size_t(x);
+            const std::size_t i = std::size_t(y) * std::size_t(shape.width) + std::size_t(x);
             if (mono)
             {
-                monoPixel(bytes, s, x, y, &p.argb[i], &p.invert[i]);
+                monoPixel(bytes, s, x, y, &shape.argb[i], &shape.invert[i]);
             }
             else
             {
-                colourPixel(bytes, s, x, y, &p.argb[i], &p.invert[i]);
+                colourPixel(bytes, s, x, y, &shape.argb[i], &shape.invert[i]);
             }
         }
     }
 
-    m_pointer = std::move(p);
+    m_pointer = std::move(shape);
     m_hotX = int(s.HotSpot.x);
     m_hotY = int(s.HotSpot.y);
     m_look = PointerPack::look(m_pointer, m_hotX, m_hotY);

@@ -55,52 +55,52 @@ public:
         std::string why;
         for (int i = 0; i < kTextIters / 6; ++i)
         {
-            Book b(legacy::Charset::Name::MacRoman);
-            b.read(i % 4 == 0 ? shown : mutate(rng, shown));
+            Book book(legacy::Charset::Name::MacRoman);
+            book.read(i % 4 == 0 ? shown : mutate(rng, shown));
 
             for (int step = 0; step < 12; ++step)
             {
-                b.choose(any(b.lines().size()) - 1);
-                const auto f = b.field();
+                book.choose(any(book.lines().size()) - 1);
+                const auto field = book.field();
 
-                if (f.control == Book::Control::Check)
+                if (field.control == Book::Control::Check)
                 {
-                    b.check(!f.on);
+                    book.check(!field.on);
                 }
 
-                if (f.control == Book::Control::Choice && !f.choices.empty())
+                if (field.control == Book::Control::Choice && !field.choices.empty())
                 {
-                    b.pick(any(f.choices.size() - 1));
+                    book.pick(any(field.choices.size() - 1));
                 }
 
-                if (f.control == Book::Control::Text)
+                if (field.control == Book::Control::Text)
                 {
-                    b.type(mutate(rng, "10.0.0.1:80, mon"));
+                    book.type(mutate(rng, "10.0.0.1:80, mon"));
                 }
 
-                b.about();
-                auto all = b.buttons();
+                book.about();
+                auto all = book.buttons();
                 REQUIRE(all.size() <= std::size_t(Book::kMostButtons));
 
                 if (step % 5 == 4)
                 {
-                    all = b.foot();
+                    all = book.foot();
                 }
 
                 const int n = any(all.size());
                 if (n < int(all.size()) && all[std::size_t(n)].can && all[std::size_t(n)].what != Book::Do::Save &&
                     all[std::size_t(n)].what != Book::Do::Join && all[std::size_t(n)].what != Book::Do::Choose)
                 {
-                    b.press(all[std::size_t(n)].what);
+                    book.press(all[std::size_t(n)].what);
                 }
             }
 
-            if (b.waiting() > 0)
+            if (book.waiting() > 0)
             {
-                REQUIRE_MESSAGE(settings::SettingsEdit::parse(b.changes(), &why), why);
+                REQUIRE_MESSAGE(settings::SettingsEdit::parse(book.changes(), &why), why);
             }
 
-            b.joining(mutate(rng, kSettings));
+            book.joining(mutate(rng, kSettings));
         }
     }
 
@@ -115,19 +115,19 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             why.clear();
-            const auto c = legacy::Config::fromJson(mutate(rng, kSettings), paths, &why);
+            const auto config = legacy::Config::fromJson(mutate(rng, kSettings), paths, &why);
 
-            if (!c)
+            if (!config)
             {
                 ++refused;
                 REQUIRE(!why.empty());
                 continue;
             }
 
-            REQUIRE(!c->products.empty());
-            REQUIRE(c->updates.text().size() >= 2);
+            REQUIRE(!config->products.empty());
+            REQUIRE(config->updates.text().size() >= 2);
 
-            for (const legacy::Product& p : c->products)
+            for (const legacy::Product& p : config->products)
             {
                 REQUIRE(legacy::Paths::validName(p.name));
             }
@@ -149,10 +149,10 @@ public:
         {
             std::string why;
 
-            const auto n = legacy::Download::length(mutate(rng, head), &why);
-            if (n)
+            const auto length = legacy::Download::length(mutate(rng, head), &why);
+            if (length)
             {
-                REQUIRE(*n >= -1);
+                REQUIRE(*length >= -1);
             }
             else
             {
@@ -162,18 +162,18 @@ public:
 
             legacy::Download::gopherError(mutate(rng, std::string("3Not here\t\terror.host\t1\r\n.\r\n")));
             why.clear();
-            const auto a = legacy::Address::parse(
+            const auto address = legacy::Address::parse(
                 mutate(rng, std::string(i % 2 ? "gopher://server:7070/1/my%20files" : "http://server:81/updates")),
                 paths, &why);
 
-            if (!a)
+            if (!address)
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
-            const std::string asked = a->under("a b").path(); // one line, whatever was typed
-            if (a->kind() != legacy::Address::Kind::Folder)
+            const std::string asked = address->under("a b").path(); // one line, whatever was typed
+            if (address->kind() != legacy::Address::Kind::Folder)
             {
                 REQUIRE(asked.find_first_of("\r\n\t") == std::string::npos);
             }
@@ -194,9 +194,9 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             why.clear();
-            const auto s = legacy::State::fromJson(mutate(rng, kRecord), &why);
+            const auto state = legacy::State::fromJson(mutate(rng, kRecord), &why);
 
-            if (!s)
+            if (!state)
             {
                 ++refused;
                 REQUIRE(!why.empty());
@@ -204,9 +204,9 @@ public:
             }
 
             const auto again =
-                legacy::State::fromJson(s->toJson(), &why); // what was accepted can be written and read again
+                legacy::State::fromJson(state->toJson(), &why); // what was accepted can be written and read again
             REQUIRE_MESSAGE(again, why);
-            UPDRAFT_COMPARE(again->toJson(), s->toJson());
+            UPDRAFT_COMPARE(again->toJson(), state->toJson());
         }
 
         REQUIRE(refused > kTextIters / 4);

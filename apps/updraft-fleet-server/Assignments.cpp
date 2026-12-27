@@ -146,17 +146,17 @@ std::map<std::string, Json> Assignments::all(updraft::db::Database& db, const st
          db.query("SELECT assignment, machine, number FROM assignment_machines WHERE done = 0" + mine, which)
              .value_or(updraft::db::Rows{}))
     {
-        const auto a = by.find(r.integer(0));
+        const auto found = by.find(r.integer(0));
 
-        if (a == by.end())
+        if (found == by.end())
         {
             continue;
         }
 
-        for (const std::string& p : a->second.packages)
+        for (const std::string& p : found->second.packages)
         {
-            auto& i = items[r.text(1)][p];
-            i = { std::max(i.number, r.integer(2)), i.required || a->second.required };
+            auto& one = items[r.text(1)][p];
+            one = { std::max(one.number, r.integer(2)), one.required || found->second.required };
         }
     }
 
@@ -196,7 +196,7 @@ std::map<std::string, Json> Assignments::all(updraft::db::Database& db, const st
 
 Assignments::Steering Assignments::steering(updraft::db::Database& db, const SmartGroups& groups)
 {
-    Steering s;
+    Steering steering;
 
     const auto conditions = groups.conditions();
     for (const One& a : load(db))
@@ -206,15 +206,15 @@ Assignments::Steering Assignments::steering(updraft::db::Database& db, const Sma
             continue;
         }
 
-        s.tags.merge(a.target.steeredBy(conditions));
+        steering.tags.merge(a.target.steeredBy(conditions));
 
         for (const auto* p : { &a.target.include, &a.target.except })
         {
-            s.smart.insert(p->smart.begin(), p->smart.end());
+            steering.smart.insert(p->smart.begin(), p->smart.end());
         }
     }
 
-    return s;
+    return steering;
 }
 
 std::string Assignments::steeringRefusal(const std::string& what)
@@ -224,16 +224,16 @@ std::string Assignments::steeringRefusal(const std::string& what)
 
 Assignments::Fleet Assignments::fleet(TimePoint now) const
 {
-    Fleet f;
+    Fleet fleet;
 
     const Json all = m_machines.machines(now, true);
     for (const Json& m : all["machines"].array())
     {
-        f.machines.push_back({ m["id"].asString(), strings(m["host_groups"]), strings(m["tags"]), m["facts"] });
-        f.reports[m["id"].asString()] = m;
+        fleet.machines.push_back({ m["id"].asString(), strings(m["host_groups"]), strings(m["tags"]), m["facts"] });
+        fleet.reports[m["id"].asString()] = m;
     }
 
-    return f;
+    return fleet;
 }
 
 std::optional<Catalog> Assignments::catalogue() const
@@ -246,26 +246,26 @@ std::optional<Catalog> Assignments::catalogue() const
 Assignments::Reach Assignments::reach(const Selector& s, const Fleet& f) const
 {
     const auto conditions = MachineSorting::groups(m_db).conditions();
-    Reach r;
+    Reach reach;
 
     for (const auto& m : f.machines)
     {
-        const Verdict v = s.matches(m, conditions);
-        if (v == Verdict::Pass)
+        const Verdict verdict = s.matches(m, conditions);
+        if (verdict == Verdict::Pass)
         {
-            r.yes.push_back(m.id);
+            reach.yes.push_back(m.id);
         }
-        else if (v == Verdict::Fail)
+        else if (verdict == Verdict::Fail)
         {
-            r.no.insert(m.id);
+            reach.no.insert(m.id);
         }
         else
         {
-            ++r.unknown;
+            ++reach.unknown;
         }
     }
 
-    return r;
+    return reach;
 }
 
 // Unknown when the machine doesn't tell: then nothing says that it is missing. What it said about an earlier number no
@@ -298,16 +298,16 @@ Assignments::State Assignments::stateOf(const std::string& package, const Json& 
         return { "missing", "removed" };
     }
 
-    const Json& m = report["software"]["missing"][package];
-    return { "missing", m["number"].asInt() >= row.number ? m["why"].asString() : std::string() };
+    const Json& one = report["software"]["missing"][package];
+    return { "missing", one["number"].asInt() >= row.number ? one["why"].asString() : std::string() };
 }
 
 // Rises even when the database was set back: machines remember the last one.
 std::int64_t Assignments::nextNumber(TimePoint now) const
 {
-    const auto r = m_db.queryRow("SELECT MAX(number) FROM assignment_machines");
+    const auto row = m_db.queryRow("SELECT MAX(number) FROM assignment_machines");
     return std::max<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count(),
-                                  r ? r->integer(0) + 1 : 1);
+                                  row ? row->integer(0) + 1 : 1);
 }
 
 bool Assignments::give(std::int64_t id, const std::vector<std::string>& to, bool automatic, TimePoint now) const
@@ -382,56 +382,57 @@ Json Assignments::describe(const One& a, const Fleet& f, bool withRows) const
 
         for (const std::string& p : a.packages)
         {
-            const State s = report == f.reports.end() ? State{ "unknown", {} } : stateOf(p, report->second, r);
-            gone += *s.name == 'm';
-            unsure += *s.name == 'u';
+            const State state = report == f.reports.end() ? State{ "unknown", {} } : stateOf(p, report->second, r);
+            gone += *state.name == 'm';
+            unsure += *state.name == 'u';
 
             if (withRows && list.size() < kMostRows)
             {
-                list.push(Json().set("machine", r.machine).set("package", p).set("state", s.name).set("why", s.why));
+                list.push(
+                    Json().set("machine", r.machine).set("package", p).set("state", state.name).set("why", state.why));
             }
         }
 
         ++(gone ? missing : unsure ? unknown : has);
     }
 
-    Json o = Json()
-                 .set("id", a.id)
-                 .set("packages", words(a.packages))
-                 .set("target", a.target.toJson())
-                 .set("standing", a.standing)
-                 .set("required", a.required)
-                 .set("by", a.by)
-                 .set("at", a.at);
+    Json json = Json()
+                    .set("id", a.id)
+                    .set("packages", words(a.packages))
+                    .set("target", a.target.toJson())
+                    .set("standing", a.standing)
+                    .set("required", a.required)
+                    .set("by", a.by)
+                    .set("at", a.at);
 
     if (!a.collection.empty())
     {
-        o.set("collection", a.collection);
+        json.set("collection", a.collection);
     }
 
     if (a.asks > 0)
     {
-        o.set("asks", a.asks);
+        json.set("asks", a.asks);
     }
 
-    o.set("machines", std::int64_t(mine.size())).set("has", has).set("missing", missing).set("unknown", unknown);
+    json.set("machines", std::int64_t(mine.size())).set("has", has).set("missing", missing).set("unknown", unknown);
 
     if (withRows)
     {
-        o.set("rows", std::move(list));
+        json.set("rows", std::move(list));
     }
 
-    return o;
+    return json;
 }
 
 Assignments::Answer Assignments::list(TimePoint now) const
 {
-    const Fleet f = fleet(now);
+    const Fleet currentFleet = fleet(now);
     Json all = Json::Array{};
 
     for (const One& a : load(m_db))
     {
-        all.push(describe(a, f, false));
+        all.push(describe(a, currentFleet, false));
     }
 
     return good(Json().set("assignments", std::move(all)));
@@ -439,8 +440,8 @@ Assignments::Answer Assignments::list(TimePoint now) const
 
 Assignments::Answer Assignments::one(std::int64_t id, TimePoint now) const
 {
-    const auto a = find(id);
-    return a ? good(describe(*a, fleet(now), true)) : refuse(404, "there is no such assignment");
+    const auto found = find(id);
+    return found ? good(describe(*found, fleet(now), true)) : refuse(404, "there is no such assignment");
 }
 
 std::string Assignments::selectorProblem(const Selector& s) const
@@ -463,34 +464,34 @@ std::string Assignments::selectorProblem(const Selector& s) const
 Assignments::Answer Assignments::preview(const Json& body, TimePoint now) const
 {
     std::string why;
-    const auto s = Selector::parse(body["target"], &why);
+    const auto parsed = Selector::parse(body["target"], &why);
 
-    if (!s || !(why = selectorProblem(*s)).empty())
+    if (!parsed || !(why = selectorProblem(*parsed)).empty())
     {
         return refuse(400, why);
     }
 
-    const Reach r = reach(*s, fleet(now));
-    return good(Json().set("machines", words(r.yes)).set("undetermined", r.unknown));
+    const Reach currentReach = reach(*parsed, fleet(now));
+    return good(Json().set("machines", words(currentReach.yes)).set("undetermined", currentReach.unknown));
 }
 
 Assignments::Answer Assignments::create(const Json& body, const std::string& who, TimePoint now) const
 {
     std::string why;
-    const auto s = Selector::parse(body["target"], &why);
+    const auto parsed = Selector::parse(body["target"], &why);
 
-    if (!s || !(why = selectorProblem(*s)).empty())
+    if (!parsed || !(why = selectorProblem(*parsed)).empty())
     {
         return refuse(400, why);
     }
 
-    One a;
-    a.target = *s;
-    a.standing = body["standing"].asBool();
-    a.required = body["required"].asBool();
-    a.collection = body["collection"].asString();
+    One otherOne;
+    otherOne.target = *parsed;
+    otherOne.standing = body["standing"].asBool();
+    otherOne.required = body["required"].asBool();
+    otherOne.collection = body["collection"].asString();
 
-    if (a.required && !a.standing)
+    if (otherOne.required && !otherOne.standing)
     {
         return refuse(400, "Only a standing assignment can be required.");
     }
@@ -504,26 +505,26 @@ Assignments::Answer Assignments::create(const Json& body, const std::string& who
 
     const auto hasId = [&](const Catalog::Collection& one)
     {
-        return one.id == a.collection;
+        return one.id == otherOne.collection;
     };
 
-    const auto c = std::ranges::find_if(catalog->collections, hasId);
+    const auto found = std::ranges::find_if(catalog->collections, hasId);
 
-    if (!a.collection.empty() && c == catalog->collections.end())
+    if (!otherOne.collection.empty() && found == catalog->collections.end())
     {
         return refuse(400, "There is no such collection.");
     }
 
-    a.packages = a.collection.empty() ? strings(body["packages"]) : c->packages;
-    std::ranges::sort(a.packages);
-    a.packages.erase(std::unique(a.packages.begin(), a.packages.end()), a.packages.end());
+    otherOne.packages = otherOne.collection.empty() ? strings(body["packages"]) : found->packages;
+    std::ranges::sort(otherOne.packages);
+    otherOne.packages.erase(std::unique(otherOne.packages.begin(), otherOne.packages.end()), otherOne.packages.end());
 
-    if (a.packages.empty() || a.packages.size() > AssignedSoftware::kMax)
+    if (otherOne.packages.empty() || otherOne.packages.size() > AssignedSoftware::kMax)
     {
         return refuse(400, "Say which software.");
     }
 
-    for (const std::string& p : a.packages)
+    for (const std::string& p : otherOne.packages)
     {
         if (!catalog->find(p))
         {
@@ -536,47 +537,47 @@ Assignments::Answer Assignments::create(const Json& body, const std::string& who
         return refuse(409, "There are too many assignments. End some first.");
     }
 
-    const Reach r = reach(a.target, fleet(now));
+    const Reach currentReach = reach(otherOne.target, fleet(now));
 
-    if (r.yes.empty() && !a.standing)
+    if (currentReach.yes.empty() && !otherOne.standing)
     {
         return refuse(409, "No machine matches.");
     }
 
-    if (!body["reach"].integer() || std::int64_t(r.yes.size()) > *body["reach"].integer())
+    if (!body["reach"].integer() || std::int64_t(currentReach.yes.size()) > *body["reach"].integer())
     {
-        return refuse(409, "It would reach " + machines(r.yes.size()) + " now. Look again.");
+        return refuse(409, "It would reach " + machines(currentReach.yes.size()) + " now. Look again.");
     }
 
     updraft::db::Transaction tx(m_db);
     const auto id = m_db.insert(
         "INSERT INTO assignments(collection, packages, target, standing, required, who, made, asks) VALUES (?,?,?,?,?,?,?,0)",
         {
-            a.collection, words(a.packages).dump(), a.target.toJson().dump(), std::int64_t(a.standing),
-            std::int64_t(a.required), who, Time::toIso(now)
+            otherOne.collection, words(otherOne.packages).dump(), otherOne.target.toJson().dump(),
+            std::int64_t(otherOne.standing), std::int64_t(otherOne.required), who, Time::toIso(now)
         });
 
-    if (!id || !give(*id, r.yes, false, now) || !tx.commit())
+    if (!id || !give(*id, currentReach.yes, false, now) || !tx.commit())
     {
         return refuse(500, m_db.lastError());
     }
 
     m_audit.changed("software-assigned", std::to_string(*id),
                     Json()
-                        .set("packages", words(a.packages))
-                        .set("target", a.target.toJson())
-                        .set("machines", std::int64_t(r.yes.size()))
-                        .set("standing", a.standing)
-                        .set("required", a.required),
+                        .set("packages", words(otherOne.packages))
+                        .set("target", otherOne.target.toJson())
+                        .set("machines", std::int64_t(currentReach.yes.size()))
+                        .set("standing", otherOne.standing)
+                        .set("required", otherOne.required),
                     now);
-    return good(Json().set("id", *id).set("machines", std::int64_t(r.yes.size())));
+    return good(Json().set("id", *id).set("machines", std::int64_t(currentReach.yes.size())));
 }
 
 Assignments::Answer Assignments::confirm(std::int64_t id, const Json& body, TimePoint now) const
 {
-    const auto a = find(id);
+    const auto found = find(id);
 
-    if (!a || !a->standing)
+    if (!found || !found->standing)
     {
         return refuse(404, "there is no such assignment");
     }
@@ -584,8 +585,8 @@ Assignments::Answer Assignments::confirm(std::int64_t id, const Json& body, Time
     std::vector<std::string> fresh;
 
     const auto had = rows(id);
-    const Reach r = reach(a->target, fleet(now));
-    for (const std::string& m : r.yes)
+    const Reach currentReach = reach(found->target, fleet(now));
+    for (const std::string& m : currentReach.yes)
     {
         const auto hasMachine = [&](const Row& h)
         {
@@ -618,26 +619,26 @@ Assignments::Answer Assignments::confirm(std::int64_t id, const Json& body, Time
 // Only the machines that lack something: the others have nothing to do again.
 Assignments::Answer Assignments::retry(std::int64_t id, TimePoint now) const
 {
-    const auto a = find(id);
+    const auto found = find(id);
 
-    if (!a)
+    if (!found)
     {
         return refuse(404, "there is no such assignment");
     }
 
-    const Fleet f = fleet(now);
+    const Fleet currentFleet = fleet(now);
     const std::int64_t number = nextNumber(now);
     std::int64_t n = 0;
 
     for (const Row& r : rows(id))
     {
-        const auto report = f.reports.find(r.machine);
+        const auto report = currentFleet.reports.find(r.machine);
         const auto matches = [&](const std::string& p)
         {
             return *stateOf(p, report->second, r).name == 'm';
         };
 
-        const bool lacks = report != f.reports.end() && std::ranges::any_of(a->packages, matches);
+        const bool lacks = report != currentFleet.reports.end() && std::ranges::any_of(found->packages, matches);
         if (!lacks)
         {
             continue;
@@ -658,9 +659,9 @@ Assignments::Answer Assignments::retry(std::int64_t id, TimePoint now) const
 
 Assignments::Answer Assignments::end(std::int64_t id, TimePoint now) const
 {
-    const auto a = find(id);
+    const auto found = find(id);
 
-    if (!a)
+    if (!found)
     {
         return refuse(404, "there is no such assignment");
     }
@@ -672,16 +673,16 @@ Assignments::Answer Assignments::end(std::int64_t id, TimePoint now) const
         return refuse(500, m_db.lastError());
     }
 
-    m_audit.changed("assignment-ended", std::to_string(id), Json().set("packages", words(a->packages)), now);
+    m_audit.changed("assignment-ended", std::to_string(id), Json().set("packages", words(found->packages)), now);
     return good();
 }
 
 Assignments::Answer Assignments::answerRequest(std::int64_t id, const Json& body, const std::string& who,
                                                TimePoint now) const
 {
-    const auto r = m_db.queryRow("SELECT machine, package FROM software_requests WHERE id = ?", { id });
+    const auto row = m_db.queryRow("SELECT machine, package FROM software_requests WHERE id = ?", { id });
 
-    if (!r)
+    if (!row)
     {
         return refuse(404, "Somebody else answered it meanwhile.");
     }
@@ -691,8 +692,8 @@ Assignments::Answer Assignments::answerRequest(std::int64_t id, const Json& body
         return refuse(400, "expected {\"approve\": true or false}");
     }
 
-    const std::string machine = r->text(0);
-    const std::string package = r->text(1);
+    const std::string machine = row->text(0);
+    const std::string package = row->text(1);
     const bool yes = body["approve"].asBool();
 
     const auto catalog = yes ? catalogue() : std::nullopt;
@@ -706,11 +707,11 @@ Assignments::Answer Assignments::answerRequest(std::int64_t id, const Json& body
 
     if (yes)
     {
-        Selector s;
-        s.include.machines = { machine };
+        Selector selector;
+        selector.include.machines = { machine };
         const auto made = m_db.insert(
             "INSERT INTO assignments(collection, packages, target, standing, required, who, made, asks) VALUES ('',?,?,0,0,?,?,0)",
-            { words({ package }).dump(), s.toJson().dump(), who, Time::toIso(now) });
+            { words({ package }).dump(), selector.toJson().dump(), who, Time::toIso(now) });
         ok = ok && made && give(*made, { machine }, false, now);
     }
     else
@@ -743,8 +744,8 @@ bool Assignments::tick(TimePoint now) const
         return false;
     }
 
-    const Fleet f = fleet(now);
-    bool changed = forgetSettled(f, now);
+    const Fleet currentFleet = fleet(now);
+    bool changed = forgetSettled(currentFleet, now);
 
     const auto matches = [](const One& a)
     {
@@ -769,7 +770,7 @@ bool Assignments::tick(TimePoint now) const
             changed = refreshPackages(a, *catalog) || changed;
         }
 
-        changed = (a.standing ? follow(a, f, now) : settle(a, f)) || changed;
+        changed = (a.standing ? follow(a, currentFleet, now) : settle(a, currentFleet)) || changed;
     }
 
     return changed;
@@ -795,7 +796,7 @@ bool Assignments::refreshPackages(const One& a, const Catalog& c) const
 
 bool Assignments::follow(const One& a, const Fleet& f, TimePoint now) const
 {
-    const Reach r = reach(a.target, f);
+    const Reach currentReach = reach(a.target, f);
     const auto had = rows(a.id);
     bool changed = false;
     std::size_t lately = 0;
@@ -805,7 +806,7 @@ bool Assignments::follow(const One& a, const Fleet& f, TimePoint now) const
         const auto since = Time::parseIso(h.since);
         lately += h.automatic && since && now - *since < std::chrono::hours(24);
 
-        if (r.no.contains(h.machine))
+        if (currentReach.no.contains(h.machine))
         {
             changed = m_db.execute("DELETE FROM assignment_machines WHERE assignment = ? AND machine = ?",
                                    { a.id, h.machine }) ||
@@ -815,7 +816,7 @@ bool Assignments::follow(const One& a, const Fleet& f, TimePoint now) const
 
     std::vector<std::string> fresh;
 
-    for (const std::string& m : r.yes)
+    for (const std::string& m : currentReach.yes)
     {
         const auto hasMachine = [&](const Row& h)
         {
@@ -871,8 +872,8 @@ bool Assignments::settle(const One& a, const Fleet& f) const
 
         const auto matches = [&](const std::string& p)
         {
-            const State s = stateOf(p, report->second, r);
-            return *s.name == 'h' || s.why == "removed";
+            const State state = stateOf(p, report->second, r);
+            return *state.name == 'h' || state.why == "removed";
         };
 
         const bool over = std::ranges::all_of(a.packages, matches);

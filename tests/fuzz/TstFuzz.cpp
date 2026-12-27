@@ -154,9 +154,9 @@ public:
             for (int i = 0; i < kTextIters; ++i)
             {
                 const std::string bent = mutate(rng, token);
-                const auto r = accounts::IdToken::verify(bent, *set, expect);
-                REQUIRE((bent == token || !r.claims));
-                REQUIRE((r.claims || !r.why.empty()));
+                const auto verified = accounts::IdToken::verify(bent, *set, expect);
+                REQUIRE((bent == token || !verified.claims));
+                REQUIRE((verified.claims || !verified.why.empty()));
             }
 
             // valid signatures over claims that are not what they should be
@@ -166,16 +166,16 @@ public:
                 const std::string head =
                     base::Base64Url::encode(base::Json().set("alg", key.algorithm()).set("kid", "k1").dump()) + "." +
                     base::Base64Url::encode(body);
-                const auto r =
+                const auto verified =
                     accounts::IdToken::verify(head + "." + base::Base64Url::encode(key.sign(head)), *set, expect);
 
-                if (!r.claims)
+                if (!verified.claims)
                 {
                     continue;
                 }
 
-                UPDRAFT_COMPARE((*r.claims)["iss"].asString(), std::string("https://idp.example"));
-                REQUIRE(!(*r.claims)["sub"].asString().empty());
+                UPDRAFT_COMPARE((*verified.claims)["iss"].asString(), std::string("https://idp.example"));
+                REQUIRE(!(*verified.claims)["sub"].asString().empty());
             }
         }
     }
@@ -196,24 +196,26 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const auto s = accounts::KeySet::parse(mutate(rng, keys), &why))
+            if (const auto set = accounts::KeySet::parse(mutate(rng, keys), &why))
             {
-                REQUIRE((s->size() >= 1 && s->size() <= 2));
+                REQUIRE((set->size() >= 1 && set->size() <= 2));
             }
 
-            const auto d = accounts::OidcDiscovery::parse(mutate(rng, discovery), "https://idp.example", false, &why);
+            const auto parsedDiscovery =
+                accounts::OidcDiscovery::parse(mutate(rng, discovery), "https://idp.example", false, &why);
 
-            if (!d)
+            if (!parsedDiscovery)
             {
                 continue;
             }
 
-            for (const std::string& u : { d->authorize, d->token, d->keys })
+            for (const std::string& u : { parsedDiscovery->authorize, parsedDiscovery->token, parsedDiscovery->keys })
             {
                 UPDRAFT_COMPARE(base::Url::parse(u)->scheme(), std::string("https")); // "Https" is the same
             }
 
-            REQUIRE((d->endSession.empty() || base::Url::parse(d->endSession)->scheme() == "https"));
+            REQUIRE((parsedDiscovery->endSession.empty() ||
+                     base::Url::parse(parsedDiscovery->endSession)->scheme() == "https"));
         }
     }
 
@@ -228,14 +230,14 @@ public:
         const std::string sealed = base::Secret::seal("refresh", key, "c");
         for (int i = 0; i < kTextIters; ++i)
         {
-            accounts::SsoConfig c;
+            accounts::SsoConfig config;
             std::string why;
-            const auto j = base::Json::parse(mutate(rng, settings));
-            if (j && accounts::SsoConfig::parse(*j, &c, &why))
+            const auto parsed = base::Json::parse(mutate(rng, settings));
+            if (parsed && accounts::SsoConfig::parse(*parsed, &config, &why))
             {
-                REQUIRE((base::Url::parse(c.issuer)->scheme() == "https" && !c.allowLoopbackHttp &&
-                         c.defaultRole != accounts::Role::Admin));
-                c.decide(*j);
+                REQUIRE((base::Url::parse(config.issuer)->scheme() == "https" && !config.allowLoopbackHttp &&
+                         config.defaultRole != accounts::Role::Admin));
+                config.decide(*parsed);
             }
 
             const std::string plain = accounts::AccountAdmin::plainRecoveryCode(mutate(rng, code));
@@ -255,11 +257,11 @@ public:
     void tlsServerRefusesGarbage()
     {
         ::updraft::test::TempDir dir;
-        http::HttpServer::Options o;
-        o.tlsCert = dir.filePath("c.pem");
-        o.tlsKey = dir.filePath("k.pem");
+        http::HttpServer::Options options;
+        options.tlsCert = dir.filePath("c.pem");
+        options.tlsKey = dir.filePath("k.pem");
         std::string err;
-        REQUIRE_MESSAGE(tls::OpenSsl::writeSelfSigned(o.tlsCert, o.tlsKey, &err), err.c_str());
+        REQUIRE_MESSAGE(tls::OpenSsl::writeSelfSigned(options.tlsCert, options.tlsKey, &err), err.c_str());
         std::atomic<int> asked{ 0 };
         const auto countRequest = [&](const http::ResponderPtr& r, const http::Request&)
         {
@@ -267,7 +269,7 @@ public:
             r->send(200, "ok");
         };
 
-        http::HttpServer server(o, countRequest);
+        http::HttpServer server(options, countRequest);
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
 
         ::updraft::test::Random rng(0x7151);
@@ -278,12 +280,12 @@ public:
         std::deque<::updraft::test::TcpSocket> open;
         for (int i = 0; i < 400; ++i)
         {
-            const std::string m = mutate(rng, i % 8 == 0 ? std::string("GET / HTTP/1.1\r\nHost: h\r\n\r\n") : seed);
-            auto& s = open.emplace_back();
-            s.connectToHost(std::string("127.0.0.1"), server.port());
-            REQUIRE(s.waitForConnected(5000));
-            s.write(m.substr(0, m.size() / 2));
-            s.write(m.substr(m.size() / 2));
+            const std::string text = mutate(rng, i % 8 == 0 ? std::string("GET / HTTP/1.1\r\nHost: h\r\n\r\n") : seed);
+            auto& result = open.emplace_back();
+            result.connectToHost(std::string("127.0.0.1"), server.port());
+            REQUIRE(result.waitForConnected(5000));
+            result.write(text.substr(0, text.size() / 2));
+            result.write(text.substr(text.size() / 2));
 
             if (open.size() > 16)
             {
@@ -320,28 +322,29 @@ public:
         ::updraft::test::Random rng(0x477D);
         const std::string seed = "POST /v1/report?product=a%20b HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t\r\n"
                                  "Content-Length: 11\r\n\r\n{\"ok\":true}";
-        http::Request r;
-        UPDRAFT_COMPARE(P::parse(seed, 1024, &r), P::State::Complete);
+        http::Request nextRequest;
+        UPDRAFT_COMPARE(P::parse(seed, 1024, &nextRequest), P::State::Complete);
         int complete = 0;
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string m = mutate(rng, seed);
-            http::Request a;
-            http::Request b;
+            const std::string text = mutate(rng, seed);
+            http::Request request;
+            http::Request otherRequest;
 
-            if (P::parse(m, 1024, &a) != P::State::Complete)
+            if (P::parse(text, 1024, &request) != P::State::Complete)
             {
                 continue;
             }
 
             ++complete;
-            UPDRAFT_COMPARE(a.body.size(), std::size_t(std::stoull(
-                                               a.header("content-length").empty() ? "0" : a.header("content-length"))));
-            REQUIRE(a.header("transfer-encoding").empty());
-            UPDRAFT_COMPARE(P::parse(m + "trailing bytes", 1024, &b), P::State::Complete);
-            UPDRAFT_COMPARE(b.body, a.body);
-            UPDRAFT_COMPARE(b.path, a.path);
+            UPDRAFT_COMPARE(request.body.size(),
+                            std::size_t(std::stoull(
+                                request.header("content-length").empty() ? "0" : request.header("content-length"))));
+            REQUIRE(request.header("transfer-encoding").empty());
+            UPDRAFT_COMPARE(P::parse(text + "trailing bytes", 1024, &otherRequest), P::State::Complete);
+            UPDRAFT_COMPARE(otherRequest.body, request.body);
+            UPDRAFT_COMPARE(otherRequest.path, request.path);
         }
 
         REQUIRE(complete > 0);
@@ -356,19 +359,20 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string m = mutate(rng, seed);
-            const auto d = base::Redirect::check("https://api.example/o", "https://api.example/repos/o/r/x", m);
+            const std::string text = mutate(rng, seed);
+            const auto checked =
+                base::Redirect::check("https://api.example/o", "https://api.example/repos/o/r/x", text);
 
-            if (!d.allowed)
+            if (!checked.allowed)
             {
-                REQUIRE(!d.reason.empty());
+                REQUIRE(!checked.reason.empty());
                 continue;
             }
 
             ++allowed;
-            const auto again = base::Url::parse(d.target);
-            REQUIRE_MESSAGE(again, d.target.c_str());
-            UPDRAFT_COMPARE(again->toString(), d.target);
+            const auto again = base::Url::parse(checked.target);
+            REQUIRE_MESSAGE(again, checked.target.c_str());
+            UPDRAFT_COMPARE(again->toString(), checked.target);
             UPDRAFT_COMPARE(again->scheme(), std::string("https")); // never downgraded
         }
 
@@ -385,9 +389,9 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string m = mutate(rng, seed);
-            const auto req = ipc::Protocol::parseRequest(m);
-            ipc::Protocol::parseIncoming(m);
+            const std::string text = mutate(rng, seed);
+            const auto req = ipc::Protocol::parseRequest(text);
+            ipc::Protocol::parseIncoming(text);
 
             if (!req)
             {
@@ -422,30 +426,31 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto t = base::SystemStats::parseProcStat(mutate(rng, stat));
+            const auto procStat = base::SystemStats::parseProcStat(mutate(rng, stat));
 
-            if (t.valid)
+            if (procStat.valid)
             {
-                REQUIRE(t.busy <= t.total);
-                REQUIRE(t.total > 0);
+                REQUIRE(procStat.busy <= procStat.total);
+                REQUIRE(procStat.total > 0);
             }
             else
             {
                 ++refused;
             }
 
-            const auto m = base::SystemStats::parseMeminfo(mutate(rng, meminfo));
-            if (m.valid())
+            const auto otherMeminfo = base::SystemStats::parseMeminfo(mutate(rng, meminfo));
+            if (otherMeminfo.valid())
             {
-                REQUIRE(m.usedBytes <= m.totalBytes);
-                REQUIRE(m.totalBytes > 0);
+                REQUIRE(otherMeminfo.usedBytes <= otherMeminfo.totalBytes);
+                REQUIRE(otherMeminfo.totalBytes > 0);
             }
             else
             {
                 ++refused;
             }
 
-            const double pct = base::SystemStats::cpuPercent(base::SystemStats::parseProcStat(mutate(rng, stat)), t);
+            const double pct =
+                base::SystemStats::cpuPercent(base::SystemStats::parseProcStat(mutate(rng, stat)), procStat);
             REQUIRE((pct == -1 || (pct >= 0 && pct <= 100)));
         }
 
@@ -469,13 +474,13 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, seed));
-            const auto r = j ? DiskReport::read(*j) : std::nullopt;
-            refused += !r;
+            const auto parsed = base::Json::parse(mutate(rng, seed));
+            const auto report = parsed ? DiskReport::read(*parsed) : std::nullopt;
+            refused += !report;
 
-            if (r)
+            if (report)
             {
-                REQUIRE(DiskReport::read(r->toJson()));
+                REQUIRE(DiskReport::read(report->toJson()));
             }
 
             DiskReport made;
@@ -523,16 +528,16 @@ public:
         const char* names[] = { "/etc/passwd", "/etc/group", "/etc/shadow" };
         test::TempDir root;
         std::filesystem::create_directories(root.path() + "/etc");
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c9";
-        c.serial = 5;
-        c.action = fleet::CommandAction::LocalAccount;
-        c.allMachines = true;
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
-        c.localAccount = { fleet::AccountChange::Op::Admin, "anna", 90 };
-        const std::string encoded = fleet::CommandCodec::encode(c);
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c9";
+        command.serial = 5;
+        command.action = fleet::CommandAction::LocalAccount;
+        command.allMachines = true;
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
+        command.localAccount = { fleet::AccountChange::Op::Admin, "anna", 90 };
+        const std::string encoded = fleet::CommandCodec::encode(command);
         REQUIRE(fleet::CommandCodec::decode(encoded));
         const std::string term =
             R"([{"id":"0011223344556677","account":"anna","since":"2026-12-25T10:00:00Z","until":"2026-12-25T11:00:00Z","minutes":60,"how":"command","by":"Alex","state":"ended","ended":"2026-12-25T11:00:00Z","end":"time","added":["bob"]}])";
@@ -544,28 +549,28 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, seed));
-            const auto r = j ? AccountReport::read(*j) : std::nullopt;
-            refused += !r;
+            const auto parsed = base::Json::parse(mutate(rng, seed));
+            const auto report = parsed ? AccountReport::read(*parsed) : std::nullopt;
+            refused += !report;
 
-            if (r)
+            if (report)
             {
-                REQUIRE(AccountReport::read(r->toJson()));
+                REQUIRE(AccountReport::read(report->toJson()));
             }
 
             (void)agent::SudoRules::parse(mutate(rng, sudoers)).user("anna");
-            const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
 
-            if (d && d->action == fleet::CommandAction::LocalAccount)
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, encoded));
+            if (decoded && decoded->action == fleet::CommandAction::LocalAccount)
             {
-                REQUIRE(AccountReport::validName(d->localAccount.name));
-                REQUIRE(d->localAccount.minutes.has_value() ==
-                        (d->localAccount.op == fleet::AccountChange::Op::Admin)); // never "for good" by leaving it out
+                REQUIRE(AccountReport::validName(decoded->localAccount.name));
+                REQUIRE(decoded->localAccount.minutes.has_value() ==
+                        (decoded->localAccount.op ==
+                         fleet::AccountChange::Op::Admin)); // never "for good" by leaving it out
             }
 
-            const auto t = base::Json::parse(mutate(rng, term));
-
-            if (const auto all = t ? AdminTerm::readAll(*t) : std::nullopt)
+            const auto otherParsed = base::Json::parse(mutate(rng, term));
+            if (const auto all = otherParsed ? AdminTerm::readAll(*otherParsed) : std::nullopt)
             {
                 for (const AdminTerm& one : *all)
                 {
@@ -573,9 +578,8 @@ public:
                 }
             }
 
-            const auto h = base::Json::parse(mutate(rng, asked));
-
-            if (const auto r2 = h ? HelpRequest::read(*h) : std::nullopt)
+            const auto nextParsed = base::Json::parse(mutate(rng, asked));
+            if (const auto r2 = nextParsed ? HelpRequest::read(*nextParsed) : std::nullopt)
             {
                 REQUIRE((r2->problem().empty() && HelpRequest::read(r2->toJson()) == r2));
             }
@@ -615,32 +619,32 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, seed));
+            const auto parsed = base::Json::parse(mutate(rng, seed));
             std::string why;
-            const auto s = j ? AlertSettings::read(*j, &why) : std::nullopt;
+            const auto settings = parsed ? AlertSettings::read(*parsed, &why) : std::nullopt;
 
-            if (j && !s)
+            if (parsed && !settings)
             {
                 REQUIRE(!why.empty());
             }
 
-            ++(s ? taken : refused);
+            ++(settings ? taken : refused);
 
-            if (!s)
+            if (!settings)
             {
                 continue;
             }
 
-            REQUIRE(AlertSettings::read(s->toJson(true), &why) == s);
-            (void)s->problem();
-            (void)s->quietAt(int(rng.bounded(1440u)));
+            REQUIRE(AlertSettings::read(settings->toJson(true), &why) == settings);
+            (void)settings->problem();
+            (void)settings->quietAt(int(rng.bounded(1440u)));
 
-            if (!s->mail.on || !s->problem().empty())
+            if (!settings->mail.on || !settings->problem().empty())
             {
                 continue;
             }
 
-            for (const std::string& a : s->mail.to)
+            for (const std::string& a : settings->mail.to)
             {
                 REQUIRE(a.find_first_of("\r\n<> ") == std::string::npos);
             }
@@ -711,18 +715,18 @@ public:
 
             for (int i = 0; i < kTextIters; ++i)
             {
-                const agent::PostureFact f = read(mutate(rng, seed));
-                unknown += !f.known();
+                const agent::PostureFact fact = read(mutate(rng, seed));
+                unknown += !fact.known();
 
-                if (!f.known())
+                if (!fact.known())
                 {
-                    REQUIRE(!f.reason.empty());
+                    REQUIRE(!fact.reason.empty());
                     continue;
                 }
 
-                const std::string v = f.value.asString();
-                REQUIRE((f.value.isNumber() ? f.value.asNumber() >= 0
-                                            : v == "on" || v == "off" || v == "yes" || v == "no"));
+                const std::string value = fact.value.asString();
+                REQUIRE((fact.value.isNumber() ? fact.value.asNumber() >= 0
+                                               : value == "on" || value == "off" || value == "yes" || value == "no"));
             }
 
             REQUIRE(unknown > 0);
@@ -732,14 +736,14 @@ public:
         const std::string stat = "cpu 1 2 3\nbtime 1700000000\n";
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const auto m = P::rootMount(mutate(rng, mounts)))
+            if (const auto rootMount = P::rootMount(mutate(rng, mounts)))
             {
-                REQUIRE((!m->device.empty() && !m->type.empty() && !m->source.empty()));
+                REQUIRE((!rootMount->device.empty() && !rootMount->type.empty() && !rootMount->source.empty()));
             }
 
-            if (const auto b = P::bootSeconds(mutate(rng, stat)))
+            if (const auto bootSeconds = P::bootSeconds(mutate(rng, stat)))
             {
-                REQUIRE(*b > 0);
+                REQUIRE(*bootSeconds > 0);
             }
 
             P::ufwEnabled(mutate(rng, "ENABLED=yes\nLOGLEVEL=low\n"));
@@ -750,17 +754,17 @@ public:
     {
         ::updraft::test::Random rng(0xF1EE7);
         const auto somebody = ::updraft::test::Operator::everything();
-        fleet::Command c;
-        c.account = somebody.id();
-        c.id = "c1";
-        c.serial = 3;
-        c.action = fleet::CommandAction::Install;
-        c.product = "acme";
-        c.version = "1.2.3";
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
-        c.allMachines = true;
-        const std::string envelope = ::updraft::test::Operators::sign(c, somebody);
+        fleet::Command command;
+        command.account = somebody.id();
+        command.id = "c1";
+        command.serial = 3;
+        command.action = fleet::CommandAction::Install;
+        command.product = "acme";
+        command.version = "1.2.3";
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
+        command.allMachines = true;
+        const std::string envelope = ::updraft::test::Operators::sign(command, somebody);
         const Trust trust = ::updraft::test::Operators::trust({ &somebody });
 
         const fleet::CommandContext ctx
@@ -777,7 +781,7 @@ public:
             return fleet::CommandVerifier::verify(std::string_view(env), trust, ctx);
         };
 
-        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        const std::string encoded = std::string(fleet::CommandCodec::encode(command));
         REQUIRE(verify(envelope).command); // the seed is valid
         const std::string rule =
             R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab","fix":{"interpreter":"sh","script":"echo hi"}})";
@@ -792,25 +796,25 @@ public:
         {
             // A mutated envelope may still verify (JSON whitespace, a non-canonical base64 tail), but only when the
             // signed bytes are unchanged, so what comes out is always exactly the command that was signed.
-            const auto v = verify(mutate(rng, envelope));
-            if (v.command)
+            const auto verified = verify(mutate(rng, envelope));
+            if (verified.command)
             {
-                UPDRAFT_COMPARE(std::string(fleet::CommandCodec::encode(*v.command)), encoded);
+                UPDRAFT_COMPARE(std::string(fleet::CommandCodec::encode(*verified.command)), encoded);
             }
 
             fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
 
-            if (const auto j = base::Json::parse(std::string_view(mutate(rng, rule)));
-                j && fleet::RuleParser::fromJson(*j))
+            if (const auto parsed = base::Json::parse(std::string_view(mutate(rng, rule)));
+                parsed && fleet::RuleParser::fromJson(*parsed))
             {
                 ++accepted;
             }
 
-            const auto j = base::Json::parse(std::string_view(mutate(rng, packagesRule)));
-            const auto r = j ? fleet::RuleParser::fromJson(*j) : std::nullopt;
-            if (r && r->fix && r->fix->packages)
+            const auto parsed = base::Json::parse(std::string_view(mutate(rng, packagesRule)));
+            const auto read = parsed ? fleet::RuleParser::fromJson(*parsed) : std::nullopt;
+            if (read && read->fix && read->fix->packages)
             {
-                for (const auto& p : r->fix->packages->packages)
+                for (const auto& p : read->fix->packages->packages)
                 {
                     REQUIRE(fleet::Packages::validName(p.name));
                 }
@@ -825,9 +829,9 @@ public:
                 }
             }
 
-            if (const auto w = agent::OsUpdates::windowsResult(mutate(rng, windows)))
+            if (const auto windowsResult = agent::OsUpdates::windowsResult(mutate(rng, windows)))
             {
-                REQUIRE((w->installed >= 0 && w->failed >= 0 && w->left >= 0));
+                REQUIRE((windowsResult->installed >= 0 && windowsResult->failed >= 0 && windowsResult->left >= 0));
             }
         }
 
@@ -861,22 +865,22 @@ public:
             for (int i = 0; i < kTextIters; ++i)
             {
                 why.clear();
-                const auto p = rollout::PlanCodec::decode(mutate(rng, seed), &why);
+                const auto decoded = rollout::PlanCodec::decode(mutate(rng, seed), &why);
 
-                if (!p)
+                if (!decoded)
                 {
                     ++refused;
                     REQUIRE(!why.empty());
                     continue;
                 }
 
-                REQUIRE(p->problem().empty());
-                REQUIRE(p->approvedRings.size() <= p->rings.size());
-                const std::string again = rollout::PlanCodec::encode(*p);
+                REQUIRE(decoded->problem().empty());
+                REQUIRE(decoded->approvedRings.size() <= decoded->rings.size());
+                const std::string again = rollout::PlanCodec::encode(*decoded);
                 const auto back = rollout::PlanCodec::decode(again, &why);
                 REQUIRE_MESSAGE(back, why.c_str());
                 UPDRAFT_COMPARE(rollout::PlanCodec::encode(*back), again);
-                rollout::Judge::evaluate(*p, {}); // nothing it reads can lead the state machine astray
+                rollout::Judge::evaluate(*decoded, {}); // nothing it reads can lead the state machine astray
             }
 
             for (int i = 0; i < kTextIters; ++i)
@@ -903,8 +907,8 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(std::string_view(mutate(rng, seed)));
-            const auto page = j ? fleet::AuditPage::fromJson(*j) : std::nullopt;
+            const auto parsed = base::Json::parse(std::string_view(mutate(rng, seed)));
+            const auto page = parsed ? fleet::AuditPage::fromJson(*parsed) : std::nullopt;
             if (page)
             {
                 ++accepted;
@@ -922,10 +926,11 @@ public:
                 REQUIRE(fleet::AuditPage::fromJson(page->toJson())->toJson() == page->toJson());
             }
 
-            const auto q = fleet::AuditQuery::parse(mutate(rng, "123456"), mutate(rng, "200"), nullptr);
-            if (q)
+            const auto query = fleet::AuditQuery::parse(mutate(rng, "123456"), mutate(rng, "200"), nullptr);
+            if (query)
             {
-                REQUIRE((q->after.value_or(0) >= 0 && q->limit >= 1 && q->limit <= fleet::AuditQuery::kMaxLimit));
+                REQUIRE((query->after.value_or(0) >= 0 && query->limit >= 1 &&
+                         query->limit <= fleet::AuditQuery::kMaxLimit));
             }
 
             REQUIRE(
@@ -939,19 +944,19 @@ public:
     void runScriptCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x5C21);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c2";
-        c.serial = 4;
-        c.action = fleet::CommandAction::RunScript;
-        c.allMachines = true;
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
-        c.script.interpreter = "bash";
-        c.script.body = "#!/bin/bash\nset -e\necho \"€ $1\"\n";
-        c.script.args = { "one", "two words" };
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c2";
+        command.serial = 4;
+        command.action = fleet::CommandAction::RunScript;
+        command.allMachines = true;
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
+        command.script.interpreter = "bash";
+        command.script.body = "#!/bin/bash\nset -e\necho \"€ $1\"\n";
+        command.script.args = { "one", "two words" };
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "ok",
@@ -973,15 +978,15 @@ public:
             }
         };
 
-        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        const std::string encoded = std::string(fleet::CommandCodec::encode(command));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
-            if (d)
+            const auto decoded = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            if (decoded)
             {
-                REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+                REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*decoded))));
             }
         }
     }
@@ -989,38 +994,38 @@ public:
     void fetchCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xF37C);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c3";
-        c.serial = 5;
-        c.action = fleet::CommandAction::Fetch;
-        c.hostGroups = { "lab" };
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c3";
+        command.serial = 5;
+        command.action = fleet::CommandAction::Fetch;
+        command.hostGroups = { "lab" };
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
 
-        c.fetch =
+        command.fetch =
         {
             "debian-12.7.0-amd64-netinst.iso",
             "https://cdimage.example.org/debian-cd/12.7.0/amd64/iso-cd/debian-12.7.0-amd64-netinst.iso",
             std::string(64, '0'), 661'651'456
         };
 
-        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        const std::string encoded = std::string(fleet::CommandCodec::encode(command));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            const auto decoded = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
 
-            if (!d || d->action != fleet::CommandAction::Fetch)
+            if (!decoded || decoded->action != fleet::CommandAction::Fetch)
             {
                 continue;
             }
 
-            REQUIRE(
-                fleet::Fetch::validName(d->fetch.name)); // whatever survives is still a bare name on an allowed address
-            REQUIRE(fleet::Fetch::validUrl(d->fetch.url));
-            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+            REQUIRE(fleet::Fetch::validName(
+                decoded->fetch.name)); // whatever survives is still a bare name on an allowed address
+            REQUIRE(fleet::Fetch::validUrl(decoded->fetch.url));
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*decoded))));
         }
     }
 
@@ -1031,25 +1036,25 @@ public:
         const std::string seed =
             R"({"id":"DSA-1","modified":"2026-12-01T00:00:00Z","affected":[{"package":{"ecosystem":"Debian:13","name":"openssl"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"3.5.1-1"},{"introduced":"3.6~rc1-1"},{"last_affected":"1:3.6-2"}]}],"versions":["3.5.0-1","4-1"]}]})";
 
-        const osv::VulnRule::Subject s
+        const osv::VulnRule::Subject subject
         {
             "Debian:13",
             "openssl",
             "libssl3t64"
         };
 
-        REQUIRE(osv::VulnRule::make(s, *osv::Record::parse(seed, nullptr)).ok());
+        REQUIRE(osv::VulnRule::make(subject, *osv::Record::parse(seed, nullptr)).ok());
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto r = osv::Record::parse(mutate(rng, seed), nullptr);
+            const auto record = osv::Record::parse(mutate(rng, seed), nullptr);
 
-            if (!r)
+            if (!record)
             {
                 continue;
             }
 
-            const auto made = osv::VulnRule::make(s, *r);
+            const auto made = osv::VulnRule::make(subject, *record);
             if (made.ok() && !made.text.empty())
             {
                 UPDRAFT_COMPARE(fleet::RuleLanguage::parse(made.text).rules.size(), std::size_t(1));
@@ -1059,12 +1064,12 @@ public:
         const std::string version = "1:1.0~rc1+git-1ubuntu0.1^2_3";
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string a = mutate(rng, version);
-            const std::string b = mutate(rng, version);
+            const std::string text = mutate(rng, version);
+            const std::string currentMutate = mutate(rng, version);
             for (const auto scheme : { fleet::PackageVersion::Scheme::Debian, fleet::PackageVersion::Scheme::Rpm })
             {
-                const auto ab = fleet::PackageVersion::compare(scheme, a, b);
-                const auto ba = fleet::PackageVersion::compare(scheme, b, a);
+                const auto ab = fleet::PackageVersion::compare(scheme, text, currentMutate);
+                const auto ba = fleet::PackageVersion::compare(scheme, currentMutate, text);
                 UPDRAFT_COMPARE(ab.has_value(), ba.has_value());
 
                 if (ab)
@@ -1087,13 +1092,14 @@ public:
             *base::Json::parse(R"({"disk.free_gb":4.5,"agent.version":"1.1.0","os.reboot_pending":"yes"})");
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto c = fleet::RuleLanguage::parseCondition(mutate(rng, seed));
-            UPDRAFT_COMPARE(c.ok(), !c.expr.isNull());
-            UPDRAFT_COMPARE(c.ok(), c.problem().empty());
+            const auto condition = fleet::RuleLanguage::parseCondition(mutate(rng, seed));
+            UPDRAFT_COMPARE(condition.ok(), !condition.expr.isNull());
+            UPDRAFT_COMPARE(condition.ok(), condition.problem().empty());
 
-            if (c.ok())
+            if (condition.ok())
             {
-                REQUIRE(fleet::RuleEngine::evaluateExpr(c.expr, facts).verdict != fleet::Verdict::NotApplicable);
+                REQUIRE(fleet::RuleEngine::evaluateExpr(condition.expr, facts).verdict !=
+                        fleet::Verdict::NotApplicable);
             }
         }
     }
@@ -1104,11 +1110,11 @@ public:
         const std::string seed = R"(["lab","build-mac","floor.2","a_b"])";
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, seed));
+            const auto parsed = base::Json::parse(mutate(rng, seed));
             std::vector<std::string> tags;
 
             std::string why;
-            if (!j || j->isNull() || !fleet::MachineTags::read(*j, &tags, &why))
+            if (!parsed || parsed->isNull() || !fleet::MachineTags::read(*parsed, &tags, &why))
             {
                 continue;
             }
@@ -1128,46 +1134,47 @@ public:
         const std::string seed = R"({"reason":"Waits for a new disk","until":"2027-03-01"})";
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, seed));
-            fleet::RuleException e;
+            const auto parsed = base::Json::parse(mutate(rng, seed));
+            fleet::RuleException exception;
 
             std::string why;
-            if (!j || !fleet::RuleException::read(*j, now, &e, &why))
+            if (!parsed || !fleet::RuleException::read(*parsed, now, &exception, &why))
             {
                 continue;
             }
 
-            REQUIRE((e.inForce(now) && !e.reason.empty() && fleet::RuleException::dayStart(e.until)));
+            REQUIRE((exception.inForce(now) && !exception.reason.empty() &&
+                     fleet::RuleException::dayStart(exception.until)));
         }
     }
 
     void wakeCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x3A4E);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "w9";
-        c.serial = 5;
-        c.action = fleet::CommandAction::Wake;
-        c.machines = { "0123456789abcdef" };
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
-        c.wake.macs = { "a4:83:e7:01:02:03", "00:1b:63:aa:bb:cc" };
-        const std::string encoded = fleet::CommandCodec::encode(c);
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "w9";
+        command.serial = 5;
+        command.action = fleet::CommandAction::Wake;
+        command.machines = { "0123456789abcdef" };
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
+        command.wake.macs = { "a4:83:e7:01:02:03", "00:1b:63:aa:bb:cc" };
+        const std::string encoded = fleet::CommandCodec::encode(command);
         REQUIRE(fleet::CommandCodec::decode(encoded));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, encoded));
 
-            if (!d || d->action != fleet::CommandAction::Wake)
+            if (!decoded || decoded->action != fleet::CommandAction::Wake)
             {
                 continue;
             }
 
-            REQUIRE((!d->wake.macs.empty() && d->wake.macs.size() <= fleet::Wake::kMaxAddresses));
+            REQUIRE((!decoded->wake.macs.empty() && decoded->wake.macs.size() <= fleet::Wake::kMaxAddresses));
 
-            for (const std::string& m : d->wake.macs)
+            for (const std::string& m : decoded->wake.macs)
             {
                 REQUIRE(fleet::Wake::validMac(m));
             }
@@ -1177,10 +1184,10 @@ public:
             R"({"machines":[{"id":"ab","name":"A","presence":"Offline","network":"n","macs":["a4:83:e7:01:02:03"],"sender":{"id":"cd","name":"B"}}]})";
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, answer));
+            const auto parsed = base::Json::parse(mutate(rng, answer));
             fleet::WakePlan plan;
 
-            if (!j || !fleet::WakePlan::read(*j, &plan))
+            if (!parsed || !fleet::WakePlan::read(*parsed, &plan))
             {
                 continue;
             }
@@ -1212,14 +1219,14 @@ public:
         const auto start = std::chrono::sys_days(std::chrono::year(2026) / 12 / 20);
         const auto check = [&](const std::string& text)
         {
-            const fleet::DayRule r = fleet::DayRule::parse(text);
-            REQUIRE_MESSAGE(r.valid() == r.error().empty(), text);
+            const fleet::DayRule rule = fleet::DayRule::parse(text);
+            REQUIRE_MESSAGE(rule.valid() == rule.error().empty(), text);
 
-            for (const auto& p : r.parts())
+            for (const auto& p : rule.parts())
             {
                 REQUIRE(!p.times.empty());
 
-                for (const auto d : r.days(p, start, start, start + std::chrono::days(400)))
+                for (const auto d : rule.days(p, start, start, start + std::chrono::days(400)))
                 {
                     REQUIRE((d >= start && d <= start + std::chrono::days(400)));
                 }
@@ -1250,36 +1257,36 @@ public:
     void messagesAndSchedulesParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x7A5C);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "t9";
-        c.serial = 5;
-        c.action = fleet::CommandAction::RunScript;
-        c.machines = { "0123456789abcdef" };
-        c.issued = std::chrono::floor<std::chrono::seconds>(base::Time::now());
-        c.expires = c.issued + std::chrono::hours(1);
-        c.script.interpreter = "sh";
-        c.script.body = "true";
-        fleet::TaskSchedule s;
-        s.name = "Clean up";
-        s.days = { 1, 7 };
-        s.until = c.issued + std::chrono::hours(24 * 30);
-        c.schedule = s;
-        const std::string task = fleet::CommandCodec::encode(c);
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "t9";
+        command.serial = 5;
+        command.action = fleet::CommandAction::RunScript;
+        command.machines = { "0123456789abcdef" };
+        command.issued = std::chrono::floor<std::chrono::seconds>(base::Time::now());
+        command.expires = command.issued + std::chrono::hours(1);
+        command.script.interpreter = "sh";
+        command.script.body = "true";
+        fleet::TaskSchedule schedule;
+        schedule.name = "Clean up";
+        schedule.days = { 1, 7 };
+        schedule.until = command.issued + std::chrono::hours(24 * 30);
+        command.schedule = schedule;
+        const std::string task = fleet::CommandCodec::encode(command);
         REQUIRE(fleet::CommandCodec::decode(task));
         fleet::ApprovedBy by;
         by.approvers.push_back({ "alex", {}, {} });
         fleet::TaskBook book;
-        REQUIRE(book.add(c, by).empty());
+        REQUIRE(book.add(command, by).empty());
 
         const std::string kept = book.dump();
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const auto d = fleet::CommandCodec::decode(mutate(rng, task)); d && d->schedule)
+            if (const auto decoded = fleet::CommandCodec::decode(mutate(rng, task)); decoded && decoded->schedule)
             {
-                REQUIRE(d->schedule->problem(d->issued).empty());
-                const auto next = d->schedule->next(d->issued, d->issued);
-                REQUIRE((!next || *next >= d->issued));
+                REQUIRE(decoded->schedule->problem(decoded->issued).empty());
+                const auto next = decoded->schedule->next(decoded->issued, decoded->issued);
+                REQUIRE((!next || *next >= decoded->issued));
             }
 
             fleet::TaskBook other;
@@ -1289,35 +1296,36 @@ public:
             }
         }
 
-        c.schedule->kind = fleet::TaskSchedule::Kind::Rule;
-        c.schedule->rule = fleet::RuleTimes::make("every other weekday at 09:00 and 5pm",
-                                                  fleet::RuleTimes::dayOf(c.issued), c.issued, s.until);
-        const std::string inWords = fleet::CommandCodec::encode(c);
+        command.schedule->kind = fleet::TaskSchedule::Kind::Rule;
+        command.schedule->rule =
+            fleet::RuleTimes::make("every other weekday at 09:00 and 5pm", fleet::RuleTimes::dayOf(command.issued),
+                                   command.issued, schedule.until);
+        const std::string inWords = fleet::CommandCodec::encode(command);
         REQUIRE(fleet::CommandCodec::decode(inWords));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const auto d = fleet::CommandCodec::decode(mutate(rng, inWords)); d && d->schedule)
+            if (const auto decoded = fleet::CommandCodec::decode(mutate(rng, inWords)); decoded && decoded->schedule)
             {
-                for (const auto at : d->schedule->upcoming(d->issued, d->issued, 3))
+                for (const auto at : decoded->schedule->upcoming(decoded->issued, decoded->issued, 3))
                 {
-                    REQUIRE((at > d->issued && at < d->schedule->until));
+                    REQUIRE((at > decoded->issued && at < decoded->schedule->until));
                 }
             }
         }
 
-        c.action = fleet::CommandAction::Message;
-        c.schedule.reset();
-        c.message = { "Printer moved", "2nd floor\nAsk", true };
+        command.action = fleet::CommandAction::Message;
+        command.schedule.reset();
+        command.message = { "Printer moved", "2nd floor\nAsk", true };
 
-        const std::string message = fleet::CommandCodec::encode(c);
+        const std::string message = fleet::CommandCodec::encode(command);
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(mutate(rng, message));
-            if (d && d->action == fleet::CommandAction::Message)
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, message));
+            if (decoded && decoded->action == fleet::CommandAction::Message)
             {
-                REQUIRE((fleet::UserMessage::titleProblem(d->message.title).empty() &&
-                         fleet::UserMessage::textProblem(d->message.text).empty()));
+                REQUIRE((fleet::UserMessage::titleProblem(decoded->message.title).empty() &&
+                         fleet::UserMessage::textProblem(decoded->message.text).empty()));
             }
         }
     }
@@ -1325,16 +1333,16 @@ public:
     void collectCommandsAndArchivesParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xC011);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c9";
-        c.serial = 5;
-        c.action = fleet::CommandAction::Collect;
-        c.allMachines = true;
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c9";
+        command.serial = 5;
+        command.action = fleet::CommandAction::Collect;
+        command.allMachines = true;
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
 
-        c.collect =
+        command.collect =
         {
             {
                 "web",
@@ -1346,24 +1354,24 @@ public:
             }
         };
 
-        const std::string encoded = fleet::CommandCodec::encode(c);
+        const std::string encoded = fleet::CommandCodec::encode(command);
         REQUIRE(fleet::CommandCodec::decode(encoded));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, encoded));
 
-            if (!d || d->action != fleet::CommandAction::Collect)
+            if (!decoded || decoded->action != fleet::CommandAction::Collect)
             {
                 continue;
             }
 
-            for (const std::string& n : d->collect.names)
+            for (const std::string& n : decoded->collect.names)
             {
                 REQUIRE(fleet::Collect::validName(n));
             }
 
-            for (const std::string& n : d->collect.vms)
+            for (const std::string& n : decoded->collect.vms)
             {
                 REQUIRE(fleet::Vms::validName(n));
             }
@@ -1377,7 +1385,7 @@ public:
             return true;
         };
 
-        pkg::TarWriter w(sink);
+        pkg::TarWriter writer(sink);
 
         for (const auto& [path, data] : std::vector<std::pair<std::string, std::string>>
         {
@@ -1388,22 +1396,23 @@ public:
             { "web/a.log", "line" }
         })
         {
-            pkg::TarEntry e;
-            e.path = path;
-            e.data = data;
-            REQUIRE(w.addEntry(e, &why));
+            pkg::TarEntry entry;
+            entry.path = path;
+            entry.data = data;
+            REQUIRE(writer.addEntry(entry, &why));
         }
 
-        w.finish();
+        writer.finish();
         REQUIRE(bundle::BundleReader::read(pkg::ZstdCompressor::compress(tar), "c9", "ab").ok());
 
         for (int i = 0; i < kBinaryIters; ++i)
         {
             // inside the compression, or nearly every mutation would end there
-            const auto b = bundle::BundleReader::read(pkg::ZstdCompressor::compress(mutate(rng, tar)), "c9", "ab");
-            if (b.ok())
+            const auto content =
+                bundle::BundleReader::read(pkg::ZstdCompressor::compress(mutate(rng, tar)), "c9", "ab");
+            if (content.ok())
             {
-                UPDRAFT_COMPARE(b.files, (std::vector<std::string>{ "web/a.log" }));
+                UPDRAFT_COMPARE(content.files, (std::vector<std::string>{ "web/a.log" }));
             }
 
             bundle::BundleReader::read(mutate(rng, pkg::ZstdCompressor::compress(tar)), "c9", "ab");
@@ -1423,12 +1432,12 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            agent::FetchQueue q = agent::FetchQueue::fromJson(mutate(rng, seed));
-            while (auto f = q.next())
+            agent::FetchQueue queue = agent::FetchQueue::fromJson(mutate(rng, seed));
+            while (auto next = queue.next())
             {
-                REQUIRE(fleet::Fetch::validName(f->fetch.name));
-                REQUIRE(fleet::Fetch::validUrl(f->fetch.url));
-                REQUIRE((f->fetch.size > 0 && f->fetch.sha256.size() == 64 && !f->command.empty()));
+                REQUIRE(fleet::Fetch::validName(next->fetch.name));
+                REQUIRE(fleet::Fetch::validUrl(next->fetch.url));
+                REQUIRE((next->fetch.size > 0 && next->fetch.sha256.size() == 64 && !next->command.empty()));
             }
         }
     }
@@ -1443,16 +1452,16 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto p = Policy::fromJson(std::string_view(mutate(rng, kPolicy)));
+            const auto policy = Policy::fromJson(std::string_view(mutate(rng, kPolicy)));
 
-            if (!p)
+            if (!policy)
             {
                 continue;
             }
 
-            for (const auto& [name, pp] : p->packages)
+            for (const auto& [name, pp] : policy->packages)
             {
-                REQUIRE(!p->products.contains(name));
+                REQUIRE(!policy->products.contains(name));
 
                 for (const auto& [c, v] : pp.channels)
                 {
@@ -1511,39 +1520,39 @@ public:
     void vmCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x7E55);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c6";
-        c.serial = 8;
-        c.action = fleet::CommandAction::Vm;
-        c.allMachines = true;
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
-        fleet::VmEntry e;
-        e.name = "lab01";
-        e.hypervisor = "fusion";
-        e.mac = "00:50:56:00:12:34";
-        e.network = "lab";
-        e.spec = fleet::VmSpec{};
-        fleet::VmEntry t = e;
-        t.name = "lab02";
-        t.hypervisor = "utm";
-        t.mac = "52:54:00:00:00:02";
-        t.spec.reset();
-        t.templateName = "debian-base";
-        t.boot = "disk";
-        fleet::VmEntry d;
-        d.op = fleet::VmEntry::Op::Delete;
-        d.name = "lab03";
-        fleet::VmEntry s = d;
-        fleet::VmEntry r = d;
-        s.op = fleet::VmEntry::Op::Suspend;
-        s.name = "lab04";
-        r.op = fleet::VmEntry::Op::Resume;
-        r.name = "lab05";
-        fleet::VmEntry shot = d;
-        fleet::VmEntry back = d;
-        fleet::VmEntry drop = d;
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c6";
+        command.serial = 8;
+        command.action = fleet::CommandAction::Vm;
+        command.allMachines = true;
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
+        fleet::VmEntry entry;
+        entry.name = "lab01";
+        entry.hypervisor = "fusion";
+        entry.mac = "00:50:56:00:12:34";
+        entry.network = "lab";
+        entry.spec = fleet::VmSpec{};
+        fleet::VmEntry vmEntry = entry;
+        vmEntry.name = "lab02";
+        vmEntry.hypervisor = "utm";
+        vmEntry.mac = "52:54:00:00:00:02";
+        vmEntry.spec.reset();
+        vmEntry.templateName = "debian-base";
+        vmEntry.boot = "disk";
+        fleet::VmEntry otherEntry;
+        otherEntry.op = fleet::VmEntry::Op::Delete;
+        otherEntry.name = "lab03";
+        fleet::VmEntry nextEntry = otherEntry;
+        fleet::VmEntry thirdEntry = otherEntry;
+        nextEntry.op = fleet::VmEntry::Op::Suspend;
+        nextEntry.name = "lab04";
+        thirdEntry.op = fleet::VmEntry::Op::Resume;
+        thirdEntry.name = "lab05";
+        fleet::VmEntry shot = otherEntry;
+        fleet::VmEntry back = otherEntry;
+        fleet::VmEntry drop = otherEntry;
         shot.op = fleet::VmEntry::Op::Snapshot;
         shot.name = "lab06";
         shot.snapshot = "before-2-1-0";
@@ -1553,12 +1562,12 @@ public:
         drop.op = fleet::VmEntry::Op::DeleteSnapshot;
         drop.name = "lab08";
         drop.snapshot = "s1";
-        fleet::VmEntry copy = t;
+        fleet::VmEntry copy = vmEntry;
         copy.name = "lab09";
         copy.mac = "52:54:00:00:00:09";
         copy.templateName.clear();
         copy.copyOf = "lab02";
-        fleet::VmEntry image = e;
+        fleet::VmEntry image = entry;
         image.name = "lab10";
         image.mac = "00:50:56:00:12:35";
         image.image = "debian-13";
@@ -1568,20 +1577,20 @@ public:
         any.mac = "52:54:00:00:00:11";
         any.copyOf.clear();
         any.fromVm = "Windows 11";
-        c.vms.vms = { e, t, d, s, r, shot, back, drop, copy, image, any };
-        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        command.vms.vms = { entry, vmEntry, otherEntry, nextEntry, thirdEntry, shot, back, drop, copy, image, any };
+        const std::string encoded = std::string(fleet::CommandCodec::encode(command));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto x = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            const auto decoded = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
 
-            if (!x || x->action != fleet::CommandAction::Vm)
+            if (!decoded || decoded->action != fleet::CommandAction::Vm)
             {
                 continue;
             }
 
-            for (const fleet::VmEntry& v : x->vms.vms)
+            for (const fleet::VmEntry& v : decoded->vms.vms)
             {
                 REQUIRE(fleet::Vms::validName(v.name));
                 REQUIRE(
@@ -1602,7 +1611,7 @@ public:
                 REQUIRE((v.copyOf.empty() || (fleet::Vms::validName(v.copyOf) && v.boot == "disk")));
             }
 
-            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*x))));
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*decoded))));
         }
 
         const std::string description = agent::QemuHost::write(
@@ -1699,53 +1708,53 @@ public:
     void jobCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x10B5);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c9";
-        c.serial = 11;
-        c.action = fleet::CommandAction::Job;
-        c.allMachines = true;
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
-        c.job = { fleet::JobControl::Op::Pause, "cmd-0123456789abcdef" };
-        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c9";
+        command.serial = 11;
+        command.action = fleet::CommandAction::Job;
+        command.allMachines = true;
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
+        command.job = { fleet::JobControl::Op::Pause, "cmd-0123456789abcdef" };
+        const std::string encoded = std::string(fleet::CommandCodec::encode(command));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            const auto decoded = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
 
-            if (!d)
+            if (!decoded)
             {
                 continue;
             }
 
-            if (d->action != fleet::CommandAction::Job)
+            if (decoded->action != fleet::CommandAction::Job)
             {
-                REQUIRE(d->job.command.empty());
+                REQUIRE(decoded->job.command.empty());
                 continue;
             }
 
-            REQUIRE(!d->job.command.empty());
-            REQUIRE(d->job.command.size() <= 64);
-            REQUIRE(d->job.command.find_first_of(" ;/\\\"'") == std::string::npos);
-            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+            REQUIRE(!decoded->job.command.empty());
+            REQUIRE(decoded->job.command.size() <= 64);
+            REQUIRE(decoded->job.command.find_first_of(" ;/\\\"'") == std::string::npos);
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*decoded))));
         }
     }
 
     void packagesCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x9AC6);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c5";
-        c.serial = 7;
-        c.action = fleet::CommandAction::Packages;
-        c.allMachines = true;
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c5";
+        command.serial = 7;
+        command.action = fleet::CommandAction::Packages;
+        command.allMachines = true;
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
 
-        c.packages =
+        command.packages =
         {
             fleet::Packages::Op::Install,
             {
@@ -1755,9 +1764,9 @@ public:
             }
         };
 
-        std::vector<std::string> seeds{ std::string(fleet::CommandCodec::encode(c)) };
+        std::vector<std::string> seeds{ std::string(fleet::CommandCodec::encode(command)) };
 
-        c.packages =
+        command.packages =
         {
             fleet::Packages::Op::HoldUpdates,
             {
@@ -1767,7 +1776,7 @@ public:
             "2027-01-31"
         };
 
-        seeds.push_back(std::string(fleet::CommandCodec::encode(c)));
+        seeds.push_back(std::string(fleet::CommandCodec::encode(command)));
 
         for (const std::string& seed : seeds)
         {
@@ -1776,30 +1785,30 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, seeds[i % seeds.size()])));
+            const auto decoded = fleet::CommandCodec::decode(std::string_view(mutate(rng, seeds[i % seeds.size()])));
 
-            if (!d || d->action != fleet::CommandAction::Packages)
+            if (!decoded || decoded->action != fleet::CommandAction::Packages)
             {
                 continue;
             }
 
-            REQUIRE(d->packages.packages.size() <= fleet::Packages::kMaxPackages);
+            REQUIRE(decoded->packages.packages.size() <= fleet::Packages::kMaxPackages);
 
-            for (const fleet::PackageRef& r : d->packages.packages)
+            for (const fleet::PackageRef& r : decoded->packages.packages)
             {
                 REQUIRE(fleet::Packages::validName(r.name));
                 REQUIRE((r.version.empty() || fleet::Packages::validVersion(r.version)));
                 REQUIRE(r.name.front() != '-');
                 REQUIRE(r.name.back() != '-');
 
-                if (fleet::Packages::takesKbs(d->packages.op))
+                if (fleet::Packages::takesKbs(decoded->packages.op))
                 {
                     REQUIRE(fleet::Packages::validKb(r.name));
                 }
             }
 
-            REQUIRE((d->packages.op == fleet::Packages::Op::HoldUpdates) == !d->packages.until.empty());
-            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+            REQUIRE((decoded->packages.op == fleet::Packages::Op::HoldUpdates) == !decoded->packages.until.empty());
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*decoded))));
         }
     }
 
@@ -1812,29 +1821,30 @@ public:
 
         for (const auto kind : fleet::Netboot::kinds())
         {
-            const auto e = fleet::ProfilesFile::example(fleet::Netboot::kindName(kind), "amd64", "qemu");
-            files.push_back(base::Text::replaceAll(e.profiles, "@" + e.configName, "{{done_url}} {{x}}"));
+            const auto example = fleet::ProfilesFile::example(fleet::Netboot::kindName(kind), "amd64", "qemu");
+            files.push_back(base::Text::replaceAll(example.profiles, "@" + example.configName, "{{done_url}} {{x}}"));
         }
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            fleet::Netboot n;
+            fleet::Netboot netboot;
 
-            if (!fleet::ProfilesFile::parse(mutate(rng, files[std::size_t(i) % files.size()]), "/nonexistent", &n,
+            if (!fleet::ProfilesFile::parse(mutate(rng, files[std::size_t(i) % files.size()]), "/nonexistent", &netboot,
                                             &why))
             {
                 continue;
             }
 
-            for (std::size_t k = 0; k < n.profiles.size(); ++k)
+            for (std::size_t k = 0; k < netboot.profiles.size(); ++k)
             {
-                REQUIRE(fleet::Netboot::check(n, k).empty());
-                (void)fleet::BootPlaceholders::unknown(n.profiles[k].kind, n.profiles[k].config);
+                REQUIRE(fleet::Netboot::check(netboot, k).empty());
+                (void)fleet::BootPlaceholders::unknown(netboot.profiles[k].kind, netboot.profiles[k].config);
             }
 
             fleet::Netboot back;
-            REQUIRE_MESSAGE(fleet::ProfilesFile::parse(fleet::ProfilesFile::text(n), "/nonexistent", &back, &why), why);
-            UPDRAFT_COMPARE(fleet::ProfilesFile::text(back), fleet::ProfilesFile::text(n));
+            REQUIRE_MESSAGE(fleet::ProfilesFile::parse(fleet::ProfilesFile::text(netboot), "/nonexistent", &back, &why),
+                            why);
+            UPDRAFT_COMPARE(fleet::ProfilesFile::text(back), fleet::ProfilesFile::text(netboot));
         }
 
         const std::string vms =
@@ -1843,53 +1853,53 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            fleet::Vms v;
+            fleet::Vms otherVms;
             fleet::Vms back;
 
-            if (!fleet::VmsFile::parse(mutate(rng, vms), &v, &why))
+            if (!fleet::VmsFile::parse(mutate(rng, vms), &otherVms, &why))
             {
                 continue;
             }
 
-            for (std::size_t k = 0; k < v.vms.size(); ++k)
+            for (std::size_t k = 0; k < otherVms.vms.size(); ++k)
             {
-                REQUIRE(fleet::Vms::check(v, k).empty());
+                REQUIRE(fleet::Vms::check(otherVms, k).empty());
             }
 
-            REQUIRE_MESSAGE(fleet::VmsFile::parse(fleet::VmsFile::text(v), &back, &why), why);
+            REQUIRE_MESSAGE(fleet::VmsFile::parse(fleet::VmsFile::text(otherVms), &back, &why), why);
         }
     }
 
     void netbootCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xB007);
-        fleet::Command c;
-        c.account = "alex";
-        c.id = "c4";
-        c.serial = 6;
-        c.action = fleet::CommandAction::Netboot;
-        c.allMachines = true;
-        c.issued = base::Time::now() - std::chrono::seconds(10);
-        c.expires = c.issued + std::chrono::hours(1);
-        fleet::BootProfile b;
-        b.mac = "52:54:00:12:34:56";
-        b.hostname = "lab01";
-        b.kind = fleet::BootProfile::Kind::Ubuntu;
-        b.kernel = { "vmlinuz", std::string(64, '1') };
-        b.initrd = { "initrd", std::string(64, '2') };
-        b.iso = { "live.iso", std::string(64, '3') };
-        b.cmdline = "console=ttyS0";
-        b.config = "#cloud-config\nautoinstall:\n  version: 1\n";
-        fleet::BootProfile w;
-        w.mac = "52:54:00:12:34:57";
-        w.hostname = "win01";
-        w.kind = fleet::BootProfile::Kind::Windows;
-        w.hypervisor = fleet::BootProfile::Hypervisor::Qemu;
-        w.bcd = { "bcd", std::string(64, '4') };
-        w.bootSdi = { "boot.sdi", std::string(64, '5') };
-        w.bootWim = { "boot.wim", std::string(64, '6') };
+        fleet::Command command;
+        command.account = "alex";
+        command.id = "c4";
+        command.serial = 6;
+        command.action = fleet::CommandAction::Netboot;
+        command.allMachines = true;
+        command.issued = base::Time::now() - std::chrono::seconds(10);
+        command.expires = command.issued + std::chrono::hours(1);
+        fleet::BootProfile profile;
+        profile.mac = "52:54:00:12:34:56";
+        profile.hostname = "lab01";
+        profile.kind = fleet::BootProfile::Kind::Ubuntu;
+        profile.kernel = { "vmlinuz", std::string(64, '1') };
+        profile.initrd = { "initrd", std::string(64, '2') };
+        profile.iso = { "live.iso", std::string(64, '3') };
+        profile.cmdline = "console=ttyS0";
+        profile.config = "#cloud-config\nautoinstall:\n  version: 1\n";
+        fleet::BootProfile bootProfile;
+        bootProfile.mac = "52:54:00:12:34:57";
+        bootProfile.hostname = "win01";
+        bootProfile.kind = fleet::BootProfile::Kind::Windows;
+        bootProfile.hypervisor = fleet::BootProfile::Hypervisor::Qemu;
+        bootProfile.bcd = { "bcd", std::string(64, '4') };
+        bootProfile.bootSdi = { "boot.sdi", std::string(64, '5') };
+        bootProfile.bootWim = { "boot.wim", std::string(64, '6') };
 
-        w.drivers =
+        bootProfile.drivers =
         {
             {
                 "netkvm.inf",
@@ -1901,29 +1911,29 @@ public:
             }
         };
 
-        w.tools = { "tools.zip", std::string(64, '9') };
-        w.config = "<unattend><DiskID>{{disk}}</DiskID></unattend>";
-        fleet::BootProfile x = b;
-        x.mac = "52:54:00:12:34:58";
-        x.hostname = "pve01";
-        x.kind = fleet::BootProfile::Kind::Proxmox;
-        x.iso = { "pve.iso", std::string(64, 'a') };
-        x.agent = { "updraft-agent.deb", std::string(64, 'b') };
-        x.config = "[global]\nfqdn = \"{{hostname}}.lan\"\n[first-boot]\nurl = \"{{first_boot_url}}\"\n";
-        c.netboot.profiles = { b, w, x };
-        const std::string encoded = std::string(fleet::CommandCodec::encode(c));
+        bootProfile.tools = { "tools.zip", std::string(64, '9') };
+        bootProfile.config = "<unattend><DiskID>{{disk}}</DiskID></unattend>";
+        fleet::BootProfile otherProfile = profile;
+        otherProfile.mac = "52:54:00:12:34:58";
+        otherProfile.hostname = "pve01";
+        otherProfile.kind = fleet::BootProfile::Kind::Proxmox;
+        otherProfile.iso = { "pve.iso", std::string(64, 'a') };
+        otherProfile.agent = { "updraft-agent.deb", std::string(64, 'b') };
+        otherProfile.config = "[global]\nfqdn = \"{{hostname}}.lan\"\n[first-boot]\nurl = \"{{first_boot_url}}\"\n";
+        command.netboot.profiles = { profile, bootProfile, otherProfile };
+        const std::string encoded = std::string(fleet::CommandCodec::encode(command));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
+            const auto decoded = fleet::CommandCodec::decode(std::string_view(mutate(rng, encoded)));
 
-            if (!d || d->action != fleet::CommandAction::Netboot)
+            if (!decoded || decoded->action != fleet::CommandAction::Netboot)
             {
                 continue;
             }
 
-            for (const fleet::BootProfile& p : d->netboot.profiles)
+            for (const fleet::BootProfile& p : decoded->netboot.profiles)
             {
                 // whatever survives is still safe to put in a boot script
                 REQUIRE(fleet::Netboot::validMac(p.mac));
@@ -1955,7 +1965,7 @@ public:
                 REQUIRE(p.drivers.size() <= fleet::Netboot::kMaxDrivers);
             }
 
-            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
+            REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*decoded))));
         }
     }
 
@@ -1986,20 +1996,20 @@ public:
         {
             for (int i = 0; i < kTextIters; ++i)
             {
-                http::ByteRange r;
-                const auto kind = http::ByteRange::parse(mutate(rng, seed), size, &r);
+                http::ByteRange range;
+                const auto kind = http::ByteRange::parse(mutate(rng, seed), size, &range);
 
                 if (kind == http::ByteRange::Kind::Unsatisfiable)
                 {
                     continue;
                 }
 
-                REQUIRE(r.length >= 1);
-                REQUIRE(r.first + r.length <= size);
+                REQUIRE(range.length >= 1);
+                REQUIRE(range.first + range.length <= size);
 
                 if (kind == http::ByteRange::Kind::Whole)
                 {
-                    REQUIRE((r.first == 0 && r.length == size));
+                    REQUIRE((range.first == 0 && range.length == size));
                 }
             }
         }
@@ -2070,18 +2080,19 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             std::string why;
-            const auto s = StepBack::parse(mutate(rng, good), &why);
-            REQUIRE(bool(s) == why.empty());
+            const auto back = StepBack::parse(mutate(rng, good), &why);
+            REQUIRE(bool(back) == why.empty());
 
-            if (!s)
+            if (!back)
             {
                 continue;
             }
 
-            REQUIRE((PackagePolicy::validVersion(s->from) && PackagePolicy::validVersion(s->to) && s->from != s->to &&
-                     !s->product.empty()));
-            REQUIRE((s->issued < s->until && s->until - s->issued <= std::chrono::hours(24 * StepBack::kMaxDays)));
-            REQUIRE(StepBack::parse(s->dump(), nullptr));
+            REQUIRE((PackagePolicy::validVersion(back->from) && PackagePolicy::validVersion(back->to) &&
+                     back->from != back->to && !back->product.empty()));
+            REQUIRE((back->issued < back->until &&
+                     back->until - back->issued <= std::chrono::hours(24 * StepBack::kMaxDays)));
+            REQUIRE(StepBack::parse(back->dump(), nullptr));
             ++read;
         }
 
@@ -2103,10 +2114,10 @@ public:
 
         for (int i = 0; i < 1500; ++i)
         {
-            const std::string m = mutate(rng, doc);
-            if (m != doc)
+            const std::string text = mutate(rng, doc);
+            if (text != doc)
             {
-                REQUIRE_MESSAGE(!genuine(m, sig, kp.publicKey), "a mutated document must never verify");
+                REQUIRE_MESSAGE(!genuine(text, sig, kp.publicKey), "a mutated document must never verify");
             }
         }
 
@@ -2116,8 +2127,8 @@ public:
         for (int i = 0; i < 1500; ++i)
         {
             const std::string bad = mutate(rng, sig);
-            const auto s = Signatures::parse(bad, &why);
-            if (!s || s->list.empty() || s->list.front().signature != good)
+            const auto signatures = Signatures::parse(bad, &why);
+            if (!signatures || signatures->list.empty() || signatures->list.front().signature != good)
             {
                 REQUIRE_MESSAGE(!genuine(doc, bad, kp.publicKey), "a mutated signature must never verify");
             }
@@ -2174,17 +2185,17 @@ public:
                 co.payloadDir = golden.path();
                 ::updraft::test::ElapsedTimer t;
                 t.start();
-                const auto r = uds::compileSource(name, mutate(rng, seed), co);
+                const auto otherCompiled = uds::compileSource(name, mutate(rng, seed), co);
                 REQUIRE_MESSAGE(t.elapsed() < 2000, "compiler took >2s on a small input (algorithmic blow-up?)");
 
-                if (r.ok())
+                if (otherCompiled.ok())
                 {
                     ++compiled;
                 }
                 else
                 {
                     ++refused;
-                    REQUIRE(!r.diagnostics.empty());
+                    REQUIRE(!otherCompiled.diagnostics.empty());
                 }
             }
         }
@@ -2226,23 +2237,23 @@ public:
 
         for (const std::string& name : golden.entryList({ "*.uds" }, ::updraft::test::Dir::Files))
         {
-            const auto r = uds::compileFile(golden.filePath(name), co);
+            const auto compiled = uds::compileFile(golden.filePath(name), co);
 
             if (name == "errors.uds")
             {
                 continue;
             }
 
-            REQUIRE_MESSAGE(r.ok(), (name).c_str());
-            const std::string seed = r.program->dump();
+            REQUIRE_MESSAGE(compiled.ok(), (name).c_str());
+            const std::string seed = compiled.program->dump();
             REQUIRE(uds::Program::parse(seed));
 
             for (int i = 0; i < 2000; ++i)
             {
                 std::string why;
-                const auto p = uds::Program::parse(mutate(rng, seed), &why);
+                const auto program = uds::Program::parse(mutate(rng, seed), &why);
 
-                if (!p)
+                if (!program)
                 {
                     ++refused;
                     REQUIRE(!why.empty());
@@ -2250,7 +2261,7 @@ public:
                 }
 
                 ++accepted;
-                const std::string text = p->dump();
+                const std::string text = program->dump();
                 const auto again = uds::Program::parse(text, &why);
                 REQUIRE_MESSAGE(again, why.c_str());
                 UPDRAFT_COMPARE(again->dump(), text);
@@ -2298,9 +2309,9 @@ public:
         {
             REQUIRE(writeFile(root + "/m", mutate(rng, delta)));
 
-            const auto r =
+            const auto result =
                 pkg::Delta::apply(std::string(root + "/old"), std::string(root + "/m"), std::string(root + "/out"));
-            if (r.ok())
+            if (result.ok())
             {
                 ++accepted;
                 UPDRAFT_COMPARE(readAll(root + "/out"), target);
@@ -2338,14 +2349,14 @@ public:
 
         for (int i = 0; i < kBinaryIters; ++i)
         {
-            const std::string p = root + "/m.upkg";
-            REQUIRE(writeFile(p, mutate(rng, seed)));
+            const std::string text = root + "/m.upkg";
+            REQUIRE(writeFile(text, mutate(rng, seed)));
             std::string before; // sentinel files outside the destination must be untouched
             const std::string sandbox = root + "/out" + std::to_string(i);
             ::updraft::test::Dir().mkpath(sandbox);
             REQUIRE(writeFile(sandbox + "/../sentinel.txt", "safe"));
-            pkg::Package::inspect((p));
-            const auto ex = pkg::Package::extract((p), (sandbox + "/dest"));
+            pkg::Package::inspect((text));
+            const auto ex = pkg::Package::extract((text), (sandbox + "/dest"));
             ex ? ++ok : ++bad;
             UPDRAFT_COMPARE(readAll(sandbox + "/../sentinel.txt"), std::string("safe"));
             // nothing may appear next to the destination except the destination itself
@@ -2365,9 +2376,9 @@ public:
         {
             std::string exe = mutate(rng, std::string(256, 'M')) + seed;
             exe += mutate(rng, std::string("\x00\x00\x00\x00\x00\x00\x00\x00UDSFX001", 16));
-            const std::string p = root + "/fake.exe";
-            REQUIRE(writeFile(p, exe));
-            pkg::Sfx::find(std::string(p));
+            const std::string text = root + "/fake.exe";
+            REQUIRE(writeFile(text, exe));
+            pkg::Sfx::find(std::string(text));
         }
     }
 
@@ -2396,8 +2407,8 @@ public:
                     });
             }
 
-            const auto o = setup::SetupOptions::parse(args);
-            (void)(o);
+            const auto options = setup::SetupOptions::parse(args);
+            (void)(options);
         }
     }
 
@@ -2410,13 +2421,13 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, seed));
-            const auto a = j ? FleetAdvice::read(*j) : std::nullopt;
-            refused += !a;
+            const auto parsed = base::Json::parse(mutate(rng, seed));
+            const auto advice = parsed ? FleetAdvice::read(*parsed) : std::nullopt;
+            refused += !advice;
 
-            if (a)
+            if (advice)
             {
-                REQUIRE(FleetAdvice::read(a->toJson()) == a);
+                REQUIRE(FleetAdvice::read(advice->toJson()) == advice);
             }
 
             const std::string line = FleetAdvice::line("x" + mutate(rng, seed));
@@ -2438,19 +2449,19 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = base::Json::parse(mutate(rng, ask));
-            const auto r = j ? HelpRequest::read(*j) : std::nullopt;
-            refused += !r;
+            const auto parsed = base::Json::parse(mutate(rng, ask));
+            const auto request = parsed ? HelpRequest::read(*parsed) : std::nullopt;
+            refused += !request;
 
-            if (r)
+            if (request)
             {
-                REQUIRE((r->problem().empty() && HelpRequest::read(r->toJson()) == r));
+                REQUIRE((request->problem().empty() && HelpRequest::read(request->toJson()) == request));
             }
 
-            const auto k = base::Json::parse(mutate(rng, states));
-            if (const auto s = k ? HelpState::read(*k) : std::nullopt; s)
+            const auto otherParsed = base::Json::parse(mutate(rng, states));
+            if (const auto state = otherParsed ? HelpState::read(*otherParsed) : std::nullopt; state)
             {
-                REQUIRE(s->size() <= HelpState::kMost);
+                REQUIRE(state->size() <= HelpState::kMost);
             }
 
             HelpRequest made = *HelpRequest::read(*base::Json::parse(ask));

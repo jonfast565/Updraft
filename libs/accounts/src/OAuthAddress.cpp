@@ -9,32 +9,33 @@ using base::Url;
 
 std::string OAuthAddress::issuer(const std::string& url)
 {
-    const auto u = Url::parse(url);
+    const auto parsedUrl = Url::parse(url);
 
-    if (!u || !u->hasAuthority() || u->host().empty() || !u->userInfo().empty() || u->hasQuery() || u->hasFragment() ||
-        (!u->path().empty() && u->path() != "/"))
+    if (!parsedUrl || !parsedUrl->hasAuthority() || parsedUrl->host().empty() || !parsedUrl->userInfo().empty() ||
+        parsedUrl->hasQuery() || parsedUrl->hasFragment() || (!parsedUrl->path().empty() && parsedUrl->path() != "/"))
     {
         return {};
     }
 
-    const bool local = u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost");
+    const bool local =
+        parsedUrl->scheme() == "http" && (parsedUrl->host() == "127.0.0.1" || parsedUrl->host() == "localhost");
 
-    if (u->scheme() != "https" && !local)
+    if (parsedUrl->scheme() != "https" && !local)
     {
         return {};
     }
 
     const int usual = local ? 80 : 443;
-    return u->scheme() + "://" + u->host() +
-           (u->effectivePort() == usual ? std::string() : ":" + std::to_string(u->effectivePort()));
+    return parsedUrl->scheme() + "://" + parsedUrl->host() +
+           (parsedUrl->effectivePort() == usual ? std::string() : ":" + std::to_string(parsedUrl->effectivePort()));
 }
 
 bool OAuthAddress::isResource(const std::string& asked, const std::string& issuer)
 {
-    const auto u = Url::parse(asked);
+    const auto url = Url::parse(asked);
     const auto mine = Url::parse(issuer);
-    return u && mine && Url::sameOrigin(*u, *mine) && u->path() == "/mcp" && u->userInfo().empty() && !u->hasQuery() &&
-           !u->hasFragment();
+    return url && mine && Url::sameOrigin(*url, *mine) && url->path() == "/mcp" && url->userInfo().empty() &&
+           !url->hasQuery() && !url->hasFragment();
 }
 
 } // namespace updraft::accounts

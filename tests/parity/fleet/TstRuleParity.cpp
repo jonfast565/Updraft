@@ -51,23 +51,23 @@ QVariant normalized(const QVariant& v)
 
 bool versionCheck(const QVariant& fact, const QVariant& want, bool wantAtLeast)
 {
-    const auto f = QtVersion::parse(fact.toString());
-    const auto w = QtVersion::parse(want.toString());
+    const auto version = QtVersion::parse(fact.toString());
+    const auto parsedVersion = QtVersion::parse(want.toString());
 
-    if (!f || !w)
+    if (!version || !parsedVersion)
     {
         return false;
     }
 
-    return wantAtLeast ? *f >= *w : *f < *w;
+    return wantAtLeast ? *version >= *parsedVersion : *version < *parsedVersion;
 }
 
 template <class Pred>
 bool versionCompare(const QVariant& fact, const QVariant& want, Pred pred)
 {
-    const auto f = QtVersion::parse(fact.toString());
-    const auto w = QtVersion::parse(want.toString());
-    return f && w && pred(QtVersion::compare(*f, *w));
+    const auto version = QtVersion::parse(fact.toString());
+    const auto parsedVersion = QtVersion::parse(want.toString());
+    return version && parsedVersion && pred(QtVersion::compare(*version, *parsedVersion));
 }
 
 const std::map<RuleOp, Check>& checks()
@@ -236,11 +236,11 @@ std::pair<fleet::Verdict, QString> evaluate(const Condition& c, const QVariantMa
     }
 
     const QVariant fact = facts.value(c.fact);
-    const auto v = passes(c, has, fact) ? fleet::Verdict::Pass : fleet::Verdict::Fail;
+    const auto pass = passes(c, has, fact) ? fleet::Verdict::Pass : fleet::Verdict::Fail;
     return
     {
-        v, has ? QStringLiteral("%1 = %2 (needs %3)").arg(c.fact, fact.toString(), wantText(c))
-               : QStringLiteral("%1 not reported (needs %2)").arg(c.fact, wantText(c))
+        pass, has ? QStringLiteral("%1 = %2 (needs %3)").arg(c.fact, fact.toString(), wantText(c))
+                  : QStringLiteral("%1 not reported (needs %2)").arg(c.fact, wantText(c))
     };
 }
 

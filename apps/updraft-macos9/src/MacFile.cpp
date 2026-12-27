@@ -56,27 +56,27 @@ std::unique_ptr<legacy::Stream> MacFile::open(const FSSpec& where, Fork fork, bo
 
 bool MacFile::isFolder(const std::string& path)
 {
-    FSSpec s;
+    FSSpec fsSpec;
 
-    if (spec(path, &s) != noErr)
+    if (spec(path, &fsSpec) != noErr)
     {
         return false;
     }
 
     CInfoPBRec pb = {};
-    pb.hFileInfo.ioNamePtr = s.name;
-    pb.hFileInfo.ioVRefNum = s.vRefNum;
-    pb.hFileInfo.ioDirID = s.parID;
+    pb.hFileInfo.ioNamePtr = fsSpec.name;
+    pb.hFileInfo.ioVRefNum = fsSpec.vRefNum;
+    pb.hFileInfo.ioDirID = fsSpec.parID;
     return PBGetCatInfoSync(&pb) == noErr && (pb.hFileInfo.ioFlAttrib & 0x10);
 }
 
 std::int64_t MacFile::dataSize(const FSSpec& where)
 {
-    FSSpec s = where;
+    FSSpec spec = where;
     CInfoPBRec pb = {};
-    pb.hFileInfo.ioNamePtr = s.name;
-    pb.hFileInfo.ioVRefNum = s.vRefNum;
-    pb.hFileInfo.ioDirID = s.parID;
+    pb.hFileInfo.ioNamePtr = spec.name;
+    pb.hFileInfo.ioVRefNum = spec.vRefNum;
+    pb.hFileInfo.ioDirID = spec.parID;
     return PBGetCatInfoSync(&pb) == noErr && !(pb.hFileInfo.ioFlAttrib & 0x10) ? pb.hFileInfo.ioFlLgLen : -1;
 }
 
@@ -93,15 +93,15 @@ bool MacFile::makeFolder(const std::string& path)
     }
 
     const std::size_t cut = path.rfind(':');
-    FSSpec s;
+    FSSpec fsSpec;
     long made;
-    return makeFolder(path.substr(0, cut)) && spec(path, &s) == fnfErr && Hfs::makeFolder(s, &made) == noErr;
+    return makeFolder(path.substr(0, cut)) && spec(path, &fsSpec) == fnfErr && Hfs::makeFolder(fsSpec, &made) == noErr;
 }
 
 bool MacFile::remove(const std::string& path)
 {
-    FSSpec s;
-    return spec(path, &s) == noErr && Hfs::remove(s) == noErr;
+    FSSpec fsSpec;
+    return spec(path, &fsSpec) == noErr && Hfs::remove(fsSpec) == noErr;
 }
 
 bool MacFile::rename(const std::string& from, const std::string& to) // within one folder; elsewhere the caller copies
@@ -111,15 +111,16 @@ bool MacFile::rename(const std::string& from, const std::string& to) // within o
         return false;
     }
 
-    FSSpec s;
+    FSSpec fsSpec;
     Str255 name;
     pstring(to.substr(to.rfind(':') + 1), name);
-    return spec(from, &s) == noErr && Hfs::rename(s, name) == noErr && FlushVol(nullptr, s.vRefNum) == noErr;
+    return spec(from, &fsSpec) == noErr && Hfs::rename(fsSpec, name) == noErr &&
+           FlushVol(nullptr, fsSpec.vRefNum) == noErr;
 }
 
 bool MacFile::folderId(const std::string& path, long* id)
 {
-    FSSpec s;
+    FSSpec fsSpec;
 
     if (path.find(':') == std::string::npos)
     {
@@ -127,15 +128,15 @@ bool MacFile::folderId(const std::string& path, long* id)
         return true;
     }
 
-    if (spec(path, &s) != noErr)
+    if (spec(path, &fsSpec) != noErr)
     {
         return false;
     }
 
     CInfoPBRec pb = {};
-    pb.dirInfo.ioNamePtr = s.name;
-    pb.dirInfo.ioVRefNum = s.vRefNum;
-    pb.dirInfo.ioDrDirID = s.parID;
+    pb.dirInfo.ioNamePtr = fsSpec.name;
+    pb.dirInfo.ioVRefNum = fsSpec.vRefNum;
+    pb.dirInfo.ioDrDirID = fsSpec.parID;
 
     if (PBGetCatInfoSync(&pb) != noErr)
     {
@@ -171,18 +172,18 @@ bool MacFile::carry(const std::string& from, const std::string& to)
 std::vector<legacy::Host::Listed> MacFile::list(const std::string& folder)
 {
     std::vector<legacy::Host::Listed> out;
-    FSSpec s;
+    FSSpec fsSpec;
 
-    if (spec(folder, &s) != noErr)
+    if (spec(folder, &fsSpec) != noErr)
     {
         return out;
     }
 
     Str255 name;
     CInfoPBRec pb = {};
-    pb.dirInfo.ioNamePtr = s.name;
-    pb.dirInfo.ioVRefNum = s.vRefNum;
-    pb.dirInfo.ioDrDirID = s.parID;
+    pb.dirInfo.ioNamePtr = fsSpec.name;
+    pb.dirInfo.ioVRefNum = fsSpec.vRefNum;
+    pb.dirInfo.ioDrDirID = fsSpec.parID;
 
     if (PBGetCatInfoSync(&pb) != noErr || !(pb.hFileInfo.ioFlAttrib & 0x10))
     {
@@ -194,7 +195,7 @@ std::vector<legacy::Host::Listed> MacFile::list(const std::string& folder)
     {
         pb = {};
         pb.hFileInfo.ioNamePtr = name;
-        pb.hFileInfo.ioVRefNum = s.vRefNum;
+        pb.hFileInfo.ioVRefNum = fsSpec.vRefNum;
         pb.hFileInfo.ioDirID = id; // the call puts the file's own number here, so it is set each time
         pb.hFileInfo.ioFDirIndex = i;
 

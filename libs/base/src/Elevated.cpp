@@ -27,15 +27,15 @@ constexpr const char* kDenied = "elevation was denied";
 // Waits for the helper however long the person takes at the prompt.
 Elevated::Result Elevated::helper(const std::string& program, const std::vector<std::string>& args, bool forward)
 {
-    Process::Options o;
-    o.timeoutMs = INT_MAX;
-    o.forwardOutput = forward;
-    const Process::Outcome r = Process::run(program, args, o);
+    Process::Options options;
+    options.timeoutMs = INT_MAX;
+    options.forwardOutput = forward;
+    const Process::Outcome outcome = Process::run(program, args, options);
     Result out;
-    out.ran = r.started && !r.crashed && !r.timedOut;
-    out.exitCode = r.exitCode;
-    out.output = r.output;
-    out.why = out.ran ? "" : r.error;
+    out.ran = outcome.started && !outcome.crashed && !outcome.timedOut;
+    out.exitCode = outcome.exitCode;
+    out.output = outcome.output;
+    out.why = out.ran ? "" : outcome.error;
     return out;
 }
 
@@ -48,7 +48,7 @@ bool Elevated::isElevated()
 Elevated::Result Elevated::run(const std::string& program, const std::vector<std::string>& args, bool forward,
                                const std::string&)
 {
-    Result r;
+    Result result;
     SHELLEXECUTEINFOW sei{};
     sei.cbSize = sizeof(sei);
     sei.fMask = SEE_MASK_NOCLOSEPROCESS;
@@ -61,18 +61,18 @@ Elevated::Result Elevated::run(const std::string& program, const std::vector<std
 
     if (!ShellExecuteExW(&sei) || !sei.hProcess)
     {
-        r.denied = GetLastError() == ERROR_CANCELLED;
-        r.why = "elevation was denied or failed";
-        return r;
+        result.denied = GetLastError() == ERROR_CANCELLED;
+        result.why = "elevation was denied or failed";
+        return result;
     }
 
     WaitForSingleObject(sei.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(sei.hProcess, &code);
     CloseHandle(sei.hProcess);
-    r.ran = true;
-    r.exitCode = int(code);
-    return r;
+    result.ran = true;
+    result.exitCode = int(code);
+    return result;
 }
 #else
 bool Elevated::isElevated()
@@ -96,7 +96,7 @@ Elevated::Result Elevated::run(const std::string& program, const std::vector<std
         command += ' ' + Text::shellQuote(a);
     }
 
-    Result r =
+    Result result =
         helper("/usr/bin/osascript",
                {
                    "-e", "do shell script " + quoted(command) + (prompt.empty() ? "" : " with prompt " + quoted(prompt)) +
@@ -104,41 +104,42 @@ Elevated::Result Elevated::run(const std::string& program, const std::vector<std
                },
                false);
     // Its words are in the person's language; the number is not.
-    r.denied = r.exitCode != 0 && (Text::contains(r.output, "(-128)") || Text::contains(r.output, "User canceled"));
+    result.denied = result.exitCode != 0 &&
+                    (Text::contains(result.output, "(-128)") || Text::contains(result.output, "User canceled"));
 
-    if (r.denied || !r.ran)
+    if (result.denied || !result.ran)
     {
-        r.ran = false;
-        r.why = kDenied;
+        result.ran = false;
+        result.why = kDenied;
     }
 
-    return r;
+    return result;
 }
 #else
 Elevated::Result Elevated::run(const std::string& program, const std::vector<std::string>& args, bool forward,
                                const std::string&)
 {
-    Result r;
+    Result result;
     const std::string pkexec = Process::findExecutable("pkexec");
 
     if (pkexec.empty())
     {
-        r.why = "pkexec is not installed; re-run with sudo";
-        return r;
+        result.why = "pkexec is not installed; re-run with sudo";
+        return result;
     }
 
     std::vector<std::string> full{ program };
     full.insert(full.end(), args.begin(), args.end());
-    r = helper(pkexec, full, forward);
-    r.denied = r.exitCode == 126 || r.exitCode == 127;
+    result = helper(pkexec, full, forward);
+    result.denied = result.exitCode == 126 || result.exitCode == 127;
 
-    if (r.denied)
+    if (result.denied)
     {
-        r.ran = false;
-        r.why = kDenied;
+        result.ran = false;
+        result.why = kDenied;
     }
 
-    return r;
+    return result;
 }
 #endif
 #endif

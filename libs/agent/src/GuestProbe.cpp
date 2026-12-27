@@ -198,20 +198,20 @@ std::string GuestProbe::toolsFrom(const std::string& hypervisor, const std::vect
 // says "none".
 GuestProbe::Facts GuestProbe::fromRoot(const std::string& root)
 {
-    Facts f;
+    Facts facts;
     const std::string dmi = root + "/sys/class/dmi/id/";
-    f.hypervisor = fromDmi(firstLine(dmi + "sys_vendor"), firstLine(dmi + "product_name"));
+    facts.hypervisor = fromDmi(firstLine(dmi + "sys_vendor"), firstLine(dmi + "product_name"));
 
-    if (f.hypervisor.empty())
+    if (facts.hypervisor.empty())
     {
-        f.hypervisor = fromPci(root);
+        facts.hypervisor = fromPci(root);
     }
 
-    if (f.hypervisor.empty())
+    if (facts.hypervisor.empty())
     {
         const auto cpu = base::Fs::readFile(root + "/proc/cpuinfo", 1 << 20);
         const bool x86 = cpu && cpu->find("\nflags") != std::string::npos;
-        f.hypervisor = !x86 ? "unknown" : cpu->find(" hypervisor") != std::string::npos ? "unknown" : "none";
+        facts.hypervisor = !x86 ? "unknown" : cpu->find(" hypervisor") != std::string::npos ? "unknown" : "none";
     }
 
     std::vector<std::string> names;
@@ -234,20 +234,20 @@ GuestProbe::Facts GuestProbe::fromRoot(const std::string& root)
         }
     }
 
-    f.guestTools = toolsFrom(f.hypervisor, names, listed);
-    return f;
+    facts.guestTools = toolsFrom(facts.hypervisor, names, listed);
+    return facts;
 }
 
 GuestProbe::Facts GuestProbe::mac()
 {
-    Facts f;
+    Facts facts;
 #ifdef __APPLE__
     int vmm = 0;
     std::size_t size = sizeof vmm;
 
     if (sysctlbyname("kern.hv_vmm_present", &vmm, &size, nullptr, 0) != 0)
     {
-        return f;
+        return facts;
     }
 
     char model[128] = {};
@@ -258,10 +258,10 @@ GuestProbe::Facts GuestProbe::mac()
         model[0] = 0;
     }
 
-    f.hypervisor = fromMacModel(vmm != 0, model);
-    f.guestTools = f.hypervisor == "none" ? "absent" : "unknown"; // macOS guest tools are not looked for yet
+    facts.hypervisor = fromMacModel(vmm != 0, model);
+    facts.guestTools = facts.hypervisor == "none" ? "absent" : "unknown"; // macOS guest tools are not looked for yet
 #endif
-    return f;
+    return facts;
 }
 
 namespace
@@ -324,27 +324,27 @@ std::string serviceState(const std::string& name)
 // Windows: the BIOS strings the registry keeps (the same DMI fields), and the guest tools' service.
 GuestProbe::Facts GuestProbe::windows()
 {
-    Facts f;
+    Facts facts;
 #ifdef _WIN32
     const std::string vendor = biosString(L"SystemManufacturer");
 
     if (vendor.empty())
     {
-        return f;
+        return facts;
     }
 
-    f.hypervisor = fromDmi(vendor, biosString(L"SystemProductName"));
+    facts.hypervisor = fromDmi(vendor, biosString(L"SystemProductName"));
 
-    if (f.hypervisor.empty())
+    if (facts.hypervisor.empty())
     {
-        f.hypervisor = "unknown"; // a physical machine's vendor does not say it is one
+        facts.hypervisor = "unknown"; // a physical machine's vendor does not say it is one
     }
 
-    const std::string service = windowsService(f.hypervisor);
+    const std::string service = windowsService(facts.hypervisor);
     const std::string state = service.empty() ? std::string() : serviceState(service);
-    f.guestTools = state.empty() ? "unknown" : state;
+    facts.guestTools = state.empty() ? "unknown" : state;
 #endif
-    return f;
+    return facts;
 }
 
 GuestProbe::Facts GuestProbe::probe()

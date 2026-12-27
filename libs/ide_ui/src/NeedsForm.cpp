@@ -57,15 +57,15 @@ QString NeedsForm::q(const std::string& s)
 // "macos>=12" in its two parts
 std::pair<QString, QString> NeedsForm::parts(const std::string& value)
 {
-    const QString s = q(value);
-    const qsizetype at = s.indexOf(QLatin1String(">="));
-    return at < 0 ? std::pair{ s, QString() } : std::pair{ s.left(at), s.mid(at + 2) };
+    const QString text = q(value);
+    const qsizetype at = text.indexOf(QLatin1String(">="));
+    return at < 0 ? std::pair{ text, QString() } : std::pair{ text.left(at), text.mid(at + 2) };
 }
 
 std::string NeedsForm::joined(const QString& name, const QString& version)
 {
-    const QString v = version.trimmed();
-    return (v.isEmpty() ? name.trimmed() : name.trimmed() + QStringLiteral(">=") + v).toStdString();
+    const QString trimmed = version.trimmed();
+    return (trimmed.isEmpty() ? name.trimmed() : name.trimmed() + QStringLiteral(">=") + trimmed).toStdString();
 }
 
 NeedsForm::NeedsForm(Judge judge, std::function<ScriptBuild::Script()> script, QObject* parent)
@@ -232,7 +232,7 @@ NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
     const bool runtime = r.kind == "runtime" && !r.values.empty();
 
     const bool command = r.kind == "command";
-    NeedRow::Kind k
+    NeedRow::Kind kind
     {
         q(r.kind),
         {},
@@ -241,10 +241,10 @@ NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
         (command || runtime) && r.editable
     };
 
-    if (k.named)
+    if (kind.named)
     {
-        k.title = tr("Program");
-        return k;
+        kind.title = tr("Program");
+        return kind;
     }
 
     if (runtime)
@@ -255,7 +255,7 @@ NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
         };
 
         const auto known = std::find_if(std::begin(kRuntimes), std::end(kRuntimes), matches);
-        k.title = known == std::end(kRuntimes) ? q(r.values.front()) : QLatin1String(known->text);
+        kind.title = known == std::end(kRuntimes) ? q(r.values.front()) : QLatin1String(known->text);
     }
     else
     {
@@ -266,10 +266,11 @@ NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
             values << q(v);
         }
 
-        k.title = tr("%1: %2").arg(r.kind == "check" ? tr("Own check") : q(r.kind), values.join(QStringLiteral(", ")));
+        kind.title =
+            tr("%1: %2").arg(r.kind == "check" ? tr("Own check") : q(r.kind), values.join(QStringLiteral(", ")));
     }
 
-    return k;
+    return kind;
 }
 
 // The rows stay while they stand for the same things: the click that ended an edit may be on one of them.
@@ -286,8 +287,8 @@ void NeedsForm::fillPrograms()
             continue;
         }
 
-        const NeedRow::Kind k = kindOf(all[std::size_t(i)]);
-        shape << QString::number(all[std::size_t(i)].editable) + k.id + k.title;
+        const NeedRow::Kind kind = kindOf(all[std::size_t(i)]);
+        shape << QString::number(all[std::size_t(i)].editable) + kind.id + kind.title;
         indexes << i;
     }
 
@@ -306,13 +307,14 @@ void NeedsForm::fillPrograms()
 
     for (int n = 0; n < m_programs.size(); ++n)
     {
-        const Requirement& r = all[std::size_t(indexes[n])];
-        const auto [name, version] = r.values.empty() ? std::pair<QString, QString>() : parts(r.values.front());
+        const Requirement& requirement = all[std::size_t(indexes[n])];
+        const auto [name, version] =
+            requirement.values.empty() ? std::pair<QString, QString>() : parts(requirement.values.front());
         m_programs[n]->fill(indexes[n], true, name,
-                            r.kind == "command"                          ? version
-                            : r.kind == "runtime" && r.values.size() > 1 ? q(r.values[1])
-                                                                         : QString(),
-                            r.editable);
+                            requirement.kind == "command"                                    ? version
+                            : requirement.kind == "runtime" && requirement.values.size() > 1 ? q(requirement.values[1])
+                                                                                             : QString(),
+                            requirement.editable);
     }
 
     if (other)
@@ -330,23 +332,23 @@ void NeedsForm::fillPrograms()
 std::optional<FormSource::Change> NeedsForm::set(const char* kind, const std::vector<std::string>& values) const
 {
     const int at = only(kind);
-    Requirement r;
+    Requirement requirement;
 
     if (at >= 0)
     {
-        r = m_source->requirements()[std::size_t(at)];
+        requirement = m_source->requirements()[std::size_t(at)];
     }
 
-    if (r.values == values)
+    if (requirement.values == values)
     {
         return std::nullopt;
     }
 
-    r.kind = kind;
-    r.values = values;
+    requirement.kind = kind;
+    requirement.values = values;
     return values.empty() ? m_source->removeRequirement(at)
-           : at < 0       ? m_source->addRequirement(r)
-                          : m_source->changeRequirement(at, r);
+           : at < 0       ? m_source->addRequirement(requirement)
+                          : m_source->changeRequirement(at, requirement);
 }
 
 std::optional<FormSource::Change> NeedsForm::systemChange(const NeedRow& row) const
@@ -398,24 +400,25 @@ std::optional<FormSource::Change> NeedsForm::programChange(const NeedRow& row) c
         return std::nullopt;
     }
 
-    Requirement r = m_source->requirements()[std::size_t(row.index())];
-    const std::vector<std::string> before = r.values;
+    Requirement requirement = m_source->requirements()[std::size_t(row.index())];
+    const std::vector<std::string> before = requirement.values;
 
     const std::string version = row.least().trimmed().toStdString();
     if (row.named())
     {
-        r.values = { joined(row.name(), row.least()) };
+        requirement.values = { joined(row.name(), row.least()) };
     }
     else if (version.empty())
     {
-        r.values.resize(1);
+        requirement.values.resize(1);
     }
     else
     {
-        r.values = { r.values.front(), version };
+        requirement.values = { requirement.values.front(), version };
     }
 
-    return r.values == before ? std::nullopt : std::optional(m_source->changeRequirement(row.index(), r));
+    return requirement.values == before ? std::nullopt
+                                        : std::optional(m_source->changeRequirement(row.index(), requirement));
 }
 
 // Of a program the name is looked at by itself first, so that a problem is said where it is.
@@ -428,9 +431,9 @@ void NeedsForm::weigh(NeedRow* row, const std::optional<Change>& change) const
         return row->judge({}, why);
     }
 
-    Requirement r = m_source->requirements()[std::size_t(row->index())];
-    r.values = { row->name().trimmed().toStdString() };
-    const QString name = m_judge(m_source->changeRequirement(row->index(), r));
+    Requirement requirement = m_source->requirements()[std::size_t(row->index())];
+    requirement.values = { row->name().trimmed().toStdString() };
+    const QString name = m_judge(m_source->changeRequirement(row->index(), requirement));
     row->judge(name, name.isEmpty() ? why : QString());
 }
 
@@ -473,18 +476,18 @@ void NeedsForm::addRuntime(int which)
         return;
     }
 
-    Requirement r;
-    r.kind = "runtime";
-    r.values = { kRuntimes[which].id };
-    add(r);
+    Requirement requirement;
+    requirement.kind = "runtime";
+    requirement.values = { kRuntimes[which].id };
+    add(requirement);
 }
 
 void NeedsForm::addProgram()
 {
-    Requirement r;
-    r.kind = "command";
-    r.values = { "program" };
-    add(r);
+    Requirement requirement;
+    requirement.kind = "command";
+    requirement.values = { "program" };
+    add(requirement);
 }
 
 void NeedsForm::commit()

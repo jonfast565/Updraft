@@ -28,12 +28,12 @@ bool FileFetcherRig::start()
 
 fleet::Fetch FileFetcherRig::fetch() const
 {
-    fleet::Fetch f;
-    f.name = "os.iso";
-    f.url = host->baseUrl().toString() + "os.iso";
-    f.sha256 = base::Crypto::sha256Hex(image);
-    f.size = std::int64_t(image.size());
-    return f;
+    fleet::Fetch fetch;
+    fetch.name = "os.iso";
+    fetch.url = host->baseUrl().toString() + "os.iso";
+    fetch.sha256 = base::Crypto::sha256Hex(image);
+    fetch.size = std::int64_t(image.size());
+    return fetch;
 }
 
 FileFetcher::Result FileFetcherRig::run(const fleet::Fetch& f, std::int64_t lastSeq, AgentConfig::Downloads d)
@@ -44,20 +44,20 @@ FileFetcher::Result FileFetcherRig::run(const fleet::Fetch& f, std::int64_t last
     }
 
     result.reset();
-    FileFetcher::Options o;
-    o.lastSeq = lastSeq;
-    FileFetcher::Host h;
-    h.chunk = [this](const ScriptChunk& c)
+    FileFetcher::Options options;
+    options.lastSeq = lastSeq;
+    FileFetcher::Host host;
+    host.chunk = [this](const ScriptChunk& c)
     {
         chunks.push_back(c);
     };
 
-    h.done = [this](const FileFetcher::Result& r)
+    host.done = [this](const FileFetcher::Result& r)
     {
         result = r;
     };
 
-    fetcher = std::make_unique<FileFetcher>(http, test::TestLoop::loop(), d, o, h);
+    fetcher = std::make_unique<FileFetcher>(http, test::TestLoop::loop(), d, options, host);
     fetcher->start(f);
     const auto done = [&]
     {
@@ -76,12 +76,12 @@ FileFetcher::Result FileFetcherRig::run(const fleet::Fetch& f, std::int64_t last
 
 std::string FileFetcherRig::output() const
 {
-    std::string s;
+    std::string text;
 
     for (const ScriptChunk& c : chunks)
     {
-        s += c.data;
+        text += c.data;
     }
 
-    return s;
+    return text;
 }

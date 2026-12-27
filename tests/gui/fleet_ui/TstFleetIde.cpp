@@ -48,11 +48,11 @@ public:
         const QRect place(140, 150, 700, 500); // well below a Mac's menu bar
         const auto open = [&]
         {
-            auto w = std::make_unique<QWindow>();
-            w->resize(300, 200);
-            WindowPlace::keep(&settings, "windows/one", *w);
-            WindowPlace::bring(*w);
-            return w;
+            auto window = std::make_unique<QWindow>();
+            window->resize(300, 200);
+            WindowPlace::keep(&settings, "windows/one", *window);
+            WindowPlace::bring(*window);
+            return window;
         };
 
         auto first = open();

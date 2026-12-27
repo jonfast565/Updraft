@@ -20,9 +20,9 @@ bool NtSigner::there()
 
 std::string NtSigner::problem(const std::string& file, const std::string& subject)
 {
-    const Trust* t = Trust::get();
+    const Trust* trust = Trust::get();
 
-    if (!t)
+    if (!trust)
     {
         return "Windows cannot check who signed it";
     }
@@ -34,7 +34,7 @@ std::string NtSigner::problem(const std::string& file, const std::string& subjec
         return "Windows cannot check who signed it";
     }
 
-    const Check check(*t, path);
+    const Check check(*trust, path);
 
     if (check.result() != ERROR_SUCCESS)
     {
@@ -51,13 +51,13 @@ std::string NtSigner::problem(const std::string& file, const std::string& subjec
 
     if (cert)
     {
-        t->name(cert, CERT_NAME_ATTR_TYPE, 0, oid, name, sizeof name);
+        trust->name(cert, CERT_NAME_ATTR_TYPE, 0, oid, name, sizeof name);
     }
 
     if (cert)
     {
-        t->whole(X509_ASN_ENCODING, &cert->pCertInfo->Subject, CERT_X500_NAME_STR | CERT_NAME_STR_REVERSE_FLAG, whole,
-                 sizeof whole);
+        trust->whole(X509_ASN_ENCODING, &cert->pCertInfo->Subject, CERT_X500_NAME_STR | CERT_NAME_STR_REVERSE_FLAG,
+                     whole, sizeof whole);
     }
 
     if (!subject.empty() && (subject == name || subject == whole))

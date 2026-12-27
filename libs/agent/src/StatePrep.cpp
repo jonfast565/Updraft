@@ -27,17 +27,17 @@ std::string StatePrep::normalize(const std::string& p)
 // yyyyMMddHHmmsszzz in UTC
 std::string StatePrep::stamp()
 {
-    std::string s;
+    std::string text;
 
     for (const char c : base::Time::toIso(base::Time::now(), true))
     {
         if (c >= '0' && c <= '9')
         {
-            s += c;
+            text += c;
         }
     }
 
-    return s;
+    return text;
 }
 
 bool StatePrep::moveAside(const std::string& path, const std::string& destDir, std::vector<std::string>* done,
@@ -68,10 +68,10 @@ bool StatePrep::quarantineContents(const std::string& dir, std::vector<std::stri
     for (fs::recursive_directory_iterator it(Fs::path(dir), fs::directory_options::skip_permission_denied, ec), end;
          !ec && it != end; it.increment(ec))
     {
-        const std::string p = Fs::utf8(it->path());
-        if (!TrustedPath::isTrusted(p, &why))
+        const std::string utf8 = Fs::utf8(it->path());
+        if (!TrustedPath::isTrusted(utf8, &why))
         {
-            bad.push_back(p);
+            bad.push_back(utf8);
         }
     }
 

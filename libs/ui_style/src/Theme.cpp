@@ -17,17 +17,17 @@ QColor mix(const QColor& a, const QColor& b, qreal t)
 
 QColor toneColor(Tone t, const QPalette& p)
 {
-    const bool d = isDark(p);
+    const bool currentIsDark = isDark(p);
     switch (t)
     {
     case Tone::Accent:
-        return d ? QColor(0x60, 0xa5, 0xfa) : QColor(0x1d, 0x4e, 0xd8);
+        return currentIsDark ? QColor(0x60, 0xa5, 0xfa) : QColor(0x1d, 0x4e, 0xd8);
     case Tone::Success:
-        return d ? QColor(0x34, 0xd3, 0x99) : QColor(0x04, 0x78, 0x57);
+        return currentIsDark ? QColor(0x34, 0xd3, 0x99) : QColor(0x04, 0x78, 0x57);
     case Tone::Warning:
-        return d ? QColor(0xfb, 0xbf, 0x24) : QColor(0xb4, 0x53, 0x09);
+        return currentIsDark ? QColor(0xfb, 0xbf, 0x24) : QColor(0xb4, 0x53, 0x09);
     case Tone::Danger:
-        return d ? QColor(0xf8, 0x71, 0x71) : QColor(0xb9, 0x1c, 0x1c);
+        return currentIsDark ? QColor(0xf8, 0x71, 0x71) : QColor(0xb9, 0x1c, 0x1c);
     case Tone::Neutral:
     case Tone::None:
         break;

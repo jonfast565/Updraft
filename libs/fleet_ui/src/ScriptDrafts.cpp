@@ -62,7 +62,7 @@ bool ScriptDrafts::save(const ScriptDraft& d)
         return false;
     }
 
-    const QJsonObject o
+    const QJsonObject object
     {
         {
             "format",
@@ -90,8 +90,8 @@ bool ScriptDrafts::save(const ScriptDraft& d)
         }
     };
 
-    return Fs::writeFileAtomic(file(m_id).toStdString(), QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString(),
-                               Fs::Access::Private);
+    return Fs::writeFileAtomic(file(m_id).toStdString(),
+                               QJsonDocument(object).toJson(QJsonDocument::Compact).toStdString(), Fs::Access::Private);
 }
 
 void ScriptDrafts::discard()
@@ -109,20 +109,21 @@ void ScriptDrafts::discard()
 std::optional<ScriptDraft> ScriptDrafts::read(const QString& path)
 {
     const auto bytes = Fs::readFile(path.toStdString(), kMaxFile);
-    const QJsonObject o = bytes ? QJsonDocument::fromJson(QByteArray::fromStdString(*bytes)).object() : QJsonObject();
+    const QJsonObject document =
+        bytes ? QJsonDocument::fromJson(QByteArray::fromStdString(*bytes)).object() : QJsonObject();
 
-    if (o.value(u"format").toInt() != 1 || !o.value(u"text").isString())
+    if (document.value(u"format").toInt() != 1 || !document.value(u"text").isString())
     {
         return std::nullopt;
     }
 
     return ScriptDraft
     {
-        o.value(u"text").toString(),
-        o.value(u"interpreter").toString(),
-        o.value(u"path").toString(),
-        o.value(u"crlf").toBool(),
-        o.value(u"bom").toBool()
+        document.value(u"text").toString(),
+        document.value(u"interpreter").toString(),
+        document.value(u"path").toString(),
+        document.value(u"crlf").toBool(),
+        document.value(u"bom").toBool()
     };
 }
 
@@ -140,9 +141,9 @@ std::optional<ScriptDraft> ScriptDrafts::recover()
             continue; // its editor is still open
         }
 
-        if (auto d = read(f.filePath()))
+        if (auto content = read(f.filePath()))
         {
-            return d;
+            return content;
         }
 
         discard(); // not one of ours, or cut short: nothing to get back

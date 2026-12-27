@@ -18,10 +18,10 @@ bool AlertStore::createTables() const
 
 AlertStore::AlertSettings AlertStore::settings() const
 {
-    const auto q = m_db.queryRow("SELECT settings FROM alert_settings WHERE id = 1");
-    const auto j = q ? Json::parse(q->text(0)) : std::nullopt;
+    const auto row = m_db.queryRow("SELECT settings FROM alert_settings WHERE id = 1");
+    const auto parsed = row ? Json::parse(row->text(0)) : std::nullopt;
     std::string why;
-    return j ? AlertSettings::read(*j, &why).value_or(AlertSettings{}) : AlertSettings{};
+    return parsed ? AlertSettings::read(*parsed, &why).value_or(AlertSettings{}) : AlertSettings{};
 }
 
 bool AlertStore::save(const AlertSettings& s, const std::string& by, TimePoint now) const
@@ -40,20 +40,20 @@ std::vector<AlertStore::Alert> AlertStore::read(const std::string& where) const
         where + " ORDER BY id");
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
-        Alert a;
-        a.id = q.integer(0);
-        a.rule = q.text(1);
-        a.machine = q.text(2);
-        a.since = q.text(3);
-        a.raised = q.text(4);
-        a.evidence = q.text(5);
-        a.failing = q.integer(6) != 0;
-        a.acknowledged = q.text(7);
-        a.acknowledgedBy = q.text(8);
-        a.ended = q.text(9);
-        a.mail = Told(q.integer(10));
-        a.webhook = Told(q.integer(11));
-        out.push_back(std::move(a));
+        Alert alert;
+        alert.id = q.integer(0);
+        alert.rule = q.text(1);
+        alert.machine = q.text(2);
+        alert.since = q.text(3);
+        alert.raised = q.text(4);
+        alert.evidence = q.text(5);
+        alert.failing = q.integer(6) != 0;
+        alert.acknowledged = q.text(7);
+        alert.acknowledgedBy = q.text(8);
+        alert.ended = q.text(9);
+        alert.mail = Told(q.integer(10));
+        alert.webhook = Told(q.integer(11));
+        out.push_back(std::move(alert));
     }
 
     return out;
@@ -66,14 +66,14 @@ std::vector<AlertStore::Alert> AlertStore::open() const
 
 std::vector<AlertStore::Alert> AlertStore::untold(const char* receiver) const
 {
-    const std::string r = receiver;
-    return read("(ended = '' AND raised <> '' AND " + r + " = 0) OR (ended <> '' AND " + r + " < 2)");
+    const std::string text = receiver;
+    return read("(ended = '' AND raised <> '' AND " + text + " = 0) OR (ended <> '' AND " + text + " < 2)");
 }
 
 bool AlertStore::add(const Alert& a) const
 {
-    const auto n = m_db.queryRow("SELECT COUNT(*) FROM alerts WHERE ended = ''");
-    if (n && n->integer(0) >= kMaxOpen)
+    const auto row = m_db.queryRow("SELECT COUNT(*) FROM alerts WHERE ended = ''");
+    if (row && row->integer(0) >= kMaxOpen)
     {
         return false;
     }

@@ -232,8 +232,8 @@ std::string CatalogChanges::about(const Json& c)
 
     if (what == "grant")
     {
-        const auto g = Grant::parse(text(c, "text"), nullptr);
-        return !g ? what : (g->kind == Grant::Kind::Withdrawn ? "withdraw " : "grant ") + g->package;
+        const auto grant = Grant::parse(text(c, "text"), nullptr);
+        return !grant ? what : (grant->kind == Grant::Kind::Withdrawn ? "withdraw " : "grant ") + grant->package;
     }
 
     std::vector<std::string> names;

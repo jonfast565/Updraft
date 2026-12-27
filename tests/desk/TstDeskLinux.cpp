@@ -83,10 +83,10 @@ public:
             }
         };
 
-        InputEvent e = InputEvent::move(1, 0.5, 1);
-        UPDRAFT_COMPARE(UinputDevice::place(two, e), std::make_pair(0.625, 0.5));
-        e.display = 0;
-        UPDRAFT_COMPARE(UinputDevice::place({ { 800, 600 } }, e), std::make_pair(0.5, 1.0));
+        InputEvent event = InputEvent::move(1, 0.5, 1);
+        UPDRAFT_COMPARE(UinputDevice::place(two, event), std::make_pair(0.625, 0.5));
+        event.display = 0;
+        UPDRAFT_COMPARE(UinputDevice::place({ { 800, 600 } }, event), std::make_pair(0.5, 1.0));
     }
 
     // The kernel's own devices, taken while somebody controls the machine. Only made-up ones, in a folder of their own.
@@ -114,12 +114,12 @@ public:
             ++out;
         };
 
-        EvdevHold h(onPressed, dir.filePath(""));
+        EvdevHold hold(onPressed, dir.filePath(""));
         const auto becomes = [&](LocalInput s)
         {
             const auto done = [&]
             {
-                return h.hold(true) == s;
+                return hold.hold(true) == s;
             };
 
             return test::Wait::until(done);
@@ -133,7 +133,7 @@ public:
         holdtest::Ear typed(keys.node);
         keys.key(KEY_LEFTSHIFT, true);
         std::this_thread::sleep_for(std::chrono::milliseconds(900));
-        REQUIRE(h.hold(true) == LocalInput::Free); // not while a key is down
+        REQUIRE(hold.hold(true) == LocalInput::Free); // not while a key is down
         keys.key(KEY_LEFTSHIFT, false);
         REQUIRE(becomes(LocalInput::Held));
         typed.heard();
@@ -141,7 +141,7 @@ public:
         mouse.move(5, 5);
         keys.press(KEY_A);
         REQUIRE((motion.heard() == 0 && typed.heard() == 0));
-        h.hold(false);
+        hold.hold(false);
         mouse.move(5, 5);
         REQUIRE(motion.heard() > 0);
         REQUIRE(becomes(LocalInput::Held));
@@ -160,13 +160,13 @@ public:
         typed.heard();
         keys.press(KEY_A);
         REQUIRE(typed.heard() > 0);
-        h.hold(false);
+        hold.hold(false);
         REQUIRE(becomes(LocalInput::Held));
         std::this_thread::sleep_for(LocalHold::kLapse + std::chrono::milliseconds(300));
         motion.heard();
         mouse.move(5, 5);
         REQUIRE(motion.heard() > 0); // nobody renewed it
-        h.stop();
+        hold.stop();
         UPDRAFT_COMPARE(int(out), 1);
 #endif
     }
@@ -177,8 +177,8 @@ public:
         {
             auto path = [env](const char* n)
             {
-                const auto i = env.find(n);
-                return i == env.end() ? std::string() : i->second;
+                const auto found = env.find(n);
+                return found == env.end() ? std::string() : found->second;
             };
 
             return SessionType::of(std::move(path));
@@ -201,22 +201,22 @@ public:
 
     void onlyWhatThePortalOffers()
     {
-        PortalFacts f;
-        REQUIRE(f.permissions().view.find("does not offer screen sharing") != std::string::npos);
-        f.castVersion = 4;
-        f.sources = PortalFacts::Monitor;
-        REQUIRE(f.permissions().view.empty());
-        REQUIRE(f.permissions().control.find("screen sharing only") !=
+        PortalFacts facts;
+        REQUIRE(facts.permissions().view.find("does not offer screen sharing") != std::string::npos);
+        facts.castVersion = 4;
+        facts.sources = PortalFacts::Monitor;
+        REQUIRE(facts.permissions().view.empty());
+        REQUIRE(facts.permissions().control.find("screen sharing only") !=
                 std::string::npos); // as on many wlroots desktops
-        f.remoteVersion = 1;
-        f.devices = PortalFacts::Pointer;
-        REQUIRE(f.permissions().control.find("keyboard and mouse") != std::string::npos);
-        f.devices |= PortalFacts::Keyboard;
-        REQUIRE(f.permissions().control.empty());
-        REQUIRE((!f.eis() && !f.remoteTokens() && f.castTokens() && !f.permissions().localInput));
-        f.sources = 2; // windows only
-        REQUIRE(!f.permissions().view.empty());
-        REQUIRE(!f.permissions().control.empty());
+        facts.remoteVersion = 1;
+        facts.devices = PortalFacts::Pointer;
+        REQUIRE(facts.permissions().control.find("keyboard and mouse") != std::string::npos);
+        facts.devices |= PortalFacts::Keyboard;
+        REQUIRE(facts.permissions().control.empty());
+        REQUIRE((!facts.eis() && !facts.remoteTokens() && facts.castTokens() && !facts.permissions().localInput));
+        facts.sources = 2; // windows only
+        REQUIRE(!facts.permissions().view.empty());
+        REQUIRE(!facts.permissions().control.empty());
     }
 
     void grantsAreReadWholeOrRefused()
@@ -227,13 +227,13 @@ public:
             return PortalGrant::read(*Json::parse(text), &why);
         };
 
-        const auto g = read(
+        const auto content = read(
             R"({"streams":[[42,{"position":[1920,0],"size":[1280,800],"mapping_id":"m"}],[43,{}]],"devices":3,"restore_token":"t"})");
-        REQUIRE_MESSAGE(g, why);
-        UPDRAFT_COMPARE(g->streams.size(), std::size_t(2));
-        UPDRAFT_COMPARE(g->streams[0].node, 42u);
-        UPDRAFT_COMPARE(g->streams[0].width, 1280.0);
-        UPDRAFT_COMPARE(g->restoreToken, std::string("t"));
+        REQUIRE_MESSAGE(content, why);
+        UPDRAFT_COMPARE(content->streams.size(), std::size_t(2));
+        UPDRAFT_COMPARE(content->streams[0].node, 42u);
+        UPDRAFT_COMPARE(content->streams[0].width, 1280.0);
+        UPDRAFT_COMPARE(content->restoreToken, std::string("t"));
 
         for (const char* bad :
         {
@@ -250,69 +250,69 @@ public:
 
     void positionsStayOnTheScreen()
     {
-        PortalStream s;
-        s.width = 1280;
-        s.height = 800;
-        UPDRAFT_COMPARE(s.at(0.5, 0.25, 0, 0).first, 640.0);
-        UPDRAFT_COMPARE(s.at(1, 1, 0, 0).first, 1279.0);
-        UPDRAFT_COMPARE(s.at(1, 1, 0, 0).second, 799.0);
+        PortalStream stream;
+        stream.width = 1280;
+        stream.height = 800;
+        UPDRAFT_COMPARE(stream.at(0.5, 0.25, 0, 0).first, 640.0);
+        UPDRAFT_COMPARE(stream.at(1, 1, 0, 0).first, 1279.0);
+        UPDRAFT_COMPARE(stream.at(1, 1, 0, 0).second, 799.0);
         UPDRAFT_COMPARE(PortalStream().at(0.5, 0.5, 200, 100).second, 50.0); // no size from the portal: the picture's
-        s.pixelsWide = 1920;                                                 // a screen scaled by 1.5
-        s.pixelsHigh = 1200;
-        UPDRAFT_COMPARE(s.forNotify("ubuntu:GNOME").at(0.5, 0.5, 0, 0).first, 960.0);
-        UPDRAFT_COMPARE(s.forNotify("KDE").at(0.5, 0.5, 0, 0).first, 640.0);
-        UPDRAFT_COMPARE(s.forNotify("").at(0.5, 0.5, 0, 0).first, 640.0);
+        stream.pixelsWide = 1920;                                            // a screen scaled by 1.5
+        stream.pixelsHigh = 1200;
+        UPDRAFT_COMPARE(stream.forNotify("ubuntu:GNOME").at(0.5, 0.5, 0, 0).first, 960.0);
+        UPDRAFT_COMPARE(stream.forNotify("KDE").at(0.5, 0.5, 0, 0).first, 640.0);
+        UPDRAFT_COMPARE(stream.forNotify("").at(0.5, 0.5, 0, 0).first, 640.0);
     }
 
     void tokensArePrivateAndForgotten()
     {
         test::TempDir dir;
         const std::string file = dir.filePath("state/desk-portal.json");
-        const TokenStore t(file);
-        UPDRAFT_COMPARE(t.load(Scope::View), std::string());
-        t.save(Scope::View, "a");
-        t.save(Scope::Control, "b");
+        const TokenStore store(file);
+        UPDRAFT_COMPARE(store.load(Scope::View), std::string());
+        store.save(Scope::View, "a");
+        store.save(Scope::Control, "b");
 #ifndef _WIN32
         REQUIRE((std::filesystem::status(file).permissions() & std::filesystem::perms::mask) ==
                 (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write));
 #endif
-        t.save(Scope::Control, "");
-        UPDRAFT_COMPARE(t.load(Scope::View), std::string("a"));
-        UPDRAFT_COMPARE(t.load(Scope::Control), std::string());
+        store.save(Scope::Control, "");
+        UPDRAFT_COMPARE(store.load(Scope::View), std::string("a"));
+        UPDRAFT_COMPARE(store.load(Scope::Control), std::string());
         REQUIRE(test::writeFile(file, "junk"));
-        UPDRAFT_COMPARE(t.load(Scope::View), std::string());
+        UPDRAFT_COMPARE(store.load(Scope::View), std::string());
     }
 
     // The video codecs' colours and the pointer drawn onto a picture, which Windows and X11 need.
     void sharedPixelWork()
     {
-        Picture p(16, 8);
+        Picture picture(16, 8);
 
         for (int i = 0; i < 16 * 8; ++i)
         {
-            std::memcpy(p.data() + i * 4, i % 16 < 8 ? "\x20\x40\xC0\xFF" : "\xF0\xF0\xF0\xFF", 4);
+            std::memcpy(picture.data() + i * 4, i % 16 < 8 ? "\x20\x40\xC0\xFF" : "\xF0\xF0\xF0\xFF", 4);
         }
 
         std::vector<std::uint8_t> nv12(20 * 8 * 3 / 2);
-        Pixels::toNv12(p, nv12.data(), nv12.data() + 20 * 8, 20);
+        Pixels::toNv12(picture, nv12.data(), nv12.data() + 20 * 8, 20);
 
         const auto back = Pixels::fromNv12(nv12.data(), nv12.data() + 20 * 8, 20, 16, 8);
         for (int i = 0; i < 16 * 8 * 4; ++i)
         {
-            REQUIRE_MESSAGE(std::abs(int(back->pixels()[i]) - int(p.pixels()[i])) <= 3, "byte " << i);
+            REQUIRE_MESSAGE(std::abs(int(back->pixels()[i]) - int(picture.pixels()[i])) <= 3, "byte " << i);
         }
 
-        PointerShape c;
-        c.width = c.height = 2;
-        c.argb = { 0xFF0000FF, 0x00000000, 0x80800000, 0 };
-        c.invert = { 0, 0, 0, 1 };
+        PointerShape shape;
+        shape.width = shape.height = 2;
+        shape.argb = { 0xFF0000FF, 0x00000000, 0x80800000, 0 };
+        shape.invert = { 0, 0, 0, 1 };
         Picture black(4, 4);
-        Pixels::drawPointer(&black, c, 1, 1);
+        Pixels::drawPointer(&black, shape, 1, 1);
         UPDRAFT_COMPARE(int(black.pixels()[(1 * 4 + 1) * 4]), 255);     // blue, solid
         UPDRAFT_COMPARE(int(black.pixels()[(2 * 4 + 1) * 4 + 2]), 128); // half red over black
         UPDRAFT_COMPARE(int(black.pixels()[(2 * 4 + 2) * 4]), 255);     // inverted
-        Pixels::drawPointer(&black, c, -1, 3);                          // partly outside
-        Pixels::drawPointer(&black, c, 100, -100);
+        Pixels::drawPointer(&black, shape, -1, 3);                      // partly outside
+        Pixels::drawPointer(&black, shape, 100, -100);
     }
 
     void controlIsOneRemoteDesktopSession()
@@ -321,15 +321,15 @@ public:
         UPDRAFT_SKIP("no libdbus or dbus-daemon here");
 #else
         DeskLinuxRig r;
-        const PortalFacts f = r.portal->facts();
-        UPDRAFT_COMPARE(f.castVersion, 5u);
-        UPDRAFT_COMPARE(f.devices, 7u);
-        PortalGrant g;
-        REQUIRE_MESSAGE(r.portal->start(Scope::Control, f, "old-token", &g, &r.err, 5000) == Portal::Outcome::Ok,
-                        r.err);
-        UPDRAFT_COMPARE(g.streams.size(), std::size_t(1));
-        UPDRAFT_COMPARE(g.streams[0].mapping, std::string("screen-2"));
-        UPDRAFT_COMPARE(g.restoreToken, std::string("next-token"));
+        const PortalFacts facts = r.portal->facts();
+        UPDRAFT_COMPARE(facts.castVersion, 5u);
+        UPDRAFT_COMPARE(facts.devices, 7u);
+        PortalGrant grant;
+        REQUIRE_MESSAGE(
+            r.portal->start(Scope::Control, facts, "old-token", &grant, &r.err, 5000) == Portal::Outcome::Ok, r.err);
+        UPDRAFT_COMPARE(grant.streams.size(), std::size_t(1));
+        UPDRAFT_COMPARE(grant.streams[0].mapping, std::string("screen-2"));
+        UPDRAFT_COMPARE(grant.restoreToken, std::string("next-token"));
         std::vector<std::string> order;
 
         for (const auto& c : r.fake.calls())
@@ -401,11 +401,11 @@ public:
             }
         };
 
-        const PortalFacts f = r.portal->facts();
-        UPDRAFT_COMPARE(f.remoteVersion, 0u);
-        REQUIRE(!f.permissions().control.empty());
-        PortalGrant g;
-        REQUIRE_MESSAGE(r.portal->start(Scope::View, f, "tok", &g, &r.err, 5000) == Portal::Outcome::Ok, r.err);
+        const PortalFacts facts = r.portal->facts();
+        UPDRAFT_COMPARE(facts.remoteVersion, 0u);
+        REQUIRE(!facts.permissions().control.empty());
+        PortalGrant grant;
+        REQUIRE_MESSAGE(r.portal->start(Scope::View, facts, "tok", &grant, &r.err, 5000) == Portal::Outcome::Ok, r.err);
         REQUIRE(!r.fake.last("SelectDevices"));
         const Json sources = r.fake.last("SelectSources")->args[std::size_t(1)];
         UPDRAFT_COMPARE(sources["restore_token"].asString(), std::string("tok"));
@@ -421,17 +421,17 @@ public:
         UPDRAFT_SKIP("no libdbus or dbus-daemon here");
 #else
         DeskLinuxRig r;
-        const PortalFacts f = r.portal->facts();
-        PortalGrant g;
+        const PortalFacts facts = r.portal->facts();
+        PortalGrant grant;
         r.fake.responses["Start"] = 1;
-        REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 5000) == Portal::Outcome::Refused);
+        REQUIRE(r.portal->start(Scope::Control, facts, {}, &grant, &r.err, 5000) == Portal::Outcome::Refused);
         r.fake.responses["Start"] = 0;
         r.fake.devices = 2; // the person allowed the mouse but not the keyboard
-        REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 5000) == Portal::Outcome::NoControl);
+        REQUIRE(r.portal->start(Scope::Control, facts, {}, &grant, &r.err, 5000) == Portal::Outcome::NoControl);
         r.fake.devices = 3;
         r.fake.refuseTokens = true;
-        REQUIRE(r.portal->start(Scope::Control, f, "stale", &g, &r.err, 5000) == Portal::Outcome::Failed);
-        REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 5000) == Portal::Outcome::Ok);
+        REQUIRE(r.portal->start(Scope::Control, facts, "stale", &grant, &r.err, 5000) == Portal::Outcome::Failed);
+        REQUIRE(r.portal->start(Scope::Control, facts, {}, &grant, &r.err, 5000) == Portal::Outcome::Ok);
         r.fake.responses["Start"] = 99; // the dialog stays up until we give up
         const auto work = [&]
         {
@@ -440,12 +440,12 @@ public:
         };
 
         std::thread stop(work);
-        REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 20000) == Portal::Outcome::Failed);
+        REQUIRE(r.portal->start(Scope::Control, facts, {}, &grant, &r.err, 20000) == Portal::Outcome::Failed);
         stop.join();
         const auto done = [&]
         {
-            const auto c = r.fake.last("Close");
-            return c && c->path.find("/session/") != std::string::npos;
+            const auto last = r.fake.last("Close");
+            return last && last->path.find("/session/") != std::string::npos;
         };
 
         REQUIRE(test::Wait::until(done));
@@ -460,25 +460,26 @@ public:
 #else
         for (const bool bus : { false, true })
         {
-            DeskLinuxRig r;
-            const PortalFacts f = r.portal->facts();
-            PortalGrant g;
-            REQUIRE_MESSAGE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 5000) == Portal::Outcome::Ok, r.err);
+            DeskLinuxRig rig;
+            const PortalFacts facts = rig.portal->facts();
+            PortalGrant grant;
+            REQUIRE_MESSAGE(rig.portal->start(Scope::Control, facts, {}, &grant, &rig.err, 5000) == Portal::Outcome::Ok,
+                            rig.err);
             std::atomic<int> closed{ 0 };
             const auto onClosed = [&]
             {
                 ++closed;
             };
 
-            r.portal->onClosed(onClosed);
+            rig.portal->onClosed(onClosed);
 
             if (bus)
             {
-                r.bus.stop();
+                rig.bus.stop();
             }
             else
             {
-                r.fake.crash();
+                rig.fake.crash();
             }
 
             const auto done = [&]
@@ -487,29 +488,29 @@ public:
             };
 
             REQUIRE(test::Wait::until(done));
-            REQUIRE(!r.portal->key(30, true));
+            REQUIRE(!rig.portal->key(30, true));
         }
 
-        DeskLinuxRig r; // and one that dies while its dialog is up
-        const PortalFacts f = r.portal->facts();
-        r.fake.responses["Start"] = 99;
-        PortalGrant g;
+        DeskLinuxRig rig; // and one that dies while its dialog is up
+        const PortalFacts facts = rig.portal->facts();
+        rig.fake.responses["Start"] = 99;
+        PortalGrant grant;
         std::thread crash(
             [&]
             {
                 const auto done = [&]
                 {
-                    return r.fake.last("Start").has_value();
+                    return rig.fake.last("Start").has_value();
                 };
 
                 test::Wait::until(done);
-                r.fake.crash();
+                rig.fake.crash();
             });
         const auto began = Clock::now();
-        REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 20000) == Portal::Outcome::Failed);
+        REQUIRE(rig.portal->start(Scope::Control, facts, {}, &grant, &rig.err, 20000) == Portal::Outcome::Failed);
         crash.join();
         REQUIRE(Clock::now() - began < std::chrono::seconds(10));
-        REQUIRE_MESSAGE(r.err.find("stopped") != std::string::npos, r.err);
+        REQUIRE_MESSAGE(rig.err.find("stopped") != std::string::npos, rig.err);
 #endif
     }
 };

@@ -36,8 +36,8 @@ struct Api
 
     void report(const base::Json& entry) const
     {
-        const auto a = call("POST", "/v1/report", base::Json().set("reports", base::Json::Array{ entry }).dump());
-        REQUIRE_MESSAGE(a.status == 200, a.body.c_str());
+        const auto answer = call("POST", "/v1/report", base::Json().set("reports", base::Json::Array{ entry }).dump());
+        REQUIRE_MESSAGE(answer.status == 200, answer.body.c_str());
     }
 
     struct Ran

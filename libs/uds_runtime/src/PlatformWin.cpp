@@ -16,14 +16,14 @@ namespace
 // UTF-16 with backslashes, as the shell wants paths
 std::wstring native(const std::string& s)
 {
-    const std::u16string u = base::Text::toUtf16(base::Text::replaceAll(s, "/", "\\"));
-    return std::wstring(u.begin(), u.end());
+    const std::u16string text = base::Text::toUtf16(base::Text::replaceAll(s, "/", "\\"));
+    return std::wstring(text.begin(), text.end());
 }
 
 std::wstring wide(const std::string& s)
 {
-    const std::u16string u = base::Text::toUtf16(s);
-    return std::wstring(u.begin(), u.end());
+    const std::u16string text = base::Text::toUtf16(s);
+    return std::wstring(text.begin(), text.end());
 }
 
 } // namespace

@@ -28,14 +28,14 @@ struct InstallLogEntry
     // were).
     base::Json toJson() const
     {
-        base::Json o = base::Json().set("kind", kind).set("target", target).set("meta", meta);
+        base::Json json = base::Json().set("kind", kind).set("target", target).set("meta", meta);
 
         if (!section.empty())
         {
-            o.set("section", section);
+            json.set("section", section);
         }
 
-        return o;
+        return json;
     }
 
     // Fields that are missing or not strings read as "".
@@ -46,14 +46,14 @@ struct InstallLogEntry
 
     static base::Json toJson(const std::vector<InstallLogEntry>& log)
     {
-        base::Json::Array a;
+        base::Json::Array object;
 
         for (const InstallLogEntry& e : log)
         {
-            a.push_back(e.toJson());
+            object.push_back(e.toJson());
         }
 
-        return base::Json(std::move(a));
+        return base::Json(std::move(object));
     }
 
     // An entry that is not an object reads as an empty one, as it always has (uninstall skips its unknown kind).

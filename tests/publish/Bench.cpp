@@ -26,10 +26,10 @@ Bench::Bench()
 
 publish::PolicyFile Bench::next(const publish::PolicyFile& from, const std::string& version) const
 {
-    auto e = publish::PolicyEditor::parse(from.json);
-    REQUIRE(e);
-    REQUIRE(e->promote("acme-app", "stable", version).empty());
-    const auto s = e->finish(keys.secretKey, nullptr);
-    REQUIRE(s);
-    return { s->json, s->signature };
+    auto parsed = publish::PolicyEditor::parse(from.json);
+    REQUIRE(parsed);
+    REQUIRE(parsed->promote("acme-app", "stable", version).empty());
+    const auto result = parsed->finish(keys.secretKey, nullptr);
+    REQUIRE(result);
+    return { result->json, result->signature };
 }

@@ -107,8 +107,8 @@ inline bool LocalSocket::flush()
         const DWORD piece = DWORD(std::min<std::size_t>(m_out.size(), 64 * 1024));
         if (!WriteFile(m_h, m_out.data(), piece, &n, nullptr))
         {
-            const DWORD e = GetLastError();
-            if (e == ERROR_NO_DATA || e == ERROR_BROKEN_PIPE || e == ERROR_PIPE_NOT_CONNECTED)
+            const DWORD lastError = GetLastError();
+            if (lastError == ERROR_NO_DATA || lastError == ERROR_BROKEN_PIPE || lastError == ERROR_PIPE_NOT_CONNECTED)
             {
                 close();
                 return false;
@@ -142,15 +142,15 @@ inline void LocalSocket::close()
 inline bool LocalSocket::connectTo(const std::string& name)
 {
     const std::string path = ipc::Client::socketPath(name);
-    sockaddr_un a{};
+    sockaddr_un address{};
 
-    if (path.size() >= sizeof a.sun_path)
+    if (path.size() >= sizeof address.sun_path)
     {
         return false;
     }
 
-    a.sun_family = AF_UNIX;
-    std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
+    address.sun_family = AF_UNIX;
+    std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
     m_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
 
 #ifdef SO_NOSIGPIPE
@@ -161,7 +161,7 @@ inline bool LocalSocket::connectTo(const std::string& name)
     }
 #endif
 
-    if (m_fd < 0 || ::connect(m_fd, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0)
+    if (m_fd < 0 || ::connect(m_fd, reinterpret_cast<sockaddr*>(&address), sizeof address) != 0)
     {
         close();
         return false;

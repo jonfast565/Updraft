@@ -11,10 +11,10 @@ static HWND updraft(void)
     int i;
     for (i = 0; i < 300; ++i)
     {
-        HWND w = FindWindowA("UpdraftWindow", NULL);
-        if (w)
+        HWND window = FindWindowA("UpdraftWindow", NULL);
+        if (window)
         {
-            return w;
+            return window;
         }
 
         Sleep(100);
@@ -32,38 +32,38 @@ struct Search
 
 static BOOL CALLBACK isAsked(HWND w, LPARAM l)
 {
-    struct Search* s = (struct Search*)l;
+    struct Search* search = (struct Search*)l;
     char kind[32] = "";
     DWORD process = 0;
     GetWindowThreadProcessId(w, &process);
     GetClassNameA(w, kind, sizeof kind);
 
-    if (process != s->process || strcmp(kind, "#32770") || !IsWindowVisible(w) || !IsWindowEnabled(w))
+    if (process != search->process || strcmp(kind, "#32770") || !IsWindowVisible(w) || !IsWindowEnabled(w))
     {
         return TRUE;
     }
 
-    s->found = w;
+    search->found = w;
     return FALSE;
 }
 
 static HWND asked(HWND main)
 {
-    struct Search s =
+    struct Search search =
     {
         0,
         NULL
     };
 
-    GetWindowThreadProcessId(main, &s.process);
-    EnumWindows(isAsked, (LPARAM)&s);
+    GetWindowThreadProcessId(main, &search.process);
+    EnumWindows(isAsked, (LPARAM)&search);
 
-    if (!s.found)
+    if (!search.found)
     {
         puts("no question");
     }
 
-    return s.found;
+    return search.found;
 }
 
 static int shot(const char* file)
@@ -78,9 +78,9 @@ static int shot(const char* file)
     BITMAPINFOHEADER info;
     BITMAPFILEHEADER head;
     char* bytes = malloc(stride * h);
-    FILE* f = fopen(file, "wb");
+    FILE* otherFile = fopen(file, "wb");
 
-    if (!f || !bytes)
+    if (!otherFile || !bytes)
     {
         return 1;
     }
@@ -116,21 +116,21 @@ static int shot(const char* file)
     head.bfType = 0x4d42;
     head.bfOffBits = sizeof head + sizeof info;
     head.bfSize = head.bfOffBits + info.biSizeImage;
-    fwrite(&head, sizeof head, 1, f);
-    fwrite(&info, sizeof info, 1, f);
-    fwrite(bytes, 1, stride * h, f);
-    return fclose(f);
+    fwrite(&head, sizeof head, 1, otherFile);
+    fwrite(&info, sizeof info, 1, otherFile);
+    fwrite(bytes, 1, stride * h, otherFile);
+    return fclose(otherFile);
 }
 
 int main(int argc, char** argv)
 {
     HWND main = updraft();
-    HWND w = main;
+    HWND window = main;
     int i;
     int x;
     int y;
 
-    if (!w)
+    if (!window)
     {
         puts("no window");
         return 1;
@@ -146,34 +146,34 @@ int main(int argc, char** argv)
         }
         else if (!strcmp(a, "dialog"))
         {
-            w = GetLastActivePopup(main);
+            window = GetLastActivePopup(main);
 
-            if (w == main)
+            if (window == main)
             {
                 puts("no dialog");
             }
         }
         else if (!strcmp(a, "window"))
         {
-            w = main;
+            window = main;
         }
         else if (!strncmp(a, "key:", 4) && sscanf(v, "%d,%d", &x, &y) == 2)
         {
-            HWND to = GetDlgItem(w, y);
+            HWND to = GetDlgItem(window, y);
             PostMessageA(to, WM_KEYDOWN, x, 0);
             PostMessageA(to, WM_KEYUP, x, 0);
             Sleep(500);
         }
         else if (!strncmp(a, "press:", 6))
         {
-            HWND to = GetDlgItem(w, atoi(v));
+            HWND to = GetDlgItem(window, atoi(v));
 
             if (!IsWindowEnabled(to))
             {
                 printf("%s rests\n", a);
             }
 
-            SetForegroundWindow(w);
+            SetForegroundWindow(window);
             Sleep(500); /* as a real click does: a button behind another program's window takes none */
             PostMessageA(to, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(8, 8));
             Sleep(200);
@@ -189,11 +189,11 @@ int main(int argc, char** argv)
         }
         else if (!strncmp(a, "menu:", 5))
         {
-            PostMessageA(w, WM_COMMAND, atoi(v), 0);
+            PostMessageA(window, WM_COMMAND, atoi(v), 0);
         }
         else if (!strncmp(a, "ask:", 4))
         {
-            if (!SendMessageA(GetDlgItem(GetLastActivePopup(w), 210), WM_SETTEXT, 0, (LPARAM)v))
+            if (!SendMessageA(GetDlgItem(GetLastActivePopup(window), 210), WM_SETTEXT, 0, (LPARAM)v))
             {
                 puts("no question");
             }
@@ -202,7 +202,7 @@ int main(int argc, char** argv)
         }
         else if (!strncmp(a, "tray:", 5))
         {
-            PostMessageA(w, WM_APP + 1, 1, atoi(v));
+            PostMessageA(window, WM_APP + 1, 1, atoi(v));
             Sleep(800);
         }
         else if (!strncmp(a, "write:", 6) || !strncmp(a, "there:", 6))
@@ -225,13 +225,14 @@ int main(int argc, char** argv)
         }
         else if (!strncmp(a, "text:", 5))
         {
-            SendMessageA(GetDlgItem(w, atoi(v)), WM_SETTEXT, 0, (LPARAM)(strchr(v, ',') ? strchr(v, ',') + 1 : ""));
+            SendMessageA(GetDlgItem(window, atoi(v)), WM_SETTEXT, 0,
+                         (LPARAM)(strchr(v, ',') ? strchr(v, ',') + 1 : ""));
             Sleep(500);
         }
         else if (!strncmp(a, "pick:", 5))
         {
-            SendMessageA(GetDlgItem(w, atoi(v)), CB_SETCURSEL, atoi(strchr(v, ',') + 1), 0);
-            SendMessageA(w, WM_COMMAND, MAKEWPARAM(atoi(v), CBN_SELCHANGE), (LPARAM)GetDlgItem(w, atoi(v)));
+            SendMessageA(GetDlgItem(window, atoi(v)), CB_SETCURSEL, atoi(strchr(v, ',') + 1), 0);
+            SendMessageA(window, WM_COMMAND, MAKEWPARAM(atoi(v), CBN_SELCHANGE), (LPARAM)GetDlgItem(window, atoi(v)));
             Sleep(500);
         }
         else if (!strcmp(a, "yes"))
@@ -246,7 +247,7 @@ int main(int argc, char** argv)
         }
         else if (!strcmp(a, "close"))
         {
-            PostMessageA(w, WM_CLOSE, 0, 0);
+            PostMessageA(window, WM_CLOSE, 0, 0);
         }
         else
         {

@@ -48,40 +48,40 @@ QString CatalogDesk::machinesText(const ProductList::Product& p)
 
 CatalogDesk::Item CatalogDesk::item(const QString& product, const ProductList::Product* on) const
 {
-    Item i;
-    i.id = i.name = product;
-    i.installed = on && on->machines > 0;
-    i.version = m_store->versionOf(product.toStdString());
+    Item item;
+    item.id = item.name = product;
+    item.installed = on && on->machines > 0;
+    item.version = m_store->versionOf(product.toStdString());
     const auto say = [&](Standing s, const QString& line, Tone tone)
     {
-        i.standing = s;
-        i.line = line;
-        i.tone = tone;
-        i.rank = int(s);
+        item.standing = s;
+        item.line = line;
+        item.tone = tone;
+        item.rank = int(s);
     };
 
-    if (i.installed)
+    if (item.installed)
     {
         say(on->behind > 0 ? Standing::UpdateReady : Standing::Installed, machinesText(*on),
             on->behind > 0 ? Tone::Warning : Tone::Neutral);
     }
 
-    const auto* p = m_store->catalog().find(product.toStdString());
+    const auto* found = m_store->catalog().find(product.toStdString());
 
-    if (!p)
+    if (!found)
     {
-        return i;
+        return item;
     }
 
-    i.name = q(p->name);
-    i.summary = q(p->summary);
-    i.publisher = q(p->publisher);
-    i.category = q(p->category);
-    i.tags = QtText::fromStd(p->tags);
-    i.icon = q(p->icon);
+    item.name = q(found->name);
+    item.summary = q(found->summary);
+    item.publisher = q(found->publisher);
+    item.category = q(found->category);
+    item.tags = QtText::fromStd(found->tags);
+    item.icon = q(found->icon);
 
     std::string why;
-    const auto grant = Catalog::grantOf(*p, m_core->fleetTrust()->trust(), {}, base::Time::now(), &why);
+    const auto grant = Catalog::grantOf(*found, m_core->fleetTrust()->trust(), {}, base::Time::now(), &why);
     if (!grant)
     {
         say(Standing::Unavailable, tr("Its grant doesn't count"), Tone::Danger);
@@ -90,27 +90,27 @@ CatalogDesk::Item CatalogDesk::item(const QString& product, const ProductList::P
     {
         say(Standing::Withdrawn, tr("Withdrawn"), Tone::Neutral);
     }
-    else if (grant->kind == Grant::Kind::Release && i.version.isEmpty())
+    else if (grant->kind == Grant::Kind::Release && item.version.isEmpty())
     {
         say(Standing::Unavailable, tr("No version yet"), Tone::Warning);
     }
-    else if (!i.installed)
+    else if (!item.installed)
     {
-        p->approval ? say(Standing::NeedsApproval, tr("On request"), Tone::Neutral)
-                    : say(Standing::Available, p->listed ? tr("Offered") : tr("Not shown"), Tone::Neutral);
+        found->approval ? say(Standing::NeedsApproval, tr("On request"), Tone::Neutral)
+                        : say(Standing::Available, found->listed ? tr("Offered") : tr("Not shown"), Tone::Neutral);
     }
 
-    return i;
+    return item;
 }
 
 void CatalogDesk::refresh()
 {
     m_products = ProductList::of(m_core->client()->machines());
-    const auto& c = m_store->catalog();
+    const auto& catalog = m_store->catalog();
     QList<SoftwareShelf::Group> categories;
     QList<SoftwareShelf::Group> collections;
 
-    for (const auto& one : c.categories)
+    for (const auto& one : catalog.categories)
     {
         categories << SoftwareShelf::Group
         {
@@ -121,7 +121,7 @@ void CatalogDesk::refresh()
         };
     }
 
-    for (const auto& one : c.collections)
+    for (const auto& one : catalog.collections)
     {
         collections << SoftwareShelf::Group
         {
@@ -134,15 +134,15 @@ void CatalogDesk::refresh()
 
     m_shelf.groups(categories, collections);
 
-    if (const auto s = m_store->state(); s == CatalogStore::Loading || s == CatalogStore::Failed)
+    if (const auto state = m_store->state(); state == CatalogStore::Loading || state == CatalogStore::Failed)
     {
-        m_shelf.waiting(s == CatalogStore::Loading ? SoftwareShelf::Loading : SoftwareShelf::Failed);
+        m_shelf.waiting(state == CatalogStore::Loading ? SoftwareShelf::Loading : SoftwareShelf::Failed);
     }
     else
     {
         QList<Item> all;
 
-        for (const auto& p : c.packages)
+        for (const auto& p : catalog.packages)
         {
             auto hasName = [id = q(p.id)](const auto& on)
             {
@@ -161,21 +161,21 @@ void CatalogDesk::refresh()
 
 CatalogDesk::Item CatalogDesk::one() const
 {
-    const Item* i = m_shelf.item(chosen());
-    return i ? *i : Item();
+    const Item* item = m_shelf.item(chosen());
+    return item ? *item : Item();
 }
 
 QString CatalogDesk::description() const
 {
-    const auto* p = package();
-    return p ? q(p->description) : QString();
+    const auto* currentPackage = package();
+    return currentPackage ? q(currentPackage->description) : QString();
 }
 
 QVariantList CatalogDesk::facts() const
 {
-    const auto* p = package();
+    const auto* currentPackage = package();
 
-    if (!p)
+    if (!currentPackage)
     {
         return {};
     }
@@ -206,45 +206,48 @@ QVariantList CatalogDesk::facts() const
         return QtText::fromStd(all).join(QStringLiteral(", "));
     };
 
-    fact(tr("Product"), q(p->id));
-    fact(tr("Version"), m_store->versionOf(p->id));
-    fact(tr("Category"), m_shelf.categoryName(q(p->category)));
-    fact(tr("Tags"), words(p->tags));
-    fact(tr("For"), p->audience.empty()
-                        ? tr("Everyone")
-                        : m_core->sorting()->labels(QtText::fromStd(p->audience)).join(QStringLiteral(", ")));
-    fact(tr("Platforms"), words(p->platforms));
-    fact(tr("People"), !p->listed ? tr("Don't see it") : p->approval ? tr("Have to ask for it") : tr("May install it"));
-    fact(tr("Removing"), p->removable ? tr("Anyone at the machine") : tr("Only from here"));
-    fact(tr("Website"), q(p->homepage));
+    fact(tr("Product"), q(currentPackage->id));
+    fact(tr("Version"), m_store->versionOf(currentPackage->id));
+    fact(tr("Category"), m_shelf.categoryName(q(currentPackage->category)));
+    fact(tr("Tags"), words(currentPackage->tags));
+    fact(tr("For"),
+         currentPackage->audience.empty()
+             ? tr("Everyone")
+             : m_core->sorting()->labels(QtText::fromStd(currentPackage->audience)).join(QStringLiteral(", ")));
+    fact(tr("Platforms"), words(currentPackage->platforms));
+    fact(tr("People"), !currentPackage->listed    ? tr("Don't see it")
+                       : currentPackage->approval ? tr("Have to ask for it")
+                                                  : tr("May install it"));
+    fact(tr("Removing"), currentPackage->removable ? tr("Anyone at the machine") : tr("Only from here"));
+    fact(tr("Website"), q(currentPackage->homepage));
 
-    if (const auto g = Grant::parse(p->grant, nullptr); g && g->kind != Grant::Kind::Withdrawn)
+    if (const auto grant = Grant::parse(currentPackage->grant, nullptr); grant && grant->kind != Grant::Kind::Withdrawn)
     {
-        fact(tr("May run"), g->kind == Grant::Kind::System ? tr("The system's package manager")
-                            : g->vendor                    ? tr("The vendor's installer")
-                                                           : tr("Updraft packages"));
+        fact(tr("May run"), grant->kind == Grant::Kind::System ? tr("The system's package manager")
+                            : grant->vendor                    ? tr("The vendor's installer")
+                                                               : tr("Updraft packages"));
 
-        for (const auto& [manager, name] : g->names)
+        for (const auto& [manager, name] : grant->names)
         {
             fact(q(manager), q(name));
         }
 
-        fact(tr("Releases"), q(g->repo));
+        fact(tr("Releases"), q(grant->repo));
 
-        if (g->vendor)
+        if (grant->vendor)
         {
-            fact(tr("Downloads from"), words(g->vendor->hosts));
+            fact(tr("Downloads from"), words(grant->vendor->hosts));
         }
 
-        if (g->vendor)
+        if (grant->vendor)
         {
-            fact(tr("Licences accepted"), words(g->vendor->licenses));
+            fact(tr("Licences accepted"), words(grant->vendor->licenses));
         }
 
         fact(tr("Allowed since"),
              QLocale().toString(
                  QDateTime::fromSecsSinceEpoch(
-                     std::chrono::duration_cast<std::chrono::seconds>(g->issued.time_since_epoch()).count())
+                     std::chrono::duration_cast<std::chrono::seconds>(grant->issued.time_since_epoch()).count())
                      .date(),
                  QLocale::ShortFormat));
     }
@@ -259,40 +262,40 @@ QString CatalogDesk::whyNotSend() const
         return m_core->session()->gate()->why("operator");
     }
 
-    const auto* p = package();
-    const auto g = p ? Grant::parse(p->grant, nullptr) : std::nullopt;
+    const auto* currentPackage = package();
+    const auto grant = currentPackage ? Grant::parse(currentPackage->grant, nullptr) : std::nullopt;
 
-    if (!g || g->kind == Grant::Kind::Withdrawn)
+    if (!grant || grant->kind == Grant::Kind::Withdrawn)
     {
         return tr("It is withdrawn.");
     }
 
-    if (g->kind == Grant::Kind::System)
+    if (grant->kind == Grant::Kind::System)
     {
         return systemName().empty() ? tr("Package managers call it different names. Assign it instead.") : QString();
     }
 
-    return m_store->versionOf(p->id).isEmpty() ? tr("There is no version of it yet.") : QString();
+    return m_store->versionOf(currentPackage->id).isEmpty() ? tr("There is no version of it yet.") : QString();
 }
 
 // A packages command names a package once, for whatever manager a machine has.
 std::string CatalogDesk::systemName() const
 {
-    const auto* p = package();
-    const auto g = p ? Grant::parse(p->grant, nullptr) : std::nullopt;
+    const auto* currentPackage = package();
+    const auto grant = currentPackage ? Grant::parse(currentPackage->grant, nullptr) : std::nullopt;
 
-    if (!g || g->kind != Grant::Kind::System || g->names.empty())
+    if (!grant || grant->kind != Grant::Kind::System || grant->names.empty())
     {
         return {};
     }
 
-    const std::string& name = g->names.begin()->second;
+    const std::string& name = grant->names.begin()->second;
     const auto matches = [&](const auto& n)
     {
         return n.second == name;
     };
 
-    return std::ranges::all_of(g->names, matches) ? name : std::string();
+    return std::ranges::all_of(grant->names, matches) ? name : std::string();
 }
 
 QString CatalogDesk::emptyTitle() const
@@ -345,17 +348,17 @@ void CatalogDesk::withdraw()
         return;
     }
 
-    CatalogStore::Edit e;
-    e.grant.emplace();
-    e.grant->package = package()->id;
+    CatalogStore::Edit edit;
+    edit.grant.emplace();
+    edit.grant->package = package()->id;
 
-    e.question =
+    edit.question =
     {
         tr("Withdraw %1").arg(name()), tr("Nobody can install it any more."),
         tr("Machines that have it keep it, and get no updates."), tr("Withdraw")
     };
 
-    m_store->submit(std::move(e), said(tr("%1 is withdrawn.").arg(name())));
+    m_store->submit(std::move(edit), said(tr("%1 is withdrawn.").arg(name())));
 }
 
 void CatalogDesk::remove()
@@ -372,10 +375,10 @@ void CatalogDesk::remove()
     },
           [this, id = package()->id, name = name()]
           {
-              CatalogStore::Edit e;
-              e.changes.add(Json().set("do", "remove").set("package", id));
+              CatalogStore::Edit edit;
+              edit.changes.add(Json().set("do", "remove").set("package", id));
 
-              e.question =
+              edit.question =
               {
                   tr("Remove %1").arg(name),
                   tr("The catalogue without it."),
@@ -383,7 +386,7 @@ void CatalogDesk::remove()
                   tr("Approve")
               };
 
-              m_store->submit(std::move(e), said(tr("%1 is no longer in the catalogue.").arg(name)));
+              m_store->submit(std::move(edit), said(tr("%1 is no longer in the catalogue.").arg(name)));
           });
 }
 

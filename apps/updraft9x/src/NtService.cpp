@@ -19,24 +19,24 @@ constexpr DWORD kHour = 60 * 60 * 1000;
 
 std::string NtService::failure(const char* what)
 {
-    const DWORD e = GetLastError();
+    const DWORD lastError = GetLastError();
 
-    if (e == ERROR_ACCESS_DENIED)
+    if (lastError == ERROR_ACCESS_DENIED)
     {
         return "Only an administrator can do that";
     }
 
-    if (e == ERROR_SERVICE_EXISTS)
+    if (lastError == ERROR_SERVICE_EXISTS)
     {
         return "The service is there already";
     }
 
-    if (e == ERROR_SERVICE_DOES_NOT_EXIST)
+    if (lastError == ERROR_SERVICE_DOES_NOT_EXIST)
     {
         return "There is no such service";
     }
 
-    return std::string(what) + " (Windows error " + std::to_string(e) + ")";
+    return std::string(what) + " (Windows error " + std::to_string(lastError) + ")";
 }
 
 bool NtService::there()
@@ -46,9 +46,9 @@ bool NtService::there()
 
 std::string NtService::install()
 {
-    const Services* s = Services::get();
+    const Services* services = Services::get();
 
-    if (!s)
+    if (!services)
     {
         return "This Windows has no services";
     }
@@ -56,42 +56,43 @@ std::string NtService::install()
     char path[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, path, sizeof path - 1);
     const std::string line = "\"" + std::string(path) + "\" service";
-    const NtServiceHandle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE));
+    const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE));
 
     if (!manager)
     {
         return failure("Cannot reach Windows' services");
     }
 
-    const NtServiceHandle service(*s, s->create(manager, kName, kTitle, SERVICE_START, SERVICE_WIN32_OWN_PROCESS,
-                                                SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, line.c_str(), nullptr,
-                                                nullptr, nullptr, nullptr, nullptr));
+    const NtServiceHandle service(*services,
+                                  services->create(manager, kName, kTitle, SERVICE_START, SERVICE_WIN32_OWN_PROCESS,
+                                                   SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, line.c_str(), nullptr,
+                                                   nullptr, nullptr, nullptr, nullptr));
 
     if (!service)
     {
         return failure("Cannot make the service");
     }
 
-    return s->start(service, 0, nullptr) ? std::string() : failure("The service was made, but did not start");
+    return services->start(service, 0, nullptr) ? std::string() : failure("The service was made, but did not start");
 }
 
 std::string NtService::remove()
 {
-    const Services* s = Services::get();
+    const Services* services = Services::get();
 
-    if (!s)
+    if (!services)
     {
         return "This Windows has no services";
     }
 
-    const NtServiceHandle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
 
     if (!manager)
     {
         return failure("Cannot reach Windows' services");
     }
 
-    const NtServiceHandle service(*s, s->open(manager, kName, SERVICE_STOP | DELETE));
+    const NtServiceHandle service(*services, services->open(manager, kName, SERVICE_STOP | DELETE));
 
     if (!service)
     {
@@ -99,28 +100,28 @@ std::string NtService::remove()
     }
 
     SERVICE_STATUS state = {};
-    s->tell(service, SERVICE_CONTROL_STOP, &state); // it may not be running
-    return s->erase(service) ? std::string() : failure("Cannot remove the service");
+    services->tell(service, SERVICE_CONTROL_STOP, &state); // it may not be running
+    return services->erase(service) ? std::string() : failure("Cannot remove the service");
 }
 
 // Started by the service that ends, so it is waited for.
 std::string NtService::restart()
 {
-    const Services* s = Services::get();
+    const Services* services = Services::get();
 
-    if (!s)
+    if (!services)
     {
         return "This Windows has no services";
     }
 
-    const NtServiceHandle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
 
     if (!manager)
     {
         return failure("Cannot reach Windows' services");
     }
 
-    const NtServiceHandle service(*s, s->open(manager, kName, SERVICE_START));
+    const NtServiceHandle service(*services, services->open(manager, kName, SERVICE_START));
 
     if (!service)
     {
@@ -129,7 +130,7 @@ std::string NtService::restart()
 
     for (int i = 0; i < 60; ++i, Sleep(1000))
     {
-        if (s->start(service, 0, nullptr))
+        if (services->start(service, 0, nullptr))
         {
             return {};
         }
@@ -149,10 +150,10 @@ FILETIME NtService::stamp()
     GetModuleFileNameA(nullptr, path, sizeof path - 1);
     WIN32_FIND_DATAA found = {};
 
-    const HANDLE h = FindFirstFileA(path, &found);
-    if (h != INVALID_HANDLE_VALUE)
+    const HANDLE handle = FindFirstFileA(path, &found);
+    if (handle != INVALID_HANDLE_VALUE)
     {
-        FindClose(h);
+        FindClose(handle);
     }
 
     return found.ftLastWriteTime;
@@ -160,9 +161,9 @@ FILETIME NtService::stamp()
 
 std::string NtService::serve(Work work)
 {
-    const Services* s = Services::get();
+    const Services* services = Services::get();
 
-    if (!s)
+    if (!services)
     {
         return "This Windows has no services";
     }
@@ -182,7 +183,7 @@ std::string NtService::serve(Work work)
         }
     };
 
-    return s->serve(table) ? std::string() : "Windows starts this by itself: use service-install";
+    return services->serve(table) ? std::string() : "Windows starts this by itself: use service-install";
 }
 
 void NtService::report(DWORD state)

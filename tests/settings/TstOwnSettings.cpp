@@ -23,22 +23,22 @@ namespace
 Json json(const std::string& text)
 {
     std::string why;
-    const auto o = Json::parse(text, &why);
-    REQUIRE_MESSAGE(o, why);
-    return *o;
+    const auto parsed = Json::parse(text, &why);
+    REQUIRE_MESSAGE(parsed, why);
+    return *parsed;
 }
 
 SettingsKeeper fleetWith(const std::string& everyday, const std::string& protectedOnes = "")
 {
-    SettingsKeeper k;
-    k.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, json(everyday) });
+    SettingsKeeper keeper;
+    keeper.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, json(everyday) });
 
     if (!protectedOnes.empty())
     {
-        k.offer({ SettingsSchema::Part::Protected, 1, "m", {}, json(protectedOnes) });
+        keeper.offer({ SettingsSchema::Part::Protected, 1, "m", {}, json(protectedOnes) });
     }
 
-    return k;
+    return keeper;
 }
 
 Applied apply(
@@ -49,17 +49,17 @@ Applied apply(
         return true;
     })
 {
-    Applied a;
-    const auto text =
-        OwnSettings::apply(own.dump(), fleet, { OwnSettings::version(own), std::move(changes) }, { parses }, &a.why);
+    Applied applied;
+    const auto text = OwnSettings::apply(own.dump(), fleet, { OwnSettings::version(own), std::move(changes) },
+                                         { parses }, &applied.why);
 
     if (text)
     {
-        a.file = json(*text);
+        applied.file = json(*text);
     }
 
-    REQUIRE(text.has_value() == a.why.empty());
-    return a;
+    REQUIRE(text.has_value() == applied.why.empty());
+    return applied;
 }
 
 const SettingsKeeper kNoFleet;
@@ -75,10 +75,10 @@ public:
         const auto& sections = SettingWords::sections();
         for (const auto* e : LocalSettings::all())
         {
-            const auto w = SettingWords::of(e->path);
-            CHECK_MESSAGE(!w.name.empty(), e->path);
-            CHECK_MESSAGE(std::ranges::find(sections, w.section) != sections.end(), w.section);
-            CHECK_MESSAGE(seen.insert(w.section + "/" + w.name).second, (w.section + "/" + w.name));
+            const auto words = SettingWords::of(e->path);
+            CHECK_MESSAGE(!words.name.empty(), e->path);
+            CHECK_MESSAGE(std::ranges::find(sections, words.section) != sections.end(), words.section);
+            CHECK_MESSAGE(seen.insert(words.section + "/" + words.name).second, (words.section + "/" + words.name));
 
             if (LocalSettings::find(e->path))
             {
@@ -102,14 +102,14 @@ public:
     {
         const Json own = json(
             R"({"unknown":{"x":[1]},"report":{"url":"https://f","live":["ws"],"telemetry":true},"scripts":{"enabled":false}})");
-        const auto a = apply(own, kNoFleet,
-                             {
-                                 { Do::Set, "scripts.enabled", true },
-                                 { Do::Clear, "report.telemetry", {} },
-                                 { Do::Set, "report.live", true }
-                             });
-        REQUIRE(a.why.empty());
-        REQUIRE(a.file ==
+        const auto result = apply(own, kNoFleet,
+                                  {
+                                      { Do::Set, "scripts.enabled", true },
+                                      { Do::Clear, "report.telemetry", {} },
+                                      { Do::Set, "report.live", true }
+                                  });
+        REQUIRE(result.why.empty());
+        REQUIRE(result.file ==
                 json(R"({"unknown":{"x":[1]},"report":{"url":"https://f","live":["ws"]},"scripts":{"enabled":true}})"));
     }
 
@@ -122,8 +122,8 @@ public:
             return true;
         };
 
-        REQUIRE(
-            !OwnSettings::apply(own.dump(), kNoFleet, { "0", { { Do::Set, "scripts.enabled", true } } }, { isAccepted }, &why));
+        REQUIRE(!OwnSettings::apply(own.dump(), kNoFleet, { "0", { { Do::Set, "scripts.enabled", true } } },
+                                    { isAccepted }, &why));
         REQUIRE(why.find("meanwhile") != std::string::npos);
         REQUIRE(OwnSettings::version(own) != OwnSettings::version(json(R"({"scripts":{"enabled":true}})")));
         // A password can't be tried out against the version.
@@ -257,14 +257,14 @@ public:
         REQUIRE(proxy["user"].asString() == "anna");
         Json moved = proxy;
         moved.set("host", "other");
-        const auto a =
+        const auto result =
             apply(own, kNoFleet, { { Do::Set, "proxy", moved }, { Do::Set, "github_token", LocalSettings::kept() } });
-        REQUIRE_MESSAGE(a.why.empty(), a.why);
-        REQUIRE(a.file["proxy"].asString() == "http://anna:s%40cret@other:8080");
-        REQUIRE(a.file["github_token"].asString() == "ghp_secret");
+        REQUIRE_MESSAGE(result.why.empty(), result.why);
+        REQUIRE(result.file["proxy"].asString() == "http://anna:s%40cret@other:8080");
+        REQUIRE(result.file["github_token"].asString() == "ghp_secret");
         REQUIRE(!apply(Json(Json::Object{}), kNoFleet, { { Do::Set, "proxy", moved } }).why.empty()); // nothing to keep
 
-        const SettingsEdit e
+        const SettingsEdit edit
         {
             "",
             {
@@ -272,7 +272,7 @@ public:
             }
         };
 
-        REQUIRE(e.words() == std::vector<std::string>{ "Where updates come from: GitHub token set" });
+        REQUIRE(edit.words() == std::vector<std::string>{ "Where updates come from: GitHub token set" });
     }
 
     void rowsSayWhereAValueComesFrom()
@@ -292,8 +292,8 @@ public:
             charset);
         const auto is = [&](const char* path, S source, const Json& value)
         {
-            const auto* r = rows.find(path);
-            REQUIRE_MESSAGE((r && r->source == source && r->value == value), path);
+            const auto* found = rows.find(path);
+            REQUIRE_MESSAGE((found && found->source == source && found->value == value), path);
         };
 
         is("scripts.enabled", S::Fleet, true);

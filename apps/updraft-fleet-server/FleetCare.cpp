@@ -175,16 +175,16 @@ void FleetCare::forget(const ResponderPtr& s, const Request& r, const By& who) c
 {
     const std::string id = machineIn(r.path);
     const auto now = Time::now();
-    const Json m = m_machines.machine(id, now);
+    const Json machine = m_machines.machine(id, now);
 
     const bool joined = m_db.queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", { id })
                             .has_value(); // it may never have reported
-    if (m.isNull() && !joined)
+    if (machine.isNull() && !joined)
     {
         return refuse(s, r, 404, "unknown machine");
     }
 
-    const std::string& presence = m["presence"].asString();
+    const std::string& presence = machine["presence"].asString();
     if (presence == "Online" || presence == "Stale")
     {
         return refuse(s, r, 409, "only a machine that is offline can be forgotten");
@@ -299,35 +299,36 @@ void FleetCare::except(const ResponderPtr& s, const Request& r, const By& who) c
     const auto parts = Text::split(r.path, '/'); // "", admin, exceptions, <rule>, <machine>
     const auto body = HttpServer::parseObject(r.body);
     std::string why;
-    updraft::fleet::RuleException e;
+    updraft::fleet::RuleException exception;
 
-    if (!updraft::fleet::RuleException::read(body ? *body : Json(), Time::now(), &e, &why))
+    if (!updraft::fleet::RuleException::read(body ? *body : Json(), Time::now(), &exception, &why))
     {
         return refuse(s, r, 400, why);
     }
 
-    e.rule = parts[3];
-    e.machine = parts[4];
+    exception.rule = parts[3];
+    exception.machine = parts[4];
 
-    if (!m_machines.hasRule(e.rule))
+    if (!m_machines.hasRule(exception.rule))
     {
         return refuse(s, r, 404, "unknown rule");
     }
 
-    if (!m_machines.known().contains(e.machine))
+    if (!m_machines.known().contains(exception.machine))
     {
         return refuse(s, r, 404, "unknown machine");
     }
 
-    e.by = updraft::fleet::AuditEntry::clean(who.name, 128);
-    e.at = Time::toIso(Time::now());
+    exception.by = updraft::fleet::AuditEntry::clean(who.name, 128);
+    exception.at = Time::toIso(Time::now());
 
-    if (!ExceptionStore(m_db).save(e, &why))
+    if (!ExceptionStore(m_db).save(exception, &why))
     {
         return refuse(s, r, 400, why);
     }
 
-    m_audit.changed("exception-made", e.rule, Json().set("machine", e.machine).set("until", e.until), Time::now());
+    m_audit.changed("exception-made", exception.rule,
+                    Json().set("machine", exception.machine).set("until", exception.until), Time::now());
     m_changed({ "compliance", "machines" });
     answer(s);
 }

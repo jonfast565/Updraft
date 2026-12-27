@@ -103,10 +103,10 @@ public:
 
     static std::string summary(const updraft::base::Json& r)
     {
-        const auto n = r["machines"].size();
+        const auto size = r["machines"].size();
         const std::string unknown =
             r["undetermined"].asInt() > 0 ? ", " + num(r["undetermined"]) + " can't be judged" : std::string();
-        return std::to_string(n) + (n == 1 ? " machine matches" : " machines match") + unknown;
+        return std::to_string(size) + (size == 1 ? " machine matches" : " machines match") + unknown;
     }
 
     // fleet output: the script's output so far (stdout here, stderr on stderr), then its result. --follow waits for the
@@ -121,8 +121,8 @@ public:
     bool automatic(const std::string& id, updraft::sealed_script::PageReader& reader) const
     {
         std::string why;
-        const auto a = m_admin.call("GET", "/admin/commands/" + id + "/machines", {}, &why);
-        return a && (*a)["automatic"].asBool() && approvedByAutomation(id, reader);
+        const auto answer = m_admin.call("GET", "/admin/commands/" + id + "/machines", {}, &why);
+        return answer && (*answer)["automatic"].asBool() && approvedByAutomation(id, reader);
     }
 
     bool approvedByAutomation(const std::string& id, updraft::sealed_script::PageReader& reader) const

@@ -104,19 +104,19 @@ QString DesktopDesk::liveHint(bool capturing) const
 
 fleet::BuiltCommand DesktopDesk::command(const fleet::SessionGrant& common, std::int64_t lastSerial)
 {
-    DesktopGrant g;
-    static_cast<fleet::SessionGrant&>(g) = common;
-    g.scope = m_askControl ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View;
+    DesktopGrant grant;
+    static_cast<fleet::SessionGrant&>(grant) = common;
+    grant.scope = m_askControl ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View;
     m_canControl = m_askControl;
-    return fleet::CommandBuilder::buildDesktop(g, m_machine.toStdString(), base::Time::now(), lastSerial,
+    return fleet::CommandBuilder::buildDesktop(grant, m_machine.toStdString(), base::Time::now(), lastSerial,
                                                waitMinutes());
 }
 
 desk::ViewerSession::Events DesktopDesk::events()
 {
     const int turn = this->turn();
-    desk::ViewerSession::Events e;
-    e.answered = [this, turn](const std::string& key, const std::string& code, bool known)
+    desk::ViewerSession::Events events;
+    events.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
         auto when = [this, key, code, known]
         {
@@ -127,7 +127,7 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    e.welcome = [this, turn](const desk::Messages::Welcome& w)
+    events.welcome = [this, turn](const desk::Messages::Welcome& w)
     {
         auto when = [this, w]
         {
@@ -137,12 +137,12 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    e.picture = [this](const desk::ViewerSession::Shown& s)
+    events.picture = [this](const desk::ViewerSession::Shown& s)
     {
         onPicture(s);
     };
 
-    e.pointerLook = [this, turn](const std::shared_ptr<const desk::Pointer::Look>& look)
+    events.pointerLook = [this, turn](const std::shared_ptr<const desk::Pointer::Look>& look)
     {
         auto when = [this, look]
         {
@@ -152,7 +152,7 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    e.pointerAt = [this, turn](const desk::Messages::PointerAt& p)
+    events.pointerAt = [this, turn](const desk::Messages::PointerAt& p)
     {
         auto when = [this, p]
         {
@@ -162,7 +162,7 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    e.notice = [this, turn](const std::string& code)
+    events.notice = [this, turn](const std::string& code)
     {
         auto when = [this, code]
         {
@@ -172,7 +172,7 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    e.macro = [this, turn](const desk::Messages::MacroState& m)
+    events.macro = [this, turn](const desk::Messages::MacroState& m)
     {
         auto when = [this, m]
         {
@@ -182,7 +182,7 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    e.held = [this, turn](desk::LocalInput s)
+    events.held = [this, turn](desk::LocalInput s)
     {
         auto when = [this, s]
         {
@@ -193,7 +193,7 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    e.ended = [this, turn](const std::string& reason)
+    events.ended = [this, turn](const std::string& reason)
     {
         auto when = [this, reason]
         {
@@ -203,25 +203,25 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
-    return e;
+    return events;
 }
 
 void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant& g,
                             sealed::Handshake::KeyPair keys, const std::string& knownKey)
 {
-    desk::ViewerSession::Options o;
-    o.session = g.session;
-    o.machineId = m_machine.toStdString();
-    o.keys = std::move(keys);
-    o.expectedKey = knownKey;
-    o.lighter = m_lighter = settings()->value(kLighter, false).toBool();
+    desk::ViewerSession::Options options;
+    options.session = g.session;
+    options.machineId = m_machine.toStdString();
+    options.keys = std::move(keys);
+    options.expectedKey = knownKey;
+    options.lighter = m_lighter = settings()->value(kLighter, false).toBool();
     m_welcomed = false;
     m_held.reset();
     m_code.clear();
     m_displays.clear();
     m_display = 0;
     m_note.clear();
-    m_session = std::make_unique<desk::ViewerSession>(std::move(link), std::move(o), events());
+    m_session = std::make_unique<desk::ViewerSession>(std::move(link), std::move(options), events());
     m_session->setWatched(m_watched);
     m_session->start();
     showLive(false);
@@ -376,7 +376,7 @@ void DesktopDesk::showStats()
         return;
     }
 
-    const auto s = m_session->stats();
+    const auto stats = m_session->stats();
     desk::Codec codec;
 
     {
@@ -385,8 +385,8 @@ void DesktopDesk::showStats()
     }
 
     m_stats = tr("%1 fps · %2 ms · %3")
-                  .arg(s.fps, 0, 'f', 0)
-                  .arg(s.roundTripMs, 0, 'f', 0)
+                  .arg(stats.fps, 0, 'f', 0)
+                  .arg(stats.roundTripMs, 0, 'f', 0)
                   .arg(QString::fromStdString(desk::Codecs::name(codec)));
     emit statsChanged();
 }
@@ -579,18 +579,18 @@ void DesktopDesk::startRecording()
 
 void DesktopDesk::stopRecording()
 {
-    const auto m = m_recorder->finish(
+    const auto result = m_recorder->finish(
         tr("Recorded %1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm"))).toStdString());
     m_recorder.reset();
 
-    if (!m)
+    if (!result)
     {
         return say(tr("Nothing was recorded."));
     }
 
-    m_macro.load(*m);
+    m_macro.load(*result);
     say(tr("Recorded %1. What you typed is in it as keys: do not keep passwords in a macro.")
-            .arg(steps(m->steps.size())));
+            .arg(steps(result->steps.size())));
 }
 
 void DesktopDesk::play()
@@ -605,9 +605,9 @@ void DesktopDesk::play()
         return;
     }
 
-    if (const auto m = m_macro.macro())
+    if (const auto macro = m_macro.macro())
     {
-        m_session->playMacro(fleet::Macro::toJson(*m).dump());
+        m_session->playMacro(fleet::Macro::toJson(*macro).dump());
     }
 }
 
@@ -640,9 +640,9 @@ void DesktopDesk::onMacro(const desk::Messages::MacroState& s)
 
 void DesktopDesk::send()
 {
-    const auto m = whyNotSend().isEmpty() ? m_macro.macro() : std::nullopt;
+    const auto macro = whyNotSend().isEmpty() ? m_macro.macro() : std::nullopt;
 
-    if (!m)
+    if (!macro)
     {
         return;
     }
@@ -650,7 +650,7 @@ void DesktopDesk::send()
     PushTarget target;
     target.machines = { m_machine.toStdString() };
     const auto built =
-        fleet::CommandBuilder::buildMacro(*m, target, base::Time::now(), m_core->lastSerial(), waitMinutes());
+        fleet::CommandBuilder::buildMacro(*macro, target, base::Time::now(), m_core->lastSerial(), waitMinutes());
 
     if (!built.command)
     {
@@ -658,7 +658,7 @@ void DesktopDesk::send()
     }
 
     const QString summary =
-        tr("Plays “%1” on %2, without a session: %3.").arg(clean(m->name), m_name, m_macro.length());
+        tr("Plays “%1” on %2, without a session: %3.").arg(clean(macro->name), m_name, m_macro.length());
     auto done = [this, self = QPointer(this)](bool, const QString& message)
     {
         if (self)

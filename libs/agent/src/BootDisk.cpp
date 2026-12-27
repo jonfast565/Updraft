@@ -134,23 +134,23 @@ std::string BootDisk::stage(const std::string& dir, fleet::BootProfile::Arch arc
 // hdiutil writes <base>.cdr: a raw image with no partition map, which UEFI reads as one FAT volume.
 std::string BootDisk::makeImage(const std::string& dir, const std::string& path, const std::string& label)
 {
-    base::Process::Options o;
-    o.timeoutMs = 60000;
-    o.mergeStderr = true;
+    base::Process::Options options;
+    options.timeoutMs = 60000;
+    options.mergeStderr = true;
     Fs::remove(path);
 #ifdef __APPLE__
     const std::string base = path + ".building";
     Fs::remove(base + ".cdr");
-    const auto r = base::Process::run("/usr/bin/hdiutil",
-                                      {
-                                          "create", "-quiet", "-srcfolder", dir, "-fs", "MS-DOS", "-volname", label,
-                                          "-layout", "NONE", "-format", "UDTO", "-o", base
-                                      },
-                                      o);
 
-    if (!r.ok())
+    const auto otherResult = base::Process::run("/usr/bin/hdiutil",
+                                                {
+                                                    "create", "-quiet", "-srcfolder", dir, "-fs", "MS-DOS", "-volname",
+                                                    label, "-layout", "NONE", "-format", "UDTO", "-o", base
+                                                },
+                                                options);
+    if (!otherResult.ok())
     {
-        return "hdiutil could not make the boot disk: " + r.output + r.error;
+        return "hdiutil could not make the boot disk: " + otherResult.output + otherResult.error;
     }
 
     std::error_code ec;
@@ -181,10 +181,10 @@ std::string BootDisk::makeImage(const std::string& dir, const std::string& path,
             tool = "/usr/sbin/" + step[0]; // where Debian has mkfs.vfat, and a user's PATH doesn't go
         }
 
-        const auto r = base::Process::run(tool, { step.begin() + 1, step.end() }, o);
-        if (!r.ok())
+        const auto result = base::Process::run(tool, { step.begin() + 1, step.end() }, options);
+        if (!result.ok())
         {
-            return step[0] + " could not make the boot disk: " + r.output + r.error;
+            return step[0] + " could not make the boot disk: " + result.output + result.error;
         }
     }
 

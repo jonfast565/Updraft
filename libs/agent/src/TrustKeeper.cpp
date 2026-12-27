@@ -89,16 +89,16 @@ Json TrustKeeper::trustFor(const fleet::ApprovedBy& by) const
 
     for (const fleet::Approver& s : by.approvers)
     {
-        const Account* a = m_trust.file()->find(s.account);
+        const Account* account = m_trust.file()->find(s.account);
 
-        if (!a)
+        if (!account)
         {
             continue;
         }
 
-        some.accounts.push_back(*a);
+        some.accounts.push_back(*account);
 
-        if (!a->allMachines)
+        if (!account->allMachines)
         {
             some.accounts.back().machines = { machineHash() }; // the verifier let it in, so it covers this one
         }
@@ -156,8 +156,8 @@ bool TrustKeeper::take(const std::string& json, const std::string& sigFile, cons
 
 Json TrustKeeper::report() const
 {
-    Json r = Json().set("root", KeyFingerprint::of(m_trust.root())).set("serial", m_trust.serial());
-    return m_problem.empty() ? r : r.set("problem", m_problem);
+    Json json = Json().set("root", KeyFingerprint::of(m_trust.root())).set("serial", m_trust.serial());
+    return m_problem.empty() ? json : json.set("problem", m_problem);
 }
 
 } // namespace updraft::agent

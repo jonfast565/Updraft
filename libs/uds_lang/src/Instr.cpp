@@ -9,57 +9,57 @@ using base::Json;
 
 Json Instr::toJson() const
 {
-    Json o = Json::Object{};
-    o.set("op", op);
+    Json json = Json::Object{};
+    json.set("op", op);
 
     if (!args.empty())
     {
-        o.set("a", ProgramJson::strArray(args));
+        json.set("a", ProgramJson::strArray(args));
     }
 
     if (!flags.empty())
     {
-        Json f = Json::Object{};
+        Json object = Json::Object{};
 
         for (const auto& [k, v] : flags)
         {
-            f.set(k, ProgramJson::strArray(v));
+            object.set(k, ProgramJson::strArray(v));
         }
 
-        o.set("fl", f);
+        json.set("fl", object);
     }
 
     if (!data.isNull())
     {
-        o.set("d", data);
+        json.set("d", data);
     }
 
     if (target >= 0)
     {
-        o.set("t", target);
+        json.set("t", target);
     }
 
-    o.set("l", line);
+    json.set("l", line);
 
     if (file != 0)
     {
-        o.set("f", file);
+        json.set("f", file);
     }
 
     if (nofail)
     {
-        o.set("nf", true);
+        json.set("nf", true);
     }
 
-    return o;
+    return json;
 }
 
 std::optional<Instr> Instr::fromJson(const Json& o, std::string* err)
 {
-    Instr i;
-    i.op = ProgramJson::str(o["op"]);
+    Instr instr;
+    instr.op = ProgramJson::str(o["op"]);
 
-    if (i.op.empty())
+    if (instr.op.empty())
     {
         if (err)
         {
@@ -69,19 +69,19 @@ std::optional<Instr> Instr::fromJson(const Json& o, std::string* err)
         return std::nullopt;
     }
 
-    i.args = ProgramJson::strs(o["a"]);
+    instr.args = ProgramJson::strs(o["a"]);
 
     for (const auto& [k, v] : o["fl"].object())
     {
-        i.flags[k] = ProgramJson::strs(v);
+        instr.flags[k] = ProgramJson::strs(v);
     }
 
-    i.data = o["d"];
-    i.target = o.contains("t") ? ProgramJson::num(o["t"], -1) : -1;
-    i.line = ProgramJson::num(o["l"]);
-    i.file = ProgramJson::num(o["f"]);
-    i.nofail = o["nf"].asBool();
-    return i;
+    instr.data = o["d"];
+    instr.target = o.contains("t") ? ProgramJson::num(o["t"], -1) : -1;
+    instr.line = ProgramJson::num(o["l"]);
+    instr.file = ProgramJson::num(o["f"]);
+    instr.nofail = o["nf"].asBool();
+    return instr;
 }
 
 } // namespace updraft::uds

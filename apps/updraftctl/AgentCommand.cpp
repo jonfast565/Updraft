@@ -42,16 +42,17 @@ std::string AgentCommand::padRight(std::string s, std::size_t width)
 // "2026-12-19T10:00:00.000Z" in this machine's time, as yyyy-MM-dd HH:mm:ss ("" when it is not a time).
 std::string AgentCommand::localTime(const std::string& iso)
 {
-    const auto t = base::Time::parseIso(iso);
+    const auto otherIso = base::Time::parseIso(iso);
 
-    if (!t)
+    if (!otherIso)
     {
         return {};
     }
 
-    const base::LocalDateTime l = base::LocalTime::fromUtc(*t);
+    const base::LocalDateTime time = base::LocalTime::fromUtc(*otherIso);
     char buf[32];
-    std::snprintf(buf, sizeof buf, "%04d-%02d-%02d %02d:%02d:%02d", l.year, l.month, l.day, l.hour, l.minute, l.second);
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02d %02d:%02d:%02d", time.year, time.month, time.day, time.hour,
+                  time.minute, time.second);
     return buf;
 }
 
@@ -118,8 +119,8 @@ void AgentCommand::printJson(const Json& j, int depth, bool top)
 
 int AgentCommand::run(const std::vector<std::string>& args)
 {
-    base::CommandLine p("updraftctl agent", "Control a running updraftd");
-    p.add({ "user", "", "talk to the per-user agent (default: system agent, falling back to user)", "" })
+    base::CommandLine line("updraftctl agent", "Control a running updraftd");
+    line.add({ "user", "", "talk to the per-user agent (default: system agent, falling back to user)", "" })
         .add({ "socket", "name", "explicit IPC socket name/path", "" })
         .add({ "json", "", "print raw JSON", "" })
         .add(
@@ -132,19 +133,19 @@ int AgentCommand::run(const std::vector<std::string>& args)
         .positionals(0, 64, "SUBCOMMAND [ARGS]");
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n";
         return kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << p.helpText();
+        std::cout << line.helpText();
         return JobFollower::kOk;
     }
 
-    const std::vector<std::string>& pos = p.positional();
+    const std::vector<std::string>& pos = line.positional();
 
     if (pos.empty() || pos.size() > 4)
     {
@@ -152,7 +153,7 @@ int AgentCommand::run(const std::vector<std::string>& args)
         return kUsage;
     }
 
-    const auto req = Requests::of(pos, p);
+    const auto req = Requests::of(pos, line);
 
     if (!req)
     {
@@ -165,11 +166,11 @@ int AgentCommand::run(const std::vector<std::string>& args)
     using base::AppPaths;
     std::vector<std::string> candidates;
 
-    if (p.isSet("socket"))
+    if (line.isSet("socket"))
     {
-        candidates = { p.value("socket") };
+        candidates = { line.value("socket") };
     }
-    else if (p.isSet("user"))
+    else if (line.isSet("user"))
     {
         candidates = { AppPaths::ipcSocketName(AppPaths::Scope::User) };
     }
@@ -200,7 +201,7 @@ int AgentCommand::run(const std::vector<std::string>& args)
     }
 
     // --wait: listen before asking, so not even the first progress event of the job is missed
-    const bool wait = p.isSet("wait") && (sub == "install" || sub == "rollback" || sub == "uninstall");
+    const bool wait = line.isSet("wait") && (sub == "install" || sub == "rollback" || sub == "uninstall");
     base::ConsoleProgress bar(wait ? base::ConsoleProgress::autoMode() : base::ConsoleProgress::Mode::Off);
     JobFollower follower(req->params, bar);
 
@@ -240,13 +241,13 @@ int AgentCommand::run(const std::vector<std::string>& args)
 
     const Json result = reply.result.isObject() ? reply.result : Json::Object();
 
-    if (sub == "jobs" && !p.isSet("json"))
+    if (sub == "jobs" && !line.isSet("json"))
     {
         printJobs(result);
         return JobFollower::kOk;
     }
 
-    if (p.isSet("json") || sub == "status" || sub == "products" || sub == "history" || sub == "work")
+    if (line.isSet("json") || sub == "status" || sub == "products" || sub == "history" || sub == "work")
     {
         printJson(result);
     }

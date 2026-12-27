@@ -27,11 +27,11 @@ class TstGitHub
 
     GitHubConfig cfg(const std::string& token = "secret-token")
     {
-        GitHubConfig c;
-        c.apiBase = gh->baseUrl().toString();
-        c.token = token;
-        c.timeoutMs = 5000;
-        return c;
+        GitHubConfig config;
+        config.apiBase = gh->baseUrl().toString();
+        config.token = token;
+        config.timeoutMs = 5000;
+        return config;
     }
 
     std::optional<RelResult> byTag(const std::string& tag, GitHubClient* c = nullptr)
@@ -72,10 +72,10 @@ public:
     {
         gh->addAsset("acme", "app", "v1.0.0", "manifest.json", "{}");
         gh->addRelease("acme", "app", "v2.0.0-rc.1", true);
-        auto t = byTag("v2.0.0-rc.1");
-        REQUIRE((t && t->ok()));
-        UPDRAFT_COMPARE((*t)->tag, std::string("v2.0.0-rc.1"));
-        REQUIRE((*t)->prerelease);
+        auto found = byTag("v2.0.0-rc.1");
+        REQUIRE((found && found->ok()));
+        UPDRAFT_COMPARE((*found)->tag, std::string("v2.0.0-rc.1"));
+        REQUIRE((*found)->prerelease);
         auto one = byTag("v1.0.0");
         REQUIRE((one && one->ok()));
         UPDRAFT_COMPARE((*one)->assets.size(), std::size_t(1));
@@ -91,8 +91,8 @@ public:
 
     void tagsAreEncodedIntoOnePathSegment()
     {
-        auto r = byTag("a/../b c");
-        REQUIRE((r && !r->ok()));
+        auto found = byTag("a/../b c");
+        REQUIRE((found && !found->ok()));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(gh->requests().back().target, "/releases/tags/a%2F..%2Fb%20c"),
                         gh->requests().back().target.c_str());
     }
@@ -112,8 +112,8 @@ public:
     void fetchAssetStripsAuthOnCrossOriginRedirect()
     {
         gh->addAsset("acme", "app", "v1.0.0", "manifest.json", "{\"hello\":1}");
-        const ReleaseAsset a = (*byTag("v1.0.0"))->assets[0];
-        auto body = asset(a);
+        const ReleaseAsset found = (*byTag("v1.0.0"))->assets[0];
+        auto body = asset(found);
         REQUIRE((body && body->ok()));
         UPDRAFT_COMPARE(**body, std::string("{\"hello\":1}"));
 
@@ -132,9 +132,9 @@ public:
     {
         auto fetch = [&](const std::string& path, std::int64_t cap = 4096)
         {
-            ReleaseAsset a;
-            a.apiUrl = (gh->baseUrl().toString() + path);
-            return asset(a, cap);
+            ReleaseAsset releaseAsset;
+            releaseAsset.apiUrl = (gh->baseUrl().toString() + path);
+            return asset(releaseAsset, cap);
         };
 
         gh->rawResponses["/loop"] = "HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n";
@@ -157,9 +157,10 @@ public:
         UPDRAFT_COMPARE(big->error().kind, Kind::TooLarge);
 
         // the fake is http, so the downgrade case is checked on the policy itself
-        const auto d = base::Redirect::check("https://api.example", "https://api.example/a", "http://api.example/b");
-        REQUIRE(!d.allowed);
-        REQUIRE(d.reason.find("downgrade") != std::string::npos);
+        const auto checked =
+            base::Redirect::check("https://api.example", "https://api.example/a", "http://api.example/b");
+        REQUIRE(!checked.allowed);
+        REQUIRE(checked.reason.find("downgrade") != std::string::npos);
     }
 
     void fetchAssetSizeCap()
@@ -172,9 +173,9 @@ public:
 
     void fetchAssetRefusesForeignHost()
     {
-        ReleaseAsset a;
-        a.apiUrl = "https://evil.example/asset";
-        auto body = asset(a);
+        ReleaseAsset releaseAsset;
+        releaseAsset.apiUrl = "https://evil.example/asset";
+        auto body = asset(releaseAsset);
         REQUIRE((body && !body->ok()));
         UPDRAFT_COMPARE(gh->requests().size(), 0);
     }
@@ -207,15 +208,15 @@ public:
             return await<base::Result<FetchedFile>>(start);
         };
 
-        auto f = get({});
-        REQUIRE((f && f->ok()));
-        UPDRAFT_COMPARE((*f)->bytes, std::string(R"({"serial":1})"));
-        REQUIRE(!(*f)->etag.empty());
+        auto answer = get({});
+        REQUIRE((answer && answer->ok()));
+        UPDRAFT_COMPARE((*answer)->bytes, std::string(R"({"serial":1})"));
+        REQUIRE(!(*answer)->etag.empty());
         UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().back().headers, "accept"),
                         std::string("application/vnd.github.raw"));
         REQUIRE(gh->requests().back().target.ends_with("?ref=main"));
 
-        const std::string etag = (*f)->etag;
+        const std::string etag = (*answer)->etag;
         auto again = get(etag);
         REQUIRE((again && again->ok()));
         REQUIRE((*again)->notModified);
@@ -230,10 +231,10 @@ public:
     {
         gh->addRelease("acme", "app", "v1.0.0");
         gh->rateLimitRemaining = 0;
-        auto r = byTag("v1.0.0");
-        REQUIRE((r && !r->ok()));
-        UPDRAFT_COMPARE(r->error().kind, Kind::RateLimited);
-        REQUIRE((r->error().retryAfter && *r->error().retryAfter > base::Time::now()));
+        auto found = byTag("v1.0.0");
+        REQUIRE((found && !found->ok()));
+        UPDRAFT_COMPARE(found->error().kind, Kind::RateLimited);
+        REQUIRE((found->error().retryAfter && *found->error().retryAfter > base::Time::now()));
         UPDRAFT_COMPARE(client->rateLimit().remaining, 0);
 
         const auto before = gh->requests().size();
@@ -247,20 +248,20 @@ public:
     {
         gh->addRelease("acme", "app", "v1.0.0");
         gh->failNext = 1;
-        auto r = byTag("v1.0.0");
-        REQUIRE((r && !r->ok()));
-        UPDRAFT_COMPARE(r->error().kind, Kind::Http);
-        UPDRAFT_COMPARE(r->error().httpStatus, 500);
+        auto found = byTag("v1.0.0");
+        REQUIRE((found && !found->ok()));
+        UPDRAFT_COMPARE(found->error().kind, Kind::Http);
+        UPDRAFT_COMPARE(found->error().httpStatus, 500);
     }
 
     void unreachable()
     {
-        GitHubConfig c = cfg();
-        c.apiBase = "http://127.0.0.1:1";
-        GitHubClient dead(c, http);
-        auto r = byTag("v1.0.0", &dead);
-        REQUIRE((r && !r->ok()));
-        UPDRAFT_COMPARE(r->error().kind, Kind::Network);
+        GitHubConfig config = cfg();
+        config.apiBase = "http://127.0.0.1:1";
+        GitHubClient dead(config, http);
+        auto found = byTag("v1.0.0", &dead);
+        REQUIRE((found && !found->ok()));
+        UPDRAFT_COMPARE(found->error().kind, Kind::Network);
     }
 };
 

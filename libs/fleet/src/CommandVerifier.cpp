@@ -14,18 +14,18 @@ namespace updraft::fleet
 
 VerifiedCommand CommandVerifier::refuse(std::string why, std::string code)
 {
-    VerifiedCommand v;
-    v.error = std::move(why);
-    v.code = std::move(code);
-    return v;
+    VerifiedCommand command;
+    command.error = std::move(why);
+    command.code = std::move(code);
+    return command;
 }
 
 VerifiedCommand CommandVerifier::someoneElses()
 {
-    VerifiedCommand v;
-    v.notForThisMachine = true;
-    v.error = "not addressed to this machine";
-    return v;
+    VerifiedCommand command;
+    command.notForThisMachine = true;
+    command.error = "not addressed to this machine";
+    return command;
 }
 
 std::string CommandVerifier::policyError(const Command& c, const CommandContext& ctx)
@@ -90,7 +90,7 @@ VerifiedCommand CommandVerifier::authorize(const Command& c, const CommandEnvelo
 
     const std::string action = CommandCodec::actionName(c.action);
     const Account* unable = nullptr;
-    VerifiedCommand v;
+    VerifiedCommand command;
 
     for (const Account* a : approvers)
     {
@@ -101,7 +101,7 @@ VerifiedCommand CommandVerifier::authorize(const Command& c, const CommandEnvelo
 
         if (Rights::may(*a, c) && a->covers(machineId))
         {
-            v.approvedBy.approvers.push_back(approverOf(*a, env));
+            command.approvedBy.approvers.push_back(approverOf(*a, env));
         }
         else if (!unable || a->id == c.account)
         {
@@ -109,7 +109,7 @@ VerifiedCommand CommandVerifier::authorize(const Command& c, const CommandEnvelo
         }
     }
 
-    const std::size_t able = v.approvedBy.approvers.size();
+    const std::size_t able = command.approvedBy.approvers.size();
     const std::size_t need = c.needsTwo ? 2 : 1;
 
     if (unable && (unable->id == c.account || able < need))
@@ -127,8 +127,8 @@ VerifiedCommand CommandVerifier::authorize(const Command& c, const CommandEnvelo
         return refuse(action + " needs a second approval from another person", "cosign-missing");
     }
 
-    v.command = c;
-    return v;
+    command.command = c;
+    return command;
 }
 
 std::int64_t CommandVerifier::highestAllowedSerial(base::TimePoint now)
@@ -150,9 +150,9 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Trust& 
     if (!who.ok())
     {
         // nobody vouches for the payload: it is not even read
-        VerifiedCommand v = refuse(who.error, who.code);
-        v.refusedKeys = namedKeys(*env, trust);
-        return v;
+        VerifiedCommand command = refuse(who.error, who.code);
+        command.refusedKeys = namedKeys(*env, trust);
+        return command;
     }
 
     std::string why;
@@ -163,9 +163,9 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Trust& 
         return refuse(why);
     }
 
-    if (std::string e = policyError(*cmd, ctx); !e.empty())
+    if (std::string text = policyError(*cmd, ctx); !text.empty())
     {
-        return refuse(e);
+        return refuse(text);
     }
 
     if (!cmd->targets(ctx.machineId, ctx.hostGroups))
@@ -173,24 +173,24 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Trust& 
         return someoneElses();
     }
 
-    VerifiedCommand v = cmd->serial > highestAllowedSerial(ctx.now)
-                            ? refuse("command serial is too far ahead of the clock", "serial-ahead")
-                            : authorize(*cmd, *env, trust, who.approvers, ctx.machineId);
+    VerifiedCommand command = cmd->serial > highestAllowedSerial(ctx.now)
+                                  ? refuse("command serial is too far ahead of the clock", "serial-ahead")
+                                  : authorize(*cmd, *env, trust, who.approvers, ctx.machineId);
 
-    if (v.command && !ctx.automation && trust.file()->find(cmd->account)->kind == Account::Kind::Automation)
+    if (command.command && !ctx.automation && trust.file()->find(cmd->account)->kind == Account::Kind::Automation)
     {
-        v = refuse("commands that no person approved are off here", "automation-off");
-        v.spent = cmd;
+        command = refuse("commands that no person approved are off here", "automation-off");
+        command.spent = cmd;
     }
 
-    if (v.command)
+    if (command.command)
     {
-        return v;
+        return command;
     }
 
-    v.refusedId = cmd->id;
-    v.refusedKeys = namedKeys(*env, trust);
-    return v;
+    command.refusedId = cmd->id;
+    command.refusedKeys = namedKeys(*env, trust);
+    return command;
 }
 
 } // namespace updraft::fleet

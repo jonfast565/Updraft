@@ -94,13 +94,13 @@ Application::Application(macos9::Mac9Host& host, legacy::Cli& cli)
 
 void Application::run()
 {
-    EventRecord e;
-    pump(e, 5); // draw the window before the first check
+    EventRecord event;
+    pump(event, 5); // draw the window before the first check
     m_window.act(Action::Check);
 
     while (!s_quit)
     {
-        pump(e, 30);
+        pump(event, 30);
         m_window.idle();
     }
 }

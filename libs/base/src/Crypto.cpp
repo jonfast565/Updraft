@@ -146,21 +146,21 @@ std::string Crypto::randomBytes(std::size_t n)
 std::string Crypto::sha256(std::string_view data)
 {
     init();
-    std::string h(crypto_hash_sha256_BYTES, '\0');
-    crypto_hash_sha256(SodiumBytes::u(h), SodiumBytes::u(data), data.size());
-    return h;
+    std::string text(crypto_hash_sha256_BYTES, '\0');
+    crypto_hash_sha256(SodiumBytes::u(text), SodiumBytes::u(data), data.size());
+    return text;
 }
 
 std::string Crypto::hmacSha256(std::string_view data, std::string_view key)
 {
     init();
-    std::string h(crypto_auth_hmacsha256_BYTES, '\0');
+    std::string text(crypto_auth_hmacsha256_BYTES, '\0');
     crypto_auth_hmacsha256_state st;
     crypto_auth_hmacsha256_init(&st, SodiumBytes::u(key), key.size());
     crypto_auth_hmacsha256_update(&st, SodiumBytes::u(data), data.size());
-    crypto_auth_hmacsha256_final(&st, SodiumBytes::u(h));
+    crypto_auth_hmacsha256_final(&st, SodiumBytes::u(text));
     sodium_memzero(&st, sizeof st);
-    return h;
+    return text;
 }
 
 std::string Crypto::agree(std::string_view mine, std::string_view theirs)

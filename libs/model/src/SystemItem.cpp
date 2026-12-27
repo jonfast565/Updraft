@@ -59,10 +59,10 @@ std::string SystemItem::about() const
 
 std::optional<SystemItem> SystemItem::of(const std::string& id, const Json& w, const std::string& system)
 {
-    SystemItem i;
-    i.system = system;
+    SystemItem item;
+    item.system = system;
     const std::size_t colon = id.find(':');
-    i.name = colon == std::string::npos ? id : id.substr(colon + 1);
+    item.name = colon == std::string::npos ? id : id.substr(colon + 1);
 
     if (colon == std::string::npos)
     {
@@ -78,9 +78,9 @@ std::optional<SystemItem> SystemItem::of(const std::string& id, const Json& w, c
             return std::nullopt;
         }
 
-        i.kind = ready->kind;
-        i.minutes = int(w.asInt());
-        return i;
+        item.kind = ready->kind;
+        item.minutes = int(w.asInt());
+        return item;
     }
 
     const auto hasSubstr = [&](const List& l)
@@ -95,15 +95,15 @@ std::optional<SystemItem> SystemItem::of(const std::string& id, const Json& w, c
         return std::nullopt;
     }
 
-    i.kind = list->kind;
-    i.path = w["path"].asString();
-    i.key = w["key"].asString();
-    i.type = w["type"].asString();
-    i.text = w["text"].asString();
-    i.service = i.kind == Kind::File ? w["restart"].asString() : w["service"].asString();
-    i.running = w["running"].asBool();
-    i.readers = Readers(std::clamp<std::int64_t>(w["readers"].asInt(), 0, 2));
-    return i;
+    item.kind = list->kind;
+    item.path = w["path"].asString();
+    item.key = w["key"].asString();
+    item.type = w["type"].asString();
+    item.text = w["text"].asString();
+    item.service = item.kind == Kind::File ? w["restart"].asString() : w["service"].asString();
+    item.running = w["running"].asBool();
+    item.readers = Readers(std::clamp<std::int64_t>(w["readers"].asInt(), 0, 2));
+    return item;
 }
 
 } // namespace updraft

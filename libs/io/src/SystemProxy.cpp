@@ -35,17 +35,17 @@ std::string text(CFTypeRef v)
         return {};
     }
 
-    const auto s = static_cast<CFStringRef>(v);
+    const auto string = static_cast<CFStringRef>(v);
 
-    if (const char* fast = CFStringGetCStringPtr(s, kCFStringEncodingUTF8))
+    if (const char* fast = CFStringGetCStringPtr(string, kCFStringEncodingUTF8))
     {
         return fast;
     }
 
-    std::string out(std::size_t(CFStringGetMaximumSizeForEncoding(CFStringGetLength(s), kCFStringEncodingUTF8)) + 1,
-                    '\0');
+    std::string out(
+        std::size_t(CFStringGetMaximumSizeForEncoding(CFStringGetLength(string), kCFStringEncodingUTF8)) + 1, '\0');
 
-    if (!CFStringGetCString(s, out.data(), CFIndex(out.size()), kCFStringEncodingUTF8))
+    if (!CFStringGetCString(string, out.data(), CFIndex(out.size()), kCFStringEncodingUTF8))
     {
         return {};
     }
@@ -80,17 +80,17 @@ std::optional<Proxy> entry(CFDictionaryRef d, CFStringRef enable, CFStringRef ho
         return std::nullopt;
     }
 
-    Proxy p;
-    p.socks5 = socks5;
-    p.host = text(CFDictionaryGetValue(d, host));
-    p.port = number(CFDictionaryGetValue(d, port));
+    Proxy proxy;
+    proxy.socks5 = socks5;
+    proxy.host = text(CFDictionaryGetValue(d, host));
+    proxy.port = number(CFDictionaryGetValue(d, port));
 
-    if (p.host.empty() || p.port <= 0)
+    if (proxy.host.empty() || proxy.port <= 0)
     {
         return std::nullopt;
     }
 
-    return p;
+    return proxy;
 }
 
 // A proxy CFNetwork chose (a PAC result): the first usable one, None meaning direct.
@@ -103,33 +103,33 @@ std::optional<ProxyChoice> choiceOf(CFDictionaryRef d)
         return std::nullopt;
     }
 
-    const auto t = static_cast<CFStringRef>(type);
+    const auto string = static_cast<CFStringRef>(type);
 
-    if (CFEqual(t, kCFProxyTypeNone))
+    if (CFEqual(string, kCFProxyTypeNone))
     {
         return ProxyChoice::direct();
     }
 
-    const bool socks = CFEqual(t, kCFProxyTypeSOCKS);
+    const bool socks = CFEqual(string, kCFProxyTypeSOCKS);
 
-    if (!socks && !CFEqual(t, kCFProxyTypeHTTP) && !CFEqual(t, kCFProxyTypeHTTPS))
+    if (!socks && !CFEqual(string, kCFProxyTypeHTTP) && !CFEqual(string, kCFProxyTypeHTTPS))
     {
         return std::nullopt; // HTTPS: an HTTP proxy
     }
 
-    Proxy p;
-    p.socks5 = socks;
-    p.host = text(CFDictionaryGetValue(d, kCFProxyHostNameKey));
-    p.port = number(CFDictionaryGetValue(d, kCFProxyPortNumberKey));
-    p.user = text(CFDictionaryGetValue(d, kCFProxyUsernameKey));
-    p.password = text(CFDictionaryGetValue(d, kCFProxyPasswordKey));
+    Proxy proxy;
+    proxy.socks5 = socks;
+    proxy.host = text(CFDictionaryGetValue(d, kCFProxyHostNameKey));
+    proxy.port = number(CFDictionaryGetValue(d, kCFProxyPortNumberKey));
+    proxy.user = text(CFDictionaryGetValue(d, kCFProxyUsernameKey));
+    proxy.password = text(CFDictionaryGetValue(d, kCFProxyPasswordKey));
 
-    if (p.host.empty() || p.port <= 0)
+    if (proxy.host.empty() || proxy.port <= 0)
     {
         return std::nullopt;
     }
 
-    return ProxyChoice::via(std::move(p));
+    return ProxyChoice::via(std::move(proxy));
 }
 
 void pacDone(void* client, CFArrayRef proxies, CFErrorRef)
@@ -150,38 +150,42 @@ void pacDone(void* client, CFArrayRef proxies, CFErrorRef)
 #ifdef __APPLE__
 ProxySettings SystemProxy::fromDictionary(const void* cfDictionary)
 {
-    ProxySettings s;
+    ProxySettings settings;
 
     if (!cfDictionary || CFGetTypeID(cfDictionary) != CFDictionaryGetTypeID())
     {
-        return s;
+        return settings;
     }
 
-    const auto d = static_cast<CFDictionaryRef>(cfDictionary);
-    s.http = entry(d, kCFNetworkProxiesHTTPEnable, kCFNetworkProxiesHTTPProxy, kCFNetworkProxiesHTTPPort, false);
-    s.https = entry(d, kCFNetworkProxiesHTTPSEnable, kCFNetworkProxiesHTTPSProxy, kCFNetworkProxiesHTTPSPort, false);
-    s.socks = entry(d, kCFNetworkProxiesSOCKSEnable, kCFNetworkProxiesSOCKSProxy, kCFNetworkProxiesSOCKSPort, true);
-    s.excludeSimpleHosts = number(CFDictionaryGetValue(d, kCFNetworkProxiesExcludeSimpleHostnames)) != 0;
+    const auto dictionary = static_cast<CFDictionaryRef>(cfDictionary);
+    settings.http =
+        entry(dictionary, kCFNetworkProxiesHTTPEnable, kCFNetworkProxiesHTTPProxy, kCFNetworkProxiesHTTPPort, false);
+    settings.https =
+        entry(dictionary, kCFNetworkProxiesHTTPSEnable, kCFNetworkProxiesHTTPSProxy, kCFNetworkProxiesHTTPSPort, false);
+    settings.socks =
+        entry(dictionary, kCFNetworkProxiesSOCKSEnable, kCFNetworkProxiesSOCKSProxy, kCFNetworkProxiesSOCKSPort, true);
+    settings.excludeSimpleHosts =
+        number(CFDictionaryGetValue(dictionary, kCFNetworkProxiesExcludeSimpleHostnames)) != 0;
 
-    if (number(CFDictionaryGetValue(d, kCFNetworkProxiesProxyAutoConfigEnable)))
+    if (number(CFDictionaryGetValue(dictionary, kCFNetworkProxiesProxyAutoConfigEnable)))
     {
-        s.pacUrl = text(CFDictionaryGetValue(d, kCFNetworkProxiesProxyAutoConfigURLString));
+        settings.pacUrl = text(CFDictionaryGetValue(dictionary, kCFNetworkProxiesProxyAutoConfigURLString));
     }
 
-    const CFTypeRef list = CFDictionaryGetValue(d, kCFNetworkProxiesExceptionsList);
+    const CFTypeRef list = CFDictionaryGetValue(dictionary, kCFNetworkProxiesExceptionsList);
     if (list && CFGetTypeID(list) == CFArrayGetTypeID())
     {
-        const auto a = static_cast<CFArrayRef>(list);
-        for (CFIndex i = 0; i < CFArrayGetCount(a); ++i)
+        const auto array = static_cast<CFArrayRef>(list);
+        for (CFIndex i = 0; i < CFArrayGetCount(array); ++i)
         {
-            if (std::string e = text(CFArrayGetValueAtIndex(a, i)); !e.empty())
+            if (std::string currentText = text(CFArrayGetValueAtIndex(array, i)); !currentText.empty())
             {
-                s.exceptions.push_back(std::move(e));
+                settings.exceptions.push_back(std::move(currentText));
             }
         }
     }
 
-    return s;
+    return settings;
 }
 
 ProxyChoice SystemProxy::runPac(const std::string& pacUrl, const std::string& url, std::chrono::milliseconds timeout)
@@ -226,16 +230,16 @@ ProxyChoice SystemProxy::runPac(const std::string& pacUrl, const std::string& ur
 
     for (CFIndex i = 0; i < CFArrayGetCount(run.proxies.get()); ++i)
     {
-        const CFTypeRef d = CFArrayGetValueAtIndex(run.proxies.get(), i);
+        const CFTypeRef type = CFArrayGetValueAtIndex(run.proxies.get(), i);
 
-        if (CFGetTypeID(d) != CFDictionaryGetTypeID())
+        if (CFGetTypeID(type) != CFDictionaryGetTypeID())
         {
             continue;
         }
 
-        if (const auto c = choiceOf(static_cast<CFDictionaryRef>(d)))
+        if (const auto choice = choiceOf(static_cast<CFDictionaryRef>(type)))
         {
-            return *c;
+            return *choice;
         }
     }
 
@@ -258,19 +262,19 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
         return ProxyChoice::direct();
     }
 
-    const ProxySettings s = fromDictionary(dict.get());
+    const ProxySettings settings = fromDictionary(dict.get());
 
-    if (ProxyRules::excluded(s, host))
+    if (ProxyRules::excluded(settings, host))
     {
         return ProxyChoice::direct();
     }
 
-    if (!s.pacUrl.empty())
+    if (!settings.pacUrl.empty())
     {
-        return runPac(s.pacUrl, url, kPacTimeout);
+        return runPac(settings.pacUrl, url, kPacTimeout);
     }
 
-    return ProxyRules::choose(s, url);
+    return ProxyRules::choose(settings, url);
 }
 
 #endif
@@ -305,7 +309,7 @@ std::wstring widen(const std::string& s)
 // Takes a WinHTTP string and frees it.
 std::string take(LPWSTR& w)
 {
-    std::string s = narrow(w);
+    std::string text = narrow(w);
 
     if (w)
     {
@@ -313,23 +317,23 @@ std::string take(LPWSTR& w)
     }
 
     w = nullptr;
-    return s;
+    return text;
 }
 
 // WPAD or the PAC script for `url`; nullopt when neither answered (the static settings apply).
 std::optional<ProxyChoice> autoProxy(const std::string& url, bool autoDetect, const std::string& pacUrl)
 {
-    Session s;
-    s.h = WinHttpOpen(L"Updraft proxy lookup", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
-                      WINHTTP_NO_PROXY_BYPASS, 0);
+    Session session;
+    session.h = WinHttpOpen(L"Updraft proxy lookup", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
+                            WINHTTP_NO_PROXY_BYPASS, 0);
 
-    if (!s.h)
+    if (!session.h)
     {
         return std::nullopt;
     }
 
     const int ms = int(SystemProxy::kPacTimeout.count());
-    WinHttpSetTimeouts(s.h, ms, ms, ms, ms);
+    WinHttpSetTimeouts(session.h, ms, ms, ms, ms);
     const std::wstring wurl = widen(url.substr(0, 2083));
     const std::wstring wpac = widen(pacUrl);
     WINHTTP_AUTOPROXY_OPTIONS opt{};
@@ -347,14 +351,14 @@ std::optional<ProxyChoice> autoProxy(const std::string& url, bool autoDetect, co
     }
 
     WINHTTP_PROXY_INFO info{};
-    bool ok = WinHttpGetProxyForUrl(s.h, wurl.c_str(), &opt, &info);
+    bool ok = WinHttpGetProxyForUrl(session.h, wurl.c_str(), &opt, &info);
 
     if (!ok && autoDetect && !pacUrl.empty() && GetLastError() == ERROR_WINHTTP_AUTODETECTION_FAILED)
     {
         opt = {};
         opt.dwFlags = WINHTTP_AUTOPROXY_CONFIG_URL;
         opt.lpszAutoConfigUrl = wpac.c_str();
-        ok = WinHttpGetProxyForUrl(s.h, wurl.c_str(), &opt, &info);
+        ok = WinHttpGetProxyForUrl(session.h, wurl.c_str(), &opt, &info);
     }
 
     if (!ok)
@@ -413,32 +417,32 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
         WINHTTP_PROXY_INFO def{};
         if (WinHttpGetDefaultProxyConfiguration(&def))
         {
-            std::string l = take(def.lpszProxy);
-            std::string b = take(def.lpszProxyBypass);
+            std::string taken = take(def.lpszProxy);
+            std::string text = take(def.lpszProxyBypass);
             if (def.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY)
             {
-                list = std::move(l);
-                bypass = std::move(b);
+                list = std::move(taken);
+                bypass = std::move(text);
             }
         }
     }
 
     if ((hasUser && ie.fAutoDetect) || !pac.empty())
     {
-        if (const auto c = autoProxy(url, hasUser && ie.fAutoDetect, pac))
+        if (const auto currentAutoProxy = autoProxy(url, hasUser && ie.fAutoDetect, pac))
         {
-            return *c;
+            return *currentAutoProxy;
         }
     }
 
-    const ProxySettings s = ProxyRules::fromWindows(list, bypass);
+    const ProxySettings settings = ProxyRules::fromWindows(list, bypass);
 
-    if (ProxyRules::excluded(s, host))
+    if (ProxyRules::excluded(settings, host))
     {
         return ProxyChoice::direct();
     }
 
-    return ProxyRules::choose(s, url);
+    return ProxyRules::choose(settings, url);
 }
 
 #endif

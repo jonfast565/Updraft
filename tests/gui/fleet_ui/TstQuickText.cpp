@@ -35,43 +35,43 @@ public:
 
     void theTerminalTakesEveryKey()
     {
-        Terminal t;
-        REQUIRE(t.item->capturing());
+        Terminal terminal;
+        REQUIRE(terminal.item->capturing());
         int stolen = 0;
-        QShortcut find(QKeySequence(kCtrl | Qt::Key_C), t.window.get());
+        QShortcut find(QKeySequence(kCtrl | Qt::Key_C), terminal.window.get());
         const auto onActivated = [&]
         {
             ++stolen;
         };
 
-        QObject::connect(&find, &QShortcut::activated, t.item, onActivated);
-        t.key(Qt::Key_Tab);
-        t.key(Qt::Key_Escape);
-        t.key(Qt::Key_C, kCtrl);
-        t.key(Qt::Key_Up);
-        t.key(Qt::Key_Backtab, Qt::ShiftModifier);
-        t.key(Qt::Key_Return);
-        QTest::keyClick(t.window.get(), 'x');
-        UPDRAFT_COMPARE(t.typed, QByteArray("\t\x1b\x03\x1b[A\x1b[Z\rx"));
+        QObject::connect(&find, &QShortcut::activated, terminal.item, onActivated);
+        terminal.key(Qt::Key_Tab);
+        terminal.key(Qt::Key_Escape);
+        terminal.key(Qt::Key_C, kCtrl);
+        terminal.key(Qt::Key_Up);
+        terminal.key(Qt::Key_Backtab, Qt::ShiftModifier);
+        terminal.key(Qt::Key_Return);
+        QTest::keyClick(terminal.window.get(), 'x');
+        UPDRAFT_COMPARE(terminal.typed, QByteArray("\t\x1b\x03\x1b[A\x1b[Z\rx"));
         UPDRAFT_COMPARE(stolen, 0);
-        REQUIRE(t.item->capturing());
+        REQUIRE(terminal.item->capturing());
         QInputMethodEvent composed;
         composed.setCommitString(QStringLiteral("é"));
-        QCoreApplication::sendEvent(t.item, &composed);
-        REQUIRE(t.typed.endsWith("é"));
-        const QByteArray before = t.typed;
-        t.key(Qt::Key_Escape, kCtrl | Qt::AltModifier | Qt::ShiftModifier);
-        REQUIRE(!t.item->capturing());
-        QTest::keyClick(t.window.get(), 'y');
-        UPDRAFT_COMPARE(t.typed, before);
-        QTest::mouseClick(t.window.get(), Qt::LeftButton, {}, t.cell(3, 3));
-        REQUIRE(t.item->capturing());
-        t.pane().setActive(false); // the shell ended: the keys are the window's again
-        REQUIRE(!t.item->capturing());
-        t.key(Qt::Key_C, kCtrl);
+        QCoreApplication::sendEvent(terminal.item, &composed);
+        REQUIRE(terminal.typed.endsWith("é"));
+        const QByteArray before = terminal.typed;
+        terminal.key(Qt::Key_Escape, kCtrl | Qt::AltModifier | Qt::ShiftModifier);
+        REQUIRE(!terminal.item->capturing());
+        QTest::keyClick(terminal.window.get(), 'y');
+        UPDRAFT_COMPARE(terminal.typed, before);
+        QTest::mouseClick(terminal.window.get(), Qt::LeftButton, {}, terminal.cell(3, 3));
+        REQUIRE(terminal.item->capturing());
+        terminal.pane().setActive(false); // the shell ended: the keys are the window's again
+        REQUIRE(!terminal.item->capturing());
+        terminal.key(Qt::Key_C, kCtrl);
         UPDRAFT_COMPARE(stolen, 1);
-        UPDRAFT_COMPARE(t.typed, before);
-        UPDRAFT_COMPARE(QuickLook::unnamed(t.window.get()), QString());
+        UPDRAFT_COMPARE(terminal.typed, before);
+        UPDRAFT_COMPARE(QuickLook::unnamed(terminal.window.get()), QString());
     }
 
     void theTerminalSelectsAndUsesTheClipboard()
@@ -81,15 +81,15 @@ public:
             UPDRAFT_SKIP("would use the real clipboard");
         }
 
-        Terminal t;
-        t.pane().write("echo one two\r\nplain");
-        QTest::mouseDClick(t.window.get(), Qt::LeftButton, {}, t.cell(6, 0));
-        UPDRAFT_COMPARE(t.pane().selectedText(), QString("one"));
-        QTest::mousePress(t.window.get(), Qt::LeftButton, {}, t.cell(5, 0));
-        QTest::mouseMove(t.window.get(), t.cell(1, 1));
-        QTest::mouseRelease(t.window.get(), Qt::LeftButton, {}, t.cell(1, 1));
-        UPDRAFT_COMPARE(t.pane().selectedText(), QString("one two\npl"));
-        t.key(Qt::Key_C, kClipboard);
+        Terminal terminal;
+        terminal.pane().write("echo one two\r\nplain");
+        QTest::mouseDClick(terminal.window.get(), Qt::LeftButton, {}, terminal.cell(6, 0));
+        UPDRAFT_COMPARE(terminal.pane().selectedText(), QString("one"));
+        QTest::mousePress(terminal.window.get(), Qt::LeftButton, {}, terminal.cell(5, 0));
+        QTest::mouseMove(terminal.window.get(), terminal.cell(1, 1));
+        QTest::mouseRelease(terminal.window.get(), Qt::LeftButton, {}, terminal.cell(1, 1));
+        UPDRAFT_COMPARE(terminal.pane().selectedText(), QString("one two\npl"));
+        terminal.key(Qt::Key_C, kClipboard);
         UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), QString("one two\npl"));
         QString wanted;
         const auto onPasteRequested = [&](const QString& s)
@@ -97,29 +97,29 @@ public:
             wanted = s;
         };
 
-        QObject::connect(&t.pane(), &fleet_ui::TerminalPane::pasteRequested, t.item, onPasteRequested);
-        t.key(Qt::Key_V, kClipboard);
+        QObject::connect(&terminal.pane(), &fleet_ui::TerminalPane::pasteRequested, terminal.item, onPasteRequested);
+        terminal.key(Qt::Key_V, kClipboard);
         UPDRAFT_COMPARE(wanted, QString("one two\npl"));
-        REQUIRE(t.typed.isEmpty()); // only once the window has looked at it
-        t.pane().write("\x1b]52;c;ZXZpbA==\x07\x1b]52;c;?\x07");
+        REQUIRE(terminal.typed.isEmpty()); // only once the window has looked at it
+        terminal.pane().write("\x1b]52;c;ZXZpbA==\x07\x1b]52;c;?\x07");
         UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), QString("one two\npl"));
     }
 
     // A program that asked for the mouse gets it, and with Shift the person does.
     void aProgramGetsTheMouse()
     {
-        Terminal t;
-        t.pane().write("\x1b[?1000h\x1b[?1006h");
-        QTest::mouseClick(t.window.get(), Qt::LeftButton, {}, t.cell(2, 1));
-        UPDRAFT_COMPARE(t.typed, QByteArray("\x1b[<0;3;2M\x1b[<0;3;2m"));
-        t.typed.clear();
-        QTest::mouseClick(t.window.get(), Qt::LeftButton, Qt::ShiftModifier, t.cell(2, 1));
-        REQUIRE(t.typed.isEmpty());
+        Terminal terminal;
+        terminal.pane().write("\x1b[?1000h\x1b[?1006h");
+        QTest::mouseClick(terminal.window.get(), Qt::LeftButton, {}, terminal.cell(2, 1));
+        UPDRAFT_COMPARE(terminal.typed, QByteArray("\x1b[<0;3;2M\x1b[<0;3;2m"));
+        terminal.typed.clear();
+        QTest::mouseClick(terminal.window.get(), Qt::LeftButton, Qt::ShiftModifier, terminal.cell(2, 1));
+        REQUIRE(terminal.typed.isEmpty());
     }
 
     void theHistoryStaysWhereItIsRead()
     {
-        Terminal t;
+        Terminal terminal;
         std::string much;
 
         for (int i = 0; i < 500; ++i)
@@ -127,37 +127,37 @@ public:
             much += "line " + std::to_string(i) + "\r\n";
         }
 
-        t.pane().write(much);
-        UPDRAFT_COMPARE(t.item->row(), t.item->lastRow());
-        t.key(Qt::Key_PageUp, Qt::ShiftModifier);
-        const int top = t.item->row();
-        UPDRAFT_COMPARE(top, t.item->lastRow() - t.item->rows());
-        t.pane().write("more\r\nmore\r\n");
+        terminal.pane().write(much);
+        UPDRAFT_COMPARE(terminal.item->row(), terminal.item->lastRow());
+        terminal.key(Qt::Key_PageUp, Qt::ShiftModifier);
+        const int top = terminal.item->row();
+        UPDRAFT_COMPARE(top, terminal.item->lastRow() - terminal.item->rows());
+        terminal.pane().write("more\r\nmore\r\n");
         test::Wait::wait(30);
-        UPDRAFT_COMPARE(t.item->row(), top);
-        QWheelEvent wheel(t.cell(1, 1), t.window->mapToGlobal(t.cell(1, 1)), {}, { 0, 120 }, Qt::NoButton, {},
-                          Qt::NoScrollPhase, false);
-        QCoreApplication::sendEvent(t.window.get(), &wheel);
-        UPDRAFT_COMPARE(t.item->row(), top - 3);
-        QTest::keyClick(t.window.get(), 'x'); // typing goes back to the end
-        UPDRAFT_COMPARE(t.item->row(), t.item->lastRow());
-        const QSize grid = t.pane().grid();
+        UPDRAFT_COMPARE(terminal.item->row(), top);
+        QWheelEvent wheel(terminal.cell(1, 1), terminal.window->mapToGlobal(terminal.cell(1, 1)), {}, { 0, 120 },
+                          Qt::NoButton, {}, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(terminal.window.get(), &wheel);
+        UPDRAFT_COMPARE(terminal.item->row(), top - 3);
+        QTest::keyClick(terminal.window.get(), 'x'); // typing goes back to the end
+        UPDRAFT_COMPARE(terminal.item->row(), terminal.item->lastRow());
+        const QSize grid = terminal.pane().grid();
         QSize told;
         const auto onResized = [&](int c, int r)
         {
             told = { c, r };
         };
 
-        QObject::connect(&t.pane(), &fleet_ui::TerminalPane::resized, t.item, onResized);
-        t.item->parentItem()->setSize({ 500, 260 });
+        QObject::connect(&terminal.pane(), &fleet_ui::TerminalPane::resized, terminal.item, onResized);
+        terminal.item->parentItem()->setSize({ 500, 260 });
         REQUIRE((told.width() < grid.width() && told.height() < grid.height()));
-        UPDRAFT_COMPARE(told, t.pane().grid());
+        UPDRAFT_COMPARE(told, terminal.pane().grid());
     }
 
     // The first output after a pause is drawn with the next frame; a stream of it, one picture at a time; then nothing.
     void outputIsDrawnInPictures()
     {
-        Terminal t;
+        Terminal terminal;
         test::Wait::wait(150);
         int frames = 0;
         const auto onAfterRendering = [&]
@@ -165,8 +165,9 @@ public:
             ++frames;
         };
 
-        QObject::connect(t.window.get(), &QQuickWindow::afterRendering, t.item, onAfterRendering, Qt::DirectConnection);
-        t.pane().write("a");
+        QObject::connect(terminal.window.get(), &QQuickWindow::afterRendering, terminal.item, onAfterRendering,
+                         Qt::DirectConnection);
+        terminal.pane().write("a");
         UPDRAFT_TRY(frames >= 1, 200);
         frames = 0;
         QElapsedTimer clock;
@@ -174,12 +175,12 @@ public:
 
         while (clock.elapsed() < 320)
         {
-            t.pane().write("b");
+            terminal.pane().write("b");
             QCoreApplication::processEvents();
         }
 
         REQUIRE_MESSAGE((frames >= 3 && frames <= int(clock.elapsed() / 8) + 2), frames);
-        t.pane().write("z");
+        terminal.pane().write("z");
         test::Wait::wait(100);
         frames = 0;
         test::Wait::wait(100);
@@ -190,9 +191,9 @@ public:
     void aBubbleGoesRoundItsWords()
     {
         const QString words = QStringLiteral("Who asks, for how long, and which key signs it. ").repeated(6);
-        const auto w =
+        const auto stage =
             QuickLook::stage("Updraft.Style", "UInfo", { 420, 260 }, { { "about", "this" }, { "words", words } });
-        auto* info = w->contentItem()->childItems().constFirst();
+        auto* info = stage->contentItem()->childItems().constFirst();
         info->setSize({ 28, 28 });
         info->setX(380);
         QObject* bubble = info->findChild<QObject*>(QStringLiteral("bubble"));
@@ -204,81 +205,81 @@ public:
         REQUIRE((ground && text));
         REQUIRE(text->implicitHeight() > 40);
         REQUIRE_MESSAGE(ground->height() >= text->implicitHeight() + 20, ground->height());
-        QuickLook::snapBoth(w.get(), "bubble");
+        QuickLook::snapBoth(stage.get(), "bubble");
     }
 
     void theTerminalLooksRight()
     {
-        Terminal t;
-        t.pane().write(
+        Terminal terminal;
+        terminal.pane().write(
             "\x1b[1;32mbuild-04\x1b[0m  Debian 13   up 12 days\r\n\r\nSERVICE         STATE   CPU\r\nnginx           \x1b[32m   ok\x1b[0m   0.4\r\n"
             "backup          \x1b[1;37;41mfailed\x1b[0m  0.0\r\n\r\n\x1b[33mwarning:\x1b[0m \x1b[3mdisk\x1b[0m \x1b[4m/srv\x1b[0m at 91%  │██░│ 中文\r\n$ ");
-        QuickLook::snapBoth(t.window.get(), "trial-terminal");
-        const QImage shot = t.window->grabWindow();
+        QuickLook::snapBoth(terminal.window.get(), "trial-terminal");
+        const QImage shot = terminal.window->grabWindow();
         REQUIRE(!shot.isNull());
         const auto at = [&](QPoint p)
         {
             return shot.pixelColor(p * shot.devicePixelRatio());
         };
 
-        UPDRAFT_COMPARE(at(t.cell(60, 12)), QColor(0x17, 0x1a, 0x1f));
-        UPDRAFT_COMPARE(at(t.cell(2, 7)), QColor(0xd6, 0xdc, 0xe3)); // the cursor
+        UPDRAFT_COMPARE(at(terminal.cell(60, 12)), QColor(0x17, 0x1a, 0x1f));
+        UPDRAFT_COMPARE(at(terminal.cell(2, 7)), QColor(0xd6, 0xdc, 0xe3)); // the cursor
     }
 
     void editingLines()
     {
-        Editor e("bash", "one\n\ntwo\n  three");
-        e.all();
-        e.key(Qt::Key_Tab);
-        UPDRAFT_COMPARE(e.text(), QString("    one\n\n    two\n      three"));
-        e.all();
-        e.key(Qt::Key_Backtab, Qt::ShiftModifier);
-        UPDRAFT_COMPARE(e.text(), QString("one\n\ntwo\n  three"));
-        e.all();
-        e.doc->toggleComment();
-        UPDRAFT_COMPARE(e.text(), QString("# one\n\n# two\n  # three"));
-        e.all();
-        e.doc->toggleComment();
-        UPDRAFT_COMPARE(e.text(), QString("one\n\ntwo\n  three"));
-        e.undo(); // a whole toggle is one step
-        UPDRAFT_COMPARE(e.text(), QString("# one\n\n# two\n  # three"));
-        e.redo();
-        e.doc->goToLine(4);
-        UPDRAFT_COMPARE(e.doc->line(), 4);
-        e.end();
-        e.key(Qt::Key_Return, Qt::ShiftModifier); // never a line separator, and as far in as the line above
-        e.type("x");
-        UPDRAFT_COMPARE(e.text(), QString("one\n\ntwo\n  three\n  x"));
-        UPDRAFT_COMPARE(e.doc->document()->blockCount(), 5);
-        e.doc->setIndent(4, true);
-        e.key(Qt::Key_Tab);
-        REQUIRE(e.text().endsWith("x\t"));
-        e.doc->setIndent(4, false);
-        e.doc->setText("ab");
-        e.end();
-        e.key(Qt::Key_Tab);
-        UPDRAFT_COMPARE(e.text(), QString("ab  ")); // to the next stop
-        e.doc->setInterpreter("node");
-        e.doc->setText("x");
-        e.undo(); // a new script has no past
-        UPDRAFT_COMPARE(e.text(), QString("x"));
-        e.doc->toggleComment();
-        UPDRAFT_COMPARE(e.text(), QString("// x"));
-        UPDRAFT_COMPARE(QuickLook::unnamed(e.window.get()), QString());
+        Editor editor("bash", "one\n\ntwo\n  three");
+        editor.all();
+        editor.key(Qt::Key_Tab);
+        UPDRAFT_COMPARE(editor.text(), QString("    one\n\n    two\n      three"));
+        editor.all();
+        editor.key(Qt::Key_Backtab, Qt::ShiftModifier);
+        UPDRAFT_COMPARE(editor.text(), QString("one\n\ntwo\n  three"));
+        editor.all();
+        editor.doc->toggleComment();
+        UPDRAFT_COMPARE(editor.text(), QString("# one\n\n# two\n  # three"));
+        editor.all();
+        editor.doc->toggleComment();
+        UPDRAFT_COMPARE(editor.text(), QString("one\n\ntwo\n  three"));
+        editor.undo(); // a whole toggle is one step
+        UPDRAFT_COMPARE(editor.text(), QString("# one\n\n# two\n  # three"));
+        editor.redo();
+        editor.doc->goToLine(4);
+        UPDRAFT_COMPARE(editor.doc->line(), 4);
+        editor.end();
+        editor.key(Qt::Key_Return, Qt::ShiftModifier); // never a line separator, and as far in as the line above
+        editor.type("x");
+        UPDRAFT_COMPARE(editor.text(), QString("one\n\ntwo\n  three\n  x"));
+        UPDRAFT_COMPARE(editor.doc->document()->blockCount(), 5);
+        editor.doc->setIndent(4, true);
+        editor.key(Qt::Key_Tab);
+        REQUIRE(editor.text().endsWith("x\t"));
+        editor.doc->setIndent(4, false);
+        editor.doc->setText("ab");
+        editor.end();
+        editor.key(Qt::Key_Tab);
+        UPDRAFT_COMPARE(editor.text(), QString("ab  ")); // to the next stop
+        editor.doc->setInterpreter("node");
+        editor.doc->setText("x");
+        editor.undo(); // a new script has no past
+        UPDRAFT_COMPARE(editor.text(), QString("x"));
+        editor.doc->toggleComment();
+        UPDRAFT_COMPARE(editor.text(), QString("// x"));
+        UPDRAFT_COMPARE(QuickLook::unnamed(editor.window.get()), QString());
     }
 
     void bracketsAndColours()
     {
         const QString text = "f() { echo \"}\" $(date) # }\n}";
-        Editor e("bash", text);
-        e.area->setProperty("cursorPosition", text.indexOf('{'));
-        UPDRAFT_COMPARE(e.doc->bracket(), int(text.indexOf('{')));
-        UPDRAFT_COMPARE(e.doc->partner(), int(text.size()) - 1);
-        e.area->setProperty("cursorPosition", text.indexOf("echo") + 2);
-        UPDRAFT_COMPARE(e.doc->partner(), -1);
+        Editor editor("bash", text);
+        editor.area->setProperty("cursorPosition", text.indexOf('{'));
+        UPDRAFT_COMPARE(editor.doc->bracket(), int(text.indexOf('{')));
+        UPDRAFT_COMPARE(editor.doc->partner(), int(text.size()) - 1);
+        editor.area->setProperty("cursorPosition", text.indexOf("echo") + 2);
+        UPDRAFT_COMPARE(editor.doc->partner(), -1);
         const auto comment = [&]
         {
-            return e.doc->document()->firstBlock().layout()->formats().constLast().format.foreground().color();
+            return editor.doc->document()->firstBlock().layout()->formats().constLast().format.foreground().color();
         };
 
         const QColor light = comment();
@@ -288,49 +289,49 @@ public:
 
     void findAndReplace()
     {
-        Editor e("sh", "Foo foo\nbar foo\n");
-        UPDRAFT_COMPARE(e.doc->find("foo", false, false, true), QString("3 found"));
-        UPDRAFT_COMPARE(e.start(), 0);
-        e.doc->find("foo", false, false, false);
-        UPDRAFT_COMPARE(e.start(), 4);
-        e.doc->find("foo", false, true, false);
-        e.doc->find("foo", false, true, false); // round to the first lower-case one
-        UPDRAFT_COMPARE(e.start(), 4);
-        e.doc->find("foo", true, true, false);
-        UPDRAFT_COMPARE(e.start(), 12);
-        e.doc->replaceOne("foo", "x", true);
-        UPDRAFT_COMPARE(e.text(), QString("Foo foo\nbar x\n"));
-        UPDRAFT_COMPARE(e.doc->replaceAll("foo", "foofoo", false),
+        Editor editor("sh", "Foo foo\nbar foo\n");
+        UPDRAFT_COMPARE(editor.doc->find("foo", false, false, true), QString("3 found"));
+        UPDRAFT_COMPARE(editor.start(), 0);
+        editor.doc->find("foo", false, false, false);
+        UPDRAFT_COMPARE(editor.start(), 4);
+        editor.doc->find("foo", false, true, false);
+        editor.doc->find("foo", false, true, false); // round to the first lower-case one
+        UPDRAFT_COMPARE(editor.start(), 4);
+        editor.doc->find("foo", true, true, false);
+        UPDRAFT_COMPARE(editor.start(), 12);
+        editor.doc->replaceOne("foo", "x", true);
+        UPDRAFT_COMPARE(editor.text(), QString("Foo foo\nbar x\n"));
+        UPDRAFT_COMPARE(editor.doc->replaceAll("foo", "foofoo", false),
                         QString("2 replaced")); // what it puts in is not searched again
-        UPDRAFT_COMPARE(e.text(), QString("foofoo foofoo\nbar x\n"));
-        e.undo();
-        UPDRAFT_COMPARE(e.text(), QString("Foo foo\nbar x\n"));
-        UPDRAFT_COMPARE(e.doc->find("nothing", false, false, false), QString("Not found"));
+        UPDRAFT_COMPARE(editor.text(), QString("foofoo foofoo\nbar x\n"));
+        editor.undo();
+        UPDRAFT_COMPARE(editor.text(), QString("Foo foo\nbar x\n"));
+        UPDRAFT_COMPARE(editor.doc->find("nothing", false, false, false), QString("Not found"));
     }
 
     void completionByKeyboard()
     {
-        Editor e("python3", "continuation = 1\ncon");
-        e.end();
-        e.key(Qt::Key_Space, kCtrl);
-        REQUIRE((e.doc->words().contains("continue") && e.doc->words().contains("continuation")));
-        REQUIRE(QuickLook::item(e.window.get(), "words"));
-        QuickLook::snapBoth(e.window.get(), "trial-editor");
-        e.type("tinue");
-        UPDRAFT_COMPARE(e.text(), QString("continuation = 1\ncontinue"));
-        REQUIRE(e.doc->words().isEmpty()); // nothing left to add
-        e.type("\b\b\b");
-        e.key(Qt::Key_Space, kCtrl);
-        const QString second = e.doc->words().value(1);
-        e.key(Qt::Key_Down);
-        e.key(Qt::Key_Return);
-        UPDRAFT_COMPARE(e.text(), "continuation = 1\n" + second);
-        e.key(Qt::Key_Return); // a new line again, now that the list is gone
-        e.type("con");
-        e.key(Qt::Key_Space, kCtrl);
-        e.key(Qt::Key_Escape);
-        REQUIRE(e.doc->words().isEmpty());
-        REQUIRE(e.text().endsWith("\ncon"));
+        Editor editor("python3", "continuation = 1\ncon");
+        editor.end();
+        editor.key(Qt::Key_Space, kCtrl);
+        REQUIRE((editor.doc->words().contains("continue") && editor.doc->words().contains("continuation")));
+        REQUIRE(QuickLook::item(editor.window.get(), "words"));
+        QuickLook::snapBoth(editor.window.get(), "trial-editor");
+        editor.type("tinue");
+        UPDRAFT_COMPARE(editor.text(), QString("continuation = 1\ncontinue"));
+        REQUIRE(editor.doc->words().isEmpty()); // nothing left to add
+        editor.type("\b\b\b");
+        editor.key(Qt::Key_Space, kCtrl);
+        const QString second = editor.doc->words().value(1);
+        editor.key(Qt::Key_Down);
+        editor.key(Qt::Key_Return);
+        UPDRAFT_COMPARE(editor.text(), "continuation = 1\n" + second);
+        editor.key(Qt::Key_Return); // a new line again, now that the list is gone
+        editor.type("con");
+        editor.key(Qt::Key_Space, kCtrl);
+        editor.key(Qt::Key_Escape);
+        REQUIRE(editor.doc->words().isEmpty());
+        REQUIRE(editor.text().endsWith("\ncon"));
     }
 
     void theLimitSizeStaysQuickToEdit()
@@ -342,28 +343,29 @@ public:
             body += "if [ \"$x\" = 'y' ]; then echo ${x} | grep -v \"a b\"; fi # note\n";
         }
 
-        Editor e("bash");
-        QElapsedTimer t;
-        t.start();
-        e.doc->setText(body);
+        Editor editor("bash");
+        QElapsedTimer timer;
+        timer.start();
+        editor.doc->setText(body);
 
         for (int i = 0; i < 20; ++i)
         {
-            e.type("x");
+            editor.type("x");
         }
 
         QuickLook::settle();
-        e.doc->goToLine(400);
-        e.doc->setInterpreter("perl");
-        REQUIRE_MESSAGE(t.restart() < 3000, "many lines");
-        e.doc->setText(QString(47 * 1024, u'/')); // one long line, all of a kind
-        e.type("s{(");
+        editor.doc->goToLine(400);
+        editor.doc->setInterpreter("perl");
+        REQUIRE_MESSAGE(timer.restart() < 3000, "many lines");
+        editor.doc->setText(QString(47 * 1024, u'/')); // one long line, all of a kind
+        editor.type("s{(");
         QuickLook::settle();
-        REQUIRE_MESSAGE(t.restart() < 3000, "one line");
-        e.doc->setText(QStringLiteral("a=1;").repeated(12 * 1024)); // and one of many kinds, as a minified script has
-        e.type("s{(");
+        REQUIRE_MESSAGE(timer.restart() < 3000, "one line");
+        editor.doc->setText(
+            QStringLiteral("a=1;").repeated(12 * 1024)); // and one of many kinds, as a minified script has
+        editor.type("s{(");
         QuickLook::settle();
-        REQUIRE_MESSAGE(t.elapsed() < 3000, t.elapsed());
+        REQUIRE_MESSAGE(timer.elapsed() < 3000, timer.elapsed());
     }
 };
 

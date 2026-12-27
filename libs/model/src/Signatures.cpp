@@ -96,8 +96,8 @@ std::string Signatures::dump() const
 
 std::string Signatures::file(DocumentKind kind, std::string_view document, std::string_view secretKey)
 {
-    const auto s = Signature::make(kind, document, secretKey);
-    return s ? Signatures{ { *s } }.dump() : std::string();
+    const auto signature = Signature::make(kind, document, secretKey);
+    return signature ? Signatures{ { *signature } }.dump() : std::string();
 }
 
 } // namespace updraft

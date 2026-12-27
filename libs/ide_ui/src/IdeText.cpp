@@ -73,8 +73,8 @@ void IdeText::moveTo(int line)
 // From the bottom up, so that the lines above keep their numbers.
 void IdeText::apply(const std::vector<uds::FormSource::Edit>& edits)
 {
-    QTextCursor c(doc());
-    c.beginEditBlock();
+    QTextCursor cursor(doc());
+    cursor.beginEditBlock();
 
     for (auto e = edits.rbegin(); e != edits.rend(); ++e)
     {
@@ -86,36 +86,36 @@ void IdeText::apply(const std::vector<uds::FormSource::Edit>& edits)
             lines << QString::fromStdString(l);
         }
 
-        c.setPosition(block.position());
-        c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        cursor.setPosition(block.position());
+        cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
 
-        if (lines.isEmpty() && !c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor))
+        if (lines.isEmpty() && !cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor))
         {
             // the last line: with the break before it
-            c.setPosition(qMax(0, block.position() - 1));
-            c.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
+            cursor.setPosition(qMax(0, block.position() - 1));
+            cursor.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
         }
 
-        c.insertText(lines.join(u'\n'));
+        cursor.insertText(lines.join(u'\n'));
     }
 
-    c.endEditBlock();
+    cursor.endEditBlock();
 }
 
 void IdeText::step(bool forward)
 {
-    QTextCursor c = cursor();
+    QTextCursor textCursor = cursor();
 
     if (forward)
     {
-        doc()->redo(&c);
+        doc()->redo(&textCursor);
     }
     else
     {
-        doc()->undo(&c);
+        doc()->undo(&textCursor);
     }
 
-    setCursor(c);
+    setCursor(textCursor);
 }
 
 } // namespace updraft::ide_ui

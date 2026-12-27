@@ -48,16 +48,16 @@ void MacPointer::look()
 
     const CGPoint at = CGEventGetLocation(now);
     CFRelease(now);
-    const CGRect r = CGDisplayBounds(m_display);
+    const CGRect rect = CGDisplayBounds(m_display);
 
-    if (r.size.width < 1 || r.size.height < 1)
+    if (rect.size.width < 1 || rect.size.height < 1)
     {
         return;
     }
 
-    const int x = int((at.x - r.origin.x) * m_width / r.size.width);
-    const int y = int((at.y - r.origin.y) * m_height / r.size.height);
-    m_teller.tell(CGRectContainsPoint(r, at), x, y, m_width, m_height, m_ticks++ % 4 == 0 ? shape() : nullptr);
+    const int x = int((at.x - rect.origin.x) * m_width / rect.size.width);
+    const int y = int((at.y - rect.origin.y) * m_height / rect.size.height);
+    m_teller.tell(CGRectContainsPoint(rect, at), x, y, m_width, m_height, m_ticks++ % 4 == 0 ? shape() : nullptr);
 }
 
 std::shared_ptr<const Pointer::Look> MacPointer::shape()

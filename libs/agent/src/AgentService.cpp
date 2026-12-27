@@ -22,9 +22,9 @@ std::string AgentService::arg(const Json& p, const char* key)
 // {"<key>": value}
 Json AgentService::single(const char* key, Json value)
 {
-    Json j;
-    j.set(key, std::move(value));
-    return j;
+    Json json;
+    json.set(key, std::move(value));
+    return json;
 }
 
 int AgentService::limit(const Json& p, int def)
@@ -371,33 +371,33 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             "install",
             [](AgentService& s, const Json& p)
             {
-                std::string e;
-                return done(s.m_engine.install(arg(p, "product"), arg(p, "version"), &e), e);
+                std::string text;
+                return done(s.m_engine.install(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },
         {
             "rollback",
             [](AgentService& s, const Json& p)
             {
-                std::string e;
-                return done(s.m_engine.rollback(arg(p, "product"), arg(p, "version"), &e), e);
+                std::string text;
+                return done(s.m_engine.rollback(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },
         {
             "approve",
             [](AgentService& s, const Json& p)
             {
-                std::string e;
+                std::string text;
                 const std::string when = p["when"].isString() ? p["when"].asString() : "now";
-                return done(s.m_engine.approve(arg(p, "product"), arg(p, "version"), when, &e), e);
+                return done(s.m_engine.approve(arg(p, "product"), arg(p, "version"), when, &text), text);
             }
         },
         {
             "launchInstaller",
             [](AgentService& s, const Json& p)
             {
-                std::string e;
-                return done(s.m_engine.launchInstaller(arg(p, "product"), arg(p, "version"), &e), e);
+                std::string text;
+                return done(s.m_engine.launchInstaller(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },
         {
@@ -413,8 +413,8 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             "skip",
             [](AgentService& s, const Json& p)
             {
-                std::string e;
-                return done(s.m_engine.skip(arg(p, "product"), arg(p, "version"), &e), e);
+                std::string text;
+                return done(s.m_engine.skip(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },
         {
@@ -504,14 +504,15 @@ Reply AgentService::controlWork(AgentService& s, const Json& p, fleet::JobContro
         return Reply::fail("give either job or command");
     }
 
-    const AgentEngine::WorkAnswer a = job ? s.m_engine.controlJob(op, int(*job)) : s.m_engine.controlWork(op, command);
+    const AgentEngine::WorkAnswer answer =
+        job ? s.m_engine.controlJob(op, int(*job)) : s.m_engine.controlWork(op, command);
 
-    if (!a.refusal.empty())
+    if (!answer.refusal.empty())
     {
-        return Reply::fail(a.refusal);
+        return Reply::fail(answer.refusal);
     }
 
-    return Reply::ok(single("pending", Json(a.pending)));
+    return Reply::ok(single("pending", Json(answer.pending)));
 }
 
 Reply AgentService::setChannel(AgentService& s, const Json& p)

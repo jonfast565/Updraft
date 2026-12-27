@@ -46,13 +46,13 @@ SettingsQuickWorld::SettingsQuickWorld()
 
 void SettingsQuickWorld::connect()
 {
-    FleetServer::Options o;
-    o.adminToken = "admin";
-    o.rootFile = root("server-root.pem", fleet).toStdString();
-    o.updates.folder = path("updates");
+    FleetServer::Options options;
+    options.adminToken = "admin";
+    options.rootFile = root("server-root.pem", fleet).toStdString();
+    options.updates.folder = path("updates");
     REQUIRE(QDir().mkpath(dir.filePath("updates")));
     publish(fleet);
-    server = std::make_unique<FleetServer>(o);
+    server = std::make_unique<FleetServer>(options);
     QString err;
     REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
     REQUIRE(core.connectWithToken(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server->port())), "admin").isEmpty());
@@ -61,9 +61,9 @@ void SettingsQuickWorld::connect()
 
 void SettingsQuickWorld::type(const QString& field, const QString& text) const
 {
-    QQuickItem* f = test::QuickLook::item(w(), field);
-    REQUIRE_MESSAGE(f, qPrintable(field));
-    f->forceActiveFocus();
+    QQuickItem* item = test::QuickLook::item(w(), field);
+    REQUIRE_MESSAGE(item, qPrintable(field));
+    item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
     QTest::keyClick(w(), Qt::Key_Delete);
 

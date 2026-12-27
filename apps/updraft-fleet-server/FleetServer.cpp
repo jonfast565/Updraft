@@ -234,7 +234,8 @@ bool FleetServer::start(std::string* err)
         return m_register->isOpen(machine);
     };
 
-    const auto waitsForSettings = [this](const std::string& machine, const std::vector<std::string>& groups, const Json& seen)
+    const auto waitsForSettings =
+        [this](const std::string& machine, const std::vector<std::string>& groups, const Json& seen)
     {
         return m_settings->waitsFor(machine, groups, seen, Time::now());
     };
@@ -254,18 +255,18 @@ bool FleetServer::start(std::string* err)
         return m_news->trustFor(seen);
     };
 
-    m_live =
-        std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access
-        {
-            m_lock,
-            *m_commands,
-            mayStillWatch,
-            isOpen,
-            waitsForSettings,
-            helpSeen,
-            waitsForNews,
-            trustSeen
-        });
+    m_live = std::make_unique<LiveChannel>(m_opt.live,
+                                           LiveChannel::Access
+                                           {
+                                               m_lock,
+                                               *m_commands,
+                                               mayStillWatch,
+                                               isOpen,
+                                               waitsForSettings,
+                                               helpSeen,
+                                               waitsForNews,
+                                               trustSeen
+                                           });
 
     if (!m_opt.metricsToken.empty())
     {
@@ -424,13 +425,14 @@ bool FleetServer::openStores(std::string* err)
         return all;
     };
 
-    m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around
-    {
-        isConnected,
-        onAlertsChanged,
-        m_opt.alerts,
-        collectEvents
-    });
+    m_alerts = std::make_unique<AlertDesk>(
+        *m_db, *m_machines, *m_audit, AlertDesk::Around
+        {
+            isConnected,
+            onAlertsChanged,
+            m_opt.alerts,
+            collectEvents
+        });
     m_opt.desk.offers = m_opt.live.offers; // one list for everything that stays connected
 
     if (!m_desk.start(m_opt.desk, m_opt.http, err))
@@ -452,17 +454,17 @@ void FleetServer::exclusively(const std::function<void()>& f)
 
 Json FleetServer::message(bool ok, const std::string& text)
 {
-    Json o;
-    o.set("message", text).set("ok", ok);
-    return o;
+    Json json;
+    json.set("message", text).set("ok", ok);
+    return json;
 }
 
 void FleetServer::handle(const ResponderPtr& s, const Request& r)
 {
     if (r.path == "/health")
     {
-        Json o;
-        s->sendJson(200, o.set("ok", true));
+        Json json;
+        s->sendJson(200, json.set("ok", true));
         return;
     }
 
@@ -646,24 +648,24 @@ bool FleetServer::handleEnrolment(const ResponderPtr& s, const Request& r, const
     static const std::string machines = "/admin/machines/";
     const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
     const auto now = Time::now();
-    std::optional<ServerApprover::Answer> a;
+    std::optional<ServerApprover::Answer> answer;
 
     if (r.path == "/admin/enrolment")
     {
-        a = m_register->list(now);
+        answer = m_register->list(now);
 
         if (oldClientsPort())
         {
-            a->body.set("old_port", std::int64_t(oldClientsPort())); // where a console sends old systems
+            answer->body.set("old_port", std::int64_t(oldClientsPort())); // where a console sends old systems
         }
     }
     else if (r.path == codes)
     {
-        a = m_register->addCode(body, caller.label(), now);
+        answer = m_register->addCode(body, caller.label(), now);
     }
     else if (r.path.starts_with(codes + '/'))
     {
-        a = m_register->removeCode(r.path.substr(codes.size() + 1), now);
+        answer = m_register->removeCode(r.path.substr(codes.size() + 1), now);
     }
     else if (r.method == "POST" && r.path.starts_with(machines))
     {
@@ -673,18 +675,18 @@ bool FleetServer::handleEnrolment(const ResponderPtr& s, const Request& r, const
 
         if (what == "vouch")
         {
-            a = m_register->vouch(machine, body, now);
+            answer = m_register->vouch(machine, body, now);
         }
 
         // Whoever joins under this id next gets a certificate that the server signs, and what this machine was to get.
         const MayApprove approves = m_accounts->mayApprove(caller);
         if (what == "access" && body["access"].asString() == "again" && !approves.why.empty())
         {
-            a = { 403, Json(approves.hint).set("message", approves.why).set("ok", false) };
+            answer = { 403, Json(approves.hint).set("message", approves.why).set("ok", false) };
         }
         else if (what == "access")
         {
-            a = m_register->access(machine, body, now);
+            answer = m_register->access(machine, body, now);
         }
 
         if (what == "access")
@@ -693,27 +695,27 @@ bool FleetServer::handleEnrolment(const ResponderPtr& s, const Request& r, const
         }
     }
 
-    if (a)
+    if (answer)
     {
-        s->sendJson(a->status, a->body, { { "Cache-Control", "no-store" } });
+        s->sendJson(answer->status, answer->body, { { "Cache-Control", "no-store" } });
     }
 
-    return a.has_value();
+    return answer.has_value();
 }
 
 bool FleetServer::startAccounts(std::string* err)
 {
-    AccountsApi::Options a = m_opt.accounts;
-    a.adminToken = m_opt.adminToken;
-    a.https = !m_opt.http.tlsCert.empty();
-    a.mcp = m_opt.mcp;
+    AccountsApi::Options options = m_opt.accounts;
+    options.adminToken = m_opt.adminToken;
+    options.https = !m_opt.http.tlsCert.empty();
+    options.mcp = m_opt.mcp;
 
     if (!m_opt.mcpSignIn.empty())
     {
-        a.signInAt = updraft::accounts::OAuthAddress::issuer(m_opt.mcpSignIn) + McpDoor::kPath;
+        options.signInAt = updraft::accounts::OAuthAddress::issuer(m_opt.mcpSignIn) + McpDoor::kPath;
     }
 
-    a.events = [this, also = m_opt.accounts.events](const updraft::accounts::AccountEvent& e)
+    options.events = [this, also = m_opt.accounts.events](const updraft::accounts::AccountEvent& e)
     {
         m_audit->account(e);
 
@@ -723,7 +725,7 @@ bool FleetServer::startAccounts(std::string* err)
         }
     };
 
-    a.refused = [this](const Request& r, bool signedIn, const std::string& why)
+    options.refused = [this](const Request& r, bool signedIn, const std::string& why)
     {
         m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::AdminToken, r.path, why,
                                 Time::now());
@@ -750,7 +752,7 @@ bool FleetServer::startAccounts(std::string* err)
         m_audit->requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now());
     };
 
-    m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), exclusive);
+    m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(options), exclusive);
 
     if (!m_opt.mcpSignIn.empty())
     {
@@ -794,15 +796,16 @@ bool FleetServer::startAccounts(std::string* err)
             return m_oauth->challenge(badToken);
         };
 
-        m_mcp = std::make_unique<McpDoor>(
-            *m_accounts, McpDoor::Around
-            {
-                handleSigned,
-                updateFile,
-                refused,
-                m_oauth ? oauthChallenge : std::function<std::string(bool)>()
-            },
-            m_opt.accounts.clock);
+        m_mcp =
+            std::make_unique<McpDoor>(*m_accounts,
+                                      McpDoor::Around
+                                      {
+                                          handleSigned,
+                                          updateFile,
+                                          refused,
+                                          m_oauth ? oauthChallenge : std::function<std::string(bool)>()
+                                      },
+                                      m_opt.accounts.clock);
     }
 
     return m_accounts->start(err);
@@ -830,58 +833,58 @@ bool FleetServer::handleSigning(const ResponderPtr& s, const Request& r, const C
     static const std::string one = "/admin/requests/";
     const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
     const auto now = Time::now();
-    std::optional<ServerApprover::Answer> a;
+    std::optional<ServerApprover::Answer> answer;
 
     if (r.path == "/admin/signer")
     {
-        a = r.method == "GET"
-                ? ServerApprover::Answer{ 200, Json().set("signer", m_approver->state(now)).set("ok", true) }
-                : m_approver->replace(body["replace"].asString(), now);
+        answer = r.method == "GET"
+                     ? ServerApprover::Answer{ 200, Json().set("signer", m_approver->state(now)).set("ok", true) }
+                     : m_approver->replace(body["replace"].asString(), now);
     }
     else if (r.path == "/admin/policy")
     {
-        a = m_approver->changePolicy(body, caller.label(), now);
+        answer = m_approver->changePolicy(body, caller.label(), now);
     }
     else if (r.path == "/admin/catalog")
     {
         const std::string missing = m_repository->missingIcon(body["changes"]);
-        a = missing.empty() ? m_approver->changeCatalog(body, caller.label(), now)
-                            : ServerApprover::Answer{ 400, message(false, missing) };
+        answer = missing.empty() ? m_approver->changeCatalog(body, caller.label(), now)
+                                 : ServerApprover::Answer{ 400, message(false, missing) };
 
-        if (a->status == 200)
+        if (answer->status == 200)
         {
             m_live->changed({ "software" });
         }
     }
     else if (r.path == "/admin/requests")
     {
-        a = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
+        answer = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
     }
     else if (r.path.starts_with(one))
     {
-        a = m_trustDesk->withdraw(r.path.substr(one.size()), now);
+        answer = m_trustDesk->withdraw(r.path.substr(one.size()), now);
     }
     else if (r.path == "/admin/trust" && r.method == "POST")
     {
-        a = m_trustDesk->publish(body, now);
+        answer = m_trustDesk->publish(body, now);
     }
 
-    if (a && r.method != "GET" && a->status == 200)
+    if (answer && r.method != "GET" && answer->status == 200)
     {
         tellOfUpdates();
     }
 
-    if (a)
+    if (answer)
     {
-        s->sendJson(a->status, a->body, { { "Cache-Control", "no-store" } });
+        s->sendJson(answer->status, answer->body, { { "Cache-Control", "no-store" } });
     }
 
-    return a.has_value();
+    return answer.has_value();
 }
 
 void FleetServer::lookForUpdates()
 {
-    const std::lock_guard l(m_lock);
+    const std::lock_guard guard(m_lock);
     tellOfUpdates();
 }
 
@@ -918,15 +921,15 @@ bool FleetServer::handleAssignments(const ResponderPtr& s, const Request& r, con
     }
 
     const auto body = r.method == "GET" ? Json() : HttpServer::parseObject(r.body).value_or(Json());
-    const auto a = m_assignments->handle(r.method, r.path, body, caller.label(), Time::now());
+    const auto handle = m_assignments->handle(r.method, r.path, body, caller.label(), Time::now());
 
-    if (r.method != "GET" && a.status == 200 && r.path != "/admin/assignments/preview")
+    if (r.method != "GET" && handle.status == 200 && r.path != "/admin/assignments/preview")
     {
         m_live->changed({ "assignments" });
         m_live->settingsChanged();
     }
 
-    s->sendJson(a.status, a.body, { { "Cache-Control", "no-store" } });
+    s->sendJson(handle.status, handle.body, { { "Cache-Control", "no-store" } });
     return true;
 }
 
@@ -951,12 +954,12 @@ bool FleetServer::handleSorting(const ResponderPtr& s, const Request& r, const C
 
     const bool read = r.method == "GET";
     const auto body = read ? Json() : HttpServer::parseObject(r.body).value_or(Json());
-    const auto a =
+    const auto handle =
         MachineSorting(*m_db, *m_audit)
             .handle(r.method, r.path, body, caller.label(), read ? std::set<std::string>() : m_machines->known(),
                     m_accounts->mayApprove(caller), Time::now());
 
-    if (!read && a.status == 200)
+    if (!read && handle.status == 200)
     {
         m_live->changed({ "machines", "compliance", "sorting" });
         m_alerts->lookAgain();
@@ -964,21 +967,21 @@ bool FleetServer::handleSorting(const ResponderPtr& s, const Request& r, const C
         m_live->settingsChanged();
     }
 
-    s->sendJson(a.status, a.body, { { "Cache-Control", "no-store" } });
+    s->sendJson(handle.status, handle.body, { { "Cache-Control", "no-store" } });
     return true;
 }
 
 // Releases and icons (Repository.h).
 bool FleetServer::handleRepository(const ResponderPtr& s, const Request& r)
 {
-    const auto a = m_repository->handle(r.method, r.path, r.query.value("at"), r.body, Time::now());
+    const auto handle = m_repository->handle(r.method, r.path, r.query.value("at"), r.body, Time::now());
 
-    if (a)
+    if (handle)
     {
-        s->sendJson(a->status, a->body, { { "Cache-Control", "no-store" } });
+        s->sendJson(handle->status, handle->body, { { "Cache-Control", "no-store" } });
     }
 
-    return a.has_value();
+    return handle.has_value();
 }
 
 // What the machines are set to (SettingsDesk.h).
@@ -995,7 +998,7 @@ bool FleetServer::handleSettings(const ResponderPtr& s, const Request& r, const 
     const auto body = r.method == "GET" ? Json() : HttpServer::parseObject(r.body).value_or(Json());
     const auto now = Time::now();
 
-    ServerApprover::Answer a
+    ServerApprover::Answer answer
     {
         404,
         message(false, "not found")
@@ -1003,31 +1006,31 @@ bool FleetServer::handleSettings(const ResponderPtr& s, const Request& r, const 
 
     if (r.path == all)
     {
-        a = r.method == "GET" ? m_settings->list(now) : m_settings->change(body, caller.label(), now);
+        answer = r.method == "GET" ? m_settings->list(now) : m_settings->change(body, caller.label(), now);
     }
     else if (r.path == all + "/states")
     {
-        a = m_settings->states();
+        answer = m_settings->states();
     }
     else if (r.path == all + "/waiting")
     {
-        a = m_settings->waiting(now);
+        answer = m_settings->waiting(now);
     }
     else if (r.path == all + "/signed")
     {
-        a = m_settings->takeApproved(body, caller.label(), now);
+        answer = m_settings->takeApproved(body, caller.label(), now);
     }
     else if (r.path.starts_with(one))
     {
-        a = m_settings->machine(r.path.substr(one.size()));
+        answer = m_settings->machine(r.path.substr(one.size()));
     }
 
-    if (r.method != "GET" && a.status == 200)
+    if (r.method != "GET" && answer.status == 200)
     {
         m_live->settingsChanged();
     }
 
-    s->sendJson(a.status, a.body, { { "Cache-Control", "no-store" } });
+    s->sendJson(answer.status, answer.body, { { "Cache-Control", "no-store" } });
     return true;
 }
 
@@ -1055,14 +1058,14 @@ void FleetServer::handleAudit(const ResponderPtr& s, const Request& r)
     }
 
     std::string why;
-    const auto q = updraft::fleet::AuditQuery::parse(r.query.value("after"), r.query.value("limit"), &why);
+    const auto query = updraft::fleet::AuditQuery::parse(r.query.value("after"), r.query.value("limit"), &why);
 
-    if (!q)
+    if (!query)
     {
         return s->sendJson(400, message(false, why));
     }
 
-    auto page = m_audit->page(*q);
+    auto page = m_audit->page(*query);
 
     if (!page)
     {
@@ -1083,22 +1086,22 @@ void FleetServer::handleLive(const ResponderPtr& s, const Request& r, const std:
 void FleetServer::wake(std::string_view envelope)
 {
     std::string why;
-    if (const auto c = CommandQueue::open(envelope, &why))
+    if (const auto queue = CommandQueue::open(envelope, &why))
     {
-        m_live->queued(*c);
+        m_live->queued(*queue);
     }
 }
 
 ServerApprover::Answer FleetServer::takeReport(const Request& r, const std::string& machine)
 {
-    const auto o = HttpServer::parseObject(r.body);
+    const auto object = HttpServer::parseObject(r.body);
 
-    if (!o || !(*o)["reports"].isArray())
+    if (!object || !(*object)["reports"].isArray())
     {
         return { 400, message(false, "expected {\"reports\":[...]}") };
     }
 
-    if ((*o)["reports"].size() > 100)
+    if ((*object)["reports"].size() > 100)
     {
         return { 413, message(false, "at most 100 reports per request") };
     }
@@ -1109,7 +1112,7 @@ ServerApprover::Answer FleetServer::takeReport(const Request& r, const std::stri
         m_bodies.push_back(r.body);
     }
 
-    Json answer = takeReports(machine, *o).set("ok", true);
+    Json answer = takeReports(machine, *object).set("ok", true);
     m_alerts->heard(machine, Time::now());
 
     if (!r.client.loopback)
@@ -1117,7 +1120,7 @@ ServerApprover::Answer FleetServer::takeReport(const Request& r, const std::stri
         m_machines->seenFrom(machine, r.client.address, Time::toIso(Time::now()));
     }
 
-    m_live->reported(machine, *o);
+    m_live->reported(machine, *object);
     return { 200, std::move(answer) };
 }
 
@@ -1165,11 +1168,12 @@ Json FleetServer::takeReports(const std::string& machine, const Json& sent)
         for (const Json& envelope : commands.array())
         {
             std::string why;
-            const auto c = CommandQueue::open(envelope.dump(), &why);
-            const auto* grant = c ? c->sessionGrant() : nullptr;
-            if (const std::string t = grant ? m_desk.machineTicket(grant->session) : std::string(); !t.empty())
+            const auto queue = CommandQueue::open(envelope.dump(), &why);
+            const auto* grant = queue ? queue->sessionGrant() : nullptr;
+            if (const std::string machineTicket = grant ? m_desk.machineTicket(grant->session) : std::string();
+                !machineTicket.empty())
             {
-                tickets.set(grant->session, t);
+                tickets.set(grant->session, machineTicket);
             }
         }
 
@@ -1207,15 +1211,15 @@ int FleetServer::staleDays(const std::string& text)
 {
     const char* begin = text.c_str();
     char* end = nullptr;
-    const long v = std::strtol(begin, &end, 10);
+    const long result = std::strtol(begin, &end, 10);
 
     while (end && *end == ' ')
     {
         ++end;
     }
 
-    const bool ok = end != begin && end && *end == '\0' && v >= INT32_MIN && v <= INT32_MAX;
-    return ok ? int(v) : 7;
+    const bool ok = end != begin && end && *end == '\0' && result >= INT32_MIN && result <= INT32_MAX;
+    return ok ? int(result) : 7;
 }
 
 void FleetServer::handleFleet(const ResponderPtr& s, const Request& r)
@@ -1225,14 +1229,14 @@ void FleetServer::handleFleet(const ResponderPtr& s, const Request& r)
         return s->sendJson(405, message(false, "use GET"));
     }
 
-    const FleetSummary::Filter f
+    const FleetSummary::Filter filter
     {
         r.query.value("product"),
         r.query.value("channel"),
         staleDays(r.query.value("stale_days"))
     };
 
-    Json out = FleetSummary(*m_db).build(f, Time::now());
+    Json out = FleetSummary(*m_db).build(filter, Time::now());
 
     if (RetentionPolicy::limited(m_opt.retention.reportsDays))
     {
@@ -1324,12 +1328,12 @@ bool FleetServer::handleAdmin(const ResponderPtr& s, const Request& r, const Cal
 
     if (put)
     {
-        const auto o = HttpServer::parseObject(r.body);
+        const auto object = HttpServer::parseObject(r.body);
         std::string why;
         const Json before = m_machines->rules();
         const auto exceptions = ExceptionStore(*m_db).all();
 
-        if (!o || !(*o)["rules"].isArray() || !m_machines->setRules((*o)["rules"], &why))
+        if (!object || !(*object)["rules"].isArray() || !m_machines->setRules((*object)["rules"], &why))
         {
             const std::string reason = why.empty() ? "expected {\"rules\":[...]}" : why;
             m_audit->rulesRefused(reason, Time::now());
@@ -1385,9 +1389,9 @@ Json FleetServer::withLines(const Json& machines) const
 
     for (Json m : machines["machines"].array())
     {
-        if (const std::string t = m_live->transportOf(m["id"].asString()); !t.empty())
+        if (const std::string transport = m_live->transportOf(m["id"].asString()); !transport.empty())
         {
-            m.set("live", t);
+            m.set("live", transport);
         }
 
         list.push(std::move(m));
@@ -1812,17 +1816,17 @@ std::string FleetServer::push(const std::string& envelope, const DeskRelay::Hold
     std::string why;
     // The relay must have room before a machine can be told to come to it, and gives a place only to a queued command.
     // Requests are handled one at a time, so nothing comes between.
-    const auto c = CommandQueue::open(envelope, &why);
+    const auto queue = CommandQueue::open(envelope, &why);
 
-    if (c && m_trust.now().file())
+    if (queue && m_trust.now().file())
     {
         why = m_trust.approversOf(*updraft::fleet::CommandEnvelope::parse(envelope), now)
                   .error; // no machine would take it
     }
 
-    if (c && why.empty())
+    if (queue && why.empty())
     {
-        why = m_desk.refusal(*c, now);
+        why = m_desk.refusal(*queue, now);
     }
 
     if (why.empty())
@@ -1835,10 +1839,10 @@ std::string FleetServer::push(const std::string& envelope, const DeskRelay::Hold
         return why;
     }
 
-    m_desk.admit(*c, holder);
+    m_desk.admit(*queue, holder);
     m_audit->commandPushed(envelope, now);
     m_live->changed({ "commands", "command:" + *id });
-    m_live->queued(*c);
+    m_live->queued(*queue);
     return {};
 }
 

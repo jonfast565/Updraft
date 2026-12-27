@@ -23,34 +23,36 @@ class TstMachineCopy
 public:
     void aCopyIsANewMachine()
     {
-        MachineCopyMachine m;
-        const std::string was = m.start(kOne).machineId;
+        MachineCopyMachine machine;
+        const std::string was = machine.start(kOne).machineId;
         UPDRAFT_COMPARE(was, Platform::machineId());
-        REQUIRE(Fs::writeFileAtomic(m.state + MachineIdentity::kFile, "{}"));
-        REQUIRE(Fs::writeFileAtomic(m.state + CentralSettings::kFile, "{}"));
-        UPDRAFT_COMPARE(m.start(kOne).machineId, was); // over a restart
-        REQUIRE((m.said.empty() || !Text::contains(m.said.back(), "copy")));
-        REQUIRE(Fs::existsAny(m.state + MachineIdentity::kFile));
+        REQUIRE(Fs::writeFileAtomic(machine.state + MachineIdentity::kFile, "{}"));
+        REQUIRE(Fs::writeFileAtomic(machine.state + CentralSettings::kFile, "{}"));
+        UPDRAFT_COMPARE(machine.start(kOne).machineId, was); // over a restart
+        REQUIRE((machine.said.empty() || !Text::contains(machine.said.back(), "copy")));
+        REQUIRE(Fs::existsAny(machine.state + MachineIdentity::kFile));
 
-        const std::string looked = m.start(kTwo, false).machineId; // only looking changes nothing
-        REQUIRE(Fs::existsAny(m.state + MachineIdentity::kFile));
-        const std::string is = m.start(kTwo).machineId;
+        const std::string looked = machine.start(kTwo, false).machineId; // only looking changes nothing
+        REQUIRE(Fs::existsAny(machine.state + MachineIdentity::kFile));
+        const std::string is = machine.start(kTwo).machineId;
         REQUIRE(is != was);
         UPDRAFT_COMPARE(looked, is);
         UPDRAFT_COMPARE(is.size(), std::size_t(32));
-        REQUIRE(Text::contains(m.said.back(), "is a copy of another"));
-        REQUIRE((!Fs::existsAny(m.state + MachineIdentity::kFile) && !Fs::existsAny(m.state + CentralSettings::kFile)));
-        REQUIRE((MachineCopy::isCopy(m.state) && MachineCopy::hasOldWork(m.state)));
+        REQUIRE(Text::contains(machine.said.back(), "is a copy of another"));
+        REQUIRE((!Fs::existsAny(machine.state + MachineIdentity::kFile) &&
+                 !Fs::existsAny(machine.state + CentralSettings::kFile)));
+        REQUIRE((MachineCopy::isCopy(machine.state) && MachineCopy::hasOldWork(machine.state)));
 
-        const auto said = m.said.size();
-        REQUIRE(Fs::writeFileAtomic(m.state + MachineIdentity::kFile, "{}")); // it joined
-        UPDRAFT_COMPARE(m.start(kTwo).machineId, is);
-        UPDRAFT_COMPARE(m.start({}).machineId, is); // not known this time
-        REQUIRE(Fs::existsAny(m.state + MachineIdentity::kFile));
-        UPDRAFT_COMPARE(m.said.size(), said);
-        MachineCopy::oldWorkGone(m.state);
-        REQUIRE((!MachineCopy::hasOldWork(m.state) && MachineCopy::isCopy(m.state)));
-        REQUIRE(m.start(MachineCopy::hashed("12345678123456781234567812345678")).machineId != is); // a copy of the copy
+        const auto said = machine.said.size();
+        REQUIRE(Fs::writeFileAtomic(machine.state + MachineIdentity::kFile, "{}")); // it joined
+        UPDRAFT_COMPARE(machine.start(kTwo).machineId, is);
+        UPDRAFT_COMPARE(machine.start({}).machineId, is); // not known this time
+        REQUIRE(Fs::existsAny(machine.state + MachineIdentity::kFile));
+        UPDRAFT_COMPARE(machine.said.size(), said);
+        MachineCopy::oldWorkGone(machine.state);
+        REQUIRE((!MachineCopy::hasOldWork(machine.state) && MachineCopy::isCopy(machine.state)));
+        REQUIRE(machine.start(MachineCopy::hashed("12345678123456781234567812345678")).machineId !=
+                is); // a copy of the copy
     }
 
     // A token in the machine's own file is for its owner's eyes.
@@ -98,15 +100,15 @@ public:
     // What the original was asked to do is not the copy's; what it has seen stays, so nothing is run a second time.
     void theOriginalsWorkIsDropped()
     {
-        agenttest::Fixture f;
-        REQUIRE(f.init());
-        const AgentConfig cfg = f.config();
+        agenttest::Fixture fixture;
+        REQUIRE(fixture.init());
+        const AgentConfig cfg = fixture.config();
         std::string why;
         const auto life = [&](const std::function<void(AgentEngine&)>& then)
         {
-            agenttest::TestEngine e(cfg);
-            REQUIRE_MESSAGE(e.start(&why), why);
-            then(e);
+            agenttest::TestEngine engine(cfg);
+            REQUIRE_MESSAGE(engine.start(&why), why);
+            then(engine);
         };
 
         const auto checkNothingCopied = [](AgentEngine& e)
@@ -125,14 +127,14 @@ public:
         life(checkNothingCopied);
         const std::string seen = [&]
         {
-            std::string v;
+            std::string text;
             const auto keepAccepted = [&](AgentEngine& e)
             {
-                v = e.db().setting("policy.accepted");
+                text = e.db().setting("policy.accepted");
             };
 
             life(keepAccepted);
-            return v;
+            return text;
         }();
         REQUIRE(
             Fs::writeFileAtomic(cfg.stateDir + MachineCopy::kFile,
@@ -158,25 +160,25 @@ public:
 
     void theUnknownChangesNothing()
     {
-        MachineCopyMachine m;
-        const std::string was = m.start({}).machineId; // physical, or it may not look
-        REQUIRE(!Fs::existsAny(m.state + MachineCopy::kFile));
-        UPDRAFT_COMPARE(m.start(kOne).machineId, was); // seen for the first time
-        UPDRAFT_COMPARE(m.start({}).machineId, was);
-        REQUIRE(Fs::writeFileAtomic(m.state + MachineCopy::kFile, "not json"));
-        UPDRAFT_COMPARE(m.start(kTwo).machineId, was);
-        REQUIRE(m.said.empty());
+        MachineCopyMachine machine;
+        const std::string was = machine.start({}).machineId; // physical, or it may not look
+        REQUIRE(!Fs::existsAny(machine.state + MachineCopy::kFile));
+        UPDRAFT_COMPARE(machine.start(kOne).machineId, was); // seen for the first time
+        UPDRAFT_COMPARE(machine.start({}).machineId, was);
+        REQUIRE(Fs::writeFileAtomic(machine.state + MachineCopy::kFile, "not json"));
+        UPDRAFT_COMPARE(machine.start(kTwo).machineId, was);
+        REQUIRE(machine.said.empty());
     }
 
     void anOwnersNameWins()
     {
-        MachineCopyMachine m(R"(,"machine_id":"front-desk")");
-        UPDRAFT_COMPARE(m.start(kOne).machineId, std::string("front-desk"));
-        const std::string copy = m.start(kTwo).machineId;
+        MachineCopyMachine machine(R"(,"machine_id":"front-desk")");
+        UPDRAFT_COMPARE(machine.start(kOne).machineId, std::string("front-desk"));
+        const std::string copy = machine.start(kTwo).machineId;
         REQUIRE(copy != "front-desk"); // the copied file names the original
-        const std::string text = Fs::readFile(m.file, 1 << 20).value();
-        REQUIRE(Fs::writeFileAtomic(m.file, Text::replaceAll(text, "front-desk", "back-desk")));
-        UPDRAFT_COMPARE(m.start(kTwo).machineId, std::string("back-desk"));
+        const std::string text = Fs::readFile(machine.file, 1 << 20).value();
+        REQUIRE(Fs::writeFileAtomic(machine.file, Text::replaceAll(text, "front-desk", "back-desk")));
+        UPDRAFT_COMPARE(machine.start(kTwo).machineId, std::string("back-desk"));
     }
 
     void hardwareIsReadOnlyInVms()

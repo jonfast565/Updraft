@@ -105,15 +105,15 @@ public:
     // QFileInfo::fileName and suffix(): after the last '/', and after the last '.' of that.
     static std::string fileName(std::string_view path)
     {
-        const std::size_t s = path.rfind('/');
-        return std::string(s == std::string_view::npos ? path : path.substr(s + 1));
+        const std::size_t rfind = path.rfind('/');
+        return std::string(rfind == std::string_view::npos ? path : path.substr(rfind + 1));
     }
 
     static std::string suffix(std::string_view path)
     {
-        const std::string n = fileName(path);
-        const std::size_t d = n.rfind('.');
-        return d == std::string::npos ? std::string() : n.substr(d + 1);
+        const std::string text = fileName(path);
+        const std::size_t rfind = text.rfind('.');
+        return rfind == std::string::npos ? std::string() : text.substr(rfind + 1);
     }
 };
 

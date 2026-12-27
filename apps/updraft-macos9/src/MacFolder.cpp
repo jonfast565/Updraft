@@ -46,24 +46,24 @@ std::string MacFolder::path() const
 
 bool MacFolder::enter(const std::string& name, MacFolder* out) const
 {
-    FSSpec s;
+    FSSpec spec;
 
-    if (item(name, &s) != noErr)
+    if (item(name, &spec) != noErr)
     {
         return false;
     }
 
     CInfoPBRec pb = {};
-    pb.dirInfo.ioNamePtr = s.name;
-    pb.dirInfo.ioVRefNum = s.vRefNum;
-    pb.dirInfo.ioDrDirID = s.parID;
+    pb.dirInfo.ioNamePtr = spec.name;
+    pb.dirInfo.ioVRefNum = spec.vRefNum;
+    pb.dirInfo.ioDrDirID = spec.parID;
 
     if (PBGetCatInfoSync(&pb) != noErr || !isFolder(pb))
     {
         return false;
     }
 
-    *out = { s.vRefNum, pb.dirInfo.ioDrDirID };
+    *out = { spec.vRefNum, pb.dirInfo.ioDrDirID };
     return true;
 }
 
@@ -82,9 +82,9 @@ bool MacFolder::at(short index, FSSpec* out, CInfoPBRec* about) const
 
 bool MacFolder::empty() const
 {
-    FSSpec s;
+    FSSpec spec;
     CInfoPBRec about;
-    while (at(1, &s, &about))
+    while (at(1, &spec, &about))
     {
         // the next one moves up
         if (isFolder(about) && !MacFolder{ volume, about.dirInfo.ioDrDirID }.empty())
@@ -92,9 +92,9 @@ bool MacFolder::empty() const
             return false;
         }
 
-        Hfs::unlock(s);
+        Hfs::unlock(spec);
 
-        if (Hfs::remove(s) != noErr)
+        if (Hfs::remove(spec) != noErr)
         {
             return false;
         }

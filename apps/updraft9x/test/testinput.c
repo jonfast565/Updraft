@@ -26,12 +26,12 @@ static LRESULT say(UINT what, WPARAM w, LPARAM l)
 static void pump(int milliseconds)
 {
     const DWORD began = GetTickCount();
-    MSG m;
+    MSG message;
     while (GetTickCount() - began < (DWORD)milliseconds)
     {
-        while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE))
+        while (PeekMessageA(&message, NULL, 0, 0, PM_REMOVE))
         {
-            DispatchMessageA(&m);
+            DispatchMessageA(&message);
         }
 
         Sleep(10);
@@ -88,15 +88,16 @@ static void corners(void)
 {
     const int right = GetSystemMetrics(SM_CXSCREEN) - 1;
     const int bottom = GetSystemMetrics(SM_CYSCREEN) - 1;
-    POINT a;
-    POINT b;
+    POINT point;
+    POINT otherPoint;
     check("the mouse moves", say(INPUT16_MOUSE, 0x8001, 0) == 1);
     pump(200);
-    GetCursorPos(&a);
+    GetCursorPos(&point);
     say(INPUT16_MOUSE, 0x8001, MAKELPARAM(0xffff, 0xffff));
     pump(200);
-    GetCursorPos(&b);
-    check("to the first and the last point", a.x == 0 && a.y == 0 && b.x == right && b.y == bottom);
+    GetCursorPos(&otherPoint);
+    check("to the first and the last point",
+          point.x == 0 && point.y == 0 && otherPoint.x == right && otherPoint.y == bottom);
 }
 
 int main(int argc, char** argv)

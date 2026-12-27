@@ -219,44 +219,44 @@ bool CommandQueue::taken(const Command& c) const
 
 std::int64_t CommandQueue::lastSerial(const std::string& account, std::int64_t ceiling) const
 {
-    const auto r = m_db.queryRow(
+    const auto row = m_db.queryRow(
         "SELECT COALESCE(MAX(serial), 0) FROM commands WHERE account = ? AND cosigned = 0 AND serial <= ?",
         { account, ceiling });
-    return r ? r->integer(0) : 0;
+    return row ? row->integer(0) : 0;
 }
 
 std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std::string* id) const
 {
     std::string why;
-    const auto c = open(envelope, &why);
+    const auto opened = open(envelope, &why);
 
-    if (!c)
+    if (!opened)
     {
         return why;
     }
 
-    if (c->inClear())
+    if (opened->inClear())
     {
         return "a script has to be encrypted for its machines: this one could be read here";
     }
 
-    if (c->needsTwo)
+    if (opened->needsTwo)
     {
         return "this command needs two approvals: send it to /admin/pending";
     }
 
-    if (c->expires <= now)
+    if (opened->expires <= now)
     {
         return "command already expired";
     }
 
-    if (const bool own = automatic(c->id); !acceptsMore(own))
+    if (const bool own = automatic(opened->id); !acceptsMore(own))
     {
         return own ? "the server keeps as many commands of automation as it can: --keep-commands-days removes old ones"
                    : "too many stored commands; wait for some to expire";
     }
 
-    if (m_db.queryRow("SELECT id FROM pending_commands WHERE id = ?", { c->id }))
+    if (m_db.queryRow("SELECT id FROM pending_commands WHERE id = ?", { opened->id }))
     {
         return "a command with this id already exists";
     }
@@ -265,7 +265,7 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
 
     if (why.empty())
     {
-        *id = c->id;
+        *id = opened->id;
     }
 
     return why;
@@ -274,39 +274,40 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
 std::string CommandQueue::store(const CommandEnvelope& env, TimePoint now) const
 {
     std::string why;
-    const auto c = CommandCodec::decode(env.payload, &why);
+    const auto decoded = CommandCodec::decode(env.payload, &why);
 
-    if (!c)
+    if (!decoded)
     {
         return why;
     }
 
-    if (c->needsTwo ? env.signatures.size() < 2 : env.signatures.size() != 1)
+    if (decoded->needsTwo ? env.signatures.size() < 2 : env.signatures.size() != 1)
     {
         return "the command does not carry the approvals it needs";
     }
 
-    Json::Array machines(c->machines.begin(), c->machines.end());
-    Json::Array groups(c->hostGroups.begin(), c->hostGroups.end());
+    Json::Array machines(decoded->machines.begin(), decoded->machines.end());
+    Json::Array groups(decoded->hostGroups.begin(), decoded->hostGroups.end());
     Json targets; // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
-    targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
+    targets.set("all", decoded->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
     const bool stored = m_db.execute(
         "INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256, account, schedule, runs_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         {
-            c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires),
-            CommandCodec::actionName(c->action), subject(*c), c->version, env.dump(), targets.dump(),
-            std::int64_t(c->needsTwo), updraft::base::Crypto::sha256Hex(env.payload), c->account,
-            c->schedule ? Value(TaskSchedule::toJson(*c->schedule).dump()) : Value(),
-            c->schedule ? Value(Time::toIso(c->schedule->over())) : Value()
+            decoded->id, std::int64_t(decoded->serial), Time::toIso(now), Time::toIso(decoded->expires),
+            CommandCodec::actionName(decoded->action), subject(*decoded), decoded->version, env.dump(), targets.dump(),
+            std::int64_t(decoded->needsTwo), updraft::base::Crypto::sha256Hex(env.payload), decoded->account,
+            decoded->schedule ? Value(TaskSchedule::toJson(*decoded->schedule).dump()) : Value(),
+            decoded->schedule ? Value(Time::toIso(decoded->schedule->over())) : Value()
         });
     return stored ? std::string() : "a command with this id or serial already exists";
 }
 
 CommandQueue::Seen CommandQueue::Seen::of(const Json& report)
 {
-    Seen s;
+    Seen seen;
 
-    for (const auto& [name, into] : { std::pair{ "after", &s.after }, std::pair{ "after_cosigned", &s.afterByTwo } })
+    for (const auto& [name, into] :
+         { std::pair{ "after", &seen.after }, std::pair{ "after_cosigned", &seen.afterByTwo } })
     {
         for (const auto& [account, serial] : report[name].object())
         {
@@ -319,13 +320,13 @@ CommandQueue::Seen CommandQueue::Seen::of(const Json& report)
 
     for (const Json& h : report["refused"].array())
     {
-        if (s.refused.size() < 100)
+        if (seen.refused.size() < 100)
         {
-            s.refused.insert(h.asString());
+            seen.refused.insert(h.asString());
         }
     }
 
-    return s;
+    return seen;
 }
 
 Json CommandQueue::deliverable(const std::string& machine, const std::vector<std::string>& groups, const Seen& seen,
@@ -360,8 +361,8 @@ Json CommandQueue::deliverable(const std::string& machine, const std::vector<std
         }
 
         std::string why;
-        const auto c = open(row.text(0), &why);
-        if (!c || !c->targets(machine, groups))
+        const auto opened = open(row.text(0), &why);
+        if (!opened || !opened->targets(machine, groups))
         {
             continue;
         }
@@ -441,8 +442,8 @@ Json CommandQueue::resultExtras(const Json& o)
         checks.push(Json().set("name", name).set("pass", c["pass"].asBool(false)));
     }
 
-    Json e;
-    return e.set("exit_code", *exit)
+    Json json;
+    return json.set("exit_code", *exit)
         .set("timed_out", o["timed_out"].asBool(false))
         .set("bytes", *bytes)
         .set("truncated", o["truncated"].asBool(false))
@@ -537,8 +538,8 @@ bool CommandQueue::roomForLog(const std::string& id, const std::string& machine)
         return true;
     }
 
-    const auto n = m_db.queryRow("SELECT COUNT(DISTINCT command) FROM command_output WHERE machine = ?", { machine });
-    return n && n->integer(0) < kMostLogs;
+    const auto row = m_db.queryRow("SELECT COUNT(DISTINCT command) FROM command_output WHERE machine = ?", { machine });
+    return row && row->integer(0) < kMostLogs;
 }
 
 // One chunk of a script's output. A chunk sent twice (the outbox retries) is kept once; past kMaxOutput nothing more is
@@ -584,8 +585,8 @@ bool CommandQueue::storeOutput(const Json& o, const std::string& now) const
 
 Json CommandQueue::resultJson(const updraft::db::Row& q)
 {
-    Json o;
-    o.set("machine", q.text(0))
+    Json json;
+    json.set("machine", q.text(0))
         .set("received", q.text(1))
         .set("outcome", q.text(2))
         .set("code", q.text(3))
@@ -594,20 +595,20 @@ Json CommandQueue::resultJson(const updraft::db::Row& q)
 
     if (!q.isNull(11))
     {
-        o.set("install", q.text(11)); // an install or rollback the command started: how it went
+        json.set("install", q.text(11)); // an install or rollback the command started: how it went
     }
 
     if (q.isNull(5))
     {
-        return o; // no script fields
+        return json; // no script fields
     }
 
-    o.set("exit_code", q.integer(5))
+    json.set("exit_code", q.integer(5))
         .set("timed_out", q.integer(6) != 0)
         .set("bytes", q.integer(7))
         .set("truncated", q.integer(8) != 0)
         .set("checks", Json::parse(q.text(9)).value_or(Json(Json::Array{})));
-    return o;
+    return json;
 }
 
 // With what the command was and whom it was for, so that whoever is still silent can be named too.
@@ -632,14 +633,14 @@ std::optional<Json> CommandQueue::machines(const std::string& id) const
 
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
-        Json o = resultJson(q).set("signers", approversJson(q.text(12)));
+        Json json = resultJson(q).set("signers", approversJson(q.text(12)));
 
         if (!q.text(13).empty())
         {
-            o.set("started", q.text(13));
+            json.set("started", q.text(13));
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     Json out;
@@ -801,8 +802,8 @@ Json CommandQueue::installs(const std::string& machine) const
 
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
-        Json o;
-        o.set("log", q.text(0))
+        Json json;
+        json.set("log", q.text(0))
             .set("product", q.text(1))
             .set("version", q.text(2))
             .set("kind", q.text(3))
@@ -815,10 +816,10 @@ Json CommandQueue::installs(const std::string& machine) const
 
         if (!q.isNull(7))
         {
-            o.set("bytes", q.integer(7));
+            json.set("bytes", q.integer(7));
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     Json out;
@@ -855,8 +856,8 @@ Json CommandQueue::jobs(const std::string& machine) const
 
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
-        Json o = resultJson(q);
-        o.set("command", q.text(12))
+        Json json = resultJson(q);
+        json.set("command", q.text(12))
             .set("action", q.text(13))
             .set("subject", q.text(14))
             .set("version", q.text(17))
@@ -866,15 +867,15 @@ Json CommandQueue::jobs(const std::string& machine) const
 
         if (!q.isNull(19))
         {
-            o.set("task", q.text(19));
+            json.set("task", q.text(19));
         }
 
         if (!q.isNull(20))
         {
-            o.set("schedule", Json::parse(q.text(20)).value_or(Json()));
+            json.set("schedule", Json::parse(q.text(20)).value_or(Json()));
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     Json out;
@@ -931,10 +932,10 @@ std::map<std::string, Json> CommandQueue::countsOf(const updraft::db::Rows& comm
 
     for (const updraft::db::Row& c : commands)
     {
-        Json& o = all[c.text(0)];
+        Json& one = all[c.text(0)];
         for (const char* k : { "applied", "refused", "failed", "running", "open" })
         {
-            o.set(k, 0);
+            one.set(k, 0);
         }
 
         ids.push_back(c.text(0));
@@ -995,14 +996,14 @@ Json CommandQueue::list(TimePoint now) const
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
         const auto expires = Time::parseIso(q.text(3));
-        Json o = std::move(counts[q.text(0)]);
+        Json moved = std::move(counts[q.text(0)]);
 
         if (q.integer(8) != 0)
         {
-            o.set("cosigned", true);
+            moved.set("cosigned", true);
         }
 
-        o.set("id", q.text(0))
+        moved.set("id", q.text(0))
             .set("account", q.text(9))
             .set("serial", q.integer(1))
             .set("received", q.text(2))
@@ -1016,7 +1017,7 @@ Json CommandQueue::list(TimePoint now) const
         if (!q.isNull(10))
         {
             const auto& state = held[q.text(0)];
-            o.set("active", ScheduleList::standing(state, o["targets"], q.text(3), q.text(11), now).active)
+            moved.set("active", ScheduleList::standing(state, moved["targets"], q.text(3), q.text(11), now).active)
                 .set("holding", state.holding())
                 .set("schedule", Json::parse(q.text(10)).value_or(Json()))
                 .set("runs_until", q.text(11));
@@ -1024,21 +1025,21 @@ Json CommandQueue::list(TimePoint now) const
 
         if (q.text(4) == "fetch")
         {
-            o.set("file", q.text(5)).set("product", ""); // a fetch keeps its file name in the product column
+            moved.set("file", q.text(5)).set("product", ""); // a fetch keeps its file name in the product column
         }
 
         if (q.text(4) == "netboot")
         {
-            o.set("hosts", q.text(5)).set("product", ""); // a netboot, the host names it installs
+            moved.set("hosts", q.text(5)).set("product", ""); // a netboot, the host names it installs
         }
 
         if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect" ||
             q.text(4) == "wake" || q.text(4) == "message" || (q.text(4) == "run-script" && !q.isNull(10)))
         {
-            o.set("subject", q.text(5)).set("product", ""); // "install htop", "create lab01", "stop cmd-…"
+            moved.set("subject", q.text(5)).set("product", ""); // "install htop", "create lab01", "stop cmd-…"
         }
 
-        out.push(std::move(o));
+        out.push(std::move(moved));
     }
 
     Json result;

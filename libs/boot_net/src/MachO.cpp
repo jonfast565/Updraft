@@ -27,10 +27,10 @@ constexpr std::uint32_t kLoads[] = { 0xc, 0x80000018, 0x8000001f, 0x20, 0x800000
 // The name a load command carries: from its offset to the first zero byte.
 bool MachO::nameIn(std::string_view command, std::string* out)
 {
-    Bytes b(command);
-    const std::uint32_t offset = b.little(8);
+    Bytes text(command);
+    const std::uint32_t offset = text.little(8);
 
-    if (!b.ok || offset < 12 || offset >= command.size())
+    if (!text.ok || offset < 12 || offset >= command.size())
     {
         return false;
     }
@@ -49,24 +49,24 @@ bool MachO::nameIn(std::string_view command, std::string* out)
 
 bool MachO::readThin(std::string_view program, std::vector<std::string>* out)
 {
-    Bytes b(program);
-    const std::uint32_t magic = b.little(0);
-    const std::uint32_t count = b.little(16);
-    std::string_view commands = b.piece(kHeader, b.little(20));
+    Bytes currentText(program);
+    const std::uint32_t magic = currentText.little(0);
+    const std::uint32_t count = currentText.little(16);
+    std::string_view commands = currentText.piece(kHeader, currentText.little(20));
 
-    if (!b.ok || magic != kThin || count > kMaxCommands)
+    if (!currentText.ok || magic != kThin || count > kMaxCommands)
     {
         return false;
     }
 
     for (std::uint32_t i = 0; i < count; ++i)
     {
-        Bytes c(commands);
-        const std::uint32_t kind = c.little(0);
-        const std::uint32_t size = c.little(4);
-        const std::string_view command = c.piece(0, size);
+        Bytes text(commands);
+        const std::uint32_t kind = text.little(0);
+        const std::uint32_t size = text.little(4);
+        const std::string_view command = text.piece(0, size);
 
-        if (!c.ok || size < 8)
+        if (!text.ok || size < 8)
         {
             return false;
         }
@@ -91,10 +91,10 @@ bool MachO::readThin(std::string_view program, std::vector<std::string>* out)
 
 bool MachO::readFat(std::string_view program, bool wide, std::vector<std::string>* out)
 {
-    Bytes b(program);
-    const std::uint32_t count = b.big(4);
+    Bytes text(program);
+    const std::uint32_t count = text.big(4);
 
-    if (!b.ok || count == 0 || count > kMaxArchitectures)
+    if (!text.ok || count == 0 || count > kMaxArchitectures)
     {
         return false;
     }
@@ -102,10 +102,10 @@ bool MachO::readFat(std::string_view program, bool wide, std::vector<std::string
     for (std::uint32_t i = 0; i < count; ++i)
     {
         const std::size_t at = 8 + i * (wide ? 32 : 20);
-        const std::uint64_t offset = b.number(at + 8, wide ? 8 : 4, true);
-        const std::uint64_t size = b.number(at + (wide ? 16 : 12), wide ? 8 : 4, true);
-        const std::string_view one = b.piece(offset, size);
-        if (!b.ok || !readThin(one, out))
+        const std::uint64_t offset = text.number(at + 8, wide ? 8 : 4, true);
+        const std::uint64_t size = text.number(at + (wide ? 16 : 12), wide ? 8 : 4, true);
+        const std::string_view one = text.piece(offset, size);
+        if (!text.ok || !readThin(one, out))
         {
             return false;
         }
@@ -124,8 +124,8 @@ std::optional<std::vector<std::string>> MachO::libraries(std::string_view progra
 {
     std::vector<std::string> out;
 
-    Bytes b(program);
-    const std::uint32_t magic = b.big(0);
+    Bytes text(program);
+    const std::uint32_t magic = text.big(0);
     const bool fat = magic == kFat || magic == kFat64;
     if (!(fat ? readFat(program, magic == kFat64, &out) : readThin(program, &out)))
     {

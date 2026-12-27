@@ -169,20 +169,20 @@ Json Packages::toJson(const Packages& p)
 
     for (const PackageRef& r : p.packages)
     {
-        Json o;
-        o.set("name", r.name);
+        Json json;
+        json.set("name", r.name);
 
         if (!r.version.empty())
         {
-            o.set("version", r.version);
+            json.set("version", r.version);
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
-    Json o;
-    o.set("op", opName(p.op)).set("packages", list);
-    return p.until.empty() ? o : o.set("until", p.until);
+    Json json;
+    json.set("op", opName(p.op)).set("packages", list);
+    return p.until.empty() ? json : json.set("until", p.until);
 }
 
 bool Packages::read(const Json& o, Packages* out, std::string* why)
@@ -218,16 +218,16 @@ bool Packages::read(const Json& o, Packages* out, std::string* why)
         return refuse(why, opName(*op) + " takes no packages");
     }
 
-    Packages p;
-    p.op = *op;
-    p.until = o["until"].asString();
+    Packages packages;
+    packages.op = *op;
+    packages.until = o["until"].asString();
 
     if (*op != Op::HoldUpdates && o.contains("until"))
     {
         return refuse(why, opName(*op) + " takes no end date");
     }
 
-    if (*op == Op::HoldUpdates && (!o["until"].isString() || !validDay(p.until)))
+    if (*op == Op::HoldUpdates && (!o["until"].isString() || !validDay(packages.until)))
     {
         return refuse(why, "hold-updates needs the day it ends, YYYY-MM-DD");
     }
@@ -235,38 +235,38 @@ bool Packages::read(const Json& o, Packages* out, std::string* why)
     std::set<std::string> seen;
     for (const Json& e : list.array())
     {
-        PackageRef r{ e["name"].asString(), e["version"].asString() };
+        PackageRef package{ e["name"].asString(), e["version"].asString() };
 
-        if (!e.isObject() || !e["name"].isString() || !validName(r.name))
+        if (!e.isObject() || !e["name"].isString() || !validName(package.name))
         {
             return refuse(
                 why, "a package name must be a letter or digit, then letters, digits and + . _ -, not ending in -");
         }
 
-        if (takesKbs(*op) && !validKb(r.name))
+        if (takesKbs(*op) && !validKb(package.name))
         {
-            return refuse(why, r.name + ": " + opName(*op) + " takes KB numbers such as KB5127648");
+            return refuse(why, package.name + ": " + opName(*op) + " takes KB numbers such as KB5127648");
         }
 
-        if (e.contains("version") && (!e["version"].isString() || !validVersion(r.version)))
+        if (e.contains("version") && (!e["version"].isString() || !validVersion(package.version)))
         {
-            return refuse(why, r.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
+            return refuse(why, package.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
         }
 
-        if (*op != Op::Install && !r.version.empty())
+        if (*op != Op::Install && !package.version.empty())
         {
-            return refuse(why, r.name + ": " + opName(*op) + " takes no version");
+            return refuse(why, package.name + ": " + opName(*op) + " takes no version");
         }
 
-        if (!seen.insert(r.name).second)
+        if (!seen.insert(package.name).second)
         {
-            return refuse(why, "packages names " + r.name + " twice");
+            return refuse(why, "packages names " + package.name + " twice");
         }
 
-        p.packages.push_back(std::move(r));
+        packages.packages.push_back(std::move(package));
     }
 
-    *out = std::move(p);
+    *out = std::move(packages);
     return true;
 }
 

@@ -26,9 +26,9 @@ struct Bench
 
     static Trust with(const base::Crypto::KeyPair& k)
     {
-        test::TestFleet f;
-        f.enter("pat", Account::Kind::Person, { Right::kPolicy }, "Pat", k);
-        return f.trust();
+        test::TestFleet fleet;
+        fleet.enter("pat", Account::Kind::Person, { Right::kPolicy }, "Pat", k);
+        return fleet.trust();
     }
 
     Bench();

@@ -8,9 +8,9 @@ std::vector<std::string> FakeRegistry::names(const std::string& k) const
 {
     std::vector<std::string> out;
 
-    if (const auto i = all.find(k); i != all.end())
+    if (const auto found = all.find(k); found != all.end())
     {
-        for (const auto& [n, v] : i->second)
+        for (const auto& [n, v] : found->second)
         {
             out.push_back(n);
         }

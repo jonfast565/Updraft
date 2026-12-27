@@ -55,8 +55,8 @@ void TraceHost::writeJson(const uds::TraceEvent& e)
         args.push(mask(a));
     }
 
-    base::Json o;
-    o.set("file", e.file)
+    base::Json otherJson;
+    otherJson.set("file", e.file)
         .set("line", e.line)
         .set("kind", e.kind)
         .set("op", e.op)
@@ -67,45 +67,45 @@ void TraceHost::writeJson(const uds::TraceEvent& e)
 
     if (!e.error.empty())
     {
-        o.set("error", mask(e.error));
+        otherJson.set("error", mask(e.error));
     }
 
     if (e.dryRun)
     {
-        o.set("dry_run", true);
+        otherJson.set("dry_run", true);
     }
 
-    *json << o.dump() << '\n';
+    *json << otherJson.dump() << '\n';
 }
 
 void TraceHost::printLine(const uds::TraceEvent& e)
 {
-    std::string l = e.file + ":" + std::to_string(e.line) + "  ";
+    std::string text = e.file + ":" + std::to_string(e.line) + "  ";
 
     if (e.kind == "if")
     {
-        l += std::string("If → ") + (e.ok ? "true" : "false");
+        text += std::string("If → ") + (e.ok ? "true" : "false");
     }
     else
     {
-        std::vector<std::string> a;
+        std::vector<std::string> list;
 
         for (const std::string& x : e.args)
         {
-            a.push_back(quoted(x));
+            list.push_back(quoted(x));
         }
 
-        l += e.op + (a.empty() ? std::string() : ' ' + base::Text::join(a, " "));
-        l += e.dryRun ? std::string(" → dry run") : e.ok ? std::string(" → ok") : " → FAILED: " + e.error;
+        text += e.op + (list.empty() ? std::string() : ' ' + base::Text::join(list, " "));
+        text += e.dryRun ? std::string(" → dry run") : e.ok ? std::string(" → ok") : " → FAILED: " + e.error;
 
         const int rows = e.journalRowsAfter - e.journalRowsBefore;
         if (rows > 0)
         {
-            l += " (journal +" + std::to_string(rows) + ")";
+            text += " (journal +" + std::to_string(rows) + ")";
         }
     }
 
-    std::cout << mask(l) << "\n";
+    std::cout << mask(text) << "\n";
 
     for (const auto& [k, v] : e.changed)
     {

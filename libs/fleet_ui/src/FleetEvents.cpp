@@ -35,36 +35,36 @@ QStringList FleetEvents::namesOf(const FleetSnapshot& s, QStringList ids)
 FleetSnapshot FleetEvents::snapshot(const QJsonArray& machines, const QJsonObject& compliance,
                                     const QJsonArray& commands)
 {
-    FleetSnapshot s;
+    FleetSnapshot snapshot;
 
     for (const QJsonValue& v : machines)
     {
-        const QJsonObject m = v.toObject();
-        s.presence.insert(m.value(u"id").toString(), m.value(u"presence").toString());
-        s.names.insert(m.value(u"id").toString(), MachinesModel::displayName(m));
+        const QJsonObject object = v.toObject();
+        snapshot.presence.insert(object.value(u"id").toString(), object.value(u"presence").toString());
+        snapshot.names.insert(object.value(u"id").toString(), MachinesModel::displayName(object));
     }
 
     for (const QJsonValue& r : compliance.value(u"rules").toArray())
     {
         const QJsonObject rule = r.toObject();
-        s.ruleTitles.insert(rule.value(u"id").toString(), rule.value(u"title").toString());
+        snapshot.ruleTitles.insert(rule.value(u"id").toString(), rule.value(u"title").toString());
 
         for (const QJsonValue& f : rule.value(u"failing").toArray())
         {
-            s.failing.insert(f.toObject().value(u"machine").toString() + u'|' + rule.value(u"id").toString());
+            snapshot.failing.insert(f.toObject().value(u"machine").toString() + u'|' + rule.value(u"id").toString());
         }
     }
 
     for (const QJsonValue& v : commands)
     {
-        const QJsonObject c = v.toObject();
-        if (SentCommand::tripped(c))
+        const QJsonObject object = v.toObject();
+        if (SentCommand::tripped(object))
         {
-            s.trippedCommands.insert(c.value(u"id").toString(), SentCommand::describe(c));
+            snapshot.trippedCommands.insert(object.value(u"id").toString(), SentCommand::describe(object));
         }
     }
 
-    return s;
+    return snapshot;
 }
 
 QList<Notification> FleetEvents::diff(const FleetSnapshot& before, const FleetSnapshot& after)

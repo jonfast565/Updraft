@@ -106,89 +106,89 @@ public:
 
     void rootTakesTheSystemsThenTheCopy()
     {
-        Computer c;
-        UPDRAFT_COMPARE(c.programs().find(""), std::string());
-        write(c.brew(), program({ "/usr/lib/libSystem.B.dylib" }));
-        UPDRAFT_COMPARE(c.programs().find(""), std::string()); // others can change it
+        Computer computer;
+        UPDRAFT_COMPARE(computer.programs().find(""), std::string());
+        write(computer.brew(), program({ "/usr/lib/libSystem.B.dylib" }));
+        UPDRAFT_COMPARE(computer.programs().find(""), std::string()); // others can change it
         std::string why;
-        const auto found = c.programs().candidate("", &why);
+        const auto found = computer.programs().candidate("", &why);
         REQUIRE_MESSAGE(found, why);
-        REQUIRE_MESSAGE(c.programs().keep(*found, &why), why);
-        UPDRAFT_COMPARE(c.programs().find(""), c.programs().copyPath());
-        UPDRAFT_COMPARE(c.programs().warning(""), std::string());
-        write(c.system(), "x");
-        UPDRAFT_COMPARE(c.programs().find(""), c.system());
-        c.places.root = false; // a person's own agent may use Homebrew's
-        base::Fs::remove(c.system());
-        c.programs().forget();
-        UPDRAFT_COMPARE(c.programs().find(""), c.brew());
+        REQUIRE_MESSAGE(computer.programs().keep(*found, &why), why);
+        UPDRAFT_COMPARE(computer.programs().find(""), computer.programs().copyPath());
+        UPDRAFT_COMPARE(computer.programs().warning(""), std::string());
+        write(computer.system(), "x");
+        UPDRAFT_COMPARE(computer.programs().find(""), computer.system());
+        computer.places.root = false; // a person's own agent may use Homebrew's
+        base::Fs::remove(computer.system());
+        computer.programs().forget();
+        UPDRAFT_COMPARE(computer.programs().find(""), computer.brew());
     }
 
     void aCopyOthersCanChangeIsNotRun()
     {
-        Computer c;
-        write(c.brew(), program({ "/usr/lib/a" }));
-        const auto found = c.programs().candidate("", nullptr);
-        REQUIRE(c.programs().keep(*found, nullptr));
-        c.open.insert(c.programs().copyPath());
-        UPDRAFT_COMPARE(c.programs().find(""), std::string());
-        c.open.insert(c.places.folder);
+        Computer computer;
+        write(computer.brew(), program({ "/usr/lib/a" }));
+        const auto found = computer.programs().candidate("", nullptr);
+        REQUIRE(computer.programs().keep(*found, nullptr));
+        computer.open.insert(computer.programs().copyPath());
+        UPDRAFT_COMPARE(computer.programs().find(""), std::string());
+        computer.open.insert(computer.places.folder);
         std::string why;
-        REQUIRE(!c.programs().keep(*found, &why));
+        REQUIRE(!computer.programs().keep(*found, &why));
         REQUIRE(why.find("no administrators") != std::string::npos);
     }
 
     void anOldCopyIsReportedNotRenewed()
     {
-        Computer c;
+        Computer computer;
         const std::string before = program({ "/usr/lib/a" });
-        write(c.brew(), before);
-        REQUIRE(c.programs().copy() == DnsmasqProgram::Copy::None);
-        const auto found = c.programs().candidate("", nullptr);
-        write(c.brew(), program({ "/usr/lib/b" })); // changed after the yes: what was shown is what is kept
-        REQUIRE(c.programs().keep(*found, nullptr));
-        UPDRAFT_COMPARE(*base::Fs::readFile(c.programs().copyPath(), 4096), before);
-        REQUIRE(c.programs().copy() == DnsmasqProgram::Copy::Older);
-        REQUIRE(c.programs().warning("").find("older") != std::string::npos);
-        write(c.brew(), before);
-        REQUIRE(c.programs().copy() == DnsmasqProgram::Copy::Fresh);
-        base::Fs::remove(c.brew());
-        REQUIRE(c.programs().copy() == DnsmasqProgram::Copy::SourceGone);
+        write(computer.brew(), before);
+        REQUIRE(computer.programs().copy() == DnsmasqProgram::Copy::None);
+        const auto found = computer.programs().candidate("", nullptr);
+        write(computer.brew(), program({ "/usr/lib/b" })); // changed after the yes: what was shown is what is kept
+        REQUIRE(computer.programs().keep(*found, nullptr));
+        UPDRAFT_COMPARE(*base::Fs::readFile(computer.programs().copyPath(), 4096), before);
+        REQUIRE(computer.programs().copy() == DnsmasqProgram::Copy::Older);
+        REQUIRE(computer.programs().warning("").find("older") != std::string::npos);
+        write(computer.brew(), before);
+        REQUIRE(computer.programs().copy() == DnsmasqProgram::Copy::Fresh);
+        base::Fs::remove(computer.brew());
+        REQUIRE(computer.programs().copy() == DnsmasqProgram::Copy::SourceGone);
     }
 
     void whatCannotBeCopied()
     {
-        Computer c;
+        Computer computer;
         std::string why;
-        REQUIRE(!c.programs().candidate("", &why));
+        REQUIRE(!computer.programs().candidate("", &why));
         REQUIRE(why.find("brew install") != std::string::npos);
-        write(c.brew(), program({ "/opt/homebrew/lib/libx.dylib" }));
-        REQUIRE(!c.programs().candidate("", &why));
+        write(computer.brew(), program({ "/opt/homebrew/lib/libx.dylib" }));
+        REQUIRE(!computer.programs().candidate("", &why));
         REQUIRE(why.find("libx") != std::string::npos);
-        REQUIRE(!c.programs().candidate(c.dir.filePath("brew"), &why)); // a folder
+        REQUIRE(!computer.programs().candidate(computer.dir.filePath("brew"), &why)); // a folder
     }
 
     void aNamedOneRunsWithAWarning()
     {
-        Computer c;
-        write(c.brew(), "x");
-        UPDRAFT_COMPARE(c.programs().find(c.brew()), c.brew());
-        REQUIRE(c.programs().warning(c.brew()).find("can change it") != std::string::npos);
-        UPDRAFT_COMPARE(c.programs().find("/nowhere/dnsmasq"), std::string());
+        Computer computer;
+        write(computer.brew(), "x");
+        UPDRAFT_COMPARE(computer.programs().find(computer.brew()), computer.brew());
+        REQUIRE(computer.programs().warning(computer.brew()).find("can change it") != std::string::npos);
+        UPDRAFT_COMPARE(computer.programs().find("/nowhere/dnsmasq"), std::string());
     }
 
     void aNetworkIsReadAndWrittenTheSame()
     {
-        BootNetwork n;
+        BootNetwork bootNetwork;
         BootNetwork again;
         std::string why;
-        REQUIRE_MESSAGE(BootNetwork::read(network(), "", &n, &why), why);
-        REQUIRE_MESSAGE(BootNetwork::read(n.toJson(), "", &again, &why), why);
-        REQUIRE(n == again);
-        UPDRAFT_COMPARE(n.baseUrl(), std::string("http://10.0.0.20:8069"));
+        REQUIRE_MESSAGE(BootNetwork::read(network(), "", &bootNetwork, &why), why);
+        REQUIRE_MESSAGE(BootNetwork::read(bootNetwork.toJson(), "", &again, &why), why);
+        REQUIRE(bootNetwork == again);
+        UPDRAFT_COMPARE(bootNetwork.baseUrl(), std::string("http://10.0.0.20:8069"));
         Json bad = network();
         bad.set("address", "10.0.0.120");
-        REQUIRE(!BootNetwork::read(bad, "netboot.", &n, &why));
+        REQUIRE(!BootNetwork::read(bad, "netboot.", &bootNetwork, &why));
         UPDRAFT_COMPARE(why, std::string("netboot.dhcp_range must not include netboot.address"));
     }
 };

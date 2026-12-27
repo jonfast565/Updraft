@@ -46,20 +46,20 @@ Vms Vms::copies(const std::string& original, const std::string& hypervisor, cons
     std::set<std::string> macs;
     for (const std::string& name : names)
     {
-        VmEntry e;
-        e.name = name;
-        e.hypervisor = hypervisor;
-        e.copyOf = original;
-        e.network = network;
-        e.boot = "disk";
-        e.start = start;
+        VmEntry entry;
+        entry.name = name;
+        entry.hypervisor = hypervisor;
+        entry.copyOf = original;
+        entry.network = network;
+        entry.boot = "disk";
+        entry.start = start;
 
         do
         {
-            e.mac = newMac(hypervisor);
-        } while (!e.mac.empty() && !macs.insert(e.mac).second);
+            entry.mac = newMac(hypervisor);
+        } while (!entry.mac.empty() && !macs.insert(entry.mac).second);
 
-        out.vms.push_back(std::move(e));
+        out.vms.push_back(std::move(entry));
     }
 
     return out;

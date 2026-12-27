@@ -20,18 +20,18 @@ namespace updraft::desk
 
 Permissions MacDesktop::permissions()
 {
-    Permissions p;
+    Permissions permissions;
 
     if (@available(macOS 12.3, *))
     {
         if (!CGPreflightScreenCaptureAccess())
         {
-            p.view = kScreen;
+            permissions.view = kScreen;
         }
 
         if (!CGPreflightPostEventAccess())
         {
-            p.control = kInput;
+            permissions.control = kInput;
         }
     }
     else
@@ -42,55 +42,56 @@ Permissions MacDesktop::permissions()
         };
     }
 
-    p.localInput = true;
-    p.canAsk = !m_unattended; // nobody is there to answer
+    permissions.localInput = true;
+    permissions.canAsk = !m_unattended; // nobody is there to answer
 
     if (m_unattended)
     {
-        list(p);
+        list(permissions);
     }
 
-    return p;
+    return permissions;
 }
 
 SessionState MacDesktop::sessionState()
 {
-    NSDictionary* s = CFBridgingRelease(CGSessionCopyCurrentDictionary());
+    NSDictionary* dictionary = CFBridgingRelease(CGSessionCopyCurrentDictionary());
 
-    if (!s)
+    if (!dictionary)
     {
         return SessionState::NoUser;
     }
 
-    if (![s[(__bridge NSString*)kCGSessionOnConsoleKey] boolValue] ||
-        ![s[(__bridge NSString*)kCGSessionLoginDoneKey] boolValue])
+    if (![dictionary[(__bridge NSString*)kCGSessionOnConsoleKey] boolValue] ||
+        ![dictionary[(__bridge NSString*)kCGSessionLoginDoneKey] boolValue])
     {
         return SessionState::NoUser;
     }
 
-    return [s[@"CGSSessionScreenIsLocked"] boolValue] ? SessionState::Locked : SessionState::Active;
+    return [dictionary[@"CGSSessionScreenIsLocked"] boolValue] ? SessionState::Locked : SessionState::Active;
 }
 
 bool MacDesktop::open(Scope scope, std::string* err)
 {
-    const Permissions p = permissions();
+    const Permissions currentPermissions = permissions();
 
-    if (!p.canAsk && !(p.view.empty() && (scope == Scope::View || p.control.empty())))
+    if (!currentPermissions.canAsk &&
+        !(currentPermissions.view.empty() && (scope == Scope::View || currentPermissions.control.empty())))
     {
-        *err = p.view.empty() ? p.control : p.view;
+        *err = currentPermissions.view.empty() ? currentPermissions.control : currentPermissions.view;
         return false;
     }
 
     // one after the other: of two questions at once macOS shows only the first
-    if (!p.view.empty() && !CGRequestScreenCaptureAccess())
+    if (!currentPermissions.view.empty() && !CGRequestScreenCaptureAccess())
     {
-        *err = p.view;
+        *err = currentPermissions.view;
         return false;
     }
 
-    if (scope == Scope::Control && !p.control.empty() && !CGRequestPostEventAccess())
+    if (scope == Scope::Control && !currentPermissions.control.empty() && !CGRequestPostEventAccess())
     {
-        *err = p.control;
+        *err = currentPermissions.control;
         return false;
     }
 
@@ -136,18 +137,18 @@ std::vector<Display> MacDesktop::displays()
     for (const CGDirectDisplayID id : ids())
     {
         CGDisplayModeRef mode = CGDisplayCopyDisplayMode(id);
-        Display d;
-        d.name = "Display " + std::to_string(out.size() + 1);
-        d.width = mode ? int(CGDisplayModeGetPixelWidth(mode)) : int(CGDisplayPixelsWide(id));
-        d.height = mode ? int(CGDisplayModeGetPixelHeight(mode)) : int(CGDisplayPixelsHigh(id));
-        d.primary = CGDisplayIsMain(id);
+        Display display;
+        display.name = "Display " + std::to_string(out.size() + 1);
+        display.width = mode ? int(CGDisplayModeGetPixelWidth(mode)) : int(CGDisplayPixelsWide(id));
+        display.height = mode ? int(CGDisplayModeGetPixelHeight(mode)) : int(CGDisplayPixelsHigh(id));
+        display.primary = CGDisplayIsMain(id);
 
         if (mode)
         {
             CGDisplayModeRelease(mode);
         }
 
-        out.push_back(std::move(d));
+        out.push_back(std::move(display));
     }
 
     return out;
@@ -221,9 +222,9 @@ bool MacDesktop::inject(const InputEvent& e, std::string* err)
 
 updraft::desk::Clock::time_point MacDesktop::lastLocalInput()
 {
-    if (const auto t = m_heldSince.load(); t != updraft::desk::Clock::time_point{})
+    if (const auto since = m_heldSince.load(); since != updraft::desk::Clock::time_point{})
     {
-        return t;
+        return since;
     }
 
     const double ago = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState, kCGAnyInputEventType);
@@ -297,13 +298,13 @@ bool MacDesktop::begin(CGDirectDisplayID id, const Display& d, int maxFps, Frame
     }
 
     const double shrink = std::min(1.0, double(kLongestSide) / std::max(d.width, d.height));
-    SCStreamConfiguration* c = [[SCStreamConfiguration alloc] init];
-    c.width = std::size_t(d.width * shrink) & ~std::size_t(1);
-    c.height = std::size_t(d.height * shrink) & ~std::size_t(1);
-    c.minimumFrameInterval = CMTimeMake(1, maxFps);
-    c.pixelFormat = kCVPixelFormatType_32BGRA;
-    c.showsCursor = m_pointerSink ? NO : YES;
-    c.queueDepth = 8; // the slot, the encoder and the last picture each keep one
+    SCStreamConfiguration* one = [[SCStreamConfiguration alloc] init];
+    one.width = std::size_t(d.width * shrink) & ~std::size_t(1);
+    one.height = std::size_t(d.height * shrink) & ~std::size_t(1);
+    one.minimumFrameInterval = CMTimeMake(1, maxFps);
+    one.pixelFormat = kCVPixelFormatType_32BGRA;
+    one.showsCursor = m_pointerSink ? NO : YES;
+    one.queueDepth = 8; // the slot, the encoder and the last picture each keep one
     auto stopped = [this]
     {
         ended("capture");
@@ -311,7 +312,7 @@ bool MacDesktop::begin(CGDirectDisplayID id, const Display& d, int maxFps, Frame
 
     UpdraftStreamOutput* output = [[UpdraftStreamOutput alloc] initWithSink:std::move(sink) stopped:stopped];
     SCContentFilter* filter = [[SCContentFilter alloc] initWithDisplay:target excludingWindows:@[]];
-    SCStream* stream = [[SCStream alloc] initWithFilter:filter configuration:c delegate:output];
+    SCStream* stream = [[SCStream alloc] initWithFilter:filter configuration:one delegate:output];
 
     NSError* error = nil;
     dispatch_queue_t queue = dispatch_queue_create("updraft.desk.capture", DISPATCH_QUEUE_SERIAL);
@@ -431,8 +432,8 @@ bool MacDesktop::move(const InputEvent& e)
         return false;
     }
 
-    const CGRect b = CGDisplayBounds(list[std::size_t(e.display)]);
-    m_at = CGPointMake(b.origin.x + e.x * (b.size.width - 1), b.origin.y + e.y * (b.size.height - 1));
+    const CGRect rect = CGDisplayBounds(list[std::size_t(e.display)]);
+    m_at = CGPointMake(rect.origin.x + e.x * (rect.size.width - 1), rect.origin.y + e.y * (rect.size.height - 1));
     const CGEventType type = m_buttons & 1   ? kCGEventLeftMouseDragged
                              : m_buttons & 2 ? kCGEventRightMouseDragged
                              : m_buttons     ? kCGEventOtherMouseDragged
@@ -520,15 +521,15 @@ CGEventFlags MacDesktop::flagFor(std::uint16_t usage)
 
 bool MacDesktop::text(const std::string& utf8)
 {
-    NSString* s = [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding];
+    NSString* one = [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding];
 
-    if (!s.length)
+    if (!one.length)
     {
         return false;
     }
 
-    std::vector<unichar> units(s.length);
-    [s getCharacters:units.data() range:NSMakeRange(0, s.length)];
+    std::vector<unichar> units(one.length);
+    [one getCharacters:units.data() range:NSMakeRange(0, one.length)];
     bool ok = true;
 
     for (const bool down : { true, false })

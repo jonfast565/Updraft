@@ -31,8 +31,8 @@ bool Reader::place()
         return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-';
     };
 
-    const std::string& i = m_n->interfaceName;
-    if (i.empty() || i.size() > 15 || !std::ranges::all_of(i, ok))
+    const std::string& interfaceName = m_n->interfaceName;
+    if (interfaceName.empty() || interfaceName.size() > 15 || !std::ranges::all_of(interfaceName, ok))
     {
         return refuse("interface must name the lab network's interface");
     }
@@ -82,15 +82,15 @@ bool Reader::range()
         return true;
     }
 
-    const base::Json& r = m_o["dhcp_range"];
+    const base::Json& dhcpRange = m_o["dhcp_range"];
 
-    if (!r.isArray() || r.size() != 2)
+    if (!dhcpRange.isArray() || dhcpRange.size() != 2)
     {
         return refuse("dhcp_range must be [first, last]");
     }
 
-    m_n->rangeFirst = str(r.array()[0]);
-    m_n->rangeLast = str(r.array()[1]);
+    m_n->rangeFirst = str(dhcpRange.array()[0]);
+    m_n->rangeLast = str(dhcpRange.array()[1]);
     m_n->router = str(m_o["router"], m_n->address);
 
     for (const base::Json& d : m_o["dns"].isArray() ? m_o["dns"].array() : base::Json::Array{})
@@ -167,9 +167,9 @@ bool Reader::services()
 
 bool Reader::ipxe()
 {
-    const base::Json& x = m_o["ipxe"];
-    if (!BootFile::read(x["bios"], &m_n->ipxeBios) || !BootFile::read(x["efi"], &m_n->ipxeEfi) ||
-        !BootFile::read(x["arm64"], &m_n->ipxeArm64))
+    const base::Json& ipxe = m_o["ipxe"];
+    if (!BootFile::read(ipxe["bios"], &m_n->ipxeBios) || !BootFile::read(ipxe["efi"], &m_n->ipxeEfi) ||
+        !BootFile::read(ipxe["arm64"], &m_n->ipxeArm64))
     {
         return refuse("ipxe.bios, .efi and .arm64 must be {name, sha256} of files in the downloads folder");
     }

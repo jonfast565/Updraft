@@ -18,14 +18,14 @@ std::string PackageJob::shown(const PackageManager::Argv& argv)
 
 base::Process::Options PackageJob::quiet()
 {
-    base::Process::Options q;
-    q.timeoutMs = 60000;
-    q.mergeStderr = false;
-    q.discardStderr = true;
+    base::Process::Options options;
+    options.timeoutMs = 60000;
+    options.mergeStderr = false;
+    options.discardStderr = true;
 #ifndef _WIN32
-    q.workingDir = "/";
+    options.workingDir = "/";
 #endif
-    return q;
+    return options;
 }
 
 base::Environment PackageJob::macEnvironment()
@@ -52,16 +52,16 @@ PackageJob::Step PackageJob::exec(const PackageManager::Argv& argv, const Option
 PackageJob::Step PackageJob::execute(const std::string& program, const std::vector<std::string>& args,
                                      const base::Environment& env, const Options& o, OutputChunker* out)
 {
-    Step s;
-    base::Process::Options p;
-    p.timeoutMs = o.timeoutMs;
-    p.mergeStderr = false;
-    p.captureStderr = true;
+    Step step;
+    base::Process::Options options;
+    options.timeoutMs = o.timeoutMs;
+    options.mergeStderr = false;
+    options.captureStderr = true;
 #ifndef _WIN32
-    p.workingDir = "/"; // dnf and zypper take a name ending .rpm as a file: never one in the agent's folder
+    options.workingDir = "/"; // dnf and zypper take a name ending .rpm as a file: never one in the agent's folder
 #endif
-    p.environment = env;
-    p.cancelled = [&]
+    options.environment = env;
+    options.cancelled = [&]
     {
         out->tick();
         return o.cancel && o.cancel->load();
@@ -77,34 +77,34 @@ PackageJob::Step PackageJob::execute(const std::string& program, const std::vect
         }
     };
 
-    p.onOutput = [&](std::string_view d)
+    options.onOutput = [&](std::string_view d)
     {
         out->add("out", d);
-        keep(&s.outputTail, d, 256 * 1024);
+        keep(&step.outputTail, d, 256 * 1024);
     };
 
-    p.onErrorOutput = [&](std::string_view d)
+    options.onErrorOutput = [&](std::string_view d)
     {
         out->add("err", d);
-        keep(&s.errorTail, d, 8192);
+        keep(&step.errorTail, d, 8192);
     };
 
-    s.outcome = base::Process::run(program, args, p);
-    return s;
+    step.outcome = base::Process::run(program, args, options);
+    return step;
 }
 
 // The tool's own failure, named: a lock held by another install, a timeout, a cancel, or its exit code.
 bool PackageJob::failed(const Step& s, PackageManager::Kind kind, Result* r)
 {
-    const base::Process::Outcome& x = s.outcome;
+    const base::Process::Outcome& outcome = s.outcome;
 
-    if (s.missingTool || !x.started)
+    if (s.missingTool || !outcome.started)
     {
         *r =
         {
             "failed",
             "start",
-            s.missingTool ? "the package manager's tool is not installed" : x.error,
+            s.missingTool ? "the package manager's tool is not installed" : outcome.error,
             {},
             r->seq
         };
@@ -112,7 +112,7 @@ bool PackageJob::failed(const Step& s, PackageManager::Kind kind, Result* r)
         return true;
     }
 
-    if (x.cancelled)
+    if (outcome.cancelled)
     {
         *r =
         {
@@ -126,7 +126,7 @@ bool PackageJob::failed(const Step& s, PackageManager::Kind kind, Result* r)
         return true;
     }
 
-    if (x.timedOut)
+    if (outcome.timedOut)
     {
         *r =
         {
@@ -140,7 +140,7 @@ bool PackageJob::failed(const Step& s, PackageManager::Kind kind, Result* r)
         return true;
     }
 
-    if (PackageManager::succeeded(kind, x.exitCode) && !x.crashed)
+    if (PackageManager::succeeded(kind, outcome.exitCode) && !outcome.crashed)
     {
         return false;
     }
@@ -153,7 +153,7 @@ bool PackageJob::failed(const Step& s, PackageManager::Kind kind, Result* r)
     {
         "failed",
         lock ? "locked" : "exit",
-        "exit " + std::to_string(x.exitCode),
+        "exit " + std::to_string(outcome.exitCode),
         {},
         r->seq
     };
@@ -163,7 +163,7 @@ bool PackageJob::failed(const Step& s, PackageManager::Kind kind, Result* r)
 
 PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& o)
 {
-    Result r
+    Result result
     {
         "applied",
         "",
@@ -176,22 +176,22 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
     std::map<std::string, std::string> before;
     const auto finish = [&]
     {
-        if (r.outcome != "applied")
+        if (result.outcome != "applied")
         {
-            out.add("err", "-- " + r.code + (r.detail.empty() ? "" : ": " + r.detail) + "\n");
+            out.add("err", "-- " + result.code + (result.detail.empty() ? "" : ": " + result.detail) + "\n");
         }
 
         out.finish();
-        r.seq = out.seq();
-        r.before = before;
-        return r;
+        result.seq = out.seq();
+        result.before = before;
+        return result;
     };
 
     using Op = fleet::Packages::Op;
 
     if (asked.op == Op::HoldUpdates || asked.op == Op::ReleaseUpdates)
     {
-        holdOnWindows(asked, o, &out, &r);
+        holdOnWindows(asked, o, &out, &result);
         return finish();
     }
 
@@ -199,18 +199,18 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
     {
         if (o.os == OsUpdates::Os::Mac)
         {
-            updateMac(o, &out, &r);
+            updateMac(o, &out, &result);
         }
         else
         {
-            updateWindows(asked, o, &out, &r);
+            updateWindows(asked, o, &out, &result);
         }
 
         return finish();
     }
 
     const bool upgrade = asked.op == Op::Upgrade || asked.op == Op::SystemUpdate;
-    const fleet::Packages packages = upgrade ? onlyInstalled(asked, o, &out, &r) : asked;
+    const fleet::Packages packages = upgrade ? onlyInstalled(asked, o, &out, &result) : asked;
 
     if (upgrade && !asked.packages.empty() && packages.packages.empty())
     {
@@ -251,7 +251,7 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
 
     for (const auto& argv : steps)
     {
-        if (failed(exec(argv, o, &out), o.kind, &r))
+        if (failed(exec(argv, o, &out), o.kind, &result))
         {
             return finish();
         }
@@ -259,29 +259,29 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
 
     if (byName)
     {
-        upgradeByWinget(packages, o, &out, &r);
+        upgradeByWinget(packages, o, &out, &result);
     }
 
-    if (r.outcome != "applied")
+    if (result.outcome != "applied")
     {
         return finish();
     }
 
-    verify(packages, o, &r);
+    verify(packages, o, &result);
 
-    for (const auto& [name, v] : r.versions)
+    for (const auto& [name, v] : result.versions)
     {
         out.add("out", name + ": " + (v.empty() ? "not installed" : v) + "\n");
     }
 
     if (upgrade && asked.packages.empty())
     {
-        countWaiting(o, &out, &r);
+        countWaiting(o, &out, &result);
     }
 
-    if (r.outcome == "applied")
+    if (result.outcome == "applied")
     {
-        healthCheck(o, &out, &r);
+        healthCheck(o, &out, &result);
     }
 
     return finish();
@@ -298,8 +298,8 @@ fleet::Packages PackageJob::onlyInstalled(const fleet::Packages& p, const Option
 
     for (const fleet::PackageRef& ref : p.packages)
     {
-        const auto v = installed(o.kind, ref.name, o.dirs);
-        if (!v || !v->empty())
+        const auto currentInstalled = installed(o.kind, ref.name, o.dirs);
+        if (!currentInstalled || !currentInstalled->empty())
         {
             here.packages.push_back(ref);
             continue;
@@ -316,10 +316,11 @@ void PackageJob::upgradeByWinget(const fleet::Packages& p, const Options& o, Out
 {
     for (const fleet::PackageRef& ref : p.packages)
     {
-        const Step s = exec(PackageManager::upgrade(o.kind, { ref }), o, out);
-        const auto says = s.outcome.started && !s.outcome.crashed ? PackageManager::wingetSays(s.outcome.exitCode)
-                                                                  : PackageManager::WingetSays::Other;
-        if (says == PackageManager::WingetSays::Other && failed(s, o.kind, r))
+        const Step step = exec(PackageManager::upgrade(o.kind, { ref }), o, out);
+        const auto says = step.outcome.started && !step.outcome.crashed
+                              ? PackageManager::wingetSays(step.outcome.exitCode)
+                              : PackageManager::WingetSays::Other;
+        if (says == PackageManager::WingetSays::Other && failed(step, o.kind, r))
         {
             return;
         }
@@ -330,15 +331,15 @@ std::optional<std::vector<OsUpdates::MacItem>> PackageJob::macWaiting(const std:
                                                                       OutputChunker* out, Result* r)
 {
     out->add("out", shown({ "softwareupdate", "--list" }));
-    const Step s = execute(program, { "--list" }, macEnvironment(), o, out);
+    const Step step = execute(program, { "--list" }, macEnvironment(), o, out);
 
-    if (failed(s, o.kind, r))
+    if (failed(step, o.kind, r))
     {
         return std::nullopt;
     }
 
     const auto items =
-        OsUpdates::macList(s.outputTail + "\n" + s.errorTail); // "No new software" goes to the error output
+        OsUpdates::macList(step.outputTail + "\n" + step.errorTail); // "No new software" goes to the error output
 
     if (!items)
     {
@@ -487,14 +488,14 @@ std::optional<std::string> PackageJob::windowsSays(const char* script, std::map<
         env.insert("UPDRAFT_WU_" + name, value);
     }
 
-    const Step s = execute(program, OsUpdates::powerShellArgs(script), env, o, out);
+    const Step step = execute(program, OsUpdates::powerShellArgs(script), env, o, out);
 
-    if (failed(s, o.kind, r))
+    if (failed(step, o.kind, r))
     {
         return std::nullopt;
     }
 
-    return Text::trimmed(s.outputTail);
+    return Text::trimmed(step.outputTail);
 }
 
 void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r)
@@ -544,9 +545,9 @@ void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, Outpu
         return;
     }
 
-    const auto w = OsUpdates::windowsResult(*said);
+    const auto windowsResult = OsUpdates::windowsResult(*said);
 
-    if (!w)
+    if (!windowsResult)
     {
         *r =
         {
@@ -560,11 +561,12 @@ void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, Outpu
         return;
     }
 
-    r->detail = "installed " + std::to_string(w->installed) + ", failed " + std::to_string(w->failed) + ", left " +
-                std::to_string(w->left) + (w->missing > 0 ? ", not offered " + std::to_string(w->missing) : "") +
-                (w->restart ? "; Windows finishes at its next restart" : "");
+    r->detail = "installed " + std::to_string(windowsResult->installed) + ", failed " +
+                std::to_string(windowsResult->failed) + ", left " + std::to_string(windowsResult->left) +
+                (windowsResult->missing > 0 ? ", not offered " + std::to_string(windowsResult->missing) : "") +
+                (windowsResult->restart ? "; Windows finishes at its next restart" : "");
 
-    if (w->failed > 0)
+    if (windowsResult->failed > 0)
     {
         *r =
         {
@@ -575,7 +577,7 @@ void PackageJob::updateWindows(const fleet::Packages& p, const Options& o, Outpu
             0
         };
     }
-    else if (!only.empty() && w->left + w->missing > 0)
+    else if (!only.empty() && windowsResult->left + windowsResult->missing > 0)
     {
         *r =
         {
@@ -597,9 +599,9 @@ void PackageJob::holdOnWindows(const fleet::Packages& p, const Options& o, Outpu
         return;
     }
 
-    const auto h = OsUpdates::windowsHolds(*said);
+    const auto windowsHolds = OsUpdates::windowsHolds(*said);
 
-    if (!h)
+    if (!windowsHolds)
     {
         *r =
         {
@@ -614,10 +616,10 @@ void PackageJob::holdOnWindows(const fleet::Packages& p, const Options& o, Outpu
     }
 
     const bool all = p.op == fleet::Packages::Op::HoldUpdates && p.packages.empty();
-    r->detail =
-        "held " + std::to_string(h->held) + ", not offered yet " + std::to_string(h->waiting) + ", pause: " + h->pause;
+    r->detail = "held " + std::to_string(windowsHolds->held) + ", not offered yet " +
+                std::to_string(windowsHolds->waiting) + ", pause: " + windowsHolds->pause;
 
-    if (all && h->pause != "set")
+    if (all && windowsHolds->pause != "set")
     {
         *r =
         {
@@ -628,13 +630,13 @@ void PackageJob::holdOnWindows(const fleet::Packages& p, const Options& o, Outpu
             0
         };
     }
-    else if (h->failed > 0)
+    else if (windowsHolds->failed > 0)
     {
         *r =
         {
             "failed",
             "exit",
-            r->detail + "; Windows refused " + std::to_string(h->failed),
+            r->detail + "; Windows refused " + std::to_string(windowsHolds->failed),
             {},
             0
         };
@@ -651,13 +653,13 @@ void PackageJob::countWaiting(const Options& o, OutputChunker* out, Result* r)
 
     if (!program.empty())
     {
-        base::Process::Options q = quiet();
-        q.environment = PackageManager::environment(o.kind);
+        base::Process::Options options = quiet();
+        options.environment = PackageManager::environment(o.kind);
 
-        const auto x = base::Process::run(program, { argv.begin() + 1, argv.end() }, q);
-        if (x.started && !x.timedOut && !x.crashed)
+        const auto result = base::Process::run(program, { argv.begin() + 1, argv.end() }, options);
+        if (result.started && !result.timedOut && !result.crashed)
         {
-            n = PackageManager::waitingFrom(o.kind, x.output, x.exitCode);
+            n = PackageManager::waitingFrom(o.kind, result.output, result.exitCode);
         }
     }
 
@@ -672,25 +674,26 @@ void PackageJob::healthCheck(const Options& o, OutputChunker* out, Result* r)
         return;
     }
 
-    base::Process::Options p;
-    p.timeoutMs = o.healthCheckTimeoutMs;
-    p.discardOutput = true;
-    p.cancelled = [&]
+    base::Process::Options options;
+    options.timeoutMs = o.healthCheckTimeoutMs;
+    options.discardOutput = true;
+    options.cancelled = [&]
     {
         return o.cancel && o.cancel->load();
     };
 
-    const auto x = base::Process::run(o.healthCheck.front(), { o.healthCheck.begin() + 1, o.healthCheck.end() }, p);
+    const auto result =
+        base::Process::run(o.healthCheck.front(), { o.healthCheck.begin() + 1, o.healthCheck.end() }, options);
 
-    if (x.ok())
+    if (result.ok())
     {
         return out->add("out", "health check passed\n");
     }
 
-    const std::string why = !x.started   ? std::string("could not start")
-                            : x.timedOut ? std::string("timed out")
-                            : x.crashed  ? std::string("crashed")
-                                         : "exit " + std::to_string(x.exitCode);
+    const std::string why = !result.started   ? std::string("could not start")
+                            : result.timedOut ? std::string("timed out")
+                            : result.crashed  ? std::string("crashed")
+                                              : "exit " + std::to_string(result.exitCode);
     out->add("err", "health check failed: " + why + "\n");
     *r = { "failed", "health", "health check failed (" + why + ")", r->versions, r->seq };
 }
@@ -701,23 +704,26 @@ void PackageJob::verify(const fleet::Packages& p, const Options& o, Result* r)
 {
     for (const fleet::PackageRef& ref : p.packages)
     {
-        const auto v = installed(o.kind, ref.name, o.dirs);
-        r->versions[ref.name] = v.value_or("unknown");
+        const auto currentInstalled = installed(o.kind, ref.name, o.dirs);
+        r->versions[ref.name] = currentInstalled.value_or("unknown");
 
-        if (!v)
+        if (!currentInstalled)
         {
             continue; // the tool cannot say (winget): its exit code stands
         }
 
         // an updated package is still here; whether it is the newest only its tool knows
         const bool ok = p.op == fleet::Packages::Op::Remove
-                            ? v->empty()
-                            : !v->empty() && (ref.version.empty() || PackageManager::sameVersion(*v, ref.version));
+                            ? currentInstalled->empty()
+                            : !currentInstalled->empty() &&
+                                  (ref.version.empty() || PackageManager::sameVersion(*currentInstalled, ref.version));
         if (!ok && r->outcome == "applied")
         {
             *r =
             {
-                "failed", "missing", ref.name + (v->empty() ? " is not installed" : " is at " + *v), r->versions, r->seq
+                "failed", "missing",
+                ref.name + (currentInstalled->empty() ? " is not installed" : " is at " + *currentInstalled),
+                r->versions, r->seq
             };
         }
     }
@@ -735,16 +741,16 @@ std::optional<std::string> PackageJob::installed(PackageManager::Kind kind, cons
         return std::nullopt;
     }
 
-    base::Process::Options q = quiet();
-    q.environment = PackageManager::environment(kind);
-    const auto x = base::Process::run(program, { argv.begin() + 1, argv.end() }, q);
+    base::Process::Options options = quiet();
+    options.environment = PackageManager::environment(kind);
+    const auto result = base::Process::run(program, { argv.begin() + 1, argv.end() }, options);
 
-    if (!x.started || x.timedOut || x.crashed)
+    if (!result.started || result.timedOut || result.crashed)
     {
         return std::nullopt;
     }
 
-    return PackageManager::versionFrom(kind, x.output, x.exitCode, name);
+    return PackageManager::versionFrom(kind, result.output, result.exitCode, name);
 }
 
 std::optional<bool> PackageJob::older(PackageManager::Kind kind, const std::string& a, const std::string& b,
@@ -770,8 +776,8 @@ std::optional<bool> PackageJob::older(PackageManager::Kind kind, const std::stri
 
     if (argv.empty())
     {
-        const auto c = PackageManager::compareNumbers(a, b);
-        return c ? std::optional(*c < 0) : std::nullopt;
+        const auto order = PackageManager::compareNumbers(a, b);
+        return order ? std::optional(*order < 0) : std::nullopt;
     }
 
     const std::string program =
@@ -782,17 +788,17 @@ std::optional<bool> PackageJob::older(PackageManager::Kind kind, const std::stri
         return std::nullopt;
     }
 
-    base::Process::Options q = quiet();
-    q.environment = PackageManager::environment(kind);
-    const auto x = base::Process::run(program, { argv.begin() + 1, argv.end() }, q);
-    const auto c = PackageManager::compareFrom(kind, x.output, x.started ? x.exitCode : -1);
+    base::Process::Options options = quiet();
+    options.environment = PackageManager::environment(kind);
+    const auto result = base::Process::run(program, { argv.begin() + 1, argv.end() }, options);
+    const auto order = PackageManager::compareFrom(kind, result.output, result.started ? result.exitCode : -1);
 
-    if (!c)
+    if (!order)
     {
         return std::nullopt;
     }
 
-    return *c < 0;
+    return *order < 0;
 }
 
 } // namespace updraft::agent

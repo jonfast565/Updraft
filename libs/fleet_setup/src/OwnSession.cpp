@@ -130,15 +130,15 @@ std::string OwnSession::run(const std::vector<std::string>& args)
 #endif
     base::Process::Options o;
     o.timeoutMs = 20000;
-    const auto r = base::Process::run(tool, args, o);
+    const auto result = base::Process::run(tool, args, o);
 
-    if (r.ok())
+    if (result.ok())
     {
         return {};
     }
 
-    const std::string said = base::Text::trimmed(r.output);
-    return said.empty() ? (r.error.empty() ? "The system did not start it." : r.error) : said;
+    const std::string said = base::Text::trimmed(result.output);
+    return said.empty() ? (result.error.empty() ? "The system did not start it." : result.error) : said;
 }
 
 #endif

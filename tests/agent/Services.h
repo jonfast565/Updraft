@@ -46,7 +46,7 @@ struct Services
 
         std::string act(updraft::manage::ServiceOp op, const std::string& name) override
         {
-            const std::lock_guard l(m_s.lock);
+            const std::lock_guard guard(m_s.lock);
             m_s.told.push_back(std::string(updraft::manage::Words::of(op)) + ' ' + name);
             return m_s.answer;
         }

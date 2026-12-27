@@ -59,31 +59,31 @@ bool Archive::isOne(const std::string& file)
 std::string Archive::unpack(const std::string& file, const std::string& folder, const std::function<bool()>& cancelled)
 {
     const std::string whole = Fs::absolutePath(file);
-    const Unpacker u = unpackerFor(whole, folder);
-    Process::Options o;
-    o.timeoutMs = 60 * 60 * 1000;
-    o.maxOutput = 1 << 20;
-    o.cancelled = cancelled;
-    const auto r = Process::run(u.program, u.args, o);
+    const Unpacker unpacker = unpackerFor(whole, folder);
+    Process::Options options;
+    options.timeoutMs = 60 * 60 * 1000;
+    options.maxOutput = 1 << 20;
+    options.cancelled = cancelled;
+    const auto result = Process::run(unpacker.program, unpacker.args, options);
 
-    if (r.cancelled)
+    if (result.cancelled)
     {
         return "cancelled";
     }
 
-    if (!r.started)
+    if (!result.started)
     {
-        return "it cannot be unpacked here: " + u.program + " is missing";
+        return "it cannot be unpacked here: " + unpacker.program + " is missing";
     }
 
-    if (r.ok())
+    if (result.ok())
     {
         return strayLink(folder).empty()
                    ? std::string()
                    : "it holds a link that leads out of it, or can't be read whole: " + strayLink(folder);
     }
 
-    const std::string said = Text::trimmedUnicode(Text::sanitizeUtf8(r.output));
+    const std::string said = Text::trimmedUnicode(Text::sanitizeUtf8(result.output));
     return "it cannot be unpacked: it is damaged, or it has a password" +
            (said.empty() ? std::string() : " (" + Text::rightUtf16(said, 160) + ")");
 }

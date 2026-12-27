@@ -58,15 +58,15 @@ std::optional<Error> compressTarget(ZSTD_CCtx* cctx, std::ifstream& target, std:
         ZSTD_inBuffer ib{ in.data(), n, 0 };
         for (;;)
         {
-            ZSTD_outBuffer o{ ob.data(), ob.size(), 0 };
-            const size_t rem = ZSTD_compressStream2(cctx, &o, &ib, last ? ZSTD_e_end : ZSTD_e_continue);
+            ZSTD_outBuffer buffer{ ob.data(), ob.size(), 0 };
+            const size_t rem = ZSTD_compressStream2(cctx, &buffer, &ib, last ? ZSTD_e_end : ZSTD_e_continue);
 
             if (ZSTD_isError(rem))
             {
                 return ioError(std::string("zstd: ") + ZSTD_getErrorName(rem));
             }
 
-            if (o.pos && !out.write(ob.data(), std::streamsize(o.pos)))
+            if (buffer.pos && !out.write(ob.data(), std::streamsize(buffer.pos)))
             {
                 return ioError("write failed for " + outPath);
             }
@@ -105,27 +105,27 @@ std::optional<Error> decompressInto(ZSTD_DCtx* dctx, std::ifstream& df, PartFile
         ZSTD_inBuffer ib{ in.data(), n, 0 };
         while (ib.pos < ib.size)
         {
-            ZSTD_outBuffer o{ ob.data(), ob.size(), 0 };
-            const size_t r = ZSTD_decompressStream(dctx, &o, &ib);
+            ZSTD_outBuffer buffer{ ob.data(), ob.size(), 0 };
+            const size_t result = ZSTD_decompressStream(dctx, &buffer, &ib);
 
-            if (ZSTD_isError(r))
+            if (ZSTD_isError(result))
             {
-                return Error(Error::Kind::Parse, std::string("corrupt delta: ") + ZSTD_getErrorName(r));
+                return Error(Error::Kind::Parse, std::string("corrupt delta: ") + ZSTD_getErrorName(result));
             }
 
-            *written += std::int64_t(o.pos);
+            *written += std::int64_t(buffer.pos);
 
             if (*written > limit)
             {
                 return Error(Error::Kind::SizeMismatch, "delta expands beyond the declared size");
             }
 
-            if (o.pos && !out.write(std::string_view(ob.data(), o.pos)))
+            if (buffer.pos && !out.write(std::string_view(ob.data(), buffer.pos)))
             {
                 return ioError("write failed for " + out.path());
             }
 
-            if (r == 0)
+            if (result == 0)
             {
                 return std::nullopt;
             }
@@ -150,17 +150,17 @@ int Delta::windowLogFor(std::int64_t baseSize, std::int64_t targetSize)
 std::string Delta::headerBytes(const std::string& baseSha, const std::string& targetSha, std::int64_t targetSize,
                                int windowLog)
 {
-    std::string h(kMagic, sizeof kMagic);
-    h += baseSha;
-    h += targetSha;
+    std::string text(kMagic, sizeof kMagic);
+    text += baseSha;
+    text += targetSha;
 
     for (int i = 0; i < 8; ++i)
     {
-        h += char((std::uint64_t(targetSize) >> (8 * i)) & 0xff);
+        text += char((std::uint64_t(targetSize) >> (8 * i)) & 0xff);
     }
 
-    h += char(windowLog);
-    return h;
+    text += char(windowLog);
+    return text;
 }
 
 std::uint64_t Delta::readLe64(const char* p)
@@ -182,29 +182,29 @@ Result<DeltaInfo> Delta::parseHeader(const std::string& h)
         return Error(Error::Kind::Parse, "not a package delta");
     }
 
-    DeltaInfo i;
-    i.baseSha256 = Crypto::toHex(std::string_view(h).substr(5, 32));
-    i.targetSha256 = Crypto::toHex(std::string_view(h).substr(37, 32));
+    DeltaInfo info;
+    info.baseSha256 = Crypto::toHex(std::string_view(h).substr(5, 32));
+    info.targetSha256 = Crypto::toHex(std::string_view(h).substr(37, 32));
     const std::uint64_t size = readLe64(h.data() + 69);
-    i.windowLog = static_cast<unsigned char>(h[77]);
+    info.windowLog = static_cast<unsigned char>(h[77]);
 
     // targetSize bounds the output written before the final hash check (the agent also verified the delta's own hash
     // from the signed manifest before getting here); 9 GiB covers the largest package the reader accepts.
-    if (size > (std::uint64_t(9) << 30) || i.windowLog < 10 || i.windowLog > kMaxWindowLog)
+    if (size > (std::uint64_t(9) << 30) || info.windowLog < 10 || info.windowLog > kMaxWindowLog)
     {
         return Error(Error::Kind::Parse, "corrupt delta header");
     }
 
-    i.targetSize = std::int64_t(size);
-    return i;
+    info.targetSize = std::int64_t(size);
+    return info;
 }
 
 std::string Delta::readHeader(std::ifstream& f)
 {
-    std::string h(kHeaderSize, '\0');
-    f.read(h.data(), std::streamsize(h.size()));
-    h.resize(size_t(f.gcount()));
-    return h;
+    std::string text(kHeaderSize, '\0');
+    f.read(text.data(), std::streamsize(text.size()));
+    text.resize(size_t(f.gcount()));
+    return text;
 }
 
 Result<DeltaInfo> Delta::readInfo(const std::string& deltaPath)
@@ -367,9 +367,9 @@ Result<DeltaInfo> Delta::apply(const std::string& basePath, const std::string& d
 
     std::int64_t written = 0;
 
-    if (auto e = decompressInto(dctx.get(), df, part, info->targetSize, &written))
+    if (auto currentDecompressInto = decompressInto(dctx.get(), df, part, info->targetSize, &written))
     {
-        return *e;
+        return *currentDecompressInto;
     }
 
     if (!part.close())

@@ -97,8 +97,8 @@ QString RunReview::fingerprint() const
 
 QVariantList RunReview::facts() const
 {
-    const ScriptRunRequest& r = m_question.request;
-    const fleet::Script& s = r.script;
+    const ScriptRunRequest& request = m_question.request;
+    const fleet::Script& script = request.script;
     QVariantList out;
     const auto add = [&out](const QString& name, const QString& value)
     {
@@ -116,21 +116,21 @@ QVariantList RunReview::facts() const
     };
 
     add(tr("Script"), name());
-    const auto* def = ScriptLanguages::find(s.interpreter);
+    const auto* def = ScriptLanguages::find(script.interpreter);
     const QString before = def ? q(base::Text::join(def->before, " ")) : QString();
     add(tr("Language"),
         !def ? language()
              : tr("%1, run as %2")
                    .arg(language(), before.isEmpty() ? q(def->program) : q(def->program) + u' ' + before));
-    const auto lines = std::ranges::count(s.body, '\n') + (s.body.empty() || s.body.back() != '\n');
-    const bool crlf = s.body.find("\r\n") != std::string::npos;
-    add(tr("Size"),
-        tr("%1 bytes, %2, lines end in %3")
-            .arg(QLocale().toString(qulonglong(s.body.size())), lines == 1 ? tr("1 line") : tr("%1 lines").arg(lines),
-                 ScriptText::eolName(crlf ? ScriptText::Eol::Crlf : ScriptText::Eol::Lf)));
+    const auto lines = std::ranges::count(script.body, '\n') + (script.body.empty() || script.body.back() != '\n');
+    const bool crlf = script.body.find("\r\n") != std::string::npos;
+    add(tr("Size"), tr("%1 bytes, %2, lines end in %3")
+                        .arg(QLocale().toString(qulonglong(script.body.size())),
+                             lines == 1 ? tr("1 line") : tr("%1 lines").arg(lines),
+                             ScriptText::eolName(crlf ? ScriptText::Eol::Crlf : ScriptText::Eol::Lf)));
     QStringList args;
 
-    for (const std::string& a : s.args)
+    for (const std::string& a : script.args)
     {
         args << u'[' + q(a) + u']';
     }
@@ -140,21 +140,22 @@ QVariantList RunReview::facts() const
         add(tr("Arguments"), args.join(u' '));
     }
 
-    for (const fleet::ScriptCheck& c : s.checks)
+    for (const fleet::ScriptCheck& c : script.checks)
     {
         add(tr("Check"), LimitsText::check(c));
     }
 
-    add(tr("Time limit"), tr("%1 min").arg(s.timeoutSec / 60));
-    add(tr("Valid for"), r.validMinutes < 120 ? tr("%1 min").arg(r.validMinutes) : tr("%1 h").arg(r.validMinutes / 60));
+    add(tr("Time limit"), tr("%1 min").arg(script.timeoutSec / 60));
+    add(tr("Valid for"), request.validMinutes < 120 ? tr("%1 min").arg(request.validMinutes)
+                                                    : tr("%1 h").arg(request.validMinutes / 60));
     QStringList groups;
 
-    for (const std::string& g : r.target.groups)
+    for (const std::string& g : request.target.groups)
     {
         groups << q(g);
     }
 
-    if (r.target.all)
+    if (request.target.all)
     {
         add(tr("On"), tr("Every machine"));
     }
@@ -182,11 +183,11 @@ QVariantList RunReview::facts() const
 
 QStringList RunReview::notes() const
 {
-    const ScriptRunRequest& r = m_question.request;
+    const ScriptRunRequest& request = m_question.request;
     QStringList out;
     out << tr("The console can't tell if %1 is allowed. Agents that forbid it refuse.").arg(language());
 
-    if (const auto* def = ScriptLanguages::find(r.script.interpreter); def && def->utf8Bom)
+    if (const auto* def = ScriptLanguages::find(request.script.interpreter); def && def->utf8Bom)
     {
         out << tr("The agent adds the UTF-8 byte order mark PowerShell needs.");
     }

@@ -26,27 +26,27 @@ public:
     {
         QTemporaryDir dir;
         const QString path = dir.filePath(QStringLiteral("licenses.json"));
-        QFile f(path);
-        REQUIRE(f.open(QIODevice::WriteOnly));
-        f.write(qtFile());
-        f.close();
+        QFile file(path);
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        file.write(qtFile());
+        file.close();
         LicenseBook book;
         std::string err;
         REQUIRE_MESSAGE(book.load(path.toStdString(), &err), err.c_str());
         UPDRAFT_COMPARE(book.keys.size(), std::size_t(2));
-        const LicenseKey& a = book.keys.at("AAAA-1111");
-        UPDRAFT_COMPARE(a.seats, 2);
-        UPDRAFT_COMPARE(a.expires, std::string("2027-01-31"));
-        UPDRAFT_COMPARE(a.values["TIER"].asString(), std::string("gold"));
-        UPDRAFT_COMPARE(a.activations.size(), std::size_t(1));
-        REQUIRE(a.activations[0].when.has_value());
+        const LicenseKey& key = book.keys.at("AAAA-1111");
+        UPDRAFT_COMPARE(key.seats, 2);
+        UPDRAFT_COMPARE(key.expires, std::string("2027-01-31"));
+        UPDRAFT_COMPARE(key.values["TIER"].asString(), std::string("gold"));
+        UPDRAFT_COMPARE(key.activations.size(), std::size_t(1));
+        REQUIRE(key.activations[0].when.has_value());
         REQUIRE(book.keys.at("BBBB-2222").revoked);
         const QString again = dir.filePath(QStringLiteral("again.json"));
         REQUIRE(book.save(again.toStdString()));
-        QFile g(again);
-        REQUIRE(g.open(QIODevice::ReadOnly));
+        QFile currentFile(again);
+        REQUIRE(currentFile.open(QIODevice::ReadOnly));
         // the same document; only whitespace may differ (empty [] and {} stay on one line, Qt split them)
-        const QByteArray mine = g.readAll();
+        const QByteArray mine = currentFile.readAll();
         UPDRAFT_COMPARE(QJsonDocument::fromJson(mine), QJsonDocument::fromJson(qtFile()));
         UPDRAFT_COMPARE(QByteArray(mine).replace("[]", "[\n            ]").replace("{}", "{\n            }"), qtFile());
     }

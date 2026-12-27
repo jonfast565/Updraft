@@ -120,9 +120,9 @@ public:
         m_state = Running;
         const auto work = [this]
         {
-            base::Process::Outcome o = base::Process::run(m_program, m_args, m_options);
+            base::Process::Outcome outcome = base::Process::run(m_program, m_args, m_options);
             std::lock_guard lock(m_mutex);
-            m_outcome = std::move(o);
+            m_outcome = std::move(outcome);
             m_state = NotRunning;
             m_done.notify_all();
         };
@@ -239,10 +239,10 @@ public:
 
     static int execute(const std::string& program, const std::vector<std::string>& args = {})
     {
-        base::Process::Options o;
-        o.forwardOutput = true;
-        const auto r = base::Process::run(program, args, o);
-        return r.started ? (r.crashed ? -2 : r.exitCode) : -2;
+        base::Process::Options options;
+        options.forwardOutput = true;
+        const auto result = base::Process::run(program, args, options);
+        return result.started ? (result.crashed ? -2 : result.exitCode) : -2;
     }
 
     static std::vector<std::string> splitCommand(std::string_view command)

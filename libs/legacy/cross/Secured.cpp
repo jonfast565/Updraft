@@ -51,12 +51,12 @@ bool Secured::open(const std::string& roots, const std::string& server, std::str
     }
 
     mbedtls_ssl_set_bio(&m_ssl, this, &Secured::send, &Secured::receive, nullptr);
-    const int e = mbedtls_ssl_handshake(&m_ssl);
-    m_open = e == 0;
+    const int result = mbedtls_ssl_handshake(&m_ssl);
+    m_open = result == 0;
 
-    if (e != 0)
+    if (result != 0)
     {
-        *why = reason(e);
+        *why = reason(result);
     }
 
     return m_open;

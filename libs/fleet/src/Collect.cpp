@@ -86,34 +86,34 @@ bool Collect::read(const Json& o, Collect* out, std::string* why)
         }
     }
 
-    Collect c;
+    Collect collect;
 
-    if (!readNames(o["names"], &validName, &c.names))
+    if (!readNames(o["names"], &validName, &collect.names))
     {
         return refuse(why, "collect.names: at most 16, each once, of lower-case letters, digits, - and _");
     }
 
-    if (!readNames(o["vms"], &Vms::validName, &c.vms))
+    if (!readNames(o["vms"], &Vms::validName, &collect.vms))
     {
         return refuse(why, "collect.vms: at most 16 names of VMs, each once");
     }
 
-    if (c.names.empty() && c.vms.empty())
+    if (collect.names.empty() && collect.vms.empty())
     {
         return refuse(why, "collect needs names or vms");
     }
 
-    if (c.names.size() + c.vms.size() > kMaxNames)
+    if (collect.names.size() + collect.vms.size() > kMaxNames)
     {
         return refuse(why, "collect: at most 16 names and vms together");
     }
 
-    if (!c.vms.empty() && std::find(c.names.begin(), c.names.end(), kPictures) != c.names.end())
+    if (!collect.vms.empty() && std::find(collect.names.begin(), collect.names.end(), kPictures) != collect.names.end())
     {
         return refuse(why, "collect.names: vm-screens holds the pictures");
     }
 
-    *out = std::move(c);
+    *out = std::move(collect);
     return true;
 }
 
@@ -133,19 +133,19 @@ Json Collect::toJson(const Collect& c)
         vms.push(n);
     }
 
-    Json o;
+    Json json;
 
     if (!c.names.empty())
     {
-        o.set("names", std::move(names));
+        json.set("names", std::move(names));
     }
 
     if (!c.vms.empty())
     {
-        o.set("vms", std::move(vms)); // an agent that does not know it refuses the whole command
+        json.set("vms", std::move(vms)); // an agent that does not know it refuses the whole command
     }
 
-    return o;
+    return json;
 }
 
 } // namespace updraft::fleet

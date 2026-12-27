@@ -16,16 +16,16 @@
 
 inline bool buildHelloPackage(const QString& outPath, QString* why)
 {
-    std::string w;
-    const bool ok = buildHelloPackage(outPath.toStdString(), &w);
-    *why = QString::fromStdString(w);
+    std::string text;
+    const bool ok = buildHelloPackage(outPath.toStdString(), &text);
+    *why = QString::fromStdString(text);
     return ok;
 }
 
 inline bool buildPackageFrom(const QByteArray& script, const QString& payloadDir, const QString& outPath, QString* why)
 {
-    std::string w;
-    const bool ok = buildPackageFrom(script.toStdString(), payloadDir.toStdString(), outPath.toStdString(), &w);
-    *why = QString::fromStdString(w);
+    std::string text;
+    const bool ok = buildPackageFrom(script.toStdString(), payloadDir.toStdString(), outPath.toStdString(), &text);
+    *why = QString::fromStdString(text);
     return ok;
 }

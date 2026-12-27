@@ -19,147 +19,149 @@ class TstSchedulesQuick
 public:
     void allOfThemWithWhereTheyStand()
     {
-        SchedulesQuickBench b;
-        UPDRAFT_TRY_COMPARE(b.d->state(), int(SchedulesDesk::Empty), 10000);
-        b.look("schedules-0-empty");
-        const std::string reports = b.quietly(b.timed("Reports"));
-        const std::string rare = b.quietly(b.timed("Rotate <b>logs</b>", "the last business day at 6pm"));
-        UPDRAFT_TRY_COMPARE(b.d->list()->count(), 2, 15000);
-        b.d->choose(QString::fromStdString(reports));
-        UPDRAFT_COMPARE(b.d->status(), QString("Waiting for its machines"));
-        REQUIRE_MESSAGE(b.d->note().startsWith("2 machines haven't answered. They can still take it until "),
-                        qPrintable(b.d->note()));
-        REQUIRE(!b.act(Op::Stop)["on"].toBool());
+        SchedulesQuickBench bench;
+        UPDRAFT_TRY_COMPARE(bench.d->state(), int(SchedulesDesk::Empty), 10000);
+        bench.look("schedules-0-empty");
+        const std::string reports = bench.quietly(bench.timed("Reports"));
+        const std::string rare = bench.quietly(bench.timed("Rotate <b>logs</b>", "the last business day at 6pm"));
+        UPDRAFT_TRY_COMPARE(bench.d->list()->count(), 2, 15000);
+        bench.d->choose(QString::fromStdString(reports));
+        UPDRAFT_COMPARE(bench.d->status(), QString("Waiting for its machines"));
+        REQUIRE_MESSAGE(bench.d->note().startsWith("2 machines haven't answered. They can still take it until "),
+                        qPrintable(bench.d->note()));
+        REQUIRE(!bench.act(Op::Stop)["on"].toBool());
 
         for (const char* m : { ScriptWorld::kMac, ScriptWorld::kPc })
         {
-            b.says(reports, m, "applied", "scheduled");
+            bench.says(reports, m, "applied", "scheduled");
         }
 
         const auto slot = std::chrono::floor<std::chrono::seconds>(base::Time::now());
         const std::string run = fleet::TaskRun::id(reports, slot);
         const std::string elsewhere = fleet::TaskRun::id(reports, slot - std::chrono::hours(1));
 
-        b.scripts[{ run, ScriptWorld::kMac }] =
+        bench.scripts[{ run, ScriptWorld::kMac }] =
         {
             run,
             ScriptWorld::kMac,
-            test::TestMachines::secretOf(b.server, ScriptWorld::kMac),
+            test::TestMachines::secretOf(bench.server, ScriptWorld::kMac),
             {
-                b.pair.publicKey
+                bench.pair.publicKey
             },
             0
         };
 
-        b.output(run, ScriptWorld::kMac, 1, "out", "clean\n");
-        b.finish(run, ScriptWorld::kMac, 0);
-        b.finish(elsewhere, ScriptWorld::kPc, 1);
-        UPDRAFT_TRY_COMPARE(b.d->status(), QString("Active"), 15000);
-        UPDRAFT_TRY_COMPARE(b.d->runs()->count(), 2, 15000);
-        UPDRAFT_COMPARE(b.d->title(), QString("Reports"));
-        UPDRAFT_COMPARE(b.d->caution(), QString("The latest run failed on 1 machine."));
-        UPDRAFT_COMPARE(b.d->note(), QString());
-        REQUIRE_MESSAGE(b.fact("times").contains("weekday at 09:00 and 17:00"), qPrintable(b.fact("times")));
-        REQUIRE(b.fact("next").endsWith(", by each machine's clock"));
-        UPDRAFT_COMPARE(b.fact("for"), QString("Build Mac, Front desk"));
+        bench.output(run, ScriptWorld::kMac, 1, "out", "clean\n");
+        bench.finish(run, ScriptWorld::kMac, 0);
+        bench.finish(elsewhere, ScriptWorld::kPc, 1);
+        UPDRAFT_TRY_COMPARE(bench.d->status(), QString("Active"), 15000);
+        UPDRAFT_TRY_COMPARE(bench.d->runs()->count(), 2, 15000);
+        UPDRAFT_COMPARE(bench.d->title(), QString("Reports"));
+        UPDRAFT_COMPARE(bench.d->caution(), QString("The latest run failed on 1 machine."));
+        UPDRAFT_COMPARE(bench.d->note(), QString());
+        REQUIRE_MESSAGE(bench.fact("times").contains("weekday at 09:00 and 17:00"), qPrintable(bench.fact("times")));
+        REQUIRE(bench.fact("next").endsWith(", by each machine's clock"));
+        UPDRAFT_COMPARE(bench.fact("for"), QString("Build Mac, Front desk"));
 
         for (const char* key : { "last", "until" })
         {
-            REQUIRE(!b.fact(key).isEmpty());
+            REQUIRE(!bench.fact(key).isEmpty());
         }
 
-        b.d->chooseRun(QString::fromStdString(run + "@" + ScriptWorld::kMac));
-        UPDRAFT_TRY(QuickLook::text(b.w(), "output").contains("clean"), 10000);
-        b.look("schedules-1-runs");
-        b.d->setTab(SchedulesDesk::Machines);
-        UPDRAFT_COMPARE(b.d->tabs()[1], QString("Machines (2)"));
-        b.look("schedules-2-machines");
-        b.type("scheduleSearch", "last business");
-        UPDRAFT_COMPARE(b.d->list()->count(), 1);
-        UPDRAFT_COMPARE(b.d->chosen(), QString::fromStdString(rare));
-        UPDRAFT_COMPARE(QuickLook::text(b.w(), "scheduleTitle"), QString("Rotate <b>logs</b>")); // text, never markup
-        b.type("scheduleSearch", "zzz");
-        UPDRAFT_COMPARE(b.d->state(), int(SchedulesDesk::NoMatch));
-        REQUIRE(QuickLook::item(b.w(), "noSchedules"));
+        bench.d->chooseRun(QString::fromStdString(run + "@" + ScriptWorld::kMac));
+        UPDRAFT_TRY(QuickLook::text(bench.w(), "output").contains("clean"), 10000);
+        bench.look("schedules-1-runs");
+        bench.d->setTab(SchedulesDesk::Machines);
+        UPDRAFT_COMPARE(bench.d->tabs()[1], QString("Machines (2)"));
+        bench.look("schedules-2-machines");
+        bench.type("scheduleSearch", "last business");
+        UPDRAFT_COMPARE(bench.d->list()->count(), 1);
+        UPDRAFT_COMPARE(bench.d->chosen(), QString::fromStdString(rare));
+        UPDRAFT_COMPARE(QuickLook::text(bench.w(), "scheduleTitle"),
+                        QString("Rotate <b>logs</b>")); // text, never markup
+        bench.type("scheduleSearch", "zzz");
+        UPDRAFT_COMPARE(bench.d->state(), int(SchedulesDesk::NoMatch));
+        REQUIRE(QuickLook::item(bench.w(), "noSchedules"));
     }
 
     void pausedResumedAndStopped()
     {
-        SchedulesQuickBench b;
-        const std::string id = b.quietly(b.timed("Reports"));
+        SchedulesQuickBench bench;
+        const std::string id = bench.quietly(bench.timed("Reports"));
 
         for (const char* m : { ScriptWorld::kMac, ScriptWorld::kPc })
         {
-            b.says(id, m, "applied", "scheduled");
+            bench.says(id, m, "applied", "scheduled");
         }
 
-        UPDRAFT_TRY(b.act(Op::Stop)["on"].toBool(), 15000);
-        UPDRAFT_COMPARE(b.act(Op::Pause, "text"), QString::fromUtf8("Pause on 2…"));
-        UPDRAFT_COMPARE(b.act(Op::Stop, "text"), QString::fromUtf8("Stop on 2…"));
-        REQUIRE(!b.act(Op::Resume)["on"].toBool());
-        UPDRAFT_COMPARE(b.act(Op::Resume, "why"), QString("It is paused on none of them."));
-        REQUIRE(QuickLook::click(b.w(), SchedulesQuickBench::button(Op::Pause)));
-        UPDRAFT_TRY(QuickLook::item(b.w(), "approveSummary"), 5000);
+        UPDRAFT_TRY(bench.act(Op::Stop)["on"].toBool(), 15000);
+        UPDRAFT_COMPARE(bench.act(Op::Pause, "text"), QString::fromUtf8("Pause on 2…"));
+        UPDRAFT_COMPARE(bench.act(Op::Stop, "text"), QString::fromUtf8("Stop on 2…"));
+        REQUIRE(!bench.act(Op::Resume)["on"].toBool());
+        UPDRAFT_COMPARE(bench.act(Op::Resume, "why"), QString("It is paused on none of them."));
+        REQUIRE(QuickLook::click(bench.w(), SchedulesQuickBench::button(Op::Pause)));
+        UPDRAFT_TRY(QuickLook::item(bench.w(), "approveSummary"), 5000);
         UPDRAFT_COMPARE(
-            QuickLook::text(b.w(), "approveSummary"),
+            QuickLook::text(bench.w(), "approveSummary"),
             QString::fromUtf8("Pause the schedule “Reports” on 2 machines. It stays paused until you resume it."));
-        b.look("schedules-3-pause");
-        REQUIRE(QuickLook::click(b.w(), "yes"));
-        UPDRAFT_TRY_COMPARE(b.sent(), 2, 10000);
-        UPDRAFT_COMPARE(b.newest()["subject"].asString(), "pause " + id);
-        UPDRAFT_COMPARE(b.newest()["targets"]["machines"].size(), std::size_t(2));
+        bench.look("schedules-3-pause");
+        REQUIRE(QuickLook::click(bench.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(bench.sent(), 2, 10000);
+        UPDRAFT_COMPARE(bench.newest()["subject"].asString(), "pause " + id);
+        UPDRAFT_COMPARE(bench.newest()["targets"]["machines"].size(), std::size_t(2));
 
-        b.says(id, ScriptWorld::kPc, "applied", "task-paused");
-        UPDRAFT_TRY_COMPARE(b.d->status(), QString("Paused on 1 of 2"), 15000);
-        UPDRAFT_TRY(b.act(Op::Resume)["on"].toBool(), 15000);
-        UPDRAFT_COMPARE(b.act(Op::Resume, "text"), QString("Resume on 1")); // undone with a click: not asked about
-        b.d->setTab(SchedulesDesk::Machines);
-        REQUIRE(QuickLook::click(b.w(), QString("tickScheduled-") + ScriptWorld::kPc));
-        UPDRAFT_COMPARE(b.act(Op::Stop, "text"), QString::fromUtf8("Stop…")); // the ticked one alone
-        REQUIRE(!b.act(Op::Pause)["on"].toBool());
-        b.look("schedules-4-ticked");
-        REQUIRE(QuickLook::click(b.w(), SchedulesQuickBench::button(Op::Resume)));
-        UPDRAFT_TRY_COMPARE(b.sent(), 3, 10000);
-        UPDRAFT_COMPARE(b.newest()["targets"]["machines"].dump(), std::string("[\"") + ScriptWorld::kPc + "\"]");
+        bench.says(id, ScriptWorld::kPc, "applied", "task-paused");
+        UPDRAFT_TRY_COMPARE(bench.d->status(), QString("Paused on 1 of 2"), 15000);
+        UPDRAFT_TRY(bench.act(Op::Resume)["on"].toBool(), 15000);
+        UPDRAFT_COMPARE(bench.act(Op::Resume, "text"), QString("Resume on 1")); // undone with a click: not asked about
+        bench.d->setTab(SchedulesDesk::Machines);
+        REQUIRE(QuickLook::click(bench.w(), QString("tickScheduled-") + ScriptWorld::kPc));
+        UPDRAFT_COMPARE(bench.act(Op::Stop, "text"), QString::fromUtf8("Stop…")); // the ticked one alone
+        REQUIRE(!bench.act(Op::Pause)["on"].toBool());
+        bench.look("schedules-4-ticked");
+        REQUIRE(QuickLook::click(bench.w(), SchedulesQuickBench::button(Op::Resume)));
+        UPDRAFT_TRY_COMPARE(bench.sent(), 3, 10000);
+        UPDRAFT_COMPARE(bench.newest()["targets"]["machines"].dump(), std::string("[\"") + ScriptWorld::kPc + "\"]");
 
         for (const char* m : { ScriptWorld::kMac, ScriptWorld::kPc })
         {
-            b.says(id, m, "applied", "task-stopped");
+            bench.says(id, m, "applied", "task-stopped");
         }
 
-        UPDRAFT_TRY_COMPARE(b.d->list()->count(), 0, 15000); // stopped everywhere: not active, whatever its last day
-        REQUIRE(QuickLook::click(b.w(), "showEnded"));
-        UPDRAFT_TRY_COMPARE(b.d->status(), QString("Stopped"), 15000);
-        UPDRAFT_TRY(b.d->machines()->count() == 2, 10000);
+        UPDRAFT_TRY_COMPARE(bench.d->list()->count(), 0,
+                            15000); // stopped everywhere: not active, whatever its last day
+        REQUIRE(QuickLook::click(bench.w(), "showEnded"));
+        UPDRAFT_TRY_COMPARE(bench.d->status(), QString("Stopped"), 15000);
+        UPDRAFT_TRY(bench.d->machines()->count() == 2, 10000);
 
         for (const Op op : { Op::Pause, Op::Resume, Op::Stop })
         {
-            REQUIRE(!b.act(op)["on"].toBool());
+            REQUIRE(!bench.act(op)["on"].toBool());
         }
 
-        UPDRAFT_COMPARE(b.fact("next"), QString());
-        UPDRAFT_COMPARE(b.d->note(), QString("It runs nowhere any more."));
-        b.look("schedules-5-ended");
+        UPDRAFT_COMPARE(bench.fact("next"), QString());
+        UPDRAFT_COMPARE(bench.d->note(), QString("It runs nowhere any more."));
+        bench.look("schedules-5-ended");
     }
 
     // The page of commands said "Done" of a script that ran for months more.
     void aCommandLeadsToItsSchedule()
     {
-        SchedulesQuickBench b;
-        const std::string id = b.quietly(b.timed("Reports"));
+        SchedulesQuickBench bench;
+        const std::string id = bench.quietly(bench.timed("Reports"));
 
         for (const char* m : { ScriptWorld::kMac, ScriptWorld::kPc })
         {
-            b.says(id, m, "applied", "scheduled");
+            bench.says(id, m, "applied", "scheduled");
         }
 
-        CommandsDesk* commands = b.desk()->rollouts()->commands();
-        b.desk()->rollouts()->setView(RolloutsDesk::Commands);
-        UPDRAFT_TRY((b.client.refresh(), commands->status() == "Scheduled"), 15000);
+        CommandsDesk* commands = bench.desk()->rollouts()->commands();
+        bench.desk()->rollouts()->setView(RolloutsDesk::Commands);
+        UPDRAFT_TRY((bench.client.refresh(), commands->status() == "Scheduled"), 15000);
         const OutputFeed* feed = commands->output()->feed();
         UPDRAFT_TRY_COMPARE(feed->blank(), QString("Each run has its own output."), 10000);
         UPDRAFT_COMPARE(feed->sealNote(), QString()); // it prints nothing, so nothing of it is missing
-        b.look("schedules-6-command");
+        bench.look("schedules-6-command");
         UPDRAFT_COMPARE(commands->output()->heading(), QString());
 
         // once it runs: the latest five, on whatever machines, each with what it printed
@@ -170,29 +172,30 @@ public:
         {
             newest = fleet::TaskRun::id(id, slot - std::chrono::hours(i));
 
-            b.scripts[{ newest, ScriptWorld::kMac }] =
+            bench.scripts[{ newest, ScriptWorld::kMac }] =
             {
                 newest,
                 ScriptWorld::kMac,
-                test::TestMachines::secretOf(b.server, ScriptWorld::kMac),
+                test::TestMachines::secretOf(bench.server,
+                                             ScriptWorld::kMac),
                 {
-                    b.pair.publicKey
+                    bench.pair.publicKey
                 },
                 0
             };
 
-            b.output(newest, ScriptWorld::kMac, 1, "out", "run " + std::to_string(i) + "\n");
-            b.finish(newest, ScriptWorld::kMac, i == 1 ? 1 : 0);
+            bench.output(newest, ScriptWorld::kMac, 1, "out", "run " + std::to_string(i) + "\n");
+            bench.finish(newest, ScriptWorld::kMac, i == 1 ? 1 : 0);
         }
 
-        b.finish(newest, ScriptWorld::kPc, 0);
+        bench.finish(newest, ScriptWorld::kPc, 0);
         CommandOutput* out = commands->output();
         UPDRAFT_TRY_COMPARE(out->machines()->count(), 6, 15000);
         UPDRAFT_COMPARE(out->heading(), QString("Latest runs"));
         out->choose(QString::fromStdString(newest + "@" + ScriptWorld::kMac));
         UPDRAFT_TRY_COMPARE(out->feed()->text(), QString("run 0\n"), 10000);
         REQUIRE(out->about().startsWith("Exit code 0"));
-        b.look("schedules-6-runs");
+        bench.look("schedules-6-runs");
         const auto& rows = out->machines()->rows();
         const auto matches = [](const QVariantMap& r)
         {
@@ -206,64 +209,64 @@ public:
         UPDRAFT_TRY_COMPARE(out->feed()->text(), QString("run 1\n"), 10000);
 
         // runs that can't be asked for are no runs that never were: it says so, and the chosen one stays chosen
-        test::TestMachines::hideSchedule(b.server, id, true);
+        test::TestMachines::hideSchedule(bench.server, id, true);
         out->retry();
         UPDRAFT_TRY_COMPARE(out->state(), int(CommandOutput::Failed), 10000);
         REQUIRE(!out->words().isEmpty());
-        test::TestMachines::hideSchedule(b.server, id, false);
+        test::TestMachines::hideSchedule(bench.server, id, false);
         out->retry();
         UPDRAFT_TRY_COMPARE(out->machines()->count(), 6, 10000);
         UPDRAFT_COMPARE(out->chosen(), one);
         UPDRAFT_COMPARE(out->feed()->text(), QString("run 1\n"));
-        REQUIRE(QuickLook::click(b.w(), "showSchedule"));
-        UPDRAFT_COMPARE(b.desk()->rollouts()->view(), int(RolloutsDesk::Schedules));
-        UPDRAFT_COMPARE(b.d->chosen(), QString::fromStdString(id));
-        UPDRAFT_TRY_COMPARE(b.d->status(), QString("Active"), 10000);
+        REQUIRE(QuickLook::click(bench.w(), "showSchedule"));
+        UPDRAFT_COMPARE(bench.desk()->rollouts()->view(), int(RolloutsDesk::Schedules));
+        UPDRAFT_COMPARE(bench.d->chosen(), QString::fromStdString(id));
+        UPDRAFT_TRY_COMPARE(bench.d->status(), QString("Active"), 10000);
 
         for (const char* m : { ScriptWorld::kMac, ScriptWorld::kPc })
         {
-            b.says(id, m, "applied", "task-ended");
+            bench.says(id, m, "applied", "task-ended");
         }
 
-        b.desk()->rollouts()->setView(RolloutsDesk::Commands);
-        UPDRAFT_TRY((b.client.refresh(), commands->status() == "Done"), 15000);
+        bench.desk()->rollouts()->setView(RolloutsDesk::Commands);
+        UPDRAFT_TRY((bench.client.refresh(), commands->status() == "Done"), 15000);
     }
 
     // From the review of a script to the signed command, with the days in words.
     void aScriptGetsDaysInWords()
     {
-        SchedulesQuickBench b;
-        b.core.scriptDesk()->offer(
-            { b.script("bash", "echo clean\n").script, { false, {}, { ScriptWorld::kMac } }, 60, "clean.sh", {} });
-        RunReview* r = b.desk()->review();
-        UPDRAFT_TRY(QuickLook::item(b.w(), "when"), 10000);
-        r->times()->setOn(true);
-        r->times()->setKind(TimesForm::Words);
+        SchedulesQuickBench bench;
+        bench.core.scriptDesk()->offer(
+            { bench.script("bash", "echo clean\n").script, { false, {}, { ScriptWorld::kMac } }, 60, "clean.sh", {} });
+        RunReview* review = bench.desk()->review();
+        UPDRAFT_TRY(QuickLook::item(bench.w(), "when"), 10000);
+        review->times()->setOn(true);
+        review->times()->setKind(TimesForm::Words);
         QuickLook::settle();
-        UPDRAFT_TRY(QuickLook::enabled(b.w(), "yes"), 5000);
-        REQUIRE(QuickLook::item(b.w(), "nextRun"));
-        b.look("schedules-8-form");
-        QQuickItem* day = QuickLook::item(b.w(), "calendarDay");
+        UPDRAFT_TRY(QuickLook::enabled(bench.w(), "yes"), 5000);
+        REQUIRE(QuickLook::item(bench.w(), "nextRun"));
+        bench.look("schedules-8-form");
+        QQuickItem* day = QuickLook::item(bench.w(), "calendarDay");
         REQUIRE(day);
-        REQUIRE(QuickLook::enabled(b.w(), "calendarOn"));
-        REQUIRE(!QuickLook::enabled(b.w(), "calendarBack"));
-        const QVariantList before = r->times()->months();
-        REQUIRE(QuickLook::click(b.w(), "calendarOn"));
-        UPDRAFT_COMPARE(r->times()->months()[0].toMap()["name"].toString(), before[1].toMap()["name"].toString());
-        QTest::keyClick(b.w(), Qt::Key_Left); // the button still has the keyboard
-        UPDRAFT_COMPARE(r->times()->months(), before);
-        r->times()->setRule("every weekday");
+        REQUIRE(QuickLook::enabled(bench.w(), "calendarOn"));
+        REQUIRE(!QuickLook::enabled(bench.w(), "calendarBack"));
+        const QVariantList before = review->times()->months();
+        REQUIRE(QuickLook::click(bench.w(), "calendarOn"));
+        UPDRAFT_COMPARE(review->times()->months()[0].toMap()["name"].toString(), before[1].toMap()["name"].toString());
+        QTest::keyClick(bench.w(), Qt::Key_Left); // the button still has the keyboard
+        UPDRAFT_COMPARE(review->times()->months(), before);
+        review->times()->setRule("every weekday");
         QuickLook::settle();
-        REQUIRE(!r->whyNot().isEmpty());
-        REQUIRE(!QuickLook::enabled(b.w(), "yes"));
-        REQUIRE(!QuickLook::item(b.w(), "nextRun"));
-        b.look("schedules-9-form-wrong");
-        r->times()->setRule("every other Friday at 22:00 and 23:30");
-        UPDRAFT_TRY(QuickLook::enabled(b.w(), "yes"), 5000);
-        REQUIRE(QuickLook::click(b.w(), "yes"));
-        UPDRAFT_TRY_COMPARE(b.sent(), 1, 10000);
-        UPDRAFT_COMPARE(b.newest()["schedule"]["kind"].asString(), std::string("rule"));
-        UPDRAFT_COMPARE(b.newest()["schedule"]["rule"].asString(),
+        REQUIRE(!review->whyNot().isEmpty());
+        REQUIRE(!QuickLook::enabled(bench.w(), "yes"));
+        REQUIRE(!QuickLook::item(bench.w(), "nextRun"));
+        bench.look("schedules-9-form-wrong");
+        review->times()->setRule("every other Friday at 22:00 and 23:30");
+        UPDRAFT_TRY(QuickLook::enabled(bench.w(), "yes"), 5000);
+        REQUIRE(QuickLook::click(bench.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(bench.sent(), 1, 10000);
+        UPDRAFT_COMPARE(bench.newest()["schedule"]["kind"].asString(), std::string("rule"));
+        UPDRAFT_COMPARE(bench.newest()["schedule"]["rule"].asString(),
                         std::string("every other Friday at 22:00 and 23:30"));
     }
 
@@ -285,17 +288,17 @@ public:
 
     void whatWasThereStaysAndSaysHowOldItIs()
     {
-        SchedulesQuickBench b;
-        b.quietly(b.timed("Reports"));
-        UPDRAFT_TRY_COMPARE(b.d->list()->count(), 1, 15000);
-        b.owned.reset();
-        b.d->retry();
-        UPDRAFT_TRY(QuickLook::text(b.w(), "stale").startsWith("Not updated since "), 20000);
-        UPDRAFT_COMPARE(b.d->list()->count(), 1);
-        b.look("schedules-7-old");
-        b.d->empty();
-        b.d->retry();
-        UPDRAFT_TRY_COMPARE(b.d->state(), int(SchedulesDesk::Failed), 20000);
+        SchedulesQuickBench bench;
+        bench.quietly(bench.timed("Reports"));
+        UPDRAFT_TRY_COMPARE(bench.d->list()->count(), 1, 15000);
+        bench.owned.reset();
+        bench.d->retry();
+        UPDRAFT_TRY(QuickLook::text(bench.w(), "stale").startsWith("Not updated since "), 20000);
+        UPDRAFT_COMPARE(bench.d->list()->count(), 1);
+        bench.look("schedules-7-old");
+        bench.d->empty();
+        bench.d->retry();
+        UPDRAFT_TRY_COMPARE(bench.d->state(), int(SchedulesDesk::Failed), 20000);
     }
 };
 

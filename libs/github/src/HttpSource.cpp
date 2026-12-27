@@ -19,25 +19,25 @@ HttpSource::HttpSource(std::string base, std::string auth, io::HttpClient& http,
         m_base += '/';
     }
 
-    if (const auto u = base::Url::parse(m_base))
+    if (const auto url = base::Url::parse(m_base))
     {
-        m_basePath = u->path();
+        m_basePath = url->path();
     }
 }
 
 io::HttpRequest HttpSource::downloadRequest(const std::string& url) const
 {
-    io::HttpRequest r;
-    r.url = url;
-    r.setHeader("User-Agent", m_ua);
-    r.timeoutMs = 30000;
+    io::HttpRequest request;
+    request.url = url;
+    request.setHeader("User-Agent", m_ua);
+    request.timeoutMs = 30000;
 
     if (!m_auth.empty() && sameOrigin(url))
     {
-        r.setHeader("Authorization", m_auth);
+        request.setHeader("Authorization", m_auth);
     }
 
-    return r;
+    return request;
 }
 
 void HttpSource::fetchPolicyFile(const std::string& path, const std::string& etag, Done<FetchedFile> cb)
@@ -52,11 +52,11 @@ void HttpSource::fetchPolicyFile(const std::string& path, const std::string& eta
         });
     }
 
-    io::HttpRequest r = downloadRequest(StaticLayout::under(m_base, path));
+    io::HttpRequest request = downloadRequest(StaticLayout::under(m_base, path));
 
     if (!etag.empty())
     {
-        r.setHeader("If-None-Match", etag);
+        request.setHeader("If-None-Match", etag);
     }
 
     auto prompt = [cb = std::move(cb), path](base::Result<HttpResult> res)
@@ -66,13 +66,13 @@ void HttpSource::fetchPolicyFile(const std::string& path, const std::string& eta
             return cb(res.error());
         }
 
-        FetchedFile f;
-        f.etag = res->header("ETag");
+        FetchedFile file;
+        file.etag = res->header("ETag");
 
         if (res->status == 304)
         {
-            f.notModified = true;
-            return cb(std::move(f));
+            file.notModified = true;
+            return cb(std::move(file));
         }
 
         if (res->status == 404)
@@ -95,11 +95,11 @@ void HttpSource::fetchPolicyFile(const std::string& path, const std::string& eta
             });
         }
 
-        f.bytes = std::move(res->body);
-        cb(std::move(f));
+        file.bytes = std::move(res->body);
+        cb(std::move(file));
     };
 
-    HttpGet::run(m_http, std::move(r), 4 * 1024 * 1024, std::move(prompt));
+    HttpGet::run(m_http, std::move(request), 4 * 1024 * 1024, std::move(prompt));
 }
 
 void HttpSource::releaseByTag(const std::string& product, const RepoRef&, const std::string& tag, Done<Release> cb)
@@ -150,9 +150,9 @@ void HttpSource::releaseByTag(const std::string& product, const RepoRef&, const 
 
 void HttpSource::fetchAsset(const ReleaseAsset& asset, Done<std::string> cb, std::int64_t maxBytes)
 {
-    const auto u = base::Url::parse(asset.apiUrl);
+    const auto url = base::Url::parse(asset.apiUrl);
     // both paths as encoded: the base was encoded by its owner, asset URLs by StaticLayout
-    if (!u || !sameOrigin(asset.apiUrl) || u->path().rfind(m_basePath, 0) != 0)
+    if (!url || !sameOrigin(asset.apiUrl) || url->path().rfind(m_basePath, 0) != 0)
     {
         return cb(base::Error
         {

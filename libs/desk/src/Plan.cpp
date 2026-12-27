@@ -13,20 +13,20 @@ namespace updraft::desk
 
 std::string Plan::text() const
 {
-    std::string s;
-    put(&s, moved.size());
+    std::string text;
+    put(&text, moved.size());
 
     for (const Moved& m : moved)
     {
-        put(&s, std::uint16_t(m.dx));
-        put(&s, std::uint16_t(m.dy));
-        put(&s, m.tiles.size());
-        steps(&s, m.tiles);
+        put(&text, std::uint16_t(m.dx));
+        put(&text, std::uint16_t(m.dy));
+        put(&text, m.tiles.size());
+        steps(&text, m.tiles);
     }
 
     for (const Pairs* p : { &kept, &leaving })
     {
-        put(&s, p->size());
+        put(&text, p->size());
         std::vector<std::uint16_t> tiles;
         std::vector<std::uint16_t> slots;
 
@@ -36,11 +36,11 @@ std::string Plan::text() const
             slots.push_back(slot);
         }
 
-        steps(&s, tiles);
-        steps(&s, slots);
+        steps(&text, tiles);
+        steps(&text, slots);
     }
 
-    return s;
+    return text;
 }
 
 bool Plan::read(std::string_view s, const TileGrid& g, Plan* out)
@@ -54,24 +54,24 @@ bool Plan::read(std::string_view s, const TileGrid& g, Plan* out)
 
     for (; moves > 0; --moves)
     {
-        Moved m;
-        m.dx = std::int16_t(take(&s));
-        m.dy = std::int16_t(take(&s));
+        Moved moved;
+        moved.dx = std::int16_t(take(&s));
+        moved.dy = std::int16_t(take(&s));
 
-        if (!read(&s, take(&s), &m.tiles))
+        if (!read(&s, take(&s), &moved.tiles))
         {
             return false;
         }
 
-        for (const std::uint16_t t : m.tiles)
+        for (const std::uint16_t t : moved.tiles)
         {
-            if (!inside(g, t, m))
+            if (!inside(g, t, moved))
             {
                 return false;
             }
         }
 
-        out->moved.push_back(std::move(m));
+        out->moved.push_back(std::move(moved));
     }
 
     for (Pairs* p : { &out->kept, &out->leaving })
@@ -106,10 +106,10 @@ bool Plan::inside(const TileGrid& g, std::uint32_t tile, const Moved& m)
         return false;
     }
 
-    const Rect t = g.tile(tile);
-    const int x = t.x + m.dx;
-    const int y = t.y + m.dy;
-    return x >= 0 && y >= 0 && x + t.width <= g.width && y + t.height <= g.height;
+    const Rect rect = g.tile(tile);
+    const int x = rect.x + m.dx;
+    const int y = rect.y + m.dy;
+    return x >= 0 && y >= 0 && x + rect.width <= g.width && y + rect.height <= g.height;
 }
 
 std::uint16_t Plan::take(std::string_view* s)
@@ -120,9 +120,9 @@ std::uint16_t Plan::take(std::string_view* s)
         return 0xFFFF;
     }
 
-    const auto v = std::uint16_t(static_cast<unsigned char>((*s)[0]) | static_cast<unsigned char>((*s)[1]) << 8);
+    const auto result = std::uint16_t(static_cast<unsigned char>((*s)[0]) | static_cast<unsigned char>((*s)[1]) << 8);
     s->remove_prefix(2);
-    return v;
+    return result;
 }
 
 bool Plan::read(std::string_view* s, std::size_t n, std::vector<std::uint16_t>* out)

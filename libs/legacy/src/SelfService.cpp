@@ -127,14 +127,14 @@ bool Engine::askForHelp(const std::string& subject, const std::string& note, std
                     " requests a day can be sent. Ask again tomorrow.");
     }
 
-    HelpRequest r;
-    r.at = base::Time::toIso(m_host.now());
-    r.subject = subject;
-    r.note = Text::trimmed(Charset::toUtf8(note, m_host.charset()));
-    r.id = base::Crypto::sha256Hex("updraft help request\n" + scopeId() + "\n" + r.at + "\n" +
-                                   (m_state.help.empty() ? std::string() : m_state.help.back().id))
-               .substr(0, 24);
-    const std::string problem = r.problem();
+    HelpRequest request;
+    request.at = base::Time::toIso(m_host.now());
+    request.subject = subject;
+    request.note = Text::trimmed(Charset::toUtf8(note, m_host.charset()));
+    request.id = base::Crypto::sha256Hex("updraft help request\n" + scopeId() + "\n" + request.at + "\n" +
+                                         (m_state.help.empty() ? std::string() : m_state.help.back().id))
+                     .substr(0, 24);
+    const std::string problem = request.problem();
 
     if (problem == "note-missing")
     {
@@ -152,14 +152,15 @@ bool Engine::askForHelp(const std::string& subject, const std::string& note, std
     }
 
     State next = m_state;
-    next.help.push_back({ r.id, m_host.now(), r.subject, {} });
+    next.help.push_back({ request.id, m_host.now(), request.subject, {} });
 
     if (next.help.size() > State::kMaxHelp)
     {
         next.help.erase(next.help.begin());
     }
 
-    next.report(base::Json().set("type", "help_request").set("machine", scopeId()).set("request", r.toJson()).dump());
+    next.report(
+        base::Json().set("type", "help_request").set("machine", scopeId()).set("request", request.toJson()).dump());
     return save(std::move(next), why);
 }
 

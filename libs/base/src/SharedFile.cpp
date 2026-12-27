@@ -26,10 +26,10 @@ namespace updraft::base
 #ifdef _WIN32
 bool SharedFile::read(const fs::path& p, std::size_t max, std::string* data, bool* tooLarge)
 {
-    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE handle = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 
-    if (h == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
         return false;
     }
@@ -38,7 +38,7 @@ bool SharedFile::read(const fs::path& p, std::size_t max, std::string* data, boo
     DWORD got = 0;
     bool ok = true;
 
-    while ((ok = ReadFile(h, buf, sizeof buf, &got, nullptr) != 0) && got > 0)
+    while ((ok = ReadFile(handle, buf, sizeof buf, &got, nullptr) != 0) && got > 0)
     {
         data->append(buf, got);
 
@@ -50,7 +50,7 @@ bool SharedFile::read(const fs::path& p, std::size_t max, std::string* data, boo
         }
     }
 
-    CloseHandle(h);
+    CloseHandle(handle);
     return ok;
 }
 

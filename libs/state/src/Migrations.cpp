@@ -5,7 +5,7 @@ namespace updraft::migrations
 
 const std::vector<std::vector<std::string>>& all()
 {
-    static const std::vector<std::vector<std::string>> m =
+    static const std::vector<std::vector<std::string>> list =
     {
         // v1: base schema
         {
@@ -101,7 +101,7 @@ const std::vector<std::vector<std::string>>& all()
         },
     };
 
-    return m;
+    return list;
 }
 
 } // namespace updraft::migrations

@@ -91,29 +91,29 @@ public:
         QRandomGenerator rng(4242);
         const auto key = [&]
         {
-            QString k = parts[rng.bounded(2)];
+            QString part = parts[rng.bounded(2)];
 
             for (int i = int(rng.bounded(3)); i > 0; --i)
             {
-                k += "\\" + parts[2 + rng.bounded(parts.size() - 2)];
+                part += "\\" + parts[2 + rng.bounded(parts.size() - 2)];
             }
 
-            return k;
+            return part;
         };
 
         for (int run = 0; run < 40; ++run)
         {
             QTemporaryDir qdir;
             QTemporaryDir sdir;
-            reference::FileRegistry q(qdir.path());
+            reference::FileRegistry registry(qdir.path());
             std::string err;
-            auto s = Registry::open(sdir.path().toStdString(), &err);
-            REQUIRE_MESSAGE(s, err.c_str());
+            auto currentRegistry = Registry::open(sdir.path().toStdString(), &err);
+            REQUIRE_MESSAGE(currentRegistry, err.c_str());
 
             for (int step = 0; step < 200; ++step)
             {
-                const QString k = key();
-                const QString n = names[rng.bounded(names.size())];
+                const QString text = key();
+                const QString name = names[rng.bounded(names.size())];
 
                 const QString data = QString::number(rng.bounded(1000)) + (rng.bounded(2) ? "é\n" : "");
                 QString qerr;
@@ -122,24 +122,27 @@ public:
                 case 0:
                 case 1:
                 case 2:
-                    REQUIRE(q.set(k, n, { "sz", data }, &qerr) ==
-                            s->set(k.toStdString(), n.toStdString(), { "sz", data.toStdString() }, &err));
+                    REQUIRE(registry.set(text, name, { "sz", data }, &qerr) ==
+                            currentRegistry->set(text.toStdString(), name.toStdString(), { "sz", data.toStdString() },
+                                                 &err));
                     break;
                 case 3:
-                    REQUIRE(q.removeValue(k, n, &qerr) == s->removeValue(k.toStdString(), n.toStdString(), &err));
+                    REQUIRE(registry.removeValue(text, name, &qerr) ==
+                            currentRegistry->removeValue(text.toStdString(), name.toStdString(), &err));
                     break;
                 case 4:
-                    REQUIRE(q.removeTree(k, &qerr) == s->removeTree(k.toStdString(), &err));
+                    REQUIRE(registry.removeTree(text, &qerr) == currentRegistry->removeTree(text.toStdString(), &err));
                     break;
                 case 5:
-                    UPDRAFT_COMPARE(q.removeKeyIfEmpty(k), s->removeKeyIfEmpty(k.toStdString()));
+                    UPDRAFT_COMPARE(registry.removeKeyIfEmpty(text),
+                                    currentRegistry->removeKeyIfEmpty(text.toStdString()));
                     break;
                 case 6:
                 {
-                    const reference::RegTree snap = q.snapshot(k);
-                    REQUIRE(fromQt(snap) == s->snapshot(k.toStdString()));
-                    q.restoreTree(snap, &qerr);
-                    s->restoreTree(fromQt(snap), &err);
+                    const reference::RegTree snap = registry.snapshot(text);
+                    REQUIRE(fromQt(snap) == currentRegistry->snapshot(text.toStdString()));
+                    registry.restoreTree(snap, &qerr);
+                    currentRegistry->restoreTree(fromQt(snap), &err);
                     break;
                 }
                 default:
@@ -148,8 +151,8 @@ public:
 
                 reference::RegValue qv;
                 RegValue sv;
-                const bool qh = q.get(k, n, &qv);
-                const bool sh = s->get(k.toStdString(), n.toStdString(), &sv);
+                const bool qh = registry.get(text, name, &qv);
+                const bool sh = currentRegistry->get(text.toStdString(), name.toStdString(), &sv);
                 UPDRAFT_COMPARE(sh, qh);
 
                 if (qh)
@@ -157,7 +160,7 @@ public:
                     UPDRAFT_COMPARE(QString::fromStdString(sv.data), qv.data);
                 }
 
-                UPDRAFT_COMPARE(s->keyExists(k.toStdString()), q.keyExists(k));
+                UPDRAFT_COMPARE(currentRegistry->keyExists(text.toStdString()), registry.keyExists(text));
             }
 
             // what was saved reads back the same
@@ -173,24 +176,24 @@ public:
         QTemporaryDir dir;
 
         {
-            reference::FileRegistry q(dir.path());
+            reference::FileRegistry registry(dir.path());
             QString err;
-            q.set("HKCU\\Software\\Ünï", "Näme", { "expand", "%HOME%\\x" }, &err);
-            q.set("HKLM\\Software\\Empty", "", { "dword", "1" }, &err);
-            q.removeValue("HKLM\\Software\\Empty", "", &err); // leaves an empty key behind
+            registry.set("HKCU\\Software\\Ünï", "Näme", { "expand", "%HOME%\\x" }, &err);
+            registry.set("HKLM\\Software\\Empty", "", { "dword", "1" }, &err);
+            registry.removeValue("HKLM\\Software\\Empty", "", &err); // leaves an empty key behind
         }
 
         std::string err;
-        auto s = Registry::open(dir.path().toStdString(), &err);
-        REQUIRE_MESSAGE(s, err.c_str());
-        RegValue v;
-        REQUIRE(s->get("HKCU\\SOFTWARE\\ÜNÏ", "NÄME", &v));
-        UPDRAFT_COMPARE(v, (RegValue
+        auto registry = Registry::open(dir.path().toStdString(), &err);
+        REQUIRE_MESSAGE(registry, err.c_str());
+        RegValue value;
+        REQUIRE(registry->get("HKCU\\SOFTWARE\\ÜNÏ", "NÄME", &value));
+        UPDRAFT_COMPARE(value, (RegValue
         {
             "expand",
             "%HOME%\\x"
         }));
-        REQUIRE(s->keyExists("hklm\\software\\empty"));
+        REQUIRE(registry->keyExists("hklm\\software\\empty"));
     }
 
     void keysMatchTheQtCanonicalForm()

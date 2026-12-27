@@ -13,39 +13,39 @@ using namespace updraft::live;
 
 void Server::start(std::uint16_t port)
 {
-    Hub::Hooks h;
-    h.now = [this](const Hub::Who&, const Hello& hello) -> std::optional<Hub::Now>
+    Hub::Hooks hooks;
+    hooks.now = [this](const Hub::Who&, const Hello& hello) -> std::optional<Hub::Now>
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
 
         if (!m_allowed)
         {
             return std::nullopt;
         }
 
-        Hub::Now n;
-        n.key = hello.fields["machine"].asString();
+        Hub::Now now;
+        now.key = hello.fields["machine"].asString();
 
         for (const auto& [topic, version] : hello.topics)
         {
             if (m_versions.contains(topic))
             {
-                n.topics[topic] = m_versions[topic];
+                now.topics[topic] = m_versions[topic];
             }
         }
 
-        return n;
+        return now;
     };
 
-    hub = std::make_unique<Hub>(m_options, std::move(h));
-    http::HttpServer::Options o;
-    o.port = port;
+    hub = std::make_unique<Hub>(m_options, std::move(hooks));
+    http::HttpServer::Options options;
+    options.port = port;
     const auto onRequest = [this](const http::ResponderPtr& s, const http::Request& r)
     {
         handle(s, r);
     };
 
-    m_http = std::make_unique<http::HttpServer>(o, onRequest);
+    m_http = std::make_unique<http::HttpServer>(options, onRequest);
     std::string err;
     REQUIRE_MESSAGE(m_http->start(&err), err);
 }
@@ -53,7 +53,7 @@ void Server::start(std::uint16_t port)
 void Server::set(const std::string& topic, const std::string& version)
 {
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         m_versions[topic] = version;
     }
 

@@ -38,20 +38,20 @@ QString LocalCopy::shaProblem(const QString& typed)
 
 LocalCopy::Identity LocalCopy::hash(const QString& path)
 {
-    QFile f(path);
+    QFile file(path);
 
-    if (!f.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly))
     {
         return {};
     }
 
-    const double total = double(std::max<qint64>(f.size(), 1));
+    const double total = double(std::max<qint64>(file.size(), 1));
     base::Sha256 sum;
     Identity out;
 
-    while (!f.atEnd() && !m_job.cancelled())
+    while (!file.atEnd() && !m_job.cancelled())
     {
-        const QByteArray part = f.read(1 << 22);
+        const QByteArray part = file.read(1 << 22);
 
         if (part.isEmpty())
         {
@@ -71,7 +71,7 @@ LocalCopy::Identity LocalCopy::hash(const QString& path)
 
     out.name = QFileInfo(path).fileName();
     out.sha = QString::fromStdString(base::Crypto::toHex(sum.finish()));
-    out.ok = f.error() == QFile::NoError;
+    out.ok = file.error() == QFile::NoError;
     return out;
 }
 
@@ -79,10 +79,10 @@ bool LocalCopy::read(const QString& path, Took took)
 {
     auto err = [this, path, took = std::move(took)]() -> std::function<void()>
     {
-        const Identity i = hash(path);
-        return [took, i]
+        const Identity identity = hash(path);
+        return [took, identity]
         {
-            took(i);
+            took(identity);
         };
     };
 

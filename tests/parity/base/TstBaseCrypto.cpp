@@ -25,11 +25,11 @@ public:
                 data += char((i * 131 + n) & 0xff);
             }
 
-            const QByteArray q = QByteArray::fromStdString(data);
+            const QByteArray text = QByteArray::fromStdString(data);
             UPDRAFT_COMPARE(LegacyDigest::md5(data),
-                            QCryptographicHash::hash(q, QCryptographicHash::Md5).toStdString());
+                            QCryptographicHash::hash(text, QCryptographicHash::Md5).toStdString());
             UPDRAFT_COMPARE(LegacyDigest::sha1(data),
-                            QCryptographicHash::hash(q, QCryptographicHash::Sha1).toStdString());
+                            QCryptographicHash::hash(text, QCryptographicHash::Sha1).toStdString());
         }
     }
 };

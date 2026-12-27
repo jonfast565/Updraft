@@ -123,9 +123,9 @@ std::string Script::nativePaths(std::string text) const
 {
     for (const std::string& name : m_folderVars)
     {
-        if (const std::string v = var(name); v.size() > 3)
+        if (const std::string currentVar = var(name); currentVar.size() > 3)
         {
-            text = Text::replaceAll(text, v, m_ground.written(v));
+            text = Text::replaceAll(text, currentVar, m_ground.written(currentVar));
         }
     }
 
@@ -141,39 +141,40 @@ std::string Script::start(const Call& c, bool wait, int* code)
         return "there is no program";
     }
 
-    RunRequest r;
+    RunRequest request;
     const bool alone = line[0].find_first_of("/\\") == std::string::npos;
-    r.file = alone ? m_ground.computer.find(line[0]) : m_ground.native(path(line[0]));
+    request.file = alone ? m_ground.computer.find(line[0]) : m_ground.native(path(line[0]));
 
-    if (r.file.empty())
+    if (request.file.empty())
     {
         return line[0] + " is not on this computer";
     }
 
     for (std::size_t i = 1; i < line.size(); ++i)
     {
-        const std::string a = nativePaths(line[i]);
-        r.args.push_back(
-            m_ground.host.paths().style() == Paths::Style::Posix ? a : Charset::fromUtf8(a, m_ground.host.charset()));
+        const std::string text = nativePaths(line[i]);
+        request.args.push_back(m_ground.host.paths().style() == Paths::Style::Posix
+                                   ? text
+                                   : Charset::fromUtf8(text, m_ground.host.charset()));
     }
 
     std::int64_t ms = 0;
-    r.timeoutSeconds = Text::toInt64(c.flag("timeout"), &ms) && ms > 0
-                           ? int(std::min<std::int64_t>(ms / 1000 + 1, m_seconds))
-                           : std::min(600, m_seconds);
-    r.attended = !wait;
-    r.folder = m_work;
+    request.timeoutSeconds = Text::toInt64(c.flag("timeout"), &ms) && ms > 0
+                                 ? int(std::min<std::int64_t>(ms / 1000 + 1, m_seconds))
+                                 : std::min(600, m_seconds);
+    request.attended = !wait;
+    request.folder = m_work;
 
     if (isFolder(var("OUTDIR")))
     {
-        r.startIn = m_ground.native(var("OUTDIR"));
+        request.startIn = m_ground.native(var("OUTDIR"));
     }
 
-    const RunResult done = m_ground.host.runInstalled(r);
+    const RunResult done = m_ground.host.runInstalled(request);
 
     if (done.end == RunResult::End::TimedOut)
     {
-        return line[0] + " did not finish in " + std::to_string(r.timeoutSeconds) + " s";
+        return line[0] + " did not finish in " + std::to_string(request.timeoutSeconds) + " s";
     }
 
     if (done.end == RunResult::End::NotStarted || (wait && done.end == RunResult::End::Unknown))
@@ -210,16 +211,17 @@ std::string Script::execWait(const Call& c)
 
 std::string Script::readEnv(const Call& c)
 {
-    const auto v = m_ground.computer.variable(c.a[1]);
-    result(c.a[0], v ? std::optional<std::string>(Charset::toUtf8(*v, m_ground.host.charset())) : std::nullopt);
+    const auto variable = m_ground.computer.variable(c.a[1]);
+    result(c.a[0],
+           variable ? std::optional<std::string>(Charset::toUtf8(*variable, m_ground.host.charset())) : std::nullopt);
     return {};
 }
 
 std::string Script::writeValue(const std::string& key, const std::string& name, const RegValue& value)
 {
-    Registry* r = m_ground.computer.registry();
+    Registry* registry = m_ground.computer.registry();
 
-    if (!r)
+    if (!registry)
     {
         return "this system has no registry";
     }
@@ -231,12 +233,12 @@ std::string Script::writeValue(const std::string& key, const std::string& name, 
 
     base::Json::Array undo;
 
-    for (std::string k = key; k.find('\\') != std::string::npos && !r->exists(k); k.resize(k.rfind('\\')))
+    for (std::string k = key; k.find('\\') != std::string::npos && !registry->exists(k); k.resize(k.rfind('\\')))
     {
         undo.insert(undo.begin(), Journal::key(k, false));
     }
 
-    undo.push_back(Journal::value(key, name, r->read(key, name)));
+    undo.push_back(Journal::value(key, name, registry->read(key, name)));
 
     std::string why;
     if (!m_journal.record(std::move(undo), &why))
@@ -244,7 +246,7 @@ std::string Script::writeValue(const std::string& key, const std::string& name, 
         return why;
     }
 
-    if (!r->write(key, name, value))
+    if (!registry->write(key, name, value))
     {
         return "cannot write " + key;
     }
@@ -289,30 +291,32 @@ std::string Script::writeQword(const Call& c)
 
 std::string Script::readReg(const Call& c)
 {
-    const Registry* r = m_ground.computer.registry();
+    const Registry* registry = m_ground.computer.registry();
     const std::string key = Registry::key(c.a[1], c.a[2]);
 
-    if (!r || key.empty())
+    if (!registry || key.empty())
     {
         return "that is no registry key";
     }
 
-    const auto v = r->read(key, c.a[3]);
-    result(c.a[0], v ? std::optional<std::string>(Charset::toUtf8(v->shown(), m_ground.host.charset())) : std::nullopt);
+    const auto readRegistry = registry->read(key, c.a[3]);
+    result(c.a[0], readRegistry
+                       ? std::optional<std::string>(Charset::toUtf8(readRegistry->shown(), m_ground.host.charset()))
+                       : std::nullopt);
     return {};
 }
 
 std::string Script::deleteValue(const Call& c)
 {
-    Registry* r = m_ground.computer.registry();
+    Registry* registry = m_ground.computer.registry();
     const std::string key = Registry::key(c.a[0], c.a[1]);
 
-    if (!r || key.empty())
+    if (!registry || key.empty())
     {
         return "that is no registry key";
     }
 
-    const auto before = r->read(key, c.a[2]);
+    const auto before = registry->read(key, c.a[2]);
     std::string why;
 
     if (!before)
@@ -325,20 +329,20 @@ std::string Script::deleteValue(const Call& c)
         return why;
     }
 
-    return r->remove(key, c.a[2]) ? std::string() : "cannot change " + key;
+    return registry->remove(key, c.a[2]) ? std::string() : "cannot change " + key;
 }
 
 std::string Script::deleteKey(const Call& c)
 {
-    Registry* r = m_ground.computer.registry();
+    Registry* registry = m_ground.computer.registry();
     const std::string top = Registry::key(c.a[0], c.a[1]);
 
-    if (!r || top.find('\\') == std::string::npos)
+    if (!registry || top.find('\\') == std::string::npos)
     {
         return "that is no registry key";
     }
 
-    if (!r->exists(top))
+    if (!registry->exists(top))
     {
         return {};
     }
@@ -347,7 +351,7 @@ std::string Script::deleteKey(const Call& c)
 
     for (std::size_t i = 0; i < keys.size(); ++i)
     {
-        for (const std::string& sub : r->keys(keys[i]))
+        for (const std::string& sub : registry->keys(keys[i]))
         {
             keys.push_back(keys[i] + "\\" + sub);
         }
@@ -357,9 +361,9 @@ std::string Script::deleteKey(const Call& c)
 
     for (const std::string& k : keys)
     {
-        for (const std::string& n : r->names(k))
+        for (const std::string& n : registry->names(k))
         {
-            undo.push_back(Journal::value(k, n, r->read(k, n)));
+            undo.push_back(Journal::value(k, n, registry->read(k, n)));
         }
     }
 
@@ -376,12 +380,12 @@ std::string Script::deleteKey(const Call& c)
 
     for (auto k = keys.rbegin(); k != keys.rend(); ++k)
     {
-        for (const std::string& n : r->names(*k))
+        for (const std::string& n : registry->names(*k))
         {
-            r->remove(*k, n);
+            registry->remove(*k, n);
         }
 
-        if (!r->removeKey(*k))
+        if (!registry->removeKey(*k))
         {
             return "cannot remove " + *k;
         }
@@ -397,7 +401,7 @@ std::string Script::shortcut(const Call& c)
         return {}; // the program is there, only without a shortcut
     }
 
-    Shortcut s
+    Shortcut shortcut
     {
         path(c.a[0]),
         path(c.a[1]),
@@ -408,7 +412,10 @@ std::string Script::shortcut(const Call& c)
         words(c.arg(2))
     };
 
-    for (const std::string* v : { &s.path, &s.target, &s.arguments, &s.icon, &s.description, &s.folder })
+    for (const std::string* v :
+    {
+        &shortcut.path, &shortcut.target, &shortcut.arguments, &shortcut.icon, &shortcut.description, &shortcut.folder
+    })
     {
         const auto matches = [](char ch)
         {
@@ -421,23 +428,23 @@ std::string Script::shortcut(const Call& c)
         }
     }
 
-    const std::string ending = m_ground.computer.shortcutEnding(m_ground.native(s.target));
-    if (Paths::extension(s.path) != ending)
+    const std::string ending = m_ground.computer.shortcutEnding(m_ground.native(shortcut.target));
+    if (Paths::extension(shortcut.path) != ending)
     {
-        s.path += ending;
+        shortcut.path += ending;
     }
 
-    if (s.path == s.target)
+    if (shortcut.path == shortcut.target)
     {
         return {}; // installed right there already
     }
 
-    if (const std::string why = m_ground.impossible(Ground::nameOf(s.path)); !why.empty())
+    if (const std::string why = m_ground.impossible(Ground::nameOf(shortcut.path)); !why.empty())
     {
-        return Ground::nameOf(s.path) + " " + why;
+        return Ground::nameOf(shortcut.path) + " " + why;
     }
 
-    if (const std::string why = folder(Ground::folderOf(s.path)); !why.empty())
+    if (const std::string why = folder(Ground::folderOf(shortcut.path)); !why.empty())
     {
         return why;
     }
@@ -446,13 +453,13 @@ std::string Script::shortcut(const Call& c)
     std::map<std::string, std::string> backups;
     std::string why;
 
-    if (m_ground.there(s.path))
+    if (m_ground.there(shortcut.path))
     {
-        takesAway(s.path, &undo, &backups);
+        takesAway(shortcut.path, &undo, &backups);
     }
     else
     {
-        undo.push_back(Journal::removeFile(s.path));
+        undo.push_back(Journal::removeFile(shortcut.path));
     }
 
     if (!m_journal.record(std::move(undo), &why))
@@ -460,24 +467,24 @@ std::string Script::shortcut(const Call& c)
         return why;
     }
 
-    if (!backups.empty() && !m_ground.move(s.path, backups.begin()->second))
+    if (!backups.empty() && !m_ground.move(shortcut.path, backups.begin()->second))
     {
-        return "cannot replace " + s.path;
+        return "cannot replace " + shortcut.path;
     }
 
-    const std::string shown = s.path;
+    const std::string shown = shortcut.path;
 
-    for (std::string* p : { &s.path, &s.target })
+    for (std::string* p : { &shortcut.path, &shortcut.target })
     {
         *p = m_ground.native(*p);
     }
 
-    for (std::string* p : { &s.icon, &s.folder })
+    for (std::string* p : { &shortcut.icon, &shortcut.folder })
     {
         *p = p->empty() ? *p : m_ground.native(path(*p));
     }
 
-    if (why = m_ground.safe(shown) ? m_ground.computer.makeShortcut(s) : "cannot write " + shown; why.empty())
+    if (why = m_ground.safe(shown) ? m_ground.computer.makeShortcut(shortcut) : "cannot write " + shown; why.empty())
     {
         note("link", shown);
     }

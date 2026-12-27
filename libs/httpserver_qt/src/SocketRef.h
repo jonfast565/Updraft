@@ -29,7 +29,7 @@ struct SocketRef
     template <class F>
     void onSocketThread(F f)
     {
-        std::lock_guard g(lock);
+        std::lock_guard guard(lock);
 
         if (socket)
         {

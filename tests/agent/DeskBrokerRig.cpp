@@ -12,7 +12,7 @@ using namespace updraft::agent;
 
 DeskBrokerRig::DeskBrokerRig(AgentConfig::Desktop config)
 {
-    DeskBroker::Options o
+    DeskBroker::Options options
     {
         config,
         "https://fleet.example.com/",
@@ -25,63 +25,63 @@ DeskBrokerRig::DeskBrokerRig(AgentConfig::Desktop config)
         }
     };
 
-    DeskBroker::Host h;
-    h.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
+    DeskBroker::Host host;
+    host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
     {
         results[id] = { outcome, code };
     };
 
-    h.chunk = [this](const std::string&, const ScriptChunk& c)
+    host.chunk = [this](const std::string&, const ScriptChunk& c)
     {
         output += c.data;
     };
 
-    h.log = [this](const std::string&, const std::string& m)
+    host.log = [this](const std::string&, const std::string& m)
     {
         history.push_back(m);
     };
 
-    h.changed = [] {};
-    h.openApp = [this]
+    host.changed = [] {};
+    host.openApp = [this]
     {
         ++opened;
         return openProblem;
     };
 
-    h.openHelper = [this](const std::string& p)
+    host.openHelper = [this](const std::string& p)
     {
         ++helpers;
         pass = p;
         return helperProblem;
     };
 
-    h.lockScreen = [this]
+    host.lockScreen = [this]
     {
         ++locks;
     };
 
-    h.attention = [this]
+    host.attention = [this]
     {
         ++attentions;
         return std::string();
     };
 
-    h.nobody = [this]
+    host.nobody = [this]
     {
         return nobody;
     };
 
-    h.clock = [this]
+    host.clock = [this]
     {
         return clock;
     };
 
-    h.now = [this]
+    host.now = [this]
     {
         return now;
     };
 
-    broker = std::make_unique<DeskBroker>(test::TestLoop::loop(), std::move(o), std::move(h));
+    broker = std::make_unique<DeskBroker>(test::TestLoop::loop(), std::move(options), std::move(host));
 }
 
 void DeskBrokerRig::unattended(const std::string& state)
@@ -97,26 +97,26 @@ void DeskBrokerRig::unattended(const std::string& state)
 
 fleet::Command DeskBrokerRig::session(fleet::DesktopGrant::Scope scope) const
 {
-    fleet::Command c;
-    c.id = "cmd-1";
-    c.action = fleet::CommandAction::Desktop;
-    c.expires = now + std::chrono::minutes(10);
-    c.desktop.session = std::string(32, '1');
-    c.desktop.scope = scope;
-    c.desktop.minutes = 480;
-    c.desktop.viewerKey = std::string(32, 'v');
-    c.desktop.relay = "wss://fleet.example.com:8445";
-    return c;
+    fleet::Command command;
+    command.id = "cmd-1";
+    command.action = fleet::CommandAction::Desktop;
+    command.expires = now + std::chrono::minutes(10);
+    command.desktop.session = std::string(32, '1');
+    command.desktop.scope = scope;
+    command.desktop.minutes = 480;
+    command.desktop.viewerKey = std::string(32, 'v');
+    command.desktop.relay = "wss://fleet.example.com:8445";
+    return command;
 }
 
 std::string DeskBrokerRig::all() const
 {
-    std::string s = output;
+    std::string text = output;
 
     for (const std::string& h : history)
     {
-        s += h + "\n";
+        text += h + "\n";
     }
 
-    return s;
+    return text;
 }

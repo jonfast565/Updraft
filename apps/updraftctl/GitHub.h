@@ -44,11 +44,11 @@ public:
 
     publish::GitHubPublisher publisher() const
     {
-        publish::GitHubPublisher::Config c;
-        c.apiBase = m_config.apiBase;
-        c.token = m_config.token;
-        c.userAgent = m_config.userAgent;
-        return publish::GitHubPublisher(std::move(c));
+        publish::GitHubPublisher::Config config;
+        config.apiBase = m_config.apiBase;
+        config.token = m_config.token;
+        config.userAgent = m_config.userAgent;
+        return publish::GitHubPublisher(std::move(config));
     }
 
     publish::PolicyPublisher policies(const std::string& path, const std::string& branch) const;

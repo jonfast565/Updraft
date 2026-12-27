@@ -60,15 +60,15 @@ std::optional<Regex> Regex::compile(std::string_view pattern, std::string* err)
     }
 
     pcre2_code_free(bare);
-    auto c = std::make_unique<Code>();
-    c->code = compileRaw("\\A(?:" + std::string(pattern) + ")\\z", err, 5); // Qt's anchoredPattern()
+    auto code = std::make_unique<Code>();
+    code->code = compileRaw("\\A(?:" + std::string(pattern) + ")\\z", err, 5); // Qt's anchoredPattern()
 
-    if (!c->code)
+    if (!code->code)
     {
         return std::nullopt;
     }
 
-    return Regex(std::move(c));
+    return Regex(std::move(code));
 }
 
 std::optional<Regex> Regex::fromWildcard(std::string_view pattern, bool caseInsensitive)

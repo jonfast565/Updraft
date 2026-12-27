@@ -61,18 +61,18 @@ double SystemStats::cpuPercent(const CpuTimes& before, const CpuTimes& after)
 // "cpu  user nice system idle iowait irq softirq steal ...": idle and iowait are not busy.
 SystemStats::CpuTimes SystemStats::parseProcStat(std::string_view text)
 {
-    CpuTimes t;
+    CpuTimes times;
     const std::size_t end = text.find('\n');
     const std::vector<std::string> parts = Text::split(std::string(text.substr(0, end)), ' ');
 
     if (parts.empty() || parts[0] != "cpu")
     {
-        return t;
+        return times;
     }
 
-    std::vector<std::uint64_t> v;
+    std::vector<std::uint64_t> list;
 
-    for (std::size_t i = 1; i < parts.size() && v.size() < 8; ++i)
+    for (std::size_t i = 1; i < parts.size() && list.size() < 8; ++i)
     {
         if (parts[i].empty())
         {
@@ -83,25 +83,25 @@ SystemStats::CpuTimes SystemStats::parseProcStat(std::string_view text)
 
         if (!Text::toInt64(parts[i], &n) || n < 0 || n > kMaxTicks)
         {
-            return t;
+            return times;
         }
 
-        v.push_back(std::uint64_t(n));
+        list.push_back(std::uint64_t(n));
     }
 
-    if (v.size() < 4)
+    if (list.size() < 4)
     {
-        return t;
+        return times;
     }
 
-    for (std::uint64_t x : v)
+    for (std::uint64_t x : list)
     {
-        t.total += x;
+        times.total += x;
     }
 
-    t.busy = t.total - v[3] - (v.size() > 4 ? v[4] : 0);
-    t.valid = t.total > 0;
-    return t;
+    times.busy = times.total - list[3] - (list.size() > 4 ? list[4] : 0);
+    times.valid = times.total > 0;
+    return times;
 }
 
 // "Key:      12345 kB"
@@ -149,16 +149,16 @@ SystemStats::Space SystemStats::parseMeminfo(std::string_view text)
         haveAvailable = haveAvailable || field(line, "MemAvailable", &available);
     }
 
-    Space s;
+    Space space;
 
     if (!haveTotal || !haveAvailable || total == 0 || available > total)
     {
-        return s;
+        return space;
     }
 
-    s.totalBytes = std::int64_t(total) * 1024;
-    s.usedBytes = std::int64_t(total - available) * 1024;
-    return s;
+    space.totalBytes = std::int64_t(total) * 1024;
+    space.usedBytes = std::int64_t(total - available) * 1024;
+    return space;
 }
 
 #ifdef _WIN32
@@ -168,58 +168,58 @@ SystemStats::CpuTimes SystemStats::cpuTimes()
     FILETIME idle{};
     FILETIME kernel{};
     FILETIME user{};
-    CpuTimes t;
+    CpuTimes times;
 
     if (!GetSystemTimes(&idle, &kernel, &user))
     {
-        return t;
+        return times;
     }
 
-    t.total = std::uint64_t(ticks(kernel) + ticks(user)); // kernel time includes the idle time
-    t.busy = t.total - std::uint64_t(ticks(idle));
-    t.valid = t.total > 0;
-    return t;
+    times.total = std::uint64_t(ticks(kernel) + ticks(user)); // kernel time includes the idle time
+    times.busy = times.total - std::uint64_t(ticks(idle));
+    times.valid = times.total > 0;
+    return times;
 }
 
 SystemStats::Space SystemStats::memory()
 {
     MEMORYSTATUSEX m{};
     m.dwLength = sizeof m;
-    Space s;
+    Space space;
 
     if (!GlobalMemoryStatusEx(&m) || m.ullTotalPhys == 0)
     {
-        return s;
+        return space;
     }
 
-    s.totalBytes = std::int64_t(m.ullTotalPhys);
-    s.usedBytes = std::int64_t(m.ullTotalPhys - std::min(m.ullAvailPhys, m.ullTotalPhys));
-    return s;
+    space.totalBytes = std::int64_t(m.ullTotalPhys);
+    space.usedBytes = std::int64_t(m.ullTotalPhys - std::min(m.ullAvailPhys, m.ullTotalPhys));
+    return space;
 }
 
 SystemStats::Space SystemStats::disk(const std::string& dir)
 {
-    Space s;
-    std::filesystem::path d = Fs::existingParent(dir);
+    Space space;
+    std::filesystem::path existingParent = Fs::existingParent(dir);
     ULARGE_INTEGER freeToCaller{};
     ULARGE_INTEGER total{};
     ULARGE_INTEGER totalFree{};
 
-    if (!GetDiskFreeSpaceExW(d.c_str(), &freeToCaller, &total, &totalFree) || total.QuadPart == 0)
+    if (!GetDiskFreeSpaceExW(existingParent.c_str(), &freeToCaller, &total, &totalFree) || total.QuadPart == 0)
     {
-        return s;
+        return space;
     }
 
-    s.totalBytes = std::int64_t(total.QuadPart);
-    s.usedBytes = std::int64_t(total.QuadPart - std::min(totalFree.QuadPart, total.QuadPart));
-    return s;
+    space.totalBytes = std::int64_t(total.QuadPart);
+    space.usedBytes = std::int64_t(total.QuadPart - std::min(totalFree.QuadPart, total.QuadPart));
+    return space;
 }
 
 #else
 
 SystemStats::CpuTimes SystemStats::cpuTimes()
 {
-    CpuTimes t;
+    CpuTimes times;
 #ifdef __APPLE__
     host_cpu_load_info_data_t info{};
 
@@ -227,52 +227,52 @@ SystemStats::CpuTimes SystemStats::cpuTimes()
     if (host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, reinterpret_cast<host_info_t>(&info), &count) !=
         KERN_SUCCESS)
     {
-        return t;
+        return times;
     }
 
     for (unsigned i = 0; i < CPU_STATE_MAX; ++i)
     {
-        t.total += info.cpu_ticks[i];
+        times.total += info.cpu_ticks[i];
     }
 
-    t.busy = t.total - info.cpu_ticks[CPU_STATE_IDLE];
-    t.valid = t.total > 0;
+    times.busy = times.total - info.cpu_ticks[CPU_STATE_IDLE];
+    times.valid = times.total > 0;
 #elif defined(__HAIKU__)
     system_info si{};
 
     if (get_system_info(&si) != B_OK || si.cpu_count == 0)
     {
-        return t;
+        return times;
     }
 
     std::vector<cpu_info> cpus(si.cpu_count);
 
     if (get_cpu_info(0, si.cpu_count, cpus.data()) != B_OK)
     {
-        return t;
+        return times;
     }
 
     for (const cpu_info& c : cpus)
     {
-        t.busy += std::uint64_t(std::max<bigtime_t>(c.active_time, 0));
+        times.busy += std::uint64_t(std::max<bigtime_t>(c.active_time, 0));
     }
 
-    t.total = std::uint64_t(system_time()) * si.cpu_count; // microseconds since the start, for each processor
-    t.busy = std::min(t.busy, t.total);
-    t.valid = t.total > 0;
+    times.total = std::uint64_t(system_time()) * si.cpu_count; // microseconds since the start, for each processor
+    times.busy = std::min(times.busy, times.total);
+    times.valid = times.total > 0;
 #else
     if (const auto text = Fs::readFile("/proc/stat", 1 << 20))
     {
-        t = parseProcStat(*text);
+        times = parseProcStat(*text);
     }
 #endif
 
-    return t;
+    return times;
 }
 
 SystemStats::Space SystemStats::memory()
 {
-    Space s;
+    Space space;
 #ifdef __APPLE__
     std::int64_t total = 0;
     std::size_t size = sizeof total;
@@ -281,55 +281,55 @@ SystemStats::Space SystemStats::memory()
 
     if (sysctlbyname("hw.memsize", &total, &size, nullptr, 0) != 0 || total <= 0)
     {
-        return s;
+        return space;
     }
 
     if (host_statistics64(mach_host_self(), HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&vm), &count) !=
         KERN_SUCCESS)
     {
-        return s;
+        return space;
     }
 
     // what Activity Monitor calls memory used: app memory (without what can be purged), wired and compressed
     const std::int64_t pages = std::int64_t(vm.internal_page_count) - std::int64_t(vm.purgeable_count) +
                                std::int64_t(vm.wire_count) + std::int64_t(vm.compressor_page_count);
-    s.totalBytes = total;
-    s.usedBytes = std::clamp<std::int64_t>(pages * std::int64_t(sysconf(_SC_PAGESIZE)), 0, total);
+    space.totalBytes = total;
+    space.usedBytes = std::clamp<std::int64_t>(pages * std::int64_t(sysconf(_SC_PAGESIZE)), 0, total);
 #elif defined(__HAIKU__)
     system_info si{};
 
     if (get_system_info(&si) != B_OK)
     {
-        return s;
+        return space;
     }
 
-    s.totalBytes = std::int64_t(si.max_pages) * B_PAGE_SIZE;
-    s.usedBytes = std::min<std::int64_t>(std::int64_t(si.used_pages) * B_PAGE_SIZE,
-                                         s.totalBytes); // without the cache, which it counts apart
+    space.totalBytes = std::int64_t(si.max_pages) * B_PAGE_SIZE;
+    space.usedBytes = std::min<std::int64_t>(std::int64_t(si.used_pages) * B_PAGE_SIZE,
+                                             space.totalBytes); // without the cache, which it counts apart
 #else
     if (const auto text = Fs::readFile("/proc/meminfo", 1 << 20))
     {
-        s = parseMeminfo(*text);
+        space = parseMeminfo(*text);
     }
 #endif
 
-    return s;
+    return space;
 }
 
 SystemStats::Space SystemStats::disk(const std::string& dir)
 {
-    Space s;
+    Space space;
     std::error_code ec;
     const std::filesystem::space_info info = std::filesystem::space(Fs::existingParent(dir), ec);
 
     if (ec || info.capacity == 0)
     {
-        return s;
+        return space;
     }
 
-    s.totalBytes = std::int64_t(info.capacity);
-    s.usedBytes = std::int64_t(info.capacity - std::min(info.free, info.capacity));
-    return s;
+    space.totalBytes = std::int64_t(info.capacity);
+    space.usedBytes = std::int64_t(info.capacity - std::min(info.free, info.capacity));
+    return space;
 }
 
 #endif

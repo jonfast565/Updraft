@@ -26,14 +26,14 @@ QIcon SetupWindow::icon() const
         return QIcon(QPixmap::fromImage(m_wizard.icon()));
     }
 
-    QIcon i;
+    QIcon icon;
 
     for (const int px : { 16, 32, 64, 128 })
     {
-        i.addPixmap(ui_style::installerMark(px, 1.0, m_wizard.accent()));
+        icon.addPixmap(ui_style::installerMark(px, 1.0, m_wizard.accent()));
     }
 
-    return i;
+    return icon;
 }
 
 void SetupWindow::show()

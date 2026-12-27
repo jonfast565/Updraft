@@ -115,7 +115,7 @@ ImagePtr KeptTilesDecoder::decode(const Packet& p, std::string* err)
         return refuse("a picture of an impossible size");
     }
 
-    const TileGrid g
+    const TileGrid grid
     {
         p.width,
         p.height
@@ -135,7 +135,7 @@ ImagePtr KeptTilesDecoder::decode(const Packet& p, std::string* err)
     std::string_view data = p.data;
     Plan plan;
 
-    if (!State::read(&data, g, &plan))
+    if (!State::read(&data, grid, &plan))
     {
         return refuse("a damaged picture");
     }
@@ -164,7 +164,7 @@ ImagePtr KeptTilesDecoder::decode(const Packet& p, std::string* err)
         }
         else
         {
-            d->apply(plan, g, next.get());
+            d->apply(plan, grid, next.get());
         }
 
         return next.get();
@@ -174,7 +174,7 @@ ImagePtr KeptTilesDecoder::decode(const Packet& p, std::string* err)
     {
         begin();
     }
-    else if (!d->pack.draw(data, g, p.key, begin))
+    else if (!d->pack.draw(data, grid, p.key, begin))
     {
         return refuse("a damaged picture");
     }

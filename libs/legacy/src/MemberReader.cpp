@@ -10,30 +10,30 @@ namespace updraft::legacy
 
 base::Json MemberReader::write(const State::Member& m)
 {
-    base::Json o = base::Json()
-                       .set("machine", m.machine)
-                       .set("realm", m.realm)
-                       .set("code", m.code)
-                       .set("made", base::Time::toIso(m.made))
-                       .set("counter", m.counter)
-                       .set("run", m.run);
+    base::Json json = base::Json()
+                          .set("machine", m.machine)
+                          .set("realm", m.realm)
+                          .set("code", m.code)
+                          .set("made", base::Time::toIso(m.made))
+                          .set("counter", m.counter)
+                          .set("run", m.run);
 
     if (!m.key.empty())
     {
-        o.set("key", base::Crypto::toBase64(m.key));
+        json.set("key", base::Crypto::toBase64(m.key));
     }
 
     if (!m.before.empty())
     {
-        o.set("before", base::Crypto::toBase64(m.before));
+        json.set("before", base::Crypto::toBase64(m.before));
     }
 
     if (!m.next.empty())
     {
-        o.set("next", base::Crypto::toBase64(m.next));
+        json.set("next", base::Crypto::toBase64(m.next));
     }
 
-    return o;
+    return json;
 }
 
 State::Member MemberReader::read(const base::Json& o)

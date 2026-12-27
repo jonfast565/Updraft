@@ -11,12 +11,12 @@ namespace updraft::secret_store
 
 KeychainStore::Answer KeychainStore::read(const std::string& name)
 {
-    const auto q = query(name);
-    CFDictionarySetValue(q.get(), kSecReturnData, kCFBooleanTrue);
-    CFDictionarySetValue(q.get(), kSecMatchLimit, kSecMatchLimitOne);
+    const auto answer = query(name);
+    CFDictionarySetValue(answer.get(), kSecReturnData, kCFBooleanTrue);
+    CFDictionarySetValue(answer.get(), kSecMatchLimit, kSecMatchLimitOne);
     CFTypeRef found = nullptr;
 
-    const OSStatus status = SecItemCopyMatching(q.get(), &found);
+    const OSStatus status = SecItemCopyMatching(answer.get(), &found);
     if (status != errSecSuccess || !found)
     {
         return { std::nullopt, status != errSecItemNotFound };
@@ -37,31 +37,31 @@ bool KeychainStore::keep(const std::string& name, const std::string& secret, con
     const Dictionary change(
         CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
     CFDictionarySetValue(change.get(), kSecValueData, data.get());
-    const auto q = query(name);
+    const auto answer = query(name);
 
-    const OSStatus updated = SecItemUpdate(q.get(), change.get());
+    const OSStatus updated = SecItemUpdate(answer.get(), change.get());
     if (updated != errSecItemNotFound)
     {
         return updated == errSecSuccess;
     }
 
-    CFDictionarySetValue(q.get(), kSecValueData, data.get());
+    CFDictionarySetValue(answer.get(), kSecValueData, data.get());
     const auto label = text(title);
-    CFDictionarySetValue(q.get(), kSecAttrLabel, label.get());
-    return SecItemAdd(q.get(), nullptr) == errSecSuccess;
+    CFDictionarySetValue(answer.get(), kSecAttrLabel, label.get());
+    return SecItemAdd(answer.get(), nullptr) == errSecSuccess;
 }
 
 KeychainStore::Dictionary KeychainStore::query(const std::string& name)
 {
-    Dictionary q(
+    Dictionary dictionary(
         CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
     const auto service = text("Updraft Fleet");
     const auto account = text(name);
-    CFDictionarySetValue(q.get(), kSecClass, kSecClassGenericPassword);
-    CFDictionarySetValue(q.get(), kSecAttrService, service.get());
-    CFDictionarySetValue(q.get(), kSecAttrAccount, account.get());
-    CFDictionarySetValue(q.get(), kSecAttrSynchronizable, kCFBooleanFalse); // never to other devices
-    return q;
+    CFDictionarySetValue(dictionary.get(), kSecClass, kSecClassGenericPassword);
+    CFDictionarySetValue(dictionary.get(), kSecAttrService, service.get());
+    CFDictionarySetValue(dictionary.get(), kSecAttrAccount, account.get());
+    CFDictionarySetValue(dictionary.get(), kSecAttrSynchronizable, kCFBooleanFalse); // never to other devices
+    return dictionary;
 }
 
 std::unique_ptr<SecretStore> SecretStore::native()

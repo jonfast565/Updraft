@@ -18,9 +18,9 @@ void PrintHost::progress(int i, int n, const std::string& d)
 {
     if (verbose)
     {
-        if (const std::string l = LoggingHost::stepLine(i, n, d); !l.empty())
+        if (const std::string stepLine = LoggingHost::stepLine(i, n, d); !stepLine.empty())
         {
-            bar.note(redact(l));
+            bar.note(redact(stepLine));
         }
     }
 

@@ -48,32 +48,32 @@ bool UserMessage::read(const Json& o, UserMessage* out, std::string* why)
         return refuse("message needs a title and a text");
     }
 
-    UserMessage m{ o["title"].asString(), o["text"].asString(), o["urgent"].asBool(false) };
+    UserMessage message{ o["title"].asString(), o["text"].asString(), o["urgent"].asBool(false) };
 
-    if (std::string bad = titleProblem(m.title); !bad.empty())
+    if (std::string bad = titleProblem(message.title); !bad.empty())
     {
         return refuse(std::move(bad));
     }
 
-    if (std::string bad = textProblem(m.text); !bad.empty())
+    if (std::string bad = textProblem(message.text); !bad.empty())
     {
         return refuse(std::move(bad));
     }
 
-    *out = std::move(m);
+    *out = std::move(message);
     return true;
 }
 
 Json UserMessage::toJson(const UserMessage& m)
 {
-    Json o = Json().set("title", m.title).set("text", m.text);
+    Json json = Json().set("title", m.title).set("text", m.text);
 
     if (m.urgent)
     {
-        o.set("urgent", true);
+        json.set("urgent", true);
     }
 
-    return o;
+    return json;
 }
 
 } // namespace updraft::fleet

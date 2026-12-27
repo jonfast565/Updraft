@@ -65,11 +65,11 @@ bool WindowsPty::begin(const Options& o, std::string* why)
         return failed(why, "no pipe");
     }
 
-    const HRESULT r = Api::get().create(size(o.cols, o.rows), childIn.get(), childOut.get(), 0, &m_console);
-    if (FAILED(r))
+    const HRESULT status = Api::get().create(size(o.cols, o.rows), childIn.get(), childOut.get(), 0, &m_console);
+    if (FAILED(status))
     {
         m_console = nullptr;
-        return failed(why, "no pseudoconsole", DWORD(r));
+        return failed(why, "no pseudoconsole", DWORD(status));
     }
 
     childIn.close();

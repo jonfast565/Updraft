@@ -84,19 +84,19 @@ std::string AccountChange::describe() const
 bool AccountChange::done(const AccountReport& now) const
 {
     using Is = AccountReport::Is;
-    const AccountReport::Account* a = now.find(name);
+    const AccountReport::Account* account = now.find(name);
 
-    if (!a)
+    if (!account)
     {
         return false;
     }
 
     if (op == Op::Lock || op == Op::Unlock)
     {
-        return a->enabled == (op == Op::Unlock ? Is::Yes : Is::No);
+        return account->enabled == (op == Op::Unlock ? Is::Yes : Is::No);
     }
 
-    return a->admin == (op == Op::Admin ? Is::Yes : Is::No);
+    return account->admin == (op == Op::Admin ? Is::Yes : Is::No);
 }
 
 std::string AccountChange::refusal(const AccountReport& now) const
@@ -109,16 +109,16 @@ std::string AccountChange::refusal(const AccountReport& now) const
         return now.reason;
     }
 
-    const AccountReport::Account* a = now.find(name);
+    const AccountReport::Account* account = now.find(name);
 
-    if (!a)
+    if (!account)
     {
         return "no-account";
     }
 
-    if (a->fixed != Fixed::No)
+    if (account->fixed != Fixed::No)
     {
-        return a->fixed == Fixed::Own ? "own-account" : "system-account";
+        return account->fixed == Fixed::Own ? "own-account" : "system-account";
     }
 
     if (op == Op::Unlock || op == Op::Admin)
@@ -126,19 +126,19 @@ std::string AccountChange::refusal(const AccountReport& now) const
         return {};
     }
 
-    if (op == Op::NoAdmin && a->admin == Is::Unknown)
+    if (op == Op::NoAdmin && account->admin == Is::Unknown)
     {
         return "admin-unknown";
     }
 
-    if (a->enabled == Is::No || a->admin == Is::No)
+    if (account->enabled == Is::No || account->admin == Is::No)
     {
         return {}; // nobody administers this computer with it
     }
 
-    auto matches = [a](const auto& o)
+    auto matches = [account](const auto& o)
     {
-        return &o != a && o.enabled == Is::Yes && o.admin == Is::Yes;
+        return &o != account && o.enabled == Is::Yes && o.admin == Is::Yes;
     };
 
     const bool another = std::any_of(now.accounts.begin(), now.accounts.end(), std::move(matches));
@@ -187,15 +187,15 @@ bool AccountChange::read(const Json& o, AccountChange* out, std::string* why)
         return refuse(std::move(bad));
     }
 
-    const Json& m = o["minutes"];
+    const Json& minutes = o["minutes"];
 
-    if (*op != Op::Admin && !m.isNull())
+    if (*op != Op::Admin && !minutes.isNull())
     {
         return refuse("local_account.minutes belongs to admin");
     }
 
-    if (*op == Op::Admin &&
-        (!m.isNumber() || m.asNumber() != double(m.asInt()) || (m.asInt() != 0 && !validMinutes(m.asInt()))))
+    if (*op == Op::Admin && (!minutes.isNumber() || minutes.asNumber() != double(minutes.asInt()) ||
+                             (minutes.asInt() != 0 && !validMinutes(minutes.asInt()))))
     {
         return refuse("local_account.minutes must be 0 (for good) or 15 and more, at most ten years");
     }
@@ -203,7 +203,7 @@ bool AccountChange::read(const Json& o, AccountChange* out, std::string* why)
     *out = { *op, o["name"].asString(), std::nullopt };
     if (*op == Op::Admin)
     {
-        out->minutes = int(m.asInt());
+        out->minutes = int(minutes.asInt());
     }
 
     return true;
@@ -211,14 +211,14 @@ bool AccountChange::read(const Json& o, AccountChange* out, std::string* why)
 
 Json AccountChange::toJson(const AccountChange& c)
 {
-    Json o = Json().set("do", opName(c.op)).set("name", c.name);
+    Json json = Json().set("do", opName(c.op)).set("name", c.name);
 
     if (c.minutes)
     {
-        o.set("minutes", *c.minutes);
+        json.set("minutes", *c.minutes);
     }
 
-    return o;
+    return json;
 }
 
 } // namespace updraft::fleet

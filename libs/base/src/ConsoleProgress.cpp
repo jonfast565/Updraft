@@ -80,11 +80,11 @@ ConsoleProgress::~ConsoleProgress()
 
 std::string ConsoleProgress::render(double f, const std::string& stage) const
 {
-    std::string s = ProgressText::bar(f, 24) + "  " + m_clock.timeText();
+    std::string text = ProgressText::bar(f, 24) + "  " + m_clock.timeText();
 
     if (!stage.empty())
     {
-        s += "  " + stage;
+        text += "  " + stage;
     }
 
     const char* cols = std::getenv("COLUMNS");
@@ -100,13 +100,13 @@ std::string ConsoleProgress::render(double f, const std::string& stage) const
         width = 80;
     }
 
-    const std::u16string u = Text::toUtf16(s);
-    if (u.size() > size_t(width - 1))
+    const std::u16string wide = Text::toUtf16(text);
+    if (wide.size() > size_t(width - 1))
     {
-        s = Text::fromUtf16(std::u16string_view(u).substr(0, size_t(width - 2))) + "…";
+        text = Text::fromUtf16(std::u16string_view(wide).substr(0, size_t(width - 2))) + "…";
     }
 
-    return s;
+    return text;
 }
 
 void ConsoleProgress::emitLine(const std::string& s, bool redraw)
@@ -139,7 +139,7 @@ void ConsoleProgress::update(double fraction, const std::string& stage)
         return;
     }
 
-    const double f = m_clock.update(fraction);
+    const double updated = m_clock.update(fraction);
     const bool newStage = !stage.empty() && stage != m_stage;
 
     if (!stage.empty())
@@ -151,25 +151,25 @@ void ConsoleProgress::update(double fraction, const std::string& stage)
     {
         if (m_throttle.due(newStage))
         {
-            emitLine(render(f, m_stage), true);
+            emitLine(render(updated, m_stage), true);
         }
         else
         {
-            m_last = render(f, m_stage);
+            m_last = render(updated, m_stage);
         }
     }
     else if (m_mode == Mode::Lines)
     {
-        const int decile = int(f * 10);
+        const int decile = int(updated * 10);
         if (decile != m_lastDecile || newStage)
         {
             m_lastDecile = decile;
-            emitLine(render(f, m_stage), false);
+            emitLine(render(updated, m_stage), false);
         }
     }
     else
     {
-        m_last = render(f, m_stage);
+        m_last = render(updated, m_stage);
     }
 }
 
@@ -203,20 +203,20 @@ void ConsoleProgress::finish()
 
     m_clock.update(1.0);
 
-    const std::string s = render(1.0, m_stage);
+    const std::string rendered = render(1.0, m_stage);
     if (m_mode == Mode::Redraw)
     {
-        emitLine(s, true);
+        emitLine(rendered, true);
         std::fputc('\n', stderr);
         m_open = false;
     }
     else if (m_mode == Mode::Lines && m_lastDecile != 10)
     {
-        emitLine(s, false);
+        emitLine(rendered, false);
     }
     else
     {
-        m_last = s;
+        m_last = rendered;
     }
 
     m_finished = true;

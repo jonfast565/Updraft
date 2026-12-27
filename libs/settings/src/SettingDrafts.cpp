@@ -26,7 +26,7 @@ void SettingDrafts::rows(std::optional<SettingRows> rows)
 
 SettingDrafts::Now SettingDrafts::now(const SettingRow& r) const
 {
-    Now n
+    Now now
     {
         r.source,
         r.value,
@@ -38,36 +38,36 @@ SettingDrafts::Now SettingDrafts::now(const SettingRow& r) const
 
     if (it == m_drafts.end())
     {
-        return n;
+        return now;
     }
 
-    const Draft& d = it->second;
-    const bool kept = d.lock ? *d.lock == Do::Keep : !r.lock.empty();
+    const Draft& draft = it->second;
+    const bool kept = draft.lock ? *draft.lock == Do::Keep : !r.lock.empty();
 
-    if (d.own)
+    if (draft.own)
     {
-        n.own = *d.own == Do::Set ? d.value : Json();
+        now.own = *draft.own == Do::Set ? draft.value : Json();
     }
 
-    n.source = kept                ? Source::Kept
-               : !r.fleet.isNull() ? Source::Fleet
-               : !n.own.isNull()   ? Source::Here
-                                   : Source::Default;
-    n.value = n.source == Source::Fleet ? r.fleet : n.own;
+    now.source = kept                ? Source::Kept
+                 : !r.fleet.isNull() ? Source::Fleet
+                 : !now.own.isNull() ? Source::Here
+                                     : Source::Default;
+    now.value = now.source == Source::Fleet ? r.fleet : now.own;
 
-    if (!n.own.isNull() || n.source == Source::Fleet)
+    if (!now.own.isNull() || now.source == Source::Fleet)
     {
-        return n;
+        return now;
     }
 
-    n.sure = r.own.isNull() && r.source != Source::Fleet;
+    now.sure = r.own.isNull() && r.source != Source::Fleet;
 
-    if (n.sure)
+    if (now.sure)
     {
-        n.value = r.value;
+        now.value = r.value;
     }
 
-    return n;
+    return now;
 }
 
 std::string SettingDrafts::whyNot(const SettingRow& r, bool fleet) const
@@ -92,37 +92,37 @@ std::string SettingDrafts::whyNot(const SettingRow& r, bool fleet) const
 
 void SettingDrafts::set(const std::string& path, const Json& value)
 {
-    Draft& d = m_drafts[path];
-    d.own = Do::Set;
-    d.value = value;
+    Draft& draft = m_drafts[path];
+    draft.own = Do::Set;
+    draft.value = value;
     tidy(path);
 }
 
 void SettingDrafts::clear(const std::string& path)
 {
-    Draft& d = m_drafts[path];
-    d.own = Do::Clear;
-    d.value = {};
+    Draft& draft = m_drafts[path];
+    draft.own = Do::Clear;
+    draft.value = {};
     tidy(path);
 }
 
 void SettingDrafts::keep(const std::string& path)
 {
-    const SettingRow* r = find(path);
+    const SettingRow* row = find(path);
 
-    if (!r)
+    if (!row)
     {
         return;
     }
 
-    const Now n = now(*r);
-    Draft& d = m_drafts[path];
-    d.lock = Do::Keep;
+    const Now currentNow = now(*row);
+    Draft& draft = m_drafts[path];
+    draft.lock = Do::Keep;
 
-    if (n.own.isNull() && !n.value.isNull())
+    if (currentNow.own.isNull() && !currentNow.value.isNull())
     {
-        d.own = Do::Set;
-        d.value = n.value;
+        draft.own = Do::Set;
+        draft.value = currentNow.value;
     }
 
     tidy(path);
@@ -137,28 +137,28 @@ void SettingDrafts::giveBack(const std::string& path)
 void SettingDrafts::tidy(const std::string& path)
 {
     const auto it = m_drafts.find(path);
-    const SettingRow* r = find(path);
+    const SettingRow* row = find(path);
 
-    if (it == m_drafts.end() || !r)
+    if (it == m_drafts.end() || !row)
     {
         return;
     }
 
-    Draft& d = it->second;
+    Draft& draft = it->second;
 
-    const bool same =
-        d.own && *d.own == Do::Set && d.value == r->own && !r->own.isNull() && !LocalSettings::isKept(d.value);
-    if (same || (d.own && *d.own == Do::Clear && r->own.isNull()))
+    const bool same = draft.own && *draft.own == Do::Set && draft.value == row->own && !row->own.isNull() &&
+                      !LocalSettings::isKept(draft.value);
+    if (same || (draft.own && *draft.own == Do::Clear && row->own.isNull()))
     {
-        d.own.reset();
+        draft.own.reset();
     }
 
-    if (d.lock && (*d.lock == Do::Keep) == !r->lock.empty())
+    if (draft.lock && (*draft.lock == Do::Keep) == !row->lock.empty())
     {
-        d.lock.reset();
+        draft.lock.reset();
     }
 
-    if (!d.own && !d.lock)
+    if (!draft.own && !draft.lock)
     {
         m_drafts.erase(it);
     }
@@ -166,7 +166,7 @@ void SettingDrafts::tidy(const std::string& path)
 
 SettingsEdit SettingDrafts::edit() const
 {
-    SettingsEdit e
+    SettingsEdit edit
     {
         m_rows ? m_rows->version : std::string(),
         {}
@@ -176,16 +176,16 @@ SettingsEdit SettingDrafts::edit() const
     {
         if (d.own)
         {
-            e.changes.push_back({ *d.own, path, d.value });
+            edit.changes.push_back({ *d.own, path, d.value });
         }
 
         if (d.lock)
         {
-            e.changes.push_back({ *d.lock, path, {} });
+            edit.changes.push_back({ *d.lock, path, {} });
         }
     }
 
-    return e;
+    return edit;
 }
 
 } // namespace updraft::settings

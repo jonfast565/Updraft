@@ -7,15 +7,15 @@ namespace updraft::agent
 
 EngineCommands::JobAnswer EngineCommands::uninstall(const fleet::Command& c)
 {
-    JobAnswer a;
+    JobAnswer answer;
     const auto uninstall = [&](std::string*)
     {
-        a.refusal = m_e.uninstall(c.product, c.id, &a.pending);
-        return a.refusal.empty();
+        answer.refusal = m_e.uninstall(c.product, c.id, &answer.pending);
+        return answer.refusal.empty();
     };
 
     asCommand(uninstall);
-    return a;
+    return answer;
 }
 
 } // namespace updraft::agent

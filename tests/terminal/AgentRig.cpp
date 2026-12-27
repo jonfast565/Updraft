@@ -11,7 +11,7 @@ using namespace updraft::agent;
 
 void AgentRig::make(bool canJoin)
 {
-    TerminalBroker::Options o
+    TerminalBroker::Options options
     {
         config,
         reportUrl,
@@ -29,46 +29,46 @@ void AgentRig::make(bool canJoin)
 
     if (canJoin)
     {
-        o.connect = [this](const std::string&, const std::string&, const std::string& ticket)
+        options.connect = [this](const std::string&, const std::string&, const std::string& ticket)
         {
             REQUIRE(ticket == fleet::RelayTicket::agent("report", session));
             return link(true);
         };
     }
 
-    TerminalBroker::Host h;
-    h.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
+    TerminalBroker::Host host;
+    host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
     {
         results[id] = outcome + "/" + code;
     };
 
-    h.chunk = [this](const std::string&, const ScriptChunk& c)
+    host.chunk = [this](const std::string&, const ScriptChunk& c)
     {
         history += c.data;
     };
 
-    h.log = [this](const std::string&, const std::string& m)
+    host.log = [this](const std::string&, const std::string& m)
     {
         history += m + "\n";
     };
 
-    h.notice = [this](const std::string& t)
+    host.notice = [this](const std::string& t)
     {
         notices += t + "\n";
     };
 
-    broker = std::make_unique<TerminalBroker>(test::TestLoop::loop(), std::move(o), std::move(h));
+    broker = std::make_unique<TerminalBroker>(test::TestLoop::loop(), std::move(options), std::move(host));
 }
 
 fleet::Command AgentRig::command() const
 {
-    fleet::TerminalGrant g;
-    g.session = session;
-    g.viewerKey = viewer.keys.publicKey;
-    g.relay = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
-    const auto built = fleet::CommandBuilder::buildTerminal(g, machineId, base::Time::now(), 0, 10);
+    fleet::TerminalGrant grant;
+    grant.session = session;
+    grant.viewerKey = viewer.keys.publicKey;
+    grant.relay = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
+    const auto built = fleet::CommandBuilder::buildTerminal(grant, machineId, base::Time::now(), 0, 10);
     REQUIRE_MESSAGE(built.command, built.error);
-    fleet::Command c = *built.command;
-    c.account = "jon";
-    return c;
+    fleet::Command command = *built.command;
+    command.account = "jon";
+    return command;
 }

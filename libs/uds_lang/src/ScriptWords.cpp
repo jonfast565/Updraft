@@ -14,7 +14,7 @@ using Table = std::map<std::string, Words, std::less<>>;
 
 const Words& ScriptWords::builtinVariables()
 {
-    static const Words w =
+    static const Words words =
     {
         "INSTDIR",
         "OUTDIR",
@@ -38,12 +38,12 @@ const Words& ScriptWords::builtinVariables()
         "LASTERROR"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::readOnlyVariables()
 {
-    static const Words w =
+    static const Words words =
     {
         "PREV_VERSION",
         "INSTALL_MODE",
@@ -53,12 +53,12 @@ const Words& ScriptWords::readOnlyVariables()
         "EXEDIR"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::callbacks()
 {
-    static const Words w =
+    static const Words words =
     {
         ".onInit",
         ".onInstSuccess",
@@ -71,12 +71,12 @@ const Words& ScriptWords::callbacks()
         "un.onUninstSuccess"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::pageTypes()
 {
-    static const Words w =
+    static const Words words =
     {
         "welcome",
         "license",
@@ -87,12 +87,12 @@ const Words& ScriptWords::pageTypes()
         "custom"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::fieldKinds()
 {
-    static const Words w =
+    static const Words words =
     {
         "text",
         "check",
@@ -101,12 +101,12 @@ const Words& ScriptWords::fieldKinds()
         "radio"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::directives()
 {
-    static const Words w =
+    static const Words words =
     {
         "Product",
         "Name",
@@ -126,12 +126,12 @@ const Words& ScriptWords::directives()
         "Function"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::blockWords()
 {
-    static const Words w =
+    static const Words words =
     {
         "Goto",
         "Call",
@@ -140,12 +140,12 @@ const Words& ScriptWords::blockWords()
         "Quit"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::flowWords()
 {
-    static const Words w =
+    static const Words words =
     {
         "If",
         "ElseIf",
@@ -157,12 +157,12 @@ const Words& ScriptWords::flowWords()
         "EndForEach"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::predicates()
 {
-    static const Words w =
+    static const Words words =
     {
         "IsWindows",
         "IsMacOS",
@@ -173,12 +173,12 @@ const Words& ScriptWords::predicates()
         "Silent"
     };
 
-    return w;
+    return words;
 }
 
 const Words& ScriptWords::preprocessor()
 {
-    static const Words w =
+    static const Words words =
     {
         "!define",
         "!undef",
@@ -195,7 +195,7 @@ const Words& ScriptWords::preprocessor()
         "!warning"
     };
 
-    return w;
+    return words;
 }
 
 Words ScriptWords::flags(std::string_view command)

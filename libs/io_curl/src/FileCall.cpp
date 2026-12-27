@@ -38,14 +38,14 @@ std::string FileCall::pathOf(const std::string& url)
 
 std::shared_ptr<FileCall> FileCall::start(Scheduler& loop, HttpRequest request, HttpClient::Handlers h)
 {
-    std::shared_ptr<FileCall> c(new FileCall(loop, std::move(request), std::move(h)));
-    auto path = [c]
+    std::shared_ptr<FileCall> call(new FileCall(loop, std::move(request), std::move(h)));
+    auto path = [call]
     {
-        c->begin();
+        call->begin();
     };
 
     loop.post(std::move(path)); // handlers never run inside send()
-    return c;
+    return call;
 }
 
 void FileCall::begin()
@@ -55,34 +55,34 @@ void FileCall::begin()
         return;
     }
 
-    const std::filesystem::path p = base::Fs::path(pathOf(m_req.url));
+    const std::filesystem::path path = base::Fs::path(pathOf(m_req.url));
     std::error_code ec;
-    HttpResponse r;
-    r.url = m_req.url;
-    r.status = std::filesystem::is_regular_file(p, ec) ? 200 : 404;
+    HttpResponse response;
+    response.url = m_req.url;
+    response.status = std::filesystem::is_regular_file(path, ec) ? 200 : 404;
 
-    if (r.status == 200)
+    if (response.status == 200)
     {
-        m_in.open(p, std::ios::binary);
+        m_in.open(path, std::ios::binary);
 
         if (!m_in)
         {
-            r.status = 403;
+            response.status = 403;
         }
     }
 
-    if (r.status == 200)
+    if (response.status == 200)
     {
-        r.headers.push_back({ "Content-Length", std::to_string(std::filesystem::file_size(p, ec)) });
+        response.headers.push_back({ "Content-Length", std::to_string(std::filesystem::file_size(path, ec)) });
     }
 
-    if (m_h.onResponse && !m_h.onResponse(r))
+    if (m_h.onResponse && !m_h.onResponse(response))
     {
-        const base::Error e(base::Error::Kind::Cancelled, "cancelled");
-        return finish(&e);
+        const base::Error error(base::Error::Kind::Cancelled, "cancelled");
+        return finish(&error);
     }
 
-    if (r.status != 200)
+    if (response.status != 200)
     {
         return finish(nullptr);
     }
@@ -114,8 +114,8 @@ void FileCall::pump()
 
     if (!chunk.empty() && !pull && !m_h.onData(chunk))
     {
-        const base::Error e(base::Error::Kind::Cancelled, "cancelled");
-        return finish(&e);
+        const base::Error error(base::Error::Kind::Cancelled, "cancelled");
+        return finish(&error);
     }
 
     if (pull)

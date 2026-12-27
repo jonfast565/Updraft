@@ -162,9 +162,9 @@ std::map<std::string, SoftwareStore::Json> SoftwareStore::all(const std::string&
                                  only.empty() ? updraft::db::Params{} : updraft::db::Params{ only });
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
-        if (auto j = Json::parse(q.text(1)))
+        if (auto parsed = Json::parse(q.text(1)))
         {
-            out.emplace(q.text(0), std::move(*j));
+            out.emplace(q.text(0), std::move(*parsed));
         }
     }
 

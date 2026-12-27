@@ -89,9 +89,9 @@ void HelperLink::onNetwork(const ipc::Reply& reply)
         return failed({ kCode, why });
     }
 
-    if (const Problem p = m_events.network(network))
+    if (const Problem problem = m_events.network(network))
     {
-        return failed(p);
+        return failed(problem);
     }
 
     m_known = true;
@@ -120,9 +120,9 @@ void HelperLink::onServed(const ipc::Reply& reply)
         return failed({ kCode, reply.error });
     }
 
-    if (const Problem p = problemIn(reply.result))
+    if (const Problem problem = problemIn(reply.result))
     {
-        return failed(p);
+        return failed(problem);
     }
 
     if (!std::exchange(m_running, true))

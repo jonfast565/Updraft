@@ -49,9 +49,9 @@ std::string KeyBackup::contents(const std::vector<SavedKey>& keys)
 bool KeyBackup::covers(const KeyRing& ring, const std::string& recoveryKey, const std::string& file)
 {
     const auto text = Fs::readFile(file, kMaxBytes);
-    const auto o = text ? Json::parse(*text) : std::nullopt;
-    return o && (*o)["type"].asString() == kType && (*o)["recovery"].asString() == recoveryKey &&
-           (*o)["contents"].asString() == contents(ring.all()) && !(*o)["keys"].asString().empty();
+    const auto parsed = text ? Json::parse(*text) : std::nullopt;
+    return parsed && (*parsed)["type"].asString() == kType && (*parsed)["recovery"].asString() == recoveryKey &&
+           (*parsed)["contents"].asString() == contents(ring.all()) && !(*parsed)["keys"].asString().empty();
 }
 
 std::string KeyBackup::write(KeyRing& ring, const std::string& recoveryKey, const std::string& file)
@@ -130,9 +130,9 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string& fi
         return std::nullopt;
     }
 
-    const auto o = Json::parse(*text);
+    const auto parsed = Json::parse(*text);
 
-    if (!o || (*o)["type"].asString() != kType || (*o)["format"].integer() != 1)
+    if (!parsed || (*parsed)["type"].asString() != kType || (*parsed)["format"].integer() != 1)
     {
         return fail("That isn't a backup of approval keys.");
     }
@@ -144,12 +144,12 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string& fi
         return fail("That isn't a recovery code. Check it for a typo.");
     }
 
-    if (Crypto::toBase64(keys->publicKey) != (*o)["recovery"].asString())
+    if (Crypto::toBase64(keys->publicKey) != (*parsed)["recovery"].asString())
     {
         return fail("That code is for another backup.");
     }
 
-    const auto sealed = Crypto::fromBase64Up((*o)["keys"].asString(), kMaxBytes);
+    const auto sealed = Crypto::fromBase64Up((*parsed)["keys"].asString(), kMaxBytes);
     auto plain = sealed ? SealedBox::open(*keys, *sealed) : std::nullopt;
     const auto list = plain ? Json::parse(*plain) : std::nullopt;
 
@@ -175,8 +175,8 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string& fi
             return fail("The backup is damaged.");
         }
 
-        const State s = state == "active" ? State::Active : state == "next" ? State::Next : State::Retired;
-        out.push_back({ { ApprovalKey::publicKeyOf(key.key), s, j["added"].asString() }, key.key });
+        const State otherState = state == "active" ? State::Active : state == "next" ? State::Next : State::Retired;
+        out.push_back({ { ApprovalKey::publicKeyOf(key.key), otherState, j["added"].asString() }, key.key });
     }
 
     return out;

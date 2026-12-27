@@ -24,7 +24,7 @@ std::string ServiceUnit::launchdPlist(const ServiceSpec& s)
 {
     using base::Plist;
 
-    Plist::Dict d
+    Plist::Dict dict
     {
         {
             "Label",
@@ -54,11 +54,11 @@ std::string ServiceUnit::launchdPlist(const ServiceSpec& s)
 
     if (!s.logPath.empty())
     {
-        d.emplace_back("StandardOutPath", s.logPath);
-        d.emplace_back("StandardErrorPath", s.logPath);
+        dict.emplace_back("StandardOutPath", s.logPath);
+        dict.emplace_back("StandardErrorPath", s.logPath);
     }
 
-    return Plist(std::move(d)).toXml(nullptr);
+    return Plist(std::move(dict)).toXml(nullptr);
 }
 
 // A path in ExecStart: quoted (with \ and " escaped) only when it has a space, as before.

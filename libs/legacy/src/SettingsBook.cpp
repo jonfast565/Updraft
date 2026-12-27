@@ -49,15 +49,15 @@ std::string SettingsBook::dayName(const std::string& day)
 
 void SettingsBook::read(std::string_view shown)
 {
-    const Json v = Json::parse(shown).value_or(Json());
-    m_root = v["root"].asString();
-    m_problem = v.isNull() ? "The settings show here once Updraft has checked." : v["problem"].asString();
-    m_fleet = v["fleet"].asBool();
-    m_https = v["https"].asBool();
-    m_paths = Paths(v["paths"].asString() == "windows"   ? Paths::Style::Windows
-                    : v["paths"].asString() == "classic" ? Paths::Style::Classic
-                                                         : Paths::Style::Posix);
-    m_drafts.rows(SettingRows::fromJson(v["settings"]));
+    const Json parsed = Json::parse(shown).value_or(Json());
+    m_root = parsed["root"].asString();
+    m_problem = parsed.isNull() ? "The settings show here once Updraft has checked." : parsed["problem"].asString();
+    m_fleet = parsed["fleet"].asBool();
+    m_https = parsed["https"].asBool();
+    m_paths = Paths(parsed["paths"].asString() == "windows"   ? Paths::Style::Windows
+                    : parsed["paths"].asString() == "classic" ? Paths::Style::Classic
+                                                              : Paths::Style::Posix);
+    m_drafts.rows(SettingRows::fromJson(parsed["settings"]));
 
     if (m_level != Level::Settings && !m_drafts.find(entry()->path))
     {
@@ -158,8 +158,8 @@ std::string SettingsBook::value(const Row& r, const Json& v) const
         return m_root.substr(0, 16);
     }
 
-    const std::string s = v.isNull() ? std::string() : SettingWords::line(*LocalSettings::any(r.path), v);
-    return s.empty() ? "None" : s;
+    const std::string text = v.isNull() ? std::string() : SettingWords::line(*LocalSettings::any(r.path), v);
+    return text.empty() ? "None" : text;
 }
 
 // What the operating system is to have: only when it isn't so, that is what somebody looks for in the list.
@@ -211,24 +211,24 @@ std::vector<SettingsBook::Line> SettingsBook::lines() const
     {
         for (const auto& f : fields())
         {
-            std::string v = f.kind == SettingPart::Choice   ? f.choices[std::size_t(f.choice)]
-                            : f.kind == SettingPart::Secret ? f.set || !f.text.empty() ? "Set" : "Not set"
-                                                            : Text::replaceAll(f.text, "\n", ", ");
+            std::string text = f.kind == SettingPart::Choice   ? f.choices[std::size_t(f.choice)]
+                               : f.kind == SettingPart::Secret ? f.set || !f.text.empty() ? "Set" : "Not set"
+                                                               : Text::replaceAll(f.text, "\n", ", ");
 
             if (f.kind == SettingPart::Days)
             {
-                v.clear();
+                text.clear();
 
                 for (const std::string& d : Text::split(f.text, ' '))
                 {
                     if (!d.empty())
                     {
-                        v += (v.empty() ? "" : ", ") + dayName(d);
+                        text += (text.empty() ? "" : ", ") + dayName(d);
                     }
                 }
             }
 
-            all.push_back({ out(f.label), out(v), {} });
+            all.push_back({ out(f.label), out(text), {} });
         }
     }
 
@@ -282,8 +282,9 @@ void SettingsBook::choose(int row)
 
 void SettingsBook::again()
 {
-    const Row* r = row();
-    m_editor = r ? Editor(*LocalSettings::any(r->path), m_drafts.now(*r).value, kOld) : Editor();
+    const Row* currentRow = row();
+    m_editor =
+        currentRow ? Editor(*LocalSettings::any(currentRow->path), m_drafts.now(*currentRow).value, kOld) : Editor();
 }
 
 std::string SettingsBook::whyNot(const Row& r) const
@@ -298,42 +299,42 @@ std::string SettingsBook::whyNot(const Row& r) const
 
 SettingsBook::Field SettingsBook::field() const
 {
-    Field f;
+    Field field;
 
     if (m_level == Level::Entries || m_row < 0)
     {
-        return f;
+        return field;
     }
 
     if (first())
     {
-        const Row* r = row();
-        const auto now = m_drafts.now(*r);
+        const Row* currentRow = row();
+        const auto now = m_drafts.now(*currentRow);
         const Kind kind = m_editor.kind();
 
-        const auto* local = LocalSettings::find(r->path);
+        const auto* local = LocalSettings::find(currentRow->path);
         if ((kind != Kind::Options && kind != Kind::Text) || (local && *local->fixed))
         {
-            return f;
+            return field;
         }
 
-        f.label = out(SettingWords::of(r->path).name);
-        f.can = whyNot(*r).empty();
+        field.label = out(SettingWords::of(currentRow->path).name);
+        field.can = whyNot(*currentRow).empty();
         const bool flag = entry()->type == Type::Flag;
-        f.control = kind == Kind::Text ? Control::Text : flag ? Control::Check : Control::Choice;
-        f.on = now.value.asBool();
-        f.text = out(m_editor.text());
+        field.control = kind == Kind::Text ? Control::Text : flag ? Control::Check : Control::Choice;
+        field.on = now.value.asBool();
+        field.text = out(m_editor.text());
 
         if (kind == Kind::Options && !flag)
         {
             for (const std::string& w : m_editor.optionWords())
             {
-                f.choices.push_back(out(w));
+                field.choices.push_back(out(w));
             }
         }
 
-        f.choice = m_editor.option();
-        return f;
+        field.choice = m_editor.option();
+        return field;
     }
 
     if (m_level == Level::Ticks)
@@ -343,29 +344,29 @@ SettingsBook::Field SettingsBook::field() const
             return { Control::Text, "Another", false, {}, -1, out(m_new), false, true };
         }
 
-        const Tick& t = m_ticks[std::size_t(m_row)];
-        return { Control::Check, out(dayName(t.name)), t.on, {}, -1, {}, false, true };
+        const Tick& tick = m_ticks[std::size_t(m_row)];
+        return { Control::Check, out(dayName(tick.name)), tick.on, {}, -1, {}, false, true };
     }
 
     const auto one = fields()[std::size_t(m_row)];
-    f.label = out(one.label);
+    field.label = out(one.label);
 
     if (one.kind == SettingPart::Days || one.kind == SettingPart::Lines || one.kind == SettingPart::Block)
     {
-        return f;
+        return field;
     }
 
-    f.control = one.kind == SettingPart::Choice ? Control::Choice : Control::Text;
+    field.control = one.kind == SettingPart::Choice ? Control::Choice : Control::Text;
 
     for (const std::string& c : one.choices)
     {
-        f.choices.push_back(out(c));
+        field.choices.push_back(out(c));
     }
 
-    f.choice = one.choice;
-    f.text = out(one.text);
-    f.secret = one.kind == SettingPart::Secret;
-    return f;
+    field.choice = one.choice;
+    field.text = out(one.text);
+    field.secret = one.kind == SettingPart::Secret;
+    return field;
 }
 
 std::string SettingsBook::checkText(const std::string& text) const
@@ -504,9 +505,9 @@ std::string SettingsBook::about() const
             return out(m_said);
         }
 
-        if (const Row* r = row())
+        if (const Row* currentRow = row())
         {
-            return out(aboutRow(*r));
+            return out(aboutRow(*currentRow));
         }
 
         return out(!m_problem.empty() ? m_problem
@@ -522,19 +523,19 @@ std::string SettingsBook::about() const
 
     if (m_level == Level::Fields && m_row >= 0)
     {
-        const auto f = fields()[std::size_t(m_row)];
+        const auto field = fields()[std::size_t(m_row)];
 
-        if (!f.problem.empty())
+        if (!field.problem.empty())
         {
-            return out(f.problem);
+            return out(field.problem);
         }
 
-        if (f.kind == SettingPart::Secret && f.set && f.text.empty())
+        if (field.kind == SettingPart::Secret && field.set && field.text.empty())
         {
             return "Set. Type a new one to replace it.";
         }
 
-        return out(f.hint.empty() ? m_editor.whyNot() : f.hint);
+        return out(field.hint.empty() ? m_editor.whyNot() : field.hint);
     }
 
     if (m_level == Level::Ticks)
@@ -566,8 +567,9 @@ void SettingsBook::check(bool on)
 
 void SettingsBook::pick(int choice)
 {
-    const Field f = field();
-    if (!f.can || f.control != Control::Choice || choice < 0 || choice >= int(f.choices.size()))
+    const Field currentField = field();
+    if (!currentField.can || currentField.control != Control::Choice || choice < 0 ||
+        choice >= int(currentField.choices.size()))
     {
         return;
     }
@@ -586,8 +588,8 @@ void SettingsBook::pick(int choice)
 
 void SettingsBook::type(const std::string& typed)
 {
-    const Field f = field();
-    if (!f.can || f.control != Control::Text || typed == f.text)
+    const Field currentField = field();
+    if (!currentField.can || currentField.control != Control::Text || typed == currentField.text)
     {
         return;
     }
@@ -630,18 +632,18 @@ std::vector<SettingsBook::Button> SettingsBook::buttons() const
 {
     if (first())
     {
-        const Row* r = row();
+        const Row* currentRow = row();
 
-        if (!r)
+        if (!currentRow)
         {
             return {};
         }
 
-        const bool can = whyNot(*r).empty();
+        const bool can = whyNot(*currentRow).empty();
         const Kind kind = m_editor.kind();
-        const auto now = m_drafts.now(*r);
+        const auto now = m_drafts.now(*currentRow);
         std::vector<Button> all;
-        const auto* local = LocalSettings::find(r->path);
+        const auto* local = LocalSettings::find(currentRow->path);
 
         if (local && *local->fixed)
         {
@@ -653,7 +655,7 @@ std::vector<SettingsBook::Button> SettingsBook::buttons() const
             all.push_back({ Do::Open, "Change...", can });
         }
 
-        if (r->path == "applications")
+        if (currentRow->path == "applications")
         {
             all.push_back({ Do::Choose, "Choose...", can });
         }
@@ -949,16 +951,16 @@ void SettingsBook::done()
         return choose(int(std::find_if(all.begin(), all.end(), hasId) - all.begin()));
     }
 
-    const Json v = m_editor.value();
+    const Json value = m_editor.value();
 
-    if (v.isNull())
+    if (value.isNull())
     {
         // a name that only the whole setting can't have
         m_said = m_editor.whyNot();
         return;
     }
 
-    m_drafts.set(entry()->path, v);
+    m_drafts.set(entry()->path, value);
     close();
 }
 

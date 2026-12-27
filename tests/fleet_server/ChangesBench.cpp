@@ -8,14 +8,14 @@ using namespace updraft;
 
 void ChangesBench::facts(const std::string& facts) const
 {
-    const auto j = base::Json::parse(facts);
-    REQUIRE(j);
+    const auto parsed = base::Json::parse(facts);
+    REQUIRE(parsed);
     send(base::Json()
              .set("type", "telemetry")
              .set("machine", test::Store::kMachine)
              .set("agent", "1.0.0")
              .set("check_interval_minutes", 60)
-             .set("facts", *j));
+             .set("facts", *parsed));
 }
 
 std::vector<std::string> ChangesBench::changes(const std::string& machine) const

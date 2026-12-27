@@ -41,10 +41,11 @@ struct DeskBrokerRig
 
     base::Json hello(const std::string& state = "active", const std::string& view = {}, const std::string& control = {})
     {
-        base::Json p;
-        const auto r = broker->handle("deskHello", p.set("state", state).set("view", view).set("control", control));
-        REQUIRE(!r.failed());
-        return r.result;
+        base::Json json;
+        const auto handle =
+            broker->handle("deskHello", json.set("state", state).set("view", view).set("control", control));
+        REQUIRE(!handle.failed());
+        return handle.result;
     }
 
     // The helper's side, with the pass it was started with.
@@ -55,9 +56,10 @@ struct DeskBrokerRig
 
     base::Json helperHello(const std::string& state)
     {
-        const auto r = helper("deskHello", base::Json().set("state", state).set("view", "").set("control", ""));
-        REQUIRE_MESSAGE(!r.failed(), r.error);
-        return r.result;
+        const auto currentHelper =
+            helper("deskHello", base::Json().set("state", state).set("view", "").set("control", ""));
+        REQUIRE_MESSAGE(!currentHelper.failed(), currentHelper.error);
+        return currentHelper.result;
     }
 
     // From the command to a session that runs.
@@ -69,10 +71,10 @@ struct DeskBrokerRig
 
     fleet::Command macro() const
     {
-        fleet::Command c = session();
-        c.action = fleet::CommandAction::Macro;
-        c.macro = *fleet::Macro::parse(R"({"name":"Hi","steps":[{"text":"secret words"}]})", nullptr);
-        return c;
+        fleet::Command command = session();
+        command.action = fleet::CommandAction::Macro;
+        command.macro = *fleet::Macro::parse(R"({"name":"Hi","steps":[{"text":"secret words"}]})", nullptr);
+        return command;
     }
 
     std::string all() const;

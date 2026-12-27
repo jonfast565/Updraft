@@ -35,8 +35,8 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    const SwapState s = SwapRunner(*(it + 1)).run();
-    std::cerr << "updraft-swap: " << Phases::name(s.phase) << (s.error.empty() ? std::string() : ": " + s.error)
-              << "\n";
-    return s.phase == Phase::Committed ? 0 : (s.phase == Phase::RolledBack ? 1 : 3);
+    const SwapState state = SwapRunner(*(it + 1)).run();
+    std::cerr << "updraft-swap: " << Phases::name(state.phase)
+              << (state.error.empty() ? std::string() : ": " + state.error) << "\n";
+    return state.phase == Phase::Committed ? 0 : (state.phase == Phase::RolledBack ? 1 : 3);
 }

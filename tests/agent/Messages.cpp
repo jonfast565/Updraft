@@ -8,27 +8,27 @@ using namespace updraft::agent;
 
 void Messages::again()
 {
-    MessageKeeper::Host h;
-    h.now = [this]
+    MessageKeeper::Host host;
+    host.now = [this]
     {
         return now;
     };
 
-    h.result = [this](const std::string& id, const std::string& o, const std::string& code)
+    host.result = [this](const std::string& id, const std::string& o, const std::string& code)
     {
         results[id] = o + "/" + code;
     };
 
-    h.save = [this](const std::string& s)
+    host.save = [this](const std::string& s)
     {
         saved = s;
     };
 
-    h.changed = [this]
+    host.changed = [this]
     {
         ++changes;
     };
 
-    keeper = std::make_unique<MessageKeeper>(test::TestLoop::loop(), std::move(h));
+    keeper = std::make_unique<MessageKeeper>(test::TestLoop::loop(), std::move(host));
     keeper->resume(saved);
 }

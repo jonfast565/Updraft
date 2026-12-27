@@ -22,10 +22,10 @@ Api::Ran Api::ctl(std::vector<std::string> args, bool yes) const
 {
     args.insert(args.begin(), "fleet");
     args.insert(args.end(), { "--server", base, "--token-file", ::updraft::test::tokenFile("ADMIN-TOKEN") });
-    test::Process p;
-    const test::Answered::Call c =
+    test::Process process;
+    const test::Answered::Call call =
         yes ? test::Answered::yes(UPDRAFTCTL_EXE, args) : test::Answered::Call{ UPDRAFTCTL_EXE, args };
-    p.start(c.program, c.args);
-    REQUIRE(p.waitForFinished(60000));
-    return { p.exitCode(), p.readAllStandardOutput(), p.readAllStandardError() };
+    process.start(call.program, call.args);
+    REQUIRE(process.waitForFinished(60000));
+    return { process.exitCode(), process.readAllStandardOutput(), process.readAllStandardError() };
 }

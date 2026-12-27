@@ -67,14 +67,14 @@ std::string Place::refusal(const std::string& path)
     {
         const std::string part = full.substr(0, at);
         WIN32_FIND_DATAW d;
-        const HANDLE h = FindFirstFileW(Fs::path(part).make_preferred().c_str(), &d);
+        const HANDLE handle = FindFirstFileW(Fs::path(part).make_preferred().c_str(), &d);
 
-        if (h == INVALID_HANDLE_VALUE)
+        if (handle == INVALID_HANDLE_VALUE)
         {
             return {}; // nothing there, so nothing below it either
         }
 
-        FindClose(h);
+        FindClose(handle);
 
         // junctions and links; a file kept in the cloud is a reparse point too, but leads nowhere else
         const bool leads =
@@ -314,31 +314,31 @@ int Place::openRead() const
 
 int Place::openFolder(const std::string& path)
 {
-    const Place p(path);
-    return p.ok() ? ::openat(p.folder(), p.name(), kFolder | (guarded() ? O_NOFOLLOW : 0)) : -1;
+    const Place place(path);
+    return place.ok() ? ::openat(place.folder(), place.name(), kFolder | (guarded() ? O_NOFOLLOW : 0)) : -1;
 }
 
 bool Place::makeFolder(const std::string& path, std::string* why)
 {
     // a name below it, so that it counts as one of the folders on the way
-    const Place p(path + "/.x", Missing::Create);
+    const Place place(path + "/.x", Missing::Create);
 
-    if (!p.ok() && why)
+    if (!place.ok() && why)
     {
-        *why = p.why();
+        *why = place.why();
     }
 
-    return p.ok();
+    return place.ok();
 }
 
 std::vector<std::string> Place::list(const std::string& path, bool* ok)
 {
     std::vector<std::string> names;
     const int fd = openFolder(path);
-    DIR* d = fd < 0 ? nullptr : ::fdopendir(fd);
-    *ok = d != nullptr;
+    DIR* folder = fd < 0 ? nullptr : ::fdopendir(fd);
+    *ok = folder != nullptr;
 
-    if (!d)
+    if (!folder)
     {
         if (fd >= 0)
         {
@@ -348,15 +348,15 @@ std::vector<std::string> Place::list(const std::string& path, bool* ok)
         return names;
     }
 
-    while (const dirent* e = ::readdir(d))
+    while (const dirent* otherDirent = ::readdir(folder))
     {
-        if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0)
+        if (std::strcmp(otherDirent->d_name, ".") != 0 && std::strcmp(otherDirent->d_name, "..") != 0)
         {
-            names.emplace_back(e->d_name);
+            names.emplace_back(otherDirent->d_name);
         }
     }
 
-    ::closedir(d);
+    ::closedir(folder);
     return names;
 }
 

@@ -24,14 +24,14 @@ using SendAll = UINT WINAPI(UINT, INPUT*, int);
 
 MouseEvent* mouseEvent()
 {
-    static MouseEvent* const f = SystemDll::find<MouseEvent>("user32.dll", "mouse_event");
-    return f;
+    static MouseEvent* const event = SystemDll::find<MouseEvent>("user32.dll", "mouse_event");
+    return event;
 }
 
 KeyEvent* keyEvent()
 {
-    static KeyEvent* const f = SystemDll::find<KeyEvent>("user32.dll", "keybd_event");
-    return f;
+    static KeyEvent* const event = SystemDll::find<KeyEvent>("user32.dll", "keybd_event");
+    return event;
 }
 
 } // namespace
@@ -135,8 +135,8 @@ bool WinInput::wheel(const InputEvent& e) const
         return false;
     }
 
-    const DWORD v = GetVersion();
-    if ((v & 0xff) == 4 && (v >> 8 & 0xff) < 10 && NtSystem::version() == 0)
+    const DWORD version = GetVersion();
+    if ((version & 0xff) == 4 && (version >> 8 & 0xff) < 10 && NtSystem::version() == 0)
     {
         return false; // Windows 95
     }

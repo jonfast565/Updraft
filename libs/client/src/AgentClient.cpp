@@ -35,16 +35,16 @@ void AgentClient::start()
 
 Json AgentClient::pv(const std::string& product, const std::string& version)
 {
-    Json p = Json::Object();
-    p.set("product", product);
-    p.set("version", version);
-    return p;
+    Json object = Json::Object();
+    object.set("product", product);
+    object.set("version", version);
+    return object;
 }
 
 void AgentClient::cancel(std::int64_t job)
 {
-    Json p = Json::Object();
-    send("cancel", p.set("job", Json(job)));
+    Json object = Json::Object();
+    send("cancel", object.set("job", Json(job)));
 }
 
 void AgentClient::controlWork(const std::string& op, std::int64_t job, const std::string& command)
@@ -72,15 +72,15 @@ void AgentClient::controlWork(const std::string& op, std::int64_t job, const std
         return;
     }
 
-    Json p = Json::Object();
+    Json object = Json::Object();
 
     if (command.empty())
     {
-        p.set("job", Json(job));
+        object.set("job", Json(job));
     }
     else
     {
-        p.set("command", command);
+        object.set("command", command);
     }
 
     if (!m_connected || !m_ipc)
@@ -111,14 +111,14 @@ void AgentClient::controlWork(const std::string& op, std::int64_t job, const std
         }
     };
 
-    m_ipc->call(it->second, p, std::move(body));
+    m_ipc->call(it->second, object, std::move(body));
 }
 
 void AgentClient::setChannel(const std::string& product, const std::string& channel)
 {
-    Json p = Json::Object();
-    p.set("product", product);
-    send("setChannel", p.set("channel", channel));
+    Json object = Json::Object();
+    object.set("product", product);
+    send("setChannel", object.set("channel", channel));
 }
 
 void AgentClient::approve(const std::string& product, const std::string& version, const std::string& when)
@@ -286,8 +286,8 @@ void AgentClient::loadHistory(int limit)
         m_historyLimit = limit;
     }
 
-    Json p = Json::Object();
-    fetch("history", p.set("limit", m_historyLimit), "events", &AgentClient::m_history, &Listener::historyChanged);
+    Json object = Json::Object();
+    fetch("history", object.set("limit", m_historyLimit), "events", &AgentClient::m_history, &Listener::historyChanged);
 }
 
 void AgentClient::loadJobs(int limit)
@@ -297,8 +297,8 @@ void AgentClient::loadJobs(int limit)
         m_jobsLimit = limit;
     }
 
-    Json p = Json::Object();
-    fetch("jobs", p.set("limit", m_jobsLimit), "jobs", &AgentClient::m_jobs, &Listener::jobsChanged);
+    Json object = Json::Object();
+    fetch("jobs", object.set("limit", m_jobsLimit), "jobs", &AgentClient::m_jobs, &Listener::jobsChanged);
 }
 
 void AgentClient::loadWork()
@@ -313,26 +313,26 @@ void AgentClient::loadSchedules()
 
 Json AgentClient::progressNow() const
 {
-    Json p = m_progress;
+    Json progress = m_progress;
 
-    if (p.size() == 0 || !m_progressAt)
+    if (progress.size() == 0 || !m_progressAt)
     {
-        return p;
+        return progress;
     }
 
     const double age = std::chrono::duration<double>(Clock::now() - *m_progressAt).count();
 
-    if (p.contains("elapsed"))
+    if (progress.contains("elapsed"))
     {
-        p.set("elapsed", p["elapsed"].asNumber() + age);
+        progress.set("elapsed", progress["elapsed"].asNumber() + age);
     }
 
-    if (p["remaining"].asNumber(-1) >= 0)
+    if (progress["remaining"].asNumber(-1) >= 0)
     {
-        p.set("remaining", std::max(0.0, p["remaining"].asNumber() - age));
+        progress.set("remaining", std::max(0.0, progress["remaining"].asNumber() - age));
     }
 
-    return p;
+    return progress;
 }
 
 void AgentClient::onEvent(const std::string& name, const Json& p)

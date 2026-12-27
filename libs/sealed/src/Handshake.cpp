@@ -28,9 +28,9 @@ bool Handshake::sodiumReady()
 Handshake::KeyPair Handshake::KeyPair::make()
 {
     sodiumReady();
-    KeyPair k{ std::string(crypto_kx_PUBLICKEYBYTES, '\0'), std::string(crypto_kx_SECRETKEYBYTES, '\0') };
-    crypto_kx_keypair(ChannelBytes::u(k.publicKey), ChannelBytes::u(k.secretKey));
-    return k;
+    KeyPair pair{ std::string(crypto_kx_PUBLICKEYBYTES, '\0'), std::string(crypto_kx_SECRETKEYBYTES, '\0') };
+    crypto_kx_keypair(ChannelBytes::u(pair.publicKey), ChannelBytes::u(pair.secretKey));
+    return pair;
 }
 
 Handshake::KeyPair::~KeyPair()
@@ -45,8 +45,9 @@ Handshake::KeyPair Handshake::KeyPair::of(std::string secretKey)
         return {};
     }
 
-    KeyPair k{ std::string(crypto_kx_PUBLICKEYBYTES, '\0'), std::move(secretKey) };
-    return crypto_scalarmult_base(ChannelBytes::u(k.publicKey), ChannelBytes::u(k.secretKey)) == 0 ? k : KeyPair{};
+    KeyPair pair{ std::string(crypto_kx_PUBLICKEYBYTES, '\0'), std::move(secretKey) };
+    return crypto_scalarmult_base(ChannelBytes::u(pair.publicKey), ChannelBytes::u(pair.secretKey)) == 0 ? pair
+                                                                                                         : KeyPair{};
 }
 
 std::string Handshake::encode(const Hello& h)

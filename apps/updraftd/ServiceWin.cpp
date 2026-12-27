@@ -76,9 +76,9 @@ std::wstring ServiceWin::wide(const std::string& utf8)
     }
 
     const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
-    std::wstring w(size_t(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), w.data(), n);
-    return w;
+    std::wstring text(size_t(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), text.data(), n);
+    return text;
 }
 
 bool ServiceWin::fail(std::string* err, const char* what)
@@ -101,27 +101,27 @@ bool ServiceWin::install(const std::string& exe, const std::string& config, std:
     }
 
     const std::wstring cmd = L"\"" + wide(exe) + L"\" --config \"" + wide(config) + L"\" --service";
-    ScHandle s(CreateServiceW(scm.get(), kName, L"Updraft agent", SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
-                              SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, cmd.c_str(), nullptr, nullptr, nullptr, nullptr,
-                              nullptr));
+    ScHandle handle(CreateServiceW(scm.get(), kName, L"Updraft agent", SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
+                                   SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, cmd.c_str(), nullptr, nullptr, nullptr,
+                                   nullptr, nullptr));
 
-    if (!s && GetLastError() == ERROR_SERVICE_EXISTS)
+    if (!handle && GetLastError() == ERROR_SERVICE_EXISTS)
     {
-        s.reset(OpenServiceW(scm.get(), kName, SERVICE_ALL_ACCESS));
+        handle.reset(OpenServiceW(scm.get(), kName, SERVICE_ALL_ACCESS));
 
-        if (s && !ChangeServiceConfigW(s.get(), SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE, cmd.c_str(),
-                                       nullptr, nullptr, nullptr, nullptr, nullptr, L"Updraft agent"))
+        if (handle && !ChangeServiceConfigW(handle.get(), SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE,
+                                            cmd.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr, L"Updraft agent"))
         {
             return fail(err, "updating the service");
         }
 
-        if (s)
+        if (handle)
         {
-            stopAndWait(s.get());
+            stopAndWait(handle.get());
         }
     }
 
-    if (!s)
+    if (!handle)
     {
         return fail(err, "creating the service");
     }
@@ -132,10 +132,10 @@ bool ServiceWin::install(const std::string& exe, const std::string& config, std:
         L"Keeps this machine's software up to date and reports to its fleet")
     };
 
-    ChangeServiceConfig2W(s.get(), SERVICE_CONFIG_DESCRIPTION, &d);
-    restartOnFailure(s.get());
+    ChangeServiceConfig2W(handle.get(), SERVICE_CONFIG_DESCRIPTION, &d);
+    restartOnFailure(handle.get());
 
-    if (!StartServiceW(s.get(), 0, nullptr) && GetLastError() != ERROR_SERVICE_ALREADY_RUNNING)
+    if (!StartServiceW(handle.get(), 0, nullptr) && GetLastError() != ERROR_SERVICE_ALREADY_RUNNING)
     {
         return fail(err, "starting the service");
     }
@@ -153,15 +153,15 @@ bool ServiceWin::uninstall(std::string* err)
     }
 
     unregisterTrayApp();
-    ScHandle s(OpenServiceW(scm.get(), kName, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE));
+    ScHandle handle(OpenServiceW(scm.get(), kName, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE));
 
-    if (!s)
+    if (!handle)
     {
         return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST ? true : fail(err, "opening the service");
     }
 
-    stopAndWait(s.get());
-    return DeleteService(s.get()) || GetLastError() == ERROR_SERVICE_MARKED_FOR_DELETE
+    stopAndWait(handle.get());
+    return DeleteService(handle.get()) || GetLastError() == ERROR_SERVICE_MARKED_FOR_DELETE
                ? true
                : fail(err, "deleting the service");
 }
@@ -183,9 +183,9 @@ std::filesystem::path ServiceWin::startMenuShortcut()
         return {};
     }
 
-    std::filesystem::path p = std::filesystem::path(dir) / L"Updraft.lnk";
+    std::filesystem::path text = std::filesystem::path(dir) / L"Updraft.lnk";
     CoTaskMemFree(dir);
-    return p;
+    return text;
 }
 
 // Updraft.lnk opens the tray app's window; a running one shows itself instead of starting twice.

@@ -42,8 +42,9 @@ void TestDesktop::setPermissions(Permissions p)
 
 bool TestDesktop::open(Scope scope, std::string* err)
 {
-    const Permissions p = permissions();
-    const std::string& why = scope == Scope::Control && p.view.empty() ? p.control : p.view;
+    const Permissions currentPermissions = permissions();
+    const std::string& why = scope == Scope::Control && currentPermissions.view.empty() ? currentPermissions.control
+                                                                                        : currentPermissions.view;
     if (!why.empty())
     {
         *err = why;
@@ -135,17 +136,17 @@ void TestDesktop::draw(int display, int fps, FrameSink sink)
             continue;
         }
 
-        Frame f;
-        f.image = images[std::size_t(n) % images.size()];
-        f.captured = Clock::now();
+        Frame frame;
+        frame.image = images[std::size_t(n) % images.size()];
+        frame.captured = Clock::now();
 
         // the cycle's seam changes everything the moving parts ever cover
         if (n > 0 && n % kCycle != 0)
         {
-            f.dirty = changed(m_opt.width, m_opt.height, int(n % kCycle));
+            frame.dirty = changed(m_opt.width, m_opt.height, int(n % kCycle));
         }
 
-        sink(std::move(f));
+        sink(std::move(frame));
     }
 }
 
@@ -176,7 +177,7 @@ void TestDesktop::perform(int fps, const FrameSink& sink)
             return;
         }
 
-        Frame f;
+        Frame frame;
         const auto every = [&](int times)
         {
             return n > 0 && n % std::max(1, fps / times) == 0;
@@ -184,17 +185,17 @@ void TestDesktop::perform(int fps, const FrameSink& sink)
 
         if (m_opt.scene == Scene::Typing && every(8))
         {
-            f.dirty = page.typeLetter(int(n));
+            frame.dirty = page.typeLetter(int(n));
         }
 
         if (m_opt.scene == Scene::Scrolling && every(20))
         {
-            f.dirty = page.scroll(3);
+            frame.dirty = page.scroll(3);
         }
 
         if (m_opt.scene == Scene::Windows && every(1))
         {
-            f.dirty = page.otherWindow(n / fps % 2);
+            frame.dirty = page.otherWindow(n / fps % 2);
         }
 
         Rect at{};
@@ -215,7 +216,7 @@ void TestDesktop::perform(int fps, const FrameSink& sink)
 
         const bool moved = !apart && (at.x != shown.x || at.y != shown.y);
 
-        if (n > 0 && f.dirty.empty() && !moved)
+        if (n > 0 && frame.dirty.empty() && !moved)
         {
             continue;
         }
@@ -229,17 +230,17 @@ void TestDesktop::perform(int fps, const FrameSink& sink)
 
         if (n == 0)
         {
-            f.dirty.clear();
+            frame.dirty.clear();
         }
         else if (moved)
         {
-            f.dirty.insert(f.dirty.end(), { shown, at });
+            frame.dirty.insert(frame.dirty.end(), { shown, at });
         }
 
         shown = at;
-        f.image = std::move(picture);
-        f.captured = Clock::now();
-        sink(std::move(f));
+        frame.image = std::move(picture);
+        frame.captured = Clock::now();
+        sink(std::move(frame));
     }
 }
 
@@ -336,9 +337,14 @@ std::vector<Rect> TestDesktop::changed(int width, int height, int frame)
         height
     };
 
-    const Rect a = parts.window(frame - 1);
-    const Rect b = parts.window(frame);
-    return { { a.x, a.y, b.x + b.width - a.x, b.y + b.height - a.y }, parts.text(), parts.clock() };
+    const Rect rect = parts.window(frame - 1);
+    const Rect window = parts.window(frame);
+    return
+    {
+        { rect.x, rect.y, window.x + window.width - rect.x, window.y + window.height - rect.y },
+        parts.text(),
+        parts.clock()
+    };
 }
 
 bool TestDesktop::inject(const InputEvent& e, std::string* err)
@@ -416,19 +422,19 @@ bool TestDesktop::useLocally()
 
 bool TestDesktop::pressLocally(std::uint16_t usage, bool down)
 {
-    const auto a = m_hold.key(usage, usage == 0x29, down);
+    const auto key = m_hold.key(usage, usage == 0x29, down);
 
-    if (a == LocalHold::Answer::Out)
+    if (key == LocalHold::Answer::Out)
     {
         endFromSystem("ended-here");
     }
 
-    if (a == LocalHold::Answer::Passes)
+    if (key == LocalHold::Answer::Passes)
     {
         m_localInput = Clock::now();
     }
 
-    return a == LocalHold::Answer::Passes;
+    return key == LocalHold::Answer::Passes;
 }
 
 void TestDesktop::endFromSystem(const std::string& reason)

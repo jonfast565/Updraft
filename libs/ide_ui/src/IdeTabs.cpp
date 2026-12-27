@@ -35,35 +35,35 @@ IdeTabs::IdeTabs(QSettings* settings, QObject* parent)
 
 IdeDesk* IdeTabs::make()
 {
-    auto* d = new IdeDesk(m_settings);
-    d->setAsk(m_ask);
-    d->setTaken(
-        [this, d](const QString& path)
+    auto* ideDesk = new IdeDesk(m_settings);
+    ideDesk->setAsk(m_ask);
+    ideDesk->setTaken(
+        [this, ideDesk](const QString& path)
         {
-            return isOpen(path, d);
+            return isOpen(path, ideDesk);
         });
-    connect(d, &IdeDesk::fileChanged, this, &IdeTabs::renamed);
-    auto onFreed = [this, d]
+    connect(ideDesk, &IdeDesk::fileChanged, this, &IdeTabs::renamed);
+    auto onFreed = [this, ideDesk]
     {
-        free(d);
+        free(ideDesk);
     };
 
-    connect(d, &IdeDesk::freed, this, std::move(onFreed));
-    auto onPreviewMade = [this, d]
+    connect(ideDesk, &IdeDesk::freed, this, std::move(onFreed));
+    auto onPreviewMade = [this, ideDesk]
     {
-        emit previewMade(d);
+        emit previewMade(ideDesk);
     };
 
-    connect(d, &IdeDesk::previewMade, this, std::move(onPreviewMade));
-    auto onPreviewEnding = [this, d]
+    connect(ideDesk, &IdeDesk::previewMade, this, std::move(onPreviewMade));
+    auto onPreviewEnding = [this, ideDesk]
     {
-        emit previewEnding(d);
+        emit previewEnding(ideDesk);
     };
 
-    connect(d, &IdeDesk::previewEnding, this, std::move(onPreviewEnding));
-    connect(d, &IdeDesk::fileUsed, this, &IdeTabs::used);
-    add(d);
-    return d;
+    connect(ideDesk, &IdeDesk::previewEnding, this, std::move(onPreviewEnding));
+    connect(ideDesk, &IdeDesk::fileUsed, this, &IdeTabs::used);
+    add(ideDesk);
+    return ideDesk;
 }
 
 void IdeTabs::used(const QString& path)
@@ -98,14 +98,14 @@ void IdeTabs::setAsk(const FileAsk::Ask& ask)
 
 code_edit::OpenDocuments::About IdeTabs::about(const QObject* desk) const
 {
-    const auto* d = static_cast<const IdeDesk*>(desk);
-    return { d->name(), QDir::toNativeSeparators(d->path()), d->modified() };
+    const auto* currentDesk = static_cast<const IdeDesk*>(desk);
+    return { currentDesk->name(), QDir::toNativeSeparators(currentDesk->path()), currentDesk->modified() };
 }
 
 bool IdeTabs::blank(const QObject* desk) const
 {
-    const auto* d = static_cast<const IdeDesk*>(desk);
-    return d->path().isEmpty() && !d->modified() && !d->building();
+    const auto* currentDesk = static_cast<const IdeDesk*>(desk);
+    return currentDesk->path().isEmpty() && !currentDesk->modified() && !currentDesk->building();
 }
 
 void IdeTabs::startNew()
@@ -137,17 +137,17 @@ void IdeTabs::open(const QString& path)
     }
 
     IdeDesk* was = desk();
-    IdeDesk* d = blank(was) ? was : make();
-    const QString why = d->load(path);
+    IdeDesk* ideDesk = blank(was) ? was : make();
+    const QString why = ideDesk->load(path);
 
     if (why.isEmpty())
     {
         return;
     }
 
-    if (d != was)
+    if (ideDesk != was)
     {
-        drop(d);
+        drop(ideDesk);
         choose(int(desks().indexOf(was)));
     }
 

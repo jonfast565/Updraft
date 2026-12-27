@@ -119,9 +119,9 @@ public:
 
         for (const char* name : { "category", "categoryValue", "smartGroup", "condition" })
         {
-            const QQuickItem* i = QuickLook::item(world.w(), name);
-            REQUIRE_MESSAGE(i, name);
-            REQUIRE_MESSAGE(QRectF(0, 0, 800, 480).contains(i->mapRectToScene(i->boundingRect())), name);
+            const QQuickItem* item = QuickLook::item(world.w(), name);
+            REQUIRE_MESSAGE(item, name);
+            REQUIRE_MESSAGE(QRectF(0, 0, 800, 480).contains(item->mapRectToScene(item->boundingRect())), name);
         }
 
         world.machines()->setValue("role", "role.kiosk");

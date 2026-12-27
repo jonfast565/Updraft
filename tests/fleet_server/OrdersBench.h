@@ -35,29 +35,29 @@ struct OrdersBench : OldBench
 
     fleet::Command command(fleet::CommandAction action)
     {
-        fleet::Command c;
-        c.id = "c-" + std::to_string(++serial);
-        c.account = "kim";
-        c.serial = serial;
-        c.issued = std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(1);
-        c.expires = c.issued + std::chrono::hours(12);
-        c.action = action;
-        c.machines = { machine };
-        return c;
+        fleet::Command currentCommand;
+        currentCommand.id = "c-" + std::to_string(++serial);
+        currentCommand.account = "kim";
+        currentCommand.serial = serial;
+        currentCommand.issued = std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(1);
+        currentCommand.expires = currentCommand.issued + std::chrono::hours(12);
+        currentCommand.action = action;
+        currentCommand.machines = { machine };
+        return currentCommand;
     }
 
     fleet::Command script(const std::string& body, const std::string& interpreter = "cmd")
     {
-        fleet::Command c = command(fleet::CommandAction::RunScript);
-        c.script.interpreter = interpreter;
-        c.script.body = body;
-        return SealedScripts::of(c, { { machine, OldBench::machine().key } }, kim);
+        fleet::Command currentCommand = command(fleet::CommandAction::RunScript);
+        currentCommand.script.interpreter = interpreter;
+        currentCommand.script.body = body;
+        return SealedScripts::of(currentCommand, { { machine, OldBench::machine().key } }, kim);
     }
 
     std::string send(const fleet::Command& c)
     {
-        const auto a = post("/admin/commands", *Json::parse(fleet::CommandSigner::sign(c, kim)));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
+        const auto answer = post("/admin/commands", *Json::parse(fleet::CommandSigner::sign(c, kim)));
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
         return c.id;
     }
 

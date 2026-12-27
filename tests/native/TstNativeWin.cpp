@@ -58,26 +58,28 @@ public:
         src = base::Text::replaceAll(base::Text::replaceAll(src, "PRODUCT", product), "EXT", ext);
         CompileOptions co;
         co.target = *Target::parse("windows-x64");
-        const auto c = compileSource("native.uds", src, co);
-        REQUIRE_MESSAGE(c.ok(), (c.diagnostics.empty() ? std::string() : c.diagnostics.front().toString()).c_str());
-        RunOptions o;
-        o.system = SystemContext::host();
-        o.instDir = inst;
-        o.backupDir = m_dir.filePath("backup");
-        o.allowForeignTarget = true; // an arm64 runner runs the x64-targeted script the same way
-        const RunResult r = Interpreter::run(*c.program, o);
-        REQUIRE_MESSAGE(r.ok, r.error.c_str());
+        const auto compiled = compileSource("native.uds", src, co);
+        REQUIRE_MESSAGE(
+            compiled.ok(),
+            (compiled.diagnostics.empty() ? std::string() : compiled.diagnostics.front().toString()).c_str());
+        RunOptions options;
+        options.system = SystemContext::host();
+        options.instDir = inst;
+        options.backupDir = m_dir.filePath("backup");
+        options.allowForeignTarget = true; // an arm64 runner runs the x64-targeted script the same way
+        const RunResult result = Interpreter::run(*compiled.program, options);
+        REQUIRE_MESSAGE(result.ok, result.error.c_str());
 
         // the shortcut is a real .lnk in this user's Start Menu, in its own folder
-        const std::string folder = o.system.startMenuPrograms + "/" + product;
+        const std::string folder = options.system.startMenuPrograms + "/" + product;
         const std::string lnk = folder + "/Updraft Native Test.lnk";
         REQUIRE(test::File::exists(lnk));
-        Win::Link l;
-        REQUIRE(Win::readShortcut(lnk, &l));
-        UPDRAFT_COMPARE(base::Text::lower(test::Dir::fromNativeSeparators(l.target)),
+        Win::Link link;
+        REQUIRE(Win::readShortcut(lnk, &link));
+        UPDRAFT_COMPARE(base::Text::lower(test::Dir::fromNativeSeparators(link.target)),
                         base::Text::lower(test::Dir::fromNativeSeparators(inst + "\\tool.exe")));
-        UPDRAFT_COMPARE(l.args, std::string("--open"));
-        REQUIRE(base::Text::lower(test::Dir::fromNativeSeparators(l.icon)).ends_with("tool.exe"));
+        UPDRAFT_COMPARE(link.args, std::string("--open"));
+        REQUIRE(base::Text::lower(test::Dir::fromNativeSeparators(link.icon)).ends_with("tool.exe"));
 
         // Windows resolves the extension to our ProgId and command; "Open with" and Default Apps list it
         const std::string progId = product + "." + ext.substr(1);
@@ -92,16 +94,16 @@ public:
         UPDRAFT_COMPARE(
             Win::regString(HKEY_CURRENT_USER, "Software\\" + product + "\\Capabilities\\FileAssociations", ext),
             progId);
-        REQUIRE(
-            (r.followUps == std::vector<std::string>
-            {
-                "default-apps ms-settings:defaultapps?registeredAppUser=Updraft%20Native%20Test"
-            }));
+        REQUIRE((result.followUps ==
+                 std::vector<std::string>
+                 {
+                     "default-apps ms-settings:defaultapps?registeredAppUser=Updraft%20Native%20Test"
+                 }));
 
         // uninstall leaves nothing behind
-        o.backupDir = m_dir.filePath("backup2");
-        const RunResult u = Interpreter::uninstall(*c.program, r.installLog, o);
-        REQUIRE_MESSAGE(u.ok, u.error.c_str());
+        options.backupDir = m_dir.filePath("backup2");
+        const RunResult runResult = Interpreter::uninstall(*compiled.program, result.installLog, options);
+        REQUIRE_MESSAGE(runResult.ok, runResult.error.c_str());
         REQUIRE(!test::File::exists(lnk));
         REQUIRE(!test::File::exists(folder));
         REQUIRE(!Win::regKeyExists(HKEY_CURRENT_USER, "Software\\Classes\\" + ext));

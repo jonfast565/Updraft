@@ -75,9 +75,9 @@ struct TwoPeopleMachine
     fleet::Command script(std::int64_t serial, const std::string& word, const test::Operator* by = nullptr) const
     {
         const test::Operator& author = by ? *by : alex;
-        fleet::Command c = test::Operators::script(serial, me, Shell::append(word, log), Shell::kName);
-        c.account = author.id();
-        return test::SealedScripts::of(c, { { me, key.publicKey } }, author.pair.secretKey,
+        fleet::Command command = test::Operators::script(serial, me, Shell::append(word, log), Shell::kName);
+        command.account = author.id();
+        return test::SealedScripts::of(command, { { me, key.publicKey } }, author.pair.secretKey,
                                        { alex.pair.publicKey, sam.pair.publicKey, lee.pair.publicKey });
     }
 

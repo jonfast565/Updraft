@@ -19,26 +19,27 @@ using namespace updraft::desk;
 bool FakePortal::start(const std::string& address)
 {
     dbus_threads_init_default();
-    DBusError e;
-    dbus_error_init(&e);
+    DBusError error;
+    dbus_error_init(&error);
     // the bus's socket is there a moment before it answers
     const auto done = [&]
     {
-        dbus_error_free(&e);
-        m_c = dbus_connection_open_private(address.c_str(), &e);
+        dbus_error_free(&error);
+        m_c = dbus_connection_open_private(address.c_str(), &error);
         return m_c != nullptr;
     };
 
     test::Wait::until(done);
 
-    if (!m_c || !dbus_bus_register(m_c, &e))
+    if (!m_c || !dbus_bus_register(m_c, &error))
     {
         return false;
     }
 
     dbus_connection_set_exit_on_disconnect(m_c, false);
 
-    if (dbus_bus_request_name(m_c, "org.freedesktop.portal.Desktop", 0, &e) != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER)
+    if (dbus_bus_request_name(m_c, "org.freedesktop.portal.Desktop", 0, &error) !=
+        DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER)
     {
         return false;
     }
@@ -88,14 +89,14 @@ void FakePortal::run()
 {
     while (m_on && dbus_connection_read_write(m_c, 20))
     {
-        while (DBusMessage* m = dbus_connection_pop_message(m_c))
+        while (DBusMessage* message = dbus_connection_pop_message(m_c))
         {
-            if (dbus_message_get_type(m) == DBUS_MESSAGE_TYPE_METHOD_CALL)
+            if (dbus_message_get_type(message) == DBUS_MESSAGE_TYPE_METHOD_CALL)
             {
-                handle(m);
+                handle(message);
             }
 
-            dbus_message_unref(m);
+            dbus_message_unref(message);
         }
     }
 }
@@ -103,14 +104,14 @@ void FakePortal::run()
 void FakePortal::entry(DBusMessageIter* dict, const char* key, const char* type,
                        const std::function<void(DBusMessageIter*)>& fill)
 {
-    DBusMessageIter e;
-    DBusMessageIter v;
-    dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, nullptr, &e);
-    dbus_message_iter_append_basic(&e, DBUS_TYPE_STRING, &key);
-    dbus_message_iter_open_container(&e, DBUS_TYPE_VARIANT, type, &v);
-    fill(&v);
-    dbus_message_iter_close_container(&e, &v);
-    dbus_message_iter_close_container(dict, &e);
+    DBusMessageIter iter;
+    DBusMessageIter dBusMessageIter;
+    dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, nullptr, &iter);
+    dbus_message_iter_append_basic(&iter, DBUS_TYPE_STRING, &key);
+    dbus_message_iter_open_container(&iter, DBUS_TYPE_VARIANT, type, &dBusMessageIter);
+    fill(&dBusMessageIter);
+    dbus_message_iter_close_container(&iter, &dBusMessageIter);
+    dbus_message_iter_close_container(dict, &iter);
 }
 
 void FakePortal::handle(DBusMessage* m)
@@ -120,7 +121,7 @@ void FakePortal::handle(DBusMessage* m)
     const base::Json args = BusMessage::read(m).args;
 
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         m_calls.push_back({ method, path, args });
     }
 
@@ -131,15 +132,15 @@ void FakePortal::handle(DBusMessage* m)
     if (method == "Get")
     {
         const std::string iface = args[std::size_t(0)].asString();
-        const auto p = properties.find(iface.substr(iface.rfind('.') + 1) + "." + args[std::size_t(1)].asString());
-        if (p == properties.end())
+        const auto found = properties.find(iface.substr(iface.rfind('.') + 1) + "." + args[std::size_t(1)].asString());
+        if (found == properties.end())
         {
             dbus_message_unref(answer);
             answer = dbus_message_new_error(m, "org.freedesktop.DBus.Error.InvalidArgs", "no such interface");
         }
         else
         {
-            variantU(&it, p->second);
+            variantU(&it, found->second);
         }
     }
     else if (method == "OpenPipeWireRemote" || method == "ConnectToEIS")
@@ -194,10 +195,10 @@ void FakePortal::request(DBusMessage* m, DBusMessage* answer, DBusMessageIter* i
 void FakePortal::respond(const std::string& path, const std::string& method, std::uint32_t code,
                          const std::string& sessionToken)
 {
-    DBusMessage* s = dbus_message_new_signal(path.c_str(), "org.freedesktop.portal.Request", "Response");
+    DBusMessage* message = dbus_message_new_signal(path.c_str(), "org.freedesktop.portal.Request", "Response");
     DBusMessageIter it;
     DBusMessageIter dict;
-    dbus_message_iter_init_append(s, &it);
+    dbus_message_iter_init_append(message, &it);
     dbus_message_iter_append_basic(&it, DBUS_TYPE_UINT32, &code);
     dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "{sv}", &dict);
 
@@ -263,8 +264,8 @@ void FakePortal::respond(const std::string& path, const std::string& method, std
     }
 
     dbus_message_iter_close_container(&it, &dict);
-    dbus_connection_send(m_c, s, nullptr);
-    dbus_message_unref(s);
+    dbus_connection_send(m_c, message, nullptr);
+    dbus_message_unref(message);
 }
 
 #endif

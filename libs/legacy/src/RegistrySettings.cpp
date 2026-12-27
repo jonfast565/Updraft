@@ -34,7 +34,7 @@ RegValue RegistrySettings::wanted(const SystemItem& item) const
         return RegValue::text(native(item.text), item.type == "expand");
     }
 
-    RegValue v
+    RegValue value
     {
         kMulti,
         {}
@@ -44,12 +44,12 @@ RegValue RegistrySettings::wanted(const SystemItem& item) const
     {
         if (!line.empty())
         {
-            v.bytes += line + '\0';
+            value.bytes += line + '\0';
         }
     }
 
-    v.bytes += '\0';
-    return v;
+    value.bytes += '\0';
+    return value;
 }
 
 SystemPart::Seen RegistrySettings::look(const SystemItem& item)

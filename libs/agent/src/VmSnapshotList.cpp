@@ -40,23 +40,23 @@ Json VmSnapshotList::toJson(const VmSnapshotList& l)
 
     for (const VmSnapshot& s : l.taken)
     {
-        Json o;
-        o.set("name", s.name).set("time", s.time);
+        Json json;
+        json.set("name", s.name).set("time", s.time);
 
         if (s.bytes >= 0)
         {
-            o.set("bytes", s.bytes);
+            json.set("bytes", s.bytes);
         }
 
         for (const MemoryName& m : kMemory)
         {
             if (m.memory == s.memory && *m.name)
             {
-                o.set("memory", m.name);
+                json.set("memory", m.name);
             }
         }
 
-        taken.push(std::move(o));
+        taken.push(std::move(json));
     }
 
     Json out;
@@ -72,43 +72,43 @@ std::optional<VmSnapshotList> VmSnapshotList::fromJson(const Json& o)
         return std::nullopt;
     }
 
-    VmSnapshotList l;
-    l.total = int(*total);
+    VmSnapshotList list;
+    list.total = int(*total);
 
     for (const Json& e : o["taken"].array())
     {
-        VmSnapshot s;
-        s.name = e["name"].asString();
+        VmSnapshot snapshot;
+        snapshot.name = e["name"].asString();
 
-        if (!fleet::Vms::validSnapshotName(s.name))
+        if (!fleet::Vms::validSnapshotName(snapshot.name))
         {
             return std::nullopt;
         }
 
-        if (const auto t = base::Time::parseIso(e["time"].asString()))
+        if (const auto iso = base::Time::parseIso(e["time"].asString()))
         {
-            s.time = base::Time::toIso(*t);
+            snapshot.time = base::Time::toIso(*iso);
         }
 
-        s.bytes = std::max<std::int64_t>(-1, e["bytes"].integer().value_or(-1));
+        snapshot.bytes = std::max<std::int64_t>(-1, e["bytes"].integer().value_or(-1));
 
         for (const MemoryName& m : kMemory)
         {
             if (e["memory"].asString() == m.name)
             {
-                s.memory = m.memory;
+                snapshot.memory = m.memory;
             }
         }
 
-        l.taken.push_back(std::move(s));
+        list.taken.push_back(std::move(snapshot));
     }
 
-    if (l.taken.size() > std::size_t(l.total))
+    if (list.taken.size() > std::size_t(list.total))
     {
         return std::nullopt;
     }
 
-    return l;
+    return list;
 }
 
 } // namespace updraft::agent

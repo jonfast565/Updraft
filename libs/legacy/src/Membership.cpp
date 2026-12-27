@@ -71,12 +71,12 @@ std::string Membership::authorization(const std::string& path, const std::string
     }
 
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(m_host.now().time_since_epoch()).count();
-    MachineProof p;
-    p.machine = me.machine;
-    p.run = me.run;
-    p.counter = me.counter = std::max<std::int64_t>(me.counter + 1, now);
+    MachineProof proof;
+    proof.machine = me.machine;
+    proof.run = me.run;
+    proof.counter = me.counter = std::max<std::int64_t>(me.counter + 1, now);
     const std::int64_t began = m_host.uptimeSeconds();
-    std::string header = p.header({ "POST", path, body }, me.realm, me.key);
+    std::string header = proof.header({ "POST", path, body }, me.realm, me.key);
     m_signing = std::max<std::int64_t>(0, m_host.uptimeSeconds() - began);
     return header;
 }
@@ -121,14 +121,14 @@ std::string Membership::post(const std::string& path, const Json& body, SealedPo
         return why;
     }
 
-    auto a = SealedPost::openAnswer(*answer, sent->answerKey, &why);
+    auto otherAnswer = SealedPost::openAnswer(*answer, sent->answerKey, &why);
 
-    if (!a)
+    if (!otherAnswer)
     {
         return why;
     }
 
-    *out = std::move(*a);
+    *out = std::move(*otherAnswer);
     return {};
 }
 
@@ -150,19 +150,19 @@ std::string Membership::ask(const std::string& path, const Json& body, SealedPos
 // Several a second, so the server names no new run with them, and nothing has to be written to the disk each time.
 std::string Membership::relay(const std::string& session, const Json& body, int* status, Json* answer)
 {
-    SealedPost::Answer a;
+    SealedPost::Answer otherAnswer;
     const std::string path = "/v1/desk/" + session + "/agent";
-    std::string why = post(path, body, &a);
+    std::string why = post(path, body, &otherAnswer);
 
-    if (why.empty() && a.status == 409 && a.body["next"].integer())
+    if (why.empty() && otherAnswer.status == 409 && otherAnswer.body["next"].integer())
     {
         // the clock went back
-        m_state.member.counter = std::max(m_state.member.counter, *a.body["next"].integer() - 1);
-        why = post(path, body, &a);
+        m_state.member.counter = std::max(m_state.member.counter, *otherAnswer.body["next"].integer() - 1);
+        why = post(path, body, &otherAnswer);
     }
 
-    *status = a.status;
-    *answer = std::move(a.body);
+    *status = otherAnswer.status;
+    *answer = std::move(otherAnswer.body);
     return why;
 }
 
@@ -180,15 +180,15 @@ std::string Membership::join()
     const State::Member before = me;
     me.machine = m_machine;
     me.next = code->keyFor(m_machine).secretKey; // the same again when the answer got lost
-    SealedPost::Answer a;
-    why = ask("/v1/enrol", code->request(m_machine, me.next), &a);
+    SealedPost::Answer answer;
+    why = ask("/v1/enrol", code->request(m_machine, me.next), &answer);
 
-    if (why.empty() && a.status != 200)
+    if (why.empty() && answer.status != 200)
     {
-        why = a.body["message"].asString().empty() ? "the server refused" : a.body["message"].asString();
+        why = answer.body["message"].asString().empty() ? "the server refused" : answer.body["message"].asString();
     }
 
-    if (why.empty() && a.body["realm"].asString().empty())
+    if (why.empty() && answer.body["realm"].asString().empty())
     {
         why = "the server's answer is not valid";
     }
@@ -199,7 +199,7 @@ std::string Membership::join()
         return why;
     }
 
-    me.realm = a.body["realm"].asString();
+    me.realm = answer.body["realm"].asString();
     me.key = std::exchange(me.next, {});
     me.code = code->hash();
     me.run = Crypto::toHex(Crypto::hmacSha256("updraft first run", me.key)).substr(0, 16);
@@ -228,18 +228,18 @@ std::string Membership::renew(const std::string& random)
         }
     }
 
-    SealedPost::Answer a;
+    SealedPost::Answer answer;
 
     const std::string why =
-        ask("/v1/renew", Json().set("statement", MachineKey::make(me.machine, me.next, me.key)), &a);
+        ask("/v1/renew", Json().set("statement", MachineKey::make(me.machine, me.next, me.key)), &answer);
     if (!why.empty())
     {
         return why;
     }
 
-    if (a.status != 200)
+    if (answer.status != 200)
     {
-        return "the server did not take the new key: " + a.body["message"].asString();
+        return "the server did not take the new key: " + answer.body["message"].asString();
     }
 
     me.before = std::exchange(me.key, std::exchange(me.next, {}));
@@ -322,12 +322,12 @@ std::string Membership::send(std::vector<Json>& records)
             some.push(records[next]);
         }
 
-        SealedPost::Answer a;
-        why = say(Json().set("machine", m_machine).set("commands", false).set("reports", std::move(some)), &a);
+        SealedPost::Answer answer;
+        why = say(Json().set("machine", m_machine).set("commands", false).set("reports", std::move(some)), &answer);
 
-        if (why.empty() && a.status != 200)
+        if (why.empty() && answer.status != 200)
         {
-            why = "The fleet server refused: " + a.body["message"].asString();
+            why = "The fleet server refused: " + answer.body["message"].asString();
         }
 
         if (why.empty())
@@ -393,9 +393,9 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
 
     for (const std::string& r : m_state.unsent)
     {
-        if (auto o = Json::parse(r))
+        if (auto parsed = Json::parse(r))
         {
-            reports.push(std::move(*o));
+            reports.push(std::move(*parsed));
         }
     }
 
@@ -440,16 +440,16 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
         return all;
     };
 
-    SealedPost::Answer a;
+    SealedPost::Answer answer;
 
-    if (why = say(body(), &a); !why.empty())
+    if (why = say(body(), &answer); !why.empty())
     {
         return why;
     }
 
-    if (a.status != 200)
+    if (answer.status != 200)
     {
-        return save(), "The fleet server refused: " + a.body["message"].asString();
+        return save(), "The fleet server refused: " + answer.body["message"].asString();
     }
 
     m_state.unsent.clear();
@@ -460,9 +460,9 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
         m_state.toldAt = m_host.now();
     }
 
-    heard(a.body);
+    heard(answer.body);
     const std::string seen = m_state.settings;
-    *newSettings = settings(a.body);
+    *newSettings = settings(answer.body);
 
     if (why = save(); !why.empty())
     {
@@ -471,11 +471,11 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
         return why;
     } // not kept, not used
 
-    m_tickets = a.body["tickets"];
+    m_tickets = answer.body["tickets"];
 
     if (take && !*newSettings)
     {
-        commands.take(a.body["commands"]);
+        commands.take(answer.body["commands"]);
     }
 
     // That settings were refused, or work, is told at once, not at the next check.
@@ -487,7 +487,7 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
         say(body(), &more);
     }
 
-    return renew(a.random);
+    return renew(answer.random);
 }
 
 // Written beside it first, so a computer that stops on the way still has the settings (CentralSettings::load).
@@ -495,14 +495,14 @@ std::string Membership::dropCode(Host& host, const std::string& folder)
 {
     std::string why;
     const auto text = Files::read(host, CentralSettings::fileOf(host, folder), Config::kMaxBytes, &why);
-    const auto o = text ? Json::parse(*text, &why) : std::nullopt;
+    const auto parsed = text ? Json::parse(*text, &why) : std::nullopt;
 
-    if (!o || !o->contains("enrol_code"))
+    if (!parsed || !parsed->contains("enrol_code"))
     {
         return why;
     }
 
-    Json::Object rest = o->object();
+    Json::Object rest = parsed->object();
     rest.erase("enrol_code");
     return OwnFile::write(host, folder, Json(std::move(rest)).dump(2) + "\n");
 }

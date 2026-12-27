@@ -69,20 +69,20 @@ void TargetModel::choose(const PushTarget& t)
 
 PushTarget TargetModel::target() const
 {
-    PushTarget t;
-    t.all = m_kind == Everyone;
+    PushTarget target;
+    target.all = m_kind == Everyone;
 
     if (m_kind == Groups)
     {
-        t.groups = QtText::toStd(m_groups.chosen());
+        target.groups = QtText::toStd(m_groups.chosen());
     }
 
     if (m_kind == Chosen)
     {
-        t.machines = QtText::toStd(m_on);
+        target.machines = QtText::toStd(m_on);
     }
 
-    return t;
+    return target;
 }
 
 void TargetModel::setKind(int kind)
@@ -150,18 +150,18 @@ void TargetModel::put()
 
     for (const QJsonValue& v : m_all)
     {
-        const QJsonObject m = v.toObject();
-        const QString id = m.value(u"id").toString();
-        const QString presence = m.value(u"presence").toString();
+        const QJsonObject object = v.toObject();
+        const QString id = object.value(u"id").toString();
+        const QString presence = object.value(u"presence").toString();
 
-        if (!shows(m))
+        if (!shows(object))
         {
             continue;
         }
 
         QStringList groups;
 
-        for (const QJsonValue& g : m.value(u"host_groups").toArray())
+        for (const QJsonValue& g : object.value(u"host_groups").toArray())
         {
             groups << g.toString();
         }
@@ -175,7 +175,7 @@ void TargetModel::put()
             },
             {
                 "text",
-                MachinesModel::displayName(m)
+                MachinesModel::displayName(object)
             },
             {
                 "line",

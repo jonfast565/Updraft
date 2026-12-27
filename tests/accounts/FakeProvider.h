@@ -118,7 +118,7 @@ private:
             std::this_thread::sleep_for(std::chrono::milliseconds(ms));
         }
 
-        std::lock_guard g(lock);
+        std::lock_guard guard(lock);
 
         if (const auto it = raw.find(r.path); it != raw.end())
         {
@@ -159,20 +159,20 @@ private:
     void discovery(const http::ResponderPtr& s)
     {
         ++discoveryFetches;
-        Json d;
+        Json currentJson;
         const auto list = [](std::initializer_list<const char*> v)
         {
-            Json a = Json::Array{};
+            Json array = Json::Array{};
 
             for (const char* x : v)
             {
-                a.push(x);
+                array.push(x);
             }
 
-            return a;
+            return array;
         };
 
-        d.set("issuer", issuer())
+        currentJson.set("issuer", issuer())
             .set("authorization_endpoint", issuer() + "/authorize")
             .set("token_endpoint", issuer() + "/token")
             .set("jwks_uri", issuer() + "/keys")
@@ -184,35 +184,39 @@ private:
 
         if (bendDiscovery)
         {
-            bendDiscovery(d);
+            bendDiscovery(currentJson);
         }
 
-        json(s, 200, d);
+        json(s, 200, currentJson);
     }
 
     void authorize(const http::ResponderPtr& s, const http::Request& r)
     {
-        const auto q = [&](const char* n)
+        const auto one = [&](const char* n)
         {
             return r.query.value(n);
         };
 
         lastAuthorize = Json()
-                            .set("scope", q("scope"))
-                            .set("claims", q("claims"))
-                            .set("nonce", q("nonce"))
-                            .set("method", q("code_challenge_method"));
+                            .set("scope", one("scope"))
+                            .set("claims", one("claims"))
+                            .set("nonce", one("nonce"))
+                            .set("method", one("code_challenge_method"));
 
-        if (q("client_id") != clientId || q("response_type") != "code")
+        if (one("client_id") != clientId || one("response_type") != "code")
         {
             return s->send(400, "bad request");
         }
 
         const std::string code = base::Crypto::toHex(base::Crypto::randomBytes(16));
-        m_codes[code] = { q("code_challenge"), q("redirect_uri"), q("nonce"), person };
-        s->send(
-            302, "",
-            { { "Location", q("redirect_uri") + "?code=" + code + "&state=" + base::Url::percentEncode(q("state")) } });
+        m_codes[code] = { one("code_challenge"), one("redirect_uri"), one("nonce"), person };
+        s->send(302, "",
+                {
+                    {
+                        "Location",
+                        one("redirect_uri") + "?code=" + code + "&state=" + base::Url::percentEncode(one("state"))
+                    }
+                });
     }
 
     bool clientOk(const http::Query& f, const http::Request& r) const
@@ -297,12 +301,12 @@ private:
             return false;
         }
 
-        const Code c = it->second;
+        const Code code = it->second;
         m_codes.erase(it);
-        *nonce = c.nonce;
-        *who = c.person;
-        return f.value("redirect_uri") == c.redirect &&
-               base::Base64Url::encode(base::Crypto::sha256(f.value("code_verifier"))) == c.challenge;
+        *nonce = code.nonce;
+        *who = code.person;
+        return f.value("redirect_uri") == code.redirect &&
+               base::Base64Url::encode(base::Crypto::sha256(f.value("code_verifier"))) == code.challenge;
     }
 
     std::function<std::int64_t()> m_now;

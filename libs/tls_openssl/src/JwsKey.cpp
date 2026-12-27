@@ -50,12 +50,12 @@ std::string JwsKey::derSignature(std::string_view raw)
 
     EcSig sig(ECDSA_SIG_new());
 
-    BIGNUM* r = BN_bin2bn(u(raw), int(kCoordinate), nullptr);
-    BIGNUM* s = BN_bin2bn(u(raw) + kCoordinate, int(kCoordinate), nullptr);
-    if (!sig || !r || !s || ECDSA_SIG_set0(sig.get(), r, s) != 1)
+    BIGNUM* result = BN_bin2bn(u(raw), int(kCoordinate), nullptr);
+    BIGNUM* otherResult = BN_bin2bn(u(raw) + kCoordinate, int(kCoordinate), nullptr);
+    if (!sig || !result || !otherResult || ECDSA_SIG_set0(sig.get(), result, otherResult) != 1)
     {
-        BN_free(r);
-        BN_free(s);
+        BN_free(result);
+        BN_free(otherResult);
         return {};
     }
 
@@ -101,29 +101,29 @@ std::optional<JwsKey> JwsKey::rsa(std::string_view modulus, std::string_view exp
         return refuse(why, "an RSA key of an unusual size");
     }
 
-    Number n(BN_bin2bn(u(modulus), int(modulus.size()), nullptr));
-    Number e(BN_bin2bn(u(exponent), int(exponent.size()), nullptr));
+    Number number(BN_bin2bn(u(modulus), int(modulus.size()), nullptr));
+    Number currentNumber(BN_bin2bn(u(exponent), int(exponent.size()), nullptr));
 
-    if (!n || !e || BN_num_bits(n.get()) < 2048)
+    if (!number || !currentNumber || BN_num_bits(number.get()) < 2048)
     {
         return refuse(why, "an RSA key under 2048 bits");
     }
 
-    if (!BN_is_odd(e.get()) || BN_is_one(e.get()))
+    if (!BN_is_odd(currentNumber.get()) || BN_is_one(currentNumber.get()))
     {
         return refuse(why, "an RSA key with a bad exponent");
     }
 
-    Builder b(OSSL_PARAM_BLD_new());
+    Builder builder(OSSL_PARAM_BLD_new());
 
-    if (!b || !OSSL_PARAM_BLD_push_BN(b.get(), OSSL_PKEY_PARAM_RSA_N, n.get()) ||
-        !OSSL_PARAM_BLD_push_BN(b.get(), OSSL_PKEY_PARAM_RSA_E, e.get()))
+    if (!builder || !OSSL_PARAM_BLD_push_BN(builder.get(), OSSL_PKEY_PARAM_RSA_N, number.get()) ||
+        !OSSL_PARAM_BLD_push_BN(builder.get(), OSSL_PKEY_PARAM_RSA_E, currentNumber.get()))
     {
         return refuse(why, "out of memory");
     }
 
-    const Params p(OSSL_PARAM_BLD_to_param(b.get()));
-    return build(Algorithm::Rs256, "RSA", p.get(), why);
+    const Params params(OSSL_PARAM_BLD_to_param(builder.get()));
+    return build(Algorithm::Rs256, "RSA", params.get(), why);
 }
 
 std::optional<JwsKey> JwsKey::p256(std::string_view x, std::string_view y, std::string* why)
@@ -134,16 +134,16 @@ std::optional<JwsKey> JwsKey::p256(std::string_view x, std::string_view y, std::
     }
 
     const std::string point = '\x04' + std::string(x) + std::string(y);
-    Builder b(OSSL_PARAM_BLD_new());
+    Builder builder(OSSL_PARAM_BLD_new());
 
-    if (!b || !OSSL_PARAM_BLD_push_utf8_string(b.get(), OSSL_PKEY_PARAM_GROUP_NAME, "prime256v1", 0) ||
-        !OSSL_PARAM_BLD_push_octet_string(b.get(), OSSL_PKEY_PARAM_PUB_KEY, point.data(), point.size()))
+    if (!builder || !OSSL_PARAM_BLD_push_utf8_string(builder.get(), OSSL_PKEY_PARAM_GROUP_NAME, "prime256v1", 0) ||
+        !OSSL_PARAM_BLD_push_octet_string(builder.get(), OSSL_PKEY_PARAM_PUB_KEY, point.data(), point.size()))
     {
         return refuse(why, "out of memory");
     }
 
-    const Params p(OSSL_PARAM_BLD_to_param(b.get()));
-    return build(Algorithm::Es256, "EC", p.get(), why);
+    const Params params(OSSL_PARAM_BLD_to_param(builder.get()));
+    return build(Algorithm::Es256, "EC", params.get(), why);
 }
 
 bool JwsKey::verify(std::string_view message, std::string_view signature) const

@@ -27,8 +27,8 @@ public:
     static std::int64_t sizeOf(const std::string& p) // of what a link points to; 0 when missing
     {
         std::error_code ec;
-        const auto n = fs::file_size(base::Fs::path(p), ec);
-        return ec ? 0 : std::int64_t(n);
+        const auto result = fs::file_size(base::Fs::path(p), ec);
+        return ec ? 0 : std::int64_t(result);
     }
 
     static std::string absoluteFolder(const std::string& p) { return Files::folderOf(base::Fs::absolutePath(p)); }

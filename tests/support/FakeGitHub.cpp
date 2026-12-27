@@ -22,8 +22,8 @@ constexpr std::string_view kNotFound = R"({"message":"Not Found"})";
 std::int64_t FakeGitHub::number(const std::string& s)
 {
     bool ok = false;
-    const auto n = TextOps::toInt(s, &ok);
-    return ok ? n : 0;
+    const auto textOps = TextOps::toInt(s, &ok);
+    return ok ? textOps : 0;
 }
 
 FakeGitHub::FakeGitHub()
@@ -237,18 +237,18 @@ std::string FakeGitHub::releaseJson(const Rel& r) const
 
     for (const std::int64_t id : r.assets)
     {
-        const Asset& a = m_assets.at(id);
+        const Asset& asset = m_assets.at(id);
         assets.push(JsonOps::object(
         {
-            { "id", a.id },
-            { "name", a.name },
-            { "size", std::int64_t(a.data.size()) },
+            { "id", asset.id },
+            { "name", asset.name },
+            { "size", std::int64_t(asset.data.size()) },
             { "content_type", "application/octet-stream" },
             {
-                "url",
-                baseUrl().toString() + "/repos/" + a.owner + '/' + a.repo + "/releases/assets/" + std::to_string(a.id)
+                "url", baseUrl().toString() + "/repos/" + asset.owner + '/' + asset.repo + "/releases/assets/" +
+                           std::to_string(asset.id)
             },
-            { "browser_download_url", altBaseUrl().toString() + "/dl/" + std::to_string(a.id) },
+            { "browser_download_url", altBaseUrl().toString() + "/dl/" + std::to_string(asset.id) },
         }));
     }
 
@@ -306,9 +306,9 @@ void FakeGitHub::handle(const Conn& c, const TestHttpServer::Request& r)
         return;
     }
 
-    const auto q = req.target.find('?');
-    const std::string path = req.target.substr(0, q);
-    const std::string query = q == std::string::npos ? std::string() : req.target.substr(q + 1);
+    const auto found = req.target.find('?');
+    const std::string path = req.target.substr(0, found);
+    const std::string query = found == std::string::npos ? std::string() : req.target.substr(found + 1);
 
     if (const auto raw = rawResponses.find(Url::fromPercentEncoding(path)); raw != rawResponses.end())
     {
@@ -336,21 +336,21 @@ bool FakeGitHub::route(const Conn& c, const Recorded& req, const std::string& pa
     static const std::regex uploadRe(R"(^/uploads/repos/([^/]+)/([^/]+)/releases/(\d+)/assets$)");
     static const std::regex dlRe(R"(^/dl/(\d+)$)");
     static const std::regex repoRe(R"(^/repos/([^/]+)/([^/]+)/(.*)$)");
-    std::smatch m;
+    std::smatch match;
 
-    if (std::regex_match(path, m, uploadRe) && req.method == "POST")
+    if (std::regex_match(path, match, uploadRe) && req.method == "POST")
     {
-        upload(c, req, m[1], m[2], number(m[3]), query);
+        upload(c, req, match[1], match[2], number(match[3]), query);
         return true;
     }
 
-    if (std::regex_match(path, m, dlRe))
+    if (std::regex_match(path, match, dlRe))
     {
-        serveDl(c, req, number(m[1]));
+        serveDl(c, req, number(match[1]));
         return true;
     }
 
-    if (!std::regex_match(path, m, repoRe))
+    if (!std::regex_match(path, match, repoRe))
     {
         return false;
     }
@@ -361,7 +361,7 @@ bool FakeGitHub::route(const Conn& c, const Recorded& req, const std::string& pa
         return true;
     }
 
-    return repoRoute(c, req, m[1], m[2], m[3], path, query);
+    return repoRoute(c, req, match[1], match[2], match[3], path, query);
 }
 
 bool FakeGitHub::repoRoute(const Conn& c, const Recorded& req, const std::string& owner, const std::string& repo,
@@ -465,8 +465,8 @@ void FakeGitHub::upload(const Conn& c, const Recorded& req, const std::string& o
 
 void FakeGitHub::createRelease(const Conn& c, const Recorded& req, const std::string& owner, const std::string& repo)
 {
-    const base::Json b = JsonOps::parse(req.body);
-    const std::string tag = b["tag_name"].asString();
+    const base::Json ops = JsonOps::parse(req.body);
+    const std::string tag = ops["tag_name"].asString();
 
     if (tag.empty())
     {
@@ -483,21 +483,21 @@ void FakeGitHub::createRelease(const Conn& c, const Recorded& req, const std::st
         }
     }
 
-    addReleaseLocked(owner, repo, tag, b["prerelease"].asBool());
+    addReleaseLocked(owner, repo, tag, ops["prerelease"].asBool());
     const Rel& made = m_releases.front();
-    base::Json o = JsonOps::parse(releaseJson(made));
-    o.set("upload_url", baseUrl().toString() + "/uploads/repos/" + owner + '/' + repo + "/releases/" +
-                            std::to_string(made.id) + "/assets{?name,label}");
-    reply(c, 201, o.dump(), { { "Content-Type", "application/json" } });
+    base::Json json = JsonOps::parse(releaseJson(made));
+    json.set("upload_url", baseUrl().toString() + "/uploads/repos/" + owner + '/' + repo + "/releases/" +
+                               std::to_string(made.id) + "/assets{?name,label}");
+    reply(c, 201, json.dump(), { { "Content-Type", "application/json" } });
 }
 
 void FakeGitHub::putContents(const Conn& c, const Recorded& req, const std::string& key)
 {
-    const base::Json b = JsonOps::parse(req.body);
-    const std::string data = TextOps::fromBase64(b["content"].asString());
+    const base::Json ops = JsonOps::parse(req.body);
+    const std::string data = TextOps::fromBase64(ops["content"].asString());
     const auto it = m_files.find(key);
     const bool exists = it != m_files.end();
-    const std::string sha = b["sha"].asString();
+    const std::string sha = ops["sha"].asString();
 
     if (exists && sha.empty())
     {
@@ -621,11 +621,11 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
     };
 
     static const std::regex rangeRe(R"(^bytes=(\d+)-$)");
-    std::smatch m;
+    std::smatch match;
     const auto range = req.headers.find("range");
-    if (range != req.headers.end() && std::regex_match(range->second, m, rangeRe) && honorRange)
+    if (range != req.headers.end() && std::regex_match(range->second, match, rangeRe) && honorRange)
     {
-        start = number(m[1]);
+        start = number(match[1]);
 
         if (start >= total)
         {

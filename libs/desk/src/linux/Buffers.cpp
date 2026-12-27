@@ -27,11 +27,11 @@ void Buffers::add(VABufferType type, const void* data, std::size_t size)
 
 void Buffers::header(VAEncPackedHeaderType type, const H264Headers::Bits& h)
 {
-    VAEncPackedHeaderParameterBuffer p{};
-    p.type = type;
-    p.bit_length = unsigned(h.count);
-    p.has_emulation_bytes = 1;
-    add(VAEncPackedHeaderParameterBufferType, p);
+    VAEncPackedHeaderParameterBuffer buffer{};
+    buffer.type = type;
+    buffer.bit_length = unsigned(h.count);
+    buffer.has_emulation_bytes = 1;
+    add(VAEncPackedHeaderParameterBufferType, buffer);
     add(VAEncPackedHeaderDataBufferType, h.bytes.data(), h.bytes.size());
 }
 

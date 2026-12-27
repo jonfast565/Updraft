@@ -21,10 +21,10 @@ using namespace updraft;
 Fleet::Fleet(const Publisher& pub)
     : m_pub(pub)
 {
-    FleetServer::Options o;
-    o.http.port = 0;
-    o.adminToken = "admin";
-    m_server = std::make_unique<FleetServer>(o);
+    FleetServer::Options options;
+    options.http.port = 0;
+    options.adminToken = "admin";
+    m_server = std::make_unique<FleetServer>(options);
     std::string why;
     REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
     updraft::test::TestMachines::of(*m_server);
@@ -51,31 +51,31 @@ int Fleet::pollPolicy(const std::string& file, const std::string& outcome)
 
     for (Machine& m : m_machines)
     {
-        ResolveContext c;
-        c.product = "acme-app";
-        c.machineId = m.raw;
-        c.hostGroups = m.groups;
-        c.installed = base::Version::parse(m.version);
-        const Resolution r = policy->resolve(c);
+        ResolveContext context;
+        context.product = "acme-app";
+        context.machineId = m.raw;
+        context.hostGroups = m.groups;
+        context.installed = base::Version::parse(m.version);
+        const Resolution resolution = policy->resolve(context);
 
-        if (r.action != Resolution::Action::Upgrade && r.action != Resolution::Action::Downgrade)
+        if (resolution.action != Resolution::Action::Upgrade && resolution.action != Resolution::Action::Downgrade)
         {
             continue;
         }
 
-        const std::string kind = r.action == Resolution::Action::Upgrade ? "update" : "rollback";
+        const std::string kind = resolution.action == Resolution::Action::Upgrade ? "update" : "rollback";
         const std::string from = m.version;
 
         if (outcome == "succeeded")
         {
-            m.version = r.target->toString();
+            m.version = resolution.target->toString();
         }
 
         report(base::Json()
                    .set("machine", m.hash)
                    .set("product", "acme-app")
                    .set("from", from)
-                   .set("version", r.target->toString())
+                   .set("version", resolution.target->toString())
                    .set("kind", kind)
                    .set("channel", "stable")
                    .set("outcome", outcome)
@@ -104,21 +104,21 @@ std::vector<std::string> Fleet::pollCommands(const std::string& outcome)
             base::Json().set("reports", base::Json::Array{}).set("machine", m.hash).set("after", std::move(after)));
         for (const base::Json& envelope : reply["commands"].array())
         {
-            const auto v = fleet::CommandVerifier::verify(envelope.dump(), m_pub.trust,
-                                                          { m.hash, m.groups, base::Time::now(), m.serials, {} });
-            REQUIRE_MESSAGE(v.command, v.error.c_str());
-            m.serials[v.command->account] = v.command->serial;
-            REQUIRE(!v.command->inClear());
+            const auto verified = fleet::CommandVerifier::verify(
+                envelope.dump(), m_pub.trust, { m.hash, m.groups, base::Time::now(), m.serials, {} });
+            REQUIRE_MESSAGE(verified.command, verified.error.c_str());
+            m.serials[verified.command->account] = verified.command->serial;
+            REQUIRE(!verified.command->inClear());
             std::string why;
-            const auto script =
-                sealed_script::ScriptSealer::open(*v.command, test::TestMachines::secretOf(*m_server, m.hash), &why);
+            const auto script = sealed_script::ScriptSealer::open(
+                *verified.command, test::TestMachines::secretOf(*m_server, m.hash), &why);
             REQUIRE_MESSAGE(script, why);
             UPDRAFT_COMPARE(script->body, std::string("echo hi\n"));
             ran.push_back(m.hash);
             report(base::Json()
                        .set("type", "command_result")
                        .set("machine", m.hash)
-                       .set("command", v.command->id)
+                       .set("command", verified.command->id)
                        .set("outcome", outcome)
                        .set("code", outcome == "applied" ? "" : "exit")
                        .set("final", true)
@@ -137,15 +137,15 @@ std::pair<int, std::string> Fleet::ctl(std::vector<std::string> args, const std:
 {
     args.insert(args.begin(), { "fleet", "rollout" });
     args.insert(args.end(), { "--dir", dir, "--token-file", ::updraft::test::tokenFile("admin") });
-    test::Process p;
+    test::Process process;
     base::Environment env = base::Environment::system();
     m_pub.fleet.tell(dir.substr(0, dir.rfind('/')), &env);
-    p.setProcessEnvironment(env);
-    const test::Answered::Call c =
+    process.setProcessEnvironment(env);
+    const test::Answered::Call call =
         yes ? test::Answered::yes(UPDRAFTCTL_EXE, args) : test::Answered::Call{ UPDRAFTCTL_EXE, args };
-    p.start(c.program, c.args);
-    REQUIRE(p.waitForFinished(60000));
-    return { p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError()) };
+    process.start(call.program, call.args);
+    REQUIRE(process.waitForFinished(60000));
+    return { process.exitCode(), std::string(process.readAllStandardOutput() + process.readAllStandardError()) };
 }
 
 void Fleet::state(const Machine& m) const

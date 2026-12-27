@@ -53,8 +53,8 @@ QMap<QString, QByteArray> snapshot(const QString& dir)
     QDirIterator it(dir, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     while (it.hasNext())
     {
-        const QString p = it.next();
-        m.insert(p.mid(dir.size()), readAll(p).replace(world, "<WORLD>"));
+        const QString next = it.next();
+        m.insert(next.mid(dir.size()), readAll(next).replace(world, "<WORLD>"));
     }
 
     return m;
@@ -67,7 +67,7 @@ namespace reference
 
 QJsonObject toJson(const Entry& e)
 {
-    QJsonObject o
+    QJsonObject object
     {
         {
             "kind",
@@ -85,10 +85,10 @@ QJsonObject toJson(const Entry& e)
 
     if (!e.section.isEmpty())
     {
-        o.insert(QStringLiteral("section"), e.section);
+        object.insert(QStringLiteral("section"), e.section);
     }
 
-    return o;
+    return object;
 }
 
 Entry fromJson(const QJsonObject& o)
@@ -139,12 +139,13 @@ SectionEnd
         uds::CompileOptions co;
         co.target = *uds::Target::parse(hostTarget().toStdString());
         co.payloadDir = payload.toStdString();
-        const auto r = uds::compileSource("agent.uds", src.toStdString(), co);
+        const auto compiled = uds::compileSource("agent.uds", src.toStdString(), co);
 
-        if (!r.ok())
+        if (!compiled.ok())
         {
-            qWarning() << (r.diagnostics.empty() ? QString()
-                                                 : QString::fromStdString(r.diagnostics.front().toString()));
+            qWarning() << (compiled.diagnostics.empty()
+                               ? QString()
+                               : QString::fromStdString(compiled.diagnostics.front().toString()));
             return {};
         }
 
@@ -152,7 +153,7 @@ SectionEnd
 
         if (!pkg::Package::build(out.toStdString(),
                                  { 1, "agent", version.toStdString(), QString(hostTarget()).toStdString() },
-                                 r.program->dump(), {}, QString(payload).toStdString()))
+                                 compiled.program->dump(), {}, QString(payload).toStdString()))
         {
             return {};
         }
@@ -171,48 +172,49 @@ SectionEnd
     // A machine with v1 installed (committed), and a swap directory planned for `pkg`.
     World world(const QString& name, const QString& pkg, bool healthy)
     {
-        World w;
-        w.sys = root + "/" + name + "/sys";
-        w.ctx = uds::SystemContext::sandbox(w.sys.toStdString());
-        w.inst = QString::fromStdString(w.ctx.home) + "/agent";
-        w.swap = root + "/" + name + "/state/swap";
+        World currentWorld;
+        currentWorld.sys = root + "/" + name + "/sys";
+        currentWorld.ctx = uds::SystemContext::sandbox(currentWorld.sys.toStdString());
+        currentWorld.inst = QString::fromStdString(currentWorld.ctx.home) + "/agent";
+        currentWorld.swap = root + "/" + name + "/state/swap";
         setup::SetupOptions so;
         so.package = updraft::test::u8(v1);
-        so.instDir = updraft::test::u8(w.inst);
+        so.instDir = updraft::test::u8(currentWorld.inst);
         so.silent = true;
-        so.systemOverride = w.ctx;
+        so.systemOverride = currentWorld.ctx;
 
-        setup::SetupSession s(so);
+        setup::SetupSession session(so);
         std::string err;
-        if (!s.load(&err) || !s.install(nullptr).ok)
+        if (!session.load(&err) || !session.install(nullptr).ok)
         {
             qFatal("cannot install v1: %s", err.c_str());
         }
 
-        QDir().mkpath(w.swap);
-        SwapPlan p;
-        p.product = "agent";
-        p.package = updraft::test::u8(pkg);
-        p.instDir = updraft::test::u8(w.inst);
-        p.from = "1.0.0";
-        p.to = "2.0.0";
-        p.mode = "upgrade";
-        p.system = w.ctx;
-        p.confirmTimeoutMs = 1500;
-        p.waitExitMs = 2000;
-        p.restartCommand = healthy ? std::vector<std::string>
-        {
-            CMAKE_COMMAND_PATH, "-E", "touch", SwapDir(updraft::test::u8(w.swap)).confirmed()
-        }
-                                   : std::vector<std::string>{ CMAKE_COMMAND_PATH, "-E", "true" };
-        p.stopCommand = { CMAKE_COMMAND_PATH, "-E", "true" };
+        QDir().mkpath(currentWorld.swap);
+        SwapPlan plan;
+        plan.product = "agent";
+        plan.package = updraft::test::u8(pkg);
+        plan.instDir = updraft::test::u8(currentWorld.inst);
+        plan.from = "1.0.0";
+        plan.to = "2.0.0";
+        plan.mode = "upgrade";
+        plan.system = currentWorld.ctx;
+        plan.confirmTimeoutMs = 1500;
+        plan.waitExitMs = 2000;
+        plan.restartCommand =
+            healthy ? std::vector<std::string>
+            {
+                CMAKE_COMMAND_PATH, "-E", "touch", SwapDir(updraft::test::u8(currentWorld.swap)).confirmed()
+            }
+                    : std::vector<std::string>{ CMAKE_COMMAND_PATH, "-E", "true" };
+        plan.stopCommand = { CMAKE_COMMAND_PATH, "-E", "true" };
 
-        if (std::string planErr; !SwapDir(updraft::test::u8(w.swap)).writePlan(p, &planErr))
+        if (std::string planErr; !SwapDir(updraft::test::u8(currentWorld.swap)).writePlan(plan, &planErr))
         {
             qFatal("plan: %s", planErr.c_str());
         }
 
-        return w;
+        return currentWorld;
     }
 
     // relative trees of a clean v1 / v2 machine
@@ -233,20 +235,20 @@ public:
         broken = build("2.0.0", { { "app.txt", "two" } }, "  Abort \"broken build\"", "-broken");
         REQUIRE((!v1.isEmpty() && !v2.isEmpty() && !broken.isEmpty()));
         // reference trees
-        const World a = world("ref-old", v1, true);
-        m_old = snapshot(a.sys);
+        const World currentWorld = world("ref-old", v1, true);
+        m_old = snapshot(currentWorld.sys);
         setup::SetupOptions so;
         so.package = updraft::test::u8(v2);
-        so.instDir = updraft::test::u8(a.inst);
+        so.instDir = updraft::test::u8(currentWorld.inst);
         so.silent = true;
-        so.systemOverride = a.ctx;
-        setup::SetupSession s(so);
-        s.setMode("upgrade", "1.0.0");
+        so.systemOverride = currentWorld.ctx;
+        setup::SetupSession session(so);
+        session.setMode("upgrade", "1.0.0");
         std::string err;
-        REQUIRE(s.load(&err));
-        const auto r2 = s.install(nullptr);
+        REQUIRE(session.load(&err));
+        const auto r2 = session.install(nullptr);
         REQUIRE_MESSAGE(r2.ok, qPrintable(updraft::test::q(r2.error)));
-        m_new = snapshot(a.sys);
+        m_new = snapshot(currentWorld.sys);
         REQUIRE(m_old != m_new);
         REQUIRE(m_new.value("/home/agent/bin/app.txt") == "two");
     }
@@ -257,7 +259,7 @@ public:
     // A journal written by the earlier Qt sink (keys in sorted order, one object per line) reads back the same.
     void installLogJsonMatchesQt()
     {
-        QRandomGenerator r(8);
+        QRandomGenerator generator(8);
 
         static const char* texts[] =
         {
@@ -267,7 +269,7 @@ public:
 
         const auto pick = [&]
         {
-            return QString::fromUtf8(texts[r.bounded(int(std::size(texts)))]);
+            return QString::fromUtf8(texts[generator.bounded(int(std::size(texts)))]);
         };
 
         for (int round = 0; round < 3000; ++round)
@@ -275,19 +277,22 @@ public:
             QJsonArray qt;
             InstallLog mine;
 
-            for (int n = r.bounded(5); n > 0; --n)
+            for (int n = generator.bounded(5); n > 0; --n)
             {
-                const reference::Entry e
+                const reference::Entry entry
                 {
                     pick(),
                     pick(),
                     pick(),
-                    r.bounded(2) ? pick() : QString()
+                    generator.bounded(2) ? pick() : QString()
                 };
 
-                qt.append(reference::toJson(e));
+                qt.append(reference::toJson(entry));
                 mine.push_back(
-                    { e.kind.toStdString(), e.target.toStdString(), e.meta.toStdString(), e.section.toStdString() });
+                {
+                    entry.kind.toStdString(), entry.target.toStdString(), entry.meta.toStdString(),
+                    entry.section.toStdString()
+                });
             }
 
             // what is written: the same bytes as Qt wrote
@@ -298,10 +303,10 @@ public:
                             QJsonDocument(qt).toJson(QJsonDocument::Compact));
 
             // what is read: a record Qt wrote, also with odd entries (not objects, fields of other types)
-            if (r.bounded(3) == 0)
+            if (generator.bounded(3) == 0)
             {
-                qt.append(r.bounded(2) ? QJsonValue(7)
-                                       : QJsonValue(QJsonObject{ { "kind", 3 }, { "target", QJsonArray{} } }));
+                qt.append(generator.bounded(2) ? QJsonValue(7)
+                                               : QJsonValue(QJsonObject{ { "kind", 3 }, { "target", QJsonArray{} } }));
             }
 
             const InstallLog back = InstallLogEntry::fromJsonArray(QtJson::fromQt(qt));
@@ -309,11 +314,11 @@ public:
 
             for (qsizetype i = 0; i < qt.size(); ++i)
             {
-                const reference::Entry q = reference::fromJson(qt[i].toObject());
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].kind), q.kind);
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].target), q.target);
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].meta), q.meta);
-                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].section), q.section);
+                const reference::Entry entry = reference::fromJson(qt[i].toObject());
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].kind), entry.kind);
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].target), entry.target);
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].meta), entry.meta);
+                UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].section), entry.section);
             }
         }
     }
@@ -327,23 +332,23 @@ public:
             "{\"seq\":1,\"status\":\"done\",\"t\":\"s\"}\n"
             "\n"
             "{\"args\":\"[]\",\"op\":\"Exec\",\"seq\":2,\"status\":\"irreversible\",\"t\":\"e\",\"undo\":\"[]\"}\n"));
-        const auto e = FileJournalSink(updraft::test::u8(path)).load();
-        UPDRAFT_COMPARE(e.size(), std::size_t(2));
-        UPDRAFT_COMPARE(e[0].seq, 1);
-        UPDRAFT_COMPARE(e[0].op, std::string("File"));
-        UPDRAFT_COMPARE(e[0].argsJson, std::string("[\"/opt/a b\"]"));
-        UPDRAFT_COMPARE(e[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
-        UPDRAFT_COMPARE(e[0].status, std::string("done"));
-        UPDRAFT_COMPARE(e[1].status, std::string("irreversible"));
+        const auto loaded = FileJournalSink(updraft::test::u8(path)).load();
+        UPDRAFT_COMPARE(loaded.size(), std::size_t(2));
+        UPDRAFT_COMPARE(loaded[0].seq, 1);
+        UPDRAFT_COMPARE(loaded[0].op, std::string("File"));
+        UPDRAFT_COMPARE(loaded[0].argsJson, std::string("[\"/opt/a b\"]"));
+        UPDRAFT_COMPARE(loaded[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
+        UPDRAFT_COMPARE(loaded[0].status, std::string("done"));
+        UPDRAFT_COMPARE(loaded[1].status, std::string("irreversible"));
         // and what it writes now, Qt's JSON reader still takes
-        FileJournalSink s(updraft::test::u8(root + "/new.jsonl"));
-        REQUIRE(s.append({ 0, 3, "Délete", "[\"x\"]", "[]", "pending" }));
-        QFile f(root + "/new.jsonl");
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        const QJsonObject o = QJsonDocument::fromJson(f.readLine()).object();
-        UPDRAFT_COMPARE(o.value("op").toString(), QStringLiteral("Délete"));
-        UPDRAFT_COMPARE(o.value("seq").toInt(), 3);
-        UPDRAFT_COMPARE(o.value("t").toString(), QStringLiteral("e"));
+        FileJournalSink sink(updraft::test::u8(root + "/new.jsonl"));
+        REQUIRE(sink.append({ 0, 3, "Délete", "[\"x\"]", "[]", "pending" }));
+        QFile file(root + "/new.jsonl");
+        REQUIRE(file.open(QIODevice::ReadOnly));
+        const QJsonObject document = QJsonDocument::fromJson(file.readLine()).object();
+        UPDRAFT_COMPARE(document.value("op").toString(), QStringLiteral("Délete"));
+        UPDRAFT_COMPARE(document.value("seq").toInt(), 3);
+        UPDRAFT_COMPARE(document.value("t").toString(), QStringLiteral("e"));
     }
 };
 

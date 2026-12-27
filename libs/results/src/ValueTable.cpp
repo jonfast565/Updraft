@@ -50,56 +50,56 @@ std::optional<ValueTable> ValueTable::of(const Report& r, const std::vector<std:
         return std::nullopt;
     }
 
-    ValueTable t;
+    ValueTable table;
 
     if (objects.empty())
     {
-        t.columns = { "Value" };
+        table.columns = { "Value" };
 
         for (auto& [i, text] : lines)
         {
-            t.entries.push_back({ i, { std::move(text) } });
+            table.entries.push_back({ i, { std::move(text) } });
         }
 
-        return t;
+        return table;
     }
 
     for (const Json& o : objects)
     {
         for (const auto& [key, v] : o.object())
         {
-            if (std::ranges::find(t.columns, key) == t.columns.end())
+            if (std::ranges::find(table.columns, key) == table.columns.end())
             {
-                t.columns.push_back(key);
+                table.columns.push_back(key);
             }
         }
     }
 
-    if (t.columns.empty() || t.columns.size() > kMaxColumns)
+    if (table.columns.empty() || table.columns.size() > kMaxColumns)
     {
         return std::nullopt;
     }
 
     for (std::size_t n = 0; n < lines.size(); ++n)
     {
-        Entry e
+        Entry entry
         {
             lines[n].first,
             {}
         };
 
-        for (const std::string& c : t.columns)
+        for (const std::string& c : table.columns)
         {
-            const Json& v = objects[n][c];
-            e.values.push_back(v.isNull() && !objects[n].contains(c) ? std::string()
-                               : v.isString()                        ? v.asString()
-                                                                     : v.dump());
+            const Json& one = objects[n][c];
+            entry.values.push_back(one.isNull() && !objects[n].contains(c) ? std::string()
+                                   : one.isString()                        ? one.asString()
+                                                                           : one.dump());
         }
 
-        t.entries.push_back(std::move(e));
+        table.entries.push_back(std::move(entry));
     }
 
-    return t;
+    return table;
 }
 
 } // namespace updraft::results

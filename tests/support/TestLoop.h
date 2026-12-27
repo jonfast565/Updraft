@@ -46,15 +46,15 @@ public:
     // Runs the loop for up to `maxTime` (0: what is ready now).
     static void runFor(std::chrono::milliseconds maxTime)
     {
-        io::EventLoop& l = loop();
-        const auto callback = [&l]
+        io::EventLoop& eventLoop = loop();
+        const auto callback = [&eventLoop]
         {
-            l.stop();
+            eventLoop.stop();
         };
 
-        const auto timer = l.after(maxTime, callback);
-        l.run();
-        l.cancel(timer);
+        const auto timer = eventLoop.after(maxTime, callback);
+        eventLoop.run();
+        eventLoop.cancel(timer);
     }
 };
 

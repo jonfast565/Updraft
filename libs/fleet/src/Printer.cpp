@@ -115,22 +115,22 @@ std::optional<std::string> Printer::condition(const Condition& c)
         return path + " missing";
     }
 
-    const FieldType t = field->field->type;
-    const std::string op = RuleSchema::opText(t, c.op);
+    const FieldType type = field->field->type;
+    const std::string op = RuleSchema::opText(type, c.op);
 
     if (op.empty())
     {
         return std::nullopt;
     }
 
-    const auto v = value(t, *field->field, c.value);
+    const auto currentValue = value(type, *field->field, c.value);
 
-    if (!v)
+    if (!currentValue)
     {
         return std::nullopt;
     }
 
-    return path + " " + op + " " + *v;
+    return path + " " + op + " " + *currentValue;
 }
 
 std::optional<std::string> Printer::node(const base::Json& n, int parentPrec)
@@ -141,14 +141,14 @@ std::optional<std::string> Printer::node(const base::Json& n, int parentPrec)
 
         for (const base::Json& k : n[key].array())
         {
-            const auto s = node(k, prec + 1);
+            const auto currentNode = node(k, prec + 1);
 
-            if (!s)
+            if (!currentNode)
             {
                 return std::nullopt;
             }
 
-            parts.push_back(*s);
+            parts.push_back(*currentNode);
         }
 
         const std::string text = base::Text::join(parts, std::string(" ") + word + " ");
@@ -171,8 +171,8 @@ std::optional<std::string> Printer::node(const base::Json& n, int parentPrec)
         return inner ? std::optional<std::string>("not " + *inner) : std::nullopt;
     }
 
-    const auto c = RuleParser::conditionFromJson(n);
-    return c ? condition(*c) : std::nullopt;
+    const auto currentCondition = RuleParser::conditionFromJson(n);
+    return currentCondition ? condition(*currentCondition) : std::nullopt;
 }
 
 } // namespace updraft::fleet

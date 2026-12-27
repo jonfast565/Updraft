@@ -19,14 +19,14 @@ std::optional<Script> SealedScript::open(const Command& c, const Open& with, std
         return std::nullopt;
     };
 
-    const auto o = with(about(c), c.sealedScript);
+    const auto one = with(about(c), c.sealedScript);
 
-    if (!o.text)
+    if (!one.text)
     {
-        return refuse(o.mine ? "it does not belong to this command, or was changed" : "it is sealed to other keys");
+        return refuse(one.mine ? "it does not belong to this command, or was changed" : "it is sealed to other keys");
     }
 
-    const auto json = Json::parse(*o.text);
+    const auto json = Json::parse(*one.text);
     Script out;
 
     if (!json)
@@ -57,9 +57,9 @@ std::string SealedScript::openIn(Command* c, const Open& with, std::string* why)
     bool opened = false;
     const auto openLetter = [&](std::string_view about, std::string_view letter)
     {
-        auto o = with(about, letter);
-        opened = o.text.has_value();
-        return o;
+        auto one = with(about, letter);
+        opened = one.text.has_value();
+        return one;
     };
 
     auto script = open(*c, openLetter, why);

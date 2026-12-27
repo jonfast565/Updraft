@@ -11,8 +11,8 @@ HttpSync::Hop HttpSync::once(io::HttpClient& client, io::EventLoop& loop, const 
 {
     Hop hop;
     bool stopped = false;
-    io::HttpClient::Handlers h;
-    h.onResponse = [&](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [&](const io::HttpResponse& r)
     {
         hop.head = r;
         hop.reply.status = r.status;
@@ -25,7 +25,7 @@ HttpSync::Hop HttpSync::once(io::HttpClient& client, io::EventLoop& loop, const 
         return true;
     };
 
-    h.onData = [&](std::string_view chunk)
+    handlers.onData = [&](std::string_view chunk)
     {
         if (isRedirect(hop.head.status))
         {
@@ -42,7 +42,7 @@ HttpSync::Hop HttpSync::once(io::HttpClient& client, io::EventLoop& loop, const 
         return !stopped;
     };
 
-    h.onDone = [&](const base::Error* e)
+    handlers.onDone = [&](const base::Error* e)
     {
         if (e && !stopped)
         {
@@ -52,7 +52,7 @@ HttpSync::Hop HttpSync::once(io::HttpClient& client, io::EventLoop& loop, const 
         loop.stop();
     };
 
-    const auto call = client.send(request, std::move(h));
+    const auto call = client.send(request, std::move(handlers));
     loop.run();
 
     if (stopped)
@@ -88,21 +88,21 @@ HttpSync::Reply HttpSync::run(io::HttpRequest request, const Options& options)
             };
         }
 
-        const auto d = base::Redirect::check(origin, hop.head.url, location);
+        const auto checked = base::Redirect::check(origin, hop.head.url, location);
 
-        if (!d.allowed)
+        if (!checked.allowed)
         {
             return Reply
             {
                 hop.reply.status,
                 {},
-                d.reason
+                checked.reason
             };
         }
 
-        request.url = d.target;
+        request.url = checked.target;
 
-        if (d.stripAuth)
+        if (checked.stripAuth)
         {
             request.setHeader("Authorization", "");
         }

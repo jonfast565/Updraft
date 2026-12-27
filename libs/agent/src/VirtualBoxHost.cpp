@@ -239,15 +239,15 @@ bool VirtualBoxHost::validNetwork(std::string_view network)
 std::vector<std::string> VirtualBoxHost::networkArgs(const std::string& network, const std::string& mac)
 {
     const NetworkKind* kind = kindOf(network);
-    std::vector<std::string> a{ "--nic1", kind ? kind->nic : "nat" };
+    std::vector<std::string> list{ "--nic1", kind ? kind->nic : "nat" };
 
     if (kind)
     {
-        a.insert(a.end(), { kind->option, network.substr(network.find(':') + 1) });
+        list.insert(list.end(), { kind->option, network.substr(network.find(':') + 1) });
     }
 
-    a.insert(a.end(), { "--mac-address1", Text::replaceAll(mac, ":", "") });
-    return a;
+    list.insert(list.end(), { "--mac-address1", Text::replaceAll(mac, ":", "") });
+    return list;
 }
 
 std::string VirtualBoxHost::osType(const fleet::VmSpec& s)
@@ -266,29 +266,29 @@ std::string VirtualBoxHost::osType(const fleet::VmSpec& s)
 // The tool's words go to the fleet server: without the VM's folder in them.
 std::string VirtualBoxHost::call(const Exec& exec, const std::vector<std::string>& args, const std::string& folder)
 {
-    const auto o = exec(m_tool, args);
+    const auto result = exec(m_tool, args);
 
-    if (o.ok())
+    if (result.ok())
     {
         return {};
     }
 
-    const std::string said = failure("VBoxManage " + args[0], o);
+    const std::string said = failure("VBoxManage " + args[0], result);
     return folder.empty() ? said : Text::replaceAll(said, folder, "the VM's folder");
 }
 
 std::optional<VirtualBoxHost::Info> VirtualBoxHost::info(const std::string& vm, std::string* why)
 {
-    const auto o = m_exec(m_tool, { "showvminfo", vm, "--machinereadable" });
+    const auto result = m_exec(m_tool, { "showvminfo", vm, "--machinereadable" });
 
-    if (o.ok())
+    if (result.ok())
     {
-        return infoFrom(o.output);
+        return infoFrom(result.output);
     }
 
     if (why)
     {
-        *why = failure("VBoxManage showvminfo", o);
+        *why = failure("VBoxManage showvminfo", result);
     }
 
     return std::nullopt;
@@ -339,13 +339,14 @@ VmCreated VirtualBoxHost::create(const VmCreate& c)
 // VirtualBox before 7.1 knows no --platform-architecture and runs amd64 only.
 std::string VirtualBoxHost::fromSpec(const VmCreate& c, const std::string& uuid, const std::string& folder)
 {
-    const fleet::VmSpec& s = *c.entry.spec;
-    const bool arm = s.arch == "arm64";
-    const bool windows = s.guest == "windows";
+    const fleet::VmSpec& spec = *c.entry.spec;
+    const bool arm = spec.arch == "arm64";
+    const bool windows = spec.guest == "windows";
 
     std::vector<std::string> make
     {
-        "createvm", "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--ostype", osType(s), "--register"
+        "createvm", "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--ostype", osType(spec),
+        "--register"
     };
 
     if (arm)
@@ -363,9 +364,9 @@ std::string VirtualBoxHost::fromSpec(const VmCreate& c, const std::string& uuid,
         "modifyvm",
         uuid,
         "--memory",
-        std::to_string(s.memoryMib),
+        std::to_string(spec.memoryMib),
         "--cpus",
-        std::to_string(s.cpus),
+        std::to_string(spec.cpus),
         "--firmware",
         "efi",
         "--vram",
@@ -593,17 +594,17 @@ std::int64_t VirtualBoxHost::mebibytes(const std::string& mediumInfo, std::strin
 // "<name>" {<uuid>}
 std::optional<std::vector<VmOther>> VirtualBoxHost::others(std::string* why)
 {
-    const auto o = m_exec(m_tool, { "list", "vms" });
+    const auto result = m_exec(m_tool, { "list", "vms" });
 
-    if (!o.ok())
+    if (!result.ok())
     {
-        *why = failure("VBoxManage list vms", o);
+        *why = failure("VBoxManage list vms", result);
         return std::nullopt;
     }
 
     std::vector<VmOther> all;
 
-    for (const std::string& raw : Text::split(o.output, '\n'))
+    for (const std::string& raw : Text::split(result.output, '\n'))
     {
         const std::string line = Text::trimmed(raw);
         const std::size_t at = line.rfind("\" {");
@@ -646,7 +647,7 @@ VmSource VirtualBoxHost::source(const std::string& uuid)
 {
     const auto now = info(uuid);
     const std::string settings = now ? Fs::cleanPath(value(*now, "CfgFile")) : std::string();
-    VmSource s{ -1, 0, Fs::freeBytes(settings.substr(0, settings.find_last_of('/'))) };
+    VmSource source{ -1, 0, Fs::freeBytes(settings.substr(0, settings.find_last_of('/'))) };
 
     for (const auto& [key, file] : now ? *now : Info{})
     {
@@ -656,19 +657,19 @@ VmSource VirtualBoxHost::source(const std::string& uuid)
             continue;
         }
 
-        const auto o = m_exec(m_tool, { "showmediuminfo", "disk", file });
-        const std::int64_t disk = o.ok() ? mebibytes(o.output, "Capacity:") : -1;
-        const std::int64_t takes = o.ok() ? mebibytes(o.output, "Size on disk:") : -1;
+        const auto result = m_exec(m_tool, { "showmediuminfo", "disk", file });
+        const std::int64_t disk = result.ok() ? mebibytes(result.output, "Capacity:") : -1;
+        const std::int64_t takes = result.ok() ? mebibytes(result.output, "Size on disk:") : -1;
 
         if (disk > 0)
         {
-            s.diskBytes = std::max(s.diskBytes, disk << 20);
+            source.diskBytes = std::max(source.diskBytes, disk << 20);
         }
 
-        s.copyBytes = takes < 0 || s.copyBytes < 0 ? -1 : s.copyBytes + (takes << 20);
+        source.copyBytes = takes < 0 || source.copyBytes < 0 ? -1 : source.copyBytes + (takes << 20);
     }
 
-    return s;
+    return source;
 }
 
 VmPower VirtualBoxHost::power(const std::string& uuid)

@@ -5,17 +5,17 @@
 
 LiveChannelAgent LiveChannelAgent::of(const updraft::base::Json& fields)
 {
-    LiveChannelAgent a;
+    LiveChannelAgent agent;
 
-    if (const std::string& m = fields["machine"].asString(); FleetFields::machineId(m))
+    if (const std::string& machine = fields["machine"].asString(); FleetFields::machineId(machine))
     {
-        a.machine = m;
+        agent.machine = machine;
     }
 
     for (const updraft::base::Json& g : fields["host_groups"].array())
     {
-        a.groups.push_back(g.asString());
+        agent.groups.push_back(g.asString());
     }
 
-    return a;
+    return agent;
 }

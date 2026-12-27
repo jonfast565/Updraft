@@ -15,17 +15,17 @@ public:
     {
         ::updraft::test::Random rng(0x3C9);
 
-        mcp::Tool t
+        mcp::Tool tool
         {
             "greet",
             "Greet",
             "Says hello."
         };
 
-        t.takes.add("name", mcp::Schema::text("", 20).needed())
+        tool.takes.add("name", mcp::Schema::text("", 20).needed())
             .add("ids", mcp::Schema::list("", mcp::Schema::whole("", 0, 9), 4))
             .add("how", mcp::Schema::object("", { { "loud", mcp::Schema::flag("") } }));
-        const mcp::Protocol p({ "test", "1", {} });
+        const mcp::Protocol protocol({ "test", "1", {} });
         const std::string version = "io.modelcontextprotocol/protocolVersion";
         const std::string newest = mcp::Protocol::kNewest;
         const std::string old =
@@ -48,17 +48,17 @@ public:
                                                      : "greet";
             };
 
-            const auto s = p.take(mutate(rng, modern ? fresh : old), header, { t });
-            REQUIRE(bool(s.answer) != bool(s.call));
+            const auto taken = protocol.take(mutate(rng, modern ? fresh : old), header, { tool });
+            REQUIRE(bool(taken.answer) != bool(taken.call));
 
-            if (s.answer)
+            if (taken.answer)
             {
-                REQUIRE((s.answer->status >= 200 && s.answer->status < 500));
+                REQUIRE((taken.answer->status >= 200 && taken.answer->status < 500));
                 continue;
             }
 
-            REQUIRE((s.call->tool == "greet" && t.takes.problem(s.call->arguments).empty()));
-            REQUIRE(Json::parse(s.call->answer({ s.call->arguments, {} }).body.dump()));
+            REQUIRE((taken.call->tool == "greet" && tool.takes.problem(taken.call->arguments).empty()));
+            REQUIRE(Json::parse(taken.call->answer({ taken.call->arguments, {} }).body.dump()));
             ++calls;
         }
 
@@ -84,9 +84,10 @@ public:
             const std::string text = mutate(rng, payload);
             why.clear();
 
-            if (const auto c = fleet::CommandDraft::open(text, &why))
+            if (const auto draft = fleet::CommandDraft::open(text, &why))
             {
-                REQUIRE((fleet::CommandCodec::encode(*c) == text && c->account == fleet::CommandDraft::kNobody));
+                REQUIRE(
+                    (fleet::CommandCodec::encode(*draft) == text && draft->account == fleet::CommandDraft::kNobody));
             }
             else
             {

@@ -54,12 +54,12 @@ short iconOf(View::Tone tone) // the system's own: 0 stop, 1 note, 2 caution
 
 WindowPtr newWindow(ControlHandle* root)
 {
-    const WindowPtr w = MacSystem::color() ? GetNewCWindow(kWindow, nullptr, WindowPtr(-1))
-                                           : GetNewWindow(kWindow, nullptr, WindowPtr(-1));
-    SetThemeWindowBackground(w, kDialogBackground, false);
-    CreateRootControl(w, root);
-    SetPort(w);
-    return w;
+    const WindowPtr window = MacSystem::color() ? GetNewCWindow(kWindow, nullptr, WindowPtr(-1))
+                                                : GetNewWindow(kWindow, nullptr, WindowPtr(-1));
+    SetThemeWindowBackground(window, kDialogBackground, false);
+    CreateRootControl(window, root);
+    SetPort(window);
+    return window;
 }
 
 } // namespace

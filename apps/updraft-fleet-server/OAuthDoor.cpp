@@ -203,9 +203,9 @@ bool OAuthDoor::serve(const ResponderPtr& s, const Request& r)
         return refuse(421, "This is not the address of this server.");
     }
 
-    const auto h = handlers().find(r.method + " " + r.path);
+    const auto found = handlers().find(r.method + " " + r.path);
 
-    if (h == handlers().end())
+    if (found == handlers().end())
     {
         const std::string other = r.method == "POST" ? "GET" : "POST";
         return handlers().contains(other + " " + r.path) ? refuse(405, "method not allowed", { { "Allow", other } })
@@ -218,7 +218,7 @@ bool OAuthDoor::serve(const ResponderPtr& s, const Request& r)
         return refuse(429, "Too many requests. Wait a moment.", { { "Retry-After", "5" } });
     }
 
-    (this->*h->second)(s, r);
+    (this->*found->second)(s, r);
     return true;
 }
 
@@ -230,7 +230,7 @@ void OAuthDoor::json(const ResponderPtr& s, int status, const Json& body, Header
 
 void OAuthDoor::page(const ResponderPtr& s, int status, const std::string& html, const Headers& more)
 {
-    Headers h =
+    Headers headers =
     {
         {
             "Content-Type",
@@ -262,8 +262,8 @@ void OAuthDoor::page(const ResponderPtr& s, int status, const std::string& html,
         }
     };
 
-    h.insert(h.end(), more.begin(), more.end());
-    s->send(status, html, h);
+    headers.insert(headers.end(), more.begin(), more.end());
+    s->send(status, html, headers);
 }
 
 void OAuthDoor::onward(const ResponderPtr& s, const std::string& flow, Headers more) const
@@ -290,10 +290,10 @@ std::string OAuthDoor::cookie(const Request& r, const char* name) const
     const std::string wanted = (m_issuer.starts_with("https:") ? "__Host-" : "") + std::string(name) + "=";
     for (const std::string& one : Text::split(r.header("cookie"), ';'))
     {
-        const std::string c = Text::trimmedUnicode(one);
-        if (c.starts_with(wanted))
+        const std::string trimmed = Text::trimmedUnicode(one);
+        if (trimmed.starts_with(wanted))
         {
-            return c.substr(wanted.size());
+            return trimmed.substr(wanted.size());
         }
     }
 
@@ -359,7 +359,7 @@ void OAuthDoor::drop(const std::vector<Flow>& gone)
 
 void OAuthDoor::authorize(const ResponderPtr& s, const Request& r)
 {
-    Flow f
+    Flow flow
     {
         .network = r.client.network,
         .site = r.client.site.empty() ? r.client.network : r.client.site,
@@ -367,13 +367,13 @@ void OAuthDoor::authorize(const ResponderPtr& s, const Request& r)
         .id = AccountStore::newToken()
     };
 
-    f.ask = AuthorizeRequest::parse(r.query.raw(), m_issuer);
+    flow.ask = AuthorizeRequest::parse(r.query.raw(), m_issuer);
 
-    if (!f.ask.unusable.empty())
+    if (!flow.ask.unusable.empty())
     {
         return page(s, 400,
                     OAuthPages::over("This program can't be connected",
-                                     "Something is wrong with what it asked for: " + f.ask.unusable + ".", {}, {}));
+                                     "Something is wrong with what it asked for: " + flow.ask.unusable + ".", {}, {}));
     }
 
     std::string browser = cookie(r, kBrowser);
@@ -385,16 +385,16 @@ void OAuthDoor::authorize(const ResponderPtr& s, const Request& r)
         more.emplace_back("Set-Cookie", setCookie(kBrowser, browser, 0));
     }
 
-    f.browser = AccountStore::hashOf(browser);
-    show(s, f, more);
-    const std::string key = AccountStore::hashOf(f.id);
-    drop(m_flows.keep(key, std::move(f), m_around.now()));
+    flow.browser = AccountStore::hashOf(browser);
+    show(s, flow, more);
+    const std::string key = AccountStore::hashOf(flow.id);
+    drop(m_flows.keep(key, std::move(flow), m_around.now()));
 }
 
 std::string OAuthDoor::clientHost(const Flow& f)
 {
-    const auto u = Url::parse(f.ask.client);
-    return u ? u->host() : std::string();
+    const auto url = Url::parse(f.ask.client);
+    return url ? url->host() : std::string();
 }
 
 void OAuthDoor::show(const ResponderPtr& s, const Flow& f, const Headers& more)
@@ -406,10 +406,12 @@ void OAuthDoor::show(const ResponderPtr& s, const Flow& f, const Headers& more)
 
     if (f.stage == Stage::SignIn)
     {
-        const SsoConfig* c = m_accounts.company();
+        const SsoConfig* config = m_accounts.company();
         return page(s, 200,
                     OAuthPages::signIn(
-                        { f.id, clientHost(f), c ? c->name : std::string(), f.problem, !m_accounts.companyOnly() }),
+                    {
+                        f.id, clientHost(f), config ? config->name : std::string(), f.problem, !m_accounts.companyOnly()
+                    }),
                     more);
     }
 
@@ -431,7 +433,7 @@ void OAuthDoor::show(const ResponderPtr& s, const Flow& f, const Headers& more)
         return lost(s); // the session ended meanwhile
     }
 
-    OAuthPages::Consent p
+    OAuthPages::Consent consent
     {
         f.id,
         f.client->name,
@@ -448,11 +450,11 @@ void OAuthDoor::show(const ResponderPtr& s, const Flow& f, const Headers& more)
     {
         if (Roles::covers(who.role(), KeyScopes::least(k)) && (k != KeyScope::Sign || m_accounts.mayApprove(who).may))
         {
-            p.offered.push_back(k);
+            consent.offered.push_back(k);
         }
     }
 
-    page(s, 200, OAuthPages::consent(p), more);
+    page(s, 200, OAuthPages::consent(consent), more);
 }
 
 OAuthDoor::Flow* OAuthDoor::flowOf(const Fields& f, const Request& r)
@@ -465,9 +467,9 @@ OAuthDoor::Flow* OAuthDoor::flowOf(const Fields& f, const Request& r)
 
 void OAuthDoor::step(const ResponderPtr& s, const Request& r)
 {
-    const auto q = FormFields::parse(r.query.raw(), nullptr);
-    const Flow* f = q ? flowOf(*q, r) : nullptr;
-    f ? show(s, *f) : lost(s);
+    const auto fields = FormFields::parse(r.query.raw(), nullptr);
+    const Flow* flow = fields ? flowOf(*fields, r) : nullptr;
+    flow ? show(s, *flow) : lost(s);
 }
 
 // On this computer a web page can give its own name this server's address and then counts as the same site: only the
@@ -500,20 +502,20 @@ OAuthDoor::Flow* OAuthDoor::posted(const ResponderPtr& s, const Request& r, Stag
         *fields = FormFields::parse(r.body, nullptr);
     }
 
-    Flow* f = *fields ? flowOf(**fields, r) : nullptr;
+    Flow* flow = *fields ? flowOf(**fields, r) : nullptr;
 
-    if (!f)
+    if (!flow)
     {
         return lost(s), nullptr;
     }
 
-    if (f->busy || f->stage != at)
+    if (flow->busy || flow->stage != at)
     {
-        return onward(s, f->id), nullptr; // sent twice, or an old page
+        return onward(s, flow->id), nullptr; // sent twice, or an old page
     }
 
-    f->problem.clear();
-    return f;
+    flow->problem.clear();
+    return flow;
 }
 
 void OAuthDoor::ask(const Request& outer, const std::string& path, const Json& body,
@@ -532,14 +534,14 @@ void OAuthDoor::ask(const Request& outer, const std::string& path, const Json& b
 void OAuthDoor::signIn(const ResponderPtr& s, const Request& r)
 {
     std::optional<Fields> in;
-    Flow* f = posted(s, r, Stage::SignIn, &in);
+    Flow* flow = posted(s, r, Stage::SignIn, &in);
 
-    if (!f)
+    if (!flow)
     {
         return;
     }
 
-    f->busy = true;
+    flow->busy = true;
     Json body;
     body.set("user", in->value("user")).set("password", in->value("password")).set("client", "Sign-in page");
 
@@ -548,7 +550,7 @@ void OAuthDoor::signIn(const ResponderPtr& s, const Request& r)
         body.set("device", device);
     }
 
-    auto then = [this, id = f->id, s, r](int status, const Json& a)
+    auto then = [this, id = flow->id, s, r](int status, const Json& a)
     {
         answered(id, s, r, status, a);
     };
@@ -559,16 +561,16 @@ void OAuthDoor::signIn(const ResponderPtr& s, const Request& r)
 void OAuthDoor::code(const ResponderPtr& s, const Request& r)
 {
     std::optional<Fields> in;
-    Flow* f = posted(s, r, Stage::Code, &in);
+    Flow* flow = posted(s, r, Stage::Code, &in);
 
-    if (!f)
+    if (!flow)
     {
         return;
     }
 
-    f->busy = true;
-    ask(r, "/admin/session/code", Json().set("challenge", f->challenge).set("code", in->value("code")),
-        [this, id = f->id, s, r](int status, const Json& a)
+    flow->busy = true;
+    ask(r, "/admin/session/code", Json().set("challenge", flow->challenge).set("code", in->value("code")),
+        [this, id = flow->id, s, r](int status, const Json& a)
         {
             answered(id, s, r, status, a);
         });
@@ -578,9 +580,9 @@ void OAuthDoor::code(const ResponderPtr& s, const Request& r)
 void OAuthDoor::answered(const std::string& flow, const ResponderPtr& s, const Request& r, int status, const Json& a)
 {
     const std::string token = a["token"].asString();
-    Flow* f = m_flows.find(AccountStore::hashOf(flow), m_around.now());
+    Flow* found = m_flows.find(AccountStore::hashOf(flow), m_around.now());
 
-    if (!f)
+    if (!found)
     {
         if (!token.empty())
         {
@@ -590,15 +592,15 @@ void OAuthDoor::answered(const std::string& flow, const ResponderPtr& s, const R
         return lost(s);
     }
 
-    f->busy = false;
+    found->busy = false;
 
     if (status != 200)
     {
-        f->problem = a["message"].asString().empty() ? "That did not work. Try again." : a["message"].asString();
+        found->problem = a["message"].asString().empty() ? "That did not work. Try again." : a["message"].asString();
 
         if (a["restart"].asBool())
         {
-            f->stage = Stage::SignIn;
+            found->stage = Stage::SignIn;
         }
 
         return onward(s, flow);
@@ -606,32 +608,32 @@ void OAuthDoor::answered(const std::string& flow, const ResponderPtr& s, const R
 
     if (a["code_required"].asBool())
     {
-        f->challenge = a["challenge"].asString();
-        f->stage = Stage::Code;
+        found->challenge = a["challenge"].asString();
+        found->stage = Stage::Code;
         return onward(s, flow);
     }
 
-    f->token = token;
-    f->challenge.clear();
-    f->busy = true; // until its program is known
-    f->device = a["device"].asString();
+    found->token = token;
+    found->challenge.clear();
+    found->busy = true; // until its program is known
+    found->device = a["device"].asString();
 
     if (!a["owes"].asString().empty())
     {
-        finish(*f, "Something to settle first",
+        finish(*found, "Something to settle first",
                a["owes"].asString() == "password" ? "Sign in with the console first and choose a new password."
                                                   : "Sign in with the console first and set up a second factor.");
     }
     else if (const std::string why = m_accounts.connectProblem(token); !why.empty())
     {
-        finish(*f, "This can't be connected", why);
+        finish(*found, "This can't be connected", why);
     }
     else
     {
-        return describe(*f, s, r);
+        return describe(*found, s, r);
     }
 
-    onward(s, flow, keepDevice(*f));
+    onward(s, flow, keepDevice(*found));
 }
 
 Headers OAuthDoor::keepDevice(Flow& f) const
@@ -657,16 +659,16 @@ void OAuthDoor::finish(Flow& f, const std::string& heading, const std::string& w
 // Who the program is, from its own document. Only now: a stranger can't make this server fetch anything.
 void OAuthDoor::describe(Flow& f, const ResponderPtr& s, const Request& r)
 {
-    updraft::io::HttpRequest q;
-    q.method = "GET";
-    q.url = f.ask.client;
-    q.publicOnly = true;
-    q.setHeader("Accept", "application/json");
+    updraft::io::HttpRequest request;
+    request.method = "GET";
+    request.url = f.ask.client;
+    request.publicOnly = true;
+    request.setHeader("Accept", "application/json");
     const std::string id = f.id;
 
-    auto body = [this, id, s, q]
+    auto body = [this, id, s, request]
     {
-        const auto reply = m_around.fetch(q);
+        const auto reply = m_around.fetch(request);
         const auto state = [&]
         {
             described(id, s, reply);
@@ -687,38 +689,40 @@ void OAuthDoor::describe(Flow& f, const ResponderPtr& s, const Request& r)
 
 void OAuthDoor::described(const std::string& flow, const ResponderPtr& s, const BoundedFetch::Reply& reply)
 {
-    Flow* f = m_flows.find(AccountStore::hashOf(flow), m_around.now());
+    Flow* found = m_flows.find(AccountStore::hashOf(flow), m_around.now());
 
-    if (!f)
+    if (!found)
     {
         return lost(s);
     }
 
     static const std::string heading = "This program can't be connected";
     std::string why = "its description could not be fetched from " +
-                      clientHost(*f); // no more than that: what is reachable from here is nobody's business
-    f->client = reply.status == 200 ? ClientMetadata::parse(reply.body, f->ask.client, &why) : std::nullopt;
+                      clientHost(*found); // no more than that: what is reachable from here is nobody's business
+    found->client = reply.status == 200 ? ClientMetadata::parse(reply.body, found->ask.client, &why) : std::nullopt;
 
-    if (!f->client)
+    if (!found->client)
     {
-        finish(*f, heading, "The server refused it: " + why + ".");
+        finish(*found, heading, "The server refused it: " + why + ".");
     }
-    else if (!f->client->goesBackTo(f->ask.redirect))
+    else if (!found->client->goesBackTo(found->ask.redirect))
     {
-        finish(*f, heading, "The server refused it: it wants the answer at an address its description doesn't name.");
+        finish(*found, heading,
+               "The server refused it: it wants the answer at an address its description doesn't name.");
     }
-    else if (!f->ask.error.empty())
+    else if (!found->ask.error.empty())
     {
-        finish(*f, heading, f->ask.why,
-               backTo(*f, "error=" + f->ask.error + "&error_description=" + Url::percentEncode(f->ask.why)));
+        finish(
+            *found, heading, found->ask.why,
+            backTo(*found, "error=" + found->ask.error + "&error_description=" + Url::percentEncode(found->ask.why)));
     }
     else
     {
-        f->stage = Stage::Consent;
+        found->stage = Stage::Consent;
     }
 
-    f->busy = false;
-    onward(s, flow, keepDevice(*f));
+    found->busy = false;
+    onward(s, flow, keepDevice(*found));
 }
 
 std::string OAuthDoor::backTo(const Flow& f, const std::string& answer) const
@@ -731,22 +735,22 @@ std::string OAuthDoor::backTo(const Flow& f, const std::string& answer) const
 void OAuthDoor::consent(const ResponderPtr& s, const Request& r)
 {
     std::optional<Fields> in;
-    Flow* f = posted(s, r, Stage::Consent, &in);
+    Flow* flow = posted(s, r, Stage::Consent, &in);
 
-    if (!f)
+    if (!flow)
     {
         return;
     }
 
     ClientGrants::Asked asked
     {
-        f->client->id,
-        f->client->name + " (" + f->client->host + ")",
-        Url::parse(f->ask.redirect)->host(),
-        f->ask.redirect,
-        f->ask.challenge,
+        flow->client->id,
+        flow->client->name + " (" + flow->client->host + ")",
+        Url::parse(flow->ask.redirect)->host(),
+        flow->ask.redirect,
+        flow->ask.challenge,
         { KeyScope::Read },
-        f->client->refreshes
+        flow->client->refreshes
     };
 
     for (const KeyScope k : KeyScopes::all())
@@ -761,59 +765,60 @@ void OAuthDoor::consent(const ResponderPtr& s, const Request& r)
 
     if (in->value("decision") == "allow")
     {
-        const auto a = m_accounts.connect(f->token, asked, r.client.address);
+        const auto connect = m_accounts.connect(flow->token, asked, r.client.address);
 
-        if (a.code.empty())
+        if (connect.code.empty())
         {
-            finish(*f, "This can't be connected", a.problem);
-            return onward(s, f->id);
+            finish(*flow, "This can't be connected", connect.problem);
+            return onward(s, flow->id);
         }
 
-        f->token.clear(); // it is over
-        answer = "code=" + a.code;
+        flow->token.clear(); // it is over
+        answer = "code=" + connect.code;
     }
     else if (in->value("decision") != "deny")
     {
-        return onward(s, f->id);
+        return onward(s, flow->id);
     }
 
-    const std::string html = OAuthPages::back(backTo(*f, answer), f->client->name);
-    const std::string key = AccountStore::hashOf(f->id);
-    finish(*f, {}, {});
+    const std::string html = OAuthPages::back(backTo(*flow, answer), flow->client->name);
+    const std::string key = AccountStore::hashOf(flow->id);
+    finish(*flow, {}, {});
     m_flows.erase(key);
     page(s, 200, html);
 }
 
 void OAuthDoor::companyStart(const ResponderPtr& s, const Request& r)
 {
-    const auto q = FormFields::parse(r.query.raw(), nullptr);
-    Flow* f = q ? flowOf(*q, r) : nullptr;
+    const auto fields = FormFields::parse(r.query.raw(), nullptr);
+    Flow* otherFlow = fields ? flowOf(*fields, r) : nullptr;
 
-    if (!f || !m_accounts.company())
+    if (!otherFlow || !m_accounts.company())
     {
         return lost(s);
     }
 
-    if (f->busy || f->stage != Stage::SignIn)
+    if (otherFlow->busy || otherFlow->stage != Stage::SignIn)
     {
-        return onward(s, f->id);
+        return onward(s, otherFlow->id);
     }
 
-    f->busy = true;
-    f->problem.clear();
-    f->verifier = AccountStore::newToken() + "." + updraft::base::Origin::digest(m_accounts.company()->publicUrl);
-    m_accounts.startCompany(r, updraft::base::Base64Url::encode(updraft::base::Crypto::sha256(f->verifier)),
-                            [this, id = f->id, s](const SsoSignIn::Started& st)
+    otherFlow->busy = true;
+    otherFlow->problem.clear();
+    otherFlow->verifier =
+        AccountStore::newToken() + "." + updraft::base::Origin::digest(m_accounts.company()->publicUrl);
+    m_accounts.startCompany(r, updraft::base::Base64Url::encode(updraft::base::Crypto::sha256(otherFlow->verifier)),
+                            [this, id = otherFlow->id, s](const SsoSignIn::Started& st)
                             {
-                                Flow* f = m_flows.find(AccountStore::hashOf(id), m_around.now());
+                                Flow* flow = m_flows.find(AccountStore::hashOf(id), m_around.now());
 
-                                if (!f)
+                                if (!flow)
                                 {
                                     return lost(s);
                                 }
 
-                                f->busy = false;
-                                f->companyState = st.state;
+                                flow->busy = false;
+                                flow->companyState = st.state;
 
                                 if (st.outcome == SignInMethod::Outcome::Ok)
                                 {
@@ -825,49 +830,49 @@ void OAuthDoor::companyStart(const ResponderPtr& s, const Request& r)
                                                    });
                                 }
 
-                                f->problem = st.message;
+                                flow->problem = st.message;
                                 onward(s, id);
                             });
 }
 
 void OAuthDoor::company(const ResponderPtr& s, const Request& r)
 {
-    const auto q = FormFields::parse(r.query.raw(), nullptr);
-    const std::string state = q ? q->value("state") : std::string();
+    const auto fields = FormFields::parse(r.query.raw(), nullptr);
+    const std::string state = fields ? fields->value("state") : std::string();
     const auto server = [&](const Flow& f)
     {
         return !f.companyState.empty() && f.companyState == state;
     };
 
     const std::string key = state.empty() ? state : m_flows.keyOf(server);
-    Flow* f = key.empty() ? nullptr : m_flows.find(key, m_around.now());
+    Flow* flow = key.empty() ? nullptr : m_flows.find(key, m_around.now());
 
-    if (!f || !updraft::base::Secret::equal(f->browser, AccountStore::hashOf(cookie(r, kBrowser))))
+    if (!flow || !updraft::base::Secret::equal(flow->browser, AccountStore::hashOf(cookie(r, kBrowser))))
     {
         return lost(s);
     }
 
-    if (f->busy || f->stage != Stage::SignIn)
+    if (flow->busy || flow->stage != Stage::SignIn)
     {
-        return onward(s, f->id);
+        return onward(s, flow->id);
     }
 
-    f->companyState.clear(); // once
+    flow->companyState.clear(); // once
 
-    if (q->value("code").empty())
+    if (fields->value("code").empty())
     {
-        f->problem = m_accounts.company()->name + " did not sign you in.";
-        return onward(s, f->id);
+        flow->problem = m_accounts.company()->name + " did not sign you in.";
+        return onward(s, flow->id);
     }
 
-    f->busy = true;
+    flow->busy = true;
     ask(r, "/admin/session/sso/finish",
         Json()
             .set("state", state)
-            .set("code", q->value("code"))
-            .set("verifier", std::exchange(f->verifier, {}))
+            .set("code", fields->value("code"))
+            .set("verifier", std::exchange(flow->verifier, {}))
             .set("client", "Sign-in page"),
-        [this, id = f->id, s, r](int status, const Json& a)
+        [this, id = flow->id, s, r](int status, const Json& a)
         {
             answered(id, s, r, status, a);
         });
@@ -897,15 +902,15 @@ std::optional<OAuthDoor::Fields> OAuthDoor::form(const ResponderPtr& s, const Re
     }
 
     std::string why;
-    auto f = FormFields::parse(r.body, &why);
-    return f ? f : refuse(400, "invalid_request", why);
+    auto fields = FormFields::parse(r.body, &why);
+    return fields ? fields : refuse(400, "invalid_request", why);
 }
 
 void OAuthDoor::token(const ResponderPtr& s, const Request& r)
 {
-    const auto f = form(s, r);
+    const auto currentForm = form(s, r);
 
-    if (!f)
+    if (!currentForm)
     {
         return;
     }
@@ -915,19 +920,19 @@ void OAuthDoor::token(const ResponderPtr& s, const Request& r)
         json(s, a.status, a.body, a.status == 503 ? Headers{ { "Retry-After", "5" } } : Headers{});
     };
 
-    m_accounts.clients().token(*f, { r.client.address, r.client.network }, m_issuer, std::move(done));
+    m_accounts.clients().token(*currentForm, { r.client.address, r.client.network }, m_issuer, std::move(done));
 }
 
 // Whether there was such a token is not said.
 void OAuthDoor::revoke(const ResponderPtr& s, const Request& r)
 {
-    const auto f = form(s, r);
+    const auto currentForm = form(s, r);
 
-    if (!f)
+    if (!currentForm)
     {
         return;
     }
 
-    m_accounts.clients().revoke(*f, { r.client.address, r.client.network });
+    m_accounts.clients().revoke(*currentForm, { r.client.address, r.client.network });
     json(s, 200, Json(Json::Object{}));
 }

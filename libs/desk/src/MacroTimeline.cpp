@@ -11,14 +11,14 @@ using Kind = MacroStep::Kind;
 
 std::vector<MacroTimeline::Entry> MacroTimeline::expand(const Macro& m, std::optional<Point> from)
 {
-    Expander x(from);
+    Expander expander(from);
 
     for (std::size_t i = 0; i < m.steps.size(); ++i)
     {
-        x.step(m, m.steps[i], int(i));
+        expander.step(m, m.steps[i], int(i));
     }
 
-    return x.take();
+    return expander.take();
 }
 
 std::optional<MacroTimeline::Point> MacroTimeline::endsAt(const Macro& m)

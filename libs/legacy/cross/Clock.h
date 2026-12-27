@@ -28,15 +28,15 @@ public:
 
     static mbedtls_time_t now(mbedtls_time_t* out)
     {
-        const auto t =
+        const auto result =
             mbedtls_time_t(std::chrono::duration_cast<std::chrono::seconds>(s_host->now().time_since_epoch()).count());
 
         if (out)
         {
-            *out = t;
+            *out = result;
         }
 
-        return t;
+        return result;
     }
 
     static std::int64_t milliseconds() { return s_host ? s_host->uptimeSeconds() * 1000 : 0; }

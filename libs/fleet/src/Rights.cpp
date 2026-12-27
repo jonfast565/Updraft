@@ -227,8 +227,8 @@ std::vector<std::string> Rights::possible(Account::Kind kind)
 
 bool Rights::may(const Account& account, CommandAction a)
 {
-    const Entry* e = find(a);
-    return e && e->holds(account.kind) && account.allows(of(a));
+    const Entry* entry = find(a);
+    return entry && entry->holds(account.kind) && account.allows(of(a));
 }
 
 bool Rights::Entry::holds(Account::Kind kind) const

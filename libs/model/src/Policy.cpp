@@ -38,14 +38,14 @@ std::string Policy::readStepBacks(const Json& list, std::vector<CarriedStepBack>
     for (const Json& o : list.array())
     {
         std::string why;
-        CarriedStepBack c{ o["document"].asString(), o["signatures"].asString() };
+        CarriedStepBack back{ o["document"].asString(), o["signatures"].asString() };
 
-        if (!StepBack::parse(c.document, &why) || !Signatures::parse(c.signatures, &why))
+        if (!StepBack::parse(back.document, &why) || !Signatures::parse(back.signatures, &why))
         {
             return why;
         }
 
-        out->push_back(std::move(c));
+        out->push_back(std::move(back));
     }
 
     return {};
@@ -78,28 +78,28 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string* error
     }
 
     const Json& root = *doc;
-    Policy p;
-    p.serial = root["serial"].integer().value_or(-1);
+    Policy policy;
+    policy.serial = root["serial"].integer().value_or(-1);
 
-    if (p.serial < 0)
+    if (policy.serial < 0)
     {
         return failed(error, "missing or invalid serial");
     }
 
-    p.format = Parse::intOr(root["format"], 1);
+    policy.format = Parse::intOr(root["format"], 1);
 
-    if (p.format < 1 || p.format > kSupportedFormat)
+    if (policy.format < 1 || policy.format > kSupportedFormat)
     {
-        return failed(error, "format " + std::to_string(p.format) +
+        return failed(error, "format " + std::to_string(policy.format) +
                                  " needs a newer version of Updraft (this one reads up to " +
                                  std::to_string(kSupportedFormat) + ")");
     }
 
     if (root.contains("expires"))
     {
-        p.expires = base::Time::parseIso(root["expires"].asString());
+        policy.expires = base::Time::parseIso(root["expires"].asString());
 
-        if (!p.expires)
+        if (!policy.expires)
         {
             return failed(error, "expires must be a date and time with its UTC offset");
         }
@@ -115,7 +115,7 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string* error
             return failed(error, parser.error());
         }
 
-        p.products.emplace(name, std::move(*pp));
+        policy.products.emplace(name, std::move(*pp));
     }
 
     if (root.contains("packages") && !root["packages"].isObject())
@@ -125,7 +125,7 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string* error
 
     for (const auto& [name, po] : root["packages"].object())
     {
-        if (p.products.contains(name))
+        if (policy.products.contains(name))
         {
             return failed(error, name + " is both a product and a package product");
         }
@@ -138,15 +138,15 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string* error
             return failed(error, parser.error());
         }
 
-        p.packages.emplace(name, std::move(*pp));
+        policy.packages.emplace(name, std::move(*pp));
     }
 
-    if (const std::string why = readStepBacks(root["step_backs"], &p.stepBacks); !why.empty())
+    if (const std::string why = readStepBacks(root["step_backs"], &policy.stepBacks); !why.empty())
     {
         return failed(error, why);
     }
 
-    return p;
+    return policy;
 }
 
 std::string Policy::refusal(std::int64_t least, base::TimePoint now) const
@@ -178,30 +178,30 @@ PackageTarget Policy::packageTarget(const ResolveContext& ctx) const
 
     const PackagePolicy& pp = it->second;
 
-    if (auto m = pp.pins.find("machine:" + ctx.machineId); m != pp.pins.end())
+    if (auto found = pp.pins.find("machine:" + ctx.machineId); found != pp.pins.end())
     {
-        return { m->second, "pinned (machine)" };
+        return { found->second, "pinned (machine)" };
     }
 
     for (const std::string& g : ctx.hostGroups)
     {
-        if (auto h = pp.pins.find("host-group:" + g); h != pp.pins.end())
+        if (auto found = pp.pins.find("host-group:" + g); found != pp.pins.end())
         {
-            return { h->second, "pinned (host-group " + g + ")" };
+            return { found->second, "pinned (host-group " + g + ")" };
         }
     }
 
     if (const auto pov = pp.platformOverrides.find(ctx.platform); pov != pp.platformOverrides.end())
     {
-        if (const auto c = pov->second.find(ctx.channel); c != pov->second.end())
+        if (const auto found = pov->second.find(ctx.channel); found != pov->second.end())
         {
-            return { c->second, "platform override" };
+            return { found->second, "platform override" };
         }
     }
 
-    if (const auto c = pp.channels.find(ctx.channel); c != pp.channels.end())
+    if (const auto found = pp.channels.find(ctx.channel); found != pp.channels.end())
     {
-        return { c->second, "channel " + ctx.channel };
+        return { found->second, "channel " + ctx.channel };
     }
 
     return { {}, "no target for channel " + ctx.channel };
@@ -209,32 +209,32 @@ PackageTarget Policy::packageTarget(const ResolveContext& ctx) const
 
 Resolution Policy::resolve(const ResolveContext& ctx) const
 {
-    Resolution r;
+    Resolution resolution;
     const ProductPolicy* pp = product(ctx.product);
 
     if (!pp)
     {
-        r.reason = "product not in policy";
-        return r;
+        resolution.reason = "product not in policy";
+        return resolution;
     }
 
     std::optional<Version> target;
     std::optional<Version> fallback;
 
     // 1. Pins
-    if (auto m = pp->pins.find("machine:" + ctx.machineId); m != pp->pins.end())
+    if (auto otherFound = pp->pins.find("machine:" + ctx.machineId); otherFound != pp->pins.end())
     {
-        target = m->second;
-        r.reason = "pinned (machine)";
+        target = otherFound->second;
+        resolution.reason = "pinned (machine)";
     }
     else
     {
         for (const std::string& g : ctx.hostGroups)
         {
-            if (auto h = pp->pins.find("host-group:" + g); h != pp->pins.end())
+            if (auto found = pp->pins.find("host-group:" + g); found != pp->pins.end())
             {
-                target = h->second;
-                r.reason = "pinned (host-group " + g + ")";
+                target = found->second;
+                resolution.reason = "pinned (host-group " + g + ")";
                 break;
             }
         }
@@ -256,7 +256,7 @@ Resolution Policy::resolve(const ResolveContext& ctx) const
         if (povc && povc->count(ctx.channel))
         {
             target = povc->at(ctx.channel);
-            r.reason = "platform override";
+            resolution.reason = "platform override";
         }
         else if (ch)
         {
@@ -267,39 +267,39 @@ Resolution Policy::resolve(const ResolveContext& ctx) const
             if (ctx.installed && *ctx.installed > cv)
             {
                 target = cv;
-                r.reason = "channel " + ctx.channel + " lowered below installed version";
+                resolution.reason = "channel " + ctx.channel + " lowered below installed version";
             }
             else if (bucket < ch->rolloutPct)
             {
                 target = cv;
-                r.reason = "channel " + ctx.channel;
+                resolution.reason = "channel " + ctx.channel;
             }
             else if (!ctx.installed)
             {
                 target = ch->previous;
-                r.reason = "outside staged rollout; installing previous";
+                resolution.reason = "outside staged rollout; installing previous";
             }
             else if (pp->isRecalled(*ctx.installed))
             {
                 target = ch->previous ? ch->previous : std::optional<Version>(cv);
-                r.reason = "installed version recalled; leaving it regardless of rollout";
+                resolution.reason = "installed version recalled; leaving it regardless of rollout";
             }
             else if (ch->previous && *ctx.installed < *ch->previous)
             {
                 target = ch->previous;
-                r.reason = "outside staged rollout; catching up to previous";
+                resolution.reason = "outside staged rollout; catching up to previous";
             }
             else
             {
-                r.reason = "outside staged rollout (bucket " + std::to_string(bucket) +
-                           " >= " + std::to_string(ch->rolloutPct) + "%)";
-                return r; // stay where we are
+                resolution.reason = "outside staged rollout (bucket " + std::to_string(bucket) +
+                                    " >= " + std::to_string(ch->rolloutPct) + "%)";
+                return resolution; // stay where we are
             }
         }
         else
         {
-            r.reason = "channel '" + ctx.channel + "' not defined";
-            return r;
+            resolution.reason = "channel '" + ctx.channel + "' not defined";
+            return resolution;
         }
     }
 
@@ -309,42 +309,42 @@ Resolution Policy::resolve(const ResolveContext& ctx) const
         if (fallback && !pp->isRecalled(*fallback))
         {
             target = fallback;
-            r.reason += "; target recalled, using previous";
+            resolution.reason += "; target recalled, using previous";
         }
         else
         {
-            r.action = Resolution::Action::Blocked;
-            r.reason += "; target recalled and no safe previous version";
-            return r;
+            resolution.action = Resolution::Action::Blocked;
+            resolution.reason += "; target recalled and no safe previous version";
+            return resolution;
         }
     }
 
     if (!target)
     {
-        r.reason = "no target version";
-        return r;
+        resolution.reason = "no target version";
+        return resolution;
     }
 
-    r.target = target;
+    resolution.target = target;
 
     if (!ctx.installed)
     {
-        r.action = Resolution::Action::Install;
+        resolution.action = Resolution::Action::Install;
     }
     else if (*target > *ctx.installed)
     {
-        r.action = Resolution::Action::Upgrade;
+        resolution.action = Resolution::Action::Upgrade;
     }
     else if (*target < *ctx.installed)
     {
-        r.action = Resolution::Action::Downgrade;
+        resolution.action = Resolution::Action::Downgrade;
     }
     else
     {
-        r.action = Resolution::Action::None;
+        resolution.action = Resolution::Action::None;
     }
 
-    return r;
+    return resolution;
 }
 
 } // namespace updraft

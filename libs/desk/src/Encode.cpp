@@ -11,53 +11,53 @@ namespace updraft::desk
 
 std::string Encode::operator()(const M::Ready& m) const
 {
-    Writer w(kReady);
-    w.u8(std::uint8_t(m.fps)).u8(std::uint8_t(m.codecs.size()));
+    Writer writer(kReady);
+    writer.u8(std::uint8_t(m.fps)).u8(std::uint8_t(m.codecs.size()));
 
     for (const Codec c : m.codecs)
     {
-        w.u8(std::uint8_t(c));
+        writer.u8(std::uint8_t(c));
     }
 
     if (m.lighter)
     {
-        w.u8(1);
+        writer.u8(1);
     }
 
-    return w.take();
+    return writer.take();
 }
 
 std::string Encode::operator()(const InputEvent& e) const
 {
-    Writer w(kInput);
-    w.u8(std::uint8_t(e.kind));
+    Writer writer(kInput);
+    writer.u8(std::uint8_t(e.kind));
 
     switch (e.kind)
     {
     case InputEvent::Kind::Move:
-        w.u8(std::uint8_t(e.display)).u32(Writer::part(e.x)).u32(Writer::part(e.y));
+        writer.u8(std::uint8_t(e.display)).u32(Writer::part(e.x)).u32(Writer::part(e.y));
         break;
     case InputEvent::Kind::Button:
-        w.u8(std::uint8_t(e.button)).u8(e.down);
+        writer.u8(std::uint8_t(e.button)).u8(e.down);
         break;
     case InputEvent::Kind::Scroll:
-        w.u32(Writer::lines(e.dx)).u32(Writer::lines(e.dy));
+        writer.u32(Writer::lines(e.dx)).u32(Writer::lines(e.dy));
         break;
     case InputEvent::Kind::Key:
-        w.u16(e.usage).u8(e.down);
+        writer.u16(e.usage).u8(e.down);
         break;
     case InputEvent::Kind::Text:
-        w.text(e.text);
+        writer.text(e.text);
         break;
     }
 
-    return w.take();
+    return writer.take();
 }
 
 std::string Encode::operator()(const M::Welcome& m) const
 {
-    Writer w(kWelcome);
-    w.u8(m.scope == Scope::Control)
+    Writer writer(kWelcome);
+    writer.u8(m.scope == Scope::Control)
         .u8(m.macros)
         .u32(m.seconds)
         .u8(std::uint8_t(m.display))
@@ -66,15 +66,15 @@ std::string Encode::operator()(const M::Welcome& m) const
 
     for (const Display& d : m.displays)
     {
-        w.text(d.name).u32(std::uint32_t(d.width)).u32(std::uint32_t(d.height)).u8(d.primary);
+        writer.text(d.name).u32(std::uint32_t(d.width)).u32(std::uint32_t(d.height)).u8(d.primary);
     }
 
     if (m.lighter)
     {
-        w.u8(m.pointerApart ? 2 : 1);
+        writer.u8(m.pointerApart ? 2 : 1);
     }
 
-    return w.take();
+    return writer.take();
 }
 
 std::string Encode::operator()(const M::Video& m) const
@@ -94,22 +94,22 @@ std::string Encode::operator()(const M::Video& m) const
 
 std::string Encode::operator()(const M::Moves& m) const
 {
-    Writer w(kMoves);
-    w.u8(std::uint8_t(m.display | (m.ack ? kWithAck : 0)));
+    Writer writer(kMoves);
+    writer.u8(std::uint8_t(m.display | (m.ack ? kWithAck : 0)));
 
     if (m.ack)
     {
-        w.u32(m.ack);
+        writer.u32(m.ack);
     }
 
-    w.u8(std::uint8_t(m.steps.size()));
+    writer.u8(std::uint8_t(m.steps.size()));
 
     for (const auto& [x, y] : m.steps)
     {
-        w.small(x).small(y);
+        writer.small(x).small(y);
     }
 
-    return w.take();
+    return writer.take();
 }
 
 std::string Encode::operator()(const M::PointerLook& m) const

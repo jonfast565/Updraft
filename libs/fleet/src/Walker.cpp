@@ -14,12 +14,12 @@ namespace updraft::fleet
 
 State Walker::stateAfter(const std::vector<Token>& tokens)
 {
-    State s;
+    State state;
 
     if (tokens.empty())
     {
-        s.header = { "rule" };
-        return s;
+        state.header = { "rule" };
+        return state;
     }
 
     size_t start = 0; // the last "rule" word starts the current rule
@@ -45,32 +45,32 @@ State Walker::stateAfter(const std::vector<Token>& tokens)
         return header(tokens, start);
     }
 
-    s.expect = Expect::Operand;
+    state.expect = Expect::Operand;
 
     for (auto it = colon + 1; it != tokens.end(); ++it)
     {
-        step(s, *it);
+        step(state, *it);
     }
 
-    return s;
+    return state;
 }
 
 State Walker::inCondition(const std::vector<Token>& tokens)
 {
-    State s;
-    s.expect = Expect::Operand;
+    State state;
+    state.expect = Expect::Operand;
 
     for (const Token& t : tokens)
     {
-        step(s, t);
+        step(state, t);
     }
 
-    return s;
+    return state;
 }
 
 State Walker::header(const std::vector<Token>& tokens, size_t start)
 {
-    State s;
+    State state;
     const size_t n = tokens.size() - start;
     bool hasFor = false;
     bool hasGroup = false;
@@ -83,14 +83,14 @@ State Walker::header(const std::vector<Token>& tokens, size_t start)
 
     if (n >= 2 && !hasFor)
     {
-        s.header = { "for" };
+        state.header = { "for" };
     }
     else if (hasFor && !hasGroup)
     {
-        s.header = { "group" };
+        state.header = { "group" };
     }
 
-    return s;
+    return state;
 }
 
 void Walker::step(State& s, const Token& t)
@@ -108,9 +108,9 @@ void Walker::step(State& s, const Token& t)
             break;
         }
 
-        if (const auto f = RuleSchema::resolve(t.text))
+        if (const auto resolved = RuleSchema::resolve(t.text))
         {
-            s.field = f->field;
+            s.field = resolved->field;
             s.expect = Expect::Operator;
         }
 

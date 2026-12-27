@@ -55,8 +55,8 @@ QPixmap glyphPixmap(Glyph g, int px, const QColor& color, qreal dpr)
     QPixmap pm(QSize(px, px) * dpr);
     pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    Shape::paintGlyph(p, g, QRectF(0, 0, px, px), color);
+    QPainter painter(&pm);
+    Shape::paintGlyph(painter, g, QRectF(0, 0, px, px), color);
     return pm;
 }
 
@@ -134,23 +134,23 @@ QPixmap paintTile(int px, qreal dpr, const QColor& a, const QColor& b, void (*gl
     QPixmap pm(QSize(px, px) * dpr);
     pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
+    QPainter painter(&pm);
+    painter.setRenderHint(QPainter::Antialiasing);
     const qreal k = px / 64.0;
     const QRectF box(2 * k, 2 * k, 60 * k, 60 * k);
     QLinearGradient bg(box.topLeft(), box.bottomRight());
     bg.setColorAt(0, a);
     bg.setColorAt(1, b);
-    p.setPen(Qt::NoPen);
-    p.setBrush(bg);
-    p.drawRoundedRect(box, 14 * k, 14 * k);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(bg);
+    painter.drawRoundedRect(box, 14 * k, 14 * k);
     // soft top light, as on a glass tile
     QLinearGradient shine(box.topLeft(), QPointF(box.left(), box.center().y()));
     shine.setColorAt(0, QColor(255, 255, 255, 60));
     shine.setColorAt(1, QColor(255, 255, 255, 0));
-    p.setBrush(shine);
-    p.drawRoundedRect(box, 14 * k, 14 * k);
-    glyph(p, k, Qt::white);
+    painter.setBrush(shine);
+    painter.drawRoundedRect(box, 14 * k, 14 * k);
+    glyph(painter, k, Qt::white);
     return pm;
 }
 
@@ -178,50 +178,50 @@ QPixmap ideMark(int px, qreal dpr)
 
 QIcon brandIcon()
 {
-    QIcon i;
+    QIcon currentIcon;
 
     for (int s : { 16, 24, 32, 48, 64, 128, 256 })
     {
-        i.addPixmap(brandMark(s));
+        currentIcon.addPixmap(brandMark(s));
     }
 
-    return i;
+    return currentIcon;
 }
 
 QIcon fleetIcon()
 {
-    QIcon i;
+    QIcon currentIcon;
 
     for (int s : { 16, 24, 32, 48, 64, 128, 256 })
     {
-        i.addPixmap(fleetMark(s));
+        currentIcon.addPixmap(fleetMark(s));
     }
 
-    return i;
+    return currentIcon;
 }
 
 QIcon packagerIcon()
 {
-    QIcon i;
+    QIcon currentIcon;
 
     for (int s : { 16, 24, 32, 48, 64, 128, 256 })
     {
-        i.addPixmap(packagerMark(s));
+        currentIcon.addPixmap(packagerMark(s));
     }
 
-    return i;
+    return currentIcon;
 }
 
 QIcon ideIcon()
 {
-    QIcon i;
+    QIcon currentIcon;
 
     for (int s : { 16, 24, 32, 48, 64, 128, 256 })
     {
-        i.addPixmap(ideMark(s));
+        currentIcon.addPixmap(ideMark(s));
     }
 
-    return i;
+    return currentIcon;
 }
 
 QPixmap installerMark(int px, qreal dpr, const QColor& base)
@@ -229,30 +229,30 @@ QPixmap installerMark(int px, qreal dpr, const QColor& base)
     QPixmap pm(QSize(px, px) * dpr);
     pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
+    QPainter painter(&pm);
+    painter.setRenderHint(QPainter::Antialiasing);
     const qreal k = px / 64.0;
     const QRectF box(2 * k, 2 * k, 60 * k, 60 * k);
     QLinearGradient bg(box.topLeft(), box.bottomRight());
     bg.setColorAt(0, base.isValid() ? base.lighter(118) : QColor(0x64, 0x74, 0x8b)); // slate-500
     bg.setColorAt(1, base.isValid() ? base.darker(135) : QColor(0x33, 0x41, 0x55));  // slate-700
-    p.setPen(Qt::NoPen);
-    p.setBrush(bg);
-    p.drawRoundedRect(box, 14 * k, 14 * k);
-    Shape::paintGlyph(p, Glyph::Package, box.adjusted(13 * k, 13 * k, -13 * k, -13 * k), Qt::white);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(bg);
+    painter.drawRoundedRect(box, 14 * k, 14 * k);
+    Shape::paintGlyph(painter, Glyph::Package, box.adjusted(13 * k, 13 * k, -13 * k, -13 * k), Qt::white);
     return pm;
 }
 
 QIcon installerIcon()
 {
-    QIcon i;
+    QIcon currentIcon;
 
     for (int s : { 16, 24, 32, 48, 64, 128, 256 })
     {
-        i.addPixmap(installerMark(s));
+        currentIcon.addPixmap(installerMark(s));
     }
 
-    return i;
+    return currentIcon;
 }
 
 } // namespace updraft::ui_style

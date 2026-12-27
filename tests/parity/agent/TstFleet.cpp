@@ -81,39 +81,39 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
         filter);
     for (const updraft::db::Row& q : reportRows.value_or(updraft::db::Rows{}))
     {
-        Product& p = products[QtDb::str(q, 0)];
-        Machine& m = p.machines[QtDb::str(q, 1)];
+        Product& product = products[QtDb::str(q, 0)];
+        Machine& machine = product.machines[QtDb::str(q, 1)];
         const QString version = QtDb::str(q, 2);
         const QString outcome = QtDb::str(q, 5);
         const QString kind = QtDb::str(q, 8);
 
-        if (m.version.isEmpty())
+        if (machine.version.isEmpty())
         {
-            m.version = QtDb::str(q, 3); // what it had before its first report
+            machine.version = QtDb::str(q, 3); // what it had before its first report
         }
 
         if (outcome == u"succeeded")
         {
-            m.version = version;
+            machine.version = version;
         }
 
         if (!QtDb::str(q, 4).isEmpty())
         {
-            m.channel = QtDb::str(q, 4);
+            machine.channel = QtDb::str(q, 4);
         }
 
-        m.lastSeen = QtDb::str(q, 9);
-        p.outcomes[outcome]++;
+        machine.lastSeen = QtDb::str(q, 9);
+        product.outcomes[outcome]++;
         const bool failed = outcome == u"failed" || outcome == u"rolledback";
 
         if (failed)
         {
-            p.failures[{ version, QtDb::str(q, 6) }]++;
+            product.failures[{ version, QtDb::str(q, 6) }]++;
         }
 
         if (q.integer(7))
         {
-            p.rollbacks++;
+            product.rollbacks++;
         }
 
         if (kind == u"rollback" || outcome == u"awaiting-approval")
@@ -121,12 +121,12 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
             continue;
         }
 
-        auto& a = p.attempts[version];
-        a.first++;
+        auto& attempt = product.attempts[version];
+        attempt.first++;
 
         if (failed)
         {
-            a.second++;
+            attempt.second++;
         }
     }
 
@@ -149,22 +149,22 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
             filter);
         for (const updraft::db::Row& sq : stateRows.value_or(updraft::db::Rows{}))
         {
-            Product& p = products[QtDb::str(sq, 0)];
-            Machine& m = p.machines[QtDb::str(sq, 1)];
+            Product& product = products[QtDb::str(sq, 0)];
+            Machine& machine = product.machines[QtDb::str(sq, 1)];
 
             if (!QtDb::str(sq, 2).isEmpty())
             {
-                m.version = QtDb::str(sq, 2);
+                machine.version = QtDb::str(sq, 2);
             }
 
             if (!QtDb::str(sq, 3).isEmpty())
             {
-                m.channel = QtDb::str(sq, 3);
+                machine.channel = QtDb::str(sq, 3);
             }
 
-            if (m.lastSeen.isEmpty() || QtDb::str(sq, 7) > m.lastSeen)
+            if (machine.lastSeen.isEmpty() || QtDb::str(sq, 7) > machine.lastSeen)
             {
-                m.lastSeen = QtDb::str(sq, 7);
+                machine.lastSeen = QtDb::str(sq, 7);
             }
 
             if (QtDb::str(sq, 4).isEmpty())
@@ -188,12 +188,12 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
 
     for (auto it = products.cbegin(); it != products.cend(); ++it)
     {
-        const Product& p = it.value();
+        const Product& otherProduct = it.value();
         QMap<QString, int> versions;
         QJsonArray stale;
         int count = 0;
 
-        for (auto m = p.machines.cbegin(); m != p.machines.cend(); ++m)
+        for (auto m = otherProduct.machines.cbegin(); m != otherProduct.machines.cend(); ++m)
         {
             if (!channelFilter.isEmpty() && m->channel != channelFilter)
             {
@@ -224,7 +224,7 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
 
         QJsonArray fa;
 
-        for (auto f = p.failures.cbegin(); f != p.failures.cend(); ++f)
+        for (auto f = otherProduct.failures.cbegin(); f != otherProduct.failures.cend(); ++f)
         {
             fa.append(
                 QJsonObject
@@ -237,7 +237,7 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
 
         QJsonObject outcomes;
 
-        for (auto o = p.outcomes.cbegin(); o != p.outcomes.cend(); ++o)
+        for (auto o = otherProduct.outcomes.cbegin(); o != otherProduct.outcomes.cend(); ++o)
         {
             outcomes[o.key()] = o.value();
         }
@@ -266,7 +266,7 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
             },
             {
                 "rollbacks",
-                p.rollbacks
+                otherProduct.rollbacks
             },
             {
                 "stale",
@@ -280,7 +280,7 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
 
         for (const Ready& r : readyByProduct.value(it.key()))
         {
-            if (!channelFilter.isEmpty() && p.machines.value(r.machine).channel != channelFilter)
+            if (!channelFilter.isEmpty() && otherProduct.machines.value(r.machine).channel != channelFilter)
             {
                 continue;
             }
@@ -324,18 +324,19 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
 
         std::optional<updraft::QtVersion> newest;
 
-        for (auto a = p.attempts.cbegin(); a != p.attempts.cend(); ++a)
+        for (auto a = otherProduct.attempts.cbegin(); a != otherProduct.attempts.cend(); ++a)
         {
-            if (const auto v = updraft::QtVersion::parse(a.key()); v && (!newest || *newest < *v))
+            if (const auto version = updraft::QtVersion::parse(a.key()); version && (!newest || *newest < *version))
             {
-                newest = v;
+                newest = version;
             }
         }
 
         if (newest)
         {
-            const auto a = p.attempts.value(newest->toString());
-            product["newest"] = QJsonObject
+            const auto value = otherProduct.attempts.value(newest->toString());
+            product["newest"] =
+                QJsonObject
             {
                 {
                     "version",
@@ -343,15 +344,15 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
                 },
                 {
                     "attempts",
-                    a.first
+                    value.first
                 },
                 {
                     "failed",
-                    a.second
+                    value.second
                 },
                 {
                     "failure_rate",
-                    a.first ? double(a.second) / a.first : 0.0
+                    value.first ? double(value.second) / value.first : 0.0
                 }
             };
         }

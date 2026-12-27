@@ -26,17 +26,17 @@ public:
     {
         test::TempDir dir;
         std::string err;
-        auto c = agent::AgentConfig::fromJson(
+        auto config = agent::AgentConfig::fromJson(
             R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" UPDRAFT_TEST_ROOT
             R"(","state_dir":")" +
                 dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
                 R"(","restart":{"enabled":true,"defer_hours":3}})",
             &err);
-        REQUIRE_MESSAGE(c, err);
-        c->startupDelayMs = 1000000;
-        c->allowForeignTarget = true;
-        test::TestNetwork net(*c);
-        agent::AgentService service(*c, agent::ServiceIo
+        REQUIRE_MESSAGE(config, err);
+        config->startupDelayMs = 1000000;
+        config->allowForeignTarget = true;
+        test::TestNetwork net(*config);
+        agent::AgentService service(*config, agent::ServiceIo
         {
             net.reactor(),
             net.http(),
@@ -75,25 +75,25 @@ public:
         cmd.action = fleet::CommandAction::Restart;
         UPDRAFT_COMPARE(service.engine().startRestart(cmd), std::string());
         UPDRAFT_TRY(restarts.notice() != nullptr, 5000); // any time is allowed, so the last warning comes at once
-        ui::RestartNotice* n = restarts.notice();
-        REQUIRE(n->headline().startsWith("This computer restarts "));
-        REQUIRE(n->details().contains("Save your work."));
-        REQUIRE((n->canHour() && n->canLatest()));
+        ui::RestartNotice* notice = restarts.notice();
+        REQUIRE(notice->headline().startsWith("This computer restarts "));
+        REQUIRE(notice->details().contains("Save your work."));
+        REQUIRE((notice->canHour() && notice->canLatest()));
         REQUIRE(restarts.menuAction()->isVisible());
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::unnamed(n->window()), QString());
+        UPDRAFT_COMPARE(QuickLook::unnamed(notice->window()), QString());
 
         for (const char* b : { "hour", "latest", "close" })
         {
             // no text cut off
-            const QQuickItem* i = QuickLook::item(n->window(), b);
-            REQUIRE(i);
-            REQUIRE(i->width() >= i->implicitWidth());
+            const QQuickItem* item = QuickLook::item(notice->window(), b);
+            REQUIRE(item);
+            REQUIRE(item->width() >= item->implicitWidth());
         }
 
-        QuickLook::snapBoth(n->window(), "restart-1-warning");
+        QuickLook::snapBoth(notice->window(), "restart-1-warning");
 
-        REQUIRE(QuickLook::click(n->window(), "hour"));
+        REQUIRE(QuickLook::click(notice->window(), "hour"));
         UPDRAFT_TRY(restarts.notice() == nullptr, 5000);
         UPDRAFT_COMPARE(service.engine().status()["restart"]["phase"].asString(), std::string("planned"));
         UPDRAFT_TRY(sink.bodies.size() == 1, 5000); // told once when it is now
@@ -116,23 +116,23 @@ public:
 
     void whatTheWindowSays()
     {
-        RestartPlan p;
-        p.by = "<b>Alex</b>";
-        p.at = base::Time::now() + std::chrono::seconds(330);
-        p.latest = p.at + std::chrono::minutes(20);
-        p.phase = RestartPlan::Phase::Warning;
-        p.postpone = true;
-        ui::RestartNotice n(p);
-        n.show();
-        REQUIRE(n.details().contains("<b>Alex</b>"));  // as text
-        REQUIRE(!QuickLook::item(n.window(), "hour")); // an hour is past the limit
-        REQUIRE(QuickLook::item(n.window(), "latest"));
-        p.postpone = false;
-        n.setPlan(p);
-        QuickLook::snapBoth(n.window(), "restart-2-final");
-        p.phase = RestartPlan::Phase::Restarting;
-        n.setPlan(p);
-        REQUIRE(n.headline().contains("is restarting"));
+        RestartPlan plan;
+        plan.by = "<b>Alex</b>";
+        plan.at = base::Time::now() + std::chrono::seconds(330);
+        plan.latest = plan.at + std::chrono::minutes(20);
+        plan.phase = RestartPlan::Phase::Warning;
+        plan.postpone = true;
+        ui::RestartNotice notice(plan);
+        notice.show();
+        REQUIRE(notice.details().contains("<b>Alex</b>"));  // as text
+        REQUIRE(!QuickLook::item(notice.window(), "hour")); // an hour is past the limit
+        REQUIRE(QuickLook::item(notice.window(), "latest"));
+        plan.postpone = false;
+        notice.setPlan(plan);
+        QuickLook::snapBoth(notice.window(), "restart-2-final");
+        plan.phase = RestartPlan::Phase::Restarting;
+        notice.setPlan(plan);
+        REQUIRE(notice.headline().contains("is restarting"));
 
         REQUIRE(!RestartPlan::read({}));
         REQUIRE(!RestartPlan::read(base::Json().set("at", "soon")));

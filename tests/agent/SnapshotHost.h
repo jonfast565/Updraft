@@ -46,9 +46,9 @@ public:
 
     VmSource source(const std::string& id) override
     {
-        VmSource s = VmHost::source(id);
-        s.diskBytes = disk;
-        return s;
+        VmSource vmSource = VmHost::source(id);
+        vmSource.diskBytes = disk;
+        return vmSource;
     }
 
     static constexpr std::int64_t kGib = std::int64_t(1) << 30;

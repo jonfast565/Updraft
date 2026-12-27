@@ -16,16 +16,16 @@ bool GrantNumbers::restore(std::string_view saved)
         return true;
     }
 
-    const auto o = Json::parse(saved);
+    const auto parsed = Json::parse(saved);
 
-    if (!o || !o->isObject())
+    if (!parsed || !parsed->isObject())
     {
         return false;
     }
 
     std::map<std::string, std::int64_t> seen;
 
-    for (const auto& [package, number] : o->object())
+    for (const auto& [package, number] : parsed->object())
     {
         if (!Grant::validId(package) || !number.integer() || *number.integer() < 1)
         {
@@ -41,14 +41,14 @@ bool GrantNumbers::restore(std::string_view saved)
 
 std::string GrantNumbers::toJson() const
 {
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     for (const auto& [package, number] : m_seen)
     {
-        o.set(package, number);
+        object.set(package, number);
     }
 
-    return m_seen.empty() ? std::string() : o.dump();
+    return m_seen.empty() ? std::string() : object.dump();
 }
 
 bool GrantNumbers::take(const Grant& g, bool* news)

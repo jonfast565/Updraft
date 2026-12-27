@@ -20,11 +20,11 @@ std::optional<RenewalRound> RenewalRound::parse(const Json& o, std::string* why)
         return std::nullopt;
     };
 
-    const Json& t = o["trust"];
+    const Json& trust = o["trust"];
     const Json& requests = o["requests"];
     const Json& releases = o["releases"];
 
-    if (!o.isObject() || o["format"].integer() != 1 || !t.isObject() || !requests.isArray() || !releases.isArray())
+    if (!o.isObject() || o["format"].integer() != 1 || !trust.isObject() || !requests.isArray() || !releases.isArray())
     {
         return fail("it holds no requests for certificates");
     }
@@ -34,44 +34,44 @@ std::optional<RenewalRound> RenewalRound::parse(const Json& o, std::string* why)
         return fail("it holds too much");
     }
 
-    RenewalRound r;
-    r.json = t["file"].asString();
-    r.signature = t["signature"].asString();
-    r.roots = t["roots"].asString();
-    r.leftOut = o["left_out"].asInt();
+    RenewalRound round;
+    round.json = trust["file"].asString();
+    round.signature = trust["signature"].asString();
+    round.roots = trust["roots"].asString();
+    round.leftOut = o["left_out"].asInt();
 
     for (const Json& one : requests.array())
     {
         if (auto renewal = Renewal::parse(one.asString(), nullptr))
         {
-            r.requests.push_back(std::move(*renewal));
-            r.texts.push_back(one.asString());
+            round.requests.push_back(std::move(*renewal));
+            round.texts.push_back(one.asString());
         }
     }
 
     for (const Json& one : releases.array())
     {
-        r.releases.push_back({ one["file"].asString(), one["signature"].asString() });
+        round.releases.push_back({ one["file"].asString(), one["signature"].asString() });
     }
 
     for (const Json& one : o["grants"].array())
     {
-        r.releases.push_back({ one["file"].asString(), one["signature"].asString(), DocumentKind::Grant });
+        round.releases.push_back({ one["file"].asString(), one["signature"].asString(), DocumentKind::Grant });
     }
 
-    return r;
+    return round;
 }
 
 void RenewalRound::addGrants(std::string_view catalog)
 {
-    const auto c = Catalog::parse(catalog, nullptr);
+    const auto parsedCatalog = Catalog::parse(catalog, nullptr);
 
-    if (!c)
+    if (!parsedCatalog)
     {
         return;
     }
 
-    for (const Catalog::Package& p : c->packages)
+    for (const Catalog::Package& p : parsedCatalog->packages)
     {
         releases.push_back({ p.grant, p.grantSignatures, DocumentKind::Grant });
     }
@@ -150,31 +150,31 @@ RenewalRound::Done RenewalRound::renewAll(TrustEditor* editor, Issuer::Validity 
     const auto states = Renewal::states(requests, editor->file());
     for (std::size_t i = 0; i < requests.size(); ++i)
     {
-        const Renewal& r = requests[i];
+        const Renewal& renewal = requests[i];
 
-        if (states[i] != Renewal::State::Ready || editor->file().holder(r.fingerprint()))
+        if (states[i] != Renewal::State::Ready || editor->file().holder(renewal.fingerprint()))
         {
             continue;
         }
 
         TrustEditor next = *editor;
-        const int kept = next.keepReleasesOf(r.account(), releases);
-        const Account* a = editor->file().find(r.account());
+        const int kept = next.keepReleasesOf(renewal.account(), releases);
+        const Account* account = editor->file().find(renewal.account());
         Issuer::Validity lasts = v;
 
-        if (a && a->isShort())
+        if (account && account->isShort())
         {
             lasts.until = std::min(v.until, v.from + Account::kShort);
         }
 
-        if (std::string bad = next.renew(r, lasts); !bad.empty())
+        if (std::string bad = next.renew(renewal, lasts); !bad.empty())
         {
-            done.refused.push_back(r.account() + ": " + bad);
+            done.refused.push_back(renewal.account() + ": " + bad);
             continue;
         }
 
         *editor = std::move(next);
-        done.renewed.push_back(r.account());
+        done.renewed.push_back(renewal.account());
         done.kept += kept;
     }
 
@@ -183,8 +183,8 @@ RenewalRound::Done RenewalRound::renewAll(TrustEditor* editor, Issuer::Validity 
 
 Json RenewalRound::answer(const TrustEditor::Signed& next, const std::string& rootsNow) const
 {
-    Json o = Json().set("base", seenAs()).set("file", next.json).set("signature", next.signature);
-    return rootsNow.empty() ? o : o.set("roots", rootsNow);
+    Json json = Json().set("base", seenAs()).set("file", next.json).set("signature", next.signature);
+    return rootsNow.empty() ? json : json.set("roots", rootsNow);
 }
 
 } // namespace updraft::certs

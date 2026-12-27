@@ -22,19 +22,19 @@ bool Lexer::isSpace(char16_t c)
 std::u16string_view Lexer::trimmed(std::u16string_view s)
 {
     std::size_t b = 0;
-    std::size_t e = s.size();
+    std::size_t size = s.size();
 
-    while (b < e && isSpace(s[b]))
+    while (b < size && isSpace(s[b]))
     {
         ++b;
     }
 
-    while (e > b && isSpace(s[e - 1]))
+    while (size > b && isSpace(s[size - 1]))
     {
-        --e;
+        --size;
     }
 
-    return s.substr(b, e - b);
+    return s.substr(b, size - b);
 }
 
 std::vector<Lexer::Token16> Lexer::tokenize16(std::u16string_view line, std::string* error)
@@ -55,9 +55,9 @@ std::vector<Lexer::Token16> Lexer::tokenize16(std::u16string_view line, std::str
             break;
         }
 
-        Token16 t;
-        t.col = int(i) + 1;
-        t.startsQuoted = isQuote(line[i]);
+        Token16 token16;
+        token16.col = int(i) + 1;
+        token16.startsQuoted = isQuote(line[i]);
 
         bool prevEq = true; // a quote may open at word start or right after '='
         while (i < n && !isSpace(line[i]))
@@ -74,7 +74,7 @@ std::vector<Lexer::Token16> Lexer::tokenize16(std::u16string_view line, std::str
                 {
                     if (line[i] == u'$' && i + 2 < n && line[i + 1] == u'\\')
                     {
-                        t.text += line.substr(i, 3); // keep $\x escape intact, even $\"
+                        token16.text += line.substr(i, 3); // keep $\x escape intact, even $\"
                         i += 3;
                         continue;
                     }
@@ -86,14 +86,14 @@ std::vector<Lexer::Token16> Lexer::tokenize16(std::u16string_view line, std::str
                         break;
                     }
 
-                    t.text += line[i++];
+                    token16.text += line[i++];
                 }
 
                 if (!closed)
                 {
                     if (error)
                     {
-                        *error = "unterminated string starting at column " + std::to_string(t.col);
+                        *error = "unterminated string starting at column " + std::to_string(token16.col);
                     }
 
                     return out;
@@ -104,11 +104,11 @@ std::vector<Lexer::Token16> Lexer::tokenize16(std::u16string_view line, std::str
             }
 
             prevEq = c == u'=';
-            t.text += c;
+            token16.text += c;
             ++i;
         }
 
-        out.push_back(std::move(t));
+        out.push_back(std::move(token16));
     }
 
     return out;
@@ -188,21 +188,21 @@ std::u16string Lexer::stripComments16(std::u16string_view line, bool* inBlock)
 
 bool Lexer::endsWithContinuation16(std::u16string_view line)
 {
-    const std::u16string_view t = trimmed(line);
+    const std::u16string_view text = trimmed(line);
 
-    if (t.empty() || t.back() != u'\\')
+    if (text.empty() || text.back() != u'\\')
     {
         return false;
     }
 
     char16_t quote = 0; // quote state up to the end
 
-    for (std::size_t i = 0; i < t.size(); ++i)
+    for (std::size_t i = 0; i < text.size(); ++i)
     {
-        const char16_t c = t[i];
+        const char16_t c = text[i];
         if (quote)
         {
-            if (c == u'$' && i + 2 < t.size() && t[i + 1] == u'\\')
+            if (c == u'$' && i + 2 < text.size() && text[i + 1] == u'\\')
             {
                 i += 2;
                 continue;
@@ -213,7 +213,7 @@ bool Lexer::endsWithContinuation16(std::u16string_view line)
                 quote = 0;
             }
         }
-        else if (isQuote(c) && (i == 0 || isSpace(t[i - 1]) || t[i - 1] == u'='))
+        else if (isQuote(c) && (i == 0 || isSpace(text[i - 1]) || text[i - 1] == u'='))
         {
             quote = c;
         }

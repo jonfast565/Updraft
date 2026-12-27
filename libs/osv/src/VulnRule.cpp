@@ -84,17 +84,17 @@ std::optional<int> VulnRule::semantic(const std::string& a, const std::string& b
 
 std::optional<std::string> VulnRule::systemOf(const std::string& ecosystem)
 {
-    const Distribution* d = distribution(ecosystem);
+    const Distribution* currentDistribution = distribution(ecosystem);
     const std::size_t colon = ecosystem.find(':');
 
-    if (!d || colon == std::string::npos)
+    if (!currentDistribution || colon == std::string::npos)
     {
         return std::nullopt;
     }
 
     std::string release = ecosystem.substr(colon + 1);
 
-    if (d->ecosystem == std::string("Ubuntu") && release.ends_with(":LTS"))
+    if (currentDistribution->ecosystem == std::string("Ubuntu") && release.ends_with(":LTS"))
     {
         release.resize(release.size() - 4);
     }
@@ -110,7 +110,7 @@ std::optional<std::string> VulnRule::systemOf(const std::string& ecosystem)
         return std::nullopt;
     }
 
-    return d->before + release + d->after;
+    return currentDistribution->before + release + currentDistribution->after;
 }
 
 std::optional<Exposure::Order> VulnRule::orderFor(const Subject& s)
@@ -120,14 +120,14 @@ std::optional<Exposure::Order> VulnRule::orderFor(const Subject& s)
         return Exposure::Order(semantic);
     }
 
-    const Distribution* d = distribution(s.ecosystem);
+    const Distribution* currentDistribution = distribution(s.ecosystem);
 
-    if (!d)
+    if (!currentDistribution)
     {
         return std::nullopt;
     }
 
-    auto compareVersions = [scheme = d->scheme](const std::string& a, const std::string& b)
+    auto compareVersions = [scheme = currentDistribution->scheme](const std::string& a, const std::string& b)
     {
         return fleet::PackageVersion::compare(scheme, a, b);
     };
@@ -210,9 +210,9 @@ VulnRule::Result VulnRule::make(const Subject& s, const std::vector<Record>& rec
 {
     const auto no = [](std::string why)
     {
-        Result r;
-        r.problem = std::move(why);
-        return r;
+        Result result;
+        result.problem = std::move(why);
+        return result;
     };
 
     if (!fleet::Packages::validName(s.name))
@@ -226,14 +226,14 @@ VulnRule::Result VulnRule::make(const Subject& s, const std::vector<Record>& rec
             "--ecosystem must be a distribution and its release, such as Debian:13, Ubuntu:24.04:LTS or AlmaLinux:9");
     }
 
-    Exposure e(s.ecosystem, s.package, *orderFor(s), s.withUnfixed);
+    Exposure exposure(s.ecosystem, s.package, *orderFor(s), s.withUnfixed);
 
     for (const Record& r : records)
     {
-        e.add(r);
+        exposure.add(r);
     }
 
-    if (!e.named())
+    if (!exposure.named())
     {
         return no("no record names " + s.package + " in " + s.ecosystem +
                   (s.product ? std::string() : " (Debian and Ubuntu records use the source package's name)"));
@@ -248,38 +248,39 @@ VulnRule::Result VulnRule::make(const Subject& s, const std::vector<Record>& rec
 
     const std::string subject = s.name == s.package ? s.name : s.name + " (" + s.package + ")";
 
-    if (!e.covered().empty())
+    if (!exposure.covered().empty())
     {
-        say(subject + ": " + std::to_string(e.covered().size()) + " with a fix: " + listOf(e.covered()));
+        say(subject + ": " + std::to_string(exposure.covered().size()) + " with a fix: " + listOf(exposure.covered()));
     }
 
-    if (!e.unfixed().empty())
+    if (!exposure.unfixed().empty())
     {
-        say(std::to_string(e.unfixed().size()) + " without a fix, " +
-            (s.withUnfixed ? "which no version passes: " : "not checked: ") + listOf(e.unfixed()));
+        say(std::to_string(exposure.unfixed().size()) + " without a fix, " +
+            (s.withUnfixed ? "which no version passes: " : "not checked: ") + listOf(exposure.unfixed()));
 
         if (!s.withUnfixed)
         {
-            out.note += subject + ": " + std::to_string(e.unfixed().size()) +
+            out.note += subject + ": " + std::to_string(exposure.unfixed().size()) +
                         " known vulnerabilities have no fix and are not checked\n";
         }
     }
 
-    if (!e.unreadable().empty())
+    if (!exposure.unreadable().empty())
     {
-        say(std::to_string(e.unreadable().size()) +
-            " with versions that cannot be compared, not checked: " + listOf(e.unreadable()));
-        out.note += subject + ": " + std::to_string(e.unreadable().size()) +
-                    " record(s) not checked, their versions cannot be compared: " + listOf(e.unreadable()) + "\n";
+        say(std::to_string(exposure.unreadable().size()) +
+            " with versions that cannot be compared, not checked: " + listOf(exposure.unreadable()));
+        out.note += subject + ": " + std::to_string(exposure.unreadable().size()) +
+                    " record(s) not checked, their versions cannot be compared: " + listOf(exposure.unreadable()) +
+                    "\n";
     }
 
-    if (e.affected().empty())
+    if (exposure.affected().empty())
     {
         out.note += subject + ": no rule, because no record has a fix that can be checked\n";
         return out;
     }
 
-    const auto safe = e.safe();
+    const auto safe = exposure.safe();
 
     if (safe.empty() && s.product)
     {

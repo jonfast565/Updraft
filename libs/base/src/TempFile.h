@@ -86,9 +86,9 @@ public:
         const SECURITY_INFORMATION what =
             DACL_SECURITY_INFORMATION | ((control & SE_DACL_PROTECTED) ? PROTECTED_DACL_SECURITY_INFORMATION
                                                                        : UNPROTECTED_DACL_SECURITY_INFORMATION);
-        std::wstring p = to.wstring();
-        const bool ok =
-            SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT, what, nullptr, nullptr, dacl, nullptr) == ERROR_SUCCESS;
+        std::wstring wstring = to.wstring();
+        const bool ok = SetNamedSecurityInfoW(wstring.data(), SE_FILE_OBJECT, what, nullptr, nullptr, dacl, nullptr) ==
+                        ERROR_SUCCESS;
         LocalFree(sd);
         return ok;
     }

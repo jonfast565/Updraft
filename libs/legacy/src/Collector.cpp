@@ -43,7 +43,7 @@ std::string Collector::refusal(const fleet::Collect& c) const
 
 Collector::Entry Collector::find(const std::string& name) const
 {
-    Entry e
+    Entry entry
     {
         name,
         {},
@@ -69,10 +69,10 @@ Collector::Entry Collector::find(const std::string& name) const
                 return f.path == path;
             };
 
-            const bool known = std::any_of(e.files.begin(), e.files.end(), hasPath);
+            const bool known = std::any_of(entry.files.begin(), entry.files.end(), hasPath);
             if (!known && paths.matches(file, l.name))
             {
-                e.files.push_back(
+                entry.files.push_back(
                     { path, BundlePack::safeName(Charset::toUtf8(l.name, m_host.charset())), l.size, l.changed });
             }
         }
@@ -83,15 +83,15 @@ Collector::Entry Collector::find(const std::string& name) const
         return a.changed != b.changed ? a.changed > b.changed : a.path < b.path;
     };
 
-    std::sort(e.files.begin(), e.files.end(), isBefore);
+    std::sort(entry.files.begin(), entry.files.end(), isBefore);
 
-    if (e.files.size() > std::size_t(BundlePack::kMaxFiles))
+    if (entry.files.size() > std::size_t(BundlePack::kMaxFiles))
     {
-        e.skipped = int(e.files.size()) - BundlePack::kMaxFiles;
-        e.files.resize(std::size_t(BundlePack::kMaxFiles));
+        entry.skipped = int(entry.files.size()) - BundlePack::kMaxFiles;
+        entry.files.resize(std::size_t(BundlePack::kMaxFiles));
     }
 
-    return e;
+    return entry;
 }
 
 std::int64_t Collector::tailFor(const std::vector<Entry>& entries, std::int64_t room) const

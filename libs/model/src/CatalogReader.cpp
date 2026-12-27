@@ -35,27 +35,27 @@ bool CatalogReader::only(const base::Json& o, const std::string& what, std::init
 
 bool CatalogReader::number(const base::Json& v, const std::string& what, std::int64_t* out)
 {
-    const auto n = v.integer();
+    const auto number = v.integer();
 
-    if (!n || *n < 1 || *n > kMaxNumber)
+    if (!number || *number < 1 || *number > kMaxNumber)
     {
         return no(what + " is not valid");
     }
 
-    *out = *n;
+    *out = *number;
     return true;
 }
 
 bool CatalogReader::time(const base::Json& v, const std::string& what, base::TimePoint* out)
 {
-    const auto t = v.isString() ? base::Time::parseIso(v.asString()) : std::nullopt;
+    const auto iso = v.isString() ? base::Time::parseIso(v.asString()) : std::nullopt;
 
-    if (!t || base::Time::toIso(*t) != v.asString())
+    if (!iso || base::Time::toIso(*iso) != v.asString())
     {
         return no(what + " is not a time like 2026-12-23T12:00:00Z");
     }
 
-    *out = *t;
+    *out = *iso;
     return true;
 }
 
@@ -99,17 +99,17 @@ bool CatalogReader::text(const base::Json& o, const char* key, const std::string
         return true;
     }
 
-    const std::string& s = o[key].asString();
+    const std::string& one = o[key].asString();
 
-    const bool ok = !s.empty() && base::Text::utf16Length(s) <= max && ApproverLabel::revealed(s) == s &&
-                    (lines || s.find_first_of("\n\t") == std::string::npos);
+    const bool ok = !one.empty() && base::Text::utf16Length(one) <= max && ApproverLabel::revealed(one) == one &&
+                    (lines || one.find_first_of("\n\t") == std::string::npos);
     if (!ok)
     {
         return no(what + ": " + key + " must be " + (lines ? "text" : "one line") + " of at most " +
                   std::to_string(max) + " characters, with no control or invisible ones");
     }
 
-    *out = s;
+    *out = one;
     return true;
 }
 
@@ -183,7 +183,7 @@ bool CatalogReader::release(const base::Json& o, Grant* g)
         return true;
     }
 
-    Grant::Vendor v;
+    Grant::Vendor vendor;
     const auto licence = [](std::string_view s)
     {
         return !s.empty() && base::Text::utf16Length(s) <= 120 && ApproverLabel::revealed(s) == s &&
@@ -191,13 +191,13 @@ bool CatalogReader::release(const base::Json& o, Grant* g)
     };
 
     if (!only(o["vendor"], "vendor", { "hosts", "licenses" }) ||
-        !list(o["vendor"], "hosts", "vendor", Grant::kMaxHosts, Grant::validHost, &v.hosts) ||
-        !list(o["vendor"], "licenses", "vendor", Grant::kMaxLicenses, licence, &v.licenses))
+        !list(o["vendor"], "hosts", "vendor", Grant::kMaxHosts, Grant::validHost, &vendor.hosts) ||
+        !list(o["vendor"], "licenses", "vendor", Grant::kMaxLicenses, licence, &vendor.licenses))
     {
         return false;
     }
 
-    g->vendor = std::move(v);
+    g->vendor = std::move(vendor);
     return true;
 }
 
@@ -275,7 +275,8 @@ bool CatalogReader::catalog(const base::Json& o, Catalog* c)
         return collection(v, c);
     };
 
-    return each(o, "categories", Catalog::kMaxCategories, read) && each(o, "packages", Catalog::kMaxPackages, readPackage) &&
+    return each(o, "categories", Catalog::kMaxCategories, read) &&
+           each(o, "packages", Catalog::kMaxPackages, readPackage) &&
            each(o, "collections", Catalog::kMaxCollections, readCollection) && together(*c);
 }
 
@@ -342,15 +343,15 @@ bool CatalogReader::collection(const base::Json& o, Catalog* c)
 
 bool CatalogReader::package(const base::Json& o, Catalog* c)
 {
-    Catalog::Package p;
-    p.id = o["id"].asString();
+    Catalog::Package package;
+    package.id = o["id"].asString();
 
-    if (!Grant::validId(p.id))
+    if (!Grant::validId(package.id))
     {
         return no("a package's id is not valid");
     }
 
-    const std::string& what = p.id;
+    const std::string& what = package.id;
 
     if (!only(o, what,
               {
@@ -361,53 +362,53 @@ bool CatalogReader::package(const base::Json& o, Catalog* c)
         return false;
     }
 
-    if (!name(o, what, &p.name) || !text(o, "summary", what, 200, false, &p.summary) ||
-        !text(o, "description", what, 8000, true, &p.description) ||
-        !text(o, "publisher", what, 100, false, &p.publisher))
+    if (!name(o, what, &package.name) || !text(o, "summary", what, 200, false, &package.summary) ||
+        !text(o, "description", what, 8000, true, &package.description) ||
+        !text(o, "publisher", what, 100, false, &package.publisher))
     {
         return false;
     }
 
-    p.homepage = o["homepage"].asString();
+    package.homepage = o["homepage"].asString();
 
-    if (o.contains("homepage") && !validPage(p.homepage))
+    if (o.contains("homepage") && !validPage(package.homepage))
     {
         return no(what + ": homepage must be a web address");
     }
 
-    p.category = o["category"].asString();
-    p.icon = o["icon"].asString();
-    p.iconPlain = o["icon_plain"].asString();
+    package.category = o["category"].asString();
+    package.icon = o["icon"].asString();
+    package.iconPlain = o["icon_plain"].asString();
 
-    if (o.contains("category") && !Catalog::validWord(p.category))
+    if (o.contains("category") && !Catalog::validWord(package.category))
     {
         return no(what + ": category is not valid");
     }
 
-    if (o.contains("icon") && !KeyFingerprint::valid(p.icon))
+    if (o.contains("icon") && !KeyFingerprint::valid(package.icon))
     {
         return no(what + ": icon must be a SHA-256");
     }
 
-    if (o.contains("icon_plain") && (p.icon.empty() || !KeyFingerprint::valid(p.iconPlain)))
+    if (o.contains("icon_plain") && (package.icon.empty() || !KeyFingerprint::valid(package.iconPlain)))
     {
         return no(what + ": icon_plain must be a SHA-256, beside icon");
     }
 
-    if (!list(o, "tags", what, Catalog::kMaxTags, Catalog::validWord, &p.tags) ||
-        !list(o, "platforms", what, 32, validPlatform, &p.platforms) ||
-        !list(o, "audience", what, Catalog::kMaxAudience, Catalog::validWord, &p.audience))
+    if (!list(o, "tags", what, Catalog::kMaxTags, Catalog::validWord, &package.tags) ||
+        !list(o, "platforms", what, 32, validPlatform, &package.platforms) ||
+        !list(o, "audience", what, Catalog::kMaxAudience, Catalog::validWord, &package.audience))
     {
         return false;
     }
 
-    if (!flag(o, "listed", what, &p.listed) || !flag(o, "approval", what, &p.approval) ||
-        !flag(o, "removable", what, &p.removable) || !granted(o["grant"], &p))
+    if (!flag(o, "listed", what, &package.listed) || !flag(o, "approval", what, &package.approval) ||
+        !flag(o, "removable", what, &package.removable) || !granted(o["grant"], &package))
     {
         return false;
     }
 
-    c->packages.push_back(std::move(p));
+    c->packages.push_back(std::move(package));
     return true;
 }
 
@@ -419,17 +420,17 @@ bool CatalogReader::granted(const base::Json& o, Catalog::Package* p)
     }
 
     std::string why;
-    const auto g = Grant::parse(o["text"].asString(), &why);
-    const auto signatures = g ? Signatures::read(o["signatures"], &why) : std::nullopt;
+    const auto grant = Grant::parse(o["text"].asString(), &why);
+    const auto signatures = grant ? Signatures::read(o["signatures"], &why) : std::nullopt;
 
     if (!signatures)
     {
         return no(p->id + ": its grant: " + why);
     }
 
-    if (g->package != p->id)
+    if (grant->package != p->id)
     {
-        return no(p->id + ": its grant is for " + g->package);
+        return no(p->id + ": its grant is for " + grant->package);
     }
 
     p->grant = o["text"].asString();

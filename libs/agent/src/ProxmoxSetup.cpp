@@ -115,25 +115,25 @@ std::optional<ProxmoxSetup::Subnet> ProxmoxSetup::subnetFrom(const std::string& 
         return std::nullopt;
     }
 
-    const std::uint32_t a = *own;
+    const std::uint32_t otherOwn = *own;
     const std::uint32_t mask = ~std::uint32_t(0) << (32 - bits);
-    const std::uint32_t net = a & mask;
+    const std::uint32_t net = otherOwn & mask;
     const std::uint32_t last = net | ~mask;
 
-    const bool isPrivate = (a >> 24) == 10 || (a >> 20) == 0xac1 || (a >> 16) == 0xc0a8;
-    if (!isPrivate || a == net || a == last)
+    const bool isPrivate = (otherOwn >> 24) == 10 || (otherOwn >> 20) == 0xac1 || (otherOwn >> 16) == 0xc0a8;
+    if (!isPrivate || otherOwn == net || otherOwn == last)
     {
         return std::nullopt;
     }
 
     // The upper half for DHCP, or the lower one when this server's own address is up there.
     const std::uint32_t half = net + (last - net) / 2 + 1;
-    const bool upper = a < half;
+    const bool upper = otherOwn < half;
     return Subnet
     {
-        a,
+        otherOwn,
         mask,
-        boot_net::Ipv4::text(a),
+        boot_net::Ipv4::text(otherOwn),
         boot_net::Ipv4::text(net) + "/" + std::to_string(bits),
         boot_net::Ipv4::text(mask),
         boot_net::Ipv4::text(upper ? half : net + 1),
@@ -496,12 +496,12 @@ bool ProxmoxSetup::lists(const std::vector<std::string>& args, const char* key, 
 {
     std::vector<std::string> all = args;
     all.insert(all.end(), { "--output-format", "json" });
-    const auto o = m_exec("pveum", all);
-    const auto list = o.ok() ? Json::parse(o.output) : std::nullopt;
+    const auto result = m_exec("pveum", all);
+    const auto list = result.ok() ? Json::parse(result.output) : std::nullopt;
 
     if (!list || !list->isArray())
     {
-        *why = failure("pveum " + args[0] + " list", o);
+        *why = failure("pveum " + args[0] + " list", result);
         return false;
     }
 
@@ -522,14 +522,14 @@ std::string ProxmoxSetup::change(const std::string& program, const std::vector<s
         return {};
     }
 
-    const auto o = m_exec(program, args);
+    const auto result = m_exec(program, args);
 
     if (output)
     {
-        *output = o.output;
+        *output = result.output;
     }
 
-    return o.ok() ? "" : failure(program + " " + args[0], o);
+    return result.ok() ? "" : failure(program + " " + args[0], result);
 }
 
 // Only this bridge is brought up; the file is put back when that fails.
@@ -719,31 +719,32 @@ Json ProxmoxSetup::merged(const std::string& token) const
 
 Json ProxmoxSetup::netbootPart() const
 {
-    Json n = m_config["netboot"];
-    Json ipxe = n["ipxe"];
+    Json netboot = m_config["netboot"];
+    Json ipxe = netboot["ipxe"];
 
     for (const Loader& l : m_loaders)
     {
         ipxe.set(l.key, Json().set("name", l.name).set("sha256", l.sha256));
     }
 
-    n.set("enabled", true)
+    netboot.set("enabled", true)
         .set("interface", m_opt.bridge)
         .set("address", m_net->own)
         .set("netmask", m_net->netmask)
         .set("ipxe", ipxe);
 
-    if (!n.contains("dhcp_range"))
+    if (!netboot.contains("dhcp_range"))
     {
-        n.set("dhcp_range", Json::Array{ m_net->first, m_net->last });
+        netboot.set("dhcp_range", Json::Array{ m_net->first, m_net->last });
     }
 
-    if (const Json dns = nameServers(m_opt.resolvConf); !n.contains("dns") && !m_opt.natOut.empty() && dns.size() > 0)
+    if (const Json dns = nameServers(m_opt.resolvConf);
+        !netboot.contains("dns") && !m_opt.natOut.empty() && dns.size() > 0)
     {
-        n.set("dns", dns);
+        netboot.set("dns", dns);
     }
 
-    return n;
+    return netboot;
 }
 
 } // namespace updraft::agent

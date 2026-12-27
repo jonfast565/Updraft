@@ -88,49 +88,49 @@ SettingShape SystemForms::preferences()
 
 SystemForms::Part SystemForms::typed()
 {
-    Part p = value();
-    p.has = [](const base::Json& o)
+    Part part = value();
+    part.has = [](const base::Json& o)
     {
         return !yesNo(o);
     };
 
-    return p;
+    return part;
 }
 
 SystemForms::Part SystemForms::answer()
 {
-    Part p = Make::choice("yes", "Value", { "Yes", "No" }, {});
-    p.which = [](const base::Json& o)
+    Part part = Make::choice("yes", "Value", { "Yes", "No" }, {});
+    part.which = [](const base::Json& o)
     {
         return o["value"].asString() == "yes" ? 0 : 1;
     };
 
-    p.pick = [](base::Json* o, int i)
+    part.pick = [](base::Json* o, int i)
     {
         o->set("value", i == 0 ? "yes" : "no");
     };
 
-    p.has = &yesNo;
-    return p;
+    part.has = &yesNo;
+    return part;
 }
 
 SystemForms::Part SystemForms::kinds()
 {
     static const std::vector<std::string> types{ "text", "number", "yesno" };
-    Part p = Make::choice("type", "Type", { "Text", "Number", "Yes or no" }, {});
-    p.which = [](const base::Json& o)
+    Part part = Make::choice("type", "Type", { "Text", "Number", "Yes or no" }, {});
+    part.which = [](const base::Json& o)
     {
         return int(
             std::max<std::ptrdiff_t>(0, std::find(types.begin(), types.end(), o["type"].asString()) - types.begin()) %
             std::ptrdiff_t(types.size()));
     };
 
-    p.pick = [](base::Json* o, int i)
+    part.pick = [](base::Json* o, int i)
     {
         o->set("type", types[std::size_t(std::clamp(i, 0, 2))]).set("value", i == 2 ? "no" : "");
     };
 
-    return p;
+    return part;
 }
 
 SystemForms::Part SystemForms::system(const std::vector<std::string>& which)
@@ -193,28 +193,28 @@ SettingShape SystemForms::list(const char* entry, const char* setting, std::vect
     };
 
     parts.insert(parts.begin(), std::move(what));
-    SettingShape s;
-    s.layout = SettingShape::Named;
-    s.entry = entry;
-    s.most = int(SystemItems::kMost);
-    s.fresh = std::move(fresh);
-    s.nameProblem = [](const std::string& n)
+    SettingShape shape;
+    shape.layout = SettingShape::Named;
+    shape.entry = entry;
+    shape.most = int(SystemItems::kMost);
+    shape.fresh = std::move(fresh);
+    shape.nameProblem = [](const std::string& n)
     {
         return std::string(SystemItems::validName(n) ? "" : "At most 40 lower-case letters, digits, - and _.");
     };
 
-    s.parts = std::move(parts);
-    s.problem = [setting](const base::Json& all)
+    shape.parts = std::move(parts);
+    shape.problem = [setting](const base::Json& all)
     {
         return SystemItems::listProblem(setting, all);
     };
 
-    s.words = [words = std::move(words)](const base::Json& o)
+    shape.words = [words = std::move(words)](const base::Json& o)
     {
         return left(o) ? std::string("Left alone") : words(o);
     };
 
-    return s;
+    return shape;
 }
 
 } // namespace updraft::settings

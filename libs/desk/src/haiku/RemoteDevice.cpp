@@ -82,18 +82,18 @@ bool RemoteDevice::ready(std::string* why)
 
 port_id RemoteDevice::port()
 {
-    const port_id p = find_port(InputPost::kPort);
+    const port_id result = find_port(InputPost::kPort);
     port_info at;
     team_info team;
 
-    if (p < 0 || get_port_info(p, &at) != B_OK || get_team_info(at.team, &team) != B_OK)
+    if (result < 0 || get_port_info(result, &at) != B_OK || get_team_info(at.team, &team) != B_OK)
     {
         return -1;
     }
 
     return std::string_view(team.args, strnlen(team.args, sizeof team.args))
                    .starts_with("/boot/system/servers/input_server")
-               ? p
+               ? result
                : -1;
 }
 

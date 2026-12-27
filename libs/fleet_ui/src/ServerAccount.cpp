@@ -50,8 +50,8 @@ bool ServerAccount::approves() const
     }
 
     const auto& file = m_trust->trust().file();
-    const Account* a = file ? file->find(m_account.toStdString()) : nullptr;
-    return !a || a->allows(Right::kPolicy);
+    const Account* account = file ? file->find(m_account.toStdString()) : nullptr;
+    return !account || account->allows(Right::kPolicy);
 }
 
 } // namespace updraft::fleet_ui

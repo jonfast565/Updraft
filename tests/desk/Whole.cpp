@@ -23,29 +23,29 @@ Whole::Whole()
     me = test::Joined::in(dir.path(), rig.machineId, rig.machine);
     rig.desktop.setSession(SessionState::NoUser);
     REQUIRE(rig.startRelay());
-    agent::DeskBroker::Options o;
-    o.config = { true, true, false, true, 60, 60, true };
-    o.reportUrl = "http://127.0.0.1";
-    o.machineId = rig.machineId;
-    o.identity = me.get();
-    o.ticket = [](const std::string& session)
+    agent::DeskBroker::Options options;
+    options.config = { true, true, false, true, 60, 60, true };
+    options.reportUrl = "http://127.0.0.1";
+    options.machineId = rig.machineId;
+    options.identity = me.get();
+    options.ticket = [](const std::string& session)
     {
         return fleet::RelayTicket::agent("report", session);
     };
 
-    agent::DeskBroker::Host h;
-    h.result = [this](const std::string&, const std::string& outcome, const std::string& code)
+    agent::DeskBroker::Host host;
+    host.result = [this](const std::string&, const std::string& outcome, const std::string& code)
     {
         result = { outcome, code };
     };
 
-    h.chunk = [](const std::string&, const agent::ScriptChunk&) {};
-    h.log = [this](const std::string&, const std::string& m)
+    host.chunk = [](const std::string&, const agent::ScriptChunk&) {};
+    host.log = [this](const std::string&, const std::string& m)
     {
         history += m + "\n";
     };
 
-    h.changed = [this]
+    host.changed = [this]
     {
         if (socket)
         {
@@ -53,22 +53,22 @@ Whole::Whole()
         }
     };
 
-    h.trust = [this](const fleet::ApprovedBy&)
+    host.trust = [this](const fleet::ApprovedBy&)
     {
         return *base::Json::parse(test::Operators::fleet({ &alex }).json());
     };
 
-    h.openHelper = [this](const std::string& pass)
+    host.openHelper = [this](const std::string& pass)
     {
         return start(pass);
     };
 
-    h.lockScreen = [this]
+    host.lockScreen = [this]
     {
         ++locks;
     };
 
-    broker = std::make_unique<agent::DeskBroker>(test::TestLoop::loop(), std::move(o), std::move(h));
+    broker = std::make_unique<agent::DeskBroker>(test::TestLoop::loop(), std::move(options), std::move(host));
     socket = std::make_unique<agent::DeskEndpoint>(test::TestLoop::loop(), *broker, base::AppPaths::Scope::User);
     std::string why;
     REQUIRE_MESSAGE(socket->listen(name(), &why), why);
@@ -76,16 +76,16 @@ Whole::Whole()
 
 std::string Whole::start(const std::string& pass)
 {
-    desk_helper::DeskHelper::Options o;
-    o.agent = name();
-    o.pass = pass;
-    o.every = std::chrono::milliseconds(100);
-    o.desktop = [this]
+    desk_helper::DeskHelper::Options options;
+    options.agent = name();
+    options.pass = pass;
+    options.every = std::chrono::milliseconds(100);
+    options.desktop = [this]
     {
         return std::make_unique<Borrowed>(rig.desktop);
     };
 
-    o.systemCheck = [this](const std::string&, const ipc::Peer&)
+    options.systemCheck = [this](const std::string&, const ipc::Peer&)
     {
         return system;
     };
@@ -95,20 +95,20 @@ std::string Whole::start(const std::string& pass)
         ++left;
     };
 
-    helper = std::make_unique<desk_helper::DeskHelper>(test::TestLoop::loop(), std::move(o), onLeft);
+    helper = std::make_unique<desk_helper::DeskHelper>(test::TestLoop::loop(), std::move(options), onLeft);
     helper->start();
     return {};
 }
 
 void Whole::ask()
 {
-    fleet::DesktopGrant g;
-    g.session = rig.session;
-    g.scope = desk::Scope::Control;
-    g.minutes = 20;
-    g.viewerKey = rig.viewer.keys.publicKey;
-    g.relay = rig.url();
-    const auto built = fleet::CommandBuilder::buildDesktop(g, rig.machineId, base::Time::now(), 0, 15);
+    fleet::DesktopGrant grant;
+    grant.session = rig.session;
+    grant.scope = desk::Scope::Control;
+    grant.minutes = 20;
+    grant.viewerKey = rig.viewer.keys.publicKey;
+    grant.relay = rig.url();
+    const auto built = fleet::CommandBuilder::buildDesktop(grant, rig.machineId, base::Time::now(), 0, 15);
     REQUIRE_MESSAGE(built.command, built.error);
     command = *built.command;
     command.account = alex.id();

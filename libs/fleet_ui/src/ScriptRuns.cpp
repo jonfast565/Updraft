@@ -18,10 +18,10 @@ QString ScriptRuns::key(const ScriptRunRequest& r, const QString& machine)
     fleet::Command
         // everything that decides what the script does, as it is approved; the rest of the command is left at its
         // defaults
-        c;
-    c.action = fleet::CommandAction::RunScript;
-    c.script = r.script;
-    return machine + u'/' + ScriptText::fingerprint(QByteArray::fromStdString(fleet::CommandCodec::encode(c)));
+        command;
+    command.action = fleet::CommandAction::RunScript;
+    command.script = r.script;
+    return machine + u'/' + ScriptText::fingerprint(QByteArray::fromStdString(fleet::CommandCodec::encode(command)));
 }
 
 void ScriptRuns::sent(const QString& command, const ScriptRunRequest& r)
@@ -40,12 +40,12 @@ void ScriptRuns::results(const QString& command, const QJsonArray& machines)
 
     for (const QJsonValue& v : machines)
     {
-        const QJsonObject m = v.toObject();
-        const bool ran = m.value(u"code").toString() == u"started" ||
-                         (m.value(u"exit_code").isDouble() && m.value(u"code").toString() != u"start");
-        if (m.value(u"outcome").toString() != u"refused" && ran)
+        const QJsonObject object = v.toObject();
+        const bool ran = object.value(u"code").toString() == u"started" ||
+                         (object.value(u"exit_code").isDouble() && object.value(u"code").toString() != u"start");
+        if (object.value(u"outcome").toString() != u"refused" && ran)
         {
-            m_ran.insert(key(*it, m.value(u"machine").toString()));
+            m_ran.insert(key(*it, object.value(u"machine").toString()));
         }
     }
 }

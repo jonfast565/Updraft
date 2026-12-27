@@ -28,7 +28,7 @@ void Handle::send(WebSocket::Message m) const
     }
 
     {
-        const std::lock_guard l(m_shared->lock);
+        const std::lock_guard guard(m_shared->lock);
         m_shared->queued += m->size();
         m_shared->fresh.push_back(std::move(m));
     }

@@ -38,32 +38,32 @@ public:
 
     static Grant release(const std::string& repo = {})
     {
-        Grant g;
-        g.kind = Grant::Kind::Release;
-        g.repo = repo;
-        return g;
+        Grant grant;
+        grant.kind = Grant::Kind::Release;
+        grant.repo = repo;
+        return grant;
     }
 
     static Grant vendor(std::vector<std::string> hosts = {}, std::vector<std::string> licenses = {},
                         const std::string& repo = {})
     {
-        Grant g = release(repo);
+        Grant grant = release(repo);
 
-        g.vendor = Grant::Vendor
+        grant.vendor = Grant::Vendor
         {
             std::move(hosts),
             std::move(licenses)
         };
 
-        return g;
+        return grant;
     }
 
     static Grant system(std::map<std::string, std::string> names)
     {
-        Grant g;
-        g.kind = Grant::Kind::System;
-        g.names = std::move(names);
-        return g;
+        Grant grant;
+        grant.kind = Grant::Kind::System;
+        grant.names = std::move(names);
+        return grant;
     }
 
     // `secret` signs the grant.

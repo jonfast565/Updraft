@@ -14,35 +14,35 @@ using namespace updraft::publish;
 test::TestFleet Publisher::fleetOf(const test::Operator& p, const std::vector<std::string>& needsTwo)
 {
     const test::Operator other = test::Operator::everything("Sam");
-    auto f = test::Operators::fleet({ &p, &other }, needsTwo);
+    auto fleet = test::Operators::fleet({ &p, &other }, needsTwo);
 
     for (const char* right : { Right::kPolicy, Right::kEnrol })
     {
-        f.account(p.id()).may.emplace_back(right);
+        fleet.account(p.id()).may.emplace_back(right);
     }
 
-    return f;
+    return fleet;
 }
 
 PolicyFile Publisher::policy(const std::string& version, int pct,
                              const std::vector<std::pair<std::string, std::string>>& pins) const
 {
-    PolicyEditor e = PolicyEditor::empty();
-    REQUIRE(e.promote("acme-app", "stable", version, pct).empty());
+    PolicyEditor editor = PolicyEditor::empty();
+    REQUIRE(editor.promote("acme-app", "stable", version, pct).empty());
 
     for (const auto& [key, v] : pins)
     {
-        REQUIRE(e.pin("acme-app", key, v).empty());
+        REQUIRE(editor.pin("acme-app", key, v).empty());
     }
 
-    const auto s = e.finish(keys.secretKey, nullptr);
-    REQUIRE(s);
-    return { s->json, s->signature };
+    const auto result = editor.finish(keys.secretKey, nullptr);
+    REQUIRE(result);
+    return { result->json, result->signature };
 }
 
 RingApproval::Request Publisher::request(const std::string& reason) const
 {
-    RingApproval::Request r
+    RingApproval::Request request
     {
         keys.secretKey,
         reason,
@@ -51,7 +51,7 @@ RingApproval::Request Publisher::request(const std::string& reason) const
         trust
     };
 
-    r.seal = [this](fleet::Command c)
+    request.seal = [this](fleet::Command c)
     {
         return fleet::BuiltCommand
         {
@@ -60,5 +60,5 @@ RingApproval::Request Publisher::request(const std::string& reason) const
         };
     };
 
-    return r;
+    return request;
 }

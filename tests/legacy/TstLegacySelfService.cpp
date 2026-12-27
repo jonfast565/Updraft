@@ -30,12 +30,12 @@ class TstLegacySelfService
         bool run(const std::vector<std::string>& args)
         {
             u.put(u.state() + "/config.jsn", settings.dump());
-            legacy::Cli c(m, u.state());
-            const int code = c.run(args);
+            legacy::Cli cli(m, u.state());
+            const int code = cli.run(args);
             REQUIRE(code != legacy::Cli::Usage);
-            ini = c.view().ini();
+            ini = cli.view().ini();
             view = legacy::View::fromIni(ini);
-            why = c.error();
+            why = cli.error();
             return code == legacy::Cli::Ok;
         }
 
@@ -131,39 +131,39 @@ class TstLegacySelfService
 public:
     void askingForHelp()
     {
-        Computer c;
-        REQUIRE(!c.run({ "ask-help", "slow" })); // off from the start
-        REQUIRE((contains(c.why, "turned off") && !c.view.help));
-        c.fleet(R"({"help":true})");
-        c.settings.set("install_mode", "auto");
-        REQUIRE_MESSAGE(c.run({ "ask-help", "slow", "since Monday, secret" }), c.why);
-        REQUIRE(c.view.help);
-        UPDRAFT_COMPARE(c.m.runs.size(), std::size_t(0)); // it installs nothing
-        const Json s = c.state();
-        const Json sent = *Json::parse(s["unsent"][s["unsent"].size() - 1].asString());
+        Computer computer;
+        REQUIRE(!computer.run({ "ask-help", "slow" })); // off from the start
+        REQUIRE((contains(computer.why, "turned off") && !computer.view.help));
+        computer.fleet(R"({"help":true})");
+        computer.settings.set("install_mode", "auto");
+        REQUIRE_MESSAGE(computer.run({ "ask-help", "slow", "since Monday, secret" }), computer.why);
+        REQUIRE(computer.view.help);
+        UPDRAFT_COMPARE(computer.m.runs.size(), std::size_t(0)); // it installs nothing
+        const Json state = computer.state();
+        const Json sent = *Json::parse(state["unsent"][state["unsent"].size() - 1].asString());
         UPDRAFT_COMPARE(sent["type"].asString(), std::string("help_request"));
-        const auto r = HelpRequest::read(sent["request"]);
-        REQUIRE((r && r->note == "since Monday, secret" && r->subject == "slow"));
-        UPDRAFT_COMPARE(s["help"][0]["id"].asString(), r->id);
-        REQUIRE((!contains(s["help"].dump(), "secret") && !contains(c.ini, "secret"))); // others read those
-        REQUIRE_MESSAGE(contains(c.fact("Asked for help"), "The computer is slow: waits to be sent"),
-                        c.fact("Asked for help"));
+        const auto request = HelpRequest::read(sent["request"]);
+        REQUIRE((request && request->note == "since Monday, secret" && request->subject == "slow"));
+        UPDRAFT_COMPARE(state["help"][0]["id"].asString(), request->id);
+        REQUIRE((!contains(state["help"].dump(), "secret") && !contains(computer.ini, "secret"))); // others read those
+        REQUIRE_MESSAGE(contains(computer.fact("Asked for help"), "The computer is slow: waits to be sent"),
+                        computer.fact("Asked for help"));
 
-        REQUIRE((!c.run({ "ask-help", "other" }) && contains(c.why, "few words")));
-        REQUIRE((!c.run({ "ask-help", "rights", "please" }) && contains(c.why, "Not a subject")));
-        REQUIRE((!c.run({ "ask-help", "slow", std::string(1001, 'x') })));
+        REQUIRE((!computer.run({ "ask-help", "other" }) && contains(computer.why, "few words")));
+        REQUIRE((!computer.run({ "ask-help", "rights", "please" }) && contains(computer.why, "Not a subject")));
+        REQUIRE((!computer.run({ "ask-help", "slow", std::string(1001, 'x') })));
 
         for (int i = 1; i < HelpRequest::kPerDay; ++i)
         {
-            REQUIRE(c.run({ "ask-help", "device" }));
+            REQUIRE(computer.run({ "ask-help", "device" }));
         }
 
-        REQUIRE((!c.run({ "ask-help", "device" }) && contains(c.why, "5 requests a day")));
-        c.m.time += std::chrono::hours(25);
-        REQUIRE(c.run({ "ask-help", "device" }));
+        REQUIRE((!computer.run({ "ask-help", "device" }) && contains(computer.why, "5 requests a day")));
+        computer.m.time += std::chrono::hours(25);
+        REQUIRE(computer.run({ "ask-help", "device" }));
         std::set<std::string> ids;
 
-        const Json all = c.state()["help"];
+        const Json all = computer.state()["help"];
         for (const Json& h : all.array())
         {
             ids.insert(h["id"].asString());
@@ -175,52 +175,54 @@ public:
     // Help is needed most when something is broken.
     void aFailedCheckDoesNotLoseARequest()
     {
-        Computer c;
-        c.fleet(R"({"help":true})");
-        UpdateFolder::put(c.u.root() + "/channels.json", "{}");
-        REQUIRE(!c.run({ "check" }));
-        REQUIRE_MESSAGE(c.run({ "ask-help", "network" }), c.why);
-        UPDRAFT_COMPARE(c.state()["help"].size(), std::size_t(1));
-        REQUIRE(!c.why.empty()); // the window still says that the check failed
+        Computer computer;
+        computer.fleet(R"({"help":true})");
+        UpdateFolder::put(computer.u.root() + "/channels.json", "{}");
+        REQUIRE(!computer.run({ "check" }));
+        REQUIRE_MESSAGE(computer.run({ "ask-help", "network" }), computer.why);
+        UPDRAFT_COMPARE(computer.state()["help"].size(), std::size_t(1));
+        REQUIRE(!computer.why.empty()); // the window still says that the check failed
     }
 
     void theQuestion()
     {
-        Computer c;
-        c.fleet(R"({"help":true})");
-        REQUIRE(c.run({ "check" }));
-        Contents w;
-        w.read(c.ini);
-        REQUIRE((w.can(Action::Help) && w.mainButton(Tab::Computer).title == "Ask for Help..."));
-        w.about(1);
-        const auto q = w.question(Action::Help, c.m.time);
-        REQUIRE((q && q->line && q->note && !q->needed && contains(q->text, "A program doesn't work")));
-        REQUIRE(q->text.size() < 255); // what an old Mac's dialog takes
+        Computer computer;
+        computer.fleet(R"({"help":true})");
+        REQUIRE(computer.run({ "check" }));
+        Contents contents;
+        contents.read(computer.ini);
+        REQUIRE((contents.can(Action::Help) && contents.mainButton(Tab::Computer).title == "Ask for Help..."));
+        contents.about(1);
+        const auto question = contents.question(Action::Help, computer.m.time);
+        REQUIRE((question && question->line && question->note && !question->needed &&
+                 contains(question->text, "A program doesn't work")));
+        REQUIRE(question->text.size() < 255); // what an old Mac's dialog takes
+        REQUIRE((contents.task(Action::Help, "Paint").arguments ==
+                 std::vector<std::string>{ "ask-help", "program", "Paint" }));
+        REQUIRE((contents.task(Action::Help).arguments == std::vector<std::string>{ "ask-help", "program" }));
+        contents.about(int(Contents::subjects().size()) - 1); // something else
+        const auto other = contents.question(Action::Help, computer.m.time);
+        REQUIRE((other->needed && !Contents::problem(Action::Help, " ", computer.m.time, true).empty() &&
+                 Contents::problem(Action::Help, "x", computer.m.time, true).empty()));
+        REQUIRE(!Contents::problem(Action::Help, std::string(201, 'x'), computer.m.time).empty());
+        contents.onlyLooks("Only an administrator can ask here.");
         REQUIRE(
-            (w.task(Action::Help, "Paint").arguments == std::vector<std::string>{ "ask-help", "program", "Paint" }));
-        REQUIRE((w.task(Action::Help).arguments == std::vector<std::string>{ "ask-help", "program" }));
-        w.about(int(Contents::subjects().size()) - 1); // something else
-        const auto other = w.question(Action::Help, c.m.time);
-        REQUIRE((other->needed && !Contents::problem(Action::Help, " ", c.m.time, true).empty() &&
-                 Contents::problem(Action::Help, "x", c.m.time, true).empty()));
-        REQUIRE(!Contents::problem(Action::Help, std::string(201, 'x'), c.m.time).empty());
-        w.onlyLooks("Only an administrator can ask here.");
-        REQUIRE((!w.can(Action::Help) && contains(w.detail(Tab::Computer).text, "Only an administrator")));
-        w.onlyLooks("");
-        w.busy("Checking");
-        REQUIRE(!w.can(Action::Help));
-        c.settings.set("self_service", Json().set("help", false));
-        REQUIRE(c.run({ "check" }));
-        w.busy("");
-        w.read(c.ini);
-        REQUIRE((!w.can(Action::Help) && w.mainButton(Tab::Computer).title.empty()));
+            (!contents.can(Action::Help) && contains(contents.detail(Tab::Computer).text, "Only an administrator")));
+        contents.onlyLooks("");
+        contents.busy("Checking");
+        REQUIRE(!contents.can(Action::Help));
+        computer.settings.set("self_service", Json().set("help", false));
+        REQUIRE(computer.run({ "check" }));
+        contents.busy("");
+        contents.read(computer.ini);
+        REQUIRE((!contents.can(Action::Help) && contents.mainButton(Tab::Computer).title.empty()));
     }
 
     void health()
     {
-        Computer c;
+        Computer computer;
 
-        c.m.someVolumes =
+        computer.m.someVolumes =
         {
             {
                 "C:",
@@ -236,27 +238,28 @@ public:
             }
         };
 
-        c.m.uptime = 7200;
-        REQUIRE(c.run({ "check" }));
-        UPDRAFT_COMPARE(c.view.health.text, std::string("Little space left on C:"));
-        UPDRAFT_COMPARE(c.view.facts[0].first, std::string("Needs attention")); // first of all
-        UPDRAFT_COMPARE(c.fact("Disk"), std::string("C:, 1.95 of 2.00 GB used"));
-        UPDRAFT_COMPARE(c.fact("On since"), legacy::Engine::when(c.m.time - std::chrono::hours(2)));
-        Contents w;
-        w.read(c.ini);
-        REQUIRE(w.detail(Tab::Computer).tone == legacy::View::Tone::Warning);
-        c.settings.set("self_service", Json().set("health", false));
-        REQUIRE(c.run({ "check" }));
-        REQUIRE((c.fact("Disk").empty() && c.fact("On since").empty() && c.view.health.text.empty()));
+        computer.m.uptime = 7200;
+        REQUIRE(computer.run({ "check" }));
+        UPDRAFT_COMPARE(computer.view.health.text, std::string("Little space left on C:"));
+        UPDRAFT_COMPARE(computer.view.facts[0].first, std::string("Needs attention")); // first of all
+        UPDRAFT_COMPARE(computer.fact("Disk"), std::string("C:, 1.95 of 2.00 GB used"));
+        UPDRAFT_COMPARE(computer.fact("On since"), legacy::Engine::when(computer.m.time - std::chrono::hours(2)));
+        Contents contents;
+        contents.read(computer.ini);
+        REQUIRE(contents.detail(Tab::Computer).tone == legacy::View::Tone::Warning);
+        computer.settings.set("self_service", Json().set("health", false));
+        REQUIRE(computer.run({ "check" }));
+        REQUIRE(
+            (computer.fact("Disk").empty() && computer.fact("On since").empty() && computer.view.health.text.empty()));
     }
 
     // Kept over a restart; what is damaged is left out and harms nothing else.
     void theRecords()
     {
-        legacy::State s;
+        legacy::State state;
         const auto at = *base::Time::parseIso("2026-12-25T10:00:00Z");
 
-        s.advice =
+        state.advice =
         {
             {
                 { { "Disk nearly full", "Empty the bin." } }
@@ -264,7 +267,7 @@ public:
             at
         };
 
-        s.help =
+        state.help =
         {
             {
                 "0123456789abcdef01234567",
@@ -281,64 +284,65 @@ public:
         };
 
         std::string why;
-        Json j = *Json::parse(s.toJson());
-        auto back = legacy::State::fromJson(j.dump(), &why);
-        REQUIRE((back && back->advice.what == s.advice.what && back->advice.at == at && back->help.size() == 2));
+        Json parsed = *Json::parse(state.toJson());
+        auto back = legacy::State::fromJson(parsed.dump(), &why);
+        REQUIRE((back && back->advice.what == state.advice.what && back->advice.at == at && back->help.size() == 2));
         UPDRAFT_COMPARE(back->help[0].state, std::string("taken"));
-        j.set(
-             "help",
-             *Json::parse(
-                 R"([{"id":"x"},{"id":"0123456789abcdef01234567","at":"2026-12-25T10:00:00Z","subject":"slow","state":"gone"}])"))
+        parsed
+            .set(
+                "help",
+                *Json::parse(
+                    R"([{"id":"x"},{"id":"0123456789abcdef01234567","at":"2026-12-25T10:00:00Z","subject":"slow","state":"gone"}])"))
             .set("advice", 7);
-        back = legacy::State::fromJson(j.dump(), &why);
+        back = legacy::State::fromJson(parsed.dump(), &why);
         REQUIRE((back && back->help.empty() && !back->advice.at));
     }
 
     void programs()
     {
-        Computer c;
-        REQUIRE(c.run({ "check" }));
-        Contents w;
+        Computer computer;
+        REQUIRE(computer.run({ "check" }));
+        Contents contents;
         Some some;
-        w.read(c.ini);
-        UPDRAFT_COMPARE(w.tabs(), 5);
+        contents.read(computer.ini);
+        UPDRAFT_COMPARE(contents.tabs(), 5);
         UPDRAFT_COMPARE(Contents(false).tabs(), 4); // a system that can't tell has no such tab
-        UPDRAFT_COMPARE(w.detail(Tab::Programs).title, std::string("Looking..."));
-        w.look(some);
-        REQUIRE((w.rows(Tab::Programs) ==
+        UPDRAFT_COMPARE(contents.detail(Tab::Programs).title, std::string("Looking..."));
+        contents.look(some);
+        REQUIRE((contents.rows(Tab::Programs) ==
                  std::vector<Contents::Row>{ { "calc", "Calculator", "196 KB" }, { "Write", "Letter", "1.4 MB" } }));
-        REQUIRE((!w.can(Action::End) && w.detail(Tab::Programs).title == "Nothing is selected"));
-        w.running().choose(1);
-        w.busy("Checking"); // the client's work is no reason to wait
-        REQUIRE((w.can(Action::End) && w.mainButton(Tab::Programs).title == "End..."));
-        REQUIRE(contains(w.question(Action::End, c.m.time)->text, "may ask what to save"));
-        REQUIRE(w.endProgram(some));
-        w.look(some); // it is still there: now it can be forced
-        UPDRAFT_COMPARE(w.mainButton(Tab::Programs).title, std::string("Force..."));
-        REQUIRE(contains(w.question(Action::End, c.m.time)->text, "not saved is lost"));
-        REQUIRE(w.endProgram(some));
-        w.look(some);
+        REQUIRE((!contents.can(Action::End) && contents.detail(Tab::Programs).title == "Nothing is selected"));
+        contents.running().choose(1);
+        contents.busy("Checking"); // the client's work is no reason to wait
+        REQUIRE((contents.can(Action::End) && contents.mainButton(Tab::Programs).title == "End..."));
+        REQUIRE(contains(contents.question(Action::End, computer.m.time)->text, "may ask what to save"));
+        REQUIRE(contents.endProgram(some));
+        contents.look(some); // it is still there: now it can be forced
+        UPDRAFT_COMPARE(contents.mainButton(Tab::Programs).title, std::string("Force..."));
+        REQUIRE(contains(contents.question(Action::End, computer.m.time)->text, "not saved is lost"));
+        REQUIRE(contents.endProgram(some));
+        contents.look(some);
         REQUIRE((some.ended == std::vector<std::string>{ "Write", "Write forced" }));
-        REQUIRE((!w.running().chosen() && w.rows(Tab::Programs).size() == 1));
+        REQUIRE((!contents.running().chosen() && contents.rows(Tab::Programs).size() == 1));
 
-        w.running().choose(0); // one the system can't force
-        REQUIRE(w.endProgram(some));
-        w.look(some);
-        REQUIRE(
-            (w.mainButton(Tab::Programs).title == "End..." && contains(w.detail(Tab::Programs).text, "cannot force")));
+        contents.running().choose(0); // one the system can't force
+        REQUIRE(contents.endProgram(some));
+        contents.look(some);
+        REQUIRE((contents.mainButton(Tab::Programs).title == "End..." &&
+                 contains(contents.detail(Tab::Programs).text, "cannot force")));
         some.refusal = "It belongs to somebody else";
-        REQUIRE(!w.endProgram(some));
-        REQUIRE((w.detail(Tab::Programs).text == some.refusal &&
-                 w.detail(Tab::Programs).tone == legacy::View::Tone::Danger));
+        REQUIRE(!contents.endProgram(some));
+        REQUIRE((contents.detail(Tab::Programs).text == some.refusal &&
+                 contents.detail(Tab::Programs).tone == legacy::View::Tone::Danger));
 
-        w.seek(Tab::Programs, "nothing");
-        UPDRAFT_COMPARE(w.detail(Tab::Programs).title, std::string("Nothing matches."));
-        w.seek(Tab::Programs, "CALC");
-        UPDRAFT_COMPARE(w.rows(Tab::Programs).size(), std::size_t(1));
-        w.seek(Tab::Programs, "");
+        contents.seek(Tab::Programs, "nothing");
+        UPDRAFT_COMPARE(contents.detail(Tab::Programs).title, std::string("Nothing matches."));
+        contents.seek(Tab::Programs, "CALC");
+        UPDRAFT_COMPARE(contents.rows(Tab::Programs).size(), std::size_t(1));
+        contents.seek(Tab::Programs, "");
         some.broken = true;
-        w.look(some);
-        UPDRAFT_COMPARE(w.detail(Tab::Programs).title, std::string("The list cannot be read now."));
+        contents.look(some);
+        UPDRAFT_COMPARE(contents.detail(Tab::Programs).title, std::string("The list cannot be read now."));
         some.broken = false;
 
         some.all =
@@ -357,44 +361,44 @@ public:
             }
         };
 
-        w.look(some);
-        w.running().choose(0);
-        REQUIRE((!w.can(Action::End) && w.detail(Tab::Programs).text == "It takes no requests."));
-        w.running().choose(1);
-        UPDRAFT_COMPARE(w.mainButton(Tab::Programs).title, std::string("Force...")); // it has nothing to ask
+        contents.look(some);
+        contents.running().choose(0);
+        REQUIRE((!contents.can(Action::End) && contents.detail(Tab::Programs).text == "It takes no requests."));
+        contents.running().choose(1);
+        UPDRAFT_COMPARE(contents.mainButton(Tab::Programs).title, std::string("Force...")); // it has nothing to ask
     }
 
     void servicesAndWhatIsOff()
     {
-        Computer c;
-        c.settings.set("self_service", *Json::parse(R"({"programs":false,"services":["Spooler"]})"));
-        REQUIRE(!c.run({ "check" })); // Windows 95 has none
-        REQUIRE_MESSAGE(contains(c.why, "self_service.services"), c.why);
-        c.m.services = true;
-        REQUIRE(c.run({ "check" }));
-        Contents w;
+        Computer computer;
+        computer.settings.set("self_service", *Json::parse(R"({"programs":false,"services":["Spooler"]})"));
+        REQUIRE(!computer.run({ "check" })); // Windows 95 has none
+        REQUIRE_MESSAGE(contains(computer.why, "self_service.services"), computer.why);
+        computer.m.services = true;
+        REQUIRE(computer.run({ "check" }));
+        Contents contents;
         Some some;
-        w.read(c.ini);
-        w.look(some);
-        REQUIRE((w.rows(Tab::Programs) ==
+        contents.read(computer.ini);
+        contents.look(some);
+        REQUIRE((contents.rows(Tab::Programs) ==
                  std::vector<Contents::Row>{ { "Spooler", "Running", "-" } })); // no programs with it
-        w.running().choose(0);
-        UPDRAFT_COMPARE(w.mainButton(Tab::Programs).title, std::string("Restart..."));
-        REQUIRE((w.endProgram(some) && w.mainButton(Tab::Programs).title == "Restart..."));
-        c.settings.set("self_service", *Json::parse(R"({"programs":false})"));
-        REQUIRE(c.run({ "check" }));
-        w.read(c.ini);
-        w.look(some);
-        REQUIRE((w.rows(Tab::Programs).empty() && w.detail(Tab::Programs).title == "Turned off" &&
-                 w.mainButton(Tab::Programs).title.empty()));
-        c.m.programs = false;
-        c.settings.set("self_service", *Json::parse(R"({"programs":true})"));
-        REQUIRE(!c.run({ "check" }));
+        contents.running().choose(0);
+        UPDRAFT_COMPARE(contents.mainButton(Tab::Programs).title, std::string("Restart..."));
+        REQUIRE((contents.endProgram(some) && contents.mainButton(Tab::Programs).title == "Restart..."));
+        computer.settings.set("self_service", *Json::parse(R"({"programs":false})"));
+        REQUIRE(computer.run({ "check" }));
+        contents.read(computer.ini);
+        contents.look(some);
+        REQUIRE((contents.rows(Tab::Programs).empty() && contents.detail(Tab::Programs).title == "Turned off" &&
+                 contents.mainButton(Tab::Programs).title.empty()));
+        computer.m.programs = false;
+        computer.settings.set("self_service", *Json::parse(R"({"programs":true})"));
+        REQUIRE(!computer.run({ "check" }));
 
         for (const char* bad : { R"({"admin":{}})", R"({"help":1})", R"({"services":["a/b"]})" })
         {
-            c.settings.set("self_service", *Json::parse(bad));
-            REQUIRE_MESSAGE(!c.run({ "check" }), bad);
+            computer.settings.set("self_service", *Json::parse(bad));
+            REQUIRE_MESSAGE(!computer.run({ "check" }), bad);
         }
     }
 

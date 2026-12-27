@@ -10,9 +10,9 @@ std::unique_ptr<SecretStore> SecretStore::system()
 {
     if (base::Environment::system().value("UPDRAFT_SECRET_STORE") != "memory")
     {
-        if (auto s = native())
+        if (auto currentNative = native())
         {
-            return s;
+            return currentNative;
         }
     }
 

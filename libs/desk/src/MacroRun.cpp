@@ -48,17 +48,17 @@ void MacroRun::end(const std::string& reason)
 
 void MacroRun::run()
 {
-    MacroPlayer::Progress r;
-    r.of = int(m_macro.steps.size()) * m_macro.repeat;
+    MacroPlayer::Progress progress;
+    progress.of = int(m_macro.steps.size()) * m_macro.repeat;
 
     std::string why;
     if (!m_desktop.open(Scope::Control, &why))
     {
-        r.reason = m_desktop.refusal();
+        progress.reason = m_desktop.refusal();
     }
     else if (std::size_t(m_macro.display) >= m_desktop.displays().size())
     {
-        r.reason = "unsupported";
+        progress.reason = "unsupported";
     }
     else
     {
@@ -70,7 +70,7 @@ void MacroRun::run()
         m_desktop.onEnded(onEnded);
         const auto left = m_longest - std::chrono::duration_cast<milliseconds>(Clock::now() - m_started);
         m_player.setLimit(std::max(left, milliseconds(1)));
-        r = m_player.play(m_macro);
+        progress = m_player.play(m_macro);
         m_desktop.onEnded({});
     }
 
@@ -78,7 +78,7 @@ void MacroRun::run()
 
     if (m_ended)
     {
-        m_ended(r);
+        m_ended(progress);
     }
 }
 

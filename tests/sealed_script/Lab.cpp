@@ -15,18 +15,18 @@ using namespace updraft::sealed_script;
 
 fleet::Command Lab::plain() const
 {
-    fleet::Command c;
-    c.id = "cmd-1";
-    c.account = "alex";
-    c.serial = 7;
-    c.action = fleet::CommandAction::RunScript;
-    c.allMachines = true;
-    c.issued = base::Time::now();
-    c.expires = c.issued + std::chrono::hours(1);
-    c.script.interpreter = "sh";
-    c.script.body = kSecret;
-    c.script.args = { "one" };
-    return c;
+    fleet::Command command;
+    command.id = "cmd-1";
+    command.account = "alex";
+    command.serial = 7;
+    command.action = fleet::CommandAction::RunScript;
+    command.allMachines = true;
+    command.issued = base::Time::now();
+    command.expires = command.issued + std::chrono::hours(1);
+    command.script.interpreter = "sh";
+    command.script.body = kSecret;
+    command.script.args = { "one" };
+    return command;
 }
 
 PageReader Lab::reader(bool withKey)
@@ -36,14 +36,14 @@ PageReader Lab::reader(bool withKey)
         return vouched[m];
     };
 
-    PageReader r(machineKeys);
+    PageReader reader(machineKeys);
 
     if (withKey)
     {
-        REQUIRE(r.addKey(me.secretKey));
+        REQUIRE(reader.addKey(me.secretKey));
     }
 
-    return r;
+    return reader;
 }
 
 base::Json Lab::chunk(const Machine& from, std::int64_t seq, const std::string& stream, const std::string& text,

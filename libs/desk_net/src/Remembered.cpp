@@ -12,7 +12,7 @@ namespace updraft::desk_net
 
 std::optional<live::Transport> Remembered::of(const std::string& relay)
 {
-    const std::lock_guard l(s_lock);
+    const std::lock_guard guard(s_lock);
     const auto it = s_known.find(relay);
 
     if (it == s_known.end() || std::chrono::steady_clock::now() - it->second.second > std::chrono::minutes(30))
@@ -25,7 +25,7 @@ std::optional<live::Transport> Remembered::of(const std::string& relay)
 
 void Remembered::set(const std::string& relay, live::Transport t)
 {
-    const std::lock_guard l(s_lock);
+    const std::lock_guard guard(s_lock);
 
     if (t == live::Transport::WebSocket)
     {

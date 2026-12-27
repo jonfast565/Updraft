@@ -147,30 +147,30 @@ HostSession::~HostSession()
 
 session::HostLine::Events HostSession::events()
 {
-    session::HostLine::Events e;
-    e.received = [this](const std::string& plain)
+    session::HostLine::Events events;
+    events.received = [this](const std::string& plain)
     {
         received(plain);
     };
 
-    e.begin = [this]
+    events.begin = [this]
     {
         begin();
     };
 
-    e.stopping = [this]
+    events.stopping = [this]
     {
         const std::lock_guard lock(m_lock);
         m_over = true;
         m_wake.notify_all();
     };
 
-    e.finish = [this](const std::string& reason)
+    events.finish = [this](const std::string& reason)
     {
         return finish(reason);
     };
 
-    e.ended = [this]
+    events.ended = [this]
     {
         if (m_events.ended)
         {
@@ -178,7 +178,7 @@ session::HostLine::Events HostSession::events()
         }
     };
 
-    return e;
+    return events;
 }
 
 bool HostSession::over() const
@@ -278,7 +278,7 @@ void HostSession::answerAll()
             return;
         }
 
-        const Question q = std::move(m_questions.front());
+        const Question question = std::move(m_questions.front());
         m_questions.pop_front();
         lock.unlock();
         const auto answerQuestion = [this](const auto& one)
@@ -286,7 +286,7 @@ void HostSession::answerAll()
             answer(one);
         };
 
-        std::visit(answerQuestion, q);
+        std::visit(answerQuestion, question);
     }
 }
 
@@ -479,28 +479,28 @@ void HostSession::readLogs()
             return;
         }
 
-        const M::ReadLog q = *m_log;
+        const M::ReadLog log = *m_log;
         const int turn = done = m_logTurn;
         lock.unlock();
-        Reading r{ *this, q.id, turn };
+        Reading reading{ *this, log.id, turn };
         const auto now =
             std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
-        Searched searched{ *this, q.id, now, std::int64_t(q.filter.minutes) * 60 * 1000 };
+        Searched searched{ *this, log.id, now, std::int64_t(log.filter.minutes) * 60 * 1000 };
         Machine::Sink sink;
-        sink.line = [&r](LogLine l)
+        sink.line = [&reading](LogLine l)
         {
-            r.line(std::move(l));
+            reading.line(std::move(l));
         };
 
-        sink.flush = [&r]
+        sink.flush = [&reading]
         {
-            r.flush();
+            reading.flush();
         };
 
         sink.past = [&](const std::string& code)
         {
-            r.flush();
-            r.live = true;
+            reading.flush();
+            reading.live = true;
 
             if (stale(turn))
             {
@@ -510,7 +510,7 @@ void HostSession::readLogs()
             searched.tell();
             send(M::Done
             {
-                q.id,
+                log.id,
                 code
             });
         };
@@ -522,7 +522,7 @@ void HostSession::readLogs()
 
         sink.enough = [this, turn]
         {
-            const std::lock_guard l(m_lock);
+            const std::lock_guard guard(m_lock);
             return m_finished == turn;
         };
 
@@ -531,14 +531,14 @@ void HostSession::readLogs()
             searched.reached(ms);
         };
 
-        const std::string why = m_machine->log(q.filter, sink);
-        r.flush();
+        const std::string why = m_machine->log(log.filter, sink);
+        reading.flush();
 
-        if ((!why.empty() || !r.live) && !stale(turn))
+        if ((!why.empty() || !reading.live) && !stale(turn))
         {
             send(M::Done
             {
-                q.id,
+                log.id,
                 why
             });
         }
@@ -555,15 +555,15 @@ void HostSession::setLog(std::optional<M::ReadLog> log)
 
 void HostSession::received(const std::string& plain)
 {
-    const auto m = Wire::decode(plain);
+    const auto wire = Wire::decode(plain);
 
-    if (!m)
+    if (!wire)
     {
         return end("protocol");
     }
 
-    const bool early = std::holds_alternative<M::Ready>(*m) || std::holds_alternative<M::Ping>(*m) ||
-                       std::holds_alternative<M::Bye>(*m);
+    const bool early = std::holds_alternative<M::Ready>(*wire) || std::holds_alternative<M::Ping>(*wire) ||
+                       std::holds_alternative<M::Bye>(*wire);
     bool ready = false;
 
     {
@@ -587,7 +587,7 @@ void HostSession::received(const std::string& plain)
         on(x);
     };
 
-    std::visit(handleMessage, *m);
+    std::visit(handleMessage, *wire);
 }
 
 void HostSession::on(const M::Ready&)

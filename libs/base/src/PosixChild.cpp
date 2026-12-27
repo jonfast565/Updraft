@@ -174,16 +174,16 @@ bool PosixChild::openPipe(int fds[2], std::string* err)
 
 std::vector<char*> PosixChild::argv(const std::string& program, const std::vector<std::string>& args)
 {
-    std::vector<char*> v;
-    v.push_back(const_cast<char*>(program.c_str()));
+    std::vector<char*> list;
+    list.push_back(const_cast<char*>(program.c_str()));
 
     for (const std::string& a : args)
     {
-        v.push_back(const_cast<char*>(a.c_str()));
+        list.push_back(const_cast<char*>(a.c_str()));
     }
 
-    v.push_back(nullptr);
-    return v;
+    list.push_back(nullptr);
+    return list;
 }
 
 void PosixChild::drain()
@@ -212,14 +212,14 @@ void PosixChild::drain()
         // nothing
         const bool often = m_options.cancelled || m_options.paused || m_options.leave || m_options.stopAtExit;
         const int wait = exited ? 0 : often ? std::min(100, m_clock.waitMs()) : m_clock.waitMs();
-        const int r = ::poll(p, 2, std::max(exited ? 0 : 1, wait));
+        const int answer = ::poll(p, 2, std::max(exited ? 0 : 1, wait));
 
-        if (r <= 0 && exited)
+        if (answer <= 0 && exited)
         {
             return; // what the program printed before it exited has been read
         }
 
-        if (r <= 0)
+        if (answer <= 0)
         {
             exited = m_options.stopAtExit && childExited();
             continue;
@@ -276,14 +276,14 @@ void PosixChild::reap()
 
     for (;;)
     {
-        const pid_t r = ::waitpid(m_pid, &status, WNOHANG);
+        const pid_t result = ::waitpid(m_pid, &status, WNOHANG);
 
-        if (r == m_pid)
+        if (result == m_pid)
         {
             break;
         }
 
-        if (r < 0 && errno != EINTR)
+        if (result < 0 && errno != EINTR)
         {
             m_out.error = std::string("waitpid: ") + std::strerror(errno);
             return;

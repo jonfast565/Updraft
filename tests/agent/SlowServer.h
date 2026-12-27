@@ -41,9 +41,9 @@ public:
 
     void answer()
     {
-        const Handlers h = open.back();
-        h.onResponse({ 200, {}, {} });
-        h.onData("{}");
-        h.onDone(nullptr);
+        const Handlers handlers = open.back();
+        handlers.onResponse({ 200, {}, {} });
+        handlers.onData("{}");
+        handlers.onDone(nullptr);
     }
 };

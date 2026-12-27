@@ -37,10 +37,10 @@ struct Lab
 
     base::Json machines() const
     {
-        base::Json l = base::Json::Array{};
-        l.push(a.entry({ "web" }));
-        l.push(b.entry());
-        return l;
+        base::Json array = base::Json::Array{};
+        array.push(a.entry({ "web" }));
+        array.push(b.entry());
+        return array;
     }
 
     std::vector<certs::EnrolledMachine> enrolled() const { return { a.joined(), b.joined(Standing::Fits) }; }
@@ -49,9 +49,9 @@ struct Lab
 
     fleet::CommandTarget all() const
     {
-        fleet::CommandTarget t;
-        t.all = true;
-        return t;
+        fleet::CommandTarget target;
+        target.all = true;
+        return target;
     }
 
     std::vector<ScriptSealer::Machine> to() const { return Recipients::of(machines(), all(), enrolled()).keys(); }

@@ -16,9 +16,9 @@ public:
             "1.0.0-x-y-z.--"
         })
         {
-            const auto v = Version::parse(s);
-            REQUIRE_MESSAGE(v, s);
-            UPDRAFT_COMPARE(v->toString(), std::string(s));
+            const auto version = Version::parse(s);
+            REQUIRE_MESSAGE(version, s);
+            UPDRAFT_COMPARE(version->toString(), std::string(s));
         }
 
         UPDRAFT_COMPARE(Version::parse("v1.2.3")->toString(), std::string("1.2.3"));
@@ -47,10 +47,11 @@ public:
 
         for (std::size_t i = 0; i + 1 < std::size(ordered); ++i)
         {
-            const auto a = *Version::parse(ordered[i]);
-            const auto b = *Version::parse(ordered[i + 1]);
-            REQUIRE_MESSAGE(a < b, ordered[i]);
-            REQUIRE((b > a && a != b && a <= b && b >= a));
+            const auto version = *Version::parse(ordered[i]);
+            const auto parsedVersion = *Version::parse(ordered[i + 1]);
+            REQUIRE_MESSAGE(version < parsedVersion, ordered[i]);
+            REQUIRE((parsedVersion > version && version != parsedVersion && version <= parsedVersion &&
+                     parsedVersion >= version));
         }
 
         UPDRAFT_COMPARE(*Version::parse("1.0.0+a"), *Version::parse("1.0.0+b"));

@@ -15,14 +15,14 @@ namespace updraft::ws
 
 std::optional<Target> Target::of(const Client::Options& o)
 {
-    const auto u = base::Url::parse(o.url);
+    const auto url = base::Url::parse(o.url);
 
-    if (!u)
+    if (!url)
     {
         return std::nullopt;
     }
 
-    const std::string scheme = u->scheme();
+    const std::string scheme = url->scheme();
     const bool secure = scheme == "wss" || scheme == "https";
 
     if (!secure && scheme != "ws" && scheme != "http")
@@ -30,19 +30,19 @@ std::optional<Target> Target::of(const Client::Options& o)
         return std::nullopt;
     }
 
-    Target t;
-    t.tls = secure;
-    t.host = u->host();
-    t.port = std::to_string(u->port() > 0 ? u->port() : t.tls ? 443 : 80);
-    t.hostHeader = t.host + ":" + t.port;
+    Target target;
+    target.tls = secure;
+    target.host = url->host();
+    target.port = std::to_string(url->port() > 0 ? url->port() : target.tls ? 443 : 80);
+    target.hostHeader = target.host + ":" + target.port;
 
-    if (t.host.size() > 2 && t.host.front() == '[')
+    if (target.host.size() > 2 && target.host.front() == '[')
     {
-        t.host = t.host.substr(1, t.host.size() - 2);
+        target.host = target.host.substr(1, target.host.size() - 2);
     }
 
-    t.path = u->path().empty() ? "/" : u->path();
-    return t;
+    target.path = url->path().empty() ? "/" : url->path();
+    return target;
 }
 
 } // namespace updraft::ws

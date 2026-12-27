@@ -23,19 +23,19 @@ public:
         {
             std::string why;
             const std::string text = mutate(rng, "flow=0123456789abcdef&user=pat&password=a+b%20%C3%A9&may_private=on");
-            const auto f = base::FormFields::parse(text, &why);
-            REQUIRE(bool(f) == why.empty());
+            const auto fields = base::FormFields::parse(text, &why);
+            REQUIRE(bool(fields) == why.empty());
 
-            if (!f)
+            if (!fields)
             {
                 continue;
             }
 
             for (const char* n : { "flow", "user", "password" })
             {
-                const std::string v = f->value(n);
-                REQUIRE((base::Text::sanitizeUtf8(v) == v && v.find('\n') == std::string::npos &&
-                         v.find('\0') == std::string::npos));
+                const std::string value = fields->value(n);
+                REQUIRE((base::Text::sanitizeUtf8(value) == value && value.find('\n') == std::string::npos &&
+                         value.find('\0') == std::string::npos));
             }
 
             ++read;
@@ -55,20 +55,21 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto r = AuthorizeRequest::parse(mutate(rng, good), issuer);
-            REQUIRE(!r.scopes.contains(KeyScope::Run));
+            const auto request = AuthorizeRequest::parse(mutate(rng, good), issuer);
+            REQUIRE(!request.scopes.contains(KeyScope::Run));
 
-            if (!r.unusable.empty())
+            if (!request.unusable.empty())
             {
                 continue;
             }
 
-            REQUIRE((ClientMetadata::idProblem(r.client).empty() && ClientMetadata::redirectOk(r.redirect)));
-            REQUIRE(r.error.empty() == r.why.empty());
+            REQUIRE(
+                (ClientMetadata::idProblem(request.client).empty() && ClientMetadata::redirectOk(request.redirect)));
+            REQUIRE(request.error.empty() == request.why.empty());
 
-            if (r.error.empty())
+            if (request.error.empty())
             {
-                REQUIRE((ClientGrant::allowed(r.scopes) && r.challenge.size() == 43));
+                REQUIRE((ClientGrant::allowed(request.scopes) && request.challenge.size() == 43));
             }
 
             ++usable;
@@ -88,19 +89,20 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             std::string why;
-            const auto m = ClientMetadata::parse(mutate(rng, good), id, &why);
-            REQUIRE(bool(m) == why.empty());
+            const auto metadata = ClientMetadata::parse(mutate(rng, good), id, &why);
+            REQUIRE(bool(metadata) == why.empty());
 
-            if (!m)
+            if (!metadata)
             {
                 continue;
             }
 
-            REQUIRE((m->id == id && !m->name.empty() && m->name.size() <= 160 && !m->redirects.empty()));
+            REQUIRE((metadata->id == id && !metadata->name.empty() && metadata->name.size() <= 160 &&
+                     !metadata->redirects.empty()));
 
-            for (const std::string& r : m->redirects)
+            for (const std::string& r : metadata->redirects)
             {
-                REQUIRE((ClientMetadata::redirectOk(r) && m->goesBackTo(r)));
+                REQUIRE((ClientMetadata::redirectOk(r) && metadata->goesBackTo(r)));
             }
 
             ++read;

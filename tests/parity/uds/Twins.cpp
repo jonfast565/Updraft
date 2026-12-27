@@ -26,47 +26,47 @@ using namespace updraft;
 
 QString Twins::differences() const
 {
-    const QStringList x = snapshot(m_a.path());
-    const QStringList y = snapshot(m_b.path());
+    const QStringList texts = snapshot(m_a.path());
+    const QStringList stringList = snapshot(m_b.path());
 
-    if (x == y)
+    if (texts == stringList)
     {
         return {};
     }
 
-    QStringList d;
+    QStringList otherTexts;
 
-    for (const QString& l : x)
+    for (const QString& l : texts)
     {
-        if (!y.contains(l))
+        if (!stringList.contains(l))
         {
-            d << "qt only: " + l;
+            otherTexts << "qt only: " + l;
         }
     }
 
-    for (const QString& l : y)
+    for (const QString& l : stringList)
     {
-        if (!x.contains(l))
+        if (!texts.contains(l))
         {
-            d << "std only: " + l;
+            otherTexts << "std only: " + l;
         }
     }
 
-    return d.join("\n");
+    return otherTexts.join("\n");
 }
 
 void Twins::put(const QString& p, const QByteArray& data, int mode)
 {
     QDir().mkpath(QFileInfo(p).path());
-    QFile f(p);
+    QFile file(p);
 
-    if (!f.open(QIODevice::WriteOnly))
+    if (!file.open(QIODevice::WriteOnly))
     {
         qFatal("cannot build the test tree");
     }
 
-    f.write(data);
-    f.close();
+    file.write(data);
+    file.close();
     ::chmod(QFile::encodeName(p).constData(), mode_t(mode));
 }
 
@@ -94,21 +94,21 @@ QStringList Twins::snapshot(const QString& root)
                     QDirIterator::Subdirectories);
     while (it.hasNext())
     {
-        const QString p = it.next();
+        const QString next = it.next();
         struct stat st{};
-        ::lstat(QFile::encodeName(p).constData(), &st);
-        QString line = p.mid(root.size()) + QStringLiteral(" mode=%1").arg(st.st_mode & 07777, 0, 8);
+        ::lstat(QFile::encodeName(next).constData(), &st);
+        QString line = next.mid(root.size()) + QStringLiteral(" mode=%1").arg(st.st_mode & 07777, 0, 8);
 
         if (S_ISLNK(st.st_mode))
         {
-            line += " -> " + QFile::symLinkTarget(p).mid(QFileInfo(root).canonicalFilePath().size());
+            line += " -> " + QFile::symLinkTarget(next).mid(QFileInfo(root).canonicalFilePath().size());
         }
         else if (S_ISREG(st.st_mode))
         {
-            QFile f(p);
-            if (f.open(QIODevice::ReadOnly))
+            QFile file(next);
+            if (file.open(QIODevice::ReadOnly))
             {
-                line += " " + QString::fromLatin1(f.readAll().toHex());
+                line += " " + QString::fromLatin1(file.readAll().toHex());
             }
         }
 

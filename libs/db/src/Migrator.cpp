@@ -8,15 +8,15 @@ namespace updraft::db
 
 int Migrator::currentVersion(Database& db) const
 {
-    const auto v = db.scalar("SELECT version FROM schema_version");
+    const auto scalar = db.scalar("SELECT version FROM schema_version");
 
-    if (!v)
+    if (!scalar)
     {
         return 0;
     }
 
-    const auto* n = std::get_if<std::int64_t>(&*v);
-    return n ? static_cast<int>(*n) : 0;
+    const auto* number = std::get_if<std::int64_t>(&*scalar);
+    return number ? static_cast<int>(*number) : 0;
 }
 
 bool Migrator::migrate(Database& db, int target, std::string* err) const

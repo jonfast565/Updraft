@@ -16,9 +16,9 @@ struct Services
 {
     static const Services* get()
     {
-        static Services s;
-        static const bool there = UPDRAFT_NT_SERVICE && NtSystem::version() > 0 && s.load();
-        return there ? &s : nullptr;
+        static Services services;
+        static const bool there = UPDRAFT_NT_SERVICE && NtSystem::version() > 0 && services.load();
+        return there ? &services : nullptr;
     }
 
     decltype(::OpenSCManagerA)* manager = nullptr;

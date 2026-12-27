@@ -182,19 +182,19 @@ void AgentEngine::refreshChoices()
 {
     for (const Chosen::Entry* e : m_chosen->all())
     {
-        const Catalog::Package* p = m_catalogue->find(e->id);
-        const auto g = p ? m_catalogue->grant(e->id, m_now()) : std::nullopt;
+        const Catalog::Package* package = m_catalogue->find(e->id);
+        const auto grant = package ? m_catalogue->grant(e->id, m_now()) : std::nullopt;
         const bool system = !e->product.package.empty();
 
-        if (!g || system != (g->kind == Grant::Kind::System))
+        if (!grant || system != (grant->kind == Grant::Kind::System))
         {
             continue;
         }
 
-        const std::string name = g->systemName(systemManager());
+        const std::string name = grant->systemName(systemManager());
         if (!system || !name.empty())
         {
-            m_chosen->add(*p, *g, e->by, name, m_now());
+            m_chosen->add(*package, *grant, e->by, name, m_now());
         }
     }
 
@@ -280,11 +280,11 @@ void AgentEngine::refreshParts()
             continue;
         }
 
-        ProductConfig p = chosen ? chosen->product : ProductConfig{};
-        p.name = id;
-        p.repo = RepoRef::parse(grant->repo);
-        p.installDir = place->dir;
-        m_parts[id] = std::move(p);
+        ProductConfig config = chosen ? chosen->product : ProductConfig{};
+        config.name = id;
+        config.repo = RepoRef::parse(grant->repo);
+        config.installDir = place->dir;
+        m_parts[id] = std::move(config);
 
         if (const std::string bad = m_db.setting("self.bad." + id); !bad.empty())
         {
@@ -333,10 +333,10 @@ std::optional<ExternalResult> AgentEngine::openPart(const std::string& product) 
         return std::nullopt;
     }
 
-    ExternalResult r;
-    r.inUse = place->program;
-    r.error = product + " is open";
-    return r;
+    ExternalResult result;
+    result.inUse = place->program;
+    result.error = product + " is open";
+    return result;
 }
 
 // The window closes itself for its update as soon as nobody needs it, so it isn't kept waiting for long.
@@ -434,14 +434,14 @@ std::string AgentEngine::offerRefusal(const std::string& product) const
         return "no-product";
     }
 
-    const auto g = m_catalogue->grant(product, m_now());
+    const auto grant = m_catalogue->grant(product, m_now());
 
-    if (!g)
+    if (!grant)
     {
         return "not-granted";
     }
 
-    return g->kind == Grant::Kind::System ? "system-package" : "";
+    return grant->kind == Grant::Kind::System ? "system-package" : "";
 }
 
 bool AgentEngine::installLater(const fleet::Command& command)
@@ -552,16 +552,16 @@ bool AgentEngine::systemInstalled(const std::string& product, const std::string&
 {
     rememberVersion(product, version);
     std::string& known = m_systemVersions[product];
-    const Chosen::Entry* e = m_chosen->find(product);
-    const std::string before = known.empty() && e ? e->systemVersion : known;
+    const Chosen::Entry* entry = m_chosen->find(product);
+    const std::string before = known.empty() && entry ? entry->systemVersion : known;
     known = version;
 
-    if (!e || before == version)
+    if (!entry || before == version)
     {
         return true;
     }
 
-    if (version.empty() && e->by == Chosen::By::Person)
+    if (version.empty() && entry->by == Chosen::By::Person)
     {
         record("info", product, "it was removed on this machine: no longer kept up to date");
         m_chosen->forget(product);
@@ -606,9 +606,9 @@ void AgentEngine::systemChanged(const fleet::Packages& p, const PackageJob::Resu
 
         m_chosen->add(*m_catalogue->find(id), *m_catalogue->grant(id, m_now()), Chosen::By::Fleet, ref.name, m_now());
 
-        if (const auto v = r.versions.find(ref.name); v != r.versions.end())
+        if (const auto found = r.versions.find(ref.name); found != r.versions.end())
         {
-            systemInstalled(id, v->second);
+            systemInstalled(id, found->second);
         }
     }
 
@@ -617,25 +617,25 @@ void AgentEngine::systemChanged(const fleet::Packages& p, const PackageJob::Resu
 
 AgentEngine::Here AgentEngine::here() const
 {
-    Here h
+    Here here
     {
         storedPolicy(),
         systemManager()
     };
 
-    if (h.policy && !h.policy->refusal(m_config.minPolicySerial, m_now()).empty())
+    if (here.policy && !here.policy->refusal(m_config.minPolicySerial, m_now()).empty())
     {
-        h.policy.reset();
+        here.policy.reset();
     }
 
-    return h;
+    return here;
 }
 
 std::string AgentEngine::installedOf(const std::string& id) const
 {
-    if (const Chosen::Entry* e = m_chosen->find(id); e && !e->product.package.empty())
+    if (const Chosen::Entry* entry = m_chosen->find(id); entry && !entry->product.package.empty())
     {
-        return e->systemVersion;
+        return entry->systemVersion;
     }
 
     if (const auto it = m_systemVersions.find(id); it != m_systemVersions.end())
@@ -688,79 +688,80 @@ std::string AgentEngine::targetOf(const Catalog::Package& p, const Grant& g, con
 
 AgentEngine::Offer AgentEngine::offerOf(const std::string& id, const Here& h) const
 {
-    SoftwareOffer::Facts f = removalFacts(id);
+    SoftwareOffer::Facts facts = removalFacts(id);
     const Chosen::Entry* mine = m_chosen->find(id);
-    f.grant = m_catalogue->grant(id, m_now());
-    Offer o;
-    o.id = id;
-    o.system = f.grant ? f.grant->kind == Grant::Kind::System : mine && !mine->product.package.empty();
-    o.installed = f.installed;
+    facts.grant = m_catalogue->grant(id, m_now());
+    Offer currentOffer;
+    currentOffer.id = id;
+    currentOffer.system =
+        facts.grant ? facts.grant->kind == Grant::Kind::System : mine && !mine->product.package.empty();
+    currentOffer.installed = facts.installed;
 
-    if (f.package && f.grant)
+    if (facts.package && facts.grant)
     {
-        f.target = targetOf(*f.package, *f.grant, h, &o.version);
+        facts.target = targetOf(*facts.package, *facts.grant, h, &currentOffer.version);
     }
 
-    const auto now = Version::parse(o.installed);
-    const auto next = Version::parse(o.version);
-    f.newer = !o.system && now && next && *now < *next && f.target.empty();
+    const auto now = Version::parse(currentOffer.installed);
+    const auto next = Version::parse(currentOffer.version);
+    facts.newer = !currentOffer.system && now && next && *now < *next && facts.target.empty();
 
-    if (f.grant && f.grant->kind == Grant::Kind::System)
+    if (facts.grant && facts.grant->kind == Grant::Kind::System)
     {
-        f.system = systemRefusal(*f.grant);
+        facts.system = systemRefusal(*facts.grant);
     }
 
-    f.asked = askedLately(id);
-    f.denied = m_settings->denied(id);
+    facts.asked = askedLately(id);
+    facts.denied = m_settings->denied(id);
     const PendingRelease ready = pending(id);
-    f.waiting = !ready.empty() && !HoldRule::fetchedAhead(ready.reason());
-    const SoftwareOffer offer(std::move(f));
-    o.install = offer.install();
-    o.remove = offer.remove(true);
-    o.request = offer.request();
-    o.assign = offer.assign();
-    o.state = offer.state();
-    return o;
+    facts.waiting = !ready.empty() && !HoldRule::fetchedAhead(ready.reason());
+    const SoftwareOffer offer(std::move(facts));
+    currentOffer.install = offer.install();
+    currentOffer.remove = offer.remove(true);
+    currentOffer.request = offer.request();
+    currentOffer.assign = offer.assign();
+    currentOffer.state = offer.state();
+    return currentOffer;
 }
 
 SoftwareOffer::Facts AgentEngine::removalFacts(const std::string& id) const
 {
     const Chosen::Entry* mine = m_chosen->find(id);
-    SoftwareOffer::Facts f;
-    f.portal = m_config.portal.enabled;
-    f.working = hasJobFor(id) || (m_packages && m_packages->holdsLabel(id));
-    f.managed = managed(id);
-    f.chosen = mine != nullptr;
+    SoftwareOffer::Facts facts;
+    facts.portal = m_config.portal.enabled;
+    facts.working = hasJobFor(id) || (m_packages && m_packages->holdsLabel(id));
+    facts.managed = managed(id);
+    facts.chosen = mine != nullptr;
     const auto assigned = m_settings->assigned();
     const auto it = assigned.find(id);
     const OwnParts::Part* part = OwnParts::find(id);
-    f.required =
+    facts.required =
         (it != assigned.end() && it->second.required) || (part && part->staysUp); // a whole fleet needs its server
-    f.package = m_catalogue->find(id);
-    f.platform = m_config.platform;
-    f.groups = m_config.audiences();
-    f.installed = installedOf(id);
-    f.paused = m_paused;
-    f.vendors = m_config.externalInstallers.enabled;
-    f.requests = m_config.report.requests && !m_config.report.url.empty();
+    facts.package = m_catalogue->find(id);
+    facts.platform = m_config.platform;
+    facts.groups = m_config.audiences();
+    facts.installed = installedOf(id);
+    facts.paused = m_paused;
+    facts.vendors = m_config.externalInstallers.enabled;
+    facts.requests = m_config.report.requests && !m_config.report.url.empty();
 
-    if (f.installed.empty())
+    if (facts.installed.empty())
     {
-        return f;
+        return facts;
     }
 
     if (!mine || mine->product.package.empty())
     {
-        f.removal = Removal::refusal(m_db, id);
+        facts.removal = Removal::refusal(m_db, id);
     }
     else
     {
-        f.removal = m_packages
-                        ? m_packages->refusal({ fleet::Packages::Op::Remove, { { mine->product.package, {} } } }, true)
-                        : "packages-off";
+        facts.removal =
+            m_packages ? m_packages->refusal({ fleet::Packages::Op::Remove, { { mine->product.package, {} } } }, true)
+                       : "packages-off";
     }
 
-    return f;
+    return facts;
 }
 
 std::string AgentEngine::systemRefusal(const Grant& g) const
@@ -786,17 +787,17 @@ std::vector<std::string> AgentEngine::shownPackages(const Here& h) const
 {
     std::vector<std::string> ids;
 
-    if (const Catalog* c = m_catalogue->current())
+    if (const Catalog* catalog = m_catalogue->current())
     {
-        for (const Catalog::Package& p : c->packages)
+        for (const Catalog::Package& p : catalog->packages)
         {
             if (p.id == OwnUpdate::kId)
             {
                 continue; // it keeps itself up to date: nothing to choose here
             }
 
-            const auto g = m_catalogue->grant(p.id, m_now());
-            const bool here = g && (g->kind == Grant::Kind::Release || !g->systemName(h.manager).empty()) &&
+            const auto grant = m_catalogue->grant(p.id, m_now());
+            const bool here = grant && (grant->kind == Grant::Kind::Release || !grant->systemName(h.manager).empty()) &&
                               p.runsOn(m_config.platform);
             if (m_chosen->find(p.id) ||
                 (p.listed && p.isFor(m_config.audiences()) && (here || !installedOf(p.id).empty())))
@@ -819,115 +820,115 @@ std::vector<std::string> AgentEngine::shownPackages(const Here& h) const
 
 Json AgentEngine::summaryOf(const std::string& id, const Here& h) const
 {
-    const Offer o = offerOf(id, h);
-    const Catalog::Package* p = m_catalogue->find(id);
+    const Offer offer = offerOf(id, h);
+    const Catalog::Package* package = m_catalogue->find(id);
     const Chosen::Entry* mine = m_chosen->find(id);
-    Json j;
-    j.set("id", id)
-        .set("name", p      ? p->name
-                     : mine ? mine->name
-                            : id)
-        .set("state", o.state)
-        .set("installed", o.installed)
-        .set("version", o.version)
-        .set("install", o.install)
-        .set("remove", o.remove)
-        .set("request", o.request)
-        .set("system", o.system);
+    Json json;
+    json.set("id", id)
+        .set("name", package ? package->name
+                     : mine  ? mine->name
+                             : id)
+        .set("state", offer.state)
+        .set("installed", offer.installed)
+        .set("version", offer.version)
+        .set("install", offer.install)
+        .set("remove", offer.remove)
+        .set("request", offer.request)
+        .set("system", offer.system);
 
     if (const auto it = m_softwareFailed.find(id); it != m_softwareFailed.end())
     {
-        j.set("failed", it->second);
+        json.set("failed", it->second);
     }
 
     if (askedLately(id) && m_settings->denied(id))
     {
-        j.set("declined", true);
+        json.set("declined", true);
     }
 
-    if (p)
+    if (package)
     {
-        j.set("summary", p->summary)
-            .set("publisher", p->publisher)
-            .set("category", p->category)
-            .set("icon", p->icon)
-            .set("tags", textList(p->tags));
+        json.set("summary", package->summary)
+            .set("publisher", package->publisher)
+            .set("category", package->category)
+            .set("icon", package->icon)
+            .set("tags", textList(package->tags));
     }
 
-    return j;
+    return json;
 }
 
 Json AgentEngine::portal(std::size_t offset) const
 {
-    const Here h = here();
-    const std::vector<std::string> ids = shownPackages(h);
+    const Here currentHere = here();
+    const std::vector<std::string> ids = shownPackages(currentHere);
     Json packages = Json::Array{};
     std::size_t bytes = 0;
     std::size_t at = std::min(offset, ids.size());
 
     for (; at < ids.size() && bytes < kPageBytes; ++at)
     {
-        const Json one = summaryOf(ids[at], h);
+        const Json one = summaryOf(ids[at], currentHere);
         bytes += one.dump().size();
         packages.push(one);
     }
 
-    Json o;
-    o.set("enabled", m_config.portal.enabled)
+    Json json;
+    json.set("enabled", m_config.portal.enabled)
         .set("serial", double(m_catalogue->serial()))
         .set("total", double(ids.size()))
         .set("packages", std::move(packages));
 
     if (at < ids.size())
     {
-        o.set("next", double(at));
+        json.set("next", double(at));
     }
 
-    const Catalog* c = m_catalogue->current();
+    const Catalog* catalog = m_catalogue->current();
 
-    if (offset > 0 || !c)
+    if (offset > 0 || !catalog)
     {
-        return o;
+        return json;
     }
 
-    o.set("categories", categoriesOf(*c)).set("collections", collectionsOf(*c));
+    json.set("categories", categoriesOf(*catalog)).set("collections", collectionsOf(*catalog));
 
-    if (c->expired(m_now()))
+    if (catalog->expired(m_now()))
     {
-        o.set("expired", true);
+        json.set("expired", true);
     }
 
-    return o;
+    return json;
 }
 
 Json AgentEngine::portalPackage(const std::string& id) const
 {
-    const Here h = here();
+    const Here currentHere = here();
 
-    const std::vector<std::string> shown = shownPackages(h);
+    const std::vector<std::string> shown = shownPackages(currentHere);
     if (std::ranges::find(shown, id) == shown.end())
     {
         return {};
     }
 
-    Json j = summaryOf(id, h);
+    Json summary = summaryOf(id, currentHere);
 
-    if (const Catalog::Package* p = m_catalogue->find(id))
+    if (const Catalog::Package* package = m_catalogue->find(id))
     {
-        j.set("description", p->description).set("homepage", p->homepage);
+        summary.set("description", package->description).set("homepage", package->homepage);
     }
 
     if (const Chosen::Entry* mine = m_chosen->find(id))
     {
-        j.set("by", Chosen::byName(mine->by)).set("since", StoredValues::timeText(mine->since));
+        summary.set("by", Chosen::byName(mine->by)).set("since", StoredValues::timeText(mine->since));
     }
 
-    if (const auto g = m_catalogue->grant(id, m_now()); g && g->vendor)
+    if (const auto grant = m_catalogue->grant(id, m_now()); grant && grant->vendor)
     {
-        j.set("licenses", textList(g->vendor->licenses));
+        summary.set("licenses", textList(grant->vendor->licenses));
     }
 
-    return j;
+    return summary;
 }
 
 Json AgentEngine::portalIcon(const std::string& icon)
@@ -937,39 +938,39 @@ Json AgentEngine::portalIcon(const std::string& icon)
         return {};
     }
 
-    const SoftwareIcons::Answer a = m_icons->get(icon, m_now());
-    Json j = Json().set("icon", icon);
+    const SoftwareIcons::Answer answer = m_icons->get(icon, m_now());
+    Json json = Json().set("icon", icon);
 
-    if (a.coming)
+    if (answer.coming)
     {
-        j.set("coming", true);
+        json.set("coming", true);
     }
 
-    if (!a.png.empty())
+    if (!answer.png.empty())
     {
-        j.set("png", base::Crypto::toBase64(a.png));
+        json.set("png", base::Crypto::toBase64(answer.png));
     }
 
-    return j;
+    return json;
 }
 
 std::string AgentEngine::portalInstall(const std::string& id)
 {
-    const Here h = here();
-    const Offer o = offerOf(id, h);
+    const Here currentHere = here();
+    const Offer offer = offerOf(id, currentHere);
 
-    if (!o.install.empty())
+    if (!offer.install.empty())
     {
-        return o.install;
+        return offer.install;
     }
 
     m_softwareFailed.erase(id);
 
-    if (!o.system)
+    if (!offer.system)
     {
         std::string why;
 
-        if (install(id, o.version, &why))
+        if (install(id, offer.version, &why))
         {
             return {};
         }
@@ -978,11 +979,11 @@ std::string AgentEngine::portalInstall(const std::string& id)
         return "failed";
     }
 
-    const auto g = m_catalogue->grant(id, m_now());
-    const Chosen::Entry* e =
-        m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Person, g->systemName(h.manager), m_now());
+    const auto grant = m_catalogue->grant(id, m_now());
+    const Chosen::Entry* entry = m_chosen->add(*m_catalogue->find(id), *grant, Chosen::By::Person,
+                                               grant->systemName(currentHere.manager), m_now());
     record("info", id, "chosen by somebody at this machine");
-    const std::string why = installSystem(*e, { o.version, {} });
+    const std::string why = installSystem(*entry, { offer.version, {} });
 
     if (!why.empty())
     {
@@ -1028,14 +1029,14 @@ std::string AgentEngine::portalRequest(const std::string& id, const std::string&
         return why;
     }
 
-    Json r = Json().set("type", "software_request").set("machine", machineHash()).set("package", id);
+    Json json = Json().set("type", "software_request").set("machine", machineHash()).set("package", id);
 
     if (!text.empty())
     {
-        r.set("note", text);
+        json.set("note", text);
     }
 
-    queueRecord(r);
+    queueRecord(json);
     const auto before = Json::parse(m_db.setting(kAsked));
     Json asked = before && before->isObject() ? *before : Json();
     m_db.setSetting(kAsked, asked.set(id, StoredValues::timeText(m_now())).dump());
@@ -1073,7 +1074,7 @@ void AgentEngine::followAssigned()
     AssignedRecord record = assignedRecord();
     const std::string before = record.dump();
     record.keepOnly(items);
-    const Here h = items.empty() ? Here{} : here();
+    const Here currentHere = items.empty() ? Here{} : here();
     const bool held = !deferralReason().empty();
     const auto save = [&]
     {
@@ -1093,7 +1094,7 @@ void AgentEngine::followAssigned()
         }
 
         const bool due = !held && pending(id).empty() && record.due(id, item, m_now());
-        const Offer offer = due ? offerOf(id, h) : Offer{};
+        const Offer offer = due ? offerOf(id, currentHere) : Offer{};
 
         if (!due || !offer.assign.empty())
         {
@@ -1115,15 +1116,15 @@ void AgentEngine::followAssigned()
 
 void AgentEngine::keepAssigned(const std::string& id)
 {
-    const Chosen::Entry* e = m_chosen->find(id);
-    const auto g = m_catalogue->grant(id, m_now());
+    const Chosen::Entry* entry = m_chosen->find(id);
+    const auto grant = m_catalogue->grant(id, m_now());
 
-    if (managed(id) || !g || (e && e->by == Chosen::By::Fleet))
+    if (managed(id) || !grant || (entry && entry->by == Chosen::By::Fleet))
     {
         return;
     }
 
-    m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Fleet, g->systemName(systemManager()), m_now());
+    m_chosen->add(*m_catalogue->find(id), *grant, Chosen::By::Fleet, grant->systemName(systemManager()), m_now());
 }
 
 void AgentEngine::putAssigned(const std::string& id, const Offer& offer)
@@ -1142,10 +1143,10 @@ void AgentEngine::putAssigned(const std::string& id, const Offer& offer)
         return;
     }
 
-    const auto g = m_catalogue->grant(id, m_now());
-    const Chosen::Entry* e =
-        m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Fleet, g->systemName(systemManager()), m_now());
-    if (why = installSystem(*e, { offer.version, {} }); !why.empty())
+    const auto grant = m_catalogue->grant(id, m_now());
+    const Chosen::Entry* entry =
+        m_chosen->add(*m_catalogue->find(id), *grant, Chosen::By::Fleet, grant->systemName(systemManager()), m_now());
+    if (why = installSystem(*entry, { offer.version, {} }); !why.empty())
     {
         forgetFailedChoice(id);
         softwareFailed(id, "install");
@@ -1171,8 +1172,8 @@ std::string AgentEngine::uninstall(const std::string& product, const std::string
 
     m_softwareFailed.erase(product);
 
-    const Chosen::Entry* e = m_chosen->find(product);
-    if (e && !e->product.package.empty())
+    const Chosen::Entry* entry = m_chosen->find(product);
+    if (entry && !entry->product.package.empty())
     {
         if (later)
         {
@@ -1196,10 +1197,10 @@ std::string AgentEngine::uninstall(const std::string& product, const std::string
 
 void AgentEngine::removeSystem(const std::string& product, const std::string& command)
 {
-    PackageRunner::Extras x;
-    x.ownYes = true; // whatever became of its grant: it goes
+    PackageRunner::Extras extras;
+    extras.ownYes = true; // whatever became of its grant: it goes
 
-    const fleet::Packages p
+    const fleet::Packages packages
     {
         fleet::Packages::Op::Remove,
         { { m_chosen->find(product)->product.package, {} } }
@@ -1236,7 +1237,7 @@ void AgentEngine::removeSystem(const std::string& product, const std::string& co
         }
     };
 
-    m_packages->submit(product, p, x, std::move(done));
+    m_packages->submit(product, packages, extras, std::move(done));
     softwareChanged();
 }
 
@@ -1255,7 +1256,7 @@ void AgentEngine::phaseRemove(Job& j)
     j.phase = "remove";
     progress(j, "remove", 0, "Removing " + j.spec.product);
 
-    Removal::Work w
+    Removal::Work otherWork
     {
         j.id,
         j.spec.product,
@@ -1266,10 +1267,10 @@ void AgentEngine::phaseRemove(Job& j)
         &j.cancel
     };
 
-    auto work = [this, w = std::move(w)]
+    auto work = [this, otherWork = std::move(otherWork)]
     {
         Removal::Host host;
-        host.line = [this, id = w.job](const std::string& l)
+        host.line = [this, id = otherWork.job](const std::string& l)
         {
             auto showLine = [this, l](Job& j)
             {
@@ -1279,7 +1280,7 @@ void AgentEngine::phaseRemove(Job& j)
             postToJob(id, std::move(showLine));
         };
 
-        host.progress = [this, id = w.job](int i, int n, const std::string& d)
+        host.progress = [this, id = otherWork.job](int i, int n, const std::string& d)
         {
             auto showOperation = [this, i, n, d](Job& j)
             {
@@ -1289,13 +1290,13 @@ void AgentEngine::phaseRemove(Job& j)
             postToJob(id, std::move(showOperation));
         };
 
-        const Removal::Result r = Removal::run(w, host);
-        auto finishJobNow = [this, r](Job&)
+        const Removal::Result result = Removal::run(otherWork, host);
+        auto finishJobNow = [this, result](Job&)
         {
-            finishRemoval(r);
+            finishRemoval(result);
         };
 
-        postToJob(w.job, std::move(finishJobNow));
+        postToJob(otherWork.job, std::move(finishJobNow));
     };
 
     j.thread = std::thread(std::move(work));
@@ -1309,18 +1310,18 @@ void AgentEngine::finishRemoval(const Removal::Result& r)
         return finishJob(false, r.rolledBack ? "rolledback" : "failed", r.error);
     }
 
-    Job& j = *m_job;
-    j.joinWorker();
-    const std::string product = j.spec.product;
-    m_db.updateJob(j.id, "succeeded", "done", 1); // progress may have been written after the worker's last word
+    Job& job = *m_job;
+    job.joinWorker();
+    const std::string product = job.spec.product;
+    m_db.updateJob(job.id, "succeeded", "done", 1); // progress may have been written after the worker's last word
 
     for (const std::string& w : r.warnings)
     {
         log("warn", product, w);
     }
 
-    m_pauseUntil.erase(leaseKey({ j.spec.logId, 0 }));
-    m_pauseUntil.erase(leaseKey({ {}, j.id }));
+    m_pauseUntil.erase(leaseKey({ job.spec.logId, 0 }));
+    m_pauseUntil.erase(leaseKey({ {}, job.id }));
     const auto hasProduct = [&](const Spec& s)
     {
         return s.product == product;
@@ -1331,11 +1332,11 @@ void AgentEngine::finishRemoval(const Removal::Result& r)
     m_lastResolution.erase(product);
     m_failedTarget.erase(product);
     packageCache().prune(product, {}, 0);
-    queueReport(j, "succeeded", {});
-    const double seconds = j.clock.elapsedMs() / 1000.0;
-    record("info", product, j.spec.version + " removed in " + base::ProgressText::duration(seconds));
-    emitEvent("jobFinished", jobFinishedEvent(j, true, "succeeded", {}, seconds));
-    endInstallLog(j, "succeeded");
+    queueReport(job, "succeeded", {});
+    const double seconds = job.clock.elapsedMs() / 1000.0;
+    record("info", product, job.spec.version + " removed in " + base::ProgressText::duration(seconds));
+    emitEvent("jobFinished", jobFinishedEvent(job, true, "succeeded", {}, seconds));
+    endInstallLog(job, "succeeded");
     jobGone();
     m_chosen->forget(product);
     softwareChanged();
@@ -1361,40 +1362,40 @@ void AgentEngine::maybeQueueSoftware()
 
     for (const Chosen::Entry* e : m_chosen->all())
     {
-        if (const std::string v = installedOf(e->id); !v.empty())
+        if (const std::string installed = installedOf(e->id); !installed.empty())
         {
             packages.push(Json()
                               .set("id", e->id)
                               .set("kind", e->product.package.empty() ? "release" : "system")
-                              .set("version", v)
+                              .set("version", installed)
                               .set("by", Chosen::byName(e->by)));
         }
     }
 
-    Json r = Json()
-                 .set("type", "software")
-                 .set("machine", machineHash())
-                 .set("catalog", double(m_catalogue->serial()))
-                 .set("manager", systemManager())
-                 .set("packages", std::move(packages));
+    Json json = Json()
+                    .set("type", "software")
+                    .set("machine", machineHash())
+                    .set("catalog", double(m_catalogue->serial()))
+                    .set("manager", systemManager())
+                    .set("packages", std::move(packages));
     Json missing = Json::Object{};
 
     const auto items = m_settings->assigned();
-    const Here h = items.empty() ? Here{} : here();
+    const Here currentHere = items.empty() ? Here{} : here();
     for (const auto& [id, item] : items)
     {
         if (installedOf(id).empty())
         {
-            missing.set(id, Json().set("number", item.number).set("why", assignedWhy(id, item, h)));
+            missing.set(id, Json().set("number", item.number).set("why", assignedWhy(id, item, currentHere)));
         }
     }
 
     if (missing.size() > 0)
     {
-        r.set("missing", std::move(missing));
+        json.set("missing", std::move(missing));
     }
 
-    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r.dump());
+    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + json.dump());
     const base::TimePoint now = base::Time::now();
 
     const auto last = StoredValues::time(m_db.setting("software.report.ts"));
@@ -1405,7 +1406,7 @@ void AgentEngine::maybeQueueSoftware()
 
     m_db.setSetting("software.report.sig", sig);
     m_db.setSetting("software.report.ts", StoredValues::timeText(now));
-    queueRecord(r);
+    queueRecord(json);
 }
 
 } // namespace updraft::agent

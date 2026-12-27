@@ -25,61 +25,61 @@ public:
 
     void servicesAreFoundStoppedAndStarted()
     {
-        ManageQuickRig r;
-        ui::QtAgentClient tray({ QString::fromStdString(r.dir.filePath("a")) });
+        ManageQuickRig rig;
+        ui::QtAgentClient tray({ QString::fromStdString(rig.dir.filePath("a")) });
         QSignalSpy told(&tray, &ui::QtAgentClient::sessionNotice);
         tray.start();
         UPDRAFT_TRY(tray.connected(), 5000);
-        QQuickWindow* w = r.c->w();
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "manage-1-ask");
-        r.start(true);
-        ManageList* list = r.desk()->services();
+        QQuickWindow* window = rig.c->w();
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "manage-1-ask");
+        rig.start(true);
+        ManageList* list = rig.desk()->services();
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
         UPDRAFT_COMPARE(list->rows()->count(), 7);
-        REQUIRE((!QuickLook::enabled(w, "act-stop") && r.c->text("servicesWhy") == "Choose a service first."));
+        REQUIRE((!QuickLook::enabled(window, "act-stop") && rig.c->text("servicesWhy") == "Choose a service first."));
         list->choose("ssh.service");
         QuickLook::settle();
-        REQUIRE((QuickLook::enabled(w, "act-stop") && QuickLook::enabled(w, "act-restart") &&
-                 !QuickLook::enabled(w, "act-start")));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "manage-2-services");
-        REQUIRE(r.c->click("act-stop"));
-        QuickLook::snapBoth(w, "manage-3-stop");
-        r.c->answer(false);
-        REQUIRE(r.told().empty());
-        REQUIRE(r.c->click("act-stop"));
-        r.c->answer(true);
-        UPDRAFT_TRY(r.c->text("said") == "ssh.service has stopped.", 5000);
-        REQUIRE(r.told() == std::vector<std::string>{ "Stop ssh.service" });
-        UPDRAFT_TRY(QuickLook::enabled(w, "act-start"), 5000); // the list was read again
-        REQUIRE(r.c->click("act-start"));                      // loses nothing: not asked
-        UPDRAFT_TRY(r.told().size() == 2, 5000);
+        REQUIRE((QuickLook::enabled(window, "act-stop") && QuickLook::enabled(window, "act-restart") &&
+                 !QuickLook::enabled(window, "act-start")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "manage-2-services");
+        REQUIRE(rig.c->click("act-stop"));
+        QuickLook::snapBoth(window, "manage-3-stop");
+        rig.c->answer(false);
+        REQUIRE(rig.told().empty());
+        REQUIRE(rig.c->click("act-stop"));
+        rig.c->answer(true);
+        UPDRAFT_TRY(rig.c->text("said") == "ssh.service has stopped.", 5000);
+        REQUIRE(rig.told() == std::vector<std::string>{ "Stop ssh.service" });
+        UPDRAFT_TRY(QuickLook::enabled(window, "act-start"), 5000); // the list was read again
+        REQUIRE(rig.c->click("act-start"));                         // loses nothing: not asked
+        UPDRAFT_TRY(rig.told().size() == 2, 5000);
 
         list->choose("updraftd.service");
         QuickLook::settle();
-        REQUIRE(
-            (!QuickLook::enabled(w, "act-stop") && r.c->text("servicesWhy") == ManageDesk::reasonText("own-service")));
-        r.c->write("servicesSearch", "nothing like it");
-        REQUIRE((list->state() == ManageList::NoMatch && r.c->shown("servicesEmpty")));
-        r.c->write("servicesSearch", "web"); // in the description
+        REQUIRE((!QuickLook::enabled(window, "act-stop") &&
+                 rig.c->text("servicesWhy") == ManageDesk::reasonText("own-service")));
+        rig.c->write("servicesSearch", "nothing like it");
+        REQUIRE((list->state() == ManageList::NoMatch && rig.c->shown("servicesEmpty")));
+        rig.c->write("servicesSearch", "web"); // in the description
         UPDRAFT_COMPARE(ManageQuickRig::column(list->rows(), 0), QStringList{ "nginx.service" });
 
-        UPDRAFT_TRY(r.history().find("ssh.service") != std::string::npos, 5000);
+        UPDRAFT_TRY(rig.history().find("ssh.service") != std::string::npos, 5000);
         UPDRAFT_TRY(told.size() >= 1, 5000);
         UPDRAFT_COMPARE(told[0][0].toString(), QString("manage"));
-        REQUIRE(r.c->click("end"));
-        r.c->answer(true);
-        UPDRAFT_TRY(!r.desk()->live() && !r.desk()->inSession(), 5000);
+        REQUIRE(rig.c->click("end"));
+        rig.c->answer(true);
+        UPDRAFT_TRY(!rig.desk()->live() && !rig.desk()->inSession(), 5000);
     }
 
     void processesAreSortedAndEnded()
     {
-        ManageQuickRig r;
-        r.start(true);
-        QQuickWindow* w = r.c->w();
-        REQUIRE(r.c->click("manageTab1"));
-        ManageList* list = r.desk()->processes();
+        ManageQuickRig rig;
+        rig.start(true);
+        QQuickWindow* window = rig.c->w();
+        REQUIRE(rig.c->click("manageTab1"));
+        ManageList* list = rig.desk()->processes();
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
         list->sortBy(2); // memory: the largest first
         UPDRAFT_COMPARE(ManageQuickRig::column(list->rows(), 0), (QStringList{ "postgres", "worker", "systemd" }));
@@ -87,24 +87,24 @@ public:
         UPDRAFT_COMPARE(ManageQuickRig::column(list->rows(), 0).first(), QString("systemd"));
         list->choose("42/1000");
         QuickLook::settle();
-        UPDRAFT_COMPARE(r.c->text("processesAbout"), QString("worker --jobs 4"));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "manage-4-processes");
-        REQUIRE(r.c->click("act-kill"));
-        r.c->answer(true);
-        UPDRAFT_TRY(r.told() == std::vector<std::string>{ "kill 42/1000" }, 5000);
+        UPDRAFT_COMPARE(rig.c->text("processesAbout"), QString("worker --jobs 4"));
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "manage-4-processes");
+        REQUIRE(rig.c->click("act-kill"));
+        rig.c->answer(true);
+        UPDRAFT_TRY(rig.told() == std::vector<std::string>{ "kill 42/1000" }, 5000);
         UPDRAFT_TRY(list->rows()->count() == 2 && list->chosen().isEmpty(), 5000);
-        REQUIRE(r.history().find("--jobs") == std::string::npos); // arguments may hold secrets
+        REQUIRE(rig.history().find("--jobs") == std::string::npos); // arguments may hold secrets
     }
 
     void theLogIsSearchedOnTheMachine()
     {
-        ManageQuickRig r;
-        r.start(false);
-        QQuickWindow* w = r.c->w();
-        fleet_ui::ManageLog* log = r.desk()->log();
-        REQUIRE((!r.desk()->mayControl() && !QuickLook::enabled(w, "act-stop")));
-        REQUIRE(r.c->click("manageTab2"));
+        ManageQuickRig rig;
+        rig.start(false);
+        QQuickWindow* window = rig.c->w();
+        fleet_ui::ManageLog* log = rig.desk()->log();
+        REQUIRE((!rig.desk()->mayControl() && !QuickLook::enabled(window, "act-stop")));
+        REQUIRE(rig.c->click("manageTab2"));
         UPDRAFT_TRY(log->rows()->count() == 2, 5000); // errors, from the start
         UPDRAFT_COMPARE(ManageQuickRig::column(log->rows(), 3).first(),
                         QString("still could not bind()")); // the newest first
@@ -113,27 +113,27 @@ public:
         UPDRAFT_TRY(log->rows()->count() == 4, 5000);
         log->choose(log->rows()->rows()[1]["key"].toString());
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "manage-5-log");
-        r.c->write("logText", "BIND");
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "manage-5-log");
+        rig.c->write("logText", "BIND");
         UPDRAFT_TRY(log->rows()->count() == 2, 5000);
-        r.c->write("logText", "no such words");
+        rig.c->write("logText", "no such words");
         UPDRAFT_TRY(log->state() == ManageList::NoMatch, 5000);
         log->setText({});
         log->setSource("sshd");
         UPDRAFT_TRY(log->rows()->count() == 1, 5000);
-        REQUIRE(r.history().find("Accepted") == std::string::npos);
+        REQUIRE(rig.history().find("Accepted") == std::string::npos);
     }
 
     // Following goes on for as long as the session, the loader only until the past is there.
     void followingIsNotSearching()
     {
-        ManageQuickRig r;
+        ManageQuickRig rig;
 
         {
-            const std::lock_guard l(r.world.lock);
+            const std::lock_guard guard(rig.world.lock);
 
-            r.world.live =
+            rig.world.live =
             {
                 {
                     QDateTime::currentMSecsSinceEpoch(),
@@ -144,33 +144,33 @@ public:
             };
         }
 
-        r.start(false);
-        fleet_ui::ManageLog* log = r.desk()->log();
-        REQUIRE(r.c->click("manageTab2"));
+        rig.start(false);
+        fleet_ui::ManageLog* log = rig.desk()->log();
+        REQUIRE(rig.c->click("manageTab2"));
         UPDRAFT_TRY(log->rows()->count() == 2 && !log->busy(), 5000);
-        REQUIRE(r.c->click("logFollow"));
+        REQUIRE(rig.c->click("logFollow"));
         UPDRAFT_TRY(log->rows()->count() == 3, 5000);
         UPDRAFT_COMPARE(ManageQuickRig::column(log->rows(), 3).first(), QString("just now"));
         UPDRAFT_TRY(!log->busy(), 5000);
-        REQUIRE((log->follow() && r.desk()->live()));
-        REQUIRE(r.c->click("manageTab0")); // nobody reads it any more
-        UPDRAFT_TRY(r.world.stopped.load(), 5000);
+        REQUIRE((log->follow() && rig.desk()->live()));
+        REQUIRE(rig.c->click("manageTab0")); // nobody reads it any more
+        UPDRAFT_TRY(rig.world.stopped.load(), 5000);
         REQUIRE(!log->follow());
     }
 
     void aLongSearchShowsHowFarItIsAndCanBeStopped()
     {
-        ManageQuickRig r;
-        r.world.slowSearch = true;
-        r.start(false);
-        QQuickWindow* w = r.c->w();
-        fleet_ui::ManageLog* log = r.desk()->log();
-        REQUIRE(r.c->click("manageTab2"));
+        ManageQuickRig rig;
+        rig.world.slowSearch = true;
+        rig.start(false);
+        QQuickWindow* window = rig.c->w();
+        fleet_ui::ManageLog* log = rig.desk()->log();
+        REQUIRE(rig.c->click("manageTab2"));
         UPDRAFT_TRY(log->progress() > 0.2, 5000);
-        REQUIRE((log->busy() && log->reached().startsWith("Back to ") && r.c->shown("logSearching")));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "manage-7-searching");
-        REQUIRE(r.c->click("logFinish"));
+        REQUIRE((log->busy() && log->reached().startsWith("Back to ") && rig.c->shown("logSearching")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "manage-7-searching");
+        REQUIRE(rig.c->click("logFinish"));
         UPDRAFT_TRY(!log->busy(), 5000);
         REQUIRE((log->rows()->count() == 2 && log->note().startsWith("Searched back to ")));
         log->setText("no such words");
@@ -179,39 +179,39 @@ public:
         UPDRAFT_TRY(!log->busy(), 5000);
         REQUIRE((log->state() == ManageList::NoMatch && log->nothing().startsWith("Nothing found back to ")));
         QuickLook::settle();
-        QuickLook::snapBoth(w, "manage-8-stopped");
+        QuickLook::snapBoth(window, "manage-8-stopped");
     }
 
     void anotherSessionStartsAfresh()
     {
-        ManageQuickRig r;
-        r.start(false);
-        UPDRAFT_TRY(r.desk()->services()->state() == ManageList::Filled, 5000);
-        REQUIRE(r.c->click("end"));
-        r.c->answer(true);
-        UPDRAFT_TRY(!r.desk()->live(), 5000);
-        REQUIRE((r.desk()->services()->state() == ManageList::Loading &&
-                 r.desk()->processes()->state() == ManageList::Loading)); // not "none"
+        ManageQuickRig rig;
+        rig.start(false);
+        UPDRAFT_TRY(rig.desk()->services()->state() == ManageList::Filled, 5000);
+        REQUIRE(rig.c->click("end"));
+        rig.c->answer(true);
+        UPDRAFT_TRY(!rig.desk()->live(), 5000);
+        REQUIRE((rig.desk()->services()->state() == ManageList::Loading &&
+                 rig.desk()->processes()->state() == ManageList::Loading)); // not "none"
     }
 
     void theMachinesPageOpensIt()
     {
-        ManageQuickRig r;
-        r.c->w()->close();
-        UPDRAFT_TRY(r.c->w() == nullptr, 3000);
+        ManageQuickRig rig;
+        rig.c->w()->close();
+        UPDRAFT_TRY(rig.c->w() == nullptr, 3000);
         const std::string report =
-            R"({"reports":[{"type":"state","machine":")" + r.c->machine.toStdString() +
+            R"({"reports":[{"type":"state","machine":")" + rig.c->machine.toStdString() +
             R"(","platform":"macos-arm64","agent":"1.2.0","products":[{"product":"acme-app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]}]})";
-        test::TestMachines::report(*r.server, r.c->machine.toStdString(), *base::Json::parse(report));
-        r.c->client.refresh();
-        UPDRAFT_TRY(!r.c->client.machines().isEmpty(), 10000);
-        r.c->console->show();
-        r.c->console->desk()->openMachine(r.c->machine);
-        QQuickWindow* w = r.c->console->window();
-        UPDRAFT_TRY(QuickLook::item(w, "manage") != nullptr, 5000);
-        QuickLook::snapBoth(w, "manage-6-machine");
-        REQUIRE(QuickLook::click(w, "manage"));
-        UPDRAFT_TRY(r.c->w() && r.c->w()->isVisible(), 3000);
+        test::TestMachines::report(*rig.server, rig.c->machine.toStdString(), *base::Json::parse(report));
+        rig.c->client.refresh();
+        UPDRAFT_TRY(!rig.c->client.machines().isEmpty(), 10000);
+        rig.c->console->show();
+        rig.c->console->desk()->openMachine(rig.c->machine);
+        QQuickWindow* window = rig.c->console->window();
+        UPDRAFT_TRY(QuickLook::item(window, "manage") != nullptr, 5000);
+        QuickLook::snapBoth(window, "manage-6-machine");
+        REQUIRE(QuickLook::click(window, "manage"));
+        UPDRAFT_TRY(rig.c->w() && rig.c->w()->isVisible(), 3000);
     }
 
     // What the machine's answers do to the table, without a machine.
@@ -246,40 +246,40 @@ public:
     void theOwnersNoIsShown()
     {
         {
-            ManageQuickRig r(false);
-            REQUIRE(r.c->click("start"));
-            UPDRAFT_TRY(r.c->problem() == ManageDesk::reasonText("manage-off"), 15000);
-            REQUIRE(QuickLook::enabled(r.c->w(), "start"));
+            ManageQuickRig rig(false);
+            REQUIRE(rig.c->click("start"));
+            UPDRAFT_TRY(rig.c->problem() == ManageDesk::reasonText("manage-off"), 15000);
+            REQUIRE(QuickLook::enabled(rig.c->w(), "start"));
         }
 
-        ManageQuickRig r(true, false);
-        REQUIRE((r.c->click("scope1") && r.c->click("start")));
-        UPDRAFT_TRY(r.c->problem() == ManageDesk::reasonText("manage-control-off"), 15000);
+        ManageQuickRig rig(true, false);
+        REQUIRE((rig.c->click("scope1") && rig.c->click("start")));
+        UPDRAFT_TRY(rig.c->problem() == ManageDesk::reasonText("manage-control-off"), 15000);
     }
 
     // Not of this session: a setting of the machine, which goes on in the console's own window.
     void peopleMayBeLetRestartAService()
     {
-        ManageQuickRig r;
-        r.start(false);
-        ManageList* list = r.desk()->services();
+        ManageQuickRig rig;
+        rig.start(false);
+        ManageList* list = rig.desk()->services();
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
-        QSignalSpy wanted(&r.c->core, &fleet_ui::ConsoleCore::settingWanted);
+        QSignalSpy wanted(&rig.c->core, &fleet_ui::ConsoleCore::settingWanted);
         list->choose("updraftd.service");
         QuickLook::settle();
-        REQUIRE(!QuickLook::enabled(r.c->w(), "act-let"));
+        REQUIRE(!QuickLook::enabled(rig.c->w(), "act-let"));
         list->choose("cron.service");
-        UPDRAFT_TRY(QuickLook::enabled(r.c->w(), "act-let"), 10000);
-        QuickLook::snapBoth(r.c->w(), "manage-9-let");
-        REQUIRE(r.c->click("act-let"));
-        r.c->answer(false);
+        UPDRAFT_TRY(QuickLook::enabled(rig.c->w(), "act-let"), 10000);
+        QuickLook::snapBoth(rig.c->w(), "manage-9-let");
+        REQUIRE(rig.c->click("act-let"));
+        rig.c->answer(false);
         REQUIRE(wanted.isEmpty());
-        REQUIRE(r.c->click("act-let"));
-        r.c->answer(true);
+        REQUIRE(rig.c->click("act-let"));
+        rig.c->answer(true);
         UPDRAFT_TRY(wanted.size() == 1, 5000);
-        REQUIRE((wanted[0][0].toString() == r.c->machine && wanted[0][1].toString() == "self_service.services" &&
+        REQUIRE((wanted[0][0].toString() == rig.c->machine && wanted[0][1].toString() == "self_service.services" &&
                  wanted[0][2].value<base::Json>().dump() == R"(["cron.service"])"));
-        REQUIRE(r.told().empty());
+        REQUIRE(rig.told().empty());
     }
 };
 

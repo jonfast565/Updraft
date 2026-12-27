@@ -67,8 +67,8 @@ const RolloutView* StagedDesk::view() const
 
 std::optional<Verdict> StagedDesk::verdict() const
 {
-    const RolloutView* v = view();
-    return v ? v->verdict() : std::nullopt;
+    const RolloutView* rolloutView = view();
+    return rolloutView ? rolloutView->verdict() : std::nullopt;
 }
 
 void StagedDesk::choose(const QString& id)
@@ -118,24 +118,25 @@ void StagedDesk::refresh()
 
 void StagedDesk::putRings()
 {
-    const RolloutView* v = view();
+    const RolloutView* rolloutView = view();
     const auto now = verdict();
     QList<QVariantMap> rows;
 
-    for (int i = 0; v && i < int(v->plan.rings.size()); ++i)
+    for (int i = 0; rolloutView && i < int(rolloutView->plan.rings.size()); ++i)
     {
-        const rollout::Ring& ring = v->plan.rings[std::size_t(i)];
-        const RingState s = now ? now->rings[std::size_t(i)] : RingState{};
-        const bool open = now && i <= now->current, wasSigned = i < int(v->plan.approvedRings.size());
+        const rollout::Ring& ring = rolloutView->plan.rings[std::size_t(i)];
+        const RingState state = now ? now->rings[std::size_t(i)] : RingState{};
+        const bool open = now && i <= now->current, wasSigned = i < int(rolloutView->plan.approvedRings.size());
         const QString none = QStringLiteral("–");
         const auto count = [&](int n)
         {
             return open ? QString::number(n) : none;
         };
 
-        const QString waiting = !s.waitingKnown     ? (s.waiting ? tr("%1 or more").arg(s.waiting) : tr("Not known"))
-                                : s.waitingEstimate ? tr("About %1").arg(s.waiting)
-                                                    : QString::number(s.waiting);
+        const QString waiting = !state.waitingKnown
+                                    ? (state.waiting ? tr("%1 or more").arg(state.waiting) : tr("Not known"))
+                                : state.waitingEstimate ? tr("About %1").arg(state.waiting)
+                                                        : QString::number(state.waiting);
         rows << QVariantMap
         {
             {
@@ -144,29 +145,29 @@ void StagedDesk::putRings()
             },
             {
                 "name",
-                q(v->plan.ringName(i))
+                q(rolloutView->plan.ringName(i))
             },
             {
                 "stands",
-                now         ? q(s.stateText())
+                now         ? q(state.stateText())
                 : wasSigned ? tr("Approved")
                             : tr("Not approved")
             },
             {
                 "tone",
-                int(toneOf(s.state))
+                int(toneOf(state.state))
             },
             {
                 "healthy",
-                count(s.healthy)
+                count(state.healthy)
             },
             {
                 "failed",
-                count(s.failed)
+                count(state.failed)
             },
             {
                 "refused",
-                count(s.refused)
+                count(state.refused)
             },
             {
                 "waiting",
@@ -174,7 +175,7 @@ void StagedDesk::putRings()
             },
             {
                 "soak",
-                s.state == RingState::State::Soaking ? tr("%1 left").arg(q(rollout::Judge::duration(s.left)))
+                state.state == RingState::State::Soaking ? tr("%1 left").arg(q(rollout::Judge::duration(state.left)))
                 : ring.soakMinutes == 0
                     ? tr("Not watched")
                     : tr("Watched for %1").arg(q(rollout::Judge::duration(std::chrono::minutes(ring.soakMinutes))))
@@ -218,16 +219,16 @@ QString StagedDesk::reason() const
 
 bool StagedDesk::halted() const
 {
-    const auto v = verdict();
-    return v && v->phase == Phase::Halted;
+    const auto currentVerdict = verdict();
+    return currentVerdict && currentVerdict->phase == Phase::Halted;
 }
 
 QStringList StagedDesk::notes() const
 {
-    const RolloutView* v = view();
+    const RolloutView* rolloutView = view();
     const auto now = verdict();
 
-    if (!v || !now)
+    if (!rolloutView || !now)
     {
         return {};
     }
@@ -236,19 +237,19 @@ QStringList StagedDesk::notes() const
 
     if (halted())
     {
-        out << q(rollout::Judge::haltNote(v->plan));
+        out << q(rollout::Judge::haltNote(rolloutView->plan));
     }
 
-    if (const int n = v->seen->already)
+    if (const int n = rolloutView->seen->already)
     {
         out << (n == 1 ? tr("1 machine already had this version and is not counted.")
                        : tr("%1 machines already had this version and are not counted.").arg(n));
     }
 
-    if (v->plan.version && now->phase == Phase::Waiting && !m_plans->publishes())
+    if (rolloutView->plan.version && now->phase == Phase::Waiting && !m_plans->publishes())
     {
         out << tr("Machines see a ring once you publish the approved policy file: %1")
-                   .arg(q(v->plan.version->policyFile));
+                   .arg(q(rolloutView->plan.version->policyFile));
     }
 
     return out;
@@ -268,22 +269,25 @@ QString StagedDesk::whyNot() const
 
 bool StagedDesk::overrides() const
 {
-    const auto v = verdict();
-    return v && !v->canApprove() && v->canOverride();
+    const auto currentVerdict = verdict();
+    return currentVerdict && !currentVerdict->canApprove() && currentVerdict->canOverride();
 }
 
 QString StagedDesk::approve() const
 {
-    const auto v = verdict();
-    return !v || v->next < 0
+    const auto currentVerdict = verdict();
+    return !currentVerdict || currentVerdict->next < 0
                ? QString()
-               : (overrides() ? tr("Override and approve ring %1…") : tr("Approve ring %1…")).arg(v->next + 1);
+               : (overrides() ? tr("Override and approve ring %1…") : tr("Approve ring %1…"))
+                     .arg(currentVerdict->next + 1);
 }
 
 QString StagedDesk::whyNotApprove() const
 {
-    const auto v = verdict();
-    return !whyNot().isEmpty() ? whyNot() : v && (v->canApprove() || overrides()) ? QString() : reason();
+    const auto currentVerdict = verdict();
+    return !whyNot().isEmpty()                                               ? whyNot()
+           : currentVerdict && (currentVerdict->canApprove() || overrides()) ? QString()
+                                                                             : reason();
 }
 
 bool StagedDesk::mayEdit() const
@@ -357,11 +361,11 @@ void StagedDesk::showResults()
 
 PushTarget StagedDesk::received(const rollout::Plan& p, const rollout::Inventory& inv)
 {
-    PushTarget t;
+    PushTarget target;
 
     if (!p.version)
     {
-        return t;
+        return target;
     }
 
     for (const auto& m : inv.machines)
@@ -369,30 +373,30 @@ PushTarget StagedDesk::received(const rollout::Plan& p, const rollout::Inventory
         if (const auto it = m.products.find(p.version->product);
             it != m.products.end() && it->second.installed == p.version->version)
         {
-            t.machines.push_back(m.id);
+            target.machines.push_back(m.id);
         }
     }
 
     const int newest = int(p.approvedRings.size()) - 1;
-    if (t.machines.empty() && p.percentThrough(newest) == 0)
+    if (target.machines.empty() && p.percentThrough(newest) == 0)
     {
-        t.groups = p.groupsThrough(newest);
+        target.groups = p.groupsThrough(newest);
     }
 
-    return t;
+    return target;
 }
 
 void StagedDesk::askToRollBack()
 {
-    const RolloutView* v = view();
+    const RolloutView* rolloutView = view();
 
-    if (!v || !v->plan.version)
+    if (!rolloutView || !rolloutView->plan.version)
     {
         return;
     }
 
-    const PushTarget t = received(v->plan, m_plans->inventory());
-    m_core->openPush(fleet::CommandAction::Rollback, q(v->plan.version->product), {}, nullptr, {}, &t);
+    const PushTarget target = received(rolloutView->plan, m_plans->inventory());
+    m_core->openPush(fleet::CommandAction::Rollback, q(rolloutView->plan.version->product), {}, nullptr, {}, &target);
 }
 
 } // namespace updraft::fleet_ui

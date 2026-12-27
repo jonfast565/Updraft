@@ -118,24 +118,24 @@ bool AccountStore::createTables(std::string* err) const
 
 Account AccountStore::read(const Row& r)
 {
-    Account a;
-    a.id = r.text(0);
-    a.name = r.text(1);
-    a.displayName = r.text(2);
+    Account account;
+    account.id = r.text(0);
+    account.name = r.text(1);
+    account.displayName = r.text(2);
     const auto role = Roles::parse(r.text(3));
-    a.role = role.value_or(Role::Viewer);
-    a.rolePinned = r.integer(4) != 0;
-    a.enabled = r.integer(5) != 0 && role; // a role this build does not know opens nothing
-    a.password = r.text(6);
-    a.mustChange = r.integer(7) != 0;
-    a.totpSecret = fromBase32(r.text(8));
-    a.totpConfirmed = r.integer(9) != 0;
-    a.issuer = r.text(10);
-    a.subject = r.text(11);
-    a.operatorKey = r.text(12);
-    a.created = r.integer(13);
-    a.lastSignIn = r.integer(14);
-    return a;
+    account.role = role.value_or(Role::Viewer);
+    account.rolePinned = r.integer(4) != 0;
+    account.enabled = r.integer(5) != 0 && role; // a role this build does not know opens nothing
+    account.password = r.text(6);
+    account.mustChange = r.integer(7) != 0;
+    account.totpSecret = fromBase32(r.text(8));
+    account.totpConfirmed = r.integer(9) != 0;
+    account.issuer = r.text(10);
+    account.subject = r.text(11);
+    account.operatorKey = r.text(12);
+    account.created = r.integer(13);
+    account.lastSignIn = r.integer(14);
+    return account;
 }
 
 std::vector<Account> AccountStore::all() const
@@ -155,8 +155,8 @@ std::vector<Account> AccountStore::all() const
 
 std::optional<Account> AccountStore::one(const std::string& where, const Params& p) const
 {
-    const auto r = m_db.queryRow("SELECT " + kAccountCols + " FROM auth_accounts WHERE " + where, p);
-    return r ? std::optional(read(*r)) : std::nullopt;
+    const auto row = m_db.queryRow("SELECT " + kAccountCols + " FROM auth_accounts WHERE " + where, p);
+    return row ? std::optional(read(*row)) : std::nullopt;
 }
 
 std::optional<Account> AccountStore::byId(const std::string& id) const
@@ -219,8 +219,8 @@ bool AccountStore::useStep(const std::string& id, std::int64_t step) const
 
 std::int64_t AccountStore::lastStep(const std::string& id) const
 {
-    const auto r = m_db.queryRow("SELECT totp_step FROM auth_accounts WHERE id = ?", { id });
-    return r ? r->integer(0) : INT64_MAX;
+    const auto row = m_db.queryRow("SELECT totp_step FROM auth_accounts WHERE id = ?", { id });
+    return row ? row->integer(0) : INT64_MAX;
 }
 
 bool AccountStore::setRecoveryCodes(const std::string& account, const std::vector<std::string>& codes) const
@@ -245,8 +245,8 @@ bool AccountStore::useRecoveryCode(const std::string& account, const std::string
 
 int AccountStore::recoveryCodesLeft(const std::string& account) const
 {
-    const auto r = m_db.queryRow("SELECT COUNT(*) FROM auth_recovery_codes WHERE account = ?", { account });
-    return r ? int(r->integer(0)) : 0;
+    const auto row = m_db.queryRow("SELECT COUNT(*) FROM auth_recovery_codes WHERE account = ?", { account });
+    return row ? int(row->integer(0)) : 0;
 }
 
 std::string AccountStore::addDevice(const std::string& account, std::int64_t now) const
@@ -270,26 +270,26 @@ std::string AccountStore::deviceOf(const std::string& account, const std::string
     }
 
     const std::string hash = hashOf(token);
-    const auto r =
+    const auto row =
         m_db.queryRow("SELECT last_used FROM auth_devices WHERE token_hash = ? AND account = ?", { hash, account });
-    return r && r->integer(0) >= now - kDeviceLife ? hash : std::string();
+    return row && row->integer(0) >= now - kDeviceLife ? hash : std::string();
 }
 
 Session AccountStore::readSession(const Row& r)
 {
-    Session s;
-    s.id = r.text(0);
-    s.account = r.text(1);
-    s.method = r.text(2);
-    s.address = r.text(3);
-    s.client = r.text(4);
-    s.amr = r.text(5);
-    s.refresh = r.text(6);
-    s.created = r.integer(7);
-    s.lastUsed = r.integer(8);
-    s.expires = r.integer(9);
-    s.renewBy = r.integer(10);
-    return s;
+    Session session;
+    session.id = r.text(0);
+    session.account = r.text(1);
+    session.method = r.text(2);
+    session.address = r.text(3);
+    session.client = r.text(4);
+    session.amr = r.text(5);
+    session.refresh = r.text(6);
+    session.created = r.integer(7);
+    session.lastUsed = r.integer(8);
+    session.expires = r.integer(9);
+    session.renewBy = r.integer(10);
+    return session;
 }
 
 std::string AccountStore::addSession(Session s, const std::string& token) const
@@ -311,9 +311,9 @@ std::optional<Session> AccountStore::sessionByToken(const std::string& token) co
         return std::nullopt;
     }
 
-    const auto r =
+    const auto row =
         m_db.queryRow("SELECT " + kSessionCols + " FROM auth_sessions WHERE token_hash = ?", { hashOf(token) });
-    return r ? std::optional(readSession(*r)) : std::nullopt;
+    return row ? std::optional(readSession(*row)) : std::nullopt;
 }
 
 std::vector<Session> AccountStore::sessions(const std::string& account) const

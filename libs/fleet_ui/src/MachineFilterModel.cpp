@@ -57,8 +57,8 @@ void MachineFilterModel::setMatches(std::optional<QSet<QString>> ids)
 
 bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex& parent) const
 {
-    const QAbstractItemModel* m = sourceModel();
-    const QModelIndex first = m->index(row, 0, parent);
+    const QAbstractItemModel* model = sourceModel();
+    const QModelIndex first = model->index(row, 0, parent);
 
     if (!m_presence.isEmpty() && first.data(MachinesModel::PresenceRole).toString() != m_presence)
     {
@@ -101,7 +101,7 @@ bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex& parent) co
         return true;
     }
 
-    const QString all = static_cast<const MachinesModel*>(m)->searched(row),
+    const QString all = static_cast<const MachinesModel*>(model)->searched(row),
                   id = first.data(MachinesModel::IdRole).toString(),
                   seen = first.data(MachinesModel::LastSeenText).toString();
     const QStringList words = m_text.split(u' ', Qt::SkipEmptyParts); // each somewhere, as in "Send to"

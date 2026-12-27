@@ -93,8 +93,8 @@ private:
     // A copy: the trust file may be read again, and be another one, with any question to it.
     std::optional<updraft::Account> account() const
     {
-        const auto* a = m_key.account();
-        return a ? std::optional(*a) : std::nullopt;
+        const auto* currentAccount = m_key.account();
+        return currentAccount ? std::optional(*currentAccount) : std::nullopt;
     }
 
     std::optional<bool> stopped() const;     // nullopt: the database does not say

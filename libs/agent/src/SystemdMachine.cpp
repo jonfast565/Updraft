@@ -118,31 +118,31 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties& p) const
         }
     };
 
-    Seen s;
+    Seen seen;
 
     const std::string load = of("LoadState");
     if (load != "loaded" && load != "masked")
     {
-        return s;
+        return seen;
     }
 
-    s.run = of("InvocationID");
-    s.service.name = of("Id");
-    s.service.title = of("Description");
-    s.service.pid = std::uint64_t(number(of("MainPID")));
+    seen.run = of("InvocationID");
+    seen.service.name = of("Id");
+    seen.service.title = of("Description");
+    seen.service.pid = std::uint64_t(number(of("MainPID")));
 
     if (const auto it = kStates.find(of("ActiveState")); it != kStates.end())
     {
-        s.service.state = it->second;
+        seen.service.state = it->second;
     }
 
-    if (s.service.state == ServiceState::Running && of("SubState") == "exited")
+    if (seen.service.state == ServiceState::Running && of("SubState") == "exited")
     {
-        s.service.state = ServiceState::Finished;
+        seen.service.state = ServiceState::Finished;
     }
 
     const auto start = kStarts.find(of("UnitFileState"));
-    s.service.atStart = start == kStarts.end() ? AtStart::Fixed : start->second;
+    seen.service.atStart = start == kStarts.end() ? AtStart::Fixed : start->second;
 
     // systemd lets these be stopped, but without them the log, devices or signing in end for the whole machine.
     static const std::set<std::string, std::less<>> kNeeded
@@ -151,17 +151,17 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties& p) const
         "systemd-udevd.service"
     };
 
-    if (of("RefuseManualStop") == "yes" || kNeeded.contains(s.service.name))
+    if (of("RefuseManualStop") == "yes" || kNeeded.contains(seen.service.name))
     {
-        s.service.fixed = "system-service";
+        seen.service.fixed = "system-service";
     }
 
-    if (s.service.name == "updraftd.service" || (m_tools.self && s.service.pid == m_tools.self))
+    if (seen.service.name == "updraftd.service" || (m_tools.self && seen.service.pid == m_tools.self))
     {
-        s.service.fixed = "own-service";
+        seen.service.fixed = "own-service";
     }
 
-    return s;
+    return seen;
 }
 
 // Blocks of NAME=value, one for each unit, an empty line between them.
@@ -169,20 +169,20 @@ std::vector<SystemdMachine::Seen> SystemdMachine::show(const std::vector<std::st
 {
     std::vector<std::string> args{ "show", kProperties, "--" };
     args.insert(args.end(), names.begin(), names.end());
-    const auto o = m_tools.run(kSystemctl, args);
+    const auto result = m_tools.run(kSystemctl, args);
     std::vector<Seen> out;
-    Properties p;
+    Properties properties;
     const auto close = [&]
     {
-        if (Seen s = seen(p); !s.service.name.empty())
+        if (Seen currentSeen = seen(properties); !currentSeen.service.name.empty())
         {
-            out.push_back(std::move(s));
+            out.push_back(std::move(currentSeen));
         }
 
-        p.clear();
+        properties.clear();
     };
 
-    for (const std::string& line : Text::split(o.output, '\n'))
+    for (const std::string& line : Text::split(result.output, '\n'))
     {
         const std::size_t eq = line.find('=');
         if (line.empty())
@@ -191,7 +191,7 @@ std::vector<SystemdMachine::Seen> SystemdMachine::show(const std::vector<std::st
         }
         else if (eq != std::string::npos)
         {
-            p[line.substr(0, eq)] = line.substr(eq + 1);
+            properties[line.substr(0, eq)] = line.substr(eq + 1);
         }
     }
 
@@ -210,9 +210,9 @@ manage::Machine::Found<manage::Service> SystemdMachine::services()
     const auto gather = [&](std::vector<std::string> args)
     {
         args.insert(args.end(), { "--type=service", "--no-legend", "--no-pager", "--plain" });
-        const auto o = m_tools.run(kSystemctl, args);
+        const auto result = m_tools.run(kSystemctl, args);
 
-        for (const std::string& line : Text::split(o.output, '\n'))
+        for (const std::string& line : Text::split(result.output, '\n'))
         {
             if (const std::string name = line.substr(0, line.find(' ')); validName(name))
             {
@@ -220,7 +220,7 @@ manage::Machine::Found<manage::Service> SystemdMachine::services()
             }
         }
 
-        return o;
+        return result;
     };
 
     const auto files = gather({ "list-unit-files" });
@@ -277,20 +277,20 @@ manage::Machine::Found<std::string> SystemdMachine::sources()
 
     for (const char* field : { "SYSLOG_IDENTIFIER", "_SYSTEMD_UNIT" })
     {
-        const auto o = m_tools.run(kJournalctl, { "-q", "--no-pager", "-F", field });
+        const auto result = m_tools.run(kJournalctl, { "-q", "--no-pager", "-F", field });
 
-        if (!o.started)
+        if (!result.started)
         {
             return { "unsupported", {} };
         }
 
-        if (!o.ok())
+        if (!result.ok())
         {
-            why = reason(o);
+            why = reason(result);
         }
         else
         {
-            for (std::string& s : Text::split(o.output, '\n'))
+            for (std::string& s : Text::split(result.output, '\n'))
             {
                 if (!s.empty())
                 {
@@ -310,25 +310,25 @@ manage::Machine::Found<std::string> SystemdMachine::sources()
 
 std::optional<SystemdMachine::Entry> SystemdMachine::entry(std::string_view json)
 {
-    const auto j = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!j || !j->isObject())
+    if (!parsed || !parsed->isObject())
     {
         return std::nullopt;
     }
 
-    const Json& message = (*j)["MESSAGE"];
-    Entry e;
+    const Json& message = (*parsed)["MESSAGE"];
+    Entry entry;
 
     if (message.isString())
     {
-        e.line.text = message.asString();
+        entry.line.text = message.asString();
     }
     else if (message.isArray())
     {
         for (const Json& b : message.array())
         {
-            e.line.text += char(b.integer().value_or('?')); // bytes that are no text
+            entry.line.text += char(b.integer().value_or('?')); // bytes that are no text
         }
     }
     else
@@ -336,22 +336,22 @@ std::optional<SystemdMachine::Entry> SystemdMachine::entry(std::string_view json
         return std::nullopt; // too long for the journal to show
     }
 
-    const std::int64_t level = number((*j)["PRIORITY"].asString(), 6);
-    e.line.level = level <= 3   ? LogLevel::Error
-                   : level == 4 ? LogLevel::Warning
-                   : level <= 6 ? LogLevel::Info
-                                : LogLevel::Debug;
-    e.line.ms = number((*j)["__REALTIME_TIMESTAMP"].asString()) / 1000;
-    e.line.source = (*j)["SYSLOG_IDENTIFIER"].asString();
+    const std::int64_t level = number((*parsed)["PRIORITY"].asString(), 6);
+    entry.line.level = level <= 3   ? LogLevel::Error
+                       : level == 4 ? LogLevel::Warning
+                       : level <= 6 ? LogLevel::Info
+                                    : LogLevel::Debug;
+    entry.line.ms = number((*parsed)["__REALTIME_TIMESTAMP"].asString()) / 1000;
+    entry.line.source = (*parsed)["SYSLOG_IDENTIFIER"].asString();
 
-    if (e.line.source.empty())
+    if (entry.line.source.empty())
     {
-        e.line.source = (*j)["_COMM"].asString();
+        entry.line.source = (*parsed)["_COMM"].asString();
     }
 
-    e.unit = (*j)["_SYSTEMD_UNIT"].asString();
-    e.cursor = (*j)["__CURSOR"].asString();
-    return e;
+    entry.unit = (*parsed)["_SYSTEMD_UNIT"].asString();
+    entry.cursor = (*parsed)["__CURSOR"].asString();
+    return entry;
 }
 
 // The past is read from its end, so that a large journal answers at once; what comes after goes on where that began.
@@ -385,21 +385,21 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
 
     const auto passPastEntry = [&](std::string_view line)
     {
-        const auto e = past.cut ? std::nullopt : entry(line);
+        const auto nullopt = past.cut ? std::nullopt : entry(line);
 
-        if (!e)
+        if (!nullopt)
         {
             return;
         }
 
         if (newest.empty())
         {
-            newest = e->cursor;
+            newest = nullopt->cursor;
         }
 
-        sink.reached(e->line.ms);
+        sink.reached(nullopt->line.ms);
 
-        if (!filter.matches(e->line, e->unit))
+        if (!filter.matches(nullopt->line, nullopt->unit))
         {
             return;
         }
@@ -410,16 +410,16 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
         }
         else
         {
-            past.lines.push_front(manage::Limits::tidy(e->line));
+            past.lines.push_front(manage::Limits::tidy(nullopt->line));
         }
     };
 
     const auto ignoreEnd = [] {};
-    const auto o = m_tools.stream(kJournalctl,
-                                  with({ "-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60) }),
-                                  passPastEntry, ignoreEnd, enough);
+    const auto result = m_tools.stream(
+        kJournalctl, with({ "-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60) }),
+        passPastEntry, ignoreEnd, enough);
 
-    if (!o.started)
+    if (!result.started)
     {
         return "unsupported";
     }
@@ -429,12 +429,12 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
         return {};
     }
 
-    if (!o.ok() && !o.cancelled)
+    if (!result.ok() && !result.cancelled)
     {
-        return reason(o);
+        return reason(result);
     }
 
-    past.early = o.cancelled;
+    past.early = result.cancelled;
     past.tellTo(sink);
 
     if (!filter.follow || sink.stopped())
@@ -444,9 +444,9 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
 
     const auto passEntry = [&](std::string_view line)
     {
-        if (auto e = entry(line); e && filter.matches(e->line, e->unit))
+        if (auto currentEntry = entry(line); currentEntry && filter.matches(currentEntry->line, currentEntry->unit))
         {
-            sink.line(std::move(e->line));
+            sink.line(std::move(currentEntry->line));
         }
     };
 

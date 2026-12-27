@@ -52,7 +52,8 @@ class TstCatalogKeeper
                     serials,
                     numbers,
                     remembers ? &checked : nullptr
-                }, saveSerials);
+                },
+                saveSerials);
         }
 
         std::string take(const std::pair<std::string, std::string>& file)
@@ -64,8 +65,8 @@ class TstCatalogKeeper
 
         std::string why(const std::string& id = "fix")
         {
-            std::string w;
-            return keeper->grant(id, now, &w) ? "" : w;
+            std::string text;
+            return keeper->grant(id, now, &text) ? "" : text;
         }
 
         void newTrust(TestFleet& f)
@@ -115,47 +116,48 @@ class TstCatalogKeeper
 public:
     void takesNewerOnesOnly()
     {
-        World w;
-        CHECK(contains(w.m.why(), "no software catalogue"));
-        const auto first = w.offer();
-        const auto second = w.next();
-        CHECK_EQ(w.m.take(second), "");
-        CHECK_EQ(w.m.why(), "");
-        CHECK(contains(w.m.why("other"), "not in the software catalogue"));
-        CHECK(contains(w.m.take(first), "is older"));
-        CHECK_EQ(w.m.keeper->current()->serial, 2);
-        CHECK_EQ(w.m.take(second), "");
+        World world;
+        CHECK(contains(world.m.why(), "no software catalogue"));
+        const auto first = world.offer();
+        const auto second = world.next();
+        CHECK_EQ(world.m.take(second), "");
+        CHECK_EQ(world.m.why(), "");
+        CHECK(contains(world.m.why("other"), "not in the software catalogue"));
+        CHECK(contains(world.m.take(first), "is older"));
+        CHECK_EQ(world.m.keeper->current()->serial, 2);
+        CHECK_EQ(world.m.take(second), "");
 
-        --w.c.catalog.serial;
-        w.c.catalog.packages[0].name = "Another";
-        CHECK(contains(w.m.take(w.next()), "without a new number"));
-        CHECK(contains(w.m.take(w.c.next(w.pat, w.f.start)), "is not accepted")); // may not sign one
-        CHECK(!w.m.take({ second.first + " ", second.second }).empty());          // not what was signed
+        --world.c.catalog.serial;
+        world.c.catalog.packages[0].name = "Another";
+        CHECK(contains(world.m.take(world.next()), "without a new number"));
+        CHECK(contains(world.m.take(world.c.next(world.pat, world.f.start)), "is not accepted")); // may not sign one
+        CHECK(!world.m.take({ second.first + " ", second.second }).empty());                      // not what was signed
         const std::string junk = "{}";
-        CHECK(contains(w.m.take({ junk, Signatures::file(DocumentKind::Catalog, junk, w.server) }), "is invalid"));
-        CHECK_EQ(w.m.keeper->find("fix")->name, "The fix");
-        CHECK_EQ(w.m.why(), "");
+        CHECK(contains(world.m.take({ junk, Signatures::file(DocumentKind::Catalog, junk, world.server) }),
+                       "is invalid"));
+        CHECK_EQ(world.m.keeper->find("fix")->name, "The fix");
+        CHECK_EQ(world.m.why(), "");
     }
 
     void aWithdrawnGrantStaysAway()
     {
         for (const bool old : { false, true })
         {
-            World w(old);
-            CHECK_EQ(w.m.take(w.offer()), "");
-            const Catalog::Package before = w.c.catalog.packages[0];
+            World world(old);
+            CHECK_EQ(world.m.take(world.offer()), "");
+            const Catalog::Package before = world.c.catalog.packages[0];
             Grant gone;
             gone.kind = Grant::Kind::Withdrawn;
-            CHECK_EQ(w.m.take(w.offer(gone)), "");
-            CHECK(contains(w.m.why(), "withdrawn"));
-            CHECK((w.m.keeper->withdrawn("fix") && !w.m.keeper->withdrawn("other")));
-            w.c.catalog.packages[0] = before; // a server that was taken over offers the old grant again
-            CHECK_EQ(w.m.take(w.next()), "");
-            CHECK(contains(w.m.why(), "older than one that was seen"));
-            CHECK(w.m.keeper->withdrawn("fix"));
-            CHECK_EQ(w.m.take(w.offer()), ""); // number 3, by a person
-            CHECK_EQ(w.m.why(), "");
-            CHECK(!w.m.keeper->withdrawn("fix"));
+            CHECK_EQ(world.m.take(world.offer(gone)), "");
+            CHECK(contains(world.m.why(), "withdrawn"));
+            CHECK((world.m.keeper->withdrawn("fix") && !world.m.keeper->withdrawn("other")));
+            world.c.catalog.packages[0] = before; // a server that was taken over offers the old grant again
+            CHECK_EQ(world.m.take(world.next()), "");
+            CHECK(contains(world.m.why(), "older than one that was seen"));
+            CHECK(world.m.keeper->withdrawn("fix"));
+            CHECK_EQ(world.m.take(world.offer()), ""); // number 3, by a person
+            CHECK_EQ(world.m.why(), "");
+            CHECK(!world.m.keeper->withdrawn("fix"));
         }
     }
 
@@ -164,15 +166,15 @@ public:
     {
         for (const bool old : { false, true })
         {
-            World w(old);
+            World world(old);
             Grant gone;
             gone.kind = Grant::Kind::Withdrawn;
-            CHECK_EQ(w.m.take(w.offer(gone)), "");
-            w.f.account("pat").may = { Right::kRelease };
-            w.m.newTrust(w.f);
-            CHECK_EQ(w.m.keeper->judge(w.m.now), "");
-            CHECK(!w.m.why().empty());
-            CHECK(w.m.keeper->withdrawn("fix"));
+            CHECK_EQ(world.m.take(world.offer(gone)), "");
+            world.f.account("pat").may = { Right::kRelease };
+            world.m.newTrust(world.f);
+            CHECK_EQ(world.m.keeper->judge(world.m.now), "");
+            CHECK(!world.m.why().empty());
+            CHECK(world.m.keeper->withdrawn("fix"));
         }
     }
 
@@ -181,89 +183,89 @@ public:
     {
         for (const bool old : { false, true })
         {
-            World w(old);
-            CHECK_EQ(w.m.take(w.offer()), "");
-            const auto file = w.offer();
-            CHECK_EQ(w.m.keeper->take(file.first, file.second, w.m.now), "");
-            w.m.full = true;
+            World world(old);
+            CHECK_EQ(world.m.take(world.offer()), "");
+            const auto file = world.offer();
+            CHECK_EQ(world.m.keeper->take(file.first, file.second, world.m.now), "");
+            world.m.full = true;
 
-            const std::string before = w.m.numbers.toJson();
+            const std::string before = world.m.numbers.toJson();
             for (int i = 0; i < 2; ++i)
             {
-                CHECK(contains(w.m.keeper->judge(w.m.now), "the disk is full"));
-                CHECK(contains(w.m.why(), "the disk is full"));
-                CHECK_EQ(w.m.numbers.toJson(), before);
+                CHECK(contains(world.m.keeper->judge(world.m.now), "the disk is full"));
+                CHECK(contains(world.m.why(), "the disk is full"));
+                CHECK_EQ(world.m.numbers.toJson(), before);
             }
 
-            CHECK(contains(w.m.keeper->take(w.next().first, w.next().second, w.m.now),
+            CHECK(contains(world.m.keeper->take(world.next().first, world.next().second, world.m.now),
                            "is not accepted")); // two different files
-            const auto third = w.next();
-            CHECK(contains(w.m.keeper->take(third.first, third.second, w.m.now), "the disk is full"));
-            CHECK_EQ(w.m.keeper->current()->serial, 2);
-            w.m.full = false;
-            CHECK_EQ(w.m.take(third), "");
-            CHECK_EQ(w.m.why(), "");
-            CHECK_EQ(w.m.savedNumbers, w.m.numbers.toJson());
+            const auto third = world.next();
+            CHECK(contains(world.m.keeper->take(third.first, third.second, world.m.now), "the disk is full"));
+            CHECK_EQ(world.m.keeper->current()->serial, 2);
+            world.m.full = false;
+            CHECK_EQ(world.m.take(third), "");
+            CHECK_EQ(world.m.why(), "");
+            CHECK_EQ(world.m.savedNumbers, world.m.numbers.toJson());
         }
     }
 
     // After a start: what is stored counts only when it is what was accepted last.
     void whatWasStored()
     {
-        World w;
-        const auto first = w.offer();
-        const auto second = w.next();
-        CHECK_EQ(w.m.take(first), "");
-        w.m.restart();
-        CHECK(w.m.keeper->restore(first.first));
-        CHECK(!w.m.keeper->grant("fix", w.m.now)); // nobody has looked at its grants yet
-        CHECK_EQ(w.m.keeper->judge(w.m.now), "");
-        CHECK_EQ(w.m.why(), "");
-        CHECK_EQ(w.m.take(second), "");
-        w.m.restart();
+        World world;
+        const auto first = world.offer();
+        const auto second = world.next();
+        CHECK_EQ(world.m.take(first), "");
+        world.m.restart();
+        CHECK(world.m.keeper->restore(first.first));
+        CHECK(!world.m.keeper->grant("fix", world.m.now)); // nobody has looked at its grants yet
+        CHECK_EQ(world.m.keeper->judge(world.m.now), "");
+        CHECK_EQ(world.m.why(), "");
+        CHECK_EQ(world.m.take(second), "");
+        world.m.restart();
 
         for (const std::string& text : { first.first, second.first + " ", std::string("junk"), std::string() })
         {
-            CHECK(!w.m.keeper->restore(text));
-            CHECK(!w.m.keeper->current());
+            CHECK(!world.m.keeper->restore(text));
+            CHECK(!world.m.keeper->current());
         }
 
-        CHECK(w.m.keeper->restore(second.first));
+        CHECK(world.m.keeper->restore(second.first));
     }
 
     void whenTheTrustFileChanges()
     {
         for (const bool old : { false, true })
         {
-            World w(old);
-            const auto file = w.offer();
-            CHECK_EQ(w.m.take(file), "");
-            w.f.account("pat").may = { Right::kRelease }; // no longer lets software in
-            w.m.newTrust(w.f);
-            CHECK_EQ(w.m.keeper->judge(w.m.now), "");
-            CHECK(!w.m.why().empty());
-            w.f.account("pat").may = { Right::kGrant };
-            w.f.account("server").may = { Right::kPolicy }; // the catalogue's signer goes: it counts no more
-            w.m.newTrust(w.f);
-            CHECK(!w.m.keeper->current());
-            CHECK(!w.m.take(file).empty());
-            CHECK_EQ(w.m.take({ file.first, Signatures::file(DocumentKind::Catalog, file.first, w.second) }),
+            World world(old);
+            const auto file = world.offer();
+            CHECK_EQ(world.m.take(file), "");
+            world.f.account("pat").may = { Right::kRelease }; // no longer lets software in
+            world.m.newTrust(world.f);
+            CHECK_EQ(world.m.keeper->judge(world.m.now), "");
+            CHECK(!world.m.why().empty());
+            world.f.account("pat").may = { Right::kGrant };
+            world.f.account("server").may = { Right::kPolicy }; // the catalogue's signer goes: it counts no more
+            world.m.newTrust(world.f);
+            CHECK(!world.m.keeper->current());
+            CHECK(!world.m.take(file).empty());
+            CHECK_EQ(world.m.take({ file.first, Signatures::file(DocumentKind::Catalog, file.first, world.second) }),
                      ""); // the same one, signed again
-            CHECK_EQ(w.m.why(), "");
+            CHECK_EQ(world.m.why(), "");
         }
     }
 
     void oneThatExpired()
     {
-        World w;
-        w.c.catalog.expires = w.f.start + std::chrono::hours(1);
-        CHECK_EQ(w.m.take(w.offer(TestCatalogue::system({ { "apt", "fix-it" } }))), "");
-        CHECK_EQ(w.m.keeper->systemNames("apt", w.m.now).at("fix-it"), "fix");
-        CHECK(w.m.keeper->systemNames("dnf", w.m.now).empty());
-        w.m.now += std::chrono::hours(1);
-        CHECK(contains(w.m.why(), "expired"));
-        CHECK(w.m.keeper->systemNames("apt", w.m.now).empty());
-        CHECK(w.m.keeper->current()); // still there to look at
+        World world;
+        world.c.catalog.expires = world.f.start + std::chrono::hours(1);
+        CHECK_EQ(world.m.take(world.offer(TestCatalogue::system({ { "apt", "fix-it" } }))), "");
+        CHECK_EQ(world.m.keeper->systemNames("apt", world.m.now).at("fix-it"), "fix");
+        CHECK(world.m.keeper->systemNames("dnf", world.m.now).empty());
+        world.m.now += std::chrono::hours(1);
+        CHECK(contains(world.m.why(), "expired"));
+        CHECK(world.m.keeper->systemNames("apt", world.m.now).empty());
+        CHECK(world.m.keeper->current()); // still there to look at
     }
 
     // Looking at a signature takes an old computer seconds, so one that was good counts for a month; everywhere else a
@@ -272,21 +274,21 @@ public:
     {
         for (const bool old : { false, true })
         {
-            World w(old);
-            w.f.lasts = 10 * TestFleet::kDay;
-            const std::string kim = w.f.person("kim", { Right::kGrant });
-            w.m.newTrust(w.f);
-            w.c.offer("fix", TestCatalogue::release(), kim, w.f.start);
-            CHECK_EQ(w.m.take(w.next()), "");
-            CHECK_EQ(w.m.checked.good.size(), old ? 1u : 0u);
-            const base::TimePoint first = w.m.now;
-            w.m.now = first + 20 * TestFleet::kDay;
-            w.m.keeper->judge(w.m.now);
-            CHECK_EQ(w.m.why().empty(), old);
-            w.m.now = first + 31 * TestFleet::kDay;
-            w.m.keeper->judge(w.m.now);
-            CHECK(!w.m.why().empty());
-            CHECK(w.m.checked.good.empty());
+            World world(old);
+            world.f.lasts = 10 * TestFleet::kDay;
+            const std::string kim = world.f.person("kim", { Right::kGrant });
+            world.m.newTrust(world.f);
+            world.c.offer("fix", TestCatalogue::release(), kim, world.f.start);
+            CHECK_EQ(world.m.take(world.next()), "");
+            CHECK_EQ(world.m.checked.good.size(), old ? 1u : 0u);
+            const base::TimePoint first = world.m.now;
+            world.m.now = first + 20 * TestFleet::kDay;
+            world.m.keeper->judge(world.m.now);
+            CHECK_EQ(world.m.why().empty(), old);
+            world.m.now = first + 31 * TestFleet::kDay;
+            world.m.keeper->judge(world.m.now);
+            CHECK(!world.m.why().empty());
+            CHECK(world.m.checked.good.empty());
         }
     }
 };

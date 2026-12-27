@@ -128,8 +128,8 @@ std::string PlanCodec::encode(const Plan& p)
         events.push(Json().set("at", Time::toIso(e.at)).set("text", e.text));
     }
 
-    Json o;
-    o.set("format", kFormat)
+    Json json;
+    json.set("format", kFormat)
         .set("id", p.id)
         .set("name", p.name)
         .set("server", p.server)
@@ -142,38 +142,38 @@ std::string PlanCodec::encode(const Plan& p)
 
     if (p.halt)
     {
-        o.set("halt",
-              Json().set("at", Time::toIso(p.halt->at)).set("ring", p.halt->ring + 1).set("reason", p.halt->reason));
+        json.set("halt",
+                 Json().set("at", Time::toIso(p.halt->at)).set("ring", p.halt->ring + 1).set("reason", p.halt->reason));
     }
 
     if (p.finished)
     {
-        o.set("finished", Time::toIso(*p.finished));
+        json.set("finished", Time::toIso(*p.finished));
     }
 
-    return o.dump(2) + "\n";
+    return json.dump(2) + "\n";
 }
 
 std::optional<Plan> PlanCodec::decode(std::string_view text, std::string* why)
 {
-    Reader r;
-    Plan p;
+    Reader reader;
+    Plan plan;
     std::string bad;
     const auto doc = text.size() > kMaxBytes ? std::nullopt : Json::parse(text, &bad);
 
     if (!doc)
     {
-        r.why = text.size() > kMaxBytes ? "the plan is too large" : "not valid JSON: " + bad;
+        reader.why = text.size() > kMaxBytes ? "the plan is too large" : "not valid JSON: " + bad;
     }
 
-    if (doc && r.plan(*doc, &p))
+    if (doc && reader.plan(*doc, &plan))
     {
-        return p;
+        return plan;
     }
 
     if (why)
     {
-        *why = r.why;
+        *why = reader.why;
     }
 
     return std::nullopt;
@@ -182,17 +182,17 @@ std::optional<Plan> PlanCodec::decode(std::string_view text, std::string* why)
 std::optional<Ring> PlanCodec::ringFromText(std::string_view text, std::string* why)
 {
     const std::vector<std::string> parts = Text::split(text, ',');
-    Ring r;
-    bool ok = ringTarget(parts.front(), &r.target);
+    Ring ring;
+    bool ok = ringTarget(parts.front(), &ring.target);
 
     for (std::size_t i = 1; ok && i < parts.size(); ++i)
     {
-        ok = ringOption(parts[i], &r);
+        ok = ringOption(parts[i], &ring);
     }
 
     if (ok)
     {
-        return r;
+        return ring;
     }
 
     if (why)

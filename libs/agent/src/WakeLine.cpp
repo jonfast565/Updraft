@@ -22,14 +22,14 @@ WakeLine::WakeLine(io::Scheduler& scheduler, std::unique_ptr<io::HttpClient> htt
       m_line(scheduler, *m_http,
              [this]
              {
-                 live::Line::Options o;
-                 o.url = m_settings.url;
-                 o.authorization = m_settings.authorization;
-                 o.userAgent = m_settings.userAgent;
-                 o.transports = m_settings.transports;
-                 o.retry = m_settings.retry;
-                 o.longestRetry = m_settings.longestRetry;
-                 return o;
+                 live::Line::Options options;
+                 options.url = m_settings.url;
+                 options.authorization = m_settings.authorization;
+                 options.userAgent = m_settings.userAgent;
+                 options.transports = m_settings.transports;
+                 options.retry = m_settings.retry;
+                 options.longestRetry = m_settings.longestRetry;
+                 return options;
              }(),
              {
                  m_hooks.fields,

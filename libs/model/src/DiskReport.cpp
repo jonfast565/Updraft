@@ -184,24 +184,24 @@ Json DiskReport::toJson() const
 
     for (const Disk& d : disks)
     {
-        Json o = Json()
-                     .set("name", base::Text::leftUtf16(ComputerDetails::tidy(d.name), kMaxName))
-                     .set("size_gb", hundredth(d.sizeGb))
-                     .set("health", healthName(d.health));
+        Json json = Json()
+                        .set("name", base::Text::leftUtf16(ComputerDetails::tidy(d.name), kMaxName))
+                        .set("size_gb", hundredth(d.sizeGb))
+                        .set("health", healthName(d.health));
 
         if (const std::string model = ComputerDetails::tidy(d.model); !model.empty())
         {
-            o.set("model", model);
+            json.set("model", model);
         }
 
         if (d.health == Health::Unknown)
         {
-            o.set("reason", d.reason.empty() ? std::string("failed") : d.reason);
+            json.set("reason", d.reason.empty() ? std::string("failed") : d.reason);
         }
 
         if (ds.size() < kMost)
         {
-            ds.push(std::move(o));
+            ds.push(std::move(json));
         }
     }
 
@@ -216,38 +216,38 @@ std::optional<DiskReport> DiskReport::read(const Json& j)
         return std::nullopt;
     }
 
-    DiskReport r;
+    DiskReport report;
 
     for (const Json& one : j["volumes"].array())
     {
-        Volume v;
+        Volume volume;
 
-        const auto hasName = [&v](const Volume& o)
+        const auto hasName = [&volume](const Volume& o)
         {
-            return o.name == v.name;
+            return o.name == volume.name;
         };
 
-        if (!readVolume(one, &v) || std::any_of(r.volumes.begin(), r.volumes.end(), hasName))
+        if (!readVolume(one, &volume) || std::any_of(report.volumes.begin(), report.volumes.end(), hasName))
         {
             return std::nullopt;
         }
 
-        r.volumes.push_back(std::move(v));
+        report.volumes.push_back(std::move(volume));
     }
 
     for (const Json& one : j["disks"].array())
     {
-        Disk d;
+        Disk disk;
 
-        if (!readDisk(one, &d))
+        if (!readDisk(one, &disk))
         {
             return std::nullopt;
         }
 
-        r.disks.push_back(std::move(d));
+        report.disks.push_back(std::move(disk));
     }
 
-    return r;
+    return report;
 }
 
 std::map<std::string, Json> DiskReport::facts() const

@@ -44,9 +44,9 @@ std::optional<QueuedFetch> FetchQueue::next()
         return std::nullopt;
     }
 
-    QueuedFetch q = std::move(*it);
+    QueuedFetch fetch = std::move(*it);
     m_waiting.erase(it);
-    return q;
+    return fetch;
 }
 
 QueuedFetch* FetchQueue::find(std::string_view command)
@@ -72,14 +72,14 @@ bool FetchQueue::remove(std::string_view command)
 
 bool FetchQueue::hold(std::string_view command, bool held)
 {
-    QueuedFetch* q = find(command);
+    QueuedFetch* fetch = find(command);
 
-    if (q)
+    if (fetch)
     {
-        q->held = held;
+        fetch->held = held;
     }
 
-    return q != nullptr;
+    return fetch != nullptr;
 }
 
 bool FetchQueue::held(std::string_view command) const
@@ -110,14 +110,14 @@ std::string FetchQueue::toJson() const
 
     for (const QueuedFetch& q : m_waiting)
     {
-        Json o;
-        o.set("command", q.command)
+        Json json;
+        json.set("command", q.command)
             .set("name", q.fetch.name)
             .set("url", q.fetch.url)
             .set("sha256", q.fetch.sha256)
             .set("size", q.fetch.size)
             .set("seq", q.seq);
-        list.push(o);
+        list.push(json);
     }
 
     return list.dump();
@@ -135,7 +135,7 @@ FetchQueue FetchQueue::fromJson(std::string_view json, std::vector<std::string>*
 
     for (const Json& o : list->array())
     {
-        if (auto q = QueuedReader::read(o); q && queue.push(std::move(*q)))
+        if (auto content = QueuedReader::read(o); content && queue.push(std::move(*content)))
         {
             continue;
         }

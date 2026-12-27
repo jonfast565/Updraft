@@ -41,22 +41,22 @@ public:
     {
         base::ScratchDir dir;
         const std::string file = dir.path() + "/fleet.json";
-        TestFleet f;
+        TestFleet fleet;
         TestFleet other;
-        const auto alex = f.person("alex", { "release" });
+        const auto alex = fleet.person("alex", { "release" });
         std::string why;
-        KnownFleet k(file);
-        CHECK(!k.root());
-        CHECK(k.take(f.json(), f.sig(), &why) == Taken::Refused); // nobody said which root counts
-        REQUIRE_MESSAGE(k.setRoot(f.root.front(), &why), why);
-        CHECK(k.take(f.json(), f.sig(), &why) == Taken::Changed);
-        CHECK(k.take(other.json(), other.sig(), &why) == Taken::Refused);
+        KnownFleet knownFleet(file);
+        CHECK(!knownFleet.root());
+        CHECK(knownFleet.take(fleet.json(), fleet.sig(), &why) == Taken::Refused); // nobody said which root counts
+        REQUIRE_MESSAGE(knownFleet.setRoot(fleet.root.front(), &why), why);
+        CHECK(knownFleet.take(fleet.json(), fleet.sig(), &why) == Taken::Changed);
+        CHECK(knownFleet.take(other.json(), other.sig(), &why) == Taken::Refused);
 
         KnownFleet again(file);
         CHECK_EQ(again.problem(), "");
         CHECK_EQ(again.trust().serial(), 1);
         const auto who = again.holder(Crypto::generateKeyPair().publicKey);
-        const auto me = again.holder(f.file.accounts[0].certificates[0].key);
+        const auto me = again.holder(fleet.file.accounts[0].certificates[0].key);
         CHECK((!who && me && me->id == "alex"));
 
         REQUIRE(again.setRoot(other.root.front(), &why)); // another fleet: nobody of the old one counts
@@ -67,11 +67,12 @@ public:
     {
         base::ScratchDir dir;
         const std::string file = dir.path() + "/fleet.json";
-        TestFleet f;
-        f.person("alex", { "release" });
+        TestFleet fleet;
+        fleet.person("alex", { "release" });
         std::string why;
-        KnownFleet k(file);
-        REQUIRE((k.setRoot(f.root.front(), &why) && k.take(f.json(), f.sig(), &why) == Taken::Changed));
+        KnownFleet knownFleet(file);
+        REQUIRE((knownFleet.setRoot(fleet.root.front(), &why) &&
+                 knownFleet.take(fleet.json(), fleet.sig(), &why) == Taken::Changed));
 
         const std::string good = *Fs::readFile(file, 1 << 24);
         for (std::size_t cut = 0; cut + 2 < good.size(); cut += 97)
@@ -84,69 +85,73 @@ public:
 
     void whatTheEditorChanges()
     {
-        TestFleet f;
-        Rig r(f);
+        TestFleet fleet;
+        Rig rig(fleet);
         const auto open = [&](const std::optional<TrustEditor::Signed>& s)
         {
-            return TrustEditor::open(r.issuer(), s ? s->json : "", s ? s->signature : "", &r.why);
+            return TrustEditor::open(rig.issuer(), s ? s->json : "", s ? s->signature : "", &rig.why);
         };
 
-        auto e = open(std::nullopt);
-        REQUIRE_MESSAGE(e, r.why);
+        auto opened = open(std::nullopt);
+        REQUIRE_MESSAGE(opened, rig.why);
         const auto alex = Crypto::generateKeyPair();
         const auto next = Crypto::generateKeyPair();
         const auto third = Crypto::generateKeyPair();
-        CHECK_EQ(e->add(r.request("alex", alex),
-                        { Account::Kind::Person, "Alex", { "release", "command:run-script" }, {} }, r.quarter),
+        CHECK_EQ(opened->add(rig.request("alex", alex),
+                             { Account::Kind::Person, "Alex", { "release", "command:run-script" }, {} }, rig.quarter),
                  "");
         CHECK(Text::contains(
-            e->add(r.request("alex", next), { Account::Kind::Person, "", { "release" }, {} }, r.quarter), "already"));
-        CHECK(Text::contains(
-            e->add(r.request("root", f.rootPair), { Account::Kind::Person, "", { "release" }, {} }, r.quarter),
-            "root's own key"));
-        CHECK(
-            !e->add(r.request("server", next), { Account::Kind::Service, "", { "command:run-script" }, {} }, r.quarter)
-                 .empty());
-        CHECK(!e->add(r.request("copy", alex), { Account::Kind::Person, "", { "release" }, {} }, r.quarter)
+            opened->add(rig.request("alex", next), { Account::Kind::Person, "", { "release" }, {} }, rig.quarter),
+            "already"));
+        CHECK(Text::contains(opened->add(rig.request("root", fleet.rootPair),
+                                         { Account::Kind::Person, "", { "release" }, {} }, rig.quarter),
+                             "root's own key"));
+        CHECK(!opened
+                   ->add(rig.request("server", next), { Account::Kind::Service, "", { "command:run-script" }, {} },
+                         rig.quarter)
+                   .empty());
+        CHECK(!opened->add(rig.request("copy", alex), { Account::Kind::Person, "", { "release" }, {} }, rig.quarter)
                    .empty()); // one key is one account's
-        CHECK_EQ(e->file().accounts.size(), std::size_t(1));
-        auto s = e->finish(base::Time::now(), &r.why);
-        REQUIRE_MESSAGE(s, r.why);
+        CHECK_EQ(opened->file().accounts.size(), std::size_t(1));
+        auto result = opened->finish(base::Time::now(), &rig.why);
+        REQUIRE_MESSAGE(result, rig.why);
 
-        KnownFleet k{ std::string() };
-        REQUIRE((k.setRoot(f.root.front(), &r.why) && k.take(s->json, s->signature, &r.why) == Taken::Changed));
-        e = open(s);
-        REQUIRE(e);
-        CHECK_EQ(e->renew(r.request("alex", next), r.quarter), "");
-        CHECK(Text::contains(e->renew(r.request("alex", third), r.quarter), "two certificates already"));
-        CHECK(Text::contains(e->renew(r.request("sam", third), r.quarter), "no account"));
-        s = e->finish(base::Time::now(), &r.why);
-        REQUIRE((s && k.take(s->json, s->signature, &r.why) == Taken::Changed && k.trust().serial() == 2));
-        CHECK((k.holder(alex.publicKey)->id == "alex" && k.holder(next.publicKey)->id == "alex"));
+        KnownFleet knownFleet{ std::string() };
+        REQUIRE((knownFleet.setRoot(fleet.root.front(), &rig.why) &&
+                 knownFleet.take(result->json, result->signature, &rig.why) == Taken::Changed));
+        opened = open(result);
+        REQUIRE(opened);
+        CHECK_EQ(opened->renew(rig.request("alex", next), rig.quarter), "");
+        CHECK(Text::contains(opened->renew(rig.request("alex", third), rig.quarter), "two certificates already"));
+        CHECK(Text::contains(opened->renew(rig.request("sam", third), rig.quarter), "no account"));
+        result = opened->finish(base::Time::now(), &rig.why);
+        REQUIRE((result && knownFleet.take(result->json, result->signature, &rig.why) == Taken::Changed &&
+                 knownFleet.trust().serial() == 2));
+        CHECK((knownFleet.holder(alex.publicKey)->id == "alex" && knownFleet.holder(next.publicKey)->id == "alex"));
 
-        CHECK_EQ(e->drop("alex", KeyFingerprint::of(alex.publicKey)), "");
-        CHECK(Text::contains(e->drop("alex", KeyFingerprint::of(next.publicKey)), "only certificate"));
-        s = e->finish(base::Time::now(), &r.why);
-        REQUIRE((s && k.take(s->json, s->signature, &r.why) == Taken::Changed));
-        CHECK((!k.holder(alex.publicKey) && k.holder(next.publicKey)));
+        CHECK_EQ(opened->drop("alex", KeyFingerprint::of(alex.publicKey)), "");
+        CHECK(Text::contains(opened->drop("alex", KeyFingerprint::of(next.publicKey)), "only certificate"));
+        result = opened->finish(base::Time::now(), &rig.why);
+        REQUIRE((result && knownFleet.take(result->json, result->signature, &rig.why) == Taken::Changed));
+        CHECK((!knownFleet.holder(alex.publicKey) && knownFleet.holder(next.publicKey)));
 
-        CHECK_EQ(e->revoke("alex"), "");
-        CHECK(!e->add(r.request("alex", third), { Account::Kind::Person, "", { "release" }, {} }, r.quarter)
+        CHECK_EQ(opened->revoke("alex"), "");
+        CHECK(!opened->add(rig.request("alex", third), { Account::Kind::Person, "", { "release" }, {} }, rig.quarter)
                    .empty()); // the id is gone for good
-        s = e->finish(base::Time::now(), &r.why);
-        REQUIRE((s && k.take(s->json, s->signature, &r.why) == Taken::Changed && k.trust().serial() == 4 &&
-                 !k.holder(next.publicKey)));
+        result = opened->finish(base::Time::now(), &rig.why);
+        REQUIRE((result && knownFleet.take(result->json, result->signature, &rig.why) == Taken::Changed &&
+                 knownFleet.trust().serial() == 4 && !knownFleet.holder(next.publicKey)));
     }
 
     void anotherRootEditsNothing()
     {
-        TestFleet f;
+        TestFleet fleet;
         TestFleet other;
-        f.person("alex", { "release" });
+        fleet.person("alex", { "release" });
         std::string why;
-        CHECK(!TrustEditor::open(Rig(other).issuer(), f.json(), f.sig(), &why));
+        CHECK(!TrustEditor::open(Rig(other).issuer(), fleet.json(), fleet.sig(), &why));
         CHECK(Text::contains(why, "root"));
-        CHECK(!TrustEditor::open(Rig(f).issuer(), f.json(), {}, &why));
+        CHECK(!TrustEditor::open(Rig(fleet).issuer(), fleet.json(), {}, &why));
     }
 
     // Root, requests, certificates, a policy, and what a revoked account's signature is worth afterwards.
@@ -161,9 +166,9 @@ public:
         std::string said;
         const auto ctl = [&](std::vector<std::string> args)
         {
-            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
-            said = Text::replaceAll(r.output + r.errorOutput, "\r\n", "\n");
-            return r.exitCode;
+            const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+            said = Text::replaceAll(result.output + result.errorOutput, "\r\n", "\n");
+            return result.exitCode;
         };
 
         const std::vector<std::string> root
@@ -296,16 +301,16 @@ private:
 
         Issuer issuer()
         {
-            auto i = Issuer::with(fleet.root.front(), fleet.rootPair.secretKey, &why);
-            REQUIRE_MESSAGE(i, why);
-            return *i;
+            auto one = Issuer::with(fleet.root.front(), fleet.rootPair.secretKey, &why);
+            REQUIRE_MESSAGE(one, why);
+            return *one;
         }
 
         Request request(const std::string& id, const Crypto::KeyPair& pair)
         {
-            auto r = Request::parse(Request::make(id, pair.secretKey), &why);
-            REQUIRE_MESSAGE(r, why);
-            return *r;
+            auto parsedRequest = Request::parse(Request::make(id, pair.secretKey), &why);
+            REQUIRE_MESSAGE(parsedRequest, why);
+            return *parsedRequest;
         }
 
         const TestFleet& fleet;

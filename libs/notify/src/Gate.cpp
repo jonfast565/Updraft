@@ -117,28 +117,28 @@ std::string Gate::groupedTitle(int count, const std::string& singular, const std
         return singular;
     }
 
-    std::string r = plural;
+    std::string text = plural;
 
-    if (const auto at = r.find("%1"); at != std::string::npos)
+    if (const auto at = text.find("%1"); at != std::string::npos)
     {
-        r.replace(at, 2, std::to_string(count));
+        text.replace(at, 2, std::to_string(count));
     }
 
-    return r;
+    return text;
 }
 
 std::string Gate::nameList(const std::vector<std::string>& names, int maxNames)
 {
     const auto join = [](auto first, auto last)
     {
-        std::string r;
+        std::string text;
 
         for (auto it = first; it != last; ++it)
         {
-            r += (r.empty() ? "" : ", ") + *it;
+            text += (text.empty() ? "" : ", ") + *it;
         }
 
-        return r;
+        return text;
     };
 
     if (int(names.size()) <= maxNames)

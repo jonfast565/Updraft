@@ -70,7 +70,7 @@ std::optional<Packet> MfEncoder::encode(const Frame& f, bool key, std::string* e
     const auto in = Mf::sample(size, m_time, fill);
     m_time += 166'667;
 
-    Packet p
+    Packet packet
     {
         Codec::H264,
         false,
@@ -79,19 +79,19 @@ std::optional<Packet> MfEncoder::encode(const Frame& f, bool key, std::string* e
         {}
     };
 
-    HRESULT r = in ? m_transform->ProcessInput(0, in.Get(), 0) : E_OUTOFMEMORY;
+    HRESULT status = in ? m_transform->ProcessInput(0, in.Get(), 0) : E_OUTOFMEMORY;
 
-    while (SUCCEEDED(r))
+    while (SUCCEEDED(status))
     {
         const auto use = [&](const BYTE* b, DWORD n)
         {
-            p.data.append(reinterpret_cast<const char*>(b), n);
+            packet.data.append(reinterpret_cast<const char*>(b), n);
         };
 
-        r = Mf::output(m_transform.Get(), use);
+        status = Mf::output(m_transform.Get(), use);
     }
 
-    if (r != MF_E_TRANSFORM_NEED_MORE_INPUT)
+    if (status != MF_E_TRANSFORM_NEED_MORE_INPUT)
     {
         m_transform.Reset();
         *err = "Media Foundation could not encode";
@@ -100,18 +100,18 @@ std::optional<Packet> MfEncoder::encode(const Frame& f, bool key, std::string* e
 
     bool sets = false;
 
-    for (const std::string_view u : AnnexB::units(p.data))
+    for (const std::string_view u : AnnexB::units(packet.data))
     {
-        p.key = p.key || AnnexB::type(u) == 5;
+        packet.key = packet.key || AnnexB::type(u) == 5;
         sets = sets || AnnexB::type(u) == 7;
     }
 
-    if (p.key && !sets)
+    if (packet.key && !sets)
     {
-        p.data.insert(0, m_header);
+        packet.data.insert(0, m_header);
     }
 
-    return p;
+    return packet;
 }
 
 bool MfEncoder::begin(int w, int h)
@@ -157,18 +157,18 @@ bool MfEncoder::begin(int w, int h)
 void MfEncoder::readHeader()
 {
     m_header.clear();
-    ComPtr<IMFMediaType> t;
+    ComPtr<IMFMediaType> com;
     UINT32 size = 0;
 
-    if (FAILED(m_transform->GetOutputCurrentType(0, &t)) || FAILED(t->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER, &size)) ||
-        size == 0)
+    if (FAILED(m_transform->GetOutputCurrentType(0, &com)) ||
+        FAILED(com->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER, &size)) || size == 0)
     {
         return;
     }
 
     m_header.resize(size);
 
-    if (FAILED(t->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER, reinterpret_cast<UINT8*>(m_header.data()), size, nullptr)))
+    if (FAILED(com->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER, reinterpret_cast<UINT8*>(m_header.data()), size, nullptr)))
     {
         m_header.clear();
     }

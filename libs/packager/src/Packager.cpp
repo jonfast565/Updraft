@@ -31,9 +31,9 @@ namespace fs = std::filesystem;
 
 Packager::Made Packager::failed(std::string why)
 {
-    Made m;
-    m.error = std::move(why);
-    return m;
+    Made made;
+    made.error = std::move(why);
+    return made;
 }
 
 std::string Packager::fileName(const Finding& found, const Recipe& recipe)
@@ -94,19 +94,19 @@ bool Packager::went(std::int64_t done, std::int64_t total, int* percent) const
 
 publish::ExternalInput Packager::described(const Finding& found, const Recipe& recipe, const std::string& file)
 {
-    publish::ExternalInput e;
-    e.platform = recipe.platform;
-    e.file = file;
-    e.installer = recipe.installer(found);
-    return e;
+    publish::ExternalInput input;
+    input.platform = recipe.platform;
+    input.file = file;
+    input.installer = recipe.installer(found);
+    return input;
 }
 
 Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const std::string& folder,
                                bool replace) const
 {
-    if (const auto p = recipe.problem(found))
+    if (const auto problem = recipe.problem(found))
     {
-        return failed(p->text);
+        return failed(problem->text);
     }
 
     if (std::string why = folderProblem(folder); !why.empty())
@@ -126,9 +126,9 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
 
     if (!replace && (Fs::existsAny(file) || (vendor && Fs::existsAny(description))))
     {
-        Made m = failed(fileName(found, recipe) + " is there already.");
-        m.there = true;
-        return m;
+        Made made = failed(fileName(found, recipe) + " is there already.");
+        made.there = true;
+        return made;
     }
 
     std::string why;
@@ -158,13 +158,13 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
         return failed(why);
     }
 
-    Made m;
-    m.folder = folder;
-    m.files = { file };
+    Made made;
+    made.folder = folder;
+    made.files = { file };
 
     if (!vendor)
     {
-        return m;
+        return made;
     }
 
     // What "updraftctl release create --external" reads.
@@ -177,8 +177,8 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
         return failed(why);
     }
 
-    m.files.push_back(description);
-    return m;
+    made.files.push_back(description);
+    return made;
 }
 
 // The file and what its release says, ready to be signed.
@@ -211,9 +211,9 @@ std::string Packager::makeIn(const std::string& folder, const Finding& found, co
 Packager::Made Packager::release(const Finding& found, const Recipe& recipe, const std::string& updates,
                                  const std::string& key, const std::string& notes) const
 {
-    if (const auto p = recipe.problem(found))
+    if (const auto problem = recipe.problem(found))
     {
-        return failed(p->text);
+        return failed(problem->text);
     }
 
     if (std::string why = folderProblem(updates); !why.empty())
@@ -238,18 +238,18 @@ Packager::Made Packager::release(const Finding& found, const Recipe& recipe, con
         return failed(folder.error().message);
     }
 
-    Made m;
-    m.folder = *folder;
-    m.files = { *folder + "/" + fileName(found, recipe), *folder + "/manifest.json" };
-    return m;
+    Made made;
+    made.folder = *folder;
+    made.files = { *folder + "/" + fileName(found, recipe), *folder + "/manifest.json" };
+    return made;
 }
 
 Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, const publish::ServerPublisher::Place& to,
                                   const std::string& key, const std::string& notes) const
 {
-    if (const auto p = recipe.problem(found))
+    if (const auto problem = recipe.problem(found))
     {
-        return failed(p->text);
+        return failed(problem->text);
     }
 
     if (std::string why = publish::ServerPublisher::problem(to); !why.empty())
@@ -283,16 +283,16 @@ Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, co
         }
     };
 
-    const auto r =
+    const auto release =
         publish::ServerPublisher(to, { progress, m_host.cancelled }).release(std::move(*built), { file }, key);
-    if (!r)
+    if (!release)
     {
-        return failed(r.error().message);
+        return failed(release.error().message);
     }
 
-    Made m;
-    m.files = { fileName(found, recipe) };
-    return m;
+    Made made;
+    made.files = { fileName(found, recipe) };
+    return made;
 }
 
 std::string Packager::make(const Finding& found, const Recipe& recipe, const std::string& file) const
@@ -392,12 +392,12 @@ std::string Packager::makeImage(const Finding& found, const Recipe& recipe, cons
 
     step("Making a disk image");
     const base::ScratchDir work;
-    base::Process::Options o;
-    o.timeoutMs = 60 * 60 * 1000;
-    o.cancelled = m_host.cancelled;
+    base::Process::Options options;
+    options.timeoutMs = 60 * 60 * 1000;
+    options.cancelled = m_host.cancelled;
     const std::string made = work.path() + "/made.dmg"; // hdiutil insists on the ending
 
-    if (const std::string why = mac_apps::DiskImage::make(found.path, made, work.path(), o); !why.empty())
+    if (const std::string why = mac_apps::DiskImage::make(found.path, made, work.path(), options); !why.empty())
     {
         return why;
     }

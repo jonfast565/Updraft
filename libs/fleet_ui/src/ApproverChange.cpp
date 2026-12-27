@@ -77,11 +77,11 @@ ApproverChange ApproverChange::grant(const Renewal& request, const std::string& 
 {
     const QString id = q(request.account());
     const QString old = q(instead);
-    ApproverChange c;
+    ApproverChange change;
 
     if (instead.empty())
     {
-        c =
+        change =
         {
             QStringLiteral("Grant %1").arg(id),
             QStringLiteral("%1 may approve: %2.").arg(id, q(base::Text::join(who.may, ", "))),
@@ -93,11 +93,12 @@ ApproverChange ApproverChange::grant(const Renewal& request, const std::string& 
     }
     else
     {
-        c =
+        change =
         {
             QStringLiteral("Replace %1").arg(old),
             QStringLiteral("%1 gets the rights of %2.").arg(id, old),
-            QStringLiteral("What %1 approved counts no longer: the policy and releases have to be approved again.")
+            QStringLiteral(
+                "What %1 approved counts no longer: the policy and releases have to be approved again.")
                 .arg(old),
             QStringLiteral("Replace"),
             QStringLiteral("%1 is revoked, and %2 is in its place.").arg(old, id),
@@ -108,7 +109,7 @@ ApproverChange ApproverChange::grant(const Renewal& request, const std::string& 
 
     if (replaced)
     {
-        c.warning += u' ' + atTheLatest(*replaced, base::Time::now());
+        change.warning += u' ' + atTheLatest(*replaced, base::Time::now());
     }
 
     Account next;
@@ -138,16 +139,16 @@ ApproverChange ApproverChange::grant(const Renewal& request, const std::string& 
         };
     };
 
-    c.shorter = replaced && replaced->isShort();
-    c.edit = edit(c.shorter);
-    c.readOut = request.fingerprint();
+    change.shorter = replaced && replaced->isShort();
+    change.edit = edit(change.shorter);
+    change.readOut = request.fingerprint();
 
     if (next.kind == Account::Kind::Person && next.runsCode())
     {
-        c.lasting = edit;
+        change.lasting = edit;
     }
 
-    return c;
+    return change;
 }
 
 // Without a proof, or with a rival, it takes the fingerprint as its owner reads it out.
@@ -179,7 +180,7 @@ ApproverChange ApproverChange::renew(const Renewal& request, const Account& acco
         };
     };
 
-    ApproverChange c
+    ApproverChange change
     {
         QStringLiteral("Renew %1").arg(id),
         QStringLiteral("A new certificate for %1, %2.").arg(id, key),
@@ -197,20 +198,20 @@ ApproverChange ApproverChange::renew(const Renewal& request, const Account& acco
 
     if (account.kind == Account::Kind::Person && account.runsCode())
     {
-        c.lasting = edit;
+        change.lasting = edit;
     }
     else
     {
-        c.summary =
+        change.summary =
             QStringLiteral("%1 more days for %2, %3.").arg(Account::lasts(account.kind).count() / 24).arg(id, key);
     }
 
     if (!proven)
     {
-        c.readOut = request.fingerprint();
+        change.readOut = request.fingerprint();
     }
 
-    return c;
+    return change;
 }
 
 QString ApproverChange::atTheLatest(const Account& a, base::TimePoint now)
@@ -309,9 +310,9 @@ ApproverChange ApproverChange::mode(ApprovalMode::Kind kind)
         name,
         [kind](TrustEditor& e, const RenewalRound&) -> std::string
         {
-            const auto c = ApprovalMode::change(kind, e.file());
+            const auto result = ApprovalMode::change(kind, e.file());
 
-            for (const auto& [id, may] : c.may)
+            for (const auto& [id, may] : result.may)
             {
                 if (const std::string why = e.allow(id, may); !why.empty())
                 {
@@ -319,7 +320,7 @@ ApproverChange ApproverChange::mode(ApprovalMode::Kind kind)
                 }
             }
 
-            return e.twoPeople(c.needsTwo);
+            return e.twoPeople(result.needsTwo);
         },
         !warning.isEmpty()
     };
@@ -360,7 +361,8 @@ int ApproverChange::modeOf(const TrustFile& file)
 {
     for (const auto kind : { ApprovalMode::Kind::Central, ApprovalMode::Kind::TwoPeople, ApprovalMode::Kind::People })
     {
-        if (const auto c = ApprovalMode::change(kind, file); c.may.empty() && c.needsTwo == file.twoPersonActions)
+        if (const auto result = ApprovalMode::change(kind, file);
+            result.may.empty() && result.needsTwo == file.twoPersonActions)
         {
             return int(kind);
         }
@@ -431,10 +433,10 @@ QString ApproverChange::automationText(const QJsonObject& a)
         return QStringLiteral("Every command needs a person.");
     }
 
-    if (const QJsonObject s = a.value(u"stopped").toObject(); !s.isEmpty())
+    if (const QJsonObject object = a.value(u"stopped").toObject(); !object.isEmpty())
     {
         return QStringLiteral("Stopped by %1.")
-            .arg(q(fleet::ApproverLabel::revealed(s.value(u"by").toString().toStdString())));
+            .arg(q(fleet::ApproverLabel::revealed(object.value(u"by").toString().toStdString())));
     }
 
     if (!problem.isEmpty())

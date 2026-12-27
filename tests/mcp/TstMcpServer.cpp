@@ -26,9 +26,9 @@ class TstMcpServer
     static Json json(const std::string& text)
     {
         std::string why;
-        const auto j = Json::parse(text, &why);
-        REQUIRE_MESSAGE(j, (why + text));
-        return *j;
+        const auto parsed = Json::parse(text, &why);
+        REQUIRE_MESSAGE(parsed, (why + text));
+        return *parsed;
     }
 
     static Json words(const std::string& all)
@@ -63,61 +63,61 @@ class TstMcpServer
         Reply post(const std::string& key, const Json& message, const std::map<std::string, std::string>& headers = {},
                    const std::string& method = "POST") const
         {
-            io::HttpRequest r;
-            r.method = method;
-            r.url = s.base() + "/mcp";
+            io::HttpRequest request;
+            request.method = method;
+            request.url = s.base() + "/mcp";
 
             if (method == "POST")
             {
-                r.body = message.dump();
+                request.body = message.dump();
             }
 
-            r.setHeader("Content-Type", "application/json");
+            request.setHeader("Content-Type", "application/json");
 
             if (!key.empty())
             {
-                r.setHeader("Authorization", "Bearer " + key);
+                request.setHeader("Authorization", "Bearer " + key);
             }
 
             for (const auto& [n, v] : headers)
             {
-                r.setHeader(n, v);
+                request.setHeader(n, v);
             }
 
-            const auto a = test::Fetch::run(r);
-            return { a.status, Json::parse(a.body).value_or(Json()) };
+            const auto result = test::Fetch::run(request);
+            return { result.status, Json::parse(result.body).value_or(Json()) };
         }
 
         Result call(const std::string& key, const std::string& tool, const Json& arguments = Json::Object{}) const
         {
             s.clock += 2; // so that the limit never counts here
-            const auto a = post(key, Json()
-                                         .set("jsonrpc", "2.0")
-                                         .set("id", 1)
-                                         .set("method", "tools/call")
-                                         .set("params", Json().set("name", tool).set("arguments", arguments)));
+            const auto answer = post(key, Json()
+                                              .set("jsonrpc", "2.0")
+                                              .set("id", 1)
+                                              .set("method", "tools/call")
+                                              .set("params", Json().set("name", tool).set("arguments", arguments)));
 
-            if (a.body.contains("error"))
+            if (answer.body.contains("error"))
             {
-                return { a.body["error"]["message"].asString(), {} };
+                return { answer.body["error"]["message"].asString(), {} };
             }
 
-            REQUIRE_MESSAGE(a.body["result"].isObject(), a.body.dump());
-            const Json& r = a.body["result"];
+            REQUIRE_MESSAGE(answer.body["result"].isObject(), answer.body.dump());
+            const Json& result = answer.body["result"];
 
-            if (r["isError"].asBool())
+            if (result["isError"].asBool())
             {
-                return { r["content"][0]["text"].asString(), {} };
+                return { result["content"][0]["text"].asString(), {} };
             }
 
-            return { {}, r["structuredContent"] };
+            return { {}, result["structuredContent"] };
         }
 
         Json good(const std::string& key, const std::string& tool, const Json& arguments = Json::Object{}) const
         {
-            const auto r = call(key, tool, arguments);
-            REQUIRE_MESSAGE(r.failure.empty(), (tool + ": " + r.failure));
-            return r.value;
+            const auto answer = call(key, tool, arguments);
+            REQUIRE_MESSAGE(answer.failure.empty(), (tool + ": " + answer.failure));
+            return answer.value;
         }
 
         std::set<std::string> tools(const std::string& key) const
@@ -137,14 +137,14 @@ class TstMcpServer
         std::string key(const std::string& session, const std::string& scopes, const std::string& name = "laptop",
                         int days = 30) const
         {
-            const auto a = s.call("POST", "/admin/access-keys", session,
-                                  Json()
-                                      .set("password", AccountsServer::kPassword)
-                                      .set("name", name)
-                                      .set("scopes", words(scopes))
-                                      .set("days", days));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-            return a.body["key"].asString();
+            const auto answer = s.call("POST", "/admin/access-keys", session,
+                                       Json()
+                                           .set("password", AccountsServer::kPassword)
+                                           .set("name", name)
+                                           .set("scopes", words(scopes))
+                                           .set("days", days));
+            REQUIRE_MESSAGE(answer.status == 200, answer.text);
+            return answer.body["key"].asString();
         }
     };
 
@@ -240,11 +240,11 @@ public:
         std::set<std::string> names;
         for (const auto& e : McpTools::all())
         {
-            const std::string& n = e.tool.name;
-            REQUIRE_MESSAGE((mcp::Tool::validName(n) && names.insert(n).second && !e.tool.title.empty() &&
+            const std::string& name = e.tool.name;
+            REQUIRE_MESSAGE((mcp::Tool::validName(name) && names.insert(name).second && !e.tool.title.empty() &&
                              e.tool.about.size() > 15),
-                            n);
-            REQUIRE_MESSAGE((e.run || !e.pattern.empty()), n);
+                            name);
+            REQUIRE_MESSAGE((e.run || !e.pattern.empty()), name);
             const auto* at = McpTools::endpoint(e);
 
             if (!at)
@@ -253,8 +253,8 @@ public:
             }
 
             const auto needs = KeyScopes::of(*at);
-            REQUIRE_MESSAGE(needs, n); // no tool for what is only a person's
-            REQUIRE_MESSAGE((e.tool.reads == (*needs == KeyScope::Read || *needs == KeyScope::Private)), n);
+            REQUIRE_MESSAGE(needs, name); // no tool for what is only a person's
+            REQUIRE_MESSAGE((e.tool.reads == (*needs == KeyScope::Read || *needs == KeyScope::Private)), name);
             std::size_t stars = 0;
             std::size_t paths = 0;
 
@@ -268,31 +268,31 @@ public:
                 paths += p.place == McpTools::Place::Path;
             }
 
-            REQUIRE_MESSAGE((stars == paths), n);
+            REQUIRE_MESSAGE((stars == paths), name);
         }
     }
 
     void whoGetsIn()
     {
-        Bench b;
+        Bench bench;
         const Json ping = json(R"({"jsonrpc":"2.0","id":1,"method":"ping"})");
-        const std::string key = b.c.key(b.op, "read private change");
-        UPDRAFT_COMPARE(b.c.post(key, ping).status, 200);
+        const std::string key = bench.c.key(bench.op, "read private change");
+        UPDRAFT_COMPARE(bench.c.post(key, ping).status, 200);
 
         for (const std::string& no :
         {
-            std::string(), std::string("shared"), b.op, key + "0", key.substr(0, key.size() - 1),
+            std::string(), std::string("shared"), bench.op, key + "0", key.substr(0, key.size() - 1),
             std::string("updraft_key_")
         })
         {
-            UPDRAFT_COMPARE(b.c.post(no, ping).status, 401);
+            UPDRAFT_COMPARE(bench.c.post(no, ping).status, 401);
         }
 
-        UPDRAFT_COMPARE(b.c.post(key, ping, { { "Origin", "http://127.0.0.1" } }).status, 403);
+        UPDRAFT_COMPARE(bench.c.post(key, ping, { { "Origin", "http://127.0.0.1" } }).status, 403);
 
         for (const char* method : { "GET", "DELETE", "PUT" })
         {
-            UPDRAFT_COMPARE(b.c.post(key, ping, {}, method).status, 405);
+            UPDRAFT_COMPARE(bench.c.post(key, ping, {}, method).status, 405);
         }
 
         // nowhere else, whatever it is for
@@ -303,9 +303,9 @@ public:
                 continue;
             }
 
-            const auto a =
-                b.s.call(std::string(e.method), base::Text::replaceAll(std::string(e.pattern), "*", "x"), key);
-            REQUIRE_MESSAGE(a.status == 401, std::string(e.pattern));
+            const auto answer =
+                bench.s.call(std::string(e.method), base::Text::replaceAll(std::string(e.pattern), "*", "x"), key);
+            REQUIRE_MESSAGE(answer.status == 401, std::string(e.pattern));
         }
 
         AccountsServer off;
@@ -316,28 +316,28 @@ public:
     // One key, one limit; another one is not held up.
     void aKeyThatAsksTooOftenWaits()
     {
-        Bench b;
+        Bench bench;
         const Json ping = json(R"({"jsonrpc":"2.0","id":1,"method":"ping"})");
-        const std::string busy = b.c.key(b.op, "read");
-        const std::string other = b.c.key(b.op, "read", "other");
+        const std::string busy = bench.c.key(bench.op, "read");
+        const std::string other = bench.c.key(bench.op, "read", "other");
         int refused = 0;
 
         for (int i = 0; i < 125; ++i)
         {
-            refused += b.c.post(busy, ping).status == 429;
+            refused += bench.c.post(busy, ping).status == 429;
         }
 
         UPDRAFT_COMPARE(refused, 5);
-        UPDRAFT_COMPARE(b.c.post(other, ping).status, 200);
-        b.s.clock += 1;
-        UPDRAFT_COMPARE(b.c.post(busy, ping).status, 200);
+        UPDRAFT_COMPARE(bench.c.post(other, ping).status, 200);
+        bench.s.clock += 1;
+        UPDRAFT_COMPARE(bench.c.post(busy, ping).status, 200);
     }
 
     // Every tool with every key: what the list shows is what can be called, and neither is more than role and key
     // allow.
     void whatEachKeyMayDo()
     {
-        Bench b;
+        Bench bench;
         const auto level = [](accounts::Access a)
         {
             return a == accounts::Access::Viewer     ? Role::Viewer
@@ -346,7 +346,7 @@ public:
         };
 
         for (const auto& [role, session] :
-             { std::pair{ Role::Viewer, b.viewer }, { Role::Operator, b.op }, { Role::Admin, b.admin } })
+             { std::pair{ Role::Viewer, bench.viewer }, { Role::Operator, bench.op }, { Role::Admin, bench.admin } })
         {
             for (const char* scopes :
                  { "read", "read private", "read change", "read private change", "read private change approve" })
@@ -362,12 +362,12 @@ public:
                     has.insert(one.asString());
                 }
 
-                const auto made = b.s.call("POST", "/admin/access-keys", session,
-                                           Json()
-                                               .set("password", AccountsServer::kPassword)
-                                               .set("name", scopes)
-                                               .set("scopes", asked)
-                                               .set("days", 1));
+                const auto made = bench.s.call("POST", "/admin/access-keys", session,
+                                               Json()
+                                                   .set("password", AccountsServer::kPassword)
+                                                   .set("name", scopes)
+                                                   .set("scopes", asked)
+                                                   .set("days", 1));
                 REQUIRE_MESSAGE((made.status == (grantable ? 200 : 400)), (std::string(scopes) + made.text));
 
                 if (!grantable)
@@ -376,7 +376,7 @@ public:
                 }
 
                 const std::string key = made.body["key"].asString();
-                const auto shown = b.c.tools(key);
+                const auto shown = bench.c.tools(key);
                 for (const auto& e : McpTools::all())
                 {
                     const auto* at = McpTools::endpoint(e);
@@ -386,7 +386,7 @@ public:
 
                     if (!may)
                     {
-                        REQUIRE(b.c.call(key, e.tool.name)
+                        REQUIRE(bench.c.call(key, e.tool.name)
                                     .failure.starts_with("Unknown tool, or this access key may not use it"));
                     }
                 }
@@ -396,41 +396,41 @@ public:
 
     void aKeyIsNeverMoreThanItsOwner()
     {
-        Bench b;
-        const std::string id = b.s.server().accounts().store().byName("admin")->id;
-        const std::string key = b.c.key(b.admin, "read private change approve");
-        REQUIRE(b.c.tools(key).contains("change_policy"));
-        b.s.add("boss", Role::Admin);
-        const std::string boss = b.s.token("boss");
-        b.s.enrol(boss);
-        UPDRAFT_COMPARE(b.s.call("PUT", "/admin/accounts/" + id, boss, Json().set("role", "viewer")).status, 200);
-        const auto left = b.c.tools(key);
+        Bench bench;
+        const std::string id = bench.s.server().accounts().store().byName("admin")->id;
+        const std::string key = bench.c.key(bench.admin, "read private change approve");
+        REQUIRE(bench.c.tools(key).contains("change_policy"));
+        bench.s.add("boss", Role::Admin);
+        const std::string boss = bench.s.token("boss");
+        bench.s.enrol(boss);
+        UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/accounts/" + id, boss, Json().set("role", "viewer")).status, 200);
+        const auto left = bench.c.tools(key);
         REQUIRE((!left.contains("change_policy") && !left.contains("set_rule") && !left.contains("get_audit_log")));
-        UPDRAFT_COMPARE(b.s.call("PUT", "/admin/accounts/" + id, boss, Json().set("enabled", false)).status, 200);
-        UPDRAFT_COMPARE(b.c.post(key, json(R"({"jsonrpc":"2.0","id":1,"method":"ping"})")).status, 401);
+        UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/accounts/" + id, boss, Json().set("enabled", false)).status, 200);
+        UPDRAFT_COMPARE(bench.c.post(key, json(R"({"jsonrpc":"2.0","id":1,"method":"ping"})")).status, 401);
     }
 
     void keysEnd()
     {
-        Bench b;
+        Bench bench;
         const Json ping = json(R"({"jsonrpc":"2.0","id":1,"method":"ping"})");
         const auto works = [&](const std::string& key)
         {
-            return b.c.post(key, ping).status == 200;
+            return bench.c.post(key, ping).status == 200;
         };
 
-        const std::string day = b.c.key(b.op, "read", "a day", 1);
-        const std::string month = b.c.key(b.op, "read", "a month", 30);
-        const std::string gone = b.c.key(b.op, "read", "gone", 30);
+        const std::string day = bench.c.key(bench.op, "read", "a day", 1);
+        const std::string month = bench.c.key(bench.op, "read", "a month", 30);
+        const std::string gone = bench.c.key(bench.op, "read", "gone", 30);
         const auto list = [&](const std::string& who)
         {
-            return b.s.call("GET", "/admin/access-keys", who).body["keys"];
+            return bench.s.call("GET", "/admin/access-keys", who).body["keys"];
         };
 
-        REQUIRE((list(b.op).size() == 3 && list(b.viewer).size() == 0 && list(b.admin).size() == 3 &&
-                 b.s.call("GET", "/admin/access-keys", b.op).text.find(month) == std::string::npos));
+        REQUIRE((list(bench.op).size() == 3 && list(bench.viewer).size() == 0 && list(bench.admin).size() == 3 &&
+                 bench.s.call("GET", "/admin/access-keys", bench.op).text.find(month) == std::string::npos));
 
-        const Json mine = list(b.op);
+        const Json mine = list(bench.op);
         for (const Json& k : mine.array())
         {
             if (k["name"].asString() != "gone")
@@ -438,24 +438,26 @@ public:
                 continue;
             }
 
-            UPDRAFT_COMPARE(b.s.call("DELETE", "/admin/access-keys/" + k["id"].asString(), b.viewer).status, 404);
-            UPDRAFT_COMPARE(b.s.call("DELETE", "/admin/access-keys/" + k["id"].asString(), b.op).status, 200);
+            UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/access-keys/" + k["id"].asString(), bench.viewer).status,
+                            404);
+            UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/access-keys/" + k["id"].asString(), bench.op).status, 200);
         }
 
         REQUIRE((!works(gone) && works(day) && works(month)));
-        b.s.clock += 24 * 3600;
+        bench.s.clock += 24 * 3600;
         REQUIRE((!works(day) && works(month)));
         // one switch for all of them
-        b.s.clock += 1;
-        const std::string admin = b.s.token("admin");
-        UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", admin, Json().set("access_keys", false)).status, 200);
+        bench.s.clock += 1;
+        const std::string admin = bench.s.token("admin");
+        UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/settings", admin, Json().set("access_keys", false)).status, 200);
         REQUIRE(!works(month));
-        UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", admin, Json().set("access_keys", true)).status, 200);
+        UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/settings", admin, Json().set("access_keys", true)).status, 200);
         REQUIRE(works(month));
         // a new password ends what the old one made
-        const std::string op = b.s.token("operator");
-        UPDRAFT_COMPARE(b.s.call("POST", "/admin/session/password", op,
-                                 Json().set("current", AccountsServer::kPassword).set("new", "another made up one"))
+        const std::string op = bench.s.token("operator");
+        UPDRAFT_COMPARE(bench.s
+                            .call("POST", "/admin/session/password", op,
+                                  Json().set("current", AccountsServer::kPassword).set("new", "another made up one"))
                             .status,
                         200);
         REQUIRE(!works(month));
@@ -463,17 +465,17 @@ public:
 
     void whatMakingAKeyRefuses()
     {
-        Bench b;
+        Bench bench;
         const auto make = [&](Json body, const std::string& who)
         {
-            return b.s.call("POST", "/admin/access-keys", who,
-                            body.contains("password") ? body : body.set("password", AccountsServer::kPassword));
+            return bench.s.call("POST", "/admin/access-keys", who,
+                                body.contains("password") ? body : body.set("password", AccountsServer::kPassword));
         };
 
         const Json good = Json().set("name", "one").set("scopes", words("read")).set("days", 5);
-        UPDRAFT_COMPARE(make(good, b.op).status, 200);
-        UPDRAFT_COMPARE(make(good, b.op).status, 400); // the name again
-        UPDRAFT_COMPARE(make(Json(good).set("name", "two").set("password", "wrong"), b.op).status, 403);
+        UPDRAFT_COMPARE(make(good, bench.op).status, 200);
+        UPDRAFT_COMPARE(make(good, bench.op).status, 400); // the name again
+        UPDRAFT_COMPARE(make(Json(good).set("name", "two").set("password", "wrong"), bench.op).status, 403);
 
         for (const auto& [field, value] :
              std::vector<std::pair<const char*, Json>>
@@ -490,90 +492,92 @@ public:
                  { "scopes", words("read approve") }
              })
         {
-            REQUIRE_MESSAGE(make(Json(good).set("name", "other").set(field, value), b.op).status == 400, field);
+            REQUIRE_MESSAGE(make(Json(good).set("name", "other").set(field, value), bench.op).status == 400, field);
         }
 
-        UPDRAFT_COMPARE(b.s.call("POST", "/admin/access-keys", "shared", good).status, 403);
+        UPDRAFT_COMPARE(bench.s.call("POST", "/admin/access-keys", "shared", good).status, 403);
     }
 
     void readsTheFleet()
     {
-        Bench b;
-        b.machine();
-        b.machine("ffffeeeeddddccccbbbbaaaa99998888", 500);
-        const std::string key = b.c.key(b.viewer, "read");
-        const Json all = b.c.good(key, "list_machines", json(R"({"fields":["id","label"],"limit":1})"));
+        Bench bench;
+        bench.machine();
+        bench.machine("ffffeeeeddddccccbbbbaaaa99998888", 500);
+        const std::string key = bench.c.key(bench.viewer, "read");
+        const Json all = bench.c.good(key, "list_machines", json(R"({"fields":["id","label"],"limit":1})"));
         REQUIRE_MESSAGE((all["machines"].size() == 1 && all["total_entries"].asInt() == 2 &&
                          all["next_offset"].asInt() == 1 && all["machines"][0].size() == 2),
                         all.dump());
-        REQUIRE(!b.c.good(key, "list_machines", json(R"({"offset":1})")).contains("next_offset"));
-        const Json low = b.c.good(key, "list_machines", json(R"({"where":"disk.free < 10 GB"})"));
+        REQUIRE(!bench.c.good(key, "list_machines", json(R"({"offset":1})")).contains("next_offset"));
+        const Json low = bench.c.good(key, "list_machines", json(R"({"where":"disk.free < 10 GB"})"));
         REQUIRE((low["machines"].size() == 1 && low["machines"][0]["id"].asString() == AccountsServer::kMachine));
-        REQUIRE(b.c.call(key, "list_machines", json(R"({"where":"dsk.free < 10"})")).failure.find("dsk") !=
+        REQUIRE(bench.c.call(key, "list_machines", json(R"({"where":"dsk.free < 10"})")).failure.find("dsk") !=
                 std::string::npos);
-        UPDRAFT_COMPARE(b.c.good(key, "get_machine", Json().set("machine", AccountsServer::kMachine))["id"].asString(),
-                        std::string(AccountsServer::kMachine));
+        UPDRAFT_COMPARE(
+            bench.c.good(key, "get_machine", Json().set("machine", AccountsServer::kMachine))["id"].asString(),
+            std::string(AccountsServer::kMachine));
 
         for (const char* path : { "../accounts", "x/installs", "", ".." })
         {
-            REQUIRE(!b.c.call(key, "get_machine", Json().set("machine", path)).failure.empty());
+            REQUIRE(!bench.c.call(key, "get_machine", Json().set("machine", path)).failure.empty());
         }
 
-        REQUIRE(b.c.good(key, "get_rule_language")["text"].asString().find("disk") != std::string::npos);
-        REQUIRE(b.c.good(key, "get_settings_reference")["settings"].size() > 20);
-        const Json none = b.c.good(key, "get_policy");
+        REQUIRE(bench.c.good(key, "get_rule_language")["text"].asString().find("disk") != std::string::npos);
+        REQUIRE(bench.c.good(key, "get_settings_reference")["settings"].size() > 20);
+        const Json none = bench.c.good(key, "get_policy");
         REQUIRE((none["policy"].isNull() && none["base"].asString().empty()));
     }
 
     // One entry of a list changes, the others stay, and never over what somebody else did meanwhile.
     void changesOneRuleAtATime()
     {
-        Bench b;
-        b.machine();
-        const std::string full = b.c.key(b.op, "read private change");
-        const std::string blind = b.c.key(b.op, "read change", "blind");
+        Bench bench;
+        bench.machine();
+        const std::string full = bench.c.key(bench.op, "read private change");
+        const std::string blind = bench.c.key(bench.op, "read change", "blind");
         const auto revision = [&](const std::string& key)
         {
-            return b.c.good(key, "list_rules")["revision"];
+            return bench.c.good(key, "list_rules")["revision"];
         };
 
         const Json first = revision(full);
-        const Json made = b.c.good(full, "set_rule",
-                                   Json()
-                                       .set("text", "rule disk \"Room\": disk.free >= 10 GB")
-                                       .set("revision", first)
-                                       .set("fix", json(R"({"interpreter":"sh","script":"echo secret-script"})")));
+        const Json made = bench.c.good(full, "set_rule",
+                                       Json()
+                                           .set("text", "rule disk \"Room\": disk.free >= 10 GB")
+                                           .set("revision", first)
+                                           .set("fix", json(R"({"interpreter":"sh","script":"echo secret-script"})")));
         REQUIRE(made["revision"] == revision(full));
         REQUIRE(revision(blind) == revision(full)); // though it isn't shown the script
-        REQUIRE(b.c.good(blind, "list_rules").dump().find("secret-script") == std::string::npos);
-        REQUIRE(b.c.good(full, "list_rules").dump().find("secret-script") != std::string::npos);
-        REQUIRE(b.c.call(full, "set_rule", Json().set("text", "rule other: disk.free >= 1 GB").set("revision", first))
-                    .failure.find("Someone else") != std::string::npos);
-        b.c.good(blind, "set_rule",
-                 Json().set("text", "rule other: disk.free >= 1 GB").set("revision", revision(blind)));
-        const Json next = b.c.good(
+        REQUIRE(bench.c.good(blind, "list_rules").dump().find("secret-script") == std::string::npos);
+        REQUIRE(bench.c.good(full, "list_rules").dump().find("secret-script") != std::string::npos);
+        REQUIRE(
+            bench.c.call(full, "set_rule", Json().set("text", "rule other: disk.free >= 1 GB").set("revision", first))
+                .failure.find("Someone else") != std::string::npos);
+        bench.c.good(blind, "set_rule",
+                     Json().set("text", "rule other: disk.free >= 1 GB").set("revision", revision(blind)));
+        const Json next = bench.c.good(
             blind, "set_rule",
             Json().set("text", "rule disk \"More room\": disk.free >= 20 GB").set("revision", revision(blind)));
         REQUIRE(next["revision"] == revision(full));
-        const Json rules = b.s.call("GET", "/admin/rules", b.op).body["rules"];
+        const Json rules = bench.s.call("GET", "/admin/rules", bench.op).body["rules"];
         REQUIRE((rules.size() == 2 && rules[0]["title"].asString() == "More room" &&
                  rules[0]["fix"]["script"].asString() == "echo secret-script" && rules[1]["id"].asString() == "other"));
 
         for (const char* bad : { "nonsense", "rule a: disk.free >= 1 GB\nrule b: disk.free >= 1 GB", "" })
         {
-            REQUIRE(
-                !b.c.call(full, "set_rule", Json().set("text", bad).set("revision", revision(full))).failure.empty());
+            REQUIRE(!bench.c.call(full, "set_rule", Json().set("text", bad).set("revision", revision(full)))
+                         .failure.empty());
         }
 
-        b.c.good(
+        bench.c.good(
             full, "set_rule",
             Json().set("text", "rule disk: disk.free >= 20 GB").set("revision", revision(full)).set("fix", Json()));
-        REQUIRE(!b.s.call("GET", "/admin/rules", b.op).body["rules"][0].contains("fix"));
-        b.c.good(full, "remove_rule", Json().set("id", "other").set("revision", revision(full)));
-        REQUIRE(
-            !b.c.call(full, "remove_rule", Json().set("id", "other").set("revision", revision(full))).failure.empty());
-        UPDRAFT_COMPARE(b.s.call("GET", "/admin/rules", b.op).body["rules"].size(), std::size_t(1));
-        const std::string record = b.s.call("GET", "/admin/audit?limit=200", b.op).text;
+        REQUIRE(!bench.s.call("GET", "/admin/rules", bench.op).body["rules"][0].contains("fix"));
+        bench.c.good(full, "remove_rule", Json().set("id", "other").set("revision", revision(full)));
+        REQUIRE(!bench.c.call(full, "remove_rule", Json().set("id", "other").set("revision", revision(full)))
+                     .failure.empty());
+        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/rules", bench.op).body["rules"].size(), std::size_t(1));
+        const std::string record = bench.s.call("GET", "/admin/audit?limit=200", bench.op).text;
         REQUIRE((record.find("operator via key laptop") != std::string::npos &&
                  record.find("operator via key blind") != std::string::npos &&
                  record.find("updraft_key_") == std::string::npos));
@@ -581,43 +585,45 @@ public:
 
     void sortsAndTags()
     {
-        Bench b;
-        b.machine();
-        const std::string key = b.c.key(b.admin, "read private change approve");
+        Bench bench;
+        bench.machine();
+        const std::string key = bench.c.key(bench.admin, "read private change approve");
         const Json id = AccountsServer::kMachine;
         const Json machines = Json(Json::Array{ id });
-        b.c.good(key, "tag_machines", Json().set("machines", machines).set("add", words("lab old")));
-        b.c.good(key, "set_machine_about",
-                 Json().set("machine", id).set("remove", words("old")).set("note", "In the corner"));
-        const Json m = b.c.good(key, "get_machine", Json().set("machine", id));
-        REQUIRE_MESSAGE((m["tags"].size() == 1 && m.dump().find("In the corner") != std::string::npos), m.dump());
-        const std::size_t before = b.c.good(key, "list_categories")["categories"].size();
-        b.c.good(key, "set_category",
-                 json(R"({"id":"floor","name":"Floor","values":[{"id":"one","name":"First"}]})")
-                     .set("revision", b.c.good(key, "list_categories")["revision"]));
-        UPDRAFT_COMPARE(b.c.good(key, "list_categories")["categories"].size(), before + 1);
-        b.c.good(key, "set_machine_categories",
-                 Json().set("machines", machines).set("set", Json().set("floor", "one")));
-        REQUIRE(!b.c.call(key, "remove_category",
-                          Json().set("id", "floor").set("revision", b.c.good(key, "list_categories")["revision"]))
+        bench.c.good(key, "tag_machines", Json().set("machines", machines).set("add", words("lab old")));
+        bench.c.good(key, "set_machine_about",
+                     Json().set("machine", id).set("remove", words("old")).set("note", "In the corner"));
+        const Json good = bench.c.good(key, "get_machine", Json().set("machine", id));
+        REQUIRE_MESSAGE((good["tags"].size() == 1 && good.dump().find("In the corner") != std::string::npos),
+                        good.dump());
+        const std::size_t before = bench.c.good(key, "list_categories")["categories"].size();
+        bench.c.good(key, "set_category",
+                     json(R"({"id":"floor","name":"Floor","values":[{"id":"one","name":"First"}]})")
+                         .set("revision", bench.c.good(key, "list_categories")["revision"]));
+        UPDRAFT_COMPARE(bench.c.good(key, "list_categories")["categories"].size(), before + 1);
+        bench.c.good(key, "set_machine_categories",
+                     Json().set("machines", machines).set("set", Json().set("floor", "one")));
+        REQUIRE(!bench.c
+                     .call(key, "remove_category",
+                           Json().set("id", "floor").set("revision", bench.c.good(key, "list_categories")["revision"]))
                      .failure.empty());
-        b.c.good(key, "set_smart_group",
-                 json(R"({"id":"full","name":"Full","where":"disk.free < 10 GB"})")
-                     .set("revision", b.c.good(key, "list_smart_groups")["revision"]));
-        const Json reach = b.c.good(key, "preview_assignment", json(R"({"target":{"smart":["full"]}})"));
+        bench.c.good(key, "set_smart_group",
+                     json(R"({"id":"full","name":"Full","where":"disk.free < 10 GB"})")
+                         .set("revision", bench.c.good(key, "list_smart_groups")["revision"]));
+        const Json reach = bench.c.good(key, "preview_assignment", json(R"({"target":{"smart":["full"]}})"));
         REQUIRE((reach["machines"].size() == 1 && reach["undetermined"].asInt() == 0));
-        b.c.good(key, "remove_smart_group",
-                 Json().set("id", "full").set("revision", b.c.good(key, "list_smart_groups")["revision"]));
-        const Json groups = b.c.good(key, "list_smart_groups");
+        bench.c.good(key, "remove_smart_group",
+                     Json().set("id", "full").set("revision", bench.c.good(key, "list_smart_groups")["revision"]));
+        const Json groups = bench.c.good(key, "list_smart_groups");
         REQUIRE((groups["groups"].size() == 0 && groups["total_entries"].asInt() == 0));
     }
 
     // A key can change when there is an alert, never who hears of it.
     void alertsStayWhereTheyGo()
     {
-        Bench b;
-        const std::string key = b.c.key(b.admin, "read private change");
-        const Json was = b.s.call("GET", "/admin/alerts/settings", b.admin).body["settings"];
+        Bench bench;
+        const std::string key = bench.c.key(bench.admin, "read private change");
+        const Json was = bench.s.call("GET", "/admin/alerts/settings", bench.admin).body["settings"];
         const Json hook = Json(was).set(
             "webhook",
             json(R"({"on":true,"url":"https://hooks.example.com/x","secret":"made-up-secret-of-the-hook"})"));
@@ -628,21 +634,21 @@ public:
             sent.set(name, value);
         }
 
-        const auto saved = b.s.call("PUT", "/admin/alerts/settings", b.admin, sent);
+        const auto saved = bench.s.call("PUT", "/admin/alerts/settings", bench.admin, sent);
         REQUIRE_MESSAGE(saved.status == 200, saved.text);
-        b.c.good(
+        bench.c.good(
             key, "set_alert_limits",
             json(R"({"contact":{"on":true,"minutes":90,"tag":""},"quiet":{"on":true,"from":"22:00","to":"06:00"}})"));
-        const Json now = b.c.good(key, "get_alert_settings")["settings"];
+        const Json now = bench.c.good(key, "get_alert_settings")["settings"];
         REQUIRE_MESSAGE((now["contact"]["minutes"].asInt() == 90 &&
                          now["webhook"]["url"].asString() == "https://hooks.example.com/x" &&
                          now["webhook"]["secret_set"].asBool()),
                         now.dump());
         REQUIRE(now.dump().find("made-up-secret-of-the-hook") == std::string::npos);
         // nor does a change tell what the key may not read
-        const std::string blind = b.c.key(b.admin, "read change", "blind");
-        REQUIRE(!b.c.call(blind, "get_alert_settings").failure.empty());
-        const Json said = b.c.good(blind, "set_alert_limits", json(R"({"help":true})"));
+        const std::string blind = bench.c.key(bench.admin, "read change", "blind");
+        REQUIRE(!bench.c.call(blind, "get_alert_settings").failure.empty());
+        const Json said = bench.c.good(blind, "set_alert_limits", json(R"({"help":true})"));
         REQUIRE_MESSAGE((said["settings"]["help"].asBool() && said["settings"]["contact"]["minutes"].asInt() == 90 &&
                          said.size() == 1 && said["settings"].size() == 6 &&
                          said.dump().find("hooks.example.com") == std::string::npos),
@@ -650,91 +656,94 @@ public:
 
         for (const char* part : { "webhook", "mail" })
         {
-            REQUIRE(
-                b.c.call(key, "set_alert_limits", Json().set(part, Json::Object{})).failure.find("unknown argument") !=
-                std::string::npos);
+            REQUIRE(bench.c.call(key, "set_alert_limits", Json().set(part, Json::Object{}))
+                        .failure.find("unknown argument") != std::string::npos);
         }
 
-        REQUIRE(!b.c.call(key, "set_alert_limits").failure.empty());
+        REQUIRE(!bench.c.call(key, "set_alert_limits").failure.empty());
     }
 
     // The server signs for a key only when an admin said so while making it.
     void theServerApprovesForAKeyThatMay()
     {
-        test::ApprovalBench b;
-        b.s->options().mcp = true;
-        b.admit();
-        b.s->options().mcp = true;
-        std::string session = b.admin;
-        b.s->stop();
-        b.s->start();
+        test::ApprovalBench bench;
+        bench.s->options().mcp = true;
+        bench.admit();
+        bench.s->options().mcp = true;
+        std::string session = bench.admin;
+        bench.s->stop();
+        bench.s->start();
 
-        const Client c
+        const Client client
         {
-            *b.s
+            *bench.s
         };
 
-        const auto r = b.change(test::ApprovalBench::promote("1.0.0"));
-        REQUIRE_MESSAGE(r.status == 200, r.text);
-        const std::string signs = c.key(session, "read private change approve", "signs");
-        const std::string not_ = c.key(session, "read private change", "not");
-        const Json policy = c.good(signs, "get_policy");
-        UPDRAFT_COMPARE(policy["base"].asString(), b.base());
+        const auto result = bench.change(test::ApprovalBench::promote("1.0.0"));
+        REQUIRE_MESSAGE(result.status == 200, result.text);
+        const std::string signs = client.key(session, "read private change approve", "signs");
+        const std::string not_ = client.key(session, "read private change", "not");
+        const Json policy = client.good(signs, "get_policy");
+        UPDRAFT_COMPARE(policy["base"].asString(), bench.base());
         const Json change = Json().set("base", policy["base"]).set("changes", test::ApprovalBench::promote("1.1.0"));
-        REQUIRE(!c.call(not_, "change_policy", change).failure.empty());
-        UPDRAFT_COMPARE(b.base(), policy["base"].asString());
-        const Json done = c.good(signs, "change_policy", change);
-        REQUIRE((done["base"].asString() == b.base() && !done.contains("file") && b.machineSays().empty()));
-        REQUIRE(!c.call(signs, "change_policy", change).failure.empty()); // it goes by an older one
-        REQUIRE(b.recorded("policy-signed", "ada via key signs"));
-        REQUIRE(c.call(signs, "change_catalog",
-                       Json().set("base", "").set("changes", json(R"([{"do":"grant","text":"x","signatures":"y"}])")))
-                    .failure.find("person") != std::string::npos);
-        c.good(signs, "change_machine_settings",
-               json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":30}})"));
-        REQUIRE(c.good(signs, "list_settings")["layers"].size() == 1);
-        const std::string blind = c.key(session, "read approve", "blind");
-        REQUIRE(!c.call(blind, "list_settings").failure.empty());
-        const Json told = c.good(blind, "change_machine_settings",
-                                 json(R"({"scope":"fleet","name":"","set":{"report.telemetry":true}})"));
+        REQUIRE(!client.call(not_, "change_policy", change).failure.empty());
+        UPDRAFT_COMPARE(bench.base(), policy["base"].asString());
+        const Json done = client.good(signs, "change_policy", change);
+        REQUIRE((done["base"].asString() == bench.base() && !done.contains("file") && bench.machineSays().empty()));
+        REQUIRE(!client.call(signs, "change_policy", change).failure.empty()); // it goes by an older one
+        REQUIRE(bench.recorded("policy-signed", "ada via key signs"));
+        REQUIRE(
+            client
+                .call(signs, "change_catalog",
+                      Json().set("base", "").set("changes", json(R"([{"do":"grant","text":"x","signatures":"y"}])")))
+                .failure.find("person") != std::string::npos);
+        client.good(signs, "change_machine_settings",
+                    json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":30}})"));
+        REQUIRE(client.good(signs, "list_settings")["layers"].size() == 1);
+        const std::string blind = client.key(session, "read approve", "blind");
+        REQUIRE(!client.call(blind, "list_settings").failure.empty());
+        const Json told = client.good(blind, "change_machine_settings",
+                                      json(R"({"scope":"fleet","name":"","set":{"report.telemetry":true}})"));
         REQUIRE_MESSAGE((told["changed"].size() == 1 && told.contains("waiting") &&
                          told.dump().find("check_interval_minutes") == std::string::npos),
                         told.dump());
-        REQUIRE(!c.call(not_, "change_machine_settings",
-                        json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":31}})"))
+        REQUIRE(!client
+                     .call(not_, "change_machine_settings",
+                           json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":31}})"))
                      .failure.empty());
     }
 
     // An AI proposes; whatever it says, nothing gets to a machine from here.
     void draftsWaitForAPerson()
     {
-        Bench b;
-        b.machine();
-        const std::string key = b.c.key(b.op, "read change");
-        const std::string reads = b.c.key(b.op, "read private", "reads");
+        Bench bench;
+        bench.machine();
+        const std::string key = bench.c.key(bench.op, "read change");
+        const std::string reads = bench.c.key(bench.op, "read private", "reads");
         const Json here = Json(Json::Array{ Json(AccountsServer::kMachine) });
-        const Json made = b.c.good(key, "draft_script",
-                                   Json()
-                                       .set("interpreter", "sh")
-                                       .set("body", "echo made-up-script")
-                                       .set("reason", "The disk is full")
-                                       .set("machines", here)
-                                       .set("timeout_sec", 60));
+        const Json made = bench.c.good(key, "draft_script",
+                                       Json()
+                                           .set("interpreter", "sh")
+                                           .set("body", "echo made-up-script")
+                                           .set("reason", "The disk is full")
+                                           .set("machines", here)
+                                           .set("timeout_sec", 60));
         const std::string id = made["id"].asString();
-        UPDRAFT_COMPARE(b.c.good(key, "get_draft", Json().set("draft", id))["state"].asString(),
+        UPDRAFT_COMPARE(bench.c.good(key, "get_draft", Json().set("draft", id))["state"].asString(),
                         std::string("waiting"));
-        REQUIRE(b.c.good(key, "get_draft", Json().set("draft", id)).dump().find("made-up-script") == std::string::npos);
-        REQUIRE(!b.c.call(key, "list_drafts").failure.empty()); // the script is for `private`
-        const Json all = b.c.good(reads, "list_drafts")["drafts"];
+        REQUIRE(bench.c.good(key, "get_draft", Json().set("draft", id)).dump().find("made-up-script") ==
+                std::string::npos);
+        REQUIRE(!bench.c.call(key, "list_drafts").failure.empty()); // the script is for `private`
+        const Json all = bench.c.good(reads, "list_drafts")["drafts"];
         REQUIRE_MESSAGE((all.size() == 1 && all[0]["by"].asString() == "operator via key laptop" &&
                          all[0]["reason"].asString() == "The disk is full"),
                         all.dump());
         std::string why;
-        const auto c = fleet::CommandDraft::open(all[0]["payload"].asString(), &why);
-        REQUIRE_MESSAGE((c && c->script.body == "echo made-up-script" && c->script.timeoutSec == 60 &&
-                         c->machines == std::vector<std::string>{ AccountsServer::kMachine }),
+        const auto draft = fleet::CommandDraft::open(all[0]["payload"].asString(), &why);
+        REQUIRE_MESSAGE((draft && draft->script.body == "echo made-up-script" && draft->script.timeoutSec == 60 &&
+                         draft->machines == std::vector<std::string>{ AccountsServer::kMachine }),
                         why);
-        UPDRAFT_COMPARE(b.s.call("GET", "/admin/commands", b.op).body["commands"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/commands", bench.op).body["commands"].size(), std::size_t(0));
 
         // one of each other kind
         const Json base = Json().set("reason", "why").set("machines", here);
@@ -757,26 +766,28 @@ public:
                 }
             })
         {
-            Json a = base;
+            Json otherBase = base;
 
             for (const auto& [n, v] : json(more).object())
             {
-                a.set(n, v);
+                otherBase.set(n, v);
             }
 
-            REQUIRE(!b.c.good(key, tool, a)["id"].asString().empty());
+            REQUIRE(!bench.c.good(key, tool, otherBase)["id"].asString().empty());
         }
 
         // what is no draft
         const Json install = Json(base).set("product", "acme-app").set("version", "2.1.0");
-        REQUIRE(!b.c.call(key, "draft_install", Json(install).set("version", "new")).failure.empty());
-        REQUIRE(!b.c.call(key, "draft_install",
-                          Json().set("reason", "why").set("product", "acme-app").set("version", "2.1.0"))
+        REQUIRE(!bench.c.call(key, "draft_install", Json(install).set("version", "new")).failure.empty());
+        REQUIRE(!bench.c
+                     .call(key, "draft_install",
+                           Json().set("reason", "why").set("product", "acme-app").set("version", "2.1.0"))
                      .failure.empty()); // for nobody
-        REQUIRE(!b.c.call(key, "draft_install", Json(install).set("reason", " ")).failure.empty());
+        REQUIRE(!bench.c.call(key, "draft_install", Json(install).set("reason", " ")).failure.empty());
         const auto post = [&](const char* command)
         {
-            return b.s.call("POST", "/admin/drafts", b.op, Json().set("reason", "why").set("command", json(command)));
+            return bench.s.call("POST", "/admin/drafts", bench.op,
+                                Json().set("reason", "why").set("command", json(command)));
         };
 
         for (const char* no :
@@ -791,27 +802,28 @@ public:
             REQUIRE_MESSAGE(post(no).status == 400, no);
         }
 
-        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts", b.viewer, Json()).status, 403);
+        UPDRAFT_COMPARE(bench.s.call("POST", "/admin/drafts", bench.viewer, Json()).status, 403);
 
         // decided once, by a person, and the script is gone
         UPDRAFT_COMPARE(
-            b.s.call("POST", "/admin/drafts/" + id + "/sent", b.op, Json().set("command", "made-up")).status, 400);
-        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts/" + id + "/decline", b.viewer, Json()).status, 403);
-        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts/" + id + "/decline", b.op, Json()).status, 200);
-        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts/" + id + "/decline", b.op, Json()).status, 404);
-        UPDRAFT_COMPARE(b.c.good(key, "get_draft", Json().set("draft", id))["state"].asString(),
+            bench.s.call("POST", "/admin/drafts/" + id + "/sent", bench.op, Json().set("command", "made-up")).status,
+            400);
+        UPDRAFT_COMPARE(bench.s.call("POST", "/admin/drafts/" + id + "/decline", bench.viewer, Json()).status, 403);
+        UPDRAFT_COMPARE(bench.s.call("POST", "/admin/drafts/" + id + "/decline", bench.op, Json()).status, 200);
+        UPDRAFT_COMPARE(bench.s.call("POST", "/admin/drafts/" + id + "/decline", bench.op, Json()).status, 404);
+        UPDRAFT_COMPARE(bench.c.good(key, "get_draft", Json().set("draft", id))["state"].asString(),
                         std::string("declined"));
-        REQUIRE(b.s.call("GET", "/admin/drafts", b.op).text.find("made-up-script") == std::string::npos);
-        REQUIRE(!b.c.call(key, "get_draft", Json().set("draft", "draft-0")).failure.empty());
-        const std::string record = b.s.call("GET", "/admin/audit?limit=200", b.op).text;
+        REQUIRE(bench.s.call("GET", "/admin/drafts", bench.op).text.find("made-up-script") == std::string::npos);
+        REQUIRE(!bench.c.call(key, "get_draft", Json().set("draft", "draft-0")).failure.empty());
+        const std::string record = bench.s.call("GET", "/admin/audit?limit=200", bench.op).text;
         REQUIRE((record.find("draft-made") != std::string::npos && record.find("draft-declined") != std::string::npos &&
                  record.find("made-up-script") == std::string::npos));
     }
 
     void draftsFromTheCommandLine()
     {
-        Bench b;
-        b.machine();
+        Bench bench;
+        bench.machine();
         test::TempDir dir;
         const auto at = [&](const char* name)
         {
@@ -841,12 +853,12 @@ public:
             args.insert(args.begin(), { "fleet", "drafts" });
             args.insert(args.end(),
             {
-                "--server", b.s.base(), "--token-file", ::updraft::test::tokenFile(b.op), "--root", at("root.pem"),
-                "--trust", at("trust.json")
+                "--server", bench.s.base(), "--token-file", ::updraft::test::tokenFile(bench.op), "--root",
+                at("root.pem"), "--trust", at("trust.json")
             });
-            const auto r = test::Answered::run(UPDRAFTCTL_EXE, args, answer);
-            said = r.output + r.errorOutput;
-            return r.exitCode;
+            const auto result = test::Answered::run(UPDRAFTCTL_EXE, args, answer);
+            said = result.output + result.errorOutput;
+            return result.exitCode;
         };
 
         const auto has = [&](const char* text)
@@ -856,15 +868,15 @@ public:
 
         const auto draft = [&](const char* command)
         {
-            const auto a = b.s.call("POST", "/admin/drafts", b.op,
-                                    Json().set("reason", "why\x1b[2J").set("command", json(command)));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-            return a.body["id"].asString();
+            const auto otherAnswer = bench.s.call("POST", "/admin/drafts", bench.op,
+                                                  Json().set("reason", "why\x1b[2J").set("command", json(command)));
+            REQUIRE_MESSAGE(otherAnswer.status == 200, otherAnswer.text);
+            return otherAnswer.body["id"].asString();
         };
 
         const auto state = [&](const std::string& id)
         {
-            return b.s.call("GET", "/admin/drafts/" + id, b.op).body["state"].asString();
+            return bench.s.call("GET", "/admin/drafts/" + id, bench.op).body["state"].asString();
         };
 
         const std::string install = draft(R"({"action":"install","product":"acme-app","version":"2.1.0","all":true})");
@@ -883,7 +895,7 @@ public:
         answer = "yes\n";
         UPDRAFT_COMPARE(run({ "approve", install, "--key", at("kim.key") }), 1);
         REQUIRE_MESSAGE(run({ "approve", install, "--key", at("pat.key") }) == 0, said);
-        const Json commands = b.s.call("GET", "/admin/commands", b.op).body["commands"];
+        const Json commands = bench.s.call("GET", "/admin/commands", bench.op).body["commands"];
         REQUIRE_MESSAGE((commands.size() == 1 && commands[0]["product"].asString() == "acme-app"), commands.dump());
         UPDRAFT_COMPARE(state(install), std::string("sent"));
         UPDRAFT_COMPARE(run({ "approve", install, "--key", at("pat.key") }), 1); // once

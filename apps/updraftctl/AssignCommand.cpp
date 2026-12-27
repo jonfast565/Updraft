@@ -60,8 +60,8 @@ constexpr Chooser kChoosers[] =
 
 CommandLine AssignCommand::options()
 {
-    CommandLine p("updraftctl fleet", "Software for machines, and requests for it");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet", "Software for machines, and requests for it");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -76,12 +76,13 @@ CommandLine AssignCommand::options()
 
     for (const Chooser& c : kChoosers)
     {
-        p.add({ c.option, "id", std::string("add: the machines of this ") + c.option + " (repeatable)", "", {}, true });
-        p.add({ std::string("except-") + c.option, "id", "add: but not these (repeatable)", "", {}, true });
+        line.add(
+            { c.option, "id", std::string("add: the machines of this ") + c.option + " (repeatable)", "", {}, true });
+        line.add({ std::string("except-") + c.option, "id", "add: but not these (repeatable)", "", {}, true });
     }
 
-    p.positionals(1, 500, "assign|requests [show|add|confirm|retry|end|approve|deny ...]");
-    return p;
+    line.positionals(1, 500, "assign|requests [show|add|confirm|retry|end|approve|deny ...]");
+    return line;
 }
 
 std::string AssignCommand::machines(std::int64_t n)
@@ -126,54 +127,56 @@ int AssignCommand::fail(const std::string& why)
 
 int AssignCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (!FleetCommand::completeIds(&p, { "machine", "except-machine" }, &why))
+    if (!FleetCommand::completeIds(&line, { "machine", "except-machine" }, &why))
     {
         return fail(why);
     }
 
-    const AssignCommand c(p);
-    const auto& a = c.m_args;
+    const AssignCommand command(line);
+    const auto& otherArgs = command.m_args;
 
-    if (p.positional()[0] == "requests")
+    if (line.positional()[0] == "requests")
     {
-        if (a.empty())
+        if (otherArgs.empty())
         {
-            return c.requests();
+            return command.requests();
         }
 
-        const bool good = a.size() == 2 && (a[0] == "approve" || a[0] == "deny") && number(a[1]);
-        return good ? c.answer(a[1], a[0] == "approve") : bad("say approve or deny, and the number of the request");
+        const bool good =
+            otherArgs.size() == 2 && (otherArgs[0] == "approve" || otherArgs[0] == "deny") && number(otherArgs[1]);
+        return good ? command.answer(otherArgs[1], otherArgs[0] == "approve")
+                    : bad("say approve or deny, and the number of the request");
     }
 
-    if (a.empty())
+    if (otherArgs.empty())
     {
-        return c.list();
+        return command.list();
     }
 
-    if (a[0] == "add")
+    if (otherArgs[0] == "add")
     {
-        return c.add({ a.begin() + 1, a.end() });
+        return command.add({ otherArgs.begin() + 1, otherArgs.end() });
     }
 
     using Verb = int (AssignCommand::*)(const std::string&) const;
@@ -198,14 +201,15 @@ int AssignCommand::run(const std::vector<std::string>& args)
         }
     };
 
-    const auto it = kVerbs.find(a[0]);
+    const auto it = kVerbs.find(otherArgs[0]);
 
     if (it == kVerbs.end())
     {
-        return bad("unknown: assign " + a[0]);
+        return bad("unknown: assign " + otherArgs[0]);
     }
 
-    return a.size() == 2 && number(a[1]) ? (c.*it->second)(a[1]) : bad(a[0] + " needs the number of an assignment");
+    return otherArgs.size() == 2 && number(otherArgs[1]) ? (command.*it->second)(otherArgs[1])
+                                                         : bad(otherArgs[0] + " needs the number of an assignment");
 }
 
 std::optional<Json> AssignCommand::call(const std::string& method, const std::string& path, const Json& body,
@@ -270,27 +274,27 @@ std::string AssignCommand::what(const Json& a)
 int AssignCommand::list() const
 {
     std::string why;
-    const auto r = call("GET", kAssignments, {}, &why);
+    const auto answer = call("GET", kAssignments, {}, &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    if ((*r)["assignments"].size() == 0)
+    if ((*answer)["assignments"].size() == 0)
     {
         std::cout << "nothing is assigned\n";
     }
 
-    for (const Json& a : (*r)["assignments"].array())
+    for (const Json& a : (*answer)["assignments"].array())
     {
         std::cout << a["id"].asInt() << "   " << what(a) << "\n    " << machines(a["machines"].asInt()) << ": "
                   << a["has"].asInt() << " have it, " << a["missing"].asInt() << " not yet, " << a["unknown"].asInt()
                   << " don't tell\n";
 
-        if (const auto n = a["asks"].asInt(); n > 0)
+        if (const auto asks = a["asks"].asInt(); asks > 0)
         {
-            std::cout << "    " << n << " more would get it: updraftctl fleet assign confirm " << a["id"].asInt()
+            std::cout << "    " << asks << " more would get it: updraftctl fleet assign confirm " << a["id"].asInt()
                       << "\n";
         }
     }
@@ -301,17 +305,17 @@ int AssignCommand::list() const
 int AssignCommand::show(const std::string& id) const
 {
     std::string why;
-    const auto a = call("GET", kAssignments + "/" + id, {}, &why);
+    const auto answer = call("GET", kAssignments + "/" + id, {}, &why);
 
-    if (!a)
+    if (!answer)
     {
         return fail(why);
     }
 
-    std::cout << what(*a) << "\n";
+    std::cout << what(*answer) << "\n";
     bool untold = false;
 
-    for (const Json& r : (*a)["rows"].array())
+    for (const Json& r : (*answer)["rows"].array())
     {
         const std::string& state = r["state"].asString();
         const std::string& reason = r["why"].asString();
@@ -337,49 +341,49 @@ Json AssignCommand::target() const
 {
     const auto lists = [this](const std::string& prefix)
     {
-        Json o = Json::Object{};
+        Json object = Json::Object{};
 
         for (const Chooser& c : kChoosers)
         {
-            if (const auto v = m_p.values(prefix + c.option); !v.empty())
+            if (const auto values = m_p.values(prefix + c.option); !values.empty())
             {
-                o.set(c.key, Json(Json::Array(v.begin(), v.end())));
+                object.set(c.key, Json(Json::Array(values.begin(), values.end())));
             }
         }
 
-        return o;
+        return object;
     };
 
-    Json t = lists("");
+    Json json = lists("");
 
     if (m_p.isSet("all"))
     {
-        t.set("all", true);
+        json.set("all", true);
     }
 
-    if (t.size() == 0)
+    if (json.size() == 0)
     {
         return {};
     }
 
     if (Json except = lists("except-"); except.size() > 0)
     {
-        t.set("except", std::move(except));
+        json.set("except", std::move(except));
     }
 
-    return t;
+    return json;
 }
 
 int AssignCommand::add(const std::vector<std::string>& packages) const
 {
-    const Json t = target();
+    const Json json = target();
 
     if (packages.empty() != m_p.isSet("collection"))
     {
         return bad("name packages, or one --collection");
     }
 
-    if (t.isNull())
+    if (json.isNull())
     {
         return bad("say which machines: --all, --group, --tag, --smart-group or --machine");
     }
@@ -390,29 +394,29 @@ int AssignCommand::add(const std::vector<std::string>& packages) const
     }
 
     std::string why;
-    const auto seen = call("POST", kAssignments + "/preview", Json().set("target", t), &why);
+    const auto seen = call("POST", kAssignments + "/preview", Json().set("target", json), &why);
 
     if (!seen)
     {
         return fail(why);
     }
 
-    const auto n = std::int64_t((*seen)["machines"].size());
+    const auto result = std::int64_t((*seen)["machines"].size());
     const auto unsure = (*seen)["undetermined"].asInt();
     std::cout << (m_p.isSet("collection") ? "Collection " + m_p.value("collection") : Text::join(packages, ", "))
-              << " for " << who(t) << "\n";
+              << " for " << who(json) << "\n";
 
-    if (!agreed("It reaches " + machines(n) + (unsure > 0 ? ", and can't tell for " + std::to_string(unsure) : "") +
-                "."))
+    if (!agreed("It reaches " + machines(result) +
+                (unsure > 0 ? ", and can't tell for " + std::to_string(unsure) : "") + "."))
     {
         return fail("nothing was assigned");
     }
 
     Json body = Json()
-                    .set("target", t)
+                    .set("target", json)
                     .set("standing", m_p.isSet("standing"))
                     .set("required", m_p.isSet("required"))
-                    .set("reach", n);
+                    .set("reach", result);
 
     if (packages.empty())
     {
@@ -437,14 +441,14 @@ int AssignCommand::add(const std::vector<std::string>& packages) const
 int AssignCommand::confirm(const std::string& id) const
 {
     std::string why;
-    const auto a = call("GET", kAssignments + "/" + id, {}, &why);
+    const auto answer = call("GET", kAssignments + "/" + id, {}, &why);
 
-    if (!a)
+    if (!answer)
     {
         return fail(why);
     }
 
-    const std::int64_t n = (*a)["asks"].asInt();
+    const std::int64_t n = (*answer)["asks"].asInt();
 
     if (n == 0)
     {
@@ -452,35 +456,35 @@ int AssignCommand::confirm(const std::string& id) const
         return kOk;
     }
 
-    std::cout << what(*a) << "\n";
+    std::cout << what(*answer) << "\n";
 
     if (!agreed("It would reach " + machines(n) + " more."))
     {
         return fail("not confirmed");
     }
 
-    const auto r = call("POST", kAssignments + "/" + id + "/confirm", Json().set("reach", n), &why);
+    const auto otherAnswer = call("POST", kAssignments + "/" + id + "/confirm", Json().set("reach", n), &why);
 
-    if (!r)
+    if (!otherAnswer)
     {
         return fail(why);
     }
 
-    std::cout << "confirmed for " << machines((*r)["machines"].asInt()) << "\n";
+    std::cout << "confirmed for " << machines((*otherAnswer)["machines"].asInt()) << "\n";
     return kOk;
 }
 
 int AssignCommand::retry(const std::string& id) const
 {
     std::string why;
-    const auto r = call("POST", kAssignments + "/" + id + "/retry", Json(Json::Object{}), &why);
+    const auto answer = call("POST", kAssignments + "/" + id + "/retry", Json(Json::Object{}), &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    std::cout << "tries again on " << machines((*r)["machines"].asInt()) << "\n";
+    std::cout << "tries again on " << machines((*answer)["machines"].asInt()) << "\n";
     return kOk;
 }
 
@@ -500,20 +504,20 @@ int AssignCommand::requests() const
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto r = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET",
-                                         kRequests, {}, &why); // the notes have line breaks
+    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET",
+                                              kRequests, {}, &why); // the notes have line breaks
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    if ((*r)["requests"].size() == 0)
+    if ((*answer)["requests"].size() == 0)
     {
         std::cout << "nobody asked for anything\n";
     }
 
-    for (const Json& q : (*r)["requests"].array())
+    for (const Json& q : (*answer)["requests"].array())
     {
         std::cout << q["id"].asInt() << "   " << q["package"].asString() << "   for machine "
                   << q["machine"].asString().substr(0, 12) << "   " << q["at"].asString()

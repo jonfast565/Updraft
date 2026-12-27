@@ -42,8 +42,8 @@ Json ExampleNames::windowsProfile(bool arm, BootProfile::Hypervisor hv)
         return Json().set("name", forArch(name, arm, true)).set("sha256", fill);
     };
 
-    Json p;
-    p.set("kind", "windows")
+    Json json;
+    json.set("kind", "windows")
         .set("bcd", file("win11-24h2-amd64-bcd"))
         .set("boot_sdi", file("win11-24h2-amd64-boot.sdi"))
         .set("boot_wim", file("win11-24h2-amd64-boot.wim"));
@@ -68,15 +68,15 @@ Json ExampleNames::windowsProfile(bool arm, BootProfile::Hypervisor hv)
 
     if (!drivers.empty())
     {
-        p.set("drivers", std::move(list));
+        json.set("drivers", std::move(list));
     }
 
     if (hv != BootProfile::Hypervisor::None)
     {
-        p.set("tools", file("updraft-tools-" + GuestTools::hypervisorName(hv) + ".zip"));
+        json.set("tools", file("updraft-tools-" + GuestTools::hypervisorName(hv) + ".zip"));
     }
 
-    return p;
+    return json;
 }
 
 } // namespace updraft::fleet

@@ -40,14 +40,14 @@ Ini Ini::parse(const QByteArray& raw)
 
 bool Ini::header(const QString& line, QString* name)
 {
-    const QString t = line.trimmed();
+    const QString trimmed = line.trimmed();
 
-    if (t.size() < 2 || t.front() != u'[' || t.back() != u']')
+    if (trimmed.size() < 2 || trimmed.front() != u'[' || trimmed.back() != u']')
     {
         return false;
     }
 
-    *name = t.mid(1, t.size() - 2).trimmed();
+    *name = trimmed.mid(1, trimmed.size() - 2).trimmed();
     return true;
 }
 
@@ -55,16 +55,16 @@ QPair<int, int> Ini::section(const QString& sec) const
 {
     for (int i = 0; i < lines.size(); ++i)
     {
-        QString n;
+        QString text;
 
-        if (!header(lines[i], &n) || n.compare(sec, Qt::CaseInsensitive) != 0)
+        if (!header(lines[i], &text) || text.compare(sec, Qt::CaseInsensitive) != 0)
         {
             continue;
         }
 
         int j = i + 1;
 
-        while (j < lines.size() && !header(lines[j], &n))
+        while (j < lines.size() && !header(lines[j], &text))
         {
             ++j;
         }
@@ -79,15 +79,15 @@ int Ini::findKey(int b, int e, const QString& key) const
 {
     for (int i = b; i < e; ++i)
     {
-        const QString t = lines[i].trimmed();
+        const QString trimmed = lines[i].trimmed();
 
-        if (t.isEmpty() || t.startsWith(u';') || t.startsWith(u'#'))
+        if (trimmed.isEmpty() || trimmed.startsWith(u';') || trimmed.startsWith(u'#'))
         {
             continue;
         }
 
-        const int eq = t.indexOf(u'=');
-        if (eq > 0 && t.left(eq).trimmed().compare(key, Qt::CaseInsensitive) == 0)
+        const int eq = trimmed.indexOf(u'=');
+        if (eq > 0 && trimmed.left(eq).trimmed().compare(key, Qt::CaseInsensitive) == 0)
         {
             return i;
         }
@@ -165,8 +165,8 @@ std::optional<QString> Ini::get(const QString& sec, const QString& key) const
         return std::nullopt;
     }
 
-    const QString t = lines[k].trimmed();
-    return t.mid(t.indexOf(u'=') + 1).trimmed();
+    const QString trimmed = lines[k].trimmed();
+    return trimmed.mid(trimmed.indexOf(u'=') + 1).trimmed();
 }
 
 } // namespace reference

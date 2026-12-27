@@ -84,8 +84,8 @@ bool DiskImage::close() const
         return true;
     }
 
-    Process::Options o;
-    o.timeoutMs = 60000;
+    Process::Options options;
+    options.timeoutMs = 60000;
 
     for (int i = 0; i < 5 && mounted(); ++i)
     {
@@ -94,12 +94,12 @@ bool DiskImage::close() const
             std::this_thread::sleep_for(std::chrono::seconds(1)); // something may be looking at the new disk
         }
 
-        Tool::ask(kHdiutil, { "detach", m_mount }, o);
+        Tool::ask(kHdiutil, { "detach", m_mount }, options);
     }
 
     if (mounted())
     {
-        Tool::ask(kHdiutil, { "detach", "-force", m_mount }, o);
+        Tool::ask(kHdiutil, { "detach", "-force", m_mount }, options);
     }
 
     std::error_code ec;

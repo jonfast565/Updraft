@@ -35,12 +35,12 @@ using File = std::unique_ptr<std::FILE, FileCloser>;
 
 std::string packageJson(const PackageInfo& i)
 {
-    base::Json o;
-    o.set("format_version", std::int64_t(i.formatVersion))
+    base::Json json;
+    json.set("format_version", std::int64_t(i.formatVersion))
         .set("product", i.product)
         .set("version", i.version)
         .set("platform", i.platform);
-    return o.dump();
+    return json.dump();
 }
 
 Result<std::vector<Item>> collectPayload(const std::string& payloadDir)
@@ -113,38 +113,38 @@ std::optional<Error> writeArchive(Builder& b, const PackageInfo& info, std::stri
 
     b.expect(bytes);
 
-    if (auto e = b.blob("package.json", packageJson(info)))
+    if (auto blob = b.blob("package.json", packageJson(info)))
     {
-        return e;
+        return blob;
     }
 
-    if (auto e = b.blob("install.udsc", install))
+    if (auto blob = b.blob("install.udsc", install))
     {
-        return e;
+        return blob;
     }
 
     if (!uninstall.empty())
     {
-        if (auto e = b.blob("uninstall.udsc", uninstall))
+        if (auto blob = b.blob("uninstall.udsc", uninstall))
         {
-            return e;
+            return blob;
         }
     }
 
     if (!items.empty())
     {
-        if (auto e = b.dir("payload"))
+        if (auto dir = b.dir("payload"))
         {
-            return e;
+            return dir;
         }
     }
 
     for (const Item& it : items)
     {
         const std::string name = "payload/" + it.rel;
-        if (auto e = it.dir ? b.dir(name) : b.file(name, it))
+        if (auto dir = it.dir ? b.dir(name) : b.file(name, it))
         {
-            return e;
+            return dir;
         }
     }
 
@@ -194,10 +194,10 @@ Result<bool> Package::build(const std::string& outPath, const PackageInfo& info,
     std::optional<Error> err;
 
     {
-        Builder b(out.get(), opt);
-        err = writeArchive(b, info, installScript, uninstallScript, *items);
+        Builder builder(out.get(), opt);
+        err = writeArchive(builder, info, installScript, uninstallScript, *items);
 
-        if (!err && !b.finish())
+        if (!err && !builder.finish())
         {
             err = Builder::ioErr("cannot write " + outPath);
         }
@@ -230,14 +230,14 @@ Result<bool> Package::build(const std::string& outPath, const PackageInfo& info,
 
 Result<PackageListing> Package::inspect(const std::string& path, const PackageLimits& limits)
 {
-    auto r = Scanner({}, limits).run(path, {});
+    auto result = Scanner({}, limits).run(path, {});
 
-    if (!r)
+    if (!result)
     {
-        return r.error();
+        return result.error();
     }
 
-    return r->listing;
+    return result->listing;
 }
 
 Result<PackageContents> Package::extract(const std::string& path, const std::string& destDir,
@@ -257,12 +257,12 @@ Result<PackageContents> Package::extract(const std::string& path, const std::str
         return Builder::ioErr("extraction target " + destDir + " must be an empty directory");
     }
 
-    auto r = Scanner(destDir, limits).run(path, progress);
+    auto result = Scanner(destDir, limits).run(path, progress);
 
-    if (!r)
+    if (!result)
     {
         cleanUp(destDir, preExisting);
-        return r.error();
+        return result.error();
     }
 
     if (progress)
@@ -271,7 +271,7 @@ Result<PackageContents> Package::extract(const std::string& path, const std::str
         progress(size, size);
     }
 
-    return r;
+    return result;
 }
 
 } // namespace updraft::pkg

@@ -54,8 +54,8 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
     if (m_p.isSet("round"))
     {
         const auto text = Fs::readFile(m_p.value("round"), RenewalRound::kMaxBytes, why);
-        const auto o = text ? Json::parse(*text, why) : std::nullopt;
-        return o ? RenewalRound::parse(*o, why) : std::nullopt;
+        const auto parsed = text ? Json::parse(*text, why) : std::nullopt;
+        return parsed ? RenewalRound::parse(*parsed, why) : std::nullopt;
     }
 
     if (!m_p.isSet("trust"))
@@ -64,17 +64,21 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
         return std::nullopt;
     }
 
-    RenewalRound r;
+    RenewalRound round;
     const std::string file = m_p.value("trust");
     const std::string roots = RootChain::beside(file);
 
     if (!Fs::existsAny(file))
     {
-        return r; // the first account makes it
+        return round; // the first account makes it
     }
 
     for (const auto& [path, into] :
-         { std::pair{ file, &r.json }, std::pair{ file + ".sig", &r.signature }, std::pair{ roots, &r.roots } })
+    {
+        std::pair{ file, &round.json },
+        std::pair{ file + ".sig", &round.signature },
+        std::pair{ roots, &round.roots }
+    })
     {
         if (path == roots && !Fs::existsAny(roots))
         {
@@ -98,17 +102,17 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
     };
 
     for (auto& m : publish::ReleaseFolder::manifests(
-             folder, wanted, { RenewalRound::kMaxReleases, RenewalRound::kMaxBytes }, &r.leftOut))
+             folder, wanted, { RenewalRound::kMaxReleases, RenewalRound::kMaxBytes }, &round.leftOut))
     {
-        r.releases.push_back({ std::move(m.json), std::move(m.signature) });
+        round.releases.push_back({ std::move(m.json), std::move(m.signature) });
     }
 
     if (const auto catalog = Fs::readFile(Catalog::beside(file), Catalog::kMaxBytes))
     {
-        r.addGrants(*catalog);
+        round.addGrants(*catalog);
     }
 
-    return r;
+    return round;
 }
 
 std::string TrustPlace::writeFiles(const TrustEditor::Signed& next, const std::string& roots) const

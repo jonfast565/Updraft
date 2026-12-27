@@ -107,21 +107,21 @@ bool SystemKeeper::confirm(const Store& store)
         return true; // nothing could be put back with it, and other settings must not wait for that
     }
 
-    SystemRecord r = SystemRecord::parse(*text);
+    SystemRecord record = SystemRecord::parse(*text);
     bool any = false;
 
-    for (const auto& [id, e] : std::map(r.all()))
+    for (const auto& [id, e] : std::map(record.all()))
     {
         if (e.trial.isNull())
         {
             continue;
         }
 
-        r.find(id)->trial = Json();
+        record.find(id)->trial = Json();
         any = true;
     }
 
-    return !any || store.write(r.dump());
+    return !any || store.write(record.dump());
 }
 
 SystemKeeper::Outcome SystemKeeper::pass(const Wish& wish, std::int64_t now)
@@ -222,23 +222,23 @@ void SystemKeeper::undoTrial()
         }
 
         const auto item = SystemItem::of(id, e.wanted, m_system);
-        SystemPart* p = item ? part(item->kind) : nullptr;
+        SystemPart* systemPart = item ? part(item->kind) : nullptr;
 
-        if (item && !p)
+        if (item && !systemPart)
         {
             continue; // later: this agent can't now
         }
 
-        const auto seen = p ? p->look(*item) : SystemPart::Seen{};
+        const auto seen = systemPart ? systemPart->look(*item) : SystemPart::Seen{};
 
-        if (p && seen.state.is == Is::Unknown)
+        if (systemPart && seen.state.is == Is::Unknown)
         {
             continue;
         }
 
-        if (p && (e.ours.isNull() ? inPlace(seen.state) : p->same(seen.now, e.ours)))
+        if (systemPart && (e.ours.isNull() ? inPlace(seen.state) : systemPart->same(seen.now, e.ours)))
         {
-            const auto done = p->restore(*item, e.trial["there"]);
+            const auto done = systemPart->restore(*item, e.trial["there"]);
             m_out.changes.push_back({ id, done.ok ? "undone" : "failed", done.why });
 
             if (!done.ok)
@@ -267,38 +267,38 @@ void SystemKeeper::undoTrial()
 // The value from before, if ours is still there. Somebody else's is left alone.
 void SystemKeeper::takeBack(const std::string& id, const char* what)
 {
-    Entry* e = m_record.find(id);
+    Entry* entry = m_record.find(id);
 
-    if (!e)
+    if (!entry)
     {
         return;
     }
 
-    const auto item = SystemItem::of(id, e->wanted, m_system);
-    SystemPart* p = item ? part(item->kind) : nullptr;
+    const auto item = SystemItem::of(id, entry->wanted, m_system);
+    SystemPart* systemPart = item ? part(item->kind) : nullptr;
 
-    if (item && !p)
+    if (item && !systemPart)
     {
         return; // not now: this agent can't, or not any more
     }
 
-    const auto seen = p ? p->look(*item) : SystemPart::Seen{};
+    const auto seen = systemPart ? systemPart->look(*item) : SystemPart::Seen{};
 
-    if (p && seen.state.is == Is::Unknown)
+    if (systemPart && seen.state.is == Is::Unknown)
     {
         return;
     }
 
-    if (p && (e->ours.isNull() ? inPlace(seen.state) : p->same(seen.now, e->ours)))
+    if (systemPart && (entry->ours.isNull() ? inPlace(seen.state) : systemPart->same(seen.now, entry->ours)))
     {
-        const auto done = p->restore(*item, e->before);
+        const auto done = systemPart->restore(*item, entry->before);
 
-        if (done.ok || e->state.why != done.why)
+        if (done.ok || entry->state.why != done.why)
         {
             m_out.changes.push_back({ id, done.ok ? what : "failed", done.why });
         }
 
-        e->state = { Is::Failed, done.why };
+        entry->state = { Is::Failed, done.why };
 
         if (!done.ok)
         {
@@ -354,9 +354,9 @@ void SystemKeeper::forgetLocked(const Wish& wish, const std::vector<const System
 {
     for (const SystemItem* i : items)
     {
-        const Entry* e = m_record.find(i->id());
+        const Entry* entry = m_record.find(i->id());
         const auto was =
-            e && wish.locked.contains(i->kind) ? SystemItem::of(i->id(), e->wanted, m_system) : std::nullopt;
+            entry && wish.locked.contains(i->kind) ? SystemItem::of(i->id(), entry->wanted, m_system) : std::nullopt;
         if (!was || was->about() == i->about())
         {
             continue;
@@ -415,20 +415,20 @@ void SystemKeeper::sameUnderOtherNames(const std::vector<const SystemItem*>& ite
 
 SystemState SystemKeeper::one(const SystemItem& item, const Wish& wish)
 {
-    SystemPart* p = part(item.kind);
+    SystemPart* systemPart = part(item.kind);
 
-    if (!p)
+    if (!systemPart)
     {
         return { Is::Impossible, m_noPart };
     }
 
-    const auto seen = p->look(item);
+    const auto seen = systemPart->look(item);
     const std::string id = item.id();
-    Entry* e = m_record.find(id);
+    Entry* entry = m_record.find(id);
 
     // It had another one's name until now, and that one couldn't be given back yet: what was there before must not get
     // mixed up.
-    const auto was = e ? SystemItem::of(id, e->wanted, m_system) : std::nullopt;
+    const auto was = entry ? SystemItem::of(id, entry->wanted, m_system) : std::nullopt;
     if (was && !was->readyMade() && was->about() != item.about())
     {
         return
@@ -439,24 +439,25 @@ SystemState SystemKeeper::one(const SystemItem& item, const Wish& wish)
         };
     }
 
-    const bool same = e && e->wanted == item.wanted();
+    const bool same = entry && entry->wanted == item.wanted();
 
     if (inPlace(seen.state))
     {
-        if (e && (!same || !e->set))
+        if (entry && (!same || !entry->set))
         {
             // it was changed and nobody wrote down that it worked, or somebody else did it
-            e->wanted = item.wanted();
-            e->ours = seen.now;
-            e->set = true;
-            e->state = seen.state;
+            entry->wanted = item.wanted();
+            entry->ours = seen.now;
+            entry->set = true;
+            entry->state = seen.state;
             save();
         }
 
         return seen.state;
     }
 
-    if (seen.state.is == Is::Differs && seen.managed && !(e && !e->ours.isNull() && p->same(seen.now, e->ours)))
+    if (seen.state.is == Is::Differs && seen.managed &&
+        !(entry && !entry->ours.isNull() && systemPart->same(seen.now, entry->ours)))
     {
         return { Is::Elsewhere, "managed" };
     }
@@ -466,23 +467,23 @@ SystemState SystemKeeper::one(const SystemItem& item, const Wish& wish)
         return seen.state;
     }
 
-    if (same && e->state.is == Is::Failed && m_now >= e->tried && m_now - e->tried < kRetry)
+    if (same && entry->state.is == Is::Failed && m_now >= entry->tried && m_now - entry->tried < kRetry)
     {
-        return e->state;
+        return entry->state;
     }
 
-    const bool again = same && e->set;
+    const bool again = same && entry->set;
 
     if (again && !m_record.mayPutBack(id, m_now))
     {
-        if (e->state.is != Is::ChangedBack)
+        if (entry->state.is != Is::ChangedBack)
         {
             m_out.changes.push_back({ id, "failed", "changed-back" });
         }
 
-        e->state = { Is::ChangedBack, "" };
+        entry->state = { Is::ChangedBack, "" };
         save();
-        return e->state;
+        return entry->state;
     }
 
     return change(item, seen, wish.onTrial, again);
@@ -491,14 +492,14 @@ SystemState SystemKeeper::one(const SystemItem& item, const Wish& wish)
 SystemState SystemKeeper::change(const SystemItem& item, const SystemPart::Seen& seen, bool onTrial, bool again)
 {
     const std::string id = item.id();
-    SystemPart* p = part(item.kind);
+    SystemPart* systemPart = part(item.kind);
     const auto failed = [&](const std::string& why)
     {
         m_out.changes.push_back({ id, "failed", why });
         return SystemState{ Is::Failed, why };
     };
 
-    if (const auto kept = p->keep(item, seen.now); !kept.ok)
+    if (const auto kept = systemPart->keep(item, seen.now); !kept.ok)
     {
         return failed(kept.why);
     }
@@ -517,11 +518,11 @@ SystemState SystemKeeper::change(const SystemItem& item, const SystemPart::Seen&
     }
 
     const SystemRecord before = m_record;
-    Entry& e = m_record.begin(item, seen.now, m_now);
+    Entry& entry = m_record.begin(item, seen.now, m_now);
 
     if (onTrial)
     {
-        e.trial = std::move(back);
+        entry.trial = std::move(back);
     }
 
     if (!save())
@@ -531,29 +532,29 @@ SystemState SystemKeeper::change(const SystemItem& item, const SystemPart::Seen&
         return failed("not-written-down");
     }
 
-    const auto done = p->apply(item, seen.now);
-    const auto after = p->look(item);
-    e.ours = after.now;
-    e.set = done.ok && inPlace(after.state);
+    const auto done = systemPart->apply(item, seen.now);
+    const auto after = systemPart->look(item);
+    entry.ours = after.now;
+    entry.set = done.ok && inPlace(after.state);
 
-    e.state = e.set ? after.state
-                    : SystemState
-                    {
-                        Is::Failed, !done.why.empty()          ? done.why
-                                    : !after.state.why.empty() ? after.state.why
-                                                               : "did-not-stay"
-                    };
+    entry.state = entry.set ? after.state
+                            : SystemState
+                            {
+                                Is::Failed, !done.why.empty()          ? done.why
+                                            : !after.state.why.empty() ? after.state.why
+                                                                       : "did-not-stay"
+                            };
 
-    if (e.set)
+    if (entry.set)
     {
         m_out.changes.push_back({ id, again ? "put-back" : "set", "" });
     }
     else
     {
-        failed(e.state.why);
+        failed(entry.state.why);
     }
 
-    const SystemState now = e.state;
+    const SystemState now = entry.state;
     save();
     return now;
 }

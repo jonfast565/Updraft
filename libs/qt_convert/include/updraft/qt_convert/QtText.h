@@ -34,28 +34,28 @@ public:
 
     static std::vector<std::string> toStd(const QStringList& l)
     {
-        std::vector<std::string> v;
-        v.reserve(size_t(l.size()));
+        std::vector<std::string> list;
+        list.reserve(size_t(l.size()));
 
         for (const QString& s : l)
         {
-            v.push_back(s.toStdString());
+            list.push_back(s.toStdString());
         }
 
-        return v;
+        return list;
     }
 
     static QStringList fromStd(const std::vector<std::string>& v)
     {
-        QStringList l;
-        l.reserve(qsizetype(v.size()));
+        QStringList texts;
+        texts.reserve(qsizetype(v.size()));
 
         for (const std::string& s : v)
         {
-            l << QString::fromStdString(s);
+            texts << QString::fromStdString(s);
         }
 
-        return l;
+        return texts;
     }
 };
 

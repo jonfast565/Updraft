@@ -18,31 +18,31 @@ std::string InstallScript::text(const Finding& found, const Recipe& recipe, cons
     const bool leftBehind = found.in(Kind::Script) || found.in(Kind::LinuxPackage);
     const std::string folder = recipe.folder.empty() ? (leftBehind ? "$PROGRAMDATA/" : "$APPDIR/") + quoted(recipe.name)
                                                      : quoted(Text::replaceAll(recipe.folder, "\\", "/"));
-    std::string s = "Product \"" + recipe.product + "\"\nName \"" + recipe.name + "\"\nVersion \"" + recipe.version +
-                    "\"\n"
-                    "InstallDir \"" +
-                    folder +
-                    "\"\nRequestExecutionLevel admin\n\n"
-                    "Section \"Files\" FILES /required\n  SetOutPath \"$INSTDIR\"\n  File /r \"*\"\n";
+    std::string text = "Product \"" + recipe.product + "\"\nName \"" + recipe.name + "\"\nVersion \"" + recipe.version +
+                       "\"\n"
+                       "InstallDir \"" +
+                       folder +
+                       "\"\nRequestExecutionLevel admin\n\n"
+                       "Section \"Files\" FILES /required\n  SetOutPath \"$INSTDIR\"\n  File /r \"*\"\n";
 
     const bool runs = !file.empty() && (found.in(Kind::Program) || found.in(Kind::Installer) || found.in(Kind::Script));
     if (runs && os != "windows")
     {
-        s += "  Chmod \"$INSTDIR/" + quoted(file) + "\" 755\n"; // a download has lost it
+        text += "  Chmod \"$INSTDIR/" + quoted(file) + "\" 755\n"; // a download has lost it
     }
 
     const std::string where = recipe.offer && !file.empty() ? Recipe::offeredIn(found, recipe.platform) : std::string();
     if (!where.empty())
     {
-        s += offer(recipe, where, file);
+        text += offer(recipe, where, file);
     }
 
     if (!recipe.start.empty())
     {
-        s += started(found, recipe);
+        text += started(found, recipe);
     }
 
-    return s + "SectionEnd\n";
+    return text + "SectionEnd\n";
 }
 
 std::string InstallScript::quoted(const std::string& text)
@@ -66,17 +66,17 @@ std::string InstallScript::started(const Finding& found, const Recipe& recipe)
     const std::string os = Platforms::os(recipe.platform);
     const std::string file = found.in(Kind::Folder) ? found.path + "/" + recipe.start : found.path;
     const bool ownInterpreter = base::Fs::readPrefix(file, 2).value_or("") == "#!";
-    std::string s = "  DetailPrint \"Running " + quoted(recipe.start) + "\"\n";
+    std::string text = "  DetailPrint \"Running " + quoted(recipe.start) + "\"\n";
 
     if (os != "windows")
     {
-        s += "  Chmod \"$INSTDIR/" + quoted(recipe.start) + "\" 755\n";
+        text += "  Chmod \"$INSTDIR/" + quoted(recipe.start) + "\" 755\n";
     }
 
-    s += "  ExecWait \"" + command(os, recipe.start, recipe.arguments, ownInterpreter) + "\" $0 /timeout 3600000\n";
-    s += os == "windows" ? "  ${If} $0 != 0 && $0 != 3010\n"
-                         : "  ${If} $0 != 0\n"; // 3010: it worked, and Windows has to restart
-    return s + "    Abort \"" + quoted(recipe.start) + " ended with code $0\"\n  ${EndIf}\n";
+    text += "  ExecWait \"" + command(os, recipe.start, recipe.arguments, ownInterpreter) + "\" $0 /timeout 3600000\n";
+    text += os == "windows" ? "  ${If} $0 != 0 && $0 != 3010\n"
+                            : "  ${If} $0 != 0\n"; // 3010: it worked, and Windows has to restart
+    return text + "    Abort \"" + quoted(recipe.start) + " ended with code $0\"\n  ${EndIf}\n";
 }
 
 // What starts a file by its ending; everything else starts by itself.

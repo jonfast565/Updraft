@@ -129,18 +129,18 @@ void ListLook::notified(const NMHDR& what)
 void ListLook::clicked(HWND list)
 {
     const DWORD at = GetMessagePos();
-    POINT p = { short(LOWORD(at)), short(HIWORD(at)) };
-    ScreenToClient(list, &p);
+    POINT point = { short(LOWORD(at)), short(HIWORD(at)) };
+    ScreenToClient(list, &point);
     const int first = int(ask(list, LVM_GETTOPINDEX));
     RECT top = { LVIR_BOUNDS, 0, 0, 0 };
 
-    if (!ask(list, LVM_GETITEMRECT, WPARAM(first), reinterpret_cast<LPARAM>(&top)) || p.y < top.top ||
+    if (!ask(list, LVM_GETITEMRECT, WPARAM(first), reinterpret_cast<LPARAM>(&top)) || point.y < top.top ||
         top.bottom <= top.top)
     {
         return;
     }
 
-    const int row = first + int((p.y - top.top) / (top.bottom - top.top));
+    const int row = first + int((point.y - top.top) / (top.bottom - top.top));
 
     if (row >= int(ask(list, LVM_GETITEMCOUNT)) || ask(list, LVM_GETITEMSTATE, WPARAM(row), LVIS_SELECTED))
     {

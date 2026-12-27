@@ -149,18 +149,18 @@ bool X11Desktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
         return false;
     }
 
-    auto g = std::make_shared<Grabber>(all[std::size_t(display)], maxFps, std::move(sink), m_pointerSink);
+    auto grabber = std::make_shared<Grabber>(all[std::size_t(display)], maxFps, std::move(sink), m_pointerSink);
 
-    if (!g->ready())
+    if (!grabber->ready())
     {
         *err = "the X server does not share its screen's memory";
         return false;
     }
 
     m_capturing = true;
-    auto work = [this, g]
+    auto work = [this, grabber]
     {
-        if (!g->run(m_capturing))
+        if (!grabber->run(m_capturing))
         {
             ended("capture");
         }
@@ -239,9 +239,9 @@ bool X11Desktop::post(const InputEvent& e, std::string* err)
             return false;
         }
 
-        const X11DesktopMonitor& m = all[std::size_t(e.display)];
-        return XTestFakeMotionEvent(d, -1, m.x + int(std::lround(e.x * (m.width - 1))),
-                                    m.y + int(std::lround(e.y * (m.height - 1))), 0) != 0;
+        const X11DesktopMonitor& monitor = all[std::size_t(e.display)];
+        return XTestFakeMotionEvent(d, -1, monitor.x + int(std::lround(e.x * (monitor.width - 1))),
+                                    monitor.y + int(std::lround(e.y * (monitor.height - 1))), 0) != 0;
     }
     case InputEvent::Kind::Button:
     {
@@ -295,8 +295,8 @@ std::optional<X11Desktop::Stroke> X11Desktop::strokeFor(char32_t c)
     {
         for (int k = lo; k <= hi; ++k)
         {
-            if (const KeySym s = XkbKeycodeToKeysym(d, KeyCode(k), state.group, level);
-                s == want || (c >= 0x100 && XConvertsTo(s, c)))
+            if (const KeySym sym = XkbKeycodeToKeysym(d, KeyCode(k), state.group, level);
+                sym == want || (c >= 0x100 && XConvertsTo(sym, c)))
             {
                 return Stroke
                 {
@@ -325,15 +325,15 @@ bool X11Desktop::type(const std::string& utf8, std::string* err)
             c = 0x10000 + ((c - 0xD800) << 10) + (units[++i] - 0xDC00);
         }
 
-        const auto s = strokeFor(c);
+        const auto stroke = strokeFor(c);
 
-        if (!s)
+        if (!stroke)
         {
             *err = "the keyboard layout here has no key for a character of this text";
             return false;
         }
 
-        strokes.push_back(*s);
+        strokes.push_back(*stroke);
     }
 
     ::Display* d = m_x->d;

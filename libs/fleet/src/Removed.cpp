@@ -12,16 +12,16 @@ using base::Json;
 
 Json Removed::toJson() const
 {
-    Json o;
-    o.set("at", at).set("reason", reason == Reason::Age ? "age" : "cap");
-    o.set(reason == Reason::Age ? "days" : "cap_bytes", limit);
+    Json json;
+    json.set("at", at).set("reason", reason == Reason::Age ? "age" : "cap");
+    json.set(reason == Reason::Age ? "days" : "cap_bytes", limit);
 
     if (unfinished > 0)
     {
-        o.set("unfinished", unfinished);
+        json.set("unfinished", unfinished);
     }
 
-    return answered ? o : o.set("answered", false);
+    return answered ? json : json.set("answered", false);
 }
 
 std::optional<Removed> Removed::fromJson(const Json& j)
@@ -33,20 +33,20 @@ std::optional<Removed> Removed::fromJson(const Json& j)
         return std::nullopt;
     }
 
-    Removed r;
-    r.at = j["at"].asString();
-    r.reason = reason == "age" ? Reason::Age : Reason::Cap;
-    const auto limit = j[r.reason == Reason::Age ? "days" : "cap_bytes"].integer();
+    Removed removed;
+    removed.at = j["at"].asString();
+    removed.reason = reason == "age" ? Reason::Age : Reason::Cap;
+    const auto limit = j[removed.reason == Reason::Age ? "days" : "cap_bytes"].integer();
 
-    if (!limit || *limit < 0 || !base::Time::parseIso(r.at))
+    if (!limit || *limit < 0 || !base::Time::parseIso(removed.at))
     {
         return std::nullopt;
     }
 
-    r.limit = *limit;
-    r.unfinished = std::max<std::int64_t>(j["unfinished"].asInt(), 0);
-    r.answered = j["answered"].asBool(true);
-    return r;
+    removed.limit = *limit;
+    removed.unfinished = std::max<std::int64_t>(j["unfinished"].asInt(), 0);
+    removed.answered = j["answered"].asBool(true);
+    return removed;
 }
 
 std::string Removed::days(std::int64_t n)
@@ -56,21 +56,21 @@ std::string Removed::days(std::int64_t n)
 
 std::string Removed::text() const
 {
-    std::string s = reason == Reason::Age
-                        ? "removed after " + days(limit)
-                        : "removed to keep stored output under " + base::Text::bytesIec(double(limit));
+    std::string text = reason == Reason::Age
+                           ? "removed after " + days(limit)
+                           : "removed to keep stored output under " + base::Text::bytesIec(double(limit));
 
     if (!answered)
     {
-        return s + "; no machine ever answered";
+        return text + "; no machine ever answered";
     }
 
     if (unfinished > 0)
     {
-        s += "; " + std::to_string(unfinished) + (unfinished == 1 ? " machine" : " machines") + " never finished";
+        text += "; " + std::to_string(unfinished) + (unfinished == 1 ? " machine" : " machines") + " never finished";
     }
 
-    return s;
+    return text;
 }
 
 } // namespace updraft::fleet

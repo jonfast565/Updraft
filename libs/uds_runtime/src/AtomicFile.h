@@ -175,16 +175,16 @@ private:
             return false;
         }
 
-        const HANDLE h = CreateFileW(base::Fs::path(file).c_str(), GENERIC_WRITE, 0, &who, CREATE_NEW,
-                                     FILE_ATTRIBUTE_NORMAL, nullptr);
+        const HANDLE handle = CreateFileW(base::Fs::path(file).c_str(), GENERIC_WRITE, 0, &who, CREATE_NEW,
+                                          FILE_ATTRIBUTE_NORMAL, nullptr);
         LocalFree(who.lpSecurityDescriptor);
 
-        if (h == INVALID_HANDLE_VALUE)
+        if (handle == INVALID_HANDLE_VALUE)
         {
             return false;
         }
 
-        CloseHandle(h);
+        CloseHandle(handle);
         return true;
     }
 

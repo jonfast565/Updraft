@@ -11,16 +11,16 @@ using namespace updraft;
 std::optional<PackageScript> PackageScript::read(const std::string& pkgPath, const std::string& workDir,
                                                  std::string* why)
 {
-    const auto c = pkg::Package::extract(pkgPath, workDir);
+    const auto extracted = pkg::Package::extract(pkgPath, workDir);
 
-    if (!c)
+    if (!extracted)
     {
-        *why = pkgPath + ": " + c.error().message;
+        *why = pkgPath + ": " + extracted.error().message;
         return std::nullopt;
     }
 
     std::string perr;
-    const auto prog = uds::Program::parse(c->installScript, &perr);
+    const auto prog = uds::Program::parse(extracted->installScript, &perr);
 
     if (!prog)
     {
@@ -28,34 +28,34 @@ std::optional<PackageScript> PackageScript::read(const std::string& pkgPath, con
         return std::nullopt;
     }
 
-    PackageScript s;
-    s.product = prog->product;
-    s.name = prog->name;
-    s.version = prog->version;
-    s.target = prog->target;
-    s.macBundleId = prog->macBundleId;
-    s.wizardIcon = prog->wizardIcon;
-    s.payloadDir = c->payloadDir;
-    s.admin = prog->execLevel == "admin";
-    s.m_program = std::make_shared<const uds::Program>(*prog);
-    return s;
+    PackageScript script;
+    script.product = prog->product;
+    script.name = prog->name;
+    script.version = prog->version;
+    script.target = prog->target;
+    script.macBundleId = prog->macBundleId;
+    script.wizardIcon = prog->wizardIcon;
+    script.payloadDir = extracted->payloadDir;
+    script.admin = prog->execLevel == "admin";
+    script.m_program = std::make_shared<const uds::Program>(*prog);
+    return script;
 }
 
 std::string PackageScript::linuxRootInstallDir(std::string* why) const
 {
-    uds::SystemContext c;
-    c.home = std::string("/root");
-    c.temp = std::string("/tmp");
-    c.programFiles = c.programFiles64 = c.appDirAdmin = std::string("/opt");
-    c.appDirUser = std::string("/root/.local/opt");
-    c.appData = std::string("/root/.config");
-    c.localAppData = std::string("/root/.local/share");
-    c.desktop = std::string("/root/Desktop");
-    c.startMenuPrograms = c.localAppData + std::string("/applications");
-    c.commonStartMenuPrograms = std::string("/usr/local/share/applications");
-    c.programData = std::string("/var/lib");
+    uds::SystemContext context;
+    context.home = std::string("/root");
+    context.temp = std::string("/tmp");
+    context.programFiles = context.programFiles64 = context.appDirAdmin = std::string("/opt");
+    context.appDirUser = std::string("/root/.local/opt");
+    context.appData = std::string("/root/.config");
+    context.localAppData = std::string("/root/.local/share");
+    context.desktop = std::string("/root/Desktop");
+    context.startMenuPrograms = context.localAppData + std::string("/applications");
+    context.commonStartMenuPrograms = std::string("/usr/local/share/applications");
+    context.programData = std::string("/var/lib");
     uds::RunOptions ro;
-    ro.system = c;
+    ro.system = context;
     ro.allowForeignTarget = true;
     return uds::Interpreter::defaultInstallDir(*m_program, ro, why);
 }

@@ -100,25 +100,25 @@ void ScriptEditorDesk::choose(const QStringList& machines)
 
 std::optional<ScriptRunRequest> ScriptEditorDesk::request(QString* why) const
 {
-    ScriptRunRequest r;
-    r.script.interpreter = m_source.interpreter().toStdString();
-    r.script.body = m_source.body().toStdString();
-    r.target = m_target.target();
-    r.validMinutes = kPeriods[m_period];
-    r.name = m_source.name();
+    ScriptRunRequest request;
+    request.script.interpreter = m_source.interpreter().toStdString();
+    request.script.body = m_source.body().toStdString();
+    request.target = m_target.target();
+    request.validMinutes = kPeriods[m_period];
+    request.name = m_source.name();
 
-    if (r.script.body.empty())
+    if (request.script.body.empty())
     {
         *why = tr("The script is empty.");
         return std::nullopt;
     }
 
-    if (!limitsInto(&r.script, why))
+    if (!limitsInto(&request.script, why))
     {
         return std::nullopt;
     }
 
-    return r;
+    return request;
 }
 
 void ScriptEditorDesk::say(const QString& text, Tone tone)
@@ -150,14 +150,14 @@ void ScriptEditorDesk::forget()
 
 QString ScriptEditorDesk::reach() const
 {
-    const PushTarget t = m_target.target();
+    const PushTarget target = m_target.target();
 
-    if (t.isEmpty())
+    if (target.isEmpty())
     {
         return {};
     }
 
-    return ScriptReach::of(m_target.known(), t, m_source.interpreter())
+    return ScriptReach::of(m_target.known(), target, m_source.interpreter())
         .text(q(fleet::ScriptLanguages::displayName(m_source.interpreter().toStdString())));
 }
 
@@ -173,8 +173,8 @@ void ScriptEditorDesk::useSelection()
 
 QString ScriptEditorDesk::missed() const
 {
-    const PushTarget t = m_target.target();
-    return t.isEmpty() ? QString() : m_core->privateScripts()->offer(t, false).problem;
+    const PushTarget target = m_target.target();
+    return target.isEmpty() ? QString() : m_core->privateScripts()->offer(target, false).problem;
 }
 
 void ScriptEditorDesk::setArguments(const QString& text)
@@ -262,21 +262,21 @@ void ScriptEditorDesk::work()
 
 void ScriptEditorDesk::measure()
 {
-    fleet::Command c;
+    fleet::Command command;
     QString why;
-    c.action = fleet::CommandAction::RunScript;
-    c.id = std::string(20, 'x');
-    c.serial = 1'000'000'000;
-    c.script.interpreter = m_source.interpreter().toStdString();
-    c.script.body = m_source.body().toStdString();
-    limitsInto(&c.script, &why);
-    const PushTarget t = m_target.target();
-    c.allMachines = t.all;
-    c.machines = t.machines;
-    c.hostGroups = t.groups;
-    m_bytes = qsizetype(c.script.body.size());
+    command.action = fleet::CommandAction::RunScript;
+    command.id = std::string(20, 'x');
+    command.serial = 1'000'000'000;
+    command.script.interpreter = m_source.interpreter().toStdString();
+    command.script.body = m_source.body().toStdString();
+    limitsInto(&command.script, &why);
+    const PushTarget target = m_target.target();
+    command.allMachines = target.all;
+    command.machines = target.machines;
+    command.hostGroups = target.groups;
+    m_bytes = qsizetype(command.script.body.size());
     const double text = double(m_bytes) / Script::kMaxBody;
-    const double whole = double(fleet::CommandCodec::encode(c).size()) / fleet::CommandCodec::kMaxPayloadBytes;
+    const double whole = double(fleet::CommandCodec::encode(command).size()) / fleet::CommandCodec::kMaxPayloadBytes;
     m_full = int(std::ceil(qMax(text, whole) * 100));
 }
 
@@ -344,19 +344,19 @@ void ScriptEditorDesk::checkSyntax()
             return cancelled.load();
         };
 
-        const auto r = fleet::ScriptSyntax::check(id, text, isCancelled);
-        auto showResult = [this, r]
+        const auto checked = fleet::ScriptSyntax::check(id, text, isCancelled);
+        auto showResult = [this, checked]
         {
             using S = fleet::ScriptSyntax::State;
 
-            const QString first = q(r.text).section(u'\n', 0, 1);
-            if (r.state == S::Ok)
+            const QString first = q(checked.text).section(u'\n', 0, 1);
+            if (checked.state == S::Ok)
             {
-                say(tr("Syntax OK, says %1 on this computer.").arg(q(r.checker)), Tone::Success);
+                say(tr("Syntax OK, says %1 on this computer.").arg(q(checked.checker)), Tone::Success);
             }
-            else if (r.state == S::Problems)
+            else if (checked.state == S::Problems)
             {
-                say(QStringLiteral("%1: %2").arg(q(r.checker), first), Tone::Danger);
+                say(QStringLiteral("%1: %2").arg(q(checked.checker), first), Tone::Danger);
             }
             else
             {
@@ -419,8 +419,8 @@ QString ScriptEditorDesk::whyNotSend() const
         return tr("Too large to send.");
     }
 
-    Script s;
-    return limitsInto(&s, &why) ? QString() : why;
+    Script script;
+    return limitsInto(&script, &why) ? QString() : why;
 }
 
 QString ScriptEditorDesk::whyNotRun() const

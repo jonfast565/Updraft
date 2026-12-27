@@ -14,20 +14,20 @@ constexpr const char* kChosen = "chosen";
 
 Json Chosen::toJson(const Entry& e)
 {
-    Json o;
-    o.set("by", byName(e.by)).set("name", e.name).set("since", base::Time::toIso(e.since));
+    Json json;
+    json.set("by", byName(e.by)).set("name", e.name).set("since", base::Time::toIso(e.since));
 
     if (e.product.repo.isValid())
     {
-        o.set("repo", e.product.repo.toString());
+        json.set("repo", e.product.repo.toString());
     }
 
     if (!e.product.package.empty())
     {
-        o.set("system", e.product.package).set("version", e.systemVersion);
+        json.set("system", e.product.package).set("version", e.systemVersion);
     }
 
-    return o;
+    return json;
 }
 
 std::unique_ptr<Chosen::Entry> Chosen::read(const std::string& id, const Json& o)
@@ -39,22 +39,22 @@ std::unique_ptr<Chosen::Entry> Chosen::read(const std::string& id, const Json& o
         return nullptr;
     }
 
-    auto e = std::make_unique<Entry>();
-    e->id = id;
-    e->by = o["by"].asString() == byName(By::Fleet) ? By::Fleet : By::Person;
-    e->name = o["name"].asString();
-    e->since = *since;
-    e->systemVersion = o["version"].asString();
-    e->product.name = id;
-    e->product.repo = RepoRef::parse(o["repo"].asString());
-    e->product.package = o["system"].asString();
+    auto entry = std::make_unique<Entry>();
+    entry->id = id;
+    entry->by = o["by"].asString() == byName(By::Fleet) ? By::Fleet : By::Person;
+    entry->name = o["name"].asString();
+    entry->since = *since;
+    entry->systemVersion = o["version"].asString();
+    entry->product.name = id;
+    entry->product.repo = RepoRef::parse(o["repo"].asString());
+    entry->product.package = o["system"].asString();
 
-    if (!e->product.package.empty() && !Grant::validSystemName(e->product.package))
+    if (!entry->product.package.empty() && !Grant::validSystemName(entry->product.package))
     {
         return nullptr;
     }
 
-    return e;
+    return entry;
 }
 
 bool Chosen::load(std::string* err)
@@ -66,25 +66,25 @@ bool Chosen::load(std::string* err)
         return true;
     }
 
-    const auto o = text ? Json::parse(*text) : std::nullopt;
+    const auto parsed = text ? Json::parse(*text) : std::nullopt;
 
-    if (!o || !o->isObject())
+    if (!parsed || !parsed->isObject())
     {
         *err = "the record of chosen software is damaged";
         return false;
     }
 
-    for (const auto& [id, value] : o->object())
+    for (const auto& [id, value] : parsed->object())
     {
-        auto e = read(id, value);
+        auto content = read(id, value);
 
-        if (!e)
+        if (!content)
         {
             *err = "the record of chosen software is damaged";
             return false;
         }
 
-        m_entries[id] = std::move(e);
+        m_entries[id] = std::move(content);
     }
 
     return true;
@@ -98,14 +98,14 @@ void Chosen::save()
         return;
     }
 
-    Json o;
+    Json json;
 
     for (const auto& [id, e] : m_entries)
     {
-        o.set(id, toJson(*e));
+        json.set(id, toJson(*e));
     }
 
-    m_db.setSetting(kChosen, o.dump());
+    m_db.setSetting(kChosen, json.dump());
 }
 
 const Chosen::Entry* Chosen::find(const std::string& id) const
@@ -129,27 +129,27 @@ std::vector<const Chosen::Entry*> Chosen::all() const
 const Chosen::Entry* Chosen::add(const Catalog::Package& p, const Grant& g, By by, const std::string& systemName,
                                  base::TimePoint now)
 {
-    std::unique_ptr<Entry>& e = m_entries[p.id];
+    std::unique_ptr<Entry>& entry = m_entries[p.id];
 
-    if (!e)
+    if (!entry)
     {
-        e = std::make_unique<Entry>();
-        e->id = p.id;
-        e->by = by;
-        e->since = now;
-        e->product.name = p.id;
+        entry = std::make_unique<Entry>();
+        entry->id = p.id;
+        entry->by = by;
+        entry->since = now;
+        entry->product.name = p.id;
     }
 
     if (by == By::Fleet)
     {
-        e->by = by;
+        entry->by = by;
     }
 
-    e->name = p.name;
-    e->product.repo = RepoRef::parse(g.repo);
-    e->product.package = systemName;
+    entry->name = p.name;
+    entry->product.repo = RepoRef::parse(g.repo);
+    entry->product.package = systemName;
     save();
-    return e.get();
+    return entry.get();
 }
 
 void Chosen::setSystemVersion(const std::string& id, const std::string& version)

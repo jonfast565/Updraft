@@ -40,14 +40,14 @@ bool Chars::valid(std::string_view s, std::string_view extra)
 
 std::string Chars::lower(std::string_view s)
 {
-    std::string r(s);
+    std::string text(s);
 
-    for (char& c : r)
+    for (char& c : text)
     {
         c = char(std::tolower(static_cast<unsigned char>(c)));
     }
 
-    return r;
+    return text;
 }
 
 } // namespace updraft::base

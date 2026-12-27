@@ -49,11 +49,11 @@ public:
         const auto end = Clock::now() + std::chrono::milliseconds(timeoutMs);
         for (;;)
         {
-            HANDLE h = CreateFileA(path.c_str(), kPipeAccess, 0, nullptr, OPEN_EXISTING,
-                                   SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
-            if (h != INVALID_HANDLE_VALUE)
+            HANDLE fileA = CreateFileA(path.c_str(), kPipeAccess, 0, nullptr, OPEN_EXISTING,
+                                       SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+            if (fileA != INVALID_HANDLE_VALUE)
             {
-                return std::make_unique<Channel>(h);
+                return std::make_unique<Channel>(fileA);
             }
 
             if (GetLastError() == ERROR_ACCESS_DENIED)
@@ -208,10 +208,10 @@ public:
 
     Read read(std::string* out, int timeoutMs)
     {
-        pollfd p{ m_fd, POLLIN, 0 };
+        pollfd otherPoll{ m_fd, POLLIN, 0 };
         int r;
 
-        while ((r = ::poll(&p, 1, timeoutMs)) < 0 && errno == EINTR)
+        while ((r = ::poll(&otherPoll, 1, timeoutMs)) < 0 && errno == EINTR)
         {
         }
 
@@ -308,10 +308,10 @@ Client::Read Client::readSome(int timeoutMs)
 {
     std::string bytes;
 
-    const Read r = m_channel->read(&bytes, timeoutMs);
-    if (r != Read::Data)
+    const Read read = m_channel->read(&bytes, timeoutMs);
+    if (read != Read::Data)
     {
-        return r;
+        return read;
     }
 
     std::vector<std::string> lines;
@@ -363,15 +363,15 @@ Reply Client::call(const std::string& method, const base::Json& params, int time
     const auto end = Clock::now() + std::chrono::milliseconds(timeoutMs);
     while (!m_answer)
     {
-        const Read r = readSome(remaining(end));
+        const Read read = readSome(remaining(end));
 
-        if (r == Read::Closed)
+        if (read == Read::Closed)
         {
             m_channel.reset();
             return Reply::fail("connection closed");
         }
 
-        if (r == Read::TimedOut)
+        if (read == Read::TimedOut)
         {
             return Reply::fail("timed out");
         }
@@ -391,15 +391,15 @@ Client::Wait Client::wait(const std::function<bool()>& done, int timeoutMs)
             return Wait::Closed;
         }
 
-        const Read r = readSome(timeoutMs < 0 ? -1 : remaining(end));
+        const Read read = readSome(timeoutMs < 0 ? -1 : remaining(end));
 
-        if (r == Read::Closed)
+        if (read == Read::Closed)
         {
             m_channel.reset();
             return Wait::Closed;
         }
 
-        if (r == Read::TimedOut)
+        if (read == Read::TimedOut)
         {
             return Wait::TimedOut;
         }

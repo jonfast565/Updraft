@@ -69,7 +69,7 @@ public:
 
     std::vector<Call> calls()
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         return m_calls;
     }
 
@@ -77,9 +77,9 @@ public:
 
     void closeSession()
     {
-        DBusMessage* m = dbus_message_new_signal(m_session.c_str(), "org.freedesktop.portal.Session", "Closed");
-        dbus_connection_send(m_c, m, nullptr);
-        dbus_message_unref(m);
+        DBusMessage* message = dbus_message_new_signal(m_session.c_str(), "org.freedesktop.portal.Session", "Closed");
+        dbus_connection_send(m_c, message, nullptr);
+        dbus_message_unref(message);
         dbus_connection_flush(m_c);
     }
 
@@ -88,10 +88,10 @@ private:
 
     static void variantU(DBusMessageIter* it, std::uint32_t v)
     {
-        DBusMessageIter x;
-        dbus_message_iter_open_container(it, DBUS_TYPE_VARIANT, "u", &x);
-        dbus_message_iter_append_basic(&x, DBUS_TYPE_UINT32, &v);
-        dbus_message_iter_close_container(it, &x);
+        DBusMessageIter iter;
+        dbus_message_iter_open_container(it, DBUS_TYPE_VARIANT, "u", &iter);
+        dbus_message_iter_append_basic(&iter, DBUS_TYPE_UINT32, &v);
+        dbus_message_iter_close_container(it, &iter);
     }
 
     static void entry(DBusMessageIter* dict, const char* key, const char* type,
@@ -105,11 +105,11 @@ private:
 
     static void pair(DBusMessageIter* it, std::int32_t a, std::int32_t b)
     {
-        DBusMessageIter s;
-        dbus_message_iter_open_container(it, DBUS_TYPE_STRUCT, nullptr, &s);
-        dbus_message_iter_append_basic(&s, DBUS_TYPE_INT32, &a);
-        dbus_message_iter_append_basic(&s, DBUS_TYPE_INT32, &b);
-        dbus_message_iter_close_container(it, &s);
+        DBusMessageIter iter;
+        dbus_message_iter_open_container(it, DBUS_TYPE_STRUCT, nullptr, &iter);
+        dbus_message_iter_append_basic(&iter, DBUS_TYPE_INT32, &a);
+        dbus_message_iter_append_basic(&iter, DBUS_TYPE_INT32, &b);
+        dbus_message_iter_close_container(it, &iter);
     }
 
     void handle(DBusMessage* m);

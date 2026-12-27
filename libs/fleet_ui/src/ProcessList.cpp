@@ -85,14 +85,16 @@ std::optional<manage::Process> ProcessList::one() const
 
 QString ProcessList::about() const
 {
-    const auto p = one();
-    return p ? MachineText::clean(p->command.empty() ? p->name : p->command) : QString();
+    const auto currentOne = one();
+    return currentOne ? MachineText::clean(currentOne->command.empty() ? currentOne->name : currentOne->command)
+                      : QString();
 }
 
 QString ProcessList::chosenWhyNot() const
 {
-    const auto p = one();
-    return !p ? tr("Choose a process first.") : ManageDesk::reasonText(QString::fromStdString(p->fixed));
+    const auto currentOne = one();
+    return !currentOne ? tr("Choose a process first.")
+                       : ManageDesk::reasonText(QString::fromStdString(currentOne->fixed));
 }
 
 QVariantList ProcessList::acts() const

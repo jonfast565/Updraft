@@ -260,9 +260,9 @@ std::optional<Cms> Authenticode::strongest(const Cms& first)
 
     for (const std::string_view one : first.unsignedValues(kAnother))
     {
-        if (const auto c = Cms::read(one); c && strong(*c))
+        if (const auto cms = Cms::read(one); cms && strong(*cms))
         {
-            return c;
+            return cms;
         }
     }
 

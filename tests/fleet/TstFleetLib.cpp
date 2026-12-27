@@ -52,15 +52,15 @@ static updraft::base::Json F(const ::updraft::test::JsonMap& m)
 [[maybe_unused]] static std::optional<updraft::fleet::ComplianceRule> fromQ(const ::updraft::base::Json& o,
                                                                             std::string* why = nullptr)
 {
-    std::string w;
-    auto r = updraft::fleet::RuleParser::fromJson(o, &w);
+    std::string text;
+    auto read = updraft::fleet::RuleParser::fromJson(o, &text);
 
     if (why)
     {
-        *why = w;
+        *why = text;
     }
 
-    return r;
+    return read;
 }
 
 [[maybe_unused]] static ::updraft::base::Json toQ(const updraft::fleet::ComplianceRule& r)
@@ -94,15 +94,15 @@ static std::string enc(Command c)
 
 static std::optional<Command> dec(const std::string& b, std::string* why = nullptr)
 {
-    std::string w;
-    auto c = CommandCodec::decode(std::string_view(b), &w);
+    std::string text;
+    auto decoded = CommandCodec::decode(std::string_view(b), &text);
 
     if (why)
     {
-        *why = q(w);
+        *why = q(text);
     }
 
-    return c;
+    return decoded;
 }
 
 static VerifiedCommand verifyQ(const std::string& env, const Operator& by, const CommandContext& ctx)
@@ -112,23 +112,23 @@ static VerifiedCommand verifyQ(const std::string& env, const Operator& by, const
 
 static ComplianceRule rule(const std::string& json)
 {
-    const auto r = fromQ(::updraft::test::JsonOps::parse(json));
-    return r ? *r : ComplianceRule{};
+    const auto one = fromQ(::updraft::test::JsonOps::parse(json));
+    return one ? *one : ComplianceRule{};
 }
 
 static Command install(std::int64_t serial = 5)
 {
-    Command c;
-    c.id = "cmd-1";
-    c.account = "alex";
-    c.serial = serial;
-    c.issued = at(kNow.addSecs(-60));
-    c.expires = at(kNow.addSecs(3600));
-    c.action = CommandAction::Install;
-    c.product = "acme";
-    c.version = "2.0.0";
-    c.machines = { "abcdef0123456789" };
-    return c;
+    Command command;
+    command.id = "cmd-1";
+    command.account = "alex";
+    command.serial = serial;
+    command.issued = at(kNow.addSecs(-60));
+    command.expires = at(kNow.addSecs(3600));
+    command.action = CommandAction::Install;
+    command.product = "acme";
+    command.version = "2.0.0";
+    command.machines = { "abcdef0123456789" };
+    return command;
 }
 
 class TstFleetLib
@@ -148,11 +148,11 @@ public:
         };
 
         const base::Json good = base::Json().set("interpreter", "sh").set("script", "echo a\r\necho \xC3\xA9\n");
-        const auto r = fromQ(with(good));
-        REQUIRE(r);
-        REQUIRE(r->fix);
-        UPDRAFT_COMPARE(r->fix->script, std::string("echo a\r\necho \xC3\xA9\n")); // byte for byte
-        UPDRAFT_COMPARE(toQ(*fromQ(toQ(*r))).dump(), toQ(*r).dump());
+        const auto one = fromQ(with(good));
+        REQUIRE(one);
+        REQUIRE(one->fix);
+        UPDRAFT_COMPARE(one->fix->script, std::string("echo a\r\necho \xC3\xA9\n")); // byte for byte
+        UPDRAFT_COMPARE(toQ(*fromQ(toQ(*one))).dump(), toQ(*one).dump());
         REQUIRE(!fromQ(base::Json(with(good))
                            .set("fix", base::Json(good).set("script", std::string(RuleFix::kMaxBody + 1, 'x')))));
         REQUIRE(fromQ(with(base::Json(good).set("script", std::string(RuleFix::kMaxBody, 'x')))));
@@ -187,11 +187,11 @@ public:
         };
 
         const std::string op = R"({"op":"upgrade","packages":[{"name":"openssl"}]})";
-        const auto r = fromQ(rule(R"({"packages":)" + op + "}"));
-        REQUIRE(r);
-        REQUIRE((r->fix && r->fix->packages && r->fix->script.empty()));
-        UPDRAFT_COMPARE(r->fix->packages->packages[0].name, std::string("openssl"));
-        UPDRAFT_COMPARE(toQ(*fromQ(toQ(*r))).dump(), toQ(*r).dump());
+        const auto one = fromQ(rule(R"({"packages":)" + op + "}"));
+        REQUIRE(one);
+        REQUIRE((one->fix && one->fix->packages && one->fix->script.empty()));
+        UPDRAFT_COMPARE(one->fix->packages->packages[0].name, std::string("openssl"));
+        UPDRAFT_COMPARE(toQ(*fromQ(toQ(*one))).dump(), toQ(*one).dump());
 
         for (const std::string& bad :
              {
@@ -254,31 +254,34 @@ public:
 
     void ruleRoundTripsThroughJson()
     {
-        const ComplianceRule r = rule(
+        const ComplianceRule complianceRule = rule(
             R"({"id":"agent-new","title":"Agent is current","fact":"agent.version","op":"version_ge","value":"1.4.0","host_group":"lab"})");
-        const auto again = fromQ(toQ(r));
+        const auto again = fromQ(toQ(complianceRule));
         REQUIRE(again);
-        UPDRAFT_COMPARE(again->id, r.id);
+        UPDRAFT_COMPARE(again->id, complianceRule.id);
         UPDRAFT_COMPARE(again->hostGroup, std::string("lab"));
         UPDRAFT_COMPARE(again->op, RuleOp::VersionGe);
     }
 
     void versionRuleComparesSemver()
     {
-        const ComplianceRule r =
+        const ComplianceRule complianceRule =
             rule(R"({"id":"v","title":"t","fact":"agent.version","op":"version_ge","value":"1.10.0"})");
-        UPDRAFT_COMPARE(RuleEngine::evaluate(r, F({ { "agent.version", "1.9.0" } }), {}).verdict,
+        UPDRAFT_COMPARE(RuleEngine::evaluate(complianceRule, F({ { "agent.version", "1.9.0" } }), {}).verdict,
                         Verdict::Fail); // not a string compare
-        UPDRAFT_COMPARE(RuleEngine::evaluate(r, F({ { "agent.version", "1.10.0" } }), {}).verdict, Verdict::Pass);
-        UPDRAFT_COMPARE(RuleEngine::evaluate(r, F({ { "agent.version", "garbage" } }), {}).verdict, Verdict::Fail);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(complianceRule, F({ { "agent.version", "1.10.0" } }), {}).verdict,
+                        Verdict::Pass);
+        UPDRAFT_COMPARE(RuleEngine::evaluate(complianceRule, F({ { "agent.version", "garbage" } }), {}).verdict,
+                        Verdict::Fail);
     }
 
     void missingFactIsUnknownNotPass()
     {
-        const ComplianceRule r = rule(R"({"id":"d","title":"t","fact":"disk.free_gb","op":"ge","value":5})");
-        const Finding f = RuleEngine::evaluate(r, F({}), {});
-        UPDRAFT_COMPARE(f.verdict, Verdict::Unknown);
-        REQUIRE(::updraft::base::Text::contains(q(f.evidence), "not reported"));
+        const ComplianceRule complianceRule =
+            rule(R"({"id":"d","title":"t","fact":"disk.free_gb","op":"ge","value":5})");
+        const Finding finding = RuleEngine::evaluate(complianceRule, F({}), {});
+        UPDRAFT_COMPARE(finding.verdict, Verdict::Unknown);
+        REQUIRE(::updraft::base::Text::contains(q(finding.evidence), "not reported"));
     }
 
     void numericAndBoolComparisons()
@@ -311,9 +314,9 @@ public:
             rule(R"({"id":"lab","title":"t","fact":"y","op":"present","host_group":"lab"})"),
         };
 
-        const std::vector<Finding> f = RuleEngine::evaluateAll(rules, F({ { "x", 1 } }), { "office" });
-        UPDRAFT_COMPARE(f[1].verdict, Verdict::NotApplicable);
-        UPDRAFT_COMPARE(RuleEngine::passRate(f), 1.0);
+        const std::vector<Finding> evaluateAll = RuleEngine::evaluateAll(rules, F({ { "x", 1 } }), { "office" });
+        UPDRAFT_COMPARE(evaluateAll[1].verdict, Verdict::NotApplicable);
+        UPDRAFT_COMPARE(RuleEngine::passRate(evaluateAll), 1.0);
         UPDRAFT_COMPARE(RuleEngine::passRate(RuleEngine::evaluateAll(rules, F({}), { "lab" })),
                         0.0); // unknown does not pass
         UPDRAFT_COMPARE(RuleEngine::passRate({}), -1.0);
@@ -321,22 +324,22 @@ public:
 
     void commandCodecRoundTrips()
     {
-        const Command c = install();
-        const auto back = dec(enc(c));
+        const Command command = install();
+        const auto back = dec(enc(command));
         REQUIRE(back);
-        UPDRAFT_COMPARE(back->id, c.id);
-        UPDRAFT_COMPARE(back->serial, c.serial);
+        UPDRAFT_COMPARE(back->id, command.id);
+        UPDRAFT_COMPARE(back->serial, command.serial);
         UPDRAFT_COMPARE(back->action, CommandAction::Install);
         UPDRAFT_COMPARE(q(back->version), std::string("2.0.0"));
-        UPDRAFT_COMPARE(back->machines, c.machines);
-        UPDRAFT_COMPARE(back->expires, c.expires);
+        UPDRAFT_COMPARE(back->machines, command.machines);
+        UPDRAFT_COMPARE(back->expires, command.expires);
     }
 
     void anApprovedCommandCarriesTheAcceptedLicence()
     {
-        Command c = install();
-        c.acceptLicense = "LGPL-3.0";
-        const auto back = dec(enc(c));
+        Command command = install();
+        command.acceptLicense = "LGPL-3.0";
+        const auto back = dec(enc(command));
         REQUIRE(back);
         UPDRAFT_COMPARE(q(back->acceptLicense), std::string("LGPL-3.0"));
         const auto with = [&](const ::updraft::base::Json& v)
@@ -393,15 +396,15 @@ public:
 
     void targetingByMachineGroupAndAll()
     {
-        Command c = install();
-        REQUIRE(c.targets("abcdef0123456789", {}));
-        REQUIRE(!c.targets("0000000011111111", { "lab" }));
-        c.hostGroups = { "lab" };
-        REQUIRE(c.targets("0000000011111111", { "lab" }));
-        c.machines.clear();
-        c.hostGroups.clear();
-        c.allMachines = true;
-        REQUIRE(c.targets("anyone", {}));
+        Command command = install();
+        REQUIRE(command.targets("abcdef0123456789", {}));
+        REQUIRE(!command.targets("0000000011111111", { "lab" }));
+        command.hostGroups = { "lab" };
+        REQUIRE(command.targets("0000000011111111", { "lab" }));
+        command.machines.clear();
+        command.hostGroups.clear();
+        command.allMachines = true;
+        REQUIRE(command.targets("anyone", {}));
     }
 
     void approvedCommandVerifies()
@@ -421,9 +424,9 @@ public:
             {}
         };
 
-        const auto v = verifyQ(env, kp, ctx);
-        REQUIRE_MESSAGE(v.command.has_value(), v.error.c_str());
-        UPDRAFT_COMPARE(v.command->product, std::string("acme"));
+        const auto verified = verifyQ(env, kp, ctx);
+        REQUIRE_MESSAGE(verified.command.has_value(), verified.error.c_str());
+        UPDRAFT_COMPARE(verified.command->product, std::string("acme"));
     }
 
     // "Push again": only from bytes a known key signed, and always as a command of its own.
@@ -458,9 +461,11 @@ public:
         one.machines = { "fedcba9876543210" };
         const auto built = CommandBuilder::again(*back, one, at(kNow), 40);
         REQUIRE_MESSAGE(built.command, built.error);
-        const Command& c = *built.command;
-        REQUIRE((c.id != sent.id && c.serial > 40 && c.issued <= at(kNow) && c.expires > at(kNow)));
-        REQUIRE((c.product == "acme" && c.version == "2.0.0" && c.overrideWindow && c.machines == one.machines));
+        const Command& command = *built.command;
+        REQUIRE(
+            (command.id != sent.id && command.serial > 40 && command.issued <= at(kNow) && command.expires > at(kNow)));
+        REQUIRE((command.product == "acme" && command.version == "2.0.0" && command.overrideWindow &&
+                 command.machines == one.machines));
         REQUIRE(!CommandBuilder::again(*back, {}, at(kNow), 40).command); // for nobody
         REQUIRE(!CommandBuilder::again(job(JobControl::Op::Stop), one, at(kNow), 40).command);
 
@@ -478,11 +483,11 @@ public:
             // has a box to tick, which is not here
             Command vm;
             vm.action = CommandAction::Vm;
-            VmEntry e;
-            e.name = "lab01";
-            e.op = op;
-            e.snapshot = "before";
-            vm.vms.vms = { e };
+            VmEntry entry;
+            entry.name = "lab01";
+            entry.op = op;
+            entry.snapshot = "before";
+            vm.vms.vms = { entry };
             REQUIRE(!CommandBuilder::again(vm, one, at(kNow), 40).command);
         }
 
@@ -576,16 +581,16 @@ public:
 
     static Command script()
     {
-        Command c = install();
-        c.action = CommandAction::RunScript;
-        c.product.clear();
-        c.version.clear();
-        c.script.interpreter = "sh";
-        c.script.body = "#!/bin/sh\necho \"héllo\"\n";
-        c.script.args = { "--fast", "two words" };
-        c.script.timeoutSec = 90;
+        Command command = install();
+        command.action = CommandAction::RunScript;
+        command.product.clear();
+        command.version.clear();
+        command.script.interpreter = "sh";
+        command.script.body = "#!/bin/sh\necho \"héllo\"\n";
+        command.script.args = { "--fast", "two words" };
+        command.script.timeoutSec = 90;
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "ok",
@@ -613,18 +618,18 @@ public:
             }
         };
 
-        return c;
+        return command;
     }
 
     void runScriptRoundTrips()
     {
-        const Command c = script();
+        const Command command = script();
         std::string why;
-        const auto back = dec(enc(c), &why);
+        const auto back = dec(enc(command), &why);
         REQUIRE(back);
         UPDRAFT_COMPARE(back->action, CommandAction::RunScript);
-        UPDRAFT_COMPARE(back->script.body, c.script.body);
-        UPDRAFT_COMPARE(back->script.args, c.script.args);
+        UPDRAFT_COMPARE(back->script.body, command.script.body);
+        UPDRAFT_COMPARE(back->script.args, command.script.args);
         UPDRAFT_COMPARE(back->script.timeoutSec, 90);
         UPDRAFT_COMPARE(back->script.checks.size(), std::size_t(4));
         UPDRAFT_COMPARE(back->script.checks[3].args, (std::vector<std::string>{ "-d", "/tmp" }));
@@ -641,9 +646,9 @@ public:
             {}
         };
 
-        const auto v = verifyQ(Operators::sign(c, kp), kp, ctx);
-        REQUIRE(v.command);
-        UPDRAFT_COMPARE(v.command->script.body, c.script.body);
+        const auto verified = verifyQ(Operators::sign(command, kp), kp, ctx);
+        REQUIRE(verified.command);
+        UPDRAFT_COMPARE(verified.command->script.body, command.script.body);
     }
 
     void runScriptRefusesBadScripts()
@@ -656,36 +661,36 @@ public:
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
         };
 
-        Command c = script();
-        c.script.interpreter = "lua";
-        refused(c, "interpreter");
-        c = script();
-        c.script.body.clear();
-        refused(c, "body");
-        c = script();
-        c.script.body = std::string(Script::kMaxBody + 1, 'x');
-        refused(c, "body");
-        c = script();
-        c.script.body = std::string("a\0b", 3);
-        refused(c, "UTF-8");
-        c = script();
-        c.script.body = "\xff\xfe";
-        refused(c, ""); // the JSON layer already refuses it
-        c = script();
-        c.script.args = { "a\nb" };
-        refused(c, "script.args");
-        c = script();
-        c.script.args.assign(33, "x");
-        refused(c, "script.args");
-        c = script();
-        c.script.timeoutSec = Script::kMaxTimeoutSec + 1;
-        refused(c, "timeout");
-        c = script();
-        c.script.checks.assign(17, { "x", ScriptCheck::Kind::ExitCode, "0", {} });
-        refused(c, "checks");
-        c = script();
+        Command command = script();
+        command.script.interpreter = "lua";
+        refused(command, "interpreter");
+        command = script();
+        command.script.body.clear();
+        refused(command, "body");
+        command = script();
+        command.script.body = std::string(Script::kMaxBody + 1, 'x');
+        refused(command, "body");
+        command = script();
+        command.script.body = std::string("a\0b", 3);
+        refused(command, "UTF-8");
+        command = script();
+        command.script.body = "\xff\xfe";
+        refused(command, ""); // the JSON layer already refuses it
+        command = script();
+        command.script.args = { "a\nb" };
+        refused(command, "script.args");
+        command = script();
+        command.script.args.assign(33, "x");
+        refused(command, "script.args");
+        command = script();
+        command.script.timeoutSec = Script::kMaxTimeoutSec + 1;
+        refused(command, "timeout");
+        command = script();
+        command.script.checks.assign(17, { "x", ScriptCheck::Kind::ExitCode, "0", {} });
+        refused(command, "checks");
+        command = script();
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "a",
@@ -701,10 +706,10 @@ public:
             }
         };
 
-        refused(c, "duplicate");
-        c = script();
+        refused(command, "duplicate");
+        command = script();
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "rel",
@@ -714,10 +719,10 @@ public:
             }
         };
 
-        refused(c, "rel");
-        c = script();
+        refused(command, "rel");
+        command = script();
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "up",
@@ -727,10 +732,10 @@ public:
             }
         };
 
-        refused(c, "up");
-        c = script();
+        refused(command, "up");
+        command = script();
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "n",
@@ -740,10 +745,10 @@ public:
             }
         };
 
-        refused(c, "n");
-        c = script();
+        refused(command, "n");
+        command = script();
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "bad name!",
@@ -753,10 +758,10 @@ public:
             }
         };
 
-        refused(c, "check name");
-        c = script();
+        refused(command, "check name");
+        command = script();
 
-        c.script.checks =
+        command.script.checks =
         {
             {
                 "a",
@@ -766,10 +771,10 @@ public:
             }
         };
 
-        refused(c, "args");
+        refused(command, "args");
         // a script on another action, and run-script without one
-        c = install();
-        c.script = script().script;
+        command = install();
+        command.script = script().script;
         const std::string wire = enc(script());
         std::string why;
         REQUIRE(!dec(base::Text::replaceAll(wire, "\"run-script\"", "\"install\""), &why));
@@ -793,32 +798,32 @@ public:
 
     static Command fetch()
     {
-        Command c = install();
-        c.action = CommandAction::Fetch;
-        c.product.clear();
-        c.version.clear();
+        Command command = install();
+        command.action = CommandAction::Fetch;
+        command.product.clear();
+        command.version.clear();
 
-        c.fetch =
+        command.fetch =
         {
             "ubuntu-24.04.1-live-server-amd64.iso",
             "https://mirror.example.com/releases/24.04/ubuntu-24.04.1-live-server-amd64.iso",
             std::string(64, 'e'), 2'773'874'688
         };
 
-        return c;
+        return command;
     }
 
     void fetchRoundTripsAndIsApproved()
     {
-        const Command c = fetch();
+        const Command command = fetch();
         std::string why;
-        const auto back = dec(enc(c), &why);
+        const auto back = dec(enc(command), &why);
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(back->action, CommandAction::Fetch);
-        UPDRAFT_COMPARE(back->fetch.name, c.fetch.name);
-        UPDRAFT_COMPARE(back->fetch.url, c.fetch.url);
-        UPDRAFT_COMPARE(back->fetch.sha256, c.fetch.sha256);
-        UPDRAFT_COMPARE(back->fetch.size, c.fetch.size);
+        UPDRAFT_COMPARE(back->fetch.name, command.fetch.name);
+        UPDRAFT_COMPARE(back->fetch.url, command.fetch.url);
+        UPDRAFT_COMPARE(back->fetch.sha256, command.fetch.sha256);
+        UPDRAFT_COMPARE(back->fetch.size, command.fetch.size);
         const Operator kp = Operator::everything();
 
         const CommandContext ctx
@@ -830,9 +835,9 @@ public:
             {}
         };
 
-        const auto v = verifyQ(Operators::sign(c, kp), kp, ctx);
-        REQUIRE(v.command);
-        UPDRAFT_COMPARE(v.command->fetch.sha256, c.fetch.sha256);
+        const auto verified = verifyQ(Operators::sign(command, kp), kp, ctx);
+        REQUIRE(verified.command);
+        UPDRAFT_COMPARE(verified.command->fetch.sha256, command.fetch.sha256);
     }
 
     // The command names a file, never a path; the address carries no credentials; the hash and size are the file's
@@ -850,9 +855,9 @@ public:
         for (const char* name :
              { "../etc/passwd", "a/b.iso", "a\\b.iso", ".hidden", "", "space name.iso", "nul\x01.iso" })
         {
-            Command c = fetch();
-            c.fetch.name = name;
-            refused(c, "fetch.name");
+            Command command = fetch();
+            command.fetch.name = name;
+            refused(command, "fetch.name");
         }
 
         for (const char* url :
@@ -862,23 +867,23 @@ public:
             "https:///x.iso", "file:///etc/passwd", "mirror.example.com/x.iso"
         })
         {
-            Command c = fetch();
-            c.fetch.url = url;
-            refused(c, "fetch.url");
+            Command command = fetch();
+            command.fetch.url = url;
+            refused(command, "fetch.url");
         }
 
-        Command c = fetch();
-        c.fetch.sha256 = std::string(63, 'e');
-        refused(c, "sha256");
-        c = fetch();
-        c.fetch.sha256 = std::string(64, 'E');
-        refused(c, "sha256");
-        c = fetch();
-        c.fetch.size = 0;
-        refused(c, "size");
-        c = fetch();
-        c.fetch.size = Fetch::kMaxSize + 1;
-        refused(c, "size");
+        Command command = fetch();
+        command.fetch.sha256 = std::string(63, 'e');
+        refused(command, "sha256");
+        command = fetch();
+        command.fetch.sha256 = std::string(64, 'E');
+        refused(command, "sha256");
+        command = fetch();
+        command.fetch.size = 0;
+        refused(command, "size");
+        command = fetch();
+        command.fetch.size = Fetch::kMaxSize + 1;
+        refused(command, "size");
         std::string why;
         std::string other = enc(fetch()); // a file on another action
         other = base::Text::replaceAll(other, "\"action\":\"fetch\"", "\"action\":\"check-now\"");
@@ -892,52 +897,52 @@ public:
         REQUIRE(!dec(json, &why));
         REQUIRE_MESSAGE(why.find("needs a file") != std::string::npos, why);
         // plain http to this machine is a local mirror, as for pinned vendor downloads
-        c = fetch();
-        c.fetch.url = "http://127.0.0.1:8080/x.iso";
-        REQUIRE(dec(enc(c), &why));
+        command = fetch();
+        command.fetch.url = "http://127.0.0.1:8080/x.iso";
+        REQUIRE(dec(enc(command), &why));
     }
 
     static BootProfile profile(const std::string& mac, const std::string& host)
     {
-        BootProfile b;
-        b.mac = mac;
-        b.hostname = host;
-        b.kind = BootProfile::Kind::Debian;
-        b.kernel = { "debian-12-linux", std::string(64, 'a') };
-        b.initrd = { "debian-12-initrd.gz", std::string(64, 'b') };
-        b.cmdline = "console=ttyS0,115200n8 net.ifnames=0";
-        b.config =
+        BootProfile bootProfile;
+        bootProfile.mac = mac;
+        bootProfile.hostname = host;
+        bootProfile.kind = BootProfile::Kind::Debian;
+        bootProfile.kernel = { "debian-12-linux", std::string(64, 'a') };
+        bootProfile.initrd = { "debian-12-initrd.gz", std::string(64, 'b') };
+        bootProfile.cmdline = "console=ttyS0,115200n8 net.ifnames=0";
+        bootProfile.config =
             "d-i debian-installer/locale string en_US\nd-i preseed/late_command string wget -q -O- {{done_url}}\n";
-        return b;
+        return bootProfile;
     }
 
     static Command netboot()
     {
-        Command c = install();
-        c.action = CommandAction::Netboot;
-        c.product.clear();
-        c.version.clear();
-        BootProfile u = profile("52:54:00:aa:bb:02", "web02");
-        u.kind = BootProfile::Kind::Ubuntu;
-        u.iso = { "ubuntu-24.04.1-live-server-amd64.iso", std::string(64, 'c') };
-        c.netboot.profiles = { profile("52:54:00:aa:bb:01", "web01"), u };
-        return c;
+        Command command = install();
+        command.action = CommandAction::Netboot;
+        command.product.clear();
+        command.version.clear();
+        BootProfile bootProfile = profile("52:54:00:aa:bb:02", "web02");
+        bootProfile.kind = BootProfile::Kind::Ubuntu;
+        bootProfile.iso = { "ubuntu-24.04.1-live-server-amd64.iso", std::string(64, 'c') };
+        command.netboot.profiles = { profile("52:54:00:aa:bb:01", "web01"), bootProfile };
+        return command;
     }
 
     void netbootRoundTripsAndIsApproved()
     {
-        const Command c = netboot();
+        const Command command = netboot();
         std::string why;
-        const auto back = dec(enc(c), &why);
+        const auto back = dec(enc(command), &why);
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(back->action, CommandAction::Netboot);
         REQUIRE(back->netboot.profiles.size() == 2);
-        const BootProfile& u = back->netboot.profiles[1];
-        UPDRAFT_COMPARE(u.kind, BootProfile::Kind::Ubuntu);
-        UPDRAFT_COMPARE(u.iso.name, c.netboot.profiles[1].iso.name);
-        UPDRAFT_COMPARE(u.config, c.netboot.profiles[1].config);
-        UPDRAFT_COMPARE(back->netboot.profiles[0].cmdline, c.netboot.profiles[0].cmdline);
-        UPDRAFT_COMPARE(enc(*back), enc(c));
+        const BootProfile& profile = back->netboot.profiles[1];
+        UPDRAFT_COMPARE(profile.kind, BootProfile::Kind::Ubuntu);
+        UPDRAFT_COMPARE(profile.iso.name, command.netboot.profiles[1].iso.name);
+        UPDRAFT_COMPARE(profile.config, command.netboot.profiles[1].config);
+        UPDRAFT_COMPARE(back->netboot.profiles[0].cmdline, command.netboot.profiles[0].cmdline);
+        UPDRAFT_COMPARE(enc(*back), enc(command));
         Command clear = netboot(); // an empty set clears the boot server
         clear.netboot.profiles.clear();
         REQUIRE(dec(enc(clear), &why));
@@ -952,22 +957,22 @@ public:
             {}
         };
 
-        const auto v = verifyQ(Operators::sign(c, kp), kp, ctx);
-        REQUIRE(v.command);
-        UPDRAFT_COMPARE(v.command->netboot.profiles[0].mac, std::string("52:54:00:aa:bb:01"));
+        const auto verified = verifyQ(Operators::sign(command, kp), kp, ctx);
+        REQUIRE(verified.command);
+        UPDRAFT_COMPARE(verified.command->netboot.profiles[0].mac, std::string("52:54:00:aa:bb:01"));
     }
 
     // A packages command: an op and plain package names (never an option or a shell word), at most 64 of them.
     void packagesCommandsAreChecked()
     {
-        Command c;
-        c.id = "cmd-p";
-        c.serial = 9;
-        c.action = CommandAction::Packages;
-        c.allMachines = true;
-        c.expires = at(kNow.addSecs(3600));
+        Command command;
+        command.id = "cmd-p";
+        command.serial = 9;
+        command.action = CommandAction::Packages;
+        command.allMachines = true;
+        command.expires = at(kNow.addSecs(3600));
 
-        c.packages =
+        command.packages =
         {
             fleet::Packages::Op::Install,
             {
@@ -977,18 +982,18 @@ public:
         };
 
         std::string firstWhy;
-        const auto back = dec(enc(c), &firstWhy);
+        const auto back = dec(enc(command), &firstWhy);
         REQUIRE_MESSAGE(back, firstWhy);
         UPDRAFT_COMPARE(back->packages.packages.size(), std::size_t(2));
         UPDRAFT_COMPARE(back->packages.packages[0].version, std::string("2:12.5.0-1~deb13u1"));
-        UPDRAFT_COMPARE(enc(*back), enc(c));
+        UPDRAFT_COMPARE(enc(*back), enc(command));
         REQUIRE(
-            enc(c).find(
+            enc(command).find(
                 R"("packages":{"op":"install","packages":[{"name":"open-vm-tools","version":"2:12.5.0-1~deb13u1"},{"name":"htop"}]})") !=
             std::string::npos);
         const auto refused = [&](const std::string& packagesJson, const std::string& expect)
         {
-            std::string json = enc(c);
+            std::string json = enc(command);
             const std::size_t at = json.find(R"("packages":{)");
             const std::size_t end = json.find("]}", at) + 2;
             json.replace(at, end - at, R"("packages":)" + packagesJson);
@@ -1002,7 +1007,7 @@ public:
         refused(R"({"op":"refresh","packages":[{"name":"htop"}]})", "refresh takes no packages");
         refused(R"({"op":"system-update","packages":[{"name":"htop"}]})", "takes KB numbers");
         refused(R"({"op":"upgrade","packages":[{"name":"htop","version":"1"}]})", "upgrade takes no version");
-        Command all = c;
+        Command all = command;
 
         all.packages =
         {
@@ -1077,11 +1082,12 @@ public:
         refused(many + "]}", "at most 64");
         REQUIRE(!fleet::Packages::validName(std::string(129, 'a')));
         std::string why;
-        REQUIRE(!dec(enc(c).replace(enc(c).find(R"("action":"packages")"), 19, R"("action":"check-now")"), &why));
+        REQUIRE(!dec(enc(command).replace(enc(command).find(R"("action":"packages")"), 19, R"("action":"check-now")"),
+                     &why));
         REQUIRE_MESSAGE(why.find("packages belongs to the packages action") != std::string::npos, why);
-        std::string bare = enc(c);
-        const std::size_t p = bare.find(R"(,"packages":{)");
-        bare.erase(p, bare.find("]}", p) + 2 - p);
+        std::string bare = enc(command);
+        const std::size_t found = bare.find(R"(,"packages":{)");
+        bare.erase(found, bare.find("]}", found) + 2 - found);
         REQUIRE(!dec(bare, &why));
         REQUIRE_MESSAGE(why.find("packages needs an op") != std::string::npos, why);
         REQUIRE(fleet::CommandCodec::limitFor(CommandAction::Packages) == fleet::CommandCodec::kMaxPlainBytes);
@@ -1090,42 +1096,42 @@ public:
     // A VM's profile: its architecture, hypervisor (and so its guest tools) and the agent package to install.
     void netbootProfilesCarryTheGuest()
     {
-        Command c = netboot();
-        BootProfile& b = c.netboot.profiles[0];
-        b.arch = BootProfile::Arch::Arm64;
-        b.hypervisor = BootProfile::Hypervisor::Vmware;
-        b.guestTools = true;
-        b.agent = { "updraft-agent_1.0_arm64.deb", std::string(64, 'c') };
-        c.netboot.profiles[1].hypervisor = BootProfile::Hypervisor::Qemu;
-        c.netboot.profiles[1].guestTools = false; // switched off by its owner
+        Command command = netboot();
+        BootProfile& profile = command.netboot.profiles[0];
+        profile.arch = BootProfile::Arch::Arm64;
+        profile.hypervisor = BootProfile::Hypervisor::Vmware;
+        profile.guestTools = true;
+        profile.agent = { "updraft-agent_1.0_arm64.deb", std::string(64, 'c') };
+        command.netboot.profiles[1].hypervisor = BootProfile::Hypervisor::Qemu;
+        command.netboot.profiles[1].guestTools = false; // switched off by its owner
         std::string why;
-        const auto back = dec(enc(c), &why);
+        const auto back = dec(enc(command), &why);
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(back->netboot.profiles[0].arch, BootProfile::Arch::Arm64);
         UPDRAFT_COMPARE(back->netboot.profiles[0].hypervisor, BootProfile::Hypervisor::Vmware);
         REQUIRE(back->netboot.profiles[0].guestTools);
-        UPDRAFT_COMPARE(back->netboot.profiles[0].agent.name, b.agent.name);
+        UPDRAFT_COMPARE(back->netboot.profiles[0].agent.name, profile.agent.name);
         REQUIRE(!back->netboot.profiles[1].guestTools);
-        UPDRAFT_COMPARE(enc(*back), enc(c));
+        UPDRAFT_COMPARE(enc(*back), enc(command));
         UPDRAFT_COMPARE(fleet::GuestTools::packages(BootProfile::Hypervisor::Vmware),
                         std::vector<std::string>{ "open-vm-tools" });
         REQUIRE(fleet::GuestTools::packages(BootProfile::Hypervisor::None).empty());
         // a person's file: guest tools come on with a hypervisor unless switched off
-        fleet::Netboot n;
+        fleet::Netboot currentNetboot;
         const std::string file =
             R"([{"mac":"00-50-56-00-12-34","hostname":"lab01","kind":"debian","arch":"arm64","hypervisor":"vmware",
             "kernel":{"name":"k","sha256":")" +
             std::string(64, 'a') + R"("},"initrd":{"name":"i","sha256":")" + std::string(64, 'a') +
             R"("},"config":"x"}])";
-        REQUIRE(fleet::ProfilesFile::parse(file, ".", &n, &why));
-        REQUIRE(n.profiles[0].guestTools);
-        UPDRAFT_COMPARE(n.profiles[0].mac, std::string("00:50:56:00:12:34"));
+        REQUIRE(fleet::ProfilesFile::parse(file, ".", &currentNetboot, &why));
+        REQUIRE(currentNetboot.profiles[0].guestTools);
+        UPDRAFT_COMPARE(currentNetboot.profiles[0].mac, std::string("00:50:56:00:12:34"));
 
         for (const std::string bad : { R"("arch":"riscv")", R"("hypervisor":"xen")", R"("guest_tools":"yes")" })
         {
-            std::string j = file;
-            j.replace(j.find(R"("arch":"arm64")"), 14, bad);
-            REQUIRE(!fleet::ProfilesFile::parse(j, ".", &n, &why));
+            std::string text = file;
+            text.replace(text.find(R"("arch":"arm64")"), 14, bad);
+            REQUIRE(!fleet::ProfilesFile::parse(text, ".", &currentNetboot, &why));
         }
 
         // starters for a VM: VMware's static MAC range, arm64 file names and mirrors
@@ -1290,34 +1296,34 @@ public:
 
         for (const auto& [edit, expect] : cases)
         {
-            Command c = netboot();
-            edit(c.netboot.profiles[0]);
-            refused(c, expect);
+            Command command = netboot();
+            edit(command.netboot.profiles[0]);
+            refused(command, expect);
         }
 
-        Command c = netboot();
-        c.netboot.profiles[1].mac = c.netboot.profiles[0].mac;
-        refused(c, "twice");
-        c = netboot();
-        c.netboot.profiles[1].hostname = c.netboot.profiles[0].hostname;
-        refused(c, "twice");
-        c = netboot();
-        c.netboot.profiles[0].config = std::string(20 * 1024, 'x');
-        c.netboot.profiles[1].config = std::string(13 * 1024, 'x');
-        refused(c, "32 KiB");
-        c = netboot();
-        c.netboot.profiles.clear();
+        Command command = netboot();
+        command.netboot.profiles[1].mac = command.netboot.profiles[0].mac;
+        refused(command, "twice");
+        command = netboot();
+        command.netboot.profiles[1].hostname = command.netboot.profiles[0].hostname;
+        refused(command, "twice");
+        command = netboot();
+        command.netboot.profiles[0].config = std::string(20 * 1024, 'x');
+        command.netboot.profiles[1].config = std::string(13 * 1024, 'x');
+        refused(command, "32 KiB");
+        command = netboot();
+        command.netboot.profiles.clear();
 
         for (int i = 0; i < 65; ++i)
         {
             char mac[18];
             std::snprintf(mac, sizeof mac, "52:54:00:00:00:%02x", i);
-            BootProfile b = profile(mac, "h" + std::to_string(i));
-            b.config = "x";
-            c.netboot.profiles.push_back(b);
+            BootProfile bootProfile = profile(mac, "h" + std::to_string(i));
+            bootProfile.config = "x";
+            command.netboot.profiles.push_back(bootProfile);
         }
 
-        refused(c, "64 profiles");
+        refused(command, "64 profiles");
         std::string why;
         std::string other = enc(netboot()); // profiles on another action
         other = base::Text::replaceAll(other, "\"action\":\"netboot\"", "\"action\":\"check-now\"");
@@ -1334,17 +1340,17 @@ public:
     {
         CommandTarget all;
         all.all = true;
-        Netboot n;
-        BootProfile b = profile("52-54-00-AA-BB-01", "Web01"); // typed by a person: tidied
-        b.kernel.sha256 = std::string(64, 'A');
-        n.profiles = { b };
-        const auto built = CommandBuilder::buildNetboot(n, all, at(kNow), 0);
+        Netboot netboot;
+        BootProfile bootProfile = profile("52-54-00-AA-BB-01", "Web01"); // typed by a person: tidied
+        bootProfile.kernel.sha256 = std::string(64, 'A');
+        netboot.profiles = { bootProfile };
+        const auto built = CommandBuilder::buildNetboot(netboot, all, at(kNow), 0);
         REQUIRE_MESSAGE(built.command, built.error);
         UPDRAFT_COMPARE(built.command->netboot.profiles[0].mac, std::string("52:54:00:aa:bb:01"));
         UPDRAFT_COMPARE(built.command->netboot.profiles[0].hostname, std::string("web01"));
         UPDRAFT_COMPARE(built.command->netboot.profiles[0].kernel.sha256, std::string(64, 'a'));
-        n.profiles[0].cmdline = "a;b";
-        const auto bad = CommandBuilder::buildNetboot(n, all, at(kNow), 0);
+        netboot.profiles[0].cmdline = "a;b";
+        const auto bad = CommandBuilder::buildNetboot(netboot, all, at(kNow), 0);
         REQUIRE(!bad.command);
         REQUIRE_MESSAGE(bad.error.find("cmdline") != std::string::npos, bad.error);
         REQUIRE(!CommandBuilder::build(CommandAction::Netboot, {}, {}, all, false, at(kNow), 0).command);
@@ -1356,17 +1362,17 @@ public:
         for (const char* kind : { "debian", "ubuntu", "rhel", "windows", "proxmox" })
         {
             ::updraft::test::TempDir dir;
-            const auto e = ProfilesFile::example(kind);
-            REQUIRE(!e.profiles.empty());
-            REQUIRE(base::Fs::writeFileAtomic(dir.filePath(std::string("profiles.json")), e.profiles));
-            REQUIRE(base::Fs::writeFileAtomic(dir.filePath(e.configName), e.config));
-            Netboot n;
+            const auto example = ProfilesFile::example(kind);
+            REQUIRE(!example.profiles.empty());
+            REQUIRE(base::Fs::writeFileAtomic(dir.filePath(std::string("profiles.json")), example.profiles));
+            REQUIRE(base::Fs::writeFileAtomic(dir.filePath(example.configName), example.config));
+            Netboot netboot;
             std::string why;
-            REQUIRE_MESSAGE(ProfilesFile::read(dir.filePath(std::string("profiles.json")), &n, &why), why);
-            REQUIRE(n.profiles.size() == 1);
-            UPDRAFT_COMPARE(Netboot::kindName(n.profiles[0].kind), std::string(kind));
-            REQUIRE(n.profiles[0].config.find(n.profiles[0].proxmox() ? "{{first_boot_url}}" : "{{done_url}}") !=
-                    std::string::npos);
+            REQUIRE_MESSAGE(ProfilesFile::read(dir.filePath(std::string("profiles.json")), &netboot, &why), why);
+            REQUIRE(netboot.profiles.size() == 1);
+            UPDRAFT_COMPARE(Netboot::kindName(netboot.profiles[0].kind), std::string(kind));
+            REQUIRE(netboot.profiles[0].config.find(
+                        netboot.profiles[0].proxmox() ? "{{first_boot_url}}" : "{{done_url}}") != std::string::npos);
         }
 
         // a VM has its iPXE boot disk next to its own: the starters install on the largest disk, never ask or wipe both
@@ -1374,49 +1380,49 @@ public:
         REQUIRE(base::Text::contains(ProfilesFile::example("rhel").config, "%include /tmp/updraft-disk.ks"));
         REQUIRE(!base::Text::contains(ProfilesFile::example("rhel").config, "\nclearpart --all --initlabel\n"));
         REQUIRE(ProfilesFile::example("solaris").profiles.empty());
-        Netboot n;
+        Netboot netboot;
         std::string why;
         const std::string sha(64, 'A');
         const std::string typed =
             R"([{"mac":"52-54-00-AB-CD-EF","hostname":"Lab02","kind":"debian","kernel":{"name":"k","sha256":")" + sha +
             R"("},"initrd":{"name":"i","sha256":")" + sha + R"("},"config":"x"}])";
-        REQUIRE_MESSAGE(ProfilesFile::parse(typed, ".", &n, &why), why);
-        UPDRAFT_COMPARE(n.profiles[0].mac, std::string("52:54:00:ab:cd:ef"));
+        REQUIRE_MESSAGE(ProfilesFile::parse(typed, ".", &netboot, &why), why);
+        UPDRAFT_COMPARE(netboot.profiles[0].mac, std::string("52:54:00:ab:cd:ef"));
         REQUIRE(!ProfilesFile::parse(base::Text::replaceAll(typed, "\"config\":\"x\"", "\"config\":\"@../secret\""),
-                                     ".", &n, &why));
+                                     ".", &netboot, &why));
         REQUIRE_MESSAGE(why.find("next to the profiles file") != std::string::npos, why);
         REQUIRE(!ProfilesFile::parse(base::Text::replaceAll(typed, "\"config\":\"x\"", "\"config\":\"@absent.cfg\""),
-                                     "/nonexistent", &n, &why));
-        REQUIRE(!ProfilesFile::parse("{", ".", &n, &why));
-        REQUIRE(ProfilesFile::parse(R"({"profiles":[]})", ".", &n, &why));
-        REQUIRE(n.profiles.empty());
+                                     "/nonexistent", &netboot, &why));
+        REQUIRE(!ProfilesFile::parse("{", ".", &netboot, &why));
+        REQUIRE(ProfilesFile::parse(R"({"profiles":[]})", ".", &netboot, &why));
+        REQUIRE(netboot.profiles.empty());
     }
 
     void builderMakesFetchCommands()
     {
         CommandTarget all;
         all.all = true;
-        Fetch f = fetch().fetch;
-        f.sha256 = std::string(64, 'E'); // pasted in capitals: the builder lowers it
-        const auto built = CommandBuilder::buildFetch(f, all, at(kNow), 0);
+        Fetch currentFetch = fetch().fetch;
+        currentFetch.sha256 = std::string(64, 'E'); // pasted in capitals: the builder lowers it
+        const auto built = CommandBuilder::buildFetch(currentFetch, all, at(kNow), 0);
         REQUIRE_MESSAGE(built.command, built.error);
         UPDRAFT_COMPARE(built.command->fetch.sha256, std::string(64, 'e'));
         REQUIRE(!CommandBuilder::build(CommandAction::Fetch, {}, {}, all, false, at(kNow), 0).command);
-        f.url = "http://mirror.example.com/x.iso";
-        REQUIRE(CommandBuilder::buildFetch(f, all, at(kNow), 0).error.find("https") != std::string::npos);
-        f = fetch().fetch;
-        f.size = 0;
-        REQUIRE(!CommandBuilder::buildFetch(f, all, at(kNow), 0).command);
+        currentFetch.url = "http://mirror.example.com/x.iso";
+        REQUIRE(CommandBuilder::buildFetch(currentFetch, all, at(kNow), 0).error.find("https") != std::string::npos);
+        currentFetch = fetch().fetch;
+        currentFetch.size = 0;
+        REQUIRE(!CommandBuilder::buildFetch(currentFetch, all, at(kNow), 0).command);
     }
 
     static Command job(JobControl::Op op = JobControl::Op::Pause)
     {
-        Command c = install();
-        c.action = CommandAction::Job;
-        c.product.clear();
-        c.version.clear();
-        c.job = { op, "cmd-0123456789abcdef" };
-        return c;
+        Command command = install();
+        command.action = CommandAction::Job;
+        command.product.clear();
+        command.version.clear();
+        command.job = { op, "cmd-0123456789abcdef" };
+        return command;
     }
 
     // stop, pause and resume name the earlier command whose work they control, and nothing else
@@ -1425,18 +1431,20 @@ public:
         const auto now = *::updraft::base::Time::parseIso("2026-12-22T23:30:00Z");
         const auto read = [&](const std::string& reason, const std::string& until, std::string* why)
         {
-            RuleException e;
-            return RuleException::read(::updraft::base::Json().set("reason", reason).set("until", until), now, &e, why)
-                       ? std::optional(e)
+            RuleException exception;
+            return RuleException::read(::updraft::base::Json().set("reason", reason).set("until", until), now,
+                                       &exception, why)
+                       ? std::optional(exception)
                        : std::nullopt;
         };
 
         std::string why;
-        const auto e = read("  Waits for a new disk ", "2027-03-01", &why);
-        REQUIRE_MESSAGE(e, why);
-        UPDRAFT_COMPARE(e->reason, std::string("Waits for a new disk"));
-        REQUIRE(e->inForce(*::updraft::base::Time::parseIso("2027-03-01T23:59:59Z"))); // its last day counts whole
-        REQUIRE(!e->inForce(*::updraft::base::Time::parseIso("2027-03-02T00:00:00Z")));
+        const auto content = read("  Waits for a new disk ", "2027-03-01", &why);
+        REQUIRE_MESSAGE(content, why);
+        UPDRAFT_COMPARE(content->reason, std::string("Waits for a new disk"));
+        REQUIRE(
+            content->inForce(*::updraft::base::Time::parseIso("2027-03-01T23:59:59Z"))); // its last day counts whole
+        REQUIRE(!content->inForce(*::updraft::base::Time::parseIso("2027-03-02T00:00:00Z")));
         REQUIRE(read("x", "2026-12-22", &why));
 
         for (const auto& [reason, until] :
@@ -1473,9 +1481,9 @@ public:
                  { Verdict::NotApplicable, Verdict::NotApplicable }
              })
         {
-            Finding f{ "r", was, "evidence" };
-            e->apply(&f);
-            REQUIRE(f.verdict == is);
+            Finding finding{ "r", was, "evidence" };
+            content->apply(&finding);
+            REQUIRE(finding.verdict == is);
         }
 
         UPDRAFT_COMPARE(RuleEngine::passRate({ { "a", Verdict::Pass, {} }, { "b", Verdict::Excepted, {} } }), 0.5);
@@ -1484,13 +1492,14 @@ public:
             return *RuleParser::fromJson(::updraft::test::JsonOps::parse(json));
         };
 
-        const auto r = rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10})");
+        const auto currentRule = rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10})");
         REQUIRE(RuleException::sameTest(
-            r, rule(R"({"id":"disk","title":"Free space","fact":"disk.free_gb","op":"ge","value":10})")));
+            currentRule, rule(R"({"id":"disk","title":"Free space","fact":"disk.free_gb","op":"ge","value":10})")));
         REQUIRE(!RuleException::sameTest(
-            r, rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":20})")));
+            currentRule, rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":20})")));
         REQUIRE(!RuleException::sameTest(
-            r, rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10,"host_group":"lab"})")));
+            currentRule,
+            rule(R"({"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10,"host_group":"lab"})")));
     }
 
     void wakeCommandsAreChecked()
@@ -1649,11 +1658,11 @@ public:
             VmEntry::Op::DeleteSnapshot
         })
         {
-            VmEntry e;
-            e.op = op;
-            e.name = "lab01";
-            e.snapshot = "s1";
-            UPDRAFT_COMPARE(Vms::warning(e).empty(), !Vms::needsConfirmation(op));
+            VmEntry entry;
+            entry.op = op;
+            entry.name = "lab01";
+            entry.snapshot = "s1";
+            UPDRAFT_COMPARE(Vms::warning(entry).empty(), !Vms::needsConfirmation(op));
             REQUIRE(Vms::opFromName(Vms::opName(op)) == op);
         }
     }
@@ -1673,30 +1682,31 @@ public:
             return out;
         };
 
-        BootProfile p;
-        UPDRAFT_COMPARE(fields(Netboot::check(p)),
+        BootProfile bootProfile;
+        UPDRAFT_COMPARE(fields(Netboot::check(bootProfile)),
                         std::string("mac hostname kernel.name kernel.sha256 initrd.name initrd.sha256 config"));
-        p = profile("52:54:00:aa:bb:01", "web01");
-        REQUIRE(Netboot::check(p).empty());
-        p.mac = "01:54:00:aa:bb:01";
-        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("mac")); // one of many machines is not one
-        p.mac = "52-54-00-AA-BB-01";
-        p.kernel.sha256 = std::string(64, 'A');
-        Netboot::tidy(&p);
-        REQUIRE(Netboot::check(p).empty());
+        bootProfile = profile("52:54:00:aa:bb:01", "web01");
+        REQUIRE(Netboot::check(bootProfile).empty());
+        bootProfile.mac = "01:54:00:aa:bb:01";
+        UPDRAFT_COMPARE(fields(Netboot::check(bootProfile)), std::string("mac")); // one of many machines is not one
+        bootProfile.mac = "52-54-00-AA-BB-01";
+        bootProfile.kernel.sha256 = std::string(64, 'A');
+        Netboot::tidy(&bootProfile);
+        REQUIRE(Netboot::check(bootProfile).empty());
 
-        p.agent =
+        bootProfile.agent =
         {
             "updraft.rpm",
             {}
         };
 
-        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("agent.sha256"));
-        p.kind = BootProfile::Kind::Proxmox;
-        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("iso.name iso.sha256 agent.name agent.sha256"));
-        p.kind = BootProfile::Kind::Windows;
+        UPDRAFT_COMPARE(fields(Netboot::check(bootProfile)), std::string("agent.sha256"));
+        bootProfile.kind = BootProfile::Kind::Proxmox;
+        UPDRAFT_COMPARE(fields(Netboot::check(bootProfile)),
+                        std::string("iso.name iso.sha256 agent.name agent.sha256"));
+        bootProfile.kind = BootProfile::Kind::Windows;
 
-        p.drivers =
+        bootProfile.drivers =
         {
             {
                 "netkvm.inf",
@@ -1713,16 +1723,16 @@ public:
         };
 
         UPDRAFT_COMPARE(
-            fields(Netboot::check(p)),
+            fields(Netboot::check(bootProfile)),
             std::string(
                 "bcd.name bcd.sha256 boot_sdi.name boot_sdi.sha256 boot_wim.name boot_wim.sha256 agent.name agent.sha256 "
                 "drivers.1.name drivers.2.name drivers.2.sha256"));
         // what another system takes stays out of the command, though the form still has it
-        REQUIRE(!Netboot::toJson({ { p } })[0].contains("kernel"));
-        p.kind = BootProfile::Kind::Debian;
-        const BootProfile used = Netboot::onlyUsed(p);
+        REQUIRE(!Netboot::toJson({ { bootProfile } })[0].contains("kernel"));
+        bootProfile.kind = BootProfile::Kind::Debian;
+        const BootProfile used = Netboot::onlyUsed(bootProfile);
         REQUIRE(used.drivers.empty());
-        UPDRAFT_COMPARE(used.kernel.name, p.kernel.name);
+        UPDRAFT_COMPARE(used.kernel.name, bootProfile.kernel.name);
 
         Netboot two
         {
@@ -1758,9 +1768,9 @@ public:
 
         for (const auto kind : Netboot::kinds())
         {
-            const auto e = ProfilesFile::example(Netboot::kindName(kind));
-            REQUIRE_MESSAGE(BootPlaceholders::unknown(kind, e.config).empty(), Netboot::kindName(kind));
-            REQUIRE_MESSAGE(BootPlaceholders::callsBack(kind, e.config), Netboot::kindName(kind));
+            const auto example = ProfilesFile::example(Netboot::kindName(kind));
+            REQUIRE_MESSAGE(BootPlaceholders::unknown(kind, example.config).empty(), Netboot::kindName(kind));
+            REQUIRE_MESSAGE(BootPlaceholders::callsBack(kind, example.config), Netboot::kindName(kind));
         }
 
         using K = BootProfile::Kind;
@@ -1785,10 +1795,10 @@ public:
             return out;
         };
 
-        VmEntry e;
-        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("name hypervisor template mac network"));
+        VmEntry entry;
+        UPDRAFT_COMPARE(fields(Vms::check(entry)), std::string("name hypervisor template mac network"));
 
-        e =
+        entry =
         {
             VmEntry::Op::Create,
             "lab01",
@@ -1803,40 +1813,41 @@ public:
             true
         };
 
-        REQUIRE(Vms::check(e).empty());
-        e.boot = "ipxe-disk";
-        e.spec = fleet::VmSpec{ "", 0, 100, 3, "windows" };
-        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("spec.arch spec.cpus spec.memory_mib spec.disk_gib boot"));
-        e.spec = fleet::VmSpec{ "arm64", 2, 2048, 64, "windows" };
-        e.boot = "disk";
-        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("spec.arch spec.memory_mib"));
-        e.spec.reset();
-        e.templateName = "base";
+        REQUIRE(Vms::check(entry).empty());
+        entry.boot = "ipxe-disk";
+        entry.spec = fleet::VmSpec{ "", 0, 100, 3, "windows" };
+        UPDRAFT_COMPARE(fields(Vms::check(entry)),
+                        std::string("spec.arch spec.cpus spec.memory_mib spec.disk_gib boot"));
+        entry.spec = fleet::VmSpec{ "arm64", 2, 2048, 64, "windows" };
+        entry.boot = "disk";
+        UPDRAFT_COMPARE(fields(Vms::check(entry)), std::string("spec.arch spec.memory_mib"));
+        entry.spec.reset();
+        entry.templateName = "base";
 
         for (const std::string& hv : Vms::hypervisors())
         {
             // the first way to start it is one that is taken
-            e.hypervisor = hv;
-            e.mac = "00:50:56:00:12:34";
-            e.boot = Vms::bootsFor(hv, true).front();
-            REQUIRE_MESSAGE(Vms::check(e).empty(), hv);
+            entry.hypervisor = hv;
+            entry.mac = "00:50:56:00:12:34";
+            entry.boot = Vms::bootsFor(hv, true).front();
+            REQUIRE_MESSAGE(Vms::check(entry).empty(), hv);
         }
 
-        e = {};
-        e.op = VmEntry::Op::Revert;
-        e.name = "lab01";
-        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("snapshot"));
-        e.snapshot = "s1";
+        entry = {};
+        entry.op = VmEntry::Op::Revert;
+        entry.name = "lab01";
+        UPDRAFT_COMPARE(fields(Vms::check(entry)), std::string("snapshot"));
+        entry.snapshot = "s1";
         UPDRAFT_COMPARE(fields(Vms::check(Vms
         {
-            { e, e }
+            { entry, entry }
         }, 0)), std::string("name"));
         UPDRAFT_COMPARE(Vms::ops().size(), std::size_t(9));
         Vms back;
         std::string why;
         REQUIRE_MESSAGE(fleet::VmsFile::parse(fleet::VmsFile::text(Vms
         {
-            { e }
+            { entry }
         }), &back, &why), why);
         UPDRAFT_COMPARE(back.vms[0].snapshot, std::string("s1"));
         REQUIRE(!fleet::VmsFile::parse("{", &back, &why));
@@ -1849,25 +1860,25 @@ public:
     {
         const auto parse = [](const std::string& json, std::string* why)
         {
-            Netboot n;
-            return ProfilesFile::parse(json, ".", &n, why) ? std::optional(n) : std::nullopt;
+            Netboot netboot;
+            return ProfilesFile::parse(json, ".", &netboot, why) ? std::optional(netboot) : std::nullopt;
         };
 
         std::string why;
         const auto qemu = ProfilesFile::example("windows", "arm64", "qemu");
-        const auto n = parse(base::Text::replaceAll(qemu.profiles, "@lab01.autounattend.xml", "x"), &why);
-        REQUIRE_MESSAGE(n, why);
-        const BootProfile& p = n->profiles[0];
-        REQUIRE(p.windows());
-        UPDRAFT_COMPARE(p.bootWim.name, std::string("win11-24h2-arm64-boot.wim"));
-        UPDRAFT_COMPARE(p.drivers.size(), std::size_t(5));
-        UPDRAFT_COMPARE(p.drivers[0].name, std::string("netkvm.inf"));
-        UPDRAFT_COMPARE(p.tools.name, std::string("updraft-tools-arm64-qemu.zip"));
-        REQUIRE(p.kernel.empty());
-        REQUIRE(p.initrd.empty());
+        const auto parsed = parse(base::Text::replaceAll(qemu.profiles, "@lab01.autounattend.xml", "x"), &why);
+        REQUIRE_MESSAGE(parsed, why);
+        const BootProfile& profile = parsed->profiles[0];
+        REQUIRE(profile.windows());
+        UPDRAFT_COMPARE(profile.bootWim.name, std::string("win11-24h2-arm64-boot.wim"));
+        UPDRAFT_COMPARE(profile.drivers.size(), std::size_t(5));
+        UPDRAFT_COMPARE(profile.drivers[0].name, std::string("netkvm.inf"));
+        UPDRAFT_COMPARE(profile.tools.name, std::string("updraft-tools-arm64-qemu.zip"));
+        REQUIRE(profile.kernel.empty());
+        REQUIRE(profile.initrd.empty());
         Netboot back;
-        REQUIRE_MESSAGE(Netboot::read(Netboot::toJson(*n), &back, &why), why);
-        UPDRAFT_COMPARE(Netboot::toJson(back).dump(), Netboot::toJson(*n).dump());
+        REQUIRE_MESSAGE(Netboot::read(Netboot::toJson(*parsed), &back, &why), why);
+        UPDRAFT_COMPARE(Netboot::toJson(back).dump(), Netboot::toJson(*parsed).dump());
 
         for (const char* placeholder :
              { "{{disk}}", "{{hostname}}", "{{guest_tools}}", "{{agent_install}}", "{{done_url}}", "REPLACE-ME" })
@@ -1955,9 +1966,9 @@ public:
 
         for (const char* good : { "", "Empty the bin.", "Leere den M\xC3\xBCll." })
         {
-            const auto r = fromQ(with(good));
-            REQUIRE((r && r->notice && *r->notice == good));
-            UPDRAFT_COMPARE(toQ(*r)["notice"].asString(), std::string(good));
+            const auto one = fromQ(with(good));
+            REQUIRE((one && one->notice && *one->notice == good));
+            UPDRAFT_COMPARE(toQ(*one)["notice"].asString(), std::string(good));
         }
 
         for (const base::Json& bad :

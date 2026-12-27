@@ -22,7 +22,7 @@ Bench::Bench(const QStringList& names)
 {
     const auto run = [this](const ui::AgentHelper::Job& job)
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         jobs.push_back(job);
         return refuse ? *refuse : apply(job);
     };

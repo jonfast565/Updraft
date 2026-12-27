@@ -10,11 +10,11 @@ int Reader::small()
     std::uint32_t n = 0;
     for (int shift = 0; shift < 21; shift += 7)
     {
-        const auto b = num<std::uint8_t>();
-        n |= std::uint32_t(b & 0x7F) << shift;
-        check(b != 0 || shift == 0); // one way to write each number
+        const auto number = num<std::uint8_t>();
+        n |= std::uint32_t(number & 0x7F) << shift;
+        check(number != 0 || shift == 0); // one way to write each number
 
-        if (!(b & 0x80))
+        if (!(number & 0x80))
         {
             return int(n >> 1) ^ -int(n & 1);
         }

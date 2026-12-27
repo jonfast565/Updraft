@@ -30,19 +30,19 @@ std::optional<bundle::BundleReader::Bundle> CollectedFiles::open(const keys::Key
     std::string problem;
     const auto keys =
         key.isSaved() ? keys::KeyRing::shared().openingKeys(&problem) : one(keys::ApprovalKey::load(key), &problem);
-    bundle::BundleReader::Bundle b;
+    bundle::BundleReader::Bundle otherBundle;
 
     for (const std::string& k : keys)
     {
-        if (b = bundle::BundleReader::open(sealed.toStdString(), k, command.toStdString(), machine.toStdString(),
-                                           machineKeys);
-            b.ok())
+        if (otherBundle = bundle::BundleReader::open(sealed.toStdString(), k, command.toStdString(),
+                                                     machine.toStdString(), machineKeys);
+            otherBundle.ok())
         {
-            return b;
+            return otherBundle;
         }
     }
 
-    *why = QString::fromStdString(keys.empty() ? problem : b.problem);
+    *why = QString::fromStdString(keys.empty() ? problem : otherBundle.problem);
     return std::nullopt;
 }
 

@@ -197,24 +197,26 @@ AgentEngine::WorkAnswer AgentEngine::controlJob(Op op, int jobId)
 AgentEngine::WorkAnswer AgentEngine::controlRef(Op op, const WorkRef& w, std::optional<base::TimePoint> until)
 {
     const WorkKind kind = workOf(w);
-    const WorkHandlers& h = workHandlers().at(kind);
-    const WorkAnswer a = (this->*(op == Op::Stop ? h.stop : op == Op::Pause ? h.pause : h.resume))(w);
+    const WorkHandlers& handlers = workHandlers().at(kind);
+    const WorkAnswer answer = (this->*(op == Op::Stop    ? handlers.stop
+                                       : op == Op::Pause ? handlers.pause
+                                                         : handlers.resume))(w);
     const std::string what =
         std::string(workKindName(kind)) + " " + (w.job ? "job " + std::to_string(w.job) : w.command);
-    const std::string how = !a.refusal.empty() ? "refused (" + a.refusal + ")"
-                            : a.pending        ? "asked; it takes effect at its next safe point"
-                                               : "done";
-    record(a.refusal.empty() ? "info" : "warn", {}, fleet::JobControl::opName(op) + " " + what + ": " + how);
+    const std::string how = !answer.refusal.empty() ? "refused (" + answer.refusal + ")"
+                            : answer.pending        ? "asked; it takes effect at its next safe point"
+                                                    : "done";
+    record(answer.refusal.empty() ? "info" : "warn", {}, fleet::JobControl::opName(op) + " " + what + ": " + how);
 
-    if (!a.refusal.empty() || kind == WorkKind::Task)
+    if (!answer.refusal.empty() || kind == WorkKind::Task)
     {
-        return a; // a scheduled script stays paused until somebody resumes it
+        return answer; // a scheduled script stays paused until somebody resumes it
     }
 
     if (op != Op::Pause)
     {
         m_pauseUntil.erase(leaseKey(w));
-        return a;
+        return answer;
     }
 
     const base::TimePoint cap = m_now() + std::chrono::hours(kMaxPauseHours);
@@ -225,7 +227,7 @@ AgentEngine::WorkAnswer AgentEngine::controlRef(Op op, const WorkRef& w, std::op
         m_pauseTimer.start(m_pauseCheckEvery);
     }
 
-    return a;
+    return answer;
 }
 
 // A pause that reached its limit ends as if resumed; the work goes on.
@@ -245,9 +247,9 @@ void AgentEngine::expirePauses()
     for (const std::string& key : due)
     {
         m_pauseUntil.erase(key);
-        const WorkRef w = key.starts_with("job:") ? WorkRef{ {}, std::atoi(key.c_str() + 4) } : WorkRef{ key, 0 };
+        const WorkRef work = key.starts_with("job:") ? WorkRef{ {}, std::atoi(key.c_str() + 4) } : WorkRef{ key, 0 };
         record("info", {}, "the pause of " + key + " reached its time limit; it goes on");
-        controlRef(Op::Resume, w, {});
+        controlRef(Op::Resume, work, {});
     }
 
     if (m_pauseUntil.empty())
@@ -417,23 +419,23 @@ std::string AgentEngine::installSafety(const Job& j) const
 // Before the install phase nothing has changed; in it, the interpreter stops before its next op and rolls back.
 AgentEngine::WorkAnswer AgentEngine::installStop(const WorkRef&)
 {
-    Job& j = *m_job;
+    Job& job = *m_job;
 
-    if (const std::string why = installSafety(j); !why.empty())
+    if (const std::string why = installSafety(job); !why.empty())
     {
         return { why };
     }
 
-    j.cancel = true;
+    job.cancel = true;
 
-    if (j.phase == "download" && !j.downloadPaused)
+    if (job.phase == "download" && !job.downloadPaused)
     {
-        stopDownload(j);
+        stopDownload(job);
     }
 
-    if (j.phase == "download" || j.phase == "resolve")
+    if (job.phase == "download" || job.phase == "resolve")
     {
-        failJob(j.phase, "cancelled");
+        failJob(job.phase, "cancelled");
         return {};
     }
 
@@ -442,46 +444,46 @@ AgentEngine::WorkAnswer AgentEngine::installStop(const WorkRef&)
 
 AgentEngine::WorkAnswer AgentEngine::installPause(const WorkRef&)
 {
-    Job& j = *m_job;
+    Job& job = *m_job;
 
-    if (j.pause || j.downloadPaused)
+    if (job.pause || job.downloadPaused)
     {
         return { "already-paused" };
     }
 
-    if (j.phase == "download")
+    if (job.phase == "download")
     {
-        j.downloadPaused = true;
-        stopDownload(j);
-        jobLine(j, "Paused: the download stops; what it fetched is kept and checked again when it goes on");
-        onInstallHolding(j, true);
+        job.downloadPaused = true;
+        stopDownload(job);
+        jobLine(job, "Paused: the download stops; what it fetched is kept and checked again when it goes on");
+        onInstallHolding(job, true);
         return {};
     }
 
-    if (j.phase != "install" || !installSafety(j).empty())
+    if (job.phase != "install" || !installSafety(job).empty())
     {
         return { "not-pausable" };
     }
 
-    j.pause = true;
+    job.pause = true;
     return { "", true };
 }
 
 AgentEngine::WorkAnswer AgentEngine::installGo(const WorkRef&)
 {
-    Job& j = *m_job;
+    Job& job = *m_job;
 
-    if (j.downloadPaused)
+    if (job.downloadPaused)
     {
-        j.downloadPaused = false;
-        jobLine(j, "Resumed: the download goes on from where it stopped");
-        onInstallHolding(j, false);
+        job.downloadPaused = false;
+        jobLine(job, "Resumed: the download goes on from where it stopped");
+        onInstallHolding(job, false);
 
-        if (j.nearby)
+        if (job.nearby)
         {
-            phaseDownload(j); // what a machine nearby sent was not kept
+            phaseDownload(job); // what a machine nearby sent was not kept
         }
-        else if (!m_downloads.resume(j.downloadId))
+        else if (!m_downloads.resume(job.downloadId))
         {
             failJob("download", "the download could not resume");
         }
@@ -489,12 +491,12 @@ AgentEngine::WorkAnswer AgentEngine::installGo(const WorkRef&)
         return {};
     }
 
-    if (!j.pause)
+    if (!job.pause)
     {
         return { "not-paused" };
     }
 
-    j.pause = false;
+    job.pause = false;
     return { "", true };
 }
 
@@ -557,28 +559,28 @@ AgentEngine::WorkAnswer AgentEngine::queuedInstallStop(const WorkRef& w)
 
 AgentEngine::WorkAnswer AgentEngine::queuedInstallPause(const WorkRef& w)
 {
-    Spec* s = queuedSpec(w.command);
+    Spec* spec = queuedSpec(w.command);
 
-    if (s->held)
+    if (spec->held)
     {
         return { "already-paused" };
     }
 
-    s->held = true;
+    spec->held = true;
     reportPaused(w.command, true, "queued");
     return {};
 }
 
 AgentEngine::WorkAnswer AgentEngine::queuedInstallGo(const WorkRef& w)
 {
-    Spec* s = queuedSpec(w.command);
+    Spec* spec = queuedSpec(w.command);
 
-    if (!s->held)
+    if (!spec->held)
     {
         return { "not-paused" };
     }
 
-    s->held = false;
+    spec->held = false;
     reportPaused(w.command, false, "queued");
     pump();
     return {};
@@ -672,8 +674,8 @@ base::Json AgentEngine::installWork(const Job& j) const
     const bool safe = installSafety(j).empty();
     const bool held = j.holding || j.downloadPaused;
     const bool pausable = !j.pause && !j.downloadPaused && (j.phase == "download" || (j.phase == "install" && safe));
-    base::Json o;
-    o.set("command", j.spec.logId)
+    base::Json json;
+    json.set("command", j.spec.logId)
         .set("job", j.id)
         .set("kind", "install")
         .set("phase", j.phase)
@@ -684,7 +686,7 @@ base::Json AgentEngine::installWork(const Job& j) const
                       : j.pause ? "pausing"
                                 : "running")
         .set("can", canDo(safe, pausable, j.pause || j.downloadPaused));
-    return o;
+    return json;
 }
 
 base::Json AgentEngine::work() const

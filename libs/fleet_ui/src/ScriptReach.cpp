@@ -22,9 +22,9 @@ QString machineCount(qsizetype n)
 // The machines `target` names, as far as the console knows them.
 QList<QJsonObject> matching(const QJsonArray& machines, const PushTarget& target)
 {
-    const PushPlan p = PushPlanner::plan(machines, fleet::CommandAction::RunScript, {}, {}, target);
-    const QSet<QString> ids =
-        QSet<QString>(p.receive.begin(), p.receive.end()) + QSet<QString>(p.waiting.begin(), p.waiting.end());
+    const PushPlan plan = PushPlanner::plan(machines, fleet::CommandAction::RunScript, {}, {}, target);
+    const QSet<QString> ids = QSet<QString>(plan.receive.begin(), plan.receive.end()) +
+                              QSet<QString>(plan.waiting.begin(), plan.waiting.end());
     QList<QJsonObject> out;
 
     for (const QJsonValue& v : machines)
@@ -42,7 +42,7 @@ QList<QJsonObject> matching(const QJsonArray& machines, const PushTarget& target
 
 ScriptReach ScriptReach::of(const QJsonArray& machines, const PushTarget& target, const QString& interpreter)
 {
-    ScriptReach r;
+    ScriptReach reach;
 
     const auto* language = ScriptLanguages::find(interpreter.toStdString());
     for (const QJsonObject& m : matching(machines, target))
@@ -51,13 +51,13 @@ ScriptReach ScriptReach::of(const QJsonArray& machines, const PushTarget& target
         const QString presence = m.value(u"presence").toString();
         const bool known = !platform.isEmpty();
         const bool can = !known || (language && language->runsOn(platform.toStdString()));
-        (!can                                                 ? r.cannot
-         : presence == u"Offline" || presence == u"NeverSeen" ? r.offline
-                                                              : r.run)
+        (!can                                                 ? reach.cannot
+         : presence == u"Offline" || presence == u"NeverSeen" ? reach.offline
+                                                              : reach.run)
             << MachinesModel::displayName(m);
     }
 
-    return r;
+    return reach;
 }
 
 QStringList ScriptReach::platforms(const QJsonArray& machines, const PushTarget& target)
@@ -66,9 +66,9 @@ QStringList ScriptReach::platforms(const QJsonArray& machines, const PushTarget&
 
     for (const QJsonObject& m : matching(machines, target))
     {
-        if (const QString p = m.value(u"platform").toString(); !p.isEmpty() && !out.contains(p))
+        if (const QString text = m.value(u"platform").toString(); !text.isEmpty() && !out.contains(text))
         {
-            out << p;
+            out << text;
         }
     }
 

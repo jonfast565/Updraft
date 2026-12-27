@@ -30,9 +30,9 @@ const char* const kText =
 
 CommandLine CareCommand::options()
 {
-    CommandLine p("updraftctl fleet",
-                  "Tags, notes and exceptions from rules on the fleet server, and machines that are gone");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet",
+                     "Tags, notes and exceptions from rules on the fleet server, and machines that are gone");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -50,7 +50,7 @@ CommandLine CareCommand::options()
         .add({ "reason", "text", "except: why, at most 300 characters", "" })
         .add({ "end", "", "except: end the exception now", "" })
         .positionals(1, 101, "tag|note|except|forget [ID...]");
-    return p;
+    return line;
 }
 
 Json CareCommand::listOf(const std::vector<std::string>& v)
@@ -77,23 +77,23 @@ int CareCommand::fail(const std::string& why)
 
 int CareCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
@@ -120,18 +120,18 @@ int CareCommand::run(const std::vector<std::string>& args)
         }
     };
 
-    if (p.positional().size() > 1 && p.positional()[0] != "forget")
+    if (line.positional().size() > 1 && line.positional()[0] != "forget")
     {
-        return bad("unexpected " + p.positional()[1]);
+        return bad("unexpected " + line.positional()[1]);
     }
 
-    if (!FleetCommand::completeIds(&p, { "machine" }, &why))
+    if (!FleetCommand::completeIds(&line, { "machine" }, &why))
     {
         return fail(why);
     }
 
-    const CareCommand c(p);
-    return (c.*kVerbs.at(p.positional()[0]))();
+    const CareCommand command(line);
+    return (command.*kVerbs.at(line.positional()[0]))();
 }
 
 std::optional<Json> CareCommand::call(const std::string& method, const std::string& path, const Json& body,
@@ -153,9 +153,9 @@ std::vector<std::string> CareCommand::chosen() const
 
     std::string why;
     const std::string server = m_p.value("server");
-    const auto r = FleetCommand::find(server, FleetCommand::tokenFor(server, m_p.value("token-file")), where, &why);
+    const auto found = FleetCommand::find(server, FleetCommand::tokenFor(server, m_p.value("token-file")), where, &why);
 
-    if (!r)
+    if (!found)
     {
         fail(why);
         return {};
@@ -163,7 +163,7 @@ std::vector<std::string> CareCommand::chosen() const
 
     std::vector<std::string> ids;
 
-    for (const Json& m : (*r)["machines"].array())
+    for (const Json& m : (*found)["machines"].array())
     {
         ids.push_back(m["id"].asString());
     }
@@ -247,19 +247,19 @@ int CareCommand::note() const
 int CareCommand::listExceptions() const
 {
     std::string why;
-    const auto r = call("GET", "/admin/exceptions", {}, &why);
+    const auto answer = call("GET", "/admin/exceptions", {}, &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    if ((*r)["exceptions"].size() == 0)
+    if ((*answer)["exceptions"].size() == 0)
     {
         std::cout << "no exceptions\n";
     }
 
-    for (const Json& e : (*r)["exceptions"].array())
+    for (const Json& e : (*answer)["exceptions"].array())
     {
         std::cout << e["rule"].asString() << "  " << e["machine"].asString() << "  until " << e["until"].asString()
                   << "  " << e["reason"].asString() << "  (" << e["by"].asString() << ")\n";

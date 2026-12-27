@@ -25,7 +25,7 @@ const std::string kResultEnded = "(COALESCE(r.final, 0) = 1 OR r.outcome <> 'app
 
 Json Retention::Counts::toJson() const
 {
-    Json o
+    Json json
     {
         Json::Object{}
     };
@@ -78,11 +78,11 @@ Json Retention::Counts::toJson() const
     {
         if (n > 0)
         {
-            o.set(name, n);
+            json.set(name, n);
         }
     }
 
-    return o;
+    return json;
 }
 
 void Retention::prepareStorage(updraft::db::Database& db)

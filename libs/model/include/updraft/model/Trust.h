@@ -50,9 +50,9 @@ public:
     // A file that somebody already checked and is believed about it: the tray app gets its own from the agent.
     static Trust given(TrustFile file)
     {
-        Trust t;
-        t.m_file = std::move(file);
-        return t;
+        Trust trust;
+        trust.m_file = std::move(file);
+        return trust;
     }
 
     // The key in a root certificate (DER), for clients without X.509: its only Ed25519 key. "" when there is none. It

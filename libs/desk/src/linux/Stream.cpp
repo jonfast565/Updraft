@@ -101,10 +101,10 @@ bool Stream::encode(const Image& picture, bool key, const EncodeSettings& s, std
         return false;
     }
 
-    Buffers b(m_card, m_context);
-    describe(&b, key, s, made, before);
+    Buffers buffers(m_card, m_context);
+    describe(&buffers, key, s, made, before);
 
-    const bool drawn = b.render();
+    const bool drawn = buffers.render();
     if (m_card.va.vaEndPicture(m_card.d, m_context) != VA_STATUS_SUCCESS || !drawn || !take(out))
     {
         return false;
@@ -181,91 +181,91 @@ void Stream::describe(Buffers* b, bool key, const EncodeSettings& s, VASurfaceID
 
 VAEncSequenceParameterBufferH264 Stream::sequence(const EncodeSettings& s) const
 {
-    VAEncSequenceParameterBufferH264 q{};
-    q.level_idc = std::uint8_t(m_headers.level());
-    q.intra_period = q.intra_idr_period = 1u << 20; // key pictures come when they are asked for
-    q.ip_period = 1;
-    q.bits_per_second = m_card.holdsRate() ? unsigned(s.bitrate) : 0;
-    q.max_num_ref_frames = 1;
-    q.picture_width_in_mbs = std::uint16_t(m_headers.blocksAcross());
-    q.picture_height_in_mbs = std::uint16_t(m_headers.blocksDown());
-    q.seq_fields.bits.chroma_format_idc = 1;
-    q.seq_fields.bits.frame_mbs_only_flag = 1;
-    q.seq_fields.bits.direct_8x8_inference_flag = 1;
-    q.seq_fields.bits.log2_max_frame_num_minus4 = H264Headers::kFrameNumBits - 4;
-    q.seq_fields.bits.pic_order_cnt_type = 2;
+    VAEncSequenceParameterBufferH264 h264{};
+    h264.level_idc = std::uint8_t(m_headers.level());
+    h264.intra_period = h264.intra_idr_period = 1u << 20; // key pictures come when they are asked for
+    h264.ip_period = 1;
+    h264.bits_per_second = m_card.holdsRate() ? unsigned(s.bitrate) : 0;
+    h264.max_num_ref_frames = 1;
+    h264.picture_width_in_mbs = std::uint16_t(m_headers.blocksAcross());
+    h264.picture_height_in_mbs = std::uint16_t(m_headers.blocksDown());
+    h264.seq_fields.bits.chroma_format_idc = 1;
+    h264.seq_fields.bits.frame_mbs_only_flag = 1;
+    h264.seq_fields.bits.direct_8x8_inference_flag = 1;
+    h264.seq_fields.bits.log2_max_frame_num_minus4 = H264Headers::kFrameNumBits - 4;
+    h264.seq_fields.bits.pic_order_cnt_type = 2;
     const int right = m_headers.blocksAcross() * 16 - m_width;
     const int bottom = m_headers.blocksDown() * 16 - m_height;
-    q.frame_cropping_flag = right || bottom;
-    q.frame_crop_right_offset = unsigned(right / 2);
-    q.frame_crop_bottom_offset = unsigned(bottom / 2);
-    return q;
+    h264.frame_cropping_flag = right || bottom;
+    h264.frame_crop_right_offset = unsigned(right / 2);
+    h264.frame_crop_bottom_offset = unsigned(bottom / 2);
+    return h264;
 }
 
 void Stream::rate(Buffers* b, const EncodeSettings& s)
 {
-    VAEncMiscParameterRateControl r{};
-    r.bits_per_second = unsigned(s.bitrate);
-    r.target_percentage = 100;
-    r.window_size = 500; // milliseconds
-    r.initial_qp = H264Headers::kQp;
-    b->misc(VAEncMiscParameterTypeRateControl, r);
-    VAEncMiscParameterFrameRate f{};
-    f.framerate = unsigned(std::max(1, s.fps));
-    b->misc(VAEncMiscParameterTypeFrameRate, f);
-    VAEncMiscParameterHRD h{};
-    h.buffer_size = unsigned(s.bitrate / 2);
-    h.initial_buffer_fullness = h.buffer_size * 3 / 4;
-    b->misc(VAEncMiscParameterTypeHRD, h);
+    VAEncMiscParameterRateControl control{};
+    control.bits_per_second = unsigned(s.bitrate);
+    control.target_percentage = 100;
+    control.window_size = 500; // milliseconds
+    control.initial_qp = H264Headers::kQp;
+    b->misc(VAEncMiscParameterTypeRateControl, control);
+    VAEncMiscParameterFrameRate rate{};
+    rate.framerate = unsigned(std::max(1, s.fps));
+    b->misc(VAEncMiscParameterTypeFrameRate, rate);
+    VAEncMiscParameterHRD hrd{};
+    hrd.buffer_size = unsigned(s.bitrate / 2);
+    hrd.initial_buffer_fullness = hrd.buffer_size * 3 / 4;
+    b->misc(VAEncMiscParameterTypeHRD, hrd);
 }
 
 VAPictureH264 Stream::shown(VASurfaceID id, std::uint32_t number) const
 {
-    VAPictureH264 p{};
-    p.picture_id = id;
-    p.frame_idx = number % (1u << H264Headers::kFrameNumBits);
-    p.flags = id == VA_INVALID_SURFACE ? VA_PICTURE_H264_INVALID : VA_PICTURE_H264_SHORT_TERM_REFERENCE;
-    p.TopFieldOrderCnt = p.BottomFieldOrderCnt = id == VA_INVALID_SURFACE ? 0 : int(number * 2);
-    return p;
+    VAPictureH264 h264{};
+    h264.picture_id = id;
+    h264.frame_idx = number % (1u << H264Headers::kFrameNumBits);
+    h264.flags = id == VA_INVALID_SURFACE ? VA_PICTURE_H264_INVALID : VA_PICTURE_H264_SHORT_TERM_REFERENCE;
+    h264.TopFieldOrderCnt = h264.BottomFieldOrderCnt = id == VA_INVALID_SURFACE ? 0 : int(number * 2);
+    return h264;
 }
 
 VAEncPictureParameterBufferH264 Stream::picture(bool key, VASurfaceID made, VASurfaceID before) const
 {
-    VAEncPictureParameterBufferH264 p{};
-    p.CurrPic = shown(made, m_number);
-    p.CurrPic.flags = 0;
-    std::fill(std::begin(p.ReferenceFrames), std::end(p.ReferenceFrames), shown(VA_INVALID_SURFACE, 0));
+    VAEncPictureParameterBufferH264 h264{};
+    h264.CurrPic = shown(made, m_number);
+    h264.CurrPic.flags = 0;
+    std::fill(std::begin(h264.ReferenceFrames), std::end(h264.ReferenceFrames), shown(VA_INVALID_SURFACE, 0));
 
     if (!key)
     {
-        p.ReferenceFrames[0] = shown(before, m_number - 1);
+        h264.ReferenceFrames[0] = shown(before, m_number - 1);
     }
 
-    p.coded_buf = m_coded;
-    p.frame_num = std::uint16_t(p.CurrPic.frame_idx);
-    p.pic_init_qp = H264Headers::kQp;
-    p.pic_fields.bits.idr_pic_flag = key;
-    p.pic_fields.bits.reference_pic_flag = 1;
-    p.pic_fields.bits.deblocking_filter_control_present_flag = 1;
-    return p;
+    h264.coded_buf = m_coded;
+    h264.frame_num = std::uint16_t(h264.CurrPic.frame_idx);
+    h264.pic_init_qp = H264Headers::kQp;
+    h264.pic_fields.bits.idr_pic_flag = key;
+    h264.pic_fields.bits.reference_pic_flag = 1;
+    h264.pic_fields.bits.deblocking_filter_control_present_flag = 1;
+    return h264;
 }
 
 VAEncSliceParameterBufferH264 Stream::slice(bool key, VASurfaceID before) const
 {
-    VAEncSliceParameterBufferH264 s{};
-    s.num_macroblocks = unsigned(m_headers.blocksAcross() * m_headers.blocksDown());
-    s.macroblock_info = VA_INVALID_ID;
-    s.slice_type = key ? 7 : 5;
-    s.idr_pic_id = std::uint16_t(m_keys & 1);
-    std::fill(std::begin(s.RefPicList0), std::end(s.RefPicList0), shown(VA_INVALID_SURFACE, 0));
-    std::fill(std::begin(s.RefPicList1), std::end(s.RefPicList1), shown(VA_INVALID_SURFACE, 0));
+    VAEncSliceParameterBufferH264 h264{};
+    h264.num_macroblocks = unsigned(m_headers.blocksAcross() * m_headers.blocksDown());
+    h264.macroblock_info = VA_INVALID_ID;
+    h264.slice_type = key ? 7 : 5;
+    h264.idr_pic_id = std::uint16_t(m_keys & 1);
+    std::fill(std::begin(h264.RefPicList0), std::end(h264.RefPicList0), shown(VA_INVALID_SURFACE, 0));
+    std::fill(std::begin(h264.RefPicList1), std::end(h264.RefPicList1), shown(VA_INVALID_SURFACE, 0));
 
     if (!key)
     {
-        s.RefPicList0[0] = shown(before, m_number - 1);
+        h264.RefPicList0[0] = shown(before, m_number - 1);
     }
 
-    return s;
+    return h264;
 }
 
 bool Stream::take(std::string* out)

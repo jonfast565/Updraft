@@ -18,12 +18,13 @@ public:
     template <typename Block>
     static void put(const char* selector, Block (^with)(IMP before, SEL s))
     {
-        Class c = NSClassFromString(@"QStatusItemDelegate");
-        const SEL s = sel_registerName(selector);
-        Method m = c ? class_getInstanceMethod(c, s) : nullptr;
-        if (m)
+        Class fromString = NSClassFromString(@"QStatusItemDelegate");
+        const SEL result = sel_registerName(selector);
+        Method method = fromString ? class_getInstanceMethod(fromString, result) : nullptr;
+        if (method)
         {
-            method_setImplementation(m, imp_implementationWithBlock(with(method_getImplementation(m), s)));
+            method_setImplementation(method,
+                                     imp_implementationWithBlock(with(method_getImplementation(method), result)));
         }
     }
 

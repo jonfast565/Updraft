@@ -10,16 +10,17 @@ namespace updraft
 
 bool Check::pinnedUrl(std::string_view s)
 {
-    const auto u = base::Url::parse(s);
+    const auto url = base::Url::parse(s);
 
-    if (!u || s.size() > 2048)
+    if (!url || s.size() > 2048)
     {
         return false;
     }
 
-    const bool loopback = u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost" ||
-                                                    u->host() == "[::1]"); // a local mirror, as with report.url
-    return (u->scheme() == "https" || loopback) && !u->host().empty() && u->userInfo().empty() && !u->hasFragment();
+    const bool loopback = url->scheme() == "http" && (url->host() == "127.0.0.1" || url->host() == "localhost" ||
+                                                      url->host() == "[::1]"); // a local mirror, as with report.url
+    return (url->scheme() == "https" || loopback) && !url->host().empty() && url->userInfo().empty() &&
+           !url->hasFragment();
 }
 
 bool Check::placeholdersKnown(std::string_view arg)
@@ -50,16 +51,16 @@ bool Check::readCodes(const base::Json& o, std::string_view key, std::vector<int
         return true;
     }
 
-    const base::Json& v = o[key];
+    const base::Json& one = o[key];
 
-    if (!v.isArray() || v.size() > 16)
+    if (!one.isArray() || one.size() > 16)
     {
         return false;
     }
 
     out->clear();
 
-    for (const base::Json& c : v.array())
+    for (const base::Json& c : one.array())
     {
         const auto code = c.integer();
 
@@ -93,14 +94,14 @@ bool Check::readArgs(const base::Json& v, std::vector<std::string>* out)
 
 base::Json Check::strings(const std::vector<std::string>& l)
 {
-    base::Json a = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const std::string& s : l)
     {
-        a.push(s);
+        array.push(s);
     }
 
-    return a;
+    return array;
 }
 
 } // namespace updraft

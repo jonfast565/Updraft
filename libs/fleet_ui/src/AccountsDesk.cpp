@@ -185,16 +185,16 @@ void AccountsDesk::putList()
 
     for (const QJsonValue& v : m_accounts)
     {
-        const QJsonObject a = v.toObject();
-        const QString user = a.value(u"user").toString();
-        const QString name = a.value(u"display_name").toString();
-        const QString role = a.value(u"role").toString();
-        const QString state = stateOf(a);
+        const QJsonObject object = v.toObject();
+        const QString user = object.value(u"user").toString();
+        const QString name = object.value(u"display_name").toString();
+        const QString role = object.value(u"role").toString();
+        const QString state = stateOf(object);
 
         if (user == m_wanted)
         {
             // the list may still be the one before
-            m_chosen = a.value(u"id").toString();
+            m_chosen = object.value(u"id").toString();
             m_wanted.clear();
         }
 
@@ -210,7 +210,7 @@ void AccountsDesk::putList()
             continue;
         }
 
-        const bool active = a.value(u"enabled").toBool() && !a.value(u"must_change").toBool();
+        const bool active = object.value(u"enabled").toBool() && !object.value(u"must_change").toBool();
         QStringList line{ role };
 
         if (!name.isEmpty())
@@ -227,7 +227,7 @@ void AccountsDesk::putList()
         {
             {
                 "key",
-                a.value(u"id").toString()
+                object.value(u"id").toString()
             },
             {
                 "group",
@@ -425,9 +425,10 @@ QStringList AccountsDesk::companies() const
 
     for (const QJsonValue& v : m_accounts)
     {
-        if (const QJsonObject o = v.toObject(); !o.value(u"issuer").toString().isEmpty())
+        if (const QJsonObject object = v.toObject(); !object.value(u"issuer").toString().isEmpty())
         {
-            out << QStringLiteral("%1 (%2)").arg(o.value(u"user").toString(), o.value(u"display_name").toString());
+            out << QStringLiteral("%1 (%2)").arg(object.value(u"user").toString(),
+                                                 object.value(u"display_name").toString());
         }
     }
 
@@ -582,9 +583,9 @@ void AccountsDesk::link(int company)
     int at = -1;
     for (const QJsonValue& v : m_accounts)
     {
-        if (const QJsonObject o = v.toObject(); !o.value(u"issuer").toString().isEmpty() && ++at == company)
+        if (const QJsonObject object = v.toObject(); !object.value(u"issuer").toString().isEmpty() && ++at == company)
         {
-            return send("POST", path("/link"), { { "from", o.value(u"id").toString() } }, tr("Linked."));
+            return send("POST", path("/link"), { { "from", object.value(u"id").toString() } }, tr("Linked."));
         }
     }
 }
@@ -616,10 +617,10 @@ void AccountsDesk::send(const QByteArray& method, const QString& path, const QJs
 
 QString AccountsDesk::company() const
 {
-    const QJsonObject o = m_settings.value(u"sso").toObject();
+    const QJsonObject value = m_settings.value(u"sso").toObject();
     return m_settings.isEmpty() ? QString()
-           : o.isEmpty()        ? tr("Company sign-in is not set up.")
-                                : tr("Company sign-in: %1").arg(o.value(u"name").toString());
+           : value.isEmpty()    ? tr("Company sign-in is not set up.")
+                                : tr("Company sign-in: %1").arg(value.value(u"name").toString());
 }
 
 void AccountsDesk::showPolicy()
@@ -652,7 +653,7 @@ void AccountsDesk::showPolicy()
         }
     };
 
-    const QJsonObject o = m_settings.value(u"sso").toObject();
+    const QJsonObject object = m_settings.value(u"sso").toObject();
     QList<QVariantMap> rows;
     QList<QVariantMap> facts;
 
@@ -667,7 +668,7 @@ void AccountsDesk::showPolicy()
 
         const QString why = key == kShared && !m_settings.value(u"shared_token_configured").toBool()
                                 ? tr("The server was started without one.")
-                            : key == kCompanyOnly && o.isEmpty()
+                            : key == kCompanyOnly && object.isEmpty()
                                 ? tr("Company sign-in is set up in the server's config file.")
                                 : QString();
 
@@ -720,12 +721,13 @@ void AccountsDesk::showPolicy()
         };
     };
 
-    if (!o.isEmpty())
+    if (!object.isEmpty())
     {
-        add(tr("Issuer"), o.value(u"issuer").toString());
-        add(tr("Accounts disabled there"), tr("End here within %1 minutes").arg(o.value(u"session_minutes").toInt()));
-        add(tr("Address"), o.value(u"public_url").toString());
-        add(tr("Redirect address"), o.value(u"redirect_uri").toString());
+        add(tr("Issuer"), object.value(u"issuer").toString());
+        add(tr("Accounts disabled there"),
+            tr("End here within %1 minutes").arg(object.value(u"session_minutes").toInt()));
+        add(tr("Address"), object.value(u"public_url").toString());
+        add(tr("Redirect address"), object.value(u"redirect_uri").toString());
     }
 
     m_policy.put(rows);
@@ -762,9 +764,9 @@ int AccountsDesk::without(const QString& role) const
 {
     const auto matches = [&](const QJsonValue& v)
     {
-        const QJsonObject a = v.toObject();
-        return a.value(u"enabled").toBool() && a.value(u"has_password").toBool() && !a.value(u"two_factor").toBool() &&
-               a.value(u"role").toString() == role;
+        const QJsonObject object = v.toObject();
+        return object.value(u"enabled").toBool() && object.value(u"has_password").toBool() &&
+               !object.value(u"two_factor").toBool() && object.value(u"role").toString() == role;
     };
 
     return int(std::ranges::count_if(m_accounts, matches));

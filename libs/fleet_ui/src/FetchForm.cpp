@@ -52,19 +52,19 @@ void FetchForm::set(QString* field, const QString& value)
 
 QString FetchForm::given() const
 {
-    const auto u = base::Url::parse(m_address.toStdString());
-    const std::string path = u ? u->path() : std::string();
+    const auto url = base::Url::parse(m_address.toStdString());
+    const std::string path = url ? url->path() : std::string();
     return QString::fromStdString(base::Url::percentDecode(path.substr(path.find_last_of('/') + 1)));
 }
 
 fleet::Fetch FetchForm::fetch() const
 {
-    fleet::Fetch f;
-    f.url = m_address.toStdString();
-    f.name = (m_name.isEmpty() ? given() : m_name).toStdString();
-    f.sha256 = m_sha.toStdString();
-    f.size = m_size.toLongLong();
-    return f;
+    fleet::Fetch fetch;
+    fetch.url = m_address.toStdString();
+    fetch.name = (m_name.isEmpty() ? given() : m_name).toStdString();
+    fetch.sha256 = m_sha.toStdString();
+    fetch.size = m_size.toLongLong();
+    return fetch;
 }
 
 QString FetchForm::addressProblem() const
@@ -129,11 +129,11 @@ QString FetchForm::problem() const
 
 QString FetchForm::sentence() const
 {
-    const auto u = base::Url::parse(m_address.toStdString());
+    const auto url = base::Url::parse(m_address.toStdString());
     return tr("Download %1 (%2) from %3")
         .arg(QString::fromStdString(fetch().name),
              QLocale().formattedDataSize(fetch().size, 1, QLocale::DataSizeTraditionalFormat),
-             QString::fromStdString(u ? u->host() : std::string()));
+             QString::fromStdString(url ? url->host() : std::string()));
 }
 
 QString FetchForm::takenBy() const

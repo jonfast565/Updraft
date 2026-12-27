@@ -12,7 +12,7 @@ std::optional<SnapshotFirst> SnapshotFirst::from(const updraft::base::CommandLin
     using A = updraft::fleet::CommandAction;
 
     const auto machines = p.values("machine");
-    SnapshotFirst s
+    SnapshotFirst first
     {
         p.value("snapshot-first"),
         p.isSet("vm-host")     ? p.value("vm-host")
@@ -26,29 +26,29 @@ std::optional<SnapshotFirst> SnapshotFirst::from(const updraft::base::CommandLin
         return no("--snapshot-first goes with a push that changes something");
     }
 
-    if (s.name.empty() || s.vms.empty())
+    if (first.name.empty() || first.vms.empty())
     {
         return no("a snapshot first needs --snapshot-first NAME and --snapshot-vm VM (repeatable)");
     }
 
-    if (s.host.empty())
+    if (first.host.empty())
     {
         return no("name the machine that runs the VM: --vm-host ID (or push to exactly one --machine, the VM's host)");
     }
 
-    return s;
+    return first;
 }
 
 std::string SnapshotFirst::revertCommand(const updraft::base::CommandLine& p) const
 {
-    std::string c = "updraftctl fleet push --server " + updraft::base::Text::shellQuote(p.value("server")) +
-                    (p.isSet("key") ? " --key " + updraft::base::Text::shellQuote(p.value("key")) : std::string()) +
-                    " --machine " + updraft::base::Text::shellQuote(host) + " --action vm --op revert";
+    std::string text = "updraftctl fleet push --server " + updraft::base::Text::shellQuote(p.value("server")) +
+                       (p.isSet("key") ? " --key " + updraft::base::Text::shellQuote(p.value("key")) : std::string()) +
+                       " --machine " + updraft::base::Text::shellQuote(host) + " --action vm --op revert";
 
     for (const std::string& v : vms)
     {
-        c += " --vm " + v;
+        text += " --vm " + v;
     }
 
-    return c + " --snapshot " + name;
+    return text + " --snapshot " + name;
 }

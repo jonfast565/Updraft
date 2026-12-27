@@ -75,8 +75,8 @@ LPCSTR iconOf(View::Tone tone)
 std::string MainWindow::programFolder()
 {
     char path[MAX_PATH];
-    const std::string s(path, GetModuleFileNameA(nullptr, path, sizeof path));
-    return s.substr(0, s.rfind('\\'));
+    const std::string text(path, GetModuleFileNameA(nullptr, path, sizeof path));
+    return text.substr(0, text.rfind('\\'));
 }
 
 HWND MainWindow::list() const
@@ -118,36 +118,36 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
     }
 
     controls();
-    MainWindow w(programFolder());
+    MainWindow window(programFolder());
 
-    if (!w.create(program))
+    if (!window.create(program))
     {
         return 1;
     }
 
-    if (!inTray || !w.m_tray.there())
+    if (!inTray || !window.m_tray.there())
     {
-        ShowWindow(w.m_window, show);
+        ShowWindow(window.m_window, show);
     }
 
-    SetTimer(w.m_window, kHourly, kHour, nullptr);
-    w.m_quiet = true;
-    w.start(Action::Check);
+    SetTimer(window.m_window, kHourly, kHour, nullptr);
+    window.m_quiet = true;
+    window.start(Action::Check);
     const HACCEL keys = LoadAcceleratorsA(program, MAKEINTRESOURCEA(IDA_KEYS));
-    MSG m;
+    MSG message;
 
-    while (GetMessageA(&m, nullptr, 0, 0) > 0)
+    while (GetMessageA(&message, nullptr, 0, 0) > 0)
     {
-        if (TranslateAcceleratorA(w.m_window, keys, &m) || IsDialogMessageA(w.m_window, &m))
+        if (TranslateAcceleratorA(window.m_window, keys, &message) || IsDialogMessageA(window.m_window, &message))
         {
             continue;
         }
 
-        TranslateMessage(&m);
-        DispatchMessageA(&m);
+        TranslateMessage(&message);
+        DispatchMessageA(&message);
     }
 
-    return int(m.wParam);
+    return int(message.wParam);
 }
 
 bool MainWindow::create(HINSTANCE program)
@@ -246,10 +246,10 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
 
 RECT MainWindow::place(int id) const
 {
-    RECT r;
-    GetWindowRect(item(id), &r);
-    MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT*>(&r), 2);
-    return r;
+    RECT rect;
+    GetWindowRect(item(id), &rect);
+    MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT*>(&rect), 2);
+    return rect;
 }
 
 void MainWindow::setUp()
@@ -675,14 +675,14 @@ void MainWindow::arrange()
 // How high it is with lines of that width.
 int MainWindow::needed(const std::string& text, long width) const
 {
-    RECT r = { 0, 0, width, 0 };
+    RECT rect = { 0, 0, width, 0 };
     const HWND field = item(IDC_TEXT);
     const HDC on = GetDC(field);
     const HGDIOBJ before = SelectObject(on, reinterpret_cast<HGDIOBJ>(send(IDC_TEXT, WM_GETFONT)));
-    DrawTextA(on, text.c_str(), -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+    DrawTextA(on, text.c_str(), -1, &rect, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
     SelectObject(on, before);
     ReleaseDC(field, on);
-    return int(r.bottom);
+    return int(rect.bottom);
 }
 
 // Moves it there; false: that is where it was.

@@ -78,12 +78,12 @@ std::map<std::string, std::vector<AdminTerm>> AdminTermStore::all(const std::str
     const auto rows = only.empty() ? m_db.query(sql + order) : m_db.query(sql + " WHERE machine = ?" + order, { only });
     for (const auto& q : rows.value_or(updraft::db::Rows{}))
     {
-        const auto j = Json::parse(q.text(1));
-        auto t = j ? AdminTerm::read(*j) : std::nullopt;
+        const auto parsed = Json::parse(q.text(1));
+        auto term = parsed ? AdminTerm::read(*parsed) : std::nullopt;
         auto& list = out[q.text(0)];
-        if (t && list.size() < kMostShown)
+        if (term && list.size() < kMostShown)
         {
-            list.push_back(std::move(*t));
+            list.push_back(std::move(*term));
         }
     }
 
@@ -101,10 +101,10 @@ std::vector<AlertDesk::Event> AdminTermStore::events(updraft::base::TimePoint no
         { added });
     for (const auto& q : rows.value_or(updraft::db::Rows{}))
     {
-        const auto j = Json::parse(q.text(3));
-        const auto t = j ? AdminTerm::read(*j) : std::nullopt;
+        const auto parsed = Json::parse(q.text(3));
+        const auto term = parsed ? AdminTerm::read(*parsed) : std::nullopt;
 
-        if (!t)
+        if (!term)
         {
             continue;
         }
@@ -113,30 +113,30 @@ std::vector<AlertDesk::Event> AdminTermStore::events(updraft::base::TimePoint no
         const std::string received = q.text(1);
         const std::string changed = q.text(2);
 
-        if (t->state != State::Ended || received > news)
+        if (term->state != State::Ended || received > news)
         {
             out.push_back(
             {
-                "rights:" + t->id, machine, received,
-                t->account + ", for " + updraft::fleet::AccountChange::howLong(int(t->minutes))
+                "rights:" + term->id, machine, received,
+                term->account + ", for " + updraft::fleet::AccountChange::howLong(int(term->minutes))
             });
         }
 
-        if (t->state == State::Kept)
+        if (term->state == State::Kept)
         {
-            out.push_back({ "kept:" + t->id, machine, changed, t->account });
+            out.push_back({ "kept:" + term->id, machine, changed, term->account });
         }
 
         std::string names;
 
-        for (const std::string& n : t->added)
+        for (const std::string& n : term->added)
         {
             names += (names.empty() ? "" : ", ") + n;
         }
 
         if (!names.empty())
         {
-            out.push_back({ "added:" + t->id, machine, changed, names });
+            out.push_back({ "added:" + term->id, machine, changed, names });
         }
     }
 

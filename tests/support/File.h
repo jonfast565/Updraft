@@ -198,8 +198,8 @@ public:
     static std::int64_t size(std::string_view path)
     {
         std::error_code ec;
-        const auto n = std::filesystem::file_size(Path::of(path), ec);
-        return ec ? 0 : std::int64_t(n);
+        const auto result = std::filesystem::file_size(Path::of(path), ec);
+        return ec ? 0 : std::int64_t(result);
     }
 
     bool remove()
@@ -285,7 +285,7 @@ public:
     static std::string symLinkTarget(std::string_view path)
     {
         std::error_code ec;
-        const auto t = std::filesystem::read_symlink(Path::of(path), ec);
+        const auto result = std::filesystem::read_symlink(Path::of(path), ec);
 
         if (ec)
         {
@@ -293,7 +293,8 @@ public:
         }
 
         // as QFileInfo gives it: absolute (a relative target is taken from the link's folder) and cleaned
-        const auto abs = t.is_absolute() ? t : std::filesystem::absolute(Path::of(path), ec).parent_path() / t;
+        const auto abs =
+            result.is_absolute() ? result : std::filesystem::absolute(Path::of(path), ec).parent_path() / result;
         return Path::text(abs.lexically_normal());
     }
 

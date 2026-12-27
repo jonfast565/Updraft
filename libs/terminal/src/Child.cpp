@@ -82,8 +82,8 @@ void Child::run(int tty, int report) const
     }
 
     ::execve(program.c_str(), argv.data(), envp.data());
-    const int e = errno;
-    (void)!::write(kept, &e, sizeof e);
+    const int otherErrno = errno;
+    (void)!::write(kept, &otherErrno, sizeof otherErrno);
     ::_exit(127);
 }
 

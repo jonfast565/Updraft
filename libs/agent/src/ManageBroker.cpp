@@ -88,24 +88,24 @@ std::string ManageBroker::refusal(const fleet::Command& c) const
 std::string ManageBroker::open(const fleet::Command& c)
 {
     using fleet::SessionProof;
-    const fleet::ManageGrant& g = c.manage;
+    const fleet::ManageGrant& grant = c.manage;
 
     if (!m_opt.identity || !m_opt.identity->joined())
     {
         return "key";
     }
 
-    HostSession::Options o = m_opt.session;
-    o.session = g.session;
-    o.viewerKey = g.viewerKey;
-    o.machineId = m_opt.machineId;
-    o.system = base::Platform::osName(base::Platform::currentOs());
-    o.control = g.control;
-    o.machine = m_opt.machine;
-    o.limits.longest = std::chrono::minutes(std::min(g.minutes, m_opt.config.maxMinutes));
-    HostSession::Events e;
+    HostSession::Options options = m_opt.session;
+    options.session = grant.session;
+    options.viewerKey = grant.viewerKey;
+    options.machineId = m_opt.machineId;
+    options.system = base::Platform::osName(base::Platform::currentOs());
+    options.control = grant.control;
+    options.machine = m_opt.machine;
+    options.limits.longest = std::chrono::minutes(std::min(grant.minutes, m_opt.config.maxMinutes));
+    HostSession::Events events;
     const int turn = ++*m_turn;
-    e.live = [this, turn]
+    events.live = [this, turn]
     {
         const auto when = [this]
         {
@@ -115,7 +115,7 @@ std::string ManageBroker::open(const fleet::Command& c)
         later(turn, when);
     };
 
-    e.acted = [this, turn](const HostSession::Acted& a)
+    events.acted = [this, turn](const HostSession::Acted& a)
     {
         auto when = [this, a]
         {
@@ -125,7 +125,7 @@ std::string ManageBroker::open(const fleet::Command& c)
         later(turn, std::move(when));
     };
 
-    e.ended = [this, turn](const HostSession::Summary& s)
+    events.ended = [this, turn](const HostSession::Summary& s)
     {
         auto when = [this, s]
         {
@@ -135,11 +135,11 @@ std::string ManageBroker::open(const fleet::Command& c)
         later(turn, std::move(when));
     };
 
-    m_session = std::make_unique<HostSession>(std::move(o), std::move(e));
-    const std::string t =
-        SessionProof::text(g.session, g.viewerKey, m_session->publicKey(), m_opt.machineId, SessionProof::Use::Manage);
-    m_session->start({ m_opt.identity->key(), m_opt.identity->sign(DocumentKind::Session, t) },
-                     m_opt.connect(g.relay, g.session, m_opt.ticket(g.session)));
+    m_session = std::make_unique<HostSession>(std::move(options), std::move(events));
+    const std::string text = SessionProof::text(grant.session, grant.viewerKey, m_session->publicKey(), m_opt.machineId,
+                                                SessionProof::Use::Manage);
+    m_session->start({ m_opt.identity->key(), m_opt.identity->sign(DocumentKind::Session, text) },
+                     m_opt.connect(grant.relay, grant.session, m_opt.ticket(grant.session)));
     return {};
 }
 
@@ -171,8 +171,8 @@ void ManageBroker::onActed(const HostSession::Acted& a)
 void ManageBroker::onEnded(const HostSession::Summary& s)
 {
     m_session.reset();
-    const SessionEnding& e = SessionEnding::of(s.reason);
-    std::string detail = e.words;
+    const SessionEnding& ending = SessionEnding::of(s.reason);
+    std::string detail = ending.words;
 
     if (s.started)
     {
@@ -180,7 +180,7 @@ void ManageBroker::onEnded(const HostSession::Summary& s)
                   (s.acts == 1 ? " action" : " actions");
     }
 
-    m_host.log(e.applied() ? "info" : "warn",
+    m_host.log(ending.applied() ? "info" : "warn",
                "services and logs: " + m_who + ": " + (s.started ? "ended" : "did not start") + ", " + detail);
 
     if (s.started)
@@ -190,7 +190,7 @@ void ManageBroker::onEnded(const HostSession::Summary& s)
 
     const std::string id = std::exchange(m_id, {});
     m_host.chunk(id, { 1, "out", detail + "\n" });
-    m_host.result(id, e.outcome, s.reason);
+    m_host.result(id, ending.outcome, s.reason);
 }
 
 } // namespace updraft::agent

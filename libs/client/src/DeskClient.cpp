@@ -156,20 +156,20 @@ void DeskClient::call(const std::string& method, Json params, Done done)
 
 void DeskClient::answer(const std::string& id, bool allow, const std::string& why, Done done)
 {
-    Json p;
-    call("deskAnswer", p.set("id", id).set("allow", allow).set("why", why), std::move(done));
+    Json json;
+    call("deskAnswer", json.set("id", id).set("allow", allow).set("why", why), std::move(done));
 }
 
 void DeskClient::sign(const std::string& id, const std::string& hostKey, const std::string& code, Done done)
 {
-    Json p;
-    call("deskSign", p.set("id", id).set("key", base::Crypto::toBase64(hostKey)).set("code", code), std::move(done));
+    Json json;
+    call("deskSign", json.set("id", id).set("key", base::Crypto::toBase64(hostKey)).set("code", code), std::move(done));
 }
 
 void DeskClient::started(const std::string& id)
 {
-    Json p;
-    call("deskStarted", p.set("id", id), {});
+    Json json;
+    call("deskStarted", json.set("id", id), {});
 }
 
 void DeskClient::ended(const std::string& id, Json summary, Done done)

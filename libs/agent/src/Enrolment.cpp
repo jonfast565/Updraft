@@ -61,9 +61,9 @@ bool Enrolment::read(const std::string& file, const std::string& sha256, Request
         return fail("the request is not the one that was made in the window");
     }
 
-    const auto o = Json::parse(*text, why);
+    const auto parsed = Json::parse(*text, why);
 
-    if (!o)
+    if (!parsed)
     {
         return false;
     }
@@ -71,12 +71,12 @@ bool Enrolment::read(const std::string& file, const std::string& sha256, Request
     for (const auto& [key, to] :
          { std::pair<const char*, std::string*>{ "server", &r->server }, { "root", &r->root }, { "code", &r->code } })
     {
-        if (!(*o)[key].isString() || (*o)[key].asString().empty())
+        if (!(*parsed)[key].isString() || (*parsed)[key].asString().empty())
         {
             return fail(std::string("the request has no ") + key);
         }
 
-        *to = (*o)[key].asString();
+        *to = (*parsed)[key].asString();
     }
 
     return true;
@@ -91,7 +91,7 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
     };
 
     const bool there = Fs::existsAny(r.config);
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     if (there)
     {
@@ -103,7 +103,7 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
             return fail(r.config + ": " + (why->empty() ? "it is not an object" : *why));
         }
 
-        o = *parsed;
+        object = *parsed;
     }
     else
     {
@@ -112,10 +112,10 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
             return fail("there is no " + r.config + " yet: give --server and --root");
         }
 
-        o.set("scope", r.scope == Scope::User ? "user" : "system").set("products", Json::Array{});
+        object.set("scope", r.scope == Scope::User ? "user" : "system").set("products", Json::Array{});
     }
 
-    const std::string before = o.dump();
+    const std::string before = object.dump();
 
     if (!r.rootFile.empty() || !r.root.empty())
     {
@@ -127,32 +127,34 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
             return fail((r.root.empty() ? r.rootFile : "the root certificate") + ": " + *why);
         }
 
-        const std::string& has = o["root_certificate"].asString();
+        const std::string& has = object["root_certificate"].asString();
         if (!has.empty() && has != root->text())
         {
             return fail("this machine belongs to a fleet with another root certificate: remove " + r.config +
                         " and its state first");
         }
 
-        o.set("root_certificate", root->text());
+        object.set("root_certificate", root->text());
     }
 
     if (!r.server.empty())
     {
         const std::string url = reportUrl(r.server);
-        Json report =
-            o["report"].isObject() ? o["report"] : Json().set("commands", true).set("live", true).set("identify", true);
-        o.set("report", report.set("url", url));
+        Json report = object["report"].isObject()
+                          ? object["report"]
+                          : Json().set("commands", true).set("live", true).set("identify", true);
+        object.set("report", report.set("url", url));
 
-        if (!o.contains("source") && !o.contains("policy_repo"))
+        if (!object.contains("source") && !object.contains("policy_repo"))
         {
-            o.set("source", Json()
-                                .set("kind", "https")
-                                .set("url", url.substr(0, url.size() - std::string("v1/report").size()) + "updates/"));
+            object.set("source",
+                       Json()
+                           .set("kind", "https")
+                           .set("url", url.substr(0, url.size() - std::string("v1/report").size()) + "updates/"));
         }
     }
 
-    const std::string text = o.dump(2) + "\n";
+    const std::string text = object.dump(2) + "\n";
     auto config = AgentConfig::fromJson(text, why);
 
     if (!config)
@@ -167,7 +169,7 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
 
     config->file = r.config;
 
-    if (o.dump() != before && !Fs::writeFileAtomic(r.config, text, Fs::Access::Private, why))
+    if (object.dump() != before && !Fs::writeFileAtomic(r.config, text, Fs::Access::Private, why))
     {
         return fail(*why);
     }
@@ -223,14 +225,14 @@ std::string Enrolment::dropCode(const std::string& file)
 {
     std::string why;
     const auto text = Fs::readFile(file, CentralSettings::kMaxOwn, &why);
-    const auto o = text ? Json::parse(*text, &why) : std::nullopt;
+    const auto parsed = text ? Json::parse(*text, &why) : std::nullopt;
 
-    if (!o || !o->contains("enrol_code"))
+    if (!parsed || !parsed->contains("enrol_code"))
     {
         return why;
     }
 
-    Json::Object rest = o->object();
+    Json::Object rest = parsed->object();
     rest.erase("enrol_code");
     return Fs::writeFileAtomic(file, Json(std::move(rest)).dump(2) + "\n", Fs::Access::Private, &why) ? std::string()
                                                                                                       : why;

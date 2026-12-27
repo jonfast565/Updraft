@@ -40,49 +40,49 @@ class TstRelayLink
 
         std::string word() const
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             return over;
         }
 
         std::size_t count() const
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             return got.size();
         }
 
         int opens() const
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             return opened;
         }
 
         void open()
         {
-            sealed::Link::Events e;
-            e.opened = [this]
+            sealed::Link::Events events;
+            events.opened = [this]
             {
-                const std::lock_guard l(lock);
+                const std::lock_guard guard(lock);
                 ++opened;
             };
 
-            e.received = [this](std::string m)
+            events.received = [this](std::string m)
             {
                 if (echo)
                 {
                     link->send("re:" + m);
                 }
 
-                const std::lock_guard l(lock);
+                const std::lock_guard guard(lock);
                 got.push_back(std::move(m));
             };
 
-            e.closed = [this](const std::string& why)
+            events.closed = [this](const std::string& why)
             {
-                const std::lock_guard l(lock);
+                const std::lock_guard guard(lock);
                 over = why;
             };
 
-            link->open(std::move(e));
+            link->open(std::move(events));
         }
     };
 
@@ -113,15 +113,15 @@ class TstRelayLink
 
         RelayLink::Options options(bool isAgent, std::vector<Transport> via, bool proxied) const
         {
-            RelayLink::Options o;
-            o.url = "ws://127.0.0.1:" + std::to_string(proxied ? proxy->port() : relay->port());
-            o.session = session;
-            o.role = isAgent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
-            o.ticket =
+            RelayLink::Options currentOptions;
+            currentOptions.url = "ws://127.0.0.1:" + std::to_string(proxied ? proxy->port() : relay->port());
+            currentOptions.session = session;
+            currentOptions.role = isAgent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
+            currentOptions.ticket =
                 isAgent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("viewer", session);
-            o.transports = std::move(via);
-            o.greeting = 700ms;
-            return o;
+            currentOptions.transports = std::move(via);
+            currentOptions.greeting = 700ms;
+            return currentOptions;
         }
 
         void start(End& e, std::vector<Transport> via = {}, bool proxied = true)
@@ -159,7 +159,7 @@ class TstRelayLink
         const bool all = test::Wait::until(done, 20000);
         REQUIRE_MESSAGE(all, from.count(), " of ", count, " ", from.word(), " ", to.word());
         std::this_thread::sleep_for(100ms);
-        const std::scoped_lock l(from.lock, to.lock);
+        const std::scoped_lock guard(from.lock, to.lock);
         UPDRAFT_COMPARE(int(to.got.size()), count);
         UPDRAFT_COMPARE(int(from.got.size()), count);
 
@@ -249,7 +249,7 @@ public:
         };
 
         REQUIRE_MESSAGE(test::Wait::until(done, 15000), lab.viewer.count(), " ", lab.viewer.word());
-        const std::lock_guard l(lab.viewer.lock);
+        const std::lock_guard guard(lab.viewer.lock);
 
         for (std::size_t n = 0; n < count; ++n)
         {
@@ -349,9 +349,9 @@ public:
 
     void aServerMayOfferFewer()
     {
-        RelayServer::Options o;
-        o.offers = { Transport::Poll };
-        Lab lab(o);
+        RelayServer::Options options;
+        options.offers = { Transport::Poll };
+        Lab lab(options);
         lab.start(lab.agent);
         lab.start(lab.viewer);
         exchange(lab.agent, lab.viewer, 50);
@@ -361,9 +361,9 @@ public:
     // Requests have no connection whose end would tell.
     void aSideThatFallsSilentIsGone()
     {
-        RelayServer::Options o;
-        o.silence = 2s;
-        Lab lab(o);
+        RelayServer::Options options;
+        options.silence = 2s;
+        Lab lab(options);
         lab.start(lab.agent, { Transport::Poll });
         lab.start(lab.viewer, {}, false);
         exchange(lab.viewer, lab.agent, 5);
@@ -381,16 +381,16 @@ public:
     {
         const auto tried = [](RelayLink::Options o)
         {
-            End e;
-            e.link = std::make_unique<RelayLink>(std::move(o));
-            e.open();
+            End end;
+            end.link = std::make_unique<RelayLink>(std::move(o));
+            end.open();
             const auto done = [&]
             {
-                return e.opens() || !e.word().empty();
+                return end.opens() || !end.word().empty();
             };
 
             REQUIRE(test::Wait::until(done, 8000));
-            return e.opens() ? std::string("opened") : e.word();
+            return end.opens() ? std::string("opened") : end.word();
         };
 
         for (const auto t : live::Transports::all())
@@ -427,7 +427,7 @@ public:
         std::vector<std::string> got;
         const auto keepMessage = [&](std::string m)
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             got.push_back(std::move(m));
         };
 
@@ -436,7 +436,7 @@ public:
         lab.viewer.link->send("hello");
         const auto done = [&]
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             return !got.empty();
         };
 
@@ -460,16 +460,16 @@ public:
                 return s->sendJson(400, base::Json::Object());
             }
 
-            http::WebSocket::Options o;
-            o.binary = true;
+            http::WebSocket::Options options;
+            options.binary = true;
             auto socket = std::make_shared<std::shared_ptr<http::WebSocket>>();
-            const std::lock_guard l(placing);
-            *socket = s->upgrade(r, o,
+            const std::lock_guard lockGuard(placing);
+            *socket = s->upgrade(r, options,
                                  {
                                      {},
                                      [socket, &placing](const http::WebSocket::Message& m)
                                      {
-                                         const std::lock_guard g(placing);
+                                         const std::lock_guard guard(placing);
                                          (*socket)->send(m);
                                          return true;
                                      },
@@ -481,31 +481,31 @@ public:
         http::HttpServer before({}, answerAsBefore);
         std::string why;
         REQUIRE_MESSAGE(before.start(&why), why);
-        auto o = lab.options(false, {}, false);
-        o.url = "ws://127.0.0.1:" + std::to_string(before.port());
-        End e;
-        e.link = std::make_unique<RelayLink>(o);
-        e.open();
-        e.link->send("echo");
+        auto options = lab.options(false, {}, false);
+        options.url = "ws://127.0.0.1:" + std::to_string(before.port());
+        End end;
+        end.link = std::make_unique<RelayLink>(options);
+        end.open();
+        end.link->send("echo");
         const auto hasEarlyMessage = [&]
         {
-            return e.count() == 1;
+            return end.count() == 1;
         };
 
         REQUIRE(test::Wait::until(hasEarlyMessage));
-        REQUIRE(e.link->transport() == Transport::WebSocket);
+        REQUIRE(end.link->transport() == Transport::WebSocket);
     }
 
     // A client that spoke before the other side came, and went: the next one gets its place.
     void aPlaceIsFreeWhenItsClientIsGone()
     {
         Lab lab;
-        ws::Client::Options o;
-        o.url = "ws://127.0.0.1:" + std::to_string(lab.relay->port()) + "/v1/desk/" + lab.session + "/viewer";
-        o.bearer = fleet::RelayTicket::viewer("viewer", lab.session);
-        o.binary = true;
+        ws::Client::Options options;
+        options.url = "ws://127.0.0.1:" + std::to_string(lab.relay->port()) + "/v1/desk/" + lab.session + "/viewer";
+        options.bearer = fleet::RelayTicket::viewer("viewer", lab.session);
+        options.binary = true;
         std::atomic<bool> open{ false };
-        ws::Client gone(o);
+        ws::Client gone(options);
         const auto onOpen = [&]
         {
             open = true;
@@ -528,16 +528,16 @@ public:
         gone.close();
         const auto joins = [&]
         {
-            End e;
-            e.link = std::make_unique<RelayLink>(lab.options(false, {}, false));
-            e.open();
+            End end;
+            end.link = std::make_unique<RelayLink>(lab.options(false, {}, false));
+            end.open();
             const auto hasOpenedOrEnded = [&]
             {
-                return e.opens() || !e.word().empty();
+                return end.opens() || !end.word().empty();
             };
 
             REQUIRE(test::Wait::until(hasOpenedOrEnded, 8000));
-            return e.opens() == 1;
+            return end.opens() == 1;
         };
 
         REQUIRE(test::Wait::until(joins, 12000));
@@ -550,17 +550,17 @@ public:
         const std::string link(32, 'a');
         const auto post = [&](const char* body)
         {
-            test::TcpSocket s;
-            s.connectToHost(std::string("127.0.0.1"), lab.relay->port());
-            REQUIRE(s.waitForConnected());
-            s.write("POST /v1/desk/" + lab.session + "/viewer HTTP/1.1\r\nHost: h\r\nAuthorization: Bearer " +
-                    fleet::RelayTicket::viewer("viewer", lab.session) + "\r\nX-Updraft-Link: " + link +
-                    "\r\nContent-Length: " + std::to_string(std::string(body).size()) + "\r\n\r\n" + body);
+            test::TcpSocket socket;
+            socket.connectToHost(std::string("127.0.0.1"), lab.relay->port());
+            REQUIRE(socket.waitForConnected());
+            socket.write("POST /v1/desk/" + lab.session + "/viewer HTTP/1.1\r\nHost: h\r\nAuthorization: Bearer " +
+                         fleet::RelayTicket::viewer("viewer", lab.session) + "\r\nX-Updraft-Link: " + link +
+                         "\r\nContent-Length: " + std::to_string(std::string(body).size()) + "\r\n\r\n" + body);
             std::string got;
 
-            while (got.find("\r\n\r\n") == std::string::npos && s.waitForReadyRead(3000))
+            while (got.find("\r\n\r\n") == std::string::npos && socket.waitForReadyRead(3000))
             {
-                got += s.readAll();
+                got += socket.readAll();
             }
 
             return got.substr(0, 12);

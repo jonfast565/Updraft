@@ -197,9 +197,9 @@ QVariantMap BootProfilesForm::choices() const
 
 QVariantMap BootProfilesForm::values() const
 {
-    const Profile* p = m_all.current();
+    const Profile* profile = m_all.current();
 
-    if (!p)
+    if (!profile)
     {
         return {};
     }
@@ -208,31 +208,31 @@ QVariantMap BootProfilesForm::values() const
     {
         {
             "kind",
-            q(Netboot::kindName(p->kind))
+            q(Netboot::kindName(profile->kind))
         },
         {
             "arch",
-            q(Netboot::archName(p->arch))
+            q(Netboot::archName(profile->arch))
         },
         {
             "hypervisor",
-            q(GuestTools::hypervisorName(p->hypervisor))
+            q(GuestTools::hypervisorName(profile->hypervisor))
         }
     };
 
     for (const auto& [field, member] : textFields())
     {
-        out.insert(field, q(p->*member));
+        out.insert(field, q(profile->*member));
     }
 
-    if (p->windows())
+    if (profile->windows())
     {
         out.remove(QStringLiteral("cmdline"));
     }
 
-    if (p->hypervisor != Profile::Hypervisor::None)
+    if (profile->hypervisor != Profile::Hypervisor::None)
     {
-        out.insert(QStringLiteral("guest_tools"), p->guestTools);
+        out.insert(QStringLiteral("guest_tools"), profile->guestTools);
     }
 
     return out;
@@ -262,59 +262,59 @@ FileRef* BootProfilesForm::fileOf(Profile& p, const QString& key)
 
 QString BootProfilesForm::valueOf(int index, const QString& field) const
 {
-    Profile p = m_all.items()[index].entry;
+    Profile profile = m_all.items()[index].entry;
 
     const auto text = textFields().find(field);
     if (text != textFields().end())
     {
-        return q(p.*text->second);
+        return q(profile.*text->second);
     }
 
-    const FileRef* f = fileOf(p, field.section(u'.', 0, -2));
-    return !f ? QStringLiteral("?") : q(field.endsWith(u".name") ? f->name : f->sha256);
+    const FileRef* file = fileOf(profile, field.section(u'.', 0, -2));
+    return !file ? QStringLiteral("?") : q(field.endsWith(u".name") ? file->name : file->sha256);
 }
 
 void BootProfilesForm::put(const QString& field, const QVariant& value)
 {
-    Profile& p = *m_all.current();
+    Profile& profile = *m_all.current();
 
     const QString text = value.toString();
     const std::string tidy = text.trimmed().toStdString();
     if (field == u"config")
     {
-        p.config = text.toStdString();
+        profile.config = text.toStdString();
     }
     else if (field == u"cmdline")
     {
-        p.cmdline = text.toStdString();
+        profile.cmdline = text.toStdString();
     }
     else if (field == u"kind")
     {
-        p.kind = Netboot::kindFromName(tidy).value_or(p.kind);
+        profile.kind = Netboot::kindFromName(tidy).value_or(profile.kind);
     }
     else if (field == u"arch")
     {
-        p.arch = Netboot::archFromName(tidy).value_or(p.arch);
+        profile.arch = Netboot::archFromName(tidy).value_or(profile.arch);
     }
     else if (field == u"guest_tools")
     {
-        p.guestTools = value.toBool();
+        profile.guestTools = value.toBool();
     }
     else if (field == u"hypervisor")
     {
-        p.hypervisor = GuestTools::hypervisorFromName(tidy).value_or(p.hypervisor);
-        p.guestTools = p.hypervisor != Profile::Hypervisor::None;
+        profile.hypervisor = GuestTools::hypervisorFromName(tidy).value_or(profile.hypervisor);
+        profile.guestTools = profile.hypervisor != Profile::Hypervisor::None;
     }
     else if (const auto member = textFields().find(field); member != textFields().end())
     {
-        p.*member->second = tidy;
+        profile.*member->second = tidy;
     }
-    else if (FileRef* f = fileOf(p, field.section(u'.', 0, -2)))
+    else if (FileRef* file = fileOf(profile, field.section(u'.', 0, -2)))
     {
-        (field.endsWith(u".name") ? f->name : f->sha256) = tidy;
+        (field.endsWith(u".name") ? file->name : file->sha256) = tidy;
     }
 
-    Netboot::tidy(&p);
+    Netboot::tidy(&profile);
 }
 
 QString BootProfilesForm::problemText(const QString& field, const QString& value, const QString& text) const
@@ -326,14 +326,14 @@ QString BootProfilesForm::problemText(const QString& field, const QString& value
 
 Netboot BootProfilesForm::netboot() const
 {
-    Netboot n;
+    Netboot netboot;
 
     for (const auto& i : m_all.items())
     {
-        n.profiles.push_back(Netboot::onlyUsed(i.entry));
+        netboot.profiles.push_back(Netboot::onlyUsed(i.entry));
     }
 
-    return n;
+    return netboot;
 }
 
 QList<RecordForm::Row> BootProfilesForm::list() const
@@ -364,12 +364,12 @@ void BootProfilesForm::addNew()
 {
     Profile next;
 
-    if (const Profile* p = m_all.current())
+    if (const Profile* profile = m_all.current())
     {
-        next.kind = p->kind;
-        next.arch = p->arch;
-        next.hypervisor = p->hypervisor;
-        next.guestTools = p->guestTools;
+        next.kind = profile->kind;
+        next.arch = profile->arch;
+        next.hypervisor = profile->hypervisor;
+        next.guestTools = profile->guestTools;
     }
 
     m_all.add(next);
@@ -377,7 +377,7 @@ void BootProfilesForm::addNew()
 
 void BootProfilesForm::addCopy()
 {
-    Profile p = *m_all.current();
+    Profile profile = *m_all.current();
     QStringList taken;
 
     for (const auto& i : m_all.items())
@@ -385,9 +385,9 @@ void BootProfilesForm::addCopy()
         taken << q(i.entry.hostname);
     }
 
-    p.hostname = nextName(q(p.hostname), taken).toStdString();
-    p.mac.clear();
-    m_all.add(p);
+    profile.hostname = nextName(q(profile.hostname), taken).toStdString();
+    profile.mac.clear();
+    m_all.add(profile);
 }
 
 void BootProfilesForm::drop()
@@ -399,15 +399,15 @@ void BootProfilesForm::drop()
 
 QString BootProfilesForm::read(const QString& path)
 {
-    Netboot n;
+    Netboot netboot;
 
     std::string why;
-    if (!fleet::ProfilesFile::read(path.toStdString(), &n, &why))
+    if (!fleet::ProfilesFile::read(path.toStdString(), &netboot, &why))
     {
         return q(why);
     }
 
-    if (n.profiles.empty())
+    if (netboot.profiles.empty())
     {
         return tr("it lists no machines. To clear the boot server, choose “Clear all profiles”");
     }
@@ -415,7 +415,7 @@ QString BootProfilesForm::read(const QString& path)
     const std::string unset(64, '0'); // the starters' hashes are only placeholders
     QList<Profile> all;
 
-    for (Profile p : n.profiles)
+    for (Profile p : netboot.profiles)
     {
         for (const auto& slot : Netboot::files(p.kind))
         {
@@ -459,11 +459,11 @@ QStringList BootProfilesForm::knownFor(const QString& file, Profile::Kind kind) 
 
     for (const auto& i : m_all.items())
     {
-        Profile p = i.entry;
-        if (const FileRef* f = fileOf(p, file);
-            f && i.id != m_all.chosen() && !f->name.empty() && !file.startsWith(u"drivers"))
+        Profile profile = i.entry;
+        if (const FileRef* fileRef = fileOf(profile, file);
+            fileRef && i.id != m_all.chosen() && !fileRef->name.empty() && !file.startsWith(u"drivers"))
         {
-            all << q(f->name);
+            all << q(fileRef->name);
         }
     }
 
@@ -471,11 +471,11 @@ QStringList BootProfilesForm::knownFor(const QString& file, Profile::Kind kind) 
 
     for (const QString& name : std::as_const(all))
     {
-        const std::string n = name.toStdString();
-        const bool fits = file == u"agent"              ? Netboot::agentPackage(n, kind)
+        const std::string text = name.toStdString();
+        const bool fits = file == u"agent"              ? Netboot::agentPackage(text, kind)
                           : file == u"tools"            ? name.endsWith(u".zip")
                           : file == u"iso"              ? name.endsWith(u".iso")
-                          : file.startsWith(u"drivers") ? Netboot::driverFile(n)
+                          : file.startsWith(u"drivers") ? Netboot::driverFile(text)
                                                         : true;
         if (fits)
         {
@@ -492,11 +492,11 @@ void BootProfilesForm::putFiles()
 
     if (const Profile* chosen = m_all.current())
     {
-        Profile p = *chosen;
+        Profile profile = *chosen;
         const QVariantMap wrong = problems();
         const auto row = [&](const QString& key, bool needed, bool driver)
         {
-            const FileRef* f = fileOf(p, key);
+            const FileRef* file = fileOf(profile, key);
             rows << QVariantMap
             {
                 {
@@ -517,11 +517,11 @@ void BootProfilesForm::putFiles()
                 },
                 {
                     "name",
-                    q(f->name)
+                    q(file->name)
                 },
                 {
                     "sha",
-                    q(f->sha256)
+                    q(file->sha256)
                 },
                 {
                     "nameProblem",
@@ -533,17 +533,17 @@ void BootProfilesForm::putFiles()
                 },
                 {
                     "known",
-                    knownFor(key, p.kind)
+                    knownFor(key, profile.kind)
                 }
             };
         };
 
-        for (const auto& slot : Netboot::files(p.kind))
+        for (const auto& slot : Netboot::files(profile.kind))
         {
             row(QString::fromLatin1(slot.key), slot.needed, false);
         }
 
-        for (int i = 0; p.windows() && i < int(p.drivers.size()); ++i)
+        for (int i = 0; profile.windows() && i < int(profile.drivers.size()); ++i)
         {
             row(QStringLiteral("drivers.%1").arg(i), true, true);
         }
@@ -558,12 +558,12 @@ void BootProfilesForm::take(const QString& file, const QString& name)
 
     for (const auto& i : m_all.items())
     {
-        Profile p = i.entry;
-        for (const auto& slot : Netboot::files(p.kind))
+        Profile profile = i.entry;
+        for (const auto& slot : Netboot::files(profile.kind))
         {
-            if (const FileRef& f = p.*slot.file; q(f.name) == name && !f.sha256.empty())
+            if (const FileRef& fileRef = profile.*slot.file; q(fileRef.name) == name && !fileRef.sha256.empty())
             {
-                return set(file + QStringLiteral(".sha256"), q(f.sha256));
+                return set(file + QStringLiteral(".sha256"), q(fileRef.sha256));
             }
         }
     }
@@ -617,10 +617,10 @@ void BootProfilesForm::readCopy(const QString& file, const QString& path)
     m_readingFor = fileLabel(file);
     auto out = [this, file, id = m_all.chosen()](const LocalCopy::Identity& i)
     {
-        Profile* p = m_all.find(id);
-        FileRef* f = p ? fileOf(*p, file) : nullptr;
+        Profile* profile = m_all.find(id);
+        FileRef* fileRef = profile ? fileOf(*profile, file) : nullptr;
 
-        if (!f)
+        if (!fileRef)
         {
             return;
         }
@@ -631,12 +631,12 @@ void BootProfilesForm::readCopy(const QString& file, const QString& path)
         }
         else
         {
-            f->sha256 = i.sha.toStdString();
+            fileRef->sha256 = i.sha.toStdString();
         }
 
-        if (i.ok && f->name.empty() && fleet::Fetch::validName(i.name.toStdString()))
+        if (i.ok && fileRef->name.empty() && fleet::Fetch::validName(i.name.toStdString()))
         {
-            f->name = i.name.toStdString();
+            fileRef->name = i.name.toStdString();
         }
 
         refresh();
@@ -649,9 +649,9 @@ QVariantList BootProfilesForm::placeholders() const
 {
     QVariantList out;
 
-    if (const Profile* p = m_all.current())
+    if (const Profile* profile = m_all.current())
     {
-        for (const auto& w : fleet::BootPlaceholders::of(p->kind))
+        for (const auto& w : fleet::BootPlaceholders::of(profile->kind))
         {
             out << QVariantMap
             {
@@ -674,9 +674,9 @@ QStringList BootProfilesForm::unknownWords() const
 {
     QStringList out;
 
-    if (const Profile* p = m_all.current())
+    if (const Profile* profile = m_all.current())
     {
-        for (const std::string& w : fleet::BootPlaceholders::unknown(p->kind, p->config))
+        for (const std::string& w : fleet::BootPlaceholders::unknown(profile->kind, profile->config))
         {
             out << QStringLiteral("{{%1}}").arg(q(w));
         }
@@ -687,9 +687,9 @@ QStringList BootProfilesForm::unknownWords() const
 
 QString BootProfilesForm::answerNote() const
 {
-    const Profile* p = m_all.current();
+    const Profile* profile = m_all.current();
 
-    if (!p || p->config.empty())
+    if (!profile || profile->config.empty())
     {
         return {};
     }
@@ -699,7 +699,7 @@ QString BootProfilesForm::answerNote() const
         return tr("Nothing fills in %1.").arg(unknown.join(QStringLiteral(", ")));
     }
 
-    return fleet::BootPlaceholders::callsBack(p->kind, p->config)
+    return fleet::BootPlaceholders::callsBack(profile->kind, profile->config)
                ? QString()
                : tr("Without {{done_url}} the install is never reported, and may run again.");
 }
@@ -725,9 +725,10 @@ const QStringList& BootProfilesForm::examples()
 
 QString BootProfilesForm::whyNoExample() const
 {
-    const Profile* p = m_all.current();
-    return !p || p->config.empty() || examples().contains(q(p->config)) ? QString()
-                                                                        : tr("The answer file is not empty.");
+    const Profile* profile = m_all.current();
+    return !profile || profile->config.empty() || examples().contains(q(profile->config))
+               ? QString()
+               : tr("The answer file is not empty.");
 }
 
 void BootProfilesForm::example()
@@ -737,41 +738,42 @@ void BootProfilesForm::example()
         return;
     }
 
-    Profile& p = *m_all.current();
-    const auto e = fleet::ProfilesFile::example(Netboot::kindName(p.kind), Netboot::archName(p.arch),
-                                                GuestTools::hypervisorName(p.hypervisor));
-    Netboot n;
+    Profile& profile = *m_all.current();
+    const auto example = fleet::ProfilesFile::example(Netboot::kindName(profile.kind), Netboot::archName(profile.arch),
+                                                      GuestTools::hypervisorName(profile.hypervisor));
+    Netboot netboot;
 
-    if (!fleet::ProfilesFile::parse(base::Text::replaceAll(e.profiles, "@" + e.configName, "x"), ".", &n, nullptr) ||
-        n.profiles.empty())
+    if (!fleet::ProfilesFile::parse(base::Text::replaceAll(example.profiles, "@" + example.configName, "x"), ".",
+                                    &netboot, nullptr) ||
+        netboot.profiles.empty())
     {
         return;
     }
 
-    const Profile& from = n.profiles[0];
+    const Profile& from = netboot.profiles[0];
 
-    for (const auto& slot : Netboot::files(p.kind))
+    for (const auto& slot : Netboot::files(profile.kind))
     {
-        if ((p.*slot.file).empty())
+        if ((profile.*slot.file).empty())
         {
-            (p.*slot.file).name = (from.*slot.file).name;
+            (profile.*slot.file).name = (from.*slot.file).name;
         }
     }
 
-    if (p.drivers.empty())
+    if (profile.drivers.empty())
     {
         for (const FileRef& d : from.drivers)
         {
-            p.drivers.push_back({ d.name, {} });
+            profile.drivers.push_back({ d.name, {} });
         }
     }
 
-    if (p.cmdline.empty())
+    if (profile.cmdline.empty())
     {
-        p.cmdline = from.cmdline;
+        profile.cmdline = from.cmdline;
     }
 
-    p.config = e.config;
+    profile.config = example.config;
     touched();
     say(tr("Filled in an example: check the disks, users and keys in the answer file."));
     refresh();

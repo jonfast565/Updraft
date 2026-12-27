@@ -70,15 +70,15 @@ std::optional<std::string> Ossl::commonName(const X509_NAME* name)
         return std::nullopt;
     }
 
-    const X509_NAME_ENTRY* e = X509_NAME_get_entry(name, 0);
+    const X509_NAME_ENTRY* result = X509_NAME_get_entry(name, 0);
 
-    if (OBJ_obj2nid(X509_NAME_ENTRY_get_object(e)) != NID_commonName)
+    if (OBJ_obj2nid(X509_NAME_ENTRY_get_object(result)) != NID_commonName)
     {
         return std::nullopt;
     }
 
     unsigned char* text = nullptr;
-    const int n = ASN1_STRING_to_UTF8(&text, X509_NAME_ENTRY_get_data(e));
+    const int n = ASN1_STRING_to_UTF8(&text, X509_NAME_ENTRY_get_data(result));
 
     if (n < 0)
     {

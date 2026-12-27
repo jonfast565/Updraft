@@ -60,81 +60,83 @@ void CurlCall::choose(CURL* e, const ProxyChoice& c)
 
 bool CurlCall::configure()
 {
-    CURL* e = easy();
+    CURL* currentEasy = easy();
 
-    if (!e)
+    if (!currentEasy)
     {
         return false;
     }
 
-    curl_easy_setopt(e, CURLOPT_PRIVATE, this);
-    curl_easy_setopt(e, CURLOPT_URL, m_req.url.c_str());
-    curl_easy_setopt(e, CURLOPT_ERRORBUFFER, m_error);
-    curl_easy_setopt(e, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(e, CURLOPT_TCP_KEEPALIVE, 1L); // a router may forget a connection that is quiet for a minute
-    curl_easy_setopt(e, CURLOPT_TCP_KEEPIDLE, 30L);
-    curl_easy_setopt(e, CURLOPT_TCP_KEEPINTVL, 30L);
-    curl_easy_setopt(e, CURLOPT_FOLLOWLOCATION, 0L); // redirect policy belongs to the caller
+    curl_easy_setopt(currentEasy, CURLOPT_PRIVATE, this);
+    curl_easy_setopt(currentEasy, CURLOPT_URL, m_req.url.c_str());
+    curl_easy_setopt(currentEasy, CURLOPT_ERRORBUFFER, m_error);
+    curl_easy_setopt(currentEasy, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(currentEasy, CURLOPT_TCP_KEEPALIVE,
+                     1L); // a router may forget a connection that is quiet for a minute
+    curl_easy_setopt(currentEasy, CURLOPT_TCP_KEEPIDLE, 30L);
+    curl_easy_setopt(currentEasy, CURLOPT_TCP_KEEPINTVL, 30L);
+    curl_easy_setopt(currentEasy, CURLOPT_FOLLOWLOCATION, 0L); // redirect policy belongs to the caller
 #ifdef _WIN32
     // The Windows trust store (OpenSSL builds have no CA bundle there). Schannel's revocation check fails hard when a
     // CA publishes no CRL (lab and private CAs): best effort still refuses a certificate that is revoked.
-    curl_easy_setopt(e, CURLOPT_SSL_OPTIONS, long(CURLSSLOPT_NATIVE_CA | CURLSSLOPT_REVOKE_BEST_EFFORT));
+    curl_easy_setopt(currentEasy, CURLOPT_SSL_OPTIONS, long(CURLSSLOPT_NATIVE_CA | CURLSSLOPT_REVOKE_BEST_EFFORT));
 #endif
 #if LIBCURL_VERSION_NUM >= 0x075500
-    curl_easy_setopt(e, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(currentEasy, CURLOPT_PROTOCOLS_STR, "http,https");
 #else
-    curl_easy_setopt(e, CURLOPT_PROTOCOLS, long(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+    curl_easy_setopt(currentEasy, CURLOPT_PROTOCOLS, long(CURLPROTO_HTTP | CURLPROTO_HTTPS));
 #endif
-    curl_easy_setopt(e, CURLOPT_HEADERFUNCTION, &CurlCall::onHeader);
-    curl_easy_setopt(e, CURLOPT_HEADERDATA, this);
-    curl_easy_setopt(e, CURLOPT_WRITEFUNCTION, &CurlCall::onWrite);
-    curl_easy_setopt(e, CURLOPT_WRITEDATA, this);
-    curl_easy_setopt(e, CURLOPT_HTTP_VERSION, long(m_req.allowHttp2 ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1));
+    curl_easy_setopt(currentEasy, CURLOPT_HEADERFUNCTION, &CurlCall::onHeader);
+    curl_easy_setopt(currentEasy, CURLOPT_HEADERDATA, this);
+    curl_easy_setopt(currentEasy, CURLOPT_WRITEFUNCTION, &CurlCall::onWrite);
+    curl_easy_setopt(currentEasy, CURLOPT_WRITEDATA, this);
+    curl_easy_setopt(currentEasy, CURLOPT_HTTP_VERSION,
+                     long(m_req.allowHttp2 ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1));
 
     if (m_req.newConnection)
     {
-        curl_easy_setopt(e, CURLOPT_FRESH_CONNECT, 1L);
+        curl_easy_setopt(currentEasy, CURLOPT_FRESH_CONNECT, 1L);
     }
 
     if (m_req.header("Accept-Encoding").empty())
     {
-        curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, ""); // what curl can decode
+        curl_easy_setopt(currentEasy, CURLOPT_ACCEPT_ENCODING, ""); // what curl can decode
     }
 
     if (m_req.timeoutMs > 0)
     {
-        curl_easy_setopt(e, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
+        curl_easy_setopt(currentEasy, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
     }
 
     if (!m_engine->caFile.empty())
     {
-        curl_easy_setopt(e, CURLOPT_SSL_OPTIONS, 0L); // not the system's as well
-        curl_easy_setopt(e, CURLOPT_CAINFO, m_engine->caFile.c_str());
+        curl_easy_setopt(currentEasy, CURLOPT_SSL_OPTIONS, 0L); // not the system's as well
+        curl_easy_setopt(currentEasy, CURLOPT_CAINFO, m_engine->caFile.c_str());
     }
 #ifdef __HAIKU__
     else if (std::string roots = base::Platform::rootCertificates(); !roots.empty())
     {
         curl_blob blob{ roots.data(), roots.size(), CURL_BLOB_COPY };
-        curl_easy_setopt(e, CURLOPT_CAINFO_BLOB, &blob);
+        curl_easy_setopt(currentEasy, CURLOPT_CAINFO_BLOB, &blob);
     }
 #endif
 
     if (m_req.publicOnly)
     {
-        keepPublic(e);
+        keepPublic(currentEasy);
     }
 
     if (m_req.direct || m_req.publicOnly)
     {
-        choose(e, ProxyChoice::direct()); // a proxy would hide where it goes
+        choose(currentEasy, ProxyChoice::direct()); // a proxy would hide where it goes
     }
     else if (const auto& px = m_engine->proxy)
     {
-        setProxy(e, *px);
+        setProxy(currentEasy, *px);
     }
     else if (m_engine->resolver)
     {
-        choose(e, m_engine->resolver(m_req.url));
+        choose(currentEasy, m_engine->resolver(m_req.url));
     }
 
     curl_slist* list = curl_slist_append(nullptr, "Expect:"); // no 100-continue round trip
@@ -148,22 +150,22 @@ bool CurlCall::configure()
     }
 
     m_headers.reset(list);
-    curl_easy_setopt(e, CURLOPT_HTTPHEADER, list);
+    curl_easy_setopt(currentEasy, CURLOPT_HTTPHEADER, list);
 
     if (m_req.method == "HEAD")
     {
-        curl_easy_setopt(e, CURLOPT_NOBODY, 1L);
+        curl_easy_setopt(currentEasy, CURLOPT_NOBODY, 1L);
     }
 
     if (!m_req.body.empty() || m_req.method == "POST" || m_req.method == "PUT")
     {
-        curl_easy_setopt(e, CURLOPT_POSTFIELDS, m_req.body.data());
-        curl_easy_setopt(e, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(m_req.body.size()));
+        curl_easy_setopt(currentEasy, CURLOPT_POSTFIELDS, m_req.body.data());
+        curl_easy_setopt(currentEasy, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(m_req.body.size()));
     }
 
     if (m_req.method != "GET" && m_req.method != "HEAD" && m_req.method != "POST")
     {
-        curl_easy_setopt(e, CURLOPT_CUSTOMREQUEST, m_req.method.c_str());
+        curl_easy_setopt(currentEasy, CURLOPT_CUSTOMREQUEST, m_req.method.c_str());
     }
 
     return true;
@@ -188,21 +190,21 @@ void CurlCall::keepPublic(CURL* e)
 // A status line starts a header block (100 Continue, then the real one); the blank line ends it.
 size_t CurlCall::onHeader(char* data, size_t size, size_t n, void* self)
 {
-    auto* c = static_cast<CurlCall*>(self);
+    auto* call = static_cast<CurlCall*>(self);
     const std::string_view line(data, size * n);
-    c->touch();
+    call->touch();
 
     if (line.rfind("HTTP/", 0) == 0)
     {
         const std::size_t sp = line.find(' ');
-        c->m_head.status = sp == std::string_view::npos ? 0 : std::atoi(std::string(line.substr(sp + 1, 3)).c_str());
-        c->m_head.headers.clear();
+        call->m_head.status = sp == std::string_view::npos ? 0 : std::atoi(std::string(line.substr(sp + 1, 3)).c_str());
+        call->m_head.headers.clear();
         return size * n;
     }
 
     if (line == "\r\n" || line == "\n")
     {
-        return c->m_head.status >= 200 && !c->head() ? 0 : size * n;
+        return call->m_head.status >= 200 && !call->head() ? 0 : size * n;
     }
 
     const std::size_t colon = line.find(':');
@@ -224,7 +226,7 @@ size_t CurlCall::onHeader(char* data, size_t size, size_t n, void* self)
         value.remove_suffix(1);
     }
 
-    c->m_head.headers.push_back({ std::string(line.substr(0, colon)), std::string(value) });
+    call->m_head.headers.push_back({ std::string(line.substr(0, colon)), std::string(value) });
     return size * n;
 }
 
@@ -250,15 +252,15 @@ bool CurlCall::head()
 
 size_t CurlCall::onWrite(char* data, size_t size, size_t n, void* self)
 {
-    auto* c = static_cast<CurlCall*>(self);
-    c->touch();
+    auto* call = static_cast<CurlCall*>(self);
+    call->touch();
 
-    if (!c->head() || c->m_done)
+    if (!call->head() || call->m_done)
     {
         return 0;
     }
 
-    return c->take(std::string_view(data, size * n));
+    return call->take(std::string_view(data, size * n));
 }
 
 // Push: straight to the caller. Pull: into the buffer, or pause the transfer while the buffer is full; curl hands the
@@ -304,10 +306,10 @@ std::string CurlCall::read(std::size_t maxBytes)
         m_paused = false;
         auto path = [self = std::weak_ptr<CurlCall>(shared_from_this())]
         {
-            if (auto c = self.lock(); c && !c->m_done && c->m_engine)
+            if (auto held = self.lock(); held && !held->m_done && held->m_engine)
             {
-                c->touch();
-                c->m_engine->pauseCont(c->easy());
+                held->touch();
+                held->m_engine->pauseCont(held->easy());
             }
         };
 
@@ -410,8 +412,8 @@ void CurlCall::finish(CURLcode code)
 
     if (m_cancelled)
     {
-        const base::Error e(base::Error::Kind::Cancelled, "cancelled");
-        return m_h.onDone(&e);
+        const base::Error error(base::Error::Kind::Cancelled, "cancelled");
+        return m_h.onDone(&error);
     }
 
     if (code == CURLE_OK)
@@ -422,8 +424,8 @@ void CurlCall::finish(CURLcode code)
     m_insecure =
         code == CURLE_SSL_CONNECT_ERROR || code == CURLE_PEER_FAILED_VERIFICATION || code == CURLE_SSL_CACERT_BADFILE;
     const std::string text = m_timedOut ? "timed out" : (m_error[0] ? m_error : curl_easy_strerror(code));
-    const base::Error e(base::Error::Kind::Network, text, m_head.status);
-    m_h.onDone(&e);
+    const base::Error error(base::Error::Kind::Network, text, m_head.status);
+    m_h.onDone(&error);
 }
 
 } // namespace updraft::io

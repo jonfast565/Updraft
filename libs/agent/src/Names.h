@@ -39,10 +39,10 @@ private:
             return {};
         }
 
-        std::wstring w(n, L'\0');
-        get(w.data(), n);
-        w.resize(n - 1);
-        return utf8(w);
+        std::wstring currentText(n, L'\0');
+        get(currentText.data(), n);
+        currentText.resize(n - 1);
+        return utf8(currentText);
     }
 };
 

@@ -78,8 +78,8 @@ std::string CommandLine::value(std::string_view name) const
         }
     }
 
-    const Option* o = find(name);
-    return o ? o->defaultValue : std::string();
+    const Option* option = find(name);
+    return option ? option->defaultValue : std::string();
 }
 
 std::vector<std::string> CommandLine::values(std::string_view name) const
@@ -129,15 +129,15 @@ bool CommandLine::takeLong(std::string_view arg, std::size_t* i, const std::vect
 {
     const std::size_t eq = arg.find('=');
     const std::string name(arg.substr(2, eq == std::string_view::npos ? std::string_view::npos : eq - 2));
-    const Option* o = find(name);
+    const Option* option = find(name);
 
-    if (!o)
+    if (!option)
     {
         *err = "unknown option --" + name;
         return false;
     }
 
-    if (o->valueName.empty())
+    if (option->valueName.empty())
     {
         if (eq != std::string_view::npos)
         {
@@ -145,21 +145,21 @@ bool CommandLine::takeLong(std::string_view arg, std::size_t* i, const std::vect
             return false;
         }
 
-        return give(*o, "--" + name, "1", err);
+        return give(*option, "--" + name, "1", err);
     }
 
     if (eq != std::string_view::npos)
     {
-        return give(*o, "--" + name, std::string(arg.substr(eq + 1)), err);
+        return give(*option, "--" + name, std::string(arg.substr(eq + 1)), err);
     }
 
     if (*i + 1 >= args.size())
     {
-        *err = "--" + name + " needs a value (" + o->valueName + ")";
+        *err = "--" + name + " needs a value (" + option->valueName + ")";
         return false;
     }
 
-    return give(*o, "--" + name, args[++*i], err);
+    return give(*option, "--" + name, args[++*i], err);
 }
 
 // One "-x", "-x value" or "-xvalue" at args[*i].
@@ -168,15 +168,15 @@ bool CommandLine::takeShort(std::string_view arg, std::size_t* i, const std::vec
 {
     const std::string alias(arg.substr(1, 1));
     const std::string shown = "-" + alias;
-    const Option* o = findAlias(alias);
+    const Option* option = findAlias(alias);
 
-    if (!o)
+    if (!option)
     {
         *err = "unknown option " + shown;
         return false;
     }
 
-    if (o->valueName.empty())
+    if (option->valueName.empty())
     {
         if (arg.size() > 2)
         {
@@ -184,21 +184,21 @@ bool CommandLine::takeShort(std::string_view arg, std::size_t* i, const std::vec
             return false;
         }
 
-        return give(*o, shown, "1", err);
+        return give(*option, shown, "1", err);
     }
 
     if (arg.size() > 2)
     {
-        return give(*o, shown, std::string(arg.substr(2)), err);
+        return give(*option, shown, std::string(arg.substr(2)), err);
     }
 
     if (*i + 1 >= args.size())
     {
-        *err = shown + " needs a value (" + o->valueName + ")";
+        *err = shown + " needs a value (" + option->valueName + ")";
         return false;
     }
 
-    return give(*o, shown, args[++*i], err);
+    return give(*option, shown, args[++*i], err);
 }
 
 bool CommandLine::parse(const std::vector<std::string>& args, std::string* err)
@@ -290,14 +290,14 @@ std::string CommandLine::helpText() const
                       m_description + "\n\nOptions:\n";
     const auto left = [](const Option& o)
     {
-        std::string s;
+        std::string text;
 
         for (const std::string& a : o.aliases)
         {
-            s += "-" + a + ", ";
+            text += "-" + a + ", ";
         }
 
-        return s + "--" + o.name + (o.valueName.empty() ? "" : " <" + o.valueName + ">");
+        return text + "--" + o.name + (o.valueName.empty() ? "" : " <" + o.valueName + ">");
     };
 
     std::size_t width = 10;
@@ -316,8 +316,8 @@ std::string CommandLine::helpText() const
 
     for (const Option& o : m_options)
     {
-        const std::string l = left(o);
-        out += "  " + l + std::string(width + 4 - l.size(), ' ') + o.help + "\n";
+        const std::string part = left(o);
+        out += "  " + part + std::string(width + 4 - part.size(), ' ') + o.help + "\n";
     }
 
     return out;

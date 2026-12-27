@@ -63,9 +63,9 @@ bool OwnFile::under(const std::string& dir, const std::string& never)
     }
 
     std::error_code ec;
-    const fs::path d = fs::weakly_canonical(Fs::path(dir), ec);
-    const fs::path n = fs::weakly_canonical(Fs::path(never), ec);
-    return std::mismatch(n.begin(), n.end(), d.begin(), d.end()).first == n.end();
+    const fs::path result = fs::weakly_canonical(Fs::path(dir), ec);
+    const fs::path text = fs::weakly_canonical(Fs::path(never), ec);
+    return std::mismatch(text.begin(), text.end(), result.begin(), result.end()).first == text.end();
 }
 
 std::vector<std::string> OwnFile::find(const std::string& pattern, const std::string& never)
@@ -131,32 +131,33 @@ std::vector<std::string> OwnFile::find(const std::string& pattern, const std::st
 #ifdef _WIN32
 OwnFile::Tail OwnFile::tail(const std::string& path, std::int64_t max)
 {
-    Tail t;
+    Tail tail;
     // shared with whoever is writing the log; the reparse point itself is opened, not what it points at
-    const HANDLE h =
+    const HANDLE handle =
         CreateFileW(Fs::path(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                     nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
 
-    if (h == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
-        return t;
+        return tail;
     }
 
     BY_HANDLE_FILE_INFORMATION i{};
-    const bool plain = GetFileType(h) == FILE_TYPE_DISK && GetFileInformationByHandle(h, &i) && i.nNumberOfLinks == 1 &&
+    const bool plain = GetFileType(handle) == FILE_TYPE_DISK && GetFileInformationByHandle(handle, &i) &&
+                       i.nNumberOfLinks == 1 &&
                        !(i.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
     if (plain)
     {
-        t.size = (std::int64_t(i.nFileSizeHigh) << 32) | i.nFileSizeLow;
+        tail.size = (std::int64_t(i.nFileSizeHigh) << 32) | i.nFileSizeLow;
         LARGE_INTEGER at;
-        at.QuadPart = std::max<std::int64_t>(0, t.size - max);
-        t.ok = SetFilePointerEx(h, at, nullptr, FILE_BEGIN);
-        t.data.resize(std::size_t(std::min(t.size, max)));
+        at.QuadPart = std::max<std::int64_t>(0, tail.size - max);
+        tail.ok = SetFilePointerEx(handle, at, nullptr, FILE_BEGIN);
+        tail.data.resize(std::size_t(std::min(tail.size, max)));
         std::size_t done = 0;
 
-        for (DWORD n = 0; t.ok && done < t.data.size(); done += n)
+        for (DWORD n = 0; tail.ok && done < tail.data.size(); done += n)
         {
-            t.ok = ReadFile(h, t.data.data() + done, DWORD(t.data.size() - done), &n, nullptr);
+            tail.ok = ReadFile(handle, tail.data.data() + done, DWORD(tail.data.size() - done), &n, nullptr);
 
             if (n == 0)
             {
@@ -164,44 +165,44 @@ OwnFile::Tail OwnFile::tail(const std::string& path, std::int64_t max)
             }
         }
 
-        t.data.resize(done);
+        tail.data.resize(done);
     }
 
-    CloseHandle(h);
-    return t;
+    CloseHandle(handle);
+    return tail;
 }
 #else
 OwnFile::Tail OwnFile::tail(const std::string& path, std::int64_t max)
 {
-    Tail t;
+    Tail tail;
     const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); // a pipe must not hold us up
 
     if (fd < 0)
     {
-        return t;
+        return tail;
     }
 
     struct stat st{};
     if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1)
     {
-        t.size = st.st_size;
-        const std::int64_t from = std::max<std::int64_t>(0, t.size - max);
-        t.data.resize(std::size_t(t.size - from));
+        tail.size = st.st_size;
+        const std::int64_t from = std::max<std::int64_t>(0, tail.size - max);
+        tail.data.resize(std::size_t(tail.size - from));
         std::size_t done = 0;
         ssize_t n = 1;
 
-        while (done < t.data.size() &&
-               (n = ::pread(fd, t.data.data() + done, t.data.size() - done, off_t(from) + off_t(done))) > 0)
+        while (done < tail.data.size() &&
+               (n = ::pread(fd, tail.data.data() + done, tail.data.size() - done, off_t(from) + off_t(done))) > 0)
         {
             done += std::size_t(n);
         }
 
-        t.data.resize(done); // it may have been cut short while it was read
-        t.ok = n >= 0;
+        tail.data.resize(done); // it may have been cut short while it was read
+        tail.ok = n >= 0;
     }
 
     ::close(fd);
-    return t;
+    return tail;
 }
 #endif
 

@@ -40,17 +40,17 @@ std::vector<StaticHost::Recorded> StaticHost::requests() const
 
 std::vector<StaticHost::Recorded> StaticHost::requestsMatching(std::string_view part) const
 {
-    std::vector<Recorded> r;
+    std::vector<Recorded> list;
 
     for (const Recorded& x : requests())
     {
         if (x.target.find(part) != std::string::npos)
         {
-            r.push_back(x);
+            list.push_back(x);
         }
     }
 
-    return r;
+    return list;
 }
 
 void StaticHost::reply(const Conn& c, int status, std::string_view body,
@@ -128,15 +128,15 @@ void StaticHost::handle(Conn c, const TestHttpServer::Request& r)
         return;
     }
 
-    File f(file);
+    File otherFile(file);
 
-    if (!f.open(File::ReadOnly))
+    if (!otherFile.open(File::ReadOnly))
     {
         reply(c, 404, "not found");
         return;
     }
 
-    const std::string data = f.readAll();
+    const std::string data = otherFile.readAll();
     const std::string etag = '"' + base::Crypto::sha256Hex(data).substr(0, 20) + '"';
 
     const auto inm = req.headers.find("if-none-match");
@@ -147,13 +147,13 @@ void StaticHost::handle(Conn c, const TestHttpServer::Request& r)
     }
 
     static const std::regex range(R"(^bytes=(\d+)-$)");
-    std::smatch m;
+    std::smatch match;
     const auto rh = req.headers.find("range");
     const bool head = req.method == "HEAD";
 
-    if (rh != req.headers.end() && std::regex_match(rh->second, m, range))
+    if (rh != req.headers.end() && std::regex_match(rh->second, match, range))
     {
-        const auto from = std::stoll(m[1]);
+        const auto from = std::stoll(match[1]);
         const auto size = std::int64_t(data.size());
 
         if (from >= size)

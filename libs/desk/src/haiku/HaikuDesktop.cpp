@@ -71,8 +71,8 @@ std::vector<Display> HaikuDesktop::displays()
         return {};
     }
 
-    const BRect r = BScreen().Frame();
-    return { { "Screen", r.IntegerWidth() + 1, r.IntegerHeight() + 1, true } };
+    const BRect rect = BScreen().Frame();
+    return { { "Screen", rect.IntegerWidth() + 1, rect.IntegerHeight() + 1, true } };
 }
 
 bool HaikuDesktop::startCapture(int display, int maxFps, FrameSink sink, std::string* err)
@@ -137,8 +137,8 @@ void HaikuDesktop::releaseAll()
     const std::lock_guard lock(m_lock);
     const auto version = [](const InputEvent& e)
     {
-        InputPost p;
-        return !post(e, &p) || RemoteDevice::send(p);
+        InputPost inputPost;
+        return !post(e, &inputPost) || RemoteDevice::send(inputPost);
     };
 
     m_held.release(version);
@@ -175,12 +175,12 @@ bool HaikuDesktop::grab(int fps, const FrameSink& sink)
         }
 
         before.assign(bits, bits + size);
-        Frame f;
-        f.captured = Clock::now();
-        auto p = std::make_shared<Picture>(frame.IntegerWidth() + 1, frame.IntegerHeight() + 1);
-        Pixels::copy(bits, bitmap.BytesPerRow(), p.get(), { 0, 0, p->width(), p->height() });
-        f.image = std::move(p);
-        sink(std::move(f));
+        Frame otherFrame;
+        otherFrame.captured = Clock::now();
+        auto picture = std::make_shared<Picture>(frame.IntegerWidth() + 1, frame.IntegerHeight() + 1);
+        Pixels::copy(bits, bitmap.BytesPerRow(), picture.get(), { 0, 0, picture->width(), picture->height() });
+        otherFrame.image = std::move(picture);
+        sink(std::move(otherFrame));
     }
 
     return true;
@@ -236,8 +236,8 @@ bool HaikuDesktop::send(const InputEvent& e)
 {
     const std::lock_guard lock(m_lock);
 
-    InputPost p;
-    if (!post(e, &p) || !RemoteDevice::send(p))
+    InputPost inputPost;
+    if (!post(e, &inputPost) || !RemoteDevice::send(inputPost))
     {
         return false;
     }
@@ -252,16 +252,16 @@ bool HaikuDesktop::type(const std::string& text)
     {
         const auto c = static_cast<unsigned char>(text[i]);
         const std::size_t n = std::min<std::size_t>(c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4, text.size() - i);
-        InputPost p;
-        p.kind = InputPost::Text;
-        std::memcpy(p.text, text.data() + i, n);
+        InputPost post;
+        post.kind = InputPost::Text;
+        std::memcpy(post.text, text.data() + i, n);
 
         if (c == '\r')
         {
-            p.text[0] = '\n';
+            post.text[0] = '\n';
         }
 
-        if (!RemoteDevice::send(p))
+        if (!RemoteDevice::send(post))
         {
             return false;
         }

@@ -47,7 +47,7 @@ std::optional<Messages::PointerLook> PointerPack::pack(const Pointer::Look& look
                     image->pixels() + std::ptrdiff_t(y) * image->stride(), std::size_t(w) * 4);
     }
 
-    Messages::PointerLook m
+    Messages::PointerLook pointerLook
     {
         w,
         h,
@@ -56,15 +56,15 @@ std::optional<Messages::PointerLook> PointerPack::pack(const Pointer::Look& look
         std::string(ZSTD_compressBound(raw.size()), '\0')
     };
 
-    const std::size_t size = ZSTD_compress(m.data.data(), m.data.size(), raw.data(), raw.size(), 6);
+    const std::size_t size = ZSTD_compress(pointerLook.data.data(), pointerLook.data.size(), raw.data(), raw.size(), 6);
 
     if (ZSTD_isError(size))
     {
         return std::nullopt;
     }
 
-    m.data.resize(size);
-    return m;
+    pointerLook.data.resize(size);
+    return pointerLook;
 }
 
 std::shared_ptr<const Pointer::Look> PointerPack::open(const Messages::PointerLook& m)

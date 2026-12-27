@@ -12,18 +12,18 @@ namespace updraft::win9x
 std::unique_ptr<legacy::Stream> Winsock::connect(const std::string& server, int port, int patience, GoOn goOn,
                                                  std::string* why)
 {
-    const Library* w = Library::get(why);
+    const Library* library = Library::get(why);
 
-    if (!w)
+    if (!library)
     {
         return nullptr;
     }
 
-    unsigned long address = w->inet_addr(server.c_str());
+    unsigned long address = library->inet_addr(server.c_str());
 
     if (address == INADDR_NONE)
     {
-        const hostent* found = w->gethostbyname(server.c_str());
+        const hostent* found = library->gethostbyname(server.c_str());
 
         if (!found || found->h_addrtype != AF_INET || !found->h_addr_list[0])
         {
@@ -34,8 +34,8 @@ std::unique_ptr<legacy::Stream> Winsock::connect(const std::string& server, int 
         address = *reinterpret_cast<const unsigned long*>(found->h_addr_list[0]);
     }
 
-    auto s = std::make_unique<Socket>(*w, patience, std::move(goOn));
-    return s->connect(address, port, why) ? std::move(s) : nullptr;
+    auto socket = std::make_unique<Socket>(*library, patience, std::move(goOn));
+    return socket->connect(address, port, why) ? std::move(socket) : nullptr;
 }
 
 } // namespace updraft::win9x

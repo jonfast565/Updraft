@@ -35,18 +35,18 @@ WindowsResources::WindowsResources(std::string_view file, std::uint64_t optional
 
 std::optional<WindowsResources> WindowsResources::of(std::string_view program)
 {
-    const Bytes b(program);
-    const auto header = program.starts_with("MZ") ? b.u32(0x3c) : std::nullopt;
+    const Bytes text(program);
+    const auto header = program.starts_with("MZ") ? text.u32(0x3c) : std::nullopt;
 
-    if (!header || !b.has(*header, std::string_view("PE\0\0", 4)))
+    if (!header || !text.has(*header, std::string_view("PE\0\0", 4)))
     {
         return std::nullopt;
     }
 
     const std::uint64_t coff = std::uint64_t(*header) + 4;
     const std::uint64_t optional = coff + 20;
-    const auto sections = b.u16(coff + 2);
-    const auto optionalSize = b.u16(coff + 16);
+    const auto sections = text.u16(coff + 2);
+    const auto optionalSize = text.u16(coff + 16);
     return sections && optionalSize
                ? std::optional(WindowsResources(program, optional, optional + *optionalSize, *sections))
                : std::nullopt;

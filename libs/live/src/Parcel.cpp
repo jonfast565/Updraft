@@ -31,66 +31,66 @@ std::optional<Parcel> Parcel::parse(std::string_view text, std::string* err)
         return refuse("too long");
     }
 
-    const auto o = Json::parse(text, err);
+    const auto parsed = Json::parse(text, err);
 
-    if (!o)
+    if (!parsed)
     {
         return std::nullopt;
     }
 
-    Parcel p;
+    Parcel parcel;
 
-    if (!o->isObject())
+    if (!parsed->isObject())
     {
         return refuse("expected an object");
     }
 
-    if ((*o)["from"].isNull() && (*o)["ack"].isNull())
+    if ((*parsed)["from"].isNull() && (*parsed)["ack"].isNull())
     {
         return refuse("neither from nor ack");
     }
 
-    if (!ParcelReader::number((*o)["from"], &p.from) || !ParcelReader::number((*o)["ack"], &p.ack))
+    if (!ParcelReader::number((*parsed)["from"], &parcel.from) || !ParcelReader::number((*parsed)["ack"], &parcel.ack))
     {
         return refuse("bad numbers");
     }
 
-    if (!ParcelReader::messages((*o)["m"], &p))
+    if (!ParcelReader::messages((*parsed)["m"], &parcel))
     {
         return refuse("bad messages");
     }
 
-    if (!ParcelReader::word((*o)["over"], &p.over))
+    if (!ParcelReader::word((*parsed)["over"], &parcel.over))
     {
         return refuse("bad over");
     }
 
-    return p;
+    return parcel;
 }
 
 std::string Parcel::dump() const
 {
-    Json o = Json::Object{};
-    o.set("from", std::int64_t(from)).set("ack", std::int64_t(ack));
+    Json object = Json::Object{};
+    object.set("from", std::int64_t(from)).set("ack", std::int64_t(ack));
 
     if (carries)
     {
-        Json m = Json::Array{};
+        Json array = Json::Array{};
 
         for (const std::string& one : messages)
         {
-            m.push(base::Crypto::toBase64(one));
+            array.push(base::Crypto::toBase64(one));
         }
 
-        o.set("m", std::move(m));
+        object.set("m", std::move(array));
     }
 
     if (!over.empty())
     {
-        o.set("over", over);
+        object.set("over", over);
     }
 
-    return o.dump();
+    return object.dump();
 }
 
 } // namespace updraft::live

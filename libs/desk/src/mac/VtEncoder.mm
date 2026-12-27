@@ -62,7 +62,7 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
         return std::nullopt;
     }
 
-    Packet p
+    Packet packet
     {
         Codec::H264,
         key,
@@ -71,11 +71,11 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
         {}
     };
 
-    Packet* out = &p;
+    Packet* out = &packet;
     __block OSStatus result = noErr;
     NSDictionary* options = key ? @{(__bridge NSString*)kVTEncodeFrameOptionKey_ForceKeyFrame : @YES} : nil;
     const CMTime at = CMTimeMake(++m_count * kClock / 60, kClock);
-    OSStatus s = VTCompressionSessionEncodeFrameWithOutputHandler(
+    OSStatus outputHandler = VTCompressionSessionEncodeFrameWithOutputHandler(
         m_session.get(), source, at, kCMTimeInvalid, (__bridge CFDictionaryRef)options, nullptr,
         ^(OSStatus status, VTEncodeInfoFlags, CMSampleBufferRef sample) {
           result = status;
@@ -86,19 +86,20 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
           }
         });
 
-    if (s == noErr)
+    if (outputHandler == noErr)
     {
-        s = VTCompressionSessionCompleteFrames(m_session.get(), at);
+        outputHandler = VTCompressionSessionCompleteFrames(m_session.get(), at);
     }
 
-    if (s != noErr || result != noErr)
+    if (outputHandler != noErr || result != noErr)
     {
-        *err = "VideoToolbox could not encode (" + std::to_string(s != noErr ? s : result) + ")";
+        *err =
+            "VideoToolbox could not encode (" + std::to_string(outputHandler != noErr ? outputHandler : result) + ")";
         stop();
         return std::nullopt;
     }
 
-    return p; // empty when the encoder chose to drop the frame
+    return packet; // empty when the encoder chose to drop the frame
 }
 
 bool VtEncoder::begin(int w, int h, std::string* err)
@@ -111,18 +112,18 @@ bool VtEncoder::begin(int w, int h, std::string* err)
         spec[(__bridge NSString*)kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = @YES;
     }
 
-    OSStatus s = VTCompressionSessionCreate(nullptr, w, h, kCMVideoCodecType_H264, (__bridge CFDictionaryRef)spec,
-                                            nullptr, nullptr, nullptr, nullptr, m_session.out());
+    OSStatus status = VTCompressionSessionCreate(nullptr, w, h, kCMVideoCodecType_H264, (__bridge CFDictionaryRef)spec,
+                                                 nullptr, nullptr, nullptr, nullptr, m_session.out());
 
-    if (s != noErr) // no hardware for the low-latency mode: any H.264 encoder
+    if (status != noErr) // no hardware for the low-latency mode: any H.264 encoder
     {
-        s = VTCompressionSessionCreate(nullptr, w, h, kCMVideoCodecType_H264, nullptr, nullptr, nullptr, nullptr,
-                                       nullptr, m_session.out());
+        status = VTCompressionSessionCreate(nullptr, w, h, kCMVideoCodecType_H264, nullptr, nullptr, nullptr, nullptr,
+                                            nullptr, m_session.out());
     }
 
-    if (s != noErr)
+    if (status != noErr)
     {
-        *err = "VideoToolbox has no H.264 encoder (" + std::to_string(s) + ")";
+        *err = "VideoToolbox has no H.264 encoder (" + std::to_string(status) + ")";
         return false;
     }
 
@@ -155,10 +156,10 @@ CVPixelBufferRef VtEncoder::wrap(const ImagePtr& image, CfRef<CVPixelBufferRef>&
         delete static_cast<ImagePtr*>(k);
     };
 
-    const CVReturn r = CVPixelBufferCreateWithBytes(nullptr, std::size_t(image->width()), std::size_t(image->height()),
-                                                    kCVPixelFormatType_32BGRA, const_cast<std::uint8_t*>(px),
-                                                    std::size_t(image->stride()), release, keep, nullptr, holder.out());
-    if (r != kCVReturnSuccess)
+    const CVReturn withBytes = CVPixelBufferCreateWithBytes(
+        nullptr, std::size_t(image->width()), std::size_t(image->height()), kCVPixelFormatType_32BGRA,
+        const_cast<std::uint8_t*>(px), std::size_t(image->stride()), release, keep, nullptr, holder.out());
+    if (withBytes != kCVReturnSuccess)
     {
         delete keep;
     }

@@ -11,14 +11,14 @@ namespace updraft::fleet
 
 base::Json CommandJson::stringArray(const std::vector<std::string>& items)
 {
-    base::Json a = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const std::string& s : items)
     {
-        a.push(s);
+        array.push(s);
     }
 
-    return a;
+    return array;
 }
 
 base::Json CommandJson::scriptJson(const Script& s)
@@ -27,31 +27,31 @@ base::Json CommandJson::scriptJson(const Script& s)
 
     for (const ScriptCheck& k : s.checks)
     {
-        base::Json o;
-        o.set("name", k.name).set("kind", Script::kindName(k.kind)).set("value", k.value);
+        base::Json json;
+        json.set("name", k.name).set("kind", Script::kindName(k.kind)).set("value", k.value);
 
         if (!k.args.empty())
         {
-            o.set("args", stringArray(k.args));
+            json.set("args", stringArray(k.args));
         }
 
-        checks.push(std::move(o));
+        checks.push(std::move(json));
     }
 
-    base::Json o;
-    o.set("interpreter", s.interpreter).set("body", s.body).set("timeout_sec", s.timeoutSec);
+    base::Json json;
+    json.set("interpreter", s.interpreter).set("body", s.body).set("timeout_sec", s.timeoutSec);
 
     if (!s.args.empty())
     {
-        o.set("args", stringArray(s.args));
+        json.set("args", stringArray(s.args));
     }
 
     if (!s.checks.empty())
     {
-        o.set("checks", std::move(checks));
+        json.set("checks", std::move(checks));
     }
 
-    return o;
+    return json;
 }
 
 } // namespace updraft::fleet

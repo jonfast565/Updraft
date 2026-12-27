@@ -19,17 +19,17 @@ IniText IniText::parse(std::string_view text)
         ini.m_eol = "\r\n";
     }
 
-    std::string t;
+    std::string otherText;
 
     for (const char c : text)
     {
         if (c != '\r')
         {
-            t += c;
+            otherText += c;
         }
     }
 
-    ini.m_lines = Text::split(t, '\n');
+    ini.m_lines = Text::split(otherText, '\n');
 
     if (!ini.m_lines.empty() && ini.m_lines.back().empty())
     {
@@ -51,14 +51,14 @@ bool IniText::sameName(const std::string& a, const std::string& b)
 
 bool IniText::header(const std::string& line, std::string* name)
 {
-    const std::string t = Text::trimmedUnicode(line);
+    const std::string trimmed = Text::trimmedUnicode(line);
 
-    if (t.size() < 2 || t.front() != '[' || t.back() != ']')
+    if (trimmed.size() < 2 || trimmed.front() != '[' || trimmed.back() != ']')
     {
         return false;
     }
 
-    *name = Text::trimmedUnicode(std::string_view(t).substr(1, t.size() - 2));
+    *name = Text::trimmedUnicode(std::string_view(trimmed).substr(1, trimmed.size() - 2));
     return true;
 }
 
@@ -91,15 +91,16 @@ int IniText::findKey(int b, int e, const std::string& key) const
 {
     for (int i = b; i < e; ++i)
     {
-        const std::string t = Text::trimmedUnicode(m_lines[std::size_t(i)]);
+        const std::string trimmed = Text::trimmedUnicode(m_lines[std::size_t(i)]);
 
-        if (t.empty() || t[0] == ';' || t[0] == '#')
+        if (trimmed.empty() || trimmed[0] == ';' || trimmed[0] == '#')
         {
             continue;
         }
 
-        const std::size_t eq = t.find('=');
-        if (eq != std::string::npos && eq > 0 && sameName(Text::trimmedUnicode(std::string_view(t).substr(0, eq)), key))
+        const std::size_t eq = trimmed.find('=');
+        if (eq != std::string::npos && eq > 0 &&
+            sameName(Text::trimmedUnicode(std::string_view(trimmed).substr(0, eq)), key))
         {
             return i;
         }
@@ -178,8 +179,8 @@ std::optional<std::string> IniText::get(const std::string& sec, const std::strin
         return std::nullopt;
     }
 
-    const std::string t = Text::trimmedUnicode(m_lines[std::size_t(k)]);
-    return Text::trimmedUnicode(std::string_view(t).substr(t.find('=') + 1));
+    const std::string trimmed = Text::trimmedUnicode(m_lines[std::size_t(k)]);
+    return Text::trimmedUnicode(std::string_view(trimmed).substr(trimmed.find('=') + 1));
 }
 
 } // namespace updraft::uds

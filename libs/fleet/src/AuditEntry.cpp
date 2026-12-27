@@ -50,27 +50,28 @@ std::string targets(const Json& t)
 
 std::string pushed(const AuditEntry& e)
 {
-    const Json& d = e.detail;
-    std::string s = d["action"].asString();
+    const Json& detail = e.detail;
+    std::string action = detail["action"].asString();
 
     for (const char* k : { "product", "version" })
     {
-        if (!d[k].asString().empty())
+        if (!detail[k].asString().empty())
         {
-            s += " " + d[k].asString();
+            action += " " + detail[k].asString();
         }
     }
 
-    s += " to " + targets(d["targets"]) + ", serial " + std::to_string(d["serial"].asInt());
+    action += " to " + targets(detail["targets"]) + ", serial " + std::to_string(detail["serial"].asInt());
     std::vector<std::string> shown;
 
-    for (const Json& k : d["keys"].array())
+    for (const Json& k : detail["keys"].array())
     {
         shown.push_back(k.asString().substr(0, 16));
     }
 
-    s += " for " + d["account"].asString() + (shown.size() == 1 ? ", key " : ", keys ") + Text::join(shown, " and ");
-    return d["verified"].asBool() ? s : s + " (not checked here)";
+    action += " for " + detail["account"].asString() + (shown.size() == 1 ? ", key " : ", keys ") +
+              Text::join(shown, " and ");
+    return detail["verified"].asBool() ? action : action + " (not checked here)";
 }
 
 std::string reason(const AuditEntry& e)
@@ -84,16 +85,16 @@ std::string rules(const AuditEntry& e)
 
     for (const char* k : { "added", "changed", "removed" })
     {
-        const Json& c = e.detail[k];
+        const Json& one = e.detail[k];
 
-        if (c["count"].asInt() == 0)
+        if (one["count"].asInt() == 0)
         {
             continue;
         }
 
-        const auto shown = std::int64_t(c["ids"].size());
-        const auto all = c["count"].asInt();
-        parts.push_back(std::string(k) + " " + names(c["ids"]) +
+        const auto shown = std::int64_t(one["ids"].size());
+        const auto all = one["count"].asInt();
+        parts.push_back(std::string(k) + " " + names(one["ids"]) +
                         (all > shown ? " and " + std::to_string(all - shown) + " more" : ""));
     }
 
@@ -134,17 +135,17 @@ std::string refusedMore(const AuditEntry& e)
         }
     };
 
-    std::string s = count(e.detail["count"].asInt(), "more refused request");
+    std::string currentCount = count(e.detail["count"].asInt(), "more refused request");
 
     for (const auto& [name, text] : groups)
     {
         if (e.detail["group"].asString() == name)
         {
-            s += text;
+            currentCount += text;
         }
     }
 
-    return s + ", not listed one by one";
+    return currentCount + ", not listed one by one";
 }
 
 std::string sweep(const AuditEntry& e)
@@ -206,24 +207,24 @@ std::string sweep(const AuditEntry& e)
             continue;
         }
 
-        std::string s = std::to_string(n) + (n == 1 ? i.one : i.many);
+        std::string text = std::to_string(n) + (n == 1 ? i.one : i.many);
 
         if (std::string_view(i.key) == "outputs")
         {
-            s += " (" + Text::bytesIec(double(e.detail["output_bytes"].asInt())) + ")";
+            text += " (" + Text::bytesIec(double(e.detail["output_bytes"].asInt())) + ")";
         }
 
-        parts.push_back(s);
+        parts.push_back(text);
     }
 
-    std::string s = parts.empty() ? "removed nothing" : "removed " + Text::join(parts, ", ");
+    std::string text = parts.empty() ? "removed nothing" : "removed " + Text::join(parts, ", ");
 
     if (const auto over = e.detail["over_cap_bytes"].asInt(); over > 0)
     {
-        s += "; still " + Text::bytesIec(double(over)) + " over the cap (jobs that have not ended)";
+        text += "; still " + Text::bytesIec(double(over)) + " over the cap (jobs that have not ended)";
     }
 
-    return reason(e).empty() ? s : s + "; stopped early: " + reason(e);
+    return reason(e).empty() ? text : text + "; stopped early: " + reason(e);
 }
 
 std::string lost(const AuditEntry& e)
@@ -253,23 +254,23 @@ std::string drafted(const AuditEntry& e)
 
 std::string tagged(const AuditEntry& e)
 {
-    const Json& d = e.detail;
-    std::vector<std::string> parts{ count(d["machines"].asInt(), "machine") };
+    const Json& detail = e.detail;
+    std::vector<std::string> parts{ count(detail["machines"].asInt(), "machine") };
 
-    if (d.contains("tags"))
+    if (detail.contains("tags"))
     {
-        parts.push_back(d["tags"].size() == 0 ? "no tags" : "tags now " + names(d["tags"]));
+        parts.push_back(detail["tags"].size() == 0 ? "no tags" : "tags now " + names(detail["tags"]));
     }
 
     for (const char* k : { "added", "removed" })
     {
-        if (d[k].size() > 0)
+        if (detail[k].size() > 0)
         {
-            parts.push_back(std::string(k) + " " + names(d[k]));
+            parts.push_back(std::string(k) + " " + names(detail[k]));
         }
     }
 
-    if (d["note_changed"].asBool())
+    if (detail["note_changed"].asBool())
     {
         parts.push_back("note changed");
     }
@@ -313,9 +314,9 @@ std::string machineOf(const AuditEntry& e)
 
     for (const char* k : { "code", "access", "account", "reason" })
     {
-        if (const std::string& v = e.detail[k].asString(); !v.empty())
+        if (const std::string& one = e.detail[k].asString(); !one.empty())
         {
-            parts.push_back(v);
+            parts.push_back(one);
         }
     }
 
@@ -324,9 +325,11 @@ std::string machineOf(const AuditEntry& e)
 
 std::string codeOf(const AuditEntry& e)
 {
-    const Json& d = e.detail;
+    const Json& detail = e.detail;
     return "code " + e.subject +
-           (d.contains("uses") ? ", " + count(d["uses"].asInt(), "machine") + ", until " + d["until"].asString() : "");
+           (detail.contains("uses")
+                ? ", " + count(detail["uses"].asInt(), "machine") + ", until " + detail["until"].asString()
+                : "");
 }
 
 std::string settingsOf(const AuditEntry& e)
@@ -348,22 +351,22 @@ std::string approvedFor(const AuditEntry& e)
 
 std::string assigned(const AuditEntry& e)
 {
-    const Json& d = e.detail;
+    const Json& detail = e.detail;
     std::vector<std::string> parts;
 
-    if (d["packages"].size() > 0)
+    if (detail["packages"].size() > 0)
     {
-        parts.push_back(names(d["packages"]));
+        parts.push_back(names(detail["packages"]));
     }
 
-    if (d.contains("machines"))
+    if (detail.contains("machines"))
     {
-        parts.push_back(count(d["machines"].asInt(), "machine"));
+        parts.push_back(count(detail["machines"].asInt(), "machine"));
     }
 
-    if (d["standing"].asBool())
+    if (detail["standing"].asBool())
     {
-        parts.push_back(d["required"].asBool() ? "standing, required" : "standing");
+        parts.push_back(detail["required"].asBool() ? "standing, required" : "standing");
     }
 
     return "assignment " + e.subject + ": " + Text::join(parts, ", ");
@@ -855,8 +858,8 @@ std::string AuditEntry::clean(std::string_view s, std::size_t max)
 
 Json AuditEntry::toJson() const
 {
-    Json o;
-    return o.set("id", id)
+    Json json;
+    return json.set("id", id)
         .set("ts", ts)
         .set("event", event)
         .set("outcome", outcome)
@@ -867,63 +870,63 @@ Json AuditEntry::toJson() const
 std::optional<AuditEntry> AuditEntry::fromJson(const Json& j, std::string* why)
 {
     const auto id = j["id"].integer();
-    AuditEntry e;
-    e.ts = j["ts"].asString();
-    e.event = j["event"].asString();
-    e.outcome = j["outcome"].asString();
-    e.subject = j["subject"].asString();
-    e.detail = j["detail"];
+    AuditEntry entry;
+    entry.ts = j["ts"].asString();
+    entry.event = j["event"].asString();
+    entry.outcome = j["outcome"].asString();
+    entry.subject = j["subject"].asString();
+    entry.detail = j["detail"];
 
     if (!id || *id < 1 || *id > AuditFields::kMaxId)
     {
         return AuditFields::refuse<AuditEntry>(why, "an entry needs a positive id");
     }
 
-    if (!base::Time::parseIso(e.ts))
+    if (!base::Time::parseIso(entry.ts))
     {
         return AuditFields::refuse<AuditEntry>(why, "an entry needs a time");
     }
 
-    if (!validName(e.event))
+    if (!validName(entry.event))
     {
         return AuditFields::refuse<AuditEntry>(why, "an entry needs an event name");
     }
 
-    if (e.outcome != "ok" && e.outcome != "refused" && e.outcome != "failed")
+    if (entry.outcome != "ok" && entry.outcome != "refused" && entry.outcome != "failed")
     {
         return AuditFields::refuse<AuditEntry>(why, "an entry's outcome must be ok, refused or failed");
     }
 
-    if (e.subject.size() > 100 || !isPlain(e.subject))
+    if (entry.subject.size() > 100 || !isPlain(entry.subject))
     {
         return AuditFields::refuse<AuditEntry>(why, "an entry's subject must be short plain text");
     }
 
-    if (!e.detail.isObject() || !plainValue(e.detail) || e.detail.dump().size() > kMaxDetailBytes)
+    if (!entry.detail.isObject() || !plainValue(entry.detail) || entry.detail.dump().size() > kMaxDetailBytes)
     {
         return AuditFields::refuse<AuditEntry>(why, "an entry's detail must be a small object of plain text");
     }
 
-    e.id = *id;
-    return e;
+    entry.id = *id;
+    return entry;
 }
 
 std::string AuditEntry::title() const
 {
-    const EventText* t = known(event);
-    return t ? t->title : event;
+    const EventText* text = known(event);
+    return text ? text->title : event;
 }
 
 std::string AuditEntry::details() const
 {
-    const EventText* t = known(event);
+    const EventText* eventText = known(event);
 
-    if (!t)
+    if (!eventText)
     {
         return detail.dump();
     }
 
-    const std::string text = t->details(*this);
+    const std::string text = eventText->details(*this);
     const std::string& by = detail["by"].asString();
     return by.empty() || by == detail["account"].asString() ? text : text + (text.empty() ? "by " : ", by ") + by;
 }

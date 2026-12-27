@@ -62,17 +62,17 @@ bool Authorities::load(const std::string& file)
 
 int Authorities::each(void* pass, mbedtls_x509_crt* one, int depth, std::uint32_t* flags)
 {
-    Pass& p = *static_cast<Pass*>(pass);
+    Pass& otherPass = *static_cast<Pass*>(pass);
 
-    if (p.way.size() <= std::size_t(depth))
+    if (otherPass.way.size() <= std::size_t(depth))
     {
-        p.way.resize(std::size_t(depth) + 1);
+        otherPass.way.resize(std::size_t(depth) + 1);
     }
 
-    p.way[std::size_t(depth)] = one;
+    otherPass.way[std::size_t(depth)] = one;
     *flags &= ~std::uint32_t(MBEDTLS_X509_BADCERT_EXPIRED | MBEDTLS_X509_BADCERT_FUTURE);
 
-    if (!Pass::good(*one, *p.when))
+    if (!Pass::good(*one, *otherPass.when))
     {
         *flags |= MBEDTLS_X509_BADCERT_EXPIRED;
     }
@@ -105,9 +105,9 @@ std::string Authorities::problem(const Cms::Chain& chain, std::string_view purpo
     const auto verify = [&](mbedtls_x509_crl* revoked, Pass* pass)
     {
         std::uint32_t flags = 0;
-        const int e = mbedtls_x509_crt_verify_with_profile(&all, &m_roots, revoked, &mbedtls_x509_crt_profile_default,
-                                                           nullptr, &flags, &Authorities::each, pass);
-        return e != 0 && flags == 0 ? std::uint32_t(MBEDTLS_X509_BADCERT_OTHER) : flags;
+        const int result = mbedtls_x509_crt_verify_with_profile(
+            &all, &m_roots, revoked, &mbedtls_x509_crt_profile_default, nullptr, &flags, &Authorities::each, pass);
+        return result != 0 && flags == 0 ? std::uint32_t(MBEDTLS_X509_BADCERT_OTHER) : flags;
     };
 
     Pass pass
@@ -172,7 +172,7 @@ std::string Authorities::fetch(const mbedtls_x509_crt& of)
             continue;
         }
 
-        const int e = mbedtls_x509_crl_parse_der(&m_revoked, bytes(*list), list->size());
+        const int result = mbedtls_x509_crl_parse_der(&m_revoked, bytes(*list), list->size());
         const mbedtls_x509_crl* last = &m_revoked;
 
         while (last->next)
@@ -180,7 +180,7 @@ std::string Authorities::fetch(const mbedtls_x509_crt& of)
             last = last->next;
         }
 
-        if (e == 0 && text(last->issuer_raw) == text(of.issuer_raw))
+        if (result == 0 && text(last->issuer_raw) == text(of.issuer_raw))
         {
             return {};
         }
@@ -228,10 +228,10 @@ std::vector<std::string> Authorities::lists(const mbedtls_x509_crt& of)
             for (Der names = name.at(Der::tagged(0)) ? name.in(Der::tagged(0)) : Der({}); names.more();)
             {
                 const bool uri = names.at(kUri);
-                const std::string_view v = names.any();
-                if (uri && v.starts_with("http://"))
+                const std::string_view any = names.any();
+                if (uri && any.starts_with("http://"))
                 {
-                    found.emplace_back(v);
+                    found.emplace_back(any);
                 }
             }
         }

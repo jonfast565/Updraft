@@ -68,25 +68,27 @@ public:
 
     void init(const std::string& mode)
     {
-        const SystemContext& s = opt.system;
+        const SystemContext& context = opt.system;
         auto put = [&](const char* k, const std::string& v)
         {
             vars[k] = base::Fs::cleanPath(Strings::normalizePath(v));
         };
 
-        put("TEMP", s.temp);
-        put("HOME", s.home);
-        put("PROGRAMFILES", s.programFiles);
-        put("PROGRAMFILES64", s.programFiles64);
-        put("APPDATA", s.appData);
-        put("LOCALAPPDATA", s.localAppData);
-        put("DESKTOP", s.desktop);
+        put("TEMP", context.temp);
+        put("HOME", context.home);
+        put("PROGRAMFILES", context.programFiles);
+        put("PROGRAMFILES64", context.programFiles64);
+        put("APPDATA", context.appData);
+        put("LOCALAPPDATA", context.localAppData);
+        put("DESKTOP", context.desktop);
         // all users' Start Menu when the installer runs elevated (a per-user one would only show for the admin account)
-        put("SMPROGRAMS", prog.execLevel == "admin" && !s.commonStartMenuPrograms.empty() ? s.commonStartMenuPrograms
-                                                                                          : s.startMenuPrograms);
-        put("PROGRAMDATA", s.programData);
+        put("SMPROGRAMS", prog.execLevel == "admin" && !context.commonStartMenuPrograms.empty()
+                              ? context.commonStartMenuPrograms
+                              : context.startMenuPrograms);
+        put("PROGRAMDATA", context.programData);
         // the standard place for applications, by who installs: the same script works on every OS
-        put("APPDIR", prog.execLevel == "admin" && !s.appDirAdmin.empty() ? s.appDirAdmin : s.appDirUser);
+        put("APPDIR",
+            prog.execLevel == "admin" && !context.appDirAdmin.empty() ? context.appDirAdmin : context.appDirUser);
         vars["EXEDIR"] = opt.exeDir;
         vars["PREV_VERSION"] = opt.prevVersion;
         vars["INSTALL_MODE"] = mode;
@@ -126,14 +128,14 @@ public:
 
         if (dir.empty())
         {
-            const auto v = expand(prog.installDir, err);
+            const auto expanded = expand(prog.installDir, err);
 
-            if (!v)
+            if (!expanded)
             {
                 return false;
             }
 
-            dir = *v;
+            dir = *expanded;
         }
 
         if (dir.empty())
@@ -154,22 +156,22 @@ public:
         // in key order (std::map's byte order is Qt's UTF-16 order for every key that upper-cases to a declared name)
         for (const auto& [key, value] : opt.presetVars)
         {
-            const std::string k = base::Text::upperUnicode(key);
+            const std::string upperUnicode = base::Text::upperUnicode(key);
 
-            if (std::find(prog.vars.begin(), prog.vars.end(), k) == prog.vars.end())
+            if (std::find(prog.vars.begin(), prog.vars.end(), upperUnicode) == prog.vars.end())
             {
                 continue;
             }
 
-            const auto v = expand(value, err);
+            const auto expanded = expand(value, err);
 
-            if (!v)
+            if (!expanded)
             {
                 return false;
             }
 
-            vars[k] = *v;
-            answers.insert(k);
+            vars[upperUnicode] = *expanded;
+            answers.insert(upperUnicode);
         }
 
         return true;
@@ -194,19 +196,21 @@ public:
             return it->second;
         };
 
-        auto r = command ? Strings::interpolateCommand(s, lookup, &why) : Strings::interpolate(s, lookup, &why);
+        auto interpolateCommand =
+            command ? Strings::interpolateCommand(s, lookup, &why) : Strings::interpolate(s, lookup, &why);
 
-        if (r && command && env.os == "windows" && !(why = Strings::batchProblem(s, *r, lookup)).empty())
+        if (interpolateCommand && command && env.os == "windows" &&
+            !(why = Strings::batchProblem(s, *interpolateCommand, lookup)).empty())
         {
-            r.reset();
+            interpolateCommand.reset();
         }
 
-        if (!r && err)
+        if (!interpolateCommand && err)
         {
             *err = why;
         }
 
-        return r;
+        return interpolateCommand;
     }
 
     template <class Each>
@@ -242,20 +246,20 @@ public:
             return {};
         }
 
-        const std::string p = env.path(value);
+        const std::string path = env.path(value);
         const auto below = [&](const std::string& folder)
         {
-            return !folder.empty() && folder != "/" && p.starts_with(folder + "/");
+            return !folder.empty() && folder != "/" && path.starts_with(folder + "/");
         };
 
-        if (env.insideInstDir(p) || below(vars["TEMP"]))
+        if (env.insideInstDir(path) || below(vars["TEMP"]))
         {
             return {};
         }
 
         for (const InstallLogEntry& e : log)
         {
-            if (e.target == p)
+            if (e.target == path)
             {
                 return {};
             }
@@ -268,7 +272,7 @@ public:
             return {};
         }
 
-        return "refusing " + p + ": the path comes from an answer and leads outside the program's own folders";
+        return "refusing " + path + ": the path comes from an answer and leads outside the program's own folders";
     }
 
     std::string beforeAnswer(const std::string& raw)
@@ -282,9 +286,9 @@ public:
             return stopped ? std::string("\n") : vars[n];
         };
 
-        if (const auto r = Strings::interpolate(raw, lookup, nullptr))
+        if (const auto interpolate = Strings::interpolate(raw, lookup, nullptr))
         {
-            out = r->substr(0, r->find('\n'));
+            out = interpolate->substr(0, interpolate->find('\n'));
         }
 
         return Strings::normalizePath(out);
@@ -336,79 +340,79 @@ public:
 
     std::optional<bool> eval(const base::Json& c, std::string* err)
     {
-        const std::string& k = c["k"].asString();
+        const std::string& otherText = c["k"].asString();
 
-        if (k == "const")
+        if (otherText == "const")
         {
             return c["v"].asBool();
         }
 
-        if (k == "not")
+        if (otherText == "not")
         {
-            const auto v = eval(c["c"], err);
-            return v ? std::optional<bool>(!*v) : std::nullopt;
+            const auto currentEval = eval(c["c"], err);
+            return currentEval ? std::optional<bool>(!*currentEval) : std::nullopt;
         }
 
-        if (k == "and" || k == "or")
+        if (otherText == "and" || otherText == "or")
         {
-            const bool isAnd = k == "and";
+            const bool isAnd = otherText == "and";
 
             for (const base::Json& t : c["c"].array())
             {
-                const auto v = eval(t, err);
+                const auto currentEval = eval(t, err);
 
-                if (!v)
+                if (!currentEval)
                 {
                     return std::nullopt;
                 }
 
-                if (*v != isAnd)
+                if (*currentEval != isAnd)
                 {
-                    return *v; // short circuit
+                    return *currentEval; // short circuit
                 }
             }
 
             return isAnd;
         }
 
-        if (k == "pred")
+        if (otherText == "pred")
         {
-            const std::string& n = c["n"].asString();
+            const std::string& text = c["n"].asString();
 
-            if (n == "Silent")
+            if (text == "Silent")
             {
                 return opt.silent;
             }
 
-            const auto a = expand(c["a"].asString(), err);
+            const auto expanded = expand(c["a"].asString(), err);
 
-            if (!a)
+            if (!expanded)
             {
                 return std::nullopt;
             }
 
-            const std::string p = env.path(*a);
+            const std::string path = env.path(*expanded);
 
-            if (n == "FileExists")
+            if (text == "FileExists")
             {
-                return Files::isFile(p) || Files::isLink(p);
+                return Files::isFile(path) || Files::isLink(path);
             }
 
-            if (n == "DirExists")
+            if (text == "DirExists")
             {
-                return Files::isDir(p);
+                return Files::isDir(path);
             }
 
-            *err = "unknown predicate " + n;
+            *err = "unknown predicate " + text;
             return std::nullopt;
         }
 
-        if (k == "cmp")
+        if (otherText == "cmp")
         {
-            const auto a = expand(c["a"].asString(), err);
-            const auto b = a ? expand(c["b"].asString(), err) : std::nullopt;
+            const auto expanded = expand(c["a"].asString(), err);
+            const auto otherExpanded = expanded ? expand(c["b"].asString(), err) : std::nullopt;
 
-            if (!a || !b)
+            if (!expanded || !otherExpanded)
             {
                 return std::nullopt;
             }
@@ -417,59 +421,59 @@ public:
 
             if (op.starts_with('V'))
             {
-                const auto r = Strings::compareVersions(op, *a, *b);
+                const auto order = Strings::compareVersions(op, *expanded, *otherExpanded);
 
-                if (!r)
+                if (!order)
                 {
-                    warnings.push_back("version comparison with a non-version value ('" + *a + "' " + op + " '" + *b +
-                                       "') is false");
+                    warnings.push_back("version comparison with a non-version value ('" + *expanded + "' " + op + " '" +
+                                       *otherExpanded + "') is false");
                 }
 
-                return r.value_or(false);
+                return order.value_or(false);
             }
 
-            return Strings::compareValues(op, *a, *b);
+            return Strings::compareValues(op, *expanded, *otherExpanded);
         }
 
-        *err = "unknown condition kind '" + k + "'";
+        *err = "unknown condition kind '" + otherText + "'";
         return std::nullopt;
     }
 
     TraceEvent traceBase(const Instr& in, const std::string& kind) const
     {
-        TraceEvent e;
-        e.file = sourceName(in.file);
-        e.line = in.line;
-        e.kind = kind;
-        e.op = in.op;
-        return e;
+        TraceEvent event;
+        event.file = sourceName(in.file);
+        event.line = in.line;
+        event.kind = kind;
+        event.op = in.op;
+        return event;
     }
 
     void traceOp(const Instr& in, const std::vector<std::string>& args, const OpOutcome& o, const Vars& before,
                  int rowsBefore)
     {
-        TraceEvent e = traceBase(in, "op");
-        e.args = args;
-        e.ok = o.ok;
-        e.error = o.error;
-        e.journalRowsBefore = rowsBefore;
-        e.journalRowsAfter = env.rows;
+        TraceEvent event = traceBase(in, "op");
+        event.args = args;
+        event.ok = o.ok;
+        event.error = o.error;
+        event.journalRowsBefore = rowsBefore;
+        event.journalRowsAfter = env.rows;
 
         for (const auto& [k, v] : vars)
         {
-            const auto b = before.find(k);
-            if ((b == before.end() ? std::string() : b->second) != v)
+            const auto found = before.find(k);
+            if ((found == before.end() ? std::string() : found->second) != v)
             {
-                e.changed.emplace_back(k, v);
+                event.changed.emplace_back(k, v);
             }
         }
 
         if (!o.ok && !in.nofail)
         {
-            e.vars.insert(vars.begin(), vars.end());
+            event.vars.insert(vars.begin(), vars.end());
         }
 
-        host.trace(e);
+        host.trace(event);
     }
 
     Flow executeOp(const Instr& in)
@@ -492,8 +496,8 @@ public:
             return Flow::Cancel;
         }
 
-        OpArgs a;
-        a.data = in.data;
+        OpArgs args;
+        args.data = in.data;
 
         // flag values are script text like arguments (/icon "$INSTDIR/app.ico", /modify "... $INSTDIR")
         for (const auto& [name, raws] : in.flags)
@@ -503,18 +507,18 @@ public:
             for (const std::string& raw : raws)
             {
                 std::string err;
-                const auto v = expand(raw, &err, spec->isCommand(name));
+                const auto expanded = expand(raw, &err, spec->isCommand(name));
 
-                if (!v)
+                if (!expanded)
                 {
                     setError(in, err);
                     return Flow::Fail;
                 }
 
-                vals.push_back(*v);
+                vals.push_back(*expanded);
             }
 
-            a.flags[name] = vals;
+            args.flags[name] = vals;
         }
 
         for (int i = 0; i < int(in.args.size()); ++i)
@@ -523,7 +527,7 @@ public:
 
             if (spec->isOutVar(i) || spec->isLabel(i))
             {
-                a.a.push_back(raw);
+                args.a.push_back(raw);
                 continue;
             }
 
@@ -531,41 +535,41 @@ public:
             // on a Mac a file type is given an application's path, not a command
             const bool command =
                 spec->isCommand(i) && !in.flags.contains("words") && !(op == "RegisterFileAssoc" && env.os == "macos");
-            const auto v = expand(raw, &err, command);
+            const auto expanded = expand(raw, &err, command);
 
-            if (v)
+            if (expanded)
             {
-                err = answerProblem(op, raw, *v);
+                err = answerProblem(op, raw, *expanded);
             }
 
-            if (!v || !err.empty())
+            if (!expanded || !err.empty())
             {
                 setError(in, err);
                 return Flow::Fail;
             }
 
-            a.a.push_back(*v);
+            args.a.push_back(*expanded);
         }
 
         const int idx = opCounter++;
         env.opIndex = idx;
-        progress(idx, std::max(opEstimate, idx + 1), in.op + (a.a.empty() ? std::string() : ' ' + a.a.front()));
+        progress(idx, std::max(opEstimate, idx + 1), in.op + (args.a.empty() ? std::string() : ' ' + args.a.front()));
 
         if (opt.dryRun && spec->mutating)
         {
             if (host.wantsTrace())
             {
-                TraceEvent e = traceBase(in, "op");
-                e.args = a.a;
-                e.dryRun = true;
-                host.trace(e);
+                TraceEvent event = traceBase(in, "op");
+                event.args = args.a;
+                event.dryRun = true;
+                host.trace(event);
             }
 
-            detail("[dry-run] " + in.op + ' ' + base::Text::join(a.a, " "));
+            detail("[dry-run] " + in.op + ' ' + base::Text::join(args.a, " "));
 
             if (in.op == "SetOutPath")
             {
-                vars["OUTDIR"] = env.path(a.a[0]); // relative paths keep resolving
+                vars["OUTDIR"] = env.path(args.a[0]); // relative paths keep resolving
             }
 
             return Flow::Next;
@@ -585,18 +589,18 @@ public:
             before = vars;
         }
 
-        const OpOutcome o = (*impl)(env, a);
+        const OpOutcome outcome = (*impl)(env, args);
         learn(in, *spec);
 
         if (tracing)
         {
-            traceOp(in, a.a, o, before, rowsBefore);
+            traceOp(in, args.a, outcome, before, rowsBefore);
         }
 
         warnings.insert(warnings.end(), env.warnings.begin(), env.warnings.end()); // what the operation had to say
         env.warnings.clear();
 
-        if (o.crash)
+        if (outcome.crash)
         {
             return Flow::Crash;
         }
@@ -607,21 +611,22 @@ public:
             return Flow::Crash;
         }
 
-        if (!o.ok)
+        if (!outcome.ok)
         {
             if (!in.nofail)
             {
-                setError(in, op + ": " + o.error);
+                setError(in, op + ": " + outcome.error);
                 return Flow::Fail;
             }
 
-            warnings.push_back(ignoredFailure(in, o.error));
+            warnings.push_back(ignoredFailure(in, outcome.error));
             vars["LASTERROR"] = "1";
         }
-        else if (o.jump >= 0)
+        else if (outcome.jump >= 0)
         {
             std::int64_t t = 0;
-            if (base::Text::toInt64(a.arg(std::size_t(o.jump)), &t) && t >= 0 && t <= std::numeric_limits<int>::max())
+            if (base::Text::toInt64(args.arg(std::size_t(outcome.jump)), &t) && t >= 0 &&
+                t <= std::numeric_limits<int>::max())
             {
                 jump = int(t);
             }
@@ -663,9 +668,9 @@ public:
             if (in.op == "__jf")
             {
                 std::string err;
-                const auto b = eval(in.data, &err);
+                const auto currentEval = eval(in.data, &err);
 
-                if (!b)
+                if (!currentEval)
                 {
                     setError(in, err);
                     return Flow::Fail;
@@ -673,13 +678,13 @@ public:
 
                 if (host.wantsTrace())
                 {
-                    TraceEvent e = traceBase(in, "if");
-                    e.op = "If";
-                    e.ok = *b;
-                    host.trace(e);
+                    TraceEvent event = traceBase(in, "if");
+                    event.op = "If";
+                    event.ok = *currentEval;
+                    host.trace(event);
                 }
 
-                pc = *b ? pc + 1 : in.target;
+                pc = *currentEval ? pc + 1 : in.target;
                 continue;
             }
 
@@ -700,10 +705,10 @@ public:
 
                 if (!in.args.empty())
                 {
-                    const auto m = expand(in.args[0], &err);
-                    if (m)
+                    const auto expanded = expand(in.args[0], &err);
+                    if (expanded)
                     {
-                        msg = *m;
+                        msg = *expanded;
                     }
                 }
 
@@ -725,10 +730,10 @@ public:
                     return Flow::Fail;
                 }
 
-                const Flow f = runCode(prog.functions[in.target].code, depth + 1);
-                if (f != Flow::Next && f != Flow::Return)
+                const Flow flow = runCode(prog.functions[in.target].code, depth + 1);
+                if (flow != Flow::Next && flow != Flow::Return)
                 {
-                    return f;
+                    return flow;
                 }
 
                 ++pc;
@@ -737,10 +742,10 @@ public:
 
             jump = -1;
 
-            const Flow f = executeOp(in);
-            if (f != Flow::Next)
+            const Flow flow = executeOp(in);
+            if (flow != Flow::Next)
             {
-                return f;
+                return flow;
             }
 
             pc = jump >= 0 ? jump : pc + 1;
@@ -758,8 +763,8 @@ public:
             return Flow::Next;
         }
 
-        const Flow f = runCode(prog.functions[i].code, 0);
-        return f == Flow::Return ? Flow::Next : f;
+        const Flow flow = runCode(prog.functions[i].code, 0);
+        return flow == Flow::Return ? Flow::Next : flow;
     }
 
     // "<file>:<line>: <op> failed (ignored): <why>", with the rescans of Qt's chained .arg() calls (the op name has no
@@ -767,9 +772,9 @@ public:
     std::string ignoredFailure(const Instr& in, const std::string& why) const
     {
         using base::Text;
-        std::string s = Text::qtArg("%1:%2: %3 failed (ignored): %4", sourceName(in.file));
-        s = Text::qtArg(s, std::to_string(in.line));
-        return Text::qtArg(Text::qtArg(s, in.op), why);
+        std::string qtArg = Text::qtArg("%1:%2: %3 failed (ignored): %4", sourceName(in.file));
+        qtArg = Text::qtArg(qtArg, std::to_string(in.line));
+        return Text::qtArg(Text::qtArg(qtArg, in.op), why);
     }
 
     static int countOps(const std::vector<Instr>& c)

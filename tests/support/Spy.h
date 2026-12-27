@@ -51,14 +51,14 @@ public:
         template <class T>
         T number() const
         {
-            if (const auto* i = std::any_cast<int>(&m_v))
+            if (const auto* result = std::any_cast<int>(&m_v))
             {
-                return T(*i);
+                return T(*result);
             }
 
-            if (const auto* l = std::any_cast<std::int64_t>(&m_v))
+            if (const auto* result = std::any_cast<std::int64_t>(&m_v))
             {
-                return T(*l);
+                return T(*result);
             }
 
             return T(std::any_cast<std::uint64_t>(m_v));
@@ -132,9 +132,9 @@ public:
 
     Row takeFirst()
     {
-        Row r = m_rows->front();
+        Row row = m_rows->front();
         m_rows->erase(m_rows->begin());
-        return r;
+        return row;
     }
 
     void clear() { m_rows->clear(); }

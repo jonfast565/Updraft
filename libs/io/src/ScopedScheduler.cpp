@@ -41,10 +41,10 @@ Scheduler::TimerId ScopedScheduler::after(std::chrono::milliseconds delay, Callb
         cb();
     };
 
-    const TimerId t = m_inner.after(delay, std::move(callback));
-    *id = t;
-    m_state->timers.insert(t);
-    return t;
+    const TimerId after = m_inner.after(delay, std::move(callback));
+    *id = after;
+    m_state->timers.insert(after);
+    return after;
 }
 
 void ScopedScheduler::cancel(TimerId timer)

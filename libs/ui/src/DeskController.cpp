@@ -32,48 +32,48 @@ DeskController::DeskController(const QStringList& agents, notify::Notifier* noti
 
     for (const QString& name : agents)
     {
-        auto c = std::make_unique<client::DeskClient>(m_reactor, name.toStdString());
-        client::DeskClient* from = c.get();
-        client::DeskClient::Listener l;
-        l.status = [this]
+        auto otherClient = std::make_unique<client::DeskClient>(m_reactor, name.toStdString());
+        client::DeskClient* from = otherClient.get();
+        client::DeskClient::Listener listener;
+        listener.status = [this]
         {
             return status();
         };
 
-        l.offer = [this, from](const Json& o)
+        listener.offer = [this, from](const Json& o)
         {
             onOffer(from, o);
         };
 
-        l.notice = [this](const std::string& t)
+        listener.notice = [this](const std::string& t)
         {
             notice(t);
         };
 
-        l.sharing = [this, from](const Json& s)
+        listener.sharing = [this, from](const Json& s)
         {
             onSharing(from, s);
         };
 
-        l.lost = [this, from]
+        listener.lost = [this, from]
         {
             onLost(from);
         };
 
-        c->setListener(std::move(l));
-        c->setEvery(std::chrono::milliseconds(m_opt.helloMs));
+        otherClient->setListener(std::move(listener));
+        otherClient->setEvery(std::chrono::milliseconds(m_opt.helloMs));
 
         if (m_opt.serverLookup)
         {
-            c->setServerLookup(m_opt.serverLookup);
+            otherClient->setServerLookup(m_opt.serverLookup);
         }
 
         if (m_opt.systemCheck)
         {
-            c->setSystemCheck(m_opt.systemCheck);
+            otherClient->setSystemCheck(m_opt.systemCheck);
         }
 
-        m_clients.push_back(std::move(c));
+        m_clients.push_back(std::move(otherClient));
     }
 }
 
@@ -131,7 +131,8 @@ void DeskController::lookAtDesktop()
 
     if (m_desktop)
     {
-        if (const desk::Permissions p = m_desktop->permissions(); !lacks(p.view) && !lacks(p.control))
+        if (const desk::Permissions permissions = m_desktop->permissions();
+            !lacks(permissions.view) && !lacks(permissions.control))
         {
             return;
         }
@@ -163,28 +164,28 @@ void DeskController::tellDesktop()
 Json DeskController::status()
 {
     lookAtDesktop();
-    Json s;
+    Json json;
 
     if (m_offer)
     {
-        s.set("id", id()); // still at it
+        json.set("id", id()); // still at it
     }
 
     if (!m_desktop)
     {
-        return s.set("state", "unknown");
+        return json.set("state", "unknown");
     }
 
-    const desk::Permissions p = m_desktop->permissions();
+    const desk::Permissions permissions = m_desktop->permissions();
     // what the system can still ask the person for is not a reason to refuse yet
-    const auto reason = [&p](const std::string& why)
+    const auto reason = [&permissions](const std::string& why)
     {
-        return p.canAsk && !why.starts_with("unsupported") ? std::string() : why;
+        return permissions.canAsk && !why.starts_with("unsupported") ? std::string() : why;
     };
 
-    return s.set("state", desk::SessionStates::name(m_desktop->sessionState()))
-        .set("view", reason(p.view))
-        .set("control", reason(p.control));
+    return json.set("state", desk::SessionStates::name(m_desktop->sessionState()))
+        .set("view", reason(permissions.view))
+        .set("control", reason(permissions.control));
 }
 
 void DeskController::onOffer(client::DeskClient* from, const Json& offer)
@@ -331,24 +332,24 @@ QString DeskController::who() const
 
 void DeskController::ask()
 {
-    DeskConsent::Ask a;
-    a.name = QString::fromStdString(m_offer->signer);
-    a.verified = m_offer->sure();
-    a.control = m_offer->control();
-    a.holds = a.control && m_offer->hold;
-    a.minutes = m_offer->minutes;
-    a.desktopAsksToo = m_desktop->backend() == "wayland";
-    a.pausesForYou = m_desktop->permissions().localInput;
+    DeskConsent::Ask ask;
+    ask.name = QString::fromStdString(m_offer->signer);
+    ask.verified = m_offer->sure();
+    ask.control = m_offer->control();
+    ask.holds = ask.control && m_offer->hold;
+    ask.minutes = m_offer->minutes;
+    ask.desktopAsksToo = m_desktop->backend() == "wayland";
+    ask.pausesForYou = m_desktop->permissions().localInput;
 
     if (m_offer->macro())
     {
-        const fleet::Macro& m = m_offer->command.macro;
-        a.macro = QString::fromStdString(m.name);
-        a.steps = int(m.steps.size()) * m.repeat;
-        a.seconds = int((m.durationMs() + 999) / 1000);
+        const fleet::Macro& macro = m_offer->command.macro;
+        ask.macro = QString::fromStdString(macro.name);
+        ask.steps = int(macro.steps.size()) * macro.repeat;
+        ask.seconds = int((macro.durationMs() + 999) / 1000);
     }
 
-    m_consent = new DeskConsent(a, m_opt.answerSeconds);
+    m_consent = new DeskConsent(ask, m_opt.answerSeconds);
     connect(m_consent, &DeskConsent::finished, this,
             [this, turn = m_turn, dialog = m_consent.data()](bool allowed)
             {
@@ -456,9 +457,9 @@ QString DeskController::shownText() const
 void DeskController::runSession()
 {
     m_held = false;
-    const desk::HostSession::Options o = desk_helper::OfferedSession::options(*m_offer);
-    desk::HostSession::Events e;
-    e.live = [this, turn = m_turn]
+    const desk::HostSession::Options options = desk_helper::OfferedSession::options(*m_offer);
+    desk::HostSession::Events events;
+    events.live = [this, turn = m_turn]
     {
         const auto when = [this]
         {
@@ -470,7 +471,7 @@ void DeskController::runSession()
         later(turn, when);
     };
 
-    e.held = [this, turn = m_turn](desk::LocalInput s)
+    events.held = [this, turn = m_turn](desk::LocalInput s)
     {
         auto when = [this, s]
         {
@@ -481,7 +482,7 @@ void DeskController::runSession()
         later(turn, std::move(when));
     };
 
-    e.macro = [this, turn = m_turn](const desk::MacroPlayer::Progress& p)
+    events.macro = [this, turn = m_turn](const desk::MacroPlayer::Progress& p)
     {
         auto when = [this, p]
         {
@@ -491,7 +492,7 @@ void DeskController::runSession()
         later(turn, std::move(when));
     };
 
-    e.ended = [this, turn = m_turn](const desk::HostSession::Summary& s)
+    events.ended = [this, turn = m_turn](const desk::HostSession::Summary& s)
     {
         auto when = [this, s]
         {
@@ -501,7 +502,7 @@ void DeskController::runSession()
         later(turn, std::move(when));
     };
 
-    m_session = std::make_unique<desk::HostSession>(*m_desktop, o, std::move(e));
+    m_session = std::make_unique<desk::HostSession>(*m_desktop, options, std::move(events));
     m_banners->setCode(QString::fromStdString(m_session->code()));
     auto done = [this, turn = m_turn](const Json& r, const std::string& error)
     {
@@ -544,8 +545,9 @@ void DeskController::runMacro()
         later(turn, std::move(when));
     };
 
-    m_macro = std::make_unique<desk::MacroRun>(*m_desktop, m_offer->command.macro,
-                                               std::chrono::minutes(m_offer->minutes), std::move(onMacroStep), std::move(onMacroEnd));
+    m_macro =
+        std::make_unique<desk::MacroRun>(*m_desktop, m_offer->command.macro, std::chrono::minutes(m_offer->minutes),
+                                         std::move(onMacroStep), std::move(onMacroEnd));
     m_banners->setLive(true);
     m_from->started(id());
     m_macro->start();
@@ -583,8 +585,8 @@ void DeskController::sessionEnded(const desk::HostSession::Summary& s)
 
 void DeskController::macroEnded(const desk::MacroPlayer::Progress& p)
 {
-    Json j;
-    finish(j.set("reason", p.reason)
+    Json json;
+    finish(json.set("reason", p.reason)
                .set("steps", p.steps)
                .set("of", p.of)
                .set("keys", p.keys)
@@ -648,12 +650,12 @@ void DeskController::reset()
 // Every start, end and refusal comes from the agent's history this way, whoever asked and however it went.
 void DeskController::notice(const std::string& text)
 {
-    const QString t = QString::fromStdString(text);
+    const QString otherText = QString::fromStdString(text);
     if (m_notifier)
     {
         m_notifier->notify(
         {
-            QStringLiteral("desktop"), "desktop:" + t, tr("Screen sharing"), t, notify::Severity::Info,
+            QStringLiteral("desktop"), "desktop:" + otherText, tr("Screen sharing"), otherText, notify::Severity::Info,
             QStringLiteral("window")
         });
     }

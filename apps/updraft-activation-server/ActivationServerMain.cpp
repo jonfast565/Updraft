@@ -12,9 +12,9 @@
 
 updraft::base::CommandLine ActivationServerMain::commandLine()
 {
-    updraft::base::CommandLine c("updraft-activation-server", "License activation server for Updraft installers");
-    c.sayVersion();
-    c.add({ "bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1" })
+    updraft::base::CommandLine line("updraft-activation-server", "License activation server for Updraft installers");
+    line.sayVersion();
+    line.add({ "bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1" })
         .add({ "port", "port", "Port (0 = any free port).", "8080" })
         .add({ "data", "file", "JSON file with keys and activations (created if missing).", "" })
         .add(
@@ -35,7 +35,7 @@ updraft::base::CommandLine ActivationServerMain::commandLine()
         })
         .add({ "tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", "" })
         .add({ "tls-key", "key", "PEM private key for --tls.", "" });
-    return c;
+    return line;
 }
 
 bool ActivationServerMain::options(const updraft::base::CommandLine& c, ActivationServer::Options* o, std::string* err)

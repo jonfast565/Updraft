@@ -37,9 +37,9 @@ public:
 
     bool removeValue(const std::string& key, const std::string& name, std::string* err) override
     {
-        if (const auto k = m_tree.find(Registry::fold(key)); k != m_tree.end())
+        if (const auto found = m_tree.find(Registry::fold(key)); found != m_tree.end())
         {
-            k->second.erase(Registry::fold(name));
+            found->second.erase(Registry::fold(name));
         }
 
         return save(err);

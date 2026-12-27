@@ -43,9 +43,9 @@ void MachineAccounts::show(const QString& machine, const QJsonObject& report, co
 
     for (const QJsonValue& v : terms)
     {
-        if (auto t = AdminTerm::read(QtJson::fromQt(v.toObject())); t && t->state != AdminTerm::State::Ended)
+        if (auto term = AdminTerm::read(QtJson::fromQt(v.toObject())); term && term->state != AdminTerm::State::Ended)
         {
-            m_terms.push_back(std::move(*t));
+            m_terms.push_back(std::move(*term));
         }
     }
 
@@ -54,10 +54,10 @@ void MachineAccounts::show(const QString& machine, const QJsonObject& report, co
 
 std::optional<AccountReport> MachineAccounts::read(const QJsonObject& report)
 {
-    const auto j = report.isEmpty()
-                       ? std::nullopt
-                       : base::Json::parse(QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString());
-    return j ? AccountReport::read(*j) : std::nullopt;
+    const auto nullopt = report.isEmpty()
+                             ? std::nullopt
+                             : base::Json::parse(QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString());
+    return nullopt ? AccountReport::read(*nullopt) : std::nullopt;
 }
 
 QString MachineAccounts::said(const std::string& refusal)
@@ -79,8 +79,8 @@ const AdminTerm* MachineAccounts::term(const std::string& account) const
         return one.account == account;
     };
 
-    const auto t = std::ranges::find_if(m_terms, hasAccount);
-    return t == m_terms.end() ? nullptr : &*t;
+    const auto found = std::ranges::find_if(m_terms, hasAccount);
+    return found == m_terms.end() ? nullptr : &*found;
 }
 
 QString MachineAccounts::termLine(const AdminTerm& t)
@@ -120,11 +120,11 @@ void MachineAccounts::rebuild()
     for (const auto& a : m_report ? m_report->accounts : std::vector<AccountReport::Account>{})
     {
         QStringList line;
-        const AdminTerm* t = term(a.name);
+        const AdminTerm* adminTerm = term(a.name);
 
-        if (t)
+        if (adminTerm)
         {
-            line << termLine(*t);
+            line << termLine(*adminTerm);
         }
         else if (a.admin == Is::Yes)
         {
@@ -180,7 +180,7 @@ void MachineAccounts::rebuild()
             },
             {
                 "tone",
-                t ? toneOf(*t) : 1
+                adminTerm ? toneOf(*adminTerm) : 1
             }
         };
     }
@@ -272,7 +272,7 @@ QString MachineAccounts::refusal(const fleet::AccountChange& c) const
 
 QVariantList MachineAccounts::acts() const
 {
-    const AccountReport::Account* a = m_report ? m_report->find(m_chosen.toStdString()) : nullptr;
+    const AccountReport::Account* account = m_report ? m_report->find(m_chosen.toStdString()) : nullptr;
     const auto act = [&](Op op, const QString& text)
     {
         const QString why = refusal({ op, m_chosen.toStdString() });
@@ -287,9 +287,9 @@ QVariantList MachineAccounts::acts() const
 
     return
     {
-        a && a->enabled == Is::No ? act(Op::Unlock, tr("Unlock…")) : act(Op::Lock, tr("Lock…")),
-        a && a->admin == Is::No ? act(Op::Admin, tr("Make administrator…"))
-                                : act(Op::NoAdmin, tr("Take administrator rights…")),
+        account && account->enabled == Is::No ? act(Op::Unlock, tr("Unlock…")) : act(Op::Lock, tr("Lock…")),
+        account && account->admin == Is::No ? act(Op::Admin, tr("Make administrator…"))
+                                            : act(Op::NoAdmin, tr("Take administrator rights…")),
         aheadAct()
     };
 }
@@ -315,7 +315,7 @@ QVariantMap MachineAccounts::aheadAct() const
     const bool may = !name.empty() && ahead().contains(name);
     const base::Json& all = m_settings.machine();
     const QString note = FleetSettings::noteFor(all, kAhead);
-    const AccountReport::Account* a = m_report ? m_report->find(name) : nullptr;
+    const AccountReport::Account* account = m_report ? m_report->find(name) : nullptr;
     QString why = name.empty() ? tr("Choose an account first.") : m_core->sorting()->whyNotApprove();
 
     if (why.isEmpty() && (m_settings.machineId() != m_machine || !all.isObject()))
@@ -333,18 +333,18 @@ QVariantMap MachineAccounts::aheadAct() const
         why = tr("Not possible there.");
     }
 
-    if (why.isEmpty() && !may && a && a->fixed != AccountReport::Fixed::No)
+    if (why.isEmpty() && !may && account && account->fixed != AccountReport::Fixed::No)
     {
         why = said("system-account");
     }
 
-    if (why.isEmpty() && !may && a && a->admin == Is::Yes && !term(name))
+    if (why.isEmpty() && !may && account && account->admin == Is::Yes && !term(name))
     {
         why = tr("It is an administrator already.");
     }
 
-    if (const base::Json& v = all["settings"]["accounts.enabled"]["value"];
-        why.isEmpty() && !may && v.isBool() && !v.asBool())
+    if (const base::Json& value = all["settings"]["accounts.enabled"]["value"];
+        why.isEmpty() && !may && value.isBool() && !value.asBool())
     {
         why = said("accounts-off");
     }
@@ -427,9 +427,9 @@ void MachineAccounts::act(const QString& op)
     }
 
     const auto what = fleet::AccountChange::opFrom(op.toStdString());
-    const fleet::AccountChange c{ what.value_or(Op::Lock), m_chosen.toStdString() };
+    const fleet::AccountChange change{ what.value_or(Op::Lock), m_chosen.toStdString() };
 
-    if (!what || !refusal(c).isEmpty())
+    if (!what || !refusal(change).isEmpty())
     {
         return;
     }
@@ -440,7 +440,7 @@ void MachineAccounts::act(const QString& op)
     }
     else
     {
-        m_core->changeAccount(m_machine, c);
+        m_core->changeAccount(m_machine, change);
     }
 }
 

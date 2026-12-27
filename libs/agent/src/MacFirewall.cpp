@@ -27,14 +27,14 @@ SystemPart::Seen MacFirewall::look(const SystemItem&)
         return o.exitCode == 0 ? PostureParser::macFirewall(o.output) : PostureFact::unknown("failed");
     };
 
-    const PostureFact f = PostureCollector::run(m_host.exec(), kMac, { "--getglobalstate" }, prompt);
+    const PostureFact fact = PostureCollector::run(m_host.exec(), kMac, { "--getglobalstate" }, prompt);
 
-    if (!f.known())
+    if (!fact.known())
     {
-        return { { Is::Unknown, f.reason }, {} };
+        return { { Is::Unknown, fact.reason }, {} };
     }
 
-    const bool on = f.value.asString() == "on";
+    const bool on = fact.value.asString() == "on";
     const Json now = Json().set("on", on);
 
     if (on)

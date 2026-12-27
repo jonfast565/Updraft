@@ -32,20 +32,20 @@ bool parsePath(const std::string& path, std::vector<Seg>* out, std::string* err)
 
     for (const std::string& p : ::updraft::base::Text::split(path, '.'))
     {
-        const auto m = part.match(p);
+        const auto match = part.match(p);
 
-        if (!m.hasMatch() || (m.captured(1).empty() && m.captured(2).empty()))
+        if (!match.hasMatch() || (match.captured(1).empty() && match.captured(2).empty()))
         {
             *err = ::updraft::base::Text::qtArg(std::string("invalid JSON path '%1'"), path);
             return false;
         }
 
-        if (!m.captured(1).empty())
+        if (!match.captured(1).empty())
         {
-            (*out).push_back({ m.captured(1), -1 });
+            (*out).push_back({ match.captured(1), -1 });
         }
 
-        auto it = idx.globalMatch(m.captured(2));
+        auto it = idx.globalMatch(match.captured(2));
         while (it.hasNext())
         {
             bool ok = false;
@@ -77,45 +77,45 @@ public:
         const std::string seeds[] = { "a.b[2].c", "[0][1]", "x[100000]", "a.b", "é[3].k" };
         for (int i = 0; i < 20000; ++i)
         {
-            std::string s = seeds[r.bounded(int(std::size(seeds)))];
+            std::string seed = seeds[r.bounded(int(std::size(seeds)))];
 
             for (int m = r.bounded(4); m >= 0; --m)
             {
-                const int at = s.empty() ? 0 : r.bounded(int(s.size()) + 1);
+                const int at = seed.empty() ? 0 : r.bounded(int(seed.size()) + 1);
                 switch (r.bounded(3))
                 {
                 case 0:
-                    s.insert(at, 1, alphabet[r.bounded(int(alphabet.size()))]);
+                    seed.insert(at, 1, alphabet[r.bounded(int(alphabet.size()))]);
                     break;
                 case 1:
-                    if (at < std::ssize(s))
+                    if (at < std::ssize(seed))
                     {
-                        s.erase(at, 1);
+                        seed.erase(at, 1);
                     }
 
                     break;
                 default:
-                    if (at < std::ssize(s))
+                    if (at < std::ssize(seed))
                     {
-                        s[at] = alphabet[r.bounded(int(alphabet.size()))];
+                        seed[at] = alphabet[r.bounded(int(alphabet.size()))];
                     }
                 }
             }
 
-            const std::string path = std::string(s);
+            const std::string path = std::string(seed);
             std::vector<reference::Seg> segs;
             std::string qe;
-            std::string e;
+            std::string text;
             const bool qtOk = reference::parsePath(path, &segs, &qe);
-            const auto mine = JsonPath::parse(path, &e);
-            REQUIRE_MESSAGE(qtOk == bool(mine), ::updraft::base::Crypto::toHex(s).c_str());
+            const auto mine = JsonPath::parse(path, &text);
+            REQUIRE_MESSAGE(qtOk == bool(mine), ::updraft::base::Crypto::toHex(seed).c_str());
 
             if (!qtOk)
             {
-                UPDRAFT_COMPARE(e, qe);
+                UPDRAFT_COMPARE(text, qe);
             }
 
-            IniText ini = IniText::parse(std::string(s.c_str(), std::size_t(s.size())));
+            IniText ini = IniText::parse(std::string(seed.c_str(), std::size_t(seed.size())));
             ini.set("a", "b", "c");
             REQUIRE(ini.get("a", "b").value_or("") == "c");
         }

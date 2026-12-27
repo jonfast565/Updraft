@@ -12,7 +12,7 @@ using namespace updraft;
 
 NamedMachines NamedMachines::read(const base::CommandLine& p, const SealedCommand::Server& server)
 {
-    NamedMachines n;
+    NamedMachines machines;
     std::string why;
 
     const auto listed = FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.tokenFile), "GET",
@@ -21,19 +21,19 @@ NamedMachines NamedMachines::read(const base::CommandLine& p, const SealedComman
     {
         for (const base::Json& m : (*listed)["machines"].array())
         {
-            n.m_names[m["id"].asString()] = MachineName::reported(m);
+            machines.m_names[m["id"].asString()] = MachineName::reported(m);
         }
     }
 
     auto enrolled = SealedCommand::enrolled(p, server, &why);
-    n.m_known = enrolled.has_value();
+    machines.m_known = enrolled.has_value();
 
     if (enrolled)
     {
-        n.m_enrolled = std::move(*enrolled);
+        machines.m_enrolled = std::move(*enrolled);
     }
 
-    return n;
+    return machines;
 }
 
 std::string NamedMachines::name(const std::string& id) const

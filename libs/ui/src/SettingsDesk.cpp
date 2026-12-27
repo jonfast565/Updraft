@@ -44,9 +44,9 @@ QString SettingsDesk::q(const std::string& s)
 
 Json SettingsDesk::ask(const std::string& program)
 {
-    base::Process::Options o;
-    o.timeoutMs = 30000;
-    return Json::parse(base::Process::run(program, { "setting-choices" }, o).output).value_or(Json());
+    base::Process::Options options;
+    options.timeoutMs = 30000;
+    return Json::parse(base::Process::run(program, { "setting-choices" }, options).output).value_or(Json());
 }
 
 SettingsDesk::SettingsDesk(const QStringList& agents, QObject* parent)
@@ -57,15 +57,15 @@ SettingsDesk::SettingsDesk(const QStringList& agents, QObject* parent)
 {
     for (const QString& name : agents)
     {
-        auto a = std::make_unique<Agent>();
-        a->name = name.toStdString();
-        a->client = std::make_unique<client::SettingsClient>(m_reactor, a->name);
-        a->client->onChanged(
-            [this, one = a.get()]
+        auto agent = std::make_unique<Agent>();
+        agent->name = name.toStdString();
+        agent->client = std::make_unique<client::SettingsClient>(m_reactor, agent->name);
+        agent->client->onChanged(
+            [this, one = agent.get()]
             {
                 heard(one);
             });
-        m_agents.push_back(std::move(a));
+        m_agents.push_back(std::move(agent));
     }
 
     const auto onJoined = [this](const QString& text)
@@ -174,21 +174,21 @@ void SettingsDesk::setAgent(int index)
 
 SettingsDesk::State SettingsDesk::state() const
 {
-    const Agent* a = current();
+    const Agent* agent = current();
 
-    if (!a)
+    if (!agent)
     {
         return Off;
     }
 
-    if (!a->client->problem().empty())
+    if (!agent->client->problem().empty())
     {
         return Failed;
     }
 
-    if (!a->drafts.rows())
+    if (!agent->drafts.rows())
     {
-        return a->view().isNull() ? Loading : Failed;
+        return agent->view().isNull() ? Loading : Failed;
     }
 
     if (m_rows.count() > 0)
@@ -201,16 +201,16 @@ SettingsDesk::State SettingsDesk::state() const
 
 QString SettingsDesk::problem() const
 {
-    const Agent* a = current();
-    return !a                             ? QString()
-           : a->client->problem().empty() ? tr("The updater and this window are of different versions.")
-                                          : q(a->client->problem());
+    const Agent* agent = current();
+    return !agent                             ? QString()
+           : agent->client->problem().empty() ? tr("The updater and this window are of different versions.")
+                                              : q(agent->client->problem());
 }
 
 const settings::SettingRow* SettingsDesk::rowOf(const std::string& path) const
 {
-    const Agent* a = current();
-    return a ? a->drafts.find(path) : nullptr;
+    const Agent* agent = current();
+    return agent ? agent->drafts.find(path) : nullptr;
 }
 
 bool SettingsDesk::fits(const Row& r, const Now& n) const
@@ -234,14 +234,14 @@ bool SettingsDesk::fits(const Row& r, const Now& n) const
 
 QString SettingsDesk::words(const std::string& path, const Json& value)
 {
-    const auto* e = LocalSettings::any(path);
+    const auto* any = LocalSettings::any(path);
 
     if (const auto* local = LocalSettings::find(path); local && local->secret && !value.isNull())
     {
         return tr("Set"); // also one just typed
     }
 
-    return e && !value.isNull() ? q(SettingWords::line(*e, value)) : QString();
+    return any && !value.isNull() ? q(SettingWords::line(*any, value)) : QString();
 }
 
 QString SettingsDesk::fromText(Source s)
@@ -263,24 +263,24 @@ QString SettingsDesk::fromText(Source s)
 
 QVariantMap SettingsDesk::shown(const Row& r) const
 {
-    const Now n = now(r);
-    const auto* e = LocalSettings::any(r.path);
+    const Now currentNow = now(r);
+    const auto* any = LocalSettings::any(r.path);
     const auto name = SettingName::of(r.path);
     const auto* local = LocalSettings::find(r.path);
     const bool secret = local && local->secret;
     const bool fixed = local && *local->fixed;
-    const Control control = fixed || !n.sure          ? Other
-                            : e->type == Type::Flag   ? Flag
-                            : e->type == Type::Choice ? Choice
-                                                      : Other;
+    const Control control = fixed || !currentNow.sure   ? Other
+                            : any->type == Type::Flag   ? Flag
+                            : any->type == Type::Choice ? Choice
+                                                        : Other;
     QStringList options;
     int option = -1;
 
     if (control == Choice)
     {
-        for (const std::string& c : e->choices)
+        for (const std::string& c : any->choices)
         {
-            if (n.value.asString() == c)
+            if (currentNow.value.asString() == c)
             {
                 option = int(options.size());
             }
@@ -289,9 +289,9 @@ QVariantMap SettingsDesk::shown(const Row& r) const
         }
     }
 
-    QString value = !n.sure ? tr("Default") : words(r.path, n.value);
+    QString value = !currentNow.sure ? tr("Default") : words(r.path, currentNow.value);
 
-    if (r.path == "root_certificate" && !n.value.isNull())
+    if (r.path == "root_certificate" && !currentNow.value.isNull())
     {
         value = q(current()->view()["root"].asString()).left(16);
     }
@@ -307,9 +307,9 @@ QVariantMap SettingsDesk::shown(const Row& r) const
         { "group", name.section },
         { "text", name.name },
         { "value", value },
-        { "from", stands(r).isEmpty() ? fromText(n.source) : stands(r) },
+        { "from", stands(r).isEmpty() ? fromText(currentNow.source) : stands(r) },
         { "control", int(control) },
-        { "on", n.value.asBool() },
+        { "on", currentNow.value.asBool() },
         { "options", options },
         { "option", option },
         { "able", whyNotChange(&r).isEmpty() },
@@ -331,13 +331,13 @@ QString SettingsDesk::stands(const Row& r)
 
 void SettingsDesk::refill()
 {
-    const Agent* a = current();
+    const Agent* agent = current();
     std::vector<std::pair<std::size_t, QVariantMap>> rows;
 
     const auto& sections = SettingWords::sections();
-    if (a && a->drafts.rows())
+    if (agent && agent->drafts.rows())
     {
-        for (const Row& r : a->drafts.rows()->rows)
+        for (const Row& r : agent->drafts.rows()->rows)
         {
             if (!fits(r, now(r)))
             {
@@ -414,38 +414,38 @@ QString SettingsDesk::title() const
 
 QStringList SettingsDesk::about() const
 {
-    const Row* r = row();
+    const Row* currentRow = row();
 
-    if (!r)
+    if (!currentRow)
     {
         return {};
     }
 
-    const Now n = now(*r);
+    const Now currentNow = now(*currentRow);
     QStringList all;
 
-    if (r->path == "root_certificate")
+    if (currentRow->path == "root_certificate")
     {
         all << tr("Fingerprint: %1").arg(q(current()->view()["root"].asString()));
     }
 
-    if (!r->fleet.isNull())
+    if (!currentRow->fleet.isNull())
     {
-        all << tr("The fleet: %1").arg(words(r->path, r->fleet));
+        all << tr("The fleet: %1").arg(words(currentRow->path, currentRow->fleet));
     }
 
-    if (!n.own.isNull() && n.source != Source::Here && r->path != "root_certificate")
+    if (!currentNow.own.isNull() && currentNow.source != Source::Here && currentRow->path != "root_certificate")
     {
-        all << tr("This computer: %1").arg(words(r->path, n.own));
+        all << tr("This computer: %1").arg(words(currentRow->path, currentNow.own));
     }
 
-    if (!r->lock.empty() && r->lock != r->path)
+    if (!currentRow->lock.empty() && currentRow->lock != currentRow->path)
     {
-        all << (r->lock == "*" ? tr("Everything is kept from the fleet here.")
-                               : tr("Kept with all of “%1”.").arg(q(r->lock)));
+        all << (currentRow->lock == "*" ? tr("Everything is kept from the fleet here.")
+                                        : tr("Kept with all of “%1”.").arg(q(currentRow->lock)));
     }
 
-    for (const std::string& line : SystemWords::lines(r->system, 5))
+    for (const std::string& line : SystemWords::lines(currentRow->system, 5))
     {
         all << q(line);
     }
@@ -475,9 +475,9 @@ QString SettingsDesk::whyNotChange(const Row* r) const
 
 bool SettingsDesk::opens() const
 {
-    const Row* r = row();
-    const auto* e = r ? LocalSettings::any(r->path) : nullptr;
-    return e && (e->type != Type::Flag || !now(*r).sure);
+    const Row* currentRow = row();
+    const auto* any = currentRow ? LocalSettings::any(currentRow->path) : nullptr;
+    return any && (any->type != Type::Flag || !now(*currentRow).sure);
 }
 
 QString SettingsDesk::whyNotClear() const
@@ -497,8 +497,8 @@ bool SettingsDesk::keeps() const
 
 bool SettingsDesk::canKeep() const
 {
-    const Row* r = row();
-    return r && !m_busy && SettingsSchema::find(r->path) && r->path != "assigned" &&
+    const Row* currentRow = row();
+    return currentRow && !m_busy && SettingsSchema::find(currentRow->path) && currentRow->path != "assigned" &&
            (keeps() || current()->view()["fleet"].asBool());
 }
 
@@ -510,50 +510,50 @@ void SettingsDesk::put(const std::string& path, const Json& value)
 
 void SettingsDesk::set(const QString& path, bool on)
 {
-    const Row* r = rowOf(path.toStdString());
+    const Row* row = rowOf(path.toStdString());
 
-    if (!r || !whyNotChange(r).isEmpty())
+    if (!row || !whyNotChange(row).isEmpty())
     {
         return refill(); // the switch goes back
     }
 
     m_chosen = path;
-    put(r->path, on);
+    put(row->path, on);
 }
 
 void SettingsDesk::pick(const QString& path, int option)
 {
-    const Row* r = rowOf(path.toStdString());
-    const auto* e = r ? LocalSettings::any(r->path) : nullptr;
+    const Row* row = rowOf(path.toStdString());
+    const auto* any = row ? LocalSettings::any(row->path) : nullptr;
 
-    if (!e || !whyNotChange(r).isEmpty() || option < 0 || option >= int(e->choices.size()))
+    if (!any || !whyNotChange(row).isEmpty() || option < 0 || option >= int(any->choices.size()))
     {
         return refill();
     }
 
     m_chosen = path;
-    put(r->path, e->choices[std::size_t(option)]);
+    put(row->path, any->choices[std::size_t(option)]);
 }
 
 void SettingsDesk::change()
 {
-    const Row* r = row();
+    const Row* currentRow = row();
 
-    if (!r || !whyNotChange().isEmpty())
+    if (!currentRow || !whyNotChange().isEmpty())
     {
         return;
     }
 
-    const Now n = now(*r);
-    const auto* e = LocalSettings::any(r->path);
+    const Now currentNow = now(*currentRow);
+    const auto* any = LocalSettings::any(currentRow->path);
 
     if (!opens())
     {
-        return put(r->path, !n.value.asBool());
+        return put(currentRow->path, !currentNow.value.asBool());
     }
 
-    m_form.begin(*e, n.value, current()->everybody() ? tr("Everybody at this computer") : tr("Only me"), {},
-                 [this, path = r->path](const Json& value)
+    m_form.begin(*any, currentNow.value, current()->everybody() ? tr("Everybody at this computer") : tr("Only me"), {},
+                 [this, path = currentRow->path](const Json& value)
                  {
                      put(path, value);
                      m_form.answer({});
@@ -601,16 +601,16 @@ void SettingsDesk::lookAround(Agent* a)
 
 void SettingsDesk::offer()
 {
-    const Agent* a = current();
+    const Agent* agent = current();
 
-    if (!a || a->known.isNull())
+    if (!agent || agent->known.isNull())
     {
         return;
     }
 
     QMap<QString, QStringList> all;
 
-    for (const auto& [path, names] : a->known.object())
+    for (const auto& [path, names] : agent->known.object())
     {
         QStringList words;
 
@@ -728,16 +728,16 @@ void SettingsDesk::apply(const std::string& name, const std::string& text)
     };
 
     const auto it = std::ranges::find_if(m_agents, hasName);
-    const Agent& a = **it;
+    const Agent& agent = **it;
     AgentHelper::Job job
     {
-        a.view()["program"].asString(),
+        agent.view()["program"].asString(),
         "settings-apply",
         "--changes",
-        { "--config", a.view()["config"].asString() },
+        { "--config", agent.view()["config"].asString() },
         text,
         tr("Updraft wants to change its settings.").toStdString(),
-        a.everybody()
+        agent.everybody()
     };
 
     auto err = [self = QPointer(this), name](const AgentHelper::Result& r)
@@ -805,15 +805,15 @@ void SettingsDesk::say(const QString& text, int tone)
 
 QString SettingsDesk::said() const
 {
-    const Agent* a = current();
+    const Agent* agent = current();
 
-    if (!m_said.isEmpty() || !a)
+    if (!m_said.isEmpty() || !agent)
     {
         return m_said;
     }
 
-    const QString undone = q(a->view()["undone"].asString());
-    return undone.isEmpty() || undone == a->undone
+    const QString undone = q(agent->view()["undone"].asString());
+    return undone.isEmpty() || undone == agent->undone
                ? QString()
                : tr("The last change was taken back, the updater did not start with it: %1").arg(undone);
 }
@@ -835,14 +835,14 @@ void SettingsDesk::dismiss()
 
 QString SettingsDesk::whyNotJoin() const
 {
-    const Agent* a = current();
+    const Agent* agent = current();
 
-    if (!a || a->view().isNull())
+    if (!agent || agent->view().isNull())
     {
         return AgentHelper::installed().empty() ? tr("The updater is not on this computer.") : QString();
     }
 
-    const std::string program = std::filesystem::path(a->view()["program"].asString()).stem().string();
+    const std::string program = std::filesystem::path(agent->view()["program"].asString()).stem().string();
     return program == "updraftd" ? QString() : tr("The updater inside this window can't.");
 }
 
@@ -853,10 +853,10 @@ void SettingsDesk::beginJoin()
         return;
     }
 
-    const Agent* a = current();
-    const bool runs = a && !a->view().isNull();
-    m_join.about(runs ? a->view()["program"].asString() : AgentHelper::installed(),
-                 runs ? a->view()["config"].asString() : std::string(), !runs || a->everybody());
+    const Agent* agent = current();
+    const bool runs = agent && !agent->view().isNull();
+    m_join.about(runs ? agent->view()["program"].asString() : AgentHelper::installed(),
+                 runs ? agent->view()["config"].asString() : std::string(), !runs || agent->everybody());
     m_join.begin();
 }
 

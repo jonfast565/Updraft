@@ -15,12 +15,12 @@ void Sql::replaceAll(std::string& s, std::string_view from, std::string_view to)
 
 std::string Sql::forEngine(std::string_view portable, Engine e)
 {
-    std::string s(portable);
+    std::string text(portable);
     const bool pg = e == Engine::Postgres;
-    replaceAll(s, "$ID", pg ? "BIGSERIAL PRIMARY KEY" : "INTEGER PRIMARY KEY");
-    replaceAll(s, "$BLOB", pg ? "BYTEA" : "BLOB");
-    replaceAll(s, "$REAL", pg ? "DOUBLE PRECISION" : "REAL");
-    return s;
+    replaceAll(text, "$ID", pg ? "BIGSERIAL PRIMARY KEY" : "INTEGER PRIMARY KEY");
+    replaceAll(text, "$BLOB", pg ? "BYTEA" : "BLOB");
+    replaceAll(text, "$REAL", pg ? "DOUBLE PRECISION" : "REAL");
+    return text;
 }
 
 } // namespace updraft::db

@@ -68,10 +68,10 @@ int SfxCommand::signInPlace(const std::string& cmd, const std::string& outFile, 
     const std::string program = argv.front();
     argv.erase(argv.begin());
 
-    const auto r = base::Process::run(program, argv);
-    if (!r.ok())
+    const auto result = base::Process::run(program, argv);
+    if (!result.ok())
     {
-        std::cerr << "error: the signing command failed:\n" << (r.started ? r.output : r.error) << "\n";
+        std::cerr << "error: the signing command failed:\n" << (result.started ? result.output : result.error) << "\n";
         return kFail;
     }
 
@@ -102,8 +102,8 @@ int SfxCommand::signInPlace(const std::string& cmd, const std::string& outFile, 
 
 int SfxCommand::run(const std::vector<std::string>& args)
 {
-    base::CommandLine p("updraftctl sfx", "A single-file installer: the setup stub with the package appended");
-    p.add({ "stub", "file", "setup executable to use as the stub (default: updraft-setup next to updraftctl)", "" })
+    base::CommandLine line("updraftctl sfx", "A single-file installer: the setup stub with the package appended");
+    line.add({ "stub", "file", "setup executable to use as the stub (default: updraft-setup next to updraftctl)", "" })
         .add({ "output", "file", "Output installer", "", { "o" } })
         .add({ "signature", "file", "package signature to embed (default: FILE.upkg.sig when it exists)", "" })
         .add(
@@ -115,49 +115,49 @@ int SfxCommand::run(const std::vector<std::string>& args)
         .positionals(0, 64, "FILE.upkg");
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n";
         return kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << p.helpText();
+        std::cout << line.helpText();
         return kOk;
     }
 
-    if (p.positional().size() != 1)
+    if (line.positional().size() != 1)
     {
         std::cerr << "error: expected 1 argument(s)\n";
         return kUsage;
     }
 
-    if (!p.isSet("output"))
+    if (!line.isSet("output"))
     {
         std::cerr << "error: sfx needs -o\n";
         return kUsage;
     }
 
-    const std::string stub = p.value("stub").empty() ? defaultStub() : p.value("stub");
-    const std::string pkgPath = p.positional()[0];
-    const std::string outFile = p.value("output");
-    const std::string sigPath = p.isSet("signature") ? p.value("signature") : pkgPath + ".sig";
+    const std::string stub = line.value("stub").empty() ? defaultStub() : line.value("stub");
+    const std::string pkgPath = line.positional()[0];
+    const std::string outFile = line.value("output");
+    const std::string sigPath = line.isSet("signature") ? line.value("signature") : pkgPath + ".sig";
     std::string signature;
 
     if (exists(sigPath))
     {
-        const auto s = Fs::readFile(sigPath, updraft::CarriedProof::kMaxBytes);
+        const auto content = Fs::readFile(sigPath, updraft::CarriedProof::kMaxBytes);
 
-        if (!s)
+        if (!content)
         {
             std::cerr << "error: cannot read " << sigPath << "\n";
             return kFail;
         }
 
-        signature = *s;
+        signature = *content;
     }
-    else if (p.isSet("signature"))
+    else if (line.isSet("signature"))
     {
         std::cerr << "error: " << sigPath << " does not exist\n";
         return kFail;
@@ -168,16 +168,16 @@ int SfxCommand::run(const std::vector<std::string>& args)
                   << " has no .sig; installers with a root certificate built in will refuse it\n";
     }
 
-    const auto r = pkg::Sfx::write(stub, pkgPath, outFile, signature);
-    if (!r)
+    const auto written = pkg::Sfx::write(stub, pkgPath, outFile, signature);
+    if (!written)
     {
-        std::cerr << "error: " << r.error().message << "\n";
+        std::cerr << "error: " << written.error().message << "\n";
         return kFail;
     }
 
-    if (p.isSet("sign-cmd"))
+    if (line.isSet("sign-cmd"))
     {
-        if (const int code = signInPlace(p.value("sign-cmd"), outFile, pkgPath); code != kOk)
+        if (const int code = signInPlace(line.value("sign-cmd"), outFile, pkgPath); code != kOk)
         {
             return code;
         }

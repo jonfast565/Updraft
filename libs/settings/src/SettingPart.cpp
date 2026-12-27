@@ -14,7 +14,7 @@ using base::Text;
 
 std::string SettingPart::read(const Json& entry) const
 {
-    const Json v = key.empty() ? entry : SettingsSchema::at(entry, key);
+    const Json json = key.empty() ? entry : SettingsSchema::at(entry, key);
 
     if (kind == Secret)
     {
@@ -23,24 +23,24 @@ std::string SettingPart::read(const Json& entry) const
 
     if (kind == Number)
     {
-        return v.integer() ? std::to_string(*v.integer()) : std::string();
+        return json.integer() ? std::to_string(*json.integer()) : std::string();
     }
 
     if (kind == Days)
     {
-        return base::Text::join(Words::days(v), " ");
+        return base::Text::join(Words::days(json), " ");
     }
 
     if (kind == Text || kind == Block)
     {
-        return v.asString();
+        return json.asString();
     }
 
     if (kind == Lines)
     {
         std::vector<std::string> all;
 
-        for (const Json& one : v.array())
+        for (const Json& one : json.array())
         {
             all.push_back(one.asString());
         }
@@ -48,14 +48,14 @@ std::string SettingPart::read(const Json& entry) const
         return base::Text::join(all, "\n");
     }
 
-    const auto it = std::find(values.begin(), values.end(), v);
+    const auto it = std::find(values.begin(), values.end(), json);
     return std::to_string(which ? which(entry) : it == values.end() ? 0 : int(it - values.begin()));
 }
 
 bool SettingPart::isSet(const Json& entry) const
 {
-    const Json v = key.empty() ? entry : SettingsSchema::at(entry, key);
-    return kind == Secret ? LocalSettings::isKept(v) || !v.asString().empty() : !read(entry).empty();
+    const Json json = key.empty() ? entry : SettingsSchema::at(entry, key);
+    return kind == Secret ? LocalSettings::isKept(json) || !json.asString().empty() : !read(entry).empty();
 }
 
 std::string SettingPart::problem(const std::string& typed) const
@@ -118,43 +118,43 @@ void SettingPart::write(Json* entry, const std::string& typed) const
         return SettingsSchema::set(entry, key, problem(typed).empty() ? Json(typed) : Json(""));
     }
 
-    Json v;
+    Json json;
 
     if (kind == Choice)
     {
-        v = values.at(std::size_t(std::clamp<std::int64_t>(n, 0, std::int64_t(values.size()) - 1)));
+        json = values.at(std::size_t(std::clamp<std::int64_t>(n, 0, std::int64_t(values.size()) - 1)));
     }
     else if (one.empty() || !problem(typed).empty())
     {
-        v = Json();
+        json = Json();
     }
     else if (kind == Text || kind == Secret)
     {
-        v = Json(one);
+        json = Json(one);
     }
     else if (kind == Number)
     {
-        v = Json(n);
+        json = Json(n);
     }
     else
     {
-        v = Json(Json::Array{});
+        json = Json(Json::Array{});
 
         for (const std::string& line : base::Text::split(one, kind == Days ? ' ' : '\n'))
         {
-            if (const std::string l = base::Text::trimmed(line); !l.empty())
+            if (const std::string trimmed = base::Text::trimmed(line); !trimmed.empty())
             {
-                v.push(l);
+                json.push(trimmed);
             }
         }
     }
 
     if (!key.empty())
     {
-        return SettingsSchema::set(entry, key, std::move(v));
+        return SettingsSchema::set(entry, key, std::move(json));
     }
 
-    *entry = !v.isNull() ? std::move(v) : kind == Lines ? Json(Json::Array{}) : Json("");
+    *entry = !json.isNull() ? std::move(json) : kind == Lines ? Json(Json::Array{}) : Json("");
 }
 
 } // namespace updraft::settings

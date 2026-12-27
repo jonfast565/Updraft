@@ -47,33 +47,33 @@ class TstManagedSystem
 public:
     void systemdsServicesAreListed()
     {
-        ManagedSystemFake f;
-        f.on("systemctl show --property=Version", { ManagedSystemFake::said("Version=257\n") });
-        f.on(
+        ManagedSystemFake fake;
+        fake.on("systemctl show --property=Version", { ManagedSystemFake::said("Version=257\n") });
+        fake.on(
             "systemctl list-unit-files",
             {
                 ManagedSystemFake::said(
                   "ssh.service enabled enabled\nsshd.service alias -\ngetty@.service enabled enabled\nold.service disabled enabled\n")
             });
-        f.on("systemctl list-units",
-             {
-                 ManagedSystemFake::said(
-                   "getty@tty1.service loaded active running Getty\nself.service loaded active running X\n")
-             });
-        f.on("systemctl show --property=Id",
-             {
-                 ManagedSystemFake::said(
-                   unit("ssh.service", "active", "running", "enabled", 89, "a") +
-                   unit("ssh.service", "active", "running", "enabled", 89, "a") +
-                   unit("getty@tty1.service", "failed", "failed", "static", 0, "b") +
-                   unit("old.service", "inactive", "dead", "disabled", 0, "") +
-                   unit("self.service", "active", "running", "enabled", 77, "c") +
-                   unit("once.service", "active", "exited", "enabled", 0, "d", "RefuseManualStop=yes\n") +
-                   unit("systemd-journald.service", "active", "running", "static", 28, "e") +
-                   "Id=gone.service\nLoadState=not-found\n\n")
-             });
-        SystemdMachine m(f.tools());
-        const auto all = m.services();
+        fake.on("systemctl list-units",
+                {
+                    ManagedSystemFake::said(
+                      "getty@tty1.service loaded active running Getty\nself.service loaded active running X\n")
+                });
+        fake.on("systemctl show --property=Id",
+                {
+                    ManagedSystemFake::said(
+                      unit("ssh.service", "active", "running", "enabled", 89, "a") +
+                      unit("ssh.service", "active", "running", "enabled", 89, "a") +
+                      unit("getty@tty1.service", "failed", "failed", "static", 0, "b") +
+                      unit("old.service", "inactive", "dead", "disabled", 0, "") +
+                      unit("self.service", "active", "running", "enabled", 77, "c") +
+                      unit("once.service", "active", "exited", "enabled", 0, "d", "RefuseManualStop=yes\n") +
+                      unit("systemd-journald.service", "active", "running", "static", 28, "e") +
+                      "Id=gone.service\nLoadState=not-found\n\n")
+                });
+        SystemdMachine machine(fake.tools());
+        const auto all = machine.services();
         REQUIRE((all.reason.empty() &&
                  all.items.size() == 6)); // the alias is the same service, and what is not there is none
         const auto at = [&](const char* name)
@@ -100,7 +100,7 @@ public:
             return Text::contains(l, "getty@.service");
         };
 
-        REQUIRE(std::ranges::none_of(f.asked,
+        REQUIRE(std::ranges::none_of(fake.asked,
                                      matches)); // a template fails the whole question
         ManagedSystemFake other;
         UPDRAFT_COMPARE(SystemdMachine(other.tools()).services().reason, std::string("unsupported"));
@@ -122,9 +122,9 @@ public:
             REQUIRE_MESSAGE(SystemdMachine::validName(good), good);
         }
 
-        ManagedSystemFake f;
-        UPDRAFT_COMPARE(SystemdMachine(f.tools()).act(ServiceOp::Stop, "--all"), std::string("no-service"));
-        REQUIRE(f.asked.empty());
+        ManagedSystemFake fake;
+        UPDRAFT_COMPARE(SystemdMachine(fake.tools()).act(ServiceOp::Stop, "--all"), std::string("no-service"));
+        REQUIRE(fake.asked.empty());
     }
 
     // What is said is what became of it.
@@ -139,10 +139,10 @@ public:
         const auto busy = ManagedSystemFake::said(unit("a.service", "deactivating", "stop", "enabled", 9, "1"));
         const auto act = [](ServiceOp op, std::deque<Outcome> looks, const Outcome& told = ManagedSystemFake::said(""))
         {
-            ManagedSystemFake f;
-            f.on("systemctl show", std::move(looks));
-            f.on("systemctl", { told });
-            return SystemdMachine(f.tools()).act(op, "a.service");
+            ManagedSystemFake fake;
+            fake.on("systemctl show", std::move(looks));
+            fake.on("systemctl", { told });
+            return SystemdMachine(fake.tools()).act(op, "a.service");
         };
 
         UPDRAFT_COMPARE(act(ServiceOp::Stop, { up("1"), busy, busy, down }), std::string());
@@ -172,38 +172,40 @@ public:
     // By another name it is still the agent.
     void theAgentDoesNotStopItself()
     {
-        ManagedSystemFake f;
-        f.on("systemctl show",
-             { ManagedSystemFake::said(unit("updraftd.service", "active", "running", "enabled", 5, "1")) });
-        UPDRAFT_COMPARE(SystemdMachine(f.tools()).act(ServiceOp::Restart, "alias.service"), std::string("own-service"));
-        REQUIRE(!f.wasAsked("systemctl restart"));
+        ManagedSystemFake fake;
+        fake.on("systemctl show",
+                { ManagedSystemFake::said(unit("updraftd.service", "active", "running", "enabled", 5, "1")) });
+        UPDRAFT_COMPARE(SystemdMachine(fake.tools()).act(ServiceOp::Restart, "alias.service"),
+                        std::string("own-service"));
+        REQUIRE(!fake.wasAsked("systemctl restart"));
     }
 
     void theJournalIsReadFromItsEnd()
     {
-        ManagedSystemFake f;
-        f.on(
+        ManagedSystemFake fake;
+        fake.on(
             "journalctl -q --no-pager -o json --output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_COMM,_SYSTEMD_UNIT -p 6 -r --since=@",
             {
                 ManagedSystemFake::said(journal(30, 3, "sshd", "Failed c") + journal(20, 6, "cron", "failed b") +
                                         journal(10, 6, "sshd", "failed a"))
             });
-        f.on(
+        fake.on(
             "journalctl -q --no-pager -o json --output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_COMM,_SYSTEMD_UNIT -p 6 -f --no-tail --after-cursor=c30",
             { ManagedSystemFake::said(journal(40, 6, "sshd", "failed d") + journal(41, 6, "sshd", "fine")) });
-        Heard h;
+        Heard heard;
         const std::string why =
-            SystemdMachine(f.tools()).log({ 60, LogLevel::Info, "SSHD.service", "FAILED", 200, true }, h.sink());
+            SystemdMachine(fake.tools()).log({ 60, LogLevel::Info, "SSHD.service", "FAILED", 200, true }, heard.sink());
         UPDRAFT_COMPARE(why, std::string("log-ended")); // it was to go on, and did not
-        REQUIRE((h.past == std::vector<std::string>{ "" } && h.before == 2 && h.lines.size() == 3));
-        REQUIRE((h.lines[0].text == "failed a" && h.lines[1].text == "Failed c" && h.lines[2].text == "failed d"));
-        REQUIRE((h.lines[0].ms == 10000 && h.lines[1].level == LogLevel::Error));
+        REQUIRE((heard.past == std::vector<std::string>{ "" } && heard.before == 2 && heard.lines.size() == 3));
+        REQUIRE((heard.lines[0].text == "failed a" && heard.lines[1].text == "Failed c" &&
+                 heard.lines[2].text == "failed d"));
+        REQUIRE((heard.lines[0].ms == 10000 && heard.lines[1].level == LogLevel::Error));
         const auto matches = [](const std::string& l)
         {
             return Text::contains(Text::lower(l), "failed") || Text::contains(l, "SSHD");
         };
 
-        REQUIRE(std::ranges::none_of(f.asked,
+        REQUIRE(std::ranges::none_of(fake.asked,
                                      matches)); // no program sees what is looked for
     }
 
@@ -216,30 +218,30 @@ public:
             all += journal(i, 6, "app", "line");
         }
 
-        ManagedSystemFake f;
-        f.on("journalctl", { ManagedSystemFake::said(all) });
-        Heard h;
-        UPDRAFT_COMPARE(SystemdMachine(f.tools()).log({ 60, LogLevel::Info, {}, {}, 2000, false }, h.sink()),
+        ManagedSystemFake fake;
+        fake.on("journalctl", { ManagedSystemFake::said(all) });
+        Heard heard;
+        UPDRAFT_COMPARE(SystemdMachine(fake.tools()).log({ 60, LogLevel::Info, {}, {}, 2000, false }, heard.sink()),
                         std::string());
-        REQUIRE((h.past == std::vector<std::string>{ Machine::kCut } && h.lines.size() == std::size_t(2000)));
-        REQUIRE((h.lines.back().ms == 5000000 && h.lines.front().ms == 3001000));
+        REQUIRE((heard.past == std::vector<std::string>{ Machine::kCut } && heard.lines.size() == std::size_t(2000)));
+        REQUIRE((heard.lines.back().ms == 5000000 && heard.lines.front().ms == 3001000));
     }
 
     void aSearchEndedByHandKeepsWhatItFound()
     {
-        ManagedSystemFake f;
-        f.on("journalctl",
+        ManagedSystemFake fake;
+        fake.on("journalctl",
         {
             ManagedSystemFake::said(journal(30, 3, "a", "three") + journal(20, 3, "a", "two") +
                                     journal(10, 3, "a", "one"))
         });
-        Heard h;
-        h.enoughAt = 2;
-        UPDRAFT_COMPARE(SystemdMachine(f.tools()).log({ 60, LogLevel::Error, {}, {}, 200, false }, h.sink()),
+        Heard heard;
+        heard.enoughAt = 2;
+        UPDRAFT_COMPARE(SystemdMachine(fake.tools()).log({ 60, LogLevel::Error, {}, {}, 200, false }, heard.sink()),
                         std::string());
-        REQUIRE(h.past == std::vector<std::string>{ Machine::kEarly });
-        REQUIRE((h.reached == std::vector<std::int64_t>{ 30000, 20000 } && h.lines.size() == 2 &&
-                 h.lines[0].text == "two"));
+        REQUIRE(heard.past == std::vector<std::string>{ Machine::kEarly });
+        REQUIRE((heard.reached == std::vector<std::int64_t>{ 30000, 20000 } && heard.lines.size() == 2 &&
+                 heard.lines[0].text == "two"));
 
         ManagedSystemFake mac;
         mac.on(
@@ -249,20 +251,20 @@ public:
                   R"({"timestamp":"2026-12-25 15:19:59.956007-0500","messageType":"Error","eventMessage":"newest","processImagePath":"/x","subsystem":""})"
                   "\n")
             });
-        Heard m;
-        m.enoughAt = 1; // after the first slice
-        UPDRAFT_COMPARE(LaunchdMachine(mac.tools()).log({ 60, LogLevel::Error, {}, {}, 200, false }, m.sink()),
+        Heard otherHeard;
+        otherHeard.enoughAt = 1; // after the first slice
+        UPDRAFT_COMPARE(LaunchdMachine(mac.tools()).log({ 60, LogLevel::Error, {}, {}, 200, false }, otherHeard.sink()),
                         std::string());
-        REQUIRE(
-            (m.past == std::vector<std::string>{ Machine::kEarly } && m.lines.size() == 1 && m.reached.size() == 1));
+        REQUIRE((otherHeard.past == std::vector<std::string>{ Machine::kEarly } && otherHeard.lines.size() == 1 &&
+                 otherHeard.reached.size() == 1));
     }
 
     void whatIsNoTextIsStillRead()
     {
-        const auto e = SystemdMachine::entry(
+        const auto entry = SystemdMachine::entry(
             R"({"PRIORITY":"6","MESSAGE":[104,105,255,10,27],"_COMM":"x","__REALTIME_TIMESTAMP":"1000"})");
-        REQUIRE((e && e->line.source == "x"));
-        const std::string text = Limits::tidy(e->line).text;
+        REQUIRE((entry && entry->line.source == "x"));
+        const std::string text = Limits::tidy(entry->line).text;
         REQUIRE((text.starts_with("hi") && Text::sanitizeUtf8(text) == text && text.find('\x1b') == std::string::npos));
         REQUIRE(!SystemdMachine::entry(R"({"PRIORITY":"6","MESSAGE":null})"));
         REQUIRE(!SystemdMachine::entry("-- No entries --"));
@@ -270,20 +272,20 @@ public:
 
     void launchdsServicesAreListed()
     {
-        ManagedSystemFake f;
-        f.on(
+        ManagedSystemFake fake;
+        fake.on(
             "launchctl print system",
             {
                 ManagedSystemFake::said(
                   "system = {\n\ttype = system\n\tservices = {\n\t\t       0      - \tcom.example.idle\n\t\t     868      - \torg.example.up\n\t\t   40257   (pe) \tcom.apple.thing\n\t\t      77      - \tcom.updraft.agent\n\t}\n\tother = {\n\t\t 5 - \tnot.one\n\t}\n}\n")
             });
-        f.on(
+        fake.on(
             "launchctl print-disabled system",
             {
                 ManagedSystemFake::said(
                   "\tdisabled services = {\n\t\t\"com.example.idle\" => disabled\n\t\t\"org.example.off\" => disabled\n\t\t\"org.example.up\" => enabled\n\t}\n")
             });
-        const auto all = LaunchdMachine(f.tools()).services();
+        const auto all = LaunchdMachine(fake.tools()).services();
         const auto at = [&](const char* name)
         {
             const auto hasName = [&](const Service& s)
@@ -300,10 +302,10 @@ public:
         REQUIRE((at("com.example.idle").state == ServiceState::Stopped &&
                  at("com.example.idle").atStart == AtStart::Off && at("org.example.off").atStart == AtStart::Off));
         REQUIRE((at("com.apple.thing").fixed == "system-service" && at("com.updraft.agent").fixed == "own-service"));
-        UPDRAFT_COMPARE(LaunchdMachine(f.tools()).act(ServiceOp::Stop, "com.apple.thing"),
+        UPDRAFT_COMPARE(LaunchdMachine(fake.tools()).act(ServiceOp::Stop, "com.apple.thing"),
                         std::string("system-service"));
-        UPDRAFT_COMPARE(LaunchdMachine(f.tools()).act(ServiceOp::Stop, "not.there"), std::string("no-service"));
-        REQUIRE(!f.wasAsked("launchctl kill"));
+        UPDRAFT_COMPARE(LaunchdMachine(fake.tools()).act(ServiceOp::Stop, "not.there"), std::string("no-service"));
+        REQUIRE(!fake.wasAsked("launchctl kill"));
     }
 
     // launchd as it is: a service with KeepAlive comes back after a signal, one that is disabled can't be loaded, one
@@ -319,19 +321,19 @@ public:
 
         SystemTools tools()
         {
-            SystemTools t;
-            t.run = [this](const std::string& p, const std::vector<std::string>& a)
+            SystemTools systemTools;
+            systemTools.run = [this](const std::string& p, const std::vector<std::string>& a)
             {
                 return p == "/usr/bin/plutil" ? label(a.back()) : launchctl(a);
             };
 
-            t.pause = [](std::chrono::milliseconds) {};
-            t.processes = []
+            systemTools.pause = [](std::chrono::milliseconds) {};
+            systemTools.processes = []
             {
                 return std::vector<manage::Process>();
             };
 
-            return t;
+            return systemTools;
         }
 
         static Outcome label(const std::string& file)
@@ -398,28 +400,28 @@ public:
 
     void aServiceLaunchdKeepsAliveStaysOff()
     {
-        Launchd d;
+        Launchd launchd;
 
         for (const char* f : { "a.plist", "z.plist", "notes.txt" })
         {
-            REQUIRE(base::Fs::writeFileAtomic(d.dir.filePath(f), "x"));
+            REQUIRE(base::Fs::writeFileAtomic(launchd.dir.filePath(f), "x"));
         }
 
-        LaunchdMachine m(d.tools());
-        m.daemons = d.dir.path();
+        LaunchdMachine machine(launchd.tools());
+        machine.daemons = launchd.dir.path();
         const auto act = [&](ServiceOp op)
         {
-            return m.act(op, "org.example.up");
+            return machine.act(op, "org.example.up");
         };
 
         UPDRAFT_COMPARE(act(ServiceOp::Stop), std::string("comes-back")); // it is still to start: said, not hidden
-        REQUIRE((act(ServiceOp::Disable).empty() && act(ServiceOp::Stop).empty() && !d.up));
+        REQUIRE((act(ServiceOp::Disable).empty() && act(ServiceOp::Stop).empty() && !launchd.up));
         UPDRAFT_COMPARE(act(ServiceOp::Start), std::string("failed")); // launchd starts nothing that is disabled
-        d.told.clear();
-        REQUIRE((act(ServiceOp::Enable).empty() && d.up));
-        REQUIRE(d.told == std::vector<std::string>
+        launchd.told.clear();
+        REQUIRE((act(ServiceOp::Enable).empty() && launchd.up));
+        REQUIRE(launchd.told == std::vector<std::string>
         {
-            "enable system/org.example.up", "bootstrap system " + d.dir.path() + "/z.plist"
+            "enable system/org.example.up", "bootstrap system " + launchd.dir.path() + "/z.plist"
         });
         REQUIRE((act(ServiceOp::Start).empty() && act(ServiceOp::Restart).empty()));
     }
@@ -433,24 +435,26 @@ public:
                    R"(","processImagePath":"\/usr\/libexec\/logd","subsystem":"com.example"})" + "\n";
         };
 
-        ManagedSystemFake f;
+        ManagedSystemFake fake;
         const auto tail = ManagedSystemFake::said("{\"count\":1,\"finished\":1}\n");
-        f.on("log show",
-             {
-                 ManagedSystemFake::said(line("15:19:59", "Default", "newest")),
-                 ManagedSystemFake::said(line("15:10:00", "Error", "older") + line("15:11:00", "Default", "old")), tail
-             });
-        f.on("log stream", { ManagedSystemFake::said("Filtering the log data\n" + line("15:20:10", "Fault", "live")) });
-        Heard h;
-        LaunchdMachine(f.tools()).log({ 60, LogLevel::Info, "com.example", {}, 200, true }, h.sink());
-        REQUIRE_MESSAGE(h.lines.size() == 4, h.lines.size());
-        REQUIRE((h.lines[0].text == "older" && h.lines[1].text == "old" && h.lines[2].text == "newest" &&
-                 h.lines[3].text == "live" && h.before == 3));
-        REQUIRE((h.lines[0].source == "logd" && h.lines[0].level == LogLevel::Error &&
-                 h.lines[2].level == LogLevel::Info && h.lines[2].ms == 1798229999956));
-        REQUIRE(h.past == std::vector<std::string>{ "" });
-        REQUIRE((h.reached.size() > 3 && std::is_sorted(h.reached.rbegin(), h.reached.rend()) &&
-                 h.reached.front() - h.reached.back() == 59 * 60 * 1000));
+        fake.on("log show",
+                {
+                    ManagedSystemFake::said(line("15:19:59", "Default", "newest")),
+                    ManagedSystemFake::said(line("15:10:00", "Error", "older") + line("15:11:00", "Default", "old")),
+                    tail
+                });
+        fake.on("log stream",
+                { ManagedSystemFake::said("Filtering the log data\n" + line("15:20:10", "Fault", "live")) });
+        Heard heard;
+        LaunchdMachine(fake.tools()).log({ 60, LogLevel::Info, "com.example", {}, 200, true }, heard.sink());
+        REQUIRE_MESSAGE(heard.lines.size() == 4, heard.lines.size());
+        REQUIRE((heard.lines[0].text == "older" && heard.lines[1].text == "old" && heard.lines[2].text == "newest" &&
+                 heard.lines[3].text == "live" && heard.before == 3));
+        REQUIRE((heard.lines[0].source == "logd" && heard.lines[0].level == LogLevel::Error &&
+                 heard.lines[2].level == LogLevel::Info && heard.lines[2].ms == 1798229999956));
+        REQUIRE(heard.past == std::vector<std::string>{ "" });
+        REQUIRE((heard.reached.size() > 3 && std::is_sorted(heard.reached.rbegin(), heard.reached.rend()) &&
+                 heard.reached.front() - heard.reached.back() == 59 * 60 * 1000));
     }
 
     void procIsRead()
@@ -482,9 +486,10 @@ public:
 
         std::ranges::sort(all, byPid);
         UPDRAFT_COMPARE(all.size(), std::size_t(3));
-        const auto& p = all[0];
-        REQUIRE((p.pid == 42 && p.parent == 1 && p.name == "a) b (c)" && p.command == "prog --x y z" &&
-                 p.user == "4242424" && p.started == 5555 && p.cpuMs == 370 && p.memory == 40960 && p.fixed.empty()));
+        const auto& one = all[0];
+        REQUIRE((one.pid == 42 && one.parent == 1 && one.name == "a) b (c)" && one.command == "prog --x y z" &&
+                 one.user == "4242424" && one.started == 5555 && one.cpuMs == 370 && one.memory == 40960 &&
+                 one.fixed.empty()));
         REQUIRE((all[1].fixed == "system-process" && all[2].fixed == "own-process"));
     }
 
@@ -496,14 +501,14 @@ public:
         Outcome ended;
         const auto work = [&]
         {
-            base::Process::Options o;
-            o.timeoutMs = 60000;
-            o.onStarted = [&](std::int64_t id)
+            base::Process::Options options;
+            options.timeoutMs = 60000;
+            options.onStarted = [&](std::int64_t id)
             {
                 pid = id;
             };
 
-            ended = base::Process::run("/bin/sleep", { "50" }, o);
+            ended = base::Process::run("/bin/sleep", { "50" }, options);
         };
 
         std::thread runs(work);
@@ -548,7 +553,7 @@ public:
 
     void onlyOnesOwnProgramsAreListed()
     {
-        const auto p = [](std::uint64_t pid, const char* user, const char* name)
+        const auto otherOne = [](std::uint64_t pid, const char* user, const char* name)
         {
             manage::Process one;
             one.pid = pid;
@@ -557,16 +562,16 @@ public:
             return one;
         };
 
-        const auto own =
-            manage::ProcessTable::ownOf(
-            {
-                p(1, "root", "launchd"), p(7, "kim", "updraft"), p(8, "kim", "Editor"), p(9, "lee", "Editor"),
-                p(10, "kim", "loginwindow"), p(11, "", "ghost")
-            },
-                                        7);
+        const auto own = manage::ProcessTable::ownOf(
+        {
+            otherOne(1, "root", "launchd"), otherOne(7, "kim", "updraft"), otherOne(8, "kim", "Editor"),
+            otherOne(9, "lee", "Editor"), otherOne(10, "kim", "loginwindow"), otherOne(11, "", "ghost")
+        },
+                                                     7);
         UPDRAFT_COMPARE(own.size(), std::size_t(3));
         REQUIRE((own[0].fixed == "own-process" && own[1].fixed.empty() && own[2].fixed == "session-process"));
-        REQUIRE(manage::ProcessTable::ownOf({ p(1, "root", "launchd") }, 7).empty()); // not known whose it is: nothing
+        REQUIRE(manage::ProcessTable::ownOf({ otherOne(1, "root", "launchd") }, 7)
+                    .empty()); // not known whose it is: nothing
 
         if (!manage::ProcessTable::forPerson())
         {

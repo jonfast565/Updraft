@@ -43,14 +43,14 @@ std::optional<std::vector<HelpState>> HelpState::read(const Json& list)
 
     for (const Json& j : list.array())
     {
-        const auto s = stateOf(j["state"].asString());
+        const auto state = stateOf(j["state"].asString());
 
-        if (!s || !HelpRequest::validId(j["id"].asString()) || !Time::parseIso(j["at"].asString()))
+        if (!state || !HelpRequest::validId(j["id"].asString()) || !Time::parseIso(j["at"].asString()))
         {
             return std::nullopt;
         }
 
-        out.push_back({ j["id"].asString(), *s, j["at"].asString() });
+        out.push_back({ j["id"].asString(), *state, j["at"].asString() });
     }
 
     return out;

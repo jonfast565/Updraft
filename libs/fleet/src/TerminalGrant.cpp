@@ -7,14 +7,14 @@ using base::Json;
 
 bool TerminalGrant::read(const Json& o, TerminalGrant* out, std::string* why)
 {
-    TerminalGrant g;
+    TerminalGrant grant;
 
-    if (!readCommon(o, "terminal", {}, &g, why))
+    if (!readCommon(o, "terminal", {}, &grant, why))
     {
         return false;
     }
 
-    *out = std::move(g);
+    *out = std::move(grant);
     return true;
 }
 

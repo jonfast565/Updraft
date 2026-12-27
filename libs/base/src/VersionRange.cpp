@@ -11,10 +11,10 @@ namespace updraft::base
 
 std::optional<VersionRange> VersionRange::parse(std::string_view text)
 {
-    VersionRange r;
-    r.m_text = std::string(Grammar::trim(text));
+    VersionRange range;
+    range.m_text = std::string(Grammar::trim(text));
 
-    std::string_view rest = r.m_text;
+    std::string_view rest = range.m_text;
     while (!rest.empty())
     {
         const auto sep = rest.find_first_of(" \t\r\n,");
@@ -53,17 +53,17 @@ std::optional<VersionRange> VersionRange::parse(std::string_view text)
             part.remove_prefix(1);
         }
 
-        const auto v = Version::parse(part);
+        const auto version = Version::parse(part);
 
-        if (!v)
+        if (!version)
         {
             return std::nullopt;
         }
 
-        r.m_comparators.push_back({ op, *v });
+        range.m_comparators.push_back({ op, *version });
     }
 
-    return r;
+    return range;
 }
 
 bool VersionRange::contains(const Version& v) const

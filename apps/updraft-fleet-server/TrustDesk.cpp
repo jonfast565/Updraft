@@ -67,14 +67,14 @@ std::vector<Renewal> TrustDesk::waiting(std::vector<std::string>* texts) const
     const auto& file = m_trust.now().file();
     for (const std::string& text : all)
     {
-        auto r = Renewal::parse(text, nullptr);
+        auto renewal = Renewal::parse(text, nullptr);
 
-        if (!r || (file && file->holder(r->fingerprint())))
+        if (!renewal || (file && file->holder(renewal->fingerprint())))
         {
             continue; // granted
         }
 
-        out.push_back(std::move(*r));
+        out.push_back(std::move(*renewal));
         texts->push_back(text);
     }
 
@@ -95,20 +95,20 @@ TrustDesk::Answer TrustDesk::round() const
         return no(500, there.error().message);
     }
 
-    RenewalRound r;
-    r.json = there->json;
-    r.signature = there->signature;
-    r.roots = there->roots;
-    r.requests = waiting(&r.texts);
+    RenewalRound round;
+    round.json = there->json;
+    round.signature = there->signature;
+    round.roots = there->roots;
+    round.requests = waiting(&round.texts);
     const auto& file = m_trust.now().file();
     std::vector<const Account*> concerned;
 
-    for (const Renewal& one : r.requests)
+    for (const Renewal& one : round.requests)
     {
-        if (const Account* a = file ? file->find(one.account()) : nullptr;
-            a && std::ranges::find(concerned, a) == concerned.end())
+        if (const Account* account = file ? file->find(one.account()) : nullptr;
+            account && std::ranges::find(concerned, account) == concerned.end())
         {
-            concerned.push_back(a);
+            concerned.push_back(account);
         }
     }
 
@@ -125,9 +125,9 @@ TrustDesk::Answer TrustDesk::round() const
         };
 
         for (auto& m : updraft::publish::ReleaseFolder::manifests(
-                 m_updates, wanted, { RenewalRound::kMaxReleases, kMaxReleaseBytes }, &r.leftOut))
+                 m_updates, wanted, { RenewalRound::kMaxReleases, kMaxReleaseBytes }, &round.leftOut))
         {
-            r.releases.push_back({ std::move(m.json), std::move(m.signature) });
+            round.releases.push_back({ std::move(m.json), std::move(m.signature) });
         }
     }
 
@@ -135,26 +135,26 @@ TrustDesk::Answer TrustDesk::round() const
                                                : updraft::base::Fs::readFile(m_updates + "/" + updraft::Catalog::kName,
                                                                              updraft::Catalog::kMaxBytes))
     {
-        r.addGrants(*catalog);
+        round.addGrants(*catalog);
     }
 
-    return { 200, r.toJson().set("ok", true) };
+    return { 200, round.toJson().set("ok", true) };
 }
 
 TrustDesk::Answer TrustDesk::ask(const Json& body, const std::string& who, TimePoint now)
 {
     std::string why = "expected {\"request\"}";
-    const auto r = body["request"].isString() ? Renewal::parse(body["request"].asString(), &why) : std::nullopt;
+    const auto renewal = body["request"].isString() ? Renewal::parse(body["request"].asString(), &why) : std::nullopt;
 
-    if (!r)
+    if (!renewal)
     {
         return no(400, why);
     }
 
-    const Json done = Json().set("fingerprint", r->fingerprint()).set("ok", true);
+    const Json done = Json().set("fingerprint", renewal->fingerprint()).set("ok", true);
 
     const auto& file = m_trust.now().file();
-    if (file && file->holder(r->fingerprint()))
+    if (file && file->holder(renewal->fingerprint()))
     {
         return { 200, Json(done).set("granted", true) };
     }
@@ -165,7 +165,7 @@ TrustDesk::Answer TrustDesk::ask(const Json& body, const std::string& who, TimeP
         return rows && !rows->empty() ? (*rows)[0].integer(0) : kInAll;
     };
 
-    if (count("SELECT COUNT(*) FROM cert_requests WHERE fingerprint = ?", { r->fingerprint() }) > 0)
+    if (count("SELECT COUNT(*) FROM cert_requests WHERE fingerprint = ?", { renewal->fingerprint() }) > 0)
     {
         return { 200, done };
     }
@@ -176,13 +176,14 @@ TrustDesk::Answer TrustDesk::ask(const Json& body, const std::string& who, TimeP
         return no(429, "Too many requests are waiting. Have them granted or taken back first.");
     }
 
-    if (!m_db.execute("INSERT INTO cert_requests(fingerprint, account, request, who, asked) VALUES (?,?,?,?,?)",
-                      { r->fingerprint(), r->account(), body["request"].asString(), who, Time::toIso(now) }))
+    if (!m_db.execute(
+            "INSERT INTO cert_requests(fingerprint, account, request, who, asked) VALUES (?,?,?,?,?)",
+            { renewal->fingerprint(), renewal->account(), body["request"].asString(), who, Time::toIso(now) }))
     {
         return no(500, "the server could not keep the request");
     }
 
-    m_audit.changed("certificate-asked", r->account(), Json().set("key", r->fingerprint()), now);
+    m_audit.changed("certificate-asked", renewal->account(), Json().set("key", renewal->fingerprint()), now);
     return { 200, done };
 }
 

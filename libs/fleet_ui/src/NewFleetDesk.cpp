@@ -196,17 +196,17 @@ QString NewFleetDesk::whyNot(const QString& password, const QString& again) cons
 
 void NewFleetDesk::chooseCertificate()
 {
-    if (const QString f = m_pick(tr("Certificate (PEM)"), false); !f.isEmpty())
+    if (const QString pick = m_pick(tr("Certificate (PEM)"), false); !pick.isEmpty())
     {
-        set(&m_certificate, f);
+        set(&m_certificate, pick);
     }
 }
 
 void NewFleetDesk::chooseKey()
 {
-    if (const QString f = m_pick(tr("Its private key (PEM)"), false); !f.isEmpty())
+    if (const QString pick = m_pick(tr("Its private key (PEM)"), false); !pick.isEmpty())
     {
-        set(&m_certificateKey, f);
+        set(&m_certificateKey, pick);
     }
 }
 
@@ -247,7 +247,7 @@ void NewFleetDesk::make(const QString& password, const QString& again)
     m_step = Working;
     m_password = password;
 
-    NewFleet::Wanted w
+    NewFleet::Wanted wanted
     {
         plain(m_fleet),
         plain(m_user),
@@ -258,15 +258,15 @@ void NewFleetDesk::make(const QString& password, const QString& again)
 
     if (m_open)
     {
-        w.host = plain(m_host);
-        w.tlsCert = m_certificate.toStdString();
-        w.tlsKey = m_certificateKey.toStdString();
+        wanted.host = plain(m_host);
+        wanted.tlsCert = m_certificate.toStdString();
+        wanted.tlsKey = m_certificateKey.toStdString();
     }
 
     say(tr("Making the keys and starting the server"));
-    auto err = [this, w, made = m_new.get()](const std::atomic<bool>&) -> BackgroundJob::Finish
+    auto err = [this, wanted, made = m_new.get()](const std::atomic<bool>&) -> BackgroundJob::Finish
     {
-        const std::string why = made->serve(w);
+        const std::string why = made->serve(wanted);
         return [this, why]
         {
             if (!why.empty())

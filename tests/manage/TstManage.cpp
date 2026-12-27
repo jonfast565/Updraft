@@ -14,89 +14,89 @@ class TstManage
 public:
     void whatIsLongComesWhole()
     {
-        Rig r;
-        r.world.services.clear();
+        Rig rig;
+        rig.world.services.clear();
 
         for (int i = 0; i < 1500; ++i)
         {
-            r.world.services.push_back(
+            rig.world.services.push_back(
             {
                 "unit-" + std::to_string(i) + ".service", std::string(300, 't') + "\n\x1b[2J\xff",
                 ServiceState::Running, AtStart::Off, 1, ""
             });
         }
 
-        REQUIRE_MESSAGE(r.open(), r.said());
-        REQUIRE((r.welcome->control && r.welcome->system == "linux" && r.welcome->seconds == 1800));
-        r.v->list(What::Services);
-        r.v->list(What::Processes);
-        r.v->list(What::Sources);
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        REQUIRE((rig.welcome->control && rig.welcome->system == "linux" && rig.welcome->seconds == 1800));
+        rig.v->list(What::Services);
+        rig.v->list(What::Processes);
+        rig.v->list(What::Sources);
         const auto done = [&]
         {
-            return !r.sources.empty();
+            return !rig.sources.empty();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(done),
-                        r.said()); // answered in turn
-        UPDRAFT_COMPARE(r.services->size(), std::size_t(1500));
-        UPDRAFT_COMPARE(r.services->back().name, std::string("unit-1499.service"));
-        const std::string& title = r.services->front().title;
+        REQUIRE_MESSAGE(rig.waitFor(done),
+                        rig.said()); // answered in turn
+        UPDRAFT_COMPARE(rig.services->size(), std::size_t(1500));
+        UPDRAFT_COMPARE(rig.services->back().name, std::string("unit-1499.service"));
+        const std::string& title = rig.services->front().title;
         REQUIRE((title.find('\x1b') == std::string::npos && title.find('\n') == std::string::npos &&
                  Text::sanitizeUtf8(title) == title));
-        REQUIRE((r.processes->items.size() == 2 && r.processes->ms > 0 && r.processes->cores >= 1));
-        UPDRAFT_COMPARE(r.processes->items[1].command, std::string("worker --password secretword"));
-        UPDRAFT_COMPARE(r.sourcesReason, std::string("permission")); // what there is, and that it is not all
+        REQUIRE((rig.processes->items.size() == 2 && rig.processes->ms > 0 && rig.processes->cores >= 1));
+        UPDRAFT_COMPARE(rig.processes->items[1].command, std::string("worker --password secretword"));
+        UPDRAFT_COMPARE(rig.sourcesReason, std::string("permission")); // what there is, and that it is not all
     }
 
     void onlyWhatIsAllowedIsDone()
     {
-        Rig r;
-        REQUIRE_MESSAGE(r.open(), r.said());
-        UPDRAFT_COMPARE(r.answer(r.v->act(ServiceOp::Stop, "ssh.service")), std::string());
-        UPDRAFT_COMPARE(r.answer(r.v->act(ServiceOp::Stop, "updraftd.service")), std::string("own-service"));
-        UPDRAFT_COMPARE(r.answer(r.v->act(ServiceOp::Start, "none.service")), std::string("no-service"));
-        UPDRAFT_COMPARE(r.answer(r.v->endProcess(42, 999, false)),
+        Rig rig;
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Stop, "ssh.service")), std::string());
+        UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Stop, "updraftd.service")), std::string("own-service"));
+        UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Start, "none.service")), std::string("no-service"));
+        UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(42, 999, false)),
                         std::string("gone")); // its number, but another process
-        UPDRAFT_COMPARE(r.answer(r.v->endProcess(1, 7, true)), std::string("system-process"));
-        UPDRAFT_COMPARE(r.answer(r.v->endProcess(42, 1000, true)), std::string());
-        UPDRAFT_COMPARE(r.world.told, (std::vector<std::string>{ "Stop ssh.service", "kill 42/1000" }));
-        const std::string record = Text::join(r.acted, "\n");
+        UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(1, 7, true)), std::string("system-process"));
+        UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(42, 1000, true)), std::string());
+        UPDRAFT_COMPARE(rig.world.told, (std::vector<std::string>{ "Stop ssh.service", "kill 42/1000" }));
+        const std::string record = Text::join(rig.acted, "\n");
         REQUIRE_MESSAGE(Text::contains(record, "Kill process 42 (worker)"), record);
         REQUIRE(
             (Text::contains(record, "Stop updraftd.service: own-service") && !Text::contains(record, "secretword")));
-        r.v->end();
+        rig.v->end();
         const auto done = [&]
         {
-            return r.summary.has_value();
+            return rig.summary.has_value();
         };
 
-        REQUIRE(r.waitFor(done));
-        REQUIRE((r.summary->reason == "ended-by-viewer" && r.summary->acts == 6 && r.summary->started));
+        REQUIRE(rig.waitFor(done));
+        REQUIRE((rig.summary->reason == "ended-by-viewer" && rig.summary->acts == 6 && rig.summary->started));
     }
 
     void lookingIsNotDoing()
     {
-        Rig r;
-        r.host.control = false;
-        REQUIRE_MESSAGE(r.open(), r.said());
-        REQUIRE(!r.welcome->control);
-        UPDRAFT_COMPARE(r.answer(r.v->act(ServiceOp::Stop, "ssh.service")), std::string("view-only"));
-        UPDRAFT_COMPARE(r.answer(r.v->endProcess(42, 1000, false)), std::string("view-only"));
-        REQUIRE((r.world.told.empty() && r.acted.size() == 2)); // that it was tried is in the record
-        r.v->list(What::Services);
+        Rig rig;
+        rig.host.control = false;
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        REQUIRE(!rig.welcome->control);
+        UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Stop, "ssh.service")), std::string("view-only"));
+        UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(42, 1000, false)), std::string("view-only"));
+        REQUIRE((rig.world.told.empty() && rig.acted.size() == 2)); // that it was tried is in the record
+        rig.v->list(What::Services);
         const auto done = [&]
         {
-            return r.services.has_value();
+            return rig.services.has_value();
         };
 
-        REQUIRE(r.waitFor(done));
+        REQUIRE(rig.waitFor(done));
     }
 
     void aLogIsFilteredAndFollowed()
     {
-        Rig r;
+        Rig rig;
 
-        r.world.past =
+        rig.world.past =
         {
             {
                 1,
@@ -118,7 +118,7 @@ public:
             }
         };
 
-        r.world.live =
+        rig.world.live =
         {
             {
                 4,
@@ -134,34 +134,34 @@ public:
             }
         };
 
-        REQUIRE_MESSAGE(r.open(), r.said());
-        const auto first = r.v->readLog({ 60, LogLevel::Info, "sshd", "failed", 200, true });
-        UPDRAFT_COMPARE(r.answer(first), std::string());
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        const auto first = rig.v->readLog({ 60, LogLevel::Info, "sshd", "failed", 200, true });
+        UPDRAFT_COMPARE(rig.answer(first), std::string());
         const auto done = [&]
         {
-            return r.lines.size() == 2;
+            return rig.lines.size() == 2;
         };
 
-        REQUIRE(r.waitFor(done));
-        REQUIRE((r.lines[0].ms == 1 && r.lines[1].ms == 4));
-        const auto second = r.v->readLog({ 60, LogLevel::Debug, {}, {}, 200, false }); // in place of the first
-        UPDRAFT_COMPARE(r.answer(second), std::string());
+        REQUIRE(rig.waitFor(done));
+        REQUIRE((rig.lines[0].ms == 1 && rig.lines[1].ms == 4));
+        const auto second = rig.v->readLog({ 60, LogLevel::Debug, {}, {}, 200, false }); // in place of the first
+        UPDRAFT_COMPARE(rig.answer(second), std::string());
         const auto hasFiveLines = [&]
         {
-            return r.lines.size() == 5;
+            return rig.lines.size() == 5;
         };
 
-        REQUIRE(r.waitFor(hasFiveLines));
-        REQUIRE(r.world.stopped);
+        REQUIRE(rig.waitFor(hasFiveLines));
+        REQUIRE(rig.world.stopped);
     }
 
     // Told how far it is, not too often; ended by hand it still shows what it found, and following goes on.
     void aSearchTellsHowFarItIsAndEndsWhenToldTo()
     {
-        Rig r;
-        r.world.slowSearch = true;
+        Rig rig;
+        rig.world.slowSearch = true;
 
-        r.world.past =
+        rig.world.past =
         {
             {
                 1,
@@ -171,7 +171,7 @@ public:
             }
         };
 
-        r.world.live =
+        rig.world.live =
         {
             {
                 2,
@@ -181,116 +181,116 @@ public:
             }
         };
 
-        REQUIRE_MESSAGE(r.open(), r.said());
-        const auto id = r.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        const auto id = rig.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
         const auto done = [&]
         {
-            return r.searched.size() >= 2;
+            return rig.searched.size() >= 2;
         };
 
-        REQUIRE(r.waitFor(done));
-        r.v->finishLog(id + 1); // of no search that runs
+        REQUIRE(rig.waitFor(done));
+        rig.v->finishLog(id + 1); // of no search that runs
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
         {
-            const std::lock_guard l(r.lock);
-            REQUIRE((r.done.empty() && r.lines.empty() && r.searched.size() < 10));
-            REQUIRE((r.searched[0].id == id && r.searched[0].share >= 249 && r.searched[0].share <= 260 &&
-                     r.searched[1].ms < r.searched[0].ms));
+            const std::lock_guard guard(rig.lock);
+            REQUIRE((rig.done.empty() && rig.lines.empty() && rig.searched.size() < 10));
+            REQUIRE((rig.searched[0].id == id && rig.searched[0].share >= 249 && rig.searched[0].share <= 260 &&
+                     rig.searched[1].ms < rig.searched[0].ms));
         }
 
-        r.v->finishLog(id);
-        UPDRAFT_COMPARE(r.answer(id), std::string(Machine::kEarly));
+        rig.v->finishLog(id);
+        UPDRAFT_COMPARE(rig.answer(id), std::string(Machine::kEarly));
         const auto hasTwoLines = [&]
         {
-            return r.lines.size() == 2;
+            return rig.lines.size() == 2;
         };
 
-        REQUIRE(r.waitFor(hasTwoLines));
-        REQUIRE(!r.world.stopped);
-        r.v->end();
+        REQUIRE(rig.waitFor(hasTwoLines));
+        REQUIRE(!rig.world.stopped);
+        rig.v->end();
     }
 
     // The machine does not stop for a slow console, its memory does not grow, and the console says how much is missing.
     void whatIsTooFastIsLeftOutAndCounted()
     {
-        Rig r;
-        r.world.flood = true;
-        r.consume = false;
-        REQUIRE_MESSAGE(r.open(), r.said());
-        r.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
+        Rig rig;
+        rig.world.flood = true;
+        rig.consume = false;
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        rig.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
         const auto done = [&]
         {
-            return r.lines.size() > 200;
+            return rig.lines.size() > 200;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(done), r.said());
+        REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
 
-        for (int i = 0; i < 1000 && r.world.flooded < 20000; ++i)
+        for (int i = 0; i < 1000 && rig.world.flooded < 20000; ++i)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
 
-        REQUIRE(r.world.flooded >= 20000);
+        REQUIRE(rig.world.flooded >= 20000);
         std::size_t held = 0;
 
         {
-            const std::lock_guard l(r.lock);
-            held = r.lines.size();
+            const std::lock_guard guard(rig.lock);
+            held = rig.lines.size();
         }
 
         REQUIRE_MESSAGE(held * 1000 < Messages::kWindow + 2 * Messages::kPart, held);
-        r.v->list(What::Services); // the rest still answers
+        rig.v->list(What::Services); // the rest still answers
         const auto hasServices = [&]
         {
-            return r.services.has_value();
+            return rig.services.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(hasServices), r.said());
-        r.consume = true;
-        r.v->consumed(Messages::kWindow * 2);
+        REQUIRE_MESSAGE(rig.waitFor(hasServices), rig.said());
+        rig.consume = true;
+        rig.v->consumed(Messages::kWindow * 2);
         const auto hasLeftOut = [&]
         {
-            return r.left > 1000;
+            return rig.left > 1000;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(hasLeftOut), r.said());
-        r.v->stopLog();
-        r.v->end();
+        REQUIRE_MESSAGE(rig.waitFor(hasLeftOut), rig.said());
+        rig.v->stopLog();
+        rig.v->end();
         const auto hasSummary = [&]
         {
-            return r.summary.has_value();
+            return rig.summary.has_value();
         };
 
-        REQUIRE(r.waitFor(hasSummary));
-        UPDRAFT_COMPARE(r.summary->reason, std::string("ended-by-viewer"));
+        REQUIRE(rig.waitFor(hasSummary));
+        UPDRAFT_COMPARE(rig.summary->reason, std::string("ended-by-viewer"));
     }
 
     void aSlowSystemDoesNotEndIt()
     {
-        Rig r;
-        r.host.limits.quietEnd = r.viewer.quietEnd = std::chrono::milliseconds(2500);
-        r.world.slowMs = 5000;
-        REQUIRE_MESSAGE(r.open(), r.said());
-        r.v->list(What::Services);
+        Rig rig;
+        rig.host.limits.quietEnd = rig.viewer.quietEnd = std::chrono::milliseconds(2500);
+        rig.world.slowMs = 5000;
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        rig.v->list(What::Services);
         const auto done = [&]
         {
-            return r.services.has_value();
+            return rig.services.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(done, 20000), r.said());
+        REQUIRE_MESSAGE(rig.waitFor(done, 20000), rig.said());
     }
 
     void endingDoesNotWaitForTheSystem()
     {
-        Rig r;
-        r.world.slowMs = 60000;
-        REQUIRE_MESSAGE(r.open(), r.said());
-        r.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
-        r.v->list(What::Services);
+        Rig rig;
+        rig.world.slowMs = 60000;
+        REQUIRE_MESSAGE(rig.open(), rig.said());
+        rig.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
+        rig.v->list(What::Services);
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         const auto began = std::chrono::steady_clock::now();
-        r.h.reset();
+        rig.h.reset();
         REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(5));
     }
 
@@ -301,17 +301,17 @@ public:
 
         for (const Use use : { Use::Desktop, Use::Terminal })
         {
-            Rig r;
-            r.approvedFor = use;
-            r.startHost();
-            r.startViewer();
+            Rig rig;
+            rig.approvedFor = use;
+            rig.startHost();
+            rig.startViewer();
             const auto done = [&]
             {
-                return !r.viewerEnded.empty();
+                return !rig.viewerEnded.empty();
             };
 
-            REQUIRE_MESSAGE(r.waitFor(done), r.said());
-            REQUIRE(!r.welcome);
+            REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
+            REQUIRE(!rig.welcome);
         }
     }
 };

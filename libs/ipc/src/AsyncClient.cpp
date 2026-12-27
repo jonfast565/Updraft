@@ -67,10 +67,10 @@ private:
 std::unique_ptr<AsyncClient::Channel> AsyncClient::Channel::open(const std::string& name, std::string* err)
 {
     const std::string path = "\\\\.\\pipe\\" + name;
-    HANDLE h = CreateFileA(path.c_str(), Client::kPipeAccess, 0, nullptr, OPEN_EXISTING,
-                           SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+    HANDLE handle = CreateFileA(path.c_str(), Client::kPipeAccess, 0, nullptr, OPEN_EXISTING,
+                                SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
 
-    if (h == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
         const bool denied = GetLastError() == ERROR_ACCESS_DENIED;
         if (err)
@@ -83,9 +83,9 @@ std::unique_ptr<AsyncClient::Channel> AsyncClient::Channel::open(const std::stri
     }
 
     DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT; // reads and writes return at once
-    SetNamedPipeHandleState(h, &mode, nullptr, nullptr);
+    SetNamedPipeHandleState(handle, &mode, nullptr, nullptr);
     auto ch = std::make_unique<Channel>();
-    ch->m_h = h;
+    ch->m_h = handle;
     return ch;
 }
 
@@ -124,8 +124,8 @@ void AsyncClient::Channel::poll()
         return;
     }
 
-    const Ready f = m_ready; // a copy: f may destroy this channel
-    f(ready);
+    const Ready otherReady = m_ready; // a copy: f may destroy this channel
+    otherReady(ready);
 }
 
 void AsyncClient::Channel::want(bool write)
@@ -247,8 +247,8 @@ void AsyncClient::Channel::start(io::Reactor& reactor, Ready ready)
     m_ready = std::move(ready);
     const auto callback = [this](int r)
     {
-        const Ready f = m_ready;
-        f(r);
+        const Ready otherReady = m_ready;
+        otherReady(r);
     };
 
     m_watch = m_reactor->watch(m_fd, io::Reactor::Read,

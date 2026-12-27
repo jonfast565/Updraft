@@ -36,11 +36,11 @@ struct FileFetcherRig
 
     AgentConfig::Downloads config() const
     {
-        AgentConfig::Downloads d;
-        d.enabled = true;
-        d.dir = downloads.path();
-        d.hosts = { "127.0.0.1" };
-        return d;
+        AgentConfig::Downloads otherDownloads;
+        otherDownloads.enabled = true;
+        otherDownloads.dir = downloads.path();
+        otherDownloads.hosts = { "127.0.0.1" };
+        return otherDownloads;
     }
 
     fleet::Fetch fetch() const;

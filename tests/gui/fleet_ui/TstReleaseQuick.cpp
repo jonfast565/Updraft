@@ -8,27 +8,27 @@ class TstReleaseQuick
 public:
     void aReleaseGoesToTheServer()
     {
-        ReleaseQuickBench b;
-        b.go();
-        b.open();
-        REQUIRE((b.output->consoles() && b.output->onServer() && !b.output->server().isEmpty()));
-        b.publish();
-        REQUIRE_MESSAGE(b.packager->message().endsWith("is approved and on the fleet server."),
-                        qPrintable(b.packager->message()));
-        REQUIRE(!b.packager->canShow()); // nothing of it is on this computer
-        REQUIRE(base::Fs::readFile(b.path("updates/releases/tidy/v1.0.0/manifest.json"), 1 << 20));
+        ReleaseQuickBench bench;
+        bench.go();
+        bench.open();
+        REQUIRE((bench.output->consoles() && bench.output->onServer() && !bench.output->server().isEmpty()));
+        bench.publish();
+        REQUIRE_MESSAGE(bench.packager->message().endsWith("is approved and on the fleet server."),
+                        qPrintable(bench.packager->message()));
+        REQUIRE(!bench.packager->canShow()); // nothing of it is on this computer
+        REQUIRE(base::Fs::readFile(bench.path("updates/releases/tidy/v1.0.0/manifest.json"), 1 << 20));
     }
 
     void whoMayNotPublishIsTold()
     {
-        ReleaseQuickBench b;
-        REQUIRE(b.packager->output()->consoles());
-        b.open();
-        REQUIRE(b.packager->whyNot().contains("Sign in"));
-        b.go("vera");
-        UPDRAFT_TRY(!b.packager->whyNot().isEmpty() && !b.packager->whyNot().contains("Sign in"), 5000);
-        b.packager->make();
-        REQUIRE((!b.packager->busy() && b.packager->question().isEmpty()));
+        ReleaseQuickBench bench;
+        REQUIRE(bench.packager->output()->consoles());
+        bench.open();
+        REQUIRE(bench.packager->whyNot().contains("Sign in"));
+        bench.go("vera");
+        UPDRAFT_TRY(!bench.packager->whyNot().isEmpty() && !bench.packager->whyNot().contains("Sign in"), 5000);
+        bench.packager->make();
+        REQUIRE((!bench.packager->busy() && bench.packager->question().isEmpty()));
     }
 };
 

@@ -39,14 +39,14 @@ std::string AssocNames::alnum(const std::string& s)
 
 std::string AssocNames::appBase(const OpEnv& env)
 {
-    std::string b = alnum(env.prog.product.empty() ? env.prog.name : env.prog.product);
+    std::string text = alnum(env.prog.product.empty() ? env.prog.name : env.prog.product);
 
-    if (b.empty() || !asciiAlpha(b[0]))
+    if (text.empty() || !asciiAlpha(text[0]))
     {
-        b = "App" + b;
+        text = "App" + text;
     }
 
-    return b;
+    return text;
 }
 
 bool AssocNames::validMime(const std::string& m)

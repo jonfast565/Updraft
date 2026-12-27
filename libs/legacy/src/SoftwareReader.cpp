@@ -9,14 +9,14 @@ namespace updraft::legacy
 
 void SoftwareReader::write(const State& s, base::Json* o)
 {
-    if (const std::string c = s.catalogues.toJson(); !c.empty())
+    if (const std::string json = s.catalogues.toJson(); !json.empty())
     {
-        o->set("catalogues", *base::Json::parse(c));
+        o->set("catalogues", *base::Json::parse(json));
     }
 
-    if (const std::string g = s.grants.toJson(); !g.empty())
+    if (const std::string json = s.grants.toJson(); !json.empty())
     {
-        o->set("grants", *base::Json::parse(g));
+        o->set("grants", *base::Json::parse(json));
     }
 
     base::Json good = base::Json::Array{};
@@ -88,9 +88,9 @@ bool SoftwareReader::read(const base::Json& o, State* s)
 
     for (const auto& [id, at] : o["asked"].object())
     {
-        if (const auto t = base::Time::parseIso(at.asString()); t && Grant::validId(id))
+        if (const auto iso = base::Time::parseIso(at.asString()); iso && Grant::validId(id))
         {
-            s->asked[id] = *t;
+            s->asked[id] = *iso;
         }
     }
 

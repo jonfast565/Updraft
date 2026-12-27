@@ -138,16 +138,16 @@ void HttpSide::progress()
 
 void HttpSide::answerUp()
 {
-    const auto s = std::exchange(m_up, nullptr);
+    const auto before = std::exchange(m_up, nullptr);
 
-    if (!s)
+    if (!before)
     {
         return;
     }
 
-    Parcel p;
-    p.ack = m_taken;
-    s->send(200, p.dump(), kPlain);
+    Parcel parcel;
+    parcel.ack = m_taken;
+    before->send(200, parcel.dump(), kPlain);
 }
 
 void HttpSide::give(const http::ResponderPtr& s, const Parcel& p, bool stream, std::chrono::milliseconds hold)
@@ -209,35 +209,35 @@ void HttpSide::send(const Message& m)
 
 Parcel HttpSide::next()
 {
-    Parcel p;
-    p.from = m_next;
-    p.ack = m_taken;
-    p.carries = true;
+    Parcel parcel;
+    parcel.from = m_next;
+    parcel.ack = m_taken;
+    parcel.carries = true;
 
     for (std::size_t size = 0; !allSent(); ++m_next)
     {
-        const Message& m = m_out[std::size_t(m_next - m_first)];
-        size += m->size();
+        const Message& message = m_out[std::size_t(m_next - m_first)];
+        size += message->size();
 
-        if ((!p.messages.empty() && size > Parcel::kBatch) || p.messages.size() >= Parcel::kMaxMessages)
+        if ((!parcel.messages.empty() && size > Parcel::kBatch) || parcel.messages.size() >= Parcel::kMaxMessages)
         {
             break;
         }
 
-        m_unconfirmed += m->size();
-        p.messages.push_back(*m);
+        m_unconfirmed += message->size();
+        parcel.messages.push_back(*message);
     }
 
     m_most = std::max(m_most, m_next);
 
     if (allSent() && !m_over.empty())
     {
-        p.over = m_over;
+        parcel.over = m_over;
         m_toldOver = true;
     }
 
     m_said = Clock::now();
-    return p;
+    return parcel;
 }
 
 void HttpSide::flush()

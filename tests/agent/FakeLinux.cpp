@@ -22,8 +22,8 @@ std::map<std::string, std::string> FakeLinux::collect()
 
     std::map<std::string, std::string> out;
 
-    const Posture p = PostureCollector::fromRoot(m_dir.path(), exec);
-    for (const auto& [key, fact] : p.facts)
+    const Posture posture = PostureCollector::fromRoot(m_dir.path(), exec);
+    for (const auto& [key, fact] : posture.facts)
     {
         out[key] = said(fact);
     }

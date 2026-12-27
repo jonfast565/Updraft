@@ -58,9 +58,9 @@ JoiningQuickBench::JoiningQuickBench(const std::string& user, accounts::Role rol
 
 void JoiningQuickBench::type(const QString& field, const QString& text) const
 {
-    QQuickItem* f = test::QuickLook::item(w(), field);
-    REQUIRE_MESSAGE(f, qPrintable(field));
-    f->forceActiveFocus();
+    QQuickItem* item = test::QuickLook::item(w(), field);
+    REQUIRE_MESSAGE(item, qPrintable(field));
+    item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
     QTest::keyClick(w(), Qt::Key_Backspace);
 
@@ -87,20 +87,20 @@ bool JoiningQuickBench::has(const QString& name) const
 
 int JoiningQuickBench::join(const std::string& id, const std::string& code)
 {
-    const auto c = *EnrolCode::parse(code, nullptr);
+    const auto parsedCode = *EnrolCode::parse(code, nullptr);
     const auto pair = base::Crypto::generateKeyPair();
-    const auto a = s->call("POST", "/v1/enrol", "none",
-                           base::Json()
-                               .set("code", base::Crypto::toBase64(c.open()))
-                               .set("statement", MachineKey::make(id, pair.secretKey))
-                               .set("check", EnrolCode::check(c.secret(), id, pair.publicKey)));
+    const auto answer = s->call("POST", "/v1/enrol", "none",
+                                base::Json()
+                                    .set("code", base::Crypto::toBase64(parsedCode.open()))
+                                    .set("statement", MachineKey::make(id, pair.secretKey))
+                                    .set("check", EnrolCode::check(parsedCode.secret(), id, pair.publicKey)));
 
-    if (a.status == 200)
+    if (answer.status == 200)
     {
         machines[id] = pair;
     }
 
-    return a.status;
+    return answer.status;
 }
 
 void JoiningQuickBench::stranger(const std::string& id)
@@ -141,10 +141,10 @@ base::Json JoiningQuickBench::report(const std::string& id, const std::string& l
                                  .set("settings_seen", seen)
                                  .set("reports", all)
                                  .dump();
-    MachineProof p;
-    p.machine = id;
-    p.run = "00000000000000aa";
-    p.counter = ++counter;
+    MachineProof proof;
+    proof.machine = id;
+    proof.run = "00000000000000aa";
+    proof.counter = ++counter;
     std::string realm;
     const auto readRealm = [&]
     {
@@ -152,15 +152,15 @@ base::Json JoiningQuickBench::report(const std::string& id, const std::string& l
     };
 
     s->server().exclusively(readRealm);
-    io::HttpRequest r;
-    r.method = "POST";
-    r.url = s->base() + "/v1/report";
-    r.body = body;
-    r.setHeader("Content-Type", "application/json");
-    r.setHeader("Authorization", p.header({ "POST", "/v1/report", body }, realm, machines.at(id).secretKey));
-    const auto a = test::Fetch::run(std::move(r));
-    REQUIRE_MESSAGE(a.status == 200, a.body);
-    return base::Json::parse(a.body).value_or(base::Json());
+    io::HttpRequest request;
+    request.method = "POST";
+    request.url = s->base() + "/v1/report";
+    request.body = body;
+    request.setHeader("Content-Type", "application/json");
+    request.setHeader("Authorization", proof.header({ "POST", "/v1/report", body }, realm, machines.at(id).secretKey));
+    const auto result = test::Fetch::run(std::move(request));
+    REQUIRE_MESSAGE(result.status == 200, result.body);
+    return base::Json::parse(result.body).value_or(base::Json());
 }
 
 std::string JoiningQuickBench::newCode(int uses)

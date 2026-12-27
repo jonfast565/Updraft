@@ -226,14 +226,14 @@ public:
     // than a share.
     void silentConnectionsGetAShare()
     {
-        HttpServer::Options o;
-        o.maxUnasked = 5;
+        HttpServer::Options options;
+        options.maxUnasked = 5;
         const auto answerFine = [](const ResponderPtr& s, const Request&)
         {
             s->send(200, "fine");
         };
 
-        HttpServer server(o, answerFine);
+        HttpServer server(options, answerFine);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         std::vector<std::unique_ptr<updraft::test::TcpSocket>> silent;
@@ -273,8 +273,8 @@ public:
     // A client that takes nothing of a long answer is let go; one that takes it slowly is not.
     void whoTakesNothingIsLetGo()
     {
-        HttpServer::Options o;
-        o.stalled = std::chrono::seconds(1);
+        HttpServer::Options options;
+        options.stalled = std::chrono::seconds(1);
         std::weak_ptr<int> held;
         updraft::test::TempDir dir;
         updraft::test::writeFile(dir.path() + "/big", std::string(64 * 1024 * 1024, 'x'));
@@ -285,7 +285,7 @@ public:
             s->sendFile(dir.path() + "/big", r, {}, h);
         };
 
-        HttpServer server(o, sendBigFile);
+        HttpServer server(options, sendBigFile);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         updraft::test::TcpSocket client;
@@ -317,15 +317,15 @@ public:
         const std::string body(3 * 1024 * 1024, 'b');
         const std::string raw =
             "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
-        HttpServer::Options o;
-        o.maxRequest = 8 * 1024 * 1024;
+        HttpServer::Options options;
+        options.maxRequest = 8 * 1024 * 1024;
         std::string got;
         const HttpServer::Handler take = [&](const ResponderPtr&, const Request& r)
         {
             got = r.body;
         };
 
-        updraft::http::Intake intake(o, take, nullptr);
+        updraft::http::Intake intake(options, take, nullptr);
         const auto began = std::chrono::steady_clock::now();
 
         for (std::size_t i = 0; i < raw.size(); i += 100)
@@ -344,11 +344,11 @@ public:
         using updraft::http::Peer;
         using updraft::http::TrustedProxies;
         std::string why;
-        const auto p = TrustedProxies::parse({ "10.1.0.0/16", "127.0.0.1", "fd00::/8" }, &why);
-        REQUIRE_MESSAGE(p, why);
+        const auto proxies = TrustedProxies::parse({ "10.1.0.0/16", "127.0.0.1", "fd00::/8" }, &why);
+        REQUIRE_MESSAGE(proxies, why);
         const auto asks = [&](const char* peer, const std::string& header)
         {
-            return p->client(*Peer::of(peer), header).address;
+            return proxies->client(*Peer::of(peer), header).address;
         };
 
         UPDRAFT_COMPARE(asks("10.1.2.3", "203.0.113.9"), std::string("203.0.113.9"));
@@ -367,8 +367,8 @@ public:
         }
 
         // over the wire, the header in two parts
-        HttpServer::Options o;
-        o.proxies = *p;
+        HttpServer::Options options;
+        options.proxies = *proxies;
         Request seen;
         const auto keepRequest = [&](const ResponderPtr& s, const Request& r)
         {
@@ -376,7 +376,7 @@ public:
             s->send(200, "");
         };
 
-        HttpServer server(o, keepRequest);
+        HttpServer server(options, keepRequest);
         REQUIRE_MESSAGE(server.start(&why), why);
         exchange(
             server.port(),

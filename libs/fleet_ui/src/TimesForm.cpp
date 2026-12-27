@@ -134,24 +134,26 @@ QTime TimesForm::timeOf(const QString& text)
 
 void TimesForm::begin(const QString& name, const std::optional<TaskSchedule>& as)
 {
-    const TaskSchedule s = as.value_or(TaskSchedule{});
+    const TaskSchedule schedule = as.value_or(TaskSchedule{});
     m_on = as.has_value();
-    m_name = as ? QString::fromStdString(s.name) : name.left(int(TaskSchedule::kMaxName));
-    m_kind = int(s.kind);
-    m_days = s.days;
-    const bool once = s.kind == TaskSchedule::Kind::Once;
-    m_time = QTime(0, 0).addSecs(60 * (once ? s.date.minuteOfDay() : s.atMinute)).toString(QStringLiteral("HH:mm"));
+    m_name = as ? QString::fromStdString(schedule.name) : name.left(int(TaskSchedule::kMaxName));
+    m_kind = int(schedule.kind);
+    m_days = schedule.days;
+    const bool once = schedule.kind == TaskSchedule::Kind::Once;
+    m_time = QTime(0, 0)
+                 .addSecs(60 * (once ? schedule.date.minuteOfDay() : schedule.atMinute))
+                 .toString(QStringLiteral("HH:mm"));
     const base::LocalDateTime last =
-        base::LocalTime::addDays(base::LocalTime::fromUtc(s.until), -1); // `until` is the first moment after it
+        base::LocalTime::addDays(base::LocalTime::fromUtc(schedule.until), -1); // `until` is the first moment after it
     const QDate day = !as    ? QDate::currentDate().addDays(kLastsDays)
-                      : once ? QDate(s.date.year, s.date.month, s.date.day)
+                      : once ? QDate(schedule.date.year, schedule.date.month, schedule.date.day)
                              : QDate(last.year, last.month, last.day);
     m_date = day.toString(Qt::ISODate);
-    m_interval = as ? indexOf(kIntervals, s.everyMinutes) : kHourly;
-    m_wait = as ? indexOf(kWaits, s.windowMinutes) : kTwoHours;
-    const bool words = s.kind == TaskSchedule::Kind::Rule;
-    m_rule = words ? QString::fromStdString(s.rule.text()) : tr("every weekday at 09:00");
-    m_from = words ? QString::fromStdString(RuleTimes::writeDay(s.rule.start()))
+    m_interval = as ? indexOf(kIntervals, schedule.everyMinutes) : kHourly;
+    m_wait = as ? indexOf(kWaits, schedule.windowMinutes) : kTwoHours;
+    const bool words = schedule.kind == TaskSchedule::Kind::Rule;
+    m_rule = words ? QString::fromStdString(schedule.rule.text()) : tr("every weekday at 09:00");
+    m_from = words ? QString::fromStdString(RuleTimes::writeDay(schedule.rule.start()))
                    : QDate::currentDate().toString(Qt::ISODate); // sent again, every other week keeps its rhythm
     m_page = 0;
     look();
@@ -302,20 +304,20 @@ QString TimesForm::dateProblem() const
         return tr("A date like %1").arg(QDate::currentDate().addDays(kLastsDays).toString(Qt::ISODate));
     }
 
-    auto s = made();
+    auto currentMade = made();
 
-    if (!s || !nameProblem().isEmpty())
+    if (!currentMade || !nameProblem().isEmpty())
     {
         return {};
     }
 
-    if (s->kind == TaskSchedule::Kind::Rule)
+    if (currentMade->kind == TaskSchedule::Kind::Rule)
     {
-        s->kind = TaskSchedule::Kind::Daily; // what is wrong with the rule is said at the rule
+        currentMade->kind = TaskSchedule::Kind::Daily; // what is wrong with the rule is said at the rule
     }
 
     return QString::fromStdString(
-        s->problem(base::Time::now())); // name, time and interval are right: what is left is the date
+        currentMade->problem(base::Time::now())); // name, time and interval are right: what is left is the date
 }
 
 QString TimesForm::problem() const
@@ -342,41 +344,41 @@ std::optional<TaskSchedule> TimesForm::made() const
         return std::nullopt;
     }
 
-    TaskSchedule s;
-    s.name = m_name.trimmed().toStdString();
-    s.kind = TaskSchedule::Kind(m_kind);
+    TaskSchedule schedule;
+    schedule.name = m_name.trimmed().toStdString();
+    schedule.kind = TaskSchedule::Kind(m_kind);
 
     if (m_kind == Every)
     {
-        s.everyMinutes = kIntervals[m_interval].minutes;
+        schedule.everyMinutes = kIntervals[m_interval].minutes;
     }
     else
     {
-        s.windowMinutes = kWaits[m_wait].minutes;
+        schedule.windowMinutes = kWaits[m_wait].minutes;
     }
 
     if (m_kind == Daily)
     {
-        s.atMinute = time.hour() * 60 + time.minute();
-        s.days = m_days;
+        schedule.atMinute = time.hour() * 60 + time.minute();
+        schedule.days = m_days;
     }
 
     if (m_kind == Once)
     {
-        s.date = local(day, time);
+        schedule.date = local(day, time);
     }
     else
     {
-        s.until = base::LocalTime::toUtc(local(day.addDays(1))); // the last day is still in
+        schedule.until = base::LocalTime::toUtc(local(day.addDays(1))); // the last day is still in
     }
 
     if (m_kind == Words)
     {
-        s.rule = RuleTimes::make(m_rule.toStdString(), *RuleTimes::readDay(m_from.toStdString()), base::Time::now(),
-                                 s.until);
+        schedule.rule = RuleTimes::make(m_rule.toStdString(), *RuleTimes::readDay(m_from.toStdString()),
+                                        base::Time::now(), schedule.until);
     }
 
-    return s;
+    return schedule;
 }
 
 void TimesForm::setRule(const QString& rule)

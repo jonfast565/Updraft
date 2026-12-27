@@ -38,7 +38,7 @@ struct FakeComputer
 
     void put(const std::string& name, Is enabled, Is admin, Fixed fixed = Fixed::No)
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
 
         all[name] =
         {
@@ -52,7 +52,7 @@ struct FakeComputer
 
     Is admin(const std::string& name)
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         return all[name].admin;
     }
 
@@ -65,15 +65,15 @@ struct FakeComputer
 
         AccountReport read() override
         {
-            const std::lock_guard l(m_c.lock);
-            AccountReport r;
+            const std::lock_guard guard(m_c.lock);
+            AccountReport report;
 
             for (const auto& [name, a] : m_c.all)
             {
-                r.add(a);
+                report.add(a);
             }
 
-            return r;
+            return report;
         }
 
         std::string apply(const Change& c) override
@@ -83,7 +83,7 @@ struct FakeComputer
                 m_c.asks();
             }
 
-            const std::lock_guard l(m_c.lock);
+            const std::lock_guard guard(m_c.lock);
             m_c.did.push_back(fleet::AccountChange::opName(c.op) + ' ' + c.name);
 
             if (!m_c.broken.empty())
@@ -91,14 +91,14 @@ struct FakeComputer
                 return m_c.broken;
             }
 
-            auto& a = m_c.all[c.name];
+            auto& one = m_c.all[c.name];
             if (c.op == Op::Admin || c.op == Op::NoAdmin)
             {
-                a.admin = c.op == Op::Admin ? Is::Yes : Is::No;
+                one.admin = c.op == Op::Admin ? Is::Yes : Is::No;
             }
             else
             {
-                a.enabled = c.op == Op::Lock ? Is::No : Is::Yes;
+                one.enabled = c.op == Op::Lock ? Is::No : Is::Yes;
             }
 
             return {};

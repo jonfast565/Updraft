@@ -134,35 +134,35 @@ Json ProofLedger::toJson() const
         earlier.push(r);
     }
 
-    Json o = Json().set("run", m_run).set("since", m_since).set("recent", recent).set("earlier", earlier);
+    Json json = Json().set("run", m_run).set("since", m_since).set("recent", recent).set("earlier", earlier);
 
     if (m_offers)
     {
-        o.set("offered", m_offered);
+        json.set("offered", m_offered);
     }
 
-    return o;
+    return json;
 }
 
 ProofLedger ProofLedger::fromJson(const Json& o)
 {
-    ProofLedger l;
-    l.m_run = o["run"].asString();
-    l.m_since = o["since"].asInt();
-    l.m_offers = o.contains("offered");
-    l.m_offered = o["offered"].asString();
+    ProofLedger ledger;
+    ledger.m_run = o["run"].asString();
+    ledger.m_since = o["since"].asInt();
+    ledger.m_offers = o.contains("offered");
+    ledger.m_offered = o["offered"].asString();
 
     for (const Json& n : o["recent"].array())
     {
-        l.m_recent.push_back(n.asInt());
+        ledger.m_recent.push_back(n.asInt());
     }
 
     for (const Json& r : o["earlier"].array())
     {
-        l.m_earlier.push_back(r.asString());
+        ledger.m_earlier.push_back(r.asString());
     }
 
-    std::ranges::sort(l.m_recent);
-    l.m_most = l.m_recent.empty() ? 0 : l.m_recent.back();
-    return l;
+    std::ranges::sort(ledger.m_recent);
+    ledger.m_most = ledger.m_recent.empty() ? 0 : ledger.m_recent.back();
+    return ledger;
 }

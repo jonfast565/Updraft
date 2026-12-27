@@ -76,28 +76,28 @@ const char kExplorer[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer
 
 Computer::Kind WinComputer::kind(const std::string& path) const
 {
-    const DWORD a = GetFileAttributesA(path.size() == 2 ? (path + "\\").c_str() : path.c_str());
+    const DWORD fileAttributesA = GetFileAttributesA(path.size() == 2 ? (path + "\\").c_str() : path.c_str());
 
-    if (a == INVALID_FILE_ATTRIBUTES)
+    if (fileAttributesA == INVALID_FILE_ATTRIBUTES)
     {
         return Kind::None;
     }
 
-    if (a & FILE_ATTRIBUTE_REPARSE_POINT)
+    if (fileAttributesA & FILE_ATTRIBUTE_REPARSE_POINT)
     {
         return Kind::Link;
     }
 
-    return a & FILE_ATTRIBUTE_DIRECTORY ? Kind::Folder : Kind::File;
+    return fileAttributesA & FILE_ATTRIBUTE_DIRECTORY ? Kind::Folder : Kind::File;
 }
 
 std::optional<std::vector<std::string>> WinComputer::list(const std::string& folder) const
 {
     std::vector<std::string> out;
     WIN32_FIND_DATAA found = {};
-    const HANDLE h = FindFirstFileA((folder + "\\*").c_str(), &found);
+    const HANDLE handle = FindFirstFileA((folder + "\\*").c_str(), &found);
 
-    if (h == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
         return GetLastError() == ERROR_FILE_NOT_FOUND ? std::optional(out) : std::nullopt; // the top of an empty disk
     }
@@ -109,10 +109,10 @@ std::optional<std::vector<std::string>> WinComputer::list(const std::string& fol
         {
             out.push_back(name);
         }
-    } while (FindNextFileA(h, &found));
+    } while (FindNextFileA(handle, &found));
 
     const bool whole = GetLastError() == ERROR_NO_MORE_FILES;
-    FindClose(h);
+    FindClose(handle);
     return whole ? std::optional(out) : std::nullopt;
 }
 
@@ -151,8 +151,8 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
 {
     const auto text = [&](const char* key, const char* name)
     {
-        const auto v = m_registry.read(key, name);
-        return v ? v->shown() : std::string();
+        const auto content = m_registry.read(key, name);
+        return content ? content->shown() : std::string();
     };
 
     const std::string mine = std::string("HKCU\\") + kExplorer;
@@ -264,19 +264,19 @@ bool WinComputer::forDos(const std::string& program)
 
     char head[64] = {};
     char mark[2] = {};
-    std::FILE* f = std::fopen(program.c_str(), "rb");
+    std::FILE* file = std::fopen(program.c_str(), "rb");
 
-    if (!f)
+    if (!file)
     {
         return false;
     }
 
-    const bool whole = std::fread(head, 1, sizeof head, f) == sizeof head;
+    const bool whole = std::fread(head, 1, sizeof head, file) == sizeof head;
     long at = 0;
     std::memcpy(&at, head + 60, 4);
-    const bool windows = whole && at > 0 && std::fseek(f, at, SEEK_SET) == 0 && std::fread(mark, 1, 2, f) == 2 &&
+    const bool windows = whole && at > 0 && std::fseek(file, at, SEEK_SET) == 0 && std::fread(mark, 1, 2, file) == 2 &&
                          mark[1] == 'E' && (mark[0] == 'N' || mark[0] == 'P');
-    std::fclose(f);
+    std::fclose(file);
     return whole && !windows;
 }
 

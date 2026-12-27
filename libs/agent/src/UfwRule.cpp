@@ -24,45 +24,45 @@ std::vector<std::string> UfwRule::wordsOf(std::string_view line)
 
 UfwRule UfwRule::of(const std::string& line)
 {
-    UfwRule r;
-    auto w = wordsOf(line);
+    UfwRule rule;
+    auto words = wordsOf(line);
 
-    if (w.size() < 3 || w[0] != "ufw" || w[1] == "route")
+    if (words.size() < 3 || words[0] != "ufw" || words[1] == "route")
     {
-        return r;
+        return rule;
     }
 
-    r.allow = w[1] == "allow" || w[1] == "limit";
-    w.erase(w.begin(), w.begin() + 2);
+    rule.allow = words[1] == "allow" || words[1] == "limit";
+    words.erase(words.begin(), words.begin() + 2);
 
-    if (w[0] == "out")
+    if (words[0] == "out")
     {
-        return r;
+        return rule;
     }
 
-    r.in = true;
+    rule.in = true;
 
-    if (w[0] == "in")
+    if (words[0] == "in")
     {
-        w.erase(w.begin());
+        words.erase(words.begin());
     }
 
-    if (w.size() > 1 && w[0] == "on")
+    if (words.size() > 1 && words[0] == "on")
     {
-        r.bound = w[1] == "lo";
-        w.erase(w.begin(), w.begin() + 2);
+        rule.bound = words[1] == "lo";
+        words.erase(words.begin(), words.begin() + 2);
     }
 
-    if (!w.empty() && w[0].starts_with("log"))
+    if (!words.empty() && words[0].starts_with("log"))
     {
-        w.erase(w.begin());
+        words.erase(words.begin());
     }
 
-    const auto after = [&w](std::string_view word, std::size_t from)
+    const auto after = [&words](std::string_view word, std::size_t from)
     {
-        for (std::size_t i = from; i + 1 < w.size(); ++i)
+        for (std::size_t i = from; i + 1 < words.size(); ++i)
         {
-            if (w[i] == word)
+            if (words[i] == word)
             {
                 return i + 1;
             }
@@ -80,35 +80,35 @@ UfwRule UfwRule::of(const std::string& line)
 
         if (port)
         {
-            r.ports = w[port];
+            rule.ports = words[port];
         }
 
         if (app)
         {
-            r.app = joined(w, app);
+            rule.app = joined(words, app);
         }
 
         if (proto)
         {
-            r.protocol = w[proto];
+            rule.protocol = words[proto];
         }
 
-        return r;
+        return rule;
     }
 
-    const std::string what = joined(w, 0);
+    const std::string what = joined(words, 0);
     const std::size_t slash = what.find('/');
     if (!what.empty() && what[0] >= '0' && what[0] <= '9')
     {
-        r.ports = what.substr(0, slash);
-        r.protocol = slash == std::string::npos ? "" : what.substr(slash + 1);
+        rule.ports = what.substr(0, slash);
+        rule.protocol = slash == std::string::npos ? "" : what.substr(slash + 1);
     }
     else
     {
-        r.app = what;
+        rule.app = what;
     }
 
-    return r;
+    return rule;
 }
 
 std::string UfwRule::joined(const std::vector<std::string>& w, std::size_t from)

@@ -7,60 +7,60 @@ using namespace updraft;
 
 EnrolCode MachineRegisterBench::code(int uses, const std::string& only, std::chrono::hours lasts)
 {
-    const EnrolCode c = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), maker.secretKey);
-    base::Json o = base::Json()
-                       .set("hash", c.hash())
-                       .set("label", "Front desk")
-                       .set("uses", uses)
-                       .set("until", base::Time::toIso(base::Time::now() + lasts));
+    const EnrolCode code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), maker.secretKey);
+    base::Json json = base::Json()
+                          .set("hash", code.hash())
+                          .set("label", "Front desk")
+                          .set("uses", uses)
+                          .set("until", base::Time::toIso(base::Time::now() + lasts));
 
     if (!only.empty())
     {
-        o.set("machine", only);
+        json.set("machine", only);
     }
 
-    const auto a = s.call("POST", "/admin/enrolment/codes", "shared", o);
-    REQUIRE_MESSAGE(a.status == 200, a.text);
-    return c;
+    const auto answer = s.call("POST", "/admin/enrolment/codes", "shared", json);
+    REQUIRE_MESSAGE(answer.status == 200, answer.text);
+    return code;
 }
 
 test::AccountsServer::Answer MachineRegisterBench::post(const std::string& path, const std::string& body,
                                                         const std::string& authorization)
 {
-    io::HttpRequest r;
-    r.method = "POST";
-    r.url = s.base() + path;
-    r.body = body;
-    r.setHeader("Content-Type", "application/json");
-    r.setHeader("Authorization",
-                authorization.empty() ? "none" : authorization); // or the test helper would sign it
-    const auto a = test::Fetch::run(std::move(r));
-    return { a.status, base::Json::parse(a.body).value_or(base::Json()), a.body };
+    io::HttpRequest request;
+    request.method = "POST";
+    request.url = s.base() + path;
+    request.body = body;
+    request.setHeader("Content-Type", "application/json");
+    request.setHeader("Authorization",
+                      authorization.empty() ? "none" : authorization); // or the test helper would sign it
+    const auto result = test::Fetch::run(std::move(request));
+    return { result.status, base::Json::parse(result.body).value_or(base::Json()), result.body };
 }
 
 test::AccountsServer::Answer MachineRegisterBench::join(Hand* m, const EnrolCode& c)
 {
-    const auto a = post("/v1/enrol", m->joining(c).dump(), {});
+    const auto answer = post("/v1/enrol", m->joining(c).dump(), {});
 
-    if (a.status == 200)
+    if (answer.status == 200)
     {
-        m->realm = a.body["realm"].asString();
+        m->realm = answer.body["realm"].asString();
     }
 
-    return a;
+    return answer;
 }
 
 Hand MachineRegisterBench::joined(const std::string& machine)
 {
-    Hand m
+    Hand hand
     {
         machine,
         {}
     };
 
-    const auto a = join(&m, code());
-    REQUIRE_MESSAGE(a.status == 200, a.text);
-    return m;
+    const auto joined = join(&hand, code());
+    REQUIRE_MESSAGE(joined.status == 200, joined.text);
+    return hand;
 }
 
 base::Json MachineRegisterBench::listed(const std::string& machine)

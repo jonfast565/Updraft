@@ -57,7 +57,7 @@ CodeLanguage::Completions ScriptLanguage::complete(const QString& script, int po
 
     words.remove(prefix);
 
-    Completions c
+    Completions completions
     {
         int(prefix.size()),
         {}
@@ -67,12 +67,12 @@ CodeLanguage::Completions ScriptLanguage::complete(const QString& script, int po
     {
         if (w.startsWith(prefix, Qt::CaseInsensitive))
         {
-            c.words << w;
+            completions.words << w;
         }
     }
 
-    c.words.sort(Qt::CaseInsensitive);
-    return c;
+    completions.words.sort(Qt::CaseInsensitive);
+    return completions;
 }
 
 } // namespace updraft::code_edit

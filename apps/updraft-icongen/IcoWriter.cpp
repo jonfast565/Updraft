@@ -50,6 +50,6 @@ bool IcoWriter::write(const QString& path, const std::function<QImage(int)>& ren
         out.append(png);
     }
 
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(out) == out.size();
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(out) == out.size();
 }

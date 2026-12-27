@@ -34,7 +34,7 @@ public:
     template <typename Fn>
     static void run(const char* name, Fn caseFn)
     {
-        T& s = get();
+        T& answer = get();
 
         if (skipped())
         {
@@ -45,7 +45,7 @@ public:
         const auto body = [&](const Rows::Entry* g)
         {
             Rows::select(g, nullptr);
-            runOnce(s, caseFn);
+            runOnce(answer, caseFn);
         };
 
         eachGlobal(body);
@@ -54,7 +54,7 @@ public:
     template <typename DataFn, typename Fn>
     static void runData(const char* name, DataFn dataFn, Fn caseFn)
     {
-        T& s = get();
+        T& answer = get();
 
         if (skipped())
         {
@@ -66,7 +66,7 @@ public:
         {
             Rows::select(g, nullptr);
             Rows::local() = {};
-            (s.*dataFn)();
+            (answer.*dataFn)();
 
             if (reportSkip())
             {
@@ -78,7 +78,7 @@ public:
                 DOCTEST_SUBCASE(row.tag.c_str())
                 {
                     Rows::select(g, &row);
-                    runOnce(s, caseFn);
+                    runOnce(answer, caseFn);
                 }
             }
         };
@@ -149,7 +149,7 @@ private:
             return;
         }
 
-        Cleanup c
+        Cleanup cleanup
         {
             s
         };
@@ -208,8 +208,8 @@ private:
 
     static std::string& suiteSkip()
     {
-        static std::string s;
-        return s;
+        static std::string text;
+        return text;
     }
 };
 

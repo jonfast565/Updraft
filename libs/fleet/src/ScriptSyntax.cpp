@@ -154,12 +154,12 @@ std::string ScriptSyntax::whyNot(std::string_view interpreter, std::string_view 
 ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::string_view body,
                                          const std::function<bool()>& cancelled)
 {
-    Result r;
-    r.text = whyNot(interpreter, body);
+    Result result;
+    result.text = whyNot(interpreter, body);
 
-    if (!r.text.empty())
+    if (!result.text.empty())
     {
-        return r;
+        return result;
     }
 
     const std::string os = base::Platform::osName(base::Platform::currentOs());
@@ -174,11 +174,11 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
 
     if (program.empty())
     {
-        r.text = ScriptLanguages::displayName(interpreter) + " is not installed on this computer.";
-        return r;
+        result.text = ScriptLanguages::displayName(interpreter) + " is not installed on this computer.";
+        return result;
     }
 
-    r.checker = ScriptLanguages::displayName(id);
+    result.checker = ScriptLanguages::displayName(id);
 
     const base::ScratchDir work;
     const std::string file = work.path() + "/" + ScriptLanguages::find(id)->fileName;
@@ -192,8 +192,8 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
         (!mode.helper || base::Fs::writeFileAtomic(helper, mode.helper, base::Fs::Access::Private, &why));
     if (!written)
     {
-        r.text = "No private folder to check it in. " + why;
-        return r;
+        result.text = "No private folder to check it in. " + why;
+        return result;
     }
 
     std::vector<std::string> args = mode.before;
@@ -204,30 +204,30 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
     }
 
     args.push_back(file);
-    base::Process::Options o;
-    o.timeoutMs = 15000;
-    o.maxOutput = 256 * 1024;
-    o.workingDir = work.path();
-    o.environment = plainEnvironment(os);
-    o.cancelled = cancelled;
-    o.processGroup = true;
-    const auto p = base::Process::run(program, args, o);
+    base::Process::Options options;
+    options.timeoutMs = 15000;
+    options.maxOutput = 256 * 1024;
+    options.workingDir = work.path();
+    options.environment = plainEnvironment(os);
+    options.cancelled = cancelled;
+    options.processGroup = true;
+    const auto otherResult = base::Process::run(program, args, options);
 
-    if (!p.started || p.timedOut || p.cancelled || p.crashed)
+    if (!otherResult.started || otherResult.timedOut || otherResult.cancelled || otherResult.crashed)
     {
-        r.text = "The check did not finish.";
-        return r;
+        result.text = "The check did not finish.";
+        return result;
     }
 
-    r.state = p.exitCode == 0 ? State::Ok : State::Problems;
-    r.text = Text::trimmed(Text::replaceAll(Text::sanitizeUtf8(p.output), file, "script"));
+    result.state = otherResult.exitCode == 0 ? State::Ok : State::Problems;
+    result.text = Text::trimmed(Text::replaceAll(Text::sanitizeUtf8(otherResult.output), file, "script"));
 
-    if (r.state == State::Ok)
+    if (result.state == State::Ok)
     {
-        r.text.clear();
+        result.text.clear();
     }
 
-    return r;
+    return result;
 }
 
 } // namespace updraft::fleet

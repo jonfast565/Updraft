@@ -28,16 +28,16 @@ struct TaskPromiseBase
         template <typename P>
         std::coroutine_handle<> await_suspend(std::coroutine_handle<P> h) noexcept
         {
-            auto& p = h.promise();
+            auto& promise = h.promise();
 
-            if (p.continuation)
+            if (promise.continuation)
             {
-                return p.continuation; // symmetric transfer back to the awaiting task
+                return promise.continuation; // symmetric transfer back to the awaiting task
             }
 
-            if (p.whenDone)
+            if (promise.whenDone)
             {
-                auto done = std::move(p.whenDone); // the callback may destroy the Task, and with it this frame
+                auto done = std::move(promise.whenDone); // the callback may destroy the Task, and with it this frame
                 done();
             }
 

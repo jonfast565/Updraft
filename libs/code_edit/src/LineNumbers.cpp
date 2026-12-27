@@ -98,20 +98,20 @@ void LineNumbers::paint(QPainter* p)
 
     for (QTextBlock b = doc->findBlockByNumber(firstAt(m_offset)); b.isValid(); b = b.next())
     {
-        const QRectF r = doc->documentLayout()->blockBoundingRect(b).translated(0, -m_offset);
+        const QRectF translated = doc->documentLayout()->blockBoundingRect(b).translated(0, -m_offset);
 
-        if (r.top() > height())
+        if (translated.top() > height())
         {
             break;
         }
 
         if (wrong.contains(b.blockNumber()))
         {
-            p->fillRect(QRectF(0, r.top(), 3, r.height()), m_wrong);
+            p->fillRect(QRectF(0, translated.top(), 3, translated.height()), m_wrong);
         }
 
         p->setPen(b.blockNumber() == now ? m_strong : m_color);
-        p->drawText(QRectF(0, r.top(), width() - 8, r.height()), Qt::AlignRight | Qt::AlignTop,
+        p->drawText(QRectF(0, translated.top(), width() - 8, translated.height()), Qt::AlignRight | Qt::AlignTop,
                     QString::number(b.blockNumber() + 1));
     }
 }

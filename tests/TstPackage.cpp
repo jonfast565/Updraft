@@ -70,26 +70,26 @@ std::string goodJson(int fv = 1)
 
 TarEntry file(const std::string& path, const std::string& data, int mode = 0644)
 {
-    TarEntry e;
-    e.path = path;
-    e.data = data;
-    e.mode = mode;
+    TarEntry entry;
+    entry.path = path;
+    entry.data = data;
+    entry.mode = mode;
 
     if (data.empty())
     {
-        e.size = -1;
+        entry.size = -1;
     }
 
-    return e;
+    return entry;
 }
 
 TarEntry special(const std::string& path, char type, const std::string& link = {})
 {
-    TarEntry e;
-    e.path = path;
-    e.type = type;
-    e.linkName = link;
-    return e;
+    TarEntry entry;
+    entry.path = path;
+    entry.type = type;
+    entry.linkName = link;
+    return entry;
 }
 
 // Hand-made archive: minimal valid prefix + the given extra entries.
@@ -102,12 +102,12 @@ std::string tarBytes(const std::vector<TarEntry>& entries, bool endMarker = true
         return true;
     };
 
-    TarWriter w(sink);
+    TarWriter writer(sink);
 
     std::string err;
     for (const TarEntry& e : entries)
     {
-        if (!w.addEntry(e, &err))
+        if (!writer.addEntry(e, &err))
         {
             ::updraft::test::Log::fatal("tar build: %s", err.c_str());
         }
@@ -115,7 +115,7 @@ std::string tarBytes(const std::vector<TarEntry>& entries, bool endMarker = true
 
     if (endMarker)
     {
-        w.finish();
+        writer.finish();
     }
 
     return out;
@@ -123,14 +123,14 @@ std::string tarBytes(const std::vector<TarEntry>& entries, bool endMarker = true
 
 std::vector<TarEntry> baseEntries(const std::vector<TarEntry>& extra, bool withInstall = true)
 {
-    std::vector<TarEntry> l{ file("package.json", goodJson()) };
+    std::vector<TarEntry> entries{ file("package.json", goodJson()) };
 
     if (withInstall)
     {
-        ::updraft::test::ListOps::append(l, { file("install.udsc", "{}") });
+        ::updraft::test::ListOps::append(entries, { file("install.udsc", "{}") });
     }
 
-    return ::updraft::test::ListOps::concat(l, extra);
+    return ::updraft::test::ListOps::concat(entries, extra);
 }
 
 }
@@ -143,24 +143,24 @@ class TstPackage
 
     std::string writePkg(const std::string& name, const std::string& tar)
     {
-        const std::string p = dir(name + ".upkg");
-        ::updraft::test::File f(p);
+        const std::string text = dir(name + ".upkg");
+        ::updraft::test::File f(text);
         REQUIRE(f.open(::updraft::test::File::WriteOnly)); // not assert(): a release build would skip the open
 
         {
-            const std::string c = ZstdCompressor::compress(std::string_view(tar.c_str(), size_t(tar.size())));
-            f.write(c.data(), std::int64_t(c.size()));
+            const std::string compress = ZstdCompressor::compress(std::string_view(tar.c_str(), size_t(tar.size())));
+            f.write(compress.data(), std::int64_t(compress.size()));
         }
 
-        return p;
+        return text;
     }
 
     std::string refuseReason(const std::string& name, const std::string& tar, const PackageLimits& lim = {})
     {
-        const std::string p = writePkg(name, tar);
-        const auto r = Package::extract((p), (dir(name + "-out")), lim);
+        const std::string pkg = writePkg(name, tar);
+        const auto extracted = Package::extract((pkg), (dir(name + "-out")), lim);
 
-        if (r)
+        if (extracted)
         {
             return {};
         }
@@ -168,10 +168,10 @@ class TstPackage
         // nothing may survive a rejected package
         if (::updraft::test::FileInfo::exists(dir(name + "-out")))
         {
-            return "LEFTOVER " + q(r.error().message);
+            return "LEFTOVER " + q(extracted.error().message);
         }
 
-        return q(r.error().message);
+        return q(extracted.error().message);
     }
 
 public:
@@ -191,8 +191,8 @@ public:
 
         PackageInfo info{ 1, "acme", "1.2.3", "linux-x64" };
         const std::string out = dir("a.upkg");
-        const auto b = Package::build((out), info, "INSTALL-IR", "UNINSTALL-IR", (src), { 3 });
-        REQUIRE_MESSAGE(b.ok(), (b.ok() ? "" : q(b.error().message)).c_str());
+        const auto built = Package::build((out), info, "INSTALL-IR", "UNINSTALL-IR", (src), { 3 });
+        REQUIRE_MESSAGE(built.ok(), (built.ok() ? "" : q(built.error().message)).c_str());
 
         const auto lst = Package::inspect((out));
         REQUIRE_MESSAGE(lst.ok(), (lst.ok() ? "" : q(lst.error().message)).c_str());
@@ -201,19 +201,19 @@ public:
         REQUIRE(lst->hasUninstallScript);
         UPDRAFT_COMPARE(lst->payloadBytes, std::int64_t(10 + 300000 + 0 + 4 + 4));
 
-        const auto r = Package::extract((out), (dir("out")));
-        REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : q(r.error().message)).c_str());
-        UPDRAFT_COMPARE(std::string(r->installScript), std::string("INSTALL-IR"));
-        UPDRAFT_COMPARE(std::string(r->uninstallScript), std::string("UNINSTALL-IR"));
-        UPDRAFT_COMPARE(readAll(q(r->payloadDir) + "/bin/lib/data.bin"), std::string(300000, 'x'));
-        UPDRAFT_COMPARE(readAll(q(r->payloadDir) + "/ünï/cødé.txt"), std::string("utf8"));
-        UPDRAFT_COMPARE(readAll(q(r->payloadDir) + "/" + longName), std::string("long"));
-        REQUIRE(::updraft::test::FileInfo(q(r->payloadDir) + "/empty.txt").exists());
-        UPDRAFT_COMPARE(::updraft::test::FileInfo(q(r->payloadDir) + "/empty.txt").size(), 0);
-        REQUIRE(::updraft::test::FileInfo(q(r->payloadDir) + "/emptydir/sub").isDir());
+        const auto extracted = Package::extract((out), (dir("out")));
+        REQUIRE_MESSAGE(extracted.ok(), (extracted.ok() ? "" : q(extracted.error().message)).c_str());
+        UPDRAFT_COMPARE(std::string(extracted->installScript), std::string("INSTALL-IR"));
+        UPDRAFT_COMPARE(std::string(extracted->uninstallScript), std::string("UNINSTALL-IR"));
+        UPDRAFT_COMPARE(readAll(q(extracted->payloadDir) + "/bin/lib/data.bin"), std::string(300000, 'x'));
+        UPDRAFT_COMPARE(readAll(q(extracted->payloadDir) + "/ünï/cødé.txt"), std::string("utf8"));
+        UPDRAFT_COMPARE(readAll(q(extracted->payloadDir) + "/" + longName), std::string("long"));
+        REQUIRE(::updraft::test::FileInfo(q(extracted->payloadDir) + "/empty.txt").exists());
+        UPDRAFT_COMPARE(::updraft::test::FileInfo(q(extracted->payloadDir) + "/empty.txt").size(), 0);
+        REQUIRE(::updraft::test::FileInfo(q(extracted->payloadDir) + "/emptydir/sub").isDir());
 #ifndef _WIN32
-        REQUIRE(::updraft::test::FileInfo(q(r->payloadDir) + "/bin/app").isExecutable());
-        REQUIRE(!::updraft::test::FileInfo(q(r->payloadDir) + "/bin/lib/data.bin").isExecutable());
+        REQUIRE(::updraft::test::FileInfo(q(extracted->payloadDir) + "/bin/app").isExecutable());
+        REQUIRE(!::updraft::test::FileInfo(q(extracted->payloadDir) + "/bin/lib/data.bin").isExecutable());
 #endif
     }
 
@@ -225,16 +225,16 @@ public:
         const std::string out = dir("gz.upkg");
         writeFile(src + "/a.txt", std::string(50000, 'a') + "end");
         writeFile(src + "/b/c.bin", "small");
-        BuildOptions o;
-        o.compression = BuildOptions::Compression::Gzip;
-        const auto b = Package::build(out, { 1, "acme", "1.2.3", "windows9x-x86" }, "INSTALL-IR", {}, src, o);
-        REQUIRE_MESSAGE(b.ok(), (b.ok() ? "" : b.error().message));
+        BuildOptions options;
+        options.compression = BuildOptions::Compression::Gzip;
+        const auto built = Package::build(out, { 1, "acme", "1.2.3", "windows9x-x86" }, "INSTALL-IR", {}, src, options);
+        REQUIRE_MESSAGE(built.ok(), (built.ok() ? "" : built.error().message));
         const std::string good = readAll(out);
         REQUIRE(good.starts_with("\x1f\x8b"));
-        const auto r = Package::extract(out, dir("gz-out"));
-        REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
-        UPDRAFT_COMPARE(readAll(r->payloadDir + "/a.txt"), std::string(50000, 'a') + "end");
-        UPDRAFT_COMPARE(readAll(r->payloadDir + "/b/c.bin"), std::string("small"));
+        const auto extracted = Package::extract(out, dir("gz-out"));
+        REQUIRE_MESSAGE(extracted.ok(), (extracted.ok() ? "" : extracted.error().message));
+        UPDRAFT_COMPARE(readAll(extracted->payloadDir + "/a.txt"), std::string(50000, 'a') + "end");
+        UPDRAFT_COMPARE(readAll(extracted->payloadDir + "/b/c.bin"), std::string("small"));
 
         const auto refused = [&](const std::string& name, const std::string& bytes)
         {
@@ -277,7 +277,7 @@ public:
         UPDRAFT_COMPARE(readAll(dir("d1.upkg")), readAll(dir("d2.upkg")));
         // and it really is zstd+tar a stock tool understands
         std::string tar;
-        ZstdDecompressor z;
+        ZstdDecompressor decompressor;
         const std::string comp = readAll(dir("d1.upkg"));
         const auto sink = [&](std::string_view d)
         {
@@ -285,8 +285,8 @@ public:
             return true;
         };
 
-        REQUIRE(!z.feed(std::string_view(comp.c_str(), size_t(comp.size())), sink));
-        REQUIRE(z.finished());
+        REQUIRE(!decompressor.feed(std::string_view(comp.c_str(), size_t(comp.size())), sink));
+        REQUIRE(decompressor.finished());
         REQUIRE(tar.starts_with("package.json"));
         UPDRAFT_COMPARE(::updraft::test::TextOps::mid(tar, 257, 5), std::string("ustar"));
     }
@@ -298,14 +298,14 @@ public:
         const std::string prev = ::updraft::test::Dir::currentPath();
         REQUIRE(::updraft::test::Dir::setCurrent(dir("rel")));
         PackageInfo info{ 1, "acme", "1.0.0", "linux-x64" };
-        const auto b = Package::build((dir("rel.upkg")), info, "I", {}, "payload");
+        const auto built = Package::build((dir("rel.upkg")), info, "I", {}, "payload");
         ::updraft::test::Dir::setCurrent(prev);
-        REQUIRE(b.ok());
-        const auto l = Package::inspect((dir("rel.upkg")));
-        REQUIRE(l.ok());
+        REQUIRE(built.ok());
+        const auto inspected = Package::inspect((dir("rel.upkg")));
+        REQUIRE(inspected.ok());
         std::vector<std::string> names;
 
-        for (const auto& e : l->entries)
+        for (const auto& e : inspected->entries)
         {
             ::updraft::test::ListOps::append(names, { q(e.path) });
         }
@@ -317,10 +317,10 @@ public:
     {
         PackageInfo info{ 1, "acme", "1.0.0", "linux-x64" };
         REQUIRE(Package::build((dir("np.upkg")), info, "I", {}, {}).ok());
-        const auto r = Package::extract((dir("np.upkg")), (dir("np-out")));
-        REQUIRE(r.ok());
-        REQUIRE(!r->listing.hasUninstallScript);
-        REQUIRE(::updraft::test::FileInfo(q(r->payloadDir)).isDir());
+        const auto extracted = Package::extract((dir("np.upkg")), (dir("np-out")));
+        REQUIRE(extracted.ok());
+        REQUIRE(!extracted->listing.hasUninstallScript);
+        REQUIRE(::updraft::test::FileInfo(q(extracted->payloadDir)).isDir());
     }
 
     void buildRefusesSymlinksAndLongPaths()
@@ -330,9 +330,9 @@ public:
         writeFile(src + "/real.txt", "r");
 #ifndef _WIN32
         REQUIRE(::updraft::test::File::link(src + "/real.txt", src + "/link"));
-        const auto r = Package::build((dir("bad1.upkg")), info, "I", {}, (src));
-        REQUIRE(!r.ok());
-        REQUIRE(::updraft::base::Text::contains(q(r.error().message), "symlink"));
+        const auto built = Package::build((dir("bad1.upkg")), info, "I", {}, (src));
+        REQUIRE(!built.ok());
+        REQUIRE(::updraft::base::Text::contains(q(built.error().message), "symlink"));
         REQUIRE(!::updraft::test::FileInfo::exists(dir("bad1.upkg"))); // no partial output
         ::updraft::test::File::remove(src + "/link");
 #endif
@@ -513,13 +513,13 @@ public:
         PackageLimits lim;
         lim.maxTotalBytes = 1 << 20;
         lim.maxEntries = 100;
-        const std::string p = writePkg("bomb", tar);
-        REQUIRE(::updraft::test::FileInfo(p).size() < 1024 * 1024); // compresses to almost nothing
-        const auto r = Package::extract((p), (dir("bomb-out")), lim);
-        REQUIRE(!r.ok());
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(q(r.error().message), "allowed size") ||
-                         ::updraft::base::Text::contains(q(r.error().message), "larger")),
-                        (q(r.error().message)).c_str());
+        const std::string pkg = writePkg("bomb", tar);
+        REQUIRE(::updraft::test::FileInfo(pkg).size() < 1024 * 1024); // compresses to almost nothing
+        const auto extracted = Package::extract((pkg), (dir("bomb-out")), lim);
+        REQUIRE(!extracted.ok());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(q(extracted.error().message), "allowed size") ||
+                         ::updraft::base::Text::contains(q(extracted.error().message), "larger")),
+                        (q(extracted.error().message)).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(dir("bomb-out")));
     }
 
@@ -541,15 +541,15 @@ public:
 
         for (int cut : { 0, 1, 4, 10, int(std::ssize(comp) / 2), int(std::ssize(comp) - 1) })
         {
-            const std::string p = dir(::updraft::base::Text::qtArg(std::string("cut%1.upkg"), std::to_string(cut)));
-            ::updraft::test::File f(p);
+            const std::string text = dir(::updraft::base::Text::qtArg(std::string("cut%1.upkg"), std::to_string(cut)));
+            ::updraft::test::File f(text);
             REQUIRE(f.open(::updraft::test::File::WriteOnly));
             f.write(comp.substr(0, cut));
             f.close();
-            const auto r = Package::extract(
-                (p), (dir(::updraft::base::Text::qtArg(std::string("cut%1-out"), std::to_string(cut)))));
+            const auto extracted = Package::extract(
+                (text), (dir(::updraft::base::Text::qtArg(std::string("cut%1-out"), std::to_string(cut)))));
             REQUIRE_MESSAGE(
-                !r.ok(),
+                !extracted.ok(),
                 (::updraft::base::Text::qtArg(std::string("cut at %1 was accepted"), std::to_string(cut))).c_str());
             REQUIRE(!::updraft::test::FileInfo::exists(
                 dir(::updraft::base::Text::qtArg(std::string("cut%1-out"), std::to_string(cut)))));
@@ -569,13 +569,13 @@ public:
         {
             std::string bad = comp;
             bad[pos] = char(bad[pos] ^ 0x5a);
-            const std::string p = dir(::updraft::base::Text::qtArg(std::string("flip%1.upkg"), std::to_string(pos)));
-            ::updraft::test::File f(p);
+            const std::string text = dir(::updraft::base::Text::qtArg(std::string("flip%1.upkg"), std::to_string(pos)));
+            ::updraft::test::File f(text);
             REQUIRE(f.open(::updraft::test::File::WriteOnly));
             f.write(bad);
             f.close();
             REQUIRE_MESSAGE(
-                !Package::extract((p),
+                !Package::extract((text),
                                   (dir(::updraft::base::Text::qtArg(std::string("flip%1-out"), std::to_string(pos)))))
                      .ok(),
                 (::updraft::base::Text::qtArg(std::string("flip at %1 accepted"), std::to_string(pos))).c_str());
@@ -603,9 +603,9 @@ public:
         PackageInfo info{ 1, "acme", "1.0.0", "linux-x64" };
         REQUIRE(Package::build((dir("ne.upkg")), info, "I", {}, {}).ok());
         writeFile(dir("ne-out") + "/precious.txt", "keep");
-        const auto r = Package::extract((dir("ne.upkg")), (dir("ne-out")));
-        REQUIRE(!r.ok());
-        REQUIRE(::updraft::base::Text::contains(q(r.error().message), "empty directory"));
+        const auto extracted = Package::extract((dir("ne.upkg")), (dir("ne-out")));
+        REQUIRE(!extracted.ok());
+        REQUIRE(::updraft::base::Text::contains(q(extracted.error().message), "empty directory"));
         REQUIRE(::updraft::test::FileInfo::exists(dir("ne-out") + "/precious.txt")); // and nothing was deleted
     }
 
@@ -617,27 +617,27 @@ public:
         const std::string src = dir("insp-src");
         writeFile(src + "/f", "1");
         REQUIRE(Package::build((before + "/x.upkg"), info, "I", {}, (src)).ok());
-        const auto l = Package::inspect((before + "/x.upkg"));
-        REQUIRE(l.ok());
+        const auto inspected = Package::inspect((before + "/x.upkg"));
+        REQUIRE(inspected.ok());
         UPDRAFT_COMPARE(::updraft::test::Dir(before)
                             .entryList(::updraft::test::Dir::AllEntries | ::updraft::test::Dir::NoDotAndDotDot)
                             .size(),
                         1);
-        UPDRAFT_COMPARE(l->entries.size(), 1);
-        UPDRAFT_COMPARE(q(l->entries[0].path), std::string("f"));
+        UPDRAFT_COMPARE(inspected->entries.size(), 1);
+        UPDRAFT_COMPARE(q(inspected->entries[0].path), std::string("f"));
     }
 
     static std::string pseudoRandom(int n, std::uint32_t seed)
     {
         ::updraft::test::Random rng(seed);
-        std::string b(n, '\0');
+        std::string text(n, '\0');
 
-        for (char& c : b)
+        for (char& c : text)
         {
             c = char(rng.bounded(256u));
         }
 
-        return b;
+        return text;
     }
 
     void deltaRebuildsTheTargetExactlyAndIsSmall()
@@ -698,9 +698,9 @@ public:
             bad[pos] = char(bad[pos] ^ 0x5a);
             REQUIRE(updraft::test::writeFile(root + "/bad.udelta", bad));
 
-            const auto r = Delta::apply(std::string(root + "/old.upkg"), std::string(root + "/bad.udelta"),
-                                        std::string(root + "/out.upkg"));
-            if (r.ok())
+            const auto result = Delta::apply(std::string(root + "/old.upkg"), std::string(root + "/bad.udelta"),
+                                             std::string(root + "/out.upkg"));
+            if (result.ok())
             {
                 UPDRAFT_COMPARE(readAll(root + "/out.upkg"),
                                 target); // a flip that changes nothing observable is fine, but never wrong output

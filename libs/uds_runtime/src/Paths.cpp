@@ -15,40 +15,41 @@ namespace updraft::uds
 
 bool Paths::isDangerousRoot(const OpEnv& env, const std::string& p)
 {
-    const std::string c = base::Fs::cleanPath(p);
+    const std::string clean = base::Fs::cleanPath(p);
 
-    if (c.empty() || c == "/" || c == "." || c == env.sys.home)
+    if (clean.empty() || clean == "/" || clean == "." || clean == env.sys.home)
     {
         return true;
     }
 
-    const std::u16string u = base::Text::toUtf16(c);
+    const std::u16string wide = base::Text::toUtf16(clean);
 
-    if (u.size() == 3 && u[1] == u':' && u[2] == u'/')
+    if (wide.size() == 3 && wide[1] == wide ':' && wide[2] == wide '/')
     {
         return true; // drive root
     }
 
-    if (u.size() == 2 && u[1] == u':')
+    if (wide.size() == 2 && wide[1] == wide ':')
     {
         return true;
     }
 
     // what a sandbox stands in for is judged by its place in it
-    const std::string inside =
-        !env.sys.sysRoot.empty() && c.starts_with(env.sys.sysRoot + "/") ? c.substr(env.sys.sysRoot.size()) : c;
+    const std::string inside = !env.sys.sysRoot.empty() && clean.starts_with(env.sys.sysRoot + "/")
+                                   ? clean.substr(env.sys.sysRoot.size())
+                                   : clean;
     if (SystemFolders::isOne(inside))
     {
         return true;
     }
 
-    return std::count(c.begin(), c.end(), '/') < 2 && c.find(':') == std::string::npos; // "/usr", "/opt"
+    return std::count(clean.begin(), clean.end(), '/') < 2 && clean.find(':') == std::string::npos; // "/usr", "/opt"
 }
 
 bool Paths::safeRelative(const std::string& rel)
 {
-    const std::u16string u = base::Text::toUtf16(rel);
-    if (rel.empty() || rel[0] == '/' || base::Text::contains(rel, "\\") || (u.size() >= 2 && u[1] == u':'))
+    const std::u16string wide = base::Text::toUtf16(rel);
+    if (rel.empty() || rel[0] == '/' || base::Text::contains(rel, "\\") || (wide.size() >= 2 && wide[1] == wide ':'))
     {
         return false;
     }
@@ -71,14 +72,15 @@ int Paths::jsonInt(const base::Json& v, int def)
         return def;
     }
 
-    const double d = v.asNumber();
+    const double number = v.asNumber();
 
-    if (d != std::trunc(d) || d < std::numeric_limits<int>::min() || d > std::numeric_limits<int>::max())
+    if (number != std::trunc(number) || number < std::numeric_limits<int>::min() ||
+        number > std::numeric_limits<int>::max())
     {
         return def;
     }
 
-    return int(d);
+    return int(number);
 }
 
 } // namespace updraft::uds

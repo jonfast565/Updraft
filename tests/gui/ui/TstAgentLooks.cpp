@@ -158,18 +158,25 @@ public:
             {
                 for (const QColor& gray : { main, QColor(), QColor(0x5c5c5c) })
                 {
-                    const Palette p(dark, main, gray);
+                    const Palette palette(dark, main, gray);
 
-                    for (const QColor& on : { p.page, p.ground, p.raised, p.selected, p.soft, p.quiet })
+                    for (const QColor& on :
                     {
-                        for (const QColor& word : { p.ink, p.muted, p.accent })
+                        palette.page, palette.ground, palette.raised, palette.selected, palette.soft, palette.quiet
+                    })
+                    {
+                        for (const QColor& word : { palette.ink, palette.muted, palette.accent })
                         {
                             least = std::min(least, Palette::contrast(word, on));
                         }
                     }
 
-                    edge = std::min({ edge, Palette::contrast(p.edge, p.page), Palette::contrast(p.edge, p.ground) });
-                    least = std::min(least, Palette::contrast(p.onAccent, p.accent));
+                    edge = std::min(
+                    {
+                        edge, Palette::contrast(palette.edge, palette.page),
+                        Palette::contrast(palette.edge, palette.ground)
+                    });
+                    least = std::min(least, Palette::contrast(palette.onAccent, palette.accent));
                 }
             }
         }
@@ -196,7 +203,7 @@ public:
         win.show();
         agent.start();
         UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
-        QQuickWindow* w = win.window();
+        QQuickWindow* window = win.window();
         win.showPlace(ui::AgentDesk::Computer);
         QuickLook::settle();
         const auto fact = [&](const QString& value)
@@ -214,44 +221,44 @@ public:
 
         UPDRAFT_TRY((fact("C02XY1234") && fact("aa:bb:cc:dd:ee:ff")), 5000);
         QuickLook::settle();
-        QuickLook::snapBoth(w, "16-this-computer");
+        QuickLook::snapBoth(window, "16-this-computer");
         const auto open = [&]
         {
-            REQUIRE(QuickLook::click(w, "colorsOpen"));
-            UPDRAFT_TRY(QuickLook::item(w, "hex0"), 5000);
+            REQUIRE(QuickLook::click(window, "colorsOpen"));
+            UPDRAFT_TRY(QuickLook::item(window, "hex0"), 5000);
             test::Wait::wait(200);
         };
 
         const auto type = [&](const QString& field, const QString& text)
         {
-            REQUIRE(QuickLook::click(w, field));
-            QTest::keySequence(w, QKeySequence::SelectAll);
+            REQUIRE(QuickLook::click(window, field));
+            QTest::keySequence(window, QKeySequence::SelectAll);
 
             for (const QChar c : text)
             {
-                QTest::keyClick(w, c.toLatin1());
+                QTest::keyClick(window, c.toLatin1());
             }
 
             QuickLook::settle();
         };
 
         open();
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "17-colors");
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "17-colors");
         type("hex0", "#12");
-        REQUIRE(!QuickLook::enabled(w, "yes"));
+        REQUIRE(!QuickLook::enabled(window, "yes"));
         UPDRAFT_COMPARE(theme->accent(), QColor(0x2356d8)); // nothing changes until it is saved
-        REQUIRE(QuickLook::click(w, "swatch03"));
-        UPDRAFT_COMPARE(QuickLook::text(w, "hex0"), QString("#7048c6"));
-        REQUIRE(QuickLook::click(w, "swatch12"));
-        REQUIRE(QuickLook::click(w, "swatch23"));
+        REQUIRE(QuickLook::click(window, "swatch03"));
+        UPDRAFT_COMPARE(QuickLook::text(window, "hex0"), QString("#7048c6"));
+        REQUIRE(QuickLook::click(window, "swatch12"));
+        REQUIRE(QuickLook::click(window, "swatch23"));
         type("hex3", "b4b4b4");
-        QuickLook::snapBoth(w, "18-colors-other");
-        REQUIRE(QuickLook::click(w, "yes"));
-        UPDRAFT_TRY(!QuickLook::item(w, "hex0"), 5000);
+        QuickLook::snapBoth(window, "18-colors-other");
+        REQUIRE(QuickLook::click(window, "yes"));
+        UPDRAFT_TRY(!QuickLook::item(window, "hex0"), 5000);
         UPDRAFT_COMPARE(theme->accent(), QColor(0x7048c6));
         UPDRAFT_COMPARE(theme->muted(), QColor(0x6b5a4b));
-        QuickLook::snapBoth(w, "19-this-computer-violet");
+        QuickLook::snapBoth(window, "19-this-computer-violet");
         theme->force(true);
         UPDRAFT_COMPARE(theme->accent(), QColor(0xbda4ff));
         UPDRAFT_COMPARE(theme->muted(), QColor(0xb4b4b4));
@@ -265,16 +272,16 @@ public:
         UPDRAFT_COMPARE(theme->accent(), QColor(0x0b7285));
         UPDRAFT_COMPARE(theme->muted(), QColor(0x4c5c74));
         open();
-        REQUIRE(QuickLook::click(w, "link"));
-        REQUIRE(QuickLook::click(w, "yes"));
+        REQUIRE(QuickLook::click(window, "link"));
+        REQUIRE(QuickLook::click(window, "yes"));
         UPDRAFT_COMPARE(theme->accent(), QColor(0x2356d8));
         UPDRAFT_TRY(QSettings(file, QSettings::IniFormat).allKeys().isEmpty(), 1000);
         open();
         type("hex0", "#ffff00");
-        REQUIRE(QuickLook::enabled(w, "yes"));
-        UPDRAFT_COMPARE(QuickLook::text(w, "hex0"), QString("#ffff00"));
-        QuickLook::snapBoth(w, "20-colors-unreadable");
-        REQUIRE(QuickLook::click(w, "no"));
+        REQUIRE(QuickLook::enabled(window, "yes"));
+        UPDRAFT_COMPARE(QuickLook::text(window, "hex0"), QString("#ffff00"));
+        QuickLook::snapBoth(window, "20-colors-unreadable");
+        REQUIRE(QuickLook::click(window, "no"));
         UPDRAFT_COMPARE(theme->accent(), QColor(0x2356d8));
         theme->keepIn(nullptr);
     }
@@ -430,7 +437,7 @@ public:
         std::string answer = "busy";
         const auto readPrograms = [&]
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
 
             for (auto& p : all)
             {
@@ -442,7 +449,7 @@ public:
 
         const auto endProgram = [&](std::uint64_t pid, std::uint64_t, bool force)
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             ended << (force ? "kill " : "end ") + QString::number(pid);
 
             if (answer.empty())
@@ -460,7 +467,7 @@ public:
 
         desk->setSource({ readPrograms, endProgram, true });
         win.show();
-        QQuickWindow* w = win.window();
+        QQuickWindow* window = win.window();
         agent.start();
         win.desk()->software()->start();
         UPDRAFT_TRY(desk->offered(), 5000);
@@ -478,35 +485,35 @@ public:
 
         const auto biggest = std::ranges::max_element(all, byMemory);
         UPDRAFT_COMPARE(first(), QString::fromStdString(biggest->name));
-        REQUIRE(!QuickLook::enabled(w, "programEnd"));
+        REQUIRE(!QuickLook::enabled(window, "programEnd"));
         desk->choose("107/5");
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::text(w, "programWhy"), ui::ProgramsDesk::reasonText("own-process"));
+        UPDRAFT_COMPARE(QuickLook::text(window, "programWhy"), ui::ProgramsDesk::reasonText("own-process"));
         desk->choose("101/5");
         UPDRAFT_TRY(desk->rows()->rows()[0]["load"].toString() != QString(), 8000); // from the second look on
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "24-programs");
-        REQUIRE(QuickLook::click(w, "programEnd"));
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "24-programs");
+        REQUIRE(QuickLook::click(window, "programEnd"));
         test::Wait::wait(200);
-        QuickLook::snapBoth(w, "25-programs-end");
-        REQUIRE(QuickLook::click(w, "no"));
+        QuickLook::snapBoth(window, "25-programs-end");
+        REQUIRE(QuickLook::click(window, "no"));
         REQUIRE(ended.isEmpty());
         test::Wait::wait(200);
-        REQUIRE(QuickLook::click(w, "programEnd"));
+        REQUIRE(QuickLook::click(window, "programEnd"));
         test::Wait::wait(200);
-        REQUIRE(QuickLook::click(w, "yes"));
+        REQUIRE(QuickLook::click(window, "yes"));
         UPDRAFT_TRY(desk->said().contains("still running"), 5000);
 
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             answer.clear();
         }
 
         test::Wait::wait(200);
-        REQUIRE(QuickLook::click(w, "programKill"));
+        REQUIRE(QuickLook::click(window, "programKill"));
         test::Wait::wait(200);
-        REQUIRE(QuickLook::click(w, "yes"));
+        REQUIRE(QuickLook::click(window, "yes"));
         UPDRAFT_TRY((desk->said() == "Browser has ended." && desk->rows()->count() == 10), 5000);
         REQUIRE((ended == QStringList{ "end 101", "kill 101" } && desk->chosen().isEmpty()));
         desk->setSearch("nothing like it");
@@ -515,10 +522,10 @@ public:
         desk->setSort(ui::ProgramsDesk::ByName);
         UPDRAFT_COMPARE(first(), QString("Calendar"));
         test::Wait::wait(200);
-        REQUIRE(QuickLook::click(w, "restart-org.cups.cupsd"));
+        REQUIRE(QuickLook::click(window, "restart-org.cups.cupsd"));
         test::Wait::wait(200);
         UPDRAFT_COMPARE(desk->question(), QString("Restart org.cups.cupsd?"));
-        REQUIRE(QuickLook::click(w, "yes"));
+        REQUIRE(QuickLook::click(window, "yes"));
         UPDRAFT_TRY(service.asked.contains("restartService org.cups.cupsd"), 5000);
         win.showPlace(ui::AgentDesk::Updates);
         UPDRAFT_TRY(!desk->shown(), 5000);
@@ -595,15 +602,15 @@ public:
     // Shown, and not past the window's right or left edge (down, a page scrolls).
     static bool inside(QQuickWindow* w, const QString& name)
     {
-        const QQuickItem* i = QuickLook::item(w, name);
+        const QQuickItem* item = QuickLook::item(w, name);
 
-        if (!i || !i->isVisible())
+        if (!item || !item->isVisible())
         {
             return false;
         }
 
-        const QRectF r = i->mapRectToScene(QRectF(0, 0, i->width(), i->height()));
-        return r.left() >= 0 && r.right() <= w->width() && r.top() < w->height();
+        const QRectF toScene = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        return toScene.left() >= 0 && toScene.right() <= w->width() && toScene.top() < w->height();
     }
 
     // UPDRAFT_FRAMES=<dir>: an install from the click to its end, as numbered pictures at 20 a second (for a film).
@@ -646,9 +653,9 @@ public:
 
         const auto step = [&](double done, int op)
         {
-            base::Json p = *base::Json::parse(
+            base::Json parsed = *base::Json::parse(
                 R"({"job":8,"product":"Acme App","kind":"update","version":"2.0.0","phase":"install","opCount":5,"elapsed":3})");
-            service.server().broadcast("jobProgress", p.set("progress", done)
+            service.server().broadcast("jobProgress", parsed.set("progress", done)
                                                           .set("opIndex", op)
                                                           .set("remaining", 12.0 * (1 - done))
                                                           .set("detail", "Step " + std::to_string(op + 1)));
@@ -693,52 +700,52 @@ public:
         ui::AgentWindow win(&agent, tray.notifier());
         ui::HelpDesk* help = win.desk()->help();
         win.show();
-        QQuickWindow* w = win.window();
+        QQuickWindow* window = win.window();
         agent.start();
-        REQUIRE(!QuickLook::item(w, "helpAsk"));
+        REQUIRE(!QuickLook::item(window, "helpAsk"));
         win.desk()->software()->start();
         UPDRAFT_TRY(help->offered(), 5000);
         win.showPlace(ui::AgentDesk::Computer);
-        UPDRAFT_TRY(QuickLook::enabled(w, "helpAsk"), 5000);
-        REQUIRE(QuickLook::click(w, "helpAsk"));
-        UPDRAFT_TRY(QuickLook::item(w, "helpSubject"), 5000);
-        REQUIRE((!QuickLook::enabled(w, "yes") && help->whyNotSend() == "Choose what it is about."));
+        UPDRAFT_TRY(QuickLook::enabled(window, "helpAsk"), 5000);
+        REQUIRE(QuickLook::click(window, "helpAsk"));
+        UPDRAFT_TRY(QuickLook::item(window, "helpSubject"), 5000);
+        REQUIRE((!QuickLook::enabled(window, "yes") && help->whyNotSend() == "Choose what it is about."));
         help->setSubject(5);
         UPDRAFT_COMPARE(help->whyNotSend(), QString("Say what it is about."));
         help->setSubject(1);
-        QQuickItem* note = QuickLook::item(w, "helpNote");
+        QQuickItem* note = QuickLook::item(window, "helpNote");
         REQUIRE(note);
         note->setProperty("text", QString(1001, 'x'));
-        REQUIRE((!help->noteProblem().isEmpty() && !QuickLook::enabled(w, "yes")));
+        REQUIRE((!help->noteProblem().isEmpty() && !QuickLook::enabled(window, "yes")));
         note->setProperty("text", "Acme App doesn't start since this morning.");
-        REQUIRE(QuickLook::click(w, "helpAttach"));
+        REQUIRE(QuickLook::click(window, "helpAttach"));
         UPDRAFT_TRY(help->problems().size() == 2, 5000);
         test::Wait::wait(100);
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "26-help-ask");
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "26-help-ask");
         service.refusals["askForHelp"] = "problems-gone";
-        REQUIRE(QuickLook::click(w, "yes"));
+        REQUIRE(QuickLook::click(window, "yes"));
         UPDRAFT_TRY(!help->refused().isEmpty(), 5000);
-        REQUIRE(QuickLook::item(w, "helpNote")); // it stays open, and so does what was typed
-        UPDRAFT_TRY(QuickLook::enabled(w, "yes"), 5000);
+        REQUIRE(QuickLook::item(window, "helpNote")); // it stays open, and so does what was typed
+        UPDRAFT_TRY(QuickLook::enabled(window, "yes"), 5000);
         service.refusals.clear();
         service.answers["help"] = R"j({"requests":[
             {"id":"b","subject":"program","note":"Acme App doesn't start since this morning.","state":"waiting","changed":"2026-12-25T10:00:00Z"},
             {"id":"a","subject":"device","note":"The printer on floor 2 says <b>paper jam</b>.","state":"taken","changed":"2026-12-24T10:00:00Z"},
             {"id":"9","subject":"network","note":"","state":"closed","changed":"2026-12-20T10:00:00Z"}],"left":0,"shared":true})j";
-        REQUIRE(QuickLook::click(w, "yes"));
-        UPDRAFT_TRY(!QuickLook::item(w, "helpNote"), 5000);
+        REQUIRE(QuickLook::click(window, "yes"));
+        UPDRAFT_TRY(!QuickLook::item(window, "helpNote"), 5000);
         UPDRAFT_TRY(help->requests().size() == 3, 5000);
         REQUIRE(service.asked.filter("askForHelp").size() == 2);
         REQUIRE(
             (help->requests()[1].toMap()["note"].toString().contains("<b>") && help->words().contains("Everybody")));
-        REQUIRE((!QuickLook::enabled(w, "helpAsk") && !help->whyNot().isEmpty())); // the sixth today
+        REQUIRE((!QuickLook::enabled(window, "helpAsk") && !help->whyNot().isEmpty())); // the sixth today
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
         service.answers["help"].replace(service.answers["help"].find("<b>paper jam</b>"), 16, "paper jam");
         service.people().broadcast("helpChanged", base::Json::Object{});
         UPDRAFT_TRY(!help->requests()[1].toMap()["note"].toString().contains("<b>"), 5000);
-        QuickLook::snapBoth(w, "27-help-asked");
+        QuickLook::snapBoth(window, "27-help-asked");
 
         REQUIRE(!tray.helpAction()->isVisible());
         tray.setHelp(true);
@@ -767,54 +774,54 @@ public:
         const QStringList& told = sink.keys;
         ui::RightsDesk* rights = win.desk()->rights();
         win.show();
-        QQuickWindow* w = win.window();
+        QQuickWindow* window = win.window();
         agent.start();
         win.desk()->software()->start();
         win.showPlace(ui::AgentDesk::Computer);
-        UPDRAFT_TRY(QuickLook::enabled(w, "rightsAsk"), 5000);
-        REQUIRE((!QuickLook::item(w, "rightsBecome") && !QuickLook::item(w, "rightsEnd")));
-        REQUIRE(QuickLook::click(w, "rightsAsk"));
-        UPDRAFT_TRY(QuickLook::item(w, "rightsReason"), 5000);
-        REQUIRE((!QuickLook::enabled(w, "yes") && rights->whyNotSend() == "Say what for."));
+        UPDRAFT_TRY(QuickLook::enabled(window, "rightsAsk"), 5000);
+        REQUIRE((!QuickLook::item(window, "rightsBecome") && !QuickLook::item(window, "rightsEnd")));
+        REQUIRE(QuickLook::click(window, "rightsAsk"));
+        UPDRAFT_TRY(QuickLook::item(window, "rightsReason"), 5000);
+        REQUIRE((!QuickLook::enabled(window, "yes") && rights->whyNotSend() == "Say what for."));
         UPDRAFT_COMPARE(rights->lengths().first() + " " + rights->lengths().last(), QString("15 minutes 7 days"));
         rights->setReason(QString(201, 'x'));
-        REQUIRE((!rights->reasonProblem().isEmpty() && !QuickLook::enabled(w, "yes")));
+        REQUIRE((!rights->reasonProblem().isEmpty() && !QuickLook::enabled(window, "yes")));
         rights->setReason("Installing the label printer");
         rights->setLength(3);
         test::Wait::wait(100);
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "28-rights-ask");
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "28-rights-ask");
         service.refusals["askForRights"] = "too-many";
-        REQUIRE(QuickLook::click(w, "yes"));
-        UPDRAFT_TRY(QuickLook::text(w, "rightsRefused").contains("too many"), 5000);
+        REQUIRE(QuickLook::click(window, "yes"));
+        UPDRAFT_TRY(QuickLook::text(window, "rightsRefused").contains("too many"), 5000);
         service.refusals.clear();
-        UPDRAFT_TRY(QuickLook::enabled(w, "yes"), 5000);
-        REQUIRE(QuickLook::click(w, "yes"));
-        UPDRAFT_TRY(!QuickLook::item(w, "rightsReason"), 5000);
+        UPDRAFT_TRY(QuickLook::enabled(window, "yes"), 5000);
+        REQUIRE(QuickLook::click(window, "yes"));
+        UPDRAFT_TRY(!QuickLook::item(window, "rightsReason"), 5000);
         REQUIRE((service.last["minutes"].asInt() == 120 || service.asked.last().startsWith("rights")));
 
         service.answers["rights"] =
             R"({"account":"kim","known":true,"admin":false,"may":240,"ask":true,"doing":false})"; // allowed ahead
         service.people().broadcast("rightsChanged", base::Json::Object{});
-        UPDRAFT_TRY(QuickLook::enabled(w, "rightsBecome"), 5000);
-        QuickLook::snapBoth(w, "29-rights-may");
-        REQUIRE(QuickLook::click(w, "rightsBecome"));
-        UPDRAFT_TRY(QuickLook::item(w, "rightsReason"), 5000);
+        UPDRAFT_TRY(QuickLook::enabled(window, "rightsBecome"), 5000);
+        QuickLook::snapBoth(window, "29-rights-may");
+        REQUIRE(QuickLook::click(window, "rightsBecome"));
+        UPDRAFT_TRY(QuickLook::item(window, "rightsReason"), 5000);
         REQUIRE((!rights->asking() && rights->reason().isEmpty() && rights->lengths().last() == "4 hours" &&
                  rights->lengths()[rights->length()] == "1 hour"));
         rights->setReason("A driver");
         REQUIRE(told.isEmpty());
         service.answers["rights"] =
             R"({"account":"kim","known":true,"admin":true,"may":240,"ask":true,"doing":false,"state":"running","left_s":3600,"minutes":60})";
-        UPDRAFT_TRY(QuickLook::enabled(w, "yes"), 5000);
-        REQUIRE(QuickLook::click(w, "yes"));
-        UPDRAFT_TRY(QuickLook::item(w, "rightsEnd"), 5000);
+        UPDRAFT_TRY(QuickLook::enabled(window, "yes"), 5000);
+        REQUIRE(QuickLook::click(window, "yes"));
+        UPDRAFT_TRY(QuickLook::item(window, "rightsEnd"), 5000);
         REQUIRE(service.asked.filter("becomeAdmin").size() == 1);
-        REQUIRE((!QuickLook::item(w, "rightsBecome") && !QuickLook::item(w, "rightsAsk")));
+        REQUIRE((!QuickLook::item(window, "rightsBecome") && !QuickLook::item(window, "rightsAsk")));
         UPDRAFT_COMPARE(rights->line(), QString("Administrator for 1 hour more"));
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "30-rights-running");
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "30-rights-running");
         UPDRAFT_COMPARE(told, QStringList{ "rights/begin" });
 
         service.answers["rights"] =
@@ -825,8 +832,8 @@ public:
             R"({"account":"kim","known":true,"admin":true,"may":240,"ask":true,"doing":false,"state":"kept","left_s":0,"minutes":60,"trouble":"failed"})";
         service.people().broadcast("rightsChanged", base::Json::Object{});
         UPDRAFT_TRY(rights->tone() == int(ui_style::Tone::Danger), 5000);
-        REQUIRE((QuickLook::enabled(w, "rightsEnd") && rights->line().contains("could not be taken back")));
-        REQUIRE(QuickLook::click(w, "rightsEnd"));
+        REQUIRE((QuickLook::enabled(window, "rightsEnd") && rights->line().contains("could not be taken back")));
+        REQUIRE(QuickLook::click(window, "rightsEnd"));
         UPDRAFT_TRY(service.asked.filter("endRights").size() == 1, 5000);
         service.answers["rights"] = R"({"account":"kim","known":true,"admin":false,"may":0,"ask":false,"doing":false})";
         service.people().broadcast("rightsChanged", base::Json::Object{});

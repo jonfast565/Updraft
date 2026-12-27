@@ -86,23 +86,23 @@ std::string Reboot::run()
         return "no tool to restart this machine with";
     }
 
-    base::Process::Options o;
-    o.timeoutMs = 20000;
-    o.maxOutput = 16 * 1024;
-    const auto x = base::Process::run(argv.front(), { argv.begin() + 1, argv.end() }, o);
+    base::Process::Options options;
+    options.timeoutMs = 20000;
+    options.maxOutput = 16 * 1024;
+    const auto result = base::Process::run(argv.front(), { argv.begin() + 1, argv.end() }, options);
 
-    if (x.ok())
+    if (result.ok())
     {
         return {};
     }
 
-    if (!x.started)
+    if (!result.started)
     {
         return argv.front() + " could not start";
     }
 
-    const std::string said = base::Text::trimmed(x.output);
-    return argv.front() + (x.timedOut ? " did not answer" : " ended with " + std::to_string(x.exitCode)) +
+    const std::string said = base::Text::trimmed(result.output);
+    return argv.front() + (result.timedOut ? " did not answer" : " ended with " + std::to_string(result.exitCode)) +
            (said.empty() ? "" : ": " + said);
 }
 
@@ -115,14 +115,14 @@ bool Reboot::wanted()
              "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired"
          })
     {
-        HKEY k = nullptr;
+        HKEY otherKey = nullptr;
 
-        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, key, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &k) != ERROR_SUCCESS)
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, key, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &otherKey) != ERROR_SUCCESS)
         {
             continue;
         }
 
-        RegCloseKey(k);
+        RegCloseKey(otherKey);
         return true;
     }
 

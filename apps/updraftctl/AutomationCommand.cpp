@@ -64,10 +64,10 @@ void AutomationCommand::print(const Json& a)
 
 int AutomationCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p(
+    CommandLine line(
         "updraftctl fleet automation",
         "Whether the fleet server approves commands without a person, for AI clients. stop: at once, and what no machine has fetched yet is taken back. resume: for admins");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -78,50 +78,50 @@ int AutomationCommand::run(const std::vector<std::string>& args)
         .positionals(0, 1, "[stop|resume]");
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    const auto& words = p.positional();
+    const auto& words = line.positional();
 
     if (!words.empty() && words[0] != "stop" && words[0] != "resume")
     {
         return bad("stop, resume or nothing");
     }
 
-    const std::string server = p.value("server");
-    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
-    const auto a = words.empty()
-                       ? FleetCommand::call(server, token, "GET", "/admin/automation", {}, &why)
-                       : FleetCommand::call(server, token, "POST", "/admin/automation/" + words[0], "{}", &why);
+    const std::string server = line.value("server");
+    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const auto answer = words.empty()
+                            ? FleetCommand::call(server, token, "GET", "/admin/automation", {}, &why)
+                            : FleetCommand::call(server, token, "POST", "/admin/automation/" + words[0], "{}", &why);
 
-    if (!a)
+    if (!answer)
     {
         std::cerr << "error: " << why << "\n";
         return kFail;
     }
 
-    if (p.isSet("json"))
+    if (line.isSet("json"))
     {
-        std::cout << a->dump() << "\n";
+        std::cout << answer->dump() << "\n";
     }
     else
     {
-        print((*a)["automation"]);
+        print((*answer)["automation"]);
     }
 
     return kOk;

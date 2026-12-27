@@ -35,26 +35,26 @@ public:
             return base::Json(v.toString().toStdString());
         case QJsonValue::Array:
         {
-            base::Json::Array a;
+            base::Json::Array object;
 
             for (const QJsonValue& e : v.toArray())
             {
-                a.push_back(fromQt(e));
+                object.push_back(fromQt(e));
             }
 
-            return base::Json(std::move(a));
+            return base::Json(std::move(object));
         }
         case QJsonValue::Object:
         {
-            base::Json::Object o;
+            base::Json::Object object;
 
             const QJsonObject src = v.toObject();
             for (auto it = src.begin(); it != src.end(); ++it)
             {
-                o[it.key().toStdString()] = fromQt(it.value());
+                object[it.key().toStdString()] = fromQt(it.value());
             }
 
-            return base::Json(std::move(o));
+            return base::Json(std::move(object));
         }
         default:
             return base::Json();
@@ -73,25 +73,25 @@ public:
             return QString::fromStdString(j.asString());
         case base::Json::Type::Array:
         {
-            QJsonArray a;
+            QJsonArray object;
 
             for (const base::Json& e : j.array())
             {
-                a.append(toQt(e));
+                object.append(toQt(e));
             }
 
-            return a;
+            return object;
         }
         case base::Json::Type::Object:
         {
-            QJsonObject o;
+            QJsonObject object;
 
             for (const auto& [k, v] : j.object())
             {
-                o.insert(QString::fromStdString(k), toQt(v));
+                object.insert(QString::fromStdString(k), toQt(v));
             }
 
-            return o;
+            return object;
         }
         default:
             return QJsonValue();
@@ -101,14 +101,14 @@ public:
     static std::optional<base::Json> parse(const QByteArray& text, QString* err = nullptr)
     {
         std::string why;
-        auto j = base::Json::parse(std::string_view(text.constData(), size_t(text.size())), &why);
+        auto parsed = base::Json::parse(std::string_view(text.constData(), size_t(text.size())), &why);
 
-        if (!j && err)
+        if (!parsed && err)
         {
             *err = QString::fromStdString(why);
         }
 
-        return j;
+        return parsed;
     }
 };
 

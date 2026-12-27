@@ -38,41 +38,41 @@ std::vector<std::string> Interpreter::missingImplementations(const OpRegistry* o
 
 std::string Interpreter::defaultInstallDir(const Program& program, const RunOptions& opt, std::string* err)
 {
-    Session s(program, opt, opt.mode);
+    Session session(program, opt, opt.mode);
 
-    std::string e;
-    if (!s.machine.resolveInstDir(&e))
+    std::string text;
+    if (!session.machine.resolveInstDir(&text))
     {
         if (err)
         {
-            *err = e;
+            *err = text;
         }
 
         return {};
     }
 
-    return s.machine.env.var("INSTDIR");
+    return session.machine.env.var("INSTDIR");
 }
 
 // Options for a call that only reads: a dry run (a stray mutating op is skipped), nothing to undo, no fault
 // injection, and headless so it never blocks on a dialog.
 RunOptions Interpreter::readOnly(const RunOptions& options)
 {
-    RunOptions o = options;
-    o.journalSink = nullptr;
-    o.dryRun = true;
-    o.host = nullptr;
-    o.fault = {};
-    return o;
+    RunOptions runOptions = options;
+    runOptions.journalSink = nullptr;
+    runOptions.dryRun = true;
+    runOptions.host = nullptr;
+    runOptions.fault = {};
+    return runOptions;
 }
 
 std::string Interpreter::checkPage(const Program& program, const RunOptions& options, const std::string& function)
 {
-    const RunOptions o = readOnly(options);
-    Session s(program, o, o.mode);
+    const RunOptions only = readOnly(options);
+    Session session(program, only, only.mode);
 
     std::string err;
-    if (!s.prepare(o, &err))
+    if (!session.prepare(only, &err))
     {
         return err;
     }
@@ -82,33 +82,33 @@ std::string Interpreter::checkPage(const Program& program, const RunOptions& opt
         return "undefined validate function '" + function + "'";
     }
 
-    const Flow f = s.machine.runCallback(function);
-    if (f == Flow::Next)
+    const Flow flow = session.machine.runCallback(function);
+    if (flow == Flow::Next)
     {
         return {};
     }
 
-    return s.machine.error.empty() ? "refused by " + function : s.machine.error;
+    return session.machine.error.empty() ? "refused by " + function : session.machine.error;
 }
 
 std::vector<RequirementStatus> Interpreter::checkRequirements(const Program& program, const RunOptions& options,
                                                               std::string* err)
 {
-    const RunOptions o = readOnly(options);
-    Session s(program, o, o.mode);
+    const RunOptions only = readOnly(options);
+    Session session(program, only, only.mode);
 
-    std::string e;
-    if (!s.prepare(o, &e))
+    std::string text;
+    if (!session.prepare(only, &text))
     {
         if (err)
         {
-            *err = e;
+            *err = text;
         }
 
         return {};
     }
 
-    return evaluateRequirements(s.machine);
+    return evaluateRequirements(session.machine);
 }
 
 std::string Interpreter::expandText(const Program& program, const RunOptions& options, const std::string& text,
@@ -119,33 +119,33 @@ std::string Interpreter::expandText(const Program& program, const RunOptions& op
         return text;
     }
 
-    const RunOptions o = readOnly(options);
-    Session s(program, o, o.mode);
-    std::string e;
+    const RunOptions only = readOnly(options);
+    Session session(program, only, only.mode);
+    std::string otherText;
 
-    if (!s.prepare(o, &e))
+    if (!session.prepare(only, &otherText))
     {
         if (err)
         {
-            *err = e;
+            *err = otherText;
         }
 
         return text;
     }
 
-    const auto v = s.machine.expand(text, &e);
+    const auto expanded = session.machine.expand(text, &otherText);
 
-    if (!v)
+    if (!expanded)
     {
         if (err)
         {
-            *err = e;
+            *err = otherText;
         }
 
         return text;
     }
 
-    return *v;
+    return *expanded;
 }
 
 std::string Interpreter::hostOsName()
@@ -168,15 +168,15 @@ RunResult Interpreter::run(const Program& program, const RunOptions& opt)
         const std::string os = program.os();
         if (!os.empty() && os != hostOsName())
         {
-            RunResult r;
-            r.error = "script was compiled for '" + program.target + "' and cannot run on " + hostOsName();
-            return r;
+            RunResult result;
+            result.error = "script was compiled for '" + program.target + "' and cannot run on " + hostOsName();
+            return result;
         }
     }
 
     const auto body = [&](Session& s)
     {
-        Machine& m = s.machine;
+        Machine& machine = s.machine;
         int est = 0; // for progress
 
         for (const SectionIR& sec : program.sections)
@@ -195,25 +195,25 @@ RunResult Interpreter::run(const Program& program, const RunOptions& opt)
             }
         }
 
-        m.opEstimate = std::max(1, est);
+        machine.opEstimate = std::max(1, est);
 
-        FlowChain c;
-        c.step(ensureRequirements(m)); // nothing is installed when the machine cannot run the program
-        c.step(m.runCallback(".onInit"));
+        FlowChain chain;
+        chain.step(ensureRequirements(machine)); // nothing is installed when the machine cannot run the program
+        chain.step(machine.runCallback(".onInit"));
 
-        if (c.ok() && opt.mode == "upgrade")
+        if (chain.ok() && opt.mode == "upgrade")
         {
-            c.step(m.runCallback(".onUpgrade"));
+            chain.step(machine.runCallback(".onUpgrade"));
         }
 
-        if (c.ok() && opt.mode == "downgrade")
+        if (chain.ok() && opt.mode == "downgrade")
         {
-            c.step(m.runCallback(".onDowngrade"));
+            chain.step(machine.runCallback(".onDowngrade"));
         }
 
         for (const SectionIR& sec : program.sections)
         {
-            if (!c.ok())
+            if (!chain.ok())
             {
                 break;
             }
@@ -223,19 +223,19 @@ RunResult Interpreter::run(const Program& program, const RunOptions& opt)
                 continue;
             }
 
-            m.detail("Section: " + sec.name);
-            m.env.currentSection = sectionKey(sec);
-            const Flow f = m.runCode(sec.code, 0);
-            m.env.currentSection.clear();
-            c.step(f == Flow::Return ? Flow::Next : f);
+            machine.detail("Section: " + sec.name);
+            machine.env.currentSection = sectionKey(sec);
+            const Flow flow = machine.runCode(sec.code, 0);
+            machine.env.currentSection.clear();
+            chain.step(flow == Flow::Return ? Flow::Next : flow);
         }
 
-        if (c.ok())
+        if (chain.ok())
         {
-            c.step(m.runCallback(".onInstSuccess"));
+            chain.step(machine.runCallback(".onInstSuccess"));
         }
 
-        return c.flow;
+        return chain.flow;
     };
 
     return runSession(program, opt, opt.mode, ".onInstFailed", body);
@@ -274,39 +274,39 @@ Flow replayOne(Machine& m, const Replayer& r, const InstallLogEntry& e, int inde
 // deepest first. Failures to remove are warnings.
 Flow replayEntries(Session& s, const InstallLog& entries, int* n, int total)
 {
-    Machine& m = s.machine;
+    Machine& machine = s.machine;
     // the op modules register their replayers ("reg", "service", ...) as the shared registry is built: an uninstall in
     // a process that ran no op yet has to build it first
     (void)OpRegistry::shared();
-    FlowChain c;
+    FlowChain chain;
     InstallLog deferred;
 
-    for (int i = int(entries.size()) - 1; i >= 0 && c.ok(); --i)
+    for (int i = int(entries.size()) - 1; i >= 0 && chain.ok(); --i)
     {
-        const InstallLogEntry& e = entries[i];
+        const InstallLogEntry& entry = entries[i];
 
         if (s.host.cancelled())
         {
-            m.error = "cancelled";
-            c.step(Flow::Cancel);
+            machine.error = "cancelled";
+            chain.step(Flow::Cancel);
             break;
         }
 
-        const auto it = Replayer::replayers().find(e.kind);
+        const auto it = Replayer::replayers().find(entry.kind);
 
         if (it == Replayer::replayers().end())
         {
-            m.warnings.push_back("unknown install-log entry kind '" + e.kind + "' skipped");
+            machine.warnings.push_back("unknown install-log entry kind '" + entry.kind + "' skipped");
             continue;
         }
 
         if (it->second.deferred)
         {
-            deferred.push_back(e);
+            deferred.push_back(entry);
             continue;
         }
 
-        c.step(replayOne(m, it->second, e, (*n)++, total));
+        chain.step(replayOne(machine, it->second, entry, (*n)++, total));
     }
 
     const auto isBefore = [](const InstallLogEntry& a, const InstallLogEntry& b)
@@ -319,7 +319,7 @@ Flow replayEntries(Session& s, const InstallLog& entries, int* n, int total)
     std::set<std::tuple<std::string, std::string, std::string>> seen;
     for (const InstallLogEntry& e : deferred)
     {
-        if (!c.ok())
+        if (!chain.ok())
         {
             break;
         }
@@ -329,10 +329,10 @@ Flow replayEntries(Session& s, const InstallLog& entries, int* n, int total)
             continue;
         }
 
-        c.step(replayOne(m, Replayer::replayers().at(e.kind), e, (*n)++, total));
+        chain.step(replayOne(machine, Replayer::replayers().at(e.kind), e, (*n)++, total));
     }
 
-    return c.flow;
+    return chain.flow;
 }
 
 }
@@ -344,31 +344,31 @@ RunResult Interpreter::uninstall(const Program& program, const InstallLog& log, 
 
     const auto body = [&](Session& s)
     {
-        Machine& m = s.machine;
-        m.opEstimate = std::max<int>(1, int(log.size()));
+        Machine& machine = s.machine;
+        machine.opEstimate = std::max<int>(1, int(log.size()));
 
-        FlowChain c;
-        c.step(m.runCallback("un.onInit"));
+        FlowChain chain;
+        chain.step(machine.runCallback("un.onInit"));
 
-        if (c.ok())
+        if (chain.ok())
         {
-            c.step(m.runCallback("un.onUninstall"));
+            chain.step(machine.runCallback("un.onUninstall"));
         }
 
         // Automatic removal driven by the install log. Failures are warnings: an uninstaller removes as much
         // as it can rather than aborting half way.
         int n = 0;
-        if (c.ok())
+        if (chain.ok())
         {
-            c.step(replayEntries(s, log, &n, int(log.size())));
+            chain.step(replayEntries(s, log, &n, int(log.size())));
         }
 
-        if (c.ok())
+        if (chain.ok())
         {
-            c.step(m.runCallback("un.onUninstSuccess"));
+            chain.step(machine.runCallback("un.onUninstSuccess"));
         }
 
-        return c.flow;
+        return chain.flow;
     };
 
     RunResult result = runSession(program, opt, "uninstall", {}, body);
@@ -386,7 +386,7 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
     InstallLog kept;
     const auto body = [&](Session& s)
     {
-        Machine& m = s.machine;
+        Machine& machine = s.machine;
         int est = 0;
 
         for (const SectionIR& sec : program.sections)
@@ -397,15 +397,15 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
             }
         }
 
-        m.opEstimate = std::max<int>(1, est + int(log.size()));
+        machine.opEstimate = std::max<int>(1, est + int(log.size()));
         kept = log;
 
-        FlowChain c;
-        c.step(ensureRequirements(m));
-        c.step(m.runCallback(".onInit"));
+        FlowChain chain;
+        chain.step(ensureRequirements(machine));
+        chain.step(machine.runCallback(".onInit"));
 
         int n = 0;
-        for (int i = int(program.sections.size()) - 1; i >= 0 && c.ok(); --i)
+        for (int i = int(program.sections.size()) - 1; i >= 0 && chain.ok(); --i)
         {
             const SectionIR& sec = program.sections[i];
 
@@ -415,11 +415,11 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
             }
 
             const std::string key = sectionKey(sec);
-            m.detail("Removing section: " + sec.name);
+            machine.detail("Removing section: " + sec.name);
 
             if (program.functionIndex("un." + key) >= 0)
             {
-                c.step(m.runCallback("un." + key));
+                chain.step(machine.runCallback("un." + key));
             }
 
             InstallLog mine;
@@ -430,9 +430,9 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
                 (base::Text::equalsIgnoreCase(e.section, key) ? mine : rest).push_back(e);
             }
 
-            if (c.ok())
+            if (chain.ok())
             {
-                c.step(replayEntries(s, mine, &n, m.opEstimate));
+                chain.step(replayEntries(s, mine, &n, machine.opEstimate));
             }
 
             // a folder another section still uses stays in place; it stays in the log too, so uninstall removes it
@@ -451,7 +451,7 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
 
         for (const SectionIR& sec : program.sections)
         {
-            if (!c.ok())
+            if (!chain.ok())
             {
                 break;
             }
@@ -461,19 +461,19 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
                 continue;
             }
 
-            m.detail("Section: " + sec.name);
-            m.env.currentSection = sectionKey(sec);
-            const Flow f = m.runCode(sec.code, 0);
-            m.env.currentSection.clear();
-            c.step(f == Flow::Return ? Flow::Next : f);
+            machine.detail("Section: " + sec.name);
+            machine.env.currentSection = sectionKey(sec);
+            const Flow flow = machine.runCode(sec.code, 0);
+            machine.env.currentSection.clear();
+            chain.step(flow == Flow::Return ? Flow::Next : flow);
         }
 
-        if (c.ok())
+        if (chain.ok())
         {
-            c.step(m.runCallback(".onModifySuccess"));
+            chain.step(machine.runCallback(".onModifySuccess"));
         }
 
-        return c.flow;
+        return chain.flow;
     };
 
     RunResult result = runSession(program, opt, "modify", ".onInstFailed", body);

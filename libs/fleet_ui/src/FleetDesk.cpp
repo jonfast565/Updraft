@@ -76,9 +76,9 @@ void FleetDesk::look()
     QList<QVariantMap> rows;
 
     const auto now = base::Time::now();
-    if (const auto& f = m_trust->trust().file())
+    if (const auto& file = m_trust->trust().file())
     {
-        for (const Account& a : f->accounts)
+        for (const Account& a : file->accounts)
         {
             base::TimePoint until{};
 
@@ -126,8 +126,8 @@ QString FleetDesk::until() const
 
 QString FleetDesk::file() const
 {
-    const auto& f = m_trust->trust().file();
-    return f ? tr("Number %1, made %2").arg(f->serial).arg(day(f->issued)) : QString();
+    const auto& file = m_trust->trust().file();
+    return file ? tr("Number %1, made %2").arg(file->serial).arg(day(file->issued)) : QString();
 }
 
 QString FleetDesk::words() const

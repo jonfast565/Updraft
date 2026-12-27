@@ -38,20 +38,20 @@ public:
 #endif
     static Shell plain(const std::string& home)
     {
-        Shell s;
-        s.program = kWindows ? base::Environment::system().value("SystemRoot") + "\\System32\\cmd.exe" : "/bin/sh";
-        s.account = "tester";
-        s.home = home;
-        return s;
+        Shell shell;
+        shell.program = kWindows ? base::Environment::system().value("SystemRoot") + "\\System32\\cmd.exe" : "/bin/sh";
+        shell.account = "tester";
+        shell.home = home;
+        return shell;
     }
 
     static base::Environment clean(const std::string& home)
     {
-        base::Environment e =
+        base::Environment environment =
             agent::ExternalInstaller::cleanEnvironment(base::Platform::osName(base::Platform::currentOs()));
-        e.insert("HOME", home);
-        e.insert("PS1", "$ ");
-        return e;
+        environment.insert("HOME", home);
+        environment.insert("PS1", "$ ");
+        return environment;
     }
 
     // What an agent under test starts: the account's own profile and home folder are never read.

@@ -24,18 +24,18 @@ Ran run(const std::string& program, const std::vector<std::string>& args, int ti
     ::updraft::test::Process p;
     p.setProcessChannelMode(::updraft::test::Process::MergedChannels);
     p.start(program, args);
-    Ran r;
+    Ran result;
 
     if (!p.waitForFinished(timeoutMs))
     {
         p.kill();
-        r.out = std::string("timed out");
-        return r;
+        result.out = std::string("timed out");
+        return result;
     }
 
-    r.code = p.exitStatus() == ::updraft::test::Process::NormalExit ? p.exitCode() : -1;
-    r.out = std::string(p.readAll());
-    return r;
+    result.code = p.exitStatus() == ::updraft::test::Process::NormalExit ? p.exitCode() : -1;
+    result.out = std::string(p.readAll());
+    return result;
 }
 
 }
@@ -84,10 +84,12 @@ SectionEnd
 
     void macappIsSignedAndSelfContained()
     {
-        const Ran r = run(UPDRAFTCTL_EXE,
-                          { "macapp", pkg, "-o", app, "--stub", UPDRAFT_SETUP_EXE, "--deploy-tool", MACDEPLOYQT_EXE });
-        REQUIRE_MESSAGE(r.code == 0, (r.out).c_str());
-        const std::string c = app + "/Contents";
+        const Ran result = run(UPDRAFTCTL_EXE,
+        {
+            "macapp", pkg, "-o", app, "--stub", UPDRAFT_SETUP_EXE, "--deploy-tool", MACDEPLOYQT_EXE
+        });
+        REQUIRE_MESSAGE(result.code == 0, (result.out).c_str());
+        const std::string text = app + "/Contents";
 
         for (const char* f :
         {
@@ -95,33 +97,37 @@ SectionEnd
             "/Frameworks/QtCore.framework", "/Frameworks/libupdraft_setup.dylib"
         })
         {
-            REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(c + f), f);
+            REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(text + f), f);
         }
 
-        UPDRAFT_COMPARE(updraft::test::readAll(c + "/Resources/setup.upkg"), updraft::test::readAll(pkg));
-        UPDRAFT_COMPARE(::updraft::base::Text::trimmed(
-                            run("/usr/bin/plutil", { "-extract", "CFBundleIdentifier", "raw", c + "/Info.plist" }).out),
-                        std::string("com.example.acme.setup"));
+        UPDRAFT_COMPARE(updraft::test::readAll(text + "/Resources/setup.upkg"), updraft::test::readAll(pkg));
         UPDRAFT_COMPARE(
             ::updraft::base::Text::trimmed(
-                run("/usr/bin/plutil", { "-extract", "CFBundleShortVersionString", "raw", c + "/Info.plist" }).out),
+                run("/usr/bin/plutil", { "-extract", "CFBundleIdentifier", "raw", text + "/Info.plist" }).out),
+            std::string("com.example.acme.setup"));
+        UPDRAFT_COMPARE(
+            ::updraft::base::Text::trimmed(
+                run("/usr/bin/plutil", { "-extract", "CFBundleShortVersionString", "raw", text + "/Info.plist" }).out),
             std::string("2.1.0"));
-        UPDRAFT_COMPARE(::updraft::base::Text::trimmed(
-                            run("/usr/bin/plutil", { "-extract", "CFBundleIconFile", "raw", c + "/Info.plist" }).out),
-                        std::string("AppIcon"));
+        UPDRAFT_COMPARE(
+            ::updraft::base::Text::trimmed(
+                run("/usr/bin/plutil", { "-extract", "CFBundleIconFile", "raw", text + "/Info.plist" }).out),
+            std::string("AppIcon"));
         // strict validation (which an installer with the package appended to its executable cannot pass)
-        const Ran v = run("/usr/bin/codesign", { "--verify", "--deep", "--strict", "--verbose=2", app });
-        REQUIRE_MESSAGE(v.code == 0, (v.out).c_str());
+        const Ran otherResult = run("/usr/bin/codesign", { "--verify", "--deep", "--strict", "--verbose=2", app });
+        REQUIRE_MESSAGE(otherResult.code == 0, (otherResult.out).c_str());
         // nothing from the build machine: the executable looks for libraries only inside the bundle
-        const Ran l = run("/usr/bin/otool", { "-l", c + "/MacOS/Setup" });
-        REQUIRE_MESSAGE((!::updraft::base::Text::contains(l.out, std::string(BUILD_DIR)) &&
-                         ::updraft::base::Text::contains(l.out, "@executable_path/../Frameworks")),
-                        (l.out).c_str());
+        const Ran nextResult = run("/usr/bin/otool", { "-l", text + "/MacOS/Setup" });
+        REQUIRE_MESSAGE((!::updraft::base::Text::contains(nextResult.out, std::string(BUILD_DIR)) &&
+                         ::updraft::base::Text::contains(nextResult.out, "@executable_path/../Frameworks")),
+                        (nextResult.out).c_str());
 
         // the app installs from the package it carries
-        const Ran i = run(c + "/MacOS/Setup",
-                          { "/S", "--sandbox", root + "/sb", "--dir", root + "/sb/inst", "--set", "COLOR=green" });
-        REQUIRE_MESSAGE(i.code == 0, (i.out).c_str());
+        const Ran thirdResult = run(text + "/MacOS/Setup",
+        {
+            "/S", "--sandbox", root + "/sb", "--dir", root + "/sb/inst", "--set", "COLOR=green"
+        });
+        REQUIRE_MESSAGE(thirdResult.code == 0, (thirdResult.out).c_str());
         UPDRAFT_COMPARE(updraft::test::readAll(root + "/sb/inst/readme.txt"), std::string("hello"));
         UPDRAFT_COMPARE(updraft::test::readAll(root + "/sb/inst/color.txt"), std::string("green"));
 
@@ -140,12 +146,12 @@ SectionEnd
         std::string err;
         REQUIRE(buildScriptPackage("Product \"x\"\nName \"X\"\nVersion 1.0.0\nSection \"s\"\nSectionEnd\n",
                                    root + "/x.upkg", &err));
-        const Ran r = run(UPDRAFTCTL_EXE,
+        const Ran result = run(UPDRAFTCTL_EXE,
         {
             "macapp", root + "/x.upkg", "-o", root + "/X.app", "--stub", UPDRAFT_SETUP_EXE, "--no-deploy"
         });
-        UPDRAFT_COMPARE(r.code, 2);
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.out, "MacBundleId"), (r.out).c_str());
+        UPDRAFT_COMPARE(result.code, 2);
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(result.out, "MacBundleId"), (result.out).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/X.app"));
     }
 
@@ -153,15 +159,15 @@ SectionEnd
     {
         REQUIRE(::updraft::test::FileInfo::exists(app));
         const std::string dmg = root + "/Acme.dmg";
-        const Ran r = run(UPDRAFTCTL_EXE, { "dmg", app, "-o", dmg, "--volname", "Acme Studio" });
-        REQUIRE_MESSAGE(r.code == 0, (r.out).c_str());
-        const Ran v = run("/usr/bin/hdiutil", { "verify", dmg });
-        REQUIRE_MESSAGE(v.code == 0, (v.out).c_str());
+        const Ran result = run(UPDRAFTCTL_EXE, { "dmg", app, "-o", dmg, "--volname", "Acme Studio" });
+        REQUIRE_MESSAGE(result.code == 0, (result.out).c_str());
+        const Ran otherResult = run("/usr/bin/hdiutil", { "verify", dmg });
+        REQUIRE_MESSAGE(otherResult.code == 0, (otherResult.out).c_str());
         const std::string mnt = root + "/mnt";
         REQUIRE(::updraft::test::Dir().mkpath(mnt));
-        const Ran a =
+        const Ran nextResult =
             run("/usr/bin/hdiutil", { "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mnt, dmg });
-        REQUIRE_MESSAGE(a.code == 0, (a.out).c_str());
+        REQUIRE_MESSAGE(nextResult.code == 0, (nextResult.out).c_str());
         const bool hasApp =
             ::updraft::test::FileInfo(mnt + "/Acme Studio Setup.app/Contents/MacOS/Setup").isExecutable();
         const std::string link = ::updraft::test::FileInfo(mnt + "/Applications").symLinkTarget();
@@ -183,21 +189,21 @@ SectionEnd
             root + "/agent.json", R"({"policy_repo":"acme/policy","root_certificate":")" +
                                       updraft::base::Crypto::toBase64(updraft::test::TestFleet().root.front().der()) +
                                       R"("})"));
-        const Ran r = run(UPDRAFTCTL_EXE,
+        const Ran result = run(UPDRAFTCTL_EXE,
         {
             "pkg", app, "-o", out, "--set", "COLOR=it's red", "--sections", "MAIN", "--agent-config",
             root + "/agent.json"
         });
-        REQUIRE_MESSAGE(r.code == 0, (r.out).c_str());
-        const std::string x = root + "/expanded";
-        const Ran e = run("/usr/sbin/pkgutil", { "--expand-full", out, x });
-        REQUIRE_MESSAGE(e.code == 0, (e.out).c_str());
-        REQUIRE(::updraft::test::FileInfo(x + "/Distribution").isFile());
+        REQUIRE_MESSAGE(result.code == 0, (result.out).c_str());
+        const std::string text = root + "/expanded";
+        const Ran otherResult = run("/usr/sbin/pkgutil", { "--expand-full", out, text });
+        REQUIRE_MESSAGE(otherResult.code == 0, (otherResult.out).c_str());
+        REQUIRE(::updraft::test::FileInfo(text + "/Distribution").isFile());
         const std::string payloadApp =
-            x + "/component.pkg/Payload/Library/Application Support/Updraft/Setup/Acme Studio Setup.app";
+            text + "/component.pkg/Payload/Library/Application Support/Updraft/Setup/Acme Studio Setup.app";
         REQUIRE(::updraft::test::FileInfo(payloadApp + "/Contents/Resources/setup.upkg").isFile());
         UPDRAFT_COMPARE(run("/usr/bin/codesign", { "--verify", "--deep", "--strict", payloadApp }).code, 0);
-        const std::string post = x + "/component.pkg/Scripts/postinstall";
+        const std::string post = text + "/component.pkg/Scripts/postinstall";
         const std::string script = std::string(updraft::test::readAll(post));
         REQUIRE_MESSAGE(
             ::updraft::base::Text::contains(

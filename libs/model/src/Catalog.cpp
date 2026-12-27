@@ -73,18 +73,18 @@ std::string Catalog::beside(const std::string& policyPath)
 
 std::optional<Catalog> Catalog::parse(std::string_view json, std::string* why)
 {
-    Catalog c;
-    CatalogReader r;
+    Catalog catalog;
+    CatalogReader reader;
 
-    const auto o = json.size() <= kMaxBytes ? Json::parse(json, &r.bad) : std::nullopt;
-    if (o && r.catalog(*o, &c))
+    const auto o = json.size() <= kMaxBytes ? Json::parse(json, &reader.bad) : std::nullopt;
+    if (o && reader.catalog(*o, &catalog))
     {
-        return c;
+        return catalog;
     }
 
     if (why)
     {
-        *why = r.bad.empty() ? "it is too large" : r.bad;
+        *why = reader.bad.empty() ? "it is too large" : reader.bad;
     }
 
     return std::nullopt;
@@ -98,16 +98,16 @@ std::string Catalog::problem() const
 
 std::string Catalog::dump() const
 {
-    Json o = Json().set("format", 1).set("serial", serial).set("issued", Time::toIso(issued));
+    Json json = Json().set("format", 1).set("serial", serial).set("issued", Time::toIso(issued));
 
     if (expires)
     {
-        o.set("expires", Time::toIso(*expires));
+        json.set("expires", Time::toIso(*expires));
     }
 
     if (validDays > 0)
     {
-        o.set("valid_days", validDays);
+        json.set("valid_days", validDays);
     }
 
     Json all = Json::Array{};
@@ -121,7 +121,7 @@ std::string Catalog::dump() const
 
     if (all.size() > 0)
     {
-        o.set("categories", std::exchange(all, Json::Array{}));
+        json.set("categories", std::exchange(all, Json::Array{}));
     }
 
     for (const Collection& c : collections)
@@ -134,7 +134,7 @@ std::string Catalog::dump() const
 
     if (all.size() > 0)
     {
-        o.set("collections", std::exchange(all, Json::Array{}));
+        json.set("collections", std::exchange(all, Json::Array{}));
     }
 
     for (const Package& p : packages)
@@ -182,7 +182,7 @@ std::string Catalog::dump() const
         all.push(std::move(one));
     }
 
-    return o.set("packages", std::move(all)).dump(1) + "\n";
+    return json.set("packages", std::move(all)).dump(1) + "\n";
 }
 
 std::optional<Grant> Catalog::grantOf(const Package& p, const Trust& trust, std::string_view machineId,
@@ -207,19 +207,19 @@ std::optional<Grant> Catalog::grantOf(const Package& p, const Trust& trust, std:
 
 std::optional<Grant> Catalog::grantIn(const Package& p, std::string* why)
 {
-    auto g = Grant::parse(p.grant, why);
+    auto grant = Grant::parse(p.grant, why);
 
-    if (g && g->package != p.id)
+    if (grant && grant->package != p.id)
     {
         if (why)
         {
-            *why = "its grant is for " + g->package;
+            *why = "its grant is for " + grant->package;
         }
 
         return std::nullopt;
     }
 
-    return g;
+    return grant;
 }
 
 } // namespace updraft

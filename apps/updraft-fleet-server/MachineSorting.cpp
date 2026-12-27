@@ -41,16 +41,17 @@ bool MachineSorting::createTables(updraft::db::Database& db)
 
 MachineSorting::Kept MachineSorting::kept(updraft::db::Database& db, const std::string& name)
 {
-    const auto r = db.queryRow("SELECT list FROM machine_sorting WHERE name = ?", { name });
-    const std::string text = r ? r->text(0) : std::string();
+    const auto row = db.queryRow("SELECT list FROM machine_sorting WHERE name = ?", { name });
+    const std::string text = row ? row->text(0) : std::string();
     return { Json::parse(text).value_or(Json()), Crypto::sha256Hex(text).substr(0, 16) };
 }
 
 MachineCategories MachineSorting::categories(updraft::db::Database& db)
 {
-    const Kept k = kept(db, kCategories);
-    return k.list.isNull() ? MachineCategories::starting()
-                           : MachineCategories::parse(k.list, nullptr).value_or(MachineCategories());
+    const Kept currentKept = kept(db, kCategories);
+    return currentKept.list.isNull()
+               ? MachineCategories::starting()
+               : MachineCategories::parse(currentKept.list, nullptr).value_or(MachineCategories());
 }
 
 SmartGroups MachineSorting::groups(updraft::db::Database& db)
@@ -114,14 +115,14 @@ MachineSorting::Answer MachineSorting::showCategories() const
 
     const auto object = [](const std::map<std::string, std::int64_t>& m)
     {
-        Json o = Json::Object{};
+        Json json = Json::Object{};
 
         for (const auto& [tag, n] : m)
         {
-            o.set(tag, n);
+            json.set(tag, n);
         }
 
-        return o;
+        return json;
     };
 
     return
@@ -198,15 +199,15 @@ MachineSorting::Answer MachineSorting::changeCategories(const Json& body, const 
         return refuse(409, why);
     }
 
-    const Answer a = save(kCategories, next->toJson(), body["revision"], who, now);
+    const Answer answer = save(kCategories, next->toJson(), body["revision"], who, now);
 
-    if (a.status == 200)
+    if (answer.status == 200)
     {
         m_audit.changed("machine-categories-changed", std::string(),
                         Json().set("categories", std::int64_t(next->all().size())), now);
     }
 
-    return a;
+    return answer;
 }
 
 MachineSorting::Answer MachineSorting::setValues(const Json& body, const std::string& who,
@@ -293,13 +294,13 @@ MachineSorting::Answer MachineSorting::changeGroups(const Json& body, const std:
         }
     }
 
-    const Answer a = save(kGroups, next->toJson(), body["revision"], who, now);
+    const Answer answer = save(kGroups, next->toJson(), body["revision"], who, now);
 
-    if (a.status == 200)
+    if (answer.status == 200)
     {
         m_audit.changed("smart-groups-changed", std::string(), Json().set("groups", std::int64_t(next->all().size())),
                         now);
     }
 
-    return a;
+    return answer;
 }

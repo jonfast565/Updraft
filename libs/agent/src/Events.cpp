@@ -38,20 +38,20 @@ std::optional<Events::One> Events::read(EVT_HANDLE event)
     }
 
     const auto* v = reinterpret_cast<const EVT_VARIANT*>(room.data());
-    One e;
+    One one;
     const std::wstring provider = text(v[EvtSystemProviderName]);
-    e.line.source = base::Text::fromWide(provider.c_str());
-    e.line.ms = std::int64_t(v[EvtSystemTimeCreated].FileTimeVal / 10000) - 11644473600000LL;
+    one.line.source = base::Text::fromWide(provider.c_str());
+    one.line.ms = std::int64_t(v[EvtSystemTimeCreated].FileTimeVal / 10000) - 11644473600000LL;
     const int level = v[EvtSystemLevel].Type == EvtVarTypeByte ? v[EvtSystemLevel].ByteVal : 4;
-    e.line.level = level == 1 || level == 2 ? manage::LogLevel::Error
-                   : level == 3             ? manage::LogLevel::Warning
-                   : level == 5             ? manage::LogLevel::Debug
-                                            : manage::LogLevel::Info;
-    e.record = v[EvtSystemEventRecordId].UInt64Val;
-    e.channel = base::Text::fromWide(text(v[EvtSystemChannel]).c_str());
+    one.line.level = level == 1 || level == 2 ? manage::LogLevel::Error
+                     : level == 3             ? manage::LogLevel::Warning
+                     : level == 5             ? manage::LogLevel::Debug
+                                              : manage::LogLevel::Info;
+    one.record = v[EvtSystemEventRecordId].UInt64Val;
+    one.channel = base::Text::fromWide(text(v[EvtSystemChannel]).c_str());
     const unsigned id = v[EvtSystemEventID].Type == EvtVarTypeUInt16 ? v[EvtSystemEventID].UInt16Val : 0;
-    e.line.text = std::to_string(id) + ": " + message(provider, event);
-    return e;
+    one.line.text = std::to_string(id) + ": " + message(provider, event);
+    return one;
 }
 
 std::string Events::message(const std::wstring& provider, EVT_HANDLE event)

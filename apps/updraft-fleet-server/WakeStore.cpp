@@ -53,7 +53,7 @@ std::map<std::string, WakeStore::Entry> WakeStore::all() const
     const auto rows = m_db.query("SELECT machine, network, macs, sender FROM machine_wake");
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
-        Entry e
+        Entry entry
         {
             q.text(1),
             {},
@@ -64,11 +64,11 @@ std::map<std::string, WakeStore::Entry> WakeStore::all() const
         {
             if (!mac.empty())
             {
-                e.macs.push_back(mac);
+                entry.macs.push_back(mac);
             }
         }
 
-        out.emplace(q.text(0), std::move(e));
+        out.emplace(q.text(0), std::move(entry));
     }
 
     return out;
@@ -88,10 +88,10 @@ WakeStore::Json WakeStore::plan(const std::vector<std::string>& ids, const Json&
     {
         byId[m["id"].asString()] = &m;
 
-        const auto e = entries.find(m["id"].asString());
-        if (e != entries.end() && e->second.sender && m["presence"].asString() == "Online")
+        const auto found = entries.find(m["id"].asString());
+        if (found != entries.end() && found->second.sender && m["presence"].asString() == "Online")
         {
-            senders.emplace(e->second.network, named(m));
+            senders.emplace(found->second.network, named(m));
         }
     }
 
@@ -99,34 +99,34 @@ WakeStore::Json WakeStore::plan(const std::vector<std::string>& ids, const Json&
 
     for (const std::string& id : ids)
     {
-        const auto m = byId.find(id);
+        const auto nextFound = byId.find(id);
 
-        if (m == byId.end())
+        if (nextFound == byId.end())
         {
             continue;
         }
 
-        Json o = named(*m->second);
-        o.set("presence", (*m->second)["presence"]);
+        Json json = named(*nextFound->second);
+        json.set("presence", (*nextFound->second)["presence"]);
 
-        if (const auto e = entries.find(id); e != entries.end())
+        if (const auto otherFound = entries.find(id); otherFound != entries.end())
         {
             Json macs = Json::Array{};
 
-            for (const std::string& mac : e->second.macs)
+            for (const std::string& mac : otherFound->second.macs)
             {
                 macs.push(mac);
             }
 
-            o.set("network", e->second.network).set("macs", std::move(macs));
+            json.set("network", otherFound->second.network).set("macs", std::move(macs));
 
-            if (const auto s = senders.find(e->second.network); s != senders.end())
+            if (const auto found = senders.find(otherFound->second.network); found != senders.end())
             {
-                o.set("sender", s->second);
+                json.set("sender", found->second);
             }
         }
 
-        out.push(std::move(o));
+        out.push(std::move(json));
     }
 
     return Json().set("machines", std::move(out));

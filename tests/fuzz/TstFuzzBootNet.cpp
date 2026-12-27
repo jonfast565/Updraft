@@ -66,31 +66,32 @@ public:
         const std::string seed =
             R"({"dhcp":"dnsmasq","interface":"en0","address":"10.0.0.20","dhcp_range":["10.0.0.100","10.0.0.150"],"router":"10.0.0.1","dns":["1.1.1.1"],"ipxe":{"efi":{"name":"ipxe.efi","sha256":")" +
             std::string(64, 'a') + R"("}}})";
-        BootNetwork n;
+        BootNetwork network;
         std::string why;
-        REQUIRE_MESSAGE(BootNetwork::read(*base::Json::parse(seed), "", &n, &why), why);
+        REQUIRE_MESSAGE(BootNetwork::read(*base::Json::parse(seed), "", &network, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto o = base::Json::parse(mutate(rng, seed));
+            const auto parsed = base::Json::parse(mutate(rng, seed));
             why.clear();
 
-            if (!o)
+            if (!parsed)
             {
                 continue;
             }
 
-            if (!BootNetwork::read(*o, "", &n, &why))
+            if (!BootNetwork::read(*parsed, "", &network, &why))
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
             BootNetwork again;
-            REQUIRE_MESSAGE(BootNetwork::read(n.toJson(), "", &again, &why), why);
-            REQUIRE(n == again);
+            REQUIRE_MESSAGE(BootNetwork::read(network.toJson(), "", &again, &why), why);
+            REQUIRE(network == again);
 
-            for (const std::string& text : { n.interfaceName, n.address, n.rangeFirst, n.router })
+            for (const std::string& text :
+                 { network.interfaceName, network.address, network.rangeFirst, network.router })
             {
                 REQUIRE(text.find('\n') == std::string::npos); // one line of dnsmasq's config each
             }
@@ -108,16 +109,16 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto o = base::Json::parse(mutate(rng, seed));
+            const auto parsed = base::Json::parse(mutate(rng, seed));
 
-            if (!o)
+            if (!parsed)
             {
                 continue;
             }
 
             hosts.clear();
 
-            if (!HelperWire::readHosts(*o, &hosts, &why))
+            if (!HelperWire::readHosts(*parsed, &hosts, &why))
             {
                 REQUIRE(hosts.empty());
                 continue;
@@ -137,27 +138,27 @@ public:
         const std::string seed =
             R"({"uid":501,"user":"jon","network":{"dhcp":"proxy","interface":"en0","address":"10.0.0.20","ipxe":{"efi":{"name":"ipxe.efi","sha256":")" +
             std::string(64, 'a') + R"("}}}})";
-        boot_helper::HelperConfig c;
+        boot_helper::HelperConfig config;
         std::string why;
-        REQUIRE_MESSAGE(boot_helper::HelperConfig::read(*base::Json::parse(seed), &c, &why), why);
+        REQUIRE_MESSAGE(boot_helper::HelperConfig::read(*base::Json::parse(seed), &config, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto o = base::Json::parse(mutate(rng, seed));
+            const auto parsed = base::Json::parse(mutate(rng, seed));
             why.clear();
 
-            if (!o)
+            if (!parsed)
             {
                 continue;
             }
 
-            if (!boot_helper::HelperConfig::read(*o, &c, &why))
+            if (!boot_helper::HelperConfig::read(*parsed, &config, &why))
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
-            REQUIRE((c.uid > 0 && c.network.dhcp != BootNetwork::Dhcp::None));
+            REQUIRE((config.uid > 0 && config.network.dhcp != BootNetwork::Dhcp::None));
         }
 #endif
     }

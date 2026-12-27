@@ -75,11 +75,11 @@ std::string Picture::toPng() const
 
 void Picture::set(int x, int y, std::uint8_t red, std::uint8_t green, std::uint8_t blue, std::uint8_t opacity)
 {
-    const std::size_t p = place(x, y);
-    m_pixels[p] = char(red);
-    m_pixels[p + 1] = char(green);
-    m_pixels[p + 2] = char(blue);
-    m_pixels[p + 3] = char(opacity);
+    const std::size_t currentPlace = place(x, y);
+    m_pixels[currentPlace] = char(red);
+    m_pixels[currentPlace + 1] = char(green);
+    m_pixels[currentPlace + 2] = char(blue);
+    m_pixels[currentPlace + 3] = char(opacity);
 }
 
 // Each new pixel is the average of what it covers, counted by how opaque that is, so that nothing invisible colours an

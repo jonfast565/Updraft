@@ -24,8 +24,8 @@ public:
 
     std::optional<Wire::Any> message()
     {
-        Wire::Any m = body(m_r.num<std::uint8_t>());
-        return m_r.done() ? std::optional(std::move(m)) : std::nullopt;
+        Wire::Any any = body(m_r.num<std::uint8_t>());
+        return m_r.done() ? std::optional(std::move(any)) : std::nullopt;
     }
 
 private:
@@ -41,20 +41,20 @@ private:
 
     std::string data()
     {
-        std::string d(m_r.rest());
-        m_r.check(!d.empty() && d.size() <= M::kChunk);
-        return d;
+        std::string text(m_r.rest());
+        m_r.check(!text.empty() && text.size() <= M::kChunk);
+        return text;
     }
 
     Wire::Any body(std::uint8_t kind);
 
     M::Welcome welcome()
     {
-        M::Welcome w;
-        w.seconds = m_r.num<std::uint32_t>();
-        w.account = m_r.text(256);
-        w.shell = m_r.text(1024);
-        return w;
+        M::Welcome currentWelcome;
+        currentWelcome.seconds = m_r.num<std::uint32_t>();
+        currentWelcome.account = m_r.text(256);
+        currentWelcome.shell = m_r.text(1024);
+        return currentWelcome;
     }
 
     sealed::ByteReader m_r;

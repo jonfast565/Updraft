@@ -62,14 +62,14 @@ struct Me
 private:
     static TestFleet make(const Operator& who) // also publishes, and vouches for machines
     {
-        TestFleet f = Operators::fleet({ &who });
+        TestFleet testFleet = Operators::fleet({ &who });
 
         for (const char* right : { Right::kPolicy, Right::kRelease, Right::kEnrol })
         {
-            f.account(who.id()).may.emplace_back(right);
+            testFleet.account(who.id()).may.emplace_back(right);
         }
 
-        return f;
+        return testFleet;
     }
 };
 

@@ -45,33 +45,33 @@ std::string Registry::key(const std::string& hiveIn, const std::string& subkey)
         return {};
     }
 
-    std::string h;
+    std::string text;
 
     for (const char c : hive)
     {
-        h += char(c - 'a' + 'A');
+        text += char(c - 'a' + 'A');
     }
 
-    return sub.empty() ? h : h + '\\' + sub;
+    return sub.empty() ? text : text + '\\' + sub;
 }
 
 Json Registry::treeToJson(const RegTree& t)
 {
-    Json o = Json::Object{};
+    Json json = Json::Object{};
 
     for (const auto& [k, vals] : t)
     {
-        Json v = Json::Object{};
+        Json object = Json::Object{};
 
         for (const auto& [name, value] : vals)
         {
-            v.set(name, Json().set("t", value.type).set("v", value.data));
+            object.set(name, Json().set("t", value.type).set("v", value.data));
         }
 
-        o.set(k, std::move(v));
+        json.set(k, std::move(object));
     }
 
-    return o;
+    return json;
 }
 
 bool Registry::treeFromJson(const Json& j, RegTree* out)
@@ -81,7 +81,7 @@ bool Registry::treeFromJson(const Json& j, RegTree* out)
         return false;
     }
 
-    RegTree t;
+    RegTree tree;
 
     for (const auto& [k, vals] : j.object())
     {
@@ -90,7 +90,7 @@ bool Registry::treeFromJson(const Json& j, RegTree* out)
             return false;
         }
 
-        auto& key = t[k];
+        auto& key = tree[k];
         for (const auto& [name, v] : vals.object())
         {
             if (!v.isObject() || !v["t"].isString() || !v["v"].isString())
@@ -102,7 +102,7 @@ bool Registry::treeFromJson(const Json& j, RegTree* out)
         }
     }
 
-    *out = std::move(t);
+    *out = std::move(tree);
     return true;
 }
 
@@ -127,14 +127,14 @@ std::unique_ptr<RegistryStore> Registry::open(const std::string& sysRoot, std::s
         return openNativeRegistry(err);
     }
 
-    auto r = std::make_unique<FileRegistry>(sysRoot);
+    auto registry = std::make_unique<FileRegistry>(sysRoot);
 
-    if (!r->load(err))
+    if (!registry->load(err))
     {
         return nullptr;
     }
 
-    return r;
+    return registry;
 }
 
 Json Registry::valueUndo(const std::string& root, const std::string& key, const std::string& name, const RegValue* old,
@@ -202,24 +202,24 @@ std::string Registry::applyUndo(const Json& a)
 std::string applyPlatformUndo(const Json& action, bool* handled)
 {
     *handled = true;
-    const std::string& k = action["k"].asString();
+    const std::string& text = action["k"].asString();
 
-    if (k == "reg_value" || k == "reg_tree")
+    if (text == "reg_value" || text == "reg_tree")
     {
         return Registry::applyUndo(action);
     }
 
-    if (k == "service_remove")
+    if (text == "service_remove")
     {
         return SystemCommand::applyServiceRemove(action);
     }
 
-    if (k == "os_cmd")
+    if (text == "os_cmd")
     {
         return SystemCommand::applyUndo(action);
     }
 
-    if (k == "ls_default")
+    if (text == "ls_default")
     {
         return LaunchServices::applyUndo(action);
     }

@@ -18,10 +18,10 @@ bool Preprocessor::isReservedConstant(const std::string& name)
 PreprocessResult Preprocessor::run(const std::string& mainName, std::string_view mainSource,
                                    const PreprocessOptions& opts)
 {
-    PreprocessResult r;
-    Processor p(opts, r);
-    p.run(mainName, mainSource);
-    return r;
+    PreprocessResult result;
+    Processor processor(opts, result);
+    processor.run(mainName, mainSource);
+    return result;
 }
 
 } // namespace updraft::uds

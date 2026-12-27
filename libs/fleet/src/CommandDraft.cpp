@@ -69,52 +69,52 @@ std::optional<Command> CommandDraft::read(const Json& wanted, const std::string&
         return refuse("a command is valid for 1 minute to 30 days");
     }
 
-    Json o = wanted;
-    o.set("v", 1)
+    Json json = wanted;
+    json.set("v", 1)
         .set("id", id)
         .set("account", kNobody)
         .set("serial", 1)
         .set("issued", base::Time::toIso(now))
         .set("expires", base::Time::toIso(now + std::chrono::minutes(validMinutes)));
-    auto c = CommandCodec::decode(o.dump(), why);
+    auto decoded = CommandCodec::decode(json.dump(), why);
 
-    if (!c)
+    if (!decoded)
     {
         return std::nullopt;
     }
 
-    if (std::string bad = problem(*c); !bad.empty())
+    if (std::string bad = problem(*decoded); !bad.empty())
     {
         return refuse(std::move(bad));
     }
 
-    return c;
+    return decoded;
 }
 
 std::optional<Command> CommandDraft::open(std::string_view payload, std::string* why)
 {
-    auto c = CommandCodec::decode(payload, why);
+    auto decoded = CommandCodec::decode(payload, why);
 
-    if (!c)
+    if (!decoded)
     {
         return std::nullopt;
     }
 
-    std::string bad = problem(*c);
+    std::string bad = problem(*decoded);
 
-    if (bad.empty() && (c->account != kNobody || c->needsTwo))
+    if (bad.empty() && (decoded->account != kNobody || decoded->needsTwo))
     {
         bad = "that is no draft";
     }
 
-    if (bad.empty() && CommandCodec::encode(*c) != payload)
+    if (bad.empty() && CommandCodec::encode(*decoded) != payload)
     {
         bad = "it holds something this version can't show"; // nobody signs what they can't see
     }
 
     if (bad.empty())
     {
-        return c;
+        return decoded;
     }
 
     *why = std::move(bad);

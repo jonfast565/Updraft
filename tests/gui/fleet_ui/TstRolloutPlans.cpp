@@ -52,40 +52,40 @@ public:
             world.state(i, "2.0.0");
         }
 
-        RolloutPlansConsole c(world);
-        c.version(world,
-                  {
-                      "group:canary,soak=0m,max-failures=20%,min-results=4",
-                      "50%,soak=4h,max-failures=20%,min-results=3", "everyone,soak=0m,max-failures=20%,min-results=3"
-                  });
-        UPDRAFT_COMPARE(c.desk.approve(), QString::fromUtf8("Approve ring 1…"));
-        REQUIRE(c.desk.mayEdit());
+        RolloutPlansConsole console(world);
+        console.version(world,
+        {
+            "group:canary,soak=0m,max-failures=20%,min-results=4", "50%,soak=4h,max-failures=20%,min-results=3",
+            "everyone,soak=0m,max-failures=20%,min-results=3"
+        });
+        UPDRAFT_COMPARE(console.desk.approve(), QString::fromUtf8("Approve ring 1…"));
+        REQUIRE(console.desk.mayEdit());
 
-        c.approve("/nonexistent/key");
-        UPDRAFT_TRY(c.heard("Can't read the key file"), 10000);
-        REQUIRE(!c.plan().started());
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.heard("is approved, in "), 10000);
-        UPDRAFT_TRY(c.status().contains("0 of the 4 results"), 10000);
-        REQUIRE(c.status().contains("publish the approved policy file"));
-        REQUIRE(!c.desk.mayEdit());
-        UPDRAFT_COMPARE(c.cell(0, "waiting"), QString("4"));
+        console.approve("/nonexistent/key");
+        UPDRAFT_TRY(console.heard("Can't read the key file"), 10000);
+        REQUIRE(!console.plan().started());
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.heard("is approved, in "), 10000);
+        UPDRAFT_TRY(console.status().contains("0 of the 4 results"), 10000);
+        REQUIRE(console.status().contains("publish the approved policy file"));
+        REQUIRE(!console.desk.mayEdit());
+        UPDRAFT_COMPARE(console.cell(0, "waiting"), QString("4"));
 
         for (int i = 0; i < 4; ++i)
         {
             world.installed(i, "succeeded");
         }
 
-        c.client.refresh();
-        UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
-        UPDRAFT_COMPARE(c.cell(0, "stands"), QString("Passed"));
-        UPDRAFT_COMPARE(c.notices.size(), 1);
-        UPDRAFT_COMPARE(c.notices[0].title, QString("acme-app 2.1.0 (stable) is ready for ring 2"));
-        UPDRAFT_COMPARE(c.notices[0].category, QString("rings"));
-        REQUIRE_MESSAGE(c.notices[0].body.contains("Ring 1"), qPrintable(c.notices[0].body));
-        c.client.refresh();
+        console.client.refresh();
+        UPDRAFT_TRY(console.status().contains("Ready for ring 2"), 10000);
+        UPDRAFT_COMPARE(console.cell(0, "stands"), QString("Passed"));
+        UPDRAFT_COMPARE(console.notices.size(), 1);
+        UPDRAFT_COMPARE(console.notices[0].title, QString("acme-app 2.1.0 (stable) is ready for ring 2"));
+        UPDRAFT_COMPARE(console.notices[0].category, QString("rings"));
+        REQUIRE_MESSAGE(console.notices[0].body.contains("Ring 1"), qPrintable(console.notices[0].body));
+        console.client.refresh();
         test::Wait::wait(300);
-        UPDRAFT_COMPARE(c.notices.size(), 1); // told once
+        UPDRAFT_COMPARE(console.notices.size(), 1); // told once
 
         {
             RolloutPlansConsole later(world); // started when it was ready already: not news
@@ -93,47 +93,48 @@ public:
             REQUIRE(later.notices.isEmpty());
         }
 
-        c.notices.clear();
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
+        console.notices.clear();
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.status().contains("Waiting for results"), 10000);
 
         for (int i = 4; i < 9; ++i)
         {
             world.installed(i, "succeeded");
         }
 
-        c.client.refresh();
-        UPDRAFT_TRY(c.status().contains("Soaking"), 10000);
-        REQUIRE(c.cell(1, "soak").contains("h left"));
-        UPDRAFT_COMPARE(c.cell(1, "waiting"), QString("About 3"));
-        REQUIRE(c.desk.overrides());
-        UPDRAFT_COMPARE(c.cell(0, "waiting"), QString("0")); // a host group's machines are known by name
-        REQUIRE(c.notices.isEmpty());
+        console.client.refresh();
+        UPDRAFT_TRY(console.status().contains("Soaking"), 10000);
+        REQUIRE(console.cell(1, "soak").contains("h left"));
+        UPDRAFT_COMPARE(console.cell(1, "waiting"), QString("About 3"));
+        REQUIRE(console.desk.overrides());
+        UPDRAFT_COMPARE(console.cell(0, "waiting"), QString("0")); // a host group's machines are known by name
+        REQUIRE(console.notices.isEmpty());
 
         // Deciding on what the page shows while machines fail: the signature is refused, the halt is found and
         // announced.
-        const auto shown = *c.plans.view(c.desk.chosen())->verdict();
+        const auto shown = *console.plans.view(console.desk.chosen())->verdict();
 
         for (int i = 9; i < 12; ++i)
         {
             world.installed(i, "failed");
         }
 
-        c.plans.approveRing(c.desk.chosen(), { mine(world), "looks fine to me", shown.phaseName(), shown.failures() });
-        UPDRAFT_TRY(c.heard("the rollout has changed"), 10000);
-        UPDRAFT_TRY(c.status().contains("Halted"), 10000);
-        UPDRAFT_COMPARE(c.notices.size(), 1);
-        UPDRAFT_COMPARE(c.notices[0].title, QString("acme-app 2.1.0 (stable) is halted"));
-        UPDRAFT_COMPARE(c.notices[0].action, QString("page:rollouts"));
-        REQUIRE(c.status().contains("does not undo the machines already changed"));
-        REQUIRE((!c.desk.recall().isEmpty() && !c.desk.rollBack().isEmpty()));
-        c.client.refresh();
+        console.plans.approveRing(console.desk.chosen(),
+                                  { mine(world), "looks fine to me", shown.phaseName(), shown.failures() });
+        UPDRAFT_TRY(console.heard("the rollout has changed"), 10000);
+        UPDRAFT_TRY(console.status().contains("Halted"), 10000);
+        UPDRAFT_COMPARE(console.notices.size(), 1);
+        UPDRAFT_COMPARE(console.notices[0].title, QString("acme-app 2.1.0 (stable) is halted"));
+        UPDRAFT_COMPARE(console.notices[0].action, QString("page:rollouts"));
+        REQUIRE(console.status().contains("does not undo the machines already changed"));
+        REQUIRE((!console.desk.recall().isEmpty() && !console.desk.rollBack().isEmpty()));
+        console.client.refresh();
         test::Wait::wait(300);
-        UPDRAFT_COMPARE(c.notices.size(), 1);
+        UPDRAFT_COMPARE(console.notices.size(), 1);
 
-        c.approve(world.keyFile()); // no reason given
-        UPDRAFT_TRY(c.heard("needs an override with a reason"), 10000);
-        UPDRAFT_COMPARE(c.plan().approvedRings.size(), std::size_t(2));
+        console.approve(world.keyFile()); // no reason given
+        UPDRAFT_TRY(console.heard("needs an override with a reason"), 10000);
+        UPDRAFT_COMPARE(console.plan().approvedRings.size(), std::size_t(2));
 
         {
             RolloutPlansConsole later(world);
@@ -141,21 +142,22 @@ public:
             REQUIRE(later.notices.isEmpty());
         }
 
-        c.approve(world.keyFile(), "Three machines had a full disk");
-        UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
-        UPDRAFT_COMPARE(c.plan().approvedRings[2].override->reason, std::string("Three machines had a full disk"));
+        console.approve(world.keyFile(), "Three machines had a full disk");
+        UPDRAFT_TRY(console.status().contains("Waiting for results"), 10000);
+        UPDRAFT_COMPARE(console.plan().approvedRings[2].override->reason,
+                        std::string("Three machines had a full disk"));
         const auto policy = Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20));
         UPDRAFT_COMPARE(policy->products.at("acme-app").channels.at("stable").rolloutPct, 100);
         REQUIRE(policy->products.at("acme-app").pins.empty());
 
         // the separate way back, and only to what the person was shown
-        c.plans.recall(c.desk.chosen(), mine(world), { "1.0.0" });
-        UPDRAFT_TRY(c.heard("machines would go back to another version"), 10000);
+        console.plans.recall(console.desk.chosen(), mine(world), { "1.0.0" });
+        UPDRAFT_TRY(console.heard("machines would go back to another version"), 10000);
         REQUIRE(Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20))
                     ->products.at("acme-app")
                     .recalled.empty());
-        c.plans.recall(c.desk.chosen(), mine(world), { "2.0.0" });
-        UPDRAFT_TRY(c.heard("is recalled"), 10000);
+        console.plans.recall(console.desk.chosen(), mine(world), { "2.0.0" });
+        UPDRAFT_TRY(console.heard("is recalled"), 10000);
         REQUIRE(Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20))
                     ->products.at("acme-app")
                     .recalled.count("2.1.0") == 1);
@@ -186,21 +188,21 @@ public:
             return Policy::fromJson(published()->json)->products.at("acme-app").channels.at("stable");
         };
 
-        RolloutPlansConsole c(world);
-        REQUIRE(!c.publishing.on());
-        c.publishing.setDestination(folder(site));
-        c.version(world,
+        RolloutPlansConsole console(world);
+        REQUIRE(!console.publishing.on());
+        console.publishing.setDestination(folder(site));
+        console.version(world,
         {
             "group:canary,soak=0m,max-failures=20%,min-results=4", "everyone,soak=0m,max-failures=20%,min-results=3"
         });
-        REQUIRE(!c.desk.mayPublish());
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.heard("and published to"), 10000);
+        REQUIRE(!console.desk.mayPublish());
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.heard("and published to"), 10000);
         UPDRAFT_COMPARE(published()->json, *base::Fs::readFile(world.policyFile(), 1 << 20));
         REQUIRE(test::SignedWith::key(world.keys.publicKey, DocumentKind::Policy, published()->json,
                                       published()->signature));
-        UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
-        REQUIRE(!c.status().contains("publish the approved policy file"));
+        UPDRAFT_TRY(console.status().contains("Waiting for results"), 10000);
+        REQUIRE(!console.status().contains("publish the approved policy file"));
 
         // the folder goes away while a ring is ready: nothing is signed, and the plan stays where it was
         for (int i = 0; i < 4; ++i)
@@ -208,47 +210,47 @@ public:
             world.installed(i, "succeeded");
         }
 
-        c.client.refresh();
-        UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
+        console.client.refresh();
+        UPDRAFT_TRY(console.status().contains("Ready for ring 2"), 10000);
         REQUIRE(QDir().rename(site, site + "-away"));
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.heard("Nothing was approved. The folder is not there"), 10000);
-        UPDRAFT_COMPARE(c.plan().approvedRings.size(), std::size_t(1));
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.heard("Nothing was approved. The folder is not there"), 10000);
+        UPDRAFT_COMPARE(console.plan().approvedRings.size(), std::size_t(1));
         REQUIRE(QDir().rename(site + "-away", site));
 
         // somebody else published meanwhile: nothing is signed over it
         const publish::PolicyFile ours = *published();
-        auto e = *publish::PolicyEditor::parse(ours.json);
-        REQUIRE(e.promote("other-app", "stable", "1.0.0").empty());
-        const auto theirs = e.finish(world.keys.secretKey, nullptr);
+        auto parsed = *publish::PolicyEditor::parse(ours.json);
+        REQUIRE(parsed.promote("other-app", "stable", "1.0.0").empty());
+        const auto theirs = parsed.finish(world.keys.secretKey, nullptr);
         REQUIRE((publish::PolicyFile{ theirs->json, theirs->signature }.write((site + "/channels.json").toStdString(),
                                                                               nullptr)));
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.heard("Somebody else published serial"), 10000);
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.heard("Somebody else published serial"), 10000);
         UPDRAFT_COMPARE(published()->json, theirs->json);
         REQUIRE(ours.write((site + "/channels.json").toStdString(), nullptr));
 
         // written but lost afterwards: once more, with the signature it has
         REQUIRE(base::Fs::remove((site + "/channels.json.sig").toStdString()));
         REQUIRE(base::Fs::remove((site + "/channels.json").toStdString()));
-        UPDRAFT_TRY(c.desk.mayPublish(), 10000);
+        UPDRAFT_TRY(console.desk.mayPublish(), 10000);
         keys::KeyRing::use(
             std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         std::string why;
         REQUIRE(keys::KeyRing::shared().add(base::Crypto::generateKeyPair().secretKey,
                                             &why)); // another key is saved: the one that signed counts
-        c.publishAgain();
-        UPDRAFT_TRY(c.heard("The policy is published to"), 10000);
+        console.publishAgain();
+        UPDRAFT_TRY(console.heard("The policy is published to"), 10000);
         keys::KeyRing::use(
             std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         UPDRAFT_COMPARE(published()->signature, ours.signature);
 
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.heard("Ring 2"), 10000);
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.heard("Ring 2"), 10000);
         UPDRAFT_COMPARE(stable().rolloutPct, 100);
-        UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
-        c.plans.recall(c.desk.chosen(), mine(world), { "2.0.0" });
-        UPDRAFT_TRY(c.heard("The recall of acme-app 2.1.0 is approved and published"), 10000);
+        UPDRAFT_TRY(console.status().contains("Waiting for results"), 10000);
+        console.plans.recall(console.desk.chosen(), mine(world), { "2.0.0" });
+        UPDRAFT_TRY(console.heard("The recall of acme-app 2.1.0 is approved and published"), 10000);
         REQUIRE(Policy::fromJson(published()->json)->products.at("acme-app").recalled.count("2.1.0") == 1);
     }
 
@@ -266,28 +268,28 @@ public:
         const std::string there = site + "/channels.json";
         REQUIRE(QDir().mkpath(QString::fromStdString(site)));
         REQUIRE(publish::PolicyFile::read(world.policyFile(), nullptr)->write(there, nullptr));
-        RolloutPlansConsole c(world);
-        c.publishing.setDestination(folder(QString::fromStdString(site)));
-        c.version(world,
+        RolloutPlansConsole console(world);
+        console.publishing.setDestination(folder(QString::fromStdString(site)));
+        console.version(world,
         {
             "group:canary,soak=0m,max-failures=20%,min-results=4", "everyone,soak=0m,max-failures=20%,min-results=3"
         });
         const publish::PolicyFile base = *publish::PolicyFile::read(world.policyFile(), nullptr);
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.heard("and published to"), 10000);
-        auto e = *publish::PolicyEditor::parse(base.json);
-        REQUIRE(e.promote("other-app", "stable", "1.0.0").empty());
-        const auto rival = e.finish(world.keys.secretKey, nullptr);
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.heard("and published to"), 10000);
+        auto parsed = *publish::PolicyEditor::parse(base.json);
+        REQUIRE(parsed.promote("other-app", "stable", "1.0.0").empty());
+        const auto rival = parsed.finish(world.keys.secretKey, nullptr);
         REQUIRE((publish::PolicyFile{ rival->json, rival->signature }.write(there, nullptr)));
-        UPDRAFT_TRY(c.desk.mayPublish(), 10000);
-        c.publishAgain();
-        UPDRAFT_TRY(c.heard("This ring is open again"), 10000);
-        REQUIRE(!c.plan().started());
+        UPDRAFT_TRY(console.desk.mayPublish(), 10000);
+        console.publishAgain();
+        UPDRAFT_TRY(console.heard("This ring is open again"), 10000);
+        REQUIRE(!console.plan().started());
         UPDRAFT_COMPARE(publish::PolicyFile::read(world.policyFile(), nullptr)->json, rival->json);
         UPDRAFT_COMPARE(publish::PolicyFile::read(there, nullptr)->json, rival->json);
-        UPDRAFT_TRY(c.status().contains("Not started"), 10000);
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.heard("and published to"), 10000);
+        UPDRAFT_TRY(console.status().contains("Not started"), 10000);
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.heard("and published to"), 10000);
         const auto policy = Policy::fromJson(publish::PolicyFile::read(there, nullptr)->json);
         REQUIRE((policy->product("other-app") &&
                  policy->product("acme-app")->pins.count("host-group:canary") == 1)); // both changes
@@ -297,10 +299,10 @@ public:
         REQUIRE(more.promote("third-app", "stable", "1.0.0").empty());
         const auto newer = more.finish(world.keys.secretKey, nullptr);
         REQUIRE((publish::PolicyFile{ newer->json, newer->signature }.write(there, nullptr)));
-        UPDRAFT_TRY(c.desk.mayPublish(), 10000);
-        c.publishAgain();
-        UPDRAFT_TRY(c.heard("this ring is in it"), 10000);
-        UPDRAFT_COMPARE(c.plan().approvedRings.size(), std::size_t(1));
+        UPDRAFT_TRY(console.desk.mayPublish(), 10000);
+        console.publishAgain();
+        UPDRAFT_TRY(console.heard("this ring is in it"), 10000);
+        UPDRAFT_COMPARE(console.plan().approvedRings.size(), std::size_t(1));
     }
 
     void aScriptIsSentToEachRingOnce()
@@ -317,42 +319,42 @@ public:
             test::Vouching::by(world.me.fleet, world.me.who, *world.server, RolloutPlansWorld::machine(i));
         }
 
-        RolloutPlansConsole c(world);
-        rollout::Plan p = c.plans.fresh();
-        p.name = "hi";
-        p.command.emplace();
-        p.command->command.action = fleet::CommandAction::RunScript;
-        p.command->command.script = test::Operators::script(1, "x", "echo hi\n").script;
+        RolloutPlansConsole console(world);
+        rollout::Plan plan = console.plans.fresh();
+        plan.name = "hi";
+        plan.command.emplace();
+        plan.command->command.action = fleet::CommandAction::RunScript;
+        plan.command->command.script = test::Operators::script(1, "x", "echo hi\n").script;
 
-        p.rings =
+        plan.rings =
         {
             *rollout::PlanCodec::ringFromText("group:canary,soak=0m"), *rollout::PlanCodec::ringFromText("everyone")
         };
 
-        REQUIRE(c.plans.save(p));
-        UPDRAFT_TRY(c.judged() && c.status().contains("Not started"), 10000);
-        UPDRAFT_TRY(c.client.connected(), 5000);
-        c.approve(world.keyFile());
-        UPDRAFT_TRY_MESSAGE(c.status().contains("0 of the 3 results"), qPrintable(c.said.join('|') + c.status()),
-                            10000);
-        const auto sends = c.plan().approvedRings[0].sends;
+        REQUIRE(console.plans.save(plan));
+        UPDRAFT_TRY(console.judged() && console.status().contains("Not started"), 10000);
+        UPDRAFT_TRY(console.client.connected(), 5000);
+        console.approve(world.keyFile());
+        UPDRAFT_TRY_MESSAGE(console.status().contains("0 of the 3 results"),
+                            qPrintable(console.said.join('|') + console.status()), 10000);
+        const auto sends = console.plan().approvedRings[0].sends;
         UPDRAFT_COMPARE(sends.size(), std::size_t(1));
         REQUIRE(sends[0].confirmed);
         UPDRAFT_COMPARE(sends[0].machines.size(), std::size_t(4));
-        UPDRAFT_TRY_COMPARE(int(c.client.commands().size()), 1, 10000); // an ordinary command, with the others
+        UPDRAFT_TRY_COMPARE(int(console.client.commands().size()), 1, 10000); // an ordinary command, with the others
 
         for (int i = 0; i < 4; ++i)
         {
             world.result(i, sends[0].command, "applied");
         }
 
-        c.client.refresh();
-        UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
-        c.approve(world.keyFile());
-        UPDRAFT_TRY(c.cell(1, "waiting") == "8", 10000);
-        UPDRAFT_COMPARE(c.plan().addressed().size(), std::size_t(12));
-        REQUIRE((c.desk.recall().isEmpty() &&
-                 c.desk.approve().isEmpty())); // a script has no version to recall, and no ring is left
+        console.client.refresh();
+        UPDRAFT_TRY(console.status().contains("Ready for ring 2"), 10000);
+        console.approve(world.keyFile());
+        UPDRAFT_TRY(console.cell(1, "waiting") == "8", 10000);
+        UPDRAFT_COMPARE(console.plan().addressed().size(), std::size_t(12));
+        REQUIRE((console.desk.recall().isEmpty() &&
+                 console.desk.approve().isEmpty())); // a script has no version to recall, and no ring is left
     }
 
     void plansAreEditedBeforeTheyStartAndBadFilesAreShown()
@@ -364,51 +366,51 @@ public:
             world.state(i, "2.0.0");
         }
 
-        RolloutPlansConsole c(world);
-        c.version(world, { "5%", "everyone" });
-        const QString id = c.desk.chosen();
-        rollout::Plan edited = c.plan();
+        RolloutPlansConsole console(world);
+        console.version(world, { "5%", "everyone" });
+        const QString id = console.desk.chosen();
+        rollout::Plan edited = console.plan();
         edited.name = "Acme for all";
         edited.rings[0] = *rollout::PlanCodec::ringFromText("60%");
-        REQUIRE(c.plans.save(edited));
-        UPDRAFT_COMPARE(c.desk.chosen(), id);
-        UPDRAFT_COMPARE(c.desk.list()->count(), 1);
-        UPDRAFT_COMPARE(c.desk.name(), QString("Acme for all"));
-        UPDRAFT_COMPARE(c.cell(0, "name"), QString("Ring 1 (60%)"));
+        REQUIRE(console.plans.save(edited));
+        UPDRAFT_COMPARE(console.desk.chosen(), id);
+        UPDRAFT_COMPARE(console.desk.list()->count(), 1);
+        UPDRAFT_COMPARE(console.desk.name(), QString("Acme for all"));
+        UPDRAFT_COMPARE(console.cell(0, "name"), QString("Ring 1 (60%)"));
         REQUIRE(base::Fs::writeFileAtomic((world.plans() + "/rollout-00000000000000ff.json").toStdString(), "{}"));
-        c.plans.refresh();
-        REQUIRE(c.desk.refused().contains("rollout-00000000000000ff.json"));
+        console.plans.refresh();
+        REQUIRE(console.desk.refused().contains("rollout-00000000000000ff.json"));
 
         // a plan for another server is not judged by this one, and nothing of it can be signed
         rollout::Plan other = edited;
-        c.plans.remove(id);
-        UPDRAFT_COMPARE(c.desk.list()->count(), 0);
+        console.plans.remove(id);
+        UPDRAFT_COMPARE(console.desk.list()->count(), 0);
         other.server = "https://elsewhere.example.com";
         other.id = rollout::Plan::newId();
         other.revision = 0;
-        REQUIRE(c.plans.save(other));
-        REQUIRE(c.desk.reason().contains("another fleet server"));
-        REQUIRE(c.desk.approve().isEmpty());
+        REQUIRE(console.plans.save(other));
+        REQUIRE(console.desk.reason().contains("another fleet server"));
+        REQUIRE(console.desk.approve().isEmpty());
 
         // without a window to ask in, nothing is saved, signed or deleted
-        c.plans.setAsk({});
-        c.plans.askCreate();
-        c.plans.askEdit(c.desk.chosen());
-        c.plans.askDelete(c.desk.chosen());
-        c.plans.askApprove(c.desk.chosen());
-        c.plans.askRecall(c.desk.chosen());
-        UPDRAFT_COMPARE(c.desk.list()->count(), 1);
+        console.plans.setAsk({});
+        console.plans.askCreate();
+        console.plans.askEdit(console.desk.chosen());
+        console.plans.askDelete(console.desk.chosen());
+        console.plans.askApprove(console.desk.chosen());
+        console.plans.askRecall(console.desk.chosen());
+        UPDRAFT_COMPARE(console.desk.list()->count(), 1);
     }
 
     void aNewPlanStartsLikeTheLastOne()
     {
         RolloutPlansWorld world;
         world.state(0, "2.0.0");
-        RolloutPlansConsole c(world);
-        const rollout::Plan first = c.plans.fresh();
+        RolloutPlansConsole console(world);
+        const rollout::Plan first = console.plans.fresh();
         REQUIRE(!first.version);
         UPDRAFT_COMPARE(int(first.rings.size()), 3);
-        const rollout::Plan saved = c.version(world,
+        const rollout::Plan saved = console.version(world,
         {
             "group:canary,soak=2h,max-failures=5%,min-results=1", "everyone,soak=0m,max-failures=5%,min-results=1"
         });
@@ -417,16 +419,16 @@ public:
         elsewhere.server = "https://elsewhere.example.com";
         elsewhere.created += std::chrono::hours(1);
         elsewhere.rings.erase(elsewhere.rings.begin());
-        REQUIRE(c.plans.save(elsewhere));
+        REQUIRE(console.plans.save(elsewhere));
 
-        const rollout::Plan next = c.plans.fresh();
+        const rollout::Plan next = console.plans.fresh();
         REQUIRE((next.id != saved.id && next.revision == 0 && !next.started()));
         UPDRAFT_COMPARE(next.version->policyFile, world.policyFile());
         UPDRAFT_COMPARE(next.rings.size(), std::size_t(2));
         UPDRAFT_COMPARE(rollout::PlanCodec::ringToText(next.rings[0]), rollout::PlanCodec::ringToText(saved.rings[0]));
         REQUIRE((next.version->product.empty() && next.version->version.empty())); // what goes out is still chosen
         REQUIRE(base::Fs::remove(world.policyFile()));
-        REQUIRE(c.plans.fresh().version->policyFile.empty());
+        REQUIRE(console.plans.fresh().version->policyFile.empty());
     }
 };
 

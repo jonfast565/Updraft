@@ -150,18 +150,18 @@ void FleetClient::openLine()
         return;
     }
 
-    live::Line::Options o;
-    o.url = m_base;
+    live::Line::Options options;
+    options.url = m_base;
 
-    while (o.url.ends_with('/'))
+    while (options.url.ends_with('/'))
     {
-        o.url.pop_back();
+        options.url.pop_back();
     }
 
-    o.url += "/admin/live";
-    o.token = m_token;
+    options.url += "/admin/live";
+    options.token = m_token;
 
-    o.headers =
+    options.headers =
     {
         {
             "X-Updraft-Background",
@@ -169,23 +169,23 @@ void FleetClient::openLine()
         }
     }; // an open console is not a person using it
 
-    live::Line::Hooks h;
-    h.news = [this](const live::Topics& t, live::Line::Ms)
+    live::Line::Hooks hooks;
+    hooks.news = [this](const live::Topics& t, live::Line::Ms)
     {
         heard(t);
     };
 
-    h.changed = [this](bool up)
+    hooks.changed = [this](bool up)
     {
         lineChanged(up);
     };
 
-    h.refused = [this](int)
+    hooks.refused = [this](int)
     {
         refresh();
     }; // an ordinary request says why, and what to do about it
 
-    m_line = std::make_unique<live::Line>(m_scheduler, m_http, std::move(o), std::move(h));
+    m_line = std::make_unique<live::Line>(m_scheduler, m_http, std::move(options), std::move(hooks));
     m_line->watch(topics());
     m_line->start();
 }
@@ -283,8 +283,8 @@ void FleetClient::heard(const live::Topics& changed)
             continue;
         }
 
-        const auto f = it->second.changed;
-        f();
+        const auto otherChanged = it->second.changed;
+        otherChanged();
     }
 }
 
@@ -292,29 +292,29 @@ void FleetClient::heard(const live::Topics& changed)
 // time at most, and never less often than without a line.
 void FleetClient::fetchSoon(std::size_t list)
 {
-    Pace& p = *m_paces[list];
+    Pace& pace = *m_paces[list];
 
-    if (p.inFlight)
+    if (pace.inFlight)
     {
-        p.again = true;
+        pace.again = true;
         return;
     }
 
-    if (p.soon.isActive())
+    if (pace.soon.isActive())
     {
         return;
     }
 
     const auto apart =
-        std::clamp<Clock::duration>(20 * p.took, std::chrono::milliseconds(500), std::chrono::milliseconds(15000));
-    const auto wait = p.asked ? *p.asked + apart - Clock::now() : Clock::duration::zero();
+        std::clamp<Clock::duration>(20 * pace.took, std::chrono::milliseconds(500), std::chrono::milliseconds(15000));
+    const auto wait = pace.asked ? *pace.asked + apart - Clock::now() : Clock::duration::zero();
 
     if (wait <= Clock::duration::zero())
     {
         return fetch(list);
     }
 
-    p.soon.start(std::chrono::ceil<std::chrono::milliseconds>(wait));
+    pace.soon.start(std::chrono::ceil<std::chrono::milliseconds>(wait));
 }
 
 bool FleetClient::settled() const
@@ -463,11 +463,11 @@ void FleetClient::refused(const Json& body)
 
 void FleetClient::fetch(std::size_t list)
 {
-    Pace& p = *m_paces[list];
-    p.soon.stop();
-    p.inFlight = true;
-    p.again = false;
-    p.asked = Clock::now();
+    Pace& pace = *m_paces[list];
+    pace.soon.stop();
+    pace.inFlight = true;
+    pace.again = false;
+    pace.asked = Clock::now();
     auto done = [this, list, token = m_token](int status, const Json& body)
     {
         fetched(list, token == m_token ? status : 0, body);
@@ -478,11 +478,11 @@ void FleetClient::fetch(std::size_t list)
 
 void FleetClient::fetched(std::size_t list, int status, const Json& body)
 {
-    Pace& p = *m_paces[list];
-    p.inFlight = false;
-    p.took = Clock::now() - *p.asked;
+    Pace& pace = *m_paces[list];
+    pace.inFlight = false;
+    pace.took = Clock::now() - *pace.asked;
 
-    if (std::exchange(p.again, false))
+    if (std::exchange(pace.again, false))
     {
         fetchSoon(list);
     }
@@ -492,14 +492,14 @@ void FleetClient::fetched(std::size_t list, int status, const Json& body)
         return;
     }
 
-    const List& l = lists()[list];
-    this->*l.into = !l.key                  ? body
-                    : body[l.key].isArray() ? body[l.key]
-                                            : Json::Array(); // a list, as Qt's toArray() read it
+    const List& otherList = lists()[list];
+    this->*otherList.into = !otherList.key                  ? body
+                            : body[otherList.key].isArray() ? body[otherList.key]
+                                                            : Json::Array(); // a list, as Qt's toArray() read it
 
-    if (m_listener.*l.changed)
+    if (m_listener.*otherList.changed)
     {
-        (m_listener.*l.changed)();
+        (m_listener.*otherList.changed)();
     }
 }
 

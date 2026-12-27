@@ -25,28 +25,28 @@ using updraft::base::CommandLine;
 int main(int argc, char** argv)
 {
     updraft::io::Termination::block(); // before the server threads start
-    CommandLine c = ActivationServerMain::commandLine();
-    ActivationServer::Options o;
+    CommandLine line = ActivationServerMain::commandLine();
+    ActivationServer::Options options;
     std::string why;
 
-    if (!c.parse(argc, argv, &why))
+    if (!line.parse(argc, argv, &why))
     {
         std::cerr << "error: " << why << " (see --help)\n";
         return 2;
     }
 
-    if (c.answered())
+    if (line.answered())
     {
         return 0;
     }
 
-    if (!ActivationServerMain::options(c, &o, &why))
+    if (!ActivationServerMain::options(line, &options, &why))
     {
         std::cerr << "error: " << why << '\n';
         return 2;
     }
 
-    ActivationServer server(o);
+    ActivationServer server(options);
 
     if (!server.start(&why))
     {
@@ -54,15 +54,16 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    std::cout << "listening on " << server.scheme() << "://" << o.bindAddress << ':' << server.port() << std::endl;
+    std::cout << "listening on " << server.scheme() << "://" << options.bindAddress << ':' << server.port()
+              << std::endl;
 
-    if (o.approvalKey.empty())
+    if (options.approvalKey.empty())
     {
         std::cerr
             << "warning: answers are not approved (--approval-key); installers with a root certificate built in will refuse them\n";
     }
 
-    if (o.adminToken.empty())
+    if (options.adminToken.empty())
     {
         std::cerr << "note: the /admin API is off (--admin-token-file)\n";
     }

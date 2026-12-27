@@ -233,9 +233,9 @@ void ConsoleCore::onConnection(bool ok, const QString& problem)
 // The script editor, the results views and sending again.
 void ConsoleCore::connectDesks()
 {
-    ScriptDesk::Console c;
-    c.send = [this](const fleet::Command& command, const keys::KeyRef& key, const PrivateScripts::To& to,
-                    PushController::Done done)
+    ScriptDesk::Console console;
+    console.send = [this](const fleet::Command& command, const keys::KeyRef& key, const PrivateScripts::To& to,
+                          PushController::Done done)
     {
         const BuiltCommand ready = needsTwo(command.action) ? fleet::CommandBuilder::byTwoPeople({ command, {} })
                                                             : BuiltCommand{ command, {} };
@@ -248,28 +248,28 @@ void ConsoleCore::connectDesks()
         sendCommand(*ready.command, key, std::move(done), to);
     };
 
-    c.privately = m_private;
-    c.lastSerial = [this]
+    console.privately = m_private;
+    console.lastSerial = [this]
     {
         return lastSerial();
     };
 
-    c.control = [this](const BuiltCommand& built, const QString& summary)
+    console.control = [this](const BuiltCommand& built, const QString& summary)
     {
         requestControl(built, summary);
     };
 
-    c.lastKey = [this]
+    console.lastKey = [this]
     {
         return m_lastKey;
     };
 
-    c.rememberKey = [this](const keys::KeyRef& key)
+    console.rememberKey = [this](const keys::KeyRef& key)
     {
         m_lastKey = key;
     };
 
-    c.stage = [this](const rollout::Plan& plan, std::function<void()> saved)
+    console.stage = [this](const rollout::Plan& plan, std::function<void()> saved)
     {
         if (m_stage)
         {
@@ -277,67 +277,67 @@ void ConsoleCore::connectDesks()
         }
     };
 
-    c.notice = [this](const QString& text, Tone tone)
+    console.notice = [this](const QString& text, Tone tone)
     {
         showNotice(text, tone);
     };
 
-    c.named = [this](const QString& command, const QString& name)
+    console.named = [this](const QString& command, const QString& name)
     {
         m_scriptNames.remember(command, name);
     };
 
-    c.selectedMachines = [this]
+    console.selectedMachines = [this]
     {
         return m_selected ? m_selected() : QStringList();
     };
 
-    m_desk = new ScriptDesk(m_client, std::move(c), {}, this);
+    m_desk = new ScriptDesk(m_client, std::move(console), {}, this);
     m_resultsDesk = new ResultsDesk(m_client, this);
     m_resultsDesk->setNames(&m_scriptNames);
     connect(m_resultsDesk, &ResultsDesk::notificationRaised, this, &ConsoleCore::notificationRaised);
-    PushAgain::Console a;
-    a.confirm = [this](const BuiltCommand& built, const QString& summary)
+    PushAgain::Console otherConsole;
+    otherConsole.confirm = [this](const BuiltCommand& built, const QString& summary)
     {
         requestControl(built, summary, {}, {}, true);
     };
 
-    a.script = [this](const ScriptRunRequest& r)
+    otherConsole.script = [this](const ScriptRunRequest& r)
     {
         m_desk->offer(r);
     };
 
-    a.needsTwo = [this](fleet::CommandAction action)
+    otherConsole.needsTwo = [this](fleet::CommandAction action)
     {
         return needsTwo(action);
     };
 
-    a.lastSerial = [this]
+    otherConsole.lastSerial = [this]
     {
         return lastSerial();
     };
 
-    a.notice = [this](const QString& text, Tone tone)
+    otherConsole.notice = [this](const QString& text, Tone tone)
     {
         showNotice(text, tone);
     };
 
-    a.open = [this](const fleet::Command& c)
+    otherConsole.open = [this](const fleet::Command& c)
     {
         return m_private->open(c);
     };
 
-    a.nameOf = [this](const QString& command)
+    otherConsole.nameOf = [this](const QString& command)
     {
         return m_scriptNames.of(command);
     };
 
-    a.trust = [this]
+    otherConsole.trust = [this]
     {
         return m_trust->trust();
     };
 
-    m_pushAgain = new PushAgain(m_client, std::move(a), this);
+    m_pushAgain = new PushAgain(m_client, std::move(otherConsole), this);
 }
 
 // An older server ignores the condition and answers with every machine: an answer that does not repeat it is not used.
@@ -454,11 +454,11 @@ void ConsoleCore::forget(const QStringList& machines)
 
 void ConsoleCore::vmOp(const QString& machine, fleet::VmEntry::Op op, const QStringList& vms, const QString& snapshot)
 {
-    fleet::VmEntry e;
-    e.op = op;
-    e.name = vms.join(QStringLiteral("”, “")).toStdString();
-    e.snapshot = snapshot.toStdString();
-    QString summary = vmSummary(e, MachinesModel::displayName(machineById(machine)));
+    fleet::VmEntry entry;
+    entry.op = op;
+    entry.name = vms.join(QStringLiteral("”, “")).toStdString();
+    entry.snapshot = snapshot.toStdString();
+    QString summary = vmSummary(entry, MachinesModel::displayName(machineById(machine)));
 
     if (vms.size() > 1)
     {
@@ -466,7 +466,7 @@ void ConsoleCore::vmOp(const QString& machine, fleet::VmEntry::Op op, const QStr
     }
 
     requestControl(vmCommand(op, vms, machine, lastSerial(), snapshot), summary,
-                   QString::fromStdString(fleet::Vms::warning(e)));
+                   QString::fromStdString(fleet::Vms::warning(entry)));
 }
 
 void ConsoleCore::vmCopies(const QString& machine, const fleet::Vms& copies)
@@ -476,8 +476,8 @@ void ConsoleCore::vmCopies(const QString& machine, const fleet::Vms& copies)
         return;
     }
 
-    fleet::CommandTarget t;
-    t.machines = { machine.toStdString() };
+    fleet::CommandTarget target;
+    target.machines = { machine.toStdString() };
     QStringList names;
 
     for (const fleet::VmEntry& e : copies.vms)
@@ -493,7 +493,7 @@ void ConsoleCore::vmCopies(const QString& machine, const fleet::Vms& copies)
                  first.start ? QStringLiteral(" and start %1")
                                    .arg(names.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"))
                              : QString());
-    requestControl(fleet::CommandBuilder::buildVms(copies, t, base::Time::now(), lastSerial(), 60), summary);
+    requestControl(fleet::CommandBuilder::buildVms(copies, target, base::Time::now(), lastSerial(), 60), summary);
 }
 
 // The account that is likely to approve next: of the key used last, else of the saved one. "" when it is not known.
@@ -604,7 +604,7 @@ void ConsoleCore::saveRules(const QJsonArray& rules)
 // Who a sent command was for; nobody when it is not listed any more, so that a person has to choose.
 PushTarget ConsoleCore::targetOf(const QString& command) const
 {
-    PushTarget t;
+    PushTarget target;
 
     for (const QJsonValue& v : m_client->commands())
     {
@@ -614,20 +614,20 @@ PushTarget ConsoleCore::targetOf(const QString& command) const
         }
 
         const QJsonObject to = v[u"targets"].toObject();
-        t.all = to.value(u"all").toBool();
+        target.all = to.value(u"all").toBool();
 
         for (const QJsonValue& g : to.value(u"host_groups").toArray())
         {
-            t.groups.push_back(g.toString().toStdString());
+            target.groups.push_back(g.toString().toStdString());
         }
 
         for (const QJsonValue& m : to.value(u"machines").toArray())
         {
-            t.machines.push_back(m.toString().toStdString());
+            target.machines.push_back(m.toString().toStdString());
         }
     }
 
-    return t;
+    return target;
 }
 
 void ConsoleCore::openPush(fleet::CommandAction action, const QString& product, const QStringList& machines,
@@ -643,19 +643,20 @@ void ConsoleCore::openPush(fleet::CommandAction action, const QString& product, 
 BuiltCommand ConsoleCore::jobCommand(fleet::JobControl::Op op, const QString& command, const QStringList& machines,
                                      qint64 lastSerial)
 {
-    fleet::CommandTarget t;
-    t.machines = QtText::toStd(machines);
+    fleet::CommandTarget target;
+    target.machines = QtText::toStd(machines);
     // a pause lasts as long as its command is valid (at most a day); stop and resume make sense only soon
     const int minutes = op == fleet::JobControl::Op::Pause ? 24 * 60 : 60;
-    return fleet::CommandBuilder::buildJob({ op, command.toStdString() }, t, base::Time::now(), lastSerial, minutes);
+    return fleet::CommandBuilder::buildJob({ op, command.toStdString() }, target, base::Time::now(), lastSerial,
+                                           minutes);
 }
 
 BuiltCommand ConsoleCore::vmCommand(fleet::VmEntry::Op op, const QStringList& vms, const QString& machine,
                                     qint64 lastSerial, const QString& snapshot)
 {
-    fleet::CommandTarget t;
-    t.machines = { machine.toStdString() };
-    return fleet::CommandBuilder::buildVmOp(op, QtText::toStd(vms), t, base::Time::now(), lastSerial, 60,
+    fleet::CommandTarget target;
+    target.machines = { machine.toStdString() };
+    return fleet::CommandBuilder::buildVmOp(op, QtText::toStd(vms), target, base::Time::now(), lastSerial, 60,
                                             snapshot.toStdString());
 }
 
@@ -691,8 +692,8 @@ QString ConsoleCore::vmSummary(const fleet::VmEntry& e, const QString& machineNa
 
 QJsonObject ConsoleCore::machineById(const QString& id) const
 {
-    const QJsonObject m = m_client->machine(id);
-    return m.isEmpty() ? QJsonObject{ { "id", id } } : m;
+    const QJsonObject machine = m_client->machine(id);
+    return machine.isEmpty() ? QJsonObject{ { "id", id } } : machine;
 }
 
 // `warning`: what is lost for good. `doubt`: why a machine may not be the one it is called.
@@ -770,23 +771,23 @@ bool ConsoleCore::sendsAtOnce(const fleet::Command& c)
 
 void ConsoleCore::requestPicture(const QString& machine, const QString& vm)
 {
-    fleet::CommandTarget t;
-    t.machines = { machine.toStdString() };
+    fleet::CommandTarget target;
+    target.machines = { machine.toStdString() };
     requestControl(
-        fleet::CommandBuilder::buildCollect({ {}, { vm.toStdString() } }, t, base::Time::now(), lastSerial(), 60),
+        fleet::CommandBuilder::buildCollect({ {}, { vm.toStdString() } }, target, base::Time::now(), lastSerial(), 60),
         QStringLiteral("Picture the screen of the VM “%1”.").arg(vm));
 }
 
 // Always asked: it locks somebody out, or lets somebody in.
 void ConsoleCore::changeAccount(const QString& machine, const fleet::AccountChange& change)
 {
-    fleet::CommandTarget t;
-    t.machines = { machine.toStdString() };
+    fleet::CommandTarget target;
+    target.machines = { machine.toStdString() };
     const QString summary =
         QStringLiteral("%1 on %2.")
             .arg(QString::fromStdString(change.describe()), MachinesModel::displayName(machineById(machine)));
     const bool lock = change.op == fleet::AccountChange::Op::Lock;
-    requestControl(fleet::CommandBuilder::buildAccount(change, t, base::Time::now(), lastSerial()),
+    requestControl(fleet::CommandBuilder::buildAccount(change, target, base::Time::now(), lastSerial()),
                    lock ? summary + QLatin1Char(' ') + MachineAccounts::lockNote() : summary, {}, {}, true);
 }
 
@@ -1078,7 +1079,7 @@ void ConsoleCore::sendCommand(const fleet::Command& given, const keys::KeyRef& k
     }
 
     auto onPushed = [this, script, id = QString::fromStdString(command.id), command, key, to,
-               done = std::move(done)](bool ok, const QString& message)
+                     done = std::move(done)](bool ok, const QString& message)
     {
         if (!ok && m_session->ended())
         {
@@ -1273,9 +1274,9 @@ void ConsoleCore::wake(const fleet::WakePlan& plan)
             names << MachinesModel::displayName(machineById(QString::fromStdString(id)));
         }
 
-        fleet::CommandTarget t;
-        t.machines = { s.sender };
-        BuiltCommand built = fleet::CommandBuilder::buildWake(s.wake, t, base::Time::now(), last);
+        fleet::CommandTarget target;
+        target.machines = { s.sender };
+        BuiltCommand built = fleet::CommandBuilder::buildWake(s.wake, target, base::Time::now(), last);
 
         if (built.command && plan.sends.size() > 1 && needsTwo(fleet::CommandAction::Wake))
         {
@@ -1331,15 +1332,15 @@ void ConsoleCore::runFix(const QString& rule, const QStringList& machines)
 
     for (const QJsonValue& v : m_rules)
     {
-        const QJsonObject r = v.toObject();
+        const QJsonObject object = v.toObject();
 
-        if (r.value(u"id").toString() != rule)
+        if (object.value(u"id").toString() != rule)
         {
             continue;
         }
 
         std::string why;
-        const auto fix = fleet::RuleParser::fixFromJson(QtJson::fromQt(r.value(u"fix")), &why);
+        const auto fix = fleet::RuleParser::fixFromJson(QtJson::fromQt(object.value(u"fix")), &why);
 
         if (!fix)
         {
@@ -1352,7 +1353,7 @@ void ConsoleCore::runFix(const QString& rule, const QStringList& machines)
             return openPush(fleet::CommandAction::Packages, {}, machines, &*fix->packages);
         }
 
-        return m_desk->openFix(r.value(u"title").toString(), *fix, machines);
+        return m_desk->openFix(object.value(u"title").toString(), *fix, machines);
     }
 
     showNotice(QStringLiteral("That rule no longer exists."), Tone::Danger);

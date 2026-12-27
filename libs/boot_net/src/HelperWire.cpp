@@ -23,7 +23,7 @@ bool HelperWire::refuse(std::string* why, const std::string& msg)
 Json HelperWire::hosts(const std::vector<BootHost>& hosts)
 {
     Json list = Json::Array{};
-    Json o = Json::Object();
+    Json object = Json::Object();
 
     for (const BootHost& h : hosts)
     {
@@ -31,7 +31,7 @@ Json HelperWire::hosts(const std::vector<BootHost>& hosts)
         list.push(one.set("mac", h.mac).set("hostname", h.hostname));
     }
 
-    return o.set("hosts", std::move(list));
+    return object.set("hosts", std::move(list));
 }
 
 bool HelperWire::readHosts(const Json& params, std::vector<BootHost>* out, std::string* why)
@@ -79,8 +79,8 @@ bool HelperWire::readHosts(const Json& params, std::vector<BootHost>* out, std::
 
 Json HelperWire::network(const BootNetwork& n)
 {
-    Json o = Json::Object();
-    return o.set("protocol", kProtocol).set("network", n.toJson());
+    Json object = Json::Object();
+    return object.set("protocol", kProtocol).set("network", n.toJson());
 }
 
 bool HelperWire::readNetwork(const Json& answer, BootNetwork* out, std::string* why)
@@ -101,8 +101,8 @@ bool HelperWire::readNetwork(const Json& answer, BootNetwork* out, std::string* 
 
 Json HelperWire::lease(const DhcpLease& l)
 {
-    Json o = Json::Object();
-    return o.set("mac", l.mac).set("address", l.address);
+    Json object = Json::Object();
+    return object.set("mac", l.mac).set("address", l.address);
 }
 
 std::optional<DhcpLease> HelperWire::readLease(const Json& params)
@@ -112,19 +112,19 @@ std::optional<DhcpLease> HelperWire::readLease(const Json& params)
         return std::nullopt;
     }
 
-    DhcpLease l
+    DhcpLease lease
     {
         params["mac"].asString(),
         params["address"].asString(),
         {}
     };
 
-    if (!base::NetNames::mac(l.mac) || !Ipv4::parse(l.address))
+    if (!base::NetNames::mac(lease.mac) || !Ipv4::parse(lease.address))
     {
         return std::nullopt;
     }
 
-    return l;
+    return lease;
 }
 
 } // namespace updraft::boot_net

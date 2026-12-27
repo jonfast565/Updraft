@@ -48,8 +48,8 @@ struct RolloutPlansConsole
 
     bool judged() const
     {
-        const RolloutView* v = plans.view(desk.chosen());
-        return v && v->seen;
+        const RolloutView* view = plans.view(desk.chosen());
+        return view && view->seen;
     }
 
     // 2.1.0 to these rings, saved.

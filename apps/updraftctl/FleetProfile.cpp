@@ -20,8 +20,8 @@ std::string FleetProfile::env(const char* name)
 
 bool FleetProfile::usable(const std::string& server)
 {
-    const auto u = updraft::base::Url::parse(server);
-    return u && (u->scheme() == "https" || u->scheme() == "http");
+    const auto url = updraft::base::Url::parse(server);
+    return url && (url->scheme() == "https" || url->scheme() == "http");
 }
 
 std::string FleetProfile::file()
@@ -33,9 +33,9 @@ std::string FleetProfile::file()
 std::string FleetProfile::server(const std::string& file)
 {
     const auto bytes = Fs::readFile(file, 64 * 1024);
-    const auto o = bytes ? Json::parse(*bytes) : std::nullopt;
-    const std::string s = o ? (*o)["server"].asString() : std::string();
-    return usable(s) ? s : std::string();
+    const auto parsed = bytes ? Json::parse(*bytes) : std::nullopt;
+    const std::string text = parsed ? (*parsed)["server"].asString() : std::string();
+    return usable(text) ? text : std::string();
 }
 
 bool FleetProfile::remember(const std::string& file, const std::string& server)
@@ -66,13 +66,13 @@ void FleetProfile::fill(updraft::base::CommandLine* p)
     }
 
     const std::string given = env("UPDRAFT_FLEET_SERVER");
-    const std::string s = given.empty() ? server(file()) : given;
+    const std::string text = given.empty() ? server(file()) : given;
 
-    if (s.empty())
+    if (text.empty())
     {
         return;
     }
 
-    p->set("server", { s });
-    std::cerr << "server: " << s << "\n";
+    p->set("server", { text });
+    std::cerr << "server: " << text << "\n";
 }

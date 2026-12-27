@@ -199,8 +199,8 @@ std::string StateDb::currentPolicyJson() const
         return {};
     }
 
-    const db::Blob b = rows->front().blob(0);
-    return std::string(reinterpret_cast<const char*>(b.data()), b.size());
+    const db::Blob blob = rows->front().blob(0);
+    return std::string(reinterpret_cast<const char*>(blob.data()), blob.size());
 }
 
 bool StateDb::storePolicy(std::int64_t serial, const std::string& json, const std::string& etag)
@@ -395,7 +395,7 @@ bool StateDb::updateJob(int id, const std::string& state, const std::string& pha
                         const std::string& error)
 {
     const bool terminal = state != "running";
-    db::Params p{ state, phase, progress, orNull(error) };
+    db::Params params{ state, phase, progress, orNull(error) };
     // finished is only set when the job reaches a terminal state
     const std::string sql =
         terminal ? "UPDATE jobs SET state = ?, phase = ?, progress = ?, error = ?, finished = ? WHERE id = ?"
@@ -403,11 +403,11 @@ bool StateDb::updateJob(int id, const std::string& state, const std::string& pha
 
     if (terminal)
     {
-        p.push_back(now());
+        params.push_back(now());
     }
 
-    p.push_back(num(id));
-    return run(sql, p) && m_db->changes() == 1;
+    params.push_back(num(id));
+    return run(sql, params) && m_db->changes() == 1;
 }
 
 std::vector<JobRecord> StateDb::jobsInState(const std::string& state) const
@@ -455,7 +455,7 @@ std::vector<JobRecord> StateDb::recentJobs(int limit) const
 
 double StateDb::typicalJobSeconds(const std::string& product) const
 {
-    std::vector<double> s;
+    std::vector<double> list;
 
     if (const auto rows =
             select(std::string(kJobCols) +
@@ -464,20 +464,20 @@ double StateDb::typicalJobSeconds(const std::string& product) const
     {
         for (const db::Row& r : *rows)
         {
-            if (const double d = Rec::job(r).seconds(); d >= 0)
+            if (const double seconds = Rec::job(r).seconds(); seconds >= 0)
             {
-                s.push_back(d);
+                list.push_back(seconds);
             }
         }
     }
 
-    if (s.empty())
+    if (list.empty())
     {
         return -1;
     }
 
-    std::ranges::sort(s);
-    return s[s.size() / 2];
+    std::ranges::sort(list);
+    return list[list.size() / 2];
 }
 
 std::optional<base::TimePoint> StateDb::lastInstalled(const std::string& product, const std::string& version) const

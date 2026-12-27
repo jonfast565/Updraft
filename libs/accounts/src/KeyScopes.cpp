@@ -7,12 +7,12 @@ namespace updraft::accounts
 
 const std::vector<KeyScope>& KeyScopes::all()
 {
-    static const std::vector<KeyScope> s =
+    static const std::vector<KeyScope> scopes =
     {
         KeyScope::Read, KeyScope::Private, KeyScope::Change, KeyScope::Sign, KeyScope::Run
     };
 
-    return s;
+    return scopes;
 }
 
 const char* KeyScopes::name(KeyScope s)

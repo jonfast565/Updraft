@@ -15,17 +15,17 @@ namespace updraft::fleet
 
 Diagnostic Lexer::diagnosticAt(const std::u16string& text, int offset, int length, std::string message)
 {
-    Diagnostic d;
-    d.offset = offset;
-    d.length = std::max(1, length);
-    d.message = std::move(message);
+    Diagnostic diagnostic;
+    diagnostic.offset = offset;
+    diagnostic.length = std::max(1, length);
+    diagnostic.message = std::move(message);
     const int upto = std::min<int>(offset, int(text.size()));
     const auto begin = text.begin();
     const auto end = text.begin() + upto;
-    d.line = int(std::count(begin, end, u'\n')) + 1;
+    diagnostic.line = int(std::count(begin, end, u'\n')) + 1;
     const auto lastNewline = std::find(std::make_reverse_iterator(end), std::make_reverse_iterator(begin), u'\n');
-    d.column = upto - int(lastNewline.base() - begin) + 1;
-    return d;
+    diagnostic.column = upto - int(lastNewline.base() - begin) + 1;
+    return diagnostic;
 }
 
 std::vector<Token> Lexer::run()

@@ -54,11 +54,11 @@ public:
     // Whether a console that checks for itself takes the machine's key for its own.
     bool vouched(const QString& as = {}) const
     {
-        const auto r =
+        const auto result =
             Fetch::run("GET", client.server().toString().toStdString() + "/admin/enrolment", "admin-token", {});
         const auto all = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared())
-                             .read(base::Json::parse(r.body).value_or(base::Json()));
-        REQUIRE_MESSAGE((all.size() == 1 && all[0].machine == machine.toStdString()), r.body);
+                             .read(base::Json::parse(result.body).value_or(base::Json()));
+        REQUIRE_MESSAGE((all.size() == 1 && all[0].machine == machine.toStdString()), result.body);
         return all[0].standing == certs::EnrolledMachine::Standing::Vouched && all[0].called(as.toStdString());
     }
 
@@ -106,10 +106,10 @@ public:
     // Into a field, in place of what is there.
     void write(const char* field, const QString& words) const
     {
-        QQuickItem* f = QuickLook::item(w(), QLatin1String(field));
-        REQUIRE_MESSAGE(f, field);
-        f->forceActiveFocus();
-        QMetaObject::invokeMethod(f, "selectAll");
+        QQuickItem* item = QuickLook::item(w(), QLatin1String(field));
+        REQUIRE_MESSAGE(item, field);
+        item->forceActiveFocus();
+        QMetaObject::invokeMethod(item, "selectAll");
 
         if (words.isEmpty())
         {

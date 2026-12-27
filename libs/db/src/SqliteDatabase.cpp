@@ -91,21 +91,21 @@ bool SqliteDatabase::prepare(Stmt& st, std::string_view sql, const Params& param
     {
         int rc = SQLITE_OK;
 
-        if (const auto* n = std::get_if<std::int64_t>(&v))
+        if (const auto* number = std::get_if<std::int64_t>(&v))
         {
-            rc = sqlite3_bind_int64(st.s, i, *n);
+            rc = sqlite3_bind_int64(st.s, i, *number);
         }
-        else if (const auto* d = std::get_if<double>(&v))
+        else if (const auto* number = std::get_if<double>(&v))
         {
-            rc = sqlite3_bind_double(st.s, i, *d);
+            rc = sqlite3_bind_double(st.s, i, *number);
         }
-        else if (const auto* t = std::get_if<std::string>(&v))
+        else if (const auto* otherText = std::get_if<std::string>(&v))
         {
-            rc = sqlite3_bind_text64(st.s, i, t->data(), t->size(), SQLITE_TRANSIENT, SQLITE_UTF8);
+            rc = sqlite3_bind_text64(st.s, i, otherText->data(), otherText->size(), SQLITE_TRANSIENT, SQLITE_UTF8);
         }
-        else if (const auto* b = std::get_if<Blob>(&v))
+        else if (const auto* blob = std::get_if<Blob>(&v))
         {
-            rc = sqlite3_bind_blob64(st.s, i, b->data(), b->size(), SQLITE_TRANSIENT);
+            rc = sqlite3_bind_blob64(st.s, i, blob->data(), blob->size(), SQLITE_TRANSIENT);
         }
         else
         {

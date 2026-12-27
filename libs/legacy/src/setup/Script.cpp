@@ -506,21 +506,21 @@ bool Script::run(std::string* why)
         }
     }
 
-    Flow f = call(".onInit");
+    Flow flow = call(".onInit");
 
-    if (f == Flow::Next && var("INSTALL_MODE") == "upgrade")
+    if (flow == Flow::Next && var("INSTALL_MODE") == "upgrade")
     {
-        f = call(".onUpgrade");
+        flow = call(".onUpgrade");
     }
 
-    if (f == Flow::Next && var("INSTALL_MODE") == "downgrade")
+    if (flow == Flow::Next && var("INSTALL_MODE") == "downgrade")
     {
-        f = call(".onDowngrade");
+        flow = call(".onDowngrade");
     }
 
     for (const auto& s : m_program.sections)
     {
-        if (f != Flow::Next)
+        if (flow != Flow::Next)
         {
             break;
         }
@@ -530,20 +530,20 @@ bool Script::run(std::string* why)
             continue;
         }
 
-        f = code(s.code, 0);
+        flow = code(s.code, 0);
 
-        if (f == Flow::Return)
+        if (flow == Flow::Return)
         {
-            f = Flow::Next;
+            flow = Flow::Next;
         }
     }
 
-    if (f == Flow::Next)
+    if (flow == Flow::Next)
     {
-        f = call(".onInstSuccess");
+        flow = call(".onInstSuccess");
     }
 
-    return f != Flow::Fail || fail();
+    return flow != Flow::Fail || fail();
 }
 
 Script::Flow Script::call(const std::string& function)
@@ -555,8 +555,8 @@ Script::Flow Script::call(const std::string& function)
         return Flow::Next;
     }
 
-    const Flow f = code(m_program.functions[std::size_t(i)].code, 0);
-    return f == Flow::Return ? Flow::Next : f;
+    const Flow flow = code(m_program.functions[std::size_t(i)].code, 0);
+    return flow == Flow::Return ? Flow::Next : flow;
 }
 
 Script::Flow Script::stopped(const Instr& in, const std::string& why)
@@ -617,11 +617,11 @@ Script::Flow Script::code(const std::vector<Instr>& code, int depth)
         }
 
         m_jump = -1;
-        Flow f = Flow::Next;
+        Flow flow = Flow::Next;
 
         if (in.op != "Call")
         {
-            f = execute(in);
+            flow = execute(in);
         }
         else if (depth >= 32)
         {
@@ -629,12 +629,12 @@ Script::Flow Script::code(const std::vector<Instr>& code, int depth)
         }
         else
         {
-            f = this->code(m_program.functions[std::size_t(in.target)].code, depth + 1);
+            flow = this->code(m_program.functions[std::size_t(in.target)].code, depth + 1);
         }
 
-        if (f != Flow::Next && !(in.op == "Call" && f == Flow::Return))
+        if (flow != Flow::Next && !(in.op == "Call" && flow == Flow::Return))
         {
-            return f;
+            return flow;
         }
 
         at = m_jump >= 0 && in.op != "Call" ? m_jump : at + 1;
@@ -649,7 +649,7 @@ Script::Flow Script::execute(const Instr& in)
     const bool here = spec != commands().end() && m_ground.computer.lacks(in.op).empty();
     std::string why = here ? "" : "not on this system";
 
-    Call c
+    Call call
     {
         {},
         {},
@@ -658,36 +658,37 @@ Script::Flow Script::execute(const Instr& in)
 
     for (std::size_t i = 0; here && i < in.args.size(); ++i)
     {
-        const auto v = spec->second.raw.count(int(i))
-                           ? std::optional<std::string>(in.args[i])
-                           : expand(in.args[i], &why, int(i) == spec->second.command && !in.flags.count("words"));
+        const auto optional =
+            spec->second.raw.count(int(i))
+                ? std::optional<std::string>(in.args[i])
+                : expand(in.args[i], &why, int(i) == spec->second.command && !in.flags.count("words"));
 
-        if (!v)
+        if (!optional)
         {
             return stopped(in, why);
         }
 
-        c.a.push_back(*v);
+        call.a.push_back(*optional);
     }
 
     for (const auto& [name, values] : in.flags)
     {
         for (const std::string& raw : values.empty() ? std::vector<std::string>{ "" } : values)
         {
-            const auto v = expand(raw, &why);
+            const auto expanded = expand(raw, &why);
 
-            if (!v)
+            if (!expanded)
             {
                 return stopped(in, why);
             }
 
-            c.flags[name].push_back(*v);
+            call.flags[name].push_back(*expanded);
         }
     }
 
     if (here)
     {
-        why = (this->*spec->second.run)(c);
+        why = (this->*spec->second.run)(call);
     }
 
     if (why.empty())
@@ -706,68 +707,68 @@ Script::Flow Script::execute(const Instr& in)
 
 std::optional<bool> Script::condition(const Json& c, std::string* why) const
 {
-    const std::string& k = c["k"].asString();
+    const std::string& text = c["k"].asString();
 
-    if (k == "const")
+    if (text == "const")
     {
         return c["v"].asBool();
     }
 
-    if (k == "not")
+    if (text == "not")
     {
-        const auto v = condition(c["c"], why);
-        return v ? std::optional<bool>(!*v) : std::nullopt;
+        const auto currentCondition = condition(c["c"], why);
+        return currentCondition ? std::optional<bool>(!*currentCondition) : std::nullopt;
     }
 
-    if (k == "and" || k == "or")
+    if (text == "and" || text == "or")
     {
         for (const Json& t : c["c"].array())
         {
-            const auto v = condition(t, why);
-            if (!v || *v != (k == "and"))
+            const auto currentCondition = condition(t, why);
+            if (!currentCondition || *currentCondition != (text == "and"))
             {
-                return v;
+                return currentCondition;
             }
         }
 
-        return k == "and";
+        return text == "and";
     }
 
     const std::string& name = c["n"].asString();
     const std::string& op = c["op"].asString();
 
-    if (k == "pred" && name == "Silent")
+    if (text == "pred" && name == "Silent")
     {
         return true;
     }
 
-    const auto a = expand(c["a"].asString(), why);
+    const auto expanded = expand(c["a"].asString(), why);
 
-    if (!a)
+    if (!expanded)
     {
         return std::nullopt;
     }
 
-    if (k == "pred" && name == "FileExists")
+    if (text == "pred" && name == "FileExists")
     {
-        return m_ground.there(path(*a)) && !isFolder(path(*a));
+        return m_ground.there(path(*expanded)) && !isFolder(path(*expanded));
     }
 
-    if (k == "pred" && name == "DirExists")
+    if (text == "pred" && name == "DirExists")
     {
-        return isFolder(path(*a));
+        return isFolder(path(*expanded));
     }
 
-    const auto b = k == "cmp" ? expand(c["b"].asString(), why) : std::nullopt;
+    const auto b = text == "cmp" ? expand(c["b"].asString(), why) : std::nullopt;
     if (b)
     {
-        return !op.empty() && op[0] == 'V' ? Strings::compareVersions(op, *a, *b).value_or(false)
-                                           : Strings::compareValues(op, *a, *b);
+        return !op.empty() && op[0] == 'V' ? Strings::compareVersions(op, *expanded, *b).value_or(false)
+                                           : Strings::compareValues(op, *expanded, *b);
     }
 
-    if (k != "cmp")
+    if (text != "cmp")
     {
-        *why = "unknown condition " + (name.empty() ? k : name);
+        *why = "unknown condition " + (name.empty() ? text : name);
     }
 
     return std::nullopt;

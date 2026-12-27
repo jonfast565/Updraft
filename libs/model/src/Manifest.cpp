@@ -99,62 +99,62 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
         return fail("invalid JSON: " + (doc ? std::string("not an object") : perr));
     }
 
-    const Json& o = *doc;
-    Manifest m;
-    m.product = o["product"].asString();
+    const Json& otherDoc = *doc;
+    Manifest manifest;
+    manifest.product = otherDoc["product"].asString();
 
-    if (m.product.empty())
+    if (manifest.product.empty())
     {
         return fail("missing product");
     }
 
-    const auto v = base::Version::parse(o["version"].asString());
+    const auto version = base::Version::parse(otherDoc["version"].asString());
 
-    if (!v)
+    if (!version)
     {
         return fail("invalid version");
     }
 
-    m.version = *v;
+    manifest.version = *version;
 
-    if (o.contains("released"))
+    if (otherDoc.contains("released"))
     {
-        m.released = base::LocalTime::parse(o["released"].asString());
+        manifest.released = base::LocalTime::parse(otherDoc["released"].asString());
 
-        if (!m.released)
+        if (!manifest.released)
         {
             return fail("invalid released timestamp");
         }
     }
 
-    if (o.contains("min_agent"))
+    if (otherDoc.contains("min_agent"))
     {
-        m.minAgent = base::Version::parse(o["min_agent"].asString());
+        manifest.minAgent = base::Version::parse(otherDoc["min_agent"].asString());
 
-        if (!m.minAgent)
+        if (!manifest.minAgent)
         {
             return fail("invalid min_agent");
         }
     }
 
-    m.notesMarkdown = o["notes_md"].asString();
-    const auto range = base::VersionRange::parse(o["upgrade_from"].asString());
+    manifest.notesMarkdown = otherDoc["notes_md"].asString();
+    const auto range = base::VersionRange::parse(otherDoc["upgrade_from"].asString());
 
     if (!range)
     {
         return fail("invalid upgrade_from");
     }
 
-    m.upgradeFrom = *range;
-    m.downgradeAllowed = o["downgrade_allowed"].asBool(false); // opt-in: gates manual downgrades only
-    m.undoAllowed = o["undo_allowed"].asBool(true);            // opt-out: see Manifest.h
+    manifest.upgradeFrom = *range;
+    manifest.downgradeAllowed = otherDoc["downgrade_allowed"].asBool(false); // opt-in: gates manual downgrades only
+    manifest.undoAllowed = otherDoc["undo_allowed"].asBool(true);            // opt-out: see Manifest.h
 
-    if (o["artifacts"].size() == 0 || !o["artifacts"].isArray())
+    if (otherDoc["artifacts"].size() == 0 || !otherDoc["artifacts"].isArray())
     {
         return fail("no artifacts");
     }
 
-    for (const Json& a : o["artifacts"].array())
+    for (const Json& a : otherDoc["artifacts"].array())
     {
         auto art = parseArtifact(a, error);
 
@@ -163,15 +163,15 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
             return std::nullopt;
         }
 
-        if (m.artifactFor(art->platform))
+        if (manifest.artifactFor(art->platform))
         {
             return fail("duplicate platform '" + art->platform + "'");
         }
 
-        m.artifacts.push_back(std::move(*art));
+        manifest.artifacts.push_back(std::move(*art));
     }
 
-    return m;
+    return manifest;
 }
 
 const Artifact* Manifest::artifactFor(std::string_view platformId) const

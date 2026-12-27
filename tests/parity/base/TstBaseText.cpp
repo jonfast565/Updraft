@@ -18,7 +18,7 @@ class TstBaseText : public QObject
 public:
     void toInt64AndCheckedMatchQt()
     {
-        QRandomGenerator r(21);
+        QRandomGenerator generator(21);
 
         static const char* bits[] =
         {
@@ -28,17 +28,17 @@ public:
 
         for (int i = 0; i < 40000; ++i)
         {
-            std::string s;
+            std::string text;
 
-            for (int n = r.bounded(5); n >= 0; --n)
+            for (int n = generator.bounded(5); n >= 0; --n)
             {
-                s += bits[r.bounded(int(std::size(bits)))];
+                text += bits[generator.bounded(int(std::size(bits)))];
             }
 
             bool ok = false;
-            const qint64 qt = QString::fromStdString(s).toLongLong(&ok);
+            const qint64 qt = QString::fromStdString(text).toLongLong(&ok);
             std::int64_t mine = 0;
-            REQUIRE_MESSAGE(updraft::base::Text::toInt64(s, &mine) == ok, s.c_str());
+            REQUIRE_MESSAGE(updraft::base::Text::toInt64(text, &mine) == ok, text.c_str());
 
             if (ok)
             {
@@ -119,22 +119,22 @@ public:
                 continue;
             }
 
-            const QString q = QString::fromUcs4(&c, 1);
-            const std::string mine = updraft::base::Text::lowerUnicode(q.toStdString());
+            const QString ucs4 = QString::fromUcs4(&c, 1);
+            const std::string mine = updraft::base::Text::lowerUnicode(ucs4.toStdString());
 
             if (partnerNewerThanQt(mine))
             {
                 continue;
             }
 
-            if (QString::fromStdString(mine) == q.toLower())
+            if (QString::fromStdString(mine) == ucs4.toLower())
             {
                 continue;
             }
 
             if (++differ <= 20)
             {
-                qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), q.toLower().toUtf8().constData());
+                qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), ucs4.toLower().toUtf8().constData());
             }
         }
 
@@ -173,17 +173,17 @@ public:
                 continue;
             }
 
-            const QString q = QString::fromUcs4(&c, 1);
-            const std::string mine = updraft::base::Text::upperUnicode(q.toStdString());
+            const QString ucs4 = QString::fromUcs4(&c, 1);
+            const std::string mine = updraft::base::Text::upperUnicode(ucs4.toStdString());
 
             if (partnerNewerThanQt(mine))
             {
                 continue;
             }
 
-            if (QString::fromStdString(mine) != q.toUpper() && ++differ <= 20)
+            if (QString::fromStdString(mine) != ucs4.toUpper() && ++differ <= 20)
             {
-                qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), q.toUpper().toUtf8().constData());
+                qWarning("U+%04X: %s vs %s", unsigned(c), mine.c_str(), ucs4.toUpper().toUtf8().constData());
             }
         }
 
@@ -213,22 +213,22 @@ public:
         QRandomGenerator rng(23);
         for (int n = 0; n < 50000; ++n)
         {
-            std::string s;
+            std::string text;
 
             for (int k = rng.bounded(6); k > 0; --k)
             {
-                s += bits[rng.bounded(int(bits.size()))];
+                text += bits[rng.bounded(int(bits.size()))];
             }
 
             bool ok = false;
-            const qlonglong q = QString::fromStdString(s).toLongLong(&ok, 8);
+            const qlonglong longLong = QString::fromStdString(text).toLongLong(&ok, 8);
             std::int64_t mine = 0;
-            const bool myOk = updraft::base::Text::toInt64(s, &mine, 8);
+            const bool myOk = updraft::base::Text::toInt64(text, &mine, 8);
             UPDRAFT_COMPARE(myOk, ok);
 
             if (ok)
             {
-                UPDRAFT_COMPARE(mine, std::int64_t(q));
+                UPDRAFT_COMPARE(mine, std::int64_t(longLong));
             }
         }
     }
@@ -245,31 +245,31 @@ public:
         QRandomGenerator rng(29);
         for (int n = 0; n < 50000; ++n)
         {
-            std::string s;
+            std::string text;
 
             for (int k = rng.bounded(4); k > 0; --k)
             {
-                s += bits[rng.bounded(int(bits.size()))];
+                text += bits[rng.bounded(int(bits.size()))];
             }
 
             bool ok = false;
             bool okU = false;
-            const qulonglong q = QString::fromStdString(s).toULongLong(&ok);
-            const uint u = QString::fromStdString(s).toUInt(&okU);
+            const qulonglong uLongLong = QString::fromStdString(text).toULongLong(&ok);
+            const uint uInt = QString::fromStdString(text).toUInt(&okU);
             std::uint64_t mine = 0;
-            const bool myOk = updraft::base::Text::toUInt64(s, &mine);
+            const bool myOk = updraft::base::Text::toUInt64(text, &mine);
             UPDRAFT_COMPARE(myOk, ok);
 
             if (ok)
             {
-                UPDRAFT_COMPARE(mine, std::uint64_t(q));
+                UPDRAFT_COMPARE(mine, std::uint64_t(uLongLong));
             }
 
             UPDRAFT_COMPARE(myOk && mine <= 0xFFFFFFFFu, okU);
 
             if (okU)
             {
-                UPDRAFT_COMPARE(mine, std::uint64_t(u));
+                UPDRAFT_COMPARE(mine, std::uint64_t(uInt));
             }
         }
     }
@@ -285,28 +285,29 @@ public:
         QRandomGenerator rng(17);
         for (int n = 0; n < 50000; ++n)
         {
-            std::string s;
-            std::string a;
+            std::string text;
+            std::string otherText;
 
             for (int k = rng.bounded(7); k > 0; --k)
             {
-                s += bits[rng.bounded(int(bits.size()))];
+                text += bits[rng.bounded(int(bits.size()))];
             }
 
             for (int k = rng.bounded(3); k > 0; --k)
             {
-                a += bits[rng.bounded(int(bits.size()))];
+                otherText += bits[rng.bounded(int(bits.size()))];
             }
 
-            QString q = QString::fromStdString(s);
+            QString nextText = QString::fromStdString(text);
 
-            const bool hasEscape = q.contains(QRegularExpression(QStringLiteral("%L?\\d")));
+            const bool hasEscape = nextText.contains(QRegularExpression(QStringLiteral("%L?\\d")));
             if (!hasEscape)
             {
                 continue; // Qt warns and leaves the text alone; so does qtArg
             }
 
-            UPDRAFT_COMPARE(updraft::base::Text::qtArg(s, a), q.arg(QString::fromStdString(a)).toStdString());
+            UPDRAFT_COMPARE(updraft::base::Text::qtArg(text, otherText),
+                            nextText.arg(QString::fromStdString(otherText)).toStdString());
         }
 
         UPDRAFT_COMPARE(updraft::base::Text::qtArg("no escape", "a"), std::string("no escape"));
@@ -325,26 +326,26 @@ public:
 
         for (int n = 0; n < 100000; ++n)
         {
-            std::string s = "x"; // not a leading byte order mark, which QString drops
+            std::string text = "x"; // not a leading byte order mark, which QString drops
 
             for (int k = rng.bounded(6); k > 0; --k)
             {
-                s += bits[rng.bounded(int(bits.size()))];
+                text += bits[rng.bounded(int(bits.size()))];
             }
 
-            UPDRAFT_COMPARE(updraft::base::Text::sanitizeUtf8(s), QString::fromStdString(s).toStdString());
+            UPDRAFT_COMPARE(updraft::base::Text::sanitizeUtf8(text), QString::fromStdString(text).toStdString());
         }
 
         for (int n = 0; n < 20000; ++n)
         {
-            std::string s;
+            std::string text;
 
             for (int k = rng.bounded(5); k > 0; --k)
             {
-                s += bits[rng.bounded(int(bits.size()))];
+                text += bits[rng.bounded(int(bits.size()))];
             }
 
-            UPDRAFT_COMPARE(updraft::base::Text::readUtf8(s), QString::fromStdString(s).toStdString());
+            UPDRAFT_COMPARE(updraft::base::Text::readUtf8(text), QString::fromStdString(text).toStdString());
         }
 
         UPDRAFT_COMPARE(QString::fromStdString("\xEF\xBB\xBF"
@@ -371,18 +372,18 @@ public:
         QRandomGenerator rng(5);
         for (int n = 0; n < 40000; ++n)
         {
-            QString s;
+            QString text;
 
             for (int k = rng.bounded(6); k > 0; --k)
             {
-                s += bits[rng.bounded(int(bits.size()))];
+                text += bits[rng.bounded(int(bits.size()))];
             }
 
-            const std::string u = s.toStdString();
-            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Text::nfc(u)),
-                            s.normalized(QString::NormalizationForm_C));
-            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Text::nfd(u)),
-                            s.normalized(QString::NormalizationForm_D));
+            const std::string otherText = text.toStdString();
+            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Text::nfc(otherText)),
+                            text.normalized(QString::NormalizationForm_C));
+            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Text::nfd(otherText)),
+                            text.normalized(QString::NormalizationForm_D));
         }
     }
 
@@ -406,7 +407,7 @@ public:
             }
 
             const QString qc = QString::fromUcs4(&c, 1);
-            const std::string s = qc.toStdString();
+            const std::string text = qc.toStdString();
 
             std::vector<std::string> others =
             {
@@ -425,9 +426,9 @@ public:
 
             for (const std::string& o : others)
             {
-                if (Text::equalsIgnoreCase(s, o) != qt(s, o) && ++differ <= 20)
+                if (Text::equalsIgnoreCase(text, o) != qt(text, o) && ++differ <= 20)
                 {
-                    qWarning("U+%04X vs '%s': %d", unsigned(c), o.c_str(), int(qt(s, o)));
+                    qWarning("U+%04X vs '%s': %d", unsigned(c), o.c_str(), int(qt(text, o)));
                 }
             }
         }
@@ -445,22 +446,22 @@ public:
         QRandomGenerator rng(4242);
         for (int n = 0; n < 50000; ++n)
         {
-            QString x;
-            QString y;
+            QString text;
+            QString otherText;
 
             for (int k = rng.bounded(4); k > 0; --k)
             {
-                x += bits[rng.bounded(int(bits.size()))];
+                text += bits[rng.bounded(int(bits.size()))];
             }
 
             for (int k = rng.bounded(4); k > 0; --k)
             {
-                y += bits[rng.bounded(int(bits.size()))];
+                otherText += bits[rng.bounded(int(bits.size()))];
             }
 
-            REQUIRE_MESSAGE(Text::equalsIgnoreCase(x.toStdString(), y.toStdString()) ==
-                                (x.compare(y, Qt::CaseInsensitive) == 0),
-                            qPrintable(x + " / " + y));
+            REQUIRE_MESSAGE(Text::equalsIgnoreCase(text.toStdString(), otherText.toStdString()) ==
+                                (text.compare(otherText, Qt::CaseInsensitive) == 0),
+                            qPrintable(text + " / " + otherText));
         }
     }
 

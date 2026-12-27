@@ -39,8 +39,8 @@ private:
 
     static std::string cwd()
     {
-        const std::u8string s = std::filesystem::current_path().generic_u8string();
-        return std::string(s.begin(), s.end());
+        const std::u8string u8string = std::filesystem::current_path().generic_u8string();
+        return std::string(u8string.begin(), u8string.end());
     }
 
     static int env();

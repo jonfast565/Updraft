@@ -37,9 +37,9 @@ std::vector<std::vector<std::string>> LinuxAccounts::table(const std::string& pa
 
     for (const std::string& line : Text::split(Fs::readFile(path, kMostText).value_or(""), '\n'))
     {
-        if (auto f = Text::split(line, ':'); f.size() >= columns)
+        if (auto parts = Text::split(line, ':'); parts.size() >= columns)
         {
-            out.push_back(std::move(f));
+            out.push_back(std::move(parts));
         }
     }
 
@@ -310,23 +310,23 @@ std::string LinuxAccounts::takeAdmin(const std::string& name) const
         return x.name == name;
     };
 
-    const auto u = std::ranges::find_if(all, hasName);
+    const auto found = std::ranges::find_if(all, hasName);
 
-    if (u == all.end())
+    if (found == all.end())
     {
         return "no-account";
     }
 
     std::vector<std::string> from;
 
-    for (const Group& g : groupsOf(*u))
+    for (const Group& g : groupsOf(*found))
     {
         if (rules.group(g.name) != SudoRules::May::Yes && !customary(g.name))
         {
             continue;
         }
 
-        if (g.gid == u->gid)
+        if (g.gid == found->gid)
         {
             return "sudo-rules"; // its own group: that is no membership to end
         }
@@ -361,23 +361,23 @@ std::string LinuxAccounts::takeBack(const std::string& name)
         return x.name == name;
     };
 
-    const auto u = std::ranges::find_if(all, hasName);
+    const auto found = std::ranges::find_if(all, hasName);
 
-    if (u == all.end())
+    if (found == all.end())
     {
         return "no-account";
     }
 
     std::string why;
 
-    for (const Group& g : groupsOf(*u))
+    for (const Group& g : groupsOf(*found))
     {
         if (rules.group(g.name) != SudoRules::May::Yes && !customary(g.name))
         {
             continue;
         }
 
-        const std::string bad = g.gid == u->gid ? "sudo-rules" : run(kGroupTool, { "-d", name, g.name });
+        const std::string bad = g.gid == found->gid ? "sudo-rules" : run(kGroupTool, { "-d", name, g.name });
         if (why.empty())
         {
             why = bad;

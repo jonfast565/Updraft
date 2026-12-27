@@ -32,11 +32,11 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
         test::SessionConsole::noSavedKey();
     }
 
-    FleetServer::Options o;
-    o.adminToken = "admin-token";
-    o.desk.on = true;
-    me.serve(dir.filePath("updates"), &o);
-    server = std::make_unique<FleetServer>(o);
+    FleetServer::Options options;
+    options.adminToken = "admin-token";
+    options.desk.on = true;
+    me.serve(dir.filePath("updates"), &options);
+    server = std::make_unique<FleetServer>(options);
     std::string err;
     REQUIRE_MESSAGE(server->start(&err), err);
     test::TestMachines::of(*server);
@@ -52,12 +52,12 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
         .set("ipc_name", dir.filePath("a"));
     config.set("report", base::Json().set("url", url + "/v1/report").set("commands", true));
     config.set("terminal", base::Json().set("enabled", allowed).set("shell", termtest::Shells::forAgent(home.path())));
-    auto a = agent::AgentConfig::fromJson(config.dump(), &err);
-    REQUIRE_MESSAGE(a, err);
-    a->startupDelayMs = 1000000;
-    test::TestMachines::letIn(*server, a->stateDir);
-    a->allowForeignTarget = true;
-    net = std::make_unique<test::TestNetwork>(*a);
+    auto readConfig = agent::AgentConfig::fromJson(config.dump(), &err);
+    REQUIRE_MESSAGE(readConfig, err);
+    readConfig->startupDelayMs = 1000000;
+    test::TestMachines::letIn(*server, readConfig->stateDir);
+    readConfig->allowForeignTarget = true;
+    net = std::make_unique<test::TestNetwork>(*readConfig);
     const auto makeLine = [](const std::string& relay, const std::string& session, const std::string& ticket)
     {
         using desk_net::RelayLink;
@@ -71,13 +71,14 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
         });
     };
 
-    agent = std::make_unique<agent::AgentService>(*a, agent::ServiceIo
-    {
-        net->reactor(),
-        net->http(),
-        {},
-        makeLine
-    });
+    agent = std::make_unique<agent::AgentService>(*readConfig,
+                                                  agent::ServiceIo
+                                                  {
+                                                      net->reactor(),
+                                                      net->http(),
+                                                      {},
+                                                      makeLine
+                                                  });
     REQUIRE_MESSAGE(agent->start(&err), err);
     c = std::make_unique<test::SessionConsole>(
         fleet::CommandAction::Terminal, url, QString::fromStdString(dir.filePath("console.ini")),

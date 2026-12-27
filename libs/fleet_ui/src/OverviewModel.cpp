@@ -106,18 +106,18 @@ QVariantList OverviewModel::parts(const QJsonArray& versions)
 
     for (const QJsonValue& v : versions)
     {
-        const Part p
+        const Part part
         {
             v.toObject().value(u"version").toString(),
             v.toObject().value(u"machines").toInt()
         };
 
-        if (p.machines > 0)
+        if (part.machines > 0)
         {
-            all << p;
+            all << part;
         }
 
-        sum += p.machines;
+        sum += part.machines;
     }
 
     const auto isBefore = [](const Part& a, const Part& b)

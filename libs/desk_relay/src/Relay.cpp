@@ -103,40 +103,40 @@ Side* Relay::Impl::other(const RelayPath& p) const
 
 WebSocket::Events Relay::Impl::events(const RelayPath& p, const std::shared_ptr<SocketSide>& side)
 {
-    WebSocket::Events e;
+    WebSocket::Events events;
     const auto self = shared_from_this();
-    e.opened = [self, p]
+    events.opened = [self, p]
     {
-        const std::lock_guard l(self->lock);
+        const std::lock_guard guard(self->lock);
         self->goOn(p);
     }; // the other side may have been waiting for this one
 
-    e.message = [self, p, side](const Message& m)
+    events.message = [self, p, side](const Message& m)
     {
         return self->heard(p, side, m);
     };
 
-    e.sent = [self, p](std::size_t queued)
+    events.sent = [self, p](std::size_t queued)
     {
         if (queued < self->opt.maxQueued / 2)
         {
-            const std::lock_guard l(self->lock);
+            const std::lock_guard guard(self->lock);
             self->goOn(p);
         }
     };
 
-    e.closed = [self, p, side]
+    events.closed = [self, p, side]
     {
-        const std::lock_guard l(self->lock);
+        const std::lock_guard guard(self->lock);
         self->leave(p, side.get());
     };
 
-    return e;
+    return events;
 }
 
 bool Relay::Impl::heard(const RelayPath& p, const std::shared_ptr<SocketSide>& side, const Message& m)
 {
-    const std::lock_guard l(lock);
+    const std::lock_guard guard(lock);
 
     if (!side->link.empty() && !side->heard)
     {
@@ -161,12 +161,12 @@ bool Relay::Impl::heard(const RelayPath& p, const std::shared_ptr<SocketSide>& s
 // To the other side; while that is missing or full, this one is not read.
 bool Relay::Impl::pass(const RelayPath& p, Side& side, const Message& m)
 {
-    Side* o = other(p);
-    side.held = !o || !o->ready() || o->queued() > opt.maxQueued;
+    Side* otherSide = other(p);
+    side.held = !otherSide || !otherSide->ready() || otherSide->queued() > opt.maxQueued;
 
     if (!side.held)
     {
-        o->send(m);
+        otherSide->send(m);
     }
 
     return !side.held;
@@ -183,18 +183,18 @@ void Relay::Impl::goOn(const RelayPath& p)
     }
 
     const SidePtr& me = it->second.sides[p.agent];
-    const SidePtr o = it->second.sides[!p.agent];
+    const SidePtr side = it->second.sides[!p.agent];
 
-    if (!me || !o || !me->ready())
+    if (!me || !side || !me->ready())
     {
         return;
     }
 
-    it->second.paired = it->second.paired || o->ready();
+    it->second.paired = it->second.paired || side->ready();
 
-    if (me->queued() < opt.maxQueued && std::exchange(o->held, false))
+    if (me->queued() < opt.maxQueued && std::exchange(side->held, false))
     {
-        o->resume();
+        side->resume();
     }
 }
 
@@ -314,10 +314,10 @@ void Relay::Impl::sweep()
 
 void Relay::Impl::sweepLoop()
 {
-    std::unique_lock l(lock);
+    std::unique_lock guard(lock);
     while (!stopping)
     {
-        stop.wait_for(l, std::chrono::milliseconds(soon ? 100 : 1000));
+        stop.wait_for(guard, std::chrono::milliseconds(soon ? 100 : 1000));
 
         if (!stopping)
         {
@@ -339,7 +339,7 @@ Relay::Relay(Options o)
 Relay::~Relay()
 {
     {
-        const std::lock_guard l(d->lock);
+        const std::lock_guard guard(d->lock);
         d->stopping = true;
 
         for (auto& s : d->sessions)
@@ -379,9 +379,9 @@ void refuse(const http::ResponderPtr& s, int status)
 
 void Relay::serve(const http::ResponderPtr& s, const http::Request& r)
 {
-    const auto p = RelayPath::parse(r.path);
+    const auto path = RelayPath::parse(r.path);
 
-    if (!p)
+    if (!path)
     {
         return refuse(s, 404);
     }
@@ -391,18 +391,18 @@ void Relay::serve(const http::ResponderPtr& s, const http::Request& r)
         return refuse(s, 400);
     }
 
-    if (!d->admits(*p, r))
+    if (!d->admits(*path, r))
     {
         return refuse(s, 401);
     }
 
     if (http::Responder::isUpgrade(r))
     {
-        d->socket(s, r, *p);
+        d->socket(s, r, *path);
     }
     else
     {
-        d->request(s, r, *p);
+        d->request(s, r, *path);
     }
 }
 
@@ -420,14 +420,14 @@ void Relay::Impl::socket(const http::ResponderPtr& s, const http::Request& r, co
         return refuse(s, 400);
     }
 
-    WebSocket::Options o;
-    o.maxMessage = opt.maxMessage;
-    o.idle = std::chrono::seconds(20);
-    o.binary = true;
+    WebSocket::Options options;
+    options.maxMessage = opt.maxMessage;
+    options.idle = std::chrono::seconds(20);
+    options.binary = true;
 
     if (!link.empty())
     {
-        o.headers =
+        options.headers =
         {
             {
                 live::Parcel::kLink,
@@ -436,7 +436,7 @@ void Relay::Impl::socket(const http::ResponderPtr& s, const http::Request& r, co
         }; // so the client knows that a first word follows
     }
 
-    const std::lock_guard l(lock); // the events wait until the socket has its place
+    const std::lock_guard guard(lock); // the events wait until the socket has its place
 
     if (const int status = refusal(p, link); status != 0)
     {
@@ -444,7 +444,7 @@ void Relay::Impl::socket(const http::ResponderPtr& s, const http::Request& r, co
     }
 
     const auto side = std::make_shared<SocketSide>(link);
-    side->socket = s->upgrade(r, o, events(p, side));
+    side->socket = s->upgrade(r, options, events(p, side));
 
     if (!side->socket)
     {
@@ -481,7 +481,7 @@ void Relay::Impl::request(const http::ResponderPtr& s, const http::Request& r, c
         return refuse(s, 406);
     }
 
-    const std::lock_guard l(lock);
+    const std::lock_guard guard(lock);
     int status = 404;
     const auto side = httpSide(p, link, *parcel, &status);
 
@@ -519,7 +519,7 @@ void Relay::Impl::exchange(const Exchange& e, const http::ResponderPtr& s, const
         return refuse(s, 406);
     }
 
-    const std::lock_guard l(lock);
+    const std::lock_guard guard(lock);
     int status = 404;
     const auto side = httpSide(p, e.link, e.parcel, &status);
 
@@ -556,28 +556,28 @@ void Relay::Impl::exchange(const Exchange& e, const http::ResponderPtr& s, const
 
 void Relay::exchange(Exchange e)
 {
-    const auto s = std::make_shared<http::Responder>(std::make_shared<AnswerTo>(e.done));
-    const RelayPath p{ e.session, true };
+    const auto responder = std::make_shared<http::Responder>(std::make_shared<AnswerTo>(e.done));
+    const RelayPath path{ e.session, true };
 
     if (!fleet::DesktopGrant::validSession(e.session))
     {
-        return refuse(s, 404);
+        return refuse(responder, 404);
     }
 
     if (!live::Parcel::validLink(e.link) || !e.parcel.carries)
     {
-        return refuse(s, 400);
+        return refuse(responder, 400);
     }
 
-    http::Request r;
-    r.headers["authorization"] = "Bearer " + e.ticket;
+    http::Request request;
+    request.headers["authorization"] = "Bearer " + e.ticket;
 
-    if (!d->admits(p, r))
+    if (!d->admits(path, request))
     {
-        return refuse(s, 401);
+        return refuse(responder, 401);
     }
 
-    d->exchange(e, s, p);
+    d->exchange(e, responder, path);
 }
 
 // The place this client has, or a new one when its first request comes.
@@ -621,8 +621,8 @@ std::shared_ptr<HttpSide> Relay::Impl::httpSide(const RelayPath& p, const std::s
     const auto me = std::make_shared<Side*>(nullptr);
     auto passMessage = [self, p, me](const Message& m)
     {
-        const auto d = self.lock();
-        return d && *me && d->pass(p, **me, m);
+        const auto held = self.lock();
+        return held && *me && held->pass(p, **me, m);
     };
 
     auto side = std::make_shared<HttpSide>(link, opt.silence, std::move(passMessage));
@@ -633,7 +633,7 @@ std::shared_ptr<HttpSide> Relay::Impl::httpSide(const RelayPath& p, const std::s
 
 bool Relay::hasRoomFor(const std::string& session) const
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
     return fleet::DesktopGrant::validSession(session) && !d->sessions.contains(session) &&
            d->sessions.size() < d->opt.maxSessions;
 }
@@ -645,20 +645,20 @@ bool Relay::allow(const std::string& session, base::TimePoint until)
         return false;
     }
 
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
     d->sessions[session].until = until;
     return true;
 }
 
 bool Relay::has(const std::string& session) const
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
     return d->sessions.contains(session);
 }
 
 void Relay::end(const std::string& session)
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
 
     if (const auto it = d->sessions.find(session); it != d->sessions.end())
     {
@@ -668,7 +668,7 @@ void Relay::end(const std::string& session)
 
 std::size_t Relay::sessions() const
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
     return d->sessions.size();
 }
 

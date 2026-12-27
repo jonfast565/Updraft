@@ -45,9 +45,9 @@ public:
     void aFormChecksAsTheServerDoes()
     {
         QtFleetClient client;
-        AccountForm f(&client);
-        f.begin({ "vera" });
-        REQUIRE((f.fresh() && !f.made() && !f.whyNot().isEmpty()));
+        AccountForm form(&client);
+        form.begin({ "vera" });
+        REQUIRE((form.fresh() && !form.made() && !form.whyNot().isEmpty()));
 
         for (int i = 0; i < 20; ++i)
         {
@@ -56,28 +56,28 @@ public:
         }
 
         REQUIRE(AccountForm::freshPassword() != AccountForm::freshPassword());
-        UPDRAFT_COMPARE(f.userProblem(), QString()); // nothing is wrong with a field nobody touched
-        f.setUser("Vera V");
-        REQUIRE(f.userProblem().contains("a-z"));
-        f.setUser("VERA");
-        UPDRAFT_COMPARE(f.userProblem(), QString("That name is taken."));
-        f.setUser("otto");
-        UPDRAFT_COMPARE(f.whyNot(), QString());
-        f.setName(QString("Otto") + QChar(0x202e));
-        REQUIRE(f.nameProblem().contains("do not show"));
-        f.setName("Otto");
+        UPDRAFT_COMPARE(form.userProblem(), QString()); // nothing is wrong with a field nobody touched
+        form.setUser("Vera V");
+        REQUIRE(form.userProblem().contains("a-z"));
+        form.setUser("VERA");
+        UPDRAFT_COMPARE(form.userProblem(), QString("That name is taken."));
+        form.setUser("otto");
+        UPDRAFT_COMPARE(form.whyNot(), QString());
+        form.setName(QString("Otto") + QChar(0x202e));
+        REQUIRE(form.nameProblem().contains("do not show"));
+        form.setName("Otto");
 
         for (const char* bad : { "short", "password1234", "aaaaaaaaaaaaaa", "ottoottootto" })
         {
-            f.setPassword(bad);
-            REQUIRE_MESSAGE(f.passwordProblem().isEmpty() == accounts::AccountRules::checkPassword(bad, "otto").empty(),
-                            bad);
+            form.setPassword(bad);
+            REQUIRE_MESSAGE(
+                form.passwordProblem().isEmpty() == accounts::AccountRules::checkPassword(bad, "otto").empty(), bad);
         }
 
-        f.setPassword("short");
-        REQUIRE(!f.whyNot().isEmpty());
-        f.close();
-        UPDRAFT_COMPARE(f.password(), QString());
+        form.setPassword("short");
+        REQUIRE(!form.whyNot().isEmpty());
+        form.close();
+        UPDRAFT_COMPARE(form.password(), QString());
     }
 
     void rightsFollowTheKind()
@@ -87,40 +87,40 @@ public:
         std::string why;
         const auto request = Renewal::parse(Renewal::make("server", Crypto::generateKeyPair().secretKey, {}), &why);
         REQUIRE_MESSAGE(request, why);
-        RightsForm f;
+        RightsForm form;
         std::vector<ApproverChange> wanted;
         const auto onWanted = [&](const ApproverChange& c)
         {
             wanted.push_back(c);
         };
 
-        QObject::connect(&f, &RightsForm::wanted, &f, onWanted);
-        f.begin(*request, fleet.file);
-        REQUIRE(f.whyNot().contains("Tick")); // a person starts with nothing
-        f.setKind(1);
-        UPDRAFT_COMPARE(f.whyNot(), QString()); // a service with what a fleet server holds
-        f.toggle("release");
-        REQUIRE(!f.rightsProblem().isEmpty()); // which does not go with it
-        f.submit();
+        QObject::connect(&form, &RightsForm::wanted, &form, onWanted);
+        form.begin(*request, fleet.file);
+        REQUIRE(form.whyNot().contains("Tick")); // a person starts with nothing
+        form.setKind(1);
+        UPDRAFT_COMPARE(form.whyNot(), QString()); // a service with what a fleet server holds
+        form.toggle("release");
+        REQUIRE(!form.rightsProblem().isEmpty()); // which does not go with it
+        form.submit();
         REQUIRE(wanted.empty());
-        f.toggle("release");
-        f.setLabel("OLGA");
-        REQUIRE(f.labelProblem().contains("looks the same"));
-        f.setLabel("Berlin");
-        f.submit();
+        form.toggle("release");
+        form.setLabel("OLGA");
+        REQUIRE(form.labelProblem().contains("looks the same"));
+        form.setLabel("Berlin");
+        form.submit();
         REQUIRE((wanted.size() == 1 && !wanted[0].lossy));
         UPDRAFT_COMPARE(wanted[0].summary, QString("server may approve: policy, settings, software."));
         UPDRAFT_COMPARE(wanted[0].readOut, request->fingerprint()); // where the root's key is asked for
-        f.begin(*request, fleet.file);
-        f.setPlace(1);
-        REQUIRE(f.takes().contains("rights of Olga: run-script"));
-        f.submit();
+        form.begin(*request, fleet.file);
+        form.setPlace(1);
+        REQUIRE(form.takes().contains("rights of Olga: run-script"));
+        form.submit();
         REQUIRE((!wanted.back().readOut.empty() && wanted.back().lossy &&
                  wanted.back().warning.contains("counts no longer")));
-        f.begin(fleet.account("olga"));
-        REQUIRE(f.whyNot().contains("different"));
-        f.toggle("command:run-script");
-        f.submit(); // nothing at all is allowed for one that is there
+        form.begin(fleet.account("olga"));
+        REQUIRE(form.whyNot().contains("different"));
+        form.toggle("command:run-script");
+        form.submit(); // nothing at all is allowed for one that is there
         UPDRAFT_COMPARE(wanted.back().summary, QString("Olga may approve: nothing."));
     }
 
@@ -132,14 +132,14 @@ public:
         std::string why;
         const auto request = Renewal::parse(Renewal::make("robot", Crypto::generateKeyPair().secretKey, {}), &why);
         REQUIRE_MESSAGE(request, why);
-        RightsForm f;
+        RightsForm form;
         std::vector<ApproverChange> wanted;
         const auto onWanted = [&](const ApproverChange& c)
         {
             wanted.push_back(c);
         };
 
-        QObject::connect(&f, &RightsForm::wanted, &f, onWanted);
+        QObject::connect(&form, &RightsForm::wanted, &form, onWanted);
         const auto one = [](const char* id, const char* label)
         {
             return QJsonObject{ { "id", id }, { "label", label } };
@@ -150,40 +150,40 @@ public:
             return id == "m2" ? QString("Nobody vouched for Hall.") : QString();
         };
 
-        f.offer({ one("m1", "Lab"), one("m2", "Hall") }, body);
-        f.begin(*request, fleet.file);
-        f.setKind(2);
-        REQUIRE((f.automation() && f.whyNot().contains("Tick")));
-        UPDRAFT_COMPARE(f.rights()->count(), 7);
-        f.toggle("command:check-now");
-        REQUIRE(f.whyNot().contains("machines"));
-        f.machines()->toggle("m2");
-        UPDRAFT_COMPARE(f.whyNot(), QString());
-        REQUIRE(f.doubt().contains("Nobody vouched"));
-        f.submit();
+        form.offer({ one("m1", "Lab"), one("m2", "Hall") }, body);
+        form.begin(*request, fleet.file);
+        form.setKind(2);
+        REQUIRE((form.automation() && form.whyNot().contains("Tick")));
+        UPDRAFT_COMPARE(form.rights()->count(), 7);
+        form.toggle("command:check-now");
+        REQUIRE(form.whyNot().contains("machines"));
+        form.machines()->toggle("m2");
+        UPDRAFT_COMPARE(form.whyNot(), QString());
+        REQUIRE(form.doubt().contains("Nobody vouched"));
+        form.submit();
         REQUIRE(wanted.size() == 1);
         REQUIRE_MESSAGE((wanted[0].summary.contains("without a person") && wanted[0].warning.contains("fleet server") &&
                          wanted[0].warning.contains("Nobody vouched")),
                         qPrintable(wanted[0].summary + wanted[0].warning));
 
-        f.begin(fleet.account("bot")); // its machines can be changed, too
-        UPDRAFT_COMPARE(f.machines()->ticked(), 1);
-        REQUIRE(f.whyNot().contains("different"));
-        f.machines()->toggle("m2");
-        UPDRAFT_COMPARE(f.whyNot(), QString());
-        f.machines()->clear();
-        REQUIRE(!f.whyNot().isEmpty());
-        f.begin(*request, fleet.file);
-        REQUIRE((f.kind() == 0 && f.machines()->ticked() == 0)); // nothing is left from before
+        form.begin(fleet.account("bot")); // its machines can be changed, too
+        UPDRAFT_COMPARE(form.machines()->ticked(), 1);
+        REQUIRE(form.whyNot().contains("different"));
+        form.machines()->toggle("m2");
+        UPDRAFT_COMPARE(form.whyNot(), QString());
+        form.machines()->clear();
+        REQUIRE(!form.whyNot().isEmpty());
+        form.begin(*request, fleet.file);
+        REQUIRE((form.kind() == 0 && form.machines()->ticked() == 0)); // nothing is left from before
 
         Account two = fleet.account("bot");
         two.machines = { "m1", "gone" };
-        f.begin(two);
-        UPDRAFT_COMPARE(f.machines()->ticked(), 2); // also one that the server doesn't list
-        f.machines()->toggle("gone");
-        REQUIRE((f.machines()->ticked() == 1 && f.whyNot().isEmpty()));
-        f.begin(fleet.account("bot"));
-        UPDRAFT_COMPARE(f.machines()->machines()->count(), 2);
+        form.begin(two);
+        UPDRAFT_COMPARE(form.machines()->ticked(), 2); // also one that the server doesn't list
+        form.machines()->toggle("gone");
+        REQUIRE((form.machines()->ticked() == 1 && form.whyNot().isEmpty()));
+        form.begin(fleet.account("bot"));
+        UPDRAFT_COMPARE(form.machines()->machines()->count(), 2);
     }
 
     // What is said before the root signs: where it would reach more than the machine itself, and that there are too
@@ -198,7 +198,7 @@ public:
         {
             ids.push_back("00112233445566" + QString::number(i + 100).rightJustified(4, '0').toStdString());
 
-            QJsonObject m
+            QJsonObject object
             {
                 {
                     "id",
@@ -212,60 +212,61 @@ public:
 
             if (i == 1)
             {
-                m.insert("facts", QJsonObject{ { "vm.build", "started" } });
+                object.insert("facts", QJsonObject{ { "vm.build", "started" } });
             }
 
             if (i == 2)
             {
-                m.insert("computer", QJsonObject{ { "addresses", QJsonArray{ "10.0.0.7" } } });
+                object.insert("computer", QJsonObject{ { "addresses", QJsonArray{ "10.0.0.7" } } });
             }
 
             if (i == 3)
             {
-                m.insert("hostname", "Fleet");
+                object.insert("hostname", "Fleet");
             }
 
-            known.append(m);
+            known.append(object);
         }
 
         fleet.automation("one", { "command:check-now" }, { ids.begin() + 10, ids.begin() + 50 });
         fleet.automation("two", { "command:check-now" }, { ids[0] });
-        RightsForm f;
+        RightsForm form;
         const auto nothing = [](const QString&)
         {
             return QString();
         };
 
-        f.offer(known, nothing, "10.0.0.7");
-        f.begin(fleet.account("two"), fleet.file);
-        UPDRAFT_COMPARE(f.doubt(), QString());
+        form.offer(known, nothing, "10.0.0.7");
+        form.begin(fleet.account("two"), fleet.file);
+        UPDRAFT_COMPARE(form.doubt(), QString());
 
         for (int i : { 1, 2 })
         {
-            f.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
+            form.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
         }
 
-        REQUIRE_MESSAGE(
-            (f.doubt().contains("Virtual machines run on PC 1") && f.doubt().contains("The fleet server runs on PC 2")),
-            qPrintable(f.doubt()));
-        f.offer(known, nothing, "fleet.example.com");
-        f.begin(fleet.account("two"), fleet.file);
-        f.machines()->toggle(QString::fromStdString(ids[3]));
-        REQUIRE(f.doubt().contains("runs on PC 3"));
+        REQUIRE_MESSAGE((form.doubt().contains("Virtual machines run on PC 1") &&
+                         form.doubt().contains("The fleet server runs on PC 2")),
+                        qPrintable(form.doubt()));
+        form.offer(known, nothing, "fleet.example.com");
+        form.begin(fleet.account("two"), fleet.file);
+        form.machines()->toggle(QString::fromStdString(ids[3]));
+        REQUIRE(form.doubt().contains("runs on PC 3"));
 
         for (int i = 4; i < 10; ++i)
         {
-            f.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
+            form.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
         }
 
-        UPDRAFT_COMPARE(f.whyNot(), QString()); // 8 and 40
+        UPDRAFT_COMPARE(form.whyNot(), QString()); // 8 and 40
 
         for (int i = 50; i < 53; ++i)
         {
-            f.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
+            form.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
         }
 
-        REQUIRE_MESSAGE((f.whyNot().contains("at most 50") && f.whyNot().contains("51")), qPrintable(f.whyNot()));
+        REQUIRE_MESSAGE((form.whyNot().contains("at most 50") && form.whyNot().contains("51")),
+                        qPrintable(form.whyNot()));
     }
 
     // The trust file may have changed since the form was opened: other rights bring no old machines back.
@@ -273,103 +274,105 @@ public:
     {
         TestFleet fleet;
         fleet.person("olga", { "command:run-script" }, "Olga");
-        const std::string a = "0011223344556677";
-        const std::string b = "8899aabbccddeeff";
-        fleet.automation("bot", { "command:check-now" }, { a, b });
-        RightsForm f;
+        const std::string text = "0011223344556677";
+        const std::string otherText = "8899aabbccddeeff";
+        fleet.automation("bot", { "command:check-now" }, { text, otherText });
+        RightsForm form;
         std::vector<ApproverChange> wanted;
         const auto onWanted = [&](const ApproverChange& c)
         {
             wanted.push_back(c);
         };
 
-        QObject::connect(&f, &RightsForm::wanted, &f, onWanted);
+        QObject::connect(&form, &RightsForm::wanted, &form, onWanted);
 
         for (const char* id : { "olga", "bot" })
         {
-            f.begin(fleet.account(id));
-            f.toggle("command:install");
-            f.submit();
+            form.begin(fleet.account(id));
+            form.toggle("command:install");
+            form.submit();
         }
 
-        f.machines()->toggle(QString::fromStdString(a));
-        f.submit();
+        form.machines()->toggle(QString::fromStdString(text));
+        form.submit();
         REQUIRE(wanted.size() == 3);
         std::string why;
-        auto e = certs::TrustEditor::open(*certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why),
-                                          fleet.json(), fleet.sig(), &why);
-        REQUIRE_MESSAGE(e, why);
-        REQUIRE((e->reach("olga", { a }).empty() && e->reach("bot", { a }).empty()));
+        auto opened = certs::TrustEditor::open(*certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why),
+                                               fleet.json(), fleet.sig(), &why);
+        REQUIRE_MESSAGE(opened, why);
+        REQUIRE((opened->reach("olga", { text }).empty() && opened->reach("bot", { text }).empty()));
 
         for (int i = 0; i < 2; ++i)
         {
-            UPDRAFT_COMPARE(wanted[std::size_t(i)].edit(*e, {}), std::string());
+            UPDRAFT_COMPARE(wanted[std::size_t(i)].edit(*opened, {}), std::string());
         }
 
         for (const char* id : { "olga", "bot" })
         {
-            REQUIRE((e->file().find(id)->allows("command:install") &&
-                     e->file().find(id)->machines == std::vector<std::string>{ a }));
+            REQUIRE((opened->file().find(id)->allows("command:install") &&
+                     opened->file().find(id)->machines == std::vector<std::string>{ text }));
         }
 
-        UPDRAFT_COMPARE(wanted[2].edit(*e, {}), std::string());
-        UPDRAFT_COMPARE(e->file().find("bot")->machines, std::vector<std::string>{ b }); // these were chosen
+        UPDRAFT_COMPARE(wanted[2].edit(*opened, {}), std::string());
+        UPDRAFT_COMPARE(opened->file().find("bot")->machines,
+                        std::vector<std::string>{ otherText }); // these were chosen
     }
 
     // Every 30 days, by a person who picks it. What the server says about the proof counts only when the root vouched
     // for its list.
     void automationIsRenewedOneByOne()
     {
-        Approvals b;
-        const std::string now = b.fleet.automation("bot", { "command:check-now" }, { "0011223344556677" });
+        Approvals approvals;
+        const std::string now = approvals.fleet.automation("bot", { "command:check-now" }, { "0011223344556677" });
         const std::string next = Crypto::generateKeyPair().secretKey;
-        ++b.fleet.file.serial;
+        ++approvals.fleet.file.serial;
 
         for (const auto& [name, text] :
         {
-            std::pair<std::string, std::string>{ "trust.json", b.fleet.json() },
-            { "trust.json.sig", b.fleet.sig() }
+            std::pair<std::string, std::string>{ "trust.json", approvals.fleet.json() },
+            { "trust.json.sig", approvals.fleet.sig() }
         })
         {
-            REQUIRE(Fs::writeFileAtomic(b.updates() + "/" + name, text));
+            REQUIRE(Fs::writeFileAtomic(approvals.updates() + "/" + name, text));
         }
 
         const Renewal asked = *Renewal::parse(Renewal::make("bot", next, now), nullptr);
-        b.ask(Renewal::make("bot", next, now));
-        b.openApprovals();
-        UPDRAFT_TRY_COMPARE(b.waitsAs("bot"), QString("Renewal of automation"), 10000);
-        REQUIRE(!b.approvers()->whyNotRenew().isEmpty()); // it is not one of "all"
-        b.pick("bot");
+        approvals.ask(Renewal::make("bot", next, now));
+        approvals.openApprovals();
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("bot"), QString("Renewal of automation"), 10000);
+        REQUIRE(!approvals.approvers()->whyNotRenew().isEmpty()); // it is not one of "all"
+        approvals.pick("bot");
         test::ThisComputer::forget();
-        b.approvers()->setSearch("bot");
-        UPDRAFT_COMPARE(b.waitsAs("bot"), QString("Renewal, not checked"));
-        UPDRAFT_COMPARE(b.approvers()->about(), QString("Renewal, not checked"));
-        REQUIRE(b.approvers()->advice().contains("The server says so"));
-        test::ThisComputer::know(b.fleet);
-        b.approvers()->setSearch({});
-        REQUIRE((b.waitsAs("bot") == "Renewal of automation" && b.approvers()->advice().contains("still needed")));
-        b.approvers()->setChosen("ask:" + QString::fromStdString(asked.fingerprint()));
-        b.look("accounts-26-automation-renewal");
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
-        REQUIRE(b.approvers()->root()->warning().isEmpty());
-        REQUIRE_MESSAGE(QuickLook::text(b.w(), "rootSummary").contains("30 more days"),
-                        qPrintable(QuickLook::text(b.w(), "rootSummary")));
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().holder(asked.fingerprint()), 10000);
-        const TrustFile after = b.known();
-        const auto& c = after.find("bot")->certificates.back();
-        REQUIRE((c.until - c.from <= Account::kLongestAutomation &&
-                 c.until - c.from >= Account::lasts(Account::Kind::Automation)));
+        approvals.approvers()->setSearch("bot");
+        UPDRAFT_COMPARE(approvals.waitsAs("bot"), QString("Renewal, not checked"));
+        UPDRAFT_COMPARE(approvals.approvers()->about(), QString("Renewal, not checked"));
+        REQUIRE(approvals.approvers()->advice().contains("The server says so"));
+        test::ThisComputer::know(approvals.fleet);
+        approvals.approvers()->setSearch({});
+        REQUIRE((approvals.waitsAs("bot") == "Renewal of automation" &&
+                 approvals.approvers()->advice().contains("still needed")));
+        approvals.approvers()->setChosen("ask:" + QString::fromStdString(asked.fingerprint()));
+        approvals.look("accounts-26-automation-renewal");
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        REQUIRE(approvals.approvers()->root()->warning().isEmpty());
+        REQUIRE_MESSAGE(QuickLook::text(approvals.w(), "rootSummary").contains("30 more days"),
+                        qPrintable(QuickLook::text(approvals.w(), "rootSummary")));
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().holder(asked.fingerprint()), 10000);
+        const TrustFile after = approvals.known();
+        const auto& certificate = after.find("bot")->certificates.back();
+        REQUIRE((certificate.until - certificate.from <= Account::kLongestAutomation &&
+                 certificate.until - certificate.from >= Account::lasts(Account::Kind::Automation)));
     }
 
     // One root key at a time, checked before anything is signed, and kept only when a person says so.
     void theRootsKeyIsAskedForEachTime()
     {
-        TrustFolder t(60);
+        TrustFolder folder(60);
         const auto store = std::make_shared<AccountsQuickLasting>();
-        KeyRing::use(std::make_unique<KeyRing>(store, t.at("keys.json")));
-        RootKeyForm f;
+        KeyRing::use(std::make_unique<KeyRing>(store, folder.at("keys.json")));
+        RootKeyForm form;
         int approves = 0;
         std::string given;
         const auto answer = [&](const std::string& root)
@@ -378,33 +381,33 @@ public:
             given = root;
         };
 
-        f.ask({ "Renew certificates", "90 more days for: alex.", {}, "Renew", {}, {} }, answer);
-        REQUIRE((!f.whyNot().isEmpty() && !f.keep() && f.mayKeep()));
-        f.approve();
-        f.use(QString::fromStdString(t.at("nothing")));
-        f.approve();
-        REQUIRE(!f.problem().isEmpty());
-        f.use(QString::fromStdString(t.at("other.key")));
-        f.setKeep(true);
-        f.approve();
-        REQUIRE_MESSAGE(f.problem().contains("not the key of Test fleet"), qPrintable(f.problem()));
-        REQUIRE((approves == 0 && !KeyRing::shared().hasRootKey(t.fleet.rootPair.publicKey)));
-        f.use(QString::fromStdString(t.at("root.key")));
-        f.approve();
+        form.ask({ "Renew certificates", "90 more days for: alex.", {}, "Renew", {}, {} }, answer);
+        REQUIRE((!form.whyNot().isEmpty() && !form.keep() && form.mayKeep()));
+        form.approve();
+        form.use(QString::fromStdString(folder.at("nothing")));
+        form.approve();
+        REQUIRE(!form.problem().isEmpty());
+        form.use(QString::fromStdString(folder.at("other.key")));
+        form.setKeep(true);
+        form.approve();
+        REQUIRE_MESSAGE(form.problem().contains("not the key of Test fleet"), qPrintable(form.problem()));
+        REQUIRE((approves == 0 && !KeyRing::shared().hasRootKey(folder.fleet.rootPair.publicKey)));
+        form.use(QString::fromStdString(folder.at("root.key")));
+        form.approve();
         UPDRAFT_COMPARE(approves, 1);
-        UPDRAFT_COMPARE(given, t.fleet.rootPair.secretKey);
-        f.approve();
+        UPDRAFT_COMPARE(given, folder.fleet.rootPair.secretKey);
+        form.approve();
         UPDRAFT_COMPARE(approves, 1); // once
-        REQUIRE(KeyRing::shared().hasRootKey(t.fleet.rootPair.publicKey));
+        REQUIRE(KeyRing::shared().hasRootKey(folder.fleet.rootPair.publicKey));
         REQUIRE(KeyRing::shared().all().empty()); // it is not one of the keys that sign commands
-        REQUIRE(!base::Text::contains(*Fs::readFile(t.at("keys.json"), 1 << 16),
-                                      Crypto::toBase64(t.fleet.rootPair.secretKey)));
-        f.ask({ "Again", {}, {}, "Renew", {}, {} }, answer);
-        REQUIRE((f.saved() && f.whyNot().isEmpty() && !f.mayKeep()));
-        f.forget();
-        REQUIRE((!f.saved() && !f.whyNot().isEmpty()));
-        f.close();
-        f.approve();
+        REQUIRE(!base::Text::contains(*Fs::readFile(folder.at("keys.json"), 1 << 16),
+                                      Crypto::toBase64(folder.fleet.rootPair.secretKey)));
+        form.ask({ "Again", {}, {}, "Renew", {}, {} }, answer);
+        REQUIRE((form.saved() && form.whyNot().isEmpty() && !form.mayKeep()));
+        form.forget();
+        REQUIRE((!form.saved() && !form.whyNot().isEmpty()));
+        form.close();
+        form.approve();
         UPDRAFT_COMPARE(approves, 1);
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
@@ -753,25 +756,25 @@ public:
 
     void atTheSmallestSize()
     {
-        Approvals b(20);
-        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
-        b.enterTwice("alice");
-        b.open();
-        b.w()->resize(b.w()->minimumSize());
-        b.look("accounts-20-small-rules");
-        b.choose("vera");
-        b.look("accounts-21-small-person");
-        b.click("choice1");
-        b.look("accounts-22-small-signing");
-        b.pick("server-berlin");
-        b.look("accounts-23-small-request");
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "grantFor"), 5000);
-        b.look("accounts-24-small-grant");
+        Approvals approvals(20);
+        approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
+        approvals.enterTwice("alice");
+        approvals.open();
+        approvals.w()->resize(approvals.w()->minimumSize());
+        approvals.look("accounts-20-small-rules");
+        approvals.choose("vera");
+        approvals.look("accounts-21-small-person");
+        approvals.click("choice1");
+        approvals.look("accounts-22-small-signing");
+        approvals.pick("server-berlin");
+        approvals.look("accounts-23-small-request");
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "grantFor"), 5000);
+        approvals.look("accounts-24-small-grant");
 
         for (const char* name : { "yes", "no" })
         {
-            REQUIRE(onScreen(b.w(), name));
+            REQUIRE(onScreen(approvals.w(), name));
         }
 
         QJsonArray machines;
@@ -795,99 +798,104 @@ public:
             };
         }
 
-        RightsForm* f = b.approvers()->rights();
-        const Renewal wants = b.approvers()->work()->round()->requests.back();
+        RightsForm* form = approvals.approvers()->rights();
+        const Renewal wants = approvals.approvers()->work()->round()->requests.back();
         const auto body = [](const QString&)
         {
             return QStringLiteral("Nobody has vouched that this is Lab: the fleet server says so.");
         };
 
-        f->offer(machines, body);
-        f->begin(wants, *b.approvers()->work()->file());
-        f->setKind(2);
+        form->offer(machines, body);
+        form->begin(wants, *approvals.approvers()->work()->file());
+        form->setKind(2);
 
         for (int i = 0; i < 3; ++i)
         {
-            f->machines()->toggle(machines[i][u"id"].toString());
+            form->machines()->toggle(machines[i][u"id"].toString());
         }
 
-        b.look("accounts-27-small-automation");
+        approvals.look("accounts-27-small-automation");
 
         for (const char* name : { "yes", "no" })
         {
-            REQUIRE(onScreen(b.w(), name));
+            REQUIRE(onScreen(approvals.w(), name));
         }
 
-        b.w()->resize(1180, 720);
-        b.look("accounts-28-automation-machines");
+        approvals.w()->resize(1180, 720);
+        approvals.look("accounts-28-automation-machines");
 
         for (const char* name : { "yes", "no", "machineTicks", "automationDoubt" })
         {
-            REQUIRE_MESSAGE(onScreen(b.w(), name), name);
+            REQUIRE_MESSAGE(onScreen(approvals.w(), name), name);
         }
 
-        b.w()->resize(b.w()->minimumSize());
-        b.click("no");
-        b.desk()->showAccount();
-        UPDRAFT_TRY(QuickLook::item(b.w(), "putAway") && b.me()->sessions()->count() > 0, 5000);
-        b.look("accounts-25-small-my-account");
-        REQUIRE((onScreen(b.w(), "putAway") && onScreen(b.w(), "whoIAm")));
-        b.click("changePassword");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "newPasswordAgain"), 5000);
-        b.look("accounts-26-small-password");
+        approvals.w()->resize(approvals.w()->minimumSize());
+        approvals.click("no");
+        approvals.desk()->showAccount();
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "putAway") && approvals.me()->sessions()->count() > 0, 5000);
+        approvals.look("accounts-25-small-my-account");
+        REQUIRE((onScreen(approvals.w(), "putAway") && onScreen(approvals.w(), "whoIAm")));
+        approvals.click("changePassword");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "newPasswordAgain"), 5000);
+        approvals.look("accounts-26-small-password");
 
         for (const char* name : { "yes", "no" })
         {
-            REQUIRE(onScreen(b.w(), name));
+            REQUIRE(onScreen(approvals.w(), name));
         }
     }
 
     static bool onScreen(QQuickWindow* w, const QString& name)
     {
-        const QQuickItem* i = QuickLook::item(w, name);
-        return i &&
-               QRectF(QPointF(), QSizeF(w->size())).contains(i->mapRectToScene(QRectF(0, 0, i->width(), i->height())));
+        const QQuickItem* item = QuickLook::item(w, name);
+        return item && QRectF(QPointF(), QSizeF(w->size()))
+                           .contains(item->mapRectToScene(QRectF(0, 0, item->width(), item->height())));
     }
 
     void provenRenewalsAreGrantedAtOnce()
     {
-        Approvals b(20);
-        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
-        b.openApprovals();
-        UPDRAFT_TRY(b.waitsAs("alex") == "Renewal, proven" && b.waitsAs("server-berlin") == "New account", 10000);
-        UPDRAFT_COMPARE(b.approvers()->doubt(), QString());
-        UPDRAFT_COMPARE(QuickLook::text(b.w(), "renewAll"), QString("Renew all (1)…"));
-        UPDRAFT_COMPARE(AccountsQuickWorld::line(b.approvers()->list(), "Alex from IT"), QString("Ends in 20 days"));
-        b.look("accounts-11-signing");
-        b.click("renewAll");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
-        UPDRAFT_COMPARE(b.approvers()->root()->summary(), QString("New certificates for: alex."));
-        b.look("accounts-12-root-key");
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 10000);
-        UPDRAFT_COMPARE(b.known().find("alex")->may, b.rights);
-        REQUIRE(!b.known().find("server-berlin")); // a new account is never among them
-        UPDRAFT_TRY(b.told("Renewed: alex.") && b.waitsAs("alex").isEmpty() && !QuickLook::enabled(b.w(), "renewAll"),
+        Approvals approvals(20);
+        approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
+        approvals.openApprovals();
+        UPDRAFT_TRY(approvals.waitsAs("alex") == "Renewal, proven" &&
+                        approvals.waitsAs("server-berlin") == "New account",
                     10000);
-        UPDRAFT_COMPARE(AccountsQuickWorld::line(b.approvers()->list(), "Alex from IT"),
+        UPDRAFT_COMPARE(approvals.approvers()->doubt(), QString());
+        UPDRAFT_COMPARE(QuickLook::text(approvals.w(), "renewAll"), QString("Renew all (1)…"));
+        UPDRAFT_COMPARE(AccountsQuickWorld::line(approvals.approvers()->list(), "Alex from IT"),
+                        QString("Ends in 20 days"));
+        approvals.look("accounts-11-signing");
+        approvals.click("renewAll");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        UPDRAFT_COMPARE(approvals.approvers()->root()->summary(), QString("New certificates for: alex."));
+        approvals.look("accounts-12-root-key");
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().find("alex")->certificates.size() == 2, 10000);
+        UPDRAFT_COMPARE(approvals.known().find("alex")->may, approvals.rights);
+        REQUIRE(!approvals.known().find("server-berlin")); // a new account is never among them
+        UPDRAFT_TRY(approvals.told("Renewed: alex.") && approvals.waitsAs("alex").isEmpty() &&
+                        !QuickLook::enabled(approvals.w(), "renewAll"),
+                    10000);
+        UPDRAFT_COMPARE(AccountsQuickWorld::line(approvals.approvers()->list(), "Alex from IT"),
                         QString("Old and new both count"));
 
-        b.pick("olga");
-        REQUIRE((!QuickLook::enabled(b.w(), "dropOld") && b.approvers()->whyNotDrop().contains("one certificate")));
-        b.pick("Alex from IT");
-        b.look("accounts-13-signer");
-        b.click("dropOld");
-        UPDRAFT_TRY(b.approvers()->root()->warning().contains("Has Alex from IT switched"), 5000);
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 1, 10000);
-        UPDRAFT_COMPARE(b.known().find("alex")->certificates.front().key, b.alexNext.publicKey);
+        approvals.pick("olga");
+        REQUIRE((!QuickLook::enabled(approvals.w(), "dropOld") &&
+                 approvals.approvers()->whyNotDrop().contains("one certificate")));
+        approvals.pick("Alex from IT");
+        approvals.look("accounts-13-signer");
+        approvals.click("dropOld");
+        UPDRAFT_TRY(approvals.approvers()->root()->warning().contains("Has Alex from IT switched"), 5000);
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().find("alex")->certificates.size() == 1, 10000);
+        UPDRAFT_COMPARE(approvals.known().find("alex")->certificates.front().key, approvals.alexNext.publicKey);
     }
 
     // Which machines have the trust file, and until when the others trust a key that was revoked.
     void whoIsBehindIsShown()
     {
-        Approvals b;
-        const std::string root = KeyFingerprint::of(b.fleet.rootPair.publicKey);
+        Approvals approvals;
+        const std::string root = KeyFingerprint::of(approvals.fleet.rootPair.publicKey);
         const auto says = [&](const std::string& id, const std::string& label, std::int64_t serial, const char* problem)
         {
             Json trust = Json().set("type", "trust").set("machine", id).set("root", root).set("serial", serial);
@@ -904,105 +912,108 @@ public:
                                   .set("agent", "1.2.0")
                                   .set("label", label)
                                   .set("facts", Json().set("disk.free_gb", 5.0));
-            const auto a = b.s.call("POST", "/v1/report", "", Json().set("reports", Json::Array{ seen, trust }));
-            REQUIRE_MESSAGE((a.status == 200 && a.body["accepted"].asInt() == 2), a.text);
+            const auto answer =
+                approvals.s.call("POST", "/v1/report", "", Json().set("reports", Json::Array{ seen, trust }));
+            REQUIRE_MESSAGE((answer.status == 200 && answer.body["accepted"].asInt() == 2), answer.text);
         };
 
         const std::string behind(32, '1');
         const std::string refuses(32, '2');
         const std::string has(32, '3');
-        const std::int64_t serial = b.fleet.file.serial;
+        const std::int64_t serial = approvals.fleet.file.serial;
         says(behind, "Lobby", serial - 1, "");
         says(refuses, "Workshop", serial - 1, "refused");
         says(has, "Office", serial, "");
-        b.openApprovals();
-        UPDRAFT_TRY(AccountsQuickWorld::line(b.approvers()->list(), "Trust file") == "2 of 3 machines are behind",
+        approvals.openApprovals();
+        UPDRAFT_TRY(AccountsQuickWorld::line(approvals.approvers()->list(), "Trust file") ==
+                        "2 of 3 machines are behind",
                     10000);
-        b.approvers()->setChosen("trust");
-        UPDRAFT_COMPARE(QuickLook::text(b.w(), "approverName"), QString("Trust file"));
-        REQUIRE(QuickLook::text(b.w(), "approverAdvice").contains("still trust keys"));
-        REQUIRE(b.approvers()->late()->rows().at(0).value("line").toString().startsWith("refuses a newer one"));
-        REQUIRE((QuickLook::item(b.w(), "late-" + QString::fromStdString(behind)) &&
-                 !QuickLook::item(b.w(), "late-" + QString::fromStdString(has))));
-        b.look("accounts-28-trust-behind");
-        b.click("late-" + QString::fromStdString(behind));
-        UPDRAFT_TRY(b.desk()->place() == ConsoleDesk::Machines, 5000);
-        b.desk()->setPlace(ConsoleDesk::Accounts);
-        b.pick("Alex from IT");
-        b.click("revoke");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootWarning"), 5000);
-        REQUIRE_MESSAGE(b.approvers()->root()->warning().contains("the key ends on " +
-                                                                  ApproverChange::day(b.known().find("alex")->until())),
-                        qPrintable(b.approvers()->root()->warning()));
+        approvals.approvers()->setChosen("trust");
+        UPDRAFT_COMPARE(QuickLook::text(approvals.w(), "approverName"), QString("Trust file"));
+        REQUIRE(QuickLook::text(approvals.w(), "approverAdvice").contains("still trust keys"));
+        REQUIRE(approvals.approvers()->late()->rows().at(0).value("line").toString().startsWith("refuses a newer one"));
+        REQUIRE((QuickLook::item(approvals.w(), "late-" + QString::fromStdString(behind)) &&
+                 !QuickLook::item(approvals.w(), "late-" + QString::fromStdString(has))));
+        approvals.look("accounts-28-trust-behind");
+        approvals.click("late-" + QString::fromStdString(behind));
+        UPDRAFT_TRY(approvals.desk()->place() == ConsoleDesk::Machines, 5000);
+        approvals.desk()->setPlace(ConsoleDesk::Accounts);
+        approvals.pick("Alex from IT");
+        approvals.click("revoke");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootWarning"), 5000);
+        REQUIRE_MESSAGE(approvals.approvers()->root()->warning().contains(
+                            "the key ends on " + ApproverChange::day(approvals.known().find("alex")->until())),
+                        qPrintable(approvals.approvers()->root()->warning()));
     }
 
     // A person who runs code may get 30 days, and keeps them at the next renewal.
     void aShortCertificateStaysShort()
     {
-        Approvals b(20);
+        Approvals approvals(20);
         const auto length = [&]
         {
-            const TrustFile f = b.known();
-            const auto& c = f.find("alex")->certificates.back();
-            return c.until - c.from;
+            const TrustFile file = approvals.known();
+            const auto& certificate = file.find("alex")->certificates.back();
+            return certificate.until - certificate.from;
         };
 
-        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
-        b.openApprovals();
-        UPDRAFT_TRY(b.waitsAs("alex") == "Renewal, proven", 10000);
-        b.approvers()->setChosen("ask:" + QString::fromStdString(KeyFingerprint::of(b.alexNext.publicKey)));
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootLasts"), 5000);
-        REQUIRE((b.approvers()->root()->lasting() && !b.approvers()->root()->shorter()));
-        b.approvers()->root()->setShorter(true);
-        b.look("accounts-29-lasts");
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 10000);
+        approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
+        approvals.openApprovals();
+        UPDRAFT_TRY(approvals.waitsAs("alex") == "Renewal, proven", 10000);
+        approvals.approvers()->setChosen("ask:" +
+                                         QString::fromStdString(KeyFingerprint::of(approvals.alexNext.publicKey)));
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootLasts"), 5000);
+        REQUIRE((approvals.approvers()->root()->lasting() && !approvals.approvers()->root()->shorter()));
+        approvals.approvers()->root()->setShorter(true);
+        approvals.look("accounts-29-lasts");
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().find("alex")->certificates.size() == 2, 10000);
         REQUIRE(length() == Account::kShort);
         const auto third = Crypto::generateKeyPair();
-        b.ask(Renewal::make("alex", third.secretKey, b.alexNext.secretKey));
-        b.approvers()->load();
-        UPDRAFT_TRY(b.waitsAs("alex") == "Renewal, proven", 10000);
-        b.click("renewAll");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().find("alex")->certificates.back().key == third.publicKey, 10000);
+        approvals.ask(Renewal::make("alex", third.secretKey, approvals.alexNext.secretKey));
+        approvals.approvers()->load();
+        UPDRAFT_TRY(approvals.waitsAs("alex") == "Renewal, proven", 10000);
+        approvals.click("renewAll");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().find("alex")->certificates.back().key == third.publicKey, 10000);
         REQUIRE(length() == Account::kShort);
     }
 
     void aNewAccountIsGrantedOnlyAfterComparing()
     {
-        Approvals b;
-        b.openApprovals();
-        UPDRAFT_TRY_COMPARE(b.waitsAs("server-berlin"), QString("New account"), 10000);
-        b.pick("server-berlin");
-        REQUIRE(b.approvers()->advice().contains("Nothing proves who asked."));
-        b.look("accounts-14-request");
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "grantFor"), 5000);
-        b.approvers()->rights()->setKind(1);
-        b.look("accounts-15-grant");
-        b.approvers()->rights()->setKind(2);
+        Approvals approvals;
+        approvals.openApprovals();
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("server-berlin"), QString("New account"), 10000);
+        approvals.pick("server-berlin");
+        REQUIRE(approvals.approvers()->advice().contains("Nothing proves who asked."));
+        approvals.look("accounts-14-request");
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "grantFor"), 5000);
+        approvals.approvers()->rights()->setKind(1);
+        approvals.look("accounts-15-grant");
+        approvals.approvers()->rights()->setKind(2);
         QuickLook::settle();
-        REQUIRE(
-            (QuickLook::item(b.w(), "machineTicks") && !QuickLook::item(b.w(), "targetKind"))); // never every machine
-        b.look("accounts-15b-automation");
-        b.approvers()->rights()->setKind(1);
+        REQUIRE((QuickLook::item(approvals.w(), "machineTicks") &&
+                 !QuickLook::item(approvals.w(), "targetKind"))); // never every machine
+        approvals.look("accounts-15b-automation");
+        approvals.approvers()->rights()->setKind(1);
 
         // nothing on the screen says what has to be read out, and what doesn't fit grants nothing
-        const std::string whole = b.printOf("server-berlin");
-        const auto before = b.known().serial;
+        const std::string whole = approvals.printOf("server-berlin");
+        const auto before = approvals.known().serial;
         const auto hidden = [&]
         {
-            return !b.allText().contains(QString::fromStdString(whole.substr(0, 8)));
+            return !approvals.allText().contains(QString::fromStdString(whole.substr(0, 8)));
         };
 
-        REQUIRE((hidden() && b.allText().contains("server-berlin")));
-        b.click("yes");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
-        b.approvers()->root()->use(QString::fromStdString(b.at("root.key")));
-        REQUIRE((hidden() && !QuickLook::enabled(b.w(), "yes")));
-        b.look("accounts-15c-read-out");
+        REQUIRE((hidden() && approvals.allText().contains("server-berlin")));
+        approvals.click("yes");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        approvals.approvers()->root()->use(QString::fromStdString(approvals.at("root.key")));
+        REQUIRE((hidden() && !QuickLook::enabled(approvals.w(), "yes")));
+        approvals.look("accounts-15c-read-out");
         const auto other = [](char c)
         {
             return c == '0' ? '1' : '0';
@@ -1015,158 +1026,164 @@ public:
 
         for (const std::string& text : { wrong, late, whole.substr(0, 7), whole + "0", std::string("not hex") })
         {
-            b.type("readOut", QString::fromStdString(text));
-            REQUIRE_MESSAGE((!QuickLook::enabled(b.w(), "yes") && b.approvers()->root()->wholePrint().isEmpty()), text);
-            b.approvers()->root()->approve();
+            approvals.type("readOut", QString::fromStdString(text));
+            REQUIRE_MESSAGE(
+                (!QuickLook::enabled(approvals.w(), "yes") && approvals.approvers()->root()->wholePrint().isEmpty()),
+                text);
+            approvals.approvers()->root()->approve();
         }
 
-        b.type("readOut", QString::fromStdString(wrong));
-        REQUIRE((hidden() && b.approvers()->root()->printProblem().contains("not the key that waits")));
-        b.look("accounts-15d-another-key");
-        UPDRAFT_COMPARE(b.known().serial, before);
-        b.type("readOut", QString::fromStdString(whole.substr(0, 4)).toUpper() + u' ' +
-                              QString::fromStdString(whole.substr(4, 4)));
-        QString shown = QuickLook::text(b.w(), "wholePrint");
+        approvals.type("readOut", QString::fromStdString(wrong));
+        REQUIRE((hidden() && approvals.approvers()->root()->printProblem().contains("not the key that waits")));
+        approvals.look("accounts-15d-another-key");
+        UPDRAFT_COMPARE(approvals.known().serial, before);
+        approvals.type("readOut", QString::fromStdString(whole.substr(0, 4)).toUpper() + u' ' +
+                                      QString::fromStdString(whole.substr(4, 4)));
+        QString shown = QuickLook::text(approvals.w(), "wholePrint");
         UPDRAFT_COMPARE(shown.remove(u' ').remove(u'\n'), QString::fromStdString(whole)); // the rest, to compare
-        REQUIRE(QuickLook::enabled(b.w(), "yes"));
-        b.look("accounts-15e-it-fits");
-        b.click("no");
-        UPDRAFT_TRY(!QuickLook::item(b.w(), "rootSummary"), 5000);
-        b.admitServer();
-        UPDRAFT_COMPARE(b.known().find("server-berlin")->may,
+        REQUIRE(QuickLook::enabled(approvals.w(), "yes"));
+        approvals.look("accounts-15e-it-fits");
+        approvals.click("no");
+        UPDRAFT_TRY(!QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        approvals.admitServer();
+        UPDRAFT_COMPARE(approvals.known().find("server-berlin")->may,
                         (std::vector<std::string>{ "policy", "settings", "software" }));
-        b.pick("Everyday work");
-        UPDRAFT_TRY_COMPARE(b.approvers()->serverText(), QString("This server approves as server-berlin."), 5000);
-        UPDRAFT_TRY_COMPARE(b.approvers()->mode(), 0, 5000);
-        UPDRAFT_TRY(b.core.serverAccount()->approves(), 5000); // the rest of the console knows at once
-        b.look("accounts-16-modes");
+        approvals.pick("Everyday work");
+        UPDRAFT_TRY_COMPARE(approvals.approvers()->serverText(), QString("This server approves as server-berlin."),
+                            5000);
+        UPDRAFT_TRY_COMPARE(approvals.approvers()->mode(), 0, 5000);
+        UPDRAFT_TRY(approvals.core.serverAccount()->approves(), 5000); // the rest of the console knows at once
+        approvals.look("accounts-16-modes");
 
         // a click only marks another mode; what it costs is said where the key is asked for
-        REQUIRE(!QuickLook::enabled(b.w(), "changeMode"));
-        b.click("mode1");
-        REQUIRE(!b.known().needsTwo("run-script"));
-        b.click("changeMode");
-        UPDRAFT_TRY(b.approvers()->root()->warning().contains("taken away from everybody"), 5000);
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().needsTwo("run-script"), 10000);
-        REQUIRE(!b.known().find("alex")->allows("command:terminal"));
-        UPDRAFT_TRY(b.approvers()->mode() == 1 && !b.approvers()->whyNotMode().isEmpty(), 5000);
+        REQUIRE(!QuickLook::enabled(approvals.w(), "changeMode"));
+        approvals.click("mode1");
+        REQUIRE(!approvals.known().needsTwo("run-script"));
+        approvals.click("changeMode");
+        UPDRAFT_TRY(approvals.approvers()->root()->warning().contains("taken away from everybody"), 5000);
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().needsTwo("run-script"), 10000);
+        REQUIRE(!approvals.known().find("alex")->allows("command:terminal"));
+        UPDRAFT_TRY(approvals.approvers()->mode() == 1 && !approvals.approvers()->whyNotMode().isEmpty(), 5000);
         Publishing publishing;
-        b.core.follow(&publishing);
+        approvals.core.follow(&publishing);
         REQUIRE((publishing.on() && publishing.byServer())); // nobody had to choose it
-        b.click("mode2");
-        b.click("changeMode");
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().find("server-berlin")->may.empty(), 10000);
+        approvals.click("mode2");
+        approvals.click("changeMode");
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().find("server-berlin")->may.empty(), 10000);
         UPDRAFT_TRY(!publishing.on(), 5000); // it signs nothing, so policies don't go there
 
         // called off, or with another key: nothing happens
-        const auto serial = b.known().serial;
-        b.pick("olga");
-        b.click("revoke");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
-        b.click("no");
-        UPDRAFT_TRY(!QuickLook::item(b.w(), "rootSummary"), 5000);
-        b.click("revoke");
-        b.approve("other.key");
-        UPDRAFT_TRY(b.approvers()->root()->problem().contains("not the key of Test fleet"), 5000);
-        b.click("no");
-        UPDRAFT_COMPARE(b.known().serial, serial);
-        UPDRAFT_COMPARE(b.s.call("GET", "/admin/trust", b.s.token("vera")).status, 200);
+        const auto serial = approvals.known().serial;
+        approvals.pick("olga");
+        approvals.click("revoke");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        approvals.click("no");
+        UPDRAFT_TRY(!QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        approvals.click("revoke");
+        approvals.approve("other.key");
+        UPDRAFT_TRY(approvals.approvers()->root()->problem().contains("not the key of Test fleet"), 5000);
+        approvals.click("no");
+        UPDRAFT_COMPARE(approvals.known().serial, serial);
+        UPDRAFT_COMPARE(approvals.s.call("GET", "/admin/trust", approvals.s.token("vera")).status, 200);
     }
 
     void automationIsGrantedStoppedAndTurnedOnAgain()
     {
-        Approvals b(60, true);
-        b.openApprovals();
-        b.pick("bot-berlin");
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "grantFor"), 5000);
-        UPDRAFT_COMPARE(b.approvers()->rights()->kind(), 2); // whose key it is, is known
-        b.click("no");
-        b.pick("Everyday work");
-        UPDRAFT_TRY(b.approvers()->automates() && b.approvers()->automationText().contains("approves nothing"), 5000);
-        b.look("accounts-29-automation");
-        b.click("stopAutomation");
-        UPDRAFT_TRY_COMPARE(b.approvers()->automationText(), QString("Stopped by alice."), 5000);
-        b.look("accounts-30-automation-stopped");
-        b.click("resumeAutomation");
-        UPDRAFT_TRY(!b.approvers()->automationStopped(), 5000);
-        b.click("replaceAutomation");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "serverName"), 5000);
-        UPDRAFT_COMPARE(b.approvers()->newName(), QString("bot-berlin-2"));
-        UPDRAFT_COMPARE(b.approvers()->newNameTitle(), QString("Replace automation's key"));
-        b.click("yes");
-        UPDRAFT_TRY_COMPARE(b.waitsAs("bot-berlin-2"), QString("New account"), 10000);
-        UPDRAFT_COMPARE(b.waitsAs("server-berlin"), QString("New account")); // the other key is as it was
-        b.pick("bot-berlin-2");
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "grantFor"), 5000);
-        UPDRAFT_COMPARE(b.approvers()->rights()->kind(), 2);
+        Approvals approvals(60, true);
+        approvals.openApprovals();
+        approvals.pick("bot-berlin");
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "grantFor"), 5000);
+        UPDRAFT_COMPARE(approvals.approvers()->rights()->kind(), 2); // whose key it is, is known
+        approvals.click("no");
+        approvals.pick("Everyday work");
+        UPDRAFT_TRY(approvals.approvers()->automates() &&
+                        approvals.approvers()->automationText().contains("approves nothing"),
+                    5000);
+        approvals.look("accounts-29-automation");
+        approvals.click("stopAutomation");
+        UPDRAFT_TRY_COMPARE(approvals.approvers()->automationText(), QString("Stopped by alice."), 5000);
+        approvals.look("accounts-30-automation-stopped");
+        approvals.click("resumeAutomation");
+        UPDRAFT_TRY(!approvals.approvers()->automationStopped(), 5000);
+        approvals.click("replaceAutomation");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "serverName"), 5000);
+        UPDRAFT_COMPARE(approvals.approvers()->newName(), QString("bot-berlin-2"));
+        UPDRAFT_COMPARE(approvals.approvers()->newNameTitle(), QString("Replace automation's key"));
+        approvals.click("yes");
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("bot-berlin-2"), QString("New account"), 10000);
+        UPDRAFT_COMPARE(approvals.waitsAs("server-berlin"), QString("New account")); // the other key is as it was
+        approvals.pick("bot-berlin-2");
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "grantFor"), 5000);
+        UPDRAFT_COMPARE(approvals.approvers()->rights()->kind(), 2);
     }
 
     void aStolenKeyIsReplaced()
     {
-        Approvals b;
-        b.openApprovals();
-        b.admitServer();
-        b.pick("Everyday work");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "replaceServer"), 5000);
-        b.click("replaceServer");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "serverName"), 5000);
-        UPDRAFT_COMPARE(b.approvers()->newName(), QString("server-berlin-2"));
-        b.type("serverName", "olga");
-        REQUIRE(!QuickLook::enabled(b.w(), "yes"));
-        b.type("serverName", "server-berlin-2");
-        b.click("yes");
-        UPDRAFT_TRY_COMPARE(b.waitsAs("server-berlin-2"), QString("New account"), 10000);
-        b.pick("server-berlin-2");
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "grantFor"), 5000);
-        const auto& all = b.approvers()->work()->file()->accounts;
+        Approvals approvals;
+        approvals.openApprovals();
+        approvals.admitServer();
+        approvals.pick("Everyday work");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "replaceServer"), 5000);
+        approvals.click("replaceServer");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "serverName"), 5000);
+        UPDRAFT_COMPARE(approvals.approvers()->newName(), QString("server-berlin-2"));
+        approvals.type("serverName", "olga");
+        REQUIRE(!QuickLook::enabled(approvals.w(), "yes"));
+        approvals.type("serverName", "server-berlin-2");
+        approvals.click("yes");
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("server-berlin-2"), QString("New account"), 10000);
+        approvals.pick("server-berlin-2");
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "grantFor"), 5000);
+        const auto& all = approvals.approvers()->work()->file()->accounts;
         const auto hasId = [](const Account& a)
         {
             return a.id == "server-berlin";
         };
 
         const auto old = std::ranges::find_if(all, hasId);
-        b.approvers()->rights()->setPlace(int(old - all.begin()) + 1);
+        approvals.approvers()->rights()->setPlace(int(old - all.begin()) + 1);
         QuickLook::settle();
-        REQUIRE(
-            (!QuickLook::item(b.w(), "rights") && !QuickLook::item(b.w(), "grantKind"))); // it gets those of the other
-        b.look("accounts-17-replace");
-        b.click("yes");
-        UPDRAFT_TRY(b.approvers()->root()->warning().contains("counts no longer"), 5000);
-        b.readOut(b.printOf("server-berlin-2"));
-        b.look("accounts-18-root-warning");
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().find("server-berlin-2") && !b.known().find("server-berlin"), 10000);
-        UPDRAFT_COMPARE(b.known().revoked, std::vector<std::string>{ "server-berlin" });
-        b.pick("Everyday work");
-        UPDRAFT_TRY_COMPARE(b.approvers()->serverText(), QString("This server approves as server-berlin-2."), 10000);
-        b.pick("olga");
-        b.click("changeRights");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rights"), 5000);
-        REQUIRE(!QuickLook::item(b.w(), "grantFor"));
-        b.approvers()->rights()->toggle("release");
-        b.click("yes");
-        b.approvedNow();
-        UPDRAFT_TRY(b.known().find("olga")->allows("release"), 10000);
-        b.click("revoke");
-        b.approvedNow();
-        UPDRAFT_TRY(!b.known().find("olga"), 10000);
-        UPDRAFT_TRY(AccountsQuickWorld::key(b.approvers()->list(), "olga").isEmpty() &&
-                        b.approvers()->kind() == ApproversDesk::Fleet,
+        REQUIRE((!QuickLook::item(approvals.w(), "rights") &&
+                 !QuickLook::item(approvals.w(), "grantKind"))); // it gets those of the other
+        approvals.look("accounts-17-replace");
+        approvals.click("yes");
+        UPDRAFT_TRY(approvals.approvers()->root()->warning().contains("counts no longer"), 5000);
+        approvals.readOut(approvals.printOf("server-berlin-2"));
+        approvals.look("accounts-18-root-warning");
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().find("server-berlin-2") && !approvals.known().find("server-berlin"), 10000);
+        UPDRAFT_COMPARE(approvals.known().revoked, std::vector<std::string>{ "server-berlin" });
+        approvals.pick("Everyday work");
+        UPDRAFT_TRY_COMPARE(approvals.approvers()->serverText(), QString("This server approves as server-berlin-2."),
+                            10000);
+        approvals.pick("olga");
+        approvals.click("changeRights");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rights"), 5000);
+        REQUIRE(!QuickLook::item(approvals.w(), "grantFor"));
+        approvals.approvers()->rights()->toggle("release");
+        approvals.click("yes");
+        approvals.approvedNow();
+        UPDRAFT_TRY(approvals.known().find("olga")->allows("release"), 10000);
+        approvals.click("revoke");
+        approvals.approvedNow();
+        UPDRAFT_TRY(!approvals.known().find("olga"), 10000);
+        UPDRAFT_TRY(AccountsQuickWorld::key(approvals.approvers()->list(), "olga").isEmpty() &&
+                        approvals.approvers()->kind() == ApproversDesk::Fleet,
                     5000);
     }
 
     // Without a click: named on the overview, told once, and asked for again.
     void whatEndsIsShownAndToldOnce()
     {
-        Approvals b(20);
-        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), b.at("keys.json")));
+        Approvals approvals(20);
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
         std::string why;
-        REQUIRE_MESSAGE(KeyRing::shared().add(b.alex.secretKey, &why), why);
+        REQUIRE_MESSAGE(KeyRing::shared().add(approvals.alex.secretKey, &why), why);
         QStringList notices;
         const auto onNotificationRaised = [&](const notify::Notification& n)
         {
@@ -1176,58 +1193,60 @@ public:
             }
         };
 
-        QObject::connect(&b.core, &ConsoleCore::notificationRaised, &b.core, onNotificationRaised);
-        REQUIRE(!QuickLook::item(b.w(), "certificatesEnding")); // nobody is signed in
-        b.enterTwice("alice");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "certificatesEnding"), 10000);
-        UPDRAFT_COMPARE(b.desk()->overview()->warnings(), QString("The certificate of Alex from IT ends in 20 days."));
-        UPDRAFT_COMPARE(b.desk()->overview()->warningTone(), int(ui_style::Tone::Warning));
-        b.look("overview-certificates");
-        UPDRAFT_TRY(b.approvers()->work()->ready() == 1, 10000); // the next one is asked for, and an admin sees it wait
-        UPDRAFT_TRY(b.core.serverAccount()->approves(), 5000);
-        const auto serial = b.known().serial;
-        b.desk()->certificates()->look(base::Time::now());
-        b.client.refresh();
+        QObject::connect(&approvals.core, &ConsoleCore::notificationRaised, &approvals.core, onNotificationRaised);
+        REQUIRE(!QuickLook::item(approvals.w(), "certificatesEnding")); // nobody is signed in
+        approvals.enterTwice("alice");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "certificatesEnding"), 10000);
+        UPDRAFT_COMPARE(approvals.desk()->overview()->warnings(),
+                        QString("The certificate of Alex from IT ends in 20 days."));
+        UPDRAFT_COMPARE(approvals.desk()->overview()->warningTone(), int(ui_style::Tone::Warning));
+        approvals.look("overview-certificates");
+        UPDRAFT_TRY(approvals.approvers()->work()->ready() == 1,
+                    10000); // the next one is asked for, and an admin sees it wait
+        UPDRAFT_TRY(approvals.core.serverAccount()->approves(), 5000);
+        const auto serial = approvals.known().serial;
+        approvals.desk()->certificates()->look(base::Time::now());
+        approvals.client.refresh();
         test::Wait::wait(300);
         UPDRAFT_COMPARE(notices, QStringList{ "The certificate of Alex from IT ends in 20 days." });
-        UPDRAFT_COMPARE(b.known().serial, serial); // nothing is signed: the root's key is not kept here
-        b.desk()->certificates()->look(base::Time::now() + std::chrono::hours(24) * 15);
+        UPDRAFT_COMPARE(approvals.known().serial, serial); // nothing is signed: the root's key is not kept here
+        approvals.desk()->certificates()->look(base::Time::now() + std::chrono::hours(24) * 15);
         UPDRAFT_COMPARE(int(notices.size()), 2); // once more a week before
-        b.desk()->signOut();
-        UPDRAFT_TRY(!b.core.session()->session() && b.desk()->overview()->warnings().isEmpty(), 5000);
-        REQUIRE(!b.approvers()->work()->round());
-        b.desk()->certificates()->look(base::Time::now());
-        REQUIRE(b.desk()->overview()->warnings().isEmpty());
+        approvals.desk()->signOut();
+        UPDRAFT_TRY(!approvals.core.session()->session() && approvals.desk()->overview()->warnings().isEmpty(), 5000);
+        REQUIRE(!approvals.approvers()->work()->round());
+        approvals.desk()->certificates()->look(base::Time::now());
+        REQUIRE(approvals.desk()->overview()->warnings().isEmpty());
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
 
     void whatEndsWithinAWeekIsUrgent()
     {
-        Approvals b(5);
-        b.enter("vera");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "certificatesEnding"), 10000);
-        UPDRAFT_COMPARE(b.desk()->overview()->warningTone(), int(ui_style::Tone::Danger));
-        b.w()->resize(b.w()->minimumSize());
-        b.look("overview-certificates-urgent");
+        Approvals approvals(5);
+        approvals.enter("vera");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "certificatesEnding"), 10000);
+        UPDRAFT_COMPARE(approvals.desk()->overview()->warningTone(), int(ui_style::Tone::Danger));
+        approvals.w()->resize(approvals.w()->minimumSize());
+        approvals.look("overview-certificates-urgent");
     }
 
     // Even with the root's key kept here, which renews by itself for an admin.
     void aRootKeptHereRenewsByItself()
     {
-        Approvals b(20);
-        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), b.at("keys.json")));
+        Approvals approvals(20);
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
         std::string why;
-        REQUIRE_MESSAGE((KeyRing::shared().add(b.alex.secretKey, &why) &&
-                         KeyRing::shared().saveRootKey(b.fleet.rootPair.secretKey, true, &why)),
+        REQUIRE_MESSAGE((KeyRing::shared().add(approvals.alex.secretKey, &why) &&
+                         KeyRing::shared().saveRootKey(approvals.fleet.rootPair.secretKey, true, &why)),
                         why);
         const auto before = KeyRing::shared().approver()->publicKey;
-        b.enterTwice("alice");
+        approvals.enterTwice("alice");
         UPDRAFT_TRY(KeyRing::shared().next().has_value(), 10000);
-        UPDRAFT_TRY(
-            (b.desk()->certificates()->look(base::Time::now()), KeyRing::shared().approver()->publicKey != before),
-            15000);
-        REQUIRE(!QuickLook::item(b.w(), "rootSummary")); // nobody was asked
-        REQUIRE(!b.known().find("server-berlin"));       // a new account still takes a person
+        UPDRAFT_TRY((approvals.desk()->certificates()->look(base::Time::now()),
+                     KeyRing::shared().approver()->publicKey != before),
+                    15000);
+        REQUIRE(!QuickLook::item(approvals.w(), "rootSummary")); // nobody was asked
+        REQUIRE(!approvals.known().find("server-berlin"));       // a new account still takes a person
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
 
@@ -1235,15 +1254,15 @@ public:
     {
         const auto now = std::chrono::floor<std::chrono::seconds>(base::Time::now());
         const std::chrono::hours day{ 24 };
-        TestFleet f(now);
-        const std::string alex = f.person("alex", { "policy" }, "Alex");
-        const std::string server = f.service("server", { "policy" }, "Berlin");
+        TestFleet fleet(now);
+        const std::string alex = fleet.person("alex", { "policy" }, "Alex");
+        const std::string server = fleet.service("server", { "policy" }, "Berlin");
         const auto rootEnds = now + 3650 * day;
-        UPDRAFT_COMPARE(CertificateKeeper::find(f.trust(), rootEnds, {}, {}, now).size(), 0);
+        UPDRAFT_COMPARE(CertificateKeeper::find(fleet.trust(), rootEnds, {}, {}, now).size(), 0);
         const std::string json = R"({"serial":1})";
         const std::string sig = Signatures::file(DocumentKind::Policy, json, alex);
         const auto later = now + 85 * day;
-        const auto due = CertificateKeeper::find(f.trust(), rootEnds, json, sig, later);
+        const auto due = CertificateKeeper::find(fleet.trust(), rootEnds, json, sig, later);
         UPDRAFT_COMPARE(due.size(), 3); // two accounts and the policy
         QStringList texts;
 
@@ -1260,13 +1279,13 @@ public:
         REQUIRE(due.first().urgent(later));
         REQUIRE(due.first().text(now + 100 * day).contains("has ended"));
         // renewed: only the policy is left, which was signed with the old key
-        f.file.serial = 2;
-        f.certify("alex", 200 * day);
-        f.certify("server", 200 * day);
-        const auto after = CertificateKeeper::find(f.trust(), rootEnds, json, sig, later);
+        fleet.file.serial = 2;
+        fleet.certify("alex", 200 * day);
+        fleet.certify("server", 200 * day);
+        const auto after = CertificateKeeper::find(fleet.trust(), rootEnds, json, sig, later);
         UPDRAFT_COMPARE(after.size(), 1);
         UPDRAFT_COMPARE(int(after.first().kind), int(CertificateKeeper::Due::Kind::Policy));
-        UPDRAFT_COMPARE(int(CertificateKeeper::find(f.trust(), now + 100 * day, {}, {}, now).first().kind),
+        UPDRAFT_COMPARE(int(CertificateKeeper::find(fleet.trust(), now + 100 * day, {}, {}, now).first().kind),
                         int(CertificateKeeper::Due::Kind::Root));
 
         // a policy ends by its own date as well, unless the server signs it again by itself
@@ -1276,7 +1295,7 @@ public:
                                      base::Time::toIso(now + days * day) + "\"}";
             QStringList said;
 
-            for (const auto& d : CertificateKeeper::find(f.trust(), rootEnds, text,
+            for (const auto& d : CertificateKeeper::find(fleet.trust(), rootEnds, text,
                                                          Signatures::file(DocumentKind::Policy, text, key), at))
             {
                 said << d.text(at);
@@ -1299,22 +1318,22 @@ public:
     // Nobody's key is needed for it, and this computer's copy is what the server published.
     void theServerApprovesARolloutAndItsRecall()
     {
-        Approvals b;
-        b.openApprovals();
-        b.admitServer();
+        Approvals approvals;
+        approvals.openApprovals();
+        approvals.admitServer();
         Publishing publishing;
-        publishing.setCopies(b.files.filePath("policies"));
-        RolloutPlans plans(&b.client, b.files.filePath("plans"));
+        publishing.setCopies(approvals.files.filePath("policies"));
+        RolloutPlans plans(&approvals.client, approvals.files.filePath("plans"));
         plans.setPublishing(&publishing);
-        b.core.follow(&publishing);
-        b.core.follow(&plans);
-        b.desk()->setPublishing(&publishing);
-        b.desk()->setRolloutPlans(&plans);
+        approvals.core.follow(&publishing);
+        approvals.core.follow(&plans);
+        approvals.desk()->setPublishing(&publishing);
+        approvals.desk()->setRolloutPlans(&plans);
         UPDRAFT_TRY(publishing.byServer(), 10000);
 
         for (int i = 0; i < 4; ++i)
         {
-            b.report(
+            approvals.report(
                 R"({"type":"state","machine":")" + std::string(15, 'a') + std::to_string(i) +
                 R"(","products":[{"product":"app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]})");
         }
@@ -1329,11 +1348,11 @@ public:
             started = status == 200;
         };
 
-        b.client.request("POST", "/admin/policy",
-                         QByteArray::fromStdString(Json().set("base", "").set("changes", first).dump()), done);
+        approvals.client.request("POST", "/admin/policy",
+                                 QByteArray::fromStdString(Json().set("base", "").set("changes", first).dump()), done);
         UPDRAFT_TRY(started, 5000);
-        b.client.refresh();
-        UPDRAFT_TRY(b.client.machines().size() == 4, 10000);
+        approvals.client.refresh();
+        UPDRAFT_TRY(approvals.client.machines().size() == 4, 10000);
         QString copied = "?";
         const auto file = [&](const QString& why)
         {
@@ -1344,57 +1363,58 @@ public:
         UPDRAFT_TRY(copied != "?", 10000);
         UPDRAFT_COMPARE(copied, QString());
 
-        rollout::Plan p = plans.fresh();
-        p.name = "App 1.1";
-        p.rings = { *rollout::PlanCodec::ringFromText("everyone,soak=0m,max-failures=20%,min-results=3") };
-        REQUIRE(p.version);
-        p.version->product = "app";
-        p.version->version = "1.1.0";
-        REQUIRE(plans.save(p));
-        const QString id = QString::fromStdString(p.id);
+        rollout::Plan plan = plans.fresh();
+        plan.name = "App 1.1";
+        plan.rings = { *rollout::PlanCodec::ringFromText("everyone,soak=0m,max-failures=20%,min-results=3") };
+        REQUIRE(plan.version);
+        plan.version->product = "app";
+        plan.version->version = "1.1.0";
+        REQUIRE(plans.save(plan));
+        const QString id = QString::fromStdString(plan.id);
         UPDRAFT_TRY(plans.view(id) && plans.view(id)->seen, 10000);
         const auto policy = [&]
         {
-            return publish::PolicyFile::read(b.updates() + "/channels.json", nullptr).value_or(publish::PolicyFile{});
+            return publish::PolicyFile::read(approvals.updates() + "/channels.json", nullptr)
+                .value_or(publish::PolicyFile{});
         };
 
         const auto agree = [&]
         {
-            UPDRAFT_TRY(QuickLook::item(b.w(), "byServer"), 10000);
-            REQUIRE(!QuickLook::item(b.w(), "keyFile"));
-            b.click("yes");
+            UPDRAFT_TRY(QuickLook::item(approvals.w(), "byServer"), 10000);
+            REQUIRE(!QuickLook::item(approvals.w(), "keyFile"));
+            approvals.click("yes");
         };
 
         plans.askApprove(id);
         agree();
-        UPDRAFT_TRY(b.told("is approved by the fleet server and published"), 10000);
+        UPDRAFT_TRY(approvals.told("is approved by the fleet server and published"), 10000);
         UPDRAFT_COMPARE(Policy::fromJson(policy().json)->products.at("app").channels.at("stable").version.toString(),
                         std::string("1.1.0"));
         UPDRAFT_COMPARE(plans.view(id)->plan.approvedRings.back().policySerial,
                         std::int64_t(publish::PolicyPublisher::serial(policy())));
         UPDRAFT_COMPARE(publish::PolicyFile::read(publishing.workingCopy().toStdString(), nullptr)->json,
                         policy().json);
-        UPDRAFT_TRY(!QuickLook::item(b.w(), "byServer"), 5000);
+        UPDRAFT_TRY(!QuickLook::item(approvals.w(), "byServer"), 5000);
         // The server recalls it at one click, but machines go back only with a person's key.
         plans.askRecall(id);
-        UPDRAFT_TRY(QuickLook::item(b.w(), "withoutKey"), 10000);
-        REQUIRE(QuickLook::item(b.w(), "keyFile"));
-        QuickLook::snapBoth(b.w(), "recall_without_key");
-        b.click("yes");
-        UPDRAFT_TRY(b.told("Machines on it keep it until a person approves"), 10000);
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "withoutKey"), 10000);
+        REQUIRE(QuickLook::item(approvals.w(), "keyFile"));
+        QuickLook::snapBoth(approvals.w(), "recall_without_key");
+        approvals.click("yes");
+        UPDRAFT_TRY(approvals.told("Machines on it keep it until a person approves"), 10000);
         REQUIRE(Policy::fromJson(policy().json)->products.at("app").recalled.count("1.1.0") == 1);
         REQUIRE(Policy::fromJson(policy().json)->stepBacks.empty());
-        UPDRAFT_TRY(!QuickLook::item(b.w(), "withoutKey"), 5000);
+        UPDRAFT_TRY(!QuickLook::item(approvals.w(), "withoutKey"), 5000);
         std::string why;
-        REQUIRE_MESSAGE(KeyRing::shared().add(b.alex.secretKey, &why), why);
+        REQUIRE_MESSAGE(KeyRing::shared().add(approvals.alex.secretKey, &why), why);
         plans.askRecall(id); // once more, now with the saved key
-        UPDRAFT_TRY(QuickLook::enabled(b.w(), "yes"), 10000);
-        REQUIRE(!QuickLook::item(b.w(), "withoutKey"));
-        b.click("yes");
-        UPDRAFT_TRY(b.told("Machines on it go back at their next check"), 10000);
+        UPDRAFT_TRY(QuickLook::enabled(approvals.w(), "yes"), 10000);
+        REQUIRE(!QuickLook::item(approvals.w(), "withoutKey"));
+        approvals.click("yes");
+        UPDRAFT_TRY(approvals.told("Machines on it go back at their next check"), 10000);
         const auto after = Policy::fromJson(policy().json);
         REQUIRE(after->stepBacks.size() == 1);
-        const Trust trust = b.known().accounts.empty() ? Trust() : keys::KnownFleet::shared().trust();
+        const Trust trust = approvals.known().accounts.empty() ? Trust() : keys::KnownFleet::shared().trust();
         UPDRAFT_COMPARE(GoingBack(trust, *after, "server-berlin", std::string(32, 'a'), base::Time::now())
                             .allowed(ResolveContext{ "app" }, "1.1.0", "1.0.0", {}),
                         true);
@@ -1405,9 +1425,9 @@ public:
     // The code is asked for where the server wants it, and what was asked goes on by itself.
     void theServerAsksForACode()
     {
-        Approvals b;
-        b.openApprovals();
-        b.admitServer();
+        Approvals approvals;
+        approvals.openApprovals();
+        approvals.admitServer();
         const Json one = Json(Json::Array
         {
             Json().set("do", "promote").set("product", "app").set("channel", "stable").set("version", "1.0.0")
@@ -1420,36 +1440,37 @@ public:
                 answers.push_back(status);
             };
 
-            b.client.request("POST", "/admin/policy",
-                             QByteArray::fromStdString(Json().set("base", "").set("changes", one).dump()), done);
+            approvals.client.request("POST", "/admin/policy",
+                                     QByteArray::fromStdString(Json().set("base", "").set("changes", one).dump()),
+                                     done);
         };
 
-        b.s.clock += 3600;
+        approvals.s.clock += 3600;
         ask();
-        UPDRAFT_TRY(QuickLook::item(b.w(), "confirmCode"), 5000);
-        b.type("confirmCode", "000000");
-        b.click("yes");
-        UPDRAFT_TRY(QuickLook::text(b.w(), "confirmProblem").contains("wrong"), 5000);
-        covered(b, "confirmCode", "123 456");
-        QuickLook::snapBoth(b.w(), "confirm-code");
-        b.click("no"); // then it was refused, and nothing happened
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "confirmCode"), 5000);
+        approvals.type("confirmCode", "000000");
+        approvals.click("yes");
+        UPDRAFT_TRY(QuickLook::text(approvals.w(), "confirmProblem").contains("wrong"), 5000);
+        covered(approvals, "confirmCode", "123 456");
+        QuickLook::snapBoth(approvals.w(), "confirm-code");
+        approvals.click("no"); // then it was refused, and nothing happened
         UPDRAFT_TRY_COMPARE(answers, std::vector<int>{ 403 }, 5000);
         ask();
-        UPDRAFT_TRY(QuickLook::item(b.w(), "confirmCode"), 5000);
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "confirmCode"), 5000);
         ask(); // the second waits for the same code
         test::Wait::wait(300);
-        b.type("confirmCode", QString::fromStdString(b.s.freshCode("alice")));
-        b.click("yes");
+        approvals.type("confirmCode", QString::fromStdString(approvals.s.freshCode("alice")));
+        approvals.click("yes");
         UPDRAFT_TRY(answers.size() == 3, 10000);
         UPDRAFT_COMPARE(
             answers,
             (std::vector<int>{ 403, 200, 409 })); // both were sent again; the policy was another one for the second
-        UPDRAFT_TRY(!QuickLook::item(b.w(), "confirmCode"), 5000);
+        UPDRAFT_TRY(!QuickLook::item(approvals.w(), "confirmCode"), 5000);
         // Signed out meanwhile: it isn't sent for whoever comes next.
-        b.s.clock += 3600;
+        approvals.s.clock += 3600;
         ask();
-        UPDRAFT_TRY(QuickLook::item(b.w(), "confirmCode"), 5000);
-        b.core.session()->signOut();
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "confirmCode"), 5000);
+        approvals.core.session()->signOut();
         UPDRAFT_TRY(answers.size() == 4, 5000);
         UPDRAFT_COMPARE(answers.back(), 403);
     }
@@ -1458,34 +1479,35 @@ public:
     {
         for (const bool admin : { false, true })
         {
-            Approvals b(20);
-            KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), b.at("keys.json")));
+            Approvals approvals(20);
+            KeyRing::use(
+                std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
             std::string why;
-            REQUIRE_MESSAGE(KeyRing::shared().saveRootKey(b.fleet.rootPair.secretKey, true, &why), why);
-            b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+            REQUIRE_MESSAGE(KeyRing::shared().saveRootKey(approvals.fleet.rootPair.secretKey, true, &why), why);
+            approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
             int loads = 0;
             const auto onChanged = [&]
             {
                 ++loads;
             };
 
-            QObject::connect(b.approvers()->work(), &ApprovalsDesk::changed, &b.core, onChanged);
+            QObject::connect(approvals.approvers()->work(), &ApprovalsDesk::changed, &approvals.core, onChanged);
 
             if (admin)
             {
-                b.enterTwice("alice");
+                approvals.enterTwice("alice");
             }
             else
             {
-                b.enter("vera");
+                approvals.enter("vera");
             }
 
-            UPDRAFT_TRY(!b.desk()->overview()->warnings().isEmpty(), 10000);
-            b.desk()->certificates()->look(base::Time::now());
+            UPDRAFT_TRY(!approvals.desk()->overview()->warnings().isEmpty(), 10000);
+            approvals.desk()->certificates()->look(base::Time::now());
 
             if (admin)
             {
-                UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 15000);
+                UPDRAFT_TRY(approvals.known().find("alex")->certificates.size() == 2, 15000);
             }
             else
             {
@@ -1494,11 +1516,11 @@ public:
 
             if (!admin)
             {
-                REQUIRE((loads == 0 && !b.approvers()->work()->round() &&
-                         b.known().find("alex")->certificates.size() == 1));
+                REQUIRE((loads == 0 && !approvals.approvers()->work()->round() &&
+                         approvals.known().find("alex")->certificates.size() == 1));
             }
 
-            REQUIRE(!b.known().find("server-berlin")); // a new account still takes a person
+            REQUIRE(!approvals.known().find("server-berlin")); // a new account still takes a person
             KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         }
     }
@@ -1506,15 +1528,15 @@ public:
     // The server only passes requests on: one that proves nothing says so, and one can be turned down.
     void whatIsNotProvenIsSaidToBeSo()
     {
-        Approvals b;
-        b.ask(Renewal::make("alex", Crypto::generateKeyPair().secretKey, {}));
-        b.openApprovals();
-        UPDRAFT_TRY_COMPARE(b.waitsAs("alex"), QString("Not proven"), 10000);
-        REQUIRE(!QuickLook::enabled(b.w(), "renewAll"));
-        b.pick("alex");
-        b.click("grant");
-        UPDRAFT_TRY(b.approvers()->root()->warning().contains("does not prove that it comes from alex"), 5000);
-        const auto& waiting = b.approvers()->work()->round()->requests;
+        Approvals approvals;
+        approvals.ask(Renewal::make("alex", Crypto::generateKeyPair().secretKey, {}));
+        approvals.openApprovals();
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("alex"), QString("Not proven"), 10000);
+        REQUIRE(!QuickLook::enabled(approvals.w(), "renewAll"));
+        approvals.pick("alex");
+        approvals.click("grant");
+        UPDRAFT_TRY(approvals.approvers()->root()->warning().contains("does not prove that it comes from alex"), 5000);
+        const auto& waiting = approvals.approvers()->work()->round()->requests;
         const auto hasAccount = [](const Renewal& r)
         {
             return r.account() == "alex";
@@ -1522,62 +1544,65 @@ public:
 
         const auto one = std::ranges::find_if(waiting, hasAccount);
         REQUIRE(one != waiting.end());
-        const QString shown = b.approvers()->root()->summary();
+        const QString shown = approvals.approvers()->root()->summary();
         REQUIRE_MESSAGE((shown.contains(QString::fromStdString(one->fingerprint().substr(58))) &&
                          !shown.contains(QString::fromStdString(one->fingerprint().substr(0, 8)))),
                         qPrintable(shown));
-        REQUIRE(b.approvers()->root()->asksPrint());
-        b.click("no");
-        UPDRAFT_TRY(!QuickLook::item(b.w(), "rootSummary"), 5000);
-        b.click("turnDown");
-        UPDRAFT_TRY(b.waitsAs("alex").isEmpty() && b.told("The request is gone."), 10000);
+        REQUIRE(approvals.approvers()->root()->asksPrint());
+        approvals.click("no");
+        UPDRAFT_TRY(!QuickLook::item(approvals.w(), "rootSummary"), 5000);
+        approvals.click("turnDown");
+        UPDRAFT_TRY(approvals.waitsAs("alex").isEmpty() && approvals.told("The request is gone."), 10000);
     }
 
     // Somebody has the key Alex uses now, and asks with it: a proof decides nothing between two.
     void aProvenRivalIsReadOutToo()
     {
-        Approvals b(20);
-        const std::string mine = Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey);
-        const std::string theirs = Renewal::make("alex", Crypto::generateKeyPair().secretKey, b.alex.secretKey);
-        b.ask(mine);
-        b.ask(theirs);
-        b.openApprovals();
-        UPDRAFT_TRY_COMPARE(b.waitsAs("alex"), QString("Another key waits under this name"), 10000);
-        b.approvers()->setChosen("ask:" + QString::fromStdString(Renewal::parse(theirs, nullptr)->fingerprint()));
-        b.click("grant");
-        UPDRAFT_TRY(QuickLook::item(b.w(), "readOut"), 5000);
-        REQUIRE(b.approvers()->root()->warning().contains("may be a thief's"));
-        b.type("readOut", QString::fromStdString(KeyFingerprint::of(b.alexNext.publicKey))); // what Alex reads out
-        REQUIRE((!QuickLook::enabled(b.w(), "yes") &&
-                 b.approvers()->root()->printProblem().contains("not the key that waits")));
-        b.click("no");
-        UPDRAFT_COMPARE(b.known().find("alex")->certificates.size(), std::size_t(1));
+        Approvals approvals(20);
+        const std::string mine = Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey);
+        const std::string theirs = Renewal::make("alex", Crypto::generateKeyPair().secretKey, approvals.alex.secretKey);
+        approvals.ask(mine);
+        approvals.ask(theirs);
+        approvals.openApprovals();
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("alex"), QString("Another key waits under this name"), 10000);
+        approvals.approvers()->setChosen("ask:" +
+                                         QString::fromStdString(Renewal::parse(theirs, nullptr)->fingerprint()));
+        approvals.click("grant");
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "readOut"), 5000);
+        REQUIRE(approvals.approvers()->root()->warning().contains("may be a thief's"));
+        approvals.type("readOut",
+                       QString::fromStdString(KeyFingerprint::of(approvals.alexNext.publicKey))); // what Alex reads out
+        REQUIRE((!QuickLook::enabled(approvals.w(), "yes") &&
+                 approvals.approvers()->root()->printProblem().contains("not the key that waits")));
+        approvals.click("no");
+        UPDRAFT_COMPARE(approvals.known().find("alex")->certificates.size(), std::size_t(1));
     }
 
     // It proved itself when the question came up, and the list is read again before it is granted.
     void aRivalThatComesInBetweenStopsIt()
     {
-        TrustFolder t(20);
+        TrustFolder folder(20);
         std::string why;
         certs::RenewalRound round;
-        round.json = t.fleet.json();
-        round.signature = t.fleet.sig();
+        round.json = folder.fleet.json();
+        round.signature = folder.fleet.sig();
         const auto add = [&](const std::string& secret)
         {
-            round.requests.push_back(*Renewal::parse(Renewal::make("alex", secret, t.alex.secretKey), &why));
+            round.requests.push_back(*Renewal::parse(Renewal::make("alex", secret, folder.alex.secretKey), &why));
         };
 
-        add(t.alexNext.secretKey);
-        const TrustFile file = *t.fleet.trust().file();
+        add(folder.alexNext.secretKey);
+        const TrustFile file = *folder.fleet.trust().file();
         const auto change = ApproverChange::renew(round.requests[0], *file.find("alex"),
                                                   Renewal::states(round.requests, file)[0], true);
         REQUIRE(change.readOut.empty());
         const auto edited = [&]
         {
-            auto e = round.edit(*certs::Issuer::with(t.fleet.root.front(), t.fleet.rootPair.secretKey, &why),
-                                t.fleet.trust(), &why);
-            REQUIRE_MESSAGE(e, why);
-            return change.edit(*e, round);
+            auto currentEdited =
+                round.edit(*certs::Issuer::with(folder.fleet.root.front(), folder.fleet.rootPair.secretKey, &why),
+                           folder.fleet.trust(), &why);
+            REQUIRE_MESSAGE(currentEdited, why);
+            return change.edit(*currentEdited, round);
         };
 
         UPDRAFT_COMPARE(edited(), std::string());
@@ -1591,9 +1616,9 @@ public:
         const auto mine = Crypto::generateKeyPair();
         std::string why;
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
-        RootKeyForm f;
+        RootKeyForm form;
 
-        ApproverChange c
+        ApproverChange change
         {
             "Grant alex",
             {},
@@ -1603,23 +1628,23 @@ public:
             {}
         };
 
-        c.readOut = KeyFingerprint::of(mine.publicKey);
+        change.readOut = KeyFingerprint::of(mine.publicKey);
         const auto peer = [](const std::string&) {};
-        f.ask(c, peer);
-        REQUIRE(f.asksPrint());
-        f.close();
+        form.ask(change, peer);
+        REQUIRE(form.asksPrint());
+        form.close();
         REQUIRE_MESSAGE(KeyRing::shared().add(mine.secretKey, &why), why);
         const auto ignoreAnswer = [](const std::string&) {};
-        f.ask(c, ignoreAnswer);
-        REQUIRE(!f.asksPrint());
+        form.ask(change, ignoreAnswer);
+        REQUIRE(!form.asksPrint());
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
 
     // While it is here the overview says so; the only copy can be copied, and nothing else.
     void theOverviewSaysThatTheRootIsHere()
     {
-        Approvals b;
-        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), b.at("keys.json")));
+        Approvals approvals;
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
         std::string why;
         auto now = base::Time::now();
         const auto clock = [&now]
@@ -1628,36 +1653,36 @@ public:
         };
 
         KeyRing::shared().setClock(clock);
-        b.enterTwice("alice");
-        b.desk()->setPlace(ConsoleDesk::Overview);
-        SavedRoot* root = b.desk()->savedRoot();
+        approvals.enterTwice("alice");
+        approvals.desk()->setPlace(ConsoleDesk::Overview);
+        SavedRoot* root = approvals.desk()->savedRoot();
         root->look();
         QuickLook::settle();
-        REQUIRE((root->text().isEmpty() && !QuickLook::item(b.w(), "rootKeptAct")));
-        REQUIRE_MESSAGE(KeyRing::shared().saveRootKey(b.fleet.rootPair.secretKey, false, &why), why);
+        REQUIRE((root->text().isEmpty() && !QuickLook::item(approvals.w(), "rootKeptAct")));
+        REQUIRE_MESSAGE(KeyRing::shared().saveRootKey(approvals.fleet.rootPair.secretKey, false, &why), why);
         now += std::chrono::hours(24) * 40;
         root->look();
-        UPDRAFT_TRY(QuickLook::item(b.w(), "rootKeptAct"), 5000);
+        UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootKeptAct"), 5000);
         REQUIRE((!root->copied() && root->text().contains("only known copy") &&
-                 KeyRing::shared().hasRootKey(b.fleet.rootPair.publicKey)));
-        b.look("overview-root-only-copy");
+                 KeyRing::shared().hasRootKey(approvals.fleet.rootPair.publicKey)));
+        approvals.look("overview-root-only-copy");
         REQUIRE(!KeyRing::shared().removeRootKey(&why));
-        const QString copy = QString::fromStdString(b.at("copy.key"));
+        const QString copy = QString::fromStdString(approvals.at("copy.key"));
         const auto pick = [&]
         {
             return copy;
         };
 
         root->setPick(pick);
-        b.click("rootKeptAct");
+        approvals.click("rootKeptAct");
         REQUIRE((root->copied() && root->problem().isEmpty() && root->text().contains("30 more days")));
-        b.look("overview-root-saved");
-        b.click("rootKeptAct");
-        REQUIRE(b.sure().contains("copy"));
-        b.say("no");
+        approvals.look("overview-root-saved");
+        approvals.click("rootKeptAct");
+        REQUIRE(approvals.sure().contains("copy"));
+        approvals.say("no");
         REQUIRE(KeyRing::shared().savedRoot());
         now += std::chrono::hours(24) * 31;
-        b.desk()->certificates()->look(base::Time::now());
+        approvals.desk()->certificates()->look(base::Time::now());
         REQUIRE((root->text().isEmpty() && !KeyRing::shared().savedRoot()));
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
@@ -1665,59 +1690,61 @@ public:
     // On a computer that follows another root, nothing the server says about anybody counts as checked.
     void aListThisComputerCannotCheckSaysSo()
     {
-        Approvals b(20);
-        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+        Approvals approvals(20);
+        approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
         test::ThisComputer::forget();
-        b.openApprovals();
-        UPDRAFT_TRY_COMPARE(b.waitsAs("alex"), QString("Renewal, not checked"), 10000);
-        REQUIRE(b.approvers()->doubt().contains("no root certificate"));
-        REQUIRE((!QuickLook::enabled(b.w(), "renewAll") &&
-                 b.approvers()->whyNotRenew().contains("Choose the root certificate in Settings first.")));
-        b.look("accounts-19-not-checked");
+        approvals.openApprovals();
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("alex"), QString("Renewal, not checked"), 10000);
+        REQUIRE(approvals.approvers()->doubt().contains("no root certificate"));
+        REQUIRE((!QuickLook::enabled(approvals.w(), "renewAll") &&
+                 approvals.approvers()->whyNotRenew().contains("Choose the root certificate in Settings first.")));
+        approvals.look("accounts-19-not-checked");
         const TestFleet other;
         test::ThisComputer::know(other);
-        b.accounts()->load();
-        UPDRAFT_TRY(b.approvers()->doubt().contains("did not vouch"), 10000);
-        b.pick("alex");
-        b.click("grant");
-        UPDRAFT_TRY(b.approvers()->root()->warning().contains("did not vouch") &&
-                        b.approvers()->root()->warning().contains("does not prove"),
+        approvals.accounts()->load();
+        UPDRAFT_TRY(approvals.approvers()->doubt().contains("did not vouch"), 10000);
+        approvals.pick("alex");
+        approvals.click("grant");
+        UPDRAFT_TRY(approvals.approvers()->root()->warning().contains("did not vouch") &&
+                        approvals.approvers()->root()->warning().contains("does not prove"),
                     5000);
-        b.click("no");
-        UPDRAFT_COMPARE(b.waitsAs("alex"), QString("Renewal, not checked"));
+        approvals.click("no");
+        UPDRAFT_COMPARE(approvals.waitsAs("alex"), QString("Renewal, not checked"));
     }
 
     void theRootCanStayOnAnotherComputer()
     {
-        Approvals b(20);
-        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
-        b.openApprovals();
-        UPDRAFT_TRY_COMPARE(b.waitsAs("alex"), QString("Renewal, proven"), 10000);
-        const QString out = QString::fromStdString(b.at("requests.json"));
-        const QString back = QString::fromStdString(b.at("answer.json"));
+        Approvals approvals(20);
+        approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
+        approvals.openApprovals();
+        UPDRAFT_TRY_COMPARE(approvals.waitsAs("alex"), QString("Renewal, proven"), 10000);
+        const QString out = QString::fromStdString(approvals.at("requests.json"));
+        const QString back = QString::fromStdString(approvals.at("answer.json"));
         const auto pick = [&](bool save)
         {
             return save ? out : back;
         };
 
-        b.approvers()->setPick(pick);
-        b.click("saveRequests");
-        REQUIRE(b.told("updraftctl cert renew"));
+        approvals.approvers()->setPick(pick);
+        approvals.click("saveRequests");
+        REQUIRE(approvals.told("updraftctl cert renew"));
         const std::string carried = *Fs::readFile(out.toStdString(), certs::RenewalRound::kMaxBytes);
-        REQUIRE(!base::Text::contains(carried, Crypto::toBase64(b.alex.secretKey)));
+        REQUIRE(!base::Text::contains(carried, Crypto::toBase64(approvals.alex.secretKey)));
         std::string why;
         const auto round = certs::RenewalRound::parse(*Json::parse(carried), &why);
         REQUIRE_MESSAGE(round, why);
-        auto e = round->edit(*certs::Issuer::with(b.fleet.root.front(), b.fleet.rootPair.secretKey, &why),
-                             certs::Certificate::trustIn(b.fleet.root.front()), &why);
-        UPDRAFT_COMPARE(round->renewAll(&*e, ApprovalsDesk::validity()).renewed, std::vector<std::string>{ "alex" });
+        auto edited =
+            round->edit(*certs::Issuer::with(approvals.fleet.root.front(), approvals.fleet.rootPair.secretKey, &why),
+                        certs::Certificate::trustIn(approvals.fleet.root.front()), &why);
+        UPDRAFT_COMPARE(round->renewAll(&*edited, ApprovalsDesk::validity()).renewed,
+                        std::vector<std::string>{ "alex" });
         REQUIRE(Fs::writeFileAtomic(back.toStdString(), "{}"));
-        b.click("openAnswer");
-        REQUIRE(b.told("not the answer"));
+        approvals.click("openAnswer");
+        REQUIRE(approvals.told("not the answer"));
         REQUIRE(Fs::writeFileAtomic(back.toStdString(),
-                                    round->answer(*e->finish(base::Time::now(), &why), round->roots).dump()));
-        b.click("openAnswer");
-        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 10000);
+                                    round->answer(*edited->finish(base::Time::now(), &why), round->roots).dump()));
+        approvals.click("openAnswer");
+        UPDRAFT_TRY(approvals.known().find("alex")->certificates.size() == 2, 10000);
     }
 
     void whatIsOwedIsSettledRightAfterSigningIn()
@@ -1992,16 +2019,16 @@ public:
         AccountsQuickWorld world(setUp);
         const auto addGrant = [&]
         {
-            accounts::ClientGrant g;
-            g.account = world.s.server().accounts().store().byName("vera")->id;
-            g.client = "https://client.example/c.json";
-            g.name = "Helper (client.example)";
-            g.backTo = "127.0.0.1";
-            g.method = "password";
-            g.scopes = { accounts::KeyScope::Read };
-            g.created = g.lastUsed = world.s.clock;
-            g.expires = g.created + accounts::ClientGrant::kLongest;
-            REQUIRE(world.s.server().accounts().clients().store().add(g) != "");
+            accounts::ClientGrant grant;
+            grant.account = world.s.server().accounts().store().byName("vera")->id;
+            grant.client = "https://client.example/c.json";
+            grant.name = "Helper (client.example)";
+            grant.backTo = "127.0.0.1";
+            grant.method = "password";
+            grant.scopes = { accounts::KeyScope::Read };
+            grant.created = grant.lastUsed = world.s.clock;
+            grant.expires = grant.created + accounts::ClientGrant::kLongest;
+            REQUIRE(world.s.server().accounts().clients().store().add(grant) != "");
         };
 
         world.s.server().exclusively(addGrant);

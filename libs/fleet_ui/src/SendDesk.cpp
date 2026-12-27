@@ -116,19 +116,19 @@ void SendDesk::begin(const Request& r)
     know(m_core->client()->machines());
     choose(r.action);
 
-    if (auto* f = qobject_cast<ActionForm*>(m_form))
+    if (auto* form = qobject_cast<ActionForm*>(m_form))
     {
         if (!r.product.isEmpty())
         {
-            f->setProduct(r.product);
+            form->setProduct(r.product);
         }
 
-        f->setVersion(r.version);
+        form->setVersion(r.version);
     }
 
-    if (auto* f = qobject_cast<PackagesForm*>(m_form); f && r.packages)
+    if (auto* form = qobject_cast<PackagesForm*>(m_form); form && r.packages)
     {
-        f->use(*r.packages);
+        form->use(*r.packages);
     }
 
     m_target.choose(r.target);
@@ -217,9 +217,9 @@ QString SendDesk::action() const
 
 void SendDesk::setAction(const QString& key)
 {
-    if (const auto a = fleet::CommandCodec::actionFromName(key.toStdString()))
+    if (const auto action = fleet::CommandCodec::actionFromName(key.toStdString()))
     {
-        choose(*a);
+        choose(*action);
     }
 }
 
@@ -246,15 +246,15 @@ PushPlan SendDesk::plan() const
 
     for (const QJsonValue& v : m_machines)
     {
-        const QJsonObject m = v.toObject();
-        const QString id = m.value(u"id").toString();
+        const QJsonObject object = v.toObject();
+        const QString id = object.value(u"id").toString();
 
         if (!known.receive.contains(id) && !known.waiting.contains(id))
         {
             continue;
         }
 
-        const QString why = m_form->refusal(m);
+        const QString why = m_form->refusal(object);
 
         if (why.isEmpty())
         {
@@ -263,7 +263,7 @@ PushPlan SendDesk::plan() const
 
         known.receive.removeAll(id);
         known.waiting.removeAll(id);
-        known.skipped.append({ id, MachinesModel::displayName(m), why });
+        known.skipped.append({ id, MachinesModel::displayName(object), why });
     }
 
     return known;
@@ -276,27 +276,27 @@ QString SendDesk::reach() const
         return {};
     }
 
-    const PushPlan p = plan();
+    const PushPlan pushPlan = plan();
 
-    if (p.matched() == 0)
+    if (pushPlan.matched() == 0)
     {
         return tr("No machine matches.");
     }
 
     QStringList parts
     {
-        p.receive.size() == 1 ? tr("1 machine will receive it")
-                              : tr("%1 machines will receive it").arg(p.receive.size())
+        pushPlan.receive.size() == 1 ? tr("1 machine will receive it")
+                                     : tr("%1 machines will receive it").arg(pushPlan.receive.size())
     };
 
-    if (!p.waiting.isEmpty())
+    if (!pushPlan.waiting.isEmpty())
     {
-        parts << tr("%1 offline, only if back in time").arg(p.waiting.size());
+        parts << tr("%1 offline, only if back in time").arg(pushPlan.waiting.size());
     }
 
-    if (!p.skipped.isEmpty())
+    if (!pushPlan.skipped.isEmpty())
     {
-        parts << tr("%1 won't do it").arg(p.skipped.size());
+        parts << tr("%1 won't do it").arg(pushPlan.skipped.size());
     }
 
     return parts.join(QStringLiteral("; "));
@@ -333,9 +333,9 @@ QString SendDesk::about() const
 
 int SendDesk::mustCount() const
 {
-    const PushTarget t = m_target.target();
+    const PushTarget target = m_target.target();
     const int n = plan().matched();
-    return !t.isEmpty() && RunRules::needsNumber(t, n) ? n : 0;
+    return !target.isEmpty() && RunRules::needsNumber(target, n) ? n : 0;
 }
 
 QStringList SendDesk::periods() const
@@ -516,7 +516,7 @@ void SendDesk::close()
 
 BuiltCommand SendDesk::build() const
 {
-    SendForm::Order o
+    SendForm::Order order
     {
         m_target.target(),
         QDateTime::currentDateTimeUtc(),
@@ -532,7 +532,7 @@ BuiltCommand SendDesk::build() const
     }
 
     const Trust& trust = m_core->fleetTrust()->trust(); // without a file in it, sending says what is missing
-    BuiltCommand built = m_form->build(o);
+    BuiltCommand built = m_form->build(order);
 
     if (!built.command)
     {

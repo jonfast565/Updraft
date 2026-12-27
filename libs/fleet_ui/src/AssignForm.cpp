@@ -41,8 +41,8 @@ AssignForm::AssignForm(ConsoleCore* core, CatalogStore* store, QObject* parent)
 {
     const auto names = [this](const QString& id)
     {
-        const auto* p = m_store->catalog().find(id.toStdString());
-        return p ? q(p->name) : id;
+        const auto* found = m_store->catalog().find(id.toStdString());
+        return found ? q(found->name) : id;
     };
 
     m_packages.setNames(names);
@@ -71,7 +71,7 @@ void AssignForm::offer()
 
     for (const auto& p : m_store->catalog().packages)
     {
-        if (const auto g = Grant::parse(p.grant, nullptr); g && g->kind != Grant::Kind::Withdrawn)
+        if (const auto grant = Grant::parse(p.grant, nullptr); grant && grant->kind != Grant::Kind::Withdrawn)
         {
             ids << q(p.id);
         }
@@ -170,24 +170,24 @@ void AssignForm::setRequired(bool on)
 
 MachineSelector AssignForm::target() const
 {
-    MachineSelector s;
+    MachineSelector selector;
 
     if (m_kind == Everyone)
     {
-        s.include.all = true;
+        selector.include.all = true;
     }
 
     if (m_kind == Chosen)
     {
-        s.include = m_include.part();
+        selector.include = m_include.part();
     }
 
     if (m_leavesOut)
     {
-        s.except = m_except.part();
+        selector.except = m_except.part();
     }
 
-    return s;
+    return selector;
 }
 
 void AssignForm::touched()

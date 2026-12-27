@@ -53,7 +53,7 @@ std::optional<FormFields> FormFields::parse(std::string_view raw, std::string* w
         return std::nullopt;
     };
 
-    FormFields f;
+    FormFields fields;
 
     while (!raw.empty())
     {
@@ -75,18 +75,18 @@ std::optional<FormFields> FormFields::parse(std::string_view raw, std::string* w
             return refuse("a field is not written as a form writes it");
         }
 
-        if (f.m_fields.size() >= kMost)
+        if (fields.m_fields.size() >= kMost)
         {
             return refuse("too many fields");
         }
 
-        if (!f.m_fields.emplace(std::move(name), std::move(value)).second)
+        if (!fields.m_fields.emplace(std::move(name), std::move(value)).second)
         {
             return refuse("a field is there twice");
         }
     }
 
-    return f;
+    return fields;
 }
 
 std::string FormFields::value(const std::string& name) const

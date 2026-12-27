@@ -22,8 +22,8 @@
 // Going back to the version installed just before is allowed without that version's consent, but only then.
 struct UndoSetup
 {
-    Fixture f;
-    std::unique_ptr<AgentEngine> a;
+    Fixture fixture;
+    std::unique_ptr<AgentEngine> engine;
     std::string err;
     bool ok = false;
 };

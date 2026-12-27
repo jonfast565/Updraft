@@ -286,8 +286,8 @@ const ProgramsDesk::Row* ProgramsDesk::one() const
 
 QString ProgramsDesk::whyNot() const
 {
-    const Row* r = one();
-    return r ? reasonText(QString::fromStdString(r->process.fixed)) : tr("Choose a program first.");
+    const Row* row = one();
+    return row ? reasonText(QString::fromStdString(row->process.fixed)) : tr("Choose a program first.");
 }
 
 QString ProgramsDesk::reasonText(const QString& code)
@@ -360,19 +360,19 @@ void ProgramsDesk::say(const QString& text, int tone)
 
 void ProgramsDesk::askToEnd(bool force)
 {
-    const Row* r = one();
+    const Row* row = one();
 
-    if (!r || !whyNot().isEmpty())
+    if (!row || !whyNot().isEmpty())
     {
         return;
     }
 
     m_question =
     {
-        (force ? tr("Kill %1?") : tr("End %1?")).arg(clean(r->process.name)),
+        (force ? tr("Kill %1?") : tr("End %1?")).arg(clean(row->process.name)),
         force ? tr("It can't save anything first.") : tr("What you have not saved in it may be lost."),
         force ? tr("Kill") : tr("End"),
-        [this, p = r->process, force]
+        [this, p = row->process, force]
         {
         end(p, force);
         }

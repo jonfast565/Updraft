@@ -15,14 +15,14 @@ using namespace updraft;
 static std::optional<Manifest> parseM(const std::string& json, std::string* err = nullptr)
 {
     std::string why;
-    auto m = Manifest::fromJson(std::string_view(json.c_str(), size_t(json.size())), &why);
+    auto manifest = Manifest::fromJson(std::string_view(json.c_str(), size_t(json.size())), &why);
 
     if (err)
     {
         *err = why;
     }
 
-    return m;
+    return manifest;
 }
 
 static const char* kSha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -80,18 +80,18 @@ public:
     void parsesValid()
     {
         std::string err;
-        const auto m = parseM(manifestJson(artifact("windows-x64") + "," + artifact("macos-arm64")), &err);
-        REQUIRE_MESSAGE(m, (err).c_str());
-        UPDRAFT_COMPARE(m->product, std::string("acme-app"));
-        UPDRAFT_COMPARE(m->version.toString(), std::string("1.4.2"));
-        UPDRAFT_COMPARE(*m->released, *base::Time::parseIso("2026-12-01T10:00:00Z"));
-        UPDRAFT_COMPARE(m->minAgent->toString(), std::string("1.0.0"));
-        REQUIRE(!m->downgradeAllowed);
-        REQUIRE(m->upgradeFrom.contains(*base::Version::parse("1.2.0")));
-        REQUIRE(!m->upgradeFrom.contains(*base::Version::parse("0.9.0")));
-        UPDRAFT_COMPARE(m->artifacts.size(), size_t(2));
-        REQUIRE(m->artifactFor("macos-arm64"));
-        REQUIRE(!m->artifactFor("linux-x64"));
+        const auto parsed = parseM(manifestJson(artifact("windows-x64") + "," + artifact("macos-arm64")), &err);
+        REQUIRE_MESSAGE(parsed, (err).c_str());
+        UPDRAFT_COMPARE(parsed->product, std::string("acme-app"));
+        UPDRAFT_COMPARE(parsed->version.toString(), std::string("1.4.2"));
+        UPDRAFT_COMPARE(*parsed->released, *base::Time::parseIso("2026-12-01T10:00:00Z"));
+        UPDRAFT_COMPARE(parsed->minAgent->toString(), std::string("1.0.0"));
+        REQUIRE(!parsed->downgradeAllowed);
+        REQUIRE(parsed->upgradeFrom.contains(*base::Version::parse("1.2.0")));
+        REQUIRE(!parsed->upgradeFrom.contains(*base::Version::parse("0.9.0")));
+        UPDRAFT_COMPARE(parsed->artifacts.size(), size_t(2));
+        REQUIRE(parsed->artifactFor("macos-arm64"));
+        REQUIRE(!parsed->artifactFor("linux-x64"));
     }
 
     void vendorInstallersAreHostedOrPinned()
@@ -254,12 +254,12 @@ public:
         };
 
         std::string err;
-        const auto m = parseM(
+        const auto parsed = parseM(
             dmg("macos-arm64",
                 "{'type':'dmg','timeout_min':10,'signer':{'team_id':'ABCDE12345'},'license':{'name':'GPL-2.0'}}"),
             &err);
-        REQUIRE_MESSAGE(m, err.c_str());
-        const InstallerSpec& spec = *m->artifacts[0].installer;
+        REQUIRE_MESSAGE(parsed, err.c_str());
+        const InstallerSpec& spec = *parsed->artifacts[0].installer;
         UPDRAFT_COMPARE(spec.type, InstallerSpec::Type::Dmg);
         const auto again = InstallerSpec::fromJson(spec.toJson(), &err);
         REQUIRE_MESSAGE(again, err.c_str());
@@ -302,15 +302,15 @@ public:
     void downgradesAreOptIn()
     {
         const std::string minimal = minimalManifest();
-        const auto m = parseM(minimal);
-        REQUIRE(m);
-        REQUIRE_MESSAGE(!m->downgradeAllowed, "a manifest that says nothing does not allow manual downgrades");
-        REQUIRE_MESSAGE(m->undoAllowed, "a manifest that says nothing may be undone within the agent's window");
+        const auto parsed = parseM(minimal);
+        REQUIRE(parsed);
+        REQUIRE_MESSAGE(!parsed->downgradeAllowed, "a manifest that says nothing does not allow manual downgrades");
+        REQUIRE_MESSAGE(parsed->undoAllowed, "a manifest that says nothing may be undone within the agent's window");
         std::string noUndo = minimal;
         noUndo = ::updraft::base::Text::replaceAll(noUndo, "{", "{\"undo_allowed\":false,");
-        const auto n = parseM(noUndo);
-        REQUIRE(n);
-        REQUIRE(!n->undoAllowed);
+        const auto otherParsed = parseM(noUndo);
+        REQUIRE(otherParsed);
+        REQUIRE(!otherParsed->undoAllowed);
     }
 
     void refuses_data()

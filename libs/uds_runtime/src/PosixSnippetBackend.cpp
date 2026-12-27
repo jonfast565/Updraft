@@ -13,9 +13,9 @@ namespace updraft::uds
 bool PosixSnippetBackend::changePath(OpEnv& env, const std::string& how, const std::string& scope,
                                      const std::string& dirIn, std::string* err)
 {
-    Backend b;
+    Backend backend;
 
-    if (!Snippets::backendFor(env, scope, true, &b, err))
+    if (!Snippets::backendFor(env, scope, true, &backend, err))
     {
         return false;
     }
@@ -28,15 +28,15 @@ bool PosixSnippetBackend::changePath(OpEnv& env, const std::string& how, const s
         return false;
     }
 
-    EnvSnippet m = Snippets::load(b);
+    EnvSnippet snippet = Snippets::load(backend);
 
     if (how == "remove")
     {
-        m.removePath(dir);
+        snippet.removePath(dir);
     }
     else
     {
-        if (m.hasPath(dir))
+        if (snippet.hasPath(dir))
         {
             if (env.insideInstDir(dir))
             {
@@ -46,10 +46,10 @@ bool PosixSnippetBackend::changePath(OpEnv& env, const std::string& how, const s
             return true;
         }
 
-        (how == "prepend" ? m.prepend : m.append).push_back(dir);
+        (how == "prepend" ? snippet.prepend : snippet.append).push_back(dir);
     }
 
-    if (!Snippets::commit(env, "EnvPath" + how, { scope, dir }, b, m, err))
+    if (!Snippets::commit(env, "EnvPath" + how, { scope, dir }, backend, snippet, err))
     {
         return false;
     }
@@ -71,25 +71,25 @@ bool PosixSnippetBackend::changeVar(OpEnv& env, bool set, const std::string& sco
         return false;
     }
 
-    Backend b;
+    Backend backend;
 
-    if (!Snippets::backendFor(env, scope, false, &b, err))
+    if (!Snippets::backendFor(env, scope, false, &backend, err))
     {
         return false;
     }
 
-    EnvSnippet m = EnvSnippet::fromShell(Snippets::readSmall(b.file));
+    EnvSnippet snippet = EnvSnippet::fromShell(Snippets::readSmall(backend.file));
 
     if (set)
     {
-        m.vars[name] = value;
+        snippet.vars[name] = value;
     }
     else
     {
-        m.vars.erase(name);
+        snippet.vars.erase(name);
     }
 
-    if (!Snippets::commit(env, set ? "EnvSet" : "EnvDelete", { scope, name }, b, m, err))
+    if (!Snippets::commit(env, set ? "EnvSet" : "EnvDelete", { scope, name }, backend, snippet, err))
     {
         return false;
     }

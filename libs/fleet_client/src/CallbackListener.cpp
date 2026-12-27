@@ -9,16 +9,16 @@ bool CallbackListener::start(const std::vector<int>& ports, std::string* why)
 {
     for (const int port : ports.empty() ? std::vector<int>{ 0 } : ports)
     {
-        http::HttpServer::Options o;
-        o.bindAddress = "127.0.0.1";
-        o.port = std::uint16_t(port);
-        o.maxRequest = 16 * 1024;
+        http::HttpServer::Options options;
+        options.bindAddress = "127.0.0.1";
+        options.port = std::uint16_t(port);
+        options.maxRequest = 16 * 1024;
         const auto onRequest = [this](const http::ResponderPtr& s, const http::Request& r)
         {
             serve(s, r);
         };
 
-        m_server = std::make_unique<http::HttpServer>(o, onRequest);
+        m_server = std::make_unique<http::HttpServer>(options, onRequest);
 
         if (m_server->start(why))
         {
@@ -37,7 +37,7 @@ std::string CallbackListener::redirectUri() const
 
 void CallbackListener::expect(const std::string& state)
 {
-    std::lock_guard g(m_lock);
+    std::lock_guard guard(m_lock);
     m_state = state;
 }
 
@@ -60,10 +60,10 @@ void CallbackListener::page(const http::ResponderPtr& s, int status, const char*
 
 void CallbackListener::serve(const http::ResponderPtr& s, const http::Request& r)
 {
-    Answer a;
+    Answer answer;
 
     {
-        std::lock_guard g(m_lock);
+        std::lock_guard guard(m_lock);
 
         const bool ours = r.method == "GET" && r.path == m_path && !m_state.empty() &&
                           base::Secret::equal(r.query.value("state"), m_state);
@@ -75,12 +75,12 @@ void CallbackListener::serve(const http::ResponderPtr& s, const http::Request& r
         m_state.clear(); // one answer
     }
 
-    a.code = r.query.value("code");
-    a.refused = a.code.empty();
+    answer.code = r.query.value("code");
+    answer.refused = answer.code.empty();
     page(s, 200,
-         a.refused ? "The sign-in was not completed. You can close this window and return to Updraft."
-                   : "You can close this window and return to Updraft.");
-    m_answered(std::move(a));
+         answer.refused ? "The sign-in was not completed. You can close this window and return to Updraft."
+                        : "You can close this window and return to Updraft.");
+    m_answered(std::move(answer));
 }
 
 } // namespace updraft::fleet_client

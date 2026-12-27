@@ -72,8 +72,8 @@ bool ProfileReader::readFiles(const base::Json& p, const std::string& at, BootPr
 {
     for (const auto& slot : Netboot::files(out->kind))
     {
-        FileRef& f = out->*slot.file = file(p[slot.key]);
-        if (p.contains(slot.key) && f.empty())
+        FileRef& fileRef = out->*slot.file = file(p[slot.key]);
+        if (p.contains(slot.key) && fileRef.empty())
         {
             return refuse(why, at + slot.key + " must name a file and its sha256");
         }

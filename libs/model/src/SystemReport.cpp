@@ -58,14 +58,14 @@ bool SystemReport::tells(std::string_view what)
 
 std::string SystemReport::pathOf(std::string_view id)
 {
-    const Kind* k = ReportTables::listOf(id);
+    const Kind* kind = ReportTables::listOf(id);
 
-    if (!k)
+    if (!kind)
     {
-        k = ReportTables::readyOf(id);
+        kind = ReportTables::readyOf(id);
     }
 
-    return k ? std::string(k->path) : std::string();
+    return kind ? std::string(kind->path) : std::string();
 }
 
 SystemReport::States SystemReport::below(const States& all, std::string_view path)
@@ -157,7 +157,7 @@ std::optional<SystemReport> SystemReport::read(const Json& j)
         return std::nullopt;
     }
 
-    SystemReport r
+    SystemReport report
     {
         j["at"].asString(),
         std::move(*states),
@@ -178,10 +178,10 @@ std::optional<SystemReport> SystemReport::read(const Json& j)
             return std::nullopt;
         }
 
-        r.events.push_back(std::move(one));
+        report.events.push_back(std::move(one));
     }
 
-    return r;
+    return report;
 }
 
 std::map<std::string, Json> SystemReport::facts() const

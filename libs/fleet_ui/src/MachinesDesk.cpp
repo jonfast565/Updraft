@@ -325,31 +325,31 @@ void MachinesDesk::applyValues()
 
     for (auto it = m_values.cbegin(); it != m_values.cend(); ++it)
     {
-        MachineFilterModel::Value v
+        MachineFilterModel::Value value
         {
             { it.value().toString() },
             it.value().toString() == kNotSet
         };
 
-        if (v.none)
+        if (value.none)
         {
-            v.tags.clear();
+            value.tags.clear();
         }
 
         for (const auto& c : m_core->sorting()->categories().all())
         {
-            if (!v.none || c.id != it.key().toStdString())
+            if (!value.none || c.id != it.key().toStdString())
             {
                 continue;
             }
 
             for (const auto& one : c.values)
             {
-                v.tags << QString::fromStdString(c.tag(one));
+                value.tags << QString::fromStdString(c.tag(one));
             }
         }
 
-        all << v;
+        all << value;
     }
 
     m_list.setValues(all);
@@ -441,16 +441,16 @@ QVariantList MachinesDesk::filters() const
 
     for (auto it = m_values.cbegin(); it != m_values.cend(); ++it)
     {
-        const auto* c = sorting.categories().owner((it.key() + QStringLiteral(".x")).toStdString());
+        const auto* owner = sorting.categories().owner((it.key() + QStringLiteral(".x")).toStdString());
         const bool none = it.value().toString() == kNotSet;
         on(("category:" + it.key().toUtf8()).constData(),
-           none ? tr("%1: Not set").arg(c ? QString::fromStdString(c->name) : it.key())
+           none ? tr("%1: Not set").arg(owner ? QString::fromStdString(owner->name) : it.key())
                 : sorting.label(it.value().toString()));
     }
 
-    if (const auto* g = sorting.groups().find(m_smart.toStdString()))
+    if (const auto* found = sorting.groups().find(m_smart.toStdString()))
     {
-        on("smart", tr("Smart group: %1").arg(QString::fromStdString(g->name)));
+        on("smart", tr("Smart group: %1").arg(QString::fromStdString(found->name)));
     }
 
     if (!m_typed.isEmpty())
@@ -602,8 +602,8 @@ void MachinesDesk::judge()
 
 QVariantMap MachinesDesk::completions(const QString& before) const
 {
-    const fleet::Completion c = fleet::RuleCompletion::inCondition(before.toStdString());
-    return { { "items", QtText::fromStd(c.items) }, { "prefix", c.prefixLength } };
+    const fleet::Completion completion = fleet::RuleCompletion::inCondition(before.toStdString());
+    return { { "items", QtText::fromStd(completion.items) }, { "prefix", completion.prefixLength } };
 }
 
 void MachinesDesk::sortBy(int column)
@@ -658,8 +658,8 @@ QVariantList MachinesDesk::chosenBy() const
             return machine(id).value(u"presence").toString() == QLatin1String(presence);
         };
 
-        const auto n = std::ranges::count_if(ids, matches);
-        if (n > 0)
+        const auto result = std::ranges::count_if(ids, matches);
+        if (result > 0)
         {
             out << QVariantMap
             {
@@ -673,7 +673,7 @@ QVariantList MachinesDesk::chosenBy() const
                 },
                 {
                     "machines",
-                    int(n)
+                    int(result)
                 }
             };
         }

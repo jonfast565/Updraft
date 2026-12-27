@@ -59,20 +59,20 @@ bool Grabber::run(const std::atomic<bool>& on)
     while (on)
     {
         due = std::max(due + every, Clock::now());
-        Frame f;
-        f.captured = Clock::now();
-        const bool any = changed(&f.dirty);
+        Frame frame;
+        frame.captured = Clock::now();
+        const bool any = changed(&frame.dirty);
 
         if (m_apart)
         {
             tellPointer();
         }
 
-        if (any || (!m_apart && movePointer(&f.dirty)) || first)
+        if (any || (!m_apart && movePointer(&frame.dirty)) || first)
         {
             if (first)
             {
-                f.dirty.clear();
+                frame.dirty.clear();
             }
 
             if (!m_image->grab(m_monitor.x, m_monitor.y))
@@ -80,16 +80,17 @@ bool Grabber::run(const std::atomic<bool>& on)
                 return false;
             }
 
-            auto p = std::make_shared<Picture>(m_monitor.width, m_monitor.height);
-            Pixels::copy(m_image->data(), m_image->stride(), p.get(), { 0, 0, p->width(), p->height() });
+            auto picture = std::make_shared<Picture>(m_monitor.width, m_monitor.height);
+            Pixels::copy(m_image->data(), m_image->stride(), picture.get(),
+                         { 0, 0, picture->width(), picture->height() });
 
             if (!m_apart)
             {
-                Pixels::drawPointer(p.get(), m_pointer, m_pointerX, m_pointerY);
+                Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
             }
 
-            f.image = std::move(p);
-            m_sink(std::move(f));
+            frame.image = std::move(picture);
+            m_sink(std::move(frame));
             first = false;
         }
 
@@ -108,9 +109,9 @@ bool Grabber::changed(std::vector<Rect>* dirty)
 
         while (XPending(m_x.d))
         {
-            XEvent e;
-            XNextEvent(m_x.d, &e);
-            any = any || e.type == m_damageEvent + XDamageNotify;
+            XEvent event;
+            XNextEvent(m_x.d, &event);
+            any = any || event.type == m_damageEvent + XDamageNotify;
         }
 
         if (!any)
@@ -122,14 +123,17 @@ bool Grabber::changed(std::vector<Rect>* dirty)
         XDamageSubtract(m_x.d, m_damage, 0, region);
 
         int n = 0;
-        if (XRectangle* r = XFixesFetchRegion(m_x.d, region, &n))
+        if (XRectangle* rectangle = XFixesFetchRegion(m_x.d, region, &n))
         {
             for (int i = 0; i < n; ++i)
             {
-                dirty->push_back({ r[i].x - m_monitor.x, r[i].y - m_monitor.y, r[i].width, r[i].height });
+                dirty->push_back(
+                {
+                    rectangle[i].x - m_monitor.x, rectangle[i].y - m_monitor.y, rectangle[i].width, rectangle[i].height
+                });
             }
 
-            XFree(r);
+            XFree(rectangle);
         }
 
         XFixesDestroyRegion(m_x.d, region);
@@ -195,27 +199,28 @@ bool Grabber::movePointer(std::vector<Rect>* dirty)
 
 void Grabber::readPointer()
 {
-    XFixesCursorImage* c = XFixesGetCursorImage(m_x.d);
+    XFixesCursorImage* image = XFixesGetCursorImage(m_x.d);
 
-    if (!c)
+    if (!image)
     {
         return;
     }
 
-    m_pointerX = c->x - c->xhot - m_monitor.x;
-    m_pointerY = c->y - c->yhot - m_monitor.y;
+    m_pointerX = image->x - image->xhot - m_monitor.x;
+    m_pointerY = image->y - image->yhot - m_monitor.y;
 
-    if (c->cursor_serial != m_pointerSerial)
+    if (image->cursor_serial != m_pointerSerial)
     {
-        m_pointerSerial = c->cursor_serial;
-        m_pointer.width = c->width;
-        m_pointer.height = c->height;
-        m_hotX = c->xhot;
-        m_hotY = c->yhot;
-        m_pointer.argb.assign(c->pixels, c->pixels + std::size_t(c->width) * c->height); // longs with 32 bits used
+        m_pointerSerial = image->cursor_serial;
+        m_pointer.width = image->width;
+        m_pointer.height = image->height;
+        m_hotX = image->xhot;
+        m_hotY = image->yhot;
+        m_pointer.argb.assign(image->pixels,
+                              image->pixels + std::size_t(image->width) * image->height); // longs with 32 bits used
     }
 
-    XFree(c);
+    XFree(image);
 }
 
 } // namespace updraft::desk

@@ -32,13 +32,13 @@ bool CredentialStore::keep(const std::string& name, const std::string& secret, c
     }
 
     const std::u16string shown = base::Text::toUtf16(label);
-    std::wstring t = target(name);
+    std::wstring text = target(name);
     std::wstring user = L"session";
     std::wstring comment(shown.begin(), shown.end());
     std::string blob = secret;
     CREDENTIALW c{};
     c.Type = CRED_TYPE_GENERIC;
-    c.TargetName = t.data();
+    c.TargetName = text.data();
     c.UserName = user.data();
     c.Comment = comment.data();
     c.CredentialBlob = reinterpret_cast<LPBYTE>(blob.data());

@@ -24,14 +24,14 @@ std::string Renewal::make(const std::string& id, std::string_view newSecret, std
 
     if (!presentSecret.empty())
     {
-        const auto s = Signature::make(DocumentKind::Request, pem, presentSecret);
+        const auto signature = Signature::make(DocumentKind::Request, pem, presentSecret);
 
-        if (!s)
+        if (!signature)
         {
             return {};
         }
 
-        signatures = Signatures{ { *s } }.toJson();
+        signatures = Signatures{ { *signature } }.toJson();
     }
 
     return Json().set("format", 1).set("request", pem).set("signatures", std::move(signatures)).dump(1) + "\n";
@@ -54,44 +54,44 @@ std::optional<Renewal> Renewal::parse(std::string_view text, std::string* why)
         return fail("the request is too big");
     }
 
-    const auto o = Json::parse(text);
+    const auto parsed = Json::parse(text);
 
-    if (!o)
+    if (!parsed)
     {
         auto bare = Request::parse(text, why);
         return bare ? std::optional(Renewal(std::move(*bare))) : std::nullopt;
     }
 
-    if (!o->isObject() || o->size() != 3 || (*o)["format"].integer() != 1 || !(*o)["request"].isString() ||
-        !(*o)["signatures"].isArray())
+    if (!parsed->isObject() || parsed->size() != 3 || (*parsed)["format"].integer() != 1 ||
+        !(*parsed)["request"].isString() || !(*parsed)["signatures"].isArray())
     {
         return fail("it is not a request");
     }
 
-    auto request = Request::parse((*o)["request"].asString(), why);
+    auto request = Request::parse((*parsed)["request"].asString(), why);
 
     if (!request)
     {
         return std::nullopt;
     }
 
-    Renewal r(std::move(*request));
-    r.m_pem = (*o)["request"].asString();
+    Renewal renewal(std::move(*request));
+    renewal.m_pem = (*parsed)["request"].asString();
 
-    if ((*o)["signatures"].size() == 0)
+    if ((*parsed)["signatures"].size() == 0)
     {
-        return r;
+        return renewal;
     }
 
-    auto signatures = Signatures::read((*o)["signatures"], why);
+    auto signatures = Signatures::read((*parsed)["signatures"], why);
 
     if (!signatures)
     {
         return std::nullopt;
     }
 
-    r.m_signatures = std::move(signatures->list);
-    return r;
+    renewal.m_signatures = std::move(signatures->list);
+    return renewal;
 }
 
 std::string Renewal::fingerprint() const
@@ -101,14 +101,14 @@ std::string Renewal::fingerprint() const
 
 const AccountCertificate* Renewal::provenBy(const TrustFile& file) const
 {
-    const Account* a = file.find(account());
+    const Account* found = file.find(account());
 
-    if (!a)
+    if (!found)
     {
         return nullptr;
     }
 
-    for (const AccountCertificate& c : a->certificates)
+    for (const AccountCertificate& c : found->certificates)
     {
         for (const Signature& s : m_signatures)
         {
@@ -126,12 +126,12 @@ std::vector<Renewal::State> Renewal::states(const std::vector<Renewal>& waiting,
 {
     const auto state = [&](const Renewal& r)
     {
-        const Account* a = file.find(r.account());
+        const Account* account = file.find(r.account());
 
         const Account* holder = file.holder(r.fingerprint());
         if (holder)
         {
-            return holder == a ? State::Granted : State::Rival;
+            return holder == account ? State::Granted : State::Rival;
         }
 
         const auto matches = [&](const Renewal& o)
@@ -145,10 +145,10 @@ std::vector<Renewal::State> Renewal::states(const std::vector<Renewal>& waiting,
             return State::Rival;
         }
 
-        return !a                                     ? State::NewAccount
-               : !r.provenBy(file)                    ? State::NoProof
-               : a->kind == Account::Kind::Automation ? State::Alone
-                                                      : State::Ready;
+        return !account                                     ? State::NewAccount
+               : !r.provenBy(file)                          ? State::NoProof
+               : account->kind == Account::Kind::Automation ? State::Alone
+                                                            : State::Ready;
     };
 
     std::vector<State> out;

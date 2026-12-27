@@ -11,15 +11,15 @@ namespace updraft::win9x
 bool AskDialog::ask(HWND owner, HINSTANCE program, Action action, const legacy::Contents::Question& question,
                     std::string* answer)
 {
-    AskDialog d(action, question);
+    AskDialog dialog(action, question);
 
     if (DialogBoxParamA(program, MAKEINTRESOURCEA(IDD_ASK), owner, &AskDialog::received,
-                        reinterpret_cast<LPARAM>(&d)) != IDOK)
+                        reinterpret_cast<LPARAM>(&dialog)) != IDOK)
     {
         return false;
     }
 
-    *answer = d.m_answer;
+    *answer = dialog.m_answer;
     return true;
 }
 
@@ -93,10 +93,10 @@ void AskDialog::fit() const
     const HWND text = GetDlgItem(m_window, IDC_QUESTION);
     const auto at = [this](int id)
     {
-        RECT r;
-        GetWindowRect(GetDlgItem(m_window, id), &r);
-        MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT*>(&r), 2);
-        return r;
+        RECT rect;
+        GetWindowRect(GetDlgItem(m_window, id), &rect);
+        MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT*>(&rect), 2);
+        return rect;
     };
 
     const RECT question = at(IDC_QUESTION);
@@ -115,9 +115,9 @@ void AskDialog::fit() const
 
     for (const int id : { IDC_ANSWER, IDC_PROBLEM, IDOK, IDCANCEL })
     {
-        const RECT r = at(id);
-        MoveWindow(GetDlgItem(m_window, id), r.left, r.top - (id == IDOK || id == IDCANCEL ? upButtons : up),
-                   r.right - r.left, r.bottom - r.top, FALSE);
+        const RECT rect = at(id);
+        MoveWindow(GetDlgItem(m_window, id), rect.left, rect.top - (id == IDOK || id == IDCANCEL ? upButtons : up),
+                   rect.right - rect.left, rect.bottom - rect.top, FALSE);
     }
 
     RECT all;

@@ -31,46 +31,48 @@ class TstNativeLinux
 
     base::Environment xdgEnv() const
     {
-        base::Environment e = base::Environment::system();
-        e.insert("HOME", home);
-        e.insert("XDG_CONFIG_HOME", home + "/.config");
-        e.insert("XDG_DATA_HOME", home + "/.local/share");
-        e.insert("XDG_CURRENT_DESKTOP", "X-Generic"); // xdg-mime's generic code path: it reads mimeapps.list itself
-        return e;
+        base::Environment environment = base::Environment::system();
+        environment.insert("HOME", home);
+        environment.insert("XDG_CONFIG_HOME", home + "/.config");
+        environment.insert("XDG_DATA_HOME", home + "/.local/share");
+        environment.insert("XDG_CURRENT_DESKTOP",
+                           "X-Generic"); // xdg-mime's generic code path: it reads mimeapps.list itself
+        return environment;
     }
 
     std::string xdgMime(const std::vector<std::string>& args) const
     {
-        base::Process::Options o;
-        o.environment = xdgEnv();
-        o.timeoutMs = 30000;
-        return base::Text::trimmed(base::Process::run("xdg-mime", args, o).output);
+        base::Process::Options options;
+        options.environment = xdgEnv();
+        options.timeoutMs = 30000;
+        return base::Text::trimmed(base::Process::run("xdg-mime", args, options).output);
     }
 
     SystemContext system() const
     {
-        SystemContext c = SystemContext::host();
-        c.home = home;
-        c.appData = home + "/.config";
-        c.localAppData = home + "/.local/share";
-        c.desktop = home + "/Desktop";
-        c.startMenuPrograms = home + "/.local/share/applications";
-        return c;
+        SystemContext context = SystemContext::host();
+        context.home = home;
+        context.appData = home + "/.config";
+        context.localAppData = home + "/.local/share";
+        context.desktop = home + "/Desktop";
+        context.startMenuPrograms = home + "/.local/share/applications";
+        return context;
     }
 
     static Program compile(const std::string& src)
     {
-        CompileOptions o;
-        o.target = *Target::parse("linux-x64");
-        const auto r = compileSource("native.uds", src, o);
+        CompileOptions options;
+        options.target = *Target::parse("linux-x64");
+        const auto compiled = compileSource("native.uds", src, options);
 
-        if (!r.ok())
+        if (!compiled.ok())
         {
-            std::fprintf(stderr, "%s\n", r.diagnostics.empty() ? "" : r.diagnostics.front().toString().c_str());
+            std::fprintf(stderr, "%s\n",
+                         compiled.diagnostics.empty() ? "" : compiled.diagnostics.front().toString().c_str());
             return {};
         }
 
-        return *r.program;
+        return *compiled.program;
     }
 
     static bool write(const std::string& path, std::string_view text) { return base::Fs::writeFileAtomic(path, text); }
@@ -103,20 +105,21 @@ public:
         UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
                         std::string("other-viewer.desktop"));
 
-        const Program p =
+        const Program program =
             compile("Product \"updrafttest\"\nName \"Updraft Test\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
                     "  CreateShortcut \"$SMPROGRAMS/Updraft Test\" \"$INSTDIR/tool\" /desc \"Test\"\n"
                     "  RegisterFileAssoc \".updrafttest\" \"$INSTDIR/tool\" /desc \"Updraft test file\" /default\n"
                     "SectionEnd\n");
-        RunOptions o;
-        o.system = system();
-        o.instDir = home + "/app";
-        o.backupDir = home + "/backup";
-        REQUIRE((base::Fs::makeDirs(o.instDir) &&
-                 write(o.instDir + "/tool", "#!/bin/sh\n"))); // xdg-mime passes over an entry whose program isn't there
-        std::filesystem::permissions(base::Fs::path(o.instDir + "/tool"), std::filesystem::perms::owner_all);
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, r.error.c_str());
+        RunOptions options;
+        options.system = system();
+        options.instDir = home + "/app";
+        options.backupDir = home + "/backup";
+        REQUIRE((base::Fs::makeDirs(options.instDir) &&
+                 write(options.instDir + "/tool",
+                       "#!/bin/sh\n"))); // xdg-mime passes over an entry whose program isn't there
+        std::filesystem::permissions(base::Fs::path(options.instDir + "/tool"), std::filesystem::perms::owner_all);
+        const RunResult result = Interpreter::run(program, options);
+        REQUIRE_MESSAGE(result.ok, result.error.c_str());
         REQUIRE(test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));
         UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
                         std::string("updrafttest.updrafttest.desktop"));
@@ -125,9 +128,9 @@ public:
         UPDRAFT_COMPARE(xdgMime({ "query", "filetype", home + "/sample.updrafttest" }),
                         std::string("application/x-updrafttest"));
 
-        o.backupDir = home + "/backup2";
-        const RunResult u = Interpreter::uninstall(p, r.installLog, o);
-        REQUIRE_MESSAGE(u.ok, u.error.c_str());
+        options.backupDir = home + "/backup2";
+        const RunResult runResult = Interpreter::uninstall(program, result.installLog, options);
+        REQUIRE_MESSAGE(runResult.ok, runResult.error.c_str());
         UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
                         std::string("other-viewer.desktop"));
         REQUIRE(!test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));

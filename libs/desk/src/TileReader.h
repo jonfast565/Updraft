@@ -57,9 +57,9 @@ private:
 
     std::uint32_t colour()
     {
-        const std::uint32_t r = byte();
-        const std::uint32_t g = byte();
-        return r << 16 | g << 8 | byte();
+        const std::uint32_t currentByte = byte();
+        const std::uint32_t otherByte = byte();
+        return currentByte << 16 | otherByte << 8 | byte();
     }
 
     bool named(std::uint32_t n, std::uint32_t* out) const { return n < m_colours && (*out = m_list[n], true); }

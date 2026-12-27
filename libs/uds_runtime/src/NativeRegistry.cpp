@@ -133,14 +133,14 @@ std::string NativeRegistry::decode(DWORD type, const std::vector<char>& raw)
         return base::Crypto::toBase64(std::string_view(raw.data(), raw.size()));
     case REG_MULTI_SZ:
     {
-        std::string s = utf8(wide, units);
+        std::string text = utf8(wide, units);
 
-        for (int i = 0; i < 2 && s.ends_with('\0'); ++i)
+        for (int i = 0; i < 2 && text.ends_with('\0'); ++i)
         {
-            s.pop_back(); // the end of the last text, and the list's
+            text.pop_back(); // the end of the last text, and the list's
         }
 
-        for (char& c : s)
+        for (char& c : text)
         {
             if (c == '\0')
             {
@@ -148,7 +148,7 @@ std::string NativeRegistry::decode(DWORD type, const std::vector<char>& raw)
             }
         }
 
-        return s;
+        return text;
     }
     case REG_SZ:
     case REG_EXPAND_SZ:
@@ -175,13 +175,13 @@ std::vector<char> NativeRegistry::encode(const std::string& type, const std::str
 
     if (type == "dword")
     {
-        const auto v = number<std::uint32_t>(data);
-        bytes(&v, 4);
+        const auto otherNumber = number<std::uint32_t>(data);
+        bytes(&otherNumber, 4);
     }
     else if (type == "qword")
     {
-        const auto v = number<std::uint64_t>(data);
-        bytes(&v, 8);
+        const auto otherNumber = number<std::uint64_t>(data);
+        bytes(&otherNumber, 8);
     }
     else if (type == "bin" || type.starts_with("type"))
     {
@@ -193,11 +193,11 @@ std::vector<char> NativeRegistry::encode(const std::string& type, const std::str
     }
     else
     {
-        std::u16string s = base::Text::toUtf16(data);
+        std::u16string wide = base::Text::toUtf16(data);
 
         if (type == "multi")
         {
-            for (char16_t& c : s)
+            for (char16_t& c : wide)
             {
                 if (c == u'\n')
                 {
@@ -205,11 +205,11 @@ std::vector<char> NativeRegistry::encode(const std::string& type, const std::str
                 }
             }
 
-            s += char16_t(0);
+            wide += char16_t(0);
         }
 
-        s += char16_t(0);
-        bytes(s.data(), s.size() * 2);
+        wide += char16_t(0);
+        bytes(wide.data(), wide.size() * 2);
     }
 
     return out;
@@ -218,22 +218,23 @@ std::vector<char> NativeRegistry::encode(const std::string& type, const std::str
 bool NativeRegistry::get(const std::string& key, const std::string& name, RegValue* out)
 {
     HKEY root;
-    HKEY h;
+    HKEY otherKey;
 
     std::string sub;
-    if (!splitKey(key, &root, &sub) || RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &h) != ERROR_SUCCESS)
+    if (!splitKey(key, &root, &sub) ||
+        RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &otherKey) != ERROR_SUCCESS)
     {
         return false;
     }
 
     DWORD type = 0;
     DWORD size = 0;
-    bool ok = RegQueryValueExW(h, w(name).c_str(), nullptr, &type, nullptr, &size) == ERROR_SUCCESS;
+    bool ok = RegQueryValueExW(otherKey, w(name).c_str(), nullptr, &type, nullptr, &size) == ERROR_SUCCESS;
 
     if (ok)
     {
         std::vector<char> buf(size);
-        ok = RegQueryValueExW(h, w(name).c_str(), nullptr, &type, reinterpret_cast<LPBYTE>(buf.data()), &size) ==
+        ok = RegQueryValueExW(otherKey, w(name).c_str(), nullptr, &type, reinterpret_cast<LPBYTE>(buf.data()), &size) ==
              ERROR_SUCCESS;
         buf.resize(size);
 
@@ -243,18 +244,18 @@ bool NativeRegistry::get(const std::string& key, const std::string& name, RegVal
         }
     }
 
-    RegCloseKey(h);
+    RegCloseKey(otherKey);
     return ok;
 }
 
 bool NativeRegistry::set(const std::string& key, const std::string& name, const RegValue& v, std::string* err)
 {
     HKEY root;
-    HKEY h;
+    HKEY otherKey;
 
     std::string sub;
     if (!splitKey(key, &root, &sub) || RegCreateKeyExW(root, w(sub).c_str(), 0, nullptr, 0, KEY_SET_VALUE | view(),
-                                                       nullptr, &h, nullptr) != ERROR_SUCCESS)
+                                                       nullptr, &otherKey, nullptr) != ERROR_SUCCESS)
     {
         if (err)
         {
@@ -265,9 +266,9 @@ bool NativeRegistry::set(const std::string& key, const std::string& name, const 
     }
 
     const std::vector<char> data = encode(v.type, v.data);
-    const LONG rc = RegSetValueExW(h, w(name).c_str(), 0, typeOf(v.type), reinterpret_cast<const BYTE*>(data.data()),
-                                   DWORD(data.size()));
-    RegCloseKey(h);
+    const LONG rc = RegSetValueExW(otherKey, w(name).c_str(), 0, typeOf(v.type),
+                                   reinterpret_cast<const BYTE*>(data.data()), DWORD(data.size()));
+    RegCloseKey(otherKey);
 
     if (rc != ERROR_SUCCESS && err)
     {
@@ -280,17 +281,17 @@ bool NativeRegistry::set(const std::string& key, const std::string& name, const 
 bool NativeRegistry::removeValue(const std::string& key, const std::string& name, std::string* err)
 {
     HKEY root;
-    HKEY h;
+    HKEY otherKey;
 
     std::string sub;
     if (!splitKey(key, &root, &sub) ||
-        RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_SET_VALUE | view(), &h) != ERROR_SUCCESS)
+        RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_SET_VALUE | view(), &otherKey) != ERROR_SUCCESS)
     {
         return true; // already gone
     }
 
-    const LONG rc = RegDeleteValueW(h, w(name).c_str());
-    RegCloseKey(h);
+    const LONG rc = RegDeleteValueW(otherKey, w(name).c_str());
+    RegCloseKey(otherKey);
 
     if (rc != ERROR_SUCCESS && rc != ERROR_FILE_NOT_FOUND)
     {
@@ -308,15 +309,16 @@ bool NativeRegistry::removeValue(const std::string& key, const std::string& name
 bool NativeRegistry::keyExists(const std::string& key)
 {
     HKEY root;
-    HKEY h;
+    HKEY otherKey;
 
     std::string sub;
-    if (!splitKey(key, &root, &sub) || RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &h) != ERROR_SUCCESS)
+    if (!splitKey(key, &root, &sub) ||
+        RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &otherKey) != ERROR_SUCCESS)
     {
         return false;
     }
 
-    RegCloseKey(h);
+    RegCloseKey(otherKey);
     return true;
 }
 
@@ -356,13 +358,13 @@ bool NativeRegistry::restoreTree(const RegTree& tree, std::string* err)
     {
         if (vals.empty())
         {
-            HKEY r;
-            HKEY h;
-            std::string s;
-            if (splitKey(k, &r, &s) && RegCreateKeyExW(r, w(s).c_str(), 0, nullptr, 0, KEY_READ | view(), nullptr, &h,
-                                                       nullptr) == ERROR_SUCCESS)
+            HKEY key;
+            HKEY otherKey;
+            std::string text;
+            if (splitKey(k, &key, &text) && RegCreateKeyExW(key, w(text).c_str(), 0, nullptr, 0, KEY_READ | view(),
+                                                            nullptr, &otherKey, nullptr) == ERROR_SUCCESS)
             {
-                RegCloseKey(h);
+                RegCloseKey(otherKey);
             }
         }
 
@@ -388,18 +390,18 @@ bool NativeRegistry::removeKeyIfEmpty(const std::string& key)
         return false;
     }
 
-    HKEY h;
+    HKEY otherKey;
     DWORD keys = 1;
     DWORD values = 1;
 
-    if (RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &h) != ERROR_SUCCESS)
+    if (RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &otherKey) != ERROR_SUCCESS)
     {
         return false;
     }
 
-    const bool told = RegQueryInfoKeyW(h, nullptr, nullptr, nullptr, &keys, nullptr, nullptr, &values, nullptr, nullptr,
-                                       nullptr, nullptr) == ERROR_SUCCESS;
-    RegCloseKey(h);
+    const bool told = RegQueryInfoKeyW(otherKey, nullptr, nullptr, nullptr, &keys, nullptr, nullptr, &values, nullptr,
+                                       nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+    RegCloseKey(otherKey);
     // Windows itself would delete one that still has values.
     return told && keys == 0 && values == 0 && RegDeleteKeyExW(root, w(sub).c_str(), view(), 0) == ERROR_SUCCESS;
 }
@@ -407,10 +409,11 @@ bool NativeRegistry::removeKeyIfEmpty(const std::string& key)
 void NativeRegistry::collect(const std::string& key, RegTree* out)
 {
     HKEY root;
-    HKEY h;
+    HKEY otherKey;
 
     std::string sub;
-    if (!splitKey(key, &root, &sub) || RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &h) != ERROR_SUCCESS)
+    if (!splitKey(key, &root, &sub) ||
+        RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &otherKey) != ERROR_SUCCESS)
     {
         return;
     }
@@ -424,16 +427,16 @@ void NativeRegistry::collect(const std::string& key, RegTree* out)
 
         DWORD type = 0;
         DWORD size = 0;
-        if (RegEnumValueW(h, i, name.data(), &nl, nullptr, &type, nullptr, &size) != ERROR_SUCCESS)
+        if (RegEnumValueW(otherKey, i, name.data(), &nl, nullptr, &type, nullptr, &size) != ERROR_SUCCESS)
         {
             break;
         }
 
-        const std::string n = utf8(name.data(), nl);
-        RegValue v;
-        if (get(key, n, &v))
+        const std::string text = utf8(name.data(), nl);
+        RegValue value;
+        if (get(key, text, &value))
         {
-            vals[Registry::fold(n)] = v;
+            vals[Registry::fold(text)] = value;
         }
     }
 
@@ -443,7 +446,7 @@ void NativeRegistry::collect(const std::string& key, RegTree* out)
     {
         DWORD nl = DWORD(name.size());
 
-        if (RegEnumKeyExW(h, i, name.data(), &nl, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS)
+        if (RegEnumKeyExW(otherKey, i, name.data(), &nl, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS)
         {
             break;
         }
@@ -451,7 +454,7 @@ void NativeRegistry::collect(const std::string& key, RegTree* out)
         subs.push_back(utf8(name.data(), nl));
     }
 
-    RegCloseKey(h);
+    RegCloseKey(otherKey);
 
     for (const std::string& s : subs)
     {

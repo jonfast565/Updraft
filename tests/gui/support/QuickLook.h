@@ -30,14 +30,14 @@ public:
 
     static QString text(QQuickWindow* w, const QString& name)
     {
-        const QQuickItem* i = item(w, name);
-        return i ? i->property("text").toString() : QStringLiteral("(not shown)");
+        const QQuickItem* quickItem = item(w, name);
+        return quickItem ? quickItem->property("text").toString() : QStringLiteral("(not shown)");
     }
 
     static bool enabled(QQuickWindow* w, const QString& name)
     {
-        const QQuickItem* i = item(w, name);
-        return i && i->isEnabled();
+        const QQuickItem* quickItem = item(w, name);
+        return quickItem && quickItem->isEnabled();
     }
 
     // Clicks its middle, as a person would; false when it is not there or off.
@@ -48,15 +48,15 @@ public:
             return false;
         }
 
-        Wait::wait(60);                // what just appeared is laid out with the next frame
-        QQuickItem* i = item(w, name); // only now: a list that was read again has made its rows anew
+        Wait::wait(60);                        // what just appeared is laid out with the next frame
+        QQuickItem* quickItem = item(w, name); // only now: a list that was read again has made its rows anew
 
-        if (!i || !i->isEnabled())
+        if (!quickItem || !quickItem->isEnabled())
         {
             return false;
         }
 
-        const QPoint middle = i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint();
+        const QPoint middle = quickItem->mapToScene(QPointF(quickItem->width() / 2, quickItem->height() / 2)).toPoint();
 
         if (!QRect({}, w->size()).contains(middle))
         {
@@ -109,20 +109,20 @@ public:
     static std::unique_ptr<QQuickWindow> stage(const char* module, const char* type, QSize size,
                                                const QVariantMap& properties = {})
     {
-        auto w = std::make_unique<QQuickWindow>();
-        QQmlComponent c(&quick_style::Engine::shared());
-        c.loadFromModule(module, type);
-        auto* made = qobject_cast<QQuickItem*>(c.createWithInitialProperties(properties));
-        REQUIRE_MESSAGE(made, qPrintable(c.errorString()));
-        made->setParent(w->contentItem());
-        made->setParentItem(w->contentItem());
+        auto window = std::make_unique<QQuickWindow>();
+        QQmlComponent component(&quick_style::Engine::shared());
+        component.loadFromModule(module, type);
+        auto* made = qobject_cast<QQuickItem*>(component.createWithInitialProperties(properties));
+        REQUIRE_MESSAGE(made, qPrintable(component.errorString()));
+        made->setParent(window->contentItem());
+        made->setParentItem(window->contentItem());
         made->setSize(size);
-        w->resize(size);
-        w->show();
-        w->requestActivate();
+        window->resize(size);
+        window->show();
+        window->requestActivate();
         made->forceActiveFocus();
-        UPDRAFT_TRY(w->isActive(), 5000);
-        return w;
+        UPDRAFT_TRY(window->isActive(), 5000);
+        return window;
     }
 
 private:

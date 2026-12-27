@@ -52,8 +52,8 @@ struct KindTable
 
     static KindTable& get()
     {
-        static KindTable r;
-        return r;
+        static KindTable table;
+        return table;
     }
 };
 

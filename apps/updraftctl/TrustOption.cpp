@@ -102,20 +102,20 @@ TrustOption::Fetch TrustOption::fromServer(const std::string& server)
             req.method = "GET";
             req.url = base + "/updates/" + file; // no token: it is there for every machine
             req.timeoutMs = 30000;
-            const HttpSync::Reply r = HttpSync::run(std::move(req));
+            const HttpSync::Reply reply = HttpSync::run(std::move(req));
 
-            if (r.status == 404 && into == &out.roots)
+            if (reply.status == 404 && into == &out.roots)
             {
                 continue; // it never had another root
             }
 
-            if (r.status != 200 || !r.error.empty())
+            if (reply.status != 200 || !reply.error.empty())
             {
                 *why = "the fleet server hands out no trust file";
                 return std::nullopt;
             }
 
-            *into = r.body;
+            *into = reply.body;
         }
 
         return out;

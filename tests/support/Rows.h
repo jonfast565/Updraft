@@ -61,11 +61,11 @@ public:
     template <typename T>
     static T fetch(std::string_view column)
     {
-        const std::any* v = find(column);
-        REQUIRE_MESSAGE(v, "no data column '" << std::string(column) << "'");
-        const T* t = std::any_cast<T>(v);
-        REQUIRE_MESSAGE(t, "data column '" << std::string(column) << "' does not hold this type");
-        return *t;
+        const std::any* found = find(column);
+        REQUIRE_MESSAGE(found, "no data column '" << std::string(column) << "'");
+        const T* result = std::any_cast<T>(found);
+        REQUIRE_MESSAGE(result, "data column '" << std::string(column) << "' does not hold this type");
+        return *result;
     }
 
     static Table& local();

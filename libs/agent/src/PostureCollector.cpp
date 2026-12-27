@@ -40,16 +40,16 @@ PostureCollector::Exec PostureCollector::processExec(Cancelled cancelled)
 {
     return [cancelled = std::move(cancelled)](const std::string& program, const std::vector<std::string>& args)
     {
-        base::Process::Options o;
-        o.timeoutMs = kToolTimeoutMs;
-        o.maxOutput = LinuxPosture::kToolOutput;
-        o.cancelled = cancelled;
-        o.workingDir = "/";
+        base::Process::Options options;
+        options.timeoutMs = kToolTimeoutMs;
+        options.maxOutput = LinuxPosture::kToolOutput;
+        options.cancelled = cancelled;
+        options.workingDir = "/";
         base::Environment env; // nothing of the agent's own; plain English output
         env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
         env.insert("LC_ALL", "C");
-        o.environment = env;
-        return base::Process::run(program, args, o);
+        options.environment = env;
+        return base::Process::run(program, args, options);
     };
 }
 
@@ -58,35 +58,35 @@ PostureCollector::Exec PostureCollector::processExec(Cancelled cancelled)
 PostureFact PostureCollector::run(const Exec& exec, const std::string& program, const std::vector<std::string>& args,
                                   const Parse& parse)
 {
-    const Outcome o = exec(program, args);
+    const Outcome outcome = exec(program, args);
 
-    if (!o.started)
+    if (!outcome.started)
     {
         return PostureFact::unknown("no-tool");
     }
 
-    if (o.cancelled)
+    if (outcome.cancelled)
     {
         return PostureFact::unknown("stopped");
     }
 
-    if (o.timedOut)
+    if (outcome.timedOut)
     {
         return PostureFact::unknown("timeout");
     }
 
-    if (o.outputTooLarge)
+    if (outcome.outputTooLarge)
     {
         return PostureFact::unknown("output");
     }
 
-    if (o.crashed)
+    if (outcome.crashed)
     {
         return PostureFact::unknown("failed");
     }
 
-    const PostureFact f = parse(o);
-    return !f.known() && o.exitCode != 0 && refused(o) ? PostureFact::unknown("permission") : f;
+    const PostureFact fact = parse(outcome);
+    return !fact.known() && outcome.exitCode != 0 && refused(outcome) ? PostureFact::unknown("permission") : fact;
 }
 
 // What macOS found at its own last check, from its settings file: nothing goes online.
@@ -166,8 +166,8 @@ Posture PostureCollector::mac(const Exec& exec, std::optional<TimePoint> bootedA
         }, // some versions exit 1 for "disabled"
     };
 
-    Posture p;
-    p.bootedAt = bootedAt;
+    Posture posture;
+    posture.bootedAt = bootedAt;
 
     for (const Tool& t : kTools)
     {
@@ -176,25 +176,25 @@ Posture PostureCollector::mac(const Exec& exec, std::optional<TimePoint> bootedA
             return o.exitCode == 0 || o.exitCode == t.otherExit ? t.read(o.output) : PostureFact::unknown("failed");
         };
 
-        p.facts[t.fact] = run(exec, t.program, { t.arg }, parse);
+        posture.facts[t.fact] = run(exec, t.program, { t.arg }, parse);
     }
 
-    p.facts["os.updates_pending"] = macUpdates(exec, now);
+    posture.facts["os.updates_pending"] = macUpdates(exec, now);
 
     for (const char* fact : { "security.secure_boot", "os.reboot_pending" })
     {
-        p.facts[fact] = PostureFact::unknown("unsupported");
+        posture.facts[fact] = PostureFact::unknown("unsupported");
     }
 
-    return p;
+    return posture;
 }
 
 Posture PostureCollector::fromRoot(const std::string& root, const Exec& exec)
 {
     const LinuxPosture os(root, exec);
-    Posture p;
+    Posture posture;
 
-    p.facts =
+    posture.facts =
     {
         {
             "security.disk_encryption",
@@ -218,8 +218,8 @@ Posture PostureCollector::fromRoot(const std::string& root, const Exec& exec)
         }
     };
 
-    p.bootedAt = os.bootedAt();
-    return p;
+    posture.bootedAt = os.bootedAt();
+    return posture;
 }
 
 std::optional<TimePoint> PostureCollector::macBootTime()
@@ -247,7 +247,7 @@ Posture PostureCollector::collect(const Cancelled& cancelled)
 #elif defined(__HAIKU__)
     // It has no disk encryption, firewall or Secure Boot to ask about; that is said as such, never as "off".
     (void)cancelled;
-    Posture p;
+    Posture posture;
 
     for (const char* fact :
     {
@@ -255,11 +255,11 @@ Posture PostureCollector::collect(const Cancelled& cancelled)
         "os.updates_pending"
     })
     {
-        p.facts[fact] = PostureFact::unknown("unsupported");
+        posture.facts[fact] = PostureFact::unknown("unsupported");
     }
 
-    p.bootedAt = LinuxPosture::fromUnix(real_time_clock() - BootMark::now().uptimeMs / 1000);
-    return p;
+    posture.bootedAt = LinuxPosture::fromUnix(real_time_clock() - BootMark::now().uptimeMs / 1000);
+    return posture;
 #else
     (void)cancelled;
     return {};

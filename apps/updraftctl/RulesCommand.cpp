@@ -108,22 +108,22 @@ std::optional<Json> RulesCommand::compiled(const std::string& file)
         return std::nullopt;
     }
 
-    const RuleLanguage::Result r = RuleLanguage::parse(*text);
+    const RuleLanguage::Result result = RuleLanguage::parse(*text);
 
-    for (const Diagnostic& d : r.errors)
+    for (const Diagnostic& d : result.errors)
     {
         std::cerr << file << ":" << d.line << ":" << d.column << ": error: " << d.message << "\n";
     }
 
-    if (!r.ok())
+    if (!result.ok())
     {
-        std::cerr << r.errors.size() << " error(s); nothing was accepted\n";
+        std::cerr << result.errors.size() << " error(s); nothing was accepted\n";
         return std::nullopt;
     }
 
     Json list = Json::Array();
 
-    for (const ComplianceRule& rule : r.rules)
+    for (const ComplianceRule& rule : result.rules)
     {
         list.push(RuleParser::toJson(rule));
     }
@@ -133,23 +133,23 @@ std::optional<Json> RulesCommand::compiled(const std::string& file)
 
 int RulesCommand::check(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet rules check", "Checks a rule file");
-    p.add({ "json", "", "Print the compiled rules as the JSON the server stores", "" }).positionals(1, 1, "FILE");
+    CommandLine line("updraftctl fleet rules check", "Checks a rule file");
+    line.add({ "json", "", "Print the compiled rules as the JSON the server stores", "" }).positionals(1, 1, "FILE");
 
     std::string why;
-    if (!p.parse(args, &why) || p.helpRequested())
+    if (!line.parse(args, &why) || line.helpRequested())
     {
         return usage(why);
     }
 
-    const auto rules = compiled(p.positional()[0]);
+    const auto rules = compiled(line.positional()[0]);
 
     if (!rules)
     {
         return kFail;
     }
 
-    if (p.isSet("json"))
+    if (line.isSet("json"))
     {
         std::cout << Json().set("rules", *rules).dump(2) << "\n";
     }
@@ -181,17 +181,17 @@ Json RulesCommand::merged(const Json& theirs, const Json& mine, int* replaced)
             continue;
         }
 
-        Json r = *it->second;
+        Json second = *it->second;
 
         for (const char* kept : { "fix", "notice" })
         {
-            if (old.contains(kept) && !r.contains(kept))
+            if (old.contains(kept) && !second.contains(kept))
             {
-                r.set(kept, old[kept]); // the text of a rule has no word for them
+                second.set(kept, old[kept]); // the text of a rule has no word for them
             }
         }
 
-        out.push(std::move(r));
+        out.push(std::move(second));
         fresh.erase(it);
         ++*replaced;
     }
@@ -209,8 +209,8 @@ Json RulesCommand::merged(const Json& theirs, const Json& mine, int* replaced)
 
 int RulesCommand::put(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet rules put", "Sends rules to the fleet server");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet rules put", "Sends rules to the fleet server");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -220,27 +220,27 @@ int RulesCommand::put(const std::vector<std::string>& args)
         .positionals(1, 1, "FILE");
     std::string why;
 
-    if (!p.parse(args, &why) || p.helpRequested())
+    if (!line.parse(args, &why) || line.helpRequested())
     {
         return usage(why);
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return usage(why);
     }
 
-    const auto rules = compiled(p.positional()[0]);
+    const auto rules = compiled(line.positional()[0]);
 
     if (!rules)
     {
         return kFail;
     }
 
-    const std::string server = p.value("server");
-    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = line.value("server");
+    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
     // as the server sent it: what is cleaned for a terminal would change the scripts of the rules that stay
     const auto now = FleetCommand::callRaw(server, token, "GET", "/admin/rules", {}, &why);
 
@@ -376,9 +376,9 @@ bool RulesCommand::readRecords(const std::vector<std::string>& paths, const std:
 
 int RulesCommand::fromOsv(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet rules from-osv",
-                  "Rules for versions with known vulnerabilities, from downloaded OSV records");
-    p.add(
+    CommandLine line("updraftctl fleet rules from-osv",
+                     "Rules for versions with known vulnerabilities, from downloaded OSV records");
+    line.add(
     {
         "ecosystem", "name",
         "The records' ecosystem, with the release for a distribution: Debian:13, Ubuntu:24.04:LTS, npm", ""
@@ -406,7 +406,7 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
         .positionals(1, 1000, "FILE-OR-FOLDER ...");
     std::string why;
 
-    if (!p.parse(args, &why) || p.helpRequested())
+    if (!line.parse(args, &why) || line.helpRequested())
     {
         return usage(why);
     }
@@ -416,7 +416,7 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
 
     for (const bool product : { false, true })
     {
-        for (const std::string& v : p.values(product ? "product" : "package"))
+        for (const std::string& v : line.values(product ? "product" : "package"))
         {
             const std::size_t eq = v.rfind('=');
 
@@ -427,21 +427,21 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
 
             subjects.push_back(
             {
-                p.value("ecosystem"), v.substr(0, eq), eq == std::string::npos ? v : v.substr(eq + 1), product,
-                p.value("group"), p.isSet("unfixed")
+                line.value("ecosystem"), v.substr(0, eq), eq == std::string::npos ? v : v.substr(eq + 1), product,
+                line.value("group"), line.isSet("unfixed")
             });
             packages.push_back(subjects.back().package);
         }
     }
 
-    if (subjects.empty() || p.value("ecosystem").empty())
+    if (subjects.empty() || line.value("ecosystem").empty())
     {
         return usage("from-osv needs --ecosystem and at least one --package or --product");
     }
 
     std::map<std::string, Record> found;
 
-    if (!readRecords(p.positional(), packages, &found, &why))
+    if (!readRecords(line.positional(), packages, &found, &why))
     {
         return fail(why);
     }
@@ -463,15 +463,15 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
 
     for (const VulnRule::Subject& s : subjects)
     {
-        const VulnRule::Result r = VulnRule::make(s, records);
+        const VulnRule::Result result = VulnRule::make(s, records);
 
-        if (!r.ok())
+        if (!result.ok())
         {
-            return fail(r.problem);
+            return fail(result.problem);
         }
 
-        text += r.text;
-        notes += r.note;
+        text += result.text;
+        notes += result.note;
     }
 
     std::cerr << notes;

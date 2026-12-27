@@ -14,8 +14,8 @@ std::string SavedSession::origin(const std::string& server)
 std::optional<std::string> SavedSession::readToken(secret_store::SecretStore& store, const std::string& kind,
                                                    const std::string& at)
 {
-    auto t = at.empty() ? std::nullopt : store.get(kind + at);
-    return t && !t->empty() && t->find_first_of("\r\n") == std::string::npos ? t : std::nullopt;
+    auto nullopt = at.empty() ? std::nullopt : store.get(kind + at);
+    return nullopt && !nullopt->empty() && nullopt->find_first_of("\r\n") == std::string::npos ? nullopt : std::nullopt;
 }
 
 std::optional<std::string> SavedSession::token(secret_store::SecretStore& store, const std::string& server)

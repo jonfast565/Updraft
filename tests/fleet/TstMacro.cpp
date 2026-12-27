@@ -47,13 +47,13 @@ std::string refusal(const std::string& steps, const std::string& head = R"("name
 
 DesktopGrant grant(DesktopGrant::Scope scope = DesktopGrant::Scope::View)
 {
-    DesktopGrant g;
-    g.session = DesktopGrant::newSession();
-    g.scope = scope;
-    g.minutes = 20;
-    g.viewerKey = base::Crypto::randomBytes(32);
-    g.relay = "wss://fleet.example.com:8445";
-    return g;
+    DesktopGrant desktopGrant;
+    desktopGrant.session = DesktopGrant::newSession();
+    desktopGrant.scope = scope;
+    desktopGrant.minutes = 20;
+    desktopGrant.viewerKey = base::Crypto::randomBytes(32);
+    desktopGrant.relay = "wss://fleet.example.com:8445";
+    return desktopGrant;
 }
 
 }
@@ -64,15 +64,15 @@ public:
     void readsThePlansExample()
     {
         std::string why;
-        const auto m = Macro::parse(kPlan, &why);
-        REQUIRE_MESSAGE(m, why);
-        UPDRAFT_COMPARE(m->steps.size(), std::size_t(9));
-        UPDRAFT_COMPARE(m->steps[3].keys.text(), std::string("ctrl+shift+p"));
-        UPDRAFT_COMPARE(m->characters(), 7);
-        UPDRAFT_COMPARE(m->durationMs(), std::int64_t(200 + 140 + 500 + 40 + 84 + 30 + 460));
-        const auto again = Macro::parse(Macro::pretty(*m), &why);
+        const auto macro = Macro::parse(kPlan, &why);
+        REQUIRE_MESSAGE(macro, why);
+        UPDRAFT_COMPARE(macro->steps.size(), std::size_t(9));
+        UPDRAFT_COMPARE(macro->steps[3].keys.text(), std::string("ctrl+shift+p"));
+        UPDRAFT_COMPARE(macro->characters(), 7);
+        UPDRAFT_COMPARE(macro->durationMs(), std::int64_t(200 + 140 + 500 + 40 + 84 + 30 + 460));
+        const auto again = Macro::parse(Macro::pretty(*macro), &why);
         REQUIRE_MESSAGE(again, why);
-        UPDRAFT_COMPARE(Macro::toJson(*again).dump(), Macro::toJson(*m).dump());
+        UPDRAFT_COMPARE(Macro::toJson(*again).dump(), Macro::toJson(*macro).dump());
     }
 
     void refusesWithAReason()
@@ -364,11 +364,11 @@ public:
 
         for (const auto& [key, value] : bad)
         {
-            base::Json o = good;
-            o.set(key, value);
-            DesktopGrant g;
+            base::Json json = good;
+            json.set(key, value);
+            DesktopGrant grant;
             std::string why;
-            REQUIRE_MESSAGE(!DesktopGrant::read(o, &g, &why), key);
+            REQUIRE_MESSAGE(!DesktopGrant::read(json, &grant, &why), key);
             REQUIRE(!why.empty());
         }
 
@@ -379,8 +379,8 @@ public:
     {
         const auto me = test::Operator::everything();
         std::string why;
-        const auto m = Macro::parse(kPlan, &why);
-        auto built = CommandBuilder::buildMacro(*m, { true, {}, {} }, base::Time::now(), 0);
+        const auto macro = Macro::parse(kPlan, &why);
+        auto built = CommandBuilder::buildMacro(*macro, { true, {}, {} }, base::Time::now(), 0);
         REQUIRE_MESSAGE(built.command, built.error);
         REQUIRE(built.command->expires - built.command->issued <=
                 std::chrono::minutes(16)); // it is for what is in front now
@@ -395,24 +395,24 @@ public:
             {}
         };
 
-        const auto v = CommandVerifier::verify(envelope, test::Operators::trust({ &me }), ctx);
-        REQUIRE_MESSAGE(v.command, v.error);
-        UPDRAFT_COMPARE(Macro::toJson(v.command->macro).dump(), Macro::toJson(*m).dump());
+        const auto verified = CommandVerifier::verify(envelope, test::Operators::trust({ &me }), ctx);
+        REQUIRE_MESSAGE(verified.command, verified.error);
+        UPDRAFT_COMPARE(Macro::toJson(verified.command->macro).dump(), Macro::toJson(*macro).dump());
 
         built.command->account = me.id();
-        base::Json o = *base::Json::parse(CommandCodec::encode(*built.command));
-        o.set("action", "pause");
-        REQUIRE(!CommandCodec::decode(o.dump(), &why)); // a macro only with its own action
+        base::Json parsed = *base::Json::parse(CommandCodec::encode(*built.command));
+        parsed.set("action", "pause");
+        REQUIRE(!CommandCodec::decode(parsed.dump(), &why)); // a macro only with its own action
     }
 
     void ticketsDifferBySideSessionAndKey()
     {
-        const std::string s = DesktopGrant::newSession();
-        UPDRAFT_COMPARE(RelayTicket::agent("k", s), RelayTicket::agent("k", s));
-        REQUIRE(RelayTicket::agent("k", s) != RelayTicket::viewer("k", s));
-        REQUIRE(RelayTicket::agent("k", s) != RelayTicket::agent("k2", s));
-        REQUIRE(RelayTicket::agent("k", s) != RelayTicket::agent("k", DesktopGrant::newSession()));
-        UPDRAFT_COMPARE(RelayTicket::agent(std::string(200, 'k'), s).size(), std::size_t(64));
+        const std::string session = DesktopGrant::newSession();
+        UPDRAFT_COMPARE(RelayTicket::agent("k", session), RelayTicket::agent("k", session));
+        REQUIRE(RelayTicket::agent("k", session) != RelayTicket::viewer("k", session));
+        REQUIRE(RelayTicket::agent("k", session) != RelayTicket::agent("k2", session));
+        REQUIRE(RelayTicket::agent("k", session) != RelayTicket::agent("k", DesktopGrant::newSession()));
+        UPDRAFT_COMPARE(RelayTicket::agent(std::string(200, 'k'), session).size(), std::size_t(64));
     }
 
     // What a machine signs for a session holds for that session, its two keys, that machine and that kind of session.
@@ -420,10 +420,10 @@ public:
     {
         const auto me = base::Crypto::generateKeyPair();
         const auto other = base::Crypto::generateKeyPair();
-        const std::string t = SessionProof::text("s", "v", "h", "m");
-        const std::string signature = Signature::make(DocumentKind::Session, t, me.secretKey)->signature;
-        REQUIRE(SessionProof::approvedBy(me.publicKey, signature, t));
-        REQUIRE(!SessionProof::approvedBy(other.publicKey, signature, t));
+        const std::string text = SessionProof::text("s", "v", "h", "m");
+        const std::string signature = Signature::make(DocumentKind::Session, text, me.secretKey)->signature;
+        REQUIRE(SessionProof::approvedBy(me.publicKey, signature, text));
+        REQUIRE(!SessionProof::approvedBy(other.publicKey, signature, text));
 
         for (const std::string& no :
         {
@@ -434,11 +434,11 @@ public:
             REQUIRE(!SessionProof::approvedBy(me.publicKey, signature, no));
         }
 
-        REQUIRE(!SessionProof::approvedBy(me.publicKey, base::Crypto::sign(t, me.secretKey),
-                                          t)); // no word on what it is for
+        REQUIRE(!SessionProof::approvedBy(me.publicKey, base::Crypto::sign(text, me.secretKey),
+                                          text)); // no word on what it is for
         REQUIRE(!SessionProof::approvedBy(me.publicKey,
-                                          Signature::make(DocumentKind::Machine, t, me.secretKey)->signature,
-                                          t)); // a report's signature
+                                          Signature::make(DocumentKind::Machine, text, me.secretKey)->signature,
+                                          text)); // a report's signature
     }
 };
 

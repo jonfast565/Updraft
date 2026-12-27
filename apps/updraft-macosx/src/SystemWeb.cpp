@@ -19,8 +19,8 @@ std::unique_ptr<legacy::Stream> SystemWeb::fetch(const legacy::Address& file, co
         return nullptr;
     }
 
-    auto s = std::make_unique<Answer>(file, own, patience);
-    return s->ask(answer, why) ? std::move(s) : nullptr;
+    auto otherAnswer = std::make_unique<Answer>(file, own, patience);
+    return otherAnswer->ask(answer, why) ? std::move(otherAnswer) : nullptr;
 }
 
 } // namespace updraft::macosx

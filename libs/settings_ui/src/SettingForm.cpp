@@ -480,16 +480,16 @@ QString SettingForm::whyNot() const
 
 void SettingForm::save()
 {
-    const Json v = value();
+    const Json json = value();
 
-    if (v.isNull() || !m_save)
+    if (json.isNull() || !m_save)
     {
         return;
     }
 
     m_busy = true;
     emit changed();
-    m_save(v);
+    m_save(json);
 }
 
 } // namespace updraft::settings_ui

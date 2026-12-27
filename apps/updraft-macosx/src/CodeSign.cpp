@@ -21,10 +21,11 @@ constexpr int kPatience = 5 * 60; // every file of a large application is read
 
 bool atLeast(int major, int minor) // Darwin's version: 11 is Mac OS X 10.7
 {
-    utsname u;
+    utsname otherUtsname;
     int a = 0;
     int b = 0;
-    return uname(&u) == 0 && std::sscanf(u.release, "%d.%d", &a, &b) == 2 && (a > major || (a == major && b >= minor));
+    return uname(&otherUtsname) == 0 && std::sscanf(otherUtsname.release, "%d.%d", &a, &b) == 2 &&
+           (a > major || (a == major && b >= minor));
 }
 
 } // namespace
@@ -54,19 +55,19 @@ std::string CodeSign::package(const std::string& file, const std::string& team)
     MacOSXHost host;
     const std::string folder = file.substr(0, file.rfind('/'));
     const std::string said = file + ".signer";
-    const legacy::RunResult r = MacOSXHost::execute(
+    const legacy::RunResult result = MacOSXHost::execute(
         { "/bin/sh", "-c", "/usr/sbin/pkgutil --check-signature \"$0\" > \"$1\" 2>/dev/null", file, said }, folder,
         kPatience);
     std::string why;
     const std::string answer = legacy::Files::read(host, said, 64 * 1024, &why).value_or("");
     host.remove(said);
 
-    if (r.end != legacy::RunResult::End::Exited)
+    if (result.end != legacy::RunResult::End::Exited)
     {
         return "The signature check did not finish";
     }
 
-    if (r.exitCode != 0)
+    if (result.exitCode != 0)
     {
         return "It is not validly signed";
     }
@@ -91,20 +92,20 @@ std::string CodeSign::application(const std::string& path, const std::string& te
 
     constexpr int kUnmet = 3; // validly signed, but not what was asked for
     const std::string by = "=anchor apple generic and certificate leaf[subject.OU] = \"" + team + "\"";
-    const legacy::RunResult r =
+    const legacy::RunResult result =
         MacOSXHost::execute({ kCodesign, "--verify", "--deep", "--strict", "-R", by, path }, "/", kPatience);
 
-    if (r.end != legacy::RunResult::End::Exited)
+    if (result.end != legacy::RunResult::End::Exited)
     {
         return "The signature check did not finish";
     }
 
-    if (r.exitCode == kUnmet)
+    if (result.exitCode == kUnmet)
     {
         return "It is not signed by team " + team;
     }
 
-    return r.exitCode == 0 ? std::string() : "It is not validly signed, or it was changed after it was signed";
+    return result.exitCode == 0 ? std::string() : "It is not validly signed, or it was changed after it was signed";
 }
 
 } // namespace updraft::macosx

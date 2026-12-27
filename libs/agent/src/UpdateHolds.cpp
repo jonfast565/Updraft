@@ -200,12 +200,12 @@ std::map<std::string, std::string> UpdateHolds::values() const
 
 UpdateHolds UpdateHolds::read(std::string_view json)
 {
-    UpdateHolds h;
-    const auto o = Json::parse(json);
+    UpdateHolds holds;
+    const auto parsed = Json::parse(json);
 
-    if (!o || !o->isObject() || !(*o)["kbs"].isObject() || !(*o)["written"].isArray())
+    if (!parsed || !parsed->isObject() || !(*parsed)["kbs"].isObject() || !(*parsed)["written"].isArray())
     {
-        return h;
+        return holds;
     }
 
     const auto day = [](const Json& v)
@@ -213,33 +213,33 @@ UpdateHolds UpdateHolds::read(std::string_view json)
         return v.isString() && (v.asString().empty() || Packages::validDay(v.asString()));
     };
 
-    for (const auto& [kb, until] : (*o)["kbs"].object())
+    for (const auto& [kb, until] : (*parsed)["kbs"].object())
     {
         if (!Packages::validKb(kb) || !day(until))
         {
             return {};
         }
 
-        h.m_kbs[kb] = until.asString();
+        holds.m_kbs[kb] = until.asString();
     }
 
-    for (const Json& w : (*o)["written"].array())
+    for (const Json& w : (*parsed)["written"].array())
     {
         if (!day(w) || w.asString().empty())
         {
             return {};
         }
 
-        h.m_written.push_back(w.asString());
+        holds.m_written.push_back(w.asString());
     }
 
-    if (!day((*o)["until"]))
+    if (!day((*parsed)["until"]))
     {
         return {};
     }
 
-    h.m_until = (*o)["until"].asString();
-    return h;
+    holds.m_until = (*parsed)["until"].asString();
+    return holds;
 }
 
 std::string UpdateHolds::dump() const

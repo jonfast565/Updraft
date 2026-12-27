@@ -128,17 +128,17 @@ public:
     {
         std::string why;
         const Json full = AgentSettingsRunning::json(kFull);
-        const auto c = AgentConfig::fromJson(full.dump(), &why);
+        const auto config = AgentConfig::fromJson(full.dump(), &why);
         const auto bare = AgentConfig::fromJson(
             AgentSettingsRunning::json(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"x/y"})").dump(),
             &why);
-        REQUIRE_MESSAGE((c && bare), why);
+        REQUIRE_MESSAGE((config && bare), why);
         int seen = 0;
 
         for (const auto* e : LocalSettings::all())
         {
             const Json said = SettingsSchema::at(full, e->path);
-            const Json does = SettingValues::at(*c, e->path);
+            const Json does = SettingValues::at(*config, e->path);
 
             if (does.isNull())
             {
@@ -196,12 +196,12 @@ public:
 
     void aRunningAgentTakesItOver()
     {
-        AgentSettingsRunning a(R"(,"scripts":{"enabled":false})");
-        const auto rows = a.rows();
+        AgentSettingsRunning running(R"(,"scripts":{"enabled":false})");
+        const auto rows = running.rows();
         REQUIRE(rows.find("scripts.enabled")->source == SettingRow::Source::Here);
         REQUIRE(rows.find("terminal.enabled")->value == Json(false));
 
-        const SettingsEdit e
+        const SettingsEdit edit
         {
             rows.version,
             {
@@ -210,42 +210,42 @@ public:
             }
         };
 
-        REQUIRE(a.change(e, std::string(64, '0')).exitCode == OwnFile::Refused);
-        const auto done = a.change(e);
+        REQUIRE(running.change(edit, std::string(64, '0')).exitCode == OwnFile::Refused);
+        const auto done = running.change(edit);
         REQUIRE_MESSAGE(done.exitCode == 0, done.output);
-        REQUIRE(a.change(e).exitCode == OwnFile::Stale);
+        REQUIRE(running.change(edit).exitCode == OwnFile::Stale);
         const auto good = [](const Json& v)
         {
-            const auto r = SettingRows::fromJson(v["settings"]);
-            return !v["waiting"].asBool() && r->find("scripts.enabled")->value == Json(true) &&
-                   r->find("github_token")->value == LocalSettings::kept();
+            const auto readRows = SettingRows::fromJson(v["settings"]);
+            return !v["waiting"].asBool() && readRows->find("scripts.enabled")->value == Json(true) &&
+                   readRows->find("github_token")->value == LocalSettings::kept();
         };
 
-        REQUIRE(a.answers(good));
+        REQUIRE(running.answers(good));
         const auto isInHistory = [](const Json& v)
         {
             return Text::contains(
                 v.dump(), "settings changed on this computer: Scripts: Allowed, Where updates come from: GitHub token");
         };
 
-        REQUIRE(a.answers(isInHistory, "history", ""));
-        REQUIRE(!Text::contains(a.last.dump(), "very-secret"));
+        REQUIRE(running.answers(isInHistory, "history", ""));
+        REQUIRE(!Text::contains(running.last.dump(), "very-secret"));
     }
 
     void whatTheAgentCannotStartWithIsTakenBack()
     {
-        AgentSettingsRunning a;
-        const std::string before = read(a.file);
+        AgentSettingsRunning running;
+        const std::string before = read(running.file);
         REQUIRE(Fs::writeFileAtomic(
-            a.file, AgentSettingsRunning::json(before).set("install_mode", "never").dump(2))); // by hand
-        REQUIRE(OwnFile::tell(a.file));
+            running.file, AgentSettingsRunning::json(before).set("install_mode", "never").dump(2))); // by hand
+        REQUIRE(OwnFile::tell(running.file));
         const auto good = [](const Json& v)
         {
             return Text::contains(v["undone"].asString(), "install_mode");
         };
 
-        REQUIRE(a.answers(good));
-        REQUIRE(read(a.file) == before);
+        REQUIRE(running.answers(good));
+        REQUIRE(read(running.file) == before);
     }
 
     void choicesAreThisComputers()
@@ -273,14 +273,15 @@ public:
         const std::string text = R"({"server":"https://f.example.org","root":"pem","code":"A-B"})";
         REQUIRE(Fs::writeFileAtomic(file, text, Fs::Access::Private));
         std::string why;
-        Enrolment::Request r;
-        REQUIRE((!Enrolment::read(file, std::string(64, '0'), &r, &why) && r.server.empty()));
-        REQUIRE((Enrolment::read(file, base::Crypto::sha256Hex(text), &r, &why) &&
-                 r.server == "https://f.example.org" && r.root == "pem" && r.code == "A-B"));
-        r.config = dir.path() + "/agent.json";
-        REQUIRE((!Enrolment::prepare(r, &why) && Text::contains(why, "root certificate") && !Fs::existsAny(r.config)));
+        Enrolment::Request request;
+        REQUIRE((!Enrolment::read(file, std::string(64, '0'), &request, &why) && request.server.empty()));
+        REQUIRE((Enrolment::read(file, base::Crypto::sha256Hex(text), &request, &why) &&
+                 request.server == "https://f.example.org" && request.root == "pem" && request.code == "A-B"));
+        request.config = dir.path() + "/agent.json";
+        REQUIRE((!Enrolment::prepare(request, &why) && Text::contains(why, "root certificate") &&
+                 !Fs::existsAny(request.config)));
         REQUIRE(Fs::writeFileAtomic(file, "{}", Fs::Access::Private));
-        REQUIRE(!Enrolment::read(file, base::Crypto::sha256Hex("{}"), &r, &why));
+        REQUIRE(!Enrolment::read(file, base::Crypto::sha256Hex("{}"), &request, &why));
     }
 
     void localChangesDoNotCountAsStarts()
@@ -295,10 +296,11 @@ public:
                                     .set("state_dir", dir.path())
                                     .dump(),
                                 Fs::Access::Private));
-        SettingsKeeper k;
-        k.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, AgentSettingsRunning::json(R"({"keep_packages":9})") });
-        REQUIRE(k.onTrial());
-        REQUIRE(Fs::writeFileAtomic(kept, k.dump()));
+        SettingsKeeper keeper;
+        keeper.offer(
+            { SettingsSchema::Part::Everyday, 1, "m", {}, AgentSettingsRunning::json(R"({"keep_packages":9})") });
+        REQUIRE(keeper.onTrial());
+        REQUIRE(Fs::writeFileAtomic(kept, keeper.dump()));
         std::string why;
         const CentralSettings::Log quiet = [](const std::string&, const std::string&) {};
 

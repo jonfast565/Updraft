@@ -27,9 +27,9 @@ class TstAutomationApprover
     static Json json(const std::string& text)
     {
         std::string why;
-        const auto j = Json::parse(text, &why);
-        REQUIRE_MESSAGE(j, (why + text));
-        return *j;
+        const auto parsed = Json::parse(text, &why);
+        REQUIRE_MESSAGE(parsed, (why + text));
+        return *parsed;
     }
 
     // A fleet whose server has automation for one real machine, which a person vouched for, and an admin's access key
@@ -99,14 +99,14 @@ class TstAutomationApprover
 
         void vouch()
         {
-            const auto m = OldBench::machine();
+            const auto otherMachine = OldBench::machine();
             const auto mine = certs::Certificate::parse(now().file()->find("sam")->certificates.back().x509, nullptr);
             REQUIRE(mine);
-            const auto a =
-                post("/admin/machines/" + machine + "/vouch",
-                     Json().set("vouch", certs::MachineVouch::make(machine, m.key, MachineName::reported(listed()),
-                                                                   *mine, sam, Time::now())));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
+            const auto answer = post("/admin/machines/" + machine + "/vouch",
+                                     Json().set("vouch", certs::MachineVouch::make(machine, otherMachine.key,
+                                                                                   MachineName::reported(listed()),
+                                                                                   *mine, sam, Time::now())));
+            REQUIRE_MESSAGE(answer.status == 200, answer.text);
         }
 
         std::string accessKey(const std::string& scopes, const std::string& name = "bot")
@@ -118,14 +118,14 @@ class TstAutomationApprover
                 list.push(w);
             }
 
-            const auto a = s->call("POST", "/admin/access-keys", eve,
-                                   Json()
-                                       .set("password", test::AccountsServer::kPassword)
-                                       .set("name", name)
-                                       .set("scopes", list)
-                                       .set("days", 30));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-            return a.body["key"].asString();
+            const auto answer = s->call("POST", "/admin/access-keys", eve,
+                                        Json()
+                                            .set("password", test::AccountsServer::kPassword)
+                                            .set("name", name)
+                                            .set("scopes", list)
+                                            .set("days", 30));
+            REQUIRE_MESSAGE(answer.status == 200, answer.text);
+            return answer.body["key"].asString();
         }
 
         void grant(std::vector<std::string> may =
@@ -142,8 +142,8 @@ class TstAutomationApprover
                                 std::string());
             };
 
-            const auto a = atTheRoot(approveRequest);
-            REQUIRE_MESSAGE(a.status == 200, a.text);
+            const auto one = atTheRoot(approveRequest);
+            REQUIRE_MESSAGE(one.status == 200, one.text);
         }
 
         struct Said
@@ -155,27 +155,27 @@ class TstAutomationApprover
         Said tool(const std::string& name, const Json& arguments, const std::string& with = {})
         {
             s->clock += 2;
-            const auto a = s->call("POST", "/mcp", with.empty() ? key : with,
-                                   Json()
-                                       .set("jsonrpc", "2.0")
-                                       .set("id", 1)
-                                       .set("method", "tools/call")
-                                       .set("params", Json().set("name", name).set("arguments", arguments)));
+            const auto answer = s->call("POST", "/mcp", with.empty() ? key : with,
+                                        Json()
+                                            .set("jsonrpc", "2.0")
+                                            .set("id", 1)
+                                            .set("method", "tools/call")
+                                            .set("params", Json().set("name", name).set("arguments", arguments)));
 
-            if (a.body.contains("error"))
+            if (answer.body.contains("error"))
             {
-                return { a.body["error"]["message"].asString(), {} };
+                return { answer.body["error"]["message"].asString(), {} };
             }
 
-            const Json& r = a.body["result"];
-            REQUIRE_MESSAGE(r.isObject(), a.text);
+            const Json& result = answer.body["result"];
+            REQUIRE_MESSAGE(result.isObject(), answer.text);
 
-            if (r["isError"].asBool())
+            if (result["isError"].asBool())
             {
-                return { r["content"][0]["text"].asString(), {} };
+                return { result["content"][0]["text"].asString(), {} };
             }
 
-            return { {}, r["structuredContent"] };
+            return { {}, result["structuredContent"] };
         }
 
         Json args(const std::string& body = "dir\n", const std::string& on = {}) const
@@ -191,9 +191,9 @@ class TstAutomationApprover
 
         std::string runs(const Json& a)
         {
-            const auto r = tool("run_script", a);
-            REQUIRE_MESSAGE(r.failure.empty(), r.failure);
-            return r.value["id"].asString();
+            const auto currentTool = tool("run_script", a);
+            REQUIRE_MESSAGE(currentTool.failure.empty(), currentTool.failure);
+            return currentTool.value["id"].asString();
         }
 
         std::size_t queued() { return s->call("GET", "/admin/commands", admin).body["commands"].size(); }
@@ -204,93 +204,96 @@ class TstAutomationApprover
     static void refuses(Bench& b, const std::string& tool, const Json& args, const std::string& because)
     {
         const std::size_t before = b.queued();
-        const auto r = b.tool(tool, args);
-        REQUIRE_MESSAGE(Text::contains(r.failure, because), ("'" + r.failure + "' instead of " + because));
+        const auto otherTool = b.tool(tool, args);
+        REQUIRE_MESSAGE(Text::contains(otherTool.failure, because),
+                        ("'" + otherTool.failure + "' instead of " + because));
         UPDRAFT_COMPARE(b.queued(), before);
     }
 
 public:
     void aScriptRunsAndItsOutputIsRead()
     {
-        Bench b;
-        refuses(b, "run_script", b.args(), "it has no certificate");
-        b.grant();
-        UPDRAFT_COMPARE(b.automation()["problem"].asString(), std::string());
-        const std::string id = b.runs(b.args());
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        UPDRAFT_COMPARE(b.ran, 1);
-        UPDRAFT_COMPARE(b.result(id), std::string("applied"));
+        Bench bench;
+        refuses(bench, "run_script", bench.args(), "it has no certificate");
+        bench.grant();
+        UPDRAFT_COMPARE(bench.automation()["problem"].asString(), std::string());
+        const std::string id = bench.runs(bench.args());
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        UPDRAFT_COMPARE(bench.ran, 1);
+        UPDRAFT_COMPARE(bench.result(id), std::string("applied"));
 
-        const Json where = Json().set("command", id).set("machine", b.machine);
-        const auto all = b.tool("get_automatic_output", where);
+        const Json where = Json().set("command", id).set("machine", bench.machine);
+        const auto all = bench.tool("get_automatic_output", where);
         REQUIRE_MESSAGE(all.failure.empty(), all.failure);
         UPDRAFT_COMPARE(test::OrdersBench::text(all.value), std::string(kSaid));
         UPDRAFT_COMPARE(all.value["sealed"].asString(), std::string("opened"));
         // Asked again for what comes after the end: nothing is missing, and that doesn't depend on who asked before.
-        const auto after = b.tool("get_automatic_output", Json(where).set("after", all.value["next"]));
+        const auto after = bench.tool("get_automatic_output", Json(where).set("after", all.value["next"]));
         UPDRAFT_COMPARE(after.value["chunks"].size(), std::size_t(0));
         UPDRAFT_COMPARE(after.value["sealed"].asString(), std::string("opened"));
 
         // So does whoever reads it with updraftctl: with the output alone, and among all results.
         for (const std::vector<std::string>& ask :
              {
-                 std::vector<std::string>{ "fleet", "output", "--command", id, "--machine", b.machine },
+                 std::vector<std::string>{ "fleet", "output", "--command", id, "--machine", bench.machine },
                  { "fleet", "results", id }
              })
         {
             std::vector<std::string> args = ask;
             args.insert(args.end(),
             {
-                "--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile
+                "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin), "--root",
+                bench.rootFile
             });
-            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
-            REQUIRE_MESSAGE(Text::contains(r.output, "all quiet"), (r.output + r.errorOutput));
+            const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+            REQUIRE_MESSAGE(Text::contains(result.output, "all quiet"), (result.output + result.errorOutput));
         }
 
         // Everybody sees that no person signed it, and those who may read scripts see who asked, why, and what ran.
-        const Json listed = b.s->call("GET", "/admin/commands", b.admin).body["commands"][0];
+        const Json listed = bench.s->call("GET", "/admin/commands", bench.admin).body["commands"][0];
         UPDRAFT_COMPARE(listed["automatic"]["reason"].asString(), std::string("to see what is there"));
         REQUIRE(Text::contains(listed["automatic"]["by"].asString(), "eve"));
-        b.s->add("vic", Role::Viewer);
-        const Json seen = b.s->call("GET", "/admin/commands", b.s->token("vic")).body["commands"][0];
+        bench.s->add("vic", Role::Viewer);
+        const Json seen = bench.s->call("GET", "/admin/commands", bench.s->token("vic")).body["commands"][0];
         REQUIRE((seen["automatic"].isObject() && seen["automatic"].size() == 0));
         const auto told = [&](const std::string& scopes)
         {
-            return b.tool("list_commands", Json(Json::Object{}), b.accessKey(scopes, scopes))
+            return bench.tool("list_commands", Json(Json::Object{}), bench.accessKey(scopes, scopes))
                 .value["commands"][0]["automatic"];
         };
 
         const Json little = told("read"); // a key made for reading is told no more than a viewer
         REQUIRE((little.isObject() && little.size() == 0));
         UPDRAFT_COMPARE(told("read private")["reason"].asString(), std::string("to see what is there"));
-        REQUIRE(b.recorded("automation-ran", "to see what is there"));
-        const Json sent = b.s->call("GET", "/admin/commands/" + id + "/script", b.admin).body;
-        fleet::Command c;
-        c.id = id;
-        c.account = "bot";
-        c.sealedScript = base::Crypto::fromBase64Up(sent["sealed"].asString(), 1 << 20).value_or("");
+        REQUIRE(bench.recorded("automation-ran", "to see what is there"));
+        const Json sent = bench.s->call("GET", "/admin/commands/" + id + "/script", bench.admin).body;
+        fleet::Command command;
+        command.id = id;
+        command.account = "bot";
+        command.sealedScript = base::Crypto::fromBase64Up(sent["sealed"].asString(), 1 << 20).value_or("");
         std::string why;
-        const auto read = sealed_script::ScriptSealer::open(c, b.kim, &why);
+        const auto read = sealed_script::ScriptSealer::open(command, bench.kim, &why);
         REQUIRE_MESSAGE(read, why);
         UPDRAFT_COMPARE(read->body, std::string("dir\n"));
         // The output of a person's command is not opened here.
-        const std::string kims = b.send(b.script("ver\n"));
-        REQUIRE(!b.tool("get_automatic_output", Json().set("command", kims).set("machine", b.machine)).failure.empty());
+        const std::string kims = bench.send(bench.script("ver\n"));
+        REQUIRE(!bench.tool("get_automatic_output", Json().set("command", kims).set("machine", bench.machine))
+                     .failure.empty());
     }
 
     // Many newer commands: its output is found all the same. And neither people nor automation take the room of the
     // other.
     void manyCommandsLaterAndAFullQueue()
     {
-        Bench b;
-        b.grant();
-        const std::string id = b.runs(b.args());
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
+        Bench bench;
+        bench.grant();
+        const std::string id = bench.runs(bench.args());
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
         const auto fill = [&](const std::string& name, int count, bool automatic)
         {
             const auto addCommands = [&]
             {
-                auto& db = b.s->server().accounts().store().db();
+                auto& db = bench.s->server().accounts().store().db();
                 for (int i = 0; i < count; ++i)
                 {
                     const std::string one = name + std::to_string(i);
@@ -308,212 +311,217 @@ public:
                 }
             };
 
-            b.s->server().exclusively(addCommands);
+            bench.s->server().exclusively(addCommands);
         };
 
         fill("auto", CommandQueue::kMaxStored - 1, true);
 
         for (const std::vector<std::string>& ask :
              {
-                 std::vector<std::string>{ "fleet", "output", "--command", id, "--machine", b.machine },
+                 std::vector<std::string>{ "fleet", "output", "--command", id, "--machine", bench.machine },
                  { "fleet", "results", id }
              })
         {
             std::vector<std::string> args = ask;
             args.insert(args.end(),
             {
-                "--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile
+                "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin), "--root",
+                bench.rootFile
             });
-            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
-            REQUIRE_MESSAGE(Text::contains(r.output, "all quiet"), (r.output + r.errorOutput));
+            const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+            REQUIRE_MESSAGE(Text::contains(result.output, "all quiet"), (result.output + result.errorOutput));
         }
 
-        refuses(b, "run_script", b.args(), "keeps as many commands of automation");
-        REQUIRE(!b.send(b.script("ver\n")).empty());
+        refuses(bench, "run_script", bench.args(), "keeps as many commands of automation");
+        REQUIRE(!bench.send(bench.script("ver\n")).empty());
 
         const auto dropCommands = [&]
         {
-            REQUIRE(b.s->server().accounts().store().db().execute("DELETE FROM commands WHERE account = 'auto'"));
+            REQUIRE(bench.s->server().accounts().store().db().execute("DELETE FROM commands WHERE account = 'auto'"));
         };
 
-        b.s->server().exclusively(dropCommands);
+        bench.s->server().exclusively(dropCommands);
         fill("people", CommandQueue::kMaxStored - 1, false);
-        b.runs(b.args());
+        bench.runs(bench.args());
     }
 
     // Neither a session, nor the shared token, nor a key without the tick.
     void onlyAKeyMadeForItRunsSomething()
     {
-        Bench b;
-        b.grant();
+        Bench bench;
+        bench.grant();
 
         const Json body =
             Json()
                 .set("reason", "why")
-                .set("command", Json().set("action", "check-now").set("machines", Json(Json::Array{ b.machine })));
-        for (const std::string& who : { b.admin, b.eve, std::string("shared"), b.key })
+                .set("command", Json().set("action", "check-now").set("machines", Json(Json::Array{ bench.machine })));
+        for (const std::string& who : { bench.admin, bench.eve, std::string("shared"), bench.key })
         {
-            const auto a = b.s->call("POST", "/admin/automation/run", who, body);
-            REQUIRE_MESSAGE((a.status == 403 || a.status == 401), a.text);
+            const auto answer = bench.s->call("POST", "/admin/automation/run", who, body);
+            REQUIRE_MESSAGE((answer.status == 403 || answer.status == 401), answer.text);
         }
 
-        const std::string other = b.accessKey("read private change approve", "no-run");
-        REQUIRE(!b.tool("run_script", b.args(), other).failure.empty());
-        UPDRAFT_COMPARE(b.queued(), std::size_t(0));
+        const std::string other = bench.accessKey("read private change approve", "no-run");
+        REQUIRE(!bench.tool("run_script", bench.args(), other).failure.empty());
+        UPDRAFT_COMPARE(bench.queued(), std::size_t(0));
         // Only an admin hands it on, and it ends with their role.
-        b.s->add("oli", Role::Operator);
-        const auto a =
-            b.s->call("POST", "/admin/access-keys", b.s->token("oli"),
-                      json(R"({"password":"made up for tests","name":"x","scopes":["read","run"],"days":3})"));
-        UPDRAFT_COMPARE(a.status, 400);
+        bench.s->add("oli", Role::Operator);
+        const auto answer =
+            bench.s->call("POST", "/admin/access-keys", bench.s->token("oli"),
+                          json(R"({"password":"made up for tests","name":"x","scopes":["read","run"],"days":3})"));
+        UPDRAFT_COMPARE(answer.status, 400);
         const auto lowerRole = [&]
         {
-            auto& store = b.s->server().accounts().store();
+            auto& store = bench.s->server().accounts().store();
             auto eve = *store.byName("eve");
             eve.role = Role::Operator;
             REQUIRE(store.save(eve));
         };
 
-        b.s->server().exclusively(lowerRole);
-        REQUIRE(!b.tool("run_script", b.args()).failure.empty());
-        UPDRAFT_COMPARE(b.queued(), std::size_t(0));
+        bench.s->server().exclusively(lowerRole);
+        REQUIRE(!bench.tool("run_script", bench.args()).failure.empty());
+        UPDRAFT_COMPARE(bench.queued(), std::size_t(0));
     }
 
     void whatIsNotGrantedIsNotApproved()
     {
-        Bench b;
-        b.grant({ "command:run-script", "command:restart" });
-        refuses(b, "run_script", b.args("dir\n", kStranger), "not granted for the machine");
-        refuses(b, "run_action",
-                Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{ b.machine })),
-                "may not approve that (check-now)");
-        refuses(b, "run_script", b.args().set("reason", " "), "say why");
-        refuses(b, "run_script", b.args().set("valid_minutes", 5000), "240");
-        REQUIRE(!b.tool("run_script", json(R"({"interpreter":"cmd","body":"dir","reason":"why","all":true})"))
+        Bench bench;
+        bench.grant({ "command:run-script", "command:restart" });
+        refuses(bench, "run_script", bench.args("dir\n", kStranger), "not granted for the machine");
+        refuses(
+            bench, "run_action",
+            Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{ bench.machine })),
+            "may not approve that (check-now)");
+        refuses(bench, "run_script", bench.args().set("reason", " "), "say why");
+        refuses(bench, "run_script", bench.args().set("valid_minutes", 5000), "240");
+        REQUIRE(!bench.tool("run_script", json(R"({"interpreter":"cmd","body":"dir","reason":"why","all":true})"))
                      .failure.empty());
         // An action that needs two people.
-        b.fleet.file = *TrustFile::parse(*Fs::readFile(b.updates + "/trust.json", 1 << 20), nullptr);
-        b.fleet.file.twoPersonActions = { "restart" };
-        b.publishFleet();
-        refuses(b, "run_action",
-                Json().set("what", "restart").set("reason", "why").set("machines", Json(Json::Array{ b.machine })),
+        bench.fleet.file = *TrustFile::parse(*Fs::readFile(bench.updates + "/trust.json", 1 << 20), nullptr);
+        bench.fleet.file.twoPersonActions = { "restart" };
+        bench.publishFleet();
+        refuses(bench, "run_action",
+                Json().set("what", "restart").set("reason", "why").set("machines", Json(Json::Array{ bench.machine })),
                 "Two people");
-        b.runs(b.args());
+        bench.runs(bench.args());
     }
 
     // The same key granted as a person's could do everything a person may. It does nothing.
     void aKeyThatIsNoAutomationApprovesNothing()
     {
-        Bench b;
-        b.grant({ "command:run-script" }, Account::Kind::Person);
-        refuses(b, "run_script", b.args(), "no automation");
-        REQUIRE(Text::contains(b.automation()["problem"].asString(), "no automation"));
+        Bench bench;
+        bench.grant({ "command:run-script" }, Account::Kind::Person);
+        refuses(bench, "run_script", bench.args(), "no automation");
+        REQUIRE(Text::contains(bench.automation()["problem"].asString(), "no automation"));
     }
 
     void aScriptNeedsAVouch()
     {
-        Bench b(true, false);
-        b.grant();
-        refuses(b, "run_script", b.args(), "Nobody has vouched");
-        refuses(b, "run_action",
-                Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{ b.machine })),
-                "Nobody has vouched");
-        b.vouch();
-        b.runs(b.args());
+        Bench bench(true, false);
+        bench.grant();
+        refuses(bench, "run_script", bench.args(), "Nobody has vouched");
+        refuses(
+            bench, "run_action",
+            Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{ bench.machine })),
+            "Nobody has vouched");
+        bench.vouch();
+        bench.runs(bench.args());
     }
 
     // A machine that took another name: an AI picks machines by what they call themselves, so nothing is sent there
     // until a person looked at it.
     void aMachineHasTheNameSomebodyVouchedFor()
     {
-        Bench b;
-        b.grant();
-        UPDRAFT_COMPARE(MachineName::reported(b.listed()), std::string("OLDPC"));
-        const std::string before = b.runs(b.args());
+        Bench bench;
+        bench.grant();
+        UPDRAFT_COMPARE(MachineName::reported(bench.listed()), std::string("OLDPC"));
+        const std::string before = bench.runs(bench.args());
         const auto action = [&](const char* what)
         {
-            return Json().set("what", what).set("reason", "why").set("machines", Json(Json::Array{ b.machine }));
+            return Json().set("what", what).set("reason", "why").set("machines", Json(Json::Array{ bench.machine }));
         };
 
         const auto setHostname = [&]
         {
-            REQUIRE(b.s->server().accounts().store().db().execute(
-                "UPDATE machine_names SET hostname = 'DC01' WHERE machine = ?", { b.machine }));
+            REQUIRE(bench.s->server().accounts().store().db().execute(
+                "UPDATE machine_names SET hostname = 'DC01' WHERE machine = ?", { bench.machine }));
         };
 
-        b.s->server().exclusively(setHostname); // as if it had reported that
-        UPDRAFT_COMPARE(MachineName::reported(b.listed()), std::string("DC01"));
-        refuses(b, "run_script", b.args(), "vouched for the name");
-        refuses(b, "run_script", b.args(), "Draft it"); // the other way: a person signs it
+        bench.s->server().exclusively(setHostname); // as if it had reported that
+        UPDRAFT_COMPARE(MachineName::reported(bench.listed()), std::string("DC01"));
+        refuses(bench, "run_script", bench.args(), "vouched for the name");
+        refuses(bench, "run_script", bench.args(), "Draft it"); // the other way: a person signs it
 
         for (const char* what : { "check-now", "restart" })
         {
-            refuses(b, "run_action", action(what), "vouched for the name");
+            refuses(bench, "run_action", action(what), "vouched for the name");
         }
 
-        const auto stopped =
-            b.tool("control_automatic_command", Json().set("command", before).set("op", "stop").set("reason", "why"));
+        const auto stopped = bench.tool("control_automatic_command",
+                                        Json().set("command", before).set("op", "stop").set("reason", "why"));
         REQUIRE_MESSAGE(stopped.failure.empty(), stopped.failure);
-        b.vouch();
-        REQUIRE(b.tool("run_action", action("check-now")).failure.empty());
-        UPDRAFT_COMPARE(
-            b.s->call("POST", "/admin/machines/" + b.machine + "/access", b.admin, Json().set("access", "shut")).status,
-            200);
-        refuses(b, "run_script", b.args(), "shut out");
-        refuses(b, "run_action", action("check-now"), "shut out");
+        bench.vouch();
+        REQUIRE(bench.tool("run_action", action("check-now")).failure.empty());
+        UPDRAFT_COMPARE(bench.s
+                            ->call("POST", "/admin/machines/" + bench.machine + "/access", bench.admin,
+                                   Json().set("access", "shut"))
+                            .status,
+                        200);
+        refuses(bench, "run_script", bench.args(), "shut out");
+        refuses(bench, "run_action", action("check-now"), "shut out");
     }
 
     void theOwnerOfTheMachineDecides()
     {
-        Bench b(false);
-        b.grant();
-        const std::string id = b.runs(b.args());
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        UPDRAFT_COMPARE(b.ran, 0);
-        UPDRAFT_COMPARE(b.result(id), std::string("refused automation-off"));
+        Bench bench(false);
+        bench.grant();
+        const std::string id = bench.runs(bench.args());
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        UPDRAFT_COMPARE(bench.ran, 0);
+        UPDRAFT_COMPARE(bench.result(id), std::string("refused automation-off"));
     }
 
     void stopMeansStop()
     {
-        Bench b;
-        b.grant();
-        b.runs(b.args());
-        b.s->add("oli", Role::Operator);
-        const std::string oli = b.s->token("oli");
-        UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/stop", oli).status, 200);
-        REQUIRE(Text::contains(b.automation()["stopped"]["by"].asString(), "oli"));
-        refuses(b, "run_script", b.args(), "stopped automation");
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        UPDRAFT_COMPARE(b.ran, 0); // signed before, and taken back
+        Bench bench;
+        bench.grant();
+        bench.runs(bench.args());
+        bench.s->add("oli", Role::Operator);
+        const std::string oli = bench.s->token("oli");
+        UPDRAFT_COMPARE(bench.s->call("POST", "/admin/automation/stop", oli).status, 200);
+        REQUIRE(Text::contains(bench.automation()["stopped"]["by"].asString(), "oli"));
+        refuses(bench, "run_script", bench.args(), "stopped automation");
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        UPDRAFT_COMPARE(bench.ran, 0); // signed before, and taken back
 
-        b.again(); // a restart forgets nothing
-        refuses(b, "run_script", b.args(), "stopped automation");
-        UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/resume", oli).status, 403);
-        REQUIRE(!b.tool("resume_automation", Json(Json::Object{})).failure.empty()); // there is no such tool
-        UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/resume", b.admin).status, 200);
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        UPDRAFT_COMPARE(b.ran, 0);
-        b.runs(b.args());
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        UPDRAFT_COMPARE(b.ran, 1);
-        REQUIRE((b.recorded("automation-stopped", "oli") && b.recorded("automation-resumed", "ada")));
+        bench.again(); // a restart forgets nothing
+        refuses(bench, "run_script", bench.args(), "stopped automation");
+        UPDRAFT_COMPARE(bench.s->call("POST", "/admin/automation/resume", oli).status, 403);
+        REQUIRE(!bench.tool("resume_automation", Json(Json::Object{})).failure.empty()); // there is no such tool
+        UPDRAFT_COMPARE(bench.s->call("POST", "/admin/automation/resume", bench.admin).status, 200);
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        UPDRAFT_COMPARE(bench.ran, 0);
+        bench.runs(bench.args());
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        UPDRAFT_COMPARE(bench.ran, 1);
+        REQUIRE((bench.recorded("automation-stopped", "oli") && bench.recorded("automation-resumed", "ada")));
         // An AI client may stop it, too.
-        REQUIRE(b.tool("stop_automation", Json(Json::Object{})).failure.empty());
-        REQUIRE(b.automation().contains("stopped"));
+        REQUIRE(bench.tool("stop_automation", Json(Json::Object{})).failure.empty());
+        REQUIRE(bench.automation().contains("stopped"));
     }
 
     void updraftctlStopsIt()
     {
-        Bench b;
-        b.grant();
+        Bench bench;
+        bench.grant();
         std::string said;
         const auto run = [&](std::vector<std::string> args, const std::string& who)
         {
             args.insert(args.begin(), { "fleet", "automation" });
-            args.insert(args.end(), { "--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(who) });
-            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
-            said = r.output + r.errorOutput;
-            return r.exitCode;
+            args.insert(args.end(), { "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(who) });
+            const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+            said = result.output + result.errorOutput;
+            return result.exitCode;
         };
 
         const auto has = [&](const std::string& text)
@@ -521,88 +529,88 @@ public:
             return Text::contains(said, text);
         };
 
-        REQUIRE_MESSAGE((run({}, b.admin) == 0 && has("bot: on, 0 of 60") && has("may command:run-script") &&
-                         has("on " + b.machine)),
+        REQUIRE_MESSAGE((run({}, bench.admin) == 0 && has("bot: on, 0 of 60") && has("may command:run-script") &&
+                         has("on " + bench.machine)),
                         said);
-        REQUIRE_MESSAGE((run({ "stop" }, b.admin) == 0 && has("stopped by ada")), said);
-        refuses(b, "run_script", b.args(), "stopped automation");
-        b.s->add("oli", Role::Operator);
-        UPDRAFT_COMPARE(run({ "resume" }, b.s->token("oli")), 1);
-        REQUIRE_MESSAGE((run({ "resume" }, b.admin) == 0 && has("bot: on")), said);
-        UPDRAFT_COMPARE(run({ "begin" }, b.admin), 2);
+        REQUIRE_MESSAGE((run({ "stop" }, bench.admin) == 0 && has("stopped by ada")), said);
+        refuses(bench, "run_script", bench.args(), "stopped automation");
+        bench.s->add("oli", Role::Operator);
+        UPDRAFT_COMPARE(run({ "resume" }, bench.s->token("oli")), 1);
+        REQUIRE_MESSAGE((run({ "resume" }, bench.admin) == 0 && has("bot: on")), said);
+        UPDRAFT_COMPARE(run({ "begin" }, bench.admin), 2);
     }
 
     // Without the option nothing new is signed, but what waits can still be taken back; and what the database can't say
     // is no yes.
     void stopNeedsNoKeyAndDoubtApprovesNothing()
     {
-        Bench b;
-        b.grant();
-        b.runs(b.args());
-        b.automateAs.clear();
-        b.again();
-        refuses(b, "run_script", b.args(), "approves no commands by itself");
-        UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/stop", b.admin).status, 200);
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        UPDRAFT_COMPARE(b.ran, 0);
+        Bench bench;
+        bench.grant();
+        bench.runs(bench.args());
+        bench.automateAs.clear();
+        bench.again();
+        refuses(bench, "run_script", bench.args(), "approves no commands by itself");
+        UPDRAFT_COMPARE(bench.s->call("POST", "/admin/automation/stop", bench.admin).status, 200);
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        UPDRAFT_COMPARE(bench.ran, 0);
 
-        b.automateAs = "bot";
-        b.again();
-        refuses(b, "run_script", b.args(), "stopped automation");
+        bench.automateAs = "bot";
+        bench.again();
+        refuses(bench, "run_script", bench.args(), "stopped automation");
         const auto dropStopTable = [&]
         {
-            REQUIRE(b.s->server().accounts().store().db().execute("DROP TABLE automation_stopped"));
+            REQUIRE(bench.s->server().accounts().store().db().execute("DROP TABLE automation_stopped"));
         };
 
-        b.s->server().exclusively(dropStopTable);
-        refuses(b, "run_script", b.args(), "can't tell whether");
+        bench.s->server().exclusively(dropStopTable);
+        refuses(bench, "run_script", bench.args(), "can't tell whether");
     }
 
     void severalInOneSecondAllArrive()
     {
-        Bench b;
-        b.grant();
+        Bench bench;
+        bench.grant();
 
         for (int i = 0; i < 4; ++i)
         {
-            b.runs(b.args());
+            bench.runs(bench.args());
         }
 
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
-        UPDRAFT_COMPARE(b.ran, 4);
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
+        UPDRAFT_COMPARE(bench.ran, 4);
     }
 
     void anHourHasItsLimit()
     {
-        Bench b;
-        b.grant();
+        Bench bench;
+        bench.grant();
         const Json check =
-            Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{ b.machine }));
+            Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{ bench.machine }));
 
         for (int i = 0; i < AutomationApprover::kPerHour; ++i)
         {
-            REQUIRE(b.tool("run_action", check).failure.empty());
+            REQUIRE(bench.tool("run_action", check).failure.empty());
         }
 
-        refuses(b, "run_action", check, "in the last hour");
-        b.again();
-        refuses(b, "run_action", check, "in the last hour");
+        refuses(bench, "run_action", check, "in the last hour");
+        bench.again();
+        refuses(bench, "run_action", check, "in the last hour");
     }
 
     void onlyItsOwnWorkIsControlled()
     {
-        Bench b;
-        b.grant();
+        Bench bench;
+        bench.grant();
         const auto stop = [](const std::string& id)
         {
             return Json().set("command", id).set("op", "stop").set("reason", "why");
         };
 
-        refuses(b, "control_automatic_command", stop(b.send(b.script("ver\n"))),
+        refuses(bench, "control_automatic_command", stop(bench.send(bench.script("ver\n"))),
                 "only the commands it approved itself");
-        const auto r = b.tool("control_automatic_command", stop(b.runs(b.args())));
-        REQUIRE_MESSAGE(r.failure.empty(), r.failure);
+        const auto tool = bench.tool("control_automatic_command", stop(bench.runs(bench.args())));
+        REQUIRE_MESSAGE(tool.failure.empty(), tool.failure);
     }
 
     void itsKeyIsApart()
@@ -635,22 +643,23 @@ public:
         REQUIRE(!AutomationApprover::problem({ "bot", dir.path() + "/bot" }, {}, up, "").empty());
 
         // A stolen key: another account in its place, and the old one is revoked by whoever grants it.
-        Bench b;
-        b.grant();
-        UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/replace", b.admin, Json().set("replace", "bot")).status,
-                        400);
-        UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/replace", b.admin, Json().set("replace", "bot-2")).status,
-                        200);
+        Bench bench;
+        bench.grant();
+        UPDRAFT_COMPARE(
+            bench.s->call("POST", "/admin/automation/replace", bench.admin, Json().set("replace", "bot")).status, 400);
+        UPDRAFT_COMPARE(
+            bench.s->call("POST", "/admin/automation/replace", bench.admin, Json().set("replace", "bot-2")).status,
+            200);
         const auto replaceKey = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
         {
             REQUIRE(r.requests.size() == 1);
-            UPDRAFT_COMPARE(e.replace("bot", r.requests[0].request(), b.days(30)), std::string());
+            UPDRAFT_COMPARE(e.replace("bot", r.requests[0].request(), bench.days(30)), std::string());
         };
 
-        const auto a = b.atTheRoot(replaceKey);
-        REQUIRE_MESSAGE(a.status == 200, a.text);
-        b.runs(b.args());
-        UPDRAFT_COMPARE(b.automation()["account"].asString(), std::string("bot-2"));
+        const auto one = bench.atTheRoot(replaceKey);
+        REQUIRE_MESSAGE(one.status == 200, one.text);
+        bench.runs(bench.args());
+        UPDRAFT_COMPARE(bench.automation()["account"].asString(), std::string("bot-2"));
     }
 };
 

@@ -27,14 +27,14 @@ std::string ProgressText::duration(double seconds)
         return "--:--";
     }
 
-    const long long s = std::llround(seconds);
+    const long long result = std::llround(seconds);
 
-    if (s < 3600)
+    if (result < 3600)
     {
-        return std::to_string(s / 60) + ":" + twoDigits(s % 60);
+        return std::to_string(result / 60) + ":" + twoDigits(result % 60);
     }
 
-    return std::to_string(s / 3600) + ":" + twoDigits((s % 3600) / 60) + ":" + twoDigits(s % 60);
+    return std::to_string(result / 3600) + ":" + twoDigits((result % 3600) / 60) + ":" + twoDigits(result % 60);
 }
 
 std::string ProgressText::bar(double f, int width)

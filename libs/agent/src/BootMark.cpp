@@ -62,10 +62,15 @@ BootMark BootMark::now()
 #if !(defined(_WIN32)) && !(defined(__APPLE__)) && !(defined(__HAIKU__))
 BootMark BootMark::now()
 {
-    timespec t{};
-    clock_gettime(CLOCK_BOOTTIME, &t);
+    timespec otherTimespec{};
+    clock_gettime(CLOCK_BOOTTIME, &otherTimespec);
+
     const auto id = base::Fs::readFile("/proc/sys/kernel/random/boot_id", 128);
-    return { id ? base::Text::trimmed(*id) : std::string(), std::int64_t(t.tv_sec) * 1000 + t.tv_nsec / 1000000 };
+    return
+    {
+        id ? base::Text::trimmed(*id) : std::string(),
+        std::int64_t(otherTimespec.tv_sec) * 1000 + otherTimespec.tv_nsec / 1000000
+    };
 }
 
 #endif

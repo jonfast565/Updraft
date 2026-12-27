@@ -15,66 +15,66 @@ class TstDeskHelper
 public:
     void signsInAndLeavesItLocked()
     {
-        Whole w;
-        w.live();
-        UPDRAFT_COMPARE(w.rig.seenKey, w.rig.machine.publicKey);
-        w.rig.v->send(InputEvent::key(0x04, true));
-        UPDRAFT_TRY(!w.rig.desktop.injected().empty(), 5000);
-        w.rig.desktop.setSession(SessionState::Active); // that signed somebody in
+        Whole whole;
+        whole.live();
+        UPDRAFT_COMPARE(whole.rig.seenKey, whole.rig.machine.publicKey);
+        whole.rig.v->send(InputEvent::key(0x04, true));
+        UPDRAFT_TRY(!whole.rig.desktop.injected().empty(), 5000);
+        whole.rig.desktop.setSession(SessionState::Active); // that signed somebody in
         test::Wait::wait(400);
-        w.rig.v.reset(); // the line drops
-        UPDRAFT_TRY_MESSAGE(!w.result.first.empty(), w.history, 20000);
-        UPDRAFT_COMPARE(w.locks, 1);
-        UPDRAFT_TRY(w.left == 1, 5000);
-        REQUIRE((w.rig.desktop.holdsNothing() && !w.rig.desktop.capturing()));
-        REQUIRE(w.history.find("key press") != std::string::npos);
+        whole.rig.v.reset(); // the line drops
+        UPDRAFT_TRY_MESSAGE(!whole.result.first.empty(), whole.history, 20000);
+        UPDRAFT_COMPARE(whole.locks, 1);
+        UPDRAFT_TRY(whole.left == 1, 5000);
+        REQUIRE((whole.rig.desktop.holdsNothing() && !whole.rig.desktop.capturing()));
+        REQUIRE(whole.history.find("key press") != std::string::npos);
     }
 
     // The tray app's End, over its own connection.
     void whoeverIsThereCanEndIt()
     {
-        Whole w;
-        w.rig.desktop.setSession(SessionState::Active);
-        client::DeskClient app(test::TestLoop::loop(), w.name());
+        Whole whole;
+        whole.rig.desktop.setSession(SessionState::Active);
+        client::DeskClient app(test::TestLoop::loop(), whole.name());
         Json sharing;
-        client::DeskClient::Listener l;
-        l.sharing = [&](const Json& s)
+        client::DeskClient::Listener listener;
+        listener.sharing = [&](const Json& s)
         {
             sharing = s;
         };
 
-        app.setListener(std::move(l));
+        app.setListener(std::move(listener));
         app.start();
-        w.live();
+        whole.live();
         UPDRAFT_TRY(sharing["live"].asBool(false), 5000);
         REQUIRE(sharing["who"].asString().find("Alex") ==
                 std::string::npos); // by the name the agent verified, which this rig has none of
-        UPDRAFT_COMPARE(sharing["code"].asString(), w.rig.code);
+        UPDRAFT_COMPARE(sharing["code"].asString(), whole.rig.code);
         app.endShared();
-        UPDRAFT_TRY(w.result == std::make_pair(std::string("applied"), std::string("ended-here")), 5000);
-        UPDRAFT_COMPARE(w.locks, 0);
-        UPDRAFT_TRY(w.left == 1, 5000);
+        UPDRAFT_TRY(whole.result == std::make_pair(std::string("applied"), std::string("ended-here")), 5000);
+        UPDRAFT_COMPARE(whole.locks, 0);
+        UPDRAFT_TRY(whole.left == 1, 5000);
         UPDRAFT_TRY(!sharing.isObject(), 5000);
     }
 
     // An agent that isn't the system can't say that nobody need be asked.
     void worksForTheSystemOnly()
     {
-        Whole w;
-        w.system = false;
-        w.ask();
-        UPDRAFT_TRY(w.left == 1, 10000);
-        UPDRAFT_COMPARE(w.result.first, std::string("refused"));
-        REQUIRE(!w.rig.desktop.isOpen());
+        Whole whole;
+        whole.system = false;
+        whole.ask();
+        UPDRAFT_TRY(whole.left == 1, 10000);
+        UPDRAFT_COMPARE(whole.result.first, std::string("refused"));
+        REQUIRE(!whole.rig.desktop.isOpen());
     }
 
     void goesWithTheAgent()
     {
-        Whole w;
-        w.live();
-        w.socket.reset();
-        UPDRAFT_TRY(w.left == 1, 5000);
-        REQUIRE(!w.rig.desktop.capturing());
+        Whole whole;
+        whole.live();
+        whole.socket.reset();
+        UPDRAFT_TRY(whole.left == 1, 5000);
+        REQUIRE(!whole.rig.desktop.capturing());
     }
 };
 

@@ -49,28 +49,28 @@ class TstMachineSettings
         Json report(const std::string& machine, const std::vector<std::string>& groups = {},
                     const Json& seen = Json::Object{})
         {
-            Json g = Json::Array{};
+            Json array = Json::Array{};
 
             for (const std::string& one : groups)
             {
-                g.push(one);
+                array.push(one);
             }
 
             return test::TestMachines::report(s->server(), machine,
                                               Json()
                                                   .set("reports", Json::Array{})
                                                   .set("machine", machine)
-                                                  .set("host_groups", g)
+                                                  .set("host_groups", array)
                                                   .set("settings_seen", seen))["settings"];
         }
 
         SettingsFile opened(const Json& one, const std::string& machine) const
         {
             std::string why;
-            const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), now(), machine,
-                                              Time::now(), &why);
-            REQUIRE_MESSAGE(f, why);
-            return *f;
+            const auto currentOpened = SettingsFile::open(one["file"].asString(), one["signature"].asString(), now(),
+                                                          machine, Time::now(), &why);
+            REQUIRE_MESSAGE(currentOpened, why);
+            return *currentOpened;
         }
 
         Json about(const std::string& machine)
@@ -96,39 +96,40 @@ class TstMachineSettings
             : b(bench),
               id(std::move(machine))
         {
-            const EnrolCode c = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf),
-                                                 base::Crypto::generateKeyPair().secretKey);
+            const EnrolCode code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf),
+                                                    base::Crypto::generateKeyPair().secretKey);
             REQUIRE(
                 b.post("/admin/enrolment/codes", Json()
-                                                     .set("hash", c.hash())
+                                                     .set("hash", code.hash())
                                                      .set("uses", 1)
                                                      .set("until", Time::toIso(Time::now() + std::chrono::hours(1))))
                     .status == 200);
-            const auto a = b.s->call("POST", "/v1/enrol", "none",
-                                     Json()
-                                         .set("code", base::Crypto::toBase64(c.open()))
-                                         .set("statement", MachineKey::make(id, key.secretKey))
-                                         .set("check", EnrolCode::check(c.secret(), id, key.publicKey)));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-            realm = a.body["realm"].asString();
+            const auto answer = b.s->call("POST", "/v1/enrol", "none",
+                                          Json()
+                                              .set("code", base::Crypto::toBase64(code.open()))
+                                              .set("statement", MachineKey::make(id, key.secretKey))
+                                              .set("check", EnrolCode::check(code.secret(), id, key.publicKey)));
+            REQUIRE_MESSAGE(answer.status == 200, answer.text);
+            realm = answer.body["realm"].asString();
         }
 
         Json report(const std::string& as)
         {
-            io::HttpRequest r;
-            r.method = "POST";
-            r.url = b.s->base() + "/v1/report";
-            r.body =
+            io::HttpRequest request;
+            request.method = "POST";
+            request.url = b.s->base() + "/v1/report";
+            request.body =
                 Json().set("machine", as).set("reports", Json::Array{}).set("settings_seen", Json::Object{}).dump();
-            MachineProof p;
-            p.machine = id;
-            p.run = "00000000000000c1";
-            p.counter = ++counter;
-            r.setHeader("Content-Type", "application/json");
-            r.setHeader("Authorization", p.header({ "POST", "/v1/report", r.body }, realm, key.secretKey));
-            const auto a = test::Fetch::run(std::move(r));
-            REQUIRE_MESSAGE(a.status == 200, a.body);
-            return Json::parse(a.body).value_or(Json());
+            MachineProof proof;
+            proof.machine = id;
+            proof.run = "00000000000000c1";
+            proof.counter = ++counter;
+            request.setHeader("Content-Type", "application/json");
+            request.setHeader("Authorization",
+                              proof.header({ "POST", "/v1/report", request.body }, realm, key.secretKey));
+            const auto result = test::Fetch::run(std::move(request));
+            REQUIRE_MESSAGE(result.status == 200, result.body);
+            return Json::parse(result.body).value_or(Json());
         }
     };
 
@@ -206,18 +207,18 @@ class TstMachineSettings
 public:
     void theLaterLayerWins()
     {
-        Bench b;
-        REQUIRE(b.report(kBerlin).isNull()); // nobody decided anything
-        b.ok("fleet", "", json(R"({"scripts.enabled":true,"check_interval_minutes":60})"));
-        b.ok("group", "kiosks", json(R"({"scripts.enabled":false,"desktop.enabled":true})"));
-        b.ok("group", "berlin", json(R"({"scripts.enabled":true})"));
-        b.ok("machine", kKiosk, json(R"({"check_interval_minutes":5})"));
+        Bench bench;
+        REQUIRE(bench.report(kBerlin).isNull()); // nobody decided anything
+        bench.ok("fleet", "", json(R"({"scripts.enabled":true,"check_interval_minutes":60})"));
+        bench.ok("group", "kiosks", json(R"({"scripts.enabled":false,"desktop.enabled":true})"));
+        bench.ok("group", "berlin", json(R"({"scripts.enabled":true})"));
+        bench.ok("machine", kKiosk, json(R"({"check_interval_minutes":5})"));
 
-        UPDRAFT_COMPARE(b.opened(b.report(kBerlin)[0], kBerlin).settings.dump(),
+        UPDRAFT_COMPARE(bench.opened(bench.report(kBerlin)[0], kBerlin).settings.dump(),
                         std::string(R"({"check_interval_minutes":60,"scripts":{"enabled":true}})"));
         const auto kiosk = [&]
         {
-            return b.opened(b.report(kKiosk, { "berlin", "kiosks" })[0], kKiosk);
+            return bench.opened(bench.report(kKiosk, { "berlin", "kiosks" })[0], kKiosk);
         };
 
         const SettingsFile first = kiosk();
@@ -226,47 +227,51 @@ public:
             std::string(R"({"check_interval_minutes":5,"desktop":{"enabled":true},"scripts":{"enabled":true}})"));
         UPDRAFT_COMPARE(kiosk().serial, first.serial); // the same thing is signed once
         UPDRAFT_COMPARE(
-            b.s->call("PUT", "/admin/machine-settings", b.admin, json(R"({"order":["berlin","kiosks"]})")).status, 200);
+            bench.s->call("PUT", "/admin/machine-settings", bench.admin, json(R"({"order":["berlin","kiosks"]})"))
+                .status,
+            200);
         REQUIRE(!kiosk().settings["scripts"]["enabled"].asBool());
         REQUIRE(kiosk().serial > first.serial);
         const Json seen = Json().set("everyday", kiosk().serial).set("protected", 0);
-        REQUIRE(b.report(kKiosk, { "berlin", "kiosks" }, seen).isNull()); // it has them
-        UPDRAFT_COMPARE(b.about(kKiosk)["settings"]["scripts.enabled"]["from"].asString(), std::string("group kiosks"));
-        REQUIRE(b.about(kKiosk)["files"]["everyday"]["current"].asBool());
+        REQUIRE(bench.report(kKiosk, { "berlin", "kiosks" }, seen).isNull()); // it has them
+        UPDRAFT_COMPARE(bench.about(kKiosk)["settings"]["scripts.enabled"]["from"].asString(),
+                        std::string("group kiosks"));
+        REQUIRE(bench.about(kKiosk)["files"]["everyday"]["current"].asBool());
 
         // a machine that is further than this server, whose database was set back
         const Json ahead = Json().set("everyday", kiosk().serial + 5).set("protected", 0);
-        b.report(kKiosk, { "berlin", "kiosks" }, ahead);
+        bench.report(kKiosk, { "berlin", "kiosks" }, ahead);
         // taking a setting back gives the machine's own file its say again
-        b.ok("machine", kKiosk, json(R"({"check_interval_minutes":null})"));
+        bench.ok("machine", kKiosk, json(R"({"check_interval_minutes":null})"));
         UPDRAFT_COMPARE(kiosk().settings["check_interval_minutes"].asInt(), std::int64_t(60));
 
         for (const char* layer : { "kiosks", "berlin" })
         {
-            b.ok("group", layer, json(R"({"scripts.enabled":null,"desktop.enabled":null})"));
+            bench.ok("group", layer, json(R"({"scripts.enabled":null,"desktop.enabled":null})"));
         }
 
-        b.ok("fleet", "", json(R"({"scripts.enabled":null,"check_interval_minutes":null})"));
+        bench.ok("fleet", "", json(R"({"scripts.enabled":null,"check_interval_minutes":null})"));
         UPDRAFT_COMPARE(kiosk().settings.dump(), std::string("{}"));
-        UPDRAFT_COMPARE(b.s->call("GET", "/admin/machine-settings", b.admin).body["layers"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(bench.s->call("GET", "/admin/machine-settings", bench.admin).body["layers"].size(),
+                        std::size_t(0));
     }
 
     void whoMaySetWhat()
     {
-        Bench b;
-        b.s->add("olga", Role::Operator);
-        b.s->add("arne", Role::Admin);
-        const std::string op = b.s->token("olga");
-        const std::string plain = b.s->token("arne");
-        b.s->enrol(op);
+        Bench bench;
+        bench.s->add("olga", Role::Operator);
+        bench.s->add("arne", Role::Admin);
+        const std::string op = bench.s->token("olga");
+        const std::string plain = bench.s->token("arne");
+        bench.s->enrol(op);
         const Json on = json(R"({"scripts.enabled":true})");
 
         for (const std::string& who : { op, std::string("shared") })
         {
-            UPDRAFT_COMPARE(b.set("fleet", "", on, who).status, 403);
+            UPDRAFT_COMPARE(bench.set("fleet", "", on, who).status, 403);
         }
 
-        REQUIRE(b.report(kBerlin).isNull());
+        REQUIRE(bench.report(kBerlin).isNull());
 
         for (const char* bad :
         {
@@ -274,58 +279,58 @@ public:
             R"({"report.url":"https://x"})", R"({"scripts":{"enabled":true}})", "{}"
         })
         {
-            UPDRAFT_COMPARE(b.set("fleet", "", json(bad)).status, 400);
+            UPDRAFT_COMPARE(bench.set("fleet", "", json(bad)).status, 400);
         }
 
-        UPDRAFT_COMPARE(b.set("group", "a", json(R"({"host_groups":["b"]})")).status, 400);
-        UPDRAFT_COMPARE(b.set("fleet", "x", on).status, 400);
-        UPDRAFT_COMPARE(b.set("machine", "../x", on).status, 400);
-        UPDRAFT_COMPARE(b.set("everyone", "", on).status, 400);
-        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 403); // a password is not enough
-        b.s->enrol(plain);
-        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 200);
-        REQUIRE(b.recorded("machine-settings-changed", "scripts.enabled"));
+        UPDRAFT_COMPARE(bench.set("group", "a", json(R"({"host_groups":["b"]})")).status, 400);
+        UPDRAFT_COMPARE(bench.set("fleet", "x", on).status, 400);
+        UPDRAFT_COMPARE(bench.set("machine", "../x", on).status, 400);
+        UPDRAFT_COMPARE(bench.set("everyone", "", on).status, 400);
+        UPDRAFT_COMPARE(bench.set("fleet", "", on, plain).status, 403); // a password is not enough
+        bench.s->enrol(plain);
+        UPDRAFT_COMPARE(bench.set("fleet", "", on, plain).status, 200);
+        REQUIRE(bench.recorded("machine-settings-changed", "scripts.enabled"));
     }
 
     // Two layers that are good by themselves, and that a machine in both would refuse together.
     void layersThatClashAreRefused()
     {
-        Bench b;
-        b.report(kBerlin);
-        b.report(kKiosk, { "kiosks" });
-        b.ok("fleet", "", json(R"({"system.files":{"motd":{"system":"linux","path":"/etc/motd","text":"all"}}})"));
+        Bench bench;
+        bench.report(kBerlin);
+        bench.report(kKiosk, { "kiosks" });
+        bench.ok("fleet", "", json(R"({"system.files":{"motd":{"system":"linux","path":"/etc/motd","text":"all"}}})"));
         const auto clash =
-            b.set("group", "kiosks",
-                  json(R"({"system.files":{"hello":{"system":"linux","path":"/etc/motd","text":"kiosk"}}})"));
+            bench.set("group", "kiosks",
+                      json(R"({"system.files":{"hello":{"system":"linux","path":"/etc/motd","text":"kiosk"}}})"));
         UPDRAFT_COMPARE(clash.status, 409);
         REQUIRE_MESSAGE(Text::contains(clash.text, kKiosk.substr(0, 8)), clash.text);
-        UPDRAFT_COMPARE(b.s->call("GET", "/admin/machine-settings", b.admin).body["layers"].size(),
+        UPDRAFT_COMPARE(bench.s->call("GET", "/admin/machine-settings", bench.admin).body["layers"].size(),
                         std::size_t(1)); // nothing of it was kept
-        b.ok("group", "kiosks",
-             json(
-                 // the same name takes its place
-                 R"({"system.files":{"motd":{"system":"linux","path":"/etc/motd","text":"kiosk"}}})"));
-        UPDRAFT_COMPARE(b.about(kKiosk)["settings"]["system.files"]["value"]["motd"]["text"].asString(),
+        bench.ok("group", "kiosks",
+                 json(
+                     // the same name takes its place
+                     R"({"system.files":{"motd":{"system":"linux","path":"/etc/motd","text":"kiosk"}}})"));
+        UPDRAFT_COMPARE(bench.about(kKiosk)["settings"]["system.files"]["value"]["motd"]["text"].asString(),
                         std::string("kiosk"));
-        UPDRAFT_COMPARE(b.about(kBerlin)["settings"]["system.files"]["value"]["motd"]["text"].asString(),
+        UPDRAFT_COMPARE(bench.about(kBerlin)["settings"]["system.files"]["value"]["motd"]["text"].asString(),
                         std::string("all"));
     }
 
     // A program's name never goes out on the server's word, whoever asked for it.
     void whatNeedsAPerson()
     {
-        Bench b;
-        b.ok("fleet", "", json(R"({"terminal.enabled":true,"terminal.shell":"/bin/sh"})"));
-        const Json got = b.report(kBerlin);
+        Bench bench;
+        bench.ok("fleet", "", json(R"({"terminal.enabled":true,"terminal.shell":"/bin/sh"})"));
+        const Json got = bench.report(kBerlin);
         UPDRAFT_COMPARE(got.size(), std::size_t(1));
-        REQUIRE(b.opened(got[0], kBerlin).part == Part::Everyday);
-        const Json waits = b.waiting();
+        REQUIRE(bench.opened(got[0], kBerlin).part == Part::Everyday);
+        const Json waits = bench.waiting();
         UPDRAFT_COMPARE(waits.size(), std::size_t(1));
         const std::string text = waits[0]["file"].asString();
-        const std::string sam = b.fleet.person("sam", { "protected-settings" });
+        const std::string sam = bench.fleet.person("sam", { "protected-settings" });
         const auto send = [&](const std::string& file, const std::string& key)
         {
-            return b.post(
+            return bench.post(
                 "/admin/machine-settings/signed",
                 Json().set("files",
                            Json::Array
@@ -336,87 +341,89 @@ public:
                            }));
         };
 
-        UPDRAFT_COMPARE(send(text, b.alex).status, 403); // a person, without the right
-        UPDRAFT_COMPARE(send(text, sam).status, 403);    // not in the published trust file yet
-        b.publishFleet();
+        UPDRAFT_COMPARE(send(text, bench.alex).status, 403); // a person, without the right
+        UPDRAFT_COMPARE(send(text, sam).status, 403);        // not in the published trust file yet
+        bench.publishFleet();
         std::string other = text;
         other.replace(other.find("/bin/sh"), 7, "/tmp/sh");
         UPDRAFT_COMPARE(send(other, sam).status, 409); // nobody asked for that
-        const auto a = send(text, sam);
-        REQUIRE_MESSAGE(a.status == 200, a.text);
-        UPDRAFT_COMPARE(b.waiting().size(), std::size_t(0));
-        const Json both = b.report(kBerlin);
+        const auto answer = send(text, sam);
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
+        UPDRAFT_COMPARE(bench.waiting().size(), std::size_t(0));
+        const Json both = bench.report(kBerlin);
         UPDRAFT_COMPARE(both.size(), std::size_t(2));
-        UPDRAFT_COMPARE(b.opened(both[1], kBerlin).settings["terminal"]["shell"].asString(), std::string("/bin/sh"));
+        UPDRAFT_COMPARE(bench.opened(both[1], kBerlin).settings["terminal"]["shell"].asString(),
+                        std::string("/bin/sh"));
         UPDRAFT_COMPARE(send(text, sam).status, 409); // the same file again
-        test::TestMachines::authorization("POST", b.s->base() + "/v1/report",
+        test::TestMachines::authorization("POST", bench.s->base() + "/v1/report",
                                           Json().set("machine", kBerlin).dump()); // it joins
-        UPDRAFT_COMPARE(b.s->call("DELETE", "/admin/machines/" + kBerlin, b.admin).status, 200);
-        REQUIRE(b.about(kBerlin)["files"].size() == 0);
+        UPDRAFT_COMPARE(bench.s->call("DELETE", "/admin/machines/" + kBerlin, bench.admin).status, 200);
+        REQUIRE(bench.about(kBerlin)["files"].size() == 0);
     }
 
     // It reads its own settings and no others, can't pass its own off as another's, and signs nothing that anybody
     // takes.
     void aStolenMachineGetsNoFurther()
     {
-        Bench b;
-        b.ok("machine", kBerlin, json(R"({"report.label":"the thief's"})"));
-        b.ok("machine", kKiosk, json(R"({"report.label":"cash desk"})"));
-        Stolen stolen(b, kBerlin);
+        Bench bench;
+        bench.ok("machine", kBerlin, json(R"({"report.label":"the thief's"})"));
+        bench.ok("machine", kKiosk, json(R"({"report.label":"cash desk"})"));
+        Stolen stolen(bench, kBerlin);
         REQUIRE(!stolen.report(kKiosk).contains("settings"));
         const Json own = stolen.report(kBerlin)["settings"];
         REQUIRE(own.size() == 1);
-        UPDRAFT_COMPARE(b.opened(own[0], kBerlin).settings["report"]["label"].asString(), std::string("the thief's"));
+        UPDRAFT_COMPARE(bench.opened(own[0], kBerlin).settings["report"]["label"].asString(),
+                        std::string("the thief's"));
         std::string why;
-        REQUIRE(!SettingsFile::open(own[0]["file"].asString(), own[0]["signature"].asString(), b.now(), kKiosk,
+        REQUIRE(!SettingsFile::open(own[0]["file"].asString(), own[0]["signature"].asString(), bench.now(), kKiosk,
                                     Time::now(), &why));
         const std::string forged =
             SettingsFile{ Part::Everyday, 99, kKiosk, Time::now(), json(R"({"scripts":{"enabled":true}})") }.dump();
         REQUIRE(!SettingsFile::open(forged, Signatures::file(DocumentKind::Settings, forged, stolen.key.secretKey),
-                                    b.now(), kKiosk, Time::now(), &why));
+                                    bench.now(), kKiosk, Time::now(), &why));
 
         for (const char* right : { Right::kSettings, Right::kPolicy, Right::kRelease })
         {
-            REQUIRE(!b.now().approvalProblem(right, stolen.key.publicKey, Time::now()).empty());
+            REQUIRE(!bench.now().approvalProblem(right, stolen.key.publicKey, Time::now()).empty());
         }
 
         for (const char* path : { "/admin/machine-settings", "/admin/machine-settings/waiting" })
         {
-            UPDRAFT_COMPARE(b.s->call("GET", path, "none").status, 401);
+            UPDRAFT_COMPARE(bench.s->call("GET", path, "none").status, 401);
         }
     }
 
     void aServerThatApprovesNothing()
     {
-        Bench b(false);
-        b.ok("fleet", "", json(R"({"scripts.enabled":true})"));
-        REQUIRE(b.report(kBerlin).isNull());
-        UPDRAFT_COMPARE(b.waiting().size(), std::size_t(1)); // everyday settings wait for a person too
+        Bench bench(false);
+        bench.ok("fleet", "", json(R"({"scripts.enabled":true})"));
+        REQUIRE(bench.report(kBerlin).isNull());
+        UPDRAFT_COMPARE(bench.waiting().size(), std::size_t(1)); // everyday settings wait for a person too
     }
 
     void anAgentRunsWithThem()
     {
-        Bench b;
-        Agent a(b, "desk", json(R"({"locks":["terminal"],"check_interval_minutes":600})"));
+        Bench bench;
+        Agent agent(bench, "desk", json(R"({"locks":["terminal"],"check_interval_minutes":600})"));
         // the way an installer does it: the code is in the config, and goes out of it
-        const auto own = Json::parse(*Fs::readFile(a.config, 1 << 20));
-        REQUIRE(Fs::writeFileAtomic(a.config,
-                                    Json(*own).set("enrol_code", *Fs::readFile(a.dir + "/enrol.code", 256)).dump(),
+        const auto own = Json::parse(*Fs::readFile(agent.config, 1 << 20));
+        REQUIRE(Fs::writeFileAtomic(agent.config,
+                                    Json(*own).set("enrol_code", *Fs::readFile(agent.dir + "/enrol.code", 256)).dump(),
                                     Fs::Access::Private));
-        REQUIRE(Fs::remove(a.dir + "/enrol.code"));
-        a.run();
-        const std::string id = onlyMachine(b);
-        REQUIRE_MESSAGE(!id.empty(), a.p.readAll());
-        UPDRAFT_COMPARE(Json::parse(*Fs::readFile(a.config, 1 << 20))->dump(), own->dump());
-        UPDRAFT_COMPARE(b.about(id)["seen"]["locks"][0].asString(), std::string("terminal"));
+        REQUIRE(Fs::remove(agent.dir + "/enrol.code"));
+        agent.run();
+        const std::string id = onlyMachine(bench);
+        REQUIRE_MESSAGE(!id.empty(), agent.p.readAll());
+        UPDRAFT_COMPARE(Json::parse(*Fs::readFile(agent.config, 1 << 20))->dump(), own->dump());
+        UPDRAFT_COMPARE(bench.about(id)["seen"]["locks"][0].asString(), std::string("terminal"));
 
-        b.ok("fleet", "",
-             json(R"({"keep_packages":7,"terminal.enabled":true})")); // it hears of it at once, over the live line
+        bench.ok("fleet", "",
+                 json(R"({"keep_packages":7,"terminal.enabled":true})")); // it hears of it at once, over the live line
         const auto inForce = [&](const char* part)
         {
-            const Json m = b.about(id);
-            return m["seen"][part].asInt() > 0 && m["seen"][part] == m["files"][part]["serial"] &&
-                   !m["seen"]["trial"].asBool();
+            const Json about = bench.about(id);
+            return about["seen"][part].asInt() > 0 && about["seen"][part] == about["files"][part]["serial"] &&
+                   !about["seen"]["trial"].asBool();
         };
 
         const auto all = [&]
@@ -424,60 +431,60 @@ public:
             return inForce("everyday");
         };
 
-        REQUIRE_MESSAGE(until(all), (a.p.readAll() + b.about(id).dump()));
+        REQUIRE_MESSAGE(until(all), (agent.p.readAll() + bench.about(id).dump()));
         std::string why;
         const auto ignoreLine = [](const std::string&, const std::string&) {};
-        const auto runs = CentralSettings::load(a.config, &why, ignoreLine);
+        const auto runs = CentralSettings::load(agent.config, &why, ignoreLine);
         REQUIRE_MESSAGE(runs, why);
         UPDRAFT_COMPARE(runs->keepPackages, 7);
         REQUIRE(!runs->terminal.enabled); // locked on that machine
 
         // settings that make no sense together are not taken, and it says which
-        const std::int64_t good = b.about(id)["seen"]["everyday"].asInt();
-        b.ok("machine", id, json(R"({"report.commands":false})")); // report.live needs them
+        const std::int64_t good = bench.about(id)["seen"]["everyday"].asInt();
+        bench.ok("machine", id, json(R"({"report.commands":false})")); // report.live needs them
         const auto isEverydayRefused = [&]
         {
-            return b.about(id)["seen"]["refused"]["everyday"].isObject();
+            return bench.about(id)["seen"]["refused"]["everyday"].isObject();
         };
 
-        REQUIRE_MESSAGE(until(isEverydayRefused), (a.p.readAll() + b.about(id).dump() + a.kept().dump()));
-        const Json seen = b.about(id)["seen"];
+        REQUIRE_MESSAGE(until(isEverydayRefused), (agent.p.readAll() + bench.about(id).dump() + agent.kept().dump()));
+        const Json seen = bench.about(id)["seen"];
         REQUIRE(Text::contains(seen["refused"]["everyday"]["why"].asString(), "report.live"));
         UPDRAFT_COMPARE(seen["everyday"].asInt(), good);
-        b.ok("machine", id, json(R"({"report.commands":false,"report.live":false})"));
+        bench.ok("machine", id, json(R"({"report.commands":false,"report.live":false})"));
         const auto isEverydayInForce = [&]
         {
             return inForce("everyday");
         };
 
         REQUIRE(until(isEverydayInForce));
-        REQUIRE(!b.about(id)["seen"].contains("refused"));
+        REQUIRE(!bench.about(id)["seen"].contains("refused"));
         // without commands it still asks for settings, so this is no way out of the fleet
         const auto ignoreProblem = [](const std::string&, const std::string&) {};
-        REQUIRE(!CentralSettings::load(a.config, &why, ignoreProblem)->report.commands);
+        REQUIRE(!CentralSettings::load(agent.config, &why, ignoreProblem)->report.commands);
     }
 
     // Hints that there are new settings, over each way the live channel has; the agent asks by itself only every ten
     // hours here.
     void eachTransportSaysSo()
     {
-        Bench b;
+        Bench bench;
         std::vector<std::unique_ptr<Agent>> agents;
 
         for (const char* way : { "websocket", "sse", "poll" })
         {
             // two letters for the folder: a socket's path must stay short
-            agents.push_back(std::make_unique<Agent>(b, std::string(way, 2), json(R"({"check_interval_minutes":600})"),
-                                                     Json(Json::Array{ way })));
+            agents.push_back(std::make_unique<Agent>(
+                bench, std::string(way, 2), json(R"({"check_interval_minutes":600})"), Json(Json::Array{ way })));
             agents.back()->run();
         }
 
         const auto all = [&](const std::function<bool(const Json&)>& f)
         {
-            const Json there = b.s->call("GET", "/admin/enrolment", b.admin).body["machines"];
+            const Json there = bench.s->call("GET", "/admin/enrolment", bench.admin).body["machines"];
             const auto matches = [&](const Json& m)
             {
-                return f(b.about(m["machine"].asString()));
+                return f(bench.about(m["machine"].asString()));
             };
 
             return there.size() == agents.size() && std::all_of(there.array().begin(), there.array().end(), matches);
@@ -506,7 +513,7 @@ public:
 
         REQUIRE_MESSAGE(here, first);
         std::this_thread::sleep_for(std::chrono::seconds(2)); // their first reports are over
-        b.ok("fleet", "", json(R"({"keep_packages":7})"));
+        bench.ok("fleet", "", json(R"({"keep_packages":7})"));
         const auto haveAllTaken = [&]
         {
             const auto only = [](const Json& m)
@@ -531,11 +538,11 @@ public:
     // It never gets through with them: after some starts the ones before are back, and that is told.
     void withoutItsServerItGoesBack()
     {
-        Bench b;
-        Agent a(b, "desk", json(R"({"keep_packages":4})"));
-        SettingsKeeper k;
-        REQUIRE(k.offer({ Part::Everyday, 5, std::string(32, 'a'), Time::now(), json(R"({"keep_packages":9})") }));
-        REQUIRE(Fs::writeFileAtomic(a.dir + "/settings.json", k.dump(), Fs::Access::Private));
+        Bench bench;
+        Agent agent(bench, "desk", json(R"({"keep_packages":4})"));
+        SettingsKeeper keeper;
+        REQUIRE(keeper.offer({ Part::Everyday, 5, std::string(32, 'a'), Time::now(), json(R"({"keep_packages":9})") }));
+        REQUIRE(Fs::writeFileAtomic(agent.dir + "/settings.json", keeper.dump(), Fs::Access::Private));
         std::vector<std::string> said;
         const auto start = [&]
         {
@@ -545,9 +552,9 @@ public:
                 said.push_back(m);
             };
 
-            const auto c = CentralSettings::load(a.config, &why, keepProblem);
-            REQUIRE_MESSAGE(c, why);
-            return c->keepPackages;
+            const auto settings = CentralSettings::load(agent.config, &why, keepProblem);
+            REQUIRE_MESSAGE(settings, why);
+            return settings->keepPackages;
         };
 
         for (int i = 0; i < SettingsKeeper::kStarts; ++i)
@@ -558,11 +565,11 @@ public:
         REQUIRE(said.empty());
         UPDRAFT_COMPARE(start(), 4);
         REQUIRE((said.size() == 1 && Text::contains(said[0], "undone")));
-        UPDRAFT_COMPARE(a.kept()["refused"]["everyday"]["serial"].asInt(), std::int64_t(5));
+        UPDRAFT_COMPARE(agent.kept()["refused"]["everyday"]["serial"].asInt(), std::int64_t(5));
 
         // one that is left running
-        REQUIRE(k.offer({ Part::Everyday, 6, std::string(32, 'a'), Time::now(), json(R"({"keep_packages":9})") }));
-        REQUIRE(Fs::writeFileAtomic(a.dir + "/settings.json", k.dump(), Fs::Access::Private));
+        REQUIRE(keeper.offer({ Part::Everyday, 6, std::string(32, 'a'), Time::now(), json(R"({"keep_packages":9})") }));
+        REQUIRE(Fs::writeFileAtomic(agent.dir + "/settings.json", keeper.dump(), Fs::Access::Private));
         std::string why;
         const auto ignoreProblem = [](const std::string&, const std::string&) {};
         const auto log = [&](const std::string&, const std::string& m)
@@ -570,49 +577,49 @@ public:
             said.push_back(m);
         };
 
-        CentralSettings running(*CentralSettings::load(a.config, &why, ignoreProblem), log);
+        CentralSettings running(*CentralSettings::load(agent.config, &why, ignoreProblem), log);
         REQUIRE((running.onTrial() && running.giveUp() && !running.onTrial() && !running.giveUp()));
         UPDRAFT_COMPARE(start(), 4);
 
         // damaged, or no longer possible with this agent.json: its own file counts
-        REQUIRE(Fs::writeFileAtomic(a.dir + "/settings.json", "{\"now\":7", Fs::Access::Private));
+        REQUIRE(Fs::writeFileAtomic(agent.dir + "/settings.json", "{\"now\":7", Fs::Access::Private));
         UPDRAFT_COMPARE(start(), 4);
     }
 
     // The whole way with the two programs: a code, a machine that joins, vouching, settings of both kinds.
     void fromTheCommandLine()
     {
-        Bench b;
-        const std::string sam = b.fleet.person("sam", { "enrol", "protected-settings" });
-        const std::string dir = b.dir.path();
-        b.publishFleet();
+        Bench bench;
+        const std::string sam = bench.fleet.person("sam", { "enrol", "protected-settings" });
+        const std::string dir = bench.dir.path();
+        bench.publishFleet();
         REQUIRE(Fs::writeFileAtomic(dir + "/sam.key", base::Crypto::toBase64(sam), Fs::Access::Private));
-        REQUIRE(Fs::writeFileAtomic(dir + "/alex.key", base::Crypto::toBase64(b.alex), Fs::Access::Private));
+        REQUIRE(Fs::writeFileAtomic(dir + "/alex.key", base::Crypto::toBase64(bench.alex), Fs::Access::Private));
         std::string out;
         std::string said;
         std::string answer;
         const auto run = [&](const char* exe, std::vector<std::string> args)
         {
-            const auto r = test::Answered::run(exe, args, answer);
-            out = r.output;
-            said = r.output + r.errorOutput;
+            const auto result = test::Answered::run(exe, args, answer);
+            out = result.output;
+            said = result.output + result.errorOutput;
 
             while (out.ends_with('\n') || out.ends_with('\r'))
             {
                 out.pop_back();
             }
 
-            return r.exitCode;
+            return result.exitCode;
         };
 
         const auto fleet = [&](std::vector<std::string> args, const char* key = "sam")
         {
             args.insert(args.begin(), "fleet");
             args.insert(args.end(),
-            {
-                "--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile,
-                "--key", dir + "/" + key + ".key"
-            });
+                        {
+                            "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin),
+                            "--root", bench.rootFile, "--key", dir + "/" + key + ".key"
+                        });
             return run(UPDRAFTCTL_EXE, args);
         };
 
@@ -639,7 +646,7 @@ public:
         {
             return run(UPDRAFTD_EXE,
             {
-                "enrol", "--config", config, "--server", b.s->base() + "/", "--root", b.rootFile, "--code", c
+                "enrol", "--config", config, "--server", bench.s->base() + "/", "--root", bench.rootFile, "--code", c
             });
         };
 
@@ -661,14 +668,14 @@ public:
         agent.start(UPDRAFTD_EXE, { "--config", config });
         const auto all = [&]
         {
-            return b.about(id)["seen"].isObject();
+            return bench.about(id)["seen"].isObject();
         };
 
         REQUIRE(until(all));
 
         // It gets a name, which is only the server's word until somebody vouches for it.
         test::TestMachines::report(
-            b.s->server(), id,
+            bench.s->server(), id,
             Json().set("reports", Json(Json::Array
             {
                 Json()
@@ -700,13 +707,13 @@ public:
         REQUIRE(Text::contains(said, "terminal.shell: \"/bin/sh\" (1 machine: Lobby (" + id.substr(0, 8) + "))"));
         const auto hasBothSettings = [&]
         {
-            const Json m = b.about(id);
-            return m["seen"]["protected"].asInt() > 0 && m["seen"]["everyday"].asInt() > 0 &&
-                   !m["seen"]["trial"].asBool();
+            const Json about = bench.about(id);
+            return about["seen"]["protected"].asInt() > 0 && about["seen"]["everyday"].asInt() > 0 &&
+                   !about["seen"]["trial"].asBool();
         };
 
         const bool both = until(hasBothSettings);
-        REQUIRE_MESSAGE(both, (agent.readAll() + b.about(id).dump()));
+        REQUIRE_MESSAGE(both, (agent.readAll() + bench.about(id).dump()));
         REQUIRE((fleet({ "settings" }) == 0 && Text::contains(said, "scripts.interpreters = [\"sh\",\"bash\"]")));
         REQUIRE_MESSAGE(fleet({ "shut-out", id.substr(0, 8) }) == 0, said);
         REQUIRE((fleet({ "enrolled" }) == 0 && Text::contains(said, "shut out")));
@@ -716,11 +723,11 @@ public:
 
     void locksAreReadStrictly()
     {
-        Bench b(false);
-        Agent a(b, "desk", json(R"({"locks":["script"]})"));
+        Bench bench(false);
+        Agent agent(bench, "desk", json(R"({"locks":["script"]})"));
         std::string why;
         const auto ignoreProblem = [](const std::string&, const std::string&) {};
-        REQUIRE(!CentralSettings::load(a.config, &why, ignoreProblem));
+        REQUIRE(!CentralSettings::load(agent.config, &why, ignoreProblem));
         REQUIRE(Text::contains(why, "script"));
     }
 };

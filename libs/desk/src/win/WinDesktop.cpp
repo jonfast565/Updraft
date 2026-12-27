@@ -92,9 +92,9 @@ std::vector<Display> WinDesktop::displays()
 
     for (const Output& o : Output::all())
     {
-        const RECT& r = o.desc.DesktopCoordinates;
+        const RECT& rect = o.desc.DesktopCoordinates;
         out.push_back(
-            { "Display " + std::to_string(out.size() + 1), o.width(), o.height(), r.left == 0 && r.top == 0 });
+            { "Display " + std::to_string(out.size() + 1), o.width(), o.height(), rect.left == 0 && rect.top == 0 });
     }
 
     return out;
@@ -184,15 +184,15 @@ void WinDesktop::wake() const
 
 bool WinDesktop::ordinaryDesktop()
 {
-    const HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+    const HDESK inputDesktop = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
 
-    if (!d)
+    if (!inputDesktop)
     {
         return false;
     }
 
-    const std::wstring name = InputDesktop::nameOf(d);
-    CloseDesktop(d);
+    const std::wstring name = InputDesktop::nameOf(inputDesktop);
+    CloseDesktop(inputDesktop);
     return _wcsicmp(name.c_str(), L"Default") == 0;
 }
 
@@ -274,8 +274,8 @@ void WinDesktop::capture(int display, int maxFps, const FrameSink& sink, Pointer
             continue;
         }
 
-        Frame f;
-        const auto got = dup->next(&f, 100, apart);
+        Frame frame;
+        const auto got = dup->next(&frame, 100, apart);
         lostAt = Clock::now();
 
         if (got == Duplication::Got::Lost)
@@ -296,7 +296,7 @@ void WinDesktop::capture(int display, int maxFps, const FrameSink& sink, Pointer
         }
 
         any = true;
-        sink(std::move(f));
+        sink(std::move(frame));
         std::this_thread::sleep_until(last + every); // changes meanwhile are gathered into the next picture
         last = Clock::now();
     }
@@ -392,9 +392,9 @@ std::vector<INPUT> WinDesktop::move(const InputEvent& e)
         return {};
     }
 
-    const RECT& r = m_monitors[std::size_t(e.display)];
-    const double x = r.left + e.x * (r.right - r.left - 1);
-    const double y = r.top + e.y * (r.bottom - r.top - 1);
+    const RECT& rect = m_monitors[std::size_t(e.display)];
+    const double x = rect.left + e.x * (rect.right - rect.left - 1);
+    const double y = rect.top + e.y * (rect.bottom - rect.top - 1);
     const double left = GetSystemMetrics(SM_XVIRTUALSCREEN);
     const double top = GetSystemMetrics(SM_YVIRTUALSCREEN);
     const double w = std::max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));

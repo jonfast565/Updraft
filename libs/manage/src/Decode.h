@@ -41,9 +41,9 @@ private:
     // Nothing one side sends holds a line break or a control character: it is shown as it is.
     std::string text(std::size_t most)
     {
-        std::string s = m_r.text(most);
-        m_r.check(Limits::cut(s, most) == s);
-        return s;
+        std::string currentText = m_r.text(most);
+        m_r.check(Limits::cut(currentText, most) == currentText);
+        return currentText;
     }
 
     void read(Service* s);
@@ -106,11 +106,11 @@ private:
 
     Wire::Any welcome()
     {
-        M::Welcome w;
-        w.seconds = id();
-        w.control = m_r.flag();
-        w.system = text(Limits::kCode);
-        return w;
+        M::Welcome currentWelcome;
+        currentWelcome.seconds = id();
+        currentWelcome.control = m_r.flag();
+        currentWelcome.system = text(Limits::kCode);
+        return currentWelcome;
     }
 
     Wire::Any services();
@@ -121,11 +121,11 @@ private:
 
     Wire::Any lines()
     {
-        M::Lines l;
-        l.id = id();
-        l.left = id();
-        l.items = rows<LogLine>();
-        return l;
+        M::Lines currentLines;
+        currentLines.id = id();
+        currentLines.left = id();
+        currentLines.items = rows<LogLine>();
+        return currentLines;
     }
 
     Wire::Any done();

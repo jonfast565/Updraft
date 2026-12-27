@@ -17,26 +17,26 @@ class TstInstallPermit
 
     static Artifact vendors(const std::string& url = {}, const std::string& licence = {})
     {
-        Artifact a;
-        a.url = url;
-        a.installer = InstallerSpec{};
+        Artifact artifact;
+        artifact.url = url;
+        artifact.installer = InstallerSpec{};
 
         if (!licence.empty())
         {
-            a.installer->license = InstallerSpec::License
+            artifact.installer->license = InstallerSpec::License
             {
                 licence,
                 "https://acme.example/licence"
             };
         }
 
-        return a;
+        return artifact;
     }
 
     static std::string why(const Artifact& a, std::optional<Grant> grant,
                            const std::function<void(InstallPermit::Facts&)>& change = {})
     {
-        InstallPermit::Facts f
+        InstallPermit::Facts facts
         {
             a,
             true,
@@ -49,10 +49,10 @@ class TstInstallPermit
 
         if (change)
         {
-            change(f);
+            change(facts);
         }
 
-        const auto no = InstallPermit::refusal(f);
+        const auto no = InstallPermit::refusal(facts);
         return no ? (no->settings ? "settings: " : "") + no->why : "";
     }
 
@@ -81,14 +81,14 @@ public:
 
     void vendorsInstallers()
     {
-        const Grant g = TestCatalogue::vendor({ "acme.example" }, { "ACME" });
-        CHECK_EQ(why(vendors(), g), "");
+        const Grant grant = TestCatalogue::vendor({ "acme.example" }, { "ACME" });
+        CHECK_EQ(why(vendors(), grant), "");
         const auto change = [](auto& f)
         {
             f.vendors = false;
         };
 
-        CHECK(contains(why(vendors(), g, change), "settings: "));
+        CHECK(contains(why(vendors(), grant, change), "settings: "));
         // it needs one also where a package would not
         const auto setNotNeeded = [](auto& f)
         {
@@ -151,7 +151,7 @@ public:
 
         const auto servers = [&](std::optional<Grant> g, bool optional, bool withdrawn = false)
         {
-            InstallPermit::Facts f
+            InstallPermit::Facts facts
             {
                 there,
                 true,
@@ -162,9 +162,9 @@ public:
                 "acme.example"
             };
 
-            f.optional = optional;
-            f.withdrawn = withdrawn;
-            return InstallPermit::servers(f);
+            facts.optional = optional;
+            facts.withdrawn = withdrawn;
+            return InstallPermit::servers(facts);
         };
 
         CHECK((servers({}, true) == std::vector<std::string>{ "acme.example" })); // a redirect leads nowhere else
@@ -177,52 +177,52 @@ public:
 
     void licencesAndServers()
     {
-        const Grant g = TestCatalogue::vendor({ "acme.example" }, { "ACME" });
-        CHECK_EQ(why(vendors({}, "ACME"), g), "");
-        CHECK(contains(why(vendors({}, "Other"), g), "does not accept the licence Other"));
+        const Grant grant = TestCatalogue::vendor({ "acme.example" }, { "ACME" });
+        CHECK_EQ(why(vendors({}, "ACME"), grant), "");
+        CHECK(contains(why(vendors({}, "Other"), grant), "does not accept the licence Other"));
         const auto change = [](auto& f)
         {
             f.accepted = { "Other" };
         };
 
-        CHECK_EQ(why(vendors({}, "Other"), g, change), "");
+        CHECK_EQ(why(vendors({}, "Other"), grant, change), "");
         const Artifact there = vendors("https://acme.example/fix.exe");
         const auto setNamedServer = [](auto& f)
         {
             f.server = "acme.example";
         };
 
-        CHECK_EQ(why(there, g, setNamedServer), "");
+        CHECK_EQ(why(there, grant, setNamedServer), "");
         const auto setForeignServer = [](auto& f)
         {
             f.server = "evil.example";
         };
 
-        CHECK(contains(why(there, g, setForeignServer), "does not name the server evil.example"));
-        CHECK(!why(there, g).empty()); // an address nobody could read
+        CHECK(contains(why(there, grant, setForeignServer), "does not name the server evil.example"));
+        CHECK(!why(there, grant).empty()); // an address nobody could read
     }
 
     void undoing()
     {
         const base::TimePoint now = *base::Time::parseIso("2026-12-24T12:00:00Z");
-        const auto v = [](const char* text)
+        const auto one = [](const char* text)
         {
             return *Version::parse(text);
         };
 
         const auto undo = [&](const std::function<void(UndoRule::Facts&)>& change)
         {
-            UndoRule::Facts f
+            UndoRule::Facts facts
             {
-                v("2.0.0"),
-                v("1.0.0"),
-                v("1.0.0"),
+                one("2.0.0"),
+                one("1.0.0"),
+                one("1.0.0"),
                 true,
                 now - std::chrono::hours(1)
             };
 
-            change(f);
-            return UndoRule::refusal(f, now);
+            change(facts);
+            return UndoRule::refusal(facts, now);
         };
 
         const auto why = [](auto&) {};
@@ -253,7 +253,7 @@ public:
         CHECK(contains(undo(setNoHours), "turned off"));
         const auto setOtherTarget = [&](auto& f)
         {
-            f.to = v("0.9.0");
+            f.to = one("0.9.0");
         };
 
         CHECK(contains(undo(setOtherTarget), "not the version installed before"));

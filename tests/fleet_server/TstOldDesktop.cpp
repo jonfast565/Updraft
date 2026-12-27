@@ -80,44 +80,44 @@ class TstOldDesktop
 
         Command desktop(DesktopGrant::Scope scope, const std::string& viewerKey)
         {
-            Command c = command(CommandAction::Desktop);
-            c.expires = c.issued + std::chrono::hours(1);
-            c.desktop.session = DesktopGrant::newSession();
-            c.desktop.viewerKey = viewerKey;
-            c.desktop.relay = relayUrl;
-            c.desktop.minutes = 30;
-            c.desktop.scope = scope;
-            return c;
+            Command currentCommand = command(CommandAction::Desktop);
+            currentCommand.expires = currentCommand.issued + std::chrono::hours(1);
+            currentCommand.desktop.session = DesktopGrant::newSession();
+            currentCommand.desktop.viewerKey = viewerKey;
+            currentCommand.desktop.relay = relayUrl;
+            currentCommand.desktop.minutes = 30;
+            currentCommand.desktop.scope = scope;
+            return currentCommand;
         }
 
         // The console asks for the session and waits at the relay.
         std::string view(DesktopGrant::Scope scope)
         {
-            ViewerSession::Options o;
-            o.keys = desk::Handshake::KeyPair::make();
-            const Command c = desktop(scope, o.keys.publicKey);
-            const std::string id = send(c);
-            const auto t = post("/admin/desk/ticket", Json().set("session", c.desktop.session));
-            REQUIRE_MESSAGE(t.status == 200, t.text);
-            o.session = c.desktop.session;
-            o.machineId = machine;
-            o.expectedKey = expectedKey;
-            o.codecs = codecs;
-            o.lighter = lighter;
-            desk_net::RelayLink::Options l;
-            l.url = "ws://127.0.0.1:" + std::to_string(s->server().port());
-            l.session = c.desktop.session;
-            l.role = desk_net::RelayLink::Role::Viewer;
-            l.ticket = t.body["ticket"].asString();
-            v = std::make_unique<ViewerSession>(std::make_unique<desk_net::RelayLink>(l), o, events());
+            ViewerSession::Options options;
+            options.keys = desk::Handshake::KeyPair::make();
+            const Command command = desktop(scope, options.keys.publicKey);
+            const std::string id = send(command);
+            const auto answer = post("/admin/desk/ticket", Json().set("session", command.desktop.session));
+            REQUIRE_MESSAGE(answer.status == 200, answer.text);
+            options.session = command.desktop.session;
+            options.machineId = machine;
+            options.expectedKey = expectedKey;
+            options.codecs = codecs;
+            options.lighter = lighter;
+            desk_net::RelayLink::Options otherOptions;
+            otherOptions.url = "ws://127.0.0.1:" + std::to_string(s->server().port());
+            otherOptions.session = command.desktop.session;
+            otherOptions.role = desk_net::RelayLink::Role::Viewer;
+            otherOptions.ticket = answer.body["ticket"].asString();
+            v = std::make_unique<ViewerSession>(std::make_unique<desk_net::RelayLink>(otherOptions), options, events());
             v->start();
             return id;
         }
 
         ViewerSession::Events events()
         {
-            ViewerSession::Events e;
-            e.answered = [this](const std::string&, const std::string& c, bool k)
+            ViewerSession::Events currentEvents;
+            currentEvents.answered = [this](const std::string&, const std::string& c, bool k)
             {
                 const auto key = [&]
                 {
@@ -128,7 +128,7 @@ class TstOldDesktop
                 set(key);
             };
 
-            e.welcome = [this](const desk::Messages::Welcome& w)
+            currentEvents.welcome = [this](const desk::Messages::Welcome& w)
             {
                 const auto key = [&]
                 {
@@ -138,7 +138,7 @@ class TstOldDesktop
                 set(key);
             };
 
-            e.picture = [this](const ViewerSession::Shown& p)
+            currentEvents.picture = [this](const ViewerSession::Shown& p)
             {
                 const auto key = [&]
                 {
@@ -148,18 +148,18 @@ class TstOldDesktop
                 set(key);
             };
 
-            e.pointerLook = [this](const std::shared_ptr<const desk::Pointer::Look>& l)
+            currentEvents.pointerLook = [this](const std::shared_ptr<const desk::Pointer::Look>& l)
             {
                 pointer("look " + std::to_string(l->image->width()) + "x" + std::to_string(l->image->height()) +
                         " points at " + std::to_string(l->hotX) + "," + std::to_string(l->hotY));
             };
 
-            e.pointerAt = [this](const desk::Messages::PointerAt& p)
+            currentEvents.pointerAt = [this](const desk::Messages::PointerAt& p)
             {
                 pointer("at " + std::to_string(p.x) + " " + std::to_string(p.y) + (p.visible ? "" : " hidden"));
             };
 
-            e.notice = [this](const std::string& n)
+            currentEvents.notice = [this](const std::string& n)
             {
                 const auto key = [&]
                 {
@@ -169,7 +169,7 @@ class TstOldDesktop
                 set(key);
             };
 
-            e.ended = [this](const std::string& r)
+            currentEvents.ended = [this](const std::string& r)
             {
                 const auto key = [&]
                 {
@@ -179,14 +179,14 @@ class TstOldDesktop
                 set(key);
             };
 
-            return e;
+            return currentEvents;
         }
 
         template <class F>
         bool until(F f)
         {
-            std::unique_lock l(lock);
-            return changed.wait_for(l, std::chrono::seconds(15), f);
+            std::unique_lock guard(lock);
+            return changed.wait_for(guard, std::chrono::seconds(15), f);
         }
 
         static bool soon(const std::function<bool()>& f) { return test::Wait::waitFor(f, 15000); }
@@ -195,7 +195,7 @@ class TstOldDesktop
         void set(F f)
         {
             {
-                const std::lock_guard l(lock);
+                const std::lock_guard guard(lock);
                 f();
             }
 
@@ -291,76 +291,78 @@ class TstOldDesktop
 
         bool step(const std::string& line)
         {
-            const auto w = Text::split(line, ' ');
-            const auto n = [&](std::size_t i)
+            const auto parts = Text::split(line, ' ');
+            const auto one = [&](std::size_t i)
             {
-                return i < w.size() ? std::atof(w[i].c_str()) : 0;
+                return i < parts.size() ? std::atof(parts[i].c_str()) : 0;
             };
 
-            ViewerSession* v = m_console.v.get();
+            ViewerSession* session = m_console.v.get();
 
-            if (w[0] == "stop")
+            if (parts[0] == "stop")
             {
                 return false;
             }
 
-            if (w[0] == "codec")
+            if (parts[0] == "codec")
             {
-                m_console.codecs = { w.at(1) == "tiles" ? desk::Codec::Tiles : desk::Codec::H264 };
+                m_console.codecs = { parts.at(1) == "tiles" ? desk::Codec::Tiles : desk::Codec::H264 };
             }
-            else if (w[0] == "lighter")
+            else if (parts[0] == "lighter")
             {
                 lighter();
             }
-            else if (w[0] == "ask")
+            else if (parts[0] == "ask")
             {
-                begin(w.size() > 1 && w[1] == "control" ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View);
+                begin(parts.size() > 1 && parts[1] == "control" ? DesktopGrant::Scope::Control
+                                                                : DesktopGrant::Scope::View);
             }
-            else if (w[0] == "wait")
+            else if (parts[0] == "wait")
             {
-                std::this_thread::sleep_for(std::chrono::milliseconds(int(n(1))));
+                std::this_thread::sleep_for(std::chrono::milliseconds(int(one(1))));
             }
-            else if (w[0] == "result")
+            else if (parts[0] == "result")
             {
                 say("result " + m_console.result(m_id) + " | " + Console::text(m_console.read(m_id, m_console.kim)));
             }
-            else if (!v)
+            else if (!session)
             {
                 say("no session");
             }
-            else if (w[0] == "shot")
+            else if (parts[0] == "shot")
             {
-                shot(w.at(1));
+                shot(parts.at(1));
             }
-            else if (w[0] == "move")
+            else if (parts[0] == "move")
             {
-                v->send(at(n(1), n(2)));
+                session->send(at(one(1), one(2)));
             }
-            else if (w[0] == "down" || w[0] == "up")
+            else if (parts[0] == "down" || parts[0] == "up")
             {
-                v->send(InputEvent::press(w.size() > 1 ? fleet::MouseButton::Right : left(), w[0] == "down"));
+                session->send(
+                    InputEvent::press(parts.size() > 1 ? fleet::MouseButton::Right : left(), parts[0] == "down"));
             }
-            else if (w[0] == "click")
+            else if (parts[0] == "click")
             {
-                v->send(at(n(1), n(2)));
-                v->send(InputEvent::press(left(), true));
-                v->send(InputEvent::press(left(), false));
+                session->send(at(one(1), one(2)));
+                session->send(InputEvent::press(left(), true));
+                session->send(InputEvent::press(left(), false));
             }
-            else if (w[0] == "drag")
+            else if (parts[0] == "drag")
             {
-                drag(n(1), n(2), n(3), n(4));
+                drag(one(1), one(2), one(3), one(4));
             }
-            else if (w[0] == "type")
+            else if (parts[0] == "type")
             {
-                v->send(InputEvent::type(line.substr(5)));
+                session->send(InputEvent::type(line.substr(5)));
             }
-            else if (w[0] == "key")
+            else if (parts[0] == "key")
             {
-                press(w);
+                press(parts);
             }
-            else if (w[0] == "end")
+            else if (parts[0] == "end")
             {
-                v->end();
+                session->end();
             }
 
             say("done " + line);
@@ -397,9 +399,10 @@ class TstOldDesktop
 
         InputEvent at(double x, double y)
         {
-            const std::lock_guard l(m_console.lock);
-            const auto& i = m_console.shown.image;
-            return i ? InputEvent::move(0, x / (i->width() - 1), y / (i->height() - 1)) : InputEvent::move(0, 0, 0);
+            const std::lock_guard guard(m_console.lock);
+            const auto& image = m_console.shown.image;
+            return image ? InputEvent::move(0, x / (image->width() - 1), y / (image->height() - 1))
+                         : InputEvent::move(0, 0, 0);
         }
 
         void drag(double x, double y, double toX, double toY)
@@ -431,7 +434,7 @@ class TstOldDesktop
 
         void shot(const std::string& name)
         {
-            const std::lock_guard l(m_console.lock);
+            const std::lock_guard guard(m_console.lock);
             const auto image = m_console.shown.image;
             say("code " + m_console.code + (m_console.known ? " known" : "") + " ended '" + m_console.ended +
                 "' notices " + Text::join(m_console.notices, ","));
@@ -468,93 +471,94 @@ class TstOldDesktop
 public:
     void aWholeSession()
     {
-        Bench b;
-        b.pc.line.clear();
-        const std::string id = b.view(DesktopGrant::Scope::Control);
-        b.check();
-        REQUIRE_MESSAGE(b.shows(199, 129), b.ended);
-        REQUIRE((b.known && b.v->trusted()));
+        Bench bench;
+        bench.pc.line.clear();
+        const std::string id = bench.view(DesktopGrant::Scope::Control);
+        bench.check();
+        REQUIRE_MESSAGE(bench.shows(199, 129), bench.ended);
+        REQUIRE((bench.known && bench.v->trusted()));
 
         {
-            const std::scoped_lock l(b.lock, b.screen.lock);
-            UPDRAFT_COMPARE(b.screen.banner.code, b.code); // the same six digits on both screens
-            UPDRAFT_COMPARE(b.screen.asked.at(0),
-                            std::string(b.screen.banner.who + " wants to see and control this screen"));
-            REQUIRE((Text::contains(b.screen.banner.who, "Kim") && b.screen.visible && b.screen.banner.minutes == 30));
-            REQUIRE((b.welcome->scope == desk::Scope::Control && b.shown.codec == desk::Codec::RunTiles));
+            const std::scoped_lock guard(bench.lock, bench.screen.lock);
+            UPDRAFT_COMPARE(bench.screen.banner.code, bench.code); // the same six digits on both screens
+            UPDRAFT_COMPARE(bench.screen.asked.at(0),
+                            std::string(bench.screen.banner.who + " wants to see and control this screen"));
+            REQUIRE((Text::contains(bench.screen.banner.who, "Kim") && bench.screen.visible &&
+                     bench.screen.banner.minutes == 30));
+            REQUIRE((bench.welcome->scope == desk::Scope::Control && bench.shown.codec == desk::Codec::RunTiles));
         }
 
-        b.screen.set(5, 5, 201);
-        REQUIRE(b.shows(5, 5));
+        bench.screen.set(5, 5, 201);
+        REQUIRE(bench.shows(5, 5));
 
-        b.v->send(InputEvent::move(0, 0.5, 0.25));
-        b.v->send(InputEvent::press(fleet::MouseButton::Left, true));
-        b.v->send(InputEvent::press(fleet::MouseButton::Left, false));
-        b.v->send(InputEvent::type("the door code is 4711"));
-        b.v->send(InputEvent::key(4, true));
+        bench.v->send(InputEvent::move(0, 0.5, 0.25));
+        bench.v->send(InputEvent::press(fleet::MouseButton::Left, true));
+        bench.v->send(InputEvent::press(fleet::MouseButton::Left, false));
+        bench.v->send(InputEvent::type("the door code is 4711"));
+        bench.v->send(InputEvent::key(4, true));
         const auto hasInputs = [&]
         {
-            return b.screen.inputs().size() == 5;
+            return bench.screen.inputs().size() == 5;
         };
 
         REQUIRE(Bench::soon(hasInputs));
-        const auto in = b.screen.inputs();
+        const auto in = bench.screen.inputs();
         REQUIRE((in[0].kind == InputEvent::Kind::Move && in[3].text == "the door code is 4711" && in[4].usage == 4));
 
-        b.v->end();
-        const std::string last = b.wait();
+        bench.v->end();
+        const std::string last = bench.wait();
         REQUIRE_MESSAGE(Text::contains(last, "desktop by Kim: applied (ended-by-viewer)"), last);
-        REQUIRE((b.screen.holdsNothing() && !b.screen.visible));
-        UPDRAFT_COMPARE(b.result(id), std::string("applied ended-by-viewer"));
-        const Json page = b.read(id, b.kim);
+        REQUIRE((bench.screen.holdsNothing() && !bench.screen.visible));
+        UPDRAFT_COMPARE(bench.result(id), std::string("applied ended-by-viewer"));
+        const Json page = bench.read(id, bench.kim);
         const std::string said = Bench::text(page);
         REQUIRE_MESSAGE((Text::contains(said, "the viewer ended it") &&
                          Text::contains(said, "typed 21 characters, 1 key press, 1 click")),
                         said);
 
-        for (const std::string& there : { b.pc.line, page.dump(), b.pc.state().dump() })
+        for (const std::string& there : { bench.pc.line, page.dump(), bench.pc.state().dump() })
         {
             REQUIRE(!Text::contains(there, "door code")); // no digits: ciphertext can hold any four by chance
         }
 
-        REQUIRE(!Text::contains(b.pc.line, "/v1/desk/")); // not even what it is about can be read on the way
+        REQUIRE(!Text::contains(bench.pc.line, "/v1/desk/")); // not even what it is about can be read on the way
 
         // The next one, and the person ends it.
-        const std::string next = b.view(DesktopGrant::Scope::View);
+        const std::string next = bench.view(DesktopGrant::Scope::View);
         const auto key = [&]
         {
-            b.shown = {};
-            b.ended.clear();
+            bench.shown = {};
+            bench.ended.clear();
         };
 
-        b.set(key);
-        b.check();
-        REQUIRE_MESSAGE(b.shows(100, 100), b.ended);
-        const std::size_t before = b.screen.inputs().size();
-        b.v->send(InputEvent::key(5, true));
+        bench.set(key);
+        bench.check();
+        REQUIRE_MESSAGE(bench.shows(100, 100), bench.ended);
+        const std::size_t before = bench.screen.inputs().size();
+        bench.v->send(InputEvent::key(5, true));
         const auto done = [&]
         {
-            return !b.notices.empty();
+            return !bench.notices.empty();
         };
 
-        REQUIRE(b.until(done));
-        UPDRAFT_COMPARE(b.notices.at(0), std::string("view-only"));
-        UPDRAFT_COMPARE(b.screen.inputs().size(), before);
+        REQUIRE(bench.until(done));
+        UPDRAFT_COMPARE(bench.notices.at(0), std::string("view-only"));
+        UPDRAFT_COMPARE(bench.screen.inputs().size(), before);
 
         {
-            const std::lock_guard l(b.screen.lock);
-            b.screen.endUsed = true;
+            const std::lock_guard guard(bench.screen.lock);
+            bench.screen.endUsed = true;
         }
 
         const auto hasEnded = [&]
         {
-            return !b.ended.empty();
+            return !bench.ended.empty();
         };
 
-        REQUIRE(b.until(hasEnded));
-        UPDRAFT_COMPARE(b.ended, std::string("ended-here"));
-        b.wait();
-        UPDRAFT_COMPARE(b.result(next), std::string("applied ended-here"));
+        REQUIRE(bench.until(hasEnded));
+        UPDRAFT_COMPARE(bench.ended, std::string("ended-here"));
+        bench.wait();
+        UPDRAFT_COMPARE(bench.result(next), std::string("applied ended-here"));
     }
 
     void thePersonAndTheOwnerDecide()
@@ -562,17 +566,17 @@ public:
         const auto asks =
             [](const Json& desktop, DesktopGrant::Scope scope, const std::function<void(Bench&)>& with = {})
         {
-            Bench b(desktop);
+            Bench bench(desktop);
 
             if (with)
             {
-                with(b);
+                with(bench);
             }
 
-            const std::string id = b.send(b.desktop(scope, Crypto::randomBytes(32)));
-            b.pc.run();
-            REQUIRE((!b.screen.visible && b.screen.reads == 0));
-            return b.result(id) + (b.screen.asked.empty() ? "" : ", asked");
+            const std::string id = bench.send(bench.desktop(scope, Crypto::randomBytes(32)));
+            bench.pc.run();
+            REQUIRE((!bench.screen.visible && bench.screen.reads == 0));
+            return bench.result(id) + (bench.screen.asked.empty() ? "" : ", asked");
         };
 
         const auto see = DesktopGrant::Scope::View;
@@ -615,29 +619,29 @@ public:
     // The serial is written down before anything else happens, so a key that is worked out from it is used once.
     void aRepeatedCommandGetsNoKey()
     {
-        Bench b(on(true, false));
-        b.view(DesktopGrant::Scope::View);
-        b.check();
-        REQUIRE_MESSAGE(b.shows(10, 10), b.ended);
-        b.v->end();
-        b.wait();
+        Bench bench(on(true, false));
+        bench.view(DesktopGrant::Scope::View);
+        bench.check();
+        REQUIRE_MESSAGE(bench.shows(10, 10), bench.ended);
+        bench.v->end();
+        bench.wait();
         const Json envelopes = Json(Json::Array
         {
-            *Json::parse(
-            fleet::CommandSigner::sign(b.desktop(DesktopGrant::Scope::View, Crypto::randomBytes(32)), b.kim))
+            *Json::parse(fleet::CommandSigner::sign(
+            bench.desktop(DesktopGrant::Scope::View, Crypto::randomBytes(32)), bench.kim))
         });
         std::string why;
-        const legacy::Paths paths = b.pc.m.paths();
-        const auto config = legacy::Config::fromJson(b.pc.config(), paths, &why);
+        const legacy::Paths paths = bench.pc.m.paths();
+        const auto config = legacy::Config::fromJson(bench.pc.config(), paths, &why);
         REQUIRE_MESSAGE(config, why);
-        auto state = *legacy::State::fromJson(b.pc.state().dump(), &why);
-        const Trust trust = b.now();
+        auto state = *legacy::State::fromJson(bench.pc.state().dump(), &why);
+        const Trust trust = bench.now();
         const auto save = [](std::string*)
         {
             return true;
         };
 
-        legacy::Commands commands(b.pc.m, *config, state, trust, b.machine, b.pc.folder, save);
+        legacy::Commands commands(bench.pc.m, *config, state, trust, bench.machine, bench.pc.folder, save);
         commands.take(envelopes);
         REQUIRE(commands.waiting());
         int asked = 0;
@@ -665,33 +669,33 @@ public:
 
         // Nor when somebody forgot to write it down: no serial, no key.
         state.commands.used.clear();
-        legacy::Desk again(b.pc.m, config->desktop, state, b.machine);
-        const auto v = fleet::CommandVerifier::verify(envelopes[std::size_t(0)].dump(), trust,
-                                                      { b.machine, {}, b.pc.m.now(), {}, {} });
-        REQUIRE(v.command);
+        legacy::Desk again(bench.pc.m, config->desktop, state, bench.machine);
+        const auto verified = fleet::CommandVerifier::verify(envelopes[std::size_t(0)].dump(), trust,
+                                                             { bench.machine, {}, bench.pc.m.now(), {}, {} });
+        REQUIRE(verified.command);
         const auto prompt = [](const std::string&, const Json&, int*, Json*) -> std::string
         {
             REQUIRE(false);
             return {};
         };
 
-        const auto end = again.run(*v.command, v.approvedBy, "ticket", prompt);
+        const auto end = again.run(*verified.command, verified.approvedBy, "ticket", prompt);
         UPDRAFT_COMPARE(end.code, std::string("serial"));
 
         // And a computer whose signatures take so long that the viewer would give up says so before it asks anybody.
-        state.commands.used[v.command->account] = v.command->serial;
-        const std::size_t before = b.screen.asked.size();
+        state.commands.used[verified.command->account] = verified.command->serial;
+        const std::size_t before = bench.screen.asked.size();
         const auto neverAsked = [](const std::string&, const Json&, int*, Json*) -> std::string
         {
             REQUIRE(false);
             return {};
         };
 
-        const auto slow =
-            legacy::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.approvedBy, "ticket", neverAsked);
+        const auto slow = legacy::Desk(bench.pc.m, config->desktop, state, bench.machine, 13)
+                              .run(*verified.command, verified.approvedBy, "ticket", neverAsked);
         REQUIRE((slow.outcome == "refused" && slow.code == "view-unsupported" &&
                  slow.detail.find("13 seconds") != std::string::npos));
-        UPDRAFT_COMPARE(b.screen.asked.size(), before);
+        UPDRAFT_COMPARE(bench.screen.asked.size(), before);
     }
 
     // UPDRAFT_OLD_DESKTOP=<folder> UPDRAFT_PLATFORM=macos9-ppc: writes config.jsn for the client there and the port of
@@ -708,19 +712,19 @@ public:
 
         const std::string at = folder;
         const std::string server = "http://10.0.2.100";
-        Console c;
+        Console console;
         const char* ask = std::getenv("UPDRAFT_ASK");
         const Json config = Json()
-                                .set("root_certificate", Crypto::toBase64(c.fleet.root.front().der()))
+                                .set("root_certificate", Crypto::toBase64(console.fleet.root.front().der()))
                                 .set("source", Json().set("url", server + "/updates"))
                                 .set("proxy", "none")
                                 .set("report", Json().set("url", server).set("commands", true))
-                                .set("enrol_code", c.OldBench::code())
+                                .set("enrol_code", console.OldBench::code())
                                 .set("desktop", on(true, ask != nullptr));
         REQUIRE((base::Fs::writeFileAtomic(at + "/config.jsn", config.dump()) &&
                  base::Fs::writeFileAtomic(at + "/steps", "") &&
-                 base::Fs::writeFileAtomic(at + "/port", std::to_string(c.s->server().oldClientsPort()))));
-        Trial(c, at + "/steps", at).run();
+                 base::Fs::writeFileAtomic(at + "/port", std::to_string(console.s->server().oldClientsPort()))));
+        Trial(console, at + "/steps", at).run();
     }
 
     // UPDRAFT_DESK_TRIAL=<folder>: the same for a machine with the ordinary agent and `desktop.unattended`. Writes
@@ -735,20 +739,22 @@ public:
             return;
         }
 
-        Console c;
+        Console console;
         const std::string at = folder;
-        const std::string port = std::to_string(c.s->server().port());
+        const std::string port = std::to_string(console.s->server().port());
         const std::string server = "http://127.0.0.1:" + port;
-        c.relayUrl = "ws://127.0.0.1:" + port;
-        const auto code = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), c.sam);
-        REQUIRE(c.post("/admin/enrolment/codes", Json()
-                                                     .set("hash", code.hash())
-                                                     .set("uses", 5)
-                                                     .set("until", Time::toIso(Time::now() + std::chrono::hours(24))))
-                    .status == 200);
+        console.relayUrl = "ws://127.0.0.1:" + port;
+        const auto code = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), console.sam);
+        REQUIRE(
+            console
+                .post("/admin/enrolment/codes", Json()
+                                                    .set("hash", code.hash())
+                                                    .set("uses", 5)
+                                                    .set("until", Time::toIso(Time::now() + std::chrono::hours(24))))
+                .status == 200);
         const Json config =
             Json()
-                .set("root_certificate", Crypto::toBase64(c.fleet.root.front().der()))
+                .set("root_certificate", Crypto::toBase64(console.fleet.root.front().der()))
                 .set("scope", "system")
                 .set("ipc_name", "IPC")
                 .set("state_dir", "STATE")
@@ -759,83 +765,85 @@ public:
                 .set("desktop", on(true).set("unattended", true));
         REQUIRE((base::Fs::writeFileAtomic(at + "/agent.json", config.dump()) &&
                  base::Fs::writeFileAtomic(at + "/steps", "") && base::Fs::writeFileAtomic(at + "/port", port)));
-        Trial(c, at + "/steps", at).run();
+        Trial(console, at + "/steps", at).run();
     }
 
     // A console from before these pictures; and a computer nobody vouched for, whose viewer waits for a person to
     // compare the digits.
     void codecsAndUnknownComputers()
     {
-        Bench b(on(true, false));
-        b.codecs = { desk::Codec::Tiles };
-        const std::string id = b.view(DesktopGrant::Scope::View);
-        b.check();
-        b.wait();
+        Bench bench(on(true, false));
+        bench.codecs = { desk::Codec::Tiles };
+        const std::string id = bench.view(DesktopGrant::Scope::View);
+        bench.check();
+        bench.wait();
         const auto done = [&]
         {
-            return !b.ended.empty();
+            return !bench.ended.empty();
         };
 
-        REQUIRE(b.until(done));
-        UPDRAFT_COMPARE(b.result(id), std::string("refused unsupported"));
+        REQUIRE(bench.until(done));
+        UPDRAFT_COMPARE(bench.result(id), std::string("refused unsupported"));
 
-        b.codecs.clear();
-        b.expectedKey.clear();
+        bench.codecs.clear();
+        bench.expectedKey.clear();
         const auto key = [&]
         {
-            b.ended.clear();
+            bench.ended.clear();
         };
 
-        b.set(key);
-        b.view(DesktopGrant::Scope::Control);
-        b.check();
-        REQUIRE_MESSAGE(b.shows(10, 10), b.ended);
-        REQUIRE((!b.known && !b.v->trusted()));
-        b.v->send(InputEvent::key(4, true));
-        b.v->confirm();
-        b.v->send(InputEvent::key(5, true));
+        bench.set(key);
+        bench.view(DesktopGrant::Scope::Control);
+        bench.check();
+        REQUIRE_MESSAGE(bench.shows(10, 10), bench.ended);
+        REQUIRE((!bench.known && !bench.v->trusted()));
+        bench.v->send(InputEvent::key(4, true));
+        bench.v->confirm();
+        bench.v->send(InputEvent::key(5, true));
         const auto hasInput = [&]
         {
-            return !b.screen.inputs().empty();
+            return !bench.screen.inputs().empty();
         };
 
         REQUIRE(Bench::soon(hasInput));
-        UPDRAFT_COMPARE(int(b.screen.inputs().at(0).usage), 5);
-        b.v->end();
-        b.wait();
+        UPDRAFT_COMPARE(int(bench.screen.inputs().at(0).usage), 5);
+        bench.v->end();
+        bench.wait();
     }
 
     // The way through the port for old clients: the same machine, a ticket for that session, and nothing for anybody
     // else.
     void theRelaysDoorForOldClients()
     {
-        Bench b;
-        const Json me = b.pc.state()["member"];
+        Bench bench;
+        const Json me = bench.pc.state()["member"];
         const std::string key = *Crypto::fromBase64(me["key"].asString(), 64);
-        const std::string server = *Crypto::fromBase64(
-            Json::parse(test::Fetch::run("GET", b.url() + "/v1/old", {}, "").body).value_or(Json())["key"].asString(),
-            32);
+        const std::string server =
+            *Crypto::fromBase64(Json::parse(test::Fetch::run("GET", bench.url() + "/v1/old", {}, "").body)
+                                    .value_or(Json())["key"]
+                                    .asString(),
+                                32);
         std::int64_t counter =
             std::chrono::duration_cast<std::chrono::milliseconds>(Time::now().time_since_epoch()).count() + 60000;
         const auto ask = [&](const std::string& secret, const std::string& path, const Json& body)
         {
-            MachineProof p;
-            p.machine = b.machine;
-            p.run = me["run"].asString();
-            p.counter = ++counter;
+            MachineProof proof;
+            proof.machine = bench.machine;
+            proof.run = me["run"].asString();
+            proof.counter = ++counter;
             const std::string text = body.dump();
             const auto sent = SealedPost::seal(
-                { path, p.header({ "POST", path, text }, me["realm"].asString(), secret), text }, secret, server);
+                { path, proof.header({ "POST", path, text }, me["realm"].asString(), secret), text }, secret, server);
             std::string why;
-            const auto a = SealedPost::openAnswer(test::Fetch::run("POST", b.url() + "/v1/old", {}, sent->text).body,
-                                                  sent->answerKey, &why);
-            REQUIRE_MESSAGE(a, why);
-            REQUIRE(a->run.empty());
-            return a->status;
+            const auto answer = SealedPost::openAnswer(
+                test::Fetch::run("POST", bench.url() + "/v1/old", {}, sent->text).body, sent->answerKey, &why);
+            REQUIRE_MESSAGE(answer, why);
+            REQUIRE(answer->run.empty());
+            return answer->status;
         };
 
-        const Command c = b.desktop(DesktopGrant::Scope::View, Crypto::randomBytes(32));
-        const std::string session = c.desktop.session;
+        const Command command = bench.desktop(DesktopGrant::Scope::View, Crypto::randomBytes(32));
+        const std::string session = command.desktop.session;
         const std::string path = "/v1/desk/" + session + "/agent";
         const std::string link(32, 'a');
         const auto body = [&](const std::string& ticket)
@@ -848,8 +856,8 @@ public:
         };
 
         UPDRAFT_COMPARE(ask(key, path, body("x")), 401);
-        b.send(c);
-        const std::string ticket = b.s->server().desk().machineTicket(session);
+        bench.send(command);
+        const std::string ticket = bench.s->server().desk().machineTicket(session);
         UPDRAFT_COMPARE(ask(key, path, body("x")), 401);
         UPDRAFT_COMPARE(ask(key, "/v1/desk/" + session + "/viewer", body(ticket)), 404);
         UPDRAFT_COMPARE(ask(key, "/v1/desk/" + DesktopGrant::newSession() + "/agent", body(ticket)), 401);
@@ -860,9 +868,11 @@ public:
         UPDRAFT_COMPARE(ask(key, path, body(ticket)), 200);
         UPDRAFT_COMPARE(ask(key, path, body(ticket).set("link", std::string(32, 'b'))), 409); // the place is taken
         UPDRAFT_COMPARE(ask(key, path, body(ticket)), 200);
-        UPDRAFT_COMPARE(
-            b.s->call("POST", "/admin/machines/" + b.machine + "/access", b.admin, Json().set("access", "shut")).status,
-            200);
+        UPDRAFT_COMPARE(bench.s
+                            ->call("POST", "/admin/machines/" + bench.machine + "/access", bench.admin,
+                                   Json().set("access", "shut"))
+                            .status,
+                        200);
         UPDRAFT_COMPARE(ask(key, path, body(ticket)), 403);
     }
 };

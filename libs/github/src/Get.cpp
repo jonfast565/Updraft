@@ -12,23 +12,23 @@ void Get::run(io::HttpRequest request, int hopsLeft)
     m_result = {};
     m_tooLarge = false;
     auto self = shared_from_this();
-    io::HttpClient::Handlers h;
-    h.onResponse = [self](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [self](const io::HttpResponse& r)
     {
         return self->onResponse(r);
     };
 
-    h.onData = [self](std::string_view chunk)
+    handlers.onData = [self](std::string_view chunk)
     {
         return self->onData(chunk);
     };
 
-    h.onDone = [self](const base::Error* e)
+    handlers.onDone = [self](const base::Error* e)
     {
         self->onDone(e);
     };
 
-    m_client.send(m_request, std::move(h));
+    m_client.send(m_request, std::move(handlers));
 }
 
 bool Get::onResponse(const io::HttpResponse& r)
@@ -84,22 +84,22 @@ void Get::redirect()
         });
     }
 
-    const auto d = base::Redirect::check(m_origin, m_response.url, m_response.header("Location"));
+    const auto checked = base::Redirect::check(m_origin, m_response.url, m_response.header("Location"));
 
-    if (!d.allowed)
+    if (!checked.allowed)
     {
         return m_done(base::Error
         {
             Kind::Http,
-            d.reason,
+            checked.reason,
             status
         });
     }
 
     io::HttpRequest next = m_request;
-    next.url = d.target;
+    next.url = checked.target;
 
-    if (d.stripAuth)
+    if (checked.stripAuth)
     {
         next.setHeader("Authorization", "");
     }

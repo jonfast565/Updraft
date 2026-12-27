@@ -205,13 +205,14 @@ bool Request::once(std::string* why) const
         return true;
     }
 
-    const DWORD e = GetLastError();
-    *why = e == ERROR_WINHTTP_SECURE_FAILURE
+    const DWORD lastError = GetLastError();
+    *why = lastError == ERROR_WINHTTP_SECURE_FAILURE
                ? "Windows does not trust its certificate, or cannot speak its kind of https"
-           : e == ERROR_WINHTTP_NAME_NOT_RESOLVED ? "that name is not known"
-           : e == ERROR_WINHTTP_CANNOT_CONNECT    ? "nobody answers on port " + std::to_string(m_file.port())
-           : e == ERROR_WINHTTP_TIMEOUT           ? "no answer"
-                                                  : "the connection failed (Windows error " + std::to_string(e) + ")";
+           : lastError == ERROR_WINHTTP_NAME_NOT_RESOLVED ? "that name is not known"
+           : lastError == ERROR_WINHTTP_CANNOT_CONNECT    ? "nobody answers on port " + std::to_string(m_file.port())
+           : lastError == ERROR_WINHTTP_TIMEOUT
+               ? "no answer"
+               : "the connection failed (Windows error " + std::to_string(lastError) + ")";
     return false;
 }
 

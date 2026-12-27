@@ -47,10 +47,10 @@ std::vector<std::string> TrapScripts::values()
 
 std::vector<std::string> TrapScripts::bodies()
 {
-    std::vector<std::string> b;
-    const std::vector<std::string> v = values();
+    std::vector<std::string> list;
+    const std::vector<std::string> currentValues = values();
 
-    for (const std::string& x : v)
+    for (const std::string& x : currentValues)
     {
         for (const std::string& y :
         {
@@ -60,7 +60,7 @@ std::vector<std::string> TrapScripts::bodies()
             for (const char* op : { "+", "-", "*", "/", "%" })
             {
                 ::updraft::test::ListOps::append(
-                    b,
+                    list,
                     {
                         ::updraft::test::TextOps::args(std::string("IntOp $A %1 %2 %3\nDetailPrint \"[$A]\""),
                                                        { quoted(x), op, quoted(y) })
@@ -69,12 +69,12 @@ std::vector<std::string> TrapScripts::bodies()
         }
     }
 
-    for (const std::string& x : v)
+    for (const std::string& x : currentValues)
     {
-        for (const std::string& y : v)
+        for (const std::string& y : currentValues)
         {
             ::updraft::test::ListOps::append(
-                b,
+                list,
                 {
                     ::updraft::test::TextOps::args(
                       std::string("StrCmp %1 %2 eq ne\neq:\nDetailPrint \"eq\"\nGoto end\nne:\nDetailPrint \"ne\"\nend:"),
@@ -90,7 +90,7 @@ std::vector<std::string> TrapScripts::bodies()
                     { quoted(x), quoted(y), std::string_view(op) });
             }
 
-            ::updraft::test::ListOps::append(b, { ifs });
+            ::updraft::test::ListOps::append(list, { ifs });
         }
     }
 
@@ -103,7 +103,7 @@ std::vector<std::string> TrapScripts::bodies()
              { std::string("3"), std::string("1"), std::string("0"), std::string("y"), std::string("2 ") })
         {
             ::updraft::test::ListOps::append(
-                b,
+                list,
                 {
                     ::updraft::test::TextOps::args(
                       std::string(
@@ -114,16 +114,16 @@ std::vector<std::string> TrapScripts::bodies()
     }
 
     ::updraft::test::ListOps::append(
-        b,
+        list,
         {
             "StrCpy $A \"v\u00e9\"\nDetailPrint \"$a ${A} $Ab $$INSTDIR $INSTALL_MODE ${NAME} $VERSION $PRODUCT\"",
             "StrCpy $A \"$INSTDIR\"\nStrCpy $B \"$A/$A\"\nDetailPrint \"$B\"\nDetailPrint \"$\\r$\\n$\\t$\\\"$\\'$\\`\""
         });
 
-    for (const std::string& x : v)
+    for (const std::string& x : currentValues)
     {
         ::updraft::test::ListOps::append(
-            b,
+            list,
             {
                 ::updraft::base::Text::qtArg(
                   std::string(
@@ -131,7 +131,7 @@ std::vector<std::string> TrapScripts::bodies()
                   quoted(x))
             });
         ::updraft::test::ListOps::append(
-            b,
+            list,
             {
                 ::updraft::base::Text::qtArg(
                   std::string(
@@ -140,7 +140,7 @@ std::vector<std::string> TrapScripts::bodies()
                   quoted(x))
             });
         ::updraft::test::ListOps::append(
-            b,
+            list,
             {
                 ::updraft::test::TextOps::args(
                   std::string(
@@ -149,7 +149,7 @@ std::vector<std::string> TrapScripts::bodies()
                   { quoted(x), x })
             });
         ::updraft::test::ListOps::append(
-            b,
+            list,
             {
                 ::updraft::base::Text::qtArg(
                   std::string(
@@ -166,7 +166,7 @@ std::vector<std::string> TrapScripts::bodies()
     })
     {
         ::updraft::test::ListOps::append(
-            b,
+            list,
             {
                 ::updraft::base::Text::qtArg(
                   std::string(
@@ -176,10 +176,10 @@ std::vector<std::string> TrapScripts::bodies()
     }
 
     ::updraft::test::ListOps::append(
-        b,
+        list,
         {
             "MessageBox MB_YESNO \"q\" /SD IDNO IDYES y IDNO n\ny:\nDetailPrint \"y\"\nn:\nDetailPrint \"n\"",
             "EnvSet user \"A_B\" \"$INSTDIR\"\nEnvPathAppend user \"$INSTDIR/bin\"\nEnvPathPrepend user \"$INSTDIR/sbin\"\nEnvPathRemove user \"$INSTDIR/bin\""
         });
-    return b;
+    return list;
 }

@@ -17,15 +17,15 @@ std::optional<RestartPlan> RestartPlan::read(const Json& o)
         return std::nullopt;
     }
 
-    RestartPlan p;
-    p.command = o["command"].asString();
-    p.by = base::Text::trimmed(o["by"].asString());
-    p.at = *at;
-    p.latest = *latest;
+    RestartPlan plan;
+    plan.command = o["command"].asString();
+    plan.by = base::Text::trimmed(o["by"].asString());
+    plan.at = *at;
+    plan.latest = *latest;
     const std::string& phase = o["phase"].asString();
-    p.phase = phase == "warning" ? Phase::Warning : phase == "restarting" ? Phase::Restarting : Phase::Planned;
-    p.postpone = o["postpone"].asBool(false);
-    return p;
+    plan.phase = phase == "warning" ? Phase::Warning : phase == "restarting" ? Phase::Restarting : Phase::Planned;
+    plan.postpone = o["postpone"].asBool(false);
+    return plan;
 }
 
 } // namespace updraft::client

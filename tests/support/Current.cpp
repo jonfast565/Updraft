@@ -7,8 +7,8 @@ namespace updraft::test
 
 std::string& Current::currentName()
 {
-    static std::string s;
-    return s;
+    static std::string text;
+    return text;
 }
 
 const char* Current::function()

@@ -46,39 +46,39 @@ constexpr double kEdge = 20;
 
 - (NSTextField*)label:(NSRect)frame small:(BOOL)small in:(NSView*)view
 {
-    NSTextField* l = [[[NSTextField alloc] initWithFrame:frame] autorelease];
-    [l setEditable:NO];
-    [l setBordered:NO];
-    [l setDrawsBackground:NO];
+    NSTextField* field = [[[NSTextField alloc] initWithFrame:frame] autorelease];
+    [field setEditable:NO];
+    [field setBordered:NO];
+    [field setDrawsBackground:NO];
 
     if (small)
     {
-        [l setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
+        [field setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
     }
 
-    [view addSubview:l];
-    return l;
+    [view addSubview:field];
+    return field;
 }
 
 - (NSButton*)button:(NSRect)frame does:(SEL)what in:(NSView*)view
 {
-    NSButton* b = [[[NSButton alloc] initWithFrame:frame] autorelease];
-    [b setButtonType:NSMomentaryPushInButton];
-    [b setBezelStyle:NSRoundedBezelStyle];
-    [b setTarget:self];
-    [b setAction:what];
-    [view addSubview:b];
-    return b;
+    NSButton* one = [[[NSButton alloc] initWithFrame:frame] autorelease];
+    [one setButtonType:NSMomentaryPushInButton];
+    [one setBezelStyle:NSRoundedBezelStyle];
+    [one setTarget:self];
+    [one setAction:what];
+    [view addSubview:one];
+    return one;
 }
 
 - (NSPopUpButton*)menu:(NSRect)frame does:(SEL)what called:(NSString*)name in:(NSView*)view
 {
-    NSPopUpButton* p = [[[NSPopUpButton alloc] initWithFrame:frame pullsDown:NO] autorelease];
-    [p setTarget:self];
-    [p setAction:what];
-    [[p cell] accessibilitySetOverrideValue:name forAttribute:NSAccessibilityDescriptionAttribute];
-    [view addSubview:p];
-    return p;
+    NSPopUpButton* button = [[[NSPopUpButton alloc] initWithFrame:frame pullsDown:NO] autorelease];
+    [button setTarget:self];
+    [button setAction:what];
+    [[button cell] accessibilitySetOverrideValue:name forAttribute:NSAccessibilityDescriptionAttribute];
+    [view addSubview:button];
+    return button;
 }
 
 - (void)addTable:(NSRect)frame in:(NSView*)view
@@ -267,24 +267,24 @@ constexpr double kEdge = 20;
 - (void)openOrTick:(id)sender
 {
     (void)sender;
-    const auto f = m_book->field();
+    const auto field = m_book->field();
 
-    if (f.control == Control::Check)
+    if (field.control == Control::Check)
     {
-        m_book->check(!f.on);
+        m_book->check(!field.on);
     }
-    else if (f.control == Control::Nothing)
+    else if (field.control == Control::Nothing)
     {
         m_book->press(Do::Open);
     }
     else
     {
-        [m_panel makeFirstResponder:f.control == Control::Choice ? (NSView*)m_choice
-                                    : f.secret                   ? (NSView*)m_secret
-                                                                 : (NSView*)m_typed];
+        [m_panel makeFirstResponder:field.control == Control::Choice ? (NSView*)m_choice
+                                    : field.secret                   ? (NSView*)m_secret
+                                                                     : (NSView*)m_typed];
     }
 
-    if (f.control == Control::Check || f.control == Control::Nothing)
+    if (field.control == Control::Check || field.control == Control::Nothing)
     {
         [self show];
     }
@@ -354,11 +354,11 @@ constexpr double kEdge = 20;
 
     NSData* data = [NSData dataWithContentsOfFile:[panel filename]];
     const std::string file(static_cast<const char*>([data bytes]), [data length]);
-    const auto j = m_book->joining(file);
+    const auto joining = m_book->joining(file);
 
-    if (j.problem.empty())
+    if (joining.problem.empty())
     {
-        if ([self ask:j.question called:"Join a Fleet" button:"Join"])
+        if ([self ask:joining.question called:"Join a Fleet" button:"Join"])
         {
             [self join:file];
         }
@@ -367,7 +367,7 @@ constexpr double kEdge = 20;
     }
 
     NSAlert* alert = [[[NSAlert alloc] init] autorelease];
-    [alert setMessageText:[MainView string:j.problem]];
+    [alert setMessageText:[MainView string:joining.problem]];
     [alert runModal];
 }
 
@@ -381,15 +381,15 @@ constexpr double kEdge = 20;
 - (NSString*)give:(const std::string&)text // in a file that only this person can read
 {
     std::string path = std::string([NSTemporaryDirectory() fileSystemRepresentation]) + "/updraft.XXXXXX";
-    const int f = mkstemp(path.data());
+    const int result = mkstemp(path.data());
 
-    if (f < 0)
+    if (result < 0)
     {
         return nil;
     }
 
-    const bool all = write(f, text.data(), text.size()) == ssize_t(text.size());
-    if (close(f) == 0 && all)
+    const bool all = write(result, text.data(), text.size()) == ssize_t(text.size());
+    if (close(result) == 0 && all)
     {
         return [NSString stringWithUTF8String:path.c_str()];
     }
@@ -480,9 +480,9 @@ constexpr double kEdge = 20;
         return @"";
     }
 
-    const Book::Line& l = (*m_lines)[std::size_t(row)];
+    const Book::Line& line = (*m_lines)[std::size_t(row)];
     const int n = [[column identifier] intValue];
-    return [MainView string:n == 0 ? l.name : n == 1 ? l.value : l.from];
+    return [MainView string:n == 0 ? line.name : n == 1 ? line.value : line.from];
 }
 
 - (void)tableViewSelectionDidChange:(NSNotification*)note
@@ -560,7 +560,7 @@ constexpr double kEdge = 20;
 
 - (void)showField
 {
-    const Book::Field f = m_book->field();
+    const Book::Field otherField = m_book->field();
 
     const struct
     {
@@ -568,40 +568,40 @@ constexpr double kEdge = 20;
         bool there;
     } fields[] =
     {
-        { m_check, f.control == Control::Check },
-        { m_choice, f.control == Control::Choice },
-        { m_typed, f.control == Control::Text && !f.secret },
-        { m_secret, f.control == Control::Text && f.secret }
+        { m_check, otherField.control == Control::Check },
+        { m_choice, otherField.control == Control::Choice },
+        { m_typed, otherField.control == Control::Text && !otherField.secret },
+        { m_secret, otherField.control == Control::Text && otherField.secret }
     };
 
     for (const auto& [control, there] : fields)
     {
         const BOOL typing = [control currentEditor] != nil;
-        if (typing && (!there || !f.can))
+        if (typing && (!there || !otherField.can))
         {
             [m_panel makeFirstResponder:m_table];
         }
 
         [control setHidden:!there];
-        [control setEnabled:f.can];
+        [control setEnabled:otherField.can];
     }
 
-    [m_label setStringValue:[MainView string:f.label]];
-    [[m_check cell] accessibilitySetOverrideValue:[MainView string:f.label]
+    [m_label setStringValue:[MainView string:otherField.label]];
+    [[m_check cell] accessibilitySetOverrideValue:[MainView string:otherField.label]
                                      forAttribute:NSAccessibilityDescriptionAttribute];
-    [m_check setState:f.on ? NSOnState : NSOffState];
+    [m_check setState:otherField.on ? NSOnState : NSOffState];
 
-    if (f.control == Control::Choice)
+    if (otherField.control == Control::Choice)
     {
-        [self fill:m_choice with:f.choices at:f.choice];
+        [self fill:m_choice with:otherField.choices at:otherField.choice];
     }
 
     for (NSTextField* field : { m_typed, (NSTextField*)m_secret })
     {
-        [[field cell] accessibilitySetOverrideValue:[MainView string:f.label]
+        [[field cell] accessibilitySetOverrideValue:[MainView string:otherField.label]
                                        forAttribute:NSAccessibilityDescriptionAttribute];
 
-        NSString* text = f.control == Control::Text ? [MainView string:f.text] : @"";
+        NSString* text = otherField.control == Control::Text ? [MainView string:otherField.text] : @"";
         if (![[field stringValue] isEqualToString:text])
         {
             [field setStringValue:text];

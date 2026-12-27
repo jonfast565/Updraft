@@ -44,11 +44,11 @@ public:
     // diagnostics and program with the compiler as with its frozen Qt reference (reference/QtCompiler.cpp).
     void compilerMatchesTheQtReferenceOnMutatedScripts()
     {
-        Corpus c;
+        Corpus corpus;
         QString why;
-        REQUIRE_MESSAGE(readCorpus(&c, &why), qPrintable(why));
-        Trees trees(c);
-        Mutator mutator(c);
+        REQUIRE_MESSAGE(readCorpus(&corpus, &why), qPrintable(why));
+        Trees trees(corpus);
+        Mutator mutator(corpus);
         QRandomGenerator rng(20261219);
         const int perRecord = qEnvironmentVariableIntValue("UPDRAFT_UDS_DIFF_ROUNDS") > 0
                                   ? qEnvironmentVariableIntValue("UPDRAFT_UDS_DIFF_ROUNDS")
@@ -57,32 +57,32 @@ public:
         int compiled = 0;
         int refused = 0;
 
-        for (const Json& r : c.records)
+        for (const Json& r : corpus.records)
         {
-            Replay p = Replay::prepare(r, trees, c);
+            Replay replay = Replay::prepare(r, trees, corpus);
             for (int i = 0; i < perRecord; ++i)
             {
-                const std::string src = mutator.mutate(rng, p.source);
-                const uds::CompileResult got = uds::compileSource(p.name, src, p.options);
-                const uds::CompileResult want = uds::reference::compileSource(p.name, src, p.options);
-                QStringList w;
-                QStringList h;
+                const std::string src = mutator.mutate(rng, replay.source);
+                const uds::CompileResult got = uds::compileSource(replay.name, src, replay.options);
+                const uds::CompileResult want = uds::reference::compileSource(replay.name, src, replay.options);
+                QStringList texts;
+                QStringList stringList;
 
                 for (const auto& d : want.diagnostics)
                 {
-                    w << QString::fromStdString(d.toString());
+                    texts << QString::fromStdString(d.toString());
                 }
 
                 for (const auto& d : got.diagnostics)
                 {
-                    h << QString::fromStdString(d.toString());
+                    stringList << QString::fromStdString(d.toString());
                 }
 
                 const std::string wp = want.program ? want.program->dump() : std::string();
                 const std::string hp = got.program ? got.program->dump() : std::string();
                 (got.ok() ? compiled : refused)++;
 
-                if (w == h && wp == hp)
+                if (texts == stringList && wp == hp)
                 {
                     continue;
                 }
@@ -91,7 +91,7 @@ public:
                 {
                     qWarning().noquote() << "DIFFERS" << q(r, "name")
                                          << "\n source:" << QString::fromStdString(src).left(2000)
-                                         << "\n want:" << w.join(" | ") << "\n have:" << h.join(" | ")
+                                         << "\n want:" << texts.join(" | ") << "\n have:" << stringList.join(" | ")
                                          << (wp == hp ? QString()
                                                       : "\n program differs at:\n " +
                                                             firstDifference(QString::fromStdString(wp),
@@ -129,9 +129,9 @@ public:
 
         for (const QString& n : files)
         {
-            QFile f(pay + "/" + n);
-            REQUIRE_MESSAGE(f.open(QIODevice::WriteOnly), qPrintable(n));
-            f.write(n.toUtf8());
+            QFile file(pay + "/" + n);
+            REQUIRE_MESSAGE(file.open(QIODevice::WriteOnly), qPrintable(n));
+            file.write(n.toUtf8());
         }
 
         QFile::setPermissions(pay + "/bin/app", QFile::permissions(pay + "/bin/app") | QFileDevice::ExeOwner);
@@ -358,21 +358,21 @@ public:
             << inSection("${ForEach} $" + QString::fromUtf8("\xC4\xB1") + " 1 2\n${EndForEach}")
             << inSection("${ForEach} $a 1 2\n${EndForEach}");
 
-        uds::CompileOptions o;
-        o.payloadDir = pay.toStdString();
-        o.includeRoot = dir.path().toStdString();
+        uds::CompileOptions options;
+        options.payloadDir = pay.toStdString();
+        options.includeRoot = dir.path().toStdString();
         int failures = 0;
         int compiled = 0;
 
         for (const char* target : { "linux-x64", "macos-arm64", "windows-x64" })
         {
-            o.target = *uds::Target::parse(target);
+            options.target = *uds::Target::parse(target);
 
             for (const QString& script : std::as_const(scripts))
             {
                 for (const bool withPayload : { true, false })
                 {
-                    uds::CompileOptions oo = o;
+                    uds::CompileOptions oo = options;
 
                     if (!withPayload)
                     {
@@ -382,24 +382,24 @@ public:
                     const std::string src = script.toStdString();
                     const auto got = uds::compileSource("trap.uds", src, oo);
                     const auto want = uds::reference::compileSource("trap.uds", src, oo);
-                    QStringList w;
-                    QStringList h;
+                    QStringList texts;
+                    QStringList stringList;
 
                     for (const auto& d : want.diagnostics)
                     {
-                        w << QString::fromStdString(d.toString());
+                        texts << QString::fromStdString(d.toString());
                     }
 
                     for (const auto& d : got.diagnostics)
                     {
-                        h << QString::fromStdString(d.toString());
+                        stringList << QString::fromStdString(d.toString());
                     }
 
                     const std::string wp = want.program ? want.program->dump() : std::string();
                     const std::string hp = got.program ? got.program->dump() : std::string();
                     compiled += got.ok();
 
-                    if (w == h && wp == hp)
+                    if (texts == stringList && wp == hp)
                     {
                         continue;
                     }
@@ -407,8 +407,8 @@ public:
                     if (++failures <= 8)
                     {
                         qWarning().noquote()
-                            << "DIFFERS" << target << "\n source:" << script << "\n want:" << w.join(" | ")
-                            << "\n have:" << h.join(" | ")
+                            << "DIFFERS" << target << "\n source:" << script << "\n want:" << texts.join(" | ")
+                            << "\n have:" << stringList.join(" | ")
                             << (wp == hp ? QString()
                                          : "\n program differs at:\n " +
                                                firstDifference(QString::fromStdString(wp), QString::fromStdString(hp)));

@@ -15,14 +15,14 @@ using base::Fs;
 FolderCheck::FolderCheck(const QString& path, qint64 needed, bool asOthers)
     : m_needed(needed)
 {
-    const std::string p = path.trimmed().toStdString();
+    const std::string trimmed = path.trimmed().toStdString();
 
-    if (Fs::isAbsolute(p))
+    if (Fs::isAbsolute(trimmed))
     {
-        m_free = Fs::freeBytes(p);
+        m_free = Fs::freeBytes(trimmed);
     }
 
-    m_problem = judge(p, asOthers);
+    m_problem = judge(trimmed, asOthers);
 }
 
 QString FolderCheck::judge(const std::string& path, bool asOthers) const

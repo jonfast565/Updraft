@@ -45,9 +45,9 @@ std::optional<DWORD> number(const std::wstring& key, const wchar_t* name)
 
 ComPtr<INetFwPolicy2> policy()
 {
-    ComPtr<INetFwPolicy2> p;
-    CoCreateInstance(__uuidof(NetFwPolicy2), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&p));
-    return p;
+    ComPtr<INetFwPolicy2> com;
+    CoCreateInstance(__uuidof(NetFwPolicy2), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&com));
+    return com;
 }
 
 std::string text(BSTR s)
@@ -67,9 +67,9 @@ std::string field(INetFwRule& r, Get get)
 // Paths in rules may hold %SystemRoot% and the like.
 std::string expanded(const std::string& path)
 {
-    const std::u16string u = Text::toUtf16(path);
+    const std::u16string wide = Text::toUtf16(path);
     wchar_t room[1024];
-    const DWORD n = ExpandEnvironmentStringsW(std::wstring(u.begin(), u.end()).c_str(), room, 1024);
+    const DWORD n = ExpandEnvironmentStringsW(std::wstring(wide.begin(), wide.end()).c_str(), room, 1024);
     return n > 0 && n <= 1024 ? Text::fromWide(room) : path;
 }
 
@@ -128,12 +128,13 @@ std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule& r)
 
 std::optional<std::vector<WindowsFirewall::Rule>> rules()
 {
-    const auto p = policy();
+    const auto currentPolicy = policy();
     ComPtr<INetFwRules> all;
     ComPtr<IUnknown> unknown;
     ComPtr<IEnumVARIANT> each;
 
-    if (!p || FAILED(p->get_Rules(&all)) || FAILED(all->get__NewEnum(&unknown)) || FAILED(unknown.As(&each)))
+    if (!currentPolicy || FAILED(currentPolicy->get_Rules(&all)) || FAILED(all->get__NewEnum(&unknown)) ||
+        FAILED(unknown.As(&each)))
     {
         return std::nullopt;
     }
@@ -145,7 +146,7 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
         // "Block all incoming connections"
         VARIANT_BOOL shut = VARIANT_FALSE;
 
-        if (FAILED(p->get_BlockAllInboundTraffic(profile, &shut)))
+        if (FAILED(currentPolicy->get_BlockAllInboundTraffic(profile, &shut)))
         {
             return std::nullopt;
         }
@@ -166,10 +167,10 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
             return out;
         }
 
-        ComPtr<INetFwRule> r;
-        if (v.vt == VT_DISPATCH && SUCCEEDED(v.pdispVal->QueryInterface(IID_PPV_ARGS(&r))))
+        ComPtr<INetFwRule> com;
+        if (v.vt == VT_DISPATCH && SUCCEEDED(v.pdispVal->QueryInterface(IID_PPV_ARGS(&com))))
         {
-            if (auto one = ruleOf(*r.Get()))
+            if (auto one = ruleOf(*com.Get()))
             {
                 out.push_back(std::move(*one));
             }
@@ -181,17 +182,17 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
 
 std::string programOf(DWORD pid)
 {
-    const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    const HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
 
-    if (!h)
+    if (!handle)
     {
         return {};
     }
 
     wchar_t path[1024];
     DWORD n = 1024;
-    const bool ok = QueryFullProcessImageNameW(h, 0, path, &n);
-    CloseHandle(h);
+    const bool ok = QueryFullProcessImageNameW(handle, 0, path, &n);
+    CloseHandle(handle);
     return ok ? Text::fromWide(path) : std::string();
 }
 
@@ -227,29 +228,29 @@ bool addAll(std::vector<Listener>* out, bool udp, Get get)
         return r == NO_ERROR;
     }
 
-    const auto* t = reinterpret_cast<const Table*>(room.data());
-    for (DWORD i = 0; i < t->dwNumEntries; ++i)
+    const auto* table = reinterpret_cast<const Table*>(room.data());
+    for (DWORD i = 0; i < table->dwNumEntries; ++i)
     {
-        const auto& row = t->table[i];
+        const auto& row = table->table[i];
 
         if (here(row))
         {
             continue;
         }
 
-        Listener l;
-        l.path = programOf(row.dwOwningPid);
-        l.program = l.path.substr(l.path.find_last_of("\\/") + 1);
-        l.port = ntohs(u_short(row.dwLocalPort));
-        l.udp = udp;
-        l.pid = row.dwOwningPid;
+        Listener listener;
+        listener.path = programOf(row.dwOwningPid);
+        listener.program = listener.path.substr(listener.path.find_last_of("\\/") + 1);
+        listener.port = ntohs(u_short(row.dwLocalPort));
+        listener.udp = udp;
+        listener.pid = row.dwOwningPid;
 
-        if (l.program.empty())
+        if (listener.program.empty())
         {
-            l.program = "port";
+            listener.program = "port";
         }
 
-        out->push_back(std::move(l));
+        out->push_back(std::move(listener));
     }
 
     return true;
@@ -292,14 +293,14 @@ std::optional<std::vector<Listener>> listeners()
 
 std::optional<std::vector<bool>> profiles()
 {
-    const auto p = policy();
+    const auto currentPolicy = policy();
     std::vector<bool> out;
 
     for (const auto profile : kProfiles)
     {
         VARIANT_BOOL on = VARIANT_FALSE;
 
-        if (!p || FAILED(p->get_FirewallEnabled(profile, &on)))
+        if (!currentPolicy || FAILED(currentPolicy->get_FirewallEnabled(profile, &on)))
         {
             return std::nullopt;
         }
@@ -312,10 +313,11 @@ std::optional<std::vector<bool>> profiles()
 
 std::string set(const std::vector<bool>& on)
 {
-    const auto p = policy();
+    const auto currentPolicy = policy();
     for (std::size_t i = 0; i < std::size(kProfiles); ++i)
     {
-        if (!p || FAILED(p->put_FirewallEnabled(kProfiles[i], on[i] ? VARIANT_TRUE : VARIANT_FALSE)))
+        if (!currentPolicy ||
+            FAILED(currentPolicy->put_FirewallEnabled(kProfiles[i], on[i] ? VARIANT_TRUE : VARIANT_FALSE)))
         {
             return "failed";
         }
@@ -340,15 +342,15 @@ std::optional<bool> forced()
 
         for (const wchar_t* name : names)
         {
-            const auto v =
+            const auto currentNumber =
                 number(std::wstring(L"SOFTWARE\\Policies\\Microsoft\\WindowsFirewall\\") + name, L"EnableFirewall");
 
-            if (v && *v == 0)
+            if (currentNumber && *currentNumber == 0)
             {
                 return false;
             }
 
-            any = any || v;
+            any = any || currentNumber;
         }
 
         on += any;
@@ -392,24 +394,24 @@ bool underManagement()
 // A key that Windows itself forgets when it shuts down.
 bool marked()
 {
-    HKEY h = nullptr;
+    HKEY key = nullptr;
 
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kMark, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &h) != ERROR_SUCCESS)
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kMark, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
     {
         return false;
     }
 
-    RegCloseKey(h);
+    RegCloseKey(key);
     return true;
 }
 
 void mark()
 {
-    HKEY h = nullptr;
+    HKEY key = nullptr;
     if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kMark, 0, nullptr, REG_OPTION_VOLATILE, KEY_SET_VALUE | KEY_WOW64_64KEY,
-                        nullptr, &h, nullptr) == ERROR_SUCCESS)
+                        nullptr, &key, nullptr) == ERROR_SUCCESS)
     {
-        RegCloseKey(h);
+        RegCloseKey(key);
     }
 }
 
@@ -432,8 +434,8 @@ std::shared_ptr<SystemPart> WindowsFirewall::here(std::vector<std::string> ours)
     api.current = [com]
     {
         long now = 0;
-        const auto p = policy();
-        return p && SUCCEEDED(p->get_CurrentProfileTypes(&now)) ? int(now) & 7 : 7;
+        const auto currentPolicy = policy();
+        return currentPolicy && SUCCEEDED(currentPolicy->get_CurrentProfileTypes(&now)) ? int(now) & 7 : 7;
     };
 
     api.rules = [com]
@@ -456,26 +458,26 @@ std::shared_ptr<SystemPart> WindowsFirewall::here(std::vector<std::string> ours)
 
 WindowsHost SystemParts::windows()
 {
-    WindowsHost h;
+    WindowsHost host;
     std::string why;
-    h.registry = uds::Registry::open({}, &why);
-    h.managed = inDomain() || underManagement();
-    h.restartDue = []
+    host.registry = uds::Registry::open({}, &why);
+    host.managed = inDomain() || underManagement();
+    host.restartDue = []
     {
         return marked();
     };
 
-    h.wantRestart = []
+    host.wantRestart = []
     {
         mark();
     };
 
-    h.updatesOff = []
+    host.updatesOff = []
     {
         return number(L"SYSTEM\\CurrentControlSet\\Services\\wuauserv", L"Start") == DWORD(SERVICE_DISABLED);
     };
 
-    return h;
+    return host;
 }
 
 } // namespace updraft::agent

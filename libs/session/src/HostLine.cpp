@@ -97,23 +97,23 @@ void HostLine::run()
         end("protocol");
     }
 
-    Link::Events e;
-    e.opened = [this]
+    Link::Events events;
+    events.opened = [this]
     {
         m_link->send(Handshake::encode({ m_keys.publicKey, m_identity.machineKey, m_identity.signature }));
     };
 
-    e.received = [this](const std::string& m)
+    events.received = [this](const std::string& m)
     {
         received(m);
     };
 
-    e.closed = [this](const std::string&)
+    events.closed = [this](const std::string&)
     {
         end("disconnected");
     };
 
-    m_link->open(std::move(e));
+    m_link->open(std::move(events));
 
     while (wait())
     {
@@ -161,24 +161,24 @@ bool HostLine::wait()
 
 std::string HostLine::overdue(Clock::time_point now) const
 {
-    const Limits& l = m_opt.limits;
+    const Limits& limits = m_opt.limits;
 
     if (m_joined == Clock::time_point{})
     {
-        return now - m_began > l.joinWithin ? "no-viewer" : "";
+        return now - m_began > limits.joinWithin ? "no-viewer" : "";
     }
 
-    if (now - m_heard > l.quietEnd)
+    if (now - m_heard > limits.quietEnd)
     {
         return "timeout";
     }
 
     if (m_live == Clock::time_point{})
     {
-        return now - m_joined > l.compareWithin ? "not-compared" : "";
+        return now - m_joined > limits.compareWithin ? "not-compared" : "";
     }
 
-    return now - m_live > l.longest ? "expired" : "";
+    return now - m_live > limits.longest ? "expired" : "";
 }
 
 void HostLine::finish()

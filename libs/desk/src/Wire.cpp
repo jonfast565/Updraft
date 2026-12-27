@@ -22,10 +22,10 @@ std::optional<Wire::Any> Wire::decode(std::string_view bytes)
         return std::nullopt;
     }
 
-    Reader r(bytes);
-    const int kind = r.num<std::uint8_t>();
-    auto m = Decode::any(kind, r);
-    return m && r.done() ? std::move(m) : std::nullopt;
+    Reader reader(bytes);
+    const int kind = reader.num<std::uint8_t>();
+    auto any = Decode::any(kind, reader);
+    return any && reader.done() ? std::move(any) : std::nullopt;
 }
 
 } // namespace updraft::desk

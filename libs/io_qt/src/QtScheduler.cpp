@@ -55,14 +55,14 @@ void QtScheduler::cancel(TimerId timer)
 
 void QtScheduler::timerEvent(QTimerEvent* e)
 {
-    const auto q = m_byQtId.find(e->timerId());
+    const auto found = m_byQtId.find(e->timerId());
 
-    if (q == m_byQtId.end())
+    if (found == m_byQtId.end())
     {
         return;
     }
 
-    const TimerId id = q->second;
+    const TimerId id = found->second;
     Callback cb = std::move(m_timers.at(id).cb);
     cancel(id); // one-shot; the callback may schedule or cancel others
     cb();

@@ -49,7 +49,7 @@ std::optional<SettingsFile> SettingsFile::parse(std::string_view json, std::stri
         return fail("that is no settings file");
     }
 
-    SettingsFile f;
+    SettingsFile file;
     const auto& parts = SettingsSchema::parts();
     const auto matches = [&](Part p)
     {
@@ -63,26 +63,26 @@ std::optional<SettingsFile> SettingsFile::parse(std::string_view json, std::stri
         return fail("part must be everyday, protected or software");
     }
 
-    f.part = *part;
+    file.part = *part;
     const auto serial = (*o)["serial"].integer();
     const auto issued = Time::parseIso((*o)["issued"].asString());
-    f.machine = (*o)["machine"].asString();
+    file.machine = (*o)["machine"].asString();
 
-    if (!serial || *serial < 1 || !issued || !MachineKey::validId(f.machine))
+    if (!serial || *serial < 1 || !issued || !MachineKey::validId(file.machine))
     {
         return fail("settings need a serial, a time and a machine");
     }
 
-    f.serial = *serial;
-    f.issued = *issued;
-    f.settings = (*o)["settings"];
+    file.serial = *serial;
+    file.issued = *issued;
+    file.settings = (*o)["settings"];
 
-    if (const std::string bad = SettingsSchema::problem(f.settings, f.part); !bad.empty())
+    if (const std::string bad = SettingsSchema::problem(file.settings, file.part); !bad.empty())
     {
         return fail(bad);
     }
 
-    return f;
+    return file;
 }
 
 std::optional<SettingsFile> SettingsFile::open(std::string_view json, std::string_view sigFile, const Trust& trust,
@@ -115,15 +115,15 @@ std::optional<SettingsFile> SettingsFile::open(std::string_view json, std::strin
         return std::nullopt;
     }
 
-    auto f = parse(json, why);
+    auto parsed = parse(json, why);
 
-    if (!f)
+    if (!parsed)
     {
         return std::nullopt;
     }
 
-    const std::string bad = trust.verify(DocumentKind::Settings, rightFor(f->part), json, sigFile, machine, now);
-    if (!bad.empty() || f->machine != machine)
+    const std::string bad = trust.verify(DocumentKind::Settings, rightFor(parsed->part), json, sigFile, machine, now);
+    if (!bad.empty() || parsed->machine != machine)
     {
         if (why)
         {
@@ -133,7 +133,7 @@ std::optional<SettingsFile> SettingsFile::open(std::string_view json, std::strin
         return std::nullopt;
     }
 
-    return f;
+    return parsed;
 }
 
 } // namespace updraft

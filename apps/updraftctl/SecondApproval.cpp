@@ -221,28 +221,28 @@ int SecondApproval::approve() const
         return x.command().id == m_opt.id;
     };
 
-    auto r = std::ranges::find_if(*list, matches);
+    auto found = std::ranges::find_if(*list, matches);
 
-    if (r == list->end())
+    if (found == list->end())
     {
         return fail("no command " + m_opt.id + " is waiting (it may have expired, or been approved or denied)");
     }
 
-    if (r->scriptUnread() && !openScript(&*r, &why))
+    if (found->scriptUnread() && !openScript(&*found, &why))
     {
         return fail("its script can't be read, so it can't be approved: " + why);
     }
 
-    print(*r);
+    print(*found);
 
-    if (const std::vector<std::string> older = r->overtakes(*list); !older.empty())
+    if (const std::vector<std::string> older = found->overtakes(*list); !older.empty())
     {
         std::cout
             << "note: older commands wait for some of the same machines, which will refuse them once this one has run: "
             << Text::join(older, ", ") << "\n";
     }
 
-    if (const std::string problem = r->problem(Time::now()); !problem.empty())
+    if (const std::string problem = found->problem(Time::now()); !problem.empty())
     {
         return fail(problem);
     }
@@ -253,14 +253,15 @@ int SecondApproval::approve() const
         return kFail;
     }
 
-    const CommandReview::Approval a = r->approve(key.key, Time::now()); // the bytes shown above, not fetched again
+    const CommandReview::Approval approval =
+        found->approve(key.key, Time::now()); // the bytes shown above, not fetched again
 
-    if (a.body.empty())
+    if (approval.body.empty())
     {
-        return fail(a.error);
+        return fail(approval.error);
     }
 
-    if (!m_call("POST", "/admin/pending/" + m_opt.id + "/cosign", a.body, &why))
+    if (!m_call("POST", "/admin/pending/" + m_opt.id + "/cosign", approval.body, &why))
     {
         return fail(why);
     }

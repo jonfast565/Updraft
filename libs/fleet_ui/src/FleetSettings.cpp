@@ -116,9 +116,9 @@ void FleetSettings::loadStates()
 
         for (const auto& [id, states] : body["machines"].object())
         {
-            if (auto s = SystemReport::statesFrom(states))
+            if (auto otherStates = SystemReport::statesFrom(states))
             {
-                m_states.emplace(q(id), std::move(*s));
+                m_states.emplace(q(id), std::move(*otherStates));
             }
         }
 
@@ -311,7 +311,7 @@ QString FleetSettings::stateOf(const Json& machine)
 
     for (const char* part : { "everyday", "protected" })
     {
-        const Json& f = files[part];
+        const Json& file = files[part];
 
         const Json& no = seen["refused"][part];
         if (no.isObject())
@@ -319,17 +319,17 @@ QString FleetSettings::stateOf(const Json& machine)
             return QStringLiteral("Not kept: %1").arg(q(no["why"].asString()));
         }
 
-        if (!f.isObject())
+        if (!file.isObject())
         {
             continue;
         }
 
-        if (!f["current"].asBool())
+        if (!file["current"].asBool())
         {
             return QStringLiteral("Waiting for approval");
         }
 
-        const bool there = seen[part].asInt() == f["serial"].asInt();
+        const bool there = seen[part].asInt() == file["serial"].asInt();
         if (!there)
         {
             state = QStringLiteral("On their way");

@@ -58,25 +58,25 @@ updraft::base::Json Gen::json(int depth)
     }
     case 5:
     {
-        updraft::base::Json::Array a;
+        updraft::base::Json::Array object;
 
         for (int i = below(4); i > 0; --i)
         {
-            a.push_back(json(depth + 1));
+            object.push_back(json(depth + 1));
         }
 
-        return updraft::base::Json(std::move(a));
+        return updraft::base::Json(std::move(object));
     }
     default:
     {
-        updraft::base::Json o = updraft::base::Json::Object{};
+        updraft::base::Json object = updraft::base::Json::Object{};
 
         for (int i = below(4); i > 0; --i)
         {
-            o.set(key().toStdString(), json(depth + 1));
+            object.set(key().toStdString(), json(depth + 1));
         }
 
-        return o;
+        return object;
     }
     }
 }

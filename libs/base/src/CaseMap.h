@@ -631,9 +631,9 @@ private:
     static void map(char32_t c, const CaseException (&table)[N], utf8proc_int32_t (*fn)(utf8proc_int32_t),
                     std::u32string& out)
     {
-        if (const CaseException* e = find(c, table))
+        if (const CaseException* exception = find(c, table))
         {
-            for (const char32_t t : e->to)
+            for (const char32_t t : exception->to)
             {
                 if (t)
                 {
@@ -652,8 +652,8 @@ private:
     template <std::size_t N>
     static char32_t simple(char32_t c, const CaseException (&table)[N], utf8proc_int32_t (*fn)(utf8proc_int32_t))
     {
-        const CaseException* e = find(c, table);
-        if (e && e->to[0] == c && !e->to[1])
+        const CaseException* exception = find(c, table);
+        if (exception && exception->to[0] == c && !exception->to[1])
         {
             return c;
         }

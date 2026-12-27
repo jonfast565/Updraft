@@ -40,13 +40,13 @@ class TstSso
         explicit Company(const std::function<void(SsoConfig&)>& bend = {}, const std::string& file = {})
             : s(file)
         {
-            SsoConfig c;
-            c.name = "Example Corp";
-            c.issuer = idp.issuer();
-            c.clientId = "updraft";
-            c.allowLoopbackHttp = true;
+            SsoConfig config;
+            config.name = "Example Corp";
+            config.issuer = idp.issuer();
+            config.clientId = "updraft";
+            config.allowLoopbackHttp = true;
 
-            c.groupRoles =
+            config.groupRoles =
             {
                 {
                     "staff",
@@ -64,10 +64,10 @@ class TstSso
 
             if (bend)
             {
-                bend(c);
+                bend(config);
             }
 
-            s.options().accounts.sso = c;
+            s.options().accounts.sso = config;
             s.start();
         }
 
@@ -83,13 +83,13 @@ class TstSso
         {
             Try t;
             t.verifier = s.verifier();
-            const auto a = s.call("POST", "/admin/session/sso/start", "",
-                                  Json()
-                                      .set("challenge", base::Base64Url::encode(base::Crypto::sha256(t.verifier)))
-                                      .set("redirect_uri", s.redirect(port)));
-            REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
-            t.state = a.body["state"].asString();
-            t.url = a.body["url"].asString();
+            const auto answer = s.call("POST", "/admin/session/sso/start", "",
+                                       Json()
+                                           .set("challenge", base::Base64Url::encode(base::Crypto::sha256(t.verifier)))
+                                           .set("redirect_uri", s.redirect(port)));
+            REQUIRE_MESSAGE(answer.status == 200, answer.text.c_str());
+            t.state = answer.body["state"].asString();
+            t.url = answer.body["url"].asString();
             return t;
         }
 
@@ -99,25 +99,25 @@ class TstSso
             std::string location;
             io::EventLoop loop;
             io::CurlHttpClient http(loop);
-            io::HttpClient::Handlers h;
-            h.onResponse = [&](const io::HttpResponse& r)
+            io::HttpClient::Handlers handlers;
+            handlers.onResponse = [&](const io::HttpResponse& r)
             {
                 location = r.header("Location");
                 return true;
             };
 
-            h.onDone = [&](const base::Error*)
+            handlers.onDone = [&](const base::Error*)
             {
                 loop.stop();
             };
 
-            io::HttpRequest r;
-            r.url = t.url;
-            const auto call = http.send(r, std::move(h));
+            io::HttpRequest request;
+            request.url = t.url;
+            const auto call = http.send(request, std::move(handlers));
             loop.run();
-            const auto q = http::Query::parse(location.substr(location.find('?') + 1));
-            t.code = q.value("code");
-            UPDRAFT_COMPARE(q.value("state"), t.state);
+            const auto query = http::Query::parse(location.substr(location.find('?') + 1));
+            t.code = query.value("code");
+            UPDRAFT_COMPARE(query.value("state"), t.state);
         }
 
         AccountsServer::Answer finish(const Try& t)
@@ -129,16 +129,16 @@ class TstSso
 
         AccountsServer::Answer signIn()
         {
-            Try t = begin();
-            browse(t);
-            return finish(t);
+            Try first = begin();
+            browse(first);
+            return finish(first);
         }
 
         void refusedFor(const std::string& detail) // a sign-in that must fail, for this reason
         {
-            const auto a = signIn();
-            REQUIRE_MESSAGE(a.status == 401, (detail + ": " + a.text).c_str());
-            REQUIRE_MESSAGE(a.text.find("token\"") == std::string::npos, a.text.c_str());
+            const auto answer = signIn();
+            REQUIRE_MESSAGE(answer.status == 401, (detail + ": " + answer.text).c_str());
+            REQUIRE_MESSAGE(answer.text.find("token\"") == std::string::npos, answer.text.c_str());
             REQUIRE_MESSAGE(s.happened("sign-in-failed", detail), (detail + ": " + s.events().back().detail).c_str());
             bool none = true;
             const auto lookForAccounts = [&]
@@ -169,35 +169,36 @@ public:
             };
         };
 
-        Company c(bend);
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString()).status,
+        Company company(bend);
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/policy", company.signIn().body["token"].asString()).status,
                         409); // it may ask; this server has no signer
-        c.idp.bendClaims = [](Json& j)
+        company.idp.bendClaims = [](Json& j)
         {
             j.set("amr", *Json::parse(R"(["pwd"])"));
         };
 
-        const auto a = c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString());
+        const auto answer = company.s.call("POST", "/admin/policy", company.signIn().body["token"].asString());
         // nor does a sign-in that said so go on when the provider takes it back
-        c.idp.bendClaims = {};
-        const std::string was = c.signIn().body["token"].asString();
-        c.idp.bendClaims = [](Json& j)
+        company.idp.bendClaims = {};
+        const std::string was = company.signIn().body["token"].asString();
+        company.idp.bendClaims = [](Json& j)
         {
             j.set("amr", *Json::parse(R"(["pwd"])"));
         };
 
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", was).status, 409);
-        c.s.clock += 15 * 60;
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", was).status, 200);
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", was).status, 403);
-        REQUIRE_MESSAGE((a.status == 403 && a.text.find("did not confirm a second factor") != std::string::npos),
-                        a.text);
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/policy", was).status, 409);
+        company.s.clock += 15 * 60;
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/session/renew", was).status, 200);
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/policy", was).status, 403);
+        REQUIRE_MESSAGE(
+            (answer.status == 403 && answer.text.find("did not confirm a second factor") != std::string::npos),
+            answer.text);
     }
 
     void signsSomeoneInByIssuerAndSubject()
     {
-        Company c;
-        const auto in = c.signIn();
+        Company company;
+        const auto in = company.signIn();
         REQUIRE_MESSAGE(in.status == 200, in.text.c_str());
         UPDRAFT_COMPARE(in.body["user"].asString(), std::string("pat@example.com"));
         UPDRAFT_COMPARE(in.body["display_name"].asString(), std::string("Pat Person"));
@@ -206,37 +207,38 @@ public:
         UPDRAFT_COMPARE(in.body["amr"].asString(), std::string("pwd mfa"));
         UPDRAFT_COMPARE(in.body["renew_in"].asInt(), std::int64_t(900));
         const std::string token = in.body["token"].asString();
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", token).status, 200);
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/commands", token).status, 403);
-        UPDRAFT_COMPARE(c.idp.lastAuthorize["method"].asString(), std::string("S256"));
-        UPDRAFT_COMPARE(c.idp.lastAuthorize["scope"].asString(), std::string("openid profile email offline_access"));
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/machines", token).status, 200);
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/commands", token).status, 403);
+        UPDRAFT_COMPARE(company.idp.lastAuthorize["method"].asString(), std::string("S256"));
+        UPDRAFT_COMPARE(company.idp.lastAuthorize["scope"].asString(),
+                        std::string("openid profile email offline_access"));
 
         // another address, the same person; and someone else who was given the old address
         {
-            std::lock_guard g(c.idp.lock);
-            c.idp.person.set("email", "pat.new@example.com");
+            std::lock_guard guard(company.idp.lock);
+            company.idp.person.set("email", "pat.new@example.com");
         }
 
-        UPDRAFT_COMPARE(c.signIn().body["user"].asString(), std::string("pat@example.com"));
+        UPDRAFT_COMPARE(company.signIn().body["user"].asString(), std::string("pat@example.com"));
 
         {
-            std::lock_guard g(c.idp.lock);
-            c.idp.person.set("sub", "person-2").set("email", "pat@example.com");
+            std::lock_guard guard(company.idp.lock);
+            company.idp.person.set("sub", "person-2").set("email", "pat@example.com");
         }
 
-        const std::string second = c.signIn().body["user"].asString();
+        const std::string second = company.signIn().body["user"].asString();
         REQUIRE(second != "pat@example.com");
         REQUIRE(second.starts_with("pat@example.com-"));
-        UPDRAFT_COMPARE(c.accountCount(), std::size_t(2));
-        const auto options = c.s.call("GET", "/admin/sign-in", "").body;
+        UPDRAFT_COMPARE(company.accountCount(), std::size_t(2));
+        const auto options = company.s.call("GET", "/admin/sign-in", "").body;
         UPDRAFT_COMPARE(options["sso"]["name"].asString(), std::string("Example Corp"));
     }
 
     void anEcKeyWorksToo()
     {
-        Company c;
-        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Ec, "e1");
-        const auto in = c.signIn();
+        Company company;
+        company.idp.key = company.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Ec, "e1");
+        const auto in = company.signIn();
         REQUIRE_MESSAGE(in.status == 200, in.text.c_str());
     }
 
@@ -247,16 +249,16 @@ public:
             x.clientSecret = "made-up-secret";
         };
 
-        Company c(bend);
-        c.idp.clientSecret = "made-up-secret";
-        auto t = c.begin();
-        REQUIRE(t.url.find("made-up-secret") == std::string::npos);
-        Company::browse(t);
-        const auto in = c.finish(t);
+        Company company(bend);
+        company.idp.clientSecret = "made-up-secret";
+        auto first = company.begin();
+        REQUIRE(first.url.find("made-up-secret") == std::string::npos);
+        Company::browse(first);
+        const auto in = company.finish(first);
         REQUIRE_MESSAGE(in.status == 200, in.text.c_str());
-        REQUIRE(c.s.call("GET", "/admin/sign-in", "").text.find("made-up-secret") == std::string::npos);
-        c.idp.clientSecret = "changed";
-        UPDRAFT_COMPARE(c.signIn().status, 503); // our set-up is wrong; that says nothing about the person
+        REQUIRE(company.s.call("GET", "/admin/sign-in", "").text.find("made-up-secret") == std::string::npos);
+        company.idp.clientSecret = "changed";
+        UPDRAFT_COMPARE(company.signIn().status, 503); // our set-up is wrong; that says nothing about the person
     }
 
     void badTokensAreRefusedOneByOne()
@@ -301,9 +303,9 @@ public:
                 "meant for another client",
                 [](Json& j)
                 {
-                    Json a = Json::Array{};
-                    a.push("updraft").push("someone-else");
-                    j.set("aud", a).set("azp", "updraft");
+                    Json array = Json::Array{};
+                    array.push("updraft").push("someone-else");
+                    j.set("aud", array).set("azp", "updraft");
                 }
             },
             {
@@ -394,9 +396,9 @@ public:
                 "in no allowed group",
                 [](Json& j)
                 {
-                    Json g = Json::Array{};
-                    g.push("guests");
-                    j.set("groups", g);
+                    Json array = Json::Array{};
+                    array.push("guests");
+                    j.set("groups", array);
                 }
             },
             {
@@ -411,19 +413,19 @@ public:
 
         for (const Case& k : claims)
         {
-            Company c;
-            c.idp.bendClaims = k.bend;
-            c.refusedFor(k.detail);
+            Company company;
+            company.idp.bendClaims = k.bend;
+            company.refusedFor(k.detail);
         }
 
         // a little clock drift is fine
-        Company c;
-        c.idp.bendClaims = [](Json& j)
+        Company company;
+        company.idp.bendClaims = [](Json& j)
         {
             j.set("exp", j["iat"].asInt() - 30).set("nbf", j["iat"].asInt() + 30);
         };
 
-        UPDRAFT_COMPARE(c.signIn().status, 200);
+        UPDRAFT_COMPARE(company.signIn().status, 200);
     }
 
     void badSignaturesAreRefusedOneByOne()
@@ -512,26 +514,27 @@ public:
                 [&](FakeProvider& p, const Json& j)
                 {
                     // claims changed after signing
-                    const std::string t = p.token(j);
-                    Json k = j;
-                    k.set("groups", *Json::parse(R"(["it-admins"])"));
-                    return t.substr(0, t.find('.') + 1) + base::Base64Url::encode(k.dump()) + t.substr(t.rfind('.'));
+                    const std::string token = p.token(j);
+                    Json json = j;
+                    json.set("groups", *Json::parse(R"(["it-admins"])"));
+                    return token.substr(0, token.find('.') + 1) + base::Base64Url::encode(json.dump()) +
+                           token.substr(token.rfind('.'));
                 }
             },
             {
                 "not a signed ID token",
                 [](FakeProvider& p, const Json& j)
                 {
-                    const std::string t = p.token(j);
-                    return t.substr(0, t.rfind('.') + 1);
+                    const std::string token = p.token(j);
+                    return token.substr(0, token.rfind('.') + 1);
                 }
             },
             {
                 "not a signed ID token",
                 [](FakeProvider& p, const Json& j)
                 {
-                    const std::string t = p.token(j);
-                    return t.substr(0, t.rfind('.'));
+                    const std::string token = p.token(j);
+                    return token.substr(0, token.rfind('.'));
                 }
             },
             {
@@ -566,46 +569,47 @@ public:
 
         for (const Case& k : cases)
         {
-            Company c;
-            c.idp.mint = [&](const Json& j)
+            Company company;
+            company.idp.mint = [&](const Json& j)
             {
-                return k.mint(c.idp, j);
+                return k.mint(company.idp, j);
             };
 
-            c.refusedFor(k.detail);
+            company.refusedFor(k.detail);
         }
     }
 
     void theProvidersKeysMayChange()
     {
-        Company c;
-        UPDRAFT_COMPARE(c.signIn().status, 200);
-        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k2");
-        c.idp.keepRefresh = true;
-        const auto in = c.signIn(); // at that very moment
+        Company company;
+        UPDRAFT_COMPARE(company.signIn().status, 200);
+        company.idp.key = company.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k2");
+        company.idp.keepRefresh = true;
+        const auto in = company.signIn(); // at that very moment
         UPDRAFT_COMPARE(in.status, 200);
-        const int fetched = c.idp.keyFetches;
-        c.idp.key = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k3"); // never published
+        const int fetched = company.idp.keyFetches;
+        company.idp.key = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k3"); // never published
 
         for (int i = 0; i < 4; ++i)
         {
-            UPDRAFT_COMPARE(c.signIn().status, 503);
+            UPDRAFT_COMPARE(company.signIn().status, 503);
         }
 
-        UPDRAFT_COMPARE(int(c.idp.keyFetches), fetched); // unknown keys do not make the server hammer the provider
-        c.s.clock += 61;
-        UPDRAFT_COMPARE(c.signIn().status, 401);
-        UPDRAFT_COMPARE(int(c.idp.keyFetches), fetched + 1);
+        UPDRAFT_COMPARE(int(company.idp.keyFetches),
+                        fetched); // unknown keys do not make the server hammer the provider
+        company.s.clock += 61;
+        UPDRAFT_COMPARE(company.signIn().status, 401);
+        UPDRAFT_COMPARE(int(company.idp.keyFetches), fetched + 1);
 
         // Two changes one after the other: whoever is signed in waits a minute and stays.
-        c.s.clock += 14 * 60;
+        company.s.clock += 14 * 60;
         const std::string token = in.body["token"].asString();
-        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k4");
-        UPDRAFT_COMPARE(c.signIn().status, 200);
-        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k5");
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", token).status, 503);
-        c.s.clock += 61;
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", token).status, 200);
+        company.idp.key = company.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k4");
+        UPDRAFT_COMPARE(company.signIn().status, 200);
+        company.idp.key = company.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k5");
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/session/renew", token).status, 503);
+        company.s.clock += 61;
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/session/renew", token).status, 200);
     }
 
     void whoGetsInIsDecidedByVerifiedClaims()
@@ -647,20 +651,19 @@ public:
             j.erase("email");
         };
 
-        for (const auto& [detail, bend] :
-             std::vector<std::pair<std::string, std::function<void(Json&)>>>
-             {
-                 { "is not verified", setUnverified },
-                 { "is not verified", dropVerified },
-                 { "not in an allowed domain", setForeignMail },
-                 { "not in an allowed domain", setDoubleMail },
-                 { "not in an allowed domain", setSimilarMail },
-                 { "not in an allowed domain", dropMail }
-             })
+        for (const auto& [detail, bend] : std::vector<std::pair<std::string, std::function<void(Json&)>>>
         {
-            Company c(domains);
-            c.idp.bendClaims = bend;
-            c.refusedFor(detail);
+            { "is not verified", setUnverified },
+            { "is not verified", dropVerified },
+            { "not in an allowed domain", setForeignMail },
+            { "not in an allowed domain", setDoubleMail },
+            { "not in an allowed domain", setSimilarMail },
+            { "not in an allowed domain", dropMail }
+        })
+        {
+            Company company(domains);
+            company.idp.bendClaims = bend;
+            company.refusedFor(detail);
         }
 
         Company ok(domains);
@@ -716,27 +719,28 @@ public:
             x.redirectPorts = { 45678, 45679 };
         };
 
-        Company c(bend);
+        Company company(bend);
         const std::string good = base::Base64Url::encode(base::Crypto::sha256("x"));
         const auto start = [&](const std::string& challenge, const std::string& redirect)
         {
-            return c.s
+            return company.s
                 .call("POST", "/admin/session/sso/start", "",
                       Json().set("challenge", challenge).set("redirect_uri", redirect))
                 .status;
         };
 
-        UPDRAFT_COMPARE(start(good, c.s.redirect(45679)), 200);
-        UPDRAFT_COMPARE(start(good, c.s.redirect(50000)), 400);
+        UPDRAFT_COMPARE(start(good, company.s.redirect(45679)), 200);
+        UPDRAFT_COMPARE(start(good, company.s.redirect(50000)), 400);
         UPDRAFT_COMPARE(start(good, "http://127.0.0.1:45678/callback/" + base::Origin::tag("https://other.example")),
                         400);
 
         for (const std::string& bad : std::vector<std::string>
         {
-            "http://127.0.0.1:45678/callback", c.s.redirect() + "?x=1", c.s.redirect() + "/",
-            c.s.redirect() + "#x", "https://evil.example/callback", "http://127.0.0.1.evil.example:45678/callback",
-            "http://127.0.0.1:45678/callback?x=1", "http://x@127.0.0.1:45678/callback",
-            "http://127.0.0.1:45678/other", "http://localhost:45678/callback", "http://127.0.0.1/callback", ""
+            "http://127.0.0.1:45678/callback", company.s.redirect() + "?x=1", company.s.redirect() + "/",
+            company.s.redirect() + "#x", "https://evil.example/callback",
+            "http://127.0.0.1.evil.example:45678/callback", "http://127.0.0.1:45678/callback?x=1",
+            "http://x@127.0.0.1:45678/callback", "http://127.0.0.1:45678/other", "http://localhost:45678/callback",
+            "http://127.0.0.1/callback", ""
         })
         {
             REQUIRE_MESSAGE(start(good, bad) == 400, bad.c_str());
@@ -744,74 +748,74 @@ public:
 
         for (const char* bad : { "", "plain", "dG9vIHNob3J0" })
         {
-            UPDRAFT_COMPARE(start(bad, c.s.redirect()), 400);
+            UPDRAFT_COMPARE(start(bad, company.s.redirect()), 400);
         }
     }
 
     // The code is worth nothing without the verifier, which never leaves the program that started the sign-in.
     void aStolenCodeIsWorthNothing()
     {
-        Company c;
-        auto t = c.begin();
-        Company::browse(t);
-        auto thief = t;
-        thief.verifier = c.s.verifier();
-        UPDRAFT_COMPARE(c.finish(thief).status, 401);
+        Company company;
+        auto first = company.begin();
+        Company::browse(first);
+        auto thief = first;
+        thief.verifier = company.s.verifier();
+        UPDRAFT_COMPARE(company.finish(thief).status, 401);
         thief.verifier = "";
-        UPDRAFT_COMPARE(c.finish(thief).status, 401);
-        UPDRAFT_COMPARE(c.idp.tokenCalls.load(), 0); // it did not even reach the provider
-        auto mine = c.begin();                       // the thief's own sign-in, with the stolen code
-        mine.code = t.code;
-        UPDRAFT_COMPARE(c.finish(mine).status, 401); // the provider ties the code to the first challenge
-        REQUIRE(c.s.happened("sign-in-failed", "wrong PKCE verifier"));
+        UPDRAFT_COMPARE(company.finish(thief).status, 401);
+        UPDRAFT_COMPARE(company.idp.tokenCalls.load(), 0); // it did not even reach the provider
+        auto mine = company.begin();                       // the thief's own sign-in, with the stolen code
+        mine.code = first.code;
+        UPDRAFT_COMPARE(company.finish(mine).status, 401); // the provider ties the code to the first challenge
+        REQUIRE(company.s.happened("sign-in-failed", "wrong PKCE verifier"));
 
-        auto again = c.begin();
+        auto again = company.begin();
         Company::browse(again);
         auto wrongState = again;
         wrongState.state = base::Base64Url::encode(base::Crypto::randomBytes(32));
-        UPDRAFT_COMPARE(c.finish(wrongState).status, 401);
-        UPDRAFT_COMPARE(c.finish(again).status, 200);
-        UPDRAFT_COMPARE(c.finish(again).status, 401); // once
-        auto slow = c.begin();
+        UPDRAFT_COMPARE(company.finish(wrongState).status, 401);
+        UPDRAFT_COMPARE(company.finish(again).status, 200);
+        UPDRAFT_COMPARE(company.finish(again).status, 401); // once
+        auto slow = company.begin();
         Company::browse(slow);
-        c.s.clock += 601;
-        UPDRAFT_COMPARE(c.finish(slow).status, 401);
-        REQUIRE(c.s.happened("sign-in-failed", "unknown or expired state"));
+        company.s.clock += 601;
+        UPDRAFT_COMPARE(company.finish(slow).status, 401);
+        REQUIRE(company.s.happened("sign-in-failed", "unknown or expired state"));
     }
 
     void twoSignInsAtOnceStayApart()
     {
-        Company c;
-        auto a = c.begin(45678);
-        auto b = c.begin(45679);
-        Company::browse(a);
+        Company company;
+        auto first = company.begin(45678);
+        auto otherFirst = company.begin(45679);
+        Company::browse(first);
 
         {
-            std::lock_guard g(c.idp.lock);
-            c.idp.person.set("sub", "person-2").set("email", "sam@example.com");
+            std::lock_guard guard(company.idp.lock);
+            company.idp.person.set("sub", "person-2").set("email", "sam@example.com");
         }
 
-        Company::browse(b);
-        UPDRAFT_COMPARE(c.finish(b).body["user"].asString(), std::string("sam@example.com"));
-        UPDRAFT_COMPARE(c.finish(a).body["user"].asString(), std::string("pat@example.com"));
-        auto one = c.begin(45678);
-        auto two = c.begin(45679);
+        Company::browse(otherFirst);
+        UPDRAFT_COMPARE(company.finish(otherFirst).body["user"].asString(), std::string("sam@example.com"));
+        UPDRAFT_COMPARE(company.finish(first).body["user"].asString(), std::string("pat@example.com"));
+        auto one = company.begin(45678);
+        auto two = company.begin(45679);
         Company::browse(one);
         Company::browse(two);
         one.code = two.code;
-        UPDRAFT_COMPARE(c.finish(one).status, 401); // one's state with two's code
+        UPDRAFT_COMPARE(company.finish(one).status, 401); // one's state with two's code
         // the server keeps only so many open for one address
         std::vector<Company::Try> many;
 
         for (int i = 0; i < 7; ++i)
         {
-            many.push_back(c.begin());
+            many.push_back(company.begin());
         }
 
         Company::browse(many.front());
         Company::browse(many.back());
-        UPDRAFT_COMPARE(c.finish(many.front()).status, 401);
-        UPDRAFT_COMPARE(c.finish(many.back()).status, 200);
+        UPDRAFT_COMPARE(company.finish(many.front()).status, 401);
+        UPDRAFT_COMPARE(company.finish(many.back()).status, 200);
     }
 
     void aProviderThatIsDownSlowOrTalksNonsense()
@@ -827,21 +831,21 @@ public:
                  { "/keys", std::string(600 * 1024, ' ') }
              })
         {
-            Company c;
-            auto t = c.begin();
-            Company::browse(t);
-            c.idp.raw[path] = body;
-            const auto a = c.finish(t);
-            REQUIRE_MESSAGE(a.status == 503, (path + ": " + a.text).c_str());
+            Company company;
+            auto first = company.begin();
+            Company::browse(first);
+            company.idp.raw[path] = body;
+            const auto result = company.finish(first);
+            REQUIRE_MESSAGE(result.status == 503, (path + ": " + result.text).c_str());
         }
 
         const auto startFails = [](Company& c)
         {
-            const auto a = c.s.call("POST", "/admin/session/sso/start", "",
-                                    Json()
-                                        .set("challenge", base::Base64Url::encode(base::Crypto::sha256("x")))
-                                        .set("redirect_uri", c.s.redirect()));
-            REQUIRE_MESSAGE(a.status == 503, a.text.c_str());
+            const auto answer = c.s.call("POST", "/admin/session/sso/start", "",
+                                         Json()
+                                             .set("challenge", base::Base64Url::encode(base::Crypto::sha256("x")))
+                                             .set("redirect_uri", c.s.redirect()));
+            REQUIRE_MESSAGE(answer.status == 503, answer.text.c_str());
         };
 
         const auto setForeignIssuer = [](Json& j)
@@ -874,11 +878,16 @@ public:
             j.set("response_types_supported", *Json::parse(R"(["id_token"])"));
         };
 
-        for (const std::function<void(Json&)>& bend : std::vector<std::function<void(Json&)>>{ setForeignIssuer, setPlainEndpoint, setKeysWithPassword, dropAuthorization, setPlainChallenge, setTokenResponse })
+        for (const std::function<void(Json&)>& bend :
+             std::vector<std::function<void(Json&)>>
+             {
+                 setForeignIssuer, setPlainEndpoint, setKeysWithPassword, dropAuthorization, setPlainChallenge,
+                 setTokenResponse
+             })
         {
-            Company c;
-            c.idp.bendDiscovery = bend;
-            startFails(c);
+            Company company;
+            company.idp.bendDiscovery = bend;
+            startFails(company);
         }
 
         const auto setClosedPort = [](SsoConfig& x)
@@ -889,21 +898,21 @@ public:
         Company down(setClosedPort);
         startFails(down);
         // slow: the sign-in fails in time, and a password still works meanwhile
-        AccountsServer s;
+        AccountsServer server;
         const auto now = [&]
         {
-            return s.clock.load();
+            return server.clock.load();
         };
 
         FakeProvider slow(now);
         slow.delayMs = 1500;
-        SsoConfig c;
-        c.name = "Slow Corp";
-        c.issuer = slow.issuer();
-        c.clientId = "updraft";
-        c.allowLoopbackHttp = true;
+        SsoConfig config;
+        config.name = "Slow Corp";
+        config.issuer = slow.issuer();
+        config.clientId = "updraft";
+        config.allowLoopbackHttp = true;
 
-        c.groupRoles =
+        config.groupRoles =
         {
             {
                 "staff",
@@ -911,87 +920,88 @@ public:
             }
         };
 
-        s.options().accounts.sso = c;
-        s.options().accounts.fetch = [](io::HttpRequest r)
+        server.options().accounts.sso = config;
+        server.options().accounts.fetch = [](io::HttpRequest r)
         {
             return accounts::BoundedFetch::run(std::move(r), { std::chrono::milliseconds(500), 1024 });
         };
 
-        s.start();
-        s.add("root", Role::Admin);
+        server.start();
+        server.add("root", Role::Admin);
         const auto work = [&]
         {
-            UPDRAFT_COMPARE(s.call("POST", "/admin/session/sso/start", "",
-                                   Json()
-                                       .set("challenge", base::Base64Url::encode(base::Crypto::sha256("x")))
-                                       .set("redirect_uri", s.redirect()))
+            UPDRAFT_COMPARE(server
+                                .call("POST", "/admin/session/sso/start", "",
+                                      Json()
+                                          .set("challenge", base::Base64Url::encode(base::Crypto::sha256("x")))
+                                          .set("redirect_uri", server.redirect()))
                                 .status,
                             503);
         };
 
         std::thread waiting(work);
         const auto t0 = std::chrono::steady_clock::now();
-        s.token("root");
+        server.token("root");
         REQUIRE(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1000));
         waiting.join();
         slow.delayMs = 0;
         // a redirect is no answer
-        const auto r = accounts::BoundedFetch::run(
+        const auto result = accounts::BoundedFetch::run(
             [&]
             {
-                io::HttpRequest q;
-                q.url =
+                io::HttpRequest request;
+                request.url =
                     slow.issuer() + "/authorize?client_id=updraft&response_type=code&redirect_uri=http://127.0.0.1:1/x";
-                return q;
+                return request;
             }(),
             {});
-        UPDRAFT_COMPARE(r.status, 0);
-        UPDRAFT_COMPARE(r.error, std::string("a redirect"));
+        UPDRAFT_COMPARE(result.status, 0);
+        UPDRAFT_COMPARE(result.error, std::string("a redirect"));
     }
 
     void someoneDisabledAtTheProviderLosesAccess()
     {
-        Company c;
-        const std::string token = c.signIn().body["token"].asString();
+        Company company;
+        const std::string token = company.signIn().body["token"].asString();
         const auto renew = [&](const std::string& t)
         {
-            return c.s.call("POST", "/admin/session/renew", t);
+            return company.s.call("POST", "/admin/session/renew", t);
         };
 
-        c.s.clock += 14 * 60;
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", token).status, 200);
+        company.s.clock += 14 * 60;
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/machines", token).status, 200);
         UPDRAFT_COMPARE(renew(token).body["renew_in"].asInt(), std::int64_t(900));
-        c.s.clock += 15 * 60; // due: the session opens nothing until the provider was asked
-        const auto due = c.s.call("GET", "/admin/machines", token);
+        company.s.clock += 15 * 60; // due: the session opens nothing until the provider was asked
+        const auto due = company.s.call("GET", "/admin/machines", token);
         UPDRAFT_COMPARE(due.status, 401);
         REQUIRE(due.body["renew"].asBool());
         UPDRAFT_COMPARE(renew(token).status, 200);
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", token).status, 200);
-        const int calls = c.idp.tokenCalls;
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/machines", token).status, 200);
+        const int calls = company.idp.tokenCalls;
 
         for (int i = 0; i < 5; ++i)
         {
             renew(token);
         }
 
-        UPDRAFT_COMPARE(c.idp.tokenCalls.load(), calls); // fresh enough: the provider is left alone
+        UPDRAFT_COMPARE(company.idp.tokenCalls.load(), calls); // fresh enough: the provider is left alone
         // the provider is down: nothing opens, and nothing is lost either
-        c.s.clock += 15 * 60;
-        c.idp.raw["/token"] = "<html>";
+        company.s.clock += 15 * 60;
+        company.idp.raw["/token"] = "<html>";
         UPDRAFT_COMPARE(renew(token).status, 503);
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", token).status, 401);
-        c.idp.raw.clear();
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/machines", token).status, 401);
+        company.idp.raw.clear();
         UPDRAFT_COMPARE(renew(token).status, 200);
         // disabled there: over at the next renewal, for good
-        c.idp.disabled = true;
-        c.s.clock += 15 * 60;
+        company.idp.disabled = true;
+        company.s.clock += 15 * 60;
         const auto over = renew(token);
         UPDRAFT_COMPARE(over.status, 401);
         REQUIRE(over.text.find("script") == std::string::npos); // the provider's words are not passed on
-        c.idp.disabled = false;
+        company.idp.disabled = false;
         UPDRAFT_COMPARE(renew(token).status, 401);
-        REQUIRE(c.s.happened("session-ended", "the provider refused"));
-        UPDRAFT_COMPARE(c.signIn().status, 200);
+        REQUIRE(company.s.happened("session-ended", "the provider refused"));
+        UPDRAFT_COMPARE(company.signIn().status, 200);
     }
 
     void aRenewalIsCheckedLikeASignIn()
@@ -1046,13 +1056,13 @@ public:
 
         for (const Case& k : cases)
         {
-            Company c;
-            const std::string token = c.signIn().body["token"].asString();
-            k.bend(c.idp);
-            c.s.clock += 15 * 60;
-            UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", token).status, 401);
-            REQUIRE_MESSAGE(c.s.happened("session-ended", k.detail), k.detail);
-            UPDRAFT_COMPARE(c.s.call("GET", "/admin/session", token).status, 401);
+            Company company;
+            const std::string token = company.signIn().body["token"].asString();
+            k.bend(company.idp);
+            company.s.clock += 15 * 60;
+            UPDRAFT_COMPARE(company.s.call("POST", "/admin/session/renew", token).status, 401);
+            REQUIRE_MESSAGE(company.s.happened("session-ended", k.detail), k.detail);
+            UPDRAFT_COMPARE(company.s.call("GET", "/admin/session", token).status, 401);
         }
 
         Company rotating; // each refresh token works once there
@@ -1091,14 +1101,14 @@ public:
 
     void disablingHereWorksAtOnceAndAdminsLink()
     {
-        Company c;
-        const std::string token = c.signIn().body["token"].asString();
-        c.s.add("root", Role::Admin);
-        const std::string pat = c.s.add("pat", Role::Operator);
-        const std::string root = c.s.token("root");
+        Company otherCompany;
+        const std::string token = otherCompany.signIn().body["token"].asString();
+        otherCompany.s.add("root", Role::Admin);
+        const std::string pat = otherCompany.s.add("pat", Role::Operator);
+        const std::string root = otherCompany.s.token("root");
         std::string company;
 
-        const Json listed = c.s.call("GET", "/admin/accounts", root).body["accounts"];
+        const Json listed = otherCompany.s.call("GET", "/admin/accounts", root).body["accounts"];
         for (const Json& a : listed.array())
         {
             if (!a["issuer"].asString().empty())
@@ -1109,64 +1119,68 @@ public:
 
         // an address or name in common joins nothing by itself
         REQUIRE(company != pat);
-        UPDRAFT_COMPARE(c.s.call("PUT", "/admin/accounts/" + company, root, Json().set("enabled", false)).status, 200);
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", token).status, 401);
-        UPDRAFT_COMPARE(c.signIn().status, 401);
-        UPDRAFT_COMPARE(c.s.call("PUT", "/admin/accounts/" + company, root, Json().set("enabled", true)).status, 200);
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/accounts/" + pat + "/link", root, Json().set("from", company)).status,
-                        200);
-        const auto in = c.signIn();
+        UPDRAFT_COMPARE(
+            otherCompany.s.call("PUT", "/admin/accounts/" + company, root, Json().set("enabled", false)).status, 200);
+        UPDRAFT_COMPARE(otherCompany.s.call("GET", "/admin/machines", token).status, 401);
+        UPDRAFT_COMPARE(otherCompany.signIn().status, 401);
+        UPDRAFT_COMPARE(
+            otherCompany.s.call("PUT", "/admin/accounts/" + company, root, Json().set("enabled", true)).status, 200);
+        UPDRAFT_COMPARE(
+            otherCompany.s.call("POST", "/admin/accounts/" + pat + "/link", root, Json().set("from", company)).status,
+            200);
+        const auto in = otherCompany.signIn();
         UPDRAFT_COMPARE(in.body["user"].asString(), std::string("pat"));
         UPDRAFT_COMPARE(in.body["role"].asString(), std::string("operator")); // the role an admin set stays
-        UPDRAFT_COMPARE(c.s.call("PUT", "/admin/accounts/" + pat, root, Json().set("unlink", true)).status, 200);
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/session", in.body["token"].asString()).status, 401);
+        UPDRAFT_COMPARE(otherCompany.s.call("PUT", "/admin/accounts/" + pat, root, Json().set("unlink", true)).status,
+                        200);
+        UPDRAFT_COMPARE(otherCompany.s.call("GET", "/admin/session", in.body["token"].asString()).status, 401);
     }
 
     void companySignInOnlyKeepsAWayIn()
     {
-        Company c;
-        c.s.add("root", Role::Admin);
-        c.s.add("local", Role::Operator);
-        const std::string root = c.s.token("root");
-        const std::string local = c.s.token("local");
-        UPDRAFT_COMPARE(c.s.call("PUT", "/admin/settings", root, Json().set("sso_only", true)).status, 200);
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", local).status, 401); // existing password sessions too
-        UPDRAFT_COMPARE(c.s.signIn("local").status, 403);
-        UPDRAFT_COMPARE(c.s.signIn("local", "wrong password").status, 401); // only who has the password is told
-        UPDRAFT_COMPARE(c.signIn().status, 200);
-        UPDRAFT_COMPARE(c.s.signIn("root").status, 200); // the way in when the provider is down
+        Company company;
+        company.s.add("root", Role::Admin);
+        company.s.add("local", Role::Operator);
+        const std::string root = company.s.token("root");
+        const std::string local = company.s.token("local");
+        UPDRAFT_COMPARE(company.s.call("PUT", "/admin/settings", root, Json().set("sso_only", true)).status, 200);
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/machines", local).status, 401); // existing password sessions too
+        UPDRAFT_COMPARE(company.s.signIn("local").status, 403);
+        UPDRAFT_COMPARE(company.s.signIn("local", "wrong password").status, 401); // only who has the password is told
+        UPDRAFT_COMPARE(company.signIn().status, 200);
+        UPDRAFT_COMPARE(company.s.signIn("root").status, 200); // the way in when the provider is down
         std::string id;
         const auto readRootId = [&]
         {
-            id = c.s.server().accounts().store().byName("root")->id;
+            id = company.s.server().accounts().store().byName("root")->id;
         };
 
-        c.s.server().exclusively(readRootId);
+        company.s.server().exclusively(readRootId);
         const auto method = [&](accounts::AccountAdmin& a)
         {
             return a.setEnabled(id, false, {});
         };
 
-        REQUIRE(!c.s.admin(method).empty()); // and it stays
+        REQUIRE(!company.s.admin(method).empty()); // and it stays
     }
 
     void signingOutEndsBothEnds()
     {
-        Company c;
-        const std::string token = c.signIn().body["token"].asString();
-        const auto out = c.s.call("DELETE", "/admin/session", token);
-        UPDRAFT_COMPARE(out.body["sign_out_url"].asString(), c.idp.issuer() + "/logout?client_id=updraft");
-        UPDRAFT_TRY(c.idp.revoked == 1, 5000);
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/session", token).status, 401);
+        Company company;
+        const std::string token = company.signIn().body["token"].asString();
+        const auto out = company.s.call("DELETE", "/admin/session", token);
+        UPDRAFT_COMPARE(out.body["sign_out_url"].asString(), company.idp.issuer() + "/logout?client_id=updraft");
+        UPDRAFT_TRY(company.idp.revoked == 1, 5000);
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/session", token).status, 401);
     }
 
     // The provider would keep a sign-in open that nobody here can use.
     void whoIsNotLetInLeavesNothingOpenAtTheProvider()
     {
-        Company c;
-        c.idp.person.set("groups", Json::Array{});
-        c.refusedFor("in no allowed group");
-        UPDRAFT_TRY(c.idp.revoked == 1, 5000);
+        Company company;
+        company.idp.person.set("groups", Json::Array{});
+        company.refusedFor("in no allowed group");
+        UPDRAFT_TRY(company.idp.revoked == 1, 5000);
         Company bad;
         bad.idp.bendClaims = [](Json& j)
         {
@@ -1191,8 +1205,8 @@ public:
     {
         test::TempDir dir;
         const std::string file = dir.filePath("fleet.sqlite");
-        Company c({}, file);
-        const std::string token = c.signIn().body["token"].asString();
+        Company company({}, file);
+        const std::string token = company.signIn().body["token"].asString();
         std::string err;
         const auto copy = db::Database::open("sqlite://" + file, &err);
         const auto row = copy->queryRow("SELECT token_hash, refresh, account FROM auth_sessions");
@@ -1218,25 +1232,25 @@ public:
     // Anonymous starts fill nothing up for others: whoever holds the most loses their own.
     void pendingSignInsAreTakenFromWhoeverHoldsMost()
     {
-        Company c;
-        accounts::AccountStore& store = c.s.server().accounts().store();
+        Company company;
+        accounts::AccountStore& store = company.s.server().accounts().store();
         accounts::AccountAdmin admin(store, {});
-        std::mutex m;
-        SsoConfig cfg = *c.s.options().accounts.sso;
+        std::mutex mutex;
+        SsoConfig cfg = *company.s.options().accounts.sso;
         const auto exclusive = [&](const std::function<void()>& f)
         {
-            std::lock_guard g(m);
+            std::lock_guard guard(mutex);
             f();
         };
 
         const auto now = [&]
         {
-            return c.s.clock.load();
+            return company.s.clock.load();
         };
 
         const auto clock = [&]
         {
-            return std::chrono::milliseconds(c.s.clock.load() * 1000);
+            return std::chrono::milliseconds(company.s.clock.load() * 1000);
         };
 
         accounts::SsoSignIn sso(cfg, {}, store, admin, exclusive, now, clock);
@@ -1246,7 +1260,7 @@ public:
             std::atomic<int> got{ -1 };
             const Json body = Json()
                                   .set("challenge", base::Base64Url::encode(base::Crypto::sha256("v")))
-                                  .set("redirect_uri", c.s.redirect());
+                                  .set("redirect_uri", company.s.redirect());
             const auto startSignIn = [&]
             {
                 const auto err = [&](const accounts::SsoSignIn::Started& x)
@@ -1380,56 +1394,59 @@ public:
     // A new password does not turn a company session into one the provider has no say over.
     void aCompanySessionStaysOneAfterAPasswordChange()
     {
-        Company c;
-        const std::string pat = c.s.add("pat", Role::Viewer);
-        c.s.enrol(c.s.token("pat"));
-        const std::string from = c.s.server().accounts().store().byName(c.signIn().body["user"].asString())->id;
+        Company company;
+        const std::string pat = company.s.add("pat", Role::Viewer);
+        company.s.enrol(company.s.token("pat"));
+        const std::string from =
+            company.s.server().accounts().store().byName(company.signIn().body["user"].asString())->id;
         const auto method = [&](accounts::AccountAdmin& a)
         {
             return a.link(pat, from, { "tests", "" });
         };
 
-        REQUIRE(c.s.admin(method).empty());
-        const auto in = c.signIn();
+        REQUIRE(company.s.admin(method).empty());
+        const auto in = company.signIn();
         const std::string token = in.body["token"].asString();
-        c.s.clock += 60;
+        company.s.clock += 60;
         const auto changed =
-            c.s.call("POST", "/admin/session/password", token,
-                     Json().set("current", AccountsServer::kPassword).set("new", "another made up one"));
+            company.s.call("POST", "/admin/session/password", token,
+                           Json().set("current", AccountsServer::kPassword).set("new", "another made up one"));
         REQUIRE_MESSAGE(changed.status == 200, changed.text.c_str());
         UPDRAFT_COMPARE(changed.body["method"].asString(), std::string("sso"));
         UPDRAFT_COMPARE(changed.body["expires"].asString(), in.body["expires"].asString());
         UPDRAFT_COMPARE(changed.body["renew_in"].asInt(), std::int64_t(840));
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/session", token).status, 401);
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/session", token).status, 401);
         const std::string next = changed.body["token"].asString();
-        c.s.clock += 15 * 60;
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", next).status, 401);
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", next).status, 200); // the refresh token came along
+        company.s.clock += 15 * 60;
+        UPDRAFT_COMPARE(company.s.call("GET", "/admin/machines", next).status, 401);
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/session/renew", next).status,
+                        200); // the refresh token came along
 
         {
-            std::lock_guard g(c.idp.lock);
-            c.idp.disabled = true;
+            std::lock_guard guard(company.idp.lock);
+            company.idp.disabled = true;
         }
 
-        c.s.clock += 15 * 60;
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", next).status, 401);
+        company.s.clock += 15 * 60;
+        UPDRAFT_COMPARE(company.s.call("POST", "/admin/session/renew", next).status, 401);
     }
 
     void junkFinishesFillNoLog()
     {
-        Company c;
-        const std::size_t before = c.s.events().size();
+        Company company;
+        const std::size_t before = company.s.events().size();
 
         for (int i = 0; i < 300; ++i)
         {
-            UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/sso/finish", "", Json().set("state", "junk")).status, 401);
+            UPDRAFT_COMPARE(company.s.call("POST", "/admin/session/sso/finish", "", Json().set("state", "junk")).status,
+                            401);
         }
 
-        REQUIRE(c.s.events().size() - before <= 21);
-        c.s.clock += 601;
-        c.s.call("GET", "/admin/sign-in", "");
-        REQUIRE_MESSAGE(c.s.events().back().detail == "280 more refused tries, not listed one by one",
-                        c.s.events().back().detail.c_str());
+        REQUIRE(company.s.events().size() - before <= 21);
+        company.s.clock += 601;
+        company.s.call("GET", "/admin/sign-in", "");
+        REQUIRE_MESSAGE(company.s.events().back().detail == "280 more refused tries, not listed one by one",
+                        company.s.events().back().detail.c_str());
     }
 
     void theDatabaseHoldsNoUsableRefreshToken()
@@ -1439,10 +1456,10 @@ public:
         std::string token;
 
         {
-            Company c({}, file);
-            token = c.signIn().body["token"].asString();
-            const auto s = c.s.server().accounts().store().sessionByToken(token);
-            REQUIRE(!s->refresh.empty());
+            Company company({}, file);
+            token = company.signIn().body["token"].asString();
+            const auto session = company.s.server().accounts().store().sessionByToken(token);
+            REQUIRE(!session->refresh.empty());
         }
 
         std::string stored;
@@ -1460,9 +1477,9 @@ public:
     {
         const auto why = [](const std::string& text)
         {
-            SsoConfig c;
-            std::string w;
-            return SsoConfig::parse(*Json::parse(text), &c, &w) ? std::string() : w;
+            SsoConfig config;
+            std::string otherText;
+            return SsoConfig::parse(*Json::parse(text), &config, &otherText) ? std::string() : otherText;
         };
 
         const std::string base =
@@ -1524,16 +1541,16 @@ public:
         const std::string file = dir.filePath("server.json");
         const std::string text = "{\"sso\":{" + base + R"(,"group_roles":{"it":"admin"},"client_secret":"made-up"}})";
         std::filesystem::permissions(dir.path(), std::filesystem::perms(0700));
-        std::string w;
-        REQUIRE(base::Fs::writeFileAtomic(file, text, &w));
-        FleetServer::Options o;
+        std::string otherText;
+        REQUIRE(base::Fs::writeFileAtomic(file, text, &otherText));
+        FleetServer::Options options;
         std::filesystem::permissions(file, std::filesystem::perms(0644));
-        REQUIRE(!ServerConfig::load(file, &o, &w)); // others could read the secret
-        REQUIRE(w.find("client_secret") != std::string::npos);
-        REQUIRE(!o.accounts.sso);
+        REQUIRE(!ServerConfig::load(file, &options, &otherText)); // others could read the secret
+        REQUIRE(otherText.find("client_secret") != std::string::npos);
+        REQUIRE(!options.accounts.sso);
         std::filesystem::permissions(file, std::filesystem::perms(0600));
-        REQUIRE_MESSAGE(ServerConfig::load(file, &o, &w), w.c_str());
-        UPDRAFT_COMPARE(o.accounts.sso->clientSecret, std::string("made-up"));
+        REQUIRE_MESSAGE(ServerConfig::load(file, &options, &otherText), otherText.c_str());
+        UPDRAFT_COMPARE(options.accounts.sso->clientSecret, std::string("made-up"));
 #endif
     }
 

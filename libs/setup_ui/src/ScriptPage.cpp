@@ -32,8 +32,9 @@ ScriptPage::ScriptPage(setup::SetupSession& session, const uds::PageIR& page, Ac
 
     connect(&m_pause, &QTimer::timeout, this, onTimeout);
 
-    const uds::ActivationIR& a = session.activation();
-    if (!a.enabled() || SetupWords::q(a.page).compare(SetupWords::q(page.id), Qt::CaseInsensitive) != 0)
+    const uds::ActivationIR& activation = session.activation();
+    if (!activation.enabled() ||
+        SetupWords::q(activation.page).compare(SetupWords::q(page.id), Qt::CaseInsensitive) != 0)
     {
         return;
     }

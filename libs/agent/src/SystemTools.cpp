@@ -13,41 +13,41 @@ using base::Process;
 
 Process::Options SystemTools::toolOptions()
 {
-    Process::Options o;
-    o.timeoutMs = 60 * 1000;
-    o.maxOutput = 32 * 1024 * 1024;
-    o.workingDir = "/";
-    o.processGroup = true;
+    Process::Options options;
+    options.timeoutMs = 60 * 1000;
+    options.maxOutput = 32 * 1024 * 1024;
+    options.workingDir = "/";
+    options.processGroup = true;
     base::Environment env; // nothing of the agent's own; plain English output
     env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
     env.insert("LC_ALL", "C");
     env.insert("SYSTEMD_COLORS", "0");
     env.insert("SYSTEMD_PAGER", "");
-    o.environment = env;
-    return o;
+    options.environment = env;
+    return options;
 }
 
 SystemTools SystemTools::real(manage::Machine::Stopped stopped)
 {
-    SystemTools t;
-    t.run = [stopped](const std::string& program, const std::vector<std::string>& args)
+    SystemTools tools;
+    tools.run = [stopped](const std::string& program, const std::vector<std::string>& args)
     {
-        Process::Options o = toolOptions();
-        o.cancelled = stopped;
-        return Process::run(program, args, o);
+        Process::Options options = toolOptions();
+        options.cancelled = stopped;
+        return Process::run(program, args, options);
     };
 
-    t.stream = [](const std::string& program, const std::vector<std::string>& args, const Line& line,
-                  const std::function<void()>& quiet, const std::function<bool()>& stop)
+    tools.stream = [](const std::string& program, const std::vector<std::string>& args, const Line& line,
+                      const std::function<void()>& quiet, const std::function<bool()>& stop)
     {
-        Process::Options o = toolOptions();
-        o.timeoutMs = 9 * 60 * 60 * 1000; // longer than any session: `stop` ends it
-        o.maxOutput = 0;
-        o.mergeStderr = false;
-        o.discardStderr = true;
-        o.cancelled = stop;
+        Process::Options options = toolOptions();
+        options.timeoutMs = 9 * 60 * 60 * 1000; // longer than any session: `stop` ends it
+        options.maxOutput = 0;
+        options.mergeStderr = false;
+        options.discardStderr = true;
+        options.cancelled = stop;
         LineReader reader(line);
-        o.onOutput = [&](std::string_view piece)
+        options.onOutput = [&](std::string_view piece)
         {
             if (stop())
             {
@@ -58,10 +58,10 @@ SystemTools SystemTools::real(manage::Machine::Stopped stopped)
             quiet();
         };
 
-        return Process::run(program, args, o);
+        return Process::run(program, args, options);
     };
 
-    t.pause = [stopped](std::chrono::milliseconds ms)
+    tools.pause = [stopped](std::chrono::milliseconds ms)
     {
         for (; ms.count() > 0 && !stopped(); ms -= std::chrono::milliseconds(50))
         {
@@ -69,10 +69,10 @@ SystemTools SystemTools::real(manage::Machine::Stopped stopped)
         }
     };
 
-    t.processes = &manage::ProcessTable::list;
-    t.end = &manage::ProcessTable::end;
-    t.self = std::uint64_t(Process::currentPid());
-    return t;
+    tools.processes = &manage::ProcessTable::list;
+    tools.end = &manage::ProcessTable::end;
+    tools.self = std::uint64_t(Process::currentPid());
+    return tools;
 }
 
 } // namespace updraft::agent

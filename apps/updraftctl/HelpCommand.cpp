@@ -48,19 +48,19 @@ void HelpCommand::line(const std::string& text)
 
 void HelpCommand::print(const Json& r)
 {
-    const Json& q = r["request"];
+    const Json& request = r["request"];
     const std::string& by = r["by"].asString();
     line(std::to_string(r["number"].asInt()) + "  " + r["machine"].asString() + "  " +
-         updraft::HelpRequest::subjectText(q["subject"].asString()) + "  since " + r["received"].asString() + "  " +
-         r["state"].asString() + (by.empty() ? "" : " by " + by));
+         updraft::HelpRequest::subjectText(request["subject"].asString()) + "  since " + r["received"].asString() +
+         "  " + r["state"].asString() + (by.empty() ? "" : " by " + by));
 
-    if (const Json& rights = q["rights"]; rights.isObject())
+    if (const Json& rights = request["rights"]; rights.isObject())
     {
         line("    wants to be administrator: " + rights["account"].asString() + ", for " +
              updraft::fleet::AccountChange::howLong(int(rights["minutes"].asInt())));
     }
 
-    for (const std::string& l : Text::split(q["note"].asString(), '\n'))
+    for (const std::string& l : Text::split(request["note"].asString(), '\n'))
     {
         if (!l.empty())
         {
@@ -68,7 +68,7 @@ void HelpCommand::print(const Json& r)
         }
     }
 
-    for (const Json& p : q["problems"].array())
+    for (const Json& p : request["problems"].array())
     {
         line("    - " + p["at"].asString() + "  " + p["text"].asString());
     }
@@ -76,10 +76,10 @@ void HelpCommand::print(const Json& r)
 
 int HelpCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p(
+    CommandLine line(
         "updraftctl fleet help",
         "Who asked for help at a machine, the newest first. Answer with: updraftctl fleet push message, or allow it with: push local-account --op admin");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -92,36 +92,36 @@ int HelpCommand::run(const std::vector<std::string>& args)
         .add({ "json", "", "Print the server's answer", "" });
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (p.isSet("take") && p.isSet("close"))
+    if (line.isSet("take") && line.isSet("close"))
     {
         return bad("--take or --close, not both");
     }
 
-    const std::string server = p.value("server");
-    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = line.value("server");
+    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
 
-    if (p.isSet("take") || p.isSet("close"))
+    if (line.isSet("take") || line.isSet("close"))
     {
-        const std::string number = p.value(p.isSet("take") ? "take" : "close");
-        const std::string state = p.isSet("take") ? "taken" : "closed";
+        const std::string number = line.value(line.isSet("take") ? "take" : "close");
+        const std::string state = line.isSet("take") ? "taken" : "closed";
         std::int64_t id = 0;
 
         if (!Text::toInt64(number, &id) || id < 1)
@@ -139,16 +139,17 @@ int HelpCommand::run(const std::vector<std::string>& args)
         return kOk;
     }
 
-    const std::string path = p.isSet("closed") ? "/admin/help?closed=1" : "/admin/help";
-    const auto all = p.isSet("json") ? FleetCommand::call(server, token, "GET", path, {}, &why)
-                                     : FleetCommand::callRaw(server, token, "GET", path, {}, &why); // a note has lines
+    const std::string path = line.isSet("closed") ? "/admin/help?closed=1" : "/admin/help";
+    const auto all = line.isSet("json")
+                         ? FleetCommand::call(server, token, "GET", path, {}, &why)
+                         : FleetCommand::callRaw(server, token, "GET", path, {}, &why); // a note has lines
 
     if (!all)
     {
         return fail(why);
     }
 
-    if (p.isSet("json"))
+    if (line.isSet("json"))
     {
         std::cout << all->dump() << "\n";
         return kOk;

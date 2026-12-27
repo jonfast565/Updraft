@@ -53,29 +53,30 @@ int main(int argc, char** argv)
         return UserCommand::run({ args.begin() + 1, args.end() });
     }
 
-    CommandLine c = FleetServerMain::commandLine();
-    FleetServer::Options o;
+    CommandLine line = FleetServerMain::commandLine();
+    FleetServer::Options options;
     std::string why;
-    const bool parsed = c.parse(argc, argv, &why);
+    const bool parsed = line.parse(argc, argv, &why);
 
     if (parsed)
     {
-        FleetServerMain::keepOutput(c);
+        FleetServerMain::keepOutput(line);
     }
 
-    if (!parsed || (!c.helpRequested() && !c.versionRequested() && !FleetServerMain::options(c, &o, &why)))
+    if (!parsed ||
+        (!line.helpRequested() && !line.versionRequested() && !FleetServerMain::options(line, &options, &why)))
     {
         std::cerr << "error: " << why << " (see --help)\n";
         return 2;
     }
 
-    if (c.answered())
+    if (line.answered())
     {
         return 0;
     }
 
-    o.accounts.events = EventLog::write;
-    FleetServer server(o);
+    options.accounts.events = EventLog::write;
+    FleetServer server(options);
 
     if (!server.start(&why))
     {
@@ -83,20 +84,21 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    std::cout << "listening on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port() << std::endl;
+    std::cout << "listening on " << server.scheme() << "://" << options.http.bindAddress << ':' << server.port()
+              << std::endl;
 
     if (server.desk().on())
     {
-        std::cout << "desktop relay on " << server.desk().scheme() << "://" << o.http.bindAddress << ':'
+        std::cout << "desktop relay on " << server.desk().scheme() << "://" << options.http.bindAddress << ':'
                   << (server.desk().ownPort() ? server.desk().ownPort() : server.port()) << std::endl;
     }
 
-    FleetServerMain::sayWhereUpdatesAre(o, server);
+    FleetServerMain::sayWhereUpdatesAre(options, server);
     FleetServerMain::sayWhereOldClientsGo(server);
-    FleetServerMain::notes(o, server);
-    std::cerr << HousekeepingOptions::note(o.retention);
+    FleetServerMain::notes(options, server);
+    std::cerr << HousekeepingOptions::note(options.retention);
 
-    if (!c.isSet("service"))
+    if (!line.isSet("service"))
     {
         updraft::io::Termination::wait();
         return 0;

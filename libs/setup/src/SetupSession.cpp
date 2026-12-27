@@ -112,12 +112,12 @@ bool SetupSession::load(std::string* err)
             return load(err);
         }
 
-        const auto c = pkg::Sfx::copyPackage(base::Process::executablePath(), pkgPath);
-        if (!c.ok())
+        const auto copyPackage = pkg::Sfx::copyPackage(base::Process::executablePath(), pkgPath);
+        if (!copyPackage.ok())
         {
-            *err = c.error().kind == base::Error::Kind::NotFound
+            *err = copyPackage.error().kind == base::Error::Kind::NotFound
                        ? "no package given (use --package FILE) and none is embedded in this installer"
-                       : c.error().message;
+                       : copyPackage.error().message;
             return false;
         }
     }
@@ -128,15 +128,15 @@ bool SetupSession::load(std::string* err)
     }
 
     {
-        base::Sha256 h;
+        base::Sha256 hash;
 
-        if (!RecordFile::stream(pkgPath, {}, &h, report(0.2, 0.35, "Checking the package")))
+        if (!RecordFile::stream(pkgPath, {}, &hash, report(0.2, 0.35, "Checking the package")))
         {
             *err = "cannot read " + pkgPath;
             return false;
         }
 
-        m_packageSha256 = base::Crypto::toHex(h.finish());
+        m_packageSha256 = base::Crypto::toHex(hash.finish());
     }
 
     if (!m_options.expectedSha256.empty() && m_packageSha256 != Text::lowerUnicode(m_options.expectedSha256))
@@ -233,33 +233,33 @@ bool SetupSession::authenticate(const std::string& pkgPath, std::string* err)
     {
         const std::string sigPath =
             m_options.signatureFile.empty() ? m_options.package + ".sig" : m_options.signatureFile;
-        const auto s = Fs::readPrefix(sigPath, CarriedProof::kMaxBytes + 1);
+        const auto prefix = Fs::readPrefix(sigPath, CarriedProof::kMaxBytes + 1);
 
-        if (!s)
+        if (!prefix)
         {
             *err = "the package is not approved (no " + sigPath + "): refusing it";
             return false;
         }
 
-        sig = *s;
+        sig = *prefix;
     }
     else
     {
-        const auto s = pkg::Sfx::readSignature(base::Process::executablePath());
+        const auto signature = pkg::Sfx::readSignature(base::Process::executablePath());
 
-        if (!s.ok())
+        if (!signature.ok())
         {
-            *err = s.error().message;
+            *err = signature.error().message;
             return false;
         }
 
-        if (s->empty())
+        if (signature->empty())
         {
             *err = "this installer's package is not approved: refusing it";
             return false;
         }
 
-        sig = *s;
+        sig = *signature;
     }
 
     std::error_code ec;
@@ -280,29 +280,29 @@ bool SetupSession::readRecord(const std::string& dir, std::string* programText, 
 {
     const std::string rec = RecordFile::join(dir, kRecordDir);
     std::string why;
-    const auto p = RecordFile::read(rec + "/program.udsc", &why);
-    const auto l = RecordFile::read(rec + "/install-log.json", &why);
+    const auto content = RecordFile::read(rec + "/program.udsc", &why);
+    const auto otherContent = RecordFile::read(rec + "/install-log.json", &why);
 
-    if (Files::guarded() && Files::existsAny(rec) && (!p || !l))
+    if (Files::guarded() && Files::existsAny(rec) && (!content || !otherContent))
     {
         *err = "the installation record of " + dir + " can't be trusted as an administrator (" + why +
                "). Uninstall it as the person who installed it, or install it again first";
         return false;
     }
 
-    if (!p || !l)
+    if (!content || !otherContent)
     {
         *err = dir + " has no Updraft installation record";
         return false;
     }
 
-    if (!recordIsOf(dir, *p, *l, err))
+    if (!recordIsOf(dir, *content, *otherContent, err))
     {
         return false;
     }
 
-    *programText = *p;
-    *logText = *l;
+    *programText = *content;
+    *logText = *otherContent;
     return true;
 }
 
@@ -360,10 +360,10 @@ std::string SetupSession::bundledPackage()
 {
 #ifdef __APPLE__
     const std::string dir = base::Process::executableDir();
-    const std::string p = Fs::cleanPath(dir + "/../Resources/setup.upkg");
-    if (dir.ends_with(".app/Contents/MacOS") && RecordFile::isFile(p))
+    const std::string clean = Fs::cleanPath(dir + "/../Resources/setup.upkg");
+    if (dir.ends_with(".app/Contents/MacOS") && RecordFile::isFile(clean))
     {
-        return p;
+        return clean;
     }
 #endif
 
@@ -508,9 +508,9 @@ std::string SetupSession::licenseText() const
             continue;
         }
 
-        if (const auto t = Fs::readPrefix(RecordFile::join(m_payloadDir, p.args.front()), 1 << 20))
+        if (const auto prefix = Fs::readPrefix(RecordFile::join(m_payloadDir, p.args.front()), 1 << 20))
         {
-            return Text::readUtf8(*t);
+            return Text::readUtf8(*prefix);
         }
     }
 
@@ -609,13 +609,13 @@ bool SetupSession::fillPageAnswers(std::string* err)
             }
 
             const auto it = m_options.vars.find(f.var);
-            const std::string v = it != m_options.vars.end() ? it->second : f.def;
+            const std::string text = it != m_options.vars.end() ? it->second : f.def;
             std::string norm;
 
             std::string why;
 
             // Defaults may still contain $VARS: validate them by their literal text, which is what a user would see.
-            if (!validateField(f, v, &norm, &why))
+            if (!validateField(f, text, &norm, &why))
             {
                 if (err)
                 {
@@ -666,16 +666,16 @@ bool SetupSession::checkPage(const PageIR& page, std::string* why) const
         return true;
     }
 
-    const std::string r = Interpreter::checkPage(m_program, runOptions(nullptr), page.validate);
+    const std::string checked = Interpreter::checkPage(m_program, runOptions(nullptr), page.validate);
 
-    if (r.empty())
+    if (checked.empty())
     {
         return true;
     }
 
     if (why)
     {
-        *why = r;
+        *why = checked;
     }
 
     return false;
@@ -736,32 +736,32 @@ bool SetupSession::activationPending() const
 
 ActivationClient::Request SetupSession::activationRequest() const
 {
-    ActivationClient::Request r;
-    const uds::ActivationIR& a = activation();
-    r.url = a.url;
-    r.product = m_program.product;
-    r.version = m_program.version;
-    r.key = activationKey();
-    r.platform = m_program.target;
-    r.language = language();
-    r.rootKey = m_rootKey;
-    r.outVars = a.outVars;
-    r.timeoutSec = a.timeoutSec;
-    return r;
+    ActivationClient::Request request;
+    const uds::ActivationIR& activationIR = activation();
+    request.url = activationIR.url;
+    request.product = m_program.product;
+    request.version = m_program.version;
+    request.key = activationKey();
+    request.platform = m_program.target;
+    request.language = language();
+    request.rootKey = m_rootKey;
+    request.outVars = activationIR.outVars;
+    request.timeoutSec = activationIR.timeoutSec;
+    return request;
 }
 
 bool SetupSession::acceptActivation(const ActivationOutcome& o, std::string* why)
 {
-    const uds::ActivationIR& a = activation();
+    const uds::ActivationIR& activationIR = activation();
 
     // the server's values replace anything given for these variables (--set cannot pose as the server)
-    for (const std::string& s : a.outVars)
+    for (const std::string& s : activationIR.outVars)
     {
         const auto it = o.values.find(s);
         m_options.vars[s] = it == o.values.end() ? std::string() : it->second;
     }
 
-    const bool offline = o.status == ActivationOutcome::Unreachable && a.offlineAllowed;
+    const bool offline = o.status == ActivationOutcome::Unreachable && activationIR.offlineAllowed;
     if (o.status == ActivationOutcome::Approved || offline)
     {
         m_activatedKey = activationKey();
@@ -794,11 +794,11 @@ std::string SetupSession::redact(const std::string& line) const
 
 RunOptions SetupSession::runOptions(Host* host) const
 {
-    RunOptions o;
-    o.activation = m_activationState;
-    o.system = m_options.system();
-    o.payloadDir = m_payloadDir;
-    o.instDir = m_options.instDir.empty() ? m_installedDir : m_options.instDir;
+    RunOptions options;
+    options.activation = m_activationState;
+    options.system = m_options.system();
+    options.payloadDir = m_payloadDir;
+    options.instDir = m_options.instDir.empty() ? m_installedDir : m_options.instDir;
 
     if (m_mode != "uninstall")
     {
@@ -816,26 +816,27 @@ RunOptions SetupSession::runOptions(Host* host) const
 
         for (const auto& [k, v] : m_options.vars)
         {
-            const auto d = defaults.find(k);
-            o.presetVars[k] = d != defaults.end() && d->second == v ? v : Text::replaceAll(v, "$", "$$");
+            const auto found = defaults.find(k);
+            options.presetVars[k] = found != defaults.end() && found->second == v ? v : Text::replaceAll(v, "$", "$$");
         }
     }
 
-    o.language = language();
-    o.fault = m_faults;
-    o.fault.busyPaths.insert(o.fault.busyPaths.end(), m_options.busyPaths.begin(), m_options.busyPaths.end());
-    o.commitOnSuccess = m_commitOnSuccess;
-    o.selectedSections = m_options.sections;
-    o.selectionGiven = m_options.sectionsGiven;
-    o.dryRun = m_options.dryRun;
-    o.silent = m_options.silent;
-    o.allowForeignTarget = m_options.allowForeignTarget;
-    o.host = host;
-    o.mode = m_mode;
-    o.prevVersion = m_prev;
-    o.journalSink = m_sink;
-    o.backupDir = m_sink ? m_backupDir : workFile("backup");
-    return o;
+    options.language = language();
+    options.fault = m_faults;
+    options.fault.busyPaths.insert(options.fault.busyPaths.end(), m_options.busyPaths.begin(),
+                                   m_options.busyPaths.end());
+    options.commitOnSuccess = m_commitOnSuccess;
+    options.selectedSections = m_options.sections;
+    options.selectionGiven = m_options.sectionsGiven;
+    options.dryRun = m_options.dryRun;
+    options.silent = m_options.silent;
+    options.allowForeignTarget = m_options.allowForeignTarget;
+    options.host = host;
+    options.mode = m_mode;
+    options.prevVersion = m_prev;
+    options.journalSink = m_sink;
+    options.backupDir = m_sink ? m_backupDir : workFile("backup");
+    return options;
 }
 
 // Page answers, requirements and the license, before any op: a failure is returned as the run's result.
@@ -892,8 +893,8 @@ RunResult SetupSession::checkBeforeInstall(Host* host, LoggingHost* logging)
                      (url ? url->host() : std::string()));
     }
 
-    const ActivationOutcome o = ActivationClient::run(activationRequest());
-    if (std::string why; !acceptActivation(o, &why))
+    const ActivationOutcome outcome = ActivationClient::run(activationRequest());
+    if (std::string why; !acceptActivation(outcome, &why))
     {
         m_activationFailed = true;
         bad.error = "license activation failed: " + why;
@@ -937,8 +938,8 @@ RunResult SetupSession::install(Host* host)
         return pre;
     }
 
-    RunOptions o = runOptions(host);
-    RunResult r;
+    RunOptions options = runOptions(host);
+    RunResult result;
 
     if (m_mode == "modify")
     {
@@ -969,21 +970,21 @@ RunResult SetupSession::install(Host* host)
                              : "Modify: adding " + orNothing(add) + "; removing " + orNothing(remove));
         }
 
-        r = Interpreter::modify(m_program, m_installedLog, remove, add, o);
+        result = Interpreter::modify(m_program, m_installedLog, remove, add, options);
     }
     else
     {
-        r = Interpreter::run(m_program, o);
+        result = Interpreter::run(m_program, options);
     }
 
     if (logging)
     {
-        logging->finished(r, false);
+        logging->finished(result, false);
     }
 
-    if (!r.ok || m_options.dryRun)
+    if (!result.ok || m_options.dryRun)
     {
-        return r;
+        return result;
     }
 
     if (m_mode == "repair")
@@ -993,7 +994,7 @@ RunResult SetupSession::install(Host* host)
         InstallLog merged;
         std::set<std::pair<std::string, std::string>> fresh;
 
-        for (const InstallLogEntry& e : r.installLog)
+        for (const InstallLogEntry& e : result.installLog)
         {
             fresh.insert({ e.kind, e.target });
         }
@@ -1006,18 +1007,18 @@ RunResult SetupSession::install(Host* host)
             }
         }
 
-        merged.insert(merged.end(), r.installLog.begin(), r.installLog.end());
-        r.installLog = std::move(merged);
+        merged.insert(merged.end(), result.installLog.begin(), result.installLog.end());
+        result.installLog = std::move(merged);
     }
 
-    writeRecord(o, r);
-    return r;
+    writeRecord(options, result);
+    return result;
 }
 
 const Program& SetupSession::uninstallProgram() const
 {
-    const Program& u = m_uninstallProgram;
-    return u.name.empty() && u.sections.empty() && u.functions.empty() ? m_program : u;
+    const Program& program = m_uninstallProgram;
+    return program.name.empty() && program.sections.empty() && program.functions.empty() ? m_program : program;
 }
 
 // The installation record, so `--uninstall DIR` works later. A failure here is reported, not fatal: the product is
@@ -1054,10 +1055,10 @@ void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
 
             const std::string backup = journal->newBackupPath(name);
 
-            std::string e;
-            if (!Files::copyFileDurable(path, backup, &e))
+            std::string text;
+            if (!Files::copyFileDurable(path, backup, &text))
             {
-                r.warnings.push_back(e);
+                r.warnings.push_back(text);
                 continue;
             }
 
@@ -1131,14 +1132,14 @@ void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
     const std::string actFile = rec + "/activation.json";
     if (!activation().deactivateUrl.empty() && m_activationState == "online")
     {
-        Json a = Json::Object{};
-        a.set("url", activation().deactivateUrl)
+        Json object = Json::Object{};
+        object.set("url", activation().deactivateUrl)
             .set("key_sha256", ActivationClient::keyHash(m_activatedKey))
             .set("product", m_program.product)
             .set("root_key", base::Crypto::toBase64(m_rootKey))
             .set("timeout", activation().timeoutSec);
 
-        if (!RecordFile::writeAtomic(actFile, a.dump()))
+        if (!RecordFile::writeAtomic(actFile, object.dump()))
         {
             r.warnings.push_back("could not record the activation; uninstall will not free this computer's seat");
         }
@@ -1172,36 +1173,36 @@ void SetupSession::deactivateSeat(Host* host, RunResult* r)
         return;
     }
 
-    const Json a = RecordFile::readJson(path);
-    ActivationClient::Request q;
-    q.deactivate = true;
-    q.url = a["url"].asString();
-    q.keySha256 = a["key_sha256"].asString();
-    q.product = a["product"].asString();
+    const Json json = RecordFile::readJson(path);
+    ActivationClient::Request request;
+    request.deactivate = true;
+    request.url = json["url"].asString();
+    request.keySha256 = json["key_sha256"].asString();
+    request.product = json["product"].asString();
 
-    if (!a["root_key"].asString().empty())
+    if (!json["root_key"].asString().empty())
     {
-        q.rootKey =
-            base::Crypto::fromBase64(a["root_key"].asString(), base::Crypto::kPublicKeyBytes).value_or("damaged");
+        request.rootKey =
+            base::Crypto::fromBase64(json["root_key"].asString(), base::Crypto::kPublicKeyBytes).value_or("damaged");
     }
 
-    const Json& t = a["timeout"];
-    const bool whole = t.isNumber() && t.asNumber() == double(t.asInt());
-    q.timeoutSec = int(std::clamp<std::int64_t>(whole ? t.asInt() : 20, 1, 120));
+    const Json& timeout = json["timeout"];
+    const bool whole = timeout.isNumber() && timeout.asNumber() == double(timeout.asInt());
+    request.timeoutSec = int(std::clamp<std::int64_t>(whole ? timeout.asInt() : 20, 1, 120));
 
-    if (q.url.empty() || q.keySha256.empty())
+    if (request.url.empty() || request.keySha256.empty())
     {
         return;
     }
 
-    const auto url = base::Url::parse(q.url);
+    const auto url = base::Url::parse(request.url);
     if (host)
     {
         host->detail("Activation: freeing this computer's seat with " + (url ? url->host() : std::string()));
     }
 
-    const ActivationOutcome o = ActivationClient::run(q);
-    if (o.status == ActivationOutcome::Approved)
+    const ActivationOutcome outcome = ActivationClient::run(request);
+    if (outcome.status == ActivationOutcome::Approved)
     {
         if (host)
         {
@@ -1210,7 +1211,7 @@ void SetupSession::deactivateSeat(Host* host, RunResult* r)
     }
     else
     {
-        r->warnings.push_back("could not free this computer's license seat: " + o.message);
+        r->warnings.push_back("could not free this computer's license seat: " + outcome.message);
     }
 }
 
@@ -1224,21 +1225,21 @@ RunResult SetupSession::uninstall(Host* host)
         host = logging.get();
     }
 
-    RunOptions o = runOptions(host);
-    o.instDir = m_installedDir;
-    RunResult r = Interpreter::uninstall(m_program, m_installedLog, o);
+    RunOptions options = runOptions(host);
+    options.instDir = m_installedDir;
+    RunResult result = Interpreter::uninstall(m_program, m_installedLog, options);
 
-    if (r.ok && !m_options.dryRun && m_commitOnSuccess)
+    if (result.ok && !m_options.dryRun && m_commitOnSuccess)
     {
-        finishUninstall(host, &r);
+        finishUninstall(host, &result);
     }
 
     if (logging)
     {
-        logging->finished(r, true);
+        logging->finished(result, true);
     }
 
-    return r;
+    return result;
 }
 
 void SetupSession::finishUninstall(Host* host, RunResult* r)

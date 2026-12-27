@@ -18,23 +18,23 @@ std::unique_ptr<Desktop> Backends::unattended()
 std::unique_ptr<Desktop> Backends::make(const std::string& stateDir)
 {
     std::string why = "unsupported: no graphical session";
-    std::unique_ptr<Desktop> d;
+    std::unique_ptr<Desktop> desktop;
 
     switch (SessionType::current())
     {
     case SessionType::Kind::Wayland:
-        d = LinuxBackends::wayland(stateDir, &why);
+        desktop = LinuxBackends::wayland(stateDir, &why);
         break;
     case SessionType::Kind::X11:
-        d = LinuxBackends::x11(&why);
+        desktop = LinuxBackends::x11(&why);
         break;
     case SessionType::Kind::None:
         break;
     }
 
-    if (d)
+    if (desktop)
     {
-        return d;
+        return desktop;
     }
 
     return std::make_unique<UnsupportedDesktop>(why);

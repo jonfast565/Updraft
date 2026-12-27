@@ -73,15 +73,15 @@ public:
 
     bool mkdir(std::string_view p) const
     {
-        std::error_code e;
-        return std::filesystem::create_directory(Path::of(filePath(p)), e);
+        std::error_code error;
+        return std::filesystem::create_directory(Path::of(filePath(p)), error);
     }
 
     bool rmdir(std::string_view p) const
     {
-        std::error_code e;
-        return std::filesystem::is_directory(Path::of(filePath(p)), e) &&
-               std::filesystem::remove(Path::of(filePath(p)), e);
+        std::error_code error;
+        return std::filesystem::is_directory(Path::of(filePath(p)), error) &&
+               std::filesystem::remove(Path::of(filePath(p)), error);
     }
 
     bool remove(std::string_view name) const { return File::remove(filePath(name)); }
@@ -92,14 +92,14 @@ public:
 
     bool cd(std::string_view sub)
     {
-        const std::string p = filePath(sub);
+        const std::string text = filePath(sub);
 
-        if (!std::filesystem::is_directory(Path::of(p), ec()))
+        if (!std::filesystem::is_directory(Path::of(text), ec()))
         {
             return false;
         }
 
-        m_path = base::Fs::cleanPath(p);
+        m_path = base::Fs::cleanPath(text);
         return true;
     }
 
@@ -120,17 +120,17 @@ public:
     {
         std::vector<std::string> out;
 
-        std::error_code e;
-        for (const auto& d : std::filesystem::directory_iterator(Path::of(m_path), e))
+        std::error_code error;
+        for (const auto& d : std::filesystem::directory_iterator(Path::of(m_path), error))
         {
-            const std::string n = Path::text(d.path().filename());
+            const std::string text = Path::text(d.path().filename());
 
-            if (!wanted(d, n, names, filters))
+            if (!wanted(d, text, names, filters))
             {
                 continue;
             }
 
-            out.push_back(n);
+            out.push_back(text);
         }
 
         std::ranges::sort(out);
@@ -149,14 +149,14 @@ public:
     // Without a trailing separator, as QDir gives it.
     static std::string tempPath()
     {
-        std::string t = Path::text(std::filesystem::temp_directory_path(ec()));
+        std::string text = Path::text(std::filesystem::temp_directory_path(ec()));
 
-        while (t.size() > 1 && (t.back() == '/' || t.back() == '\\'))
+        while (text.size() > 1 && (text.back() == '/' || text.back() == '\\'))
         {
-            t.pop_back();
+            text.pop_back();
         }
 
-        return t;
+        return text;
     }
 
     static std::string fromNativeSeparators(std::string p)
@@ -207,9 +207,9 @@ public:
 
     static bool setCurrent(std::string_view p)
     {
-        std::error_code e;
-        std::filesystem::current_path(Path::of(p), e);
-        return !e;
+        std::error_code error;
+        std::filesystem::current_path(Path::of(p), error);
+        return !error;
     }
 
     static std::string cleanPath(std::string_view p) { return base::Fs::cleanPath(p); }
@@ -261,8 +261,8 @@ public:
 private:
     static std::error_code& ec()
     {
-        thread_local std::error_code e;
-        return e;
+        thread_local std::error_code error;
+        return error;
     }
 
     static bool wanted(const std::filesystem::directory_entry& d, const std::string& n,
@@ -273,8 +273,8 @@ private:
             return false;
         }
 
-        std::error_code e;
-        const bool dir = d.is_directory(e);
+        std::error_code error;
+        const bool dir = d.is_directory(error);
 
         if (dir && !(f & Dirs))
         {

@@ -7,14 +7,14 @@ using base::Json;
 
 bool ManageGrant::read(const Json& o, ManageGrant* out, std::string* why)
 {
-    ManageGrant g;
+    ManageGrant grant;
 
-    if (!readCommon(o, "manage", "scope", &g, why) || !readScope(o, "manage", &g.control, why))
+    if (!readCommon(o, "manage", "scope", &grant, why) || !readScope(o, "manage", &grant.control, why))
     {
         return false;
     }
 
-    *out = std::move(g);
+    *out = std::move(grant);
     return true;
 }
 

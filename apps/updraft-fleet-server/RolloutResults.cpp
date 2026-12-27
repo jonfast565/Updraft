@@ -13,8 +13,8 @@ Json RolloutResults::header(TimePoint now) const
 {
     const auto last = m_db.scalar("SELECT COALESCE(MAX(id), 0) FROM reports");
     const std::int64_t mark = last && std::holds_alternative<std::int64_t>(*last) ? std::get<std::int64_t>(*last) : 0;
-    Json o;
-    return o.set("now", Time::toIso(now)).set("mark", mark);
+    Json json;
+    return json.set("now", Time::toIso(now)).set("mark", mark);
 }
 
 // A failed health check reports the failure and then the way back; both say the version did not hold.
@@ -42,14 +42,14 @@ Json RolloutResults::version(const std::string& product, const std::string& vers
             continue;
         }
 
-        Json& m = latest[q.text(1)];
+        Json& one = latest[q.text(1)];
 
-        if (m.isNull())
+        if (one.isNull())
         {
-            m.set("machine", q.text(1)).set("first", q.integer(0));
+            one.set("machine", q.text(1)).set("first", q.integer(0));
         }
 
-        m.set("outcome", back ? std::string("rolledback") : q.text(2)).set("code", q.text(3)).set("at", q.text(5));
+        one.set("outcome", back ? std::string("rolledback") : q.text(2)).set("code", q.text(3)).set("at", q.text(5));
     }
 
     Json results = Json::Array{};

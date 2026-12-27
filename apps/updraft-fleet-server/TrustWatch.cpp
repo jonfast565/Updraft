@@ -17,15 +17,16 @@ bool TrustWatch::createTables(updraft::db::Database& db)
 
 void TrustWatch::look(TimePoint now)
 {
-    const Json t = m_updates.on() ? m_updates.trustAfter(m_seen) : Json();
+    const Json trustAfter = m_updates.on() ? m_updates.trustAfter(m_seen) : Json();
 
-    if (t.isNull())
+    if (trustAfter.isNull())
     {
         return;
     }
 
-    m_seen = Trust::seenAs(t["file"].asString(), t["signature"].asString(), t["roots"].asString());
-    const auto file = TrustFile::parse(t["file"].asString(), nullptr);
+    m_seen = Trust::seenAs(trustAfter["file"].asString(), trustAfter["signature"].asString(),
+                           trustAfter["roots"].asString());
+    const auto file = TrustFile::parse(trustAfter["file"].asString(), nullptr);
     m_serial = file ? file->serial : -1;
 
     if (!file)
@@ -53,9 +54,9 @@ std::vector<AlertDesk::Event> TrustWatch::events(TimePoint now)
     const auto rows = m_db.query("SELECT machine, received, keys FROM machine_trust");
     for (const auto& q : rows.value_or(updraft::db::Rows{}))
     {
-        const Json t = Json::parse(q.text(2)).value_or(Json());
-        const auto has = t["serial"].integer();
-        const std::string& problem = t["problem"].asString();
+        const Json parsed = Json::parse(q.text(2)).value_or(Json());
+        const auto has = parsed["serial"].integer();
+        const std::string& problem = parsed["problem"].asString();
         const bool late = has && *has < m_serial && Time::parseIso(q.text(1)).value_or(TimePoint{}) > due;
         if (!problem.empty())
         {

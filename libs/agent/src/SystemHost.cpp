@@ -27,24 +27,24 @@ bool SystemHost::has(const std::string& path) const
 
 std::optional<std::string> SystemHost::ask(const std::string& program, const Args& args) const
 {
-    const auto o = m_exec(program, args);
-    return o.ok() ? std::optional(o.output) : std::nullopt;
+    const auto result = m_exec(program, args);
+    return result.ok() ? std::optional(result.output) : std::nullopt;
 }
 
 std::string SystemHost::tell(const std::string& program, const Args& args) const
 {
-    const auto o = m_exec(program, args);
+    const auto result = m_exec(program, args);
 
-    if (o.ok())
+    if (result.ok())
     {
         return {};
     }
 
-    const std::string said = Text::trimmed(Text::sanitizeUtf8(o.output));
-    return !o.started     ? "no-tool"
-           : o.timedOut   ? "timeout"
-           : said.empty() ? "failed"
-                          : Text::leftUtf16(Text::replaceAll(said, "\n", " "), 200);
+    const std::string said = Text::trimmed(Text::sanitizeUtf8(result.output));
+    return !result.started   ? "no-tool"
+           : result.timedOut ? "timeout"
+           : said.empty()    ? "failed"
+                             : Text::leftUtf16(Text::replaceAll(said, "\n", " "), 200);
 }
 
 Json SystemHost::text(const std::string& path, std::string* why) const

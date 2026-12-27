@@ -53,29 +53,29 @@ std::string QemuHost::write(const Vm& vm)
 
 std::optional<QemuHost::Vm> QemuHost::read(const std::string& json)
 {
-    const auto o = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!o || !o->isObject())
+    if (!parsed || !parsed->isObject())
     {
         return std::nullopt;
     }
 
     const auto number = [&](const char* key, std::int64_t most)
     {
-        const auto n = (*o)[key].integer();
+        const auto n = (*parsed)[key].integer();
         return n && *n > 0 && *n <= most ? int(*n) : 0;
     };
 
     Vm vm
     {
-        (*o)["uuid"].asString(),
-        (*o)["mac"].asString(),
-        (*o)["arch"].asString(),
-        (*o)["guest"].asString(),
+        (*parsed)["uuid"].asString(),
+        (*parsed)["mac"].asString(),
+        (*parsed)["arch"].asString(),
+        (*parsed)["guest"].asString(),
         number("cpus", 1024),
         number("memory_mib", 1 << 24),
         number("disk_gib", 1 << 20),
-        (*o)["boot_disk"].asBool(false)
+        (*parsed)["boot_disk"].asBool(false)
     };
 
     const auto matches = [](char c)
@@ -111,7 +111,7 @@ std::vector<std::string> QemuHost::runArgs(const Vm& vm, const std::string& name
         return option(VmFolder::file(folder, f));
     };
 
-    std::vector<std::string> a
+    std::vector<std::string> list
     {
         "-nodefaults", "-no-user-config", "-name", name, "-uuid", vm.uuid, "-machine", arm ? "virt" : "q35", "-accel",
         accelerated ? "hvf" : "tcg", "-cpu", accelerated ? "host" : "max", "-smp", std::to_string(vm.cpus), "-m",
@@ -120,34 +120,34 @@ std::vector<std::string> QemuHost::runArgs(const Vm& vm, const std::string& name
 
     if (Fs::existsAny(VmFolder::file(folder, kVariables)))
     {
-        a.insert(a.end(), { "-drive", std::string("if=pflash,format=raw,file=") + file(kVariables) });
+        list.insert(list.end(), { "-drive", std::string("if=pflash,format=raw,file=") + file(kVariables) });
     }
 
     // Windows has no virtio driver of its own
-    a.insert(a.end(),
-             {
-                 "-drive", "if=none,id=disk,format=qcow2,discard=unmap,file=" + file(kDisk), "-device",
-                 windows ? "nvme,serial=disk,drive=disk,bootindex=1" : "virtio-blk-pci,drive=disk,bootindex=1"
-             });
+    list.insert(list.end(),
+                {
+                    "-drive", "if=none,id=disk,format=qcow2,discard=unmap,file=" + file(kDisk), "-device",
+                    windows ? "nvme,serial=disk,drive=disk,bootindex=1" : "virtio-blk-pci,drive=disk,bootindex=1"
+                });
 
     if (vm.bootDisk)
     {
-        a.insert(a.end(),
-                 {
-                     "-drive", "if=none,id=boot,format=raw,readonly=on,file=" + file(kBoot), "-device",
-                     windows ? "nvme,serial=boot,drive=boot,bootindex=2" : "virtio-blk-pci,drive=boot,bootindex=2"
-                 });
+        list.insert(list.end(),
+                    {
+                        "-drive", "if=none,id=boot,format=raw,readonly=on,file=" + file(kBoot), "-device",
+                        windows ? "nvme,serial=boot,drive=boot,bootindex=2" : "virtio-blk-pci,drive=boot,bootindex=2"
+                    });
     }
 
-    a.insert(a.end(),
-             {
-                 "-netdev", "user,id=net", "-device",
-                 std::string(windows ? "e1000e" : "virtio-net-pci") + ",netdev=net,romfile=,mac=" + vm.mac, "-device",
-                 "virtio-rng-pci", "-device", "ramfb", "-device", "qemu-xhci", "-device", "usb-kbd", "-device",
-                 "usb-tablet", "-serial", "null", "-monitor", "none", "-display", "none", "-qmp",
-                 "unix:" + file(kSocket) + ",server=on,wait=off"
-             });
-    return a;
+    list.insert(list.end(),
+                {
+                    "-netdev", "user,id=net", "-device",
+                    std::string(windows ? "e1000e" : "virtio-net-pci") + ",netdev=net,romfile=,mac=" + vm.mac,
+                    "-device", "virtio-rng-pci", "-device", "ramfb", "-device", "qemu-xhci", "-device", "usb-kbd",
+                    "-device", "usb-tablet", "-serial", "null", "-monitor", "none", "-display", "none", "-qmp",
+                    "unix:" + file(kSocket) + ",server=on,wait=off"
+                });
+    return list;
 }
 
 std::string QemuHost::defaultFolder()
@@ -298,27 +298,27 @@ VmCreated QemuHost::create(const VmCreate& c)
 
 std::string QemuHost::fill(const VmCreate& c, const std::string& folder, Vm* vm)
 {
-    const fleet::VmSpec& s = *c.entry.spec;
+    const fleet::VmSpec& spec = *c.entry.spec;
 
     *vm =
     {
         {},
         {},
-        s.arch,
-        s.guest,
-        s.cpus,
-        s.memoryMib,
-        s.diskGib,
+        spec.arch,
+        spec.guest,
+        spec.cpus,
+        spec.memoryMib,
+        spec.diskGib,
         false
     };
 
-    if (const std::string why = missing(s.arch); !why.empty())
+    if (const std::string why = missing(spec.arch); !why.empty())
     {
         return why;
     }
 
     const std::string disk = VmFolder::file(folder, kDisk);
-    const std::string variables = firmware(s.arch, true);
+    const std::string variables = firmware(spec.arch, true);
     std::error_code ec;
 
     if (!variables.empty())
@@ -342,8 +342,8 @@ std::string QemuHost::fill(const VmCreate& c, const std::string& folder, Vm* vm)
         return takeDisk(c.disk, disk);
     }
 
-    const auto o = m_copy(m_qemuImg, { "create", "-q", "-f", "qcow2", disk, std::to_string(s.diskGib) + "G" });
-    return o.ok() ? std::string() : failure("qemu-img create", o);
+    const auto copy = m_copy(m_qemuImg, { "create", "-q", "-f", "qcow2", disk, std::to_string(spec.diskGib) + "G" });
+    return copy.ok() ? std::string() : failure("qemu-img create", copy);
 }
 
 // The disk copied whole and the firmware's memory with it, which holds what an installed system starts from. A template
@@ -381,11 +381,11 @@ std::string QemuHost::fillFromOriginal(const VmCreate& c, const std::string& fol
         return "cannot copy the firmware's memory: " + ec.message();
     }
 
-    const auto o = m_copy(m_qemuImg,
+    const auto copy = m_copy(m_qemuImg,
     {
         "convert", "-f", "qcow2", "-O", "qcow2", VmFolder::file(from, kDisk), VmFolder::file(folder, kDisk)
     });
-    return o.ok() ? std::string() : withoutPaths(failure("qemu-img convert", o), from);
+    return copy.ok() ? std::string() : withoutPaths(failure("qemu-img convert", copy), from);
 }
 
 std::string QemuHost::start(const std::string& id)

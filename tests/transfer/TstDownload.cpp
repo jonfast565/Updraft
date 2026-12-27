@@ -40,10 +40,10 @@ class TstDownload
 
     std::string randomBytes(int n)
     {
-        std::string b(n, '\0');
+        std::string text(n, '\0');
         ::updraft::test::Random rng(42);
-        rng.fillRange(reinterpret_cast<std::uint32_t*>(b.data()), n / 4);
-        return b;
+        rng.fillRange(reinterpret_cast<std::uint32_t*>(text.data()), n / 4);
+        return text;
     }
 
     ::updraft::test::Url dlUrl() const
@@ -53,21 +53,21 @@ class TstDownload
 
     DownloadRequest request(const std::string& name = "pkg.upkg")
     {
-        DownloadRequest r;
-        r.request.url = dlUrl().toString();
-        r.destPath = dir->filePath(name);
-        r.expectedSize = std::ssize(data);
-        r.expectedSha256 = ::updraft::base::Crypto::sha256Hex(data);
-        return r;
+        DownloadRequest downloadRequest;
+        downloadRequest.request.url = dlUrl().toString();
+        downloadRequest.destPath = dir->filePath(name);
+        downloadRequest.expectedSize = std::ssize(data);
+        downloadRequest.expectedSha256 = ::updraft::base::Crypto::sha256Hex(data);
+        return downloadRequest;
     }
 
     static DownloadManager::Options fast()
     {
-        DownloadManager::Options o;
-        o.baseRetryDelayMs = 10;
-        o.maxRetryDelayMs = 50;
-        o.progressIntervalMs = 0;
-        return o;
+        DownloadManager::Options options;
+        options.baseRetryDelayMs = 10;
+        options.maxRetryDelayMs = 50;
+        options.progressIntervalMs = 0;
+        return options;
     }
 
     std::string readFile(const std::string& p)
@@ -129,9 +129,9 @@ public:
     {
         gh->stallDlAfter = 250000;
         TestDownloads dm;
-        auto o = fast();
-        o.transferTimeoutMs = 500;
-        dm.setOptions(o);
+        auto result = fast();
+        result.transferTimeoutMs = 500;
+        dm.setOptions(result);
         ::updraft::test::Spy done(&dm, &TestDownloads::finished);
         dm.enqueue(request());
         REQUIRE(done.wait(10000));
@@ -168,9 +168,9 @@ public:
     void wrongHashFailsAndLeavesNothing()
     {
         TestDownloads dm;
-        auto o = fast();
-        o.maxAttempts = 2;
-        dm.setOptions(o);
+        auto result = fast();
+        result.maxAttempts = 2;
+        dm.setOptions(result);
         ::updraft::test::Spy failed(&dm, &TestDownloads::failed);
         auto req = request();
         req.expectedSha256 = std::string(64, '0');
@@ -225,9 +225,9 @@ public:
     {
         gh->failNext = 100;
         TestDownloads dm;
-        auto o = fast();
-        o.maxAttempts = 3;
-        dm.setOptions(o);
+        auto result = fast();
+        result.maxAttempts = 3;
+        dm.setOptions(result);
         ::updraft::test::Spy failed(&dm, &TestDownloads::failed);
         dm.enqueue(request());
         REQUIRE(failed.wait(10000));
@@ -243,9 +243,9 @@ public:
 
         {
             TestDownloads first(&db);
-            auto o = fast();
-            o.maxAttempts = 1;
-            first.setOptions(o);
+            auto result = fast();
+            result.maxAttempts = 1;
+            first.setOptions(result);
             ::updraft::test::Spy failed(&first, &TestDownloads::failed);
             id = first.enqueue(request());
             REQUIRE(failed.wait(10000));
@@ -262,10 +262,10 @@ public:
         second.setOptions(fast());
         const auto requestFactory = [](const std::string& u)
         {
-            io::HttpRequest r;
-            r.url = u;
-            r.setHeader("X-Test", "rebuilt");
-            return r;
+            io::HttpRequest request;
+            request.url = u;
+            request.setHeader("X-Test", "rebuilt");
+            return request;
         };
 
         second.setRequestFactory(requestFactory);
@@ -311,9 +311,9 @@ public:
         data = randomBytes(300 * 1024);
         assetId = gh->addAsset("acme", "app", "v1.0.0", "small.upkg", data);
         TestDownloads dm;
-        auto o = fast();
-        o.maxBytesPerSec = 200 * 1024;
-        dm.setOptions(o);
+        auto result = fast();
+        result.maxBytesPerSec = 200 * 1024;
+        dm.setOptions(result);
         ::updraft::test::Spy done(&dm, &TestDownloads::finished);
         ::updraft::test::ElapsedTimer t;
         t.start();
@@ -329,15 +329,15 @@ public:
     {
         gh->throttleBytesPerSec = 2000000;
         TestDownloads dm;
-        auto o = fast();
-        o.maxConcurrent = 2;
-        dm.setOptions(o);
+        auto result = fast();
+        result.maxConcurrent = 2;
+        dm.setOptions(result);
         ::updraft::test::Spy done(&dm, &TestDownloads::finished);
-        const int a = dm.enqueue(request("a"));
-        const int b = dm.enqueue(request("b"));
+        const int enqueue = dm.enqueue(request("a"));
+        const int otherEnqueue = dm.enqueue(request("b"));
         const int c = dm.enqueue(request("c"));
-        UPDRAFT_TRY_COMPARE(dm.state(a), DownloadManager::State::Active, 5000);
-        UPDRAFT_COMPARE(dm.state(b), DownloadManager::State::Active);
+        UPDRAFT_TRY_COMPARE(dm.state(enqueue), DownloadManager::State::Active, 5000);
+        UPDRAFT_COMPARE(dm.state(otherEnqueue), DownloadManager::State::Active);
         UPDRAFT_COMPARE(dm.state(c), DownloadManager::State::Queued);
         UPDRAFT_TRY_COMPARE(done.size(), 3, 15000);
     }
@@ -354,10 +354,10 @@ public:
 
         {
             auto dm = std::make_unique<TestDownloads>();
-            auto o = fast();
-            o.baseRetryDelayMs = 200;
-            o.maxRetryDelayMs = 200;
-            dm->setOptions(o);
+            auto result = fast();
+            result.baseRetryDelayMs = 200;
+            result.maxRetryDelayMs = 200;
+            dm->setOptions(result);
             const int id = dm->enqueue(request("gone-waiting"));
             UPDRAFT_TRY_COMPARE(dm->state(id), DownloadManager::State::Waiting, 5000);
         }

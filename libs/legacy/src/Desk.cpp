@@ -88,10 +88,10 @@ std::string Desk::asked(const fleet::Command& c, const fleet::ApprovedBy& by)
     {
         m_host.working("Waiting for an answer");
 
-        const Screen::Answer a = m_host.screen()->ask({ by.describe(), what(c) });
-        if (a != Screen::Answer::Allowed)
+        const Screen::Answer answer = m_host.screen()->ask({ by.describe(), what(c) });
+        if (answer != Screen::Answer::Allowed)
         {
-            return a == Screen::Answer::Silent ? "no-answer" : "denied";
+            return answer == Screen::Answer::Silent ? "no-answer" : "denied";
         }
     }
 
@@ -136,11 +136,11 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
         };
     }
 
-    const DesktopGrant& g = c.desktop;
+    const DesktopGrant& grant = c.desktop;
     const State::Member& me = m_state.member;
-    const auto keys = keysFor({ me.key, g.session, c.account, g.viewerKey, c.serial, me.counter });
-    const std::string about = fleet::SessionProof::text(g.session, g.viewerKey, keys.publicKey, m_machine);
-    auto secure = keys.publicKey.empty() ? std::nullopt : Handshake::host(keys, g.viewerKey, about);
+    const auto keys = keysFor({ me.key, grant.session, c.account, grant.viewerKey, c.serial, me.counter });
+    const std::string about = fleet::SessionProof::text(grant.session, grant.viewerKey, keys.publicKey, m_machine);
+    auto secure = keys.publicKey.empty() ? std::nullopt : Handshake::host(keys, grant.viewerKey, about);
     const auto proof = Signature::make(DocumentKind::Session, about, me.key);
 
     if (!secure || !proof)
@@ -150,18 +150,18 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
 
     Screen& screen = *m_host.screen();
     const std::string link =
-        Crypto::toHex(Crypto::hmacSha256("updraft old desk link " + g.session, me.key.substr(0, 32))).substr(0, 32);
+        Crypto::toHex(Crypto::hmacSha256("updraft old desk link " + grant.session, me.key.substr(0, 32))).substr(0, 32);
     const auto post = [&](const base::Json& body, int* status, base::Json* answer)
     {
-        return relay(g.session, body, status, answer);
+        return relay(grant.session, body, status, answer);
     };
 
     DeskLink line(post, link, ticket);
-    DeskSession::Options o;
-    o.control = controls(c);
-    o.maxFps = m_config.maxFps;
-    const int minutes = std::min(g.minutes, m_config.maxMinutes);
-    o.longest = std::uint64_t(minutes) * 60 * 1000;
+    DeskSession::Options options;
+    options.control = controls(c);
+    options.maxFps = m_config.maxFps;
+    const int minutes = std::min(grant.minutes, m_config.maxMinutes);
+    options.longest = std::uint64_t(minutes) * 60 * 1000;
     const auto sendRecord = [&line](std::string record)
     {
         line.send(std::move(record));
@@ -172,13 +172,13 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
         return line.waiting();
     };
 
-    DeskSession session(screen, o, std::move(secure->channel), screen.milliseconds(), { sendRecord, isWaiting });
+    DeskSession session(screen, options, std::move(secure->channel), screen.milliseconds(), { sendRecord, isWaiting });
     line.send(Handshake::encode({ keys.publicKey, me.key.substr(32), proof->signature }));
     m_host.working("Showing this screen to " + by.describe());
     serve(session, line, { by.describe(), what(c), secure->code, minutes });
 
-    const DeskEnding e = DeskEnding::of(session.reason());
-    return { e.outcome, e.code(), e.words + session.counts(screen.milliseconds()).text() };
+    const DeskEnding ending = DeskEnding::of(session.reason());
+    return { ending.outcome, ending.code(), ending.words + session.counts(screen.milliseconds()).text() };
 }
 
 void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& banner)
@@ -187,9 +187,9 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
     const ShownBanner shown(screen);
     const auto goOn = [&]
     {
-        Screen::Banner b = banner;
-        b.minutes = int((session.left(screen.milliseconds()) + 59999) / 60000);
-        screen.show(b);
+        Screen::Banner otherBanner = banner;
+        otherBanner.minutes = int((session.left(screen.milliseconds()) + 59999) / 60000);
+        screen.show(otherBanner);
         screen.idle(0);
         session.tick(screen.milliseconds());
         return !session.over();

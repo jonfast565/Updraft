@@ -93,8 +93,8 @@ std::string LibvirtHost::cloneDisk(const VmCreate& c, const std::string& disk, s
         return "the original cannot be copied: " + why;
     }
 
-    const auto o = m_slow(m_qemuImg, { "convert", "-O", "qcow2", from, disk });
-    return o.ok() ? std::string() : failure("qemu-img convert", o);
+    const auto result = m_slow(m_qemuImg, { "convert", "-O", "qcow2", from, disk });
+    return result.ok() ? std::string() : failure("qemu-img convert", result);
 }
 
 // The boot entries an installed system left in the firmware's memory: without them Debian, for one, does not start. A
@@ -118,10 +118,10 @@ std::string LibvirtHost::copyVariables(const std::string& templateXml, const std
 
     const std::string file = VmFolder::file(folder, "nvram.qcow2");
 
-    const auto o = m_exec(m_qemuImg, { "convert", "-f", from.format, "-O", "qcow2", from.file, file });
-    if (!o.ok())
+    const auto result = m_exec(m_qemuImg, { "convert", "-f", from.format, "-O", "qcow2", from.file, file });
+    if (!result.ok())
     {
-        return failure("qemu-img convert", o);
+        return failure("qemu-img convert", result);
     }
 
     *xml = LibvirtXml::withOwnVariables(*xml, file);
@@ -130,17 +130,17 @@ std::string LibvirtHost::copyVariables(const std::string& templateXml, const std
 
 std::optional<std::vector<VmOther>> LibvirtHost::others(std::string* why)
 {
-    const auto o = virsh({ "list", "--all", "--name" });
+    const auto result = virsh({ "list", "--all", "--name" });
 
-    if (!o.ok())
+    if (!result.ok())
     {
-        *why = failure("virsh list", o);
+        *why = failure("virsh list", result);
         return std::nullopt;
     }
 
     std::vector<VmOther> all;
 
-    for (const std::string& line : Text::split(o.output, '\n'))
+    for (const std::string& line : Text::split(result.output, '\n'))
     {
         if (const std::string name = Text::trimmed(line); !name.empty() && !name.starts_with("-"))
         {
@@ -166,10 +166,10 @@ std::string LibvirtHost::makeDisks(const VmCreate& c, const std::string& folder,
     {
         vm.bootDisk = VmFolder::file(folder, "boot.qcow2"); // a raw disk could not be in a snapshot
 
-        const auto o = m_exec(m_qemuImg, { "convert", "-f", "raw", "-O", "qcow2", c.bootDisk, vm.bootDisk });
-        if (!o.ok())
+        const auto result = m_exec(m_qemuImg, { "convert", "-f", "raw", "-O", "qcow2", c.bootDisk, vm.bootDisk });
+        if (!result.ok())
         {
-            return failure("qemu-img convert", o);
+            return failure("qemu-img convert", result);
         }
     }
 
@@ -198,11 +198,11 @@ std::string LibvirtHost::makeDisks(const VmCreate& c, const std::string& folder,
             return why;
         }
     }
-    else if (const auto o = m_exec(
+    else if (const auto result = m_exec(
                  m_qemuImg, { "create", "-q", "-f", "qcow2", vm.disk, std::to_string(c.entry.spec->diskGib) + "G" });
-             !o.ok())
+             !result.ok())
     {
-        return failure("qemu-img create", o);
+        return failure("qemu-img create", result);
     }
 
     vm.kvm = virsh(
@@ -263,10 +263,10 @@ VmCreated LibvirtHost::create(const VmCreate& c)
 
     if (why.empty())
     {
-        const auto o = virsh({ "define", description });
-        if (!o.ok())
+        const auto result = virsh({ "define", description });
+        if (!result.ok())
         {
-            why = failure("virsh define", o);
+            why = failure("virsh define", result);
         }
     }
 
@@ -289,8 +289,8 @@ VmCreated LibvirtHost::create(const VmCreate& c)
 
 std::string LibvirtHost::simple(const std::string& verb, const std::string& uuid)
 {
-    const auto o = virsh({ verb, uuid });
-    return o.ok() ? std::string() : failure("virsh " + verb, o);
+    const auto result = virsh({ verb, uuid });
+    return result.ok() ? std::string() : failure("virsh " + verb, result);
 }
 
 std::string LibvirtHost::start(const std::string& uuid)
@@ -339,10 +339,10 @@ std::string LibvirtHost::remove(const std::string& uuid)
         return why;
     }
 
-    const auto o = virsh({ "undefine", uuid, "--managed-save", "--snapshots-metadata", "--nvram" });
-    if (!o.ok())
+    const auto result = virsh({ "undefine", uuid, "--managed-save", "--snapshots-metadata", "--nvram" });
+    if (!result.ok())
     {
-        return failure("virsh undefine", o);
+        return failure("virsh undefine", result);
     }
 
     return VmFolder::remove(folder, uuid);
@@ -351,14 +351,14 @@ std::string LibvirtHost::remove(const std::string& uuid)
 // "shut off" is also what a VM with a saved state says; dominfo tells the two apart.
 VmPower LibvirtHost::power(const std::string& uuid)
 {
-    const auto o = virsh({ "domstate", uuid });
+    const auto result = virsh({ "domstate", uuid });
 
-    if (!o.ok())
+    if (!result.ok())
     {
         return VmPower::Unknown;
     }
 
-    const std::string state = Text::trimmed(o.output);
+    const std::string state = Text::trimmed(result.output);
 
     if (state == "running" || state == "idle" || state == "paused" || state == "in shutdown" || state == "pmsuspended")
     {
@@ -450,13 +450,13 @@ void LibvirtHost::snapshotVariables(const std::string& uuid, const std::string& 
 
 std::optional<std::vector<std::string>> LibvirtHost::snapshots(const std::string& uuid, std::string* why)
 {
-    const auto o = virsh({ "snapshot-list", uuid, "--name" });
+    const auto result = virsh({ "snapshot-list", uuid, "--name" });
 
-    if (!o.ok())
+    if (!result.ok())
     {
         if (why)
         {
-            *why = failure("virsh snapshot-list", o);
+            *why = failure("virsh snapshot-list", result);
         }
 
         return std::nullopt;
@@ -464,7 +464,7 @@ std::optional<std::vector<std::string>> LibvirtHost::snapshots(const std::string
 
     std::vector<std::string> names;
 
-    for (const std::string& line : Text::split(o.output, '\n'))
+    for (const std::string& line : Text::split(result.output, '\n'))
     {
         if (!Text::trimmed(line).empty())
         {
@@ -498,8 +498,8 @@ std::optional<VmSpace> LibvirtHost::space(const std::string& uuid)
             continue; // boot variables before the first start
         }
 
-        const auto o = m_exec(m_qemuImg, { "info", "-U", "--output=json", s.file });
-        const auto info = o.ok() ? Json::parse(o.output) : std::nullopt;
+        const auto result = m_exec(m_qemuImg, { "info", "-U", "--output=json", s.file });
+        const auto info = result.ok() ? Json::parse(result.output) : std::nullopt;
 
         if (!info || !(*info)["actual-size"].integer())
         {
@@ -529,18 +529,19 @@ std::optional<VmSpace> LibvirtHost::space(const std::string& uuid)
 
 VmSource LibvirtHost::source(const std::string& uuid)
 {
-    VmSource s = VmHost::source(uuid);
+    VmSource source = VmHost::source(uuid);
 
     const auto xml = virsh({ "dumpxml", "--inactive", uuid });
     const std::string disk = LibvirtXml::disk(xml.ok() ? xml.output : std::string(), nullptr);
-    const auto o = disk.empty() ? base::Process::Outcome{} : m_exec(m_qemuImg, { "info", "-U", "--output=json", disk });
-    const auto info = o.ok() ? Json::parse(o.output) : std::nullopt;
+    const auto outcome =
+        disk.empty() ? base::Process::Outcome{} : m_exec(m_qemuImg, { "info", "-U", "--output=json", disk });
+    const auto info = outcome.ok() ? Json::parse(outcome.output) : std::nullopt;
     if (info)
     {
-        s.diskBytes = (*info)["virtual-size"].integer().value_or(-1);
+        source.diskBytes = (*info)["virtual-size"].integer().value_or(-1);
     }
 
-    return s;
+    return source;
 }
 
 std::string LibvirtHost::takeSnapshot(const std::string& uuid, const std::string& name)
@@ -569,8 +570,8 @@ std::string LibvirtHost::takeSnapshot(const std::string& uuid, const std::string
         return "it is suspended: resume or stop it first";
     }
 
-    const auto o = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-create-as", uuid, "--name", name, "--atomic" });
-    return o.ok() ? std::string() : failure("virsh snapshot-create-as", o);
+    const auto result = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-create-as", uuid, "--name", name, "--atomic" });
+    return result.ok() ? std::string() : failure("virsh snapshot-create-as", result);
 }
 
 std::string LibvirtHost::revertTo(const std::string& uuid, const std::string& name)
@@ -584,20 +585,20 @@ std::string LibvirtHost::revertTo(const std::string& uuid, const std::string& na
         }
     }
 
-    const auto o = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-revert", uuid, name });
-    return o.ok() ? std::string() : failure("virsh snapshot-revert", o);
+    const auto result = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-revert", uuid, name });
+    return result.ok() ? std::string() : failure("virsh snapshot-revert", result);
 }
 
 std::string LibvirtHost::deleteSnapshot(const std::string& uuid, const std::string& name)
 {
-    const auto o = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-delete", uuid, name });
-    return o.ok() ? std::string() : failure("virsh snapshot-delete", o);
+    const auto result = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-delete", uuid, name });
+    return result.ok() ? std::string() : failure("virsh snapshot-delete", result);
 }
 
 std::string LibvirtHost::picture(const std::string& uuid, const std::string& file)
 {
-    const auto o = virsh({ "screenshot", uuid, "--file", file });
-    return o.ok() ? std::string() : failure("virsh screenshot", o);
+    const auto result = virsh({ "screenshot", uuid, "--file", file });
+    return result.ok() ? std::string() : failure("virsh screenshot", result);
 }
 
 } // namespace updraft::agent

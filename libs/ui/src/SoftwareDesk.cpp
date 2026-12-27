@@ -120,18 +120,18 @@ SoftwareDesk::Standing SoftwareDesk::standing(const Json& p, double done)
     }
 
     using S = SoftwareOffer::Standing;
-    const S s = SoftwareOffer::standing(state, install, p["request"].asString());
-    const auto stands = [s](const QString& text, Tone tone)
+    const S standing = SoftwareOffer::standing(state, install, p["request"].asString());
+    const auto stands = [standing](const QString& text, Tone tone)
     {
         return Standing
         {
             text,
             tone,
-            2 + int(s)
+            2 + int(standing)
         };
     };
 
-    switch (s)
+    switch (standing)
     {
     case S::UpdateReady:
         return stands(tr("Update ready"), Tone::Accent);
@@ -159,50 +159,50 @@ SoftwareShelf::Item SoftwareDesk::item(const Json& p) const
 {
     const std::string id = p["id"].asString();
     const auto progress = p["state"].asString() == "working" ? client().progress(id) : std::nullopt;
-    const Standing s = standing(p, progress ? progress->done : -1);
-    SoftwareShelf::Item i;
-    i.id = QString::fromStdString(id);
-    i.name = words(p["name"]);
-    i.summary = words(p["summary"]);
-    i.publisher = words(p["publisher"]);
-    i.category = words(p["category"]);
-    i.installed = !p["installed"].asString().empty();
+    const Standing currentStanding = standing(p, progress ? progress->done : -1);
+    SoftwareShelf::Item item;
+    item.id = QString::fromStdString(id);
+    item.name = words(p["name"]);
+    item.summary = words(p["summary"]);
+    item.publisher = words(p["publisher"]);
+    item.category = words(p["category"]);
+    item.installed = !p["installed"].asString().empty();
     // while something is done with it, it stays where it was looked for
     const bool working = p["state"].asString() == "working";
-    i.standing = working
-                     ? (i.installed ? SoftwareOffer::Standing::Installed : SoftwareOffer::Standing::Available)
-                     : SoftwareOffer::standing(p["state"].asString(), p["install"].asString(), p["request"].asString());
-    i.version = words(i.installed && p["state"].asString() != "update" ? p["installed"] : p["version"]);
+    item.standing =
+        working ? (item.installed ? SoftwareOffer::Standing::Installed : SoftwareOffer::Standing::Available)
+                : SoftwareOffer::standing(p["state"].asString(), p["install"].asString(), p["request"].asString());
+    item.version = words(item.installed && p["state"].asString() != "update" ? p["installed"] : p["version"]);
 
     for (const Json& t : p["tags"].array())
     {
-        i.tags << words(t);
+        item.tags << words(t);
     }
 
-    i.icon = words(p["icon"]);
-    i.line = s.text;
-    i.tone = s.tone;
-    i.rank = s.rank;
+    item.icon = words(p["icon"]);
+    item.line = currentStanding.text;
+    item.tone = currentStanding.tone;
+    item.rank = currentStanding.rank;
 
-    if (s.rank == 2 + int(i.standing))
+    if (currentStanding.rank == 2 + int(item.standing))
     {
-        i.mark = SoftwareOffer::mark(i.standing); // nothing runs and nothing failed
+        item.mark = SoftwareOffer::mark(item.standing); // nothing runs and nothing failed
     }
 
-    i.progress = progress ? progress->done : -1;
-    return i;
+    item.progress = progress ? progress->done : -1;
+    return item;
 }
 
 void SoftwareDesk::refresh()
 {
-    const client::PortalClient& c = client();
-    if (c.loaded())
+    const client::PortalClient& portalClient = client();
+    if (portalClient.loaded())
     {
-        m_offered = c.offers();
+        m_offered = portalClient.offers();
         QList<SoftwareShelf::Group> categories;
         QList<SoftwareShelf::Group> collections;
 
-        for (const Json& g : c.categories())
+        for (const Json& g : portalClient.categories())
         {
             categories << SoftwareShelf::Group
             {
@@ -213,7 +213,7 @@ void SoftwareDesk::refresh()
             };
         }
 
-        for (const Json& g : c.collections())
+        for (const Json& g : portalClient.collections())
         {
             QStringList in;
 
@@ -233,7 +233,7 @@ void SoftwareDesk::refresh()
 
         QList<SoftwareShelf::Item> items;
 
-        for (const Json& p : c.packages())
+        for (const Json& p : portalClient.packages())
         {
             items << item(p);
         }
@@ -248,7 +248,8 @@ void SoftwareDesk::refresh()
     }
     else
     {
-        m_shelf.waiting(c.connected() && c.problem().empty() ? SoftwareShelf::Loading : SoftwareShelf::Failed);
+        m_shelf.waiting(portalClient.connected() && portalClient.problem().empty() ? SoftwareShelf::Loading
+                                                                                   : SoftwareShelf::Failed);
     }
 
     emit changed();
@@ -256,9 +257,9 @@ void SoftwareDesk::refresh()
 
 void SoftwareDesk::progressed(const QString& id)
 {
-    if (const Json* p = client().package(id.toStdString()))
+    if (const Json* package = client().package(id.toStdString()))
     {
-        m_shelf.change(item(*p));
+        m_shelf.change(item(*package));
     }
 
     if (id == m_shelf.current())
@@ -311,8 +312,8 @@ QString SoftwareDesk::failure() const
 const Json& SoftwareDesk::one() const
 {
     static const Json none = Json::Object{};
-    const Json* p = client().package(m_shelf.current().toStdString());
-    return p ? *p : none;
+    const Json* package = client().package(m_shelf.current().toStdString());
+    return package ? *package : none;
 }
 
 QString SoftwareDesk::detail(const char* key) const
@@ -322,8 +323,8 @@ QString SoftwareDesk::detail(const char* key) const
 
 QString SoftwareDesk::nameOf(const QString& id) const
 {
-    const Json* p = client().package(id.toStdString());
-    return p ? words((*p)["name"]) : id;
+    const Json* package = client().package(id.toStdString());
+    return package ? words((*package)["name"]) : id;
 }
 
 QString SoftwareDesk::name() const
@@ -364,7 +365,7 @@ QVariantList SoftwareDesk::facts() const
         };
     };
 
-    const Json d = client().detailsOf(m_shelf.current().toStdString());
+    const Json details = client().detailsOf(m_shelf.current().toStdString());
     fact(tr("Installed"), text("installed"));
 
     if (text("version") != text("installed"))
@@ -375,7 +376,7 @@ QVariantList SoftwareDesk::facts() const
     fact(tr("Category"), m_shelf.categoryName(text("category")));
     QStringList licences;
 
-    for (const Json& l : d["licenses"].array())
+    for (const Json& l : details["licenses"].array())
     {
         licences << words(l);
     }
@@ -383,7 +384,7 @@ QVariantList SoftwareDesk::facts() const
     fact(tr("License"), licences.join(QStringLiteral(", ")));
     fact(tr("Website"), homepage());
 
-    if (const std::string by = d["by"].asString(); !by.empty() && installed())
+    if (const std::string by = details["by"].asString(); !by.empty() && installed())
     {
         fact(tr("Chosen by"), by == "person" ? tr("Somebody at this computer") : tr("Your organization"));
     }
@@ -473,28 +474,28 @@ QString SoftwareDesk::removeWhy() const
 
 double SoftwareDesk::progress() const
 {
-    const auto p = client().progress(m_shelf.current().toStdString());
-    return working() && p ? p->done : -1;
+    const auto progress = client().progress(m_shelf.current().toStdString());
+    return working() && progress ? progress->done : -1;
 }
 
 QString SoftwareDesk::line() const
 {
-    const auto p = client().progress(m_shelf.current().toStdString());
+    const auto progress = client().progress(m_shelf.current().toStdString());
 
     if (!working())
     {
         return {};
     }
 
-    if (!p)
+    if (!progress)
     {
         return tr("Waiting for its turn");
     }
 
     return WorkWords::progressLine(QJsonObject
     {
-        { QStringLiteral("phase"), QString::fromStdString(p->phase) },
-        { QStringLiteral("remaining"), p->remaining }
+        { QStringLiteral("phase"), QString::fromStdString(progress->phase) },
+        { QStringLiteral("remaining"), progress->remaining }
     });
 }
 
@@ -569,31 +570,31 @@ void SoftwareDesk::act()
 // Of the collection that is looked at: what can be installed now, and what has to be asked for.
 SoftwareDesk::Question SoftwareDesk::all() const
 {
-    Question q;
-    const SoftwareShelf::Group* c = m_shelf.collection();
+    Question question;
+    const SoftwareShelf::Group* group = m_shelf.collection();
 
-    if (!c || !online())
+    if (!group || !online())
     {
-        return q;
+        return question;
     }
 
-    for (const QString& id : c->packages)
+    for (const QString& id : group->packages)
     {
-        const Json* p = client().package(id.toStdString());
+        const Json* package = client().package(id.toStdString());
 
-        if (!p || m_sent.contains(id))
+        if (!package || m_sent.contains(id))
         {
             continue;
         }
 
-        const std::string& install = (*p)["install"].asString();
+        const std::string& install = (*package)["install"].asString();
         if (install.empty())
         {
-            q.install << id;
+            question.install << id;
         }
-        else if (install == "approval" && (*p)["request"].asString().empty())
+        else if (install == "approval" && (*package)["request"].asString().empty())
         {
-            q.request << id;
+            question.request << id;
         }
     }
 
@@ -609,35 +610,36 @@ SoftwareDesk::Question SoftwareDesk::all() const
         return listed(names);
     };
 
-    q.matter = All;
-    q.title = c->name;
+    question.matter = All;
+    question.title = group->name;
     QStringList parts;
 
-    if (!q.install.isEmpty())
+    if (!question.install.isEmpty())
     {
-        parts << tr("Installs %1: %2.").arg(q.install.size()).arg(named(q.install));
+        parts << tr("Installs %1: %2.").arg(question.install.size()).arg(named(question.install));
     }
 
-    if (!q.request.isEmpty())
+    if (!question.request.isEmpty())
     {
-        parts << tr("Asks an administrator for %1: %2.").arg(q.request.size()).arg(named(q.request));
+        parts << tr("Asks an administrator for %1: %2.").arg(question.request.size()).arg(named(question.request));
     }
 
-    q.words = parts.join(QStringLiteral("\n"));
-    q.verb = q.install.isEmpty() ? tr("Ask for %1").arg(q.request.size()) : tr("Install %1").arg(q.install.size());
-    return q;
+    question.words = parts.join(QStringLiteral("\n"));
+    question.verb = question.install.isEmpty() ? tr("Ask for %1").arg(question.request.size())
+                                               : tr("Install %1").arg(question.install.size());
+    return question;
 }
 
 QString SoftwareDesk::allText() const
 {
-    const Question q = all();
+    const Question question = all();
 
-    if (q.install.isEmpty() && q.request.isEmpty())
+    if (question.install.isEmpty() && question.request.isEmpty())
     {
         return {};
     }
 
-    return q.verb + QStringLiteral("…");
+    return question.verb + QStringLiteral("…");
 }
 
 void SoftwareDesk::begin(Matter matter)
@@ -690,32 +692,32 @@ QString SoftwareDesk::noteProblem(const QString& note) const
 
 void SoftwareDesk::confirm(const QString& note)
 {
-    const Question q = std::exchange(m_question, {});
+    const Question question = std::exchange(m_question, {});
     emit asked();
-    client::PortalClient& c = m_link.client();
+    client::PortalClient& portalClient = m_link.client();
 
-    if (q.matter == Remove)
+    if (question.matter == Remove)
     {
-        m_sent << q.id;
-        c.remove(q.id.toStdString());
+        m_sent << question.id;
+        portalClient.remove(question.id.toStdString());
     }
 
-    if (q.matter == Request)
+    if (question.matter == Request)
     {
-        m_sent << q.id;
-        c.request(q.id.toStdString(), note.trimmed().toStdString());
+        m_sent << question.id;
+        portalClient.request(question.id.toStdString(), note.trimmed().toStdString());
     }
 
-    for (const QString& id : q.install)
+    for (const QString& id : question.install)
     {
         m_sent << id;
-        c.install(id.toStdString());
+        portalClient.install(id.toStdString());
     }
 
-    for (const QString& id : q.request)
+    for (const QString& id : question.request)
     {
         m_sent << id;
-        c.request(id.toStdString(), {});
+        portalClient.request(id.toStdString(), {});
     }
 
     emit changed();

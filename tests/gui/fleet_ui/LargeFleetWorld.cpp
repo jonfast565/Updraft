@@ -87,15 +87,15 @@ void LargeFleetWorld::answer(const std::shared_ptr<test::TestHttpServer::Connect
 int LargeFleetWorld::cost(const char* name, const std::function<void()>& what) const
 {
     const auto before = client.converted();
-    QElapsedTimer t;
-    t.start();
+    QElapsedTimer timer;
+    timer.start();
     what();
     test::QuickLook::settle();
     const int n = int(client.converted() - before);
 
     if (qEnvironmentVariableIsSet("UPDRAFT_TIMES"))
     {
-        std::printf("%-34s %6lld ms  %5d conversions\n", name, static_cast<long long>(t.elapsed()), n);
+        std::printf("%-34s %6lld ms  %5d conversions\n", name, static_cast<long long>(timer.elapsed()), n);
     }
 
     std::fflush(stdout);

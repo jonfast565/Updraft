@@ -46,14 +46,14 @@ public:
     {
         Net::startup();
         m_listen = ::socket(AF_INET, SOCK_STREAM, 0);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        socklen_t n = sizeof a;
-        REQUIRE(::bind(m_listen, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t n = sizeof address;
+        REQUIRE(::bind(m_listen, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
         REQUIRE(::listen(m_listen, 64) == 0);
-        REQUIRE(::getsockname(m_listen, reinterpret_cast<sockaddr*>(&a), &n) == 0);
-        m_port = ntohs(a.sin_port);
+        REQUIRE(::getsockname(m_listen, reinterpret_cast<sockaddr*>(&address), &n) == 0);
+        m_port = ntohs(address.sin_port);
         const auto work = [this]
         {
             accept();
@@ -94,18 +94,18 @@ private:
                 continue;
             }
 
-            const Net::Fd c = ::accept(m_listen, nullptr, nullptr);
+            const Net::Fd accepted = ::accept(m_listen, nullptr, nullptr);
 
-            if (c == Net::invalid)
+            if (accepted == Net::invalid)
             {
                 continue;
             }
 
-            Net::nonBlocking(c);
-            auto serveClient = [this, c]
+            Net::nonBlocking(accepted);
+            auto serveClient = [this, accepted]
             {
-                serve(c);
-                Net::close(c);
+                serve(accepted);
+                Net::close(accepted);
             };
 
             m_connections.emplace_back(std::move(serveClient));
@@ -150,7 +150,7 @@ private:
 
     void serve(Net::Fd client)
     {
-        const Mode m = mode;
+        const Mode otherMode = mode;
         std::string head;
 
         while (!m_stop && head.find("\r\n\r\n") == std::string::npos)
@@ -166,12 +166,12 @@ private:
                                                                                 : Kind::Plain;
         const int nth = ++(kind == Kind::Socket ? upgrades : kind == Kind::Events ? streams : plain);
 
-        if (m == Mode::Dead)
+        if (otherMode == Mode::Dead)
         {
             return;
         }
 
-        if (m == Mode::RefuseUpgrades && kind == Kind::Socket)
+        if (otherMode == Mode::RefuseUpgrades && kind == Kind::Socket)
         {
             all(client, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             return;
@@ -185,12 +185,12 @@ private:
             return;
         }
 
-        const bool lose = m == Mode::LoseAnswers && kind == Kind::Plain && nth % 3 == 0;
+        const bool lose = otherMode == Mode::LoseAnswers && kind == Kind::Plain && nth % 3 == 0;
         lost += lose;
 
         if (all(server, head))
         {
-            between(client, server, m, kind, lose);
+            between(client, server, otherMode, kind, lose);
         }
 
         Net::close(server);

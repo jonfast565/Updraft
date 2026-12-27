@@ -13,11 +13,11 @@ using base::Text;
 
 bool SystemCommand::run(const std::string& program, const std::vector<std::string>& args, std::string* err)
 {
-    base::Process::Options o;
-    o.timeoutMs = 60000;
-    const base::Process::Outcome r = base::Process::run(program, args, o);
+    base::Process::Options options;
+    options.timeoutMs = 60000;
+    const base::Process::Outcome outcome = base::Process::run(program, args, options);
 
-    if (r.ok())
+    if (outcome.ok())
     {
         return true;
     }
@@ -25,7 +25,7 @@ bool SystemCommand::run(const std::string& program, const std::vector<std::strin
     if (err)
     {
         *err = Text::trimmed(program + " " + Text::join(args, " ") +
-                             " failed: " + (r.error.empty() ? Text::trimmed(r.output) : r.error));
+                             " failed: " + (outcome.error.empty() ? Text::trimmed(outcome.output) : outcome.error));
     }
 
     return false;
@@ -56,20 +56,20 @@ std::string SystemCommand::applyUndo(const Json& a)
 
     for (const Json& v : a["cmds"].array())
     {
-        std::vector<std::string> c;
+        std::vector<std::string> list;
 
         for (const Json& s : v.array())
         {
-            c.push_back(s.asString());
+            list.push_back(s.asString());
         }
 
-        if (c.empty())
+        if (list.empty())
         {
             continue;
         }
 
         std::string err;
-        if (!run(c.front(), { c.begin() + 1, c.end() }, &err))
+        if (!run(list.front(), { list.begin() + 1, list.end() }, &err))
         {
             errors.push_back(err);
         }

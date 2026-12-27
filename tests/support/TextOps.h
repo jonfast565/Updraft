@@ -41,15 +41,15 @@ public:
     // QString::mid on UTF-8 text: pos and n count UTF-16 units, as positions the editor uses do (rule diagnostics).
     static std::string mid16(std::string_view utf8, std::int64_t pos, std::int64_t n = -1)
     {
-        const std::u16string u = base::Text::toUtf16(utf8);
+        const std::u16string wide = base::Text::toUtf16(utf8);
 
-        if (pos < 0 || std::size_t(pos) >= u.size())
+        if (pos < 0 || std::size_t(pos) >= wide.size())
         {
             return {};
         }
 
         return base::Text::fromUtf16(
-            std::u16string_view(u).substr(std::size_t(pos), n < 0 ? std::u16string_view::npos : std::size_t(n)));
+            std::u16string_view(wide).substr(std::size_t(pos), n < 0 ? std::u16string_view::npos : std::size_t(n)));
     }
 
     // The integer s spells (surrounding ASCII spaces allowed), or 0; *ok says which. Like QByteArray::toInt, the text
@@ -108,10 +108,11 @@ public:
     // An unsigned integer in `base`, or 0; like toInt, the text ends at a NUL (cpio and tar fields).
     static std::uint64_t toUInt(std::string_view s, bool* ok = nullptr, int base = 10)
     {
-        const std::string t = base::Text::trimmed(s.substr(0, s.find('\0')));
+        const std::string trimmed = base::Text::trimmed(s.substr(0, s.find('\0')));
         std::uint64_t v = 0;
-        const auto [end, ec] = std::from_chars(t.data(), t.data() + t.size(), v, base);
-        const bool good = !t.empty() && t[0] != '-' && ec == std::errc() && end == t.data() + t.size();
+        const auto [end, ec] = std::from_chars(trimmed.data(), trimmed.data() + trimmed.size(), v, base);
+        const bool good =
+            !trimmed.empty() && trimmed[0] != '-' && ec == std::errc() && end == trimmed.data() + trimmed.size();
 
         if (ok)
         {
@@ -123,10 +124,10 @@ public:
 
     static double toDouble(std::string_view s, bool* ok = nullptr)
     {
-        const std::string t = base::Text::trimmed(s);
+        const std::string trimmed = base::Text::trimmed(s);
         char* end = nullptr;
-        const double v = t.empty() ? 0 : std::strtod(t.c_str(), &end);
-        const bool good = !t.empty() && end && *end == '\0';
+        const double v = trimmed.empty() ? 0 : std::strtod(trimmed.c_str(), &end);
+        const bool good = !trimmed.empty() && end && *end == '\0';
 
         if (ok)
         {
@@ -183,10 +184,10 @@ public:
     // UTF-8 from code points.
     static std::string fromUcs4(const char32_t* cps, std::int64_t n)
     {
-        std::u32string u(cps, std::size_t(n));
+        std::u32string text(cps, std::size_t(n));
         std::string out;
 
-        for (const char32_t c : u)
+        for (const char32_t c : text)
         {
             if (c < 0x80)
             {
@@ -231,12 +232,12 @@ public:
     // QString::section: the fields from start to end (negative: counted from the last), joined by sep.
     static std::string section(std::string_view s, std::string_view sep, int start, int end = -1)
     {
-        std::vector<std::string_view> f;
+        std::vector<std::string_view> list;
 
         for (std::size_t at = 0;;)
         {
             const auto next = sep.empty() ? std::string_view::npos : s.find(sep, at);
-            f.push_back(s.substr(at, next == std::string_view::npos ? std::string_view::npos : next - at));
+            list.push_back(s.substr(at, next == std::string_view::npos ? std::string_view::npos : next - at));
 
             if (next == std::string_view::npos)
             {
@@ -246,7 +247,7 @@ public:
             at = next + sep.size();
         }
 
-        const int n = int(f.size());
+        const int n = int(list.size());
 
         if (start < 0)
         {
@@ -272,7 +273,7 @@ public:
 
         for (int i = start; i <= std::min(end, n - 1); ++i)
         {
-            out += (i > start ? std::string(sep) : std::string()) + std::string(f[std::size_t(i)]);
+            out += (i > start ? std::string(sep) : std::string()) + std::string(list[std::size_t(i)]);
         }
 
         return out;

@@ -16,35 +16,35 @@ namespace updraft::legacy
 
 std::string Unpacker::take(Stream& archive, const stuffit::PackedFile& file)
 {
-    const StuffIt::Entry& e = file.entry;
+    const StuffIt::Entry& entry = file.entry;
 
     if (++m_entries > m_limits.entries)
     {
         return "The archive holds too many files";
     }
 
-    m_bytes += std::uint64_t(e.dataSize) + e.resourceSize;
+    m_bytes += std::uint64_t(entry.dataSize) + entry.resourceSize;
 
     if (m_bytes > m_limits.bytes)
     {
         return "The archive is too large";
     }
 
-    std::string why = m_to.begin(e);
+    std::string why = m_to.begin(entry);
 
-    if (!why.empty() || e.folder)
+    if (!why.empty() || entry.folder)
     {
         return why;
     }
 
-    why = fork(archive, e, StuffIt::Fork::Resource, file.resource, e.resourceSize);
+    why = fork(archive, entry, StuffIt::Fork::Resource, file.resource, entry.resourceSize);
 
     if (why.empty())
     {
-        why = fork(archive, e, StuffIt::Fork::Data, file.data, e.dataSize);
+        why = fork(archive, entry, StuffIt::Fork::Data, file.data, entry.dataSize);
     }
 
-    return why.empty() ? m_to.end(e) : why;
+    return why.empty() ? m_to.end(entry) : why;
 }
 
 Unpacker::Method Unpacker::method(int number)

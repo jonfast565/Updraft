@@ -55,18 +55,18 @@ SettingRows SettingRows::of(const Json& own, const SettingsKeeper& fleet, const 
     {
         const Json mine = SettingsSchema::at(own, path);
         const Json made = SettingsSchema::at(theirs, path);
-        SettingRow r;
-        r.path = path;
-        r.lock = lockOf(path, locks);
-        r.own = LocalSettings::shown(path, mine);
-        r.fleet = LocalSettings::shown(path, made);
-        r.source = !r.lock.empty()  ? Source::Kept
-                   : !made.isNull() ? Source::Fleet
-                   : !mine.isNull() ? Source::Here
-                                    : Source::Default;
-        const Json raw = r.source == Source::Fleet ? made : !mine.isNull() ? mine : inForce ? inForce(path) : Json();
-        r.value = LocalSettings::shown(path, raw);
-        all.rows.push_back(std::move(r));
+        SettingRow row;
+        row.path = path;
+        row.lock = lockOf(path, locks);
+        row.own = LocalSettings::shown(path, mine);
+        row.fleet = LocalSettings::shown(path, made);
+        row.source = !row.lock.empty() ? Source::Kept
+                     : !made.isNull()  ? Source::Fleet
+                     : !mine.isNull()  ? Source::Here
+                                       : Source::Default;
+        const Json raw = row.source == Source::Fleet ? made : !mine.isNull() ? mine : inForce ? inForce(path) : Json();
+        row.value = LocalSettings::shown(path, raw);
+        all.rows.push_back(std::move(row));
     }
 
     return all;
@@ -89,28 +89,28 @@ Json SettingRows::toJson() const
 
     for (const SettingRow& r : rows)
     {
-        Json o = Json().set("path", r.path).set("source", sourceName(r.source));
+        Json json = Json().set("path", r.path).set("source", sourceName(r.source));
 
         for (const auto& [key, v] :
              { std::pair<const char*, const Json*>{ "value", &r.value }, { "own", &r.own }, { "fleet", &r.fleet } })
         {
             if (!v->isNull())
             {
-                o.set(key, *v);
+                json.set(key, *v);
             }
         }
 
         if (!r.lock.empty())
         {
-            o.set("lock", r.lock);
+            json.set("lock", r.lock);
         }
 
         if (!r.system.empty())
         {
-            o.set("system", SystemReport::toJson(r.system));
+            json.set("system", SystemReport::toJson(r.system));
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     return Json().set("version", version).set("rows", std::move(list));

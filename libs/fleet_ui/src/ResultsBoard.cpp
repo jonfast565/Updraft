@@ -187,17 +187,17 @@ void ResultsBoard::work()
     m_working = true;
     auto err = [this, report = m_incoming, texts = m_texts, filter = m_filter](const std::atomic<bool>& cancelled)
     {
-        const auto a = ResultsRead::answer(report, *texts, filter, cancelled);
+        const auto answer = ResultsRead::answer(report, *texts, filter, cancelled);
 
-        if (!a)
+        if (!answer)
         {
             return BackgroundJob::Finish();
         }
 
-        auto showReport = [this, a, report]
+        auto showReport = [this, answer, report]
         {
             m_report = report; // together with the rows and groups that point into it
-            m_answer = std::move(*a);
+            m_answer = std::move(*answer);
             m_working = false;
             m_ready = true;
             render();
@@ -273,9 +273,9 @@ QString ResultsBoard::note() const
         notes << tr("Showing %1 of %2 machines.").arg(m_answer.which.size()).arg(m_report.rows.size());
     }
 
-    if (const std::string s = m_filter.ignore.text(); !s.empty() && byOutput())
+    if (const std::string text = m_filter.ignore.text(); !text.empty() && byOutput())
     {
-        notes << q(s);
+        notes << q(text);
     }
 
     return notes.join(u' ');
@@ -417,43 +417,43 @@ const Group* ResultsBoard::chosenGroup() const
 
 QString ResultsBoard::whyNotCompare() const
 {
-    const Group* g = chosenGroup();
+    const Group* group = chosenGroup();
 
-    if (!g)
+    if (!group)
     {
         return tr("Choose a group.");
     }
 
-    if (g == &m_answer.groups.front())
+    if (group == &m_answer.groups.front())
     {
         return tr("This is the largest group.");
     }
 
-    return g->hasText && m_answer.groups.front().hasText ? QString() : tr("There is no output to compare.");
+    return group->hasText && m_answer.groups.front().hasText ? QString() : tr("There is no output to compare.");
 }
 
 void ResultsBoard::readGroup()
 {
-    const Group* g = chosenGroup();
+    const Group* group = chosenGroup();
     const QString keep = m_groupMachines.value(m_groupMachine);
     m_groupMachines.clear();
     m_groupText.clear();
 
-    if (!g)
+    if (!group)
     {
         return;
     }
 
-    for (const std::size_t i : g->rows)
+    for (const std::size_t i : group->rows)
     {
         m_groupMachines << ResultsRead::clean(m_report.rows[i].name);
     }
 
     m_groupMachine = int(qMax(qsizetype(0), m_groupMachines.indexOf(keep)));
-    const Row& r = m_report.rows[g->rows[std::size_t(m_groupMachine)]];
+    const Row& row = m_report.rows[group->rows[std::size_t(m_groupMachine)]];
     m_groupText = m_compare && canCompare()
-                      ? ResultsRead::difference(m_report, m_answer.groups.front(), r, m_texts.get())
-                      : ResultsRead::outputOf(r, m_texts.get());
+                      ? ResultsRead::difference(m_report, m_answer.groups.front(), row, m_texts.get())
+                      : ResultsRead::outputOf(row, m_texts.get());
 }
 
 void ResultsBoard::setGroup(const QString& key)
@@ -493,20 +493,21 @@ void ResultsBoard::renderMachines()
 
     for (const std::size_t i : m_answer.which)
     {
-        const Row& r = m_report.rows[i];
+        const Row& row = m_report.rows[i];
 
         const QStringList cells
         {
-            ResultsRead::clean(r.name), ResultsRead::clean(r.stateText()),
-            r.exitCode ? QString::number(*r.exitCode) : QString(), r.seconds ? QString::number(*r.seconds) : QString(),
-            ResultsRead::clean(base::Text::join(r.failedChecks, ", ")), q(Row::textName(r.text))
+            ResultsRead::clean(row.name), ResultsRead::clean(row.stateText()),
+            row.exitCode ? QString::number(*row.exitCode) : QString(),
+            row.seconds ? QString::number(*row.seconds) : QString(),
+            ResultsRead::clean(base::Text::join(row.failedChecks, ", ")), q(Row::textName(row.text))
         };
 
         m_machineTable.rows << QVariantMap
         {
             {
                 "key",
-                keyOf(r)
+                keyOf(row)
             },
             {
                 "cells",
@@ -514,7 +515,7 @@ void ResultsBoard::renderMachines()
             },
             {
                 "tone",
-                int(ResultsRead::toneOf(r.state))
+                int(ResultsRead::toneOf(row.state))
             }
         };
     }
@@ -566,8 +567,8 @@ void ResultsBoard::renderValues()
 
     for (const auto& e : m_answer.table->entries)
     {
-        const Row& r = m_report.rows[e.row];
-        QStringList cells{ ResultsRead::clean(r.name) };
+        const Row& row = m_report.rows[e.row];
+        QStringList cells{ ResultsRead::clean(row.name) };
 
         for (const std::string& v : e.values)
         {
@@ -578,7 +579,7 @@ void ResultsBoard::renderValues()
         {
             {
                 "key",
-                keyOf(r)
+                keyOf(row)
             },
             {
                 "cells",
@@ -627,15 +628,15 @@ QList<QVariantMap> ResultsBoard::Table::sorted() const
 
     const auto isBefore = [&](const QVariantMap& l, const QVariantMap& r)
     {
-        const QString a = cell(l);
-        const QString b = cell(r);
+        const QString text = cell(l);
+        const QString currentCell = cell(r);
 
-        if (a.isEmpty() != b.isEmpty())
+        if (text.isEmpty() != currentCell.isEmpty())
         {
-            return b.isEmpty(); // nothing known is last either way
+            return currentCell.isEmpty(); // nothing known is last either way
         }
 
-        return down ? before(b, a) : before(a, b);
+        return down ? before(currentCell, text) : before(text, currentCell);
     };
 
     std::ranges::stable_sort(out, isBefore);
@@ -698,11 +699,11 @@ void ResultsBoard::say(const QString& text, Tone tone)
 
 ResultFile::Options ResultsBoard::options() const
 {
-    ResultFile::Options o;
-    o.grouped = m_tab != Machines;
-    o.ignore = m_filter.ignore;
-    o.which = m_answer.which;
-    return o;
+    ResultFile::Options options;
+    options.grouped = m_tab != Machines;
+    options.ignore = m_filter.ignore;
+    options.which = m_answer.which;
+    return options;
 }
 
 QString ResultsBoard::text() const
@@ -742,12 +743,12 @@ void ResultsBoard::saveTo(const QString& path, ResultFile::Format format)
         return;
     }
 
-    ResultFile::Options o = options();
-    o.format = format;
-    auto err = [this, report = m_report, texts = m_texts, o, path](const std::atomic<bool>&)
+    ResultFile::Options currentOptions = options();
+    currentOptions.format = format;
+    auto err = [this, report = m_report, texts = m_texts, currentOptions, path](const std::atomic<bool>&)
     {
         bool ok = false;
-        const QString message = ResultsRead::save(path, report, *texts, o, &ok);
+        const QString message = ResultsRead::save(path, report, *texts, currentOptions, &ok);
         auto cancelled = [this, ok, message]
         {
             say(message, ok ? Tone::Success : Tone::Danger);

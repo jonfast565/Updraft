@@ -41,11 +41,11 @@ std::map<std::string, AccountReport> AccountStore::all(const std::string& only) 
                           : m_db.query("SELECT machine, report FROM machine_accounts WHERE machine = ?", { only });
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
-        if (const auto j = Json::parse(q.text(1)))
+        if (const auto parsed = Json::parse(q.text(1)))
         {
-            if (auto r = AccountReport::read(*j))
+            if (auto report = AccountReport::read(*parsed))
             {
-                out.emplace(q.text(0), std::move(*r));
+                out.emplace(q.text(0), std::move(*report));
             }
         }
     }

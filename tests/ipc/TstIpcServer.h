@@ -145,9 +145,9 @@ public:
         const auto [ok, failed, events] = served(
             [this]
             {
-                ipc::Client c;
+                ipc::Client client;
 
-                if (!c.connect(m_name, 2000, nullptr))
+                if (!client.connect(m_name, 2000, nullptr))
                 {
                     return std::tuple{ std::string("no connection"), std::string(), std::vector<std::string>{} };
                 }
@@ -158,10 +158,10 @@ public:
                     seen.push_back(name);
                 };
 
-                c.onEvent(onEvent);
-                const ipc::Reply echo = c.call("echo", Json::parse(R"({"x":"y"})").value());
-                const ipc::Reply bad = c.call("nope");
-                c.call("notify"); // the event comes before the reply on the same connection
+                client.onEvent(onEvent);
+                const ipc::Reply echo = client.call("echo", Json::parse(R"({"x":"y"})").value());
+                const ipc::Reply bad = client.call("nope");
+                client.call("notify"); // the event comes before the reply on the same connection
                 return std::tuple{ echo.failed() ? echo.error : echo.result["x"].asString(), bad.error, seen };
             });
         UPDRAFT_COMPARE(ok, std::string("y"));
@@ -173,22 +173,22 @@ public:
     {
         const auto call = [this]
         {
-            ipc::Client c;
-            c.connect(m_name, 2000, nullptr);
+            ipc::Client client;
+            client.connect(m_name, 2000, nullptr);
             bool finished = false;
             const auto onEvent = [&](const std::string& name, const Json& p)
             {
                 finished = name == "finished" && p["ok"].asBool();
             };
 
-            c.onEvent(onEvent);
-            c.call("later");
+            client.onEvent(onEvent);
+            client.call("later");
             const auto body = [&]
             {
                 return finished;
             };
 
-            return c.wait(body, 5000);
+            return client.wait(body, 5000);
         };
 
         const auto outcome = served(call);
@@ -207,9 +207,9 @@ public:
         m_server->setAuthorizer(authorizer);
         const auto call = [this]
         {
-            ipc::Client c;
-            c.connect(m_name, 2000, nullptr);
-            return std::pair{ c.call("echo").failed(), c.call("notify").error };
+            ipc::Client client;
+            client.connect(m_name, 2000, nullptr);
+            return std::pair{ client.call("echo").failed(), client.call("notify").error };
         };
 
         const auto [allowed, refused] = served(call);
@@ -235,10 +235,10 @@ public:
 
         ipc::Server group(m_loop->reactor(), handler);
         REQUIRE(group.listen(m_name + "-group", true, nullptr));
-        ipc::AsyncClient c(m_loop->reactor());
-        REQUIRE(c.connect(m_name + "-group", nullptr));
+        ipc::AsyncClient client(m_loop->reactor());
+        REQUIRE(client.connect(m_name + "-group", nullptr));
         const std::string owner =
-            c.server().admin ? "RC" : "FA"; // an elevated agent's owner has nothing more than other users
+            client.server().admin ? "RC" : "FA"; // an elevated agent's owner has nothing more than other users
         const auto done = [&]
         {
             return WaitNamedPipeA(group.path().c_str(), 1) != 0;
@@ -310,10 +310,10 @@ public:
         // a socket file left behind by a daemon that died
         {
             const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-            sockaddr_un a{};
-            a.sun_family = AF_UNIX;
-            std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
-            UPDRAFT_COMPARE(::bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof a), 0);
+            sockaddr_un address{};
+            address.sun_family = AF_UNIX;
+            std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+            UPDRAFT_COMPARE(::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof address), 0);
             ::close(fd);
         }
 
@@ -413,14 +413,14 @@ public:
         std::optional<ipc::Client::Wait> outcome;
         const auto work = [&]
         {
-            ipc::Client c;
-            connected = c.connect(m_name, 2000, nullptr) && !c.call("echo").failed();
+            ipc::Client client;
+            connected = client.connect(m_name, 2000, nullptr) && !client.call("echo").failed();
             const auto body = []
             {
                 return false;
             };
 
-            outcome = c.wait(body, 5000);
+            outcome = client.wait(body, 5000);
         };
 
         std::thread worker(work);
@@ -439,16 +439,16 @@ public:
     // The non-blocking client on the server's own loop, as the agent window runs it.
     void asyncClientCallsAndHearsEvents()
     {
-        ipc::AsyncClient c(m_loop->reactor());
+        ipc::AsyncClient client(m_loop->reactor());
         std::vector<std::string> seen;
         const auto onEvent = [&](const std::string& name, const Json&)
         {
             seen.push_back(name);
         };
 
-        c.onEvent(onEvent);
+        client.onEvent(onEvent);
         std::string err;
-        REQUIRE_MESSAGE(c.connect(m_name, &err), err.c_str());
+        REQUIRE_MESSAGE(client.connect(m_name, &err), err.c_str());
         std::optional<ipc::Reply> echo;
         std::optional<ipc::Reply> unknown;
         const auto body = [&](ipc::Reply r)
@@ -456,15 +456,15 @@ public:
             echo = std::move(r);
         };
 
-        c.call("echo", Json::parse(R"({"x":"y"})").value(), body);
+        client.call("echo", Json::parse(R"({"x":"y"})").value(), body);
         const auto keepUnknown = [&](ipc::Reply r)
         {
             unknown = std::move(r);
         };
 
-        c.call("nonsense", Json::Object(), keepUnknown);
+        client.call("nonsense", Json::Object(), keepUnknown);
         const auto ignoreAnswer = [](ipc::Reply) {};
-        c.call("notify", Json::Object(), ignoreAnswer);
+        client.call("notify", Json::Object(), ignoreAnswer);
         const auto heard = [&](const char* n)
         {
             return std::ranges::find(seen, n) != seen.end();
@@ -486,9 +486,9 @@ public:
             finished |= name == "finished" && p["ok"].asBool();
         };
 
-        c.onEvent(onFinished);
+        client.onEvent(onFinished);
         const auto ignoreLater = [](ipc::Reply) {};
-        c.call("later", Json::Object(), ignoreLater);
+        client.call("later", Json::Object(), ignoreLater);
         const auto isFinished = [&]
         {
             return finished;
@@ -501,22 +501,22 @@ public:
     // The server goes with a call in flight: the call fails, onClosed runs once, and the client can connect again.
     void asyncClientSeesTheServerGoAndReconnects()
     {
-        ipc::AsyncClient c(m_loop->reactor());
+        ipc::AsyncClient client(m_loop->reactor());
         int closed = 0;
         const auto onClosed = [&]
         {
             ++closed;
         };
 
-        c.onClosed(onClosed);
-        REQUIRE(c.connect(m_name, nullptr));
+        client.onClosed(onClosed);
+        REQUIRE(client.connect(m_name, nullptr));
         std::optional<ipc::Reply> echo;
         const auto body = [&](ipc::Reply r)
         {
             echo = std::move(r);
         };
 
-        c.call("echo", Json::Object(), body);
+        client.call("echo", Json::Object(), body);
         const auto done = [&]
         {
             return echo.has_value();
@@ -531,7 +531,7 @@ public:
             lost = std::move(r);
         };
 
-        c.call("echo", Json::Object(), keepLost);
+        client.call("echo", Json::Object(), keepLost);
         const auto isLostAndClosed = [&]
         {
             return lost && closed;
@@ -541,9 +541,9 @@ public:
         REQUIRE(lost);
         UPDRAFT_COMPARE(lost->error, std::string("connection closed"));
         UPDRAFT_COMPARE(closed, 1);
-        REQUIRE(!c.connected());
+        REQUIRE(!client.connected());
         std::string err;
-        REQUIRE(!c.connect(m_name, &err)); // nothing listens now
+        REQUIRE(!client.connect(m_name, &err)); // nothing listens now
         REQUIRE(!err.empty());
         std::optional<ipc::Reply> refused; // a call on a closed client fails later, not inside call()
         const auto keepRefused = [&](ipc::Reply r)
@@ -551,7 +551,7 @@ public:
             refused = std::move(r);
         };
 
-        c.call("echo", Json::Object(), keepRefused);
+        client.call("echo", Json::Object(), keepRefused);
         REQUIRE(!refused);
         const auto isRefused = [&]
         {
@@ -567,14 +567,14 @@ public:
 
         m_server = std::make_unique<ipc::Server>(m_loop->reactor(), onCall);
         REQUIRE(m_server->listen(m_name, false, &err));
-        REQUIRE(c.connect(m_name, &err));
+        REQUIRE(client.connect(m_name, &err));
         std::optional<ipc::Reply> again;
         const auto keepAgain = [&](ipc::Reply r)
         {
             again = std::move(r);
         };
 
-        c.call("echo", Json::parse(R"({"n":2})").value(), keepAgain);
+        client.call("echo", Json::parse(R"({"n":2})").value(), keepAgain);
         const auto hasAnswerAgain = [&]
         {
             return again.has_value();
@@ -622,24 +622,24 @@ public:
 
         m_server->setAuthorizer(authorizer);
         std::string err;
-        ipc::AsyncClient a(m_loop->reactor());
+        ipc::AsyncClient client(m_loop->reactor());
         const auto serverLookup = [&](std::intptr_t)
         {
             return other;
         };
 
-        a.setServerLookup(serverLookup);
-        REQUIRE(!a.connect(m_name, &err));
+        client.setServerLookup(serverLookup);
+        REQUIRE(!client.connect(m_name, &err));
         REQUIRE_MESSAGE(err.find("another user") != std::string::npos, err);
-        ipc::Client c;
+        ipc::Client currentClient;
         const auto otherServer = [&](std::intptr_t)
         {
             return other;
         };
 
-        c.setServerLookup(otherServer);
-        REQUIRE(!c.connect(m_name, 1000, &err));
-        REQUIRE(!c.connected());
+        currentClient.setServerLookup(otherServer);
+        REQUIRE(!currentClient.connect(m_name, 1000, &err));
+        REQUIRE(!currentClient.connected());
         const auto done = []
         {
             return false;
@@ -647,10 +647,10 @@ public:
 
         m_loop->runUntil(done, 50);
         UPDRAFT_COMPARE(calls, 0);
-        a.setServerLookup(&Peer::server); // and the real answer, for a server of this very process
-        REQUIRE_MESSAGE(a.connect(m_name, &err), err);
-        REQUIRE((a.server().known && (a.server().sameUser || a.server().admin) &&
-                 !a.server().user.empty())); // with an administrator's rights Windows gives a pipe to the group
+        client.setServerLookup(&Peer::server); // and the real answer, for a server of this very process
+        REQUIRE_MESSAGE(client.connect(m_name, &err), err);
+        REQUIRE((client.server().known && (client.server().sameUser || client.server().admin) &&
+                 !client.server().user.empty())); // with an administrator's rights Windows gives a pipe to the group
         m_server->setAuthorizer({});
     }
 
@@ -667,22 +667,22 @@ public:
         int closed = 0;
         const auto connect = [&]
         {
-            auto c = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
+            auto client = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
             const auto onClosed = [&]
             {
                 ++closed;
             };
 
-            c->onClosed(onClosed);
+            client->onClosed(onClosed);
             bool connected = false; // on Windows one at a time waits to be taken
             const auto done = [&]
             {
-                return connected = connected || c->connect(m_name, nullptr);
+                return connected = connected || client->connect(m_name, nullptr);
             };
 
             m_loop->runUntil(done, 5000);
             REQUIRE(connected);
-            clients.push_back(std::move(c));
+            clients.push_back(std::move(client));
         };
 
         for (int i = 0; i < 12; ++i)
@@ -726,11 +726,11 @@ public:
         bool owner = false;
         const auto peerLookup = [&](std::intptr_t)
         {
-            ipc::Peer p;
-            p.known = true;
-            p.admin = owner;
-            p.user = owner ? "root" : "user" + std::to_string(++who);
-            return p;
+            ipc::Peer peer;
+            peer.known = true;
+            peer.admin = owner;
+            peer.user = owner ? "root" : "user" + std::to_string(++who);
+            return peer;
         };
 
         m_server->setPeerLookup(peerLookup);
@@ -807,30 +807,30 @@ public:
         ipc::Server wide(m_loop->reactor(), handler);
         std::string err;
         REQUIRE_MESSAGE(wide.listen(name, true, &err), err);
-        ipc::AsyncClient c(m_loop->reactor());
-        REQUIRE_MESSAGE(c.connect(name, &err), err);
-        std::optional<ipc::Reply> r;
+        ipc::AsyncClient client(m_loop->reactor());
+        REQUIRE_MESSAGE(client.connect(name, &err), err);
+        std::optional<ipc::Reply> reply;
         const auto body = [&](ipc::Reply x)
         {
-            r = std::move(x);
+            reply = std::move(x);
         };
 
-        c.call("echo", Json::Object(), body);
+        client.call("echo", Json::Object(), body);
         const auto done = [&]
         {
-            return r.has_value();
+            return reply.has_value();
         };
 
         m_loop->runUntil(done, 5000);
-        REQUIRE((r && !r->failed()));
+        REQUIRE((reply && !reply->failed()));
 
         // The rights themselves: authenticated users may read and write, and lack FILE_CREATE_PIPE_INSTANCE.
-        const HANDLE h = CreateFileA(path.c_str(), ipc::Client::kPipeAccess, 0, nullptr, OPEN_EXISTING,
-                                     SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
-        REQUIRE(h != INVALID_HANDLE_VALUE);
+        const HANDLE handle = CreateFileA(path.c_str(), ipc::Client::kPipeAccess, 0, nullptr, OPEN_EXISTING,
+                                          SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+        REQUIRE(handle != INVALID_HANDLE_VALUE);
         PACL dacl = nullptr;
         PSECURITY_DESCRIPTOR sd = nullptr;
-        REQUIRE(GetSecurityInfo(h, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr,
+        REQUIRE(GetSecurityInfo(handle, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr,
                                 &sd) == ERROR_SUCCESS);
         bool found = false;
 
@@ -851,9 +851,9 @@ public:
 
         REQUIRE(found);
         LocalFree(sd);
-        CloseHandle(h);
+        CloseHandle(handle);
 
-        if (!c.server().admin)
+        if (!client.server().admin)
         {
             UPDRAFT_SKIP("run with administrator rights to try the rest");
         }
@@ -918,10 +918,10 @@ public:
             UPDRAFT_SKIP("an agent runs here");
         }
 
-        ipc::AsyncClient c(m_loop->reactor());
-        const bool connected = c.connect(system, &err);
+        ipc::AsyncClient client(m_loop->reactor());
+        const bool connected = client.connect(system, &err);
 
-        if (c.server().admin)
+        if (client.server().admin)
         {
             UPDRAFT_SKIP("this test runs with administrator rights, so its pipe is the system's");
         }
@@ -934,22 +934,22 @@ public:
     // A line from the server longer than kMaxLine closes the connection rather than growing the buffer.
     void asyncClientDropsAnOverlongLine()
     {
-        ipc::AsyncClient c(m_loop->reactor());
+        ipc::AsyncClient client(m_loop->reactor());
         bool closed = false;
         const auto onClosed = [&]
         {
             closed = true;
         };
 
-        c.onClosed(onClosed);
-        REQUIRE(c.connect(m_name, nullptr));
+        client.onClosed(onClosed);
+        REQUIRE(client.connect(m_name, nullptr));
         std::optional<ipc::Reply> echo;
         const auto body = [&](ipc::Reply r)
         {
             echo = std::move(r);
         };
 
-        c.call("echo", Json::Object(), body);
+        client.call("echo", Json::Object(), body);
         const auto done = [&]
         {
             return echo.has_value();
@@ -972,27 +972,27 @@ public:
     // A callback may destroy the client, with more lines waiting behind the one it handles.
     void asyncClientMayBeDestroyedFromItsCallbacks()
     {
-        auto c = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
+        auto client = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
         int events = 0;
         const auto name = [&](const std::string&, const Json&)
         {
             ++events;
-            c.reset();
+            client.reset();
         };
 
-        c->onEvent(name);
-        REQUIRE(c->connect(m_name, nullptr));
+        client->onEvent(name);
+        REQUIRE(client->connect(m_name, nullptr));
         const auto body = [](ipc::Reply) {};
-        c->call("notify", Json::Object(), body);
+        client->call("notify", Json::Object(), body);
         const auto ignoreAnswer = [](ipc::Reply) {};
-        c->call("notify", Json::Object(), ignoreAnswer);
+        client->call("notify", Json::Object(), ignoreAnswer);
         const auto done = [&]
         {
-            return !c;
+            return !client;
         };
 
         m_loop->runUntil(done, 5000);
-        REQUIRE(!c);
+        REQUIRE(!client);
         UPDRAFT_COMPARE(events, 1);
         const auto never = []
         {

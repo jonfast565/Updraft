@@ -30,7 +30,7 @@ std::map<std::string, MachineAbout::Entry> MachineAbout::all(const std::string& 
                                  only.empty() ? updraft::db::Params{} : updraft::db::Params{ only });
     for (const updraft::db::Row& r : rows ? *rows : updraft::db::Rows{})
     {
-        Entry e
+        Entry entry
         {
             {},
             r.text(2),
@@ -40,10 +40,10 @@ std::map<std::string, MachineAbout::Entry> MachineAbout::all(const std::string& 
 
         if (!r.text(1).empty())
         {
-            e.tags = Text::split(r.text(1), ',');
+            entry.tags = Text::split(r.text(1), ',');
         }
 
-        out[r.text(0)] = std::move(e);
+        out[r.text(0)] = std::move(entry);
     }
 
     return out;
@@ -57,18 +57,18 @@ std::optional<MachineAbout::Change> MachineAbout::Change::parse(const Json& body
         return std::nullopt;
     };
 
-    Change c;
+    Change change;
     std::vector<std::string> tags;
 
-    if (!MachineTags::read(body["tags"], &tags, why) || !MachineTags::read(body["add"], &c.add, why) ||
-        !MachineTags::read(body["remove"], &c.remove, why))
+    if (!MachineTags::read(body["tags"], &tags, why) || !MachineTags::read(body["add"], &change.add, why) ||
+        !MachineTags::read(body["remove"], &change.remove, why))
     {
         return std::nullopt;
     }
 
     if (body.contains("tags"))
     {
-        c.tags = std::move(tags);
+        change.tags = std::move(tags);
     }
 
     if (body.contains("note"))
@@ -78,20 +78,20 @@ std::optional<MachineAbout::Change> MachineAbout::Change::parse(const Json& body
             return refuse("a note is at most 500 characters of plain text");
         }
 
-        c.note = body["note"].asString();
+        change.note = body["note"].asString();
     }
 
-    if (!c.tags && !c.note && c.add.empty() && c.remove.empty())
+    if (!change.tags && !change.note && change.add.empty() && change.remove.empty())
     {
         return refuse("nothing to change: give tags, note, add or remove");
     }
 
-    if (c.tags && (!c.add.empty() || !c.remove.empty()))
+    if (change.tags && (!change.add.empty() || !change.remove.empty()))
     {
         return refuse("give either tags, or add and remove");
     }
 
-    return c;
+    return change;
 }
 
 // Every value of the category goes, then the one that was chosen comes.
@@ -104,8 +104,8 @@ std::optional<MachineAbout::Change> MachineAbout::Change::toValues(const Json& s
         return std::nullopt;
     };
 
-    Change c;
-    c.values = true;
+    Change change;
+    change.values = true;
 
     for (const auto& [id, value] : set.object())
     {
@@ -125,16 +125,16 @@ std::optional<MachineAbout::Change> MachineAbout::Change::toValues(const Json& s
 
         for (const auto& v : category->values)
         {
-            c.remove.push_back(category->tag(v));
+            change.remove.push_back(category->tag(v));
         }
 
         if (!value.isNull())
         {
-            c.add.push_back(prefix + value.asString());
+            change.add.push_back(prefix + value.asString());
         }
     }
 
-    return c;
+    return change;
 }
 
 Json MachineAbout::Change::summary() const
@@ -144,32 +144,32 @@ Json MachineAbout::Change::summary() const
         return Json(Json::Array(v.begin(), v.end()));
     };
 
-    Json o
+    Json json
     {
         Json::Object{}
     };
 
     if (tags)
     {
-        o.set("tags", list(*tags));
+        json.set("tags", list(*tags));
     }
 
     if (!add.empty())
     {
-        o.set("added", list(add));
+        json.set("added", list(add));
     }
 
     if (!remove.empty())
     {
-        o.set("removed", list(remove));
+        json.set("removed", list(remove));
     }
 
     if (note)
     {
-        o.set("note_changed", true);
+        json.set("note_changed", true);
     }
 
-    return o;
+    return json;
 }
 
 bool MachineAbout::apply(const Change& c, const MachineCategories& categories, Entry* e, std::string* why)
@@ -280,17 +280,17 @@ bool MachineAbout::change(const std::vector<std::string>& machines, const Change
 
     for (const std::string& id : machines)
     {
-        Entry& e = entries[id];
+        Entry& entry = entries[id];
 
-        if (!apply(c, categories, &e, why))
+        if (!apply(c, categories, &entry, why))
         {
             return false;
         }
 
-        e.by = updraft::fleet::AuditEntry::clean(by, 128);
-        e.at = Time::toIso(now);
+        entry.by = updraft::fleet::AuditEntry::clean(by, 128);
+        entry.at = Time::toIso(now);
 
-        if (!save(id, e))
+        if (!save(id, entry))
         {
             return false;
         }

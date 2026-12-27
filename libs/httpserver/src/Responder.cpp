@@ -148,14 +148,14 @@ std::shared_ptr<Stream> Responder::stream(int status, const Headers& headers)
         head += k + ": " + v + "\r\n";
     }
 
-    auto s = m_c->stream(head + "Connection: close\r\n\r\n"); // it ends with the connection
+    auto result = m_c->stream(head + "Connection: close\r\n\r\n"); // it ends with the connection
 
-    if (s)
+    if (result)
     {
         m_answered = true;
     }
 
-    return s;
+    return result;
 }
 
 std::shared_ptr<WebSocket> Responder::upgrade(const Request& request, WebSocket::Options options,
@@ -166,14 +166,14 @@ std::shared_ptr<WebSocket> Responder::upgrade(const Request& request, WebSocket:
         return nullptr;
     }
 
-    auto w = m_c->upgrade(request, options, std::move(events));
+    auto upgrade = m_c->upgrade(request, options, std::move(events));
 
-    if (w)
+    if (upgrade)
     {
         m_answered = true;
     }
 
-    return w;
+    return upgrade;
 }
 
 bool Responder::isUpgrade(const Request& r)

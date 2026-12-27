@@ -23,16 +23,16 @@ bool KeySet::addKey(const Json& k, std::vector<Entry>* out, std::string* why)
         return true; // not for us
     }
 
-    const auto a = Base64Url::decode(k[rsa ? "n" : "x"].asString(), 1024);
-    const auto b = Base64Url::decode(k[rsa ? "e" : "y"].asString(), 1024);
+    const auto url = Base64Url::decode(k[rsa ? "n" : "x"].asString(), 1024);
+    const auto decodedUrl = Base64Url::decode(k[rsa ? "e" : "y"].asString(), 1024);
 
-    if (!a || !b)
+    if (!url || !decodedUrl)
     {
         *why = "a key is not base64url";
         return false;
     }
 
-    auto key = rsa ? tls::JwsKey::rsa(*a, *b, why) : tls::JwsKey::p256(*a, *b, why);
+    auto key = rsa ? tls::JwsKey::rsa(*url, *decodedUrl, why) : tls::JwsKey::p256(*url, *decodedUrl, why);
 
     if (!key)
     {
@@ -59,9 +59,9 @@ bool KeySet::addKey(const Json& k, std::vector<Entry>* out, std::string* why)
 
 std::optional<KeySet> KeySet::parse(std::string_view json, std::string* why)
 {
-    const auto j = Json::parse(json, nullptr, JwtJson::kShallow);
+    const auto parsed = Json::parse(json, nullptr, JwtJson::kShallow);
 
-    if (!j || !(*j)["keys"].isArray() || (*j)["keys"].size() > 100)
+    if (!parsed || !(*parsed)["keys"].isArray() || (*parsed)["keys"].size() > 100)
     {
         *why = "not a key set";
         return std::nullopt;
@@ -69,7 +69,7 @@ std::optional<KeySet> KeySet::parse(std::string_view json, std::string* why)
 
     KeySet set;
 
-    for (const Json& k : (*j)["keys"].array())
+    for (const Json& k : (*parsed)["keys"].array())
     {
         if (!addKey(k, &set.m_keys, why))
         {

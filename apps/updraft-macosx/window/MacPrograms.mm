@@ -79,13 +79,13 @@ std::optional<std::vector<Program>> MacPrograms::list(const std::vector<std::str
             continue;
         }
 
-        Program p;
-        p.id = std::to_string(process->first) + ":" + process->second.started; // numbers are used again
-        p.name = [MainView bytes:[a objectForKey:@"NSApplicationName"]];
-        p.window = "Application";
-        p.bytes = process->second.bytes;
-        p.force = true;
-        out.push_back(p);
+        Program program;
+        program.id = std::to_string(process->first) + ":" + process->second.started; // numbers are used again
+        program.name = [MainView bytes:[a objectForKey:@"NSApplicationName"]];
+        program.window = "Application";
+        program.bytes = process->second.bytes;
+        program.force = true;
+        out.push_back(program);
     }
 
     return out;

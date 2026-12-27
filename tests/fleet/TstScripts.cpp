@@ -132,9 +132,9 @@ public:
     {
         const auto is = [](const char* file, const char* body, const char* id, By by)
         {
-            const auto d = ScriptLanguages::detect(file, body);
-            REQUIRE_MESSAGE(d.id == id, (std::string(file) + " / " + body + " -> " + d.id));
-            REQUIRE_MESSAGE(int(d.by) == int(by), file);
+            const auto languages = ScriptLanguages::detect(file, body);
+            REQUIRE_MESSAGE(languages.id == id, (std::string(file) + " / " + body + " -> " + languages.id));
+            REQUIRE_MESSAGE(int(languages.by) == int(by), file);
         };
 
         is("a.sh", "echo", "sh", By::Extension);
@@ -256,26 +256,26 @@ public:
     {
         CommandTarget all;
         all.all = true;
-        Script s;
-        s.interpreter = "perl";
-        s.body = "#!/bin/sh\necho hi\n";
+        Script script;
+        script.interpreter = "perl";
+        script.body = "#!/bin/sh\necho hi\n";
         const auto now = base::Time::now();
-        REQUIRE(base::Text::contains(CommandBuilder::buildScript(s, all, now, 0).error, "must name perl"));
-        s.interpreter = "ruby";
-        REQUIRE(base::Text::contains(CommandBuilder::buildScript(s, all, now, 0).error, "must name ruby"));
-        s.interpreter = "bash";
-        REQUIRE(CommandBuilder::buildScript(s, all, now, 0).command);
-        s.interpreter = "perl";
+        REQUIRE(base::Text::contains(CommandBuilder::buildScript(script, all, now, 0).error, "must name perl"));
+        script.interpreter = "ruby";
+        REQUIRE(base::Text::contains(CommandBuilder::buildScript(script, all, now, 0).error, "must name ruby"));
+        script.interpreter = "bash";
+        REQUIRE(CommandBuilder::buildScript(script, all, now, 0).command);
+        script.interpreter = "perl";
 
         for (const char* body : { "#!/usr/bin/perl -w\nprint 1;", "#!/usr/bin/env perl\n", "print 1;", "# !/bin/sh\n" })
         {
-            s.body = body;
-            REQUIRE_MESSAGE(CommandBuilder::buildScript(s, all, now, 0).command, body);
+            script.body = body;
+            REQUIRE_MESSAGE(CommandBuilder::buildScript(script, all, now, 0).command, body);
         }
 
         // too much for one command even though the body is within its own limit: the reason names the script
-        s.body = std::string(Script::kMaxBody, '"');
-        REQUIRE(base::Text::contains(CommandBuilder::buildScript(s, all, now, 0).error, "Shorten the script"));
+        script.body = std::string(Script::kMaxBody, '"');
+        REQUIRE(base::Text::contains(CommandBuilder::buildScript(script, all, now, 0).error, "Shorten the script"));
     }
 
     void warningsNameLikelyMistakes()
@@ -320,8 +320,8 @@ public:
             REQUIRE_MESSAGE(!ScriptLint::looksSecret(line), line);
         }
 
-        const auto w = check("sh", "password=hunter22\n");
-        REQUIRE(!base::Text::contains(w.at(0).text, "hunter22")); // the warning does not repeat it
+        const auto checked = check("sh", "password=hunter22\n");
+        REQUIRE(!base::Text::contains(checked.at(0).text, "hunter22")); // the warning does not repeat it
 
         for (const ScriptTemplate& t : ScriptTemplate::all())
         {
@@ -379,8 +379,9 @@ public:
 
         for (const ScriptTemplate& t : ScriptTemplate::all())
         {
-            const auto r = ScriptSyntax::check(t.interpreter, t.body);
-            REQUIRE_MESSAGE(r.state != ScriptSyntax::State::Problems, (t.interpreter + " " + t.name + ": " + r.text));
+            const auto otherChecked = ScriptSyntax::check(t.interpreter, t.body);
+            REQUIRE_MESSAGE(otherChecked.state != ScriptSyntax::State::Problems,
+                            (t.interpreter + " " + t.name + ": " + otherChecked.text));
         }
     }
 
@@ -451,12 +452,12 @@ public:
         REQUIRE(kinds("node", "/* a\nif */ if", 1) == Pairs{ { "if */", T::Comment }, { "if", T::Keyword } });
         REQUIRE(kinds("osascript", "(* a (* b *)\n *) if", 1) == Pairs{ { " *)", T::Comment }, { "if", T::Keyword } });
         // another end mark is another state, so an editor knows the lines below changed
-        ScriptLexState a;
-        ScriptLexState b;
-        ScriptLexer::forInterpreter("sh")->line(u"cat <<EOF", &a);
-        ScriptLexer::forInterpreter("sh")->line(u"cat <<END", &b);
-        REQUIRE(!(a == b));
-        REQUIRE(a.hash() != b.hash());
+        ScriptLexState state;
+        ScriptLexState scriptLexState;
+        ScriptLexer::forInterpreter("sh")->line(u"cat <<EOF", &state);
+        ScriptLexer::forInterpreter("sh")->line(u"cat <<END", &scriptLexState);
+        REQUIRE(!(state == scriptLexState));
+        REQUIRE(state.hash() != scriptLexState.hash());
     }
 
     // Text made to be slow for a colouring that looks ahead: one long line at the size limit, in every language.
@@ -508,14 +509,14 @@ public:
         {
             for (const char* p : pieces)
             {
-                std::string s;
+                std::string text;
 
-                while (s.size() < Script::kMaxBody)
+                while (text.size() < Script::kMaxBody)
                 {
-                    s += p;
+                    text += p;
                 }
 
-                const auto lines = ScriptLexer::forInterpreter(id)->script(base::Text::toUtf16(s));
+                const auto lines = ScriptLexer::forInterpreter(id)->script(base::Text::toUtf16(text));
                 REQUIRE(lines.size() == 1);
             }
         }

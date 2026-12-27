@@ -43,15 +43,15 @@ bool ClientProcess::ended(unsigned long* code)
 
 bool ClientProcess::mayWork() const
 {
-    const HANDLE f = CreateFileA((m_folder + "\\status.ini").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                 nullptr, OPEN_EXISTING, 0, nullptr);
+    const HANDLE handle = CreateFileA((m_folder + "\\status.ini").c_str(), GENERIC_WRITE,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
 
-    if (f == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
         return GetLastError() != ERROR_ACCESS_DENIED;
     }
 
-    CloseHandle(f);
+    CloseHandle(handle);
     return true;
 }
 
@@ -74,20 +74,20 @@ std::string ClientProcess::read(const std::string& path)
 {
     constexpr std::size_t kMost = 2 * 1024 * 1024;
     std::string out;
-    std::FILE* f = std::fopen(path.c_str(), "rb");
+    std::FILE* file = std::fopen(path.c_str(), "rb");
 
-    if (!f)
+    if (!file)
     {
         return out;
     }
 
     char part[4096];
-    for (std::size_t n; out.size() < kMost && (n = std::fread(part, 1, sizeof part, f)) > 0;)
+    for (std::size_t n; out.size() < kMost && (n = std::fread(part, 1, sizeof part, file)) > 0;)
     {
         out.append(part, n);
     }
 
-    std::fclose(f);
+    std::fclose(file);
     return out;
 }
 

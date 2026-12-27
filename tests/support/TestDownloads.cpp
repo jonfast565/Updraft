@@ -8,23 +8,23 @@ TestDownloads::TestDownloads(StateDb* db, io::HttpClient* http)
       m_dm(http ? *http : *m_ownHttp, TestLoop::loop(), db)
 {
     TestLoop::install();
-    DownloadManager::Events e;
-    e.progress = [this](const DownloadProgress& p)
+    DownloadManager::Events events;
+    events.progress = [this](const DownloadProgress& p)
     {
         progress(p);
     };
 
-    e.finished = [this](int id, const std::string& path)
+    events.finished = [this](int id, const std::string& path)
     {
         finished(id, path);
     };
 
-    e.failed = [this](int id, const base::Error& err)
+    events.failed = [this](int id, const base::Error& err)
     {
         failed(id, err);
     };
 
-    m_dm.setEvents(std::move(e));
+    m_dm.setEvents(std::move(events));
 }
 
 } // namespace updraft::test

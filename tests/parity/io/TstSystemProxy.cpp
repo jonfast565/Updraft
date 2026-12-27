@@ -40,7 +40,7 @@ public:
 
             if (r.path == "/slow.pac")
             {
-                std::lock_guard g(m_lock);
+                std::lock_guard guard(m_lock);
                 return m_held.push_back(s);
             }
 
@@ -56,15 +56,15 @@ public:
 
     void exclusionsFollowQt()
     {
-        ProxySettings s;
-        s.exceptions = { "*.local", "169.254/16" };
-        REQUIRE(ProxyRules::excluded(s, "printer.local"));
-        REQUIRE(ProxyRules::excluded(s, "169.254.10.20"));
-        REQUIRE(!ProxyRules::excluded(s, "example.com"));
-        REQUIRE(!ProxyRules::excluded(s, "intranet")); // simple names only with the option
-        s.excludeSimpleHosts = true;
-        REQUIRE(ProxyRules::excluded(s, "intranet"));
-        REQUIRE(ProxyRules::excluded(s, "")); // no host: nothing to proxy
+        ProxySettings settings;
+        settings.exceptions = { "*.local", "169.254/16" };
+        REQUIRE(ProxyRules::excluded(settings, "printer.local"));
+        REQUIRE(ProxyRules::excluded(settings, "169.254.10.20"));
+        REQUIRE(!ProxyRules::excluded(settings, "example.com"));
+        REQUIRE(!ProxyRules::excluded(settings, "intranet")); // simple names only with the option
+        settings.excludeSimpleHosts = true;
+        REQUIRE(ProxyRules::excluded(settings, "intranet"));
+        REQUIRE(ProxyRules::excluded(settings, "")); // no host: nothing to proxy
     }
 
 #ifdef __APPLE__

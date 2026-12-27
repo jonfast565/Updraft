@@ -567,19 +567,20 @@ void ConsoleDesk::actOnMessage()
 
 std::pair<QString, Tone> ConsoleDesk::status() const
 {
-    const QtFleetClient* c = m_core->client();
+    const QtFleetClient* client = m_core->client();
 
     if (!configured())
     {
         return { tr("Not connected"), Tone::Neutral };
     }
 
-    if (c->connected())
+    if (client->connected())
     {
         return { tr("Connected"), Tone::Success };
     }
 
-    return c->problem().isEmpty() ? std::pair(tr("Connecting"), Tone::Neutral) : std::pair(tr("Offline"), Tone::Danger);
+    return client->problem().isEmpty() ? std::pair(tr("Connecting"), Tone::Neutral)
+                                       : std::pair(tr("Offline"), Tone::Danger);
 }
 
 QString ConsoleDesk::line() const
@@ -703,8 +704,8 @@ void ConsoleDesk::setRolloutPlans(RolloutPlans* plans)
     m_core->setStage(std::move(stage));
     auto planOf = [plans = QPointer(plans)](const QString& id) -> std::optional<rollout::Plan>
     {
-        const RolloutView* v = plans ? plans->view(id) : nullptr;
-        return v ? std::optional(v->plan) : std::nullopt;
+        const RolloutView* view = plans ? plans->view(id) : nullptr;
+        return view ? std::optional(view->plan) : std::nullopt;
     };
 
     m_core->resultsDesk()->setPlans(std::move(planOf));

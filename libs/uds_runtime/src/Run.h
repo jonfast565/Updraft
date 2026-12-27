@@ -26,8 +26,8 @@ class Run
 public:
     static std::string workDir(const OpEnv& env)
     {
-        const std::string d = env.outDir();
-        return !d.empty() && Files::isDir(d) ? d : std::string();
+        const std::string outDir = env.outDir();
+        return !outDir.empty() && Files::isDir(outDir) ? outDir : std::string();
     }
 
     // Output as Qt read it into a variable: valid UTF-8, no leading byte order mark, no trailing line breaks.

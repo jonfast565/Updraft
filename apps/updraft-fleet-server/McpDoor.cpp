@@ -99,14 +99,14 @@ void McpDoor::serve(const ResponderPtr& s, const Request& r)
     };
 
     const auto step = m_protocol.take(r.body, header, toolsFor(who));
-    const Protocol::Answer a = step.answer ? *step.answer : step.call->answer(run(*step.call, r, who));
+    const Protocol::Answer answer = step.answer ? *step.answer : step.call->answer(run(*step.call, r, who));
 
-    if (a.body.isNull())
+    if (answer.body.isNull())
     {
-        return s->send(a.status, {}, { { "Cache-Control", "no-store" } });
+        return s->send(answer.status, {}, { { "Cache-Control", "no-store" } });
     }
 
-    s->sendJson(a.status, a.body, { { "Cache-Control", "no-store" } });
+    s->sendJson(answer.status, answer.body, { { "Cache-Control", "no-store" } });
 }
 
 std::vector<updraft::mcp::Tool> McpDoor::toolsFor(const Caller& c)
@@ -127,16 +127,16 @@ std::vector<updraft::mcp::Tool> McpDoor::toolsFor(const Caller& c)
 
 McpTools::Outcome McpDoor::run(const Protocol::Call& call, const Request& outer, const Caller& c) const
 {
-    const McpTools::Entry* e = McpTools::find(call.tool);
+    const McpTools::Entry* entry = McpTools::find(call.tool);
 
-    if (!e)
+    if (!entry)
     {
         return McpTools::Outcome::failed("Unknown tool"); // the protocol asked already
     }
 
-    McpTools::Outcome o;
+    McpTools::Outcome outcome;
 
-    if (e->run)
+    if (entry->run)
     {
         Caller all = c; // of the person, not of the key; their role still decides
         all.key.scopes.insert({ KeyScope::Read, KeyScope::Private });
@@ -150,21 +150,21 @@ McpTools::Outcome McpDoor::run(const Protocol::Call& call, const Request& outer,
             return ask(q, outer, all);
         };
 
-        o = e->run(call.arguments, { askFor, std::move(askForAll), m_around.published });
+        outcome = entry->run(call.arguments, { askFor, std::move(askForAll), m_around.published });
     }
     else
     {
         std::string why;
-        const auto request = McpTools::request(*e, call.arguments, &why);
-        o = request ? ask(*request, outer, c).outcome() : McpTools::Outcome::failed(why);
+        const auto request = McpTools::request(*entry, call.arguments, &why);
+        outcome = request ? ask(*request, outer, c).outcome() : McpTools::Outcome::failed(why);
     }
 
-    if (o.failure.empty())
+    if (outcome.failure.empty())
     {
-        o.value = McpAnswer::fit(std::move(o.value), e->list, call.arguments);
+        outcome.value = McpAnswer::fit(std::move(outcome.value), entry->list, call.arguments);
     }
 
-    return o;
+    return outcome;
 }
 
 McpTools::Reply McpDoor::ask(Request inner, const Request& outer, const Caller& c) const

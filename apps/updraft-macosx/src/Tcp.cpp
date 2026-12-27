@@ -25,29 +25,29 @@ std::unique_ptr<legacy::Stream> Tcp::connect(const std::string& server, int port
         return nullptr;
     }
 
-    std::unique_ptr<Socket> s;
+    std::unique_ptr<Socket> uniquePtr;
 
     for (const addrinfo* a = found; a; a = a->ai_next)
     {
         // a name may have several addresses
-        s = std::make_unique<Socket>(a->ai_family, patience);
+        uniquePtr = std::make_unique<Socket>(a->ai_family, patience);
 
-        if (s->connect(*a))
+        if (uniquePtr->connect(*a))
         {
             break;
         }
 
-        s.reset();
+        uniquePtr.reset();
     }
 
     freeaddrinfo(found);
 
-    if (!s)
+    if (!uniquePtr)
     {
         *why = "nobody answers on port " + std::to_string(port);
     }
 
-    return s;
+    return uniquePtr;
 }
 
 } // namespace updraft::macosx

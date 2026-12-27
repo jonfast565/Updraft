@@ -11,11 +11,11 @@ results::Collector::Get AdminLoop::get()
 {
     return [this](const std::string& path, results::Collector::Reply done)
     {
-        io::HttpRequest r;
-        r.method = "GET";
-        r.url = m_server + path;
-        r.timeoutMs = 30000;
-        r.setHeader("Authorization", "Bearer " + m_token); // redirects are not followed: the token stays here
+        io::HttpRequest request;
+        request.method = "GET";
+        request.url = m_server + path;
+        request.timeoutMs = 30000;
+        request.setHeader("Authorization", "Bearer " + m_token); // redirects are not followed: the token stays here
 
         struct State
         {
@@ -25,26 +25,26 @@ results::Collector::Get AdminLoop::get()
         };
 
         auto st = std::make_shared<State>();
-        io::HttpClient::Handlers h;
-        h.onResponse = [st](const io::HttpResponse& resp)
+        io::HttpClient::Handlers handlers;
+        handlers.onResponse = [st](const io::HttpResponse& resp)
         {
             st->status = resp.status;
             return true;
         };
 
-        h.onData = [st](std::string_view chunk)
+        handlers.onData = [st](std::string_view chunk)
         {
             st->body.append(chunk);
             return true;
         };
 
-        h.onDone = [this, st, done = std::move(done)](const base::Error* e)
+        handlers.onDone = [this, st, done = std::move(done)](const base::Error* e)
         {
             auto finishCall = [this, st, done, failed = e != nullptr]
             {
-                if (const auto c = st->call.lock())
+                if (const auto held = st->call.lock())
                 {
-                    m_calls.erase(c);
+                    m_calls.erase(held);
                 }
 
                 done(failed ? 0 : st->status, base::Json::parse(st->body).value_or(base::Json()));
@@ -53,7 +53,7 @@ results::Collector::Get AdminLoop::get()
             m_loop.post(std::move(finishCall));
         };
 
-        const auto call = m_client.send(r, std::move(h));
+        const auto call = m_client.send(request, std::move(handlers));
         st->call = call;
         m_calls.insert(call);
     };

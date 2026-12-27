@@ -53,10 +53,10 @@ bool Fields::transports(const base::Json& v, std::vector<Transport>* out)
             return false;
         }
 
-        if (const auto t = Transports::fromName(n.asString());
-            t && std::find(out->begin(), out->end(), *t) == out->end())
+        if (const auto name = Transports::fromName(n.asString());
+            name && std::find(out->begin(), out->end(), *name) == out->end())
         {
-            out->push_back(*t);
+            out->push_back(*name);
         }
     }
 
@@ -65,26 +65,26 @@ bool Fields::transports(const base::Json& v, std::vector<Transport>* out)
 
 base::Json Fields::of(const Topics& t)
 {
-    base::Json o = base::Json::Object{};
+    base::Json object = base::Json::Object{};
 
     for (const auto& [name, version] : t)
     {
-        o.set(name, version);
+        object.set(name, version);
     }
 
-    return o;
+    return object;
 }
 
 base::Json Fields::of(const std::vector<Transport>& t)
 {
-    base::Json a = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const Transport one : t)
     {
-        a.push(Transports::name(one));
+        array.push(Transports::name(one));
     }
 
-    return a;
+    return array;
 }
 
 bool Fields::plain(std::string_view s, std::size_t min, std::size_t max)

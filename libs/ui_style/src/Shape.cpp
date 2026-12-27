@@ -18,7 +18,7 @@ namespace updraft::ui_style
 
 void Shape::paintGlyph(QPainter& painter, Glyph g, const QRectF& rect, const QColor& color)
 {
-    const Shape s = shapeFor(g);
+    const Shape shape = shapeFor(g);
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     const qreal k = std::min(rect.width(), rect.height()) / 24.0;
@@ -28,10 +28,10 @@ void Shape::paintGlyph(QPainter& painter, Glyph g, const QRectF& rect, const QCo
     const qreal w = k < 0.8 ? 2.0 : 1.75;
     painter.setPen(QPen(color, w, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
     painter.setBrush(Qt::NoBrush);
-    painter.drawPath(s.stroke);
+    painter.drawPath(shape.stroke);
     painter.setPen(Qt::NoPen);
     painter.setBrush(color);
-    painter.drawPath(s.fill);
+    painter.drawPath(shape.fill);
     painter.restore();
 }
 
@@ -54,176 +54,178 @@ void Shape::poly(QPainterPath& p, std::initializer_list<QPointF> pts, bool close
 void Shape::arcHead(QPainterPath& p, qreal cx, qreal cy, qreal r, qreal deg, bool ccw)
 {
     const QPointF tip = onCircle(cx, cy, r, deg);
-    const qreal a = qDegreesToRadians(deg);
+    const qreal toRadians = qDegreesToRadians(deg);
     // tangent in the direction of travel (screen coordinates: y down)
-    const QPointF t = ccw ? QPointF(-std::sin(a), -std::cos(a)) : QPointF(std::sin(a), std::cos(a));
-    const QPointF n(std::cos(a), -std::sin(a)); // outward normal
+    const QPointF qPointF =
+        ccw ? QPointF(-std::sin(toRadians), -std::cos(toRadians)) : QPointF(std::sin(toRadians), std::cos(toRadians));
+    const QPointF n(std::cos(toRadians), -std::sin(toRadians)); // outward normal
     const qreal L = 4.2;
-    p.moveTo(tip - t * L + n * L * 0.15);
+    p.moveTo(tip - qPointF * L + n * L * 0.15);
     p.lineTo(tip);
-    p.lineTo(tip - t * L * 0.15 - n * L);
+    p.lineTo(tip - qPointF * L * 0.15 - n * L);
 }
 
 Shape Shape::shapeFor(Glyph g)
 {
-    Shape s;
+    Shape shape;
 
-    QPainterPath& p = s.stroke;
+    QPainterPath& path = shape.stroke;
     switch (g)
     {
     case Glyph::Update:
-        poly(p, { { 12, 3.5 }, { 12, 14.5 } });
-        poly(p, { { 7.5, 10 }, { 12, 14.5 }, { 16.5, 10 } });
-        poly(p, { { 4, 14.5 }, { 4, 19.8 }, { 20, 19.8 }, { 20, 14.5 } });
+        poly(path, { { 12, 3.5 }, { 12, 14.5 } });
+        poly(path, { { 7.5, 10 }, { 12, 14.5 }, { 16.5, 10 } });
+        poly(path, { { 4, 14.5 }, { 4, 19.8 }, { 20, 19.8 }, { 20, 14.5 } });
         break;
     case Glyph::Rollback:
-        arc(p, 12, 12.5, 7.5, 150, -290);
-        arcHead(p, 12, 12.5, 7.5, 150, true);
+        arc(path, 12, 12.5, 7.5, 150, -290);
+        arcHead(path, 12, 12.5, 7.5, 150, true);
         break;
     case Glyph::Refresh: // the rollback arrow, mirrored: clockwise
-        arc(p, 12, 12.5, 7.5, 150, -290);
-        arcHead(p, 12, 12.5, 7.5, 150, true);
-        p = QTransform(-1, 0, 0, 1, 24, 0).map(p);
+        arc(path, 12, 12.5, 7.5, 150, -290);
+        arcHead(path, 12, 12.5, 7.5, 150, true);
+        path = QTransform(-1, 0, 0, 1, 24, 0).map(path);
         break;
     case Glyph::Channel:
-        circle(p, 6.5, 5.5, 2.2);
-        circle(p, 6.5, 18.5, 2.2);
-        circle(p, 17.5, 7.5, 2.2);
-        poly(p, { { 6.5, 7.7 }, { 6.5, 16.3 } });
-        p.moveTo(17.5, 9.7);
-        p.cubicTo(17.5, 14, 6.5, 12, 6.5, 16.3);
+        circle(path, 6.5, 5.5, 2.2);
+        circle(path, 6.5, 18.5, 2.2);
+        circle(path, 17.5, 7.5, 2.2);
+        poly(path, { { 6.5, 7.7 }, { 6.5, 16.3 } });
+        path.moveTo(17.5, 9.7);
+        path.cubicTo(17.5, 14, 6.5, 12, 6.5, 16.3);
         break;
     case Glyph::Pause:
-        poly(p, { { 9, 6 }, { 9, 18 } });
-        poly(p, { { 15, 6 }, { 15, 18 } });
+        poly(path, { { 9, 6 }, { 9, 18 } });
+        poly(path, { { 15, 6 }, { 15, 18 } });
         break;
     case Glyph::Play:
-        poly(p, { { 8, 5.5 }, { 18.5, 12 }, { 8, 18.5 } }, true);
+        poly(path, { { 8, 5.5 }, { 18.5, 12 }, { 8, 18.5 } }, true);
         break;
     case Glyph::Cancel:
-        poly(p, { { 7, 7 }, { 17, 17 } });
-        poly(p, { { 17, 7 }, { 7, 17 } });
+        poly(path, { { 7, 7 }, { 17, 17 } });
+        poly(path, { { 17, 7 }, { 7, 17 } });
         break;
     case Glyph::Check:
-        circle(p, 12, 12, 9);
-        poly(p, { { 8, 12.3 }, { 10.9, 15.2 }, { 16.2, 9.4 } });
+        circle(path, 12, 12, 9);
+        poly(path, { { 8, 12.3 }, { 10.9, 15.2 }, { 16.2, 9.4 } });
         break;
     case Glyph::Alert:
-        poly(p, { { 12, 3.8 }, { 21, 19.6 }, { 3, 19.6 } }, true);
-        poly(p, { { 12, 9.6 }, { 12, 13.8 } });
-        dot(s.fill, 12, 16.6, 1.15);
+        poly(path, { { 12, 3.8 }, { 21, 19.6 }, { 3, 19.6 } }, true);
+        poly(path, { { 12, 9.6 }, { 12, 13.8 } });
+        dot(shape.fill, 12, 16.6, 1.15);
         break;
     case Glyph::Info:
-        circle(p, 12, 12, 9);
-        poly(p, { { 12, 11 }, { 12, 16.5 } });
-        dot(s.fill, 12, 7.8, 1.15);
+        circle(path, 12, 12, 9);
+        poly(path, { { 12, 11 }, { 12, 16.5 } });
+        dot(shape.fill, 12, 7.8, 1.15);
         break;
     case Glyph::Package:
-        poly(p, { { 12, 3 }, { 20, 7.3 }, { 20, 16.7 }, { 12, 21 }, { 4, 16.7 }, { 4, 7.3 } }, true);
-        poly(p, { { 4, 7.3 }, { 12, 11.8 }, { 20, 7.3 } });
-        poly(p, { { 12, 11.8 }, { 12, 21 } });
-        poly(p, { { 8, 5.2 }, { 16, 9.6 } });
+        poly(path, { { 12, 3 }, { 20, 7.3 }, { 20, 16.7 }, { 12, 21 }, { 4, 16.7 }, { 4, 7.3 } }, true);
+        poly(path, { { 4, 7.3 }, { 12, 11.8 }, { 20, 7.3 } });
+        poly(path, { { 12, 11.8 }, { 12, 21 } });
+        poly(path, { { 8, 5.2 }, { 16, 9.6 } });
         break;
     case Glyph::Folder:
-        poly(p, { { 3, 6.5 }, { 3, 18.5 }, { 21, 18.5 }, { 21, 8.8 }, { 11.6, 8.8 }, { 9.6, 5.5 }, { 4, 5.5 } }, true);
+        poly(path, { { 3, 6.5 }, { 3, 18.5 }, { 21, 18.5 }, { 21, 8.8 }, { 11.6, 8.8 }, { 9.6, 5.5 }, { 4, 5.5 } },
+             true);
         break;
     case Glyph::Shield:
-        p.moveTo(12, 3);
-        p.lineTo(19.5, 5.8);
-        p.lineTo(19.5, 11.5);
-        p.cubicTo(19.5, 16, 16.2, 19.3, 12, 21);
-        p.cubicTo(7.8, 19.3, 4.5, 16, 4.5, 11.5);
-        p.lineTo(4.5, 5.8);
-        p.closeSubpath();
-        poly(p, { { 8.8, 12 }, { 11.2, 14.4 }, { 15.4, 9.8 } });
+        path.moveTo(12, 3);
+        path.lineTo(19.5, 5.8);
+        path.lineTo(19.5, 11.5);
+        path.cubicTo(19.5, 16, 16.2, 19.3, 12, 21);
+        path.cubicTo(7.8, 19.3, 4.5, 16, 4.5, 11.5);
+        path.lineTo(4.5, 5.8);
+        path.closeSubpath();
+        poly(path, { { 8.8, 12 }, { 11.2, 14.4 }, { 15.4, 9.8 } });
         break;
     case Glyph::Clock:
-        circle(p, 12, 12, 9);
-        poly(p, { { 12, 7 }, { 12, 12 }, { 15.5, 14 } });
+        circle(path, 12, 12, 9);
+        poly(path, { { 12, 7 }, { 12, 12 }, { 15.5, 14 } });
         break;
     case Glyph::Activity:
-        poly(p, { { 3, 12 }, { 7, 12 }, { 9.8, 5 }, { 14.2, 19 }, { 17, 12 }, { 21, 12 } });
+        poly(path, { { 3, 12 }, { 7, 12 }, { 9.8, 5 }, { 14.2, 19 }, { 17, 12 }, { 21, 12 } });
         break;
     case Glyph::Window:
-        p.addRect(QRectF(3.5, 4.5, 17, 15));
-        poly(p, { { 3.5, 9 }, { 20.5, 9 } });
-        dot(s.fill, 6.4, 6.8, 0.85);
-        dot(s.fill, 9.0, 6.8, 0.85);
+        path.addRect(QRectF(3.5, 4.5, 17, 15));
+        poly(path, { { 3.5, 9 }, { 20.5, 9 } });
+        dot(shape.fill, 6.4, 6.8, 0.85);
+        dot(shape.fill, 9.0, 6.8, 0.85);
         break;
     case Glyph::Power:
-        arc(p, 12, 13, 8, 120, 300); // open at the top
-        poly(p, { { 12, 3 }, { 12, 12 } });
+        arc(path, 12, 13, 8, 120, 300); // open at the top
+        poly(path, { { 12, 3 }, { 12, 12 } });
         break;
     case Glyph::Details:
-        poly(p, { { 9, 6.5 }, { 20, 6.5 } });
-        poly(p, { { 9, 12 }, { 20, 12 } });
-        poly(p, { { 9, 17.5 }, { 20, 17.5 } });
-        dot(s.fill, 4.8, 6.5, 1.15);
-        dot(s.fill, 4.8, 12, 1.15);
-        dot(s.fill, 4.8, 17.5, 1.15);
+        poly(path, { { 9, 6.5 }, { 20, 6.5 } });
+        poly(path, { { 9, 12 }, { 20, 12 } });
+        poly(path, { { 9, 17.5 }, { 20, 17.5 } });
+        dot(shape.fill, 4.8, 6.5, 1.15);
+        dot(shape.fill, 4.8, 12, 1.15);
+        dot(shape.fill, 4.8, 17.5, 1.15);
         break;
     case Glyph::Computer:
-        p.addRect(QRectF(3, 4, 18, 12.5));
-        poly(p, { { 12, 16.5 }, { 12, 20 } });
-        poly(p, { { 8, 20 }, { 16, 20 } });
+        path.addRect(QRectF(3, 4, 18, 12.5));
+        poly(path, { { 12, 16.5 }, { 12, 20 } });
+        poly(path, { { 8, 20 }, { 16, 20 } });
         break;
     case Glyph::Overview:
-        p.addRect(QRectF(4, 4, 6.5, 6.5));
-        p.addRect(QRectF(13.5, 4, 6.5, 6.5));
-        p.addRect(QRectF(4, 13.5, 6.5, 6.5));
-        p.addRect(QRectF(13.5, 13.5, 6.5, 6.5));
+        path.addRect(QRectF(4, 4, 6.5, 6.5));
+        path.addRect(QRectF(13.5, 4, 6.5, 6.5));
+        path.addRect(QRectF(4, 13.5, 6.5, 6.5));
+        path.addRect(QRectF(13.5, 13.5, 6.5, 6.5));
         break;
     case Glyph::Rollout:
-        poly(p, { { 4, 7 }, { 10, 7 } });
-        poly(p, { { 4, 12 }, { 15, 12 } });
-        poly(p, { { 4, 17 }, { 20, 17 } });
-        poly(p, { { 16.5, 8.5 }, { 20, 12 }, { 16.5, 15.5 } });
+        poly(path, { { 4, 7 }, { 10, 7 } });
+        poly(path, { { 4, 12 }, { 15, 12 } });
+        poly(path, { { 4, 17 }, { 20, 17 } });
+        poly(path, { { 16.5, 8.5 }, { 20, 12 }, { 16.5, 15.5 } });
         break;
     case Glyph::Settings:
-        poly(p, { { 4, 8 }, { 20, 8 } });
-        poly(p, { { 4, 16 }, { 20, 16 } });
-        p.addEllipse(QPointF(9, 8), 2.4, 2.4);
-        p.addEllipse(QPointF(15, 16), 2.4, 2.4);
+        poly(path, { { 4, 8 }, { 20, 8 } });
+        poly(path, { { 4, 16 }, { 20, 16 } });
+        path.addEllipse(QPointF(9, 8), 2.4, 2.4);
+        path.addEllipse(QPointF(15, 16), 2.4, 2.4);
         break;
     case Glyph::More:
         for (const qreal x : { 5.5, 12.0, 18.5 })
         {
-            dot(s.fill, x, 12, 1.6);
+            dot(shape.fill, x, 12, 1.6);
         }
 
         break;
     case Glyph::Down:
-        poly(p, { { 7, 10 }, { 12, 15 }, { 17, 10 } });
+        poly(path, { { 7, 10 }, { 12, 15 }, { 17, 10 } });
         break;
     case Glyph::Search:
-        circle(p, 10.5, 10.5, 6);
-        poly(p, { { 15, 15 }, { 20, 20 } });
+        circle(path, 10.5, 10.5, 6);
+        poly(path, { { 15, 15 }, { 20, 20 } });
         break;
     case Glyph::Copy:
-        p.addRect(QRectF(8.5, 8.5, 11.5, 11.5));
-        poly(p, { { 15.5, 5 }, { 15.5, 4 }, { 4, 4 }, { 4, 15.5 }, { 5, 15.5 } });
+        path.addRect(QRectF(8.5, 8.5, 11.5, 11.5));
+        poly(path, { { 15.5, 5 }, { 15.5, 4 }, { 4, 4 }, { 4, 15.5 }, { 5, 15.5 } });
         break;
     case Glyph::Tick:
-        poly(p, { { 5, 12.5 }, { 10, 17.5 }, { 19, 7.5 } });
+        poly(path, { { 5, 12.5 }, { 10, 17.5 }, { 19, 7.5 } });
         break;
     case Glyph::Add:
-        poly(p, { { 12, 5.5 }, { 12, 18.5 } });
-        poly(p, { { 5.5, 12 }, { 18.5, 12 } });
+        poly(path, { { 12, 5.5 }, { 12, 18.5 } });
+        poly(path, { { 5.5, 12 }, { 18.5, 12 } });
         break;
     case Glyph::Lock:
-        p.moveTo(8, 11);
-        p.lineTo(8, 7.5);
-        p.cubicTo(8, 2.2, 16, 2.2, 16, 7.5);
-        p.lineTo(16, 11);
-        poly(p, { { 5.5, 11 }, { 18.5, 11 }, { 18.5, 20 }, { 5.5, 20 } }, true);
+        path.moveTo(8, 11);
+        path.lineTo(8, 7.5);
+        path.cubicTo(8, 2.2, 16, 2.2, 16, 7.5);
+        path.lineTo(16, 11);
+        poly(path, { { 5.5, 11 }, { 18.5, 11 }, { 18.5, 20 }, { 5.5, 20 } }, true);
         break;
     case Glyph::Person:
-        circle(p, 12, 8, 4);
-        poly(p, { { 4.5, 20 }, { 4.5, 16 }, { 19.5, 16 }, { 19.5, 20 } });
+        circle(path, 12, 8, 4);
+        poly(path, { { 4.5, 20 }, { 4.5, 16 }, { 19.5, 16 }, { 19.5, 20 } });
         break;
     }
 
-    return s;
+    return shape;
 }
 
 } // namespace updraft::ui_style

@@ -30,17 +30,17 @@ bool Recipe::hasControl(const std::string& s)
 // An absolute path on the machine it is for, which need not be a path here.
 bool Recipe::isFolderOn(const std::string& os, const std::string& path)
 {
-    const std::string s = Text::replaceAll(path, "\\", "/");
+    const std::string replaced = Text::replaceAll(path, "\\", "/");
 
-    const auto parts = Text::split(s, '/');
-    if (hasControl(s) || Text::contains(s, "\"") || std::ranges::find(parts, "..") != parts.end())
+    const auto parts = Text::split(replaced, '/');
+    if (hasControl(replaced) || Text::contains(replaced, "\"") || std::ranges::find(parts, "..") != parts.end())
     {
         return false;
     }
 
-    const bool drive = s.size() > 3 && Text::lower(s.substr(0, 1)) >= "a" && Text::lower(s.substr(0, 1)) <= "z" &&
-                       s.substr(1, 2) == ":/";
-    return os == "windows" ? drive : s.size() > 1 && s.front() == '/' && s[1] != '/';
+    const bool drive = replaced.size() > 3 && Text::lower(replaced.substr(0, 1)) >= "a" &&
+                       Text::lower(replaced.substr(0, 1)) <= "z" && replaced.substr(1, 2) == ":/";
+    return os == "windows" ? drive : replaced.size() > 1 && replaced.front() == '/' && replaced[1] != '/';
 }
 
 std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
@@ -83,19 +83,19 @@ std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
 
 Recipe Recipe::suggest(const Finding& found)
 {
-    Recipe r;
-    r.platform = found.platforms.empty() ? std::string() : found.platforms.front();
-    r.way = ways(found, r.platform).front();
-    r.name = found.name;
-    r.product = found.in(Kind::UpdraftPackage) ? found.name : FileName::productId(found.name);
-    r.version = found.version;
+    Recipe recipe;
+    recipe.platform = found.platforms.empty() ? std::string() : found.platforms.front();
+    recipe.way = ways(found, recipe.platform).front();
+    recipe.name = found.name;
+    recipe.product = found.in(Kind::UpdraftPackage) ? found.name : FileName::productId(found.name);
+    recipe.version = found.version;
     // A setup program nobody knows the silent switch of would wait for a click that never comes.
-    r.attended = found.in(Kind::Installer) && found.type == Type::Custom && found.quiet.empty();
-    r.arguments = found.quiet;
+    recipe.attended = found.in(Kind::Installer) && found.type == Type::Custom && found.quiet.empty();
+    recipe.arguments = found.quiet;
 
     if (found.in(Kind::Script) || found.in(Kind::LinuxPackage))
     {
-        r.start = FileName::plain(base::Fs::utf8(base::Fs::path(found.path).filename()));
+        recipe.start = FileName::plain(base::Fs::utf8(base::Fs::path(found.path).filename()));
     }
 
     if (found.in(Kind::Folder) && !found.starters.empty())
@@ -103,11 +103,11 @@ Recipe Recipe::suggest(const Finding& found)
         const std::string lower = Text::lower(found.starters.front());
         if (Text::contains(lower, "setup") || Text::contains(lower, "install"))
         {
-            r.start = found.starters.front();
+            recipe.start = found.starters.front();
         }
     }
 
-    return r;
+    return recipe;
 }
 
 std::optional<Recipe::Problem> Recipe::problem(const Finding& found) const
@@ -232,33 +232,33 @@ std::string Recipe::usualFolder(const Finding& found) const
 
 InstallerSpec Recipe::installer(const Finding& found) const
 {
-    InstallerSpec s;
+    InstallerSpec spec;
     const bool old = Platforms::old(platform);
     const bool image = way == Way::Image || found.in(Kind::DiskImage);
-    s.type = image ? (old ? Type::Custom : Type::Dmg) : found.type.value_or(Type::Custom);
+    spec.type = image ? (old ? Type::Custom : Type::Dmg) : found.type.value_or(Type::Custom);
 
     if (!image)
     {
-        s.args = arguments;
-        s.attended = attended;
+        spec.args = arguments;
+        spec.attended = attended;
     }
 
     // MSI's own way to say that Windows has to restart; the setup programs made around one pass it on.
-    if (Platforms::os(platform) == "windows" && s.type != Type::Dmg)
+    if (Platforms::os(platform) == "windows" && spec.type != Type::Dmg)
     {
-        s.rebootCodes = { 3010 };
+        spec.rebootCodes = { 3010 };
     }
 
     if (found.signer && !old)
     {
-        s.signer = InstallerSpec::Signer
+        spec.signer = InstallerSpec::Signer
         {
             {},
             found.signer->team
         };
     }
 
-    return s;
+    return spec;
 }
 
 std::string Recipe::offeredIn(const Finding& found, const std::string& platform)

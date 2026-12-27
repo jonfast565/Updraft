@@ -141,14 +141,14 @@ bool Snap::set(const std::string& what, const std::string& with, int number)
     }
     else if (what == "press")
     {
-        NSButton* b = button(view, [MainView string:with]);
+        NSButton* nsButton = button(view, [MainView string:with]);
 
-        if (!b || ![b isEnabled])
+        if (!nsButton || ![nsButton isEnabled])
         {
             return false;
         }
 
-        [b performClick:nil];
+        [nsButton performClick:nil];
 
         while ([m_settings isSaving])
         {
@@ -184,8 +184,8 @@ void Snap::say(const std::string& step) const
 
     if (step.rfind("program", 0) == 0 || step == "end" || step.rfind("wait", 0) == 0)
     {
-        const auto* p = [m_controller contents]->running().chosen();
-        std::printf("%s: %s, %s\n", step.c_str(), p ? p->name.c_str() : "none chosen",
+        const auto* chosen = [m_controller contents]->running().chosen();
+        std::printf("%s: %s, %s\n", step.c_str(), chosen ? chosen->name.c_str() : "none chosen",
                     [m_controller contents]->mainButton(updraft::legacy::Contents::Tab::Programs).title.c_str());
         return;
     }
@@ -236,9 +236,9 @@ NSButton* Snap::button(NSView* in, NSString* title)
 
     for (NSView* v in [in subviews])
     {
-        if (NSButton* b = button(v, title))
+        if (NSButton* nsButton = button(v, title))
         {
-            return b;
+            return nsButton;
         }
     }
 

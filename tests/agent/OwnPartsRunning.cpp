@@ -9,12 +9,12 @@ void OwnPartsRunning::run(const std::string& program, bool service)
     do
     {
         const std::string before = readAll(told);
-        updraft::base::Process::Options o;
-        o.cancelled = [&]
+        updraft::base::Process::Options options;
+        options.cancelled = [&]
         {
             return m_stop.load() || (service && readAll(told) != before);
         };
 
-        updraft::base::Process::run(program, {}, o);
+        updraft::base::Process::run(program, {}, options);
     } while (service && !m_stop);
 }

@@ -92,8 +92,8 @@ public:
     void done(const std::string& cmd, int n, int exitCode, const std::string& out, const std::string& err = {},
               int seconds = 5)
     {
-        Result r;
-        r.fields.set("outcome", exitCode == 0 ? "applied" : "failed")
+        Result result;
+        result.fields.set("outcome", exitCode == 0 ? "applied" : "failed")
             .set("code", exitCode == 0 ? "" : "exit")
             .set("final", true)
             .set("exit_code", exitCode)
@@ -103,19 +103,19 @@ public:
             .set("checks", Json(Json::Array{}))
             .set("started", base::Time::toIso(at(0)))
             .set("received", base::Time::toIso(at(seconds)));
-        r.out = out;
-        r.err = err;
-        commands[cmd].results[id(n)] = std::move(r);
+        result.out = out;
+        result.err = err;
+        commands[cmd].results[id(n)] = std::move(result);
     }
 
     void state(const std::string& cmd, int n, const std::string& outcome, const std::string& code, bool final)
     {
-        Result r;
-        r.fields.set("outcome", outcome)
+        Result result;
+        result.fields.set("outcome", outcome)
             .set("code", code)
             .set("final", final)
             .set("received", base::Time::toIso(at(1)));
-        commands[cmd].results[id(n)] = std::move(r);
+        commands[cmd].results[id(n)] = std::move(result);
     }
 
     results::Collector::Get get()
@@ -139,8 +139,8 @@ public:
                 }
                 else
                 {
-                    const Json a = answer(path);
-                    done(a.isNull() ? 404 : 200, a);
+                    const Json json = answer(path);
+                    done(json.isNull() ? 404 : 200, json);
                 }
             };
 
@@ -153,9 +153,9 @@ public:
     {
         while (!m_waiting.empty())
         {
-            const auto f = std::move(m_waiting.front());
+            const auto moved = std::move(m_waiting.front());
             m_waiting.pop_front();
-            f();
+            moved();
         }
     }
 
@@ -200,7 +200,7 @@ public:
 
         for (const Machine& m : machines)
         {
-            Json o;
+            Json json;
             Json groups = Json::Array{};
             Json products = Json::Array{};
 
@@ -214,7 +214,7 @@ public:
                 products.push(Json().set("product", m.product).set("installed", m.installed).set("channel", "stable"));
             }
 
-            list.push(o.set("id", m.id)
+            list.push(json.set("id", m.id)
                           .set("label", m.name)
                           .set("presence", m.presence)
                           .set("host_groups", std::move(groups))
@@ -231,15 +231,15 @@ private:
 
         for (const auto& [m, r] : c.results)
         {
-            Json o = r.fields;
-            o.set("machine", m);
+            Json fields = r.fields;
+            fields.set("machine", m);
 
-            if (!o.contains("output_bytes"))
+            if (!fields.contains("output_bytes"))
             {
-                o.set("output_bytes", std::int64_t(r.out.size() + r.err.size()));
+                fields.set("output_bytes", std::int64_t(r.out.size() + r.err.size()));
             }
 
-            list.push(std::move(o));
+            list.push(std::move(fields));
         }
 
         Json out;

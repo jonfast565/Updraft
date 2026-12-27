@@ -49,8 +49,8 @@ Rect IconPane::inside() const
 
 void IconPane::draw(bool active) const
 {
-    const Rect r = inside();
-    DrawThemeListBoxFrame(&r, active ? kActive : kInactive);
+    const Rect rect = inside();
+    DrawThemeListBoxFrame(&rect, active ? kActive : kInactive);
     drawItems();
 }
 
@@ -108,12 +108,12 @@ void IconPane::drawName(const std::string& name, int left, int baseline, bool ch
 
 void IconPane::drawItems() const
 {
-    Rect r = inside();
+    Rect rect = inside();
     const RgnHandle before = NewRgn();
     GetClip(before);
-    ClipRect(&r);
+    ClipRect(&rect);
     Ink::use(Ink::kWhite);
-    PaintRect(&r);
+    PaintRect(&rect);
 
     const int first = m_bar.value() * columns();
     const int end = std::min(int(m_items.size()), first + page() + columns());

@@ -30,27 +30,27 @@ std::optional<std::int64_t> AuditQuery::digits(std::string_view s)
 
 std::optional<AuditQuery> AuditQuery::parse(std::string_view after, std::string_view limit, std::string* why)
 {
-    AuditQuery q;
+    AuditQuery query;
 
-    if (!after.empty() && !(q.after = digits(after)))
+    if (!after.empty() && !(query.after = digits(after)))
     {
         return AuditFields::refuse<AuditQuery>(why, "after must be an entry's number");
     }
 
     if (limit.empty())
     {
-        return q;
+        return query;
     }
 
-    const auto n = digits(limit);
+    const auto currentDigits = digits(limit);
 
-    if (!n || *n < 1 || *n > kMaxLimit)
+    if (!currentDigits || *currentDigits < 1 || *currentDigits > kMaxLimit)
     {
         return AuditFields::refuse<AuditQuery>(why, "limit must be 1 to 500");
     }
 
-    q.limit = *n;
-    return q;
+    query.limit = *currentDigits;
+    return query;
 }
 
 } // namespace updraft::fleet

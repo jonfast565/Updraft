@@ -16,20 +16,20 @@ using base::Text;
 std::string LibvirtXml::domain(const VmCreate& c, const Vm& vm)
 {
     using W = DomainWriter;
-    const fleet::VmSpec& s = *c.entry.spec;
-    const bool arm = s.arch == "arm64";
-    const bool windows = s.guest == "windows";
+    const fleet::VmSpec& spec = *c.entry.spec;
+    const bool arm = spec.arch == "arm64";
+    const bool windows = spec.guest == "windows";
     pugi::xml_document doc;
-    pugi::xml_node d = W::with(doc, "domain", { { "type", vm.kvm ? "kvm" : "qemu" } });
-    W::with(d, "name", {}, c.entry.name);
-    W::with(d, "uuid", {}, vm.uuid);
-    W::with(d, "memory", { { "unit", "MiB" } }, std::to_string(s.memoryMib));
-    W::with(d, "vcpu", {}, std::to_string(s.cpus));
+    pugi::xml_node node = W::with(doc, "domain", { { "type", vm.kvm ? "kvm" : "qemu" } });
+    W::with(node, "name", {}, c.entry.name);
+    W::with(node, "uuid", {}, vm.uuid);
+    W::with(node, "memory", { { "unit", "MiB" } }, std::to_string(spec.memoryMib));
+    W::with(node, "vcpu", {}, std::to_string(spec.cpus));
     // iPXE and wimboot are not signed for Secure Boot
-    pugi::xml_node os = W::with(d, "os", { { "firmware", "efi" } });
+    pugi::xml_node os = W::with(node, "os", { { "firmware", "efi" } });
     W::with(os, "type", { { "arch", arm ? "aarch64" : "x86_64" }, { "machine", arm ? "virt" : "q35" } }, "hvm");
     W::with(W::with(os, "firmware"), "feature", { { "enabled", "no" }, { "name", "secure-boot" } });
-    pugi::xml_node features = W::with(d, "features");
+    pugi::xml_node features = W::with(node, "features");
     W::with(features, "acpi");
 
     if (!arm)
@@ -37,8 +37,8 @@ std::string LibvirtXml::domain(const VmCreate& c, const Vm& vm)
         W::with(features, "apic");
     }
 
-    W::with(d, "cpu", { { "mode", vm.kvm ? "host-passthrough" : "maximum" } });
-    pugi::xml_node devices = W::with(d, "devices");
+    W::with(node, "cpu", { { "mode", vm.kvm ? "host-passthrough" : "maximum" } });
+    pugi::xml_node devices = W::with(node, "devices");
     // Windows has no virtio driver of its own
     const char* bus = windows ? "sata" : "virtio";
     W::disk(devices, vm.disk, "qcow2", windows ? "sda" : "vda", bus, "1");
@@ -177,17 +177,17 @@ std::string LibvirtXml::clone(const std::string& templateXml, const VmCreate& c,
         return {};
     }
 
-    pugi::xml_node d = doc.child("domain");
-    pugi::xml_node devices = d.child("devices");
+    pugi::xml_node node = doc.child("domain");
+    pugi::xml_node devices = node.child("devices");
 
     for (const char* own : { "name", "uuid", "title", "description" })
     {
-        d.remove_child(own);
+        node.remove_child(own);
     }
 
-    W::with(d, "name", {}, c.entry.name);
-    W::with(d, "uuid", {}, vm.uuid);
-    d.child("os").remove_child("nvram"); // the template's own boot variables: libvirt makes new ones
+    W::with(node, "name", {}, c.entry.name);
+    W::with(node, "uuid", {}, vm.uuid);
+    node.child("os").remove_child("nvram"); // the template's own boot variables: libvirt makes new ones
     std::string target = "vda";
     std::string bus = "virtio";
     const std::string card =
@@ -226,7 +226,7 @@ std::string LibvirtXml::clone(const std::string& templateXml, const VmCreate& c,
     }
 
     // each device its own order: the older <os><boot/></os> cannot be mixed with that
-    while (d.child("os").remove_child("boot"))
+    while (node.child("os").remove_child("boot"))
     {
     }
 

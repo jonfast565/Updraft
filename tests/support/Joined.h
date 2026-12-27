@@ -43,21 +43,21 @@ public:
                                                       base::TimePoint made = base::Time::now(),
                                                       const std::string& realm = "test")
     {
-        base::Json o = base::Json()
-                           .set("format", 1)
-                           .set("machine", machine)
-                           .set("realm", realm)
-                           .set("made", base::Time::toIso(made))
-                           .set("key", base::Crypto::toBase64(key.secretKey));
+        base::Json json = base::Json()
+                              .set("format", 1)
+                              .set("machine", machine)
+                              .set("realm", realm)
+                              .set("made", base::Time::toIso(made))
+                              .set("key", base::Crypto::toBase64(key.secretKey));
 
         if (!before.empty())
         {
-            o.set("before", base::Crypto::toBase64(before));
+            json.set("before", base::Crypto::toBase64(before));
         }
 
         std::string why;
         REQUIRE_MESSAGE(base::Fs::makeDirs(stateDir), stateDir);
-        REQUIRE_MESSAGE(base::Fs::writeFileAtomic(stateDir + agent::MachineIdentity::kFile, o.dump(),
+        REQUIRE_MESSAGE(base::Fs::writeFileAtomic(stateDir + agent::MachineIdentity::kFile, json.dump(),
                                                   base::Fs::Access::Private, &why),
                         why);
         auto me = std::make_unique<agent::MachineIdentity>(stateDir);

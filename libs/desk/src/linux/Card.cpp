@@ -31,10 +31,10 @@ std::unique_ptr<Card> Card::open()
             continue;
         }
 
-        std::unique_ptr<Card> c(new Card(*va, fd));
-        if (c->begin())
+        std::unique_ptr<Card> card(new Card(*va, fd));
+        if (card->begin())
         {
-            return c;
+            return card;
         }
     }
 

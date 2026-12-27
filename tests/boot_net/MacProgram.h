@@ -15,14 +15,14 @@ class MacProgram
 public:
     static std::string number(std::uint64_t v, int size, bool big = false)
     {
-        std::string s;
+        std::string text;
 
         for (int i = 0; i < size; ++i)
         {
-            s += char((v >> (8 * (big ? size - 1 - i : i))) & 0xff);
+            text += char((v >> (8 * (big ? size - 1 - i : i))) & 0xff);
         }
 
-        return s;
+        return text;
     }
 
     // A Mac program that is nothing but its header and the libraries it loads.

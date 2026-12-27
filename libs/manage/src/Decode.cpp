@@ -26,8 +26,8 @@ std::optional<Wire::Any> Decode::message()
         return std::nullopt;
     }
 
-    Wire::Any m = (this->*kReaders[kind - 1])();
-    return m_r.done() ? std::optional(std::move(m)) : std::nullopt;
+    Wire::Any any = (this->*kReaders[kind - 1])();
+    return m_r.done() ? std::optional(std::move(any)) : std::nullopt;
 }
 
 void Decode::read(Service* s)
@@ -66,36 +66,36 @@ Wire::Any Decode::list()
 
 Wire::Any Decode::act()
 {
-    M::Act a;
-    a.id = id();
-    a.op = pick<ServiceOp>(int(ServiceOp::Disable));
-    a.name = text(Limits::kName);
-    m_r.check(!a.name.empty());
-    return a;
+    M::Act act;
+    act.id = id();
+    act.op = pick<ServiceOp>(int(ServiceOp::Disable));
+    act.name = text(Limits::kName);
+    m_r.check(!act.name.empty());
+    return act;
 }
 
 Wire::Any Decode::end()
 {
-    M::End e;
-    e.id = id();
-    e.pid = big();
-    e.started = big();
-    e.force = m_r.flag();
-    return e;
+    M::End end;
+    end.id = id();
+    end.pid = big();
+    end.started = big();
+    end.force = m_r.flag();
+    return end;
 }
 
 Wire::Any Decode::readLog()
 {
-    M::ReadLog m;
-    m.id = id();
-    m.filter.minutes = m_r.num<std::uint32_t>();
-    m.filter.level = level();
-    m.filter.source = text(Limits::kName);
-    m.filter.text = text(Limits::kName);
-    m.filter.most = m_r.num<std::uint32_t>();
-    m.filter.follow = m_r.flag();
-    m_r.check(m.filter.valid());
-    return m;
+    M::ReadLog log;
+    log.id = id();
+    log.filter.minutes = m_r.num<std::uint32_t>();
+    log.filter.level = level();
+    log.filter.source = text(Limits::kName);
+    log.filter.text = text(Limits::kName);
+    log.filter.most = m_r.num<std::uint32_t>();
+    log.filter.follow = m_r.flag();
+    m_r.check(log.filter.valid());
+    return log;
 }
 
 Wire::Any Decode::services()
@@ -110,13 +110,13 @@ Wire::Any Decode::services()
 
 Wire::Any Decode::processes()
 {
-    M::Processes p;
-    p.id = id();
-    p.ms = big();
-    p.cores = id();
-    m_r.check(p.cores >= 1 && p.cores <= 65536);
-    p.items = rows<Process>();
-    return p;
+    M::Processes processes;
+    processes.id = id();
+    processes.ms = big();
+    processes.cores = id();
+    m_r.check(processes.cores >= 1 && processes.cores <= 65536);
+    processes.items = rows<Process>();
+    return processes;
 }
 
 Wire::Any Decode::sources()
@@ -141,12 +141,12 @@ Wire::Any Decode::done()
 
 Wire::Any Decode::progress()
 {
-    M::Progress p;
-    p.id = id();
-    p.ms = big();
-    p.share = m_r.num<std::uint16_t>();
-    m_r.check(p.share <= 1000);
-    return p;
+    M::Progress progress;
+    progress.id = id();
+    progress.ms = big();
+    progress.share = m_r.num<std::uint16_t>();
+    m_r.check(progress.share <= 1000);
+    return progress;
 }
 
 } // namespace updraft::manage

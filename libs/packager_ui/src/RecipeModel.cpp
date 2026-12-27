@@ -214,36 +214,36 @@ QString RecipeModel::offerText() const
 
 Recipe RecipeModel::read(bool* open) const
 {
-    Recipe r;
+    Recipe recipe;
 
     if (m_system >= 0 && m_system < int(m_found.platforms.size()))
     {
-        r.platform = m_found.platforms[std::size_t(m_system)];
+        recipe.platform = m_found.platforms[std::size_t(m_system)];
     }
 
-    r.way = m_ways[std::size_t(std::clamp(m_way, 0, int(m_ways.size()) - 1))];
-    r.name = m_name.trimmed().toStdString();
-    r.product = m_product.trimmed().toStdString();
-    r.version = m_version.trimmed().toStdString();
+    recipe.way = m_ways[std::size_t(std::clamp(m_way, 0, int(m_ways.size()) - 1))];
+    recipe.name = m_name.trimmed().toStdString();
+    recipe.product = m_product.trimmed().toStdString();
+    recipe.version = m_version.trimmed().toStdString();
 
-    if (r.way == Way::Package)
+    if (recipe.way == Way::Package)
     {
-        r.folder = m_folder.trimmed().toStdString();
-        r.start = m_starts[std::size_t(std::clamp(m_start, 0, int(m_starts.size()) - 1))];
+        recipe.folder = m_folder.trimmed().toStdString();
+        recipe.start = m_starts[std::size_t(std::clamp(m_start, 0, int(m_starts.size()) - 1))];
     }
 
-    r.attended = r.way == Way::Installer && !Platforms::old(r.platform) && m_attended;
-    r.offer = m_offer;
+    recipe.attended = recipe.way == Way::Installer && !Platforms::old(recipe.platform) && m_attended;
+    recipe.offer = m_offer;
 
-    if (r.way != Way::Installer && r.start.empty())
+    if (recipe.way != Way::Installer && recipe.start.empty())
     {
-        return r;
+        return recipe;
     }
 
     const auto arguments = Recipe::readArguments(m_arguments.toStdString());
     *open = !arguments;
-    r.arguments = arguments.value_or(std::vector<std::string>());
-    return r;
+    recipe.arguments = arguments.value_or(std::vector<std::string>());
+    return recipe;
 }
 
 void RecipeModel::refresh()
@@ -379,14 +379,14 @@ void RecipeModel::correct(const QVariantMap& last)
     QStringList what;
     const auto fill = [&](const char* key, bool counts, QString* field, const QString& title)
     {
-        const QString v = last.value(QLatin1String(key)).toString();
+        const QString value = last.value(QLatin1String(key)).toString();
 
-        if (!counts || !last.contains(QLatin1String(key)) || v == *field)
+        if (!counts || !last.contains(QLatin1String(key)) || value == *field)
         {
             return;
         }
 
-        *field = v;
+        *field = value;
         what << title;
     };
 

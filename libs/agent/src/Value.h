@@ -27,8 +27,10 @@ public:
     // A whole number in int range, else def (2.5, 1e10 and "3" are def).
     static int whole(const base::Json& v, int def)
     {
-        const auto i = v.integer();
-        return i && *i >= std::numeric_limits<int>::min() && *i <= std::numeric_limits<int>::max() ? int(*i) : def;
+        const auto number = v.integer();
+        return number && *number >= std::numeric_limits<int>::min() && *number <= std::numeric_limits<int>::max()
+                   ? int(*number)
+                   : def;
     }
 
     // Truncated toward zero, 0 below zero, the largest int64 past it.

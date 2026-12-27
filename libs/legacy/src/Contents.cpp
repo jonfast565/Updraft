@@ -176,11 +176,11 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
 
     for (int i = 0; tab == Tab::Software && i < m_shelf.count(); ++i)
     {
-        const View::Package& p = m_shelf.at(i);
+        const View::Package& package = m_shelf.at(i);
         out.push_back(
         {
-            p.name, shown(p.version), p.category, p.publisher,
-            p.mark() == SoftwareOffer::Mark::Nothing ? "" : p.state.text
+            package.name, shown(package.version), package.category, package.publisher,
+            package.mark() == SoftwareOffer::Mark::Nothing ? "" : package.state.text
         });
     }
 
@@ -238,8 +238,8 @@ void Contents::look(Programs& programs)
 
 std::string Contents::endButton() const
 {
-    const Program* p = m_running.chosen();
-    return p && p->service ? "Restart..." : m_running.forces() ? "Force..." : "End...";
+    const Program* program = m_running.chosen();
+    return program && program->service ? "Restart..." : m_running.forces() ? "Force..." : "End...";
 }
 
 void Contents::choose(int row)
@@ -250,7 +250,7 @@ void Contents::choose(int row)
 
 Contents::Button Contents::mainButton(Tab tab) const
 {
-    const View::Package* p = m_shelf.chosen();
+    const View::Package* package = m_shelf.chosen();
 
     if (tab == Tab::Computer)
     {
@@ -267,12 +267,12 @@ Contents::Button Contents::mainButton(Tab tab) const
         return { Action::Install, "Install Now" };
     }
 
-    if (tab != Tab::Software || !p)
+    if (tab != Tab::Software || !package)
     {
         return { Action::Get, {} };
     }
 
-    return { p->first == "Ask..." ? Action::Ask : Action::Get, p->first };
+    return { package->first == "Ask..." ? Action::Ask : Action::Get, package->first };
 }
 
 Contents::Detail Contents::detail(Tab tab) const
@@ -294,28 +294,35 @@ Contents::Detail Contents::detail(Tab tab) const
         return aboutComputer();
     }
 
-    const View::Package* p = m_shelf.chosen();
+    const View::Package* package = m_shelf.chosen();
     if (shelf)
     {
-        return p ? Detail{ p->state.tone, p->name, p->summary + (p->summary.empty() ? "" : "\n") + p->text, {} }
-                 : Detail
-                 {
-                     View::Tone::Neutral,
-                     m_shelf.count() > 0 ? "Nothing is selected" : m_shelf.nothing(),
-                     {},
-                     {}
-                 };
+        return package
+                   ? Detail
+                   {
+                       package->state.tone,
+                       package->name,
+                       package->summary + (package->summary.empty() ? "" : "\n") + package->text,
+                       {}
+                   }
+                   : Detail
+                   {
+                       View::Tone::Neutral,
+                       m_shelf.count() > 0 ? "Nothing is selected" : m_shelf.nothing(),
+                       {},
+                       {}
+                   };
     }
 
-    const View::Software* s = product();
-    return s ? Detail{ s->state.tone, s->title, s->text, s->notes }
-             : Detail
-             {
-                 View::Tone::Neutral,
-                 m_view.software.empty() ? "No managed software yet" : "Nothing matches",
-                 {},
-                 {}
-             };
+    const View::Software* software = product();
+    return software ? Detail{ software->state.tone, software->title, software->text, software->notes }
+                    : Detail
+                    {
+                        View::Tone::Neutral,
+                        m_view.software.empty() ? "No managed software yet" : "Nothing matches",
+                        {},
+                        {}
+                    };
 }
 
 Contents::Detail Contents::aboutProgram() const
@@ -327,21 +334,21 @@ Contents::Detail Contents::aboutProgram() const
         return { Tone::Neutral, "Turned off", "The fleet or this computer's settings turned this list off.", {} };
     }
 
-    const Program* p = m_running.chosen();
+    const Program* program = m_running.chosen();
 
-    if (!p)
+    if (!program)
     {
         return { Tone::Neutral, m_running.shown().empty() ? m_running.nothing() : "Nothing is selected", {}, {} };
     }
 
     if (!m_running.trouble().empty())
     {
-        return { Tone::Danger, p->name, m_running.trouble(), {} };
+        return { Tone::Danger, program->name, m_running.trouble(), {} };
     }
 
-    if (!p->fixed.empty())
+    if (!program->fixed.empty())
     {
-        return { Tone::Neutral, p->name, p->fixed, {} };
+        return { Tone::Neutral, program->name, program->fixed, {} };
     }
 
     if (m_running.asked())
@@ -349,14 +356,14 @@ Contents::Detail Contents::aboutProgram() const
         return
         {
             Tone::Warning,
-            p->name,
+            program->name,
             std::string("It was asked to close and is still there. It may be asking what to save.") +
-                (p->force ? "" : " This system cannot force it."),
+                (program->force ? "" : " This system cannot force it."),
             {}
         };
     }
 
-    return { Tone::Neutral, p->name, p->window, {} };
+    return { Tone::Neutral, program->name, program->window, {} };
 }
 
 Contents::Detail Contents::aboutComputer() const
@@ -409,15 +416,16 @@ bool Contents::readProgress(std::string_view file)
 
 bool Contents::canWithPackage(Action action) const
 {
-    const View::Package* p = m_shelf.chosen();
+    const View::Package* package = m_shelf.chosen();
 
-    if (!p)
+    if (!package)
     {
         return false;
     }
 
-    return action == Action::Remove ? p->canRemove
-                                    : p->can && !p->first.empty() && (action == Action::Ask) == (p->first == "Ask...");
+    return action == Action::Remove
+               ? package->canRemove
+               : package->can && !package->first.empty() && (action == Action::Ask) == (package->first == "Ask...");
 }
 
 bool Contents::can(Action action) const
@@ -452,9 +460,9 @@ bool Contents::can(Action action) const
         break;
     }
 
-    const View::Software* s = product();
+    const View::Software* software = product();
 
-    if (!s)
+    if (!software)
     {
         return false;
     }
@@ -462,30 +470,30 @@ bool Contents::can(Action action) const
     switch (action)
     {
     case Action::NextWindow:
-        return s->canWindow;
+        return software->canWindow;
     case Action::AtTime:
-        return s->canLater;
+        return software->canLater;
     case Action::Skip:
-        return !s->skipped && (s->canLater || s->canInstall);
+        return !software->skipped && (software->canLater || software->canInstall);
     case Action::OfferAgain:
-        return s->skipped;
+        return software->skipped;
     case Action::Channel:
-        return !s->channel.empty();
+        return !software->channel.empty();
     case Action::Reinstall:
-        return s->canReinstall;
+        return software->canReinstall;
     case Action::RollBack:
-        return !s->previous.empty();
+        return !software->previous.empty();
     default:
-        return s->canInstall;
+        return software->canInstall;
     }
 }
 
 Contents::Task Contents::task(Action action, const std::string& answer) const
 {
     const std::string name = selected();
-    const View::Package* p = m_shelf.chosen();
-    const std::string id = p ? p->id : std::string();
-    const std::string about = p ? p->name : std::string();
+    const View::Package* package = m_shelf.chosen();
+    const std::string id = package ? package->id : std::string();
+    const std::string about = package ? package->name : std::string();
     std::string time = answer;
     std::replace(time.begin(), time.end(), ' ', 'T'); // one word on a command line
 
@@ -628,9 +636,9 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
         };
     }
 
-    const View::Software* s = product();
+    const View::Software* software = product();
 
-    if (!s || action >= Action::Get)
+    if (!software || action >= Action::Get)
     {
         return std::nullopt;
     }
@@ -640,7 +648,7 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
         return Question
         {
             "Install Later",
-            "Install " + s->name + " " + s->target + " at (year-month-day hour:minute):",
+            "Install " + software->name + " " + software->target + " at (year-month-day hour:minute):",
             "Save",
             Engine::when(now + std::chrono::hours(12)),
             true
@@ -652,9 +660,9 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
         return Question
         {
             "Channel",
-            "Get " + s->name + " from the channel:",
+            "Get " + software->name + " from the channel:",
             "Change",
-            s->channel,
+            software->channel,
             true
         };
     }
@@ -664,8 +672,8 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
         return Question
         {
             "Roll Back",
-            "Go back from " + s->name + " " + s->installed + " to " + s->previous + "? " + s->installed +
-                " is then skipped.",
+            "Go back from " + software->name + " " + software->installed + " to " + software->previous +
+                "? " + software->installed + " is then skipped.",
             "Roll Back",
             {},
             false
@@ -753,10 +761,10 @@ const View::Event* Contents::event(int row) const
 
 std::string Contents::copied(int row) const
 {
-    const View::Event* e = event(row);
-    return e ? e->when + "  " + e->product + " " + e->version + "  " + e->result.text +
-                   (e->note.empty() ? "" : "  " + e->note)
-             : std::string();
+    const View::Event* currentEvent = event(row);
+    return currentEvent ? currentEvent->when + "  " + currentEvent->product + " " + currentEvent->version + "  " +
+                              currentEvent->result.text + (currentEvent->note.empty() ? "" : "  " + currentEvent->note)
+                        : std::string();
 }
 
 const View::Software* Contents::product() const

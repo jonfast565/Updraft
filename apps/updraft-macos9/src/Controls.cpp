@@ -13,7 +13,7 @@ ControlHandle Controls::add(WindowPtr window, Kind kind, const Rect& place, cons
 {
     Str255 name;
     MacFile::pstring(title, name);
-    const ControlHandle c = control(window, place, name, kind.value, kind.most, kind.kind, 0);
+    const ControlHandle handle = control(window, place, name, kind.value, kind.most, kind.kind, 0);
 
     const FontStyle style =
     {
@@ -29,15 +29,15 @@ ControlHandle Controls::add(WindowPtr window, Kind kind, const Rect& place, cons
 
     if (inside)
     {
-        EmbedControl(c, inside);
+        EmbedControl(handle, inside);
     }
 
     if (kind.small)
     {
-        SetControlFontStyle(c, &style);
+        SetControlFontStyle(handle, &style);
     }
 
-    return c;
+    return handle;
 }
 
 void Controls::text(ControlHandle control, const std::string& s)

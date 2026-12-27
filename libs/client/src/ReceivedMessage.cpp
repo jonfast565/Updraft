@@ -13,7 +13,7 @@ std::vector<ReceivedMessage> ReceivedMessage::read(const Json& list)
 
     for (const Json& o : list.array())
     {
-        ReceivedMessage m
+        ReceivedMessage message
         {
             o["id"].asString(),
             base::Text::trimmed(o["by"].asString()),
@@ -24,9 +24,9 @@ std::vector<ReceivedMessage> ReceivedMessage::read(const Json& list)
         std::string why;
         const Json said =
             Json().set("title", o["title"]).set("text", o["text"]).set("urgent", o["urgent"].asBool(false));
-        if (!m.id.empty() && fleet::UserMessage::read(said, &m.message, &why))
+        if (!message.id.empty() && fleet::UserMessage::read(said, &message.message, &why))
         {
-            out.push_back(std::move(m));
+            out.push_back(std::move(message));
         }
     }
 

@@ -56,10 +56,10 @@ public:
         const auto config = [](const std::string& report)
         {
             std::string why;
-            const auto c = AgentConfig::fromJson(
+            const auto readConfig = AgentConfig::fromJson(
                 R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{)" + report + "}}",
                 &why);
-            return c ? std::string(c->report.live ? "live" : "off") : why;
+            return readConfig ? std::string(readConfig->report.live ? "live" : "off") : why;
         };
 
         UPDRAFT_COMPARE(config(R"("url":"https://f.example.com/v1/report","commands":true)"), std::string("off"));
@@ -76,12 +76,13 @@ public:
         const auto read = [](const std::string& live)
         {
             std::string why;
-            const auto c =
+            const auto config =
                 AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT
                                       R"(","report":{"url":"https://f.example.com/v1/report","commands":true,"live":)" +
                                           live + "}}",
                                       &why);
-            return c ? std::to_string(c->report.live) + std::to_string(c->report.liveTransports.size()) : why;
+            return config ? std::to_string(config->report.live) + std::to_string(config->report.liveTransports.size())
+                          : why;
         };
 
         UPDRAFT_COMPARE(read("true"), std::string("13"));
@@ -93,110 +94,111 @@ public:
 
     void aWakeMakesOneReport()
     {
-        WakeAgent a;
-        a.line->start();
-        UPDRAFT_COMPARE(a.asked(), std::size_t(1));
-        UPDRAFT_COMPARE(a.http->asked[0].header("Authorization"),
+        WakeAgent agent;
+        agent.line->start();
+        UPDRAFT_COMPARE(agent.asked(), std::size_t(1));
+        UPDRAFT_COMPARE(agent.http->asked[0].header("Authorization"),
                         "POST http://127.0.0.1/v1/live " +
-                            std::to_string(a.http->asked[0].body.size())); // made for this request
-        a.line->reported(true); // an ordinary report meanwhile changes nothing
-        a.tell();
-        a.run(30);
-        UPDRAFT_COMPARE(a.wakes, 1);
-        a.run(250);
-        a.tell(); // another command while that report is under way
-        a.run(250);
-        UPDRAFT_COMPARE(a.wakes, 1);
-        a.serial = 7; // it brought a command
-        a.line->reported(true);
-        a.run(30);
-        UPDRAFT_COMPARE(a.wakes, 2);
-        a.serial = 8;
-        a.line->reported(true);
-        a.run(30);
-        UPDRAFT_COMPARE(a.wakes, 2);
-        REQUIRE(base::Text::contains(a.http->asked.back().body, R"("commands":"2")")); // it says what it was told last
+                            std::to_string(agent.http->asked[0].body.size())); // made for this request
+        agent.line->reported(true); // an ordinary report meanwhile changes nothing
+        agent.tell();
+        agent.run(30);
+        UPDRAFT_COMPARE(agent.wakes, 1);
+        agent.run(250);
+        agent.tell(); // another command while that report is under way
+        agent.run(250);
+        UPDRAFT_COMPARE(agent.wakes, 1);
+        agent.serial = 7; // it brought a command
+        agent.line->reported(true);
+        agent.run(30);
+        UPDRAFT_COMPARE(agent.wakes, 2);
+        agent.serial = 8;
+        agent.line->reported(true);
+        agent.run(30);
+        UPDRAFT_COMPARE(agent.wakes, 2);
+        REQUIRE(
+            base::Text::contains(agent.http->asked.back().body, R"("commands":"2")")); // it says what it was told last
     }
 
     // A report that did not get through is made again: the server will not say it twice.
     void aFailedReportIsRepeated()
     {
-        WakeAgent a;
-        a.line->start();
-        a.tell();
-        a.run(20);
-        a.line->reported(false);
-        a.run(90);
-        UPDRAFT_COMPARE(a.wakes, 2);
+        WakeAgent agent;
+        agent.line->start();
+        agent.tell();
+        agent.run(20);
+        agent.line->reported(false);
+        agent.run(90);
+        UPDRAFT_COMPARE(agent.wakes, 2);
     }
 
     // Only word of updates asks for a check, and only until a report after it got through.
     void wordOfUpdatesAsksForACheck()
     {
-        WakeAgent a;
-        a.line->start();
-        a.tell("updates");
-        a.run(20);
-        UPDRAFT_COMPARE(a.checks, 1);
-        a.line->reported(false);
-        a.run(90);
-        UPDRAFT_COMPARE(a.checks, 2);
-        a.serial = 1;
-        a.line->reported(true);
-        a.run(20);
-        a.run(250); // the next request is out
-        a.tell("trust");
-        a.run(120);
-        UPDRAFT_COMPARE(a.wakes, 3);
-        UPDRAFT_COMPARE(a.checks, 2);
+        WakeAgent agent;
+        agent.line->start();
+        agent.tell("updates");
+        agent.run(20);
+        UPDRAFT_COMPARE(agent.checks, 1);
+        agent.line->reported(false);
+        agent.run(90);
+        UPDRAFT_COMPARE(agent.checks, 2);
+        agent.serial = 1;
+        agent.line->reported(true);
+        agent.run(20);
+        agent.run(250); // the next request is out
+        agent.tell("trust");
+        agent.run(120);
+        UPDRAFT_COMPARE(agent.wakes, 3);
+        UPDRAFT_COMPARE(agent.checks, 2);
     }
 
     // A server that always has news (or a command this agent cannot take) must not make it spin.
     void aWakeWithNothingNewBacksOff()
     {
-        WakeAgent a;
-        a.line->start();
+        WakeAgent agent;
+        agent.line->start();
 
         const auto until = std::chrono::steady_clock::now() + milliseconds(1200);
         std::size_t answered = 0;
         int reported = 0;
         while (std::chrono::steady_clock::now() < until)
         {
-            if (a.asked() > answered)
+            if (agent.asked() > answered)
             {
-                answered = a.asked();
-                a.tell();
+                answered = agent.asked();
+                agent.tell();
             }
 
-            a.run(2);
+            agent.run(2);
 
-            if (a.wakes > reported)
+            if (agent.wakes > reported)
             {
-                reported = a.wakes;
-                a.line->reported(true);
+                reported = agent.wakes;
+                agent.line->reported(true);
             }
         }
 
-        REQUIRE_MESSAGE((a.wakes >= 2 && a.wakes <= 9), a.wakes);
+        REQUIRE_MESSAGE((agent.wakes >= 2 && agent.wakes <= 9), agent.wakes);
     }
 
     void theServerHoldsUntilACommandIsForThatMachine()
     {
-        WakeServer s;
-        auto mine = s.wait(WakeServer::asks(kMachine));
+        WakeServer server;
+        auto mine = server.wait(WakeServer::asks(kMachine));
         REQUIRE(!ready(mine, 0));
-        s.push(WakeServer::command(5, kOther));
+        server.push(WakeServer::command(5, kOther));
         REQUIRE(!ready(mine, 300));
         const auto began = std::chrono::steady_clock::now();
-        s.push(WakeServer::command(6, kMachine));
+        server.push(WakeServer::command(6, kMachine));
         REQUIRE(ready(mine, 3000));
         REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(2));
-        const auto a = mine.get();
-        REQUIRE_MESSAGE(saysWake(a), a.body);
-        REQUIRE(!base::Text::contains(a.body, "cmd-6")); // it says nothing about the command
-        auto late = s.wait(WakeServer::asks(kMachine));  // queued before it asked
+        const auto otherMine = mine.get();
+        REQUIRE_MESSAGE(saysWake(otherMine), otherMine.body);
+        REQUIRE(!base::Text::contains(otherMine.body, "cmd-6")); // it says nothing about the command
+        auto late = server.wait(WakeServer::asks(kMachine));     // queued before it asked
         REQUIRE((ready(late, 3000) && saysWake(late.get())));
-        auto seen = s.wait(WakeServer::asks(kMachine, Json().set(s.key.id(), 6)), 1000);
+        auto seen = server.wait(WakeServer::asks(kMachine, Json().set(server.key.id(), 6)), 1000);
         REQUIRE(!ready(seen, 300));
         UPDRAFT_COMPARE(seen.get().status, 0); // held until the client gave up
     }
@@ -213,7 +215,7 @@ public:
         };
 
         publish(1, "1.0", "1.0");
-        WakeServer s(dir.path());
+        WakeServer server(dir.path());
 
         for (const auto& [machine, product] : { std::pair{ kMachine, "acme" }, { kOther, "other" } })
         {
@@ -224,10 +226,10 @@ public:
                     .set("platform", "x")
                     .set("agent", "1.0.0")
                     .set("products", Json::Array{ Json().set("product", product).set("installed", "1.0.0") });
-            UPDRAFT_COMPARE(
-                test::Fetch::run("POST", s.url() + "/v1/report", "", Json().set("reports", Json::Array{ state }).dump())
-                    .status,
-                200);
+            UPDRAFT_COMPARE(test::Fetch::run("POST", server.url() + "/v1/report", "",
+                                             Json().set("reports", Json::Array{ state }).dump())
+                                .status,
+                            200);
         }
 
         const auto asks = [](const std::string& machine, int policy, const std::string& told = {})
@@ -242,41 +244,41 @@ public:
             return (*Json::parse(a.body))["topics"]["updates"].asString();
         };
 
-        auto mine = s.wait(asks(kMachine, 1));
-        auto other = s.wait(asks(kOther, 1), 2500);
+        auto mine = server.wait(asks(kMachine, 1));
+        auto other = server.wait(asks(kOther, 1), 2500);
         REQUIRE((!ready(mine, 300) && !ready(other, 0)));
         publish(2, "2.0", "1.0");
-        s.server.lookForUpdates();
+        server.server.lookForUpdates();
         REQUIRE(ready(mine, 3000));
         const std::string mark = told(mine.get());
         UPDRAFT_COMPARE(mark, std::string("p2c"));
         REQUIRE(!ready(other, 300));
         // told already; has it already
-        auto again = s.wait(asks(kMachine, 1, mark), 1000);
-        auto done = s.wait(asks(kOther, 2), 1000);
+        auto again = server.wait(asks(kMachine, 1, mark), 1000);
+        auto done = server.wait(asks(kOther, 2), 1000);
         REQUIRE((!ready(again, 300) && !ready(done, 0)));
-        auto unknown = s.wait(asks(kMachine, 0)); // nobody knows what that one said
+        auto unknown = server.wait(asks(kMachine, 0)); // nobody knows what that one said
         REQUIRE((ready(unknown, 3000) && told(unknown.get()) == mark));
     }
 
     // What a report would not bring must not wake either, or the two would go round for ever.
     void whatAReportWouldLeaveOutDoesNotWake()
     {
-        WakeServer s;
-        const std::string envelope = s.push(WakeServer::command(5, kMachine));
+        WakeServer server;
+        const std::string envelope = server.push(WakeServer::command(5, kMachine));
         Json refused = Json::Array{};
         refused.push(base::Crypto::sha256Hex(Json::parse(envelope)->dump()));
-        auto w = s.wait(WakeServer::asks(kMachine).set("refused", refused), 1000);
-        REQUIRE(!ready(w, 300));
-        (void)w.get();
+        auto result = server.wait(WakeServer::asks(kMachine).set("refused", refused), 1000);
+        REQUIRE(!ready(result, 300));
+        (void)result.get();
     }
 
     void wrongRequestsAreRefused()
     {
-        WakeServer s;
+        WakeServer server;
         const auto post = [&](const std::string& token, const std::string& body)
         {
-            return test::Fetch::run("POST", s.url() + "/v1/live", token, body).status;
+            return test::Fetch::run("POST", server.url() + "/v1/live", token, body).status;
         };
 
         UPDRAFT_COMPARE(post("nope", WakeServer::asks(kMachine).dump()), 401);
@@ -285,28 +287,28 @@ public:
         UPDRAFT_COMPARE(post("", "junk"), 400);
         UPDRAFT_COMPARE(post("", R"({"topics":7})"), 400);
         UPDRAFT_COMPARE(post("", R"({"machine":"../etc"})"), 200); // told that its line is over
-        UPDRAFT_COMPARE(test::Fetch::run("GET", s.url() + "/v1/live", "").status, 426);
+        UPDRAFT_COMPARE(test::Fetch::run("GET", server.url() + "/v1/live", "").status, 426);
     }
 
     void oneMachineHasOnePlace()
     {
-        WakeServer s;
-        auto first = s.wait(WakeServer::asks(kMachine));
-        auto second = s.wait(WakeServer::asks(kMachine));
+        WakeServer server;
+        auto first = server.wait(WakeServer::asks(kMachine));
+        auto second = server.wait(WakeServer::asks(kMachine));
         REQUIRE(ready(first, 3000));
         REQUIRE(!saysWake(first.get()));
-        s.push(WakeServer::command(5, kMachine));
+        server.push(WakeServer::command(5, kMachine));
         REQUIRE((ready(second, 3000) && saysWake(second.get())));
     }
 
     void theServerStopsWithAgentsWaiting()
     {
-        auto s = std::make_unique<WakeServer>();
-        auto w = s->wait(WakeServer::asks(kMachine));
+        auto server = std::make_unique<WakeServer>();
+        auto result = server->wait(WakeServer::asks(kMachine));
         const auto began = std::chrono::steady_clock::now();
-        s.reset();
-        REQUIRE(ready(w, 3000));
-        UPDRAFT_COMPARE(w.get().status, 0);
+        server.reset();
+        REQUIRE(ready(result, 3000));
+        UPDRAFT_COMPARE(result.get().status, 0);
         REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(3));
     }
 
@@ -324,30 +326,30 @@ public:
     void anAgentHearsOfCommandsAtOnce()
     {
         UPDRAFT_FETCH(int, transport);
-        WakeServer s;
-        Fixture f;
-        REQUIRE(f.init());
+        WakeServer server;
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.checkIntervalMinutes = 240;
-        cfg.report.url = s.url() + "/v1/report";
-        ::updraft::test::TestMachines::letIn(s.server, cfg.stateDir);
+        cfg.report.url = server.url() + "/v1/report";
+        ::updraft::test::TestMachines::letIn(server.server, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = cfg.report.live = true;
         cfg.report.liveTransports = { live::Transport(transport) };
         const std::string me = agenttest::Fixture::machineHash(cfg);
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&why), why);
-        REQUIRE(runUntilIdle(e));
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&why), why);
+        REQUIRE(runUntilIdle(engine));
         test::Wait::wait(500);
 
         for (int serial = 5; serial < 8; ++serial)
         {
             const auto began = std::chrono::steady_clock::now();
-            s.push(WakeServer::command(serial, me), f.publisher);
-            UPDRAFT_TRY_COMPARE(f.lastSerial(e.db()), std::int64_t(serial), 4000);
+            server.push(WakeServer::command(serial, me), fixture.publisher);
+            UPDRAFT_TRY_COMPARE(fixture.lastSerial(engine.db()), std::int64_t(serial), 4000);
             REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(3));
         }
     }
@@ -358,44 +360,44 @@ public:
     void anAgentHearsOfUpdatesAtOnce()
     {
         UPDRAFT_FETCH(int, transport);
-        Fixture f;
-        REQUIRE(f.init());
-        f.staticRoot = f.root + "/www";
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.staticRoot = fixture.root + "/www";
         std::string why;
 
         for (const char* v : { "1.0.0", "2.0.0" })
         {
-            f.publish(v, f.makePackage(v, { { "app.txt", v } }, &why));
+            fixture.publish(v, fixture.makePackage(v, { { "app.txt", v } }, &why));
         }
 
-        f.setPolicy(1, "1.0.0");
-        WakeServer s(f.staticRoot);
-        AgentConfig cfg = f.config();
+        fixture.setPolicy(1, "1.0.0");
+        WakeServer server(fixture.staticRoot);
+        AgentConfig cfg = fixture.config();
         cfg.checkIntervalMinutes = 240;
         cfg.source.kind = "https";
         cfg.policyRepo = {};
         cfg.products[0].repo = {};
-        cfg.source.url = s.url() + "/updates";
-        cfg.report.url = s.url() + "/v1/report";
-        ::updraft::test::TestMachines::letIn(s.server, cfg.stateDir);
+        cfg.source.url = server.url() + "/updates";
+        cfg.report.url = server.url() + "/v1/report";
+        ::updraft::test::TestMachines::letIn(server.server, cfg.stateDir);
         cfg.report.commands = cfg.report.live = true;
         cfg.report.liveTransports = { live::Transport(transport) };
-        TestEngine e(cfg);
+        TestEngine engine(cfg);
         int checks = 0;
         const auto countChecks = [&](const std::string& name, const Json&)
         {
             checks += name == "checkStarted";
         };
 
-        e.addEventListener(countChecks);
-        REQUIRE_MESSAGE(e.start(&why), why);
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        engine.addEventListener(countChecks);
+        REQUIRE_MESSAGE(engine.start(&why), why);
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
         test::Wait::wait(700);
         const int before = checks;
-        f.setPolicy(2, "2.0.0");
-        s.server.lookForUpdates();
-        UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("2.0.0"), 8000);
+        fixture.setPolicy(2, "2.0.0");
+        server.server.lookForUpdates();
+        UPDRAFT_TRY_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"), 8000);
         test::Wait::wait(1500);
         UPDRAFT_COMPARE(checks, before + 1);
     }

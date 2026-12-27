@@ -192,20 +192,20 @@ QString PackagesForm::nameProblem(const QString& typed) const
 
 fleet::Packages PackagesForm::packages() const
 {
-    fleet::Packages p;
-    p.op = chosen();
+    fleet::Packages packages;
+    packages.op = chosen();
 
     if (takesNames())
     {
-        p.packages = PushPlanner::packageRefs(m_names.chosen().join(u' '));
+        packages.packages = PushPlanner::packageRefs(m_names.chosen().join(u' '));
     }
 
     if (takesDay())
     {
-        p.until = m_day.toStdString();
+        packages.until = m_day.toStdString();
     }
 
-    return p;
+    return packages;
 }
 
 QString PackagesForm::problem() const
@@ -220,10 +220,11 @@ QString PackagesForm::problem() const
         return day;
     }
 
-    fleet::Packages p;
+    fleet::Packages currentPackages;
     std::string why;
-    return fleet::Packages::read(fleet::Packages::toJson(packages()), &p, &why) ? QString()
-                                                                                : QString::fromStdString(why);
+    return fleet::Packages::read(fleet::Packages::toJson(packages()), &currentPackages, &why)
+               ? QString()
+               : QString::fromStdString(why);
 }
 
 QString PackagesForm::sentence() const

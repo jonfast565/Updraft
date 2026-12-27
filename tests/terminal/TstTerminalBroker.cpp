@@ -50,60 +50,60 @@ public:
     // A shell for one person would get around what the owner wants two people for.
     void notWhereAnythingNeedsTwoPeople()
     {
-        AgentRig r;
-        r.twoPeople = true;
-        UPDRAFT_COMPARE(r.answer(), std::string("cosign"));
+        AgentRig rig;
+        rig.twoPeople = true;
+        UPDRAFT_COMPARE(rig.answer(), std::string("cosign"));
     }
 
     void aSessionFromCommandToHistory()
     {
-        AgentRig r;
-        UPDRAFT_COMPARE(r.answer(kJon), std::string());
-        UPDRAFT_COMPARE(r.broker->start(r.command(), kJon), std::string("busy"));
-        r.viewer.expectedKey.clear();
-        r.startViewer();
+        AgentRig rig;
+        UPDRAFT_COMPARE(rig.answer(kJon), std::string());
+        UPDRAFT_COMPARE(rig.broker->start(rig.command(), kJon), std::string("busy"));
+        rig.viewer.expectedKey.clear();
+        rig.startViewer();
         const auto done = [&]
         {
-            return r.answered;
+            return rig.answered;
         };
 
-        REQUIRE(r.waitFor(done));
-        REQUIRE(r.seenKey == r.machine.publicKey); // the one it reports with: updraftd fingerprint
-        r.v->confirm();
+        REQUIRE(rig.waitFor(done));
+        REQUIRE(rig.seenKey == rig.machine.publicKey); // the one it reports with: updraftd fingerprint
+        rig.v->confirm();
         const auto hasWelcome = [&]
         {
-            return r.welcome.has_value();
+            return rig.welcome.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(hasWelcome), r.said());
-        REQUIRE_MESSAGE(r.answers("secretword"), r.said());
-        REQUIRE(r.v->input("exit 0\r"));
+        REQUIRE_MESSAGE(rig.waitFor(hasWelcome), rig.said());
+        REQUIRE_MESSAGE(rig.answers("secretword"), rig.said());
+        REQUIRE(rig.v->input("exit 0\r"));
         const auto hasEnded = [&]
         {
-            return !r.broker->active();
+            return !rig.broker->active();
         };
 
         REQUIRE(test::Wait::waitFor(hasEnded, 10000));
-        UPDRAFT_COMPARE(r.results.size(), std::size_t(1));
-        UPDRAFT_COMPARE(r.results.begin()->second, std::string("applied/"));
-        REQUIRE_MESSAGE(Text::contains(r.history, "opened one"), r.history);
-        REQUIRE_MESSAGE(Text::contains(r.history, "the shell ended with code 0"), r.history);
-        UPDRAFT_COMPARE(r.notices,
+        UPDRAFT_COMPARE(rig.results.size(), std::size_t(1));
+        UPDRAFT_COMPARE(rig.results.begin()->second, std::string("applied/"));
+        REQUIRE_MESSAGE(Text::contains(rig.history, "opened one"), rig.history);
+        REQUIRE_MESSAGE(Text::contains(rig.history, "the shell ended with code 0"), rig.history);
+        UPDRAFT_COMPARE(rig.notices,
                         std::string("Jon opened a terminal on this computer\nThe terminal of Jon has ended\n"));
-        REQUIRE(!Text::contains(r.history, "secretword")); // how much, never what
+        REQUIRE(!Text::contains(rig.history, "secretword")); // how much, never what
     }
 
     void theCommandIsForOneMachineAndWhole()
     {
-        AgentRig r;
-        const std::string good = fleet::CommandCodec::encode(r.command());
+        AgentRig rig;
+        const std::string good = fleet::CommandCodec::encode(rig.command());
         std::string why;
         REQUIRE_MESSAGE(fleet::CommandCodec::decode(good, &why), why);
         const auto refused = [&](auto change, const std::string& words)
         {
-            Json j = *Json::parse(good);
-            change(j);
-            REQUIRE(!fleet::CommandCodec::decode(j.dump(), &why));
+            Json parsed = *Json::parse(good);
+            change(parsed);
+            REQUIRE(!fleet::CommandCodec::decode(parsed.dump(), &why));
             REQUIRE_MESSAGE(Text::contains(why, words), why);
         };
 
@@ -133,22 +133,22 @@ public:
         refused(setCheckAction, "belongs to the terminal action");
         const auto addScope = [](Json& j)
         {
-            Json t = j["terminal"];
-            j.set("terminal", t.set("scope", "control"));
+            Json terminal = j["terminal"];
+            j.set("terminal", terminal.set("scope", "control"));
         };
 
         refused(addScope, "unknown field");
         const auto setTooManyMinutes = [](Json& j)
         {
-            Json t = j["terminal"];
-            j.set("terminal", t.set("minutes", fleet::SessionGrant::kMaxMinutes + 1));
+            Json terminal = j["terminal"];
+            j.set("terminal", terminal.set("minutes", fleet::SessionGrant::kMaxMinutes + 1));
         };
 
         refused(setTooManyMinutes, "terminal.minutes");
         const auto setPlainRelay = [](Json& j)
         {
-            Json t = j["terminal"];
-            j.set("terminal", t.set("relay", "ws://fleet.example.com"));
+            Json terminal = j["terminal"];
+            j.set("terminal", terminal.set("relay", "ws://fleet.example.com"));
         };
 
         refused(setPlainRelay, "terminal.relay");

@@ -39,16 +39,16 @@ class TstLegacyNetwork
         // "" when it was installed, else why not
         std::string install()
         {
-            legacy::Engine e(m, u.config(settings), u.state());
+            legacy::Engine engine(m, u.config(settings), u.state());
             std::string why;
-            REQUIRE_MESSAGE(e.open(&why), why);
+            REQUIRE_MESSAGE(engine.open(&why), why);
 
-            if (!e.check(&why))
+            if (!engine.check(&why))
             {
                 return why;
             }
 
-            return e.install("fix", &why) ? std::string() : why;
+            return engine.install("fix", &why) ? std::string() : why;
         }
 
         UpdateFolder u;
@@ -60,8 +60,10 @@ class TstLegacyNetwork
     static std::string address(const char* url)
     {
         std::string why;
-        const auto a = Address::parse(url, Paths(Paths::Style::Windows), &why);
-        return a ? a->server() + "|" + std::to_string(a->port()) + "|" + a->path() : why;
+        const auto parsedAddress = Address::parse(url, Paths(Paths::Style::Windows), &why);
+        return parsedAddress
+                   ? parsedAddress->server() + "|" + std::to_string(parsedAddress->port()) + "|" + parsedAddress->path()
+                   : why;
     }
 
 public:
@@ -122,17 +124,18 @@ public:
     {
         for (const char* url : kBoth)
         {
-            Setup s(url);
+            Setup setup(url);
             std::string seen;
-            s.m.onRun = [&](const legacy::RunRequest& r)
+            setup.m.onRun = [&](const legacy::RunRequest& r)
             {
                 std::string why;
-                seen = *legacy::Files::read(s.m, r.file, 1000, &why);
+                seen = *legacy::Files::read(setup.m, r.file, 1000, &why);
             };
 
-            UPDRAFT_COMPARE(s.install(), std::string());
+            UPDRAFT_COMPARE(setup.install(), std::string());
             UPDRAFT_COMPARE(seen, std::string("@echo off\r\nrem 1.0.0\r\n"));
-            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(9)); // four documents, their signatures, and the file
+            UPDRAFT_COMPARE(setup.server.asked.size(),
+                            std::size_t(9)); // four documents, their signatures, and the file
         }
     }
 
@@ -156,9 +159,9 @@ public:
     {
         for (const char* url : kBoth)
         {
-            Setup s(url);
-            s.server.piece = 1;
-            UPDRAFT_COMPARE(s.install(), std::string());
+            Setup setup(url);
+            setup.server.piece = 1;
+            UPDRAFT_COMPARE(setup.install(), std::string());
         }
     }
 
@@ -166,8 +169,8 @@ public:
     {
         for (const char* url : kBoth)
         {
-            Setup s(url);
-            s.server.change = [](std::string a)
+            Setup setup(url);
+            setup.server.change = [](std::string a)
             {
                 const auto at = a.find("rem 1.0.0");
                 if (at != std::string::npos)
@@ -178,9 +181,9 @@ public:
                 return a;
             };
 
-            REQUIRE(contains(s.install(), "is not the file the publisher approved"));
-            REQUIRE(s.m.runs.empty());
-            s.server.change = [](std::string a)
+            REQUIRE(contains(setup.install(), "is not the file the publisher approved"));
+            REQUIRE(setup.m.runs.empty());
+            setup.server.change = [](std::string a)
             {
                 const auto at = a.find("\"serial\":1");
                 if (at != std::string::npos)
@@ -191,8 +194,8 @@ public:
                 return a;
             };
 
-            REQUIRE(!s.install().empty());
-            REQUIRE(s.m.runs.empty());
+            REQUIRE(!setup.install().empty());
+            REQUIRE(setup.m.runs.empty());
         }
     }
 
@@ -200,83 +203,83 @@ public:
     {
         for (const char* url : kBoth)
         {
-            Setup s(url);
+            Setup setup(url);
 
             for (const std::size_t after : { 0, 1, 40, 150 })
             {
-                s.server.stopAfter = after;
-                REQUIRE(!s.install().empty());
+                setup.server.stopAfter = after;
+                REQUIRE(!setup.install().empty());
             }
 
-            REQUIRE(s.m.runs.empty());
-            s.server.stopAfter = std::size_t(-1);
-            UPDRAFT_COMPARE(s.install(), std::string());
+            REQUIRE(setup.m.runs.empty());
+            setup.server.stopAfter = std::size_t(-1);
+            UPDRAFT_COMPARE(setup.install(), std::string());
         }
 
-        Setup s(kBoth[0]); // closed politely, but too early: the length says so
-        s.server.change = [](const std::string& a)
+        Setup setup(kBoth[0]); // closed politely, but too early: the length says so
+        setup.server.change = [](const std::string& a)
         {
             return a.substr(0, a.size() - 1);
         };
 
-        REQUIRE(contains(s.install(), "cannot read"));
+        REQUIRE(contains(setup.install(), "cannot read"));
     }
 
     // Through a proxy the whole address is asked for; gopher and this computer itself never go through one.
     void asksAProxy()
     {
-        Setup x("http://server:81/updates");
-        x.m.systemProxies = legacy::ProxySettings::fromWindows("ftp=other:21;http=proxy:3128", "*.local");
-        x.server.change = [](const std::string&)
+        Setup currentSetup("http://server:81/updates");
+        currentSetup.m.systemProxies = legacy::ProxySettings::fromWindows("ftp=other:21;http=proxy:3128", "*.local");
+        currentSetup.server.change = [](const std::string&)
         {
             return std::string("HTTP/1.0 407 Proxy Authentication Required\r\n\r\n");
         };
 
-        REQUIRE(contains(x.install(), "Settings, Network, Proxy"));
-        UPDRAFT_COMPARE(x.server.last, std::string("proxy:3128"));
+        REQUIRE(contains(currentSetup.install(), "Settings, Network, Proxy"));
+        UPDRAFT_COMPARE(currentSetup.server.last, std::string("proxy:3128"));
         UPDRAFT_COMPARE(
-            x.server.asked[0].substr(0, 65),
+            currentSetup.server.asked[0].substr(0, 65),
             std::string("GET http://server:81/updates/channels.json HTTP/1.0\r\nHost: server").substr(0, 65));
-        REQUIRE(!contains(x.server.asked[0], "Proxy-Authorization"));
+        REQUIRE(!contains(currentSetup.server.asked[0], "Proxy-Authorization"));
 
-        x.settings.set("proxy", "http://vera:s%3Acret@gate:8080"); // the owner's goes before the system's
-        x.server.asked.clear();
-        x.server.unreachable = true;
-        REQUIRE(contains(x.install(), "Cannot reach the proxy gate: nobody answers"));
-        x.server.unreachable = false;
-        x.install();
-        REQUIRE(contains(x.server.asked[0],
+        currentSetup.settings.set("proxy", "http://vera:s%3Acret@gate:8080"); // the owner's goes before the system's
+        currentSetup.server.asked.clear();
+        currentSetup.server.unreachable = true;
+        REQUIRE(contains(currentSetup.install(), "Cannot reach the proxy gate: nobody answers"));
+        currentSetup.server.unreachable = false;
+        currentSetup.install();
+        REQUIRE(contains(currentSetup.server.asked[0],
                          "\r\nProxy-Authorization: Basic " + base::Crypto::toBase64("vera:s:cret") + "\r\n"));
 
-        x.settings.set("proxy", "none");
-        x.install();
-        UPDRAFT_COMPARE(x.server.last, std::string("server:81"));
+        currentSetup.settings.set("proxy", "none");
+        currentSetup.install();
+        UPDRAFT_COMPARE(currentSetup.server.last, std::string("server:81"));
 
         for (const char* direct :
              { "http://localhost:81/updates", "http://127.0.0.1/updates", "gopher://server/1/updates" })
         {
-            Setup y(direct);
-            y.settings.set("proxy", "http://gate:8080");
-            y.install();
-            REQUIRE_MESSAGE(!contains(y.server.last, "gate"), direct);
+            Setup setup(direct);
+            setup.settings.set("proxy", "http://gate:8080");
+            setup.install();
+            REQUIRE_MESSAGE(!contains(setup.server.last, "gate"), direct);
         }
     }
 
     void whoIsReachedWithoutAProxy()
     {
         using legacy::ProxySettings;
-        const auto s = ProxySettings::fromWindows("http://Proxy.corp:80/", "10.*;*.lab.corp;<local>;169.254/16");
-        REQUIRE(s.http);
-        UPDRAFT_COMPARE(s.http->text(), std::string("proxy.corp:80"));
+        const auto windows = ProxySettings::fromWindows("http://Proxy.corp:80/", "10.*;*.lab.corp;<local>;169.254/16");
+        REQUIRE(windows.http);
+        UPDRAFT_COMPARE(windows.http->text(), std::string("proxy.corp:80"));
 
         for (const char* direct : { "10.1.2.3", "a.lab.corp", "server", "localhost", "127.0.0.9", "169.254.7.7" })
         {
-            REQUIRE_MESSAGE(!s.forServer(direct), direct);
+            REQUIRE_MESSAGE(!windows.forServer(direct), direct);
         }
 
         for (const char* via : { "110.1.2.3", "lab.corp", "server.corp", "169.255.0.1" })
         {
-            REQUIRE_MESSAGE(s.forServer(via), via);
+            REQUIRE_MESSAGE(windows.forServer(via), via);
         }
 
         for (const char* none : { "", "ftp=a:21", "http=a:99999", "http=a b", "https://a:1", "http=:80" })
@@ -312,41 +315,41 @@ public:
             std::string m_s;
         };
 
-        UpdateFolder u;
-        FakeMachine m;
-        m.https = true;
-        m.onFetch = [&u](const Address& a) -> std::unique_ptr<legacy::Stream>
+        UpdateFolder folder;
+        FakeMachine machine;
+        machine.https = true;
+        machine.onFetch = [&folder](const Address& a) -> std::unique_ptr<legacy::Stream>
         {
             const bool vendor = a.server() == "acme.example";
             const auto bytes = base::Fs::readFile(
-                vendor ? u.releaseFolder("1.0.0") + "/FIX.BAT" : u.root() + a.path().substr(8), 1 << 24);
+                vendor ? folder.releaseFolder("1.0.0") + "/FIX.BAT" : folder.root() + a.path().substr(8), 1 << 24);
             return bytes ? std::make_unique<Text>(*bytes) : nullptr;
         };
 
-        u.policy(1);
+        folder.policy(1);
         const auto change = [](Json& a, Json&)
         {
             a.erase("asset");
             a.set("url", "https://acme.example/dl/fix.bat");
         };
 
-        u.release("1.0.0", "FIX.BAT", change);
-        Json c = u.settings();
-        c.set("source", Json().set("url", "https://server/updates"));
+        folder.release("1.0.0", "FIX.BAT", change);
+        Json json = folder.settings();
+        json.set("source", Json().set("url", "https://server/updates"));
         const auto install = [&]() -> std::string
         {
             std::string why;
-            const auto config = legacy::Config::fromJson(c.dump(), Paths(Paths::Style::Posix), &why, true);
+            const auto config = legacy::Config::fromJson(json.dump(), Paths(Paths::Style::Posix), &why, true);
             REQUIRE_MESSAGE(config, why);
-            legacy::Engine e(m, *config, u.state());
-            REQUIRE(e.open(&why));
+            legacy::Engine engine(machine, *config, folder.state());
+            REQUIRE(engine.open(&why));
 
-            if (!e.check(&why))
+            if (!engine.check(&why))
             {
                 return why;
             }
 
-            return e.install("fix", &why) ? std::string() : why;
+            return engine.install("fix", &why) ? std::string() : why;
         };
 
         REQUIRE(
@@ -375,25 +378,26 @@ public:
 
             none.release("1.0.0", "FIX.BAT", setForeignUrl);
             none.withdraw("fix");
-            Json o = none.settings();
-            o.set("source", Json().set("url", "https://server/updates"))
+            Json settings = none.settings();
+            settings.set("source", Json().set("url", "https://server/updates"))
                 .set("external_installers", Json().set("without_grant", true));
             std::string why;
-            legacy::Engine e(own, *legacy::Config::fromJson(o.dump(), Paths(Paths::Style::Posix), &why, true),
-                             none.state());
-            REQUIRE_MESSAGE((e.open(&why) && e.check(&why) && e.install("fix", &why)), why);
+            legacy::Engine engine(
+                own, *legacy::Config::fromJson(settings.dump(), Paths(Paths::Style::Posix), &why, true), none.state());
+            REQUIRE_MESSAGE((engine.open(&why) && engine.check(&why) && engine.install("fix", &why)), why);
             UPDRAFT_COMPARE(own.runs.size(), std::size_t(1));
         }
 
-        u.allowVendor({ "acme.example" });
-        c.set("proxy", "http://gate:8080");
+        folder.allowVendor({ "acme.example" });
+        json.set("proxy", "http://gate:8080");
         UPDRAFT_COMPARE(install(), std::string());
-        UPDRAFT_COMPARE(m.fetched.back(), std::string("gate:8080 https://acme.example/dl/fix.bat"));
-        UPDRAFT_COMPARE(m.runs.size(), std::size_t(1));
-        u.put(u.releaseFolder("1.0.0") + "/FIX.BAT", "something else");
-        u.policy(2);
+        UPDRAFT_COMPARE(machine.fetched.back(), std::string("gate:8080 https://acme.example/dl/fix.bat"));
+        UPDRAFT_COMPARE(machine.runs.size(), std::size_t(1));
+        folder.put(folder.releaseFolder("1.0.0") + "/FIX.BAT", "something else");
+        folder.policy(2);
         std::string why;
-        legacy::Engine again(m, *legacy::Config::fromJson(c.dump(), Paths(Paths::Style::Posix), &why, true), u.state());
+        legacy::Engine again(machine, *legacy::Config::fromJson(json.dump(), Paths(Paths::Style::Posix), &why, true),
+                             folder.state());
         REQUIRE((again.open(&why) && again.check(&why)));
         REQUIRE(!again.reinstall("fix", &why));
         REQUIRE(contains(why, "not the file the publisher approved"));
@@ -403,55 +407,55 @@ public:
     // on.
     void securesItself()
     {
-        Setup s("http://server/updates");
-        s.m.ownHttps = true;
+        Setup setup("http://server/updates");
+        setup.m.ownHttps = true;
         std::string why;
         const Paths paths(Paths::Style::Posix);
         const auto from = [&](const char* url)
         {
-            return *Address::parse(url, paths, &why, s.m.speaksHttps());
+            return *Address::parse(url, paths, &why, setup.m.speaksHttps());
         };
 
-        REQUIRE(legacy::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
-        UPDRAFT_COMPARE(s.server.last, std::string("server:443"));
-        UPDRAFT_COMPARE(s.m.securedFor, std::vector<std::string>{ "server" });
-        REQUIRE(contains(s.server.asked[0], "GET /updates/channels.json HTTP/1.0\r\nHost: server\r\n"));
+        REQUIRE(legacy::Files::read(setup.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        UPDRAFT_COMPARE(setup.server.last, std::string("server:443"));
+        UPDRAFT_COMPARE(setup.m.securedFor, std::vector<std::string>{ "server" });
+        REQUIRE(contains(setup.server.asked[0], "GET /updates/channels.json HTTP/1.0\r\nHost: server\r\n"));
 
-        s.server.asked.clear();
-        s.m.useProxy(*legacy::Proxy::parse("http://vera:secret@gate:3128", &why));
-        REQUIRE(legacy::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
-        UPDRAFT_COMPARE(s.server.last, std::string("gate:3128"));
-        REQUIRE(contains(s.server.asked[0], "CONNECT server:443 HTTP/1.0\r\n"));
-        REQUIRE(contains(s.server.asked[0], "Proxy-Authorization"));
-        REQUIRE((contains(s.server.asked[1], "GET /updates/") &&
-                 !contains(s.server.asked[1], "Authorization"))); // the server never sees the password
+        setup.server.asked.clear();
+        setup.m.useProxy(*legacy::Proxy::parse("http://vera:secret@gate:3128", &why));
+        REQUIRE(legacy::Files::read(setup.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        UPDRAFT_COMPARE(setup.server.last, std::string("gate:3128"));
+        REQUIRE(contains(setup.server.asked[0], "CONNECT server:443 HTTP/1.0\r\n"));
+        REQUIRE(contains(setup.server.asked[0], "Proxy-Authorization"));
+        REQUIRE((contains(setup.server.asked[1], "GET /updates/") &&
+                 !contains(setup.server.asked[1], "Authorization"))); // the server never sees the password
 
-        s.server.change = [](const std::string&)
+        setup.server.change = [](const std::string&)
         {
             return std::string("HTTP/1.0 407 Who are you\r\n\r\n");
         };
 
-        REQUIRE(!legacy::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        REQUIRE(!legacy::Files::read(setup.m, from("https://server/updates/channels.json"), 1 << 20, &why));
         REQUIRE(contains(why, "The proxy gate: it asks for a name and password"));
-        s.m.useProxy({});
-        s.server.asked.clear();
-        s.m.distrusted = "server";
-        REQUIRE(!legacy::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        setup.m.useProxy({});
+        setup.server.asked.clear();
+        setup.m.distrusted = "server";
+        REQUIRE(!legacy::Files::read(setup.m, from("https://server/updates/channels.json"), 1 << 20, &why));
         UPDRAFT_COMPARE(why, std::string("server: its certificate is for another server"));
-        REQUIRE(s.server.asked.empty());
+        REQUIRE(setup.server.asked.empty());
     }
 
     // An old system's own https may be too old for a server that this client can still reach.
     void helpsASystemWithOldHttps()
     {
-        Setup s("http://server/updates");
-        s.m.https = s.m.ownHttps = true; // the system's own finds nothing
+        Setup setup("http://server/updates");
+        setup.m.https = setup.m.ownHttps = true; // the system's own finds nothing
         std::string why;
         REQUIRE(legacy::Files::read(
-            s.m, *Address::parse("https://server/updates/channels.json", Paths(Paths::Style::Posix), &why, true),
+            setup.m, *Address::parse("https://server/updates/channels.json", Paths(Paths::Style::Posix), &why, true),
             1 << 20, &why));
-        UPDRAFT_COMPARE(s.m.fetched.size(), std::size_t(1));
-        UPDRAFT_COMPARE(s.m.securedFor.size(), std::size_t(1));
+        UPDRAFT_COMPARE(setup.m.fetched.size(), std::size_t(1));
+        UPDRAFT_COMPARE(setup.m.securedFor.size(), std::size_t(1));
     }
 
     void followsAServer()
@@ -459,9 +463,9 @@ public:
         const auto read = [](Setup& s, const char* url, std::vector<std::string> only = {})
         {
             std::string why;
-            auto a = *Address::parse(url, Paths(Paths::Style::Posix), &why, true);
-            a.stayOn(std::move(only));
-            return legacy::Files::read(s.m, a, 1 << 20, &why) ? std::string() : why;
+            auto address = *Address::parse(url, Paths(Paths::Style::Posix), &why, true);
+            address.stayOn(std::move(only));
+            return legacy::Files::read(s.m, address, 1 << 20, &why) ? std::string() : why;
         };
 
         const auto sending = [](Setup& s, std::string to)
@@ -474,20 +478,20 @@ public:
             s.server.asked.clear();
         };
 
-        Setup s("http://server/updates");
-        s.m.ownHttps = true;
+        Setup setup("http://server/updates");
+        setup.m.ownHttps = true;
         const char* kFile = "https://server/old/channels.json";
-        sending(s, "https://cdn.example/updates/channels.json?sig=a%2Fb&t=1");
-        UPDRAFT_COMPARE(read(s, kFile),
+        sending(setup, "https://cdn.example/updates/channels.json?sig=a%2Fb&t=1");
+        UPDRAFT_COMPARE(read(setup, kFile),
                         std::string(
                             // asked for with all of it
                             "cdn.example: it does not have that file (/updates/channels.json?sig=a%2Fb&t=1)"));
-        sending(s, "/updates/channels.json");
-        UPDRAFT_COMPARE(read(s, kFile), std::string());
-        sending(s, "https://cdn.example/updates/channels.json");
-        UPDRAFT_COMPARE(read(s, kFile, { "server", "cdn.example" }), std::string());
-        sending(s, "https://cdn.example/updates/channels.json");
-        REQUIRE(contains(read(s, kFile, { "server" }), "does not allow cdn.example"));
+        sending(setup, "/updates/channels.json");
+        UPDRAFT_COMPARE(read(setup, kFile), std::string());
+        sending(setup, "https://cdn.example/updates/channels.json");
+        UPDRAFT_COMPARE(read(setup, kFile, { "server", "cdn.example" }), std::string());
+        sending(setup, "https://cdn.example/updates/channels.json");
+        REQUIRE(contains(read(setup, kFile, { "server" }), "does not allow cdn.example"));
 
         for (const char* bad :
         {
@@ -495,40 +499,40 @@ public:
             "https://a:b@server/x", "https://server:0/x"
         })
         {
-            sending(s, bad);
-            const std::string why = read(s, kFile);
+            sending(setup, bad);
+            const std::string why = read(setup, kFile);
             REQUIRE_MESSAGE(contains(why, "redirect was refused"), (std::string(bad) + ": " + why));
-            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(1));
+            UPDRAFT_COMPARE(setup.server.asked.size(), std::size_t(1));
         }
 
-        s.server.asked.clear();
-        s.server.change = [](const std::string&)
+        setup.server.asked.clear();
+        setup.server.change = [](const std::string&)
         {
             return std::string("HTTP/1.1 301 Moved\r\nLocation: /round\r\n\r\n");
         };
 
-        REQUIRE(contains(read(s, kFile), "redirects too many times"));
-        UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(Download::kMostHops + 1));
+        REQUIRE(contains(read(setup, kFile), "redirects too many times"));
+        UPDRAFT_COMPARE(setup.server.asked.size(), std::size_t(Download::kMostHops + 1));
     }
 
     void saysWhatWentWrong()
     {
         for (const char* url : kBoth)
         {
-            Setup s(url);
-            s.server.unreachable = true;
-            UPDRAFT_COMPARE(s.install(), std::string("Cannot reach server: nobody answers"));
-            s.server.unreachable = false;
-            base::Fs::removeTree(s.u.releaseFolder("1.0.0"));
-            const std::string why = s.install();
+            Setup setup(url);
+            setup.server.unreachable = true;
+            UPDRAFT_COMPARE(setup.install(), std::string("Cannot reach server: nobody answers"));
+            setup.server.unreachable = false;
+            base::Fs::removeTree(setup.u.releaseFolder("1.0.0"));
+            const std::string why = setup.install();
             REQUIRE_MESSAGE(
                 contains(why, "server: it does not have that file (/updates/releases/fix/v1.0.0/manifest.json)"), why);
         }
 
-        UpdateFolder u; // a system without a network
-        FakeMachine m;
+        UpdateFolder folder; // a system without a network
+        FakeMachine machine;
         std::string why;
-        REQUIRE(!legacy::Files::read(m, *Address::parse(kBoth[0], Paths(Paths::Style::Posix), &why), 100, &why));
+        REQUIRE(!legacy::Files::read(machine, *Address::parse(kBoth[0], Paths(Paths::Style::Posix), &why), 100, &why));
         UPDRAFT_COMPARE(why, std::string("Cannot reach server: this client has no network"));
     }
 
@@ -537,8 +541,8 @@ public:
         const auto length = [](const char* head)
         {
             std::string why;
-            const auto n = Download::length(head, &why);
-            return n ? std::to_string(*n) : why;
+            const auto currentLength = Download::length(head, &why);
+            return currentLength ? std::to_string(*currentLength) : why;
         };
 
         UPDRAFT_COMPARE(length("HTTP/1.0 200 OK\r\nContent-Length: 12"), std::string("12"));
@@ -565,25 +569,25 @@ public:
 
     void anEndlessHeadOrFileStops()
     {
-        Setup s(kBoth[0]);
-        s.server.change = [](const std::string&)
+        Setup setup(kBoth[0]);
+        setup.server.change = [](const std::string&)
         {
             return "HTTP/1.1 200 OK\r\nX: " + std::string(1 << 20, 'x');
         };
 
-        REQUIRE(contains(s.install(), "not an answer"));
-        s.server.change = [](const std::string&)
+        REQUIRE(contains(setup.install(), "not an answer"));
+        setup.server.change = [](const std::string&)
         {
             return "HTTP/1.1 200 OK\r\n\r\n" + std::string(8 << 20, 'x');
         };
 
-        REQUIRE(contains(s.install(), "too large"));
-        s.server.change = {};
-        s.server.piece = 1; // a byte every ten seconds
-        s.server.secondsPerPiece = 10;
-        REQUIRE(!s.install().empty());
-        REQUIRE(s.server.asked.size() < 5);
-        REQUIRE(s.m.uptime < 3600 + 600);
+        REQUIRE(contains(setup.install(), "too large"));
+        setup.server.change = {};
+        setup.server.piece = 1; // a byte every ten seconds
+        setup.server.secondsPerPiece = 10;
+        REQUIRE(!setup.install().empty());
+        REQUIRE(setup.server.asked.size() < 5);
+        REQUIRE(setup.m.uptime < 3600 + 600);
     }
 
     // A file may begin with a 3 and still be one.

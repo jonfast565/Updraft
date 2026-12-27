@@ -33,8 +33,8 @@ public:
     void signingInAndOut()
     {
         FleetWindowWorld world;
-        QQuickWindow* w = world.w();
-        UPDRAFT_COMPARE(QuickLook::text(w, "connection"), QString("Not connected"));
+        QQuickWindow* window = world.w();
+        UPDRAFT_COMPARE(QuickLook::text(window, "connection"), QString("Not connected"));
         world.look("console-0-signed-out");
         QSet<QString> words; // each page says what is to be seen there
 
@@ -52,15 +52,15 @@ public:
         world.look("console-0-signed-out-rules");
         world.desk()->setPlace(ConsoleDesk::Overview);
         world.signIn("alice", "not this");
-        UPDRAFT_TRY(QuickLook::item(w, "signInProblem"), 10000); // it stays, and says why
+        UPDRAFT_TRY(QuickLook::item(window, "signInProblem"), 10000); // it stays, and says why
         world.look("console-1-sign-in");
         REQUIRE(!world.client.connected());
         world.type("password", AccountsServer::kPassword);
-        QTest::keyClick(w, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(world.machines()->total(), 3, 10000);
-        UPDRAFT_TRY_COMPARE(QuickLook::text(w, "connection"), QString("Connected"), 5000);
+        UPDRAFT_TRY_COMPARE(QuickLook::text(window, "connection"), QString("Connected"), 5000);
         REQUIRE(world.desk()->account().startsWith("alice"));
-        REQUIRE(QuickLook::item(w, "place8")); // Accounts, for an admin
+        REQUIRE(QuickLook::item(window, "place8")); // Accounts, for an admin
 
         world.machines()->list()->choose(FleetWindowWorld::kLow);
         world.desk()->signOut();
@@ -68,7 +68,7 @@ public:
         UPDRAFT_COMPARE(world.machines()->chosen(), 0);
         UPDRAFT_COMPARE(world.machines()->detail()->machine(), QString());
         UPDRAFT_COMPARE(world.desk()->overview()->total(), 0);
-        REQUIRE(!QuickLook::item(w, "place8"));
+        REQUIRE(!QuickLook::item(window, "place8"));
     }
 
     void aViewerLooksAtRolloutsOnly()
@@ -114,32 +114,32 @@ public:
 
         look();
         world.enter("vera");
-        QQuickWindow* w = world.w();
-        AlertsDesk* d = world.desk()->alerts();
-        UPDRAFT_TRY_COMPARE(d->rows()->count(), 1, 10000);
-        const QString key = d->rows()->rows()[0].value("key").toString();
-        REQUIRE(d->rows()->rows()[0].value("text").toString().startsWith("Build Mac: Room on the disk"));
-        UPDRAFT_TRY(QuickLook::item(w, "acknowledge-" + key), 5000);
-        REQUIRE(!QuickLook::enabled(w, "acknowledge-" + key)); // a viewer only sees
+        QQuickWindow* window = world.w();
+        AlertsDesk* desk = world.desk()->alerts();
+        UPDRAFT_TRY_COMPARE(desk->rows()->count(), 1, 10000);
+        const QString key = desk->rows()->rows()[0].value("key").toString();
+        REQUIRE(desk->rows()->rows()[0].value("text").toString().startsWith("Build Mac: Room on the disk"));
+        UPDRAFT_TRY(QuickLook::item(window, "acknowledge-" + key), 5000);
+        REQUIRE(!QuickLook::enabled(window, "acknowledge-" + key)); // a viewer only sees
         world.report(FleetWindowWorld::kRoomy, "Front desk", R"({"disk.free_gb":2})");
         look();
-        UPDRAFT_TRY_COMPARE(d->rows()->count(), 2, 10000); // the server says so, nobody asked
+        UPDRAFT_TRY_COMPARE(desk->rows()->count(), 2, 10000); // the server says so, nobody asked
         world.enter("oscar");
-        UPDRAFT_TRY(QuickLook::enabled(w, "acknowledge-" + key), 5000);
+        UPDRAFT_TRY(QuickLook::enabled(window, "acknowledge-" + key), 5000);
         world.look("overview-alerts");
-        REQUIRE(QuickLook::click(w, "acknowledge-" + key));
-        UPDRAFT_TRY_COMPARE(d->fresh(), 1, 5000);
-        REQUIRE(d->rows()->rows()[1].value("line").toString().contains("Seen by oscar"));
-        REQUIRE(QuickLook::click(w, "silence-" + key));
-        UPDRAFT_TRY(QuickLook::item(w, "silenceFor"), 5000);
-        UPDRAFT_COMPARE(d->whom().first(), QString("Only Build Mac"));
+        REQUIRE(QuickLook::click(window, "acknowledge-" + key));
+        UPDRAFT_TRY_COMPARE(desk->fresh(), 1, 5000);
+        REQUIRE(desk->rows()->rows()[1].value("line").toString().contains("Seen by oscar"));
+        REQUIRE(QuickLook::click(window, "silence-" + key));
+        UPDRAFT_TRY(QuickLook::item(window, "silenceFor"), 5000);
+        UPDRAFT_COMPARE(desk->whom().first(), QString("Only Build Mac"));
         world.look("overview-alerts-silence");
-        REQUIRE(QuickLook::click(w, "yes"));
-        UPDRAFT_TRY_COMPARE(d->silences()->count(), 1, 5000);
-        REQUIRE(d->rows()->rows()[1].value("line").toString().contains("Silenced"));
+        REQUIRE(QuickLook::click(window, "yes"));
+        UPDRAFT_TRY_COMPARE(desk->silences()->count(), 1, 5000);
+        REQUIRE(desk->rows()->rows()[1].value("line").toString().contains("Silenced"));
         world.look("overview-alerts-silenced");
-        REQUIRE(QuickLook::click(w, "tellAgain-machine:" + FleetWindowWorld::kLow));
-        UPDRAFT_TRY_COMPARE(d->silences()->count(), 0, 5000);
+        REQUIRE(QuickLook::click(window, "tellAgain-machine:" + FleetWindowWorld::kLow));
+        UPDRAFT_TRY_COMPARE(desk->silences()->count(), 0, 5000);
 
         for (const QString& id : { FleetWindowWorld::kLow, FleetWindowWorld::kRoomy })
         {
@@ -147,20 +147,20 @@ public:
         }
 
         look();
-        UPDRAFT_TRY(!d->shown(), 10000);
-        REQUIRE(!QuickLook::item(w, "openAlerts"));
+        UPDRAFT_TRY(!desk->shown(), 10000);
+        REQUIRE(!QuickLook::item(window, "openAlerts"));
     }
 
     void theServerIsToldWhomToTell()
     {
         test::MailSink sink;
-        FleetWindowWorld w;
-        w.enter("alice");
-        fleet_ui::SettingsDesk* settings = w.desk()->settings();
-        w.desk()->openSettings("alerts");
-        AlertsForm* f = settings->alerts();
-        UPDRAFT_TRY_MESSAGE(f->ready(), qPrintable(f->words()), 5000);
-        w.core.saveRules(QJsonArray
+        FleetWindowWorld world;
+        world.enter("alice");
+        fleet_ui::SettingsDesk* settings = world.desk()->settings();
+        world.desk()->openSettings("alerts");
+        AlertsForm* form = settings->alerts();
+        UPDRAFT_TRY_MESSAGE(form->ready(), qPrintable(form->words()), 5000);
+        world.core.saveRules(QJsonArray
         {
             QJsonObject
             {
@@ -171,111 +171,112 @@ public:
                 { "value", 10 }
             }
         });
-        UPDRAFT_TRY_COMPARE(f->rules()->count(), 1, 5000);
-        w.look("settings-alerts-off");
-        REQUIRE(QuickLook::click(w.w(), "alertsContact"));
-        w.type("alerts" + QString::number(AlertsForm::ContactMinutes), "2");
-        UPDRAFT_COMPARE(QuickLook::text(w.w(), "alertsWhy"), QString("After minutes: From 5 minutes to 7 days"));
-        REQUIRE(!QuickLook::enabled(w.w(), "alertsSave"));
-        w.type("alerts" + QString::number(AlertsForm::ContactMinutes), "15");
-        REQUIRE(QuickLook::click(w.w(), "alertsRule-disk"));
-        w.type("alertsAfter-disk", "20");
-        REQUIRE(QuickLook::click(w.w(), "alertsHelp"));
-        REQUIRE(f->help());
-        REQUIRE((QuickLook::click(w.w(), "alertsRights") && f->rights()));
-        REQUIRE(QuickLook::click(w.w(), "alertsMail"));
+        UPDRAFT_TRY_COMPARE(form->rules()->count(), 1, 5000);
+        world.look("settings-alerts-off");
+        REQUIRE(QuickLook::click(world.w(), "alertsContact"));
+        world.type("alerts" + QString::number(AlertsForm::ContactMinutes), "2");
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "alertsWhy"), QString("After minutes: From 5 minutes to 7 days"));
+        REQUIRE(!QuickLook::enabled(world.w(), "alertsSave"));
+        world.type("alerts" + QString::number(AlertsForm::ContactMinutes), "15");
+        REQUIRE(QuickLook::click(world.w(), "alertsRule-disk"));
+        world.type("alertsAfter-disk", "20");
+        REQUIRE(QuickLook::click(world.w(), "alertsHelp"));
+        REQUIRE(form->help());
+        REQUIRE((QuickLook::click(world.w(), "alertsRights") && form->rights()));
+        REQUIRE(QuickLook::click(world.w(), "alertsMail"));
         const auto field = [](AlertsForm::Field x)
         {
             return "alerts" + QString::number(x);
         };
 
-        w.type(field(AlertsForm::MailTo), "ann@example.com, bo");
-        UPDRAFT_COMPARE(f->problems()[AlertsForm::MailTo], QString("Not an address: bo"));
-        w.type(field(AlertsForm::MailTo), "ann@example.com, bo@example.com");
-        w.type(field(AlertsForm::MailFrom), "updraft@example.com");
-        w.type(field(AlertsForm::MailServer), "127.0.0.1");
-        f->setSecurity(1);
-        UPDRAFT_COMPARE(f->texts()[AlertsForm::MailPort], QString("465")); // the usual one comes along
-        f->setSecurity(2);
-        w.type(field(AlertsForm::MailPort), QString::number(sink.port()));
-        f->setSecurity(0);
-        UPDRAFT_COMPARE(f->texts()[AlertsForm::MailPort], QString::number(sink.port())); // one that was typed stays
-        f->setSecurity(2);
-        REQUIRE(!QuickLook::item(w.w(), "alertsWhy"));
-        QuickLook::item(w.w(), "alertsTestMail")->forceActiveFocus(); // brings it into view
+        world.type(field(AlertsForm::MailTo), "ann@example.com, bo");
+        UPDRAFT_COMPARE(form->problems()[AlertsForm::MailTo], QString("Not an address: bo"));
+        world.type(field(AlertsForm::MailTo), "ann@example.com, bo@example.com");
+        world.type(field(AlertsForm::MailFrom), "updraft@example.com");
+        world.type(field(AlertsForm::MailServer), "127.0.0.1");
+        form->setSecurity(1);
+        UPDRAFT_COMPARE(form->texts()[AlertsForm::MailPort], QString("465")); // the usual one comes along
+        form->setSecurity(2);
+        world.type(field(AlertsForm::MailPort), QString::number(sink.port()));
+        form->setSecurity(0);
+        UPDRAFT_COMPARE(form->texts()[AlertsForm::MailPort], QString::number(sink.port())); // one that was typed stays
+        form->setSecurity(2);
+        REQUIRE(!QuickLook::item(world.w(), "alertsWhy"));
+        QuickLook::item(world.w(), "alertsTestMail")->forceActiveFocus(); // brings it into view
         QuickLook::settle();
-        REQUIRE(QuickLook::click(w.w(), "alertsTestMail"));
-        UPDRAFT_TRY(!f->busy(), 10000);
-        REQUIRE_MESSAGE(f->saidTone() == int(ui_style::Tone::Success), qPrintable(f->said()));
+        REQUIRE(QuickLook::click(world.w(), "alertsTestMail"));
+        UPDRAFT_TRY(!form->busy(), 10000);
+        REQUIRE_MESSAGE(form->saidTone() == int(ui_style::Tone::Success), qPrintable(form->said()));
         UPDRAFT_COMPARE(sink.mails().size(), std::size_t(1)); // what was typed, before it is saved
         UPDRAFT_COMPARE(sink.mails()[0].to.size(), std::size_t(2));
-        w.look("settings-alerts-mail");
+        world.look("settings-alerts-mail");
 
-        w.type(field(AlertsForm::MailUser), "ann");
-        REQUIRE(
-            (!QuickLook::enabled(w.w(), "alertsSave") && QuickLook::text(w.w(), "alertsWhy").startsWith("Password: ")));
-        QQuickItem* box = QuickLook::item(w.w(), "alertsPassword");
+        world.type(field(AlertsForm::MailUser), "ann");
+        REQUIRE((!QuickLook::enabled(world.w(), "alertsSave") &&
+                 QuickLook::text(world.w(), "alertsWhy").startsWith("Password: ")));
+        QQuickItem* box = QuickLook::item(world.w(), "alertsPassword");
         REQUIRE(box);
         box->setProperty("text", "SECRET-ONE");
         QuickLook::settle();
-        REQUIRE(QuickLook::enabled(w.w(), "alertsSave"));
-        f->save(box->property("text").toString(), {});
-        UPDRAFT_TRY(!f->busy(), 10000);
-        REQUIRE_MESSAGE(f->said() == "Saved.", qPrintable(f->said()));
-        REQUIRE((!f->edited() && f->passwordSet() && box->property("text").toString().isEmpty()));
-        REQUIRE(!f->texts().join(u' ').contains("SECRET"));
+        REQUIRE(QuickLook::enabled(world.w(), "alertsSave"));
+        form->save(box->property("text").toString(), {});
+        UPDRAFT_TRY(!form->busy(), 10000);
+        REQUIRE_MESSAGE(form->said() == "Saved.", qPrintable(form->said()));
+        REQUIRE((!form->edited() && form->passwordSet() && box->property("text").toString().isEmpty()));
+        REQUIRE(!form->texts().join(u' ').contains("SECRET"));
         UPDRAFT_COMPARE(settings->sections()->rows()[4].value("line").toString(), QString("On"));
-        w.type(field(AlertsForm::MailServer), "localhost"); // another server does not get the password of this one
-        REQUIRE((!f->passwordSet() && !QuickLook::enabled(w.w(), "alertsSave")));
-        w.look("settings-alerts-other-server");
-        f->undo();
-        REQUIRE((!f->edited() && f->passwordSet() && f->texts()[AlertsForm::MailServer] == "127.0.0.1"));
-        emit w.core.session()->forgotten();
-        REQUIRE((!f->ready() && f->texts()[AlertsForm::MailServer].isEmpty()));
+        world.type(field(AlertsForm::MailServer), "localhost"); // another server does not get the password of this one
+        REQUIRE((!form->passwordSet() && !QuickLook::enabled(world.w(), "alertsSave")));
+        world.look("settings-alerts-other-server");
+        form->undo();
+        REQUIRE((!form->edited() && form->passwordSet() && form->texts()[AlertsForm::MailServer] == "127.0.0.1"));
+        emit world.core.session()->forgotten();
+        REQUIRE((!form->ready() && form->texts()[AlertsForm::MailServer].isEmpty()));
     }
 
     void whatHappenedHereAndOnTheServer()
     {
         FleetWindowWorld world;
         world.enter("alice");
-        QQuickWindow* w = world.w();
-        ActivityDesk* a = world.desk()->activity();
+        QQuickWindow* window = world.w();
+        ActivityDesk* desk = world.desk()->activity();
         world.core.showNotice("Saved <b>it</b>.", ui_style::Tone::Success);
         world.core.showNotice("The server said no.", ui_style::Tone::Danger);
         world.desk()->setPlace(ConsoleDesk::Activity);
-        UPDRAFT_COMPARE(a->rows()->rows()[0].value("text").toString(), QString("The server said no.")); // newest first
-        UPDRAFT_COMPARE(a->rows()->rows()[0].value("result").toString(), QString("Problem"));
+        UPDRAFT_COMPARE(desk->rows()->rows()[0].value("text").toString(),
+                        QString("The server said no.")); // newest first
+        UPDRAFT_COMPARE(desk->rows()->rows()[0].value("result").toString(), QString("Problem"));
         world.look("activity-1-session");
-        const int all = a->rows()->count();
-        REQUIRE(QuickLook::click(w, "problemsOnly"));
-        REQUIRE((a->rows()->count() > 0 && a->rows()->count() < all));
+        const int all = desk->rows()->count();
+        REQUIRE(QuickLook::click(window, "problemsOnly"));
+        REQUIRE((desk->rows()->count() > 0 && desk->rows()->count() < all));
         world.type("activitySearch", "nothing like it");
-        UPDRAFT_COMPARE(a->state(), int(ActivityDesk::NoMatch));
-        REQUIRE(QuickLook::click(w, "emptyAction"));
-        UPDRAFT_COMPARE(a->rows()->count(), all);
+        UPDRAFT_COMPARE(desk->state(), int(ActivityDesk::NoMatch));
+        REQUIRE(QuickLook::click(window, "emptyAction"));
+        UPDRAFT_COMPARE(desk->rows()->count(), all);
 
-        REQUIRE(QuickLook::click(w, "choice1"));
-        UPDRAFT_TRY(a->state() == ActivityDesk::Shown, 10000); // at least that alice signed in
-        REQUIRE(QuickLook::item(w, "source"));
-        REQUIRE(a->rows()->rows()[0].value("details").toString().contains("alice"));
+        REQUIRE(QuickLook::click(window, "choice1"));
+        UPDRAFT_TRY(desk->state() == ActivityDesk::Shown, 10000); // at least that alice signed in
+        REQUIRE(QuickLook::item(window, "source"));
+        REQUIRE(desk->rows()->rows()[0].value("details").toString().contains("alice"));
         world.look("activity-2-record");
         world.desk()->signOut();
-        UPDRAFT_TRY_COMPARE(a->rows()->count(), 0, 5000); // nothing of it stays for the next person
+        UPDRAFT_TRY_COMPARE(desk->rows()->count(), 0, 5000); // nothing of it stays for the next person
 
         for (int i = 0; i < ActivityDesk::kMaxSession + 5; ++i)
         {
-            a->add("again", ui_style::Tone::Neutral);
+            desk->add("again", ui_style::Tone::Neutral);
         }
 
-        a->setView(ActivityDesk::Session);
-        UPDRAFT_COMPARE(a->rows()->count(), ActivityDesk::kMaxSession);
+        desk->setView(ActivityDesk::Session);
+        UPDRAFT_COMPARE(desk->rows()->count(), ActivityDesk::kMaxSession);
     }
 
     void theOverviewLeadsToTheMachines()
     {
         FleetWindowWorld world;
         world.enter("alice");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         UPDRAFT_TRY_COMPARE(world.desk()->overview()->total(), 3, 5000);
         world.lastSeenDaysAgo(FleetWindowWorld::kSilent, 30);
         world.client.refresh();
@@ -291,18 +292,18 @@ public:
                    {}, {});
         UPDRAFT_COMPARE(judged.compliance(), QString("0 of 2"));
         world.look("console-2-overview");
-        REQUIRE(QuickLook::click(w, "online"));
+        REQUIRE(QuickLook::click(window, "online"));
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
         UPDRAFT_COMPARE(world.machines()->list()->count(), 2);
-        REQUIRE(QuickLook::item(w, "chip-status")); // it says that it is filtered
+        REQUIRE(QuickLook::item(window, "chip-status")); // it says that it is filtered
 
         world.desk()->setPlace(ConsoleDesk::Overview);
-        REQUIRE(QuickLook::click(w, "needing"));
+        REQUIRE(QuickLook::click(window, "needing"));
         UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
         // A machine opened from the list of those is shown although a filter hides it.
         world.machines()->setSearch("Build");
         UPDRAFT_COMPARE(world.machines()->list()->count(), 0);
-        REQUIRE(QuickLook::item(w, "noMatch"));
+        REQUIRE(QuickLook::item(window, "noMatch"));
         world.look("console-3-no-match");
         world.desk()->openMachine(FleetWindowWorld::kSilent);
         UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{ FleetWindowWorld::kSilent });
@@ -313,13 +314,13 @@ public:
     {
         FleetWindowWorld world;
         world.enter("oscar");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.look("console-4-machines");
         world.clickRow(FleetWindowWorld::kLow);
         UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{ FleetWindowWorld::kLow });
-        UPDRAFT_COMPARE(QuickLook::text(w, "machineName"), QString("Build Mac"));
+        UPDRAFT_COMPARE(QuickLook::text(window, "machineName"), QString("Build Mac"));
         UPDRAFT_TRY(world.machines()->detail()->known(), 5000);
         world.look("console-5-machine");
         world.clickRow(FleetWindowWorld::kSilent, Qt::ShiftModifier);
@@ -328,12 +329,12 @@ public:
         UPDRAFT_COMPARE(world.machines()->list()->chosen(),
                         (QStringList{ FleetWindowWorld::kLow, FleetWindowWorld::kSilent }));
         UPDRAFT_COMPARE(world.machines()->detail()->machine(), QString()); // nobody's details with two
-        REQUIRE(!QuickLook::item(w, "terminal"));
-        REQUIRE(!QuickLook::item(w, "tabs"));
+        REQUIRE(!QuickLook::item(window, "terminal"));
+        REQUIRE(!QuickLook::item(window, "tabs"));
         world.look("console-6-several");
 
         // a refresh changes what is shown, not what is chosen, nor where the keyboard is
-        QQuickItem* list = QuickLook::item(w, "machines");
+        QQuickItem* list = QuickLook::item(window, "machines");
         REQUIRE(list->hasActiveFocus());
         world.report(FleetWindowWorld::kRoomy, "Front desk", R"({"disk.free_gb":2})");
         world.client.refresh();
@@ -408,23 +409,23 @@ public:
     {
         FleetWindowWorld world;
         world.enter("oscar");
-        QQuickWindow* w = world.w();
-        QTest::keyClick(w, Qt::Key_2, Qt::ControlModifier);
+        QQuickWindow* window = world.w();
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
-        QTest::keyClick(w, Qt::Key_F, Qt::ControlModifier);
-        REQUIRE(QuickLook::item(w, "search")->hasActiveFocus());
-        QTest::keyClick(w, Qt::Key_Down); // from the search into the list
-        QTest::keyClick(w, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        REQUIRE(QuickLook::item(window, "search")->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Down); // from the search into the list
+        QTest::keyClick(window, Qt::Key_Down);
         UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{ FleetWindowWorld::kLow });
-        QTest::keyClick(w, Qt::Key_Down, Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_Down, Qt::ShiftModifier);
         UPDRAFT_COMPARE(world.machines()->list()->chosen(),
                         (QStringList{ FleetWindowWorld::kLow, FleetWindowWorld::kRoomy }));
-        QTest::keyClick(w, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         UPDRAFT_COMPARE(world.machines()->chosen(), 3);
-        QTest::keyClick(w, Qt::Key_Escape);
+        QTest::keyClick(window, Qt::Key_Escape);
         UPDRAFT_COMPARE(world.machines()->chosen(), 0);
         world.machines()->sortBy(MachinesDesk::Name);
-        QTest::keyClick(w, Qt::Key_Home);
+        QTest::keyClick(window, Qt::Key_Home);
         UPDRAFT_COMPARE(world.machines()->list()->chosen(),
                         QStringList{ FleetWindowWorld::kSilent }); // downwards now: Lobby first
     }
@@ -434,15 +435,15 @@ public:
     {
         FleetWindowWorld world;
         world.enter("alice");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         const auto finds = [&](int place, const char* field)
         {
             world.desk()->setPlace(place);
             QuickLook::settle();
             test::Wait::wait(60);
-            QTest::keyClick(w, Qt::Key_F, Qt::ControlModifier);
-            const QQuickItem* f = QuickLook::item(w, field);
-            return f && f->hasActiveFocus() && world.desk()->place() == place;
+            QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+            const QQuickItem* item = QuickLook::item(window, field);
+            return item && item->hasActiveFocus() && world.desk()->place() == place;
         };
 
         CHECK(finds(ConsoleDesk::Activity, "activitySearch"));
@@ -451,29 +452,29 @@ public:
         CHECK(finds(ConsoleDesk::Software, "assignedSearch"));
         world.desk()->setPlace(
             ConsoleDesk::Rollouts); // nothing to search there yet: the machines, as from everywhere else
-        QTest::keyClick(w, Qt::Key_F, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
-        REQUIRE(QuickLook::item(w, "search")->hasActiveFocus());
+        REQUIRE(QuickLook::item(window, "search")->hasActiveFocus());
 
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         QuickLook::settle();
-        QuickLook::item(w, "choice0")->forceActiveFocus(Qt::TabFocusReason);
-        QTest::keyClick(w, Qt::Key_Right);
+        QuickLook::item(window, "choice0")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Right);
         UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Commands));
-        REQUIRE(QuickLook::item(w, "choice1")->hasActiveFocus());
-        QTest::keyClick(w, Qt::Key_Left);
-        QTest::keyClick(w, Qt::Key_Left); // there is none before the first
+        REQUIRE(QuickLook::item(window, "choice1")->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Left);
+        QTest::keyClick(window, Qt::Key_Left); // there is none before the first
         UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Staged));
         world.desk()->rollouts()->setView(RolloutsDesk::Waiting);
-        QTest::keyClick(w, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
         UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Staged));
 
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         const QString compliance = "sort" + QString::number(MachinesDesk::Compliance);
-        UPDRAFT_TRY(QuickLook::item(w, compliance), 5000);
-        QuickLook::item(w, compliance)->forceActiveFocus(Qt::TabFocusReason);
-        QTest::keyClick(w, Qt::Key_Return);
+        UPDRAFT_TRY(QuickLook::item(window, compliance), 5000);
+        QuickLook::item(window, compliance)->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Return);
         UPDRAFT_COMPARE(world.machines()->sortColumn(), int(MachinesDesk::Compliance));
     }
 
@@ -890,36 +891,37 @@ public:
     {
         FleetWindowWorld world;
         world.enter("oscar");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
         world.clickRow(FleetWindowWorld::kRoomy, Qt::ControlModifier);
-        REQUIRE(QuickLook::click(w, "send"));
-        UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
+        REQUIRE(QuickLook::click(window, "send"));
+        UPDRAFT_TRY(QuickLook::item(window, "action"), 5000);
         SendDesk* send = world.desk()->sending();
         UPDRAFT_COMPARE(send->target()->ticked(), 2);
-        REQUIRE(!QuickLook::enabled(w, "yes")); // and it says why
-        UPDRAFT_COMPARE(QuickLook::text(w, "why"), send->whyNot());
+        REQUIRE(!QuickLook::enabled(window, "yes")); // and it says why
+        UPDRAFT_COMPARE(QuickLook::text(window, "why"), send->whyNot());
         world.look("send-1-what");
         send->setAction("check-now");
         QuickLook::settle();
-        REQUIRE(QuickLook::click(w, "yes")); // whom it is for is known, so the review comes next
+        REQUIRE(QuickLook::click(window, "yes")); // whom it is for is known, so the review comes next
         UPDRAFT_COMPARE(send->step(), int(SendDesk::Review));
-        REQUIRE(QuickLook::text(w, "forWhom").contains("Build Mac"));
-        REQUIRE(!QuickLook::enabled(w, "yes")); // no key yet
+        REQUIRE(QuickLook::text(window, "forWhom").contains("Build Mac"));
+        REQUIRE(!QuickLook::enabled(window, "yes")); // no key yet
         world.look("send-2-review");
-        REQUIRE(QuickLook::click(w, "choice1"));
+        REQUIRE(QuickLook::click(window, "choice1"));
         UPDRAFT_COMPARE(send->step(), int(SendDesk::For));
         world.type("machineSearch", "lobby");
-        REQUIRE(QuickLook::item(w, "pick-" + FleetWindowWorld::kSilent));
-        UPDRAFT_TRY(!QuickLook::item(w, "pick-" + FleetWindowWorld::kLow), 5000);
-        UPDRAFT_COMPARE(QuickLook::text(w, "tickedCount"), QString("2 of 3")); // those hidden stay ticked, and count
-        REQUIRE(QuickLook::click(w, "pick-" + FleetWindowWorld::kSilent));
+        REQUIRE(QuickLook::item(window, "pick-" + FleetWindowWorld::kSilent));
+        UPDRAFT_TRY(!QuickLook::item(window, "pick-" + FleetWindowWorld::kLow), 5000);
+        UPDRAFT_COMPARE(QuickLook::text(window, "tickedCount"),
+                        QString("2 of 3")); // those hidden stay ticked, and count
+        REQUIRE(QuickLook::click(window, "pick-" + FleetWindowWorld::kSilent));
         UPDRAFT_COMPARE(send->target()->ticked(), 3);
         world.look("send-3-for");
-        QTest::keyClick(w, Qt::Key_Escape);
-        UPDRAFT_TRY(!QuickLook::item(w, "steps"), 5000);
+        QTest::keyClick(window, Qt::Key_Escape);
+        UPDRAFT_TRY(!QuickLook::item(window, "steps"), 5000);
         UPDRAFT_COMPARE(world.client.commands().size(), 0);
     }
 
@@ -927,9 +929,9 @@ public:
     {
         FleetWindowWorld world;
         world.enter("oscar");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         world.desk()->send();
-        UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
+        UPDRAFT_TRY(QuickLook::item(window, "action"), 5000);
 
         const std::pair<const char*, const char*> kinds[] =
         {
@@ -964,7 +966,7 @@ public:
         {
             world.desk()->sending()->setAction(action);
             QuickLook::settle();
-            REQUIRE_MESSAGE(QuickLook::item(w, field), action);
+            REQUIRE_MESSAGE(QuickLook::item(window, field), action);
             world.look(QStringLiteral("send-%1-").arg(n++) + action);
         }
     }
@@ -973,7 +975,7 @@ public:
     {
         FleetWindowWorld world;
         world.enter("oscar");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         auto* form = world.openSend("netboot")->formOf<BootProfilesForm>();
         REQUIRE(form);
         world.look("netboot-1-empty");
@@ -982,30 +984,30 @@ public:
         world.type("kernel.name", "linux");
         world.type("kernel.sha256", "12ab");
         UPDRAFT_COMPARE(form->values().value("mac").toString(), QString("52:54:00:aa:bb:01"));
-        UPDRAFT_COMPARE(QuickLook::text(w, "mac"), QString("52:54:00:aa:bb:01"));
+        UPDRAFT_COMPARE(QuickLook::text(window, "mac"), QString("52:54:00:aa:bb:01"));
         world.type("config", "d-i {{hostnme}}");
         UPDRAFT_COMPARE(form->values().value("config").toString(), QString("d-i {{hostnme}}"));
-        REQUIRE(QuickLook::text(w, "answerNote").contains("{{hostnme}}"));
-        REQUIRE(!QuickLook::enabled(w, "example")); // it would write over what is there
-        REQUIRE(QuickLook::item(w, "whyNoExample"));
+        REQUIRE(QuickLook::text(window, "answerNote").contains("{{hostnme}}"));
+        REQUIRE(!QuickLook::enabled(window, "example")); // it would write over what is there
+        REQUIRE(QuickLook::item(window, "whyNoExample"));
         world.look("netboot-2-wrong");
         world.type("config", " ");
-        QTest::keyClick(w, Qt::Key_Backspace);
+        QTest::keyClick(window, Qt::Key_Backspace);
         QuickLook::settle();
         form->set("kind", "windows");
         form->set("hypervisor", "qemu");
-        test::Wait::wait(60);                              // the other fields are laid out with the next frame
-        QuickLook::item(w, "example")->forceActiveFocus(); // which brings it into view
+        test::Wait::wait(60);                                   // the other fields are laid out with the next frame
+        QuickLook::item(window, "example")->forceActiveFocus(); // which brings it into view
         test::Wait::wait(60);
-        REQUIRE(QuickLook::click(w, "example"));
-        REQUIRE(QuickLook::item(w, "drivers.4.name"));
+        REQUIRE(QuickLook::click(window, "example"));
+        REQUIRE(QuickLook::item(window, "drivers.4.name"));
         world.look("netboot-3-windows");
-        QuickLook::item(w, "placeholder")->forceActiveFocus();
+        QuickLook::item(window, "placeholder")->forceActiveFocus();
         test::Wait::wait(60);
-        REQUIRE(QuickLook::click(w, "placeholder"));
+        REQUIRE(QuickLook::click(window, "placeholder"));
         world.look("netboot-3-placeholders");
-        QTest::keyClick(w, Qt::Key_Down);
-        QTest::keyClick(w, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
         QuickLook::settle();
         REQUIRE(form->values().value("config").toString().startsWith("{{")); // at the cursor, which is at the start
         form->set("kind", "debian");
@@ -1027,20 +1029,21 @@ public:
 
         form->set("mac", "52:54:00:aa:bb:07");
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::text(w, "hostname"), QString("web07"));
-        REQUIRE(!QuickLook::item(w, "kernel.sha256")->property("wrong").toBool()); // what was wrong with it is gone
-        QuickLook::item(w, "addRecord")->forceActiveFocus();
+        UPDRAFT_COMPARE(QuickLook::text(window, "hostname"), QString("web07"));
+        REQUIRE(
+            !QuickLook::item(window, "kernel.sha256")->property("wrong").toBool()); // what was wrong with it is gone
+        QuickLook::item(window, "addRecord")->forceActiveFocus();
         world.look("netboot-4-many");
-        w->resize(w->minimumSize());
+        window->resize(window->minimumSize());
         QuickLook::settle();
         world.look("netboot-5-smallest");
-        QuickLook::item(w, "config")->forceActiveFocus();
+        QuickLook::item(window, "config")->forceActiveFocus();
         world.look("netboot-6-smallest-answer");
-        QuickLook::item(w, "netbootMode")->forceActiveFocus();
+        QuickLook::item(window, "netbootMode")->forceActiveFocus();
         form->setClearing(true);
         QuickLook::settle();
-        REQUIRE(!QuickLook::item(w, "records"));
-        REQUIRE(QuickLook::enabled(w, "yes"));
+        REQUIRE(!QuickLook::item(window, "records"));
+        REQUIRE(QuickLook::enabled(window, "yes"));
         world.look("netboot-7-clear");
     }
 
@@ -1051,13 +1054,13 @@ public:
             FleetWindowWorld::kLow, "Build Mac",
             R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         world.enter("oscar");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         SendDesk* send = world.openSend("vm");
         auto* form = send->formOf<VmListForm>();
         REQUIRE(form);
         world.look("vms-1-empty");
         world.type("name", "Lab07");
-        UPDRAFT_COMPARE(QuickLook::text(w, "name"), QString("lab07"));
+        UPDRAFT_COMPARE(QuickLook::text(window, "name"), QString("lab07"));
         form->set("hypervisor", "proxmox");
         form->set("spec.arch", "amd64");
         world.type("network", "lab");
@@ -1065,29 +1068,29 @@ public:
         UPDRAFT_COMPARE(form->values().value("mac").toString(), QString("bc:24:11:00:00:07"));
         UPDRAFT_COMPARE(send->whyNot(), QString());
         world.type("spec.cpus", "99");
-        REQUIRE(!QuickLook::enabled(w, "yes"));
+        REQUIRE(!QuickLook::enabled(window, "yes"));
         world.look("vms-2-create");
         world.type("spec.cpus", "4");
-        REQUIRE(QuickLook::click(w, "addRecord"));
+        REQUIRE(QuickLook::click(window, "addRecord"));
         form->set("op", "revert");
         QuickLook::settle();
-        UPDRAFT_TRY(QuickLook::item(w, "known-name"), 10000); // what the machines report
-        REQUIRE(QuickLook::click(w, "known-name"));
+        UPDRAFT_TRY(QuickLook::item(window, "known-name"), 10000); // what the machines report
+        REQUIRE(QuickLook::click(window, "known-name"));
         world.look("vms-3-known");
-        QTest::keyClick(w, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
         QuickLook::settle();
-        UPDRAFT_COMPARE(QuickLook::text(w, "name"), QString("lab01"));
-        REQUIRE(QuickLook::item(w, "known-snapshot"));
-        REQUIRE(!QuickLook::item(w, "network"));
+        UPDRAFT_COMPARE(QuickLook::text(window, "name"), QString("lab01"));
+        REQUIRE(QuickLook::item(window, "known-snapshot"));
+        REQUIRE(!QuickLook::item(window, "network"));
         form->set("snapshot", "clean");
         QuickLook::settle();
-        REQUIRE(QuickLook::item(w, "loss"));
+        REQUIRE(QuickLook::item(window, "loss"));
         world.look("vms-3-revert");
-        w->resize(w->minimumSize());
+        window->resize(window->minimumSize());
         QuickLook::settle();
         form->choose(form->records()->rows()[0].value("key").toString());
         world.look("vms-4-smallest");
-        w->resize(1100, 720);
+        window->resize(1100, 720);
         send->target()->choose({ false, {}, { FleetWindowWorld::kLow.toStdString() } });
         send->goTo(SendDesk::Review);
         QuickLook::settle();
@@ -1125,13 +1128,13 @@ public:
         FleetWindowWorld world;
         world.report(FleetWindowWorld::kLow, "Build Mac", R"({"vms.count":1,"vm.lab01":"started"})");
         world.enter("oscar");
-        QQuickWindow* w = world.w();
+        QQuickWindow* window = world.w();
         SendDesk* send = world.openSend({});
-        const auto tabTo = [w](const QString& name)
+        const auto tabTo = [window](const QString& name)
         {
             for (int i = 0; i < 60; ++i)
             {
-                const QQuickItem* at = w->activeFocusItem();
+                const QQuickItem* at = window->activeFocusItem();
                 for (const QQuickItem* i = at; i; i = i->parentItem())
                 {
                     if (i->objectName() == name)
@@ -1140,29 +1143,29 @@ public:
                     }
                 }
 
-                QTest::keyClick(w, Qt::Key_Tab);
+                QTest::keyClick(window, Qt::Key_Tab);
                 QuickLook::settle();
             }
 
             return false;
         };
 
-        const auto down = [w](const auto& there)
+        const auto down = [window](const auto& there)
         {
             for (int i = 0; i < 40 && !there(); ++i)
             {
-                QTest::keyClick(w, Qt::Key_Down);
+                QTest::keyClick(window, Qt::Key_Down);
                 QuickLook::settle();
             }
 
             return there();
         };
 
-        const auto write = [w](const char* text)
+        const auto write = [window](const char* text)
         {
             for (; *text; ++text)
             {
-                QTest::keyClick(w, *text);
+                QTest::keyClick(window, *text);
             }
 
             QuickLook::settle();
@@ -1187,33 +1190,33 @@ public:
         write("lab01");
         UPDRAFT_COMPARE(form->values().value("name").toString(), QString("lab01"));
         REQUIRE(tabTo("addRecord")); // and round again
-        QTest::keyClick(w, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Space);
         UPDRAFT_COMPARE(form->records()->count(), 2);
         REQUIRE(tabTo("records"));
-        QTest::keyClick(w, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Up);
         UPDRAFT_COMPARE(form->values().value("name").toString(), QString("lab01"));
-        QTest::keyClick(w, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Down);
         UPDRAFT_COMPARE(form->values().value("name").toString(), QString());
         REQUIRE(tabTo("removeRecord"));
-        QTest::keyClick(w, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Space);
         UPDRAFT_COMPARE(form->records()->count(), 1);
         REQUIRE(tabTo("yes"));
-        QTest::keyClick(w, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Space);
         QuickLook::settle();
         UPDRAFT_COMPARE(send->step(), int(SendDesk::For));
         REQUIRE(tabTo("targetKind"));
-        QTest::keyClick(w, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Space);
         REQUIRE(tabTo("machineTicks"));
         const auto isFirstChosen = [&]
         {
-            return QuickLook::item(w, "machineTicks")->property("currentIndex").toInt() == 0;
+            return QuickLook::item(window, "machineTicks")->property("currentIndex").toInt() == 0;
         };
 
         REQUIRE(down(isFirstChosen));
-        QTest::keyClick(w, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Space);
         UPDRAFT_COMPARE(send->target()->ticked(), 1);
         REQUIRE(tabTo("yes"));
-        QTest::keyClick(w, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Space);
         QuickLook::settle();
         UPDRAFT_COMPARE(send->step(), int(SendDesk::Review));
         UPDRAFT_COMPARE(send->sentence(), QString("Stop: lab01"));
@@ -1285,9 +1288,9 @@ public:
         for (const char* name :
              { "send", "runScript", "terminal", "results", "more", "search", "filters", "export", "closeDetail" })
         {
-            const QQuickItem* i = QuickLook::item(world.w(), name);
-            REQUIRE_MESSAGE(i, name);
-            const QRectF at = i->mapRectToScene(QRectF(0, 0, i->width(), i->height()));
+            const QQuickItem* item = QuickLook::item(world.w(), name);
+            REQUIRE_MESSAGE(item, name);
+            const QRectF at = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
             REQUIRE_MESSAGE((at.width() > 20 && QRectF(QPointF(), world.w()->size()).contains(at)), name);
         }
     }
@@ -1314,22 +1317,22 @@ public:
         world.machines()->find("disk.free < 10 GB", true);
         UPDRAFT_TRY_COMPARE(world.machines()->list()->count(), 1, 10000);
         world.machines()->list()->choose(FleetWindowWorld::kLow);
-        MachineDetail* d = world.machines()->detail();
-        UPDRAFT_TRY(d->known(), 10000);
-        UPDRAFT_COMPARE(d->stale(), QString());
+        MachineDetail* detail = world.machines()->detail();
+        UPDRAFT_TRY(detail->known(), 10000);
+        UPDRAFT_COMPARE(detail->stale(), QString());
         world.s.stop();
         world.machines()->again();
-        d->ask();
-        UPDRAFT_TRY((world.machines()->stale() && !d->stale().isEmpty()), 10000);
+        detail->ask();
+        UPDRAFT_TRY((world.machines()->stale() && !detail->stale().isEmpty()), 10000);
         REQUIRE(world.machines()->found().startsWith("Not updated since "));
-        REQUIRE(d->stale().startsWith("Not updated since "));
+        REQUIRE(detail->stale().startsWith("Not updated since "));
         UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{ FleetWindowWorld::kLow });
         REQUIRE(QuickLook::enabled(world.w(), "staleRetry"));
         world.look("console-21-old");
         world.machines()->clearFilters();
         REQUIRE(!world.machines()->stale());
         world.machines()->list()->choose(FleetWindowWorld::kRoomy);
-        UPDRAFT_TRY_COMPARE(d->stale(), QString("The details can't be loaded"), 10000);
+        UPDRAFT_TRY_COMPARE(detail->stale(), QString("The details can't be loaded"), 10000);
         world.machines()->find("disk.free < 20 GB", true); // never answered: nothing is listed
         UPDRAFT_TRY(world.machines()->wrong(), 10000);
         REQUIRE(!world.machines()->stale());
@@ -1389,8 +1392,8 @@ public:
     // it is said here).
     void itGoesWhileItIsInFront()
     {
-        FleetWindowWorld w;
-        w.made->desk()->core()->scriptDesk()->open();
+        FleetWindowWorld world;
+        world.made->desk()->core()->scriptDesk()->open();
 
         for (QWindow* each : QGuiApplication::topLevelWindows())
         {
@@ -1402,8 +1405,8 @@ public:
             QObject::connect(each, &QWindow::visibleChanged, each, std::move(onVisibleChanged));
         }
 
-        w.made.reset();
-        CHECK(!w.made);
+        world.made.reset();
+        CHECK(!world.made);
     }
 
     void whoAsksForHelpIsTakenAnsweredAndClosed()
@@ -1418,47 +1421,47 @@ public:
         ask(FleetWindowWorld::kLow, "0011223344556677", "device",
             R"("note":"The printer on floor 2 beeps.\nPaper is in.","problems":[{"at":"2026-12-25T08:00:00Z","text":"Acme: the installer ended with code 1603"}])");
         world.enter("vera");
-        QQuickWindow* w = world.w();
-        HelpBoard* b = world.desk()->help();
-        UPDRAFT_TRY_COMPARE(b->rows()->count(), 1, 10000);
+        QQuickWindow* window = world.w();
+        HelpBoard* board = world.desk()->help();
+        UPDRAFT_TRY_COMPARE(board->rows()->count(), 1, 10000);
         const auto row = [&](int i, const char* what)
         {
-            return b->rows()->rows()[i].value(what).toString();
+            return board->rows()->rows()[i].value(what).toString();
         };
 
         const QString key = row(0, "key");
         UPDRAFT_COMPARE(row(0, "text"), QString("Build Mac: Printer or another device"));
-        UPDRAFT_TRY(QuickLook::item(w, "take-" + key), 5000);
-        REQUIRE((!QuickLook::enabled(w, "take-" + key) && !b->whyNot().isEmpty())); // a viewer only sees
+        UPDRAFT_TRY(QuickLook::item(window, "take-" + key), 5000);
+        REQUIRE((!QuickLook::enabled(window, "take-" + key) && !board->whyNot().isEmpty())); // a viewer only sees
         ask(FleetWindowWorld::kRoomy, "0011223344556688", "slow", R"("note":"","problems":[])");
-        UPDRAFT_TRY_COMPARE(b->rows()->count(), 2, 10000); // the server says so
+        UPDRAFT_TRY_COMPARE(board->rows()->count(), 2, 10000); // the server says so
         world.enter("oscar");
-        UPDRAFT_TRY(QuickLook::enabled(w, "take-" + key), 5000);
+        UPDRAFT_TRY(QuickLook::enabled(window, "take-" + key), 5000);
         world.look("overview-help");
-        REQUIRE(QuickLook::click(w, "take-" + key));
+        REQUIRE(QuickLook::click(window, "take-" + key));
         UPDRAFT_TRY(row(1, "line").startsWith("Taken by oscar"), 5000);
-        b->open(key);
-        UPDRAFT_TRY(QuickLook::item(w, "helpWords"), 5000);
-        REQUIRE(
-            (b->words().contains("\nPaper is in.") && b->problems().size() == 1 && !QuickLook::item(w, "helpTake")));
+        board->open(key);
+        UPDRAFT_TRY(QuickLook::item(window, "helpWords"), 5000);
+        REQUIRE((board->words().contains("\nPaper is in.") && board->problems().size() == 1 &&
+                 !QuickLook::item(window, "helpTake")));
         world.look("overview-help-open");
-        REQUIRE(QuickLook::click(w, "helpAnswer"));
-        UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
-        REQUIRE(!QuickLook::item(w, "helpWords"));
+        REQUIRE(QuickLook::click(window, "helpAnswer"));
+        UPDRAFT_TRY(QuickLook::item(window, "action"), 5000);
+        REQUIRE(!QuickLook::item(window, "helpWords"));
         UPDRAFT_COMPARE(world.desk()->sending()->target()->target().machines.size(), std::size_t(1));
         UPDRAFT_COMPARE(qobject_cast<MessageForm*>(world.desk()->sending()->form())->title(),
                         QString("Your request for help"));
         test::Wait::wait(80);
         world.look("overview-help-answer");
         world.desk()->sending()->close();
-        b->open(key);
-        UPDRAFT_TRY(QuickLook::enabled(w, "helpClose"), 5000);
-        REQUIRE(QuickLook::click(w, "helpClose"));
-        UPDRAFT_TRY_COMPARE(b->rows()->count(), 1, 5000);
-        UPDRAFT_TRY(!QuickLook::item(w, "helpWords"), 5000);
-        b->open(row(0, "key"));
-        REQUIRE(b->words() == "No note.");
-        b->answer(); // answering says that one has it
+        board->open(key);
+        UPDRAFT_TRY(QuickLook::enabled(window, "helpClose"), 5000);
+        REQUIRE(QuickLook::click(window, "helpClose"));
+        UPDRAFT_TRY_COMPARE(board->rows()->count(), 1, 5000);
+        UPDRAFT_TRY(!QuickLook::item(window, "helpWords"), 5000);
+        board->open(row(0, "key"));
+        REQUIRE(board->words() == "No note.");
+        board->answer(); // answering says that one has it
         UPDRAFT_TRY(row(0, "line").startsWith("Taken by oscar"), 5000);
     }
 
@@ -1545,11 +1548,11 @@ public:
             R"({"type":"help_request","machine":")" + FleetWindowWorld::kLow.toStdString() +
             R"(","request":{"id":"0011223344556677","at":"2026-12-25T09:00:00Z","subject":"rights","note":"Installing the label printer","problems":[],"rights":{"account":"bob","minutes":120}}})");
         world.enter("oscar");
-        HelpBoard* b = world.desk()->help();
-        UPDRAFT_TRY_COMPARE(b->rows()->count(), 1, 10000);
-        UPDRAFT_COMPARE(b->rows()->rows()[0]["text"].toString(),
+        HelpBoard* board = world.desk()->help();
+        UPDRAFT_TRY_COMPARE(board->rows()->count(), 1, 10000);
+        UPDRAFT_COMPARE(board->rows()->rows()[0]["text"].toString(),
                         QString("Build Mac: bob wants to be administrator for 2 hours"));
-        b->open(b->rows()->rows()[0]["key"].toString());
+        board->open(board->rows()->rows()[0]["key"].toString());
         UPDRAFT_TRY(QuickLook::enabled(world.w(), "helpAllow"), 5000);
         world.look("overview-help-rights");
         REQUIRE(QuickLook::click(world.w(), "helpAllow"));
@@ -1564,7 +1567,7 @@ public:
         world.look("overview-help-allow");
         form->howLong()->set(30);
         UPDRAFT_COMPARE(form->sentence(), QString("Make bob an administrator for 30 minutes"));
-        UPDRAFT_TRY(b->rows()->rows()[0]["line"].toString().startsWith("Taken by oscar"), 5000);
+        UPDRAFT_TRY(board->rows()->rows()[0]["line"].toString().startsWith("Taken by oscar"), 5000);
     }
 };
 

@@ -22,11 +22,11 @@ using namespace updraft::boot_helper;
 
 base::CommandLine Program::commandLine()
 {
-    base::CommandLine c("updraft-boot-helper",
-                        "Lets an agent that is not root start other computers over the network. Setup needs sudo.");
-    c.sayVersion();
-    c.positionals(1, 1, "install | status | uninstall | run");
-    c.add({ "interface", "name", "the network's interface, such as en0", "" })
+    base::CommandLine line("updraft-boot-helper",
+                           "Lets an agent that is not root start other computers over the network. Setup needs sudo.");
+    line.sayVersion();
+    line.positionals(1, 1, "install | status | uninstall | run");
+    line.add({ "interface", "name", "the network's interface, such as en0", "" })
         .add({ "address", "address", "this computer's IPv4 address there", "" })
         .add({ "netmask", "mask", "the network's mask", "255.255.255.0" })
         .add(
@@ -44,21 +44,21 @@ base::CommandLine Program::commandLine()
         .add({ "arm64", "file", "iPXE for ARM UEFI machines", "" })
         .add({ "dnsmasq", "file", "the dnsmasq to copy; default: the system's, or Homebrew's", "" })
         .add({ "yes", "", "don't ask", "" });
-    return c;
+    return line;
 }
 
 int Program::main(int argc, char** argv)
 {
-    base::CommandLine c = commandLine();
+    base::CommandLine line = commandLine();
 
     std::string why;
-    if (!c.parse(argc, argv, &why))
+    if (!line.parse(argc, argv, &why))
     {
         std::cerr << "error: " << why << " (see --help)\n";
         return 3;
     }
 
-    if (c.answered())
+    if (line.answered())
     {
         return 0;
     }
@@ -71,7 +71,7 @@ int Program::main(int argc, char** argv)
         { "run", &run }
     };
 
-    const auto it = commands.find(c.positional().front());
+    const auto it = commands.find(line.positional().front());
 
     if (it == commands.end())
     {
@@ -85,20 +85,20 @@ int Program::main(int argc, char** argv)
     }
 
     ::umask(022);
-    return it->second(c);
+    return it->second(line);
 }
 
 int Program::install(const base::CommandLine& c)
 {
     using base::Json;
-    HelperSetup::Request r;
+    HelperSetup::Request request;
     const auto port = [&]
     {
         std::int64_t n = 0;
         return base::Text::toInt64(c.value("http-port"), &n) ? n : 0;
     }();
-    r.network = Json::Object();
-    r.network.set("interface", c.value("interface"))
+    request.network = Json::Object();
+    request.network.set("interface", c.value("interface"))
         .set("address", c.value("address"))
         .set("netmask", c.value("netmask"))
         .set("dhcp", c.value("dhcp"))
@@ -121,25 +121,25 @@ int Program::install(const base::CommandLine& c)
 
     if (c.isSet("range"))
     {
-        r.network.set("dhcp_range", std::move(range));
+        request.network.set("dhcp_range", std::move(range));
     }
 
     if (c.isSet("router"))
     {
-        r.network.set("router", c.value("router"));
+        request.network.set("router", c.value("router"));
     }
 
     if (c.isSet("dns"))
     {
-        r.network.set("dns", std::move(dns));
+        request.network.set("dns", std::move(dns));
     }
 
     const char* sudoer = std::getenv("SUDO_USER");
-    r.user = c.isSet("user") ? c.value("user") : sudoer ? sudoer : "";
-    r.iPxeBios = c.value("bios");
-    r.iPxeEfi = c.value("efi");
-    r.iPxeArm64 = c.value("arm64");
-    r.dnsmasq = c.value("dnsmasq");
+    request.user = c.isSet("user") ? c.value("user") : sudoer ? sudoer : "";
+    request.iPxeBios = c.value("bios");
+    request.iPxeEfi = c.value("efi");
+    request.iPxeArm64 = c.value("arm64");
+    request.dnsmasq = c.value("dnsmasq");
     HelperSetup::System system = HelperSetup::System::real();
 
     if (c.isSet("yes"))
@@ -151,7 +151,7 @@ int Program::install(const base::CommandLine& c)
     }
 
     std::string why;
-    return HelperSetup(std::move(system)).install(r, &why) ? 0 : fail(why);
+    return HelperSetup(std::move(system)).install(request, &why) ? 0 : fail(why);
 }
 
 int Program::uninstall(const base::CommandLine&)
@@ -169,16 +169,16 @@ int Program::run(const base::CommandLine&)
 {
     std::signal(SIGPIPE, SIG_IGN);
     std::string why;
-    BootHelper::Options o;
-    o.places = HelperPlaces::ofSystem();
-    const auto config = HelperConfig::load(o.places, &why);
+    BootHelper::Options options;
+    options.places = HelperPlaces::ofSystem();
+    const auto config = HelperConfig::load(options.places, &why);
 
     if (!config)
     {
         return fail(why);
     }
 
-    o.config = *config;
+    options.config = *config;
     io::EventLoop loop;
     watchSignals(loop);
     keepLogSmall(loop);
@@ -188,7 +188,7 @@ int Program::run(const base::CommandLine&)
         std::cerr << "updraft-boot-helper: " << line << std::endl;
     };
 
-    BootHelper helper(loop, std::move(o), log);
+    BootHelper helper(loop, std::move(options), log);
     if (!helper.start(&why))
     {
         return fail(why);

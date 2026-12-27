@@ -33,9 +33,9 @@ void LocalAccountForm::use(const fleet::AccountChange& change)
 
 fleet::AccountChange LocalAccountForm::change() const
 {
-    fleet::AccountChange c = m_change;
-    c.minutes = timed() ? m_howLong.value() : std::nullopt;
-    return c;
+    fleet::AccountChange change = m_change;
+    change.minutes = timed() ? m_howLong.value() : std::nullopt;
+    return change;
 }
 
 void LocalAccountForm::begin()

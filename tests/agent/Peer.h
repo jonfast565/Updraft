@@ -43,13 +43,13 @@ public:
 
     std::string url() const
     {
-        const std::string u = m_server.baseUrl();
-        return u.substr(0, u.size() - 1);
+        const std::string baseUrl = m_server.baseUrl();
+        return baseUrl.substr(0, baseUrl.size() - 1);
     }
 
     std::vector<updraft::test::TestHttpServer::Request> asked()
     {
-        const std::lock_guard g(m_server.mutex());
+        const std::lock_guard guard(m_server.mutex());
         return m_asked;
     }
 

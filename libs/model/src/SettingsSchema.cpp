@@ -30,27 +30,27 @@ bool under(std::string_view path, std::string_view group)
 
 const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
 {
-    constexpr auto E = Part::Everyday;
+    constexpr auto everyday = Part::Everyday;
     constexpr auto P = Part::Protected;
-    constexpr auto S = Part::Software;
+    constexpr auto software = Part::Software;
     using T = Type;
 
     static const std::vector<Entry> all =
     {
         {
             "host_groups",
-            E,
+            everyday,
             T::Texts
         },
         {
             "categories",
-            E,
+            everyday,
             T::Texts
         }, // "role.kiosk": the server adds them itself
         // when and how updates are installed
         {
             "install_mode",
-            E,
+            everyday,
             T::Choice,
             0,
             0,
@@ -58,125 +58,125 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         },
         {
             "check_interval_minutes",
-            E,
+            everyday,
             T::Number,
             5,
             7 * 24 * 60
         },
         {
             "jitter_percent",
-            E,
+            everyday,
             T::Number,
             0,
             50
         },
         {
             "defer_on_metered",
-            E,
+            everyday,
             T::Flag
         },
         {
             "max_bytes_per_sec",
-            E,
+            everyday,
             T::Number,
             0,
             std::int64_t(1) << 40
         },
         {
             "keep_packages",
-            E,
+            everyday,
             T::Number,
             1,
             100
         },
         {
             "undo_window_hours",
-            E,
+            everyday,
             T::Number,
             0,
             10000
         },
         {
             "maintenance_window",
-            E,
+            everyday,
             T::Object
         },
         {
             "install_schedule",
-            E,
+            everyday,
             T::Object
         },
         // what a machine tells about itself
         {
             "report.state",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.telemetry",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.posture",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.disks",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.accounts",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.identify",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.details",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.label",
-            E,
+            everyday,
             T::Text,
             0,
             60
         },
         {
             "report.commands",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.live",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.install_logs",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.software",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.requests",
-            E,
+            everyday,
             T::Flag
         },
         {
             "report.wake.network",
-            E,
+            everyday,
             T::Text,
             0,
             40
@@ -184,12 +184,12 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         // software: which may be installed at all is said by the grants in the catalogue
         {
             "portal.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "external_installers.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
@@ -200,17 +200,17 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         // what whoever sits there may see and do for themselves
         {
             "self_service.health",
-            E,
+            everyday,
             T::Flag
         },
         {
             "self_service.programs",
-            E,
+            everyday,
             T::Flag
         },
         {
             "self_service.help",
-            E,
+            everyday,
             T::Flag
         },
         {
@@ -225,17 +225,17 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         }, // what whoever sits there may restart with the agent's rights
         {
             "os_packages.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "os_packages.remove",
-            E,
+            everyday,
             T::Flag
         },
         {
             "os_packages.timeout_minutes",
-            E,
+            everyday,
             T::Number,
             1,
             1440
@@ -243,36 +243,36 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         // what signed commands may do; each still needs a person's signature
         {
             "scripts.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "scripts.interpreters",
-            E,
+            everyday,
             T::Texts
         },
         {
             "scripts.max_output_kib",
-            E,
+            everyday,
             T::Number,
             1,
             4096
         },
         {
             "terminal.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "terminal.max_minutes",
-            E,
+            everyday,
             T::Number,
             1,
             kMostMinutes
         },
         {
             "log.level",
-            E,
+            everyday,
             T::Choice,
             0,
             0,
@@ -280,44 +280,44 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         },
         {
             "manage.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "manage.control",
-            E,
+            everyday,
             T::Flag
         }, // as the mouse and keyboard: still a person's right and signature
         {
             "manage.max_minutes",
-            E,
+            everyday,
             T::Number,
             1,
             kMostMinutes
         },
         {
             "desktop.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "desktop.control",
-            E,
+            everyday,
             T::Flag
         },
         {
             "desktop.macros",
-            E,
+            everyday,
             T::Flag
         },
         {
             "desktop.ask",
-            E,
+            everyday,
             T::Flag
         },
         {
             "desktop.hold_input",
-            E,
+            everyday,
             T::Flag
         },
         {
@@ -327,45 +327,45 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         }, // it opens a locked machine: a person signs that
         {
             "desktop.max_minutes",
-            E,
+            everyday,
             T::Number,
             1,
             kMostMinutes
         },
         {
             "desktop.max_fps",
-            E,
+            everyday,
             T::Number,
             1,
             60
         },
         {
             "restart.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "restart.defer_hours",
-            E,
+            everyday,
             T::Number,
             0,
             168
         },
         {
             "restart.warn_minutes",
-            E,
+            everyday,
             T::Number,
             1,
             120
         },
         {
             "restart.window",
-            E,
+            everyday,
             T::Object
         },
         {
             "messages.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
@@ -380,112 +380,112 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         }, // commands run there that no person signed
         {
             "self_update.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "wake.send",
-            E,
+            everyday,
             T::Flag
         },
         {
             "os_updates.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "os_updates.timeout_minutes",
-            E,
+            everyday,
             T::Number,
             1,
             1440
         },
         {
             "os_updates.hold",
-            E,
+            everyday,
             T::Flag
         },
         {
             "os_updates.max_hold_days",
-            E,
+            everyday,
             T::Number,
             1,
             365
         },
         {
             "downloads.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "downloads.max_gib",
-            E,
+            everyday,
             T::Number,
             1,
             64
         },
         {
             "collect.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "collect.max_kib",
-            E,
+            everyday,
             T::Number,
             16,
             2900
         },
         {
             "vms.enabled",
-            E,
+            everyday,
             T::Flag
         },
         {
             "vms.max_vms",
-            E,
+            everyday,
             T::Number,
             1,
             64
         },
         {
             "vms.max_memory_mib",
-            E,
+            everyday,
             T::Number,
             512,
             1 << 20
         },
         {
             "vms.max_disk_gib",
-            E,
+            everyday,
             T::Number,
             4,
             1 << 16
         },
         {
             "vms.max_cpus",
-            E,
+            everyday,
             T::Number,
             1,
             256
         },
         {
             "vms.max_snapshots",
-            E,
+            everyday,
             T::Number,
             0,
             16
         },
         {
             "vms.max_snapshot_gib",
-            E,
+            everyday,
             T::Number,
             1,
             1 << 16
         },
         {
             "vms.pictures",
-            E,
+            everyday,
             T::Flag
         },
         // where software comes from, and which may run
@@ -615,7 +615,7 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         },
         {
             "system.firewall",
-            E,
+            everyday,
             T::Choice,
             0,
             0,
@@ -623,7 +623,7 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         },
         {
             "system.screen_lock",
-            E,
+            everyday,
             T::Choice,
             0,
             0,
@@ -631,7 +631,7 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         },
         {
             "system.updates",
-            E,
+            everyday,
             T::Choice,
             0,
             0,
@@ -684,12 +684,12 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
         // the server works these out for each machine (AssignedSoftware)
         {
             "assigned",
-            S,
+            software,
             T::Object
         },
         {
             "declined",
-            S,
+            software,
             T::Texts
         }, // packages somebody there asked for and doesn't get
     };
@@ -750,8 +750,8 @@ std::string SettingsSchema::valueProblem(const Entry& e, const Json& v)
         return v.isBool() ? "" : name + " must be true or false";
     case Type::Number:
     {
-        const auto n = v.integer();
-        return n && *n >= e.least && *n <= e.most
+        const auto number = v.integer();
+        return number && *number >= e.least && *number <= e.most
                    ? ""
                    : name + " must be a whole number from " + std::to_string(e.least) + " to " + std::to_string(e.most);
     }
@@ -789,9 +789,9 @@ std::string SettingsSchema::walk(const Json& settings, const std::string& before
         const std::string path = before.empty() ? key : before + "." + key;
         std::string why;
 
-        if (const auto* e = SettingsSchema::find(path))
+        if (const auto* found = SettingsSchema::find(path))
         {
-            why = each(*e, value);
+            why = each(*found, value);
         }
         else if (value.isObject() && value.size() > 0 &&
                  std::any_of(SettingsSchema::entries().begin(), SettingsSchema::entries().end(),
@@ -865,25 +865,25 @@ void SettingsSchema::set(Json* settings, std::string_view path, Json value)
 {
     const auto dot = path.find('.');
     const std::string key(path.substr(0, dot));
-    Json::Object o = settings->object();
+    Json::Object object = settings->object();
 
     if (dot != std::string_view::npos)
     {
-        Json inner = o.contains(key) && o[key].isObject() ? o[key] : Json(Json::Object{});
+        Json inner = object.contains(key) && object[key].isObject() ? object[key] : Json(Json::Object{});
         set(&inner, path.substr(dot + 1), std::move(value));
         value = inner.size() > 0 ? std::move(inner) : Json();
     }
 
     if (value.isNull())
     {
-        o.erase(key);
+        object.erase(key);
     }
     else
     {
-        o[key] = std::move(value);
+        object[key] = std::move(value);
     }
 
-    *settings = Json(std::move(o));
+    *settings = Json(std::move(object));
 }
 
 Json SettingsSchema::overlay(const Json& beneath, const Json& over, const std::vector<std::string>& locks)

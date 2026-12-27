@@ -20,9 +20,9 @@ std::string OwnSettings::version(const Json& own)
 
     for (const SettingsSchema::Entry* e : LocalSettings::all())
     {
-        if (Json v = LocalSettings::shown(e->path, SettingsSchema::at(own, e->path)); !v.isNull())
+        if (Json shown = LocalSettings::shown(e->path, SettingsSchema::at(own, e->path)); !shown.isNull())
         {
-            seen.set(e->path, std::move(v));
+            seen.set(e->path, std::move(shown));
         }
     }
 

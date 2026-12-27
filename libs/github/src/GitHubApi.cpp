@@ -30,26 +30,26 @@ std::string GitHubApi::repoPath(const RepoRef& repo)
 
 bool GitHubApi::onApiOrigin(const GitHubConfig& config, const std::string& url)
 {
-    const auto a = base::Url::parse(url);
-    const auto b = base::Url::parse(config.apiBase);
-    return a && b && base::Url::sameOrigin(*a, *b);
+    const auto parsedUrl = base::Url::parse(url);
+    const auto otherUrl = base::Url::parse(config.apiBase);
+    return parsedUrl && otherUrl && base::Url::sameOrigin(*parsedUrl, *otherUrl);
 }
 
 io::HttpRequest GitHubApi::request(const GitHubConfig& config, const std::string& url, const std::string& accept)
 {
-    io::HttpRequest r;
-    r.url = url;
-    r.setHeader("Accept", accept);
-    r.setHeader("User-Agent", config.userAgent);
-    r.setHeader("X-GitHub-Api-Version", "2022-11-28");
+    io::HttpRequest request;
+    request.url = url;
+    request.setHeader("Accept", accept);
+    request.setHeader("User-Agent", config.userAgent);
+    request.setHeader("X-GitHub-Api-Version", "2022-11-28");
 
     if (!config.token.empty() && onApiOrigin(config, url))
     {
-        r.setHeader("Authorization", "Bearer " + config.token);
+        request.setHeader("Authorization", "Bearer " + config.token);
     }
 
-    r.timeoutMs = config.timeoutMs;
-    return r;
+    request.timeoutMs = config.timeoutMs;
+    return request;
 }
 
 } // namespace updraft

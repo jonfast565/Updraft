@@ -106,9 +106,9 @@ bool Paths::matches(std::string_view pattern, std::string_view name) const
 
 bool Paths::within(std::string_view folder, std::string_view other) const
 {
-    const std::string a = Text::lower(join(folder, ""));
-    const std::string b = Text::lower(join(other, ""));
-    return a.compare(0, b.size(), b) == 0;
+    const std::string lower = Text::lower(join(folder, ""));
+    const std::string text = Text::lower(join(other, ""));
+    return lower.compare(0, text.size(), text) == 0;
 }
 
 bool Paths::deviceName(std::string_view name)

@@ -26,8 +26,8 @@ std::optional<fleet::Serials> CommandIntake::serials(const char* setting) const
         return fleet::Serials{};
     }
 
-    const auto o = base::Json::parse(*text);
-    return o ? fleet::SerialsJson::read(*o) : std::nullopt;
+    const auto parsed = base::Json::parse(*text);
+    return parsed ? fleet::SerialsJson::read(*parsed) : std::nullopt;
 }
 
 bool CommandIntake::readable() const
@@ -39,12 +39,12 @@ fleet::VerifiedCommand CommandIntake::take(const std::string& envelope, base::Ti
 {
     auto single = serials(kSerials);
     auto byTwoPeople = serials(kSerialsOfTwo);
-    fleet::VerifiedCommand v;
-    v.error = "the last command serials in the state database are unreadable";
+    fleet::VerifiedCommand command;
+    command.error = "the last command serials in the state database are unreadable";
 
     if (!single || !byTwoPeople)
     {
-        return v;
+        return command;
     }
 
     const auto save = [&](const fleet::Command& c, bool)

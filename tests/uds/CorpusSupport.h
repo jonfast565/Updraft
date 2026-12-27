@@ -42,14 +42,14 @@ inline bool readCorpus(Corpus* c, std::string* why)
     const std::string packed = f.readAll();
     std::string text;
 
-    pkg::ZstdDecompressor z;
-    if (const auto e = z.feed(std::string_view(packed.c_str(), std::size_t(packed.size())),
-                              [&](std::string_view d)
-                              {
-                                  text.append(d);
-                                  return true;
-                              });
-        e || !z.finished())
+    pkg::ZstdDecompressor decompressor;
+    if (const auto feed = decompressor.feed(std::string_view(packed.c_str(), std::size_t(packed.size())),
+                                            [&](std::string_view d)
+                                            {
+                                                text.append(d);
+                                                return true;
+                                            });
+        feed || !decompressor.finished())
     {
         *why = "corrupt corpus";
         return false;

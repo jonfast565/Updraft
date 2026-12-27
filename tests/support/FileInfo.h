@@ -70,8 +70,8 @@ public:
     std::string canonicalFilePath() const
     {
         std::error_code ec;
-        const auto p = std::filesystem::canonical(Path::of(m_path), ec);
-        return ec ? std::string() : Path::text(p);
+        const auto canonical = std::filesystem::canonical(Path::of(m_path), ec);
+        return ec ? std::string() : Path::text(canonical);
     }
 
     std::string path() const { return Path::dirOf(m_path); }
@@ -80,29 +80,29 @@ public:
 
     std::string suffix() const
     {
-        const std::string n = fileName();
-        const auto at = n.find_last_of('.');
-        return at == std::string::npos ? std::string() : n.substr(at + 1);
+        const std::string text = fileName();
+        const auto at = text.find_last_of('.');
+        return at == std::string::npos ? std::string() : text.substr(at + 1);
     }
 
     std::string completeSuffix() const
     {
-        const std::string n = fileName();
-        const auto at = n.find('.');
-        return at == std::string::npos ? std::string() : n.substr(at + 1);
+        const std::string text = fileName();
+        const auto at = text.find('.');
+        return at == std::string::npos ? std::string() : text.substr(at + 1);
     }
 
     std::string baseName() const
     {
-        const std::string n = fileName();
-        return n.substr(0, n.find('.'));
+        const std::string text = fileName();
+        return text.substr(0, text.find('.'));
     }
 
     std::string completeBaseName() const
     {
-        const std::string n = fileName();
-        const auto at = n.find_last_of('.');
-        return at == std::string::npos ? n : n.substr(0, at);
+        const std::string text = fileName();
+        const auto at = text.find_last_of('.');
+        return at == std::string::npos ? text : text.substr(0, at);
     }
 
     std::string symLinkTarget() const { return File::symLinkTarget(m_path); }
@@ -114,7 +114,7 @@ public:
     std::chrono::system_clock::time_point lastModified() const
     {
         std::error_code ec;
-        const auto t = std::filesystem::last_write_time(Path::of(m_path), ec);
+        const auto result = std::filesystem::last_write_time(Path::of(m_path), ec);
 
         if (ec)
         {
@@ -122,7 +122,7 @@ public:
         }
 
         const auto now = std::filesystem::file_time_type::clock::now(); // libc++ has no clock_cast
-        return std::chrono::time_point_cast<std::chrono::system_clock::duration>(t - now +
+        return std::chrono::time_point_cast<std::chrono::system_clock::duration>(result - now +
                                                                                  std::chrono::system_clock::now());
     }
 

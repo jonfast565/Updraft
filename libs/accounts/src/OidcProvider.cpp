@@ -20,13 +20,13 @@ std::string OidcProvider::field(const std::string& name, const std::string& valu
 
 std::optional<OidcDiscovery> OidcProvider::knownDiscovery() const
 {
-    std::lock_guard g(m_lock);
+    std::lock_guard guard(m_lock);
     return m_discovery && m_now() - m_discoveredAt < kFresh ? m_discovery : std::nullopt;
 }
 
 std::optional<KeySet> OidcProvider::knownKeys(std::int64_t maxAge) const
 {
-    std::lock_guard g(m_lock);
+    std::lock_guard guard(m_lock);
     return m_keys && m_now() - m_keysAt < maxAge ? m_keys : std::nullopt;
 }
 
@@ -34,15 +34,15 @@ std::optional<OidcDiscovery> OidcProvider::discovery(std::string* why)
 {
     std::lock_guard one(m_fetching);
 
-    if (auto d = knownDiscovery())
+    if (auto currentKnownDiscovery = knownDiscovery())
     {
-        return d;
+        return currentKnownDiscovery;
     }
 
-    io::HttpRequest r;
-    r.url = m_config.issuer + (m_config.issuer.ends_with('/') ? "" : "/") + ".well-known/openid-configuration";
-    r.setHeader("Accept", "application/json");
-    const auto reply = m_fetch(std::move(r));
+    io::HttpRequest request;
+    request.url = m_config.issuer + (m_config.issuer.ends_with('/') ? "" : "/") + ".well-known/openid-configuration";
+    request.setHeader("Accept", "application/json");
+    const auto reply = m_fetch(std::move(request));
 
     if (reply.status != 200)
     {
@@ -50,30 +50,30 @@ std::optional<OidcDiscovery> OidcProvider::discovery(std::string* why)
         return std::nullopt;
     }
 
-    auto d = OidcDiscovery::parse(reply.body, m_config.issuer, m_config.allowLoopbackHttp, why);
-    std::lock_guard g(m_lock);
-    m_discovery = d;
+    auto discovery = OidcDiscovery::parse(reply.body, m_config.issuer, m_config.allowLoopbackHttp, why);
+    std::lock_guard guard(m_lock);
+    m_discovery = discovery;
     m_discoveredAt = m_now();
-    return d;
+    return discovery;
 }
 
 std::optional<KeySet> OidcProvider::keys(std::string* why)
 {
-    const auto d = discovery(why);
+    const auto currentDiscovery = discovery(why);
 
-    if (!d)
+    if (!currentDiscovery)
     {
         return std::nullopt;
     }
 
     std::lock_guard one(m_fetching);
 
-    if (auto k = knownKeys(kFresh))
+    if (auto currentKnownKeys = knownKeys(kFresh))
     {
-        return k;
+        return currentKnownKeys;
     }
 
-    return fetchKeys(d->keys, why);
+    return fetchKeys(currentDiscovery->keys, why);
 }
 
 // A token named a key that is not in the set. How old the set is says nothing: a provider signs with a new key from one
@@ -81,9 +81,9 @@ std::optional<KeySet> OidcProvider::keys(std::string* why)
 // `asked` is false when it was asked for that only just now, and what is known may be too old to judge by.
 std::optional<KeySet> OidcProvider::newKeys(bool* asked, std::string* why)
 {
-    const auto d = discovery(why);
+    const auto currentDiscovery = discovery(why);
 
-    if (!d)
+    if (!currentDiscovery)
     {
         return std::nullopt;
     }
@@ -92,22 +92,22 @@ std::optional<KeySet> OidcProvider::newKeys(bool* asked, std::string* why)
     const std::int64_t now = m_now();
 
     *asked = !m_newKeysAt || now - *m_newKeysAt >= kKeyRetry;
-    if (auto k = knownKeys(kFresh); k && !*asked)
+    if (auto currentKnownKeys = knownKeys(kFresh); currentKnownKeys && !*asked)
     {
-        return k;
+        return currentKnownKeys;
     }
 
     m_newKeysAt = now;
-    return fetchKeys(d->keys, why);
+    return fetchKeys(currentDiscovery->keys, why);
 }
 
 // With m_fetching held.
 std::optional<KeySet> OidcProvider::fetchKeys(const std::string& url, std::string* why)
 {
-    io::HttpRequest r;
-    r.url = url;
-    r.setHeader("Accept", "application/json");
-    const auto reply = m_fetch(std::move(r));
+    io::HttpRequest request;
+    request.url = url;
+    request.setHeader("Accept", "application/json");
+    const auto reply = m_fetch(std::move(request));
     std::string bad;
     auto set = reply.status == 200 ? KeySet::parse(reply.body, &bad) : std::nullopt;
 
@@ -116,7 +116,7 @@ std::optional<KeySet> OidcProvider::fetchKeys(const std::string& url, std::strin
         *why = "the provider's keys cannot be read" + (bad.empty() ? std::string() : " (" + bad + ")");
     }
 
-    std::lock_guard g(m_lock);
+    std::lock_guard guard(m_lock);
     m_keys = set;
     m_keysAt = m_now();
     return set;
@@ -124,9 +124,9 @@ std::optional<KeySet> OidcProvider::fetchKeys(const std::string& url, std::strin
 
 std::optional<std::string> OidcProvider::authorizeUrl(const Start& s, std::string* why)
 {
-    const auto d = discovery(why);
+    const auto currentDiscovery = discovery(why);
 
-    if (!d)
+    if (!currentDiscovery)
     {
         return std::nullopt;
     }
@@ -137,13 +137,14 @@ std::optional<std::string> OidcProvider::authorizeUrl(const Start& s, std::strin
     {
         scopes = { "openid", "profile", "email" };
 
-        if (d->offlineAccess)
+        if (currentDiscovery->offlineAccess)
         {
             scopes.push_back("offline_access");
         }
     }
 
-    std::string url = d->authorize + (d->authorize.find('?') == std::string::npos ? "?" : "&");
+    std::string url =
+        currentDiscovery->authorize + (currentDiscovery->authorize.find('?') == std::string::npos ? "?" : "&");
     url += "response_type=code&" + field("client_id", m_config.clientId) + "&" + field("redirect_uri", s.redirect) +
            "&" + field("scope", base::Text::join(scopes, " ")) + "&" + field("state", s.state) + "&" +
            field("nonce", s.nonce) + "&" + field("code_challenge", s.challenge) + "&code_challenge_method=S256";
@@ -164,17 +165,18 @@ std::optional<std::string> OidcProvider::authorizeUrl(const Start& s, std::strin
 
 io::HttpRequest OidcProvider::post(const OidcDiscovery& d, const std::string& url, std::string form) const
 {
-    io::HttpRequest r;
-    r.method = "POST";
-    r.url = url;
-    r.setHeader("Content-Type", "application/x-www-form-urlencoded");
-    r.setHeader("Accept", "application/json");
+    io::HttpRequest request;
+    request.method = "POST";
+    request.url = url;
+    request.setHeader("Content-Type", "application/x-www-form-urlencoded");
+    request.setHeader("Accept", "application/json");
     const bool header = !m_config.clientSecret.empty() && !d.secretInBody;
 
     if (header)
     {
-        r.setHeader("Authorization", "Basic " + base::Crypto::toBase64(Url::percentEncode(m_config.clientId) + ":" +
-                                                                       Url::percentEncode(m_config.clientSecret)));
+        request.setHeader("Authorization",
+                          "Basic " + base::Crypto::toBase64(Url::percentEncode(m_config.clientId) + ":" +
+                                                            Url::percentEncode(m_config.clientSecret)));
     }
     else
     {
@@ -186,8 +188,8 @@ io::HttpRequest OidcProvider::post(const OidcDiscovery& d, const std::string& ur
         form += "&" + field("client_secret", m_config.clientSecret);
     }
 
-    r.body = std::move(form);
-    return r;
+    request.body = std::move(form);
+    return request;
 }
 
 OidcProvider::Tokens OidcProvider::redeem(const std::string& code, const std::string& verifier,
@@ -202,30 +204,30 @@ OidcProvider::Tokens OidcProvider::redeem(const std::string& code, const std::st
 // refused.
 OidcProvider::Tokens OidcProvider::renew(const std::string& refreshToken, const std::string& subject)
 {
-    Tokens t = exchange("grant_type=refresh_token&" + field("refresh_token", refreshToken), std::nullopt);
+    Tokens tokens = exchange("grant_type=refresh_token&" + field("refresh_token", refreshToken), std::nullopt);
 
-    if (t.kind == Tokens::Kind::Ok && t.claims["sub"].asString() != subject)
+    if (tokens.kind == Tokens::Kind::Ok && tokens.claims["sub"].asString() != subject)
     {
-        return { Tokens::Kind::Refused, {}, std::move(t.refresh), "the renewed ID token is about someone else" };
+        return { Tokens::Kind::Refused, {}, std::move(tokens.refresh), "the renewed ID token is about someone else" };
     }
 
-    return t;
+    return tokens;
 }
 
 OidcProvider::Tokens OidcProvider::exchange(std::string form, const std::optional<std::string>& nonce)
 {
     std::string why;
-    const auto d = discovery(&why);
+    const auto currentDiscovery = discovery(&why);
 
-    if (!d)
+    if (!currentDiscovery)
     {
         return { Tokens::Kind::Unavailable, {}, {}, why };
     }
 
-    const auto reply = m_fetch(post(*d, d->token, std::move(form)));
-    const auto j = Json::parse(reply.body, nullptr, OidcJson::kShallow);
+    const auto reply = m_fetch(post(*currentDiscovery, currentDiscovery->token, std::move(form)));
+    const auto parsed = Json::parse(reply.body, nullptr, OidcJson::kShallow);
 
-    if (reply.status == 0 || reply.status >= 500 || !j || !j->isObject())
+    if (reply.status == 0 || reply.status >= 500 || !parsed || !parsed->isObject())
     {
         return { Tokens::Kind::Unavailable, {}, {}, "the provider gave no usable answer" };
     }
@@ -234,7 +236,7 @@ OidcProvider::Tokens OidcProvider::exchange(std::string form, const std::optiona
     {
         // the grant is dead (the person was disabled, signed out or has to act); anything else is about this server's
         // set-up
-        const std::string& error = (*j)["error"].asString();
+        const std::string& error = (*parsed)["error"].asString();
         const bool person = error == "invalid_grant" || error == "interaction_required" || error == "login_required" ||
                             error == "consent_required" || error == "access_denied";
         return person ? Tokens{ Tokens::Kind::Refused, {}, {}, "the provider refused the sign-in" }
@@ -247,15 +249,15 @@ OidcProvider::Tokens OidcProvider::exchange(std::string form, const std::optiona
                       };
     }
 
-    const std::string& refresh = (*j)["refresh_token"].asString();
-    Tokens t = check((*j)["id_token"].asString(), nonce);
+    const std::string& refresh = (*parsed)["refresh_token"].asString();
+    Tokens tokens = check((*parsed)["id_token"].asString(), nonce);
 
     if (refresh.size() <= 16 * 1024)
     {
-        t.refresh = refresh; // of a refused one too: it is given back
+        tokens.refresh = refresh; // of a refused one too: it is given back
     }
 
-    return t;
+    return tokens;
 }
 
 OidcProvider::Tokens OidcProvider::check(const std::string& idToken, const std::optional<std::string>& nonce)
@@ -282,9 +284,9 @@ OidcProvider::Tokens OidcProvider::check(const std::string& idToken, const std::
         return { Tokens::Kind::Unavailable, {}, {}, why };
     }
 
-    auto r = IdToken::verify(idToken, *set, expect);
+    auto verified = IdToken::verify(idToken, *set, expect);
 
-    if (r.unknownKey)
+    if (verified.unknownKey)
     {
         bool asked = false;
         set = newKeys(&asked, &why);
@@ -294,9 +296,9 @@ OidcProvider::Tokens OidcProvider::check(const std::string& idToken, const std::
             return { Tokens::Kind::Unavailable, {}, {}, why };
         }
 
-        r = IdToken::verify(idToken, *set, expect);
+        verified = IdToken::verify(idToken, *set, expect);
 
-        if (r.unknownKey && !asked)
+        if (verified.unknownKey && !asked)
         {
             return
             {
@@ -308,27 +310,28 @@ OidcProvider::Tokens OidcProvider::check(const std::string& idToken, const std::
         }
     }
 
-    if (!r.claims)
+    if (!verified.claims)
     {
-        return { Tokens::Kind::Refused, {}, {}, r.why };
+        return { Tokens::Kind::Refused, {}, {}, verified.why };
     }
 
-    return { Tokens::Kind::Ok, std::move(*r.claims), {}, {} };
+    return { Tokens::Kind::Ok, std::move(*verified.claims), {}, {} };
 }
 
 void OidcProvider::revoke(const std::string& refreshToken)
 {
     std::string why;
-    const auto d = discovery(&why);
-    if (d && !d->revoke.empty())
+    const auto currentDiscovery = discovery(&why);
+    if (currentDiscovery && !currentDiscovery->revoke.empty())
     {
-        m_fetch(post(*d, d->revoke, field("token", refreshToken) + "&token_type_hint=refresh_token"));
+        m_fetch(post(*currentDiscovery, currentDiscovery->revoke,
+                     field("token", refreshToken) + "&token_type_hint=refresh_token"));
     }
 }
 
 std::string OidcProvider::signOutUrl() const
 {
-    std::lock_guard g(m_lock);
+    std::lock_guard guard(m_lock);
 
     if (!m_discovery || m_discovery->endSession.empty())
     {

@@ -42,25 +42,25 @@ bool Reg::open(const OpEnv& env, std::string* err)
 bool Reg::put(OpEnv& env, const std::string& op, const std::string& key, const std::string& name, const RegValue& v,
               OpOutcome* out, bool owned)
 {
-    Reg c;
+    Reg reg;
     std::string err;
 
-    if (!c.open(env, &err))
+    if (!reg.open(env, &err))
     {
         *out = OpOutcome::fail(err);
         return false;
     }
 
     RegValue old;
-    const bool had = c.get(key, name, &old);
-    const bool keyExisted = c.keyExists(key);
-    if (!env.record(op, { key, name }, c.valueUndo(key, name, had ? &old : nullptr, keyExisted)))
+    const bool had = reg.get(key, name, &old);
+    const bool keyExisted = reg.keyExists(key);
+    if (!env.record(op, { key, name }, reg.valueUndo(key, name, had ? &old : nullptr, keyExisted)))
     {
         *out = env.abortOutcome();
         return false;
     }
 
-    if (!c.set(key, name, v, &err))
+    if (!reg.set(key, name, v, &err))
     {
         *out = OpOutcome::fail(err);
         return false;

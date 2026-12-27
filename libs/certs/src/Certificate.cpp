@@ -18,10 +18,11 @@ constexpr const char* kUsageBase = "2.25.164267968751687244820210641082084361560
 Handles::Cert decode(std::string_view der)
 {
     const auto* p = reinterpret_cast<const unsigned char*>(der.data());
-    Handles::Cert x(d2i_X509(nullptr, &p, long(der.size())));
+    Handles::Cert cert(d2i_X509(nullptr, &p, long(der.size())));
     ERR_clear_error();
-    return x && p == reinterpret_cast<const unsigned char*>(der.data()) + der.size() ? std::move(x)
-                                                                                     : nullptr; // and nothing after it
+    return cert && p == reinterpret_cast<const unsigned char*>(der.data()) + der.size()
+               ? std::move(cert)
+               : nullptr; // and nothing after it
 }
 
 std::string oidText(const ASN1_OBJECT* o)
@@ -52,9 +53,9 @@ std::optional<std::string> usage(X509* x)
 
 std::optional<Certificate::Kind> kindOf(X509* x)
 {
-    const auto u = usage(x);
+    const auto currentUsage = usage(x);
 
-    if (!u)
+    if (!currentUsage)
     {
         return std::nullopt;
     }
@@ -65,7 +66,7 @@ std::optional<Certificate::Kind> kindOf(X509* x)
         Certificate::Kind::Automation
     })
     {
-        if (*u == Certificate::usageOf(k))
+        if (*currentUsage == Certificate::usageOf(k))
         {
             return k;
         }
@@ -125,51 +126,51 @@ std::optional<Certificate> Certificate::parse(std::string_view der, std::string*
         return std::nullopt;
     };
 
-    const Handles::Cert x = der.empty() || der.size() > kMaxDer ? nullptr : decode(der);
+    const Handles::Cert cert = der.empty() || der.size() > kMaxDer ? nullptr : decode(der);
 
-    if (!x)
+    if (!cert)
     {
         return fail("it is not a certificate");
     }
 
-    const std::uint32_t flags = X509_get_extension_flags(x.get());
+    const std::uint32_t flags = X509_get_extension_flags(cert.get());
 
     if (flags & (EXFLAG_INVALID | EXFLAG_CRITICAL))
     {
         return fail("it has extensions this version does not know");
     }
 
-    Certificate c;
-    c.m_der = der;
-    c.m_key = Ossl::rawPublicKey(X509_get0_pubkey(x.get()));
+    Certificate certificate;
+    certificate.m_der = der;
+    certificate.m_key = Ossl::rawPublicKey(X509_get0_pubkey(cert.get()));
 
-    if (c.m_key.empty() || X509_get_signature_nid(x.get()) != NID_ED25519)
+    if (certificate.m_key.empty() || X509_get_signature_nid(cert.get()) != NID_ED25519)
     {
         return fail("it is not an Ed25519 certificate");
     }
 
-    const auto name = Ossl::commonName(X509_get_subject_name(x.get()));
-    const auto from = Ossl::time(X509_get0_notBefore(x.get()));
-    const auto until = Ossl::time(X509_get0_notAfter(x.get()));
+    const auto name = Ossl::commonName(X509_get_subject_name(cert.get()));
+    const auto from = Ossl::time(X509_get0_notBefore(cert.get()));
+    const auto until = Ossl::time(X509_get0_notAfter(cert.get()));
 
     if (!name || !from || !until || *from >= *until)
     {
         return fail("its name or its dates are not valid");
     }
 
-    const auto kind = kindOf(x.get());
-    c.m_ca = flags & EXFLAG_CA;
+    const auto kind = kindOf(cert.get());
+    certificate.m_ca = flags & EXFLAG_CA;
 
-    if (!kind || !issuingFits(x.get(), *kind, c.m_ca))
+    if (!kind || !issuingFits(cert.get(), *kind, certificate.m_ca))
     {
         return fail("it is not one of Updraft's certificates");
     }
 
-    c.m_name = *name;
-    c.m_kind = *kind;
-    c.m_from = *from;
-    c.m_until = *until;
-    return c;
+    certificate.m_name = *name;
+    certificate.m_kind = *kind;
+    certificate.m_from = *from;
+    certificate.m_until = *until;
+    return certificate;
 }
 
 std::optional<Certificate> Certificate::parsePem(std::string_view pem, std::string* why)
@@ -231,20 +232,20 @@ std::string Certificate::pem() const
 
 bool Certificate::issuedBy(const Certificate& issuer) const
 {
-    const Handles::Cert x = decode(m_der);
+    const Handles::Cert cert = decode(m_der);
     const Handles::Cert by = decode(issuer.m_der);
 
-    if (!x || !by || !issuer.m_ca)
+    if (!cert || !by || !issuer.m_ca)
     {
         return false;
     }
 
-    if (X509_NAME_cmp(X509_get_issuer_name(x.get()), X509_get_subject_name(by.get())) != 0)
+    if (X509_NAME_cmp(X509_get_issuer_name(cert.get()), X509_get_subject_name(by.get())) != 0)
     {
         return false;
     }
 
-    const bool good = X509_verify(x.get(), X509_get0_pubkey(by.get())) == 1;
+    const bool good = X509_verify(cert.get(), X509_get0_pubkey(by.get())) == 1;
     ERR_clear_error();
     return good;
 }
@@ -252,29 +253,29 @@ bool Certificate::issuedBy(const Certificate& issuer) const
 std::string Certificate::mismatch(const Certificate& root, const Account& a, const AccountCertificate& listed)
 {
     std::string why;
-    const auto c = parse(listed.x509, &why);
+    const auto parsed = parse(listed.x509, &why);
 
-    if (!c)
+    if (!parsed)
     {
         return why;
     }
 
-    if (!c->issuedBy(root))
+    if (!parsed->issuedBy(root))
     {
         return "it was not issued by the root itself";
     }
 
-    if (c->m_name != a.id)
+    if (parsed->m_name != a.id)
     {
-        return "it is for '" + c->m_name + "'";
+        return "it is for '" + parsed->m_name + "'";
     }
 
-    if (c->m_kind != kindFor(a.kind))
+    if (parsed->m_kind != kindFor(a.kind))
     {
         return "it is of another kind";
     }
 
-    if (c->m_key != listed.key || c->m_from != listed.from || c->m_until != listed.until)
+    if (parsed->m_key != listed.key || parsed->m_from != listed.from || parsed->m_until != listed.until)
     {
         return "the trust file says something else about it";
     }

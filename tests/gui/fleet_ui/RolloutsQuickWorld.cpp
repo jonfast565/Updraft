@@ -40,10 +40,10 @@ RolloutsQuickWorld::RolloutsQuickWorld(bool knows)
     QString err;
     REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
     REQUIRE(base::Fs::writeFileAtomic(path("publisher.key"), base::Crypto::toBase64(pair.secretKey)));
-    publish::PolicyEditor e = publish::PolicyEditor::empty();
-    REQUIRE(e.promote("acme-app", "stable", "2.0.0").empty());
-    const auto s = e.finish(pair.secretKey, nullptr);
-    REQUIRE((publish::PolicyFile{ s->json, s->signature }.write(path("channels.json"), nullptr)));
+    publish::PolicyEditor editor = publish::PolicyEditor::empty();
+    REQUIRE(editor.promote("acme-app", "stable", "2.0.0").empty());
+    const auto result = editor.finish(pair.secretKey, nullptr);
+    REQUIRE((publish::PolicyFile{ result->json, result->signature }.write(path("channels.json"), nullptr)));
 
     for (int i = 0; i < 8; ++i)
     {
@@ -64,17 +64,17 @@ RolloutsQuickWorld::RolloutsQuickWorld(bool knows)
 
 QString RolloutsQuickWorld::plan(int soak) const
 {
-    rollout::Plan p = plans->fresh();
-    p.name = "acme-app 2.1.0";
-    p.version = rollout::VersionChange{ "acme-app", "2.1.0", "stable", path("channels.json") };
+    rollout::Plan plan = plans->fresh();
+    plan.name = "acme-app 2.1.0";
+    plan.version = rollout::VersionChange{ "acme-app", "2.1.0", "stable", path("channels.json") };
 
-    p.rings =
+    plan.rings =
     {
         *rollout::PlanCodec::ringFromText("group:canary,soak=" + std::to_string(soak) + "m,min-results=1"),
         *rollout::PlanCodec::ringFromText("everyone")
     };
 
-    REQUIRE(plans->save(p));
+    REQUIRE(plans->save(plan));
     UPDRAFT_TRY(staged()->list()->count() == 1 && !staged()->approve().isEmpty(), 10000);
     return staged()->chosen();
 }
@@ -92,9 +92,9 @@ void RolloutsQuickWorld::approveFirst() const
 
 void RolloutsQuickWorld::type(const QString& field, const QString& text) const
 {
-    QQuickItem* f = test::QuickLook::item(w(), field);
-    REQUIRE_MESSAGE(f, qPrintable(field));
-    f->forceActiveFocus();
+    QQuickItem* item = test::QuickLook::item(w(), field);
+    REQUIRE_MESSAGE(item, qPrintable(field));
+    item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
 
     for (const QChar c : text)
@@ -108,12 +108,12 @@ void RolloutsQuickWorld::type(const QString& field, const QString& text) const
 fleet::Command RolloutsQuickWorld::command(fleet::CommandAction a, const std::string& product,
                                            const std::string& version) const
 {
-    fleet::Command c = test::Operators::script(100, machine(0));
-    c.action = a;
-    c.script = {};
-    c.product = product;
-    c.version = version;
-    c.machines.clear();
-    c.allMachines = true;
-    return c;
+    fleet::Command command = test::Operators::script(100, machine(0));
+    command.action = a;
+    command.script = {};
+    command.product = product;
+    command.version = version;
+    command.machines.clear();
+    command.allMachines = true;
+    return command;
 }

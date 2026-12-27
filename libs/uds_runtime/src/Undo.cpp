@@ -48,35 +48,35 @@ Undo::Action Undo::makeDir(const std::string& p, int m)
 
 void Undo::registerKind(const std::string& kind, Handler handler)
 {
-    KindTable& r = KindTable::get();
-    const std::lock_guard g(r.lock);
-    r.handlers[kind] = std::move(handler);
+    KindTable& table = KindTable::get();
+    const std::lock_guard guard(table.lock);
+    table.handlers[kind] = std::move(handler);
 }
 
 std::string Undo::apply(const Action& action)
 {
-    const std::string k = action["k"].asString();
-    Handler h;
+    const std::string text = action["k"].asString();
+    Handler handler;
 
     {
-        KindTable& r = KindTable::get();
-        const std::lock_guard g(r.lock);
+        KindTable& table = KindTable::get();
+        const std::lock_guard guard(table.lock);
 
-        if (const auto it = r.handlers.find(k); it != r.handlers.end())
+        if (const auto it = table.handlers.find(text); it != table.handlers.end())
         {
-            h = it->second;
+            handler = it->second;
         }
     }
 
-    if (h)
+    if (handler)
     {
-        return h(action);
+        return handler(action);
     }
 
     bool handled = false;
-    const std::string r =
+    const std::string result =
         applyPlatformUndo(action, &handled); // reg_value / reg_tree / service_remove / os_cmd / ls_default
-    return handled ? r : "unknown undo action '" + k + "'";
+    return handled ? result : "unknown undo action '" + text + "'";
 }
 
 } // namespace updraft::uds

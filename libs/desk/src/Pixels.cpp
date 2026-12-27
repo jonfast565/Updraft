@@ -15,11 +15,11 @@ void Pixels::drawPointer(Picture* onto, const PointerShape& p, int x, int y)
         return;
     }
 
-    const Rect r = Rect{ x, y, p.width, p.height }.clipped(onto->width(), onto->height());
-    for (int py = r.y; py < r.y + r.height; ++py)
+    const Rect rect = Rect{ x, y, p.width, p.height }.clipped(onto->width(), onto->height());
+    for (int py = rect.y; py < rect.y + rect.height; ++py)
     {
-        std::uint8_t* to = onto->data() + std::ptrdiff_t(py) * onto->stride() + r.x * 4;
-        for (int px = r.x; px < r.x + r.width; ++px, to += 4)
+        std::uint8_t* to = onto->data() + std::ptrdiff_t(py) * onto->stride() + rect.x * 4;
+        for (int px = rect.x; px < rect.x + rect.width; ++px, to += 4)
         {
             const std::size_t i = std::size_t(py - y) * std::size_t(p.width) + std::size_t(px - x);
 
@@ -107,11 +107,11 @@ std::shared_ptr<Picture> Pixels::fromNv12(const std::uint8_t* y, const std::uint
 
 void Pixels::copy(const std::uint8_t* from, int fromStride, Picture* to, const Rect& area)
 {
-    const Rect r = area.clipped(to->width(), to->height());
-    for (int y = r.y; y < r.y + r.height; ++y)
+    const Rect rect = area.clipped(to->width(), to->height());
+    for (int y = rect.y; y < rect.y + rect.height; ++y)
     {
-        std::memcpy(to->data() + std::ptrdiff_t(y) * to->stride() + r.x * 4,
-                    from + std::ptrdiff_t(y) * fromStride + r.x * 4, std::size_t(r.width) * 4);
+        std::memcpy(to->data() + std::ptrdiff_t(y) * to->stride() + rect.x * 4,
+                    from + std::ptrdiff_t(y) * fromStride + rect.x * 4, std::size_t(rect.width) * 4);
     }
 }
 

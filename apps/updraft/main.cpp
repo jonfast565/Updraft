@@ -61,20 +61,20 @@ int main(int argc, char** argv)
     QGuiApplication::setDesktopFileName("updraft");     // Linux: the entry with its name and icon
     QApplication::setWindowIcon(ui_style::brandIcon()); // dialogs and the window fallback (Linux, Windows taskbar)
     QApplication::setQuitOnLastWindowClosed(false);     // lives in the tray
-    QCommandLineParser p;
-    p.addHelpOption();
-    p.addVersionOption();
-    p.addOptions(
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addOptions(
     {
         { "embedded-agent", "Run the update agent inside this process (user scope)" },
         { "config", "Agent configuration for --embedded-agent", "file" },
         { "socket", "Connect to this IPC socket instead of the default agents", "name" },
         { "show", "Open the main window at startup" }
     });
-    p.process(app);
+    parser.process(app);
     ui::SingleInstance instance;
 
-    if (!p.isSet("socket") && !p.isSet("embedded-agent") && !instance.claim())
+    if (!parser.isSet("socket") && !parser.isSet("embedded-agent") && !instance.claim())
     {
         return 0; // the running one shows itself
     }
@@ -82,17 +82,17 @@ int main(int argc, char** argv)
     io::QtReactor reactor; // the embedded agent's loop (before it, so it goes last)
     std::unique_ptr<EmbeddedAgent> embedded;
     QStringList candidates =
-        p.isSet("socket")
-            ? QStringList{ p.value("socket") }
+        parser.isSet("socket")
+            ? QStringList{ parser.value("socket") }
             : QStringList
             {
                 QString::fromStdString(base::AppPaths::ipcSocketName(base::AppPaths::Scope::System)),
                 QString::fromStdString(base::AppPaths::ipcSocketName(base::AppPaths::Scope::User))
             };
 
-    if (p.isSet("embedded-agent"))
+    if (parser.isSet("embedded-agent"))
     {
-        embedded = std::make_unique<EmbeddedAgent>(reactor, p.value("config").toStdString());
+        embedded = std::make_unique<EmbeddedAgent>(reactor, parser.value("config").toStdString());
 
         if (std::string why; !embedded->start(&why))
         {
@@ -130,8 +130,8 @@ int main(int argc, char** argv)
     QObject::connect(window.desk()->help(), &ui::HelpDesk::changed, &tray, goOn);
     const auto showRights = [&tray, &window]
     {
-        const ui::RightsDesk* r = window.desk()->rights();
-        tray.setRights(r->running() ? r->line() : QString());
+        const ui::RightsDesk* rights = window.desk()->rights();
+        tray.setRights(rights->running() ? rights->line() : QString());
     };
 
     QObject::connect(window.desk()->rights(), &ui::RightsDesk::changed, &tray, showRights);
@@ -228,7 +228,7 @@ int main(int argc, char** argv)
     messages.start();
 
     const bool inTray = tray.showWhenAvailable();
-    if (!inTray || p.isSet("show"))
+    if (!inTray || parser.isSet("show"))
     {
         window.show(); // no tray yet (logon) or at all (some Linux desktops): the window
     }

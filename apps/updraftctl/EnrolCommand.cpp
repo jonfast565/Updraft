@@ -30,8 +30,8 @@ const char* const kText =
 
 CommandLine EnrolCommand::options()
 {
-    CommandLine p("updraftctl fleet init", "A config for the agent");
-    p.add({ "policy-repo", "owner/repo", "The GitHub repository with the approved policy", "" })
+    CommandLine line("updraftctl fleet init", "A config for the agent");
+    line.add({ "policy-repo", "owner/repo", "The GitHub repository with the approved policy", "" })
         .add(
         {
             "source", "url",
@@ -61,7 +61,7 @@ CommandLine EnrolCommand::options()
                 ""
             })
         .add({ "out", "file", "The file to write", "agent.json", { "o" } });
-    return p;
+    return line;
 }
 
 int EnrolCommand::bad(const std::string& why)
@@ -72,37 +72,37 @@ int EnrolCommand::bad(const std::string& why)
 
 int EnrolCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    return EnrolCommand(p).write();
+    return EnrolCommand(line).write();
 }
 
 int EnrolCommand::write() const
 {
     std::string why;
-    Json o;
+    Json json;
     const bool old = m_p.isSet("old");
 
-    if (!(old ? forOld(&o, &why) : forAgent(&o, &why)))
+    if (!(old ? forOld(&json, &why) : forAgent(&json, &why)))
     {
         return bad(why);
     }
 
     const std::string file = old && !m_p.isSet("out") ? "config.jsn" : m_p.value("out");
 
-    if (const int code = save(o.dump(2) + "\n", file); code != kOk)
+    if (const int code = save(json.dump(2) + "\n", file); code != kOk)
     {
         return code;
     }
@@ -262,14 +262,14 @@ void EnrolCommand::products(Json* o) const
     for (const std::string& g : m_p.values("product"))
     {
         const std::size_t eq = g.find('=');
-        Json p = Json().set("name", g.substr(0, eq)).set("channel", "stable");
+        Json json = Json().set("name", g.substr(0, eq)).set("channel", "stable");
 
         if (eq != std::string::npos)
         {
-            p.set("repo", g.substr(eq + 1));
+            json.set("repo", g.substr(eq + 1));
         }
 
-        list.push(p);
+        list.push(json);
     }
 
     o->set("products", list);
@@ -299,17 +299,17 @@ void EnrolCommand::report(Json* o) const
         return;
     }
 
-    Json r = Json()
-                 .set("url", serverUrl() + "/v1/report")
-                 .set("commands", false)
-                 .set("telemetry", false)
-                 .set("identify", true)
-                 .set("posture", false)
-                 .set("live", false)
-                 .set("install_logs", false)
-                 .set("software", false)
-                 .set("requests", false);
-    o->set("report", r);
+    Json json = Json()
+                    .set("url", serverUrl() + "/v1/report")
+                    .set("commands", false)
+                    .set("telemetry", false)
+                    .set("identify", true)
+                    .set("posture", false)
+                    .set("live", false)
+                    .set("install_logs", false)
+                    .set("software", false)
+                    .set("requests", false);
+    o->set("report", json);
 }
 
 void EnrolCommand::switchedOff(Json* o)

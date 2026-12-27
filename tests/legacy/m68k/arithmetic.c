@@ -186,33 +186,33 @@ static int fields(void)
 
     for (int n = 0; n < 1500; ++n)
     {
-        Field a;
-        Field b;
-        Field x;
-        Field y;
+        Field field;
+        Field otherField;
+        Field nextField;
+        Field thirdField;
 
         for (int i = 0; i < 10; ++i)
         {
-            a[i] = piece(n / 9 % 9, i);
-            b[i] = piece(n % 9, i);
+            field[i] = piece(n / 9 % 9, i);
+            otherField[i] = piece(n % 9, i);
         }
 
-        plain(x, a, b);
-        updraft_fe_mul(y, a, b);
+        plain(nextField, field, otherField);
+        updraft_fe_mul(thirdField, field, otherField);
 
         for (int i = 0; i < 10; ++i)
         {
-            wrong += y[i] < 0 || y[i] > (1 << bits(i)) - 1 + (i ? 0 : 19);
+            wrong += thirdField[i] < 0 || thirdField[i] > (1 << bits(i)) - 1 + (i ? 0 : 19);
         }
 
-        only(x);
-        only(y);
-        wrong += memcmp(x, y, sizeof x) != 0;
-        plain(x, a, a);
-        updraft_fe_sq(y, a);
-        only(x);
-        only(y);
-        wrong += memcmp(x, y, sizeof x) != 0;
+        only(nextField);
+        only(thirdField);
+        wrong += memcmp(nextField, thirdField, sizeof nextField) != 0;
+        plain(nextField, field, field);
+        updraft_fe_sq(thirdField, field);
+        only(nextField);
+        only(thirdField);
+        wrong += memcmp(nextField, thirdField, sizeof nextField) != 0;
     }
 
     return wrong;

@@ -26,11 +26,11 @@ struct Linux
 
     static Outcome printed(std::string text, int exitCode = 0)
     {
-        Outcome o;
-        o.started = true;
-        o.exitCode = exitCode;
-        o.output = std::move(text);
-        return o;
+        Outcome outcome;
+        outcome.started = true;
+        outcome.exitCode = exitCode;
+        outcome.output = std::move(text);
+        return outcome;
     }
 
     test::TempDir dir;
@@ -51,10 +51,10 @@ struct Linux
 
     void swap(const std::string& path, const std::string& a, const std::string& b)
     {
-        std::string s = text(path);
-        const auto i = s.find(a);
-        REQUIRE_MESSAGE(i != std::string::npos, a << " in " << s);
-        put(path, s.replace(i, a.size(), b));
+        std::string currentText = text(path);
+        const auto found = currentText.find(a);
+        REQUIRE_MESSAGE(found != std::string::npos, a << " in " << currentText);
+        put(path, currentText.replace(found, a.size(), b));
     }
 
     Outcome run(const std::string& tool, const std::vector<std::string>& args);
@@ -65,8 +65,8 @@ struct Linux
 
     std::string change(Op op, const std::string& name, unsigned own = 0)
     {
-        LinuxAccounts s = system(own);
-        const auto o = AccountSystem::carryOut(s, { op, name });
-        return o.outcome + (o.code.empty() ? "" : " " + o.code);
+        LinuxAccounts accounts = system(own);
+        const auto carryOut = AccountSystem::carryOut(accounts, { op, name });
+        return carryOut.outcome + (carryOut.code.empty() ? "" : " " + carryOut.code);
     }
 };

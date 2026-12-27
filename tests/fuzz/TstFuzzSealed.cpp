@@ -37,8 +37,8 @@ public:
         for (int i = 0; i < kBinaryIters; ++i)
         {
             const std::string bytes = mutate(rng, seed);
-            const auto o = SealedLetter::open(m_me.secretKey, "place", bytes);
-            REQUIRE((!o.text || (o.mine && *o.text == "true words")));
+            const auto opened = SealedLetter::open(m_me.secretKey, "place", bytes);
+            REQUIRE((!opened.text || (opened.mine && *opened.text == "true words")));
             REQUIRE(SealedLetter::readers(bytes) <= SealedLetter::kMaxReaders);
         }
     }
@@ -46,32 +46,32 @@ public:
     void commands()
     {
         ::updraft::test::Random rng(0x5EA1);
-        fleet::Command c;
-        c.id = "c1";
-        c.account = "alex";
-        c.serial = 5;
-        c.action = fleet::CommandAction::RunScript;
-        c.issued = base::Time::now();
-        c.expires = c.issued + std::chrono::hours(1);
-        c.script.interpreter = "sh";
-        c.script.body = "echo";
-        const auto built = ScriptSealer::seal(c, { { kMachine, m_machine.publicKey } }, {}, m_me.secretKey);
+        fleet::Command command;
+        command.id = "c1";
+        command.account = "alex";
+        command.serial = 5;
+        command.action = fleet::CommandAction::RunScript;
+        command.issued = base::Time::now();
+        command.expires = command.issued + std::chrono::hours(1);
+        command.script.interpreter = "sh";
+        command.script.body = "echo";
+        const auto built = ScriptSealer::seal(command, { { kMachine, m_machine.publicKey } }, {}, m_me.secretKey);
         REQUIRE_MESSAGE(built.command, built.error);
 
         const std::string seed = fleet::CommandCodec::encode(*built.command);
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto d = fleet::CommandCodec::decode(mutate(rng, seed));
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, seed));
 
-            if (!d || d->sealedScript.empty())
+            if (!decoded || decoded->sealedScript.empty())
             {
                 continue;
             }
 
-            REQUIRE((!d->allMachines && d->hostGroups.empty() &&
-                     d->machines.size() < SealedLetter::readers(d->sealedScript)));
-            const auto s = ScriptSealer::open(*d, m_machine.secretKey, nullptr);
-            REQUIRE((!s || s->body == "echo")); // the script as it was, or none
+            REQUIRE((!decoded->allMachines && decoded->hostGroups.empty() &&
+                     decoded->machines.size() < SealedLetter::readers(decoded->sealedScript)));
+            const auto opened = ScriptSealer::open(*decoded, m_machine.secretKey, nullptr);
+            REQUIRE((!opened || opened->body == "echo")); // the script as it was, or none
         }
     }
 
@@ -110,9 +110,9 @@ public:
                 return std::vector<std::string>{ m_machine.publicKey };
             };
 
-            PageReader r(machineKeys);
-            REQUIRE(r.addKey(m_me.secretKey));
-            r.expect("c1");
+            PageReader reader(machineKeys);
+            REQUIRE(reader.addKey(m_me.secretKey));
+            reader.expect("c1");
             const auto page = Json::parse(mutate(rng, seed));
 
             if (!page)
@@ -120,13 +120,13 @@ public:
                 continue;
             }
 
-            const Json got = r.read(path, *page);
+            const Json got = reader.read(path, *page);
             for (const Json& c : got["chunks"].array())
             {
                 UPDRAFT_COMPARE(c["data"].asString(), std::string("true words")); // nothing invented is shown
             }
 
-            r.read(mutate(rng, path), *page);
+            reader.read(mutate(rng, path), *page);
         }
     }
 
@@ -142,8 +142,9 @@ public:
             SealedFiles::seal("c1", kMachine, "an archive", { m_me.publicKey }, sign, SealedLetter::random());
         for (int i = 0; i < kBinaryIters; ++i)
         {
-            const auto o = SealedFiles::open("c1", kMachine, mutate(rng, seed), m_me.secretKey);
-            REQUIRE((!o || (o->archive == "an archive" && o->from({ m_machine.publicKey }))));
+            const auto currentFiles = SealedFiles::open("c1", kMachine, mutate(rng, seed), m_me.secretKey);
+            REQUIRE((!currentFiles ||
+                     (currentFiles->archive == "an archive" && currentFiles->from({ m_machine.publicKey }))));
         }
     }
 

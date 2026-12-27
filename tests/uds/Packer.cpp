@@ -115,14 +115,14 @@ base::Json Packer::walk(const base::Json& j, const std::vector<std::pair<std::st
 
     if (j.isArray())
     {
-        base::Json a = base::Json::Array();
+        base::Json array = base::Json::Array();
 
         for (const base::Json& x : j.array())
         {
-            a.push(walk(x, roots));
+            array.push(walk(x, roots));
         }
 
-        return a;
+        return array;
     }
 
     if (!j.isObject())
@@ -130,12 +130,12 @@ base::Json Packer::walk(const base::Json& j, const std::vector<std::pair<std::st
         return j;
     }
 
-    base::Json o = base::Json::Object();
+    base::Json object = base::Json::Object();
 
     for (const auto& [k, v] : j.object())
     {
-        o.set(replaced(k, roots), walk(v, roots));
+        object.set(replaced(k, roots), walk(v, roots));
     }
 
-    return o;
+    return object;
 }

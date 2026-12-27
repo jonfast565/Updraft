@@ -37,9 +37,9 @@ bool DnsmasqProgram::runsAsRoot()
 
 DnsmasqProgram::Places DnsmasqProgram::here()
 {
-    DnsmasqProgram::Places p;
-    p.root = runsAsRoot();
-    return p;
+    DnsmasqProgram::Places places;
+    places.root = runsAsRoot();
+    return places;
 }
 
 DnsmasqProgram::DnsmasqProgram()

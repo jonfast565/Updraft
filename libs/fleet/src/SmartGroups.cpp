@@ -44,7 +44,7 @@ std::optional<SmartGroups> SmartGroups::parse(const Json& list, std::string* why
 
     for (const Json& o : list.array())
     {
-        const Group g
+        const Group group
         {
             o["id"].asString(),
             o["name"].asString(),
@@ -56,12 +56,12 @@ std::optional<SmartGroups> SmartGroups::parse(const Json& list, std::string* why
             return refuse("a smart group has an id, a name and a condition");
         }
 
-        if (!MachineCategories::validId(g.id))
+        if (!MachineCategories::validId(group.id))
         {
             return refuse("the id of a smart group is lower-case letters, digits, '_' or '-'");
         }
 
-        if (!MachineCategories::validName(g.name))
+        if (!MachineCategories::validName(group.name))
         {
             return refuse("the name of a smart group is one line of at most " +
                           std::to_string(MachineCategories::kMaxNameChars) + " characters");
@@ -69,18 +69,18 @@ std::optional<SmartGroups> SmartGroups::parse(const Json& list, std::string* why
 
         for (const Group& had : out.m_all)
         {
-            if (had.id == g.id || Text::lower(had.name) == Text::lower(g.name))
+            if (had.id == group.id || Text::lower(had.name) == Text::lower(group.name))
             {
-                return refuse("there are two smart groups \"" + g.name + "\"");
+                return refuse("there are two smart groups \"" + group.name + "\"");
             }
         }
 
-        if (const std::string bad = whereProblem(g.where); !bad.empty())
+        if (const std::string bad = whereProblem(group.where); !bad.empty())
         {
-            return refuse(g.name + ": " + bad);
+            return refuse(group.name + ": " + bad);
         }
 
-        out.m_all.push_back(g);
+        out.m_all.push_back(group);
     }
 
     return out;

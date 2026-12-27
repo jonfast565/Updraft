@@ -65,22 +65,22 @@ std::optional<Peer> Peer::of(const std::string& address)
     }
 
     boost::system::error_code ec;
-    const auto a = boost::asio::ip::make_address(text, ec);
+    const auto result = boost::asio::ip::make_address(text, ec);
 
     if (ec)
     {
         return std::nullopt;
     }
 
-    if (a.is_v4())
+    if (result.is_v4())
     {
         unsigned char b[4];
-        std::ranges::copy(a.to_v4().to_bytes(), b);
+        std::ranges::copy(result.to_v4().to_bytes(), b);
         return v4(b);
     }
 
     unsigned char b[16];
-    std::ranges::copy(a.to_v6().to_bytes(), b);
+    std::ranges::copy(result.to_v6().to_bytes(), b);
     return v6(b);
 }
 

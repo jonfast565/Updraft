@@ -52,9 +52,9 @@ private:
 
     base::Json post(const base::Json& body) const
     {
-        const auto a = test::Fetch::run("POST", url() + "/v1/report", "", body.dump());
-        UPDRAFT_COMPARE(a.status, 200);
-        return *base::Json::parse(a.body);
+        const auto result = test::Fetch::run("POST", url() + "/v1/report", "", body.dump());
+        UPDRAFT_COMPARE(result.status, 200);
+        return *base::Json::parse(result.body);
     }
 
     void state(const Machine& m) const;

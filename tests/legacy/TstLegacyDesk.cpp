@@ -60,10 +60,10 @@ class TstLegacyDesk
         {
             screen.manual = true;
             options.control = control;
-            auto a = Handshake::KeyPair::make();
-            auto b = Handshake::KeyPair::make();
-            auto host = Handshake::host(a, b.publicKey, "t");
-            viewer = std::move(Handshake::viewer(b, a.publicKey, "t")->channel);
+            auto pair = Handshake::KeyPair::make();
+            auto otherPair = Handshake::KeyPair::make();
+            auto host = Handshake::host(pair, otherPair.publicKey, "t");
+            viewer = std::move(Handshake::viewer(otherPair, pair.publicKey, "t")->channel);
             const auto onRecord = [this](std::string r)
             {
                 heard(r);
@@ -85,15 +85,15 @@ class TstLegacyDesk
         void heard(const std::string& record)
         {
             bytes = *viewer.open(record);
-            const auto m = Wire::decode(bytes);
-            REQUIRE(m);
+            const auto wire = Wire::decode(bytes);
+            REQUIRE(wire);
 
-            if (const auto* v = std::get_if<M::Video>(&*m))
+            if (const auto* currentVideo = std::get_if<M::Video>(&*wire))
             {
-                return video(*v);
+                return video(*currentVideo);
             }
 
-            said.push_back(*m);
+            said.push_back(*wire);
         }
 
         void video(const M::Video& v)
@@ -204,10 +204,10 @@ public:
         std::set<std::string> secrets;
         for (const auto& s : all)
         {
-            const auto k = Desk::keysFor(s);
-            UPDRAFT_COMPARE(k.publicKey.size(), std::size_t(32));
-            UPDRAFT_COMPARE(k.publicKey, Desk::keysFor(s).publicKey);
-            REQUIRE(secrets.insert(k.secretKey).second);
+            const auto otherKeys = Desk::keysFor(s);
+            UPDRAFT_COMPARE(otherKeys.publicKey.size(), std::size_t(32));
+            UPDRAFT_COMPARE(otherKeys.publicKey, Desk::keysFor(s).publicKey);
+            REQUIRE(secrets.insert(otherKeys.secretKey).second);
         }
 
         // and it is a key pair: both ends come to the same
@@ -224,21 +224,21 @@ public:
 
         for (const L l : { L::Bits1, L::Bits2, L::Bits4, L::Bits8, L::Rgb555Big, L::Xrgb32, L::Bgr24 })
         {
-            Bench b(false, l);
-            b.ready();
+            Bench bench(false, l);
+            bench.ready();
 
             for (int i = 0; i < 6; ++i)
             {
-                b.round();
+                bench.round();
             }
 
-            const auto w = std::get<M::Welcome>(b.said.front());
-            UPDRAFT_COMPARE(w.displays.at(0).width, 200);
-            UPDRAFT_COMPARE(w.backend, std::string("pretend"));
-            REQUIRE((!w.macros && w.scope == desk::Scope::View));
-            const auto shape = b.screen.shape();
+            const auto welcome = std::get<M::Welcome>(bench.said.front());
+            UPDRAFT_COMPARE(welcome.displays.at(0).width, 200);
+            UPDRAFT_COMPARE(welcome.backend, std::string("pretend"));
+            REQUIRE((!welcome.macros && welcome.scope == desk::Scope::View));
+            const auto shape = bench.screen.shape();
             int stride = 0;
-            const std::uint8_t* rows = b.screen.rows(129, 1, &stride);
+            const std::uint8_t* rows = bench.screen.rows(129, 1, &stride);
             const auto want = [&](int x) -> std::uint32_t
             {
                 const auto five = [](std::uint32_t v)
@@ -270,67 +270,68 @@ public:
 
             for (const int x : { 0, 1, 7, 63, 64, 130, 199 })
             {
-                REQUIRE_MESSAGE(b.pixel(x, 129) == want(x), "layout " << int(l) << " x " << x);
+                REQUIRE_MESSAGE(bench.pixel(x, 129) == want(x), "layout " << int(l) << " x " << x);
             }
         }
     }
 
     void sendsWhatChangedAndNothingElse()
     {
-        Bench b;
-        b.ready();
+        Bench bench;
+        bench.ready();
 
         for (int i = 0; i < 6; ++i)
         {
-            b.round();
+            bench.round();
         }
 
-        UPDRAFT_COMPARE(b.pixel(199, 129), b.screen.pixel(199, 129));
-        const desk::ImagePtr before = b.picture;
-        b.round();
-        REQUIRE(b.picture == before);
-        b.screen.set(70, 70, 99);
-        b.round();
-        REQUIRE(b.picture != before);
-        UPDRAFT_COMPARE(b.pixel(70, 70), b.screen.pixel(70, 70));
+        UPDRAFT_COMPARE(bench.pixel(199, 129), bench.screen.pixel(199, 129));
+        const desk::ImagePtr before = bench.picture;
+        bench.round();
+        REQUIRE(bench.picture == before);
+        bench.screen.set(70, 70, 99);
+        bench.round();
+        REQUIRE(bench.picture != before);
+        UPDRAFT_COMPARE(bench.pixel(70, 70), bench.screen.pixel(70, 70));
         // Other colours for the same numbers: everything again.
         std::vector<std::uint32_t> palette(256, 0x445566);
-        b.screen.colours(palette);
+        bench.screen.colours(palette);
 
         for (int i = 0; i < 6; ++i)
         {
-            b.round();
+            bench.round();
         }
 
-        UPDRAFT_COMPARE(b.pixel(3, 3), 0x445566u);
-        UPDRAFT_COMPARE(b.count<M::Welcome>(), 2);
+        UPDRAFT_COMPARE(bench.pixel(3, 3), 0x445566u);
+        UPDRAFT_COMPARE(bench.count<M::Welcome>(), 2);
         // A viewer that lost its place asks for all of it.
-        b.decoder = {};
-        b.say(M::NeedKey{});
+        bench.decoder = {};
+        bench.say(M::NeedKey{});
 
         for (int i = 0; i < 6; ++i)
         {
-            b.round();
+            bench.round();
         }
 
-        UPDRAFT_COMPARE(b.pixel(199, 129), 0x445566u);
+        UPDRAFT_COMPARE(bench.pixel(199, 129), 0x445566u);
     }
 
     void waitsForTheViewerAndForTheProcessor()
     {
-        Bench b;
-        b.acks = false;
-        b.ready();
+        Bench bench;
+        bench.acks = false;
+        bench.ready();
 
         for (int i = 0; i < 10; ++i)
         {
-            b.screen.set(0, 0, std::uint8_t(i));
-            b.round();
+            bench.screen.set(0, 0, std::uint8_t(i));
+            bench.round();
         }
 
-        const int reads = b.screen.reads;
-        b.round();
-        UPDRAFT_COMPARE(b.screen.reads, reads); // three pictures are on their way: no more until the viewer has them
+        const int reads = bench.screen.reads;
+        bench.round();
+        UPDRAFT_COMPARE(bench.screen.reads,
+                        reads); // three pictures are on their way: no more until the viewer has them
         // A computer that needs half a second for a row of tiles has input in between.
         Bench slow;
         slow.screen.readTakes = 500;
@@ -377,41 +378,42 @@ public:
 
     void onlyWhoMayControlDoes()
     {
-        Bench b(false);
-        b.ready();
-        b.say(InputEvent::key(4, true));
-        b.say(InputEvent::press(fleet::MouseButton::Left, true));
-        REQUIRE(b.screen.inputs().empty());
-        UPDRAFT_COMPARE(b.count<M::Notice>(), 1); // once is enough
-        Bench c;
-        c.ready();
-        c.say(InputEvent::key(4, true));
-        c.say(InputEvent::type("grüß"));
-        c.say(InputEvent::scroll(0, 1));
-        c.say(M::PlayMacro
+        Bench bench(false);
+        bench.ready();
+        bench.say(InputEvent::key(4, true));
+        bench.say(InputEvent::press(fleet::MouseButton::Left, true));
+        REQUIRE(bench.screen.inputs().empty());
+        UPDRAFT_COMPARE(bench.count<M::Notice>(), 1); // once is enough
+        Bench currentBench;
+        currentBench.ready();
+        currentBench.say(InputEvent::key(4, true));
+        currentBench.say(InputEvent::type("grüß"));
+        currentBench.say(InputEvent::scroll(0, 1));
+        currentBench.say(M::PlayMacro
         {
             "{}"
         });
-        UPDRAFT_COMPARE(c.screen.inputs().size(), std::size_t(2));
-        UPDRAFT_COMPARE(c.count<M::Notice>(), 2); // no wheel here, and no macros
-        UPDRAFT_COMPARE(c.count<M::Held>(), 1);   // the person's own mouse goes on working, and that is said once
-        c.say(M::Hold
+        UPDRAFT_COMPARE(currentBench.screen.inputs().size(), std::size_t(2));
+        UPDRAFT_COMPARE(currentBench.count<M::Notice>(), 2); // no wheel here, and no macros
+        UPDRAFT_COMPARE(currentBench.count<M::Held>(),
+                        1); // the person's own mouse goes on working, and that is said once
+        currentBench.say(M::Hold
         {
             true
         });
-        UPDRAFT_COMPARE(c.count<M::Held>(), 2);
+        UPDRAFT_COMPARE(currentBench.count<M::Held>(), 2);
         const auto matches = [](const auto& m)
         {
-            const auto* h = std::get_if<M::Held>(&m);
-            return !h || h->state == desk::LocalInput::Cannot;
+            const auto* held = std::get_if<M::Held>(&m);
+            return !held || held->state == desk::LocalInput::Cannot;
         };
 
-        REQUIRE((std::ranges::all_of(c.said, matches) && b.count<M::Held>() == 0));
-        const auto n = c.s->counts(c.screen.time);
-        REQUIRE((n.keys == 1 && n.characters == 4 && n.clicks == 0));
-        c.screen.noControl = "control-unsupported";
-        c.say(InputEvent::key(5, true));
-        UPDRAFT_COMPARE(c.screen.inputs().size(), std::size_t(2));
+        REQUIRE((std::ranges::all_of(currentBench.said, matches) && bench.count<M::Held>() == 0));
+        const auto counts = currentBench.s->counts(currentBench.screen.time);
+        REQUIRE((counts.keys == 1 && counts.characters == 4 && counts.clicks == 0));
+        currentBench.screen.noControl = "control-unsupported";
+        currentBench.say(InputEvent::key(5, true));
+        UPDRAFT_COMPARE(currentBench.screen.inputs().size(), std::size_t(2));
     }
 
     // However it ends, nothing stays pressed.
@@ -524,16 +526,16 @@ public:
 
         for (const auto& [reason, end] : ends)
         {
-            Bench b;
-            held(b);
-            end(b);
-            UPDRAFT_COMPARE(b.s->reason(), std::string(reason));
-            REQUIRE_MESSAGE(b.screen.holdsNothing(), reason);
-            const std::size_t inputs = b.screen.inputs().size();
-            b.say(InputEvent::key(4, true));
-            UPDRAFT_COMPARE(b.screen.inputs().size(), inputs); // it is over
-            b.s->finish(b.screen.time);
-            UPDRAFT_COMPARE(b.bye(), std::string(reason));
+            Bench bench;
+            held(bench);
+            end(bench);
+            UPDRAFT_COMPARE(bench.s->reason(), std::string(reason));
+            REQUIRE_MESSAGE(bench.screen.holdsNothing(), reason);
+            const std::size_t inputs = bench.screen.inputs().size();
+            bench.say(InputEvent::key(4, true));
+            UPDRAFT_COMPARE(bench.screen.inputs().size(), inputs); // it is over
+            bench.s->finish(bench.screen.time);
+            UPDRAFT_COMPARE(bench.bye(), std::string(reason));
         }
 
         Bench quiet;
@@ -548,12 +550,12 @@ public:
 
     void beforeAViewerIsThere()
     {
-        Bench b;
-        b.say(M::Ping
+        Bench bench;
+        bench.say(M::Ping
         {
             1
         });
-        UPDRAFT_COMPARE(b.s->reason(), std::string("protocol"));
+        UPDRAFT_COMPARE(bench.s->reason(), std::string("protocol"));
         Bench old; // a console that does not know these pictures
         old.say(M::Ready
         {
@@ -587,13 +589,14 @@ public:
                 return "lost on the way there";
             }
 
-            const auto p = Parcel::parse(body["parcel"].asString());
-            REQUIRE((p && p->carries && p->from <= taken && p->ack <= theirs.size() && body["link"].asString() == "l" &&
-                     body["ticket"].asString() == "t"));
+            const auto parcel = Parcel::parse(body["parcel"].asString());
+            REQUIRE((parcel && parcel->carries && parcel->from <= taken && parcel->ack <= theirs.size() &&
+                     body["link"].asString() == "l" && body["ticket"].asString() == "t"));
 
-            for (std::size_t i = std::size_t(taken - p->from); i < p->messages.size() && rng.bounded(5u); ++i, ++taken)
+            for (std::size_t i = std::size_t(taken - parcel->from); i < parcel->messages.size() && rng.bounded(5u);
+                 ++i, ++taken)
             {
-                arrived.push_back(p->messages[i]);
+                arrived.push_back(parcel->messages[i]);
             }
 
             if (rng.bounded(4u) == 0)
@@ -603,9 +606,9 @@ public:
 
             Parcel back;
             back.ack = taken;
-            back.from = p->ack;
+            back.from = parcel->ack;
             back.carries = true;
-            back.messages.assign(theirs.begin() + std::ptrdiff_t(p->ack), theirs.end());
+            back.messages.assign(theirs.begin() + std::ptrdiff_t(parcel->ack), theirs.end());
             *status = rng.bounded(6u) ? 200 : 502;
             *answer = Json().set("parcel", back.dump());
             return {};
@@ -647,10 +650,10 @@ public:
         std::size_t messages = 0;
         const auto post = [&](const Json& body, int* status, Json* answer) -> std::string
         {
-            const auto p = live::Parcel::parse(body["parcel"].asString());
-            messages = p->messages.size();
+            const auto parcel = live::Parcel::parse(body["parcel"].asString());
+            messages = parcel->messages.size();
             live::Parcel back;
-            back.ack = p->from + messages;
+            back.ack = parcel->from + messages;
             back.carries = true;
             *status = 200;
             *answer = Json().set("parcel", back.dump());
@@ -692,24 +695,24 @@ public:
     // Where one program at a time runs, a press waits for its release.
     void aPressWaitsForItsRelease()
     {
-        legacy::WholeClicks w;
+        legacy::WholeClicks clicks;
         const auto left = fleet::MouseButton::Left;
         const auto right = fleet::MouseButton::Right;
-        UPDRAFT_COMPARE(w.take(InputEvent::move(0, 0.1, 0.1)).size(), std::size_t(1));
-        REQUIRE(w.take(InputEvent::press(left, true)).empty());
+        UPDRAFT_COMPARE(clicks.take(InputEvent::move(0, 0.1, 0.1)).size(), std::size_t(1));
+        REQUIRE(clicks.take(InputEvent::press(left, true)).empty());
 
         for (int i = 0; i < 1000; ++i)
         {
-            REQUIRE(w.take(InputEvent::move(0, i / 1000.0, 0)).empty());
+            REQUIRE(clicks.take(InputEvent::move(0, i / 1000.0, 0)).empty());
         }
 
-        REQUIRE((w.take(InputEvent::press(right, true)).empty() && w.take(InputEvent::press(right, false)).empty() &&
-                 w.waiting()));
-        const auto all = w.take(InputEvent::press(left, false));
+        REQUIRE((clicks.take(InputEvent::press(right, true)).empty() &&
+                 clicks.take(InputEvent::press(right, false)).empty() && clicks.waiting()));
+        const auto all = clicks.take(InputEvent::press(left, false));
         UPDRAFT_COMPARE(all.size(), legacy::WholeClicks::kMost + 3);
-        REQUIRE((all.front().down && !all.back().down && all.back().button == left && !w.waiting()));
+        REQUIRE((all.front().down && !all.back().down && all.back().button == left && !clicks.waiting()));
         UPDRAFT_COMPARE(all.at(legacy::WholeClicks::kMost - 1).x, 0.999);
-        UPDRAFT_COMPARE(w.take(InputEvent::key(4, true)).size(), std::size_t(1));
+        UPDRAFT_COMPARE(clicks.take(InputEvent::key(4, true)).size(), std::size_t(1));
     }
 
     void settings()
@@ -718,20 +721,21 @@ public:
         const legacy::Paths paths(legacy::Paths::Style::Posix);
         const auto read = [&](const char* desktop, std::string* why)
         {
-            const Json o = Json()
-                               .set("root_certificate", base::Crypto::toBase64(fleet.root.front().der()))
-                               .set("source", Json().set("url", "http://10.0.0.1/updates"))
-                               .set("desktop", *Json::parse(desktop));
-            return legacy::Config::fromJson(o.dump(), paths, why);
+            const Json json = Json()
+                                  .set("root_certificate", base::Crypto::toBase64(fleet.root.front().der()))
+                                  .set("source", Json().set("url", "http://10.0.0.1/updates"))
+                                  .set("desktop", *Json::parse(desktop));
+            return legacy::Config::fromJson(json.dump(), paths, why);
         };
 
         std::string why;
-        auto c = read("{}", &why);
-        REQUIRE_MESSAGE(c, why);
-        REQUIRE((!c->desktop.enabled && !c->desktop.control && c->desktop.ask && c->desktop.maxMinutes == 60));
-        c = read(R"({"enabled":true,"control":true,"ask":false,"max_minutes":5,"max_fps":4})", &why);
-        REQUIRE((c && c->desktop.enabled && c->desktop.control && !c->desktop.ask && c->desktop.maxMinutes == 5 &&
-                 c->desktop.maxFps == 4));
+        auto content = read("{}", &why);
+        REQUIRE_MESSAGE(content, why);
+        REQUIRE((!content->desktop.enabled && !content->desktop.control && content->desktop.ask &&
+                 content->desktop.maxMinutes == 60));
+        content = read(R"({"enabled":true,"control":true,"ask":false,"max_minutes":5,"max_fps":4})", &why);
+        REQUIRE((content && content->desktop.enabled && content->desktop.control && !content->desktop.ask &&
+                 content->desktop.maxMinutes == 5 && content->desktop.maxFps == 4));
 
         for (const char* bad :
         {

@@ -27,7 +27,7 @@ struct Gate
     template <class F>
     void post(F f)
     {
-        const std::lock_guard g(lock);
+        const std::lock_guard guard(lock);
 
         if (io)
         {

@@ -18,9 +18,9 @@ std::unique_ptr<Stream> Download::open(Host& host, const Address& file, std::str
     {
         std::string elsewhere;
 
-        if (auto s = ask(host, at, body, &elsewhere, why))
+        if (auto answer = ask(host, at, body, &elsewhere, why))
         {
-            return s;
+            return answer;
         }
 
         if (elsewhere.empty() || body)
@@ -55,10 +55,10 @@ std::unique_ptr<Stream> Download::ask(Host& host, const Address& file, const std
 
     if (file.web() && host.secure() && !body)
     {
-        auto s = fetched(host, file, elsewhere, why);
-        if (s || !elsewhere->empty() || !https || !host.securesItself())
+        auto currentFetched = fetched(host, file, elsewhere, why);
+        if (currentFetched || !elsewhere->empty() || !https || !host.securesItself())
         {
-            return s;
+            return currentFetched;
         }
     }
 
@@ -71,12 +71,12 @@ std::unique_ptr<Stream> Download::ask(Host& host, const Address& file, const std
         return nullptr;
     }
 
-    std::unique_ptr<Download> d(new Download(host, std::move(server)));
+    std::unique_ptr<Download> download(new Download(host, std::move(server)));
     const auto proxy =
         file.web() && !https ? host.proxyFor(file.server()) : std::nullopt; // https went through it already
-    if (file.web() ? d->startHttp(file, proxy, body, elsewhere, &reason) : d->startGopher(file, &reason))
+    if (file.web() ? download->startHttp(file, proxy, body, elsewhere, &reason) : download->startGopher(file, &reason))
     {
-        return d;
+        return download;
     }
 
     *why = file.server() + ": " + reason + " (" + file.path() + ")";
@@ -89,28 +89,28 @@ std::unique_ptr<Stream> Download::connected(Host& host, const Address& file, std
     const bool https = file.kind() == Address::Kind::Https;
     const auto proxy = file.web() ? host.proxyFor(file.server()) : std::nullopt;
     host.working({});
-    auto s =
+    auto connect =
         proxy ? host.connect(proxy->server, proxy->port, &reason) : host.connect(file.server(), file.port(), &reason);
 
-    if (!s)
+    if (!connect)
     {
         *why = "Cannot reach " + (proxy ? "the proxy " + proxy->server : file.server()) +
                (reason.empty() ? "" : ": " + reason);
         return nullptr;
     }
 
-    if (https && proxy && !tunnel(host, *s, file, *proxy, &reason))
+    if (https && proxy && !tunnel(host, *connect, file, *proxy, &reason))
     {
         *why = "The proxy " + proxy->server + ": " + reason;
         return nullptr;
     }
 
-    if (https && !(s = host.secured(std::move(s), file.server(), &reason)))
+    if (https && !(connect = host.secured(std::move(connect), file.server(), &reason)))
     {
         *why = file.server() + ": " + reason;
     }
 
-    return s;
+    return connect;
 }
 
 // Asks a proxy to pass everything on as it is. It learns the server's name, not what is said there.
@@ -161,18 +161,18 @@ std::unique_ptr<Stream> Download::fetched(Host& host, const Address& file, std::
     std::string reason;
     Host::Answer answer;
     host.working({});
-    auto s = host.fetch(file, host.ownProxy(), &answer, &reason);
+    auto result = host.fetch(file, host.ownProxy(), &answer, &reason);
 
-    if (!s)
+    if (!result)
     {
         *elsewhere = answer.elsewhere;
         *why = file.server() + ": " + reason + " (" + file.path() + ")";
         return nullptr;
     }
 
-    std::unique_ptr<Download> d(new Download(host, std::move(s)));
-    d->m_left = answer.length;
-    return d;
+    std::unique_ptr<Download> download(new Download(host, std::move(result)));
+    download->m_left = answer.length;
+    return download;
 }
 
 std::string Download::locationOf(std::string_view head)

@@ -38,9 +38,9 @@ std::string SessionApp::program(const std::string& agentDir)
 
     for (const std::string& way : ways)
     {
-        if (const std::string p = Fs::cleanPath(agentDir + way); !agentDir.empty() && Fs::existsAny(p))
+        if (const std::string clean = Fs::cleanPath(agentDir + way); !agentDir.empty() && Fs::existsAny(clean))
         {
-            return p;
+            return clean;
         }
     }
 

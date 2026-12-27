@@ -18,50 +18,50 @@ using Kind = MacroStep::Kind;
 
 Json Macro::pointJson(double x, double y)
 {
-    Json p = Json::Array{};
-    return p.push(x).push(y);
+    Json array = Json::Array{};
+    return array.push(x).push(y);
 }
 
 Json Macro::stepJson(const MacroStep& s)
 {
-    Json o;
+    Json json;
 
     switch (s.kind)
     {
     case Kind::Move:
-        o.set("move", pointJson(s.x, s.y));
+        json.set("move", pointJson(s.x, s.y));
         break;
     case Kind::Click:
-        o.set("click", Keys::buttonName(s.button));
+        json.set("click", Keys::buttonName(s.button));
         break;
     case Kind::Wait:
-        return o.set("wait", s.ms);
+        return json.set("wait", s.ms);
     case Kind::Key:
-        return o.set("key", s.keys.text());
+        return json.set("key", s.keys.text());
     case Kind::Text:
-        return o.set("text", s.text);
+        return json.set("text", s.text);
     case Kind::Press:
-        return o.set("press", Keys::name(s.keys.key));
+        return json.set("press", Keys::name(s.keys.key));
     case Kind::Release:
-        return o.set("release", Keys::name(s.keys.key));
+        return json.set("release", Keys::name(s.keys.key));
     case Kind::Scroll:
-        return o.set("scroll", Json(Json::Array{}).push(s.dx).push(s.dy));
+        return json.set("scroll", Json(Json::Array{}).push(s.dx).push(s.dy));
     case Kind::Drag:
-        o.set("drag", Json(Json::Array{}).push(pointJson(s.x, s.y)).push(pointJson(s.toX, s.toY)));
+        json.set("drag", Json(Json::Array{}).push(pointJson(s.x, s.y)).push(pointJson(s.toX, s.toY)));
         break;
     }
 
     if (s.kind == Kind::Click && s.count != 1)
     {
-        o.set("count", s.count);
+        json.set("count", s.count);
     }
 
     if (s.kind != Kind::Click && s.ms != 0)
     {
-        o.set("ms", s.ms);
+        json.set("ms", s.ms);
     }
 
-    return o;
+    return json;
 }
 
 bool Macro::Range::holds(double v) const
@@ -128,10 +128,10 @@ std::optional<Macro::Fault> Macro::heldWrongly(const std::vector<MacroStep>& ste
 
     for (std::size_t i = 0; i < steps.size(); ++i)
     {
-        const MacroStep& s = steps[i];
-        const std::uint16_t key = s.keys.key;
+        const MacroStep& step = steps[i];
+        const std::uint16_t key = step.keys.key;
 
-        if (s.kind == Kind::Press && !held.emplace(key, i).second)
+        if (step.kind == Kind::Press && !held.emplace(key, i).second)
         {
             return Fault
             {
@@ -140,7 +140,7 @@ std::optional<Macro::Fault> Macro::heldWrongly(const std::vector<MacroStep>& ste
             };
         }
 
-        if (s.kind == Kind::Release && held.erase(key) == 0)
+        if (step.kind == Kind::Release && held.erase(key) == 0)
         {
             return Fault
             {
@@ -149,7 +149,7 @@ std::optional<Macro::Fault> Macro::heldWrongly(const std::vector<MacroStep>& ste
             };
         }
 
-        if (s.kind == Kind::Key && held.contains(key))
+        if (step.kind == Kind::Key && held.contains(key))
         {
             return Fault
             {
@@ -202,27 +202,27 @@ bool Macro::read(const Json& o, Macro* out, std::string* why)
 
 std::optional<Macro> Macro::parse(std::string_view json, std::string* why)
 {
-    std::string e;
-    const auto doc = Json::parse(json, &e);
+    std::string text;
+    const auto doc = Json::parse(json, &text);
 
     if (!doc)
     {
         if (why)
         {
-            *why = "not valid JSON: " + e;
+            *why = "not valid JSON: " + text;
         }
 
         return std::nullopt;
     }
 
-    Macro m;
+    Macro macro;
 
-    if (!read(*doc, &m, why))
+    if (!read(*doc, &macro, why))
     {
         return std::nullopt;
     }
 
-    return m;
+    return macro;
 }
 
 Json Macro::toJson(const Macro& m)
@@ -234,8 +234,8 @@ Json Macro::toJson(const Macro& m)
         steps.push(stepJson(s));
     }
 
-    Json o;
-    return o.set("name", m.name).set("display", m.display).set("repeat", m.repeat).set("steps", std::move(steps));
+    Json json;
+    return json.set("name", m.name).set("display", m.display).set("repeat", m.repeat).set("steps", std::move(steps));
 }
 
 std::string Macro::pretty(const Macro& m)

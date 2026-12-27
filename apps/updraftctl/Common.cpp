@@ -40,15 +40,15 @@ std::map<std::string, std::string> Common::defines(const std::vector<std::string
 bool Common::compileOptions(const Cli& c, uds::CompileOptions* o)
 {
     const std::string id = c.isSet("platform") ? c.value("platform") : base::Platform::currentPlatformId();
-    const auto t = uds::Target::parse(id);
+    const auto target = uds::Target::parse(id);
 
-    if (!t)
+    if (!target)
     {
         std::cerr << "error: unknown platform '" << c.value("platform") << "' (expected os-arch, e.g. linux-x64)\n";
         return false;
     }
 
-    o->target = *t;
+    o->target = *target;
     o->payloadDir = c.value("payload");
     bool ok = true;
     o->defines = defines(c.values("define"), &ok);
@@ -57,8 +57,8 @@ bool Common::compileOptions(const Cli& c, uds::CompileOptions* o)
 
 bool Common::write(const std::string& path, std::string_view data)
 {
-    std::ofstream f(base::Fs::path(path), std::ios::binary | std::ios::trunc);
-    if (f.write(data.data(), std::streamsize(data.size())) && f.flush())
+    std::ofstream out(base::Fs::path(path), std::ios::binary | std::ios::trunc);
+    if (out.write(data.data(), std::streamsize(data.size())) && out.flush())
     {
         return true;
     }

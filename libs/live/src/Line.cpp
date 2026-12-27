@@ -170,16 +170,16 @@ void Line::open()
 
 std::string Line::hello() const
 {
-    Hello h;
-    h.topics = m_told;
-    h.transports = m_opt.transports;
+    Hello hello;
+    hello.topics = m_told;
+    hello.transports = m_opt.transports;
 
     if (m_hooks.about)
     {
-        h.fields = m_hooks.about();
+        hello.fields = m_hooks.about();
     }
 
-    return h.dump();
+    return hello.dump();
 }
 
 // The socket's events come on its own thread and are passed on to this one; what belongs to an older attempt is
@@ -187,21 +187,21 @@ std::string Line::hello() const
 void Line::openSocket()
 {
     m_silence.start(m_opt.greeting);
-    ws::Client::Options o;
-    o.url = m_opt.url;
-    o.bearer = m_opt.token;
-    o.userAgent = m_opt.userAgent;
-    o.headers = m_opt.headers;
+    ws::Client::Options options;
+    options.url = m_opt.url;
+    options.bearer = m_opt.token;
+    options.userAgent = m_opt.userAgent;
+    options.headers = m_opt.headers;
 
     if (m_opt.authorization)
     {
-        o.headers.emplace_back("Authorization", m_opt.authorization("GET", m_opt.url, {}));
+        options.headers.emplace_back("Authorization", m_opt.authorization("GET", m_opt.url, {}));
     }
 
-    o.caFile = m_opt.caFile;
-    o.maxMessage = News::kMaxBytes;
-    o.idle = std::chrono::duration_cast<std::chrono::seconds>(std::max<Ms>(m_opt.quiet, std::chrono::seconds(2)));
-    m_socket = std::make_unique<ws::Client>(std::move(o));
+    options.caFile = m_opt.caFile;
+    options.maxMessage = News::kMaxBytes;
+    options.idle = std::chrono::duration_cast<std::chrono::seconds>(std::max<Ms>(m_opt.quiet, std::chrono::seconds(2)));
+    m_socket = std::make_unique<ws::Client>(std::move(options));
     m_socket->send(hello()); // goes out once it is open
     const auto here = [attempt = std::weak_ptr<Attempt>(m_attempt), &scheduler = m_scheduler](auto f)
     {
@@ -216,8 +216,8 @@ void Line::openSocket()
         scheduler.post(std::move(path));
     };
 
-    ws::Client::Events e;
-    e.received = [this, here](std::string m)
+    ws::Client::Events events;
+    events.received = [this, here](std::string m)
     {
         auto ours = [this, m = std::move(m)]
         {
@@ -227,7 +227,7 @@ void Line::openSocket()
         here(std::move(ours));
     };
 
-    e.closed = [this, here](const std::string&)
+    events.closed = [this, here](const std::string&)
     {
         const auto ours = [this]
         {
@@ -237,7 +237,7 @@ void Line::openSocket()
         here(ours);
     };
 
-    m_socket->open(std::move(e));
+    m_socket->open(std::move(events));
 }
 
 void Line::openRequest()
@@ -249,67 +249,67 @@ void Line::openRequest()
         m_silence.start(m_opt.greeting);
     }
 
-    io::HttpRequest r;
-    r.method = "POST";
-    r.url = m_opt.url;
+    io::HttpRequest request;
+    request.method = "POST";
+    request.url = m_opt.url;
 
     for (const auto& [name, value] : m_opt.headers)
     {
-        r.setHeader(name, value);
+        request.setHeader(name, value);
     }
 
-    r.setHeader("Content-Type", "application/json");
-    r.setHeader("Accept", stream ? "text/event-stream" : "application/json");
-    r.setHeader("User-Agent", m_opt.userAgent);
+    request.setHeader("Content-Type", "application/json");
+    request.setHeader("Accept", stream ? "text/event-stream" : "application/json");
+    request.setHeader("User-Agent", m_opt.userAgent);
 
     if (!m_opt.token.empty())
     {
-        r.setHeader("Authorization", "Bearer " + m_opt.token);
+        request.setHeader("Authorization", "Bearer " + m_opt.token);
     }
 
-    r.timeoutMs = int(m_opt.quiet.count());
-    r.body = hello();
+    request.timeoutMs = int(m_opt.quiet.count());
+    request.body = hello();
 
     if (m_opt.authorization)
     {
-        r.setHeader("Authorization", m_opt.authorization(r.method, r.url, r.body));
+        request.setHeader("Authorization", m_opt.authorization(request.method, request.url, request.body));
     }
 
-    io::HttpClient::Handlers h;
+    io::HttpClient::Handlers handlers;
     const std::weak_ptr<Attempt> attempt = m_attempt;
     const auto current = [this, attempt]
     {
-        const auto a = attempt.lock();
-        return a && a == m_attempt ? a : nullptr;
+        const auto held = attempt.lock();
+        return held && held == m_attempt ? held : nullptr;
     };
 
-    h.onResponse = [current](const io::HttpResponse& answer)
+    handlers.onResponse = [current](const io::HttpResponse& answer)
     {
-        if (const auto a = current())
+        if (const auto currentCurrent = current())
         {
-            a->status = answer.status;
+            currentCurrent->status = answer.status;
         }
 
         return true;
     };
 
-    h.onData = [this, current, stream](std::string_view chunk)
+    handlers.onData = [this, current, stream](std::string_view chunk)
     {
-        const auto a = current();
+        const auto currentCurrent = current();
 
-        if (!a)
+        if (!currentCurrent)
         {
             return false;
         }
 
-        if (!stream || a->status != 200)
+        if (!stream || currentCurrent->status != 200)
         {
-            a->body.append(chunk);
-            return a->body.size() <= News::kMaxBytes;
+            currentCurrent->body.append(chunk);
+            return currentCurrent->body.size() <= News::kMaxBytes;
         }
 
         std::vector<std::string> events;
-        const bool ok = a->events.feed(chunk, &events);
+        const bool ok = currentCurrent->events.feed(chunk, &events);
 
         for (const std::string& text : events)
         {
@@ -322,27 +322,27 @@ void Line::openRequest()
         return ok;
     };
 
-    h.onDone = [this, current, stream](const base::Error* error)
+    handlers.onDone = [this, current, stream](const base::Error* error)
     {
-        const auto a = current();
+        const auto currentCurrent = current();
 
-        if (!a)
+        if (!currentCurrent)
         {
             return;
         }
 
-        if (!stream && !error && a->status == 200)
+        if (!stream && !error && currentCurrent->status == 200)
         {
-            heard(a->body);
+            heard(currentCurrent->body);
         }
 
         if (current())
         {
-            ended(!error || a->status != 200 ? a->status : 0);
+            ended(!error || currentCurrent->status != 200 ? currentCurrent->status : 0);
         }
     };
 
-    m_call = m_http.send(std::move(r), std::move(h));
+    m_call = m_http.send(std::move(request), std::move(handlers));
 }
 
 void Line::heard(const std::string& text)

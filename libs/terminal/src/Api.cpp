@@ -9,12 +9,15 @@ const Api& Api::get()
 {
     static const Api api = []
     {
-        Api a;
-        const HMODULE k = GetModuleHandleW(L"kernel32.dll");
-        a.create = reinterpret_cast<Create>(reinterpret_cast<void*>(GetProcAddress(k, "CreatePseudoConsole")));
-        a.resize = reinterpret_cast<Resize>(reinterpret_cast<void*>(GetProcAddress(k, "ResizePseudoConsole")));
-        a.close = reinterpret_cast<Close>(reinterpret_cast<void*>(GetProcAddress(k, "ClosePseudoConsole")));
-        return a;
+        Api otherApi;
+        const HMODULE moduleHandleW = GetModuleHandleW(L"kernel32.dll");
+        otherApi.create =
+            reinterpret_cast<Create>(reinterpret_cast<void*>(GetProcAddress(moduleHandleW, "CreatePseudoConsole")));
+        otherApi.resize =
+            reinterpret_cast<Resize>(reinterpret_cast<void*>(GetProcAddress(moduleHandleW, "ResizePseudoConsole")));
+        otherApi.close =
+            reinterpret_cast<Close>(reinterpret_cast<void*>(GetProcAddress(moduleHandleW, "ClosePseudoConsole")));
+        return otherApi;
     }();
     return api;
 }

@@ -23,9 +23,9 @@ struct Fleet
     {
         []
         {
-            FleetServer::Options o;
-            o.adminToken = "admin";
-            return o;
+            FleetServer::Options options;
+            options.adminToken = "admin";
+            return options;
         }()
     };
     Fixture f;

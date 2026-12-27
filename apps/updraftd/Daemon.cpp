@@ -45,12 +45,12 @@ using namespace updraft::agent;
 
 base::CommandLine Daemon::commandLine()
 {
-    base::CommandLine c("updraftd", "Updraft update agent");
-    c.sayVersion();
-    c.positionals(
+    base::CommandLine line("updraftd", "Updraft update agent");
+    line.sayVersion();
+    line.positionals(
         0, 1,
         "[install-service | uninstall-service | enrol | fingerprint | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
-    c.add({ "config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System) })
+    line.add({ "config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System) })
         .add({ "foreground", "", "Run in the foreground (default; for launchd/systemd/dev)" })
         .add({ "daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)" })
         .add({ "pidfile", "file", "Write the daemon's pid here (with --daemonize)" })
@@ -65,7 +65,7 @@ base::CommandLine Daemon::commandLine()
         .add({ "changes", "file", "settings-apply: the changes, as the window wrote them" })
         .add({ "sha256", "hash", "settings-apply, enrol --request: of that file" })
         .add({ "sample", "file", "prepare-state: config to start from when there is none" });
-    return c;
+    return line;
 }
 
 int Daemon::main(int argc, char** argv)
@@ -82,27 +82,27 @@ int Daemon::main(int argc, char** argv)
         return ProtectDnsmasqCommand::run({ args.begin() + 1, args.end() });
     }
 
-    base::CommandLine c = commandLine();
+    base::CommandLine line = commandLine();
 
     std::string why;
-    if (!c.parse(argc, argv, &why))
+    if (!line.parse(argc, argv, &why))
     {
         std::cerr << "error: " << why << " (see --help)\n";
         return 3;
     }
 
-    if (c.answered())
+    if (line.answered())
     {
         return 0;
     }
 
-    if (!c.positional().empty())
+    if (!line.positional().empty())
     {
-        return command(c, c.positional().front());
+        return command(line, line.positional().front());
     }
 
 #ifndef UPDRAFTD_SCM
-    if (c.isSet("service"))
+    if (line.isSet("service"))
     {
         std::cerr << "error: --service needs a Windows build with UPDRAFT_WINDOWS_SUPPORT=ON\n";
         return 3;
@@ -110,14 +110,14 @@ int Daemon::main(int argc, char** argv)
 #endif
 
 #ifndef _WIN32
-    if (c.isSet("daemonize") && !daemonize(c.value("pidfile")))
+    if (line.isSet("daemonize") && !daemonize(line.value("pidfile")))
     {
         std::cerr << "error: cannot daemonize\n";
         return 1;
     }
 #endif
 
-    return runService(configFile(c), c.isSet("service"));
+    return runService(configFile(line), line.isSet("service"));
 }
 
 std::string Daemon::configFile(const base::CommandLine& c)
@@ -182,7 +182,7 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
 
     std::string why;
 
-    Enrolment::Request r
+    Enrolment::Request request
     {
         configFile(c),
         c.value("server"),
@@ -192,13 +192,13 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
         {}
     };
 
-    if (asked && !Enrolment::read(c.value("request"), c.value("sha256"), &r, &why))
+    if (asked && !Enrolment::read(c.value("request"), c.value("sha256"), &request, &why))
     {
         std::cerr << "error: " << why << "\n";
         return 1;
     }
 
-    const auto cfg = Enrolment::prepare(r, &why);
+    const auto cfg = Enrolment::prepare(request, &why);
 
     if (!cfg)
     {
@@ -228,7 +228,7 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
             loop.stop();
         };
 
-        Enrolment::join(*cfg, r.code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
+        Enrolment::join(*cfg, request.code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
     };
 
     loop.post(path);
@@ -245,7 +245,7 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
 
     if (asked)
     {
-        return OwnFile::tell(r.config) ? 0 : startService(r.config, scope);
+        return OwnFile::tell(request.config) ? 0 : startService(request.config, scope);
     }
 
     std::cerr << "If the agent runs already, start it again.\n";
@@ -677,21 +677,21 @@ int Daemon::installService(const std::string& configPath, Scope scope, bool remo
         return 0;
     }
 
-    ServiceSpec s;
-    s.exePath = base::Process::executablePath();
+    ServiceSpec spec;
+    spec.exePath = base::Process::executablePath();
 
-    if (s.exePath.empty())
+    if (spec.exePath.empty())
     {
         std::cerr << "error: cannot tell where this program is\n";
         return 1;
     }
 
-    s.configPath = base::Fs::absolutePath(configPath);
-    s.scope = scope;
+    spec.configPath = base::Fs::absolutePath(configPath);
+    spec.scope = scope;
 #ifdef __APPLE__
-    s.logPath = scope == Scope::System ? std::string("/var/log/updraftd.log") : home + "/Library/Logs/updraftd.log";
+    spec.logPath = scope == Scope::System ? std::string("/var/log/updraftd.log") : home + "/Library/Logs/updraftd.log";
 #endif
-    const std::string text = serviceText(s);
+    const std::string text = serviceText(spec);
 
     if (text.empty())
     {

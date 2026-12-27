@@ -81,8 +81,8 @@ private:
 
     static bool isKeyword(const std::string& w)
     {
-        const auto k = RuleSchema::keywords();
-        return std::find(k.begin(), k.end(), w) != k.end();
+        const auto keywords = RuleSchema::keywords();
+        return std::find(keywords.begin(), keywords.end(), w) != keywords.end();
     }
 
     Node condition();

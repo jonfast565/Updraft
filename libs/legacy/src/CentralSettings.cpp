@@ -78,14 +78,14 @@ std::string CentralSettings::beyond(const Config& own, const Json& file, const H
 
 bool CentralSettings::alone(const Json& own, const Host& host, std::string* why)
 {
-    const auto c = Config::fromJson(own.dump(), host.paths(), why, host.speaksHttps());
+    const auto config = Config::fromJson(own.dump(), host.paths(), why, host.speaksHttps());
 
-    if (!c)
+    if (!config)
     {
         return false;
     }
 
-    const std::string more = beyond(*c, own, host);
+    const std::string more = beyond(*config, own, host);
 
     if (!more.empty())
     {
@@ -134,15 +134,15 @@ std::vector<std::string> CentralSettings::ignored(const SettingsKeeper& keeper, 
 std::optional<Config> CentralSettings::with(const std::string& own, const SettingsKeeper& keeper, const Host& host,
                                             std::string* why)
 {
-    auto c = Config::fromJson(merged(Json::parse(own).value_or(Json()), keeper, host).dump(), host.paths(), why,
-                              host.speaksHttps());
+    auto config = Config::fromJson(merged(Json::parse(own).value_or(Json()), keeper, host).dump(), host.paths(), why,
+                                   host.speaksHttps());
 
-    if (c)
+    if (config)
     {
-        c->own = own;
+        config->own = own;
     }
 
-    return c;
+    return config;
 }
 
 std::optional<Config> CentralSettings::load(Host& host, const std::string& folder, bool starting, std::string* why)

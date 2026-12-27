@@ -32,10 +32,10 @@ public:
 
         for (const char* text : recordDocs())
         {
-            const auto j = Json::parse(text);
-            REQUIRE(j);
+            const auto parsed = Json::parse(text);
+            REQUIRE(parsed);
             const QByteArray qt = QJsonDocument::fromJson(text).toJson(QJsonDocument::Indented);
-            UPDRAFT_COMPARE(QByteArray::fromStdString(j->dump(4) + "\n"), qt);
+            UPDRAFT_COMPARE(QByteArray::fromStdString(parsed->dump(4) + "\n"), qt);
         }
     }
 
@@ -53,10 +53,10 @@ public:
 
         for (const char* d : docs)
         {
-            const auto j = parse(d);
-            REQUIRE_MESSAGE(j, d);
+            const auto parsed = parse(d);
+            REQUIRE_MESSAGE(parsed, d);
             const QByteArray qt = QJsonDocument::fromJson(d).toJson(QJsonDocument::Compact);
-            UPDRAFT_COMPARE(QByteArray::fromStdString(j->dump()), qt);
+            UPDRAFT_COMPARE(QByteArray::fromStdString(parsed->dump()), qt);
         }
     }
 
@@ -69,20 +69,20 @@ public:
         for (int i = 0; i < kTextIters * 2; ++i)
         {
             const QByteArray in = mutate(rng, seeds[i % 4]);
-            const auto j = Json::parse(std::string_view(in.constData(), size_t(in.size())));
+            const auto parsed = Json::parse(std::string_view(in.constData(), size_t(in.size())));
 
-            if (!j)
+            if (!parsed)
             {
                 continue;
             }
 
             ++accepted;
             // anything we accept, Qt accepts too (we are strictly stricter) ...
-            REQUIRE_MESSAGE((QJsonDocument::fromJson(in).isObject() || !j->isObject()), in.constData());
+            REQUIRE_MESSAGE((QJsonDocument::fromJson(in).isObject() || !parsed->isObject()), in.constData());
             // ... and our own output parses back to the same value
-            const auto again = Json::parse(j->dump());
-            REQUIRE_MESSAGE((again && *again == *j), in.constData());
-            UPDRAFT_COMPARE(again->dump(), j->dump());
+            const auto again = Json::parse(parsed->dump());
+            REQUIRE_MESSAGE((again && *again == *parsed), in.constData());
+            UPDRAFT_COMPARE(again->dump(), parsed->dump());
         }
 
         REQUIRE(accepted > 100); // the mutations keep a healthy share valid, so the checks above ran

@@ -51,33 +51,33 @@ public:
 
     std::string problem(bool control) override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         return !trouble.empty() ? trouble : control ? noControl : "";
     }
 
     Answer ask(const Question& q) override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         asked.push_back(q.who + " wants to " + q.what);
         return answer;
     }
 
     void show(const Banner& b) override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         banner = b;
         visible = true;
     }
 
     void hide() override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         visible = false;
     }
 
     bool ended() override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         return endUsed;
     }
 
@@ -103,13 +103,13 @@ public:
 
     Shape shape() override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         return m_shape;
     }
 
     const std::uint8_t* rows(int from, int count, int* stride) override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         *stride = m_stride;
         m_rows.assign(m_memory.begin() + from * m_stride, m_memory.begin() + (from + count) * m_stride);
         ++reads;
@@ -119,7 +119,7 @@ public:
 
     bool inject(const desk::InputEvent& e) override
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
 
         if (e.kind == desk::InputEvent::Kind::Scroll)
         {
@@ -132,26 +132,26 @@ public:
 
     void set(int x, int y, std::uint8_t value)
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         m_memory[std::size_t(y * m_stride + x)] = value;
     }
 
     void colours(std::vector<std::uint32_t> palette)
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         m_shape.palette = std::move(palette);
     }
 
     // What a viewer should see there: only for eight bits.
     std::uint32_t pixel(int x, int y)
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         return m_shape.palette[m_memory[std::size_t(y * m_stride + x)]];
     }
 
     std::vector<desk::InputEvent> inputs()
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         return input;
     }
 

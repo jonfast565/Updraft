@@ -22,28 +22,28 @@ HostSession::~HostSession()
 
 session::HostLine::Events HostSession::events()
 {
-    session::HostLine::Events e;
-    e.received = [this](const std::string& plain)
+    session::HostLine::Events events;
+    events.received = [this](const std::string& plain)
     {
         received(plain);
     };
 
-    e.begin = [this]
+    events.begin = [this]
     {
         startShell();
     };
 
-    e.stopping = [this]
+    events.stopping = [this]
     {
         stopping();
     };
 
-    e.finish = [this](const std::string& reason)
+    events.finish = [this](const std::string& reason)
     {
         return finish(reason);
     };
 
-    e.ended = [this]
+    events.ended = [this]
     {
         if (m_events.ended)
         {
@@ -51,7 +51,7 @@ session::HostLine::Events HostSession::events()
         }
     };
 
-    return e;
+    return events;
 }
 
 // The shell is taken down in finish(), never on the thread of whoever ends the session.
@@ -72,20 +72,20 @@ void HostSession::stopping()
 
 void HostSession::startShell()
 {
-    Pty::Options o;
-    o.program = m_opt.shell.program;
-    o.args = m_opt.shell.args;
-    o.environment = m_opt.shell.environment(m_opt.environment);
-    o.workingDir = m_opt.shell.home;
+    Pty::Options options;
+    options.program = m_opt.shell.program;
+    options.args = m_opt.shell.args;
+    options.environment = m_opt.shell.environment(m_opt.environment);
+    options.workingDir = m_opt.shell.home;
 
     {
         const std::lock_guard lock(m_lock);
-        o.cols = m_ready->cols;
-        o.rows = m_ready->rows;
+        options.cols = m_ready->cols;
+        options.rows = m_ready->rows;
     }
 
     std::string why;
-    std::shared_ptr<Pty> pty = Pty::start(o, &why);
+    std::shared_ptr<Pty> pty = Pty::start(options, &why);
 
     if (!pty)
     {
@@ -98,7 +98,7 @@ void HostSession::startShell()
         m_line.setLive();
         m_summary.started = true;
 
-        if (m_ready->cols != o.cols || m_ready->rows != o.rows)
+        if (m_ready->cols != options.cols || m_ready->rows != options.rows)
         {
             pty->resize(m_ready->cols, m_ready->rows);
         }
@@ -290,15 +290,15 @@ std::string HostSession::finish(const std::string& reason)
 
 void HostSession::received(const std::string& plain)
 {
-    const auto m = Wire::decode(plain);
+    const auto wire = Wire::decode(plain);
 
-    if (!m)
+    if (!wire)
     {
         return end("protocol");
     }
 
-    const bool early = std::holds_alternative<M::Ready>(*m) || std::holds_alternative<M::Ping>(*m) ||
-                       std::holds_alternative<M::Bye>(*m);
+    const bool early = std::holds_alternative<M::Ready>(*wire) || std::holds_alternative<M::Ping>(*wire) ||
+                       std::holds_alternative<M::Bye>(*wire);
     bool ready = false;
 
     {
@@ -322,7 +322,7 @@ void HostSession::received(const std::string& plain)
         on(x);
     };
 
-    std::visit(handleMessage, *m);
+    std::visit(handleMessage, *wire);
 }
 
 void HostSession::on(const M::Ready& m)

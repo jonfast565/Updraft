@@ -46,7 +46,7 @@ public:
     void allow(bool on)
     {
         {
-            const std::lock_guard l(m_lock);
+            const std::lock_guard guard(m_lock);
             m_allowed = on;
         }
 

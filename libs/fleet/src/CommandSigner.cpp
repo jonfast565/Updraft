@@ -32,8 +32,8 @@ std::string CommandSigner::envelope(const Command& c, std::string_view secretKey
     }
 
     const std::string payload = CommandCodec::encode(c);
-    const auto s = signPayload(payload, secretKey);
-    return s ? CommandEnvelope{ payload, { *s } }.dump() : std::string();
+    const auto signature = signPayload(payload, secretKey);
+    return signature ? CommandEnvelope{ payload, { *signature } }.dump() : std::string();
 }
 
 std::string CommandSigner::sign(const Command& c, std::string_view secretKey)

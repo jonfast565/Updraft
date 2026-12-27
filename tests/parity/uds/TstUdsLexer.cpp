@@ -42,18 +42,18 @@ QList<Token> tokenize(const QString& line, QString* error)
             break;
         }
 
-        Token t;
-        t.col = int(i) + 1;
-        t.startsQuoted = isQuote(line[i]);
+        Token token;
+        token.col = int(i) + 1;
+        token.startsQuoted = isQuote(line[i]);
 
         bool prevEq = true; // a quote may open at word start or right after '='
         while (i < n && !line[i].isSpace())
         {
-            const QChar c = line[i];
+            const QChar one = line[i];
 
-            if (isQuote(c) && prevEq)
+            if (isQuote(one) && prevEq)
             {
-                const QChar q = c;
+                const QChar q = one;
                 ++i;
                 bool closed = false;
 
@@ -61,7 +61,7 @@ QList<Token> tokenize(const QString& line, QString* error)
                 {
                     if (line[i] == u'$' && i + 2 < n + 0 && line[i + 1] == u'\\')
                     {
-                        t.text += line.mid(i, 3); // keep $\x escape intact, even $\"
+                        token.text += line.mid(i, 3); // keep $\x escape intact, even $\"
                         i += 3;
                         continue;
                     }
@@ -73,14 +73,14 @@ QList<Token> tokenize(const QString& line, QString* error)
                         break;
                     }
 
-                    t.text += line[i++];
+                    token.text += line[i++];
                 }
 
                 if (!closed)
                 {
                     if (error)
                     {
-                        *error = QStringLiteral("unterminated string starting at column %1").arg(t.col);
+                        *error = QStringLiteral("unterminated string starting at column %1").arg(token.col);
                     }
 
                     return out;
@@ -90,12 +90,12 @@ QList<Token> tokenize(const QString& line, QString* error)
                 continue;
             }
 
-            prevEq = c == u'=';
-            t.text += c;
+            prevEq = one == u'=';
+            token.text += one;
             ++i;
         }
 
-        out.append(t);
+        out.append(token);
     }
 
     return out;
@@ -111,11 +111,11 @@ QString stripComments(const QString& line, bool* inBlock)
     bool wordStart = true;
     while (i < n)
     {
-        const QChar c = line[i];
+        const QChar one = line[i];
 
         if (*inBlock)
         {
-            if (c == u'*' && i + 1 < n && line[i + 1] == u'/')
+            if (one == u'*' && i + 1 < n && line[i + 1] == u'/')
             {
                 *inBlock = false;
                 i += 2;
@@ -131,42 +131,42 @@ QString stripComments(const QString& line, bool* inBlock)
 
         if (!quote.isNull())
         {
-            if (c == u'$' && i + 2 < n + 0 && line[i + 1] == u'\\')
+            if (one == u'$' && i + 2 < n + 0 && line[i + 1] == u'\\')
             {
                 out += line.mid(i, 3);
                 i += 3;
                 continue;
             }
 
-            if (c == quote)
+            if (one == quote)
             {
                 quote = QChar();
             }
 
-            out += c;
+            out += one;
             ++i;
             continue;
         }
 
-        if (wordStart && (c == u';' || c == u'#'))
+        if (wordStart && (one == u';' || one == u'#'))
         {
             break;
         }
 
-        if (wordStart && c == u'/' && i + 1 < n && line[i + 1] == u'*')
+        if (wordStart && one == u'/' && i + 1 < n && line[i + 1] == u'*')
         {
             *inBlock = true;
             i += 2;
             continue;
         }
 
-        if (isQuote(c) && (wordStart || (i > 0 && line[i - 1] == u'=')))
+        if (isQuote(one) && (wordStart || (i > 0 && line[i - 1] == u'=')))
         {
-            quote = c;
+            quote = one;
         }
 
-        wordStart = c.isSpace();
-        out += c;
+        wordStart = one.isSpace();
+        out += one;
         ++i;
     }
 
@@ -175,9 +175,9 @@ QString stripComments(const QString& line, bool* inBlock)
 
 bool endsWithContinuation(const QString& line)
 {
-    const QString t = line.trimmed();
+    const QString trimmed = line.trimmed();
 
-    if (!t.endsWith(u'\\'))
+    if (!trimmed.endsWith(u'\\'))
     {
         return false;
     }
@@ -185,25 +185,25 @@ bool endsWithContinuation(const QString& line)
     // Outside quotes? Count quote state up to the end.
     QChar quote;
 
-    for (qsizetype i = 0; i < t.size(); ++i)
+    for (qsizetype i = 0; i < trimmed.size(); ++i)
     {
-        const QChar c = t[i];
+        const QChar one = trimmed[i];
         if (!quote.isNull())
         {
-            if (c == u'$' && i + 2 < t.size() + 0 && t[i + 1] == u'\\')
+            if (one == u'$' && i + 2 < trimmed.size() + 0 && trimmed[i + 1] == u'\\')
             {
                 i += 2;
                 continue;
             }
 
-            if (c == quote)
+            if (one == quote)
             {
                 quote = QChar();
             }
         }
-        else if (isQuote(c) && (i == 0 || t[i - 1].isSpace() || t[i - 1] == u'='))
+        else if (isQuote(one) && (i == 0 || trimmed[i - 1].isSpace() || trimmed[i - 1] == u'='))
         {
-            quote = c;
+            quote = one;
         }
     }
 

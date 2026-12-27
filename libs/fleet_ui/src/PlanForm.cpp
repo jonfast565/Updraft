@@ -88,15 +88,15 @@ void PlanForm::ask(const rollout::Inventory& inv, const Plan& draft, Save save)
         return emit asked(); // what is filled in stays
     }
 
-    const rollout::VersionChange v = draft.version.value_or(rollout::VersionChange{});
+    const rollout::VersionChange change = draft.version.value_or(rollout::VersionChange{});
     m_inventory = inv;
     m_plan = draft;
     m_save = std::move(save);
     m_name = q(draft.name);
     m_what = Version;
-    m_product = q(v.product);
-    m_version = q(v.version);
-    m_channel = q(v.channel);
+    m_product = q(change.product);
+    m_version = q(change.version);
+    m_channel = q(change.channel);
     m_scriptFile.clear();
     m_arguments.clear();
     m_body.reset();
@@ -127,7 +127,7 @@ void PlanForm::ask(const rollout::Inventory& inv, const Plan& draft, Save save)
         take(r, m_rings.size());
     }
 
-    usePolicy(q(v.policyFile));
+    usePolicy(q(change.policyFile));
 
     if (const QStringList all = products(); m_product.isEmpty() && all.size() == 1)
     {
@@ -159,18 +159,18 @@ PlanForm::Row* PlanForm::row(const QString& key)
 // The rings are worked out anew: what one adds depends on those before it.
 void PlanForm::edited()
 {
-    const Plan p = plan();
+    const Plan currentPlan = plan();
     QList<QVariantMap> rows;
 
     for (std::size_t i = 0; i < m_rings.size(); ++i)
     {
-        const Row& r = m_rings[i];
-        const QString why = r.who == Groups && r.ring.target.groups.empty()  ? tr("Tick a group.")
-                            : r.who == Percent && r.ring.target.percent == 0 ? tr("From 1 to 100.")
-                                                                             : q(p.ringProblem(int(i)));
+        const Row& row = m_rings[i];
+        const QString why = row.who == Groups && row.ring.target.groups.empty()  ? tr("Tick a group.")
+                            : row.who == Percent && row.ring.target.percent == 0 ? tr("From 1 to 100.")
+                                                                                 : q(currentPlan.ringProblem(int(i)));
         QStringList groups;
 
-        for (const std::string& g : r.ring.target.groups)
+        for (const std::string& g : row.ring.target.groups)
         {
             groups << q(g);
         }
@@ -179,15 +179,16 @@ void PlanForm::edited()
         {
             {
                 "key",
-                r.key
+                row.key
             },
             {
                 "who",
-                int(r.who)
+                int(row.who)
             },
             {
                 "percent",
-                r.who == Percent && r.ring.target.percent > 0 ? QString::number(r.ring.target.percent) : QString()
+                row.who == Percent && row.ring.target.percent > 0 ? QString::number(row.ring.target.percent)
+                                                                  : QString()
             },
             {
                 "groups",
@@ -195,15 +196,15 @@ void PlanForm::edited()
             },
             {
                 "soak",
-                r.ring.soakMinutes
+                row.ring.soakMinutes
             },
             {
                 "failures",
-                r.ring.guard.maxFailurePercent
+                row.ring.guard.maxFailurePercent
             },
             {
                 "results",
-                r.ring.guard.minResults
+                row.ring.guard.minResults
             },
             {
                 "problem",
@@ -211,7 +212,7 @@ void PlanForm::edited()
             },
             {
                 "adds",
-                why.isEmpty() ? q(rollout::Members::reachOf(p, int(i), m_inventory).text()) : QString()
+                why.isEmpty() ? q(rollout::Members::reachOf(currentPlan, int(i), m_inventory).text()) : QString()
             }
         };
     }
@@ -299,9 +300,9 @@ void PlanForm::setProduct(const QString& p)
 {
     m_product = p;
 
-    if (const QStringList c = channels(); !c.contains(m_channel) && !c.isEmpty())
+    if (const QStringList texts = channels(); !texts.contains(m_channel) && !texts.isEmpty())
     {
-        m_channel = c.first();
+        m_channel = texts.first();
     }
 
     edited();
@@ -311,9 +312,9 @@ QStringList PlanForm::versions() const
 {
     QStringList out;
 
-    if (const ProductPolicy* p = known())
+    if (const ProductPolicy* policy = known())
     {
-        for (const auto& [channel, target] : p->channels)
+        for (const auto& [channel, target] : policy->channels)
         {
             out << q(target.version.toString());
 
@@ -345,9 +346,9 @@ QStringList PlanForm::channels() const
 {
     QStringList out;
 
-    if (const ProductPolicy* p = known())
+    if (const ProductPolicy* policy = known())
     {
-        for (const auto& [channel, target] : p->channels)
+        for (const auto& [channel, target] : policy->channels)
         {
             out << q(channel);
         }
@@ -369,9 +370,9 @@ void PlanForm::setChannel(const QString& c)
 
 void PlanForm::choosePolicy()
 {
-    if (const QString f = m_pick(PolicyFile); !f.isEmpty())
+    if (const QString pick = m_pick(PolicyFile); !pick.isEmpty())
     {
-        usePolicy(f);
+        usePolicy(pick);
     }
 }
 
@@ -383,9 +384,9 @@ void PlanForm::usePolicy(const QString& file)
 
     if (text)
     {
-        if (auto p = Policy::fromJson(std::string_view(*text)))
+        if (auto policy = Policy::fromJson(std::string_view(*text)))
         {
-            m_policy = std::move(*p);
+            m_policy = std::move(*policy);
         }
     }
 
@@ -394,9 +395,9 @@ void PlanForm::usePolicy(const QString& file)
 
 void PlanForm::chooseScript()
 {
-    if (const QString f = m_pick(ScriptFile); !f.isEmpty())
+    if (const QString pick = m_pick(ScriptFile); !pick.isEmpty())
     {
-        useScript(f);
+        useScript(pick);
     }
 }
 
@@ -405,11 +406,11 @@ void PlanForm::useScript(const QString& file)
     m_scriptFile = file;
     m_body = base::Fs::readFile(file.toStdString(), fleet::Script::kMaxBody);
 
-    if (const auto d =
+    if (const auto languages =
             m_body ? fleet::ScriptLanguages::detect(file.toStdString(), *m_body) : fleet::ScriptLanguages::Detected();
-        !d.id.empty())
+        !languages.id.empty())
     {
-        m_language = q(d.id);
+        m_language = q(languages.id);
     }
 
     edited();
@@ -530,17 +531,17 @@ void PlanForm::removeRing(const QString& ring)
 
 void PlanForm::setWho(const QString& ring, int who)
 {
-    Row* r = row(ring);
+    Row* currentRow = row(ring);
 
-    if (!r || r->who == who || who < Everyone || who > Groups)
+    if (!currentRow || currentRow->who == who || who < Everyone || who > Groups)
     {
         return;
     }
 
-    r->who = Who(who);
-    r->ring.target =
+    currentRow->who = Who(who);
+    currentRow->ring.target =
     {
-        r->who == Everyone ? 100 : 0,
+        currentRow->who == Everyone ? 100 : 0,
         {}
     };
     edited();
@@ -548,32 +549,32 @@ void PlanForm::setWho(const QString& ring, int who)
 
 void PlanForm::setPercent(const QString& ring, const QString& percent)
 {
-    Row* r = row(ring);
+    Row* currentRow = row(ring);
 
-    if (!r || r->who != Percent)
+    if (!currentRow || currentRow->who != Percent)
     {
         return;
     }
 
     bool ok = false;
     const int n = percent.trimmed().toInt(&ok);
-    r->ring.target.percent = ok && n >= 1 && n <= 100 ? n : 0;
+    currentRow->ring.target.percent = ok && n >= 1 && n <= 100 ? n : 0;
     edited();
 }
 
 void PlanForm::toggleGroup(const QString& ring, const QString& group)
 {
-    Row* r = row(ring);
+    Row* currentRow = row(ring);
 
-    if (!r || r->who != Groups)
+    if (!currentRow || currentRow->who != Groups)
     {
         return;
     }
 
-    auto& g = r->ring.target.groups;
-    if (std::erase(g, group.toStdString()) == 0)
+    auto& groups = currentRow->ring.target.groups;
+    if (std::erase(groups, group.toStdString()) == 0)
     {
-        g.push_back(group.toStdString());
+        groups.push_back(group.toStdString());
     }
 
     edited();
@@ -581,28 +582,29 @@ void PlanForm::toggleGroup(const QString& ring, const QString& group)
 
 void PlanForm::setNumber(const QString& ring, const QString& what, int value)
 {
-    Row* r = row(ring);
-    const Numbers* n = numbers(what);
+    Row* currentRow = row(ring);
+    const Numbers* currentNumbers = numbers(what);
 
-    if (!r || !n)
+    if (!currentRow || !currentNumbers)
     {
         return;
     }
 
-    (n->plain ? r->ring.*n->plain : r->ring.guard.*n->guard) = value;
+    (currentNumbers->plain ? currentRow->ring.*currentNumbers->plain : currentRow->ring.guard.*currentNumbers->guard) =
+        value;
     edited();
 }
 
 QVariantList PlanForm::choices(const QString& what, int now) const
 {
-    const Numbers* n = numbers(what);
+    const Numbers* currentNumbers = numbers(what);
 
-    if (!n)
+    if (!currentNumbers)
     {
         return {};
     }
 
-    QList<int> values = n->usual;
+    QList<int> values = currentNumbers->usual;
 
     if (!values.contains(now))
     {
@@ -635,24 +637,24 @@ QVariantList PlanForm::choices(const QString& what, int now) const
 
 Plan PlanForm::plan() const
 {
-    Plan p = m_plan;
-    p.rings.clear();
+    Plan plan = m_plan;
+    plan.rings.clear();
 
     for (const Row& r : m_rings)
     {
-        p.rings.push_back(r.ring);
+        plan.rings.push_back(r.ring);
     }
 
     if (!m_plan.command)
     {
-        p.version.reset();
-        p.command.reset();
+        plan.version.reset();
+        plan.command.reset();
 
         const std::string typed = m_version.trimmed().toStdString();
         const auto version = base::Version::parse(typed);
         if (m_what == Version)
         {
-            p.version = rollout::VersionChange
+            plan.version = rollout::VersionChange
             {
                 m_product.toStdString(), version ? version->toString() : typed, m_channel.toStdString(),
                 m_policyFile.isEmpty() ? std::string() : base::Fs::absolutePath(m_policyFile.toStdString())
@@ -660,23 +662,23 @@ Plan PlanForm::plan() const
         }
         else
         {
-            rollout::CommandChange c;
-            c.command.action = fleet::CommandAction::RunScript;
-            c.command.script.body = m_body.value_or(std::string());
-            c.command.script.interpreter = m_language.toStdString();
-            c.command.script.args = base::Process::splitCommand(m_arguments.toStdString());
-            p.command = std::move(c);
+            rollout::CommandChange change;
+            change.command.action = fleet::CommandAction::RunScript;
+            change.command.script.body = m_body.value_or(std::string());
+            change.command.script.interpreter = m_language.toStdString();
+            change.command.script.args = base::Process::splitCommand(m_arguments.toStdString());
+            plan.command = std::move(change);
         }
     }
 
-    p.name = m_name.trimmed().toStdString();
+    plan.name = m_name.trimmed().toStdString();
 
-    if (p.name.empty())
+    if (plan.name.empty())
     {
-        p.name = p.change();
+        plan.name = plan.change();
     }
 
-    return p;
+    return plan;
 }
 
 QStringList PlanForm::cautions() const
@@ -739,12 +741,12 @@ QString PlanForm::whyNot() const
         }
     }
 
-    const Plan p = plan();
-    std::string why = p.problem();
+    const Plan currentPlan = plan();
+    std::string why = currentPlan.problem();
 
     if (why.empty())
     {
-        PlanCodec::decode(PlanCodec::encode(p), &why); // the script too, by the agents' own rules
+        PlanCodec::decode(PlanCodec::encode(currentPlan), &why); // the script too, by the agents' own rules
     }
 
     if (why.empty())
@@ -764,9 +766,9 @@ void PlanForm::save()
     }
 
     const Save then = std::exchange(m_save, {});
-    const Plan p = plan();
+    const Plan currentPlan = plan();
     emit finished();
-    then(p);
+    then(currentPlan);
 }
 
 } // namespace updraft::fleet_ui

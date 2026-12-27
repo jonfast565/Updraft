@@ -43,10 +43,10 @@ bool SetupCommand::read(const std::string& file, First* first, std::string* why)
         return false;
     }
 
-    const auto j = Json::parse(*text, why);
+    const auto parsed = Json::parse(*text, why);
 
-    const bool whole = j && j->isObject() && j->size() == 3 && (*j)["user"].isString() && (*j)["name"].isString() &&
-                       (*j)["password_hash"].isString();
+    const bool whole = parsed && parsed->isObject() && parsed->size() == 3 && (*parsed)["user"].isString() &&
+                       (*parsed)["name"].isString() && (*parsed)["password_hash"].isString();
     if (!whole)
     {
         if (why->empty())
@@ -57,7 +57,7 @@ bool SetupCommand::read(const std::string& file, First* first, std::string* why)
         return false;
     }
 
-    *first = { (*j)["user"].asString(), (*j)["name"].asString(), (*j)["password_hash"].asString() };
+    *first = { (*parsed)["user"].asString(), (*parsed)["name"].asString(), (*parsed)["password_hash"].asString() };
     if (AccountRules::userName(first->user).empty())
     {
         *why = "that can't be a user name";
@@ -76,27 +76,27 @@ bool SetupCommand::read(const std::string& file, First* first, std::string* why)
 
 bool SetupCommand::make(const std::string& config, const First& first, std::string* request, std::string* why)
 {
-    FleetServer::Options o;
+    FleetServer::Options options;
 
-    if (!ServerConfig::load(config, &o, why))
+    if (!ServerConfig::load(config, &options, why))
     {
         return false;
     }
 
-    if (FleetServer::sqliteFile(o).empty() && o.dbUrl.empty())
+    if (FleetServer::sqliteFile(options).empty() && options.dbUrl.empty())
     {
         *why = "a server without a database keeps no accounts";
         return false;
     }
 
-    if (!o.approver.on())
+    if (!options.approver.on())
     {
         *why = "the config has no approver";
         return false;
     }
 
-    o.accounts.events = EventLog::write;
-    FleetServer server(o);
+    options.accounts.events = EventLog::write;
+    FleetServer server(options);
 
     if (!server.start(why))
     {
@@ -134,33 +134,33 @@ bool SetupCommand::make(const std::string& config, const First& first, std::stri
 
 int SetupCommand::run(const std::vector<std::string>& args)
 {
-    updraft::base::CommandLine c("updraftfleetd setup",
-                                 "The first admin of a new fleet, for the console on this computer");
-    c.add({ "config", "file", "The server's settings file", "" })
+    updraft::base::CommandLine line("updraftfleetd setup",
+                                    "The first admin of a new fleet, for the console on this computer");
+    line.add({ "config", "file", "The server's settings file", "" })
         .add({ "first", "file", "Who the first admin is; it is removed once it is read", "" });
     std::string why;
     std::string request;
 
-    if (!c.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n";
         return 2;
     }
 
-    if (c.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << c.helpText();
+        std::cout << line.helpText();
         return 0;
     }
 
-    if (!c.isSet("config") || !c.isSet("first"))
+    if (!line.isSet("config") || !line.isSet("first"))
     {
         std::cerr << "error: setup needs --config and --first\n";
         return 2;
     }
 
     First first;
-    if (!read(c.value("first"), &first, &why) || !make(c.value("config"), first, &request, &why))
+    if (!read(line.value("first"), &first, &why) || !make(line.value("config"), first, &request, &why))
     {
         std::cerr << "error: " << why << "\n";
         return 1;

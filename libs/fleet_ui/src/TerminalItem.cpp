@@ -16,8 +16,8 @@ TerminalItem::TerminalItem(QQuickItem* parent)
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setCursor(Qt::IBeamCursor);
-    const QSizeF s = m_pane->sizeFor(100, 32);
-    setImplicitSize(s.width(), s.height());
+    const QSizeF size = m_pane->sizeFor(100, 32);
+    setImplicitSize(size.width(), size.height());
     listen();
 }
 

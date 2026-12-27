@@ -74,20 +74,20 @@ PushPlan PushPlanner::plan(const QJsonArray& machines, CommandAction action, con
     const auto want = QtVersion::parse(version);
     for (const QJsonValue& v : machines)
     {
-        const QJsonObject m = v.toObject();
+        const QJsonObject object = v.toObject();
 
-        if (!inTarget(m, target))
+        if (!inTarget(object, target))
         {
             continue;
         }
 
-        const QString id = m.value(u"id").toString();
+        const QString id = object.value(u"id").toString();
 
-        const QString name = MachinesModel::displayName(m);
+        const QString name = MachinesModel::displayName(object);
         if (needsProduct(action))
         {
             bool runs = false;
-            const QString have = installedOf(m, product, &runs);
+            const QString have = installedOf(object, product, &runs);
 
             if (!runs)
             {
@@ -103,7 +103,7 @@ PushPlan PushPlanner::plan(const QJsonArray& machines, CommandAction action, con
             }
         }
 
-        const QString presence = m.value(u"presence").toString();
+        const QString presence = object.value(u"presence").toString();
         (presence == u"Offline" || presence == u"NeverSeen" ? out.waiting : out.receive).append(id);
     }
 
@@ -112,61 +112,61 @@ PushPlan PushPlanner::plan(const QJsonArray& machines, CommandAction action, con
 
 QStringList PushPlanner::groups(const QJsonArray& machines)
 {
-    QSet<QString> s;
+    QSet<QString> all;
 
     for (const QJsonValue& v : machines)
     {
         for (const QJsonValue& g : v.toObject().value(u"host_groups").toArray())
         {
-            s.insert(g.toString());
+            all.insert(g.toString());
         }
     }
 
-    QStringList l(s.begin(), s.end());
-    l.sort();
-    return l;
+    QStringList texts(all.begin(), all.end());
+    texts.sort();
+    return texts;
 }
 
 QStringList PushPlanner::products(const QJsonArray& machines)
 {
-    QSet<QString> s;
+    QSet<QString> all;
 
     for (const QJsonValue& v : machines)
     {
         for (const QJsonValue& p : v.toObject().value(u"products").toArray())
         {
-            s.insert(p.toObject().value(u"product").toString());
+            all.insert(p.toObject().value(u"product").toString());
         }
     }
 
-    QStringList l(s.begin(), s.end());
-    l.sort();
-    return l;
+    QStringList texts(all.begin(), all.end());
+    texts.sort();
+    return texts;
 }
 
 QStringList PushPlanner::factWords(const QJsonArray& machines, const QString& key)
 {
     static const QRegularExpression between(QStringLiteral("[, ]+"));
-    QSet<QString> s;
+    QSet<QString> all;
 
     for (const QJsonValue& v : machines)
     {
         for (const QString& w : v[u"facts"][key].toString().split(between, Qt::SkipEmptyParts))
         {
-            s.insert(w);
+            all.insert(w);
         }
     }
 
-    s.remove(QStringLiteral("none"));
-    s.remove(QStringLiteral("all"));
-    QStringList l(s.begin(), s.end());
-    l.sort();
-    return l;
+    all.remove(QStringLiteral("none"));
+    all.remove(QStringLiteral("all"));
+    QStringList texts(all.begin(), all.end());
+    texts.sort();
+    return texts;
 }
 
 QStringList PushPlanner::factKeys(const QJsonArray& machines, const QString& prefix, const QStringList& suffixes)
 {
-    QSet<QString> s;
+    QSet<QString> all;
 
     for (const QJsonValue& v : machines)
     {
@@ -177,15 +177,15 @@ QStringList PushPlanner::factKeys(const QJsonArray& machines, const QString& pre
             {
                 if (it.key().startsWith(prefix) && it.key().endsWith(suffix))
                 {
-                    s.insert(it.key().mid(prefix.size(), it.key().size() - prefix.size() - suffix.size()));
+                    all.insert(it.key().mid(prefix.size(), it.key().size() - prefix.size() - suffix.size()));
                 }
             }
         }
     }
 
-    QStringList l(s.begin(), s.end());
-    l.sort();
-    return l;
+    QStringList texts(all.begin(), all.end());
+    texts.sort();
+    return texts;
 }
 
 QStringList PushPlanner::packageChoices(const QJsonArray& machines, fleet::Packages::Op op)
@@ -210,7 +210,7 @@ QStringList PushPlanner::packageChoices(const QJsonArray& machines, fleet::Packa
 
 QStringList PushPlanner::versions(const QJsonArray& machines, const QString& product)
 {
-    QSet<QString> s;
+    QSet<QString> all;
 
     for (const QJsonValue& v : machines)
     {
@@ -223,23 +223,23 @@ QStringList PushPlanner::versions(const QJsonArray& machines, const QString& pro
 
             for (const char16_t* key : { u"installed", u"ready" })
             {
-                s.insert(p[key].toString());
+                all.insert(p[key].toString());
             }
         }
     }
 
-    s.remove(QString());
-    QStringList l(s.begin(), s.end());
+    all.remove(QString());
+    QStringList texts(all.begin(), all.end());
     const auto isBefore = [](const QString& a, const QString& b)
     {
         // newest first
-        const auto x = base::Version::parse(a.toStdString());
-        const auto y = base::Version::parse(b.toStdString());
-        return x && y ? *y < *x : a > b;
+        const auto version = base::Version::parse(a.toStdString());
+        const auto parsedVersion = base::Version::parse(b.toStdString());
+        return version && parsedVersion ? *parsedVersion < *version : a > b;
     };
 
-    std::ranges::sort(l, isBefore);
-    return l;
+    std::ranges::sort(texts, isBefore);
+    return texts;
 }
 
 std::optional<std::vector<fleet::ScriptCheck>> PushPlanner::parseChecks(const QString& text, QString* why)
@@ -256,8 +256,8 @@ std::optional<std::vector<fleet::ScriptCheck>> PushPlanner::parseChecks(const QS
             continue;
         }
 
-        std::vector<std::string> w = base::Process::splitCommand(line.toStdString());
-        const auto kind = w.size() >= 3 ? fleet::Script::kindFromName(w[1]) : std::nullopt;
+        std::vector<std::string> parts = base::Process::splitCommand(line.toStdString());
+        const auto kind = parts.size() >= 3 ? fleet::Script::kindFromName(parts[1]) : std::nullopt;
 
         if (!kind)
         {
@@ -265,7 +265,7 @@ std::optional<std::vector<fleet::ScriptCheck>> PushPlanner::parseChecks(const QS
             return std::nullopt;
         }
 
-        out.push_back({ w[0], *kind, w[2], std::vector<std::string>(w.begin() + 3, w.end()) });
+        out.push_back({ parts[0], *kind, parts[2], std::vector<std::string>(parts.begin() + 3, parts.end()) });
     }
 
     return out;

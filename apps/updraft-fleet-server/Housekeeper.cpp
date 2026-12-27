@@ -94,15 +94,15 @@ bool Housekeeper::sweep()
 void Housekeeper::noteSweep()
 {
     std::lock_guard lock(m_database);
-    const Retention::Counts& c = m_retention.counts();
+    const Retention::Counts& counts = m_retention.counts();
 
-    const bool overCapNews = c.overCapBytes > 0 && m_overCap == 0;
-    if (c.any() || !m_retention.error().empty() || overCapNews)
+    const bool overCapNews = counts.overCapBytes > 0 && m_overCap == 0;
+    if (counts.any() || !m_retention.error().empty() || overCapNews)
     {
-        m_audit.swept(c.toJson(), m_retention.error(), Time::now());
+        m_audit.swept(counts.toJson(), m_retention.error(), Time::now());
     }
 
-    m_overCap = c.overCapBytes;
+    m_overCap = counts.overCapBytes;
 }
 
 void Housekeeper::notes(bool closing)

@@ -81,10 +81,10 @@ QtReactor::~QtReactor() = default;
 Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
 {
     const Id id = m_next++;
-    auto w = std::make_unique<Watch>();
-    w->cb = std::move(cb);
-    w->read.reset(new QSocketNotifier(qintptr(fd), QSocketNotifier::Read));
-    w->write.reset(new QSocketNotifier(qintptr(fd), QSocketNotifier::Write));
+    auto watch = std::make_unique<Watch>();
+    watch->cb = std::move(cb);
+    watch->read.reset(new QSocketNotifier(qintptr(fd), QSocketNotifier::Read));
+    watch->write.reset(new QSocketNotifier(qintptr(fd), QSocketNotifier::Write));
     // the callback may unwatch (or watch again): look the watch up by id each time instead of capturing it
     const auto fire = [this, id](int ready)
     {
@@ -101,16 +101,16 @@ Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
         fire(Read);
     };
 
-    QObject::connect(w->read.get(), &QSocketNotifier::activated, std::move(onActivated));
+    QObject::connect(watch->read.get(), &QSocketNotifier::activated, std::move(onActivated));
     auto why = [fire]
     {
         fire(Write);
     };
 
-    QObject::connect(w->write.get(), &QSocketNotifier::activated, std::move(why));
+    QObject::connect(watch->write.get(), &QSocketNotifier::activated, std::move(why));
 #ifdef Q_OS_WIN
-    w->failed.reset(new QTimer);
-    w->failed->setInterval(100);
+    watch->failed.reset(new QTimer);
+    watch->failed->setInterval(100);
     auto onTimeout = [fire, fd]
     {
         if (Watch::connectFailed(fd))
@@ -119,10 +119,10 @@ Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
         }
     };
 
-    QObject::connect(w->failed.get(), &QTimer::timeout, std::move(onTimeout));
+    QObject::connect(watch->failed.get(), &QTimer::timeout, std::move(onTimeout));
 #endif
-    w->set(events);
-    m_watches.emplace(id, std::move(w));
+    watch->set(events);
+    m_watches.emplace(id, std::move(watch));
     return id;
 }
 

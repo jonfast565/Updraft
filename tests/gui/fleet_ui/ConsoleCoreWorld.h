@@ -84,8 +84,9 @@ struct ConsoleCoreWorld
 
     void report(const std::string& entry) const
     {
-        const auto a = test::Fetch::run("POST", base() + "/v1/report", "", R"({"reports":[)" + entry + "]}");
-        REQUIRE_MESSAGE((a.status == 200 && (*base::Json::parse(a.body))["accepted"].asInt() == 1), a.body);
+        const auto result = test::Fetch::run("POST", base() + "/v1/report", "", R"({"reports":[)" + entry + "]}");
+        REQUIRE_MESSAGE((result.status == 200 && (*base::Json::parse(result.body))["accepted"].asInt() == 1),
+                        result.body);
     }
 
     void machine(const QString& id, const std::string& label, const std::string& facts = "{}") const

@@ -29,9 +29,9 @@ class MfEncoder final : public Encoder
 public:
     static bool offered()
     {
-        ComPtr<IMFTransform> t;
+        ComPtr<IMFTransform> com;
         return Mf::ready() &&
-               SUCCEEDED(CoCreateInstance(CLSID_CMSH264EncoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&t)));
+               SUCCEEDED(CoCreateInstance(CLSID_CMSH264EncoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&com)));
     }
 
     Codec codec() const override { return Codec::H264; }

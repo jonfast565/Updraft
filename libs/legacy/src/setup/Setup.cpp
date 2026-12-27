@@ -42,9 +42,9 @@ struct Setup::Parts
 
 Setup::Setup(Host& host, std::string folder)
 {
-    if (Computer* c = host.computer())
+    if (Computer* computer = host.computer())
     {
-        d = std::make_unique<Parts>(host, *c, folder);
+        d = std::make_unique<Parts>(host, *computer, folder);
     }
 }
 

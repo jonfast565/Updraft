@@ -33,14 +33,14 @@ class TstSetupModel : public QObject
         std::string why;
         const QByteArray head = "Product \"m\"\nName \"Model\"\nVersion 1.0.0\nInstallDir \"$TEMP/m\"\n";
         REQUIRE_MESSAGE(buildScriptPackage(head + body, pkg, &why, payload), why.c_str());
-        Made m;
-        m.options.package = test::u8(pkg);
-        m.options.sandbox = test::u8(root + '/' + name);
-        m.options.instDir = test::u8(root + '/' + name + "/inst");
-        m.options.silent = silent;
-        m.session = std::make_unique<SetupSession>(m.options);
-        REQUIRE_MESSAGE(m.session->load(&why), why.c_str());
-        return m;
+        Made made;
+        made.options.package = test::u8(pkg);
+        made.options.sandbox = test::u8(root + '/' + name);
+        made.options.instDir = test::u8(root + '/' + name + "/inst");
+        made.options.silent = silent;
+        made.session = std::make_unique<SetupSession>(made.options);
+        REQUIRE_MESSAGE(made.session->load(&why), why.c_str());
+        return made;
     }
 
     static QByteArray waiting(const char* type, const char* standard)
@@ -98,26 +98,26 @@ public:
 
     void theFolderPageBlocksWithTheReason()
     {
-        const Made m = make(
+        const Made made = make(
             "folder", "Page directory\nPage instfiles\nSection \"s\"\nCreateDirectory \"$INSTDIR/d\"\nSectionEnd\n");
-        SetupWizard w(*m.session, Mode::Install);
-        auto* page = w.current<FolderPage>();
-        REQUIRE((page && w.canNext()));
+        SetupWizard wizard(*made.session, Mode::Install);
+        auto* page = wizard.current<FolderPage>();
+        REQUIRE((page && wizard.canNext()));
         REQUIRE(test::writeFile(root + "/blocker", "x"));
-        w.pickFolder = [this](const QString&)
+        wizard.pickFolder = [this](const QString&)
         {
             return root + "/blocker";
         };
 
         page->browse();
-        REQUIRE(!w.canNext());
-        REQUIRE_MESSAGE(w.why().endsWith("is a file, not a folder."), qPrintable(w.why()));
-        w.next();
-        UPDRAFT_COMPARE(w.page(), page);
+        REQUIRE(!wizard.canNext());
+        REQUIRE_MESSAGE(wizard.why().endsWith("is a file, not a folder."), qPrintable(wizard.why()));
+        wizard.next();
+        UPDRAFT_COMPARE(wizard.page(), page);
         REQUIRE(QFile::remove(root + "/blocker"));
-        w.look(); // back from the file manager
-        REQUIRE(w.canNext());
-        w.pickFolder = [](const QString&)
+        wizard.look(); // back from the file manager
+        REQUIRE(wizard.canNext());
+        wizard.pickFolder = [](const QString&)
         {
             return QString();
         };
@@ -131,66 +131,67 @@ public:
     {
         const char* section = "Section \"s\"\nSectionEnd\n";
         const Made only = make("only", QByteArray("Page instfiles\n") + section);
-        SetupWizard a(*only.session, Mode::Install);
-        UPDRAFT_COMPARE(a.page()->kind(), SetupPage::Welcome);
-        UPDRAFT_COMPARE(a.verb(), QStringLiteral("Install"));
-        REQUIRE((!a.run()->running() && !a.finished()));
+        SetupWizard wizard(*only.session, Mode::Install);
+        UPDRAFT_COMPARE(wizard.page()->kind(), SetupPage::Welcome);
+        UPDRAFT_COMPARE(wizard.verb(), QStringLiteral("Install"));
+        REQUIRE((!wizard.run()->running() && !wizard.finished()));
         const Made none = make("none", section);
-        SetupWizard b(*none.session, Mode::Install);
-        UPDRAFT_COMPARE(b.verb(), QStringLiteral("Next >"));
-        b.next();
-        UPDRAFT_COMPARE(b.page()->kind(), SetupPage::Folder);
-        b.next();
-        UPDRAFT_COMPARE(b.page()->kind(), SetupPage::Sections);
-        UPDRAFT_COMPARE(b.verb(), QStringLiteral("Install"));
-        b.back();
-        UPDRAFT_COMPARE(b.page()->kind(), SetupPage::Folder);
+        SetupWizard setupWizard(*none.session, Mode::Install);
+        UPDRAFT_COMPARE(setupWizard.verb(), QStringLiteral("Next >"));
+        setupWizard.next();
+        UPDRAFT_COMPARE(setupWizard.page()->kind(), SetupPage::Folder);
+        setupWizard.next();
+        UPDRAFT_COMPARE(setupWizard.page()->kind(), SetupPage::Sections);
+        UPDRAFT_COMPARE(setupWizard.verb(), QStringLiteral("Install"));
+        setupWizard.back();
+        UPDRAFT_COMPARE(setupWizard.page()->kind(), SetupPage::Folder);
     }
 
     void theLicenseMustBeAccepted()
     {
         REQUIRE(test::writeFile(root + "/lic/LICENSE.txt", "Do <b>no</b> harm.\n"));
-        const Made m = make("lic1", "Page license \"LICENSE.txt\"\nPage instfiles\nSection \"s\"\nSectionEnd\n", true,
-                            root + "/lic");
-        SetupLook w(*m.session);
-        REQUIRE_MESSAGE(w.text("license").startsWith("Do <b>no</b> harm."), "shown as it is, never as markup");
-        REQUIRE(!w.enabled("next"));
-        UPDRAFT_COMPARE(w.why(), QStringLiteral("Accept the license to go on."));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
-        w.snap("20-license");
-        w.key(Qt::Key_Space); // the box has the keyboard
-        REQUIRE(w.enabled("next"));
-        w.key(Qt::Key_Return);
-        w.finish();
-        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+        const Made made = make("lic1", "Page license \"LICENSE.txt\"\nPage instfiles\nSection \"s\"\nSectionEnd\n",
+                               true, root + "/lic");
+        SetupLook look(*made.session);
+        REQUIRE_MESSAGE(look.text("license").startsWith("Do <b>no</b> harm."), "shown as it is, never as markup");
+        REQUIRE(!look.enabled("next"));
+        UPDRAFT_COMPARE(look.why(), QStringLiteral("Accept the license to go on."));
+        UPDRAFT_COMPARE(QuickLook::unnamed(look.window()), QString());
+        look.snap("20-license");
+        look.key(Qt::Key_Space); // the box has the keyboard
+        REQUIRE(look.enabled("next"));
+        look.key(Qt::Key_Return);
+        look.finish();
+        REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
     }
 
     // Cancel during the run asks, goes on meanwhile, and what was done is undone.
     void stoppingAsksAndUndoes()
     {
-        const Made m = make("stop", waiting("MB_YESNO", "IDYES"));
-        SetupLook w(*m.session);
-        w.next();
-        UPDRAFT_TRY(w->question()->open(), 10000);
-        UPDRAFT_COMPARE(w.text("scriptText"), QStringLiteral("Go <b>on</b>?"));
-        w.snap("21-question");
-        REQUIRE_MESSAGE((!w.shows("next") && !w.shows("back") && w.shows("cancel")), "only stopping is possible");
+        const Made made = make("stop", waiting("MB_YESNO", "IDYES"));
+        SetupLook look(*made.session);
+        look.next();
+        UPDRAFT_TRY(look->question()->open(), 10000);
+        UPDRAFT_COMPARE(look.text("scriptText"), QStringLiteral("Go <b>on</b>?"));
+        look.snap("21-question");
+        REQUIRE_MESSAGE((!look.shows("next") && !look.shows("back") && look.shows("cancel")),
+                        "only stopping is possible");
         REQUIRE(has("stop", "first.txt"));
-        REQUIRE(!w->mayClose()); // the window's own close button asks, too
-        REQUIRE(w->asking());
-        w->goOn();
-        REQUIRE((!w->asking() && w->run()->running()));
-        w->cancel();
+        REQUIRE(!look->mayClose()); // the window's own close button asks, too
+        REQUIRE(look->asking());
+        look->goOn();
+        REQUIRE((!look->asking() && look->run()->running()));
+        look->cancel();
         QuickLook::settle();
-        REQUIRE(w.shows("stop"));
-        w.snap("22-stop");
-        REQUIRE(w.click("stop"));
-        w.finish();
-        REQUIRE((!w->result().ok && w->result().cancelled && w->result().rolledBack));
-        UPDRAFT_COMPARE(w.title(), QStringLiteral("Not installed"));
-        REQUIRE_MESSAGE(w.text("result").contains("rolled back"), qPrintable(w.text("result")));
+        REQUIRE(look.shows("stop"));
+        look.snap("22-stop");
+        REQUIRE(look.click("stop"));
+        look.finish();
+        REQUIRE((!look->result().ok && look->result().cancelled && look->result().rolledBack));
+        UPDRAFT_COMPARE(look.title(), QStringLiteral("Not installed"));
+        REQUIRE_MESSAGE(look.text("result").contains("rolled back"), qPrintable(look.text("result")));
         REQUIRE((!has("stop", "first.txt") && !has("stop", "last.txt")));
-        REQUIRE(w->mayClose());
+        REQUIRE(look->mayClose());
     }
 
     void questionsAreAnswered()
@@ -198,14 +199,14 @@ public:
         const auto ask = [&](const QString& name, const char* type, const char* standard,
                              const std::function<void(SetupLook&)>& answer)
         {
-            const Made m = make(name, waiting(type, standard));
-            SetupLook w(*m.session);
-            w.next();
-            UPDRAFT_TRY(w->question()->open(), 10000);
+            const Made made = make(name, waiting(type, standard));
+            SetupLook look(*made.session);
+            look.next();
+            UPDRAFT_TRY(look->question()->open(), 10000);
             QuickLook::settle();
-            answer(w);
-            w.finish();
-            REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+            answer(look);
+            look.finish();
+            REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
         };
 
         const auto answerYes = [](SetupLook& w)
@@ -251,11 +252,11 @@ public:
         ask("q5", "MB_ABORTRETRYIGNORE", "IDIGNORE", answerIgnore);
 
         // the window goes while a question is open: the run gets the standard answer and ends
-        const Made m = make("q6", waiting("MB_OKCANCEL", "IDOK"));
+        const Made made = make("q6", waiting("MB_OKCANCEL", "IDOK"));
         {
-            SetupWizard w(*m.session, Mode::Install);
-            w.next();
-            UPDRAFT_TRY(w.question()->open(), 10000);
+            SetupWizard wizard(*made.session, Mode::Install);
+            wizard.next();
+            UPDRAFT_TRY(wizard.question()->open(), 10000);
         }
 
         REQUIRE(!has("q6", "last.txt"));
@@ -264,33 +265,35 @@ public:
     // The numbers and words of a run, told by hand.
     void theProgressIsCounted()
     {
-        const Made m = make("count", "Section \"s\"\nSectionEnd\n");
-        ActivityLog log(*m.session);
-        SetupRun run(*m.session, Mode::Install, &log);
-        const SetupWords says(*m.session, Mode::Install);
+        const Made made = make("count", "Section \"s\"\nSectionEnd\n");
+        ActivityLog log(*made.session);
+        SetupRun run(*made.session, Mode::Install, &log);
+        const SetupWords says(*made.session, Mode::Install);
         ProgressPage page(&run, says, nullptr);
-        const RunProgress& p = *page.progress();
-        REQUIRE((p.value() == 0 && !p.several() && p.package().isEmpty() && p.step().isEmpty()));
+        const RunProgress& progress = *page.progress();
+        REQUIRE((progress.value() == 0 && !progress.several() && progress.package().isEmpty() &&
+                 progress.step().isEmpty()));
         emit run.packages(3);
         emit run.prerequisite("vcredist-x64 14.38");
-        UPDRAFT_COMPARE(p.package(), QString::fromUtf8("Package 1 of 3 · vcredist-x64 14.38"));
-        UPDRAFT_COMPARE(p.value(), 0.0);
+        UPDRAFT_COMPARE(progress.package(), QString::fromUtf8("Package 1 of 3 · vcredist-x64 14.38"));
+        UPDRAFT_COMPARE(progress.value(), 0.0);
         emit run.line("Installing prerequisite vcredist-x64 14.38");
         emit run.prerequisite("dotnet 8.0");
-        UPDRAFT_COMPARE(p.package(), QString::fromUtf8("Package 2 of 3 · dotnet 8.0"));
-        REQUIRE((p.value() > 0.33 && p.value() < 0.34 && p.part() == 0));
+        UPDRAFT_COMPARE(progress.package(), QString::fromUtf8("Package 2 of 3 · dotnet 8.0"));
+        REQUIRE((progress.value() > 0.33 && progress.value() < 0.34 && progress.part() == 0));
         emit run.line("Installing prerequisite dotnet 8.0");
         emit run.step(0, 2, "File /r data");
         emit run.stepProgress(50, 100, "data/f1.bin");
         emit run.line("[1/2] File /r data");
-        UPDRAFT_COMPARE(p.package(), QString::fromUtf8("Package 3 of 3 · Model"));
-        UPDRAFT_COMPARE(p.step(), QString::fromUtf8("Step 1 of 2 · data/f1.bin · 50%"));
-        REQUIRE((p.part() > 0.24 && p.part() < 0.26 && p.value() > 0.74 && p.value() < 0.76));
-        auto w = QuickLook::stage("Updraft.Setup", "ProgressView", QSize(560, 262),
-                                  { { "page", QVariant::fromValue(&page) }, { "log", QVariant::fromValue(&log) } });
-        REQUIRE((QuickLook::item(w.get(), "progress:overall") && QuickLook::item(w.get(), "progress:stepBar")));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w.get()), QString());
-        QQuickWindow* shown = w.get();
+        UPDRAFT_COMPARE(progress.package(), QString::fromUtf8("Package 3 of 3 · Model"));
+        UPDRAFT_COMPARE(progress.step(), QString::fromUtf8("Step 1 of 2 · data/f1.bin · 50%"));
+        REQUIRE(
+            (progress.part() > 0.24 && progress.part() < 0.26 && progress.value() > 0.74 && progress.value() < 0.76));
+        auto stage = QuickLook::stage("Updraft.Setup", "ProgressView", QSize(560, 262),
+                                      { { "page", QVariant::fromValue(&page) }, { "log", QVariant::fromValue(&log) } });
+        REQUIRE((QuickLook::item(stage.get(), "progress:overall") && QuickLook::item(stage.get(), "progress:stepBar")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(stage.get()), QString());
+        QQuickWindow* shown = stage.get();
         auto onChanged = [shown]
         {
             shown->setColor(quick_style::Theme::instance()->page());
@@ -307,58 +310,58 @@ public:
         REQUIRE(test::writeFile(root + "/packages/sys/prereqs.json", R"({"free_bytes": 40000000000, "commands": {}})"));
         QByteArray body = waiting("MB_OK", "IDOK");
         body.prepend("Requires runtime vcredist-x64 \"14.38\" /installer \"vc.exe\" /args \"/quiet\"\n");
-        const Made m = make("packages", body, false, root + "/two");
-        SetupLook w(*m.session);
-        w.next();
-        UPDRAFT_TRY(w->question()->open() || w->finished(), 10000);
-        REQUIRE_MESSAGE(!w->finished(), qPrintable(w.error()));
-        auto* p = w->current<ProgressPage>()->progress();
-        REQUIRE(p->several());
-        UPDRAFT_COMPARE(p->package(), QString::fromUtf8("Package 2 of 2 · Model"));
-        REQUIRE_MESSAGE(p->value() >= 0.5, "the first package is done");
-        REQUIRE(p->value() > p->part() / 2);
-        REQUIRE((w.shows("progress:stepBar") && w.shows("progress:overall")));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
-        w->question()->answer(0);
-        w.finish();
-        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
-        UPDRAFT_COMPARE(p->value(), 1.0);
+        const Made made = make("packages", body, false, root + "/two");
+        SetupLook look(*made.session);
+        look.next();
+        UPDRAFT_TRY(look->question()->open() || look->finished(), 10000);
+        REQUIRE_MESSAGE(!look->finished(), qPrintable(look.error()));
+        auto* progress = look->current<ProgressPage>()->progress();
+        REQUIRE(progress->several());
+        UPDRAFT_COMPARE(progress->package(), QString::fromUtf8("Package 2 of 2 · Model"));
+        REQUIRE_MESSAGE(progress->value() >= 0.5, "the first package is done");
+        REQUIRE(progress->value() > progress->part() / 2);
+        REQUIRE((look.shows("progress:stepBar") && look.shows("progress:overall")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(look.window()), QString());
+        look->question()->answer(0);
+        look.finish();
+        REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
+        UPDRAFT_COMPARE(progress->value(), 1.0);
     }
 
     // The script's own check runs once the typing has stopped, and never keeps Next from being pressed.
     void theScriptChecksAsOneTypes()
     {
-        const Made m = make(
+        const Made made = make(
             "check",
             "Var PORT\nVar MODE\nPage custom \"p\" \"P\" /validate V\nField text PORT \"Port:\" \"80\" /required /pattern \"^[0-9]+$$\"\n"
             "Field radio MODE \"Mode\" \"a\" /options \"a|b\"\nPageEnd\nPage instfiles\n"
             "Function V\n${If} $PORT > 100\nAbort \"too <i>high</i>\"\n${EndIf}\nFunctionEnd\nSection \"s\"\nFileWrite \"$INSTDIR/a.txt\" \"$PORT$MODE\"\nSectionEnd\n");
-        SetupLook w(*m.session);
-        w.type("field:PORT", "");
-        UPDRAFT_COMPARE(w.problems(), QStringList{ "Port is required" });
-        w.type("field:PORT", "101");
-        REQUIRE(w.problems().isEmpty());
-        UPDRAFT_TRY_COMPARE(w.text("pageProblem"), QStringLiteral("too <i>high</i>"), 3000);
-        REQUIRE(w.enabled("next"));
-        w.next();
-        UPDRAFT_COMPARE(w.title(), QStringLiteral("P"));
-        w.type("field:PORT", "7");
-        REQUIRE(w.click("field:MODE:b"));
-        REQUIRE((w.ticked("field:MODE:b") && !w.ticked("field:MODE:a")));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
-        w.snap("23-fields");
-        w.next();
-        w.finish();
-        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+        SetupLook look(*made.session);
+        look.type("field:PORT", "");
+        UPDRAFT_COMPARE(look.problems(), QStringList{ "Port is required" });
+        look.type("field:PORT", "101");
+        REQUIRE(look.problems().isEmpty());
+        UPDRAFT_TRY_COMPARE(look.text("pageProblem"), QStringLiteral("too <i>high</i>"), 3000);
+        REQUIRE(look.enabled("next"));
+        look.next();
+        UPDRAFT_COMPARE(look.title(), QStringLiteral("P"));
+        look.type("field:PORT", "7");
+        REQUIRE(look.click("field:MODE:b"));
+        REQUIRE((look.ticked("field:MODE:b") && !look.ticked("field:MODE:a")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(look.window()), QString());
+        look.snap("23-fields");
+        look.next();
+        look.finish();
+        REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
         UPDRAFT_COMPARE(test::readAll(root + "/check/inst/a.txt"), QByteArray("7b"));
     }
 
     void theOutcomeIsSaid()
     {
-        const Made m = make("words", "Section \"s\"\nSectionEnd\n");
+        const Made made = make("words", "Section \"s\"\nSectionEnd\n");
         const auto outcome = [&](Mode mode, bool ok)
         {
-            return SetupWords(*m.session, mode).outcome(ok);
+            return SetupWords(*made.session, mode).outcome(ok);
         };
 
         UPDRAFT_COMPARE(outcome(Mode::Install, true) + '|' + outcome(Mode::Install, false),
@@ -369,39 +372,40 @@ public:
                         QStringLiteral("Changed|Not changed"));
         UPDRAFT_COMPARE(outcome(Mode::Repair, true) + '|' + outcome(Mode::Repair, false),
                         QStringLiteral("Repaired|Not repaired"));
-        UPDRAFT_COMPARE(SetupWords(*m.session, Mode::Uninstall).verb(), QStringLiteral("Remove"));
+        UPDRAFT_COMPARE(SetupWords(*made.session, Mode::Uninstall).verb(), QStringLiteral("Remove"));
     }
 
     void anUninstallFromTheWindow()
     {
-        const Made m = make("gone", "Page welcome\nSection \"s\"\nCreateDirectory \"$INSTDIR/d\"\nSectionEnd\n", true);
+        const Made made =
+            make("gone", "Page welcome\nSection \"s\"\nCreateDirectory \"$INSTDIR/d\"\nSectionEnd\n", true);
         uds::Host quiet;
-        REQUIRE(m.session->install(&quiet).ok);
-        SetupOptions o = m.options;
-        o.uninstall = true;
-        SetupSession s(o);
+        REQUIRE(made.session->install(&quiet).ok);
+        SetupOptions options = made.options;
+        options.uninstall = true;
+        SetupSession session(options);
         std::string why;
-        REQUIRE_MESSAGE(s.loadInstalled(o.instDir, &why), why.c_str());
-        SetupLook w(s, Mode::Uninstall);
-        UPDRAFT_COMPARE(w.title(), QStringLiteral("Uninstall Model"));
-        UPDRAFT_COMPARE(w.window()->title(), QStringLiteral("Model Uninstall"));
-        UPDRAFT_COMPARE(w.text("next"), QStringLiteral("Remove"));
-        w.snap("24-uninstall");
-        w.next();
-        w.finish();
-        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
-        UPDRAFT_COMPARE(w.title(), QStringLiteral("Removed"));
+        REQUIRE_MESSAGE(session.loadInstalled(options.instDir, &why), why.c_str());
+        SetupLook look(session, Mode::Uninstall);
+        UPDRAFT_COMPARE(look.title(), QStringLiteral("Uninstall Model"));
+        UPDRAFT_COMPARE(look.window()->title(), QStringLiteral("Model Uninstall"));
+        UPDRAFT_COMPARE(look.text("next"), QStringLiteral("Remove"));
+        look.snap("24-uninstall");
+        look.next();
+        look.finish();
+        REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
+        UPDRAFT_COMPARE(look.title(), QStringLiteral("Removed"));
         REQUIRE(!has("gone", "d"));
     }
 
     // Every source text the wizard has is in every catalog.
     void everyTextIsTranslated()
     {
-        const Made m = make("words2", "Section \"s\"\nSectionEnd\n");
+        const Made made = make("words2", "Section \"s\"\nSectionEnd\n");
         for (const QString& lang : { QStringLiteral("de"), QStringLiteral("fr"), QStringLiteral("es") })
         {
             REQUIRE(Translations::install(lang));
-            REQUIRE(SetupWords(*m.session, Mode::Install).outcome(false) != "Not installed");
+            REQUIRE(SetupWords(*made.session, Mode::Install).outcome(false) != "Not installed");
 
             for (const char* text :
             {

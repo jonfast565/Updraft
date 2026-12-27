@@ -23,14 +23,14 @@ bool FleetAdvice::oneLine(const std::string& s, std::size_t most)
 
 std::string FleetAdvice::line(const std::string& title)
 {
-    std::string s = Text::sanitizeUtf8(title);
+    std::string clean = Text::sanitizeUtf8(title);
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
     };
 
-    std::replace_if(s.begin(), s.end(), matches, ' ');
-    return Text::leftUtf16(s, kMaxTitle);
+    std::replace_if(clean.begin(), clean.end(), matches, ' ');
+    return Text::leftUtf16(clean, kMaxTitle);
 }
 
 bool FleetAdvice::validText(const std::string& text)
@@ -69,18 +69,18 @@ std::optional<FleetAdvice> FleetAdvice::read(const Json& list)
             return std::nullopt;
         }
 
-        Item i
+        Item item
         {
             j["title"].asString(),
             j["text"].asString()
         };
 
-        if (i.title.empty() || !oneLine(i.title, kMaxTitle) || !validText(i.text))
+        if (item.title.empty() || !oneLine(item.title, kMaxTitle) || !validText(item.text))
         {
             return std::nullopt;
         }
 
-        out.items.push_back(std::move(i));
+        out.items.push_back(std::move(item));
     }
 
     return out;

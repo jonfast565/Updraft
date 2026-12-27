@@ -100,37 +100,37 @@ bool MacroPlayer::send(const MacroTimeline::Entry& e)
         return false;
     }
 
-    const InputEvent& i = e.event;
+    const InputEvent& event = e.event;
 
-    if (i.kind == InputEvent::Kind::Text)
+    if (event.kind == InputEvent::Kind::Text)
     {
         ++m_state.characters;
     }
 
-    if (i.kind == InputEvent::Kind::Key && i.down)
+    if (event.kind == InputEvent::Kind::Key && event.down)
     {
         ++m_state.keys;
     }
 
-    if (i.kind == InputEvent::Kind::Button && i.down)
+    if (event.kind == InputEvent::Kind::Button && event.down)
     {
         ++m_state.clicks;
     }
 
-    if (i.kind != InputEvent::Kind::Key && i.kind != InputEvent::Kind::Button)
+    if (event.kind != InputEvent::Kind::Key && event.kind != InputEvent::Kind::Button)
     {
         return true;
     }
 
-    if (i.down)
+    if (event.down)
     {
-        m_down.push_back(i);
+        m_down.push_back(event);
     }
     else
     {
         const auto matches = [&](const InputEvent& d)
         {
-            return d.kind == i.kind && d.usage == i.usage && d.button == i.button;
+            return d.kind == event.kind && d.usage == event.usage && d.button == event.button;
         };
 
         std::erase_if(m_down, matches);

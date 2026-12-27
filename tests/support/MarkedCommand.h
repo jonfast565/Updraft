@@ -64,12 +64,12 @@ public:
 
     fleet::Command script(const std::string& account, const std::string& id = kId) const
     {
-        fleet::Command c = Operators::script(1, kMachine);
-        c.id = id;
-        c.account = account;
-        c.issued = fleet.start + std::chrono::minutes(1);
-        c.expires = c.issued + std::chrono::hours(1);
-        return c;
+        fleet::Command command = Operators::script(1, kMachine);
+        command.id = id;
+        command.account = account;
+        command.issued = fleet.start + std::chrono::minutes(1);
+        command.expires = command.issued + std::chrono::hours(1);
+        return command;
     }
 
     static std::string sign(const fleet::Command& c, const std::string& secret)
@@ -79,10 +79,10 @@ public:
 
     std::string noScriptByPerson() const
     {
-        fleet::Command c = script("alex");
-        c.action = fleet::CommandAction::CheckNow;
-        c.script = {};
-        return fleet::CommandSigner::sign(c, alex);
+        fleet::Command command = script("alex");
+        command.action = fleet::CommandAction::CheckNow;
+        command.script = {};
+        return fleet::CommandSigner::sign(command, alex);
     }
 
     std::string byPerson() const { return sign(script("alex"), alex); }
@@ -126,8 +126,8 @@ public:
 
         if (path == std::string("/admin/automation/runs/") + kId + "/output")
         {
-            Json o = output(clear());
-            return sealed.empty() ? o : o.set("sealed", sealed);
+            Json json = output(clear());
+            return sealed.empty() ? json : json.set("sealed", sealed);
         }
 
         return {};
@@ -136,11 +136,12 @@ public:
     // The same over HTTP, until this is gone.
     std::string serve()
     {
-        const auto answerRequest = [this](const std::shared_ptr<TestHttpServer::Connection>& c, const TestHttpServer::Request& r)
+        const auto answerRequest =
+            [this](const std::shared_ptr<TestHttpServer::Connection>& c, const TestHttpServer::Request& r)
         {
-            const Json a = answer(r.target);
-            const std::string body = a.isNull() ? R"({"ok":false,"message":"no such thing"})" : a.dump();
-            c->write(TestHttpServer::statusLine(a.isNull() ? 404 : 200) +
+            const Json json = answer(r.target);
+            const std::string body = json.isNull() ? R"({"ok":false,"message":"no such thing"})" : json.dump();
+            c->write(TestHttpServer::statusLine(json.isNull() ? 404 : 200) +
                      "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " +
                      std::to_string(body.size()) + "\r\n\r\n" + body);
             c->close();
@@ -199,14 +200,14 @@ private:
 
     Json output(const Json& chunk) const
     {
-        Json o;
+        Json json;
 
         if (removed)
         {
-            o.set("removed", Json().set("at", "2026-12-20T12:00:00Z").set("reason", "age").set("unfinished", 1));
+            json.set("removed", Json().set("at", "2026-12-20T12:00:00Z").set("reason", "age").set("unfinished", 1));
         }
 
-        return o.set("chunks", Json(Json::Array{ chunk }))
+        return json.set("chunks", Json(Json::Array{ chunk }))
             .set("next", 1)
             .set("more", false)
             .set("final", true)

@@ -145,24 +145,24 @@ bool PrivateScripts::openWithSaved(QString* why)
 
 PrivateScripts::Offer PrivateScripts::offer(const PushTarget& target, bool leaveOut) const
 {
-    const Recipients r = Recipients::of(QtJson::fromQt(m_client->machines()), target, m_machines);
+    const Recipients recipients = Recipients::of(QtJson::fromQt(m_client->machines()), target, m_machines);
 
-    Offer o
+    Offer offer
     {
-        int(r.ready.size()),
-        r.left(),
-        QString::fromStdString(r.problem(leaveOut)),
+        int(recipients.ready.size()),
+        recipients.left(),
+        QString::fromStdString(recipients.problem(leaveOut)),
         {},
         {}
     };
 
-    for (const auto& m : r.ready)
+    for (const auto& m : recipients.ready)
     {
-        o.ids.push_back(m.id);
-        o.names << QString::fromStdString(m.name);
+        offer.ids.push_back(m.id);
+        offer.names << QString::fromStdString(m.name);
     }
 
-    return o;
+    return offer;
 }
 
 void PrivateScripts::addKey(const std::string& secretKey)

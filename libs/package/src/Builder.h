@@ -51,11 +51,11 @@ public:
 
     std::optional<base::Error> dir(const std::string& name)
     {
-        TarEntry d;
-        d.path = name;
-        d.type = '5';
-        d.mode = 0755;
-        return add(d);
+        TarEntry entry;
+        entry.path = name;
+        entry.type = '5';
+        entry.mode = 0755;
+        return add(entry);
     }
 
     std::optional<base::Error> file(const std::string& name, const Item& it);

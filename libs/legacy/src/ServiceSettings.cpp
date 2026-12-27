@@ -11,59 +11,59 @@ using Service = SystemAccess::Service;
 
 SystemPart::Seen ServiceSettings::look(const SystemItem& item)
 {
-    const Service s = m_access.service(item.service);
+    const Service service = m_access.service(item.service);
 
-    if (!s.trouble.empty())
+    if (!service.trouble.empty())
     {
-        return { { Is::Unknown, s.trouble }, {} };
+        return { { Is::Unknown, service.trouble }, {} };
     }
 
-    if (!s.there)
+    if (!service.there)
     {
         return { item.running ? SystemState{ Is::Impossible, "no-service" } : SystemState{ Is::InPlace, "" }, {} };
     }
 
-    const Json now = Json().set("up", s.up).set("start", s.start);
+    const Json now = Json().set("up", service.up).set("start", service.start);
 
-    if (!s.fixed.empty())
+    if (!service.fixed.empty())
     {
-        return { { Is::Impossible, s.fixed }, now };
+        return { { Is::Impossible, service.fixed }, now };
     }
 
-    if (s.busy)
+    if (service.busy)
     {
         return { { Is::Unknown, "busy" }, now };
     }
 
-    const bool starts = s.start < Service::kAutomatic || (s.start == Service::kAutomatic) == item.running;
-    return { { starts && s.up == item.running ? Is::InPlace : Is::Differs, "" }, now };
+    const bool starts = service.start < Service::kAutomatic || (service.start == Service::kAutomatic) == item.running;
+    return { { starts && service.up == item.running ? Is::InPlace : Is::Differs, "" }, now };
 }
 
 // One that is disabled can't be started, so how it starts comes first; one that runs although it is disabled is
 // disabled last.
 std::string ServiceSettings::bring(const std::string& name, bool up, int start) const
 {
-    const Service s = m_access.service(name);
+    const Service service = m_access.service(name);
 
-    if (!s.trouble.empty() || !s.there)
+    if (!service.trouble.empty() || !service.there)
     {
-        return s.there ? s.trouble : "no-service";
+        return service.there ? service.trouble : "no-service";
     }
 
-    if (!s.fixed.empty())
+    if (!service.fixed.empty())
     {
-        return s.fixed;
+        return service.fixed;
     }
 
-    const int first = up && !s.up && start == Service::kDisabled ? Service::kByHand : start;
+    const int first = up && !service.up && start == Service::kDisabled ? Service::kByHand : start;
     std::string why;
 
-    if (first >= Service::kAutomatic && first != s.start)
+    if (first >= Service::kAutomatic && first != service.start)
     {
         why = m_access.setStart(name, first);
     }
 
-    if (why.empty() && up != s.up)
+    if (why.empty() && up != service.up)
     {
         why = m_access.run(name, up);
     }

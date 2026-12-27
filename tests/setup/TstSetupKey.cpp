@@ -63,9 +63,9 @@ class TstSetupKey
     std::string load(SetupOptions o)
     {
         o.sandbox = root + "/sb";
-        SetupSession s(o);
+        SetupSession session(o);
         std::string err;
-        return s.load(&err) ? "ok:" + s.packageTrust() : err;
+        return session.load(&err) ? "ok:" + session.packageTrust() : err;
     }
 
 public:
@@ -81,20 +81,20 @@ public:
 
     void builtInRootIsRequired()
     {
-        SetupOptions o;
-        o.package = upkg;
+        SetupOptions options;
+        options.package = upkg;
         const auto refused = [&](const std::string& part)
         {
-            const std::string said = load(o);
+            const std::string said = load(options);
             REQUIRE_MESSAGE(base::Text::contains(said, part), said);
         };
 
         ::updraft::test::File::remove(upkg + ".sig");
         refused("not approved");
         // a --sha256 from the command line is no substitute for a signature
-        o.expectedSha256 = hash;
+        options.expectedSha256 = hash;
         refused("not approved");
-        o.expectedSha256.clear();
+        options.expectedSha256.clear();
 
         test::TestFleet fleet(rootKey());
         test::TestFleet stranger;
@@ -106,7 +106,7 @@ public:
         };
 
         put(pkg::PackageSignature::sign(hash, size, pat, fleet.carried()));
-        UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
+        UPDRAFT_COMPARE(load(options), std::string("ok:signature"));
 
         // another root may not take over, not even when the package is signed under it
         const std::string theirs = stranger.person("pat", { Right::kRelease });
@@ -114,13 +114,13 @@ public:
         const std::string mine = m_dir.path() + "/mine.pem";
         REQUIRE(::put(named, stranger.root.front().pem()));
         REQUIRE(::put(mine, fleet.root.front().pem()));
-        o.root = named;
+        options.root = named;
         refused("only trusts its built-in");
-        o.root = m_dir.path() + "/none.pem";
+        options.root = m_dir.path() + "/none.pem";
         refused("not a root certificate");
-        o.root = mine; // naming the built-in one itself is fine
-        UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
-        o.root.clear();
+        options.root = mine; // naming the built-in one itself is fine
+        UPDRAFT_COMPARE(load(options), std::string("ok:signature"));
+        options.root.clear();
 
         put(pkg::PackageSignature::sign(hash, size, theirs, stranger.carried()));
         refused("its trust file is refused");
@@ -147,38 +147,38 @@ public:
         test::TestFleet fleet(rootKey(), then);
         const std::string pat = fleet.person("pat", { Right::kRelease });
         const std::string text = base::Json().set("sha256", hash).set("size", size).dump();
-        SetupOptions o;
-        o.package = upkg;
+        SetupOptions options;
+        options.package = upkg;
         REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, fleet.carried(),
                                                       then + std::chrono::hours(24))));
-        UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
+        UPDRAFT_COMPARE(load(options), std::string("ok:signature"));
         REQUIRE(
             put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat,
                                                   fleet.carried()))); // today, with a certificate that ended long ago
-        REQUIRE(base::Text::contains(load(o), "package signature"));
+        REQUIRE(base::Text::contains(load(options), "package signature"));
 
         // the fleet has another root by now: its signature brings the way there along
         fleet.changeRoot();
         fleet.file.serial = 2;
         REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, fleet.carried(),
                                                       then + std::chrono::hours(24))));
-        UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
+        UPDRAFT_COMPARE(load(options), std::string("ok:signature"));
         auto lost = fleet.carried();
         lost.roots.clear();
         REQUIRE(put(upkg + ".sig",
                     CarriedProof::make(DocumentKind::Package, text, pat, lost, then + std::chrono::hours(24))));
-        REQUIRE(base::Text::contains(load(o), "its trust file is refused"));
+        REQUIRE(base::Text::contains(load(options), "its trust file is refused"));
     }
 
     void embeddersVouchWithTheManifestHash()
     {
-        SetupOptions o;
-        o.package = upkg;
+        SetupOptions options;
+        options.package = upkg;
         ::updraft::test::File::remove(upkg + ".sig");
-        o.trustedSha256 = hash; // the agent: hash from a signed manifest
-        UPDRAFT_COMPARE(load(o), std::string("ok:manifest"));
-        o.trustedSha256 = std::string(64, '1');
-        REQUIRE(::updraft::base::Text::contains(load(o), "approved manifest says"));
+        options.trustedSha256 = hash; // the agent: hash from a signed manifest
+        UPDRAFT_COMPARE(load(options), std::string("ok:manifest"));
+        options.trustedSha256 = std::string(64, '1');
+        REQUIRE(::updraft::base::Text::contains(load(options), "approved manifest says"));
     }
 };
 

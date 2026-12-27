@@ -93,11 +93,11 @@ public:
 
     void platformIdMatchesQSysInfo()
     {
-        const QString a = QSysInfo::currentCpuArchitecture();
-        const QString arch = a == u"x86_64"                       ? "x64"
-                             : (a == u"arm64" || a == u"aarch64") ? "arm64"
-                             : a == u"i386"                       ? "x86"
-                                                                  : "unknown";
+        const QString cpuArchitecture = QSysInfo::currentCpuArchitecture();
+        const QString arch = cpuArchitecture == u"x86_64"                                     ? "x64"
+                             : (cpuArchitecture == u"arm64" || cpuArchitecture == u"aarch64") ? "arm64"
+                             : cpuArchitecture == u"i386"                                     ? "x86"
+                                                                                              : "unknown";
         UPDRAFT_COMPARE(QString::fromStdString(Platform::archName(Platform::currentArch())), arch);
         UPDRAFT_COMPARE(QString::fromStdString(Platform::hostName()), QSysInfo::machineHostName());
 #if defined(Q_OS_MACOS)

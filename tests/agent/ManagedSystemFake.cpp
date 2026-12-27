@@ -23,14 +23,14 @@ ManagedSystemFake::Outcome ManagedSystemFake::answer(const std::string& program,
             continue;
         }
 
-        const Outcome o = all.front();
+        const Outcome outcome = all.front();
 
         if (all.size() > 1)
         {
             all.pop_front();
         }
 
-        return o;
+        return outcome;
     }
 
     return said("", 1);
@@ -38,22 +38,22 @@ ManagedSystemFake::Outcome ManagedSystemFake::answer(const std::string& program,
 
 SystemTools ManagedSystemFake::tools()
 {
-    SystemTools t;
-    t.run = [this](const std::string& p, const std::vector<std::string>& a)
+    SystemTools tools;
+    tools.run = [this](const std::string& p, const std::vector<std::string>& a)
     {
         return answer(p, a);
     };
 
-    t.stream = [this](const std::string& p, const std::vector<std::string>& a, const SystemTools::Line& line,
-                      const std::function<void()>& quiet, const std::function<bool()>& stop)
+    tools.stream = [this](const std::string& p, const std::vector<std::string>& a, const SystemTools::Line& line,
+                          const std::function<void()>& quiet, const std::function<bool()>& stop)
     {
-        Outcome o = answer(p, a);
+        Outcome outcome = answer(p, a);
 
-        for (const std::string& l : base::Text::split(o.output, '\n'))
+        for (const std::string& l : base::Text::split(outcome.output, '\n'))
         {
             if (stop())
             {
-                o.cancelled = true;
+                outcome.cancelled = true;
                 break;
             }
 
@@ -64,20 +64,20 @@ SystemTools ManagedSystemFake::tools()
         }
 
         quiet();
-        return o;
+        return outcome;
     };
 
-    t.pause = [](std::chrono::milliseconds) {};
-    t.processes = [this]
+    tools.pause = [](std::chrono::milliseconds) {};
+    tools.processes = [this]
     {
         return processes;
     };
 
-    t.end = [](std::uint64_t, std::uint64_t, bool)
+    tools.end = [](std::uint64_t, std::uint64_t, bool)
     {
         return std::string();
     };
 
-    t.self = 77;
-    return t;
+    tools.self = 77;
+    return tools;
 }

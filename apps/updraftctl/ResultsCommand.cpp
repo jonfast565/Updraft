@@ -110,8 +110,8 @@ int ResultsCommand::afterPush(const CommandLine& p, const std::string& command,
 
 int ResultsCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet results", "What a push came to on every machine");
-    p.add({ "server", "url", "Fleet server base URL (a rollout knows its own)", "" })
+    CommandLine line("updraftctl fleet results", "What a push came to on every machine");
+    line.add({ "server", "url", "Fleet server base URL (a rollout knows its own)", "" })
         .add(
             {
                 "token-file", "file",
@@ -127,9 +127,9 @@ int ResultsCommand::run(const std::vector<std::string>& args)
         .add({ "rollout", "id", "a staged rollout as a whole", "" })
         .add({ "ring", "n", "with --rollout: only this ring (from 1)", "" })
         .add({ "dir", "folder", "with --rollout: where the plans are (default: the console's folder)", "" });
-    TrustOption::add(&p);
-    addOptions(&p, "");
-    p.positionals(0, 100, "COMMAND...");
+    TrustOption::add(&line);
+    addOptions(&line, "");
+    line.positionals(0, 100, "COMMAND...");
     std::string why;
     const auto usage = [](const std::string& e)
     {
@@ -137,41 +137,41 @@ int ResultsCommand::run(const std::vector<std::string>& args)
         return kUsage;
     };
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return usage(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kUsageText << "\n" << p.helpText();
+        std::cout << kUsageText << "\n" << line.helpText();
         return 0;
     }
 
-    if (p.positional().empty() == !p.isSet("rollout"))
+    if (line.positional().empty() == !line.isSet("rollout"))
     {
         return usage("name the commands, or a rollout with --rollout ID");
     }
 
-    if (const std::string bad = badOptions(p); !bad.empty())
+    if (const std::string bad = badOptions(line); !bad.empty())
     {
         return usage(bad);
     }
 
     Collector::Request request
     {
-        p.positional(),
+        line.positional(),
         std::nullopt,
         true
     };
 
     int ring = -1;
 
-    if (p.isSet("rollout"))
+    if (line.isSet("rollout"))
     {
-        const publish::PlanStore store(p.isSet("dir") ? base::Fs::absolutePath(p.value("dir"))
-                                                      : publish::PlanStore::defaultDir());
-        request.plan = store.load(p.value("rollout"), &why);
+        const publish::PlanStore store(line.isSet("dir") ? base::Fs::absolutePath(line.value("dir"))
+                                                         : publish::PlanStore::defaultDir());
+        request.plan = store.load(line.value("rollout"), &why);
 
         if (!request.plan)
         {
@@ -185,14 +185,14 @@ int ResultsCommand::run(const std::vector<std::string>& args)
             return ResultsCommandRunner::kFail;
         }
 
-        ring = p.isSet("ring") ? std::atoi(p.value("ring").c_str()) - 1 : -1;
+        ring = line.isSet("ring") ? std::atoi(line.value("ring").c_str()) - 1 : -1;
 
-        if (p.isSet("ring") && (ring < 0 || std::size_t(ring) >= request.plan->approvedRings.size()))
+        if (line.isSet("ring") && (ring < 0 || std::size_t(ring) >= request.plan->approvedRings.size()))
         {
             return usage("--ring must be an approved ring, from 1");
         }
 
-        if (!p.isSet("server"))
+        if (!line.isSet("server"))
         {
             // the plan names the server whose answers it is judged by
             std::vector<std::string> with = args;
@@ -201,20 +201,20 @@ int ResultsCommand::run(const std::vector<std::string>& args)
         }
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    const auto u = base::Url::parse(p.value("server"));
-    if (!u || (u->scheme() != "https" && u->scheme() != "http"))
+    const auto url = base::Url::parse(line.value("server"));
+    if (!url || (url->scheme() != "https" && url->scheme() != "http"))
     {
         return usage("--server must be an http(s) URL");
     }
 
-    auto reader = SealedCommand::reader(p, &why);
+    auto reader = SealedCommand::reader(line, &why);
 
     if (!reader)
     {
         return usage(why);
     }
 
-    return ResultsCommandRunner(p, std::move(request), "group", std::move(reader)).run(ring);
+    return ResultsCommandRunner(line, std::move(request), "group", std::move(reader)).run(ring);
 }

@@ -88,8 +88,9 @@ QString HowLong::problem() const
 
 QString HowLong::hint() const
 {
-    const auto v = value();
-    return v && (*v == 0 || *v > AccountChange::kUsualMinutes) && m_ends == Ends::OrNever
+    const auto currentValue = value();
+    return currentValue && (*currentValue == 0 || *currentValue > AccountChange::kUsualMinutes) &&
+                   m_ends == Ends::OrNever
                ? tr("Your account needs the right “unlimited-time” for this.")
                : QString();
 }

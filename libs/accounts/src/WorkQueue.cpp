@@ -22,7 +22,7 @@ WorkQueue::WorkQueue(Limits limits)
 WorkQueue::~WorkQueue()
 {
     {
-        std::lock_guard g(m_lock);
+        std::lock_guard guard(m_lock);
         m_stop = true;
     }
 
@@ -52,7 +52,7 @@ std::vector<std::string> WorkQueue::keysOf(const From& from) const
 bool WorkQueue::post(const From& from, std::function<void()> job)
 {
     {
-        std::lock_guard g(m_lock);
+        std::lock_guard guard(m_lock);
 
         const std::size_t room =
             from.known ? m_limits.queued : m_limits.queued - std::min(m_limits.queued, m_limits.reserved);
@@ -65,8 +65,8 @@ bool WorkQueue::post(const From& from, std::function<void()> job)
 
         for (std::size_t i = 0; i < keys.size(); ++i)
         {
-            const auto p = m_pending.find(keys[i]);
-            if (p != m_pending.end() && p->second >= (i == 0 ? m_limits.perKey : m_limits.perSite))
+            const auto found = m_pending.find(keys[i]);
+            if (found != m_pending.end() && found->second >= (i == 0 ? m_limits.perKey : m_limits.perSite))
             {
                 return false;
             }
@@ -96,7 +96,7 @@ bool WorkQueue::post(const From& from, std::function<void()> job)
 
 void WorkQueue::run()
 {
-    std::unique_lock l(m_lock);
+    std::unique_lock guard(m_lock);
     for (;;)
     {
         const auto rule = [this]
@@ -104,7 +104,7 @@ void WorkQueue::run()
             return m_stop || !m_items.empty();
         };
 
-        m_wake.wait(l, rule);
+        m_wake.wait(guard, rule);
 
         if (m_stop)
         {
@@ -113,16 +113,16 @@ void WorkQueue::run()
 
         Item item = std::move(m_items.front());
         m_items.pop_front();
-        l.unlock();
+        guard.unlock();
         item.job();
         item.job = nullptr; // what it holds goes before the lock is taken again
-        l.lock();
+        guard.lock();
 
         for (const std::string& k : keysOf(item.from))
         {
-            if (const auto p = m_pending.find(k); p != m_pending.end() && --p->second == 0)
+            if (const auto found = m_pending.find(k); found != m_pending.end() && --found->second == 0)
             {
-                m_pending.erase(p);
+                m_pending.erase(found);
             }
         }
     }

@@ -24,8 +24,8 @@ public:
 
     static Pair generate()
     {
-        const auto k = base::Crypto::generateKeyPair();
-        return { QByteArray::fromStdString(k.publicKey), QByteArray::fromStdString(k.secretKey) };
+        const auto keyPair = base::Crypto::generateKeyPair();
+        return { QByteArray::fromStdString(keyPair.publicKey), QByteArray::fromStdString(keyPair.secretKey) };
     }
 };
 

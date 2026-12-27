@@ -17,18 +17,18 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
       m_client(reactor, m_opt.agent),
       m_wait(reactor)
 {
-    client::DeskClient::Listener l;
-    l.status = [this]
+    client::DeskClient::Listener listener;
+    listener.status = [this]
     {
         return status();
     };
 
-    l.offer = [this](const Json& o)
+    listener.offer = [this](const Json& o)
     {
         onOffer(o);
     };
 
-    l.end = [this]
+    listener.end = [this]
     {
         if (m_session)
         {
@@ -36,7 +36,7 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
         }
     };
 
-    l.refused = [this](const std::string&)
+    listener.refused = [this](const std::string&)
     {
         const auto turn = [this]
         {
@@ -46,7 +46,7 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
         later(turn);
     };
 
-    l.lost = [this]
+    listener.lost = [this]
     {
         const auto turn = [this]
         {
@@ -56,7 +56,7 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
         later(turn);
     }; // without the agent nobody keeps the limits or the history
 
-    m_client.setListener(std::move(l));
+    m_client.setListener(std::move(listener));
     m_client.setPass(m_opt.pass);
     m_client.setEvery(m_opt.every);
 
@@ -109,17 +109,17 @@ void DeskHelper::stop()
 
 Json DeskHelper::status() const
 {
-    const desk::Permissions p = m_desktop->permissions();
-    Json s;
+    const desk::Permissions permissions = m_desktop->permissions();
+    Json json;
 
     if (m_offer)
     {
-        s.set("id", m_offer->command.id);
+        json.set("id", m_offer->command.id);
     }
 
-    return s.set("state", desk::SessionStates::name(m_desktop->sessionState()))
-        .set("view", p.view)
-        .set("control", p.control);
+    return json.set("state", desk::SessionStates::name(m_desktop->sessionState()))
+        .set("view", permissions.view)
+        .set("control", permissions.control);
 }
 
 void DeskHelper::onOffer(const Json& offer)
@@ -149,9 +149,10 @@ void DeskHelper::onOffer(const Json& offer)
 void DeskHelper::begin(const Json& offer)
 {
     std::string why;
-    auto o = m_client.servedBySystem() ? client::DeskOffer::read(offer, true, base::Time::now(), &why) : std::nullopt;
+    auto content =
+        m_client.servedBySystem() ? client::DeskOffer::read(offer, true, base::Time::now(), &why) : std::nullopt;
 
-    if (!o || o->ask || o->macro())
+    if (!content || content->ask || content->macro())
     {
         const auto cancelled = [this](const Json&, const std::string&)
         {
@@ -167,7 +168,7 @@ void DeskHelper::begin(const Json& offer)
         return;
     }
 
-    m_offer = std::move(o);
+    m_offer = std::move(content);
     const auto onAnswered = [this](const Json&, const std::string& error)
     {
         if (error.empty())
@@ -190,10 +191,10 @@ void DeskHelper::begin(const Json& offer)
 
 void DeskHelper::runSession()
 {
-    desk::HostSession::Options o = OfferedSession::options(*m_offer);
-    o.unattended = true;
+    desk::HostSession::Options options = OfferedSession::options(*m_offer);
+    options.unattended = true;
 #ifdef _WIN32
-    o.attention = [this]
+    options.attention = [this]
     {
         const auto turn = [this]
         {
@@ -225,7 +226,7 @@ void DeskHelper::runSession()
         later(std::move(turn));
     };
 
-    m_session = std::make_unique<desk::HostSession>(*m_desktop, o, std::move(e));
+    m_session = std::make_unique<desk::HostSession>(*m_desktop, options, std::move(e));
     const auto done = [this](const Json& r, const std::string& error)
     {
         if (!error.empty())

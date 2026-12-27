@@ -25,16 +25,16 @@ public:
     {
         const auto qt = [](const QUrl& base, const QString& product, const QString& tag, const QString& name)
         {
-            QUrl b = base;
+            QUrl url = base;
 
-            if (!b.path().endsWith(u'/'))
+            if (!url.path().endsWith(u'/'))
             {
-                b.setPath(b.path() + u'/');
+                url.setPath(url.path() + u'/');
             }
 
             QUrl rel;
             rel.setPath(QStringLiteral("releases/%1/%2/%3").arg(product, tag, name));
-            return b.resolved(rel).toEncoded().toStdString();
+            return url.resolved(rel).toEncoded().toStdString();
         };
 
         for (const char* name :

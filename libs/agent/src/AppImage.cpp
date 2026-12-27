@@ -36,9 +36,9 @@ AppImage::AppImage(const InstallerSpec& spec, std::string image, const ExternalI
 
 ExternalResult AppImage::failed(std::string why)
 {
-    ExternalResult r;
-    r.error = std::move(why);
-    return r;
+    ExternalResult result;
+    result.error = std::move(why);
+    return result;
 }
 
 #ifndef __APPLE__
@@ -93,9 +93,9 @@ ExternalResult AppImage::install()
         why = verify();
     }
 
-    const ExternalResult r = why.empty() ? place() : failed(why);
+    const ExternalResult result = why.empty() ? place() : failed(why);
     Fs::removeTree(m_area + "/new");
-    return r;
+    return result;
 }
 
 std::string AppImage::copyFrom(const std::string& image)
@@ -162,9 +162,10 @@ bool AppImage::tidy(const std::string& tree)
     constexpr gid_t kAdmin = 80;
     const auto one = [](const std::string& path)
     {
-        struct stat s;
+        struct stat info;
 
-        if (lstat(path.c_str(), &s) != 0 || (!S_ISREG(s.st_mode) && !S_ISDIR(s.st_mode) && !S_ISLNK(s.st_mode)))
+        if (lstat(path.c_str(), &info) != 0 ||
+            (!S_ISREG(info.st_mode) && !S_ISDIR(info.st_mode) && !S_ISLNK(info.st_mode)))
         {
             return false;
         }
@@ -174,7 +175,8 @@ bool AppImage::tidy(const std::string& tree)
             return false;
         }
 
-        return S_ISLNK(s.st_mode) || chmod(path.c_str(), (s.st_mode & 0755) | (S_ISDIR(s.st_mode) ? 0700 : 0600)) == 0;
+        return S_ISLNK(info.st_mode) ||
+               chmod(path.c_str(), (info.st_mode & 0755) | (S_ISDIR(info.st_mode) ? 0700 : 0600)) == 0;
     };
 
     if (!mac_apps::AppBundle::dropFinderNotes(tree) || !one(tree))
@@ -220,11 +222,11 @@ ExternalResult AppImage::place()
     }
 
     say(m_name + " is in " + m_host.apps.folder);
-    ExternalResult r;
-    r.application = to;
-    r.identifier = identifier(to);
-    r.ok = true;
-    return r;
+    ExternalResult result;
+    result.application = to;
+    result.identifier = identifier(to);
+    result.ok = true;
+    return result;
 }
 
 ExternalResult AppImage::exchange(const std::string& to)
@@ -236,13 +238,13 @@ ExternalResult AppImage::exchange(const std::string& to)
         return failed("something else called " + m_name + " is in " + m_host.apps.folder);
     }
 
-    ExternalResult r;
-    r.inUse = to;
-    r.error = m_name + " is open";
+    ExternalResult result;
+    result.inUse = to;
+    result.error = m_name + " is open";
 
     if (OpenPrograms::under(to))
     {
-        return r;
+        return result;
     }
 
     const auto swap = [&]
@@ -257,16 +259,16 @@ ExternalResult AppImage::exchange(const std::string& to)
 
     if (OpenPrograms::under(m_staged) && swap())
     {
-        return r; // opened at the last moment: as it was
+        return result; // opened at the last moment: as it was
     }
 
     putAside(m_staged);
     say(m_name + " was replaced in " + m_host.apps.folder);
-    r = {};
-    r.application = to;
-    r.identifier = identifier(to);
-    r.ok = true;
-    return r;
+    result = {};
+    result.application = to;
+    result.identifier = identifier(to);
+    result.ok = true;
+    return result;
 }
 
 // An application this agent did not install itself has no other way back.
@@ -301,7 +303,7 @@ std::string nameOf(const std::string& path)
 
 ExternalResult AppImage::Placed::away() const
 {
-    ExternalResult r;
+    ExternalResult result;
     std::string why;
     std::error_code ec;
 
@@ -315,8 +317,8 @@ ExternalResult AppImage::Placed::away() const
 
     if (!Fs::existsAny(application))
     {
-        r.ok = true;
-        return r;
+        result.ok = true;
+        return result;
     }
 
     if (identifier.empty() || fs::is_symlink(Fs::path(application), ec) ||
@@ -325,12 +327,12 @@ ExternalResult AppImage::Placed::away() const
         return failed(nameOf(application) + " is not the application that was installed: remove it by hand");
     }
 
-    r.inUse = application;
-    r.error = nameOf(application) + " is open; close it and try again";
+    result.inUse = application;
+    result.error = nameOf(application) + " is open; close it and try again";
 
     if (OpenPrograms::under(application))
     {
-        return r;
+        return result;
     }
 
     if (!Fs::removeTree(kept) || !Fs::makeDirs(kept))
@@ -345,12 +347,12 @@ ExternalResult AppImage::Placed::away() const
 
     if (OpenPrograms::under(there) && back())
     {
-        return r; // opened at the last moment: as it was
+        return result; // opened at the last moment: as it was
     }
 
-    r = {};
-    r.ok = true;
-    return r;
+    result = {};
+    result.ok = true;
+    return result;
 }
 
 // Never over something that has taken its place since.
@@ -367,15 +369,15 @@ void AppImage::Placed::gone() const
 
 base::Process::Options AppImage::limits() const
 {
-    base::Process::Options o;
-    o.timeoutMs = m_spec.timeoutMinutes * 60 * 1000;
-    o.maxOutput = ExternalInstaller::kMaxCapture;
-    o.cancelled = [this]
+    base::Process::Options options;
+    options.timeoutMs = m_spec.timeoutMinutes * 60 * 1000;
+    options.maxOutput = ExternalInstaller::kMaxCapture;
+    options.cancelled = [this]
     {
         return m_host.cancel && m_host.cancel->load();
     };
 
-    return o;
+    return options;
 }
 
 #endif

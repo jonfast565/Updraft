@@ -257,23 +257,23 @@ std::string CatalogEdit::approve(Grant g, const publish::CatalogEditor& e, publi
 
 std::string CatalogEdit::grant(const publish::CatalogEditor& e, publish::CatalogChanges* c) const
 {
-    Grant g;
+    Grant grant;
     std::string why = need(1);
 
     if (why.empty())
     {
-        why = grantOf(&g);
+        why = grantOf(&grant);
     }
 
     if (why.empty())
     {
-        why = approve(std::move(g), e, c);
+        why = approve(std::move(grant), e, c);
     }
 
-    const base::Json f = fields();
-    if (why.empty() && f.size() > 0)
+    const base::Json json = fields();
+    if (why.empty() && json.size() > 0)
     {
-        c->add(base::Json().set("do", "describe").set("package", arg(0)).set("fields", f));
+        c->add(base::Json().set("do", "describe").set("package", arg(0)).set("fields", json));
     }
 
     return why;
@@ -325,19 +325,19 @@ std::string CatalogEdit::picture(const publish::PolicyPublisher& there)
 
 base::Json CatalogEdit::fields() const
 {
-    base::Json o = base::Json::Object{};
+    base::Json object = base::Json::Object{};
 
     for (const auto& [option, field] : kTexts)
     {
         if (m_p.isSet(option))
         {
-            o.set(field, m_p.value(option).empty() ? base::Json() : base::Json(m_p.value(option)));
+            object.set(field, m_p.value(option).empty() ? base::Json() : base::Json(m_p.value(option)));
         }
     }
 
     if (m_p.isSet("picture"))
     {
-        o.set("icon", m_icon.png.empty() ? base::Json() : base::Json(m_icon.png))
+        object.set("icon", m_icon.png.empty() ? base::Json() : base::Json(m_icon.png))
             .set("icon_plain", m_icon.plain.empty() ? base::Json() : base::Json(m_icon.plain));
     }
 
@@ -345,7 +345,7 @@ base::Json CatalogEdit::fields() const
     {
         if (m_p.isSet(option))
         {
-            o.set(field, list(m_p.value(option)));
+            object.set(field, list(m_p.value(option)));
         }
     }
 
@@ -353,13 +353,13 @@ base::Json CatalogEdit::fields() const
     {
         if (m_p.isSet(option))
         {
-            o.set(field, m_p.value(option) == "on"    ? base::Json(true)
-                         : m_p.value(option) == "off" ? base::Json(false)
-                                                      : base::Json(m_p.value(option)));
+            object.set(field, m_p.value(option) == "on"    ? base::Json(true)
+                              : m_p.value(option) == "off" ? base::Json(false)
+                                                           : base::Json(m_p.value(option)));
         }
     }
 
-    return o;
+    return object;
 }
 
 base::Json CatalogEdit::list(const std::string& text)
@@ -381,9 +381,9 @@ std::string CatalogEdit::expire(publish::CatalogChanges* c) const
 {
     std::int64_t days = 0;
 
-    if (std::string m = need(1); !m.empty())
+    if (std::string text = need(1); !text.empty())
     {
-        return m;
+        return text;
     }
 
     if (arg(0) != "never" && (!base::Text::toInt64(arg(0), &days) || days < 1))
@@ -492,15 +492,17 @@ int CatalogEdit::ask(const std::string& madeFor, const publish::CatalogChanges& 
     const base::Json body = base::Json()
                                 .set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor))
                                 .set("changes", changes.toJson());
-    const auto r = FleetCommand::call(m_to.server, FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token-file")),
-                                      "POST", "/admin/catalog", body.dump(), &why);
+    const auto answer =
+        FleetCommand::call(m_to.server, FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token-file")), "POST",
+                           "/admin/catalog", body.dump(), &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    std::cout << "catalogue serial " << (*r)["serial"].asInt() << " approved and published by " << m_to.server << "\n";
+    std::cout << "catalogue serial " << (*answer)["serial"].asInt() << " approved and published by " << m_to.server
+              << "\n";
     return kOk;
 }
 
@@ -521,19 +523,20 @@ int CatalogEdit::save(const publish::PolicyPublisher& there, publish::CatalogEdi
         return fail("machines would refuse a catalogue approved with this key: " + why);
     }
 
-    const auto s = editor.finish(key.key, &why);
+    const auto result = editor.finish(key.key, &why);
 
-    if (!s)
+    if (!result)
     {
         return fail(why);
     }
 
-    if (why = there.publishCatalog({ s->json, s->signature }, *m_trust, m_p.value("message")).why; !why.empty())
+    if (why = there.publishCatalog({ result->json, result->signature }, *m_trust, m_p.value("message")).why;
+        !why.empty())
     {
         return fail(why);
     }
 
-    std::cout << "catalogue serial " << s->serial << " published to " << m_to.name() << "\n";
+    std::cout << "catalogue serial " << result->serial << " published to " << m_to.name() << "\n";
     return kOk;
 }
 
@@ -543,8 +546,8 @@ void CatalogEdit::withoutVersion(const publish::PolicyPublisher& there, const Ca
     const auto policy = file && !file->json.empty() ? Policy::fromJson(file->json) : std::nullopt;
     for (const Catalog::Package& p : c.packages)
     {
-        const auto g = Grant::parse(p.grant, nullptr);
-        if (!g || g->kind == Grant::Kind::Withdrawn ||
+        const auto grant = Grant::parse(p.grant, nullptr);
+        if (!grant || grant->kind == Grant::Kind::Withdrawn ||
             (policy && (policy->products.count(p.id) || policy->packages.count(p.id))))
         {
             continue;

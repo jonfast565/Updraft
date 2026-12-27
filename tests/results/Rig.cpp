@@ -20,11 +20,11 @@ using namespace updraft;
 
 void Rig::start()
 {
-    FleetServer::Options o;
-    o.http.port = port;
-    o.adminToken = "admin";
-    o.dataFile = dir.path() + "/fleet.sqlite";
-    server = std::make_unique<FleetServer>(o);
+    FleetServer::Options options;
+    options.http.port = port;
+    options.adminToken = "admin";
+    options.dataFile = dir.path() + "/fleet.sqlite";
+    server = std::make_unique<FleetServer>(options);
     std::string why;
     REQUIRE_MESSAGE(server->start(&why), why);
     updraft::test::TestMachines::of(*server);
@@ -35,10 +35,10 @@ void Rig::report(const base::Json& entry) const
 {
     base::Json list = base::Json::Array{};
     list.push(entry);
-    const auto a =
+    const auto result =
         test::Fetch::run("POST", url() + "/v1/report", "", base::Json().set("reports", std::move(list)).dump());
-    REQUIRE_MESSAGE(a.status == 200, a.body);
-    REQUIRE_MESSAGE((*base::Json::parse(a.body))["accepted"].asInt() == 1, a.body);
+    REQUIRE_MESSAGE(result.status == 200, result.body);
+    REQUIRE_MESSAGE((*base::Json::parse(result.body))["accepted"].asInt() == 1, result.body);
 }
 
 void Rig::machines(int n)
@@ -60,26 +60,26 @@ void Rig::machines(int n)
 
 std::string Rig::send(fleet::CommandAction action, const std::string& product, const std::string& version)
 {
-    fleet::Command c;
-    c.serial = ++serial;
-    c.id = "cmd-" + std::to_string(serial);
-    c.issued = base::Time::now() - std::chrono::minutes(1);
-    c.expires = base::Time::now() + std::chrono::hours(1);
-    c.action = action;
-    c.product = product;
-    c.version = version;
-    c.allMachines = action != fleet::CommandAction::RunScript;
+    fleet::Command command;
+    command.serial = ++serial;
+    command.id = "cmd-" + std::to_string(serial);
+    command.issued = base::Time::now() - std::chrono::minutes(1);
+    command.expires = base::Time::now() + std::chrono::hours(1);
+    command.action = action;
+    command.product = product;
+    command.version = version;
+    command.allMachines = action != fleet::CommandAction::RunScript;
 
-    for (int i = 0; i < known && !c.allMachines; ++i)
+    for (int i = 0; i < known && !command.allMachines; ++i)
     {
-        c.machines.push_back(id(i));
+        command.machines.push_back(id(i));
     }
 
-    c.script.interpreter = "sh";
-    c.script.body = "echo hi\n";
-    c.packages.op = fleet::Packages::Op::Install;
+    command.script.interpreter = "sh";
+    command.script.body = "echo hi\n";
+    command.packages.op = fleet::Packages::Op::Install;
 
-    c.packages.packages =
+    command.packages.packages =
     {
         {
             "htop",
@@ -87,21 +87,22 @@ std::string Rig::send(fleet::CommandAction action, const std::string& product, c
         }
     };
 
-    const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", test::SealedScripts::sign(c, pat));
-    REQUIRE_MESSAGE(a.status == 200, a.body);
+    const auto result =
+        test::Fetch::run("POST", url() + "/admin/commands", "admin", test::SealedScripts::sign(command, pat));
+    REQUIRE_MESSAGE(result.status == 200, result.body);
 
-    if (!c.allMachines)
+    if (!command.allMachines)
     {
-        scripts.insert(c.id);
+        scripts.insert(command.id);
     }
 
-    return c.id;
+    return command.id;
 }
 
 void Rig::finish(const std::string& command, int n, int exitCode, const std::string& text) const
 {
     const base::Json head = base::Json().set("machine", id(n)).set("command", command);
-    base::Json r = head;
+    base::Json json = head;
 
     if (scripts.contains(command))
     {
@@ -118,11 +119,11 @@ void Rig::finish(const std::string& command, int n, int exitCode, const std::str
     }
     else
     {
-        report(r.set("type", "command_output").set("seq", 1).set("stream", "out").set("data", text));
+        report(json.set("type", "command_output").set("seq", 1).set("stream", "out").set("data", text));
     }
 
-    r = head;
-    report(r.set("type", "command_result")
+    json = head;
+    report(json.set("type", "command_result")
                .set("outcome", exitCode == 0 ? "applied" : "failed")
                .set("code", exitCode == 0 ? "" : "exit")
                .set("final", true)
@@ -159,15 +160,15 @@ std::vector<std::string> Rig::args(std::vector<std::string> a) const
 
 Output Rig::ctl(std::vector<std::string> a) const
 {
-    test::Process p;
-    p.setProcessEnvironment(env);
-    const test::Answered::Call c = test::Answered::yes(UPDRAFTCTL_EXE, args(std::move(a)));
-    p.start(c.program, c.args);
-    REQUIRE(p.waitForFinished(60000));
+    test::Process process;
+    process.setProcessEnvironment(env);
+    const test::Answered::Call call = test::Answered::yes(UPDRAFTCTL_EXE, args(std::move(a)));
+    process.start(call.program, call.args);
+    REQUIRE(process.waitForFinished(60000));
 
     return
     {
-        p.exitCode(), base::Text::replaceAll(std::string(p.readAllStandardOutput()), "\r\n", "\n"),
-        std::string(p.readAllStandardError())
+        process.exitCode(), base::Text::replaceAll(std::string(process.readAllStandardOutput()), "\r\n", "\n"),
+        std::string(process.readAllStandardError())
     };
 }

@@ -9,33 +9,33 @@ using base::Json;
 
 Json SwapPlan::systemToJson(const uds::SystemContext& s)
 {
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     for (const auto& f : uds::SystemContext::fields())
     {
-        o.set(f.name, s.*f.member);
+        object.set(f.name, s.*f.member);
     }
 
-    return o;
+    return object;
 }
 
 // A state file written before appDirAdmin / appDirUser were saved leaves them empty, as the helper used to see them.
 uds::SystemContext SwapPlan::systemFromJson(const Json& o)
 {
-    uds::SystemContext s;
+    uds::SystemContext context;
 
     for (const auto& f : uds::SystemContext::fields())
     {
-        s.*f.member = Read::str(o[f.name]);
+        context.*f.member = Read::str(o[f.name]);
     }
 
-    return s;
+    return context;
 }
 
 Json SwapPlan::toJson() const
 {
-    Json o;
-    o.set("product", product)
+    Json json;
+    json.set("product", product)
         .set("package", package)
         .set("instDir", instDir)
         .set("from", from)
@@ -51,35 +51,35 @@ Json SwapPlan::toJson() const
 
     if (system)
     {
-        o.set("system", systemToJson(*system));
+        json.set("system", systemToJson(*system));
     }
 
-    return o;
+    return json;
 }
 
 std::optional<SwapPlan> SwapPlan::fromJson(const Json& o, std::string* err)
 {
-    SwapPlan p;
-    p.product = Read::str(o["product"]);
-    p.package = Read::str(o["package"]);
-    p.instDir = Read::str(o["instDir"]);
-    p.from = Read::str(o["from"]);
-    p.to = Read::str(o["to"]);
-    p.mode = Read::str(o["mode"], "upgrade");
-    p.agentPid = Read::toInteger(o["agentPid"]);
-    p.restartCommand = Read::strings(o["restartCommand"]);
-    p.stopCommand = Read::strings(o["stopCommand"]);
-    p.waitExitMs = Read::toInt(o["waitExitMs"], p.waitExitMs);
-    p.confirmTimeoutMs = Read::toInt(o["confirmTimeoutMs"], p.confirmTimeoutMs);
-    p.allowForeignTarget = o["allowForeignTarget"].asBool();
-    p.sha256 = Read::str(o["sha256"]);
+    SwapPlan plan;
+    plan.product = Read::str(o["product"]);
+    plan.package = Read::str(o["package"]);
+    plan.instDir = Read::str(o["instDir"]);
+    plan.from = Read::str(o["from"]);
+    plan.to = Read::str(o["to"]);
+    plan.mode = Read::str(o["mode"], "upgrade");
+    plan.agentPid = Read::toInteger(o["agentPid"]);
+    plan.restartCommand = Read::strings(o["restartCommand"]);
+    plan.stopCommand = Read::strings(o["stopCommand"]);
+    plan.waitExitMs = Read::toInt(o["waitExitMs"], plan.waitExitMs);
+    plan.confirmTimeoutMs = Read::toInt(o["confirmTimeoutMs"], plan.confirmTimeoutMs);
+    plan.allowForeignTarget = o["allowForeignTarget"].asBool();
+    plan.sha256 = Read::str(o["sha256"]);
 
     if (o.contains("system"))
     {
-        p.system = systemFromJson(o["system"]);
+        plan.system = systemFromJson(o["system"]);
     }
 
-    if (p.product.empty() || p.package.empty() || p.to.empty())
+    if (plan.product.empty() || plan.package.empty() || plan.to.empty())
     {
         // instDir may be empty: the script's InstallDir
         if (err)
@@ -90,7 +90,7 @@ std::optional<SwapPlan> SwapPlan::fromJson(const Json& o, std::string* err)
         return std::nullopt;
     }
 
-    return p;
+    return plan;
 }
 
 } // namespace updraft::selfswap

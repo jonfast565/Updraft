@@ -13,27 +13,27 @@ using base::Json;
 VerifiedCommand CommandDoor::admit(std::string_view envelope, const Trust& trust, const CommandContext& ctx,
                                    Serials* single, Serials* byTwoPeople, const Save& save)
 {
-    VerifiedCommand v = CommandVerifier::verify(envelope, trust, ctx);
+    VerifiedCommand command = CommandVerifier::verify(envelope, trust, ctx);
 
-    if (!v.command && !v.spent)
+    if (!command.command && !command.spent)
     {
-        return v;
+        return command;
     }
 
-    const Command& c = v.command ? *v.command : *v.spent;
-    Serials& used = c.needsTwo ? *byTwoPeople : *single;
+    const Command& otherCommand = command.command ? *command.command : *command.spent;
+    Serials& used = otherCommand.needsTwo ? *byTwoPeople : *single;
     const Serials before = used;
-    used[c.account] = c.serial;
+    used[otherCommand.account] = otherCommand.serial;
 
-    if (save(c, v.command.has_value()))
+    if (save(otherCommand, command.command.has_value()))
     {
-        return v;
+        return command;
     }
 
     used = before;
-    v = {};
-    v.error = "its serial could not be recorded, so it could run twice";
-    return v;
+    command = {};
+    command.error = "its serial could not be recorded, so it could run twice";
+    return command;
 }
 
 bool CommandDoor::remember(std::string_view envelope, base::TimePoint now)

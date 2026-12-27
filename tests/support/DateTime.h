@@ -80,16 +80,16 @@ public:
     // ISO 8601; text with "Z" or an offset is UTC, without one local time. Invalid when it does not parse.
     static DateTime fromString(std::string_view text, int = ISODate)
     {
-        const auto t = base::LocalTime::parse(text);
+        const auto parsedTime = base::LocalTime::parse(text);
 
-        if (!t)
+        if (!parsedTime)
         {
             return {};
         }
 
         const bool absolute = !text.empty() && (text.back() == 'Z' || text.find('+', 10) != std::string_view::npos ||
                                                 text.find('-', 10) != std::string_view::npos);
-        return DateTime(*t, absolute ? UTC : LocalTime);
+        return DateTime(*parsedTime, absolute ? UTC : LocalTime);
     }
 
     // What QtTime converted between: the instant, and a local-time moment at it.
@@ -159,14 +159,15 @@ public:
 
     Date date() const
     {
-        const auto w = wall();
-        return Date(w.year, w.month, w.day);
+        const auto currentWall = wall();
+        return Date(currentWall.year, currentWall.month, currentWall.day);
     }
 
     Time time() const
     {
-        const auto w = wall();
-        return Time(w.hour, w.minute, w.second, int(m_t.time_since_epoch().count() % 1000));
+        const auto currentWall = wall();
+        return Time(currentWall.hour, currentWall.minute, currentWall.second,
+                    int(m_t.time_since_epoch().count() % 1000));
     }
 
     std::string toString(int format = ISODate) const
@@ -176,9 +177,10 @@ public:
             return {};
         }
 
-        const auto w = wall();
+        const auto currentWall = wall();
         char b[48];
-        std::snprintf(b, sizeof b, "%04d-%02d-%02dT%02d:%02d:%02d", w.year, w.month, w.day, w.hour, w.minute, w.second);
+        std::snprintf(b, sizeof b, "%04d-%02d-%02dT%02d:%02d:%02d", currentWall.year, currentWall.month,
+                      currentWall.day, currentWall.hour, currentWall.minute, currentWall.second);
         std::string out = b;
 
         if (format == ISODateWithMs)
@@ -210,9 +212,9 @@ public:
 private:
     DateTime valid(bool v) const
     {
-        DateTime c = *this;
-        c.m_valid = v;
-        return c;
+        DateTime dateTime = *this;
+        dateTime.m_valid = v;
+        return dateTime;
     }
 
     base::LocalDateTime wall() const

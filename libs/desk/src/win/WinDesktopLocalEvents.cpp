@@ -70,8 +70,8 @@ desk::LocalInput WinDesktopLocalEvents::hold(bool on)
 
 void WinDesktopLocalEvents::run(std::promise<DWORD> ready)
 {
-    MSG m;
-    PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); // makes the thread's message queue before anyone posts to it
+    MSG message;
+    PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE); // makes the thread's message queue before anyone posts to it
     s_thread = GetCurrentThreadId();
 
     if (m_everywhere)
@@ -82,19 +82,19 @@ void WinDesktopLocalEvents::run(std::promise<DWORD> ready)
     hook();
     ready.set_value(GetCurrentThreadId());
 
-    while (GetMessageW(&m, nullptr, 0, 0) > 0)
+    while (GetMessageW(&message, nullptr, 0, 0) > 0)
     {
-        if (m.message == kOut)
+        if (message.message == kOut)
         {
             m_out(); // not from within the hook, which has to answer at once
         }
-        else if (m.message == kFollow)
+        else if (message.message == kFollow)
         {
             follow();
         }
         else
         {
-            DispatchMessageW(&m);
+            DispatchMessageW(&message);
         }
     }
 

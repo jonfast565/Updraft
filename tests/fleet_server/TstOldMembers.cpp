@@ -96,10 +96,10 @@ class TstOldMembers
             command.insert(command.begin(), "SERVE=80:" + std::to_string(b.s->server().oldClientsPort()));
             const auto work = [&]
             {
-                base::Process::Options o;
-                o.timeoutMs = 400000;
-                o.captureStderr = true;
-                return base::Process::run("/usr/bin/env", command, o);
+                base::Process::Options options;
+                options.timeoutMs = 400000;
+                options.captureStderr = true;
+                return base::Process::run("/usr/bin/env", command, options);
             };
 
             auto vm = std::async(std::launch::async, work);
@@ -130,9 +130,9 @@ class TstOldMembers
             b.machine = b.OldBench::machine().machine;
             b.assign(R"({"packages":["app"],"target":{"all":true},"standing":true,"required":true})");
             scriptId = b.send(b.script(script, platform.starts_with("mac") ? "osascript" : "cmd"));
-            fleet::Command c = b.command(fleet::CommandAction::Collect);
-            c.collect.names = { "logs" };
-            collectId = b.send(c);
+            fleet::Command command = b.command(fleet::CommandAction::Collect);
+            command.collect.names = { "logs" };
+            collectId = b.send(command);
         }
 
         // The script's result, what it said, and the one file.
@@ -158,16 +158,16 @@ class TstOldMembers
 
         void look(const std::string& configFile, const std::string& proof)
         {
-            const auto m = b.OldBench::machine();
-            CHECK(m.standing == Standing::Fits);
+            const auto machine = b.OldBench::machine();
+            CHECK(machine.standing == Standing::Fits);
             CHECK((Text::contains(file(configFile), "root_certificate") &&
                    !Text::contains(file(configFile), "enrol_code")));
             CHECK_MESSAGE(Text::contains(file(proof), "installed"), file(proof));
-            const Json seen = b.settings(m.machine)["seen"];
+            const Json seen = b.settings(machine.machine)["seen"];
             CHECK_MESSAGE((seen["everyday"].asInt() > 0 && seen["protected"].asInt() > 0 && !seen["trial"].asBool() &&
                            seen["locks"].size() == 1),
                           seen.dump());
-            const std::string known = b.s->call("GET", "/admin/machines/" + m.machine, b.admin).body.dump();
+            const std::string known = b.s->call("GET", "/admin/machines/" + machine.machine, b.admin).body.dump();
             CHECK_MESSAGE((Text::contains(known, platform) && Text::contains(known, "\"installed\":\"1.0.0\"")), known);
         }
     };
@@ -175,77 +175,77 @@ class TstOldMembers
 public:
     void joinsReportsAndTakesSettings()
     {
-        Bench b;
-        OldPc pc(b, "OLDPC", b.code(), json(R"({"locks":["install_mode"]})"));
+        Bench bench;
+        OldPc pc(bench, "OLDPC", bench.code(), json(R"({"locks":["install_mode"]})"));
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
-        UPDRAFT_COMPARE(pc.fact("Fleet server"), b.url());
+        UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
         REQUIRE(!Text::contains(pc.config(), "enrol_code")); // nobody finds it there afterwards
-        const auto joined = b.machine();
+        const auto joined = bench.machine();
         REQUIRE(joined.standing == Standing::Fits); // its key was made from this code, whatever the server says
         UPDRAFT_COMPARE(pc.fact("Key of this computer"), KeyFingerprint::of(joined.key));
         const std::string id = joined.machine;
-        const Json known = b.s->call("GET", "/admin/machines/" + id, b.admin).body;
+        const Json known = bench.s->call("GET", "/admin/machines/" + id, bench.admin).body;
         REQUIRE_MESSAGE(
             (Text::contains(known.dump(), "windows9x-x86") && Text::contains(known.dump(), "agent.old_system")),
             known.dump());
         REQUIRE(!Text::contains(known.dump(), "OLDPC"));
-        UPDRAFT_COMPARE(b.settings(id)["seen"]["locks"][0].asString(), std::string("install_mode"));
+        UPDRAFT_COMPARE(bench.settings(id)["seen"]["locks"][0].asString(), std::string("install_mode"));
 
         // Everyday ones from the server and the products from a person: read at once, in the same run.
-        b.set(json(
+        bench.set(json(
             R"({"install_mode":"auto","host_groups":["old"],"terminal.enabled":true,"products":[{"name":"app","repo":"o/r","channel":"stable"}],"external_installers.enabled":true,"portal.enabled":true})"));
         REQUIRE(pc.run() == Cli::Ok);
-        b.sign();
+        bench.sign();
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         REQUIRE((pc.view.software.size() == 1 && pc.view.software[0].name == "app"));
         UPDRAFT_COMPARE(pc.fact("Groups"), std::string("old"));
         UPDRAFT_COMPARE(pc.fact("Settings by the fleet"),
                         std::string("5, 1 of them not possible here")); // install_mode is locked
-        const Json seen = b.settings(id)["seen"];
+        const Json seen = bench.settings(id)["seen"];
         REQUIRE((seen["everyday"].asInt() > 0 && seen["protected"].asInt() > 0 && !seen["trial"].asBool()));
         UPDRAFT_COMPARE(seen["ignored"].dump(), std::string(R"(["terminal.enabled"])"));
-        UPDRAFT_COMPARE(b.s->call("GET", "/admin/machine-settings/waiting", b.admin).body["files"].size(),
+        UPDRAFT_COMPARE(bench.s->call("GET", "/admin/machine-settings/waiting", bench.admin).body["files"].size(),
                         std::size_t(0));
 
         // What it can't use is refused with the reason, and the rest goes on.
-        b.set(json(R"({"source.url":"https://updates.example.org/"})"));
-        b.sign();
+        bench.set(json(R"({"source.url":"https://updates.example.org/"})"));
+        bench.sign();
         REQUIRE(pc.run() == Cli::Ok);
-        REQUIRE_MESSAGE(Text::contains(b.settings(id)["seen"]["refused"]["protected"]["why"].asString(), "https:"),
-                        b.settings(id).dump());
+        REQUIRE_MESSAGE(Text::contains(bench.settings(id)["seen"]["refused"]["protected"]["why"].asString(), "https:"),
+                        bench.settings(id).dump());
         UPDRAFT_COMPARE(pc.view.software.size(), std::size_t(1));
     }
 
     // A person signs what is to be in a file; the server hears how that stands, and what somebody else did to it.
     void keepsItsSystemAsTheFleetSays()
     {
-        Bench b;
+        Bench bench;
         test::Ground ground;
         test::FakeAccess access;
-        OldPc pc(b, "OLDPC", b.code());
+        OldPc pc(bench, "OLDPC", bench.code());
         pc.m.ground = &ground;
         pc.m.keeps = &access;
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
-        const std::string id = b.machine().machine;
+        const std::string id = bench.machine().machine;
         const std::string place =
             "/" + std::filesystem::canonical(std::filesystem::temp_directory_path()).relative_path().generic_string() +
             "/old-" + Crypto::toHex(Crypto::randomBytes(8));
         const std::string motd = place + "/motd";
-        b.set(Json()
-                  .set("system.apply", "keep")
-                  .set("system.firewall", "on")
-                  .set("system.files",
-                       Json().set("motd", Json().set("system", "macos").set("path", motd).set("text", "hello"))));
-        b.sign();
+        bench.set(Json()
+                      .set("system.apply", "keep")
+                      .set("system.firewall", "on")
+                      .set("system.files",
+                           Json().set("motd", Json().set("system", "macos").set("path", motd).set("text", "hello"))));
+        bench.sign();
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         const auto about = [&]
         {
-            return b.s->call("GET", "/admin/machines/" + id, b.admin).body;
+            return bench.s->call("GET", "/admin/machines/" + id, bench.admin).body;
         };
 
         UPDRAFT_COMPARE(Fs::readFile(motd, 100).value_or(""), std::string("hello"));
         UPDRAFT_COMPARE(about()["system"].dump(), std::string(R"({"file:motd":{"state":"in-place"}})"));
-        const Json seen = b.settings(id)["seen"];
+        const Json seen = bench.settings(id)["seen"];
         REQUIRE((!seen["trial"].asBool() && seen["ignored"].dump() == R"(["system.firewall"])"));
         const Json kept = Json::parse(pc.state()["kept"].asString()).value_or(Json());
         REQUIRE_MESSAGE((!kept.isNull() && !Text::contains(kept.dump(), "fresh")),
@@ -254,7 +254,7 @@ public:
         REQUIRE(Fs::writeFileAtomic(motd, "somebody else's"));
         REQUIRE(pc.run() == Cli::Ok);
         UPDRAFT_COMPARE(Fs::readFile(motd, 100).value_or(""), std::string("hello"));
-        const Json changes = b.s->call("GET", "/admin/changes?machine=" + id, b.admin).body;
+        const Json changes = bench.s->call("GET", "/admin/changes?machine=" + id, bench.admin).body;
         REQUIRE_MESSAGE(Text::contains(changes.dump(), "put-back"), changes.dump());
         REQUIRE(!Text::contains(about().dump() + changes.dump(), motd)); // names and states, no paths
         std::filesystem::remove_all(place);
@@ -263,21 +263,21 @@ public:
     // The fleet server puts it there: at the next check, and the server hears how it went.
     void whatTheFleetAssigns()
     {
-        Bench b;
-        release(b);
-        OldPc pc(b, "OLDPC", b.code(), json(R"({"install_mode":"ask"})"));
+        Bench bench;
+        release(bench);
+        OldPc pc(bench, "OLDPC", bench.code(), json(R"({"install_mode":"ask"})"));
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
-        const std::string at =
-            "/admin/assignments/" +
-            std::to_string(b.assign(R"({"packages":["app"],"target":{"all":true},"standing":true,"required":true})"));
+        const std::string at = "/admin/assignments/" +
+                               std::to_string(bench.assign(
+                                   R"({"packages":["app"],"target":{"all":true},"standing":true,"required":true})"));
         const auto row = [&]
         {
-            return b.s->call("GET", at, b.admin).body["rows"][0];
+            return bench.s->call("GET", at, bench.admin).body["rows"][0];
         };
 
         UPDRAFT_COMPARE(row()["state"].asString(),
                         std::string("unknown")); // it doesn't tell unless report.software is on
-        b.set(json(R"({"report.software":true})"));
+        bench.set(json(R"({"report.software":true})"));
         pc.m.result.exitCode = 1;
 
         for (int i = 0; i < 4; ++i)
@@ -288,15 +288,15 @@ public:
 
         UPDRAFT_COMPARE(row()["why"].asString(), std::string("failed"));
         pc.m.result.exitCode = 0;
-        REQUIRE(b.post(at + "/retry", Json(Json::Object{})).status == 200);
+        REQUIRE(bench.post(at + "/retry", Json(Json::Object{})).status == 200);
         UPDRAFT_COMPARE(row()["why"].asString(), std::string());
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         UPDRAFT_COMPARE(row()["state"].asString(), std::string("has"));
         REQUIRE(pc.run({ "remove", "app" }) == Cli::Failed);
         REQUIRE_MESSAGE(Text::contains(pc.error, "wants it to stay"), pc.error);
-        REQUIRE(b.s->call("DELETE", at, b.admin).status == 200);
+        REQUIRE(bench.s->call("DELETE", at, bench.admin).status == 200);
         REQUIRE(pc.run() == Cli::Ok);
-        REQUIRE_MESSAGE(b.settings(b.machine().machine)["files"]["software"]["current"].asBool(), "told");
+        REQUIRE_MESSAGE(bench.settings(bench.machine().machine)["files"]["software"]["current"].asBool(), "told");
         REQUIRE((pc.run() == Cli::Ok &&
                  !pc.state()["products"]["app"]["installed"].asString().empty())); // it ends: what is there stays
     }
@@ -304,16 +304,16 @@ public:
     // It is asked for, and the answer comes with the settings.
     void aRequestIsAnswered()
     {
-        Bench b;
-        release(b);
+        Bench bench;
+        release(bench);
         const auto change = [](Catalog::Package& p)
         {
             p.approval = true;
         };
 
-        b.offer("app", test::TestCatalogue::vendor(), change);
-        OldPc pc(b, "OLDPC", b.code(), json(R"({"install_mode":"ask"})"));
-        b.set(json(R"({"report.software":true,"report.requests":true})"));
+        bench.offer("app", test::TestCatalogue::vendor(), change);
+        OldPc pc(bench, "OLDPC", bench.code(), json(R"({"install_mode":"ask"})"));
+        bench.set(json(R"({"report.software":true,"report.requests":true})"));
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         const auto ask = [&]
         {
@@ -322,13 +322,14 @@ public:
 
         const auto waiting = [&]
         {
-            return b.s->call("GET", "/admin/software-requests", b.admin).body["requests"];
+            return bench.s->call("GET", "/admin/software-requests", bench.admin).body["requests"];
         };
 
         const auto answer = [&](bool yes)
         {
-            REQUIRE(b.post("/admin/software-requests/" + std::to_string(waiting()[0]["id"].asInt()),
-                           Json().set("approve", yes))
+            REQUIRE(bench
+                        .post("/admin/software-requests/" + std::to_string(waiting()[0]["id"].asInt()),
+                              Json().set("approve", yes))
                         .status == 200);
         };
 
@@ -348,16 +349,17 @@ public:
     // Whoever sits there sees what the fleet found, asks for help, and hears what became of it.
     void helpsWhoeverSitsThere()
     {
-        Bench b;
-        OldPc pc(b, "OLDPC", b.code());
+        Bench bench;
+        OldPc pc(bench, "OLDPC", bench.code());
         pc.m.programs = false; // as System 6
         REQUIRE(
-            b.s->call(
-                   "PUT", "/admin/rules", b.admin,
-                   json(
-                       R"({"rules":[{"id":"old","title":"Old system","fact":"agent.old_system","op":"eq","value":false,"notice":"Ask for a newer computer."}]})"))
+            bench.s
+                ->call(
+                    "PUT", "/admin/rules", bench.admin,
+                    json(
+                        R"({"rules":[{"id":"old","title":"Old system","fact":"agent.old_system","op":"eq","value":false,"notice":"Ask for a newer computer."}]})"))
                 .status == 200);
-        b.set(json(R"({"self_service.help":true,"self_service.programs":true})"));
+        bench.set(json(R"({"self_service.help":true,"self_service.programs":true})"));
 
         for (int i = 0; i < 2; ++i)
         {
@@ -366,16 +368,17 @@ public:
 
         UPDRAFT_COMPARE(pc.fact("Needs attention"), std::string("Old system: Ask for a newer computer."));
         REQUIRE((pc.view.help && !pc.view.programs));
-        UPDRAFT_COMPARE(b.settings(b.machine().machine)["seen"]["ignored"].dump(),
+        UPDRAFT_COMPARE(bench.settings(bench.machine().machine)["seen"]["ignored"].dump(),
                         std::string(R"(["self_service.programs"])"));
 
         REQUIRE_MESSAGE(pc.run({ "ask-help", "device", "the printer eats paper" }) == Cli::Ok, pc.error);
         REQUIRE_MESSAGE(Text::contains(pc.fact("Asked for help"), "Printer or another device: sent"),
                         pc.fact("Asked for help")); // the server has it already
-        const Json one = b.s->call("GET", "/admin/help", b.admin).body["requests"][0];
+        const Json one = bench.s->call("GET", "/admin/help", bench.admin).body["requests"][0];
         UPDRAFT_COMPARE(one["request"]["note"].asString(), std::string("the printer eats paper"));
-        REQUIRE(b.post("/admin/help/" + std::to_string(one["number"].asInt()), json(R"({"state":"taken"})")).status ==
-                200);
+        REQUIRE(
+            bench.post("/admin/help/" + std::to_string(one["number"].asInt()), json(R"({"state":"taken"})")).status ==
+            200);
         REQUIRE(pc.run() == Cli::Ok);
         REQUIRE_MESSAGE(Text::contains(pc.fact("Asked for help"), "somebody looks at it"), pc.fact("Asked for help"));
     }
@@ -400,13 +403,13 @@ public:
 
     void tellsHowAnInstallEnded()
     {
-        Bench b;
-        release(b);
-        OldPc pc(b, "OLDPC", b.code(), json(R"({"products":[{"name":"app"}]})"));
+        Bench bench;
+        release(bench);
+        OldPc pc(bench, "OLDPC", bench.code(), json(R"({"products":[{"name":"app"}]})"));
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         const auto app = [&]
         {
-            return b.s->call("GET", "/admin/fleet?product=app", b.admin).body["products"][0];
+            return bench.s->call("GET", "/admin/fleet?product=app", bench.admin).body["products"][0];
         };
 
         REQUIRE_MESSAGE(Text::contains(app()["ready"].dump(), "approval"), app().dump());
@@ -441,10 +444,12 @@ public:
             return;
         }
 
-        Live l("windows9x-x86", "APP.BAT", "@echo off\r\necho installed > C:\\UPDRAFT\\PROOF.TXT\r\n", "C:\\AUTO*.BAT");
-        l.script = "@echo off\nver\necho the code is 4711\nif exist C:\\WINDOWS\\WIN.INI echo it is here\n";
-        REQUIRE((Fs::makeDirs(l.folder + "/APP") && Fs::writeFileAtomic(l.folder + "/APP/config.jsn", l.config)));
-        std::filesystem::copy_file(l.root + "/build/win9x/updraft9x.exe", l.folder + "/APP/UPDRAFT9X.EXE");
+        Live live("windows9x-x86", "APP.BAT", "@echo off\r\necho installed > C:\\UPDRAFT\\PROOF.TXT\r\n",
+                  "C:\\AUTO*.BAT");
+        live.script = "@echo off\nver\necho the code is 4711\nif exist C:\\WINDOWS\\WIN.INI echo it is here\n";
+        REQUIRE(
+            (Fs::makeDirs(live.folder + "/APP") && Fs::writeFileAtomic(live.folder + "/APP/config.jsn", live.config)));
+        std::filesystem::copy_file(live.root + "/build/win9x/updraft9x.exe", live.folder + "/APP/UPDRAFT9X.EXE");
         std::string go = "cd APP\r\n";
 
         for (int i = 0; i < 12; ++i)
@@ -453,7 +458,7 @@ public:
         }
 
         // What the fleet keeps there: as it was set, after somebody changed it, and after the next run.
-        l.b.set(json(
+        live.b.set(json(
             R"j({"system.apply":"keep","system.firewall":"on","system.files":{"motd":{"system":"windows","path":"C:\\FLEET\\Message of the day.txt","text":"hello\n"}},
             "system.registry":{"owner":{"key":"SOFTWARE\\ExampleFleet","name":"Owner","type":"sz","value":"Accounts"},"level":{"key":"SOFTWARE\\ExampleFleet","name":"Level","type":"dword","value":"258"}}})j"));
         const auto look = [](const std::string& n)
@@ -463,32 +468,35 @@ public:
 
         go += "cd ..\r\n" + look("1") + "echo other> C:\\FLEET\\MESSAG~1.TXT\r\n" + look("2") +
               "cd APP\r\nUPDRAFT9X.EXE check > ..\\CHECK2.TXT\r\ncd ..\r\n" + look("3") + "cd APP\r\n";
-        REQUIRE(Fs::writeFileAtomic(
-            l.folder + "/GO.BAT", go + "UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy config.jsn ..\\CONFIG.JSN\r\n"));
-        l.run({ "QEMU=1", l.root + "/tools/win9x/run-on-windows95.sh", image, l.folder, "300" });
+        REQUIRE(
+            Fs::writeFileAtomic(live.folder + "/GO.BAT",
+                                go + "UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy config.jsn ..\\CONFIG.JSN\r\n"));
+        live.run({ "QEMU=1", live.root + "/tools/win9x/run-on-windows95.sh", image, live.folder, "300" });
 
         if (const char* keep = std::getenv("UPDRAFT_RESULTS"))
         {
-            std::filesystem::copy(l.folder + "/result", keep,
+            std::filesystem::copy(live.folder + "/result", keep,
                                   std::filesystem::copy_options::recursive |
                                       std::filesystem::copy_options::overwrite_existing);
         }
 
-        l.look("CONFIG.JSN", "PROOF.TXT");
-        l.orders("applied", "Windows 95", "AUTOEXEC.BAT", "START.REG");
-        CHECK(Text::contains(l.b.text(l.b.read(l.scriptId, l.b.kim)), "it is here"));
-        CHECK(Text::contains(l.file("STATUS.TXT"), "app  1.0.0"));
+        live.look("CONFIG.JSN", "PROOF.TXT");
+        live.orders("applied", "Windows 95", "AUTOEXEC.BAT", "START.REG");
+        CHECK(Text::contains(live.b.text(live.b.read(live.scriptId, live.b.kim)), "it is here"));
+        CHECK(Text::contains(live.file("STATUS.TXT"), "app  1.0.0"));
 
         for (const char* n : { "1", "2", "3" })
         {
-            CHECK_MESSAGE(Text::contains(l.file(std::string("KEPT") + n + ".TXT"), n[0] == '2' ? "other" : "hello"), n);
+            CHECK_MESSAGE(Text::contains(live.file(std::string("KEPT") + n + ".TXT"), n[0] == '2' ? "other" : "hello"),
+                          n);
         }
 
         UPDRAFT_COMPARE(
-            l.b.s->call("GET", "/admin/machines/" + l.b.machine, l.b.admin).body["system"].dump(),
+            live.b.s->call("GET", "/admin/machines/" + live.b.machine, live.b.admin).body["system"].dump(),
             std::string(
                 R"({"file:motd":{"state":"in-place"},"registry:level":{"state":"in-place"},"registry:owner":{"state":"in-place"}})"));
-        const std::string changes = l.b.s->call("GET", "/admin/changes?machine=" + l.b.machine, l.b.admin).body.dump();
+        const std::string changes =
+            live.b.s->call("GET", "/admin/changes?machine=" + live.b.machine, live.b.admin).body.dump();
         CHECK_MESSAGE(Text::contains(changes, "put-back"), changes);
     }
 
@@ -504,34 +512,34 @@ public:
             return;
         }
 
-        Live l(
+        Live live(
             "macos9-ppc", "app.applescript",
             "set f to open for access file \"Updraft:Proof\" with write permission\nwrite \"installed\" to f\nclose access f\n",
             "Updraft:Not*");
-        l.script =
+        live.script =
             "set f to open for access file \"Updraft:Note\" with write permission\nwrite \"it was me\" to f\nclose access f\nerror \"the disk is full\" number 42";
-        REQUIRE((Fs::makeDirs(l.folder) && Fs::writeFileAtomic(l.folder + "/config.jsn", l.config)));
-        l.run({ l.root + "/tools/oldsystems/run-on-macos9.sh", cd, disk, l.folder, "6" });
+        REQUIRE((Fs::makeDirs(live.folder) && Fs::writeFileAtomic(live.folder + "/config.jsn", live.config)));
+        live.run({ live.root + "/tools/oldsystems/run-on-macos9.sh", cd, disk, live.folder, "6" });
 
         if (const char* keep = std::getenv("UPDRAFT_RESULTS"))
         {
-            std::filesystem::copy(l.folder + "/result", keep,
+            std::filesystem::copy(live.folder + "/result", keep,
                                   std::filesystem::copy_options::recursive |
                                       std::filesystem::copy_options::overwrite_existing);
         }
 
-        l.look("config.jsn", "Proof");
-        l.orders("failed exit", "the disk is full", "Note", "it was me");
+        live.look("config.jsn", "Proof");
+        live.orders("failed exit", "the disk is full", "Note", "it was me");
     }
 
     void theListenerLearnsNothing()
     {
-        Bench b;
-        const std::string code = b.code();
-        OldPc pc(b, "OLDPC", code);
+        Bench bench;
+        const std::string code = bench.code();
+        OldPc pc(bench, "OLDPC", code);
         REQUIRE(pc.run() == Cli::Ok);
 
-        const std::string id = b.machine().machine;
+        const std::string id = bench.machine().machine;
         const std::string member = pc.state()["member"].dump();
 
         for (const std::string& secret :
@@ -543,8 +551,8 @@ public:
             REQUIRE_MESSAGE(!Text::contains(pc.line, secret), secret);
         }
 
-        const auto c = EnrolCode::parse(code, nullptr);
-        for (const std::string& half : { c->open(), c->secret() })
+        const auto parsedCode = EnrolCode::parse(code, nullptr);
+        for (const std::string& half : { parsedCode->open(), parsedCode->secret() })
         {
             REQUIRE((!Text::contains(pc.line, Crypto::toBase64(half)) && !Text::contains(pc.line, half)));
         }
@@ -558,17 +566,17 @@ public:
         const std::string recorded = http.substr(body, end - body);
         const auto plain = [&](const std::string& text)
         {
-            return test::Fetch::run("POST", b.url() + "/v1/old", {}, text);
+            return test::Fetch::run("POST", bench.url() + "/v1/old", {}, text);
         };
 
         const auto again = plain(recorded);
         UPDRAFT_COMPARE(again.status, 200);
-        const auto e = SealedPost::parse(recorded, nullptr);
-        REQUIRE(e);
+        const auto post = SealedPost::parse(recorded, nullptr);
+        REQUIRE(post);
         std::string key;
         const auto shared = Crypto::agree(*Crypto::fromBase64(pc.state()["member"]["key"].asString(), 64),
-                                          e->to); // what only this machine and the server know
-        REQUIRE(SealedPost::open(*e, shared, &key));
+                                          post->to); // what only this machine and the server know
+        REQUIRE(SealedPost::open(*post, shared, &key));
         std::string why;
         const auto said = SealedPost::openAnswer(again.body, key, &why);
         REQUIRE((said && said->status == 409));
@@ -594,8 +602,8 @@ public:
     // Whoever stands in for the server gets nothing: the trust file says whose key counts.
     void talksOnlyToTheFleetsServer()
     {
-        Bench b;
-        OldPc pc(b, "OLDPC", b.code());
+        Bench bench;
+        OldPc pc(bench, "OLDPC", bench.code());
         const auto thief = Crypto::generateKeyPair();
         std::string asked;
         const auto real = pc.m.onConnect;
@@ -656,29 +664,31 @@ public:
         REQUIRE(Text::contains(pc.config(), "enrol_code"));
 
         // Nor to a person's key, a build server's, or a server that is for other machines.
-        const Trust t = b.now();
+        const Trust trust = bench.now();
         const auto of = [](const std::string& secret)
         {
             return secret.substr(32);
         };
 
-        REQUIRE(Text::contains(t.serverProblem(of(b.sam), b.machines().size() ? "" : std::string(32, 'a'), Time::now()),
-                               "not in the trust file"));
+        REQUIRE(Text::contains(
+            trust.serverProblem(of(bench.sam), bench.machines().size() ? "" : std::string(32, 'a'), Time::now()),
+            "not in the trust file"));
         pc.m.onConnect = real;
         REQUIRE(pc.run() == Cli::Ok);
-        UPDRAFT_COMPARE(pc.fact("Fleet server"), b.url());
+        UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
     }
 
     void renewsItsKeyWithoutRandomNumbers()
     {
-        Bench b;
-        OldPc pc(b, "OLDPC", b.code());
+        Bench bench;
+        OldPc pc(bench, "OLDPC", bench.code());
         REQUIRE(pc.run() == Cli::Ok);
-        const auto first = b.machine();
+        const auto first = bench.machine();
         const std::string sams = certs::MachineVouch::make(
             first.machine, first.key, "",
-            *certs::Certificate::parse(b.fleet.account("sam").certificates.front().x509, nullptr), b.sam, Time::now());
-        REQUIRE(b.post("/admin/machines/" + first.machine + "/vouch", Json().set("vouch", sams)).status == 200);
+            *certs::Certificate::parse(bench.fleet.account("sam").certificates.front().x509, nullptr), bench.sam,
+            Time::now());
+        REQUIRE(bench.post("/admin/machines/" + first.machine + "/vouch", Json().set("vouch", sams)).status == 200);
         // the server's certificate would have ended for this computer's clock, so only its own key is old
         Json s = pc.state();
         const auto age = [&](int days)
@@ -692,14 +702,14 @@ public:
 
         age(59);
         REQUIRE(pc.run() == Cli::Ok);
-        REQUIRE(b.machine().key == first.key);
+        REQUIRE(bench.machine().key == first.key);
         age(61);
         REQUIRE(pc.run() == Cli::Ok);
-        const auto second = b.machine();
+        const auto second = bench.machine();
         REQUIRE((second.key != first.key &&
                  second.standing == Standing::Vouched)); // it follows from the key somebody vouched for
         REQUIRE(pc.run() == Cli::Ok);
-        UPDRAFT_COMPARE(pc.fact("Fleet server"), b.url());
+        UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
 
         // The answer gets lost: the server has the new key already, and the computer asks again with the old one.
         age(61);
@@ -721,8 +731,8 @@ public:
                 }
                 std::ptrdiff_t read(char* to, std::size_t max) override
                 {
-                    const auto n = m_s->read(to, max);
-                    return m_deaf ? -1 : n;
+                    const auto content = m_s->read(to, max);
+                    return m_deaf ? -1 : content;
                 }
                 bool finish() override { return true; }
 
@@ -732,14 +742,14 @@ public:
                 bool m_deaf = false;
             };
 
-            auto s = network(server, port, why);
-            return s ? std::make_unique<Deaf>(std::move(s), &posts) : nullptr;
+            auto currentNetwork = network(server, port, why);
+            return currentNetwork ? std::make_unique<Deaf>(std::move(currentNetwork), &posts) : nullptr;
         };
 
         REQUIRE(pc.run() == Cli::Ok);
         pc.m.onConnect = network;
         REQUIRE(pc.run() == Cli::Ok);
-        const auto third = b.machine();
+        const auto third = bench.machine();
         REQUIRE(
             (third.key != second.key && third.standing == Standing::Vouched && pc.state()["member"]["next"].isNull()));
         UPDRAFT_COMPARE(pc.fact("Key of this computer"), KeyFingerprint::of(third.key));
@@ -747,18 +757,18 @@ public:
 
     void aClockThatGoesBackACopyAndTheDoor()
     {
-        Bench b;
-        OldPc pc(b, "OLDPC", b.code());
+        Bench bench;
+        OldPc pc(bench, "OLDPC", bench.code());
         REQUIRE(pc.run() == Cli::Ok);
         pc.m.time -= std::chrono::minutes(3); // and the records say less than the server knows
         Json member = pc.state()["member"];
         Json all = pc.state();
         REQUIRE(Fs::writeFileAtomic(pc.folder + "/state.jsn", all.set("member", member.set("counter", 5)).dump()));
         REQUIRE(pc.run() == Cli::Ok);
-        UPDRAFT_COMPARE(pc.fact("Fleet server"), b.url());
+        UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
 
         // Two computers from one disk
-        OldPc twin(b, "TWIN", {});
+        OldPc twin(bench, "TWIN", {});
         std::filesystem::copy_file(pc.folder + "/state.jsn", twin.folder + "/state.jsn");
         twin.m.name = "OLDPC";
 
@@ -773,25 +783,25 @@ public:
                         pc.fact("Fleet server"));
 
         // Let in again, with a new code; an old one is no way back
-        const std::string id = b.machines()[0]["machine"].asString();
-        REQUIRE(b.post("/admin/machines/" + id + "/access", Json().set("access", "again")).status == 200);
-        Json c = *Json::parse(pc.config());
-        REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", c.set("enrol_code", b.code()).dump()));
+        const std::string id = bench.machines()[0]["machine"].asString();
+        REQUIRE(bench.post("/admin/machines/" + id + "/access", Json().set("access", "again")).status == 200);
+        Json parsed = *Json::parse(pc.config());
+        REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", parsed.set("enrol_code", bench.code()).dump()));
         REQUIRE(pc.run() == Cli::Ok);
-        UPDRAFT_COMPARE(pc.fact("Fleet server"), b.url());
-        REQUIRE(b.machine().standing == Standing::Fits);
-        REQUIRE(b.post("/admin/machines/" + id + "/access", Json().set("access", "shut")).status == 200);
+        UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
+        REQUIRE(bench.machine().standing == Standing::Fits);
+        REQUIRE(bench.post("/admin/machines/" + id + "/access", Json().set("access", "shut")).status == 200);
         REQUIRE(pc.run() == Cli::Ok);
         REQUIRE(Text::contains(pc.fact("Fleet server"), "shut out"));
     }
 
     void goesBackWithoutItsServer()
     {
-        Bench b;
-        OldPc pc(b, "OLDPC", b.code());
+        Bench bench;
+        OldPc pc(bench, "OLDPC", bench.code());
         REQUIRE(pc.run() == Cli::Ok);
         const auto network = pc.m.onConnect;
-        b.set(json(R"({"host_groups":["old"]})"));
+        bench.set(json(R"({"host_groups":["old"]})"));
         // the settings arrive, and from then on nobody answers
         int reports = 0;
         pc.m.onConnect = [&](const std::string& server, int port, std::string* why) -> std::unique_ptr<legacy::Stream>
@@ -825,29 +835,29 @@ public:
     // It stopped while the code was taken out of the settings.
     void theSettingsSurviveTheCode()
     {
-        Bench b;
-        OldPc pc(b, "OLDPC", {});
+        Bench bench;
+        OldPc pc(bench, "OLDPC", {});
         std::filesystem::rename(pc.folder + "/config.jsn", pc.folder + "/config.new");
         REQUIRE(pc.run() == Cli::Ok);
         REQUIRE(Text::contains(pc.fact("Fleet server"), "needs an enrolment code"));
         REQUIRE(Fs::existsAny(pc.folder + "/config.jsn"));
 
-        FleetServer::Options o; // without a key of its own there is nothing to seal for
-        o.http.port = 0;
-        o.oldClientsPort = 0;
+        FleetServer::Options options; // without a key of its own there is nothing to seal for
+        options.http.port = 0;
+        options.oldClientsPort = 0;
         std::string why;
-        FleetServer none(o);
+        FleetServer none(options);
         REQUIRE((!none.start(&why) && Text::contains(why, "approve-as")));
     }
 
     // As the agent: a fleet without a policy is new, not broken; one whose policy is gone is.
     void aNewFleetHasPublishedNothing()
     {
-        Bench b;
-        const std::string policy = b.updates + "/channels.json";
-        const std::string aside = b.dir.path() + "/channels.json";
+        Bench bench;
+        const std::string policy = bench.updates + "/channels.json";
+        const std::string aside = bench.dir.path() + "/channels.json";
         std::filesystem::rename(policy, aside);
-        OldPc pc(b, "pc", b.code());
+        OldPc pc(bench, "pc", bench.code());
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
         REQUIRE((pc.error.empty() && pc.view.status.text == "Nothing published yet" &&
                  pc.view.status.tone == legacy::View::Tone::Neutral));
@@ -862,13 +872,13 @@ public:
 
     void saysItsNameWhenThatIsOn()
     {
-        Bench b;
-        OldPc pc(b, "pc", b.code());
+        Bench bench;
+        OldPc pc(bench, "pc", bench.code());
         pc.m.characters = legacy::Charset::Name::MacRoman;
         pc.m.name = "Ren\x8e's\tMac"; // as Mac OS writes it
         const auto hostname = [&]
         {
-            return b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["hostname"].asString();
+            return bench.s->call("GET", "/admin/machines", bench.admin).body["machines"][0]["hostname"].asString();
         };
 
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
@@ -882,7 +892,7 @@ public:
         // With its name go its details, unless its owner says otherwise.
         const auto computer = [&]
         {
-            return b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["computer"];
+            return bench.s->call("GET", "/admin/machines", bench.admin).body["machines"][0]["computer"];
         };
 
         pc.m.computerDetails.model = "Power Macintosh G3";
@@ -899,8 +909,8 @@ public:
     // Its volumes only while that is switched on, with their names in letters everybody has.
     void saysItsVolumesWhenThatIsOn()
     {
-        Bench b;
-        OldPc pc(b, "pc", b.code());
+        Bench bench;
+        OldPc pc(bench, "pc", bench.code());
         pc.m.characters = legacy::Charset::Name::MacRoman;
 
         pc.m.someVolumes =
@@ -921,11 +931,11 @@ public:
 
         const auto machine = [&]
         {
-            return b.s
+            return bench.s
                 ->call("GET",
                        "/admin/machines/" +
-                           b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["id"].asString(),
-                       b.admin)
+                           bench.s->call("GET", "/admin/machines", bench.admin).body["machines"][0]["id"].asString(),
+                       bench.admin)
                 .body;
         };
 

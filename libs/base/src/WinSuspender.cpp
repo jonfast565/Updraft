@@ -43,20 +43,20 @@ bool WinSuspender::suspendAll(const std::vector<DWORD>& pids)
 
     for (const DWORD pid : pids)
     {
-        HANDLE h = OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, pid);
+        HANDLE handle = OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, pid);
 
-        if (!h)
+        if (!handle)
         {
             continue; // it has just exited
         }
 
-        if (suspend(h) >= 0)
+        if (suspend(handle) >= 0)
         {
-            m_held.push_back(h);
+            m_held.push_back(handle);
         }
         else
         {
-            CloseHandle(h);
+            CloseHandle(handle);
         }
     }
 

@@ -17,7 +17,7 @@ using base::Text;
 // One entry for everything, or one for each kind: then only http's counts.
 ProxySettings ProxySettings::fromWindows(std::string_view servers, std::string_view override)
 {
-    ProxySettings s;
+    ProxySettings settings;
 
     for (const std::string& entry : Entry::list(servers))
     {
@@ -28,9 +28,9 @@ ProxySettings ProxySettings::fromWindows(std::string_view servers, std::string_v
             continue;
         }
 
-        if (!s.http)
+        if (!settings.http)
         {
-            s.http = Entry::read(equals == std::string::npos ? entry : entry.substr(equals + 1));
+            settings.http = Entry::read(equals == std::string::npos ? entry : entry.substr(equals + 1));
         }
     }
 
@@ -38,15 +38,15 @@ ProxySettings ProxySettings::fromWindows(std::string_view servers, std::string_v
     {
         if (Text::lower(entry) == "<local>")
         {
-            s.simpleNames = true;
+            settings.simpleNames = true;
         }
         else
         {
-            s.exceptions.push_back(entry);
+            settings.exceptions.push_back(entry);
         }
     }
 
-    return s;
+    return settings;
 }
 
 bool ProxySettings::loopback(const std::string& server)
@@ -78,21 +78,21 @@ bool ProxySettings::excepted(const std::string& server) const
 // "*" stands for anything; capitals do not matter.
 bool ProxySettings::matches(std::string_view pattern, std::string_view name)
 {
-    const std::string p = Text::lower(pattern);
-    const std::string n = Text::lower(name);
+    const std::string lower = Text::lower(pattern);
+    const std::string text = Text::lower(name);
     std::size_t at = 0;
 
     std::size_t in = 0;
     std::size_t star = std::string::npos;
     std::size_t from = 0;
-    while (in < n.size())
+    while (in < text.size())
     {
-        if (at < p.size() && p[at] == '*')
+        if (at < lower.size() && lower[at] == '*')
         {
             star = at++;
             from = in;
         }
-        else if (at < p.size() && p[at] == n[in])
+        else if (at < lower.size() && lower[at] == text[in])
         {
             ++at;
             ++in;
@@ -108,7 +108,7 @@ bool ProxySettings::matches(std::string_view pattern, std::string_view name)
         }
     }
 
-    return p.find_first_not_of('*', at) == std::string::npos;
+    return lower.find_first_not_of('*', at) == std::string::npos;
 }
 
 // Mac OS X's "169.254/16": the numbers left out are 0.

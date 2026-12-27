@@ -14,15 +14,15 @@ void Encode::put(sealed::ByteWriter& w, const Process& p)
 
 std::string Encode::operator()(const M::ReadLog& m) const
 {
-    const LogFilter& f = m.filter;
+    const LogFilter& filter = m.filter;
     return sealed::ByteWriter(kReadLog)
         .u32(m.id)
-        .u32(f.minutes)
-        .u8(of(f.level))
-        .text(f.source)
-        .text(f.text)
-        .u32(f.most)
-        .u8(f.follow)
+        .u32(filter.minutes)
+        .u8(of(filter.level))
+        .text(filter.source)
+        .text(filter.text)
+        .u32(filter.most)
+        .u8(filter.follow)
         .take();
 }
 

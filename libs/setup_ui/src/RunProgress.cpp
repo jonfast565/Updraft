@@ -113,14 +113,14 @@ QString RunProgress::step() const
         return {};
     }
 
-    QString s = QObject::tr("Step %1 of %2").arg(m_op.index() + 1).arg(m_op.count());
+    QString text = QObject::tr("Step %1 of %2").arg(m_op.index() + 1).arg(m_op.count());
 
     if (!m_op.item().empty())
     {
-        s += QStringLiteral(" · ") + QString::fromStdString(m_op.item());
+        text += QStringLiteral(" · ") + QString::fromStdString(m_op.item());
     }
 
-    return m_inStep < 0 ? s : s + QStringLiteral(" · %1%").arg(m_inStep);
+    return m_inStep < 0 ? text : text + QStringLiteral(" · %1%").arg(m_inStep);
 }
 
 } // namespace updraft::setup_ui

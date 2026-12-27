@@ -19,13 +19,13 @@ void Teardowns::add(std::function<void()> f)
 
 void Teardowns::run()
 {
-    auto& v = teardowns();
-    while (!v.empty())
+    auto& currentTeardowns = teardowns();
+    while (!currentTeardowns.empty())
     {
         // last made, first torn down
-        auto f = std::move(v.back());
-        v.pop_back();
-        f();
+        auto moved = std::move(currentTeardowns.back());
+        currentTeardowns.pop_back();
+        moved();
     }
 }
 

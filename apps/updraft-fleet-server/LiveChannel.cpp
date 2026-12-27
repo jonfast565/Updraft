@@ -95,7 +95,7 @@ LiveChannel::LiveChannel(Hub::Options options, Access access)
       {
           [this](const Hub::Who& who, const Hello& h)
           {
-              const std::lock_guard l(m_access.lock);
+              const std::lock_guard guard(m_access.lock);
               return who.kind == "agent" ? agentNow(who, h) : consoleNow(who, h);
           }
       })
@@ -116,44 +116,45 @@ void LiveChannel::serveConsole(const updraft::http::ResponderPtr& s, const updra
 // The version is what waits for it, so a command it cannot take is told once.
 std::optional<Hub::Now> LiveChannel::agentNow(const Hub::Who& who, const Hello& h) const
 {
-    const LiveChannelAgent a = LiveChannelAgent::of(h.fields);
+    const LiveChannelAgent agent = LiveChannelAgent::of(h.fields);
 
-    if (a.machine.empty() || a.machine != who.id || !m_access.isOpen(a.machine))
+    if (agent.machine.empty() || agent.machine != who.id || !m_access.isOpen(agent.machine))
     {
         return std::nullopt; // it speaks for itself only
     }
 
-    Hub::Now n;
-    n.key = a.machine;
+    Hub::Now now;
+    now.key = agent.machine;
 
-    const Json waiting =
-        m_access.queue.deliverable(a.machine, a.groups, CommandQueue::Seen::of(h.fields), updraft::base::Time::now());
+    const Json waiting = m_access.queue.deliverable(agent.machine, agent.groups, CommandQueue::Seen::of(h.fields),
+                                                    updraft::base::Time::now());
     if (waiting.size() > 0)
     {
-        n.topics["commands"] = Crypto::sha256Hex(waiting.dump()).substr(0, 16);
+        now.topics["commands"] = Crypto::sha256Hex(waiting.dump()).substr(0, 16);
     }
 
     if (h.fields["settings_seen"].isObject())
     {
-        if (const std::string news = m_access.settings(a.machine, a.groups, h.fields["settings_seen"]); !news.empty())
+        if (const std::string news = m_access.settings(agent.machine, agent.groups, h.fields["settings_seen"]);
+            !news.empty())
         {
-            n.topics["settings"] = news;
+            now.topics["settings"] = news;
         }
     }
 
     if (h.fields["help_seen"].isString())
     {
-        if (const std::string news = m_access.help(a.machine); news != h.fields["help_seen"].asString())
+        if (const std::string news = m_access.help(agent.machine); news != h.fields["help_seen"].asString())
         {
-            n.topics["help"] = "h" + news;
+            now.topics["help"] = "h" + news;
         }
     }
 
     if (h.fields["updates_seen"].isObject())
     {
-        if (const std::string news = m_access.updates(a.machine, h.fields["updates_seen"]); !news.empty())
+        if (const std::string news = m_access.updates(agent.machine, h.fields["updates_seen"]); !news.empty())
         {
-            n.topics["updates"] = news;
+            now.topics["updates"] = news;
         }
     }
 
@@ -161,11 +162,11 @@ std::optional<Hub::Now> LiveChannel::agentNow(const Hub::Who& who, const Hello& 
     {
         if (const std::string news = m_access.trust(h.fields["trust_seen"].asString()); !news.empty())
         {
-            n.topics["trust"] = Crypto::sha256Hex(news).substr(0, 16);
+            now.topics["trust"] = Crypto::sha256Hex(news).substr(0, 16);
         }
     }
 
-    return n;
+    return now;
 }
 
 std::optional<Hub::Now> LiveChannel::consoleNow(const Hub::Who& who, const Hello& h) const
@@ -175,14 +176,14 @@ std::optional<Hub::Now> LiveChannel::consoleNow(const Hub::Who& who, const Hello
         return std::nullopt;
     }
 
-    Hub::Now n;
+    Hub::Now now;
 
     for (const auto& [topic, told] : h.topics)
     {
-        n.topics[topic] = version(topic);
+        now.topics[topic] = version(topic);
     }
 
-    return n;
+    return now;
 }
 
 std::string LiveChannel::version(const std::string& topic) const
@@ -231,8 +232,8 @@ void LiveChannel::queued(const updraft::fleet::Command& c)
 {
     const auto change = [&c](const Hello& h)
     {
-        const LiveChannelAgent a = LiveChannelAgent::of(h.fields);
-        return c.targets(a.machine, a.groups);
+        const LiveChannelAgent agent = LiveChannelAgent::of(h.fields);
+        return c.targets(agent.machine, agent.groups);
     };
 
     m_hub.changed("agent", change);
@@ -249,9 +250,9 @@ void LiveChannel::reported(const std::string& machine, const Json& report)
         }
 
         const std::string& command = entry["command"].asString();
-        const EntryTopics& t = topicsOf(entry["type"].asString());
+        const EntryTopics& topics = topicsOf(entry["type"].asString());
 
-        for (const char* list : t.lists)
+        for (const char* list : topics.lists)
         {
             bump(list);
         }
@@ -261,12 +262,12 @@ void LiveChannel::reported(const std::string& machine, const Json& report)
             bump("machine:" + machine);
         }
 
-        if (t.installs && FleetFields::machineId(machine))
+        if (topics.installs && FleetFields::machineId(machine))
         {
             bump("installs:" + machine);
         }
 
-        if (t.command && !command.empty() && command.size() <= 64)
+        if (topics.command && !command.empty() && command.size() <= 64)
         {
             bump("command:" + command);
         }
@@ -298,6 +299,6 @@ void LiveChannel::reported(const std::string& machine, const Json& report)
 
 std::string LiveChannel::transportOf(const std::string& machine) const
 {
-    const auto t = m_hub.transportOf("agent", machine);
-    return t ? updraft::live::Transports::name(*t) : std::string();
+    const auto transport = m_hub.transportOf("agent", machine);
+    return transport ? updraft::live::Transports::name(*transport) : std::string();
 }

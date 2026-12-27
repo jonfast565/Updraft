@@ -65,9 +65,9 @@ DownloadManager::DownloadManager(io::HttpClient& http, io::Scheduler& scheduler,
 {
     m_factory = [](const std::string& u)
     {
-        io::HttpRequest r;
-        r.url = u;
-        return r;
+        io::HttpRequest request;
+        request.url = u;
+        return request;
     };
 }
 
@@ -139,11 +139,11 @@ int DownloadManager::enqueue(const DownloadRequest& req)
         id = m_nextLocalId++;
     }
 
-    auto t = std::make_unique<Task>();
-    t->id = id;
-    t->req = req;
-    t->req.expectedSha256 = sha;
-    m_tasks[id] = std::move(t);
+    auto task = std::make_unique<Task>();
+    task->id = id;
+    task->req = req;
+    task->req.expectedSha256 = sha;
+    m_tasks[id] = std::move(task);
     m_queue.push_back(id);
     schedulePump();
     return id;
@@ -183,13 +183,13 @@ bool DownloadManager::resume(int id)
         return false;
     }
 
-    auto t = std::make_unique<Task>();
-    t->id = id;
-    t->req.request = m_factory(rec->url);
-    t->req.destPath = rec->dest;
-    t->req.expectedSize = rec->size;
-    t->req.expectedSha256 = rec->sha256;
-    m_tasks[id] = std::move(t);
+    auto task = std::make_unique<Task>();
+    task->id = id;
+    task->req.request = m_factory(rec->url);
+    task->req.destPath = rec->dest;
+    task->req.expectedSize = rec->size;
+    task->req.expectedSha256 = rec->sha256;
+    m_tasks[id] = std::move(task);
     m_queue.push_back(id);
     schedulePump();
     return true;
@@ -197,30 +197,31 @@ bool DownloadManager::resume(int id)
 
 void DownloadManager::cancel(int id)
 {
-    Task* t = task(id);
+    Task* currentTask = task(id);
 
-    if (!t || t->state == State::Done || t->state == State::Failed || t->state == State::Cancelled)
+    if (!currentTask || currentTask->state == State::Done || currentTask->state == State::Failed ||
+        currentTask->state == State::Cancelled)
     {
         return;
     }
 
-    t->cancelled = true;
+    currentTask->cancelled = true;
     std::erase(m_queue, id);
 
-    if (t->retryTimer)
+    if (currentTask->retryTimer)
     {
-        m_s.cancel(std::exchange(t->retryTimer, 0));
+        m_s.cancel(std::exchange(currentTask->retryTimer, 0));
     }
 
-    closeReply(*t);
+    closeReply(*currentTask);
 
-    if (t->part.is_open())
+    if (currentTask->part.is_open())
     {
-        t->part.flush();
-        t->part.close();
+        currentTask->part.flush();
+        currentTask->part.close();
     }
 
-    setState(*t, State::Cancelled);
+    setState(*currentTask, State::Cancelled);
 
     if (m_events.failed)
     {
@@ -248,16 +249,16 @@ void DownloadManager::pump()
 
     while (active < m_options.maxConcurrent && !m_queue.empty())
     {
-        Task* t = task(m_queue.front());
+        Task* currentTask = task(m_queue.front());
         m_queue.pop_front();
 
-        if (!t || t->state != State::Queued)
+        if (!currentTask || currentTask->state != State::Queued)
         {
             continue;
         }
 
         ++active;
-        start(*t);
+        start(*currentTask);
     }
 }
 
@@ -271,16 +272,16 @@ bool DownloadManager::openPart(Task& t, bool truncate)
     Fs::makeDirs(Fs::utf8(Fs::path(Fs::absolutePath(t.req.destPath)).parent_path()));
     t.hash = std::make_unique<base::Sha256>();
     t.received = 0;
-    const fs::path p = Fs::path(t.partPath());
+    const fs::path path = Fs::path(t.partPath());
 
     std::error_code ec;
-    if (truncate || !fs::exists(p, ec))
+    if (truncate || !fs::exists(path, ec))
     {
-        t.part.open(p, std::ios::out | std::ios::trunc | std::ios::binary);
+        t.part.open(path, std::ios::out | std::ios::trunc | std::ios::binary);
         return t.part.is_open();
     }
 
-    t.part.open(p, std::ios::in | std::ios::out | std::ios::binary);
+    t.part.open(path, std::ios::in | std::ios::out | std::ios::binary);
 
     if (!t.part.is_open())
     {
@@ -399,8 +400,8 @@ void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int 
 
     armThrottle(t);
 
-    io::HttpClient::Handlers h;
-    h.onResponse = [this, live](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [this, live](const io::HttpResponse& r)
     {
         if (Task* tt = live())
         {
@@ -411,7 +412,7 @@ void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int 
         return true;
     };
 
-    h.onReadable = [this, live]
+    handlers.onReadable = [this, live]
     {
         if (Task* tt = live(); tt && m_options.maxBytesPerSec <= 0)
         {
@@ -419,7 +420,7 @@ void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int 
         }
     };
 
-    h.onDone = [this, live, req, hopsLeft](const base::Error* e)
+    handlers.onDone = [this, live, req, hopsLeft](const base::Error* e)
     {
         Task* tt = live();
 
@@ -437,7 +438,7 @@ void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int 
         onReplyFinished(*tt, e);
     };
 
-    t.call = m_http.send(req, std::move(h));
+    t.call = m_http.send(req, std::move(handlers));
 }
 
 void DownloadManager::redirect(Task& t, const io::HttpRequest& req, int hopsLeft)
@@ -455,12 +456,12 @@ void DownloadManager::redirect(Task& t, const io::HttpRequest& req, int hopsLeft
         });
     }
 
-    const auto d = base::Redirect::check(t.origin, t.response.url, t.response.header("Location"));
+    const auto checked = base::Redirect::check(t.origin, t.response.url, t.response.header("Location"));
 
-    if (d.allowed && !t.req.allowedHosts.empty())
+    if (checked.allowed && !t.req.allowedHosts.empty())
     {
-        const auto u = base::Url::parse(d.target);
-        const std::string host = u ? u->host() : std::string();
+        const auto url = base::Url::parse(checked.target);
+        const std::string host = url ? url->host() : std::string();
         const auto matches = [&](const std::string& a)
         {
             return Text::equalsIgnoreCase(a, host);
@@ -479,21 +480,21 @@ void DownloadManager::redirect(Task& t, const io::HttpRequest& req, int hopsLeft
         }
     }
 
-    if (hopsLeft <= 0 || !d.allowed)
+    if (hopsLeft <= 0 || !checked.allowed)
     {
         fail(t, Error
         {
             Error::Kind::Http,
-            hopsLeft <= 0 ? std::string("too many redirects") : d.reason,
+            hopsLeft <= 0 ? std::string("too many redirects") : checked.reason,
             status
         });
         return;
     }
 
     io::HttpRequest next = req;
-    next.url = d.target;
+    next.url = checked.target;
 
-    if (d.stripAuth)
+    if (checked.stripAuth)
     {
         next.setHeader("Authorization", "");
     }
@@ -504,9 +505,9 @@ void DownloadManager::redirect(Task& t, const io::HttpRequest& req, int hopsLeft
 // 206: the server must resume exactly where we asked; anything else restarts from zero on the next attempt.
 bool DownloadManager::acceptPartial(Task& t)
 {
-    const auto r = Http206::contentRange(t.response.header("Content-Range"));
+    const auto contentRange = Http206::contentRange(t.response.header("Content-Range"));
 
-    if (!r || r->first != t.received)
+    if (!contentRange || contentRange->first != t.received)
     {
         openPart(t, true);
         persist(t);
@@ -520,9 +521,9 @@ bool DownloadManager::acceptPartial(Task& t)
         return false;
     }
 
-    if (r->length >= 0)
+    if (contentRange->length >= 0)
     {
-        t.total = r->length;
+        t.total = contentRange->length;
     }
 
     return true;
@@ -583,9 +584,9 @@ void DownloadManager::onResponseHead(Task& t)
 
 bool DownloadManager::writeChunk(Task& t, const std::string& chunk)
 {
-    const auto n = std::int64_t(chunk.size());
+    const auto result = std::int64_t(chunk.size());
 
-    if (t.req.expectedSize >= 0 && t.received + n > t.req.expectedSize)
+    if (t.req.expectedSize >= 0 && t.received + result > t.req.expectedSize)
     {
         closeReply(t);
         openPart(t, true);
@@ -598,7 +599,7 @@ bool DownloadManager::writeChunk(Task& t, const std::string& chunk)
         return false;
     }
 
-    if (!t.part.write(chunk.data(), std::streamsize(n)))
+    if (!t.part.write(chunk.data(), std::streamsize(result)))
     {
         closeReply(t);
         fail(t, Error
@@ -610,8 +611,8 @@ bool DownloadManager::writeChunk(Task& t, const std::string& chunk)
     }
 
     t.hash->add(chunk);
-    t.received += n;
-    t.rateBytes += n;
+    t.received += result;
+    t.rateBytes += result;
     return true;
 }
 
@@ -706,7 +707,7 @@ void DownloadManager::onReplyFinished(Task& t, const base::Error* error)
 
     if (!t.bodyAccepted)
     {
-        const Error e
+        const Error otherError
         {
             status == 404 ? Error::Kind::NotFound : Error::Kind::Http,
             "HTTP " + std::to_string(status),
@@ -715,11 +716,11 @@ void DownloadManager::onReplyFinished(Task& t, const base::Error* error)
 
         if (Http206::isRetryableStatus(status))
         {
-            retryOrFail(t, e);
+            retryOrFail(t, otherError);
         }
         else
         {
-            fail(t, e);
+            fail(t, otherError);
         }
 
         return;
@@ -749,19 +750,20 @@ void DownloadManager::completeOrFail(Task& t)
         t.part.close();
         fs::remove(Fs::path(t.partPath()), ec);
 
-        const Error e
+        const Error error
         {
             Error::Kind::SizeMismatch,
-            "got " + std::to_string(t.received) + " bytes, expected " + std::to_string(t.req.expectedSize)
+            "got " + std::to_string(t.received) + " bytes, expected " +
+                std::to_string(t.req.expectedSize)
         };
 
         if (m_options.retryMismatch)
         {
-            retryOrFail(t, e);
+            retryOrFail(t, error);
         }
         else
         {
-            fail(t, e);
+            fail(t, error);
         }
 
         return;
@@ -775,7 +777,7 @@ void DownloadManager::completeOrFail(Task& t)
         t.part.close();
         fs::remove(Fs::path(t.partPath()), ec);
 
-        const Error e
+        const Error error
         {
             Error::Kind::HashMismatch,
             "sha256 mismatch: got " + digest
@@ -783,11 +785,11 @@ void DownloadManager::completeOrFail(Task& t)
 
         if (m_options.retryMismatch)
         {
-            retryOrFail(t, e);
+            retryOrFail(t, error);
         }
         else
         {
-            fail(t, e);
+            fail(t, error);
         }
 
         return;

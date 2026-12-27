@@ -36,11 +36,11 @@ public:
 
     std::string first(std::size_t count)
     {
-        std::string s(count, '\0');
-        const std::ptrdiff_t n = m_in ? m_in->read(s.data(), count) : -1;
-        s.resize(std::size_t(std::max<std::ptrdiff_t>(n, 0)));
-        m_at = std::int64_t(s.size());
-        return s;
+        std::string text(count, '\0');
+        const std::ptrdiff_t n = m_in ? m_in->read(text.data(), count) : -1;
+        text.resize(std::size_t(std::max<std::ptrdiff_t>(n, 0)));
+        m_at = std::int64_t(text.size());
+        return text;
     }
 
 private:

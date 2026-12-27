@@ -55,11 +55,11 @@ void ChecksModel::setText(const QString& lines)
 
     for (const QString& one : lines.split(u'\n', Qt::SkipEmptyParts))
     {
-        const QString t = one.trimmed();
-        const QString rest = t.section(u' ', 1, -1, QString::SectionSkipEmpty);
+        const QString trimmed = one.trimmed();
+        const QString rest = trimmed.section(u' ', 1, -1, QString::SectionSkipEmpty);
         const QString kind = rest.section(u' ', 0, 0, QString::SectionSkipEmpty);
 
-        if (t.isEmpty())
+        if (trimmed.isEmpty())
         {
             continue;
         }
@@ -67,7 +67,7 @@ void ChecksModel::setText(const QString& lines)
         m_rows << Row
         {
             QString::number(++m_made),
-            t.section(u' ', 0, 0, QString::SectionSkipEmpty),
+            trimmed.section(u' ', 0, 0, QString::SectionSkipEmpty),
             kind,
             CheckKinds::shown(kind, rest.mid(rest.indexOf(kind) + kind.size()).trimmed())
         };
@@ -252,7 +252,7 @@ void ChecksModel::put()
             return one.id == r.kind;
         };
 
-        const auto k = std::ranges::find_if(all, hasId);
+        const auto found = std::ranges::find_if(all, hasId);
         rows << QVariantMap
         {
             {
@@ -265,7 +265,7 @@ void ChecksModel::put()
             },
             {
                 "kind",
-                k == all.end() ? -1 : int(k - all.begin())
+                found == all.end() ? -1 : int(found - all.begin())
             },
             {
                 "value",
@@ -273,7 +273,7 @@ void ChecksModel::put()
             },
             {
                 "hint",
-                k == all.end() ? QString() : k->hint
+                found == all.end() ? QString() : found->hint
             },
             {
                 "problem",

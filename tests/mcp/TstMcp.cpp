@@ -20,22 +20,22 @@ class TstMcp
     static Json json(const std::string& text)
     {
         std::string why;
-        const auto j = Json::parse(text, &why);
-        REQUIRE_MESSAGE(j, (why + text));
-        return *j;
+        const auto parsed = Json::parse(text, &why);
+        REQUIRE_MESSAGE(parsed, (why + text));
+        return *parsed;
     }
 
     static std::vector<Tool> tools(int more = 0)
     {
-        Tool t
+        Tool tool
         {
             "greet",
             "Greet",
             "Says hello."
         };
 
-        t.takes.add("name", Schema::text("Who", 10).needed()).add("times", Schema::whole("", 1, 3));
-        std::vector<Tool> all{ t };
+        tool.takes.add("name", Schema::text("Who", 10).needed()).add("times", Schema::whole("", 1, 3));
+        std::vector<Tool> all{ tool };
 
         for (int i = 0; i < more; ++i)
         {
@@ -61,7 +61,7 @@ class TstMcp
 
     static Headers headersOf(const Json& m)
     {
-        Headers h
+        Headers headers
         {
             {
                 "mcp-protocol-version",
@@ -75,10 +75,10 @@ class TstMcp
 
         if (m["params"].contains("name"))
         {
-            h["mcp-name"] = m["params"]["name"].asString();
+            headers["mcp-name"] = m["params"]["name"].asString();
         }
 
-        return h;
+        return headers;
     }
 
     static Protocol::Step take(const std::string& body, const Headers& h, const std::vector<Tool>& all = tools())
@@ -94,9 +94,9 @@ class TstMcp
 
     static Protocol::Answer answer(const Json& m, const Headers& h, const std::vector<Tool>& all = tools())
     {
-        const auto s = take(m.dump(), h, all);
-        REQUIRE(s.answer);
-        return *s.answer;
+        const auto taken = take(m.dump(), h, all);
+        REQUIRE(taken.answer);
+        return *taken.answer;
     }
 
     static std::int64_t code(const Protocol::Answer& a) { return a.body["error"]["code"].asInt(); }
@@ -104,30 +104,30 @@ class TstMcp
 public:
     void theNewestIsStateless()
     {
-        const Json d = modern("server/discover");
-        const auto a = answer(d, headersOf(d));
-        UPDRAFT_COMPARE(a.status, 200);
-        const Json& r = a.body["result"];
-        UPDRAFT_COMPARE(r["supportedVersions"][0].asString(), std::string("2026-07-28"));
-        REQUIRE((r["capabilities"]["tools"].isObject() && r["instructions"].asString() == "Be kind." &&
-                 r["resultType"].asString() == "complete" && r["cacheScope"].asString() == "private"));
-        UPDRAFT_COMPARE(r["_meta"][std::string(kMeta) + "serverInfo"]["name"].asString(), std::string("test"));
+        const Json currentModern = modern("server/discover");
+        const auto currentAnswer = answer(currentModern, headersOf(currentModern));
+        UPDRAFT_COMPARE(currentAnswer.status, 200);
+        const Json& result = currentAnswer.body["result"];
+        UPDRAFT_COMPARE(result["supportedVersions"][0].asString(), std::string("2026-07-28"));
+        REQUIRE((result["capabilities"]["tools"].isObject() && result["instructions"].asString() == "Be kind." &&
+                 result["resultType"].asString() == "complete" && result["cacheScope"].asString() == "private"));
+        UPDRAFT_COMPARE(result["_meta"][std::string(kMeta) + "serverInfo"]["name"].asString(), std::string("test"));
 
         const Json call = modern("tools/call", Json().set("name", "greet").set("arguments", Json().set("name", "Ada")));
-        const auto s = take(call.dump(), headersOf(call));
-        REQUIRE((s.call && s.call->tool == "greet" && s.call->arguments["name"].asString() == "Ada"));
-        const Json done = s.call->answer({ Json().set("said", "hello"), {} }).body["result"];
+        const auto taken = take(call.dump(), headersOf(call));
+        REQUIRE((taken.call && taken.call->tool == "greet" && taken.call->arguments["name"].asString() == "Ada"));
+        const Json done = taken.call->answer({ Json().set("said", "hello"), {} }).body["result"];
         REQUIRE((!done["isError"].asBool() && done["structuredContent"]["said"].asString() == "hello" &&
                  done["resultType"].asString() == "complete"));
         UPDRAFT_COMPARE(done["content"][0]["text"].asString(), std::string(R"({"said":"hello"})"));
-        const Json failed = s.call->answer(Outcome::failed("no")).body["result"];
+        const Json failed = taken.call->answer(Outcome::failed("no")).body["result"];
         REQUIRE((failed["isError"].asBool() && !failed.contains("structuredContent") &&
                  failed["content"][0]["text"].asString() == "no"));
 
         for (const char* gone : { "initialize", "ping", "resources/list", "nope" })
         {
-            const Json m = modern(gone);
-            const auto no = answer(m, headersOf(m));
+            const Json json = modern(gone);
+            const auto no = answer(json, headersOf(json));
             REQUIRE((no.status == 404 && code(no) == Protocol::kNoMethod));
         }
     }
@@ -141,10 +141,11 @@ public:
         {
             for (const char* instead : { "", "other" })
             {
-                Headers h = headersOf(call);
-                h[one] = instead;
-                const auto a = answer(call, h);
-                REQUIRE_MESSAGE((a.status == 400 && code(a) == Protocol::kHeaderMismatch && a.body["id"].asInt() == 1),
+                Headers headers = headersOf(call);
+                headers[one] = instead;
+                const auto currentAnswer = answer(call, headers);
+                REQUIRE_MESSAGE((currentAnswer.status == 400 && code(currentAnswer) == Protocol::kHeaderMismatch &&
+                                 currentAnswer.body["id"].asInt() == 1),
                                 one);
             }
         }
@@ -173,17 +174,18 @@ public:
             { "", "2025-11-25" }
         })
         {
-            const auto a = answer(
+            const auto currentAnswer = answer(
                 older("initialize", Json().set("protocolVersion", asked).set("capabilities", Json::Object{})), {});
-            UPDRAFT_COMPARE(a.body["result"]["protocolVersion"].asString(), given);
-            REQUIRE((a.body["id"].asString() == "a" && a.body["result"]["serverInfo"]["name"].asString() == "test" &&
-                     !a.body["result"].contains("resultType")));
+            UPDRAFT_COMPARE(currentAnswer.body["result"]["protocolVersion"].asString(), given);
+            REQUIRE((currentAnswer.body["id"].asString() == "a" &&
+                     currentAnswer.body["result"]["serverInfo"]["name"].asString() == "test" &&
+                     !currentAnswer.body["result"].contains("resultType")));
         }
 
         const auto told = answer(json(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"), {});
         REQUIRE((told.status == 202 && told.body.isNull()));
 
-        const Headers h
+        const Headers headers
         {
             {
                 "mcp-protocol-version",
@@ -191,14 +193,15 @@ public:
             }
         };
 
-        REQUIRE(answer(older("ping"), h).body["result"].isObject());
-        const Json listed = answer(older("tools/list"), h).body["result"];
+        REQUIRE(answer(older("ping"), headers).body["result"].isObject());
+        const Json listed = answer(older("tools/list"), headers).body["result"];
         REQUIRE((listed["tools"].size() == 1 && !listed.contains("ttlMs") && !listed.contains("_meta")));
-        const auto s = take(
-            older("tools/call", Json().set("name", "greet").set("arguments", Json().set("name", "Ada"))).dump(), h);
-        REQUIRE(s.call);
-        REQUIRE(!s.call->answer({}).body["result"].contains("resultType"));
-        UPDRAFT_COMPARE(code(answer(older("nope"), h)), std::int64_t(Protocol::kNoMethod));
+        const auto taken =
+            take(older("tools/call", Json().set("name", "greet").set("arguments", Json().set("name", "Ada"))).dump(),
+                 headers);
+        REQUIRE(taken.call);
+        REQUIRE(!taken.call->answer({}).body["result"].contains("resultType"));
+        UPDRAFT_COMPARE(code(answer(older("nope"), headers)), std::int64_t(Protocol::kNoMethod));
         UPDRAFT_COMPARE(code(answer(older("tools/list"), { { "mcp-protocol-version", "2030-01-01" } })),
                         std::int64_t(Protocol::kUnsupported));
         REQUIRE(answer(older("tools/list"), { { "mcp-protocol-version", Protocol::kNewest } }).status ==
@@ -217,8 +220,8 @@ public:
                  "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"ping\"}"
              })
         {
-            const auto s = take(bad, {});
-            REQUIRE_MESSAGE((s.answer && s.answer->status == 400 && s.answer->body.contains("error")), bad);
+            const auto taken = take(bad, {});
+            REQUIRE_MESSAGE((taken.answer && taken.answer->status == 400 && taken.answer->body.contains("error")), bad);
         }
 
         std::string deep = R"({"jsonrpc":"2.0","id":1,"method":"ping","params":{"a":)";
@@ -238,7 +241,7 @@ public:
 
     void argumentsAreCheckedByTheDescription()
     {
-        const Schema s = Schema::object(
+        const Schema schema = Schema::object(
             "",
             {
                 { "text", Schema::text("", 3).needed() },
@@ -250,7 +253,7 @@ public:
             });
         const auto why = [&](const char* text)
         {
-            return s.problem(json(text));
+            return schema.problem(json(text));
         };
 
         for (const char* good :
@@ -281,7 +284,7 @@ public:
             REQUIRE_MESSAGE(why(bad.c_str()).find(part) != std::string::npos, (bad + " -> " + why(bad.c_str())));
         }
 
-        const Json told = s.toJson();
+        const Json told = schema.toJson();
         REQUIRE((told["additionalProperties"] == Json(false) && told["required"][0].asString() == "text" &&
                  told["properties"]["kind"]["type"].isArray() &&
                  told["properties"]["list"]["items"]["required"].size() == 1));
@@ -303,15 +306,16 @@ public:
         std::string cursor;
         do
         {
-            const Json m = modern("tools/list", cursor.empty() ? Json(Json::Object{}) : Json().set("cursor", cursor));
-            const Json r = answer(m, headersOf(m), all).body["result"];
+            const Json json =
+                modern("tools/list", cursor.empty() ? Json(Json::Object{}) : Json().set("cursor", cursor));
+            const Json result = answer(json, headersOf(json), all).body["result"];
 
-            for (const Json& t : r["tools"].array())
+            for (const Json& t : result["tools"].array())
             {
                 seen.push_back(t["name"].asString());
             }
 
-            cursor = r["nextCursor"].asString();
+            cursor = result["nextCursor"].asString();
         } while (!cursor.empty());
 
         REQUIRE((seen.size() == all.size() && seen.back() == "tool_149"));

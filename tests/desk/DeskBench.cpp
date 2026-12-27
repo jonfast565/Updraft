@@ -18,28 +18,28 @@ using namespace desktest;
 
 int main(int argc, char** argv)
 {
-    const Wanted w = Wanted::read(argc, argv);
+    const Wanted wanted = Wanted::read(argc, argv);
 
-    TestDesktop::Options o
+    TestDesktop::Options options
     {
-        w.width,
-        w.height,
+        wanted.width,
+        wanted.height,
         1,
-        w.fps,
+        wanted.fps,
         true,
-        w.scene,
-        w.pointer || w.scene != TestDesktop::Scene::Pattern
+        wanted.scene,
+        wanted.pointer || wanted.scene != TestDesktop::Scene::Pattern
     };
 
     // before the rig: its links count until they are gone
     Counter down;
     Counter up;
-    Rig r(o);
-    r.host.codecs = { w.h264 ? Codec::H264 : Codec::Tiles };
-    r.viewer.codecs = r.host.codecs;
-    r.viewer.lighter = w.lighter;
+    Rig rig(options);
+    rig.host.codecs = { wanted.h264 ? Codec::H264 : Codec::Tiles };
+    rig.viewer.codecs = rig.host.codecs;
+    rig.viewer.lighter = wanted.lighter;
 
-    if (!r.startRelay())
+    if (!rig.startRelay())
     {
         return std::fprintf(stderr, "the relay did not start\n"), 1;
     }
@@ -47,7 +47,7 @@ int main(int argc, char** argv)
     std::vector<double> latency;
     std::atomic<bool> measuring{ false };
     std::mutex lock;
-    r.onPicture = [&](const ViewerSession::Shown& s)
+    rig.onPicture = [&](const ViewerSession::Shown& s)
     {
         if (!measuring)
         {
@@ -55,22 +55,25 @@ int main(int argc, char** argv)
         }
 
         const auto now = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count();
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         latency.push_back(double(now - std::int64_t(s.captured)) / 1000);
     };
 
-    const auto wait = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double, std::milli>(w.wait));
-    r.startHost(std::make_unique<SlowLink>(std::make_unique<RelayLink>(r.link(true)), down, w.mbit * 1e6, wait));
-    r.startViewer(std::make_unique<SlowLink>(std::make_unique<RelayLink>(r.link(false)), up, w.mbit * 1e6, wait));
+    const auto wait =
+        std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double, std::milli>(wanted.wait));
+    rig.startHost(
+        std::make_unique<SlowLink>(std::make_unique<RelayLink>(rig.link(true)), down, wanted.mbit * 1e6, wait));
+    rig.startViewer(
+        std::make_unique<SlowLink>(std::make_unique<RelayLink>(rig.link(false)), up, wanted.mbit * 1e6, wait));
 
     const auto done = [&]
     {
-        return r.pictures > 0;
+        return rig.pictures > 0;
     };
 
-    if (!r.waitFor(done, 15000))
+    if (!rig.waitFor(done, 15000))
     {
-        return std::fprintf(stderr, "no pictures: %s %s\n", r.hostEnded.c_str(), r.viewerEnded.c_str()), 1;
+        return std::fprintf(stderr, "no pictures: %s %s\n", rig.hostEnded.c_str(), rig.viewerEnded.c_str()), 1;
     }
 
     std::this_thread::sleep_for(std::chrono::milliseconds(1500)); // the first picture is not what is measured
@@ -80,11 +83,11 @@ int main(int argc, char** argv)
     measuring = true;
     const auto start = Clock::now();
 
-    for (int i = 0; Clock::now() - start < std::chrono::seconds(w.seconds); ++i)
+    for (int i = 0; Clock::now() - start < std::chrono::seconds(wanted.seconds); ++i)
     {
-        if (w.pointer)
+        if (wanted.pointer)
         {
-            r.v->send(InputEvent::move(0, 0.5 + 0.3 * std::cos(i * 0.02), 0.5 + 0.3 * std::sin(i * 0.02)));
+            rig.v->send(InputEvent::move(0, 0.5 + 0.3 * std::cos(i * 0.02), 0.5 + 0.3 * std::sin(i * 0.02)));
         }
 
         std::this_thread::sleep_for(std::chrono::milliseconds(8)); // what an ordinary mouse reports
@@ -97,7 +100,7 @@ int main(int argc, char** argv)
         return double(bytes) * 8 / 1000 / took;
     };
 
-    const std::lock_guard l(lock);
+    const std::lock_guard guard(lock);
     std::ranges::sort(latency);
     const auto at = [&](double p)
     {
@@ -106,8 +109,8 @@ int main(int argc, char** argv)
 
     std::printf(
         "%-6s %-9s%s%s %5.1f fps, p50 %6.1f ms, p95 %6.1f ms | down %8.0f kbit/s | up %5.0f kbit/s in %3.0f messages/s\n",
-        w.h264 ? "H.264" : "tiles", w.name.c_str(), w.pointer ? " +pointer" : "         ",
-        w.lighter ? " lighter" : " as is  ", double(latency.size()) / took, at(0.5), at(0.95), rate(down.bytes - down0),
-        rate(up.bytes - up0), double(up.messages - messages0) / took);
+        wanted.h264 ? "H.264" : "tiles", wanted.name.c_str(), wanted.pointer ? " +pointer" : "         ",
+        wanted.lighter ? " lighter" : " as is  ", double(latency.size()) / took, at(0.5), at(0.95),
+        rate(down.bytes - down0), rate(up.bytes - up0), double(up.messages - messages0) / took);
     return 0;
 }

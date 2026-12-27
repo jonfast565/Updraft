@@ -11,9 +11,9 @@ using base::Text;
 
 WindowsVersion WindowsVersion::read(const WindowsResources& resources)
 {
-    WindowsVersion v;
-    v.parse(resources.block(WindowsResources::kVersion));
-    return v;
+    WindowsVersion version;
+    version.parse(resources.block(WindowsResources::kVersion));
+    return version;
 }
 
 void WindowsVersion::parse(std::string_view block)
@@ -39,9 +39,9 @@ void WindowsVersion::parse(std::string_view block)
         return;
     }
 
-    const Bytes b(block);
-    const auto high = b.u32(fixed + 16);
-    const auto low = b.u32(fixed + 20);
+    const Bytes currentText(block);
+    const auto high = currentText.u32(fixed + 16);
+    const auto low = currentText.u32(fixed + 20);
 
     if (!high || !low)
     {
@@ -71,10 +71,10 @@ std::string WindowsVersion::text(std::string_view block, std::u16string_view key
     }
 
     at = (at + wanted.size() + 3) & ~std::size_t(3);
-    const Bytes b(block);
+    const Bytes text(block);
     std::u16string value;
 
-    for (auto c = b.u16(at); c && *c != 0 && value.size() < 200; c = b.u16(at += 2))
+    for (auto c = text.u16(at); c && *c != 0 && value.size() < 200; c = text.u16(at += 2))
     {
         value += char16_t(*c);
     }

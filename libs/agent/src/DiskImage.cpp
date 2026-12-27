@@ -79,31 +79,31 @@ bool DiskImage::refersElsewhere(const Json& info, const std::string& file, int d
 
 std::string DiskImage::read(const std::string& json, const std::string& file, const std::string& format, Size* out)
 {
-    const auto o = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!o || !o->isObject() || (*o)["filename"].asString() != file)
+    if (!parsed || !parsed->isObject() || (*parsed)["filename"].asString() != file)
     {
         return "qemu-img's answer could not be read";
     }
 
-    if ((*o)["format"].asString() != format)
+    if ((*parsed)["format"].asString() != format)
     {
         return "it is not a " + format + " image";
     }
 
-    if (refersElsewhere(*o, file, 0))
+    if (refersElsewhere(*parsed, file, 0))
     {
         return "it refers to another file, which is not allowed";
     }
 
-    if ((*o)["encrypted"].asBool() || (*o)["format-specific"]["data"]["corrupt"].asBool())
+    if ((*parsed)["encrypted"].asBool() || (*parsed)["format-specific"]["data"]["corrupt"].asBool())
     {
         return "it is encrypted or damaged";
     }
 
     constexpr std::int64_t most = std::int64_t(1) << 50;
-    out->disk = (*o)["virtual-size"].integer().value_or(0);
-    out->file = (*o)["actual-size"].integer().value_or(0);
+    out->disk = (*parsed)["virtual-size"].integer().value_or(0);
+    out->file = (*parsed)["actual-size"].integer().value_or(0);
     return out->disk > 0 && out->disk <= most && out->file >= 0 && out->file <= most
                ? ""
                : "it does not say how large it is";
@@ -167,30 +167,31 @@ DiskImage::Problem DiskImage::write(const std::string& file, const std::string& 
         };
     }
 
-    Problem p;
+    Problem problem;
 
-    if (const auto o = m_exec(m_qemuImg, { "create", "-q", "-f", targetFormat, target, std::to_string(gib) + "G" });
-        !o.ok())
+    if (const auto result =
+            m_exec(m_qemuImg, { "create", "-q", "-f", targetFormat, target, std::to_string(gib) + "G" });
+        !result.ok())
     {
-        p = { "tool", failed("create", o, file, target) };
+        problem = { "tool", failed("create", result, file, target) };
     }
 
-    if (p.code.empty())
+    if (problem.code.empty())
     {
-        if (const auto o = m_exec(
+        if (const auto result = m_exec(
                 m_qemuImg, { "convert", "-n", "--target-is-zero", "-f", format, "-O", targetFormat, file, target });
-            !o.ok())
+            !result.ok())
         {
-            p = { "tool", failed("convert", o, file, target) };
+            problem = { "tool", failed("convert", result, file, target) };
         }
     }
 
-    if (!p.code.empty())
+    if (!problem.code.empty())
     {
         Fs::remove(target);
     }
 
-    return p;
+    return problem;
 }
 
 } // namespace updraft::agent

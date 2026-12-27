@@ -18,10 +18,10 @@ struct Ran
 
     static FleetServer::Options options()
     {
-        FleetServer::Options o = test::ScriptWorld::options();
-        o.http.maxRequest = 4 * 1024 * 1024;
-        o.keepBodies = true;
-        return o;
+        FleetServer::Options currentOptions = test::ScriptWorld::options();
+        currentOptions.http.maxRequest = 4 * 1024 * 1024;
+        currentOptions.keepBodies = true;
+        return currentOptions;
     }
 
     test::ScriptWorld w

@@ -161,11 +161,11 @@ QVariantList MachineVms::acts() const
 
     for (const Act& a : all())
     {
-        const auto n = fit(a.can).size();
+        const auto size = fit(a.can).size();
         const auto ticked = m_ticked.size();
-        const QString reach = n == 0 || ticked < 2 ? QString()
-                              : n == ticked        ? QStringLiteral(" %1").arg(n)
-                                                   : tr(" %1 of %2").arg(n).arg(ticked);
+        const QString reach = size == 0 || ticked < 2 ? QString()
+                              : size == ticked        ? QStringLiteral(" %1").arg(size)
+                                                      : tr(" %1 of %2").arg(size).arg(ticked);
         out << QVariantMap
         {
             {
@@ -178,7 +178,7 @@ QVariantList MachineVms::acts() const
             },
             {
                 "on",
-                n > 0
+                size > 0
             },
             {
                 "why",

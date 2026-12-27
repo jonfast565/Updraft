@@ -147,15 +147,15 @@ end run)";
 
 std::vector<std::string> UtmHost::scriptArgs(const char* script, const std::vector<std::string>& values)
 {
-    std::vector<std::string> a;
+    std::vector<std::string> list;
 
     for (const std::string& line : Text::split(script, '\n'))
     {
-        a.insert(a.end(), { "-e", line });
+        list.insert(list.end(), { "-e", line });
     }
 
-    a.insert(a.end(), values.begin(), values.end());
-    return a;
+    list.insert(list.end(), values.begin(), values.end());
+    return list;
 }
 
 std::pair<std::string, std::string> UtmHost::networkValues(const AgentConfig::Vms::Network& n)
@@ -170,22 +170,24 @@ std::pair<std::string, std::string> UtmHost::networkValues(const AgentConfig::Vm
 
 std::vector<std::string> UtmHost::createValues(const VmCreate& c)
 {
-    const fleet::VmEntry& v = c.entry;
+    const fleet::VmEntry& entry = c.entry;
     const auto [mode, bridge] = networkValues(c.network);
 
-    if (!v.spec)
+    if (!entry.spec)
     {
         return
         {
-            c.templateRef, v.name, mode, bridge, v.mac, c.bootDisk, c.sourceId, c.sourceHasBootDisk ? "yes" : "no"
+            c.templateRef, entry.name, mode, bridge, entry.mac, c.bootDisk, c.sourceId,
+            c.sourceHasBootDisk ? "yes" : "no"
         };
     }
 
-    const fleet::VmSpec& s = *v.spec;
+    const fleet::VmSpec& spec = *entry.spec;
     return
     {
-        v.name, s.arch == "arm64" ? "aarch64" : "x86_64", std::to_string(s.memoryMib), std::to_string(s.cpus),
-        std::to_string(s.diskGib * 1024), mode, bridge, v.mac, c.bootDisk, s.guest, c.disk
+        entry.name, spec.arch == "arm64" ? "aarch64" : "x86_64", std::to_string(spec.memoryMib),
+        std::to_string(spec.cpus), std::to_string(spec.diskGib * 1024), mode, bridge, entry.mac, c.bootDisk, spec.guest,
+        c.disk
     };
 }
 
@@ -227,16 +229,16 @@ VmCreated UtmHost::create(const VmCreate& c)
 
 std::string UtmHost::simple(const char* script, const std::string& id, const std::string& what)
 {
-    const VmCreated r = created(m_exec(m_osascript, scriptArgs(script, { id })), what);
+    const VmCreated vmCreated = created(m_exec(m_osascript, scriptArgs(script, { id })), what);
 
-    if (r.code == "automation")
+    if (vmCreated.code == "automation")
     {
-        return r.error;
+        return vmCreated.error;
     }
 
-    if (r.code == "tool" && !Text::contains(r.error, "did not say"))
+    if (vmCreated.code == "tool" && !Text::contains(vmCreated.error, "did not say"))
     {
-        return r.error;
+        return vmCreated.error;
     }
 
     return {};
@@ -244,8 +246,8 @@ std::string UtmHost::simple(const char* script, const std::string& id, const std
 
 VmPower UtmHost::power(const std::string& id)
 {
-    const auto o = m_exec(m_osascript, scriptArgs(kLook, { id }));
-    const std::string state = o.ok() ? Text::split(Text::trimmed(o.output), ' ').front() : std::string();
+    const auto result = m_exec(m_osascript, scriptArgs(kLook, { id }));
+    const std::string state = result.ok() ? Text::split(Text::trimmed(result.output), ' ').front() : std::string();
     return state == "stopped"   ? VmPower::Stopped
            : state == "started" ? VmPower::Running
            : state == "paused"  ? VmPower::Suspended
@@ -272,32 +274,32 @@ end run)";
 
 std::optional<std::vector<VmOther>> UtmHost::others(std::string* why)
 {
-    const auto o = m_exec(m_osascript, scriptArgs(kList, {}));
+    const auto result = m_exec(m_osascript, scriptArgs(kList, {}));
 
-    if (!o.ok())
+    if (!result.ok())
     {
-        *why = created(o, "UTM list").error;
+        *why = created(result, "UTM list").error;
         return std::nullopt;
     }
 
     std::vector<VmOther> all;
 
-    for (const std::string& line : Text::split(o.output, '\n'))
+    for (const std::string& line : Text::split(result.output, '\n'))
     {
-        const std::size_t a = line.find(' ');
-        const std::size_t b = a == std::string::npos ? a : line.find(' ', a + 1);
+        const std::size_t found = line.find(' ');
+        const std::size_t b = found == std::string::npos ? found : line.find(' ', found + 1);
 
         if (b == std::string::npos)
         {
             continue;
         }
 
-        const std::string state = line.substr(a + 1, b - a - 1);
+        const std::string state = line.substr(found + 1, b - found - 1);
         const VmPower power = state == "stopped"   ? VmPower::Stopped
                               : state == "started" ? VmPower::Running
                               : state == "paused"  ? VmPower::Suspended
                                                    : VmPower::Unknown;
-        all.push_back({ line.substr(b + 1), {}, line.substr(0, a), power });
+        all.push_back({ line.substr(b + 1), {}, line.substr(0, found), power });
     }
 
     return all;
@@ -306,8 +308,8 @@ std::optional<std::vector<VmOther>> UtmHost::others(std::string* why)
 // Its files are in UTM's own container, which is in the user's home folder.
 VmSource UtmHost::source(const std::string& id)
 {
-    const auto o = m_exec(m_osascript, scriptArgs(kLook, { id }));
-    const auto parts = Text::split(o.ok() ? Text::trimmed(o.output) : std::string(), ' ');
+    const auto result = m_exec(m_osascript, scriptArgs(kLook, { id }));
+    const auto parts = Text::split(result.ok() ? Text::trimmed(result.output) : std::string(), ' ');
     std::int64_t whole = 0;
 
     if (parts.size() != 2 || !Text::toInt64(parts[1], &whole))

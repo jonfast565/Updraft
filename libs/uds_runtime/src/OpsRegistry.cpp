@@ -42,10 +42,10 @@ OpOutcome writeReg(OpEnv& env, const OpArgs& a, const std::string& type)
 
 OpOutcome opReadRegStr(OpEnv& env, const OpArgs& a)
 {
-    Reg c;
+    Reg reg;
 
     std::string err;
-    if (!c.open(env, &err))
+    if (!reg.open(env, &err))
     {
         return OpOutcome::fail(err);
     }
@@ -57,19 +57,19 @@ OpOutcome opReadRegStr(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail("invalid registry key");
     }
 
-    RegValue v;
-    const bool found = c.get(key, a.a[3], &v);
-    env.setVar(a.a[0], found ? Text::readUtf8(v.data) : std::string());
+    RegValue value;
+    const bool found = reg.get(key, a.a[3], &value);
+    env.setVar(a.a[0], found ? Text::readUtf8(value.data) : std::string());
     env.setVar("LASTERROR", found ? "0" : "1");
     return {};
 }
 
 OpOutcome opDeleteRegValue(OpEnv& env, const OpArgs& a)
 {
-    Reg c;
+    Reg reg;
     std::string err;
 
-    if (!c.open(env, &err))
+    if (!reg.open(env, &err))
     {
         return OpOutcome::fail(err);
     }
@@ -83,17 +83,17 @@ OpOutcome opDeleteRegValue(OpEnv& env, const OpArgs& a)
 
     RegValue old;
 
-    if (!c.get(key, a.a[2], &old))
+    if (!reg.get(key, a.a[2], &old))
     {
         return {}; // nothing to delete
     }
 
-    if (!env.record("DeleteRegValue", { key, a.a[2] }, c.valueUndo(key, a.a[2], &old, true)))
+    if (!env.record("DeleteRegValue", { key, a.a[2] }, reg.valueUndo(key, a.a[2], &old, true)))
     {
         return env.abortOutcome();
     }
 
-    if (!c.removeValue(key, a.a[2], &err))
+    if (!reg.removeValue(key, a.a[2], &err))
     {
         return OpOutcome::fail(err);
     }
@@ -104,10 +104,10 @@ OpOutcome opDeleteRegValue(OpEnv& env, const OpArgs& a)
 
 OpOutcome opDeleteRegKey(OpEnv& env, const OpArgs& a)
 {
-    Reg c;
+    Reg reg;
     std::string err;
 
-    if (!c.open(env, &err))
+    if (!reg.open(env, &err))
     {
         return OpOutcome::fail(err);
     }
@@ -119,17 +119,17 @@ OpOutcome opDeleteRegKey(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail("refusing to delete a registry hive root");
     }
 
-    if (!c.keyExists(key))
+    if (!reg.keyExists(key))
     {
         return {};
     }
 
-    if (!env.record("DeleteRegKey", { key }, c.treeUndo(key)))
+    if (!env.record("DeleteRegKey", { key }, reg.treeUndo(key)))
     {
         return env.abortOutcome();
     }
 
-    if (!c.removeTree(key, &err))
+    if (!reg.removeTree(key, &err))
     {
         return OpOutcome::fail(err);
     }
@@ -177,17 +177,17 @@ bool openFor(OpEnv& env, Reg& c, const InstallLogEntry& e, Warnings& warnings)
 
 void replayReg(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool& crash)
 {
-    Reg c;
+    Reg reg;
 
-    if (!openFor(env, c, e, warnings))
+    if (!openFor(env, reg, e, warnings))
     {
         return;
     }
 
     RegValue old;
-    if (c.get(e.target, e.meta, &old))
+    if (reg.get(e.target, e.meta, &old))
     {
-        removeLogged(env, c, e.target, e.meta, old, warnings, crash);
+        removeLogged(env, reg, e.target, e.meta, old, warnings, crash);
     }
 }
 
@@ -195,23 +195,23 @@ void replayReg(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool& c
 void replayRegOwned(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool& crash)
 {
     const auto meta = base::Json::parse(e.meta);
-    const base::Json m = meta && meta->isObject() ? *meta : base::Json(base::Json::Object{});
-    const std::string& name = m["name"].asString();
-    Reg c;
+    const base::Json json = meta && meta->isObject() ? *meta : base::Json(base::Json::Object{});
+    const std::string& name = json["name"].asString();
+    Reg reg;
 
-    if (!openFor(env, c, e, warnings))
+    if (!openFor(env, reg, e, warnings))
     {
         return;
     }
 
     RegValue cur;
 
-    if (!c.get(e.target, name, &cur) || !Text::equalsIgnoreCase(Text::readUtf8(cur.data), m["data"].asString()))
+    if (!reg.get(e.target, name, &cur) || !Text::equalsIgnoreCase(Text::readUtf8(cur.data), json["data"].asString()))
     {
         return; // taken over since
     }
 
-    if (removeLogged(env, c, e.target, name, cur, warnings, crash) && !Reg::sandboxed(env))
+    if (removeLogged(env, reg, e.target, name, cur, warnings, crash) && !Reg::sandboxed(env))
     {
         WindowsShell::notifyAssociationsChanged();
     }

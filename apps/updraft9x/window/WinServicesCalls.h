@@ -16,9 +16,9 @@ struct WinServicesCalls
 {
     static const WinServicesCalls* get()
     {
-        static WinServicesCalls c;
-        static const bool there = c.load();
-        return there ? &c : nullptr;
+        static WinServicesCalls calls;
+        static const bool there = calls.load();
+        return there ? &calls : nullptr;
     }
 
     decltype(::OpenSCManagerA)* manager = nullptr;

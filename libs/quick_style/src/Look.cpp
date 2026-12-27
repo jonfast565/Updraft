@@ -25,8 +25,8 @@ QStringList Look::standards()
 QColor Look::read(const QString& text)
 {
     static const QRegularExpression six(QStringLiteral("^#?([0-9a-fA-F]{6})$"));
-    const auto m = six.match(text.trimmed());
-    return m.hasMatch() ? QColor(u'#' + m.captured(1)) : QColor();
+    const auto match = six.match(text.trimmed());
+    return match.hasMatch() ? QColor(u'#' + match.captured(1)) : QColor();
 }
 
 Palette Look::palette(bool dark) const
@@ -49,15 +49,15 @@ QStringList Look::problems() const
 
 QStringList Look::hints() const
 {
-    const Palette l = light();
-    const Palette d = dark();
-    const QList<QColor> used{ l.accent, l.muted, d.accent, d.muted };
+    const Palette palette = light();
+    const Palette otherPalette = dark();
+    const QList<QColor> used{ palette.accent, palette.muted, otherPalette.accent, otherPalette.muted };
     QStringList out;
 
     for (int i = 0; i < used.size(); ++i)
     {
-        const QColor c = read(m_texts[i]);
-        out << (!c.isValid() || c == used[i] ? QString() : tr("Hard to read: %1 is used").arg(used[i].name()));
+        const QColor color = read(m_texts[i]);
+        out << (!color.isValid() || color == used[i] ? QString() : tr("Hard to read: %1 is used").arg(used[i].name()));
     }
 
     return out;
@@ -79,9 +79,9 @@ void Look::begin()
 
     for (int i = 0; i < m_texts.size(); ++i)
     {
-        if (const QColor c = Theme::instance()->chosen(i); c.isValid())
+        if (const QColor color = Theme::instance()->chosen(i); color.isValid())
         {
-            m_texts[i] = c.name();
+            m_texts[i] = color.name();
         }
     }
 
@@ -112,17 +112,17 @@ void Look::pick(int slot)
         return;
     }
 
-    auto* d = new QColorDialog(read(m_texts[slot]));
-    d->setAttribute(Qt::WA_DeleteOnClose);
-    d->setWindowTitle(tr("Color"));
+    auto* qColorDialog = new QColorDialog(read(m_texts[slot]));
+    qColorDialog->setAttribute(Qt::WA_DeleteOnClose);
+    qColorDialog->setWindowTitle(tr("Color"));
     auto onColorSelected = [this, slot](const QColor& c)
     {
         set(slot, c.name());
     };
 
-    connect(d, &QColorDialog::colorSelected, this, std::move(onColorSelected));
-    connect(this, &QObject::destroyed, d, &QObject::deleteLater);
-    d->open();
+    connect(qColorDialog, &QColorDialog::colorSelected, this, std::move(onColorSelected));
+    connect(this, &QObject::destroyed, qColorDialog, &QObject::deleteLater);
+    qColorDialog->open();
 }
 
 void Look::save() const

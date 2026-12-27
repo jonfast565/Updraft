@@ -89,9 +89,9 @@ void PackagerDesk::chooseFile()
         return;
     }
 
-    if (const QString p = m_pick(PathPicker::For::File, tr("File to package"), {}); !p.isEmpty())
+    if (const QString pick = m_pick(PathPicker::For::File, tr("File to package"), {}); !pick.isEmpty())
     {
-        open(p);
+        open(pick);
     }
 }
 
@@ -102,9 +102,9 @@ void PackagerDesk::chooseFolder()
         return;
     }
 
-    if (const QString p = m_pick(PathPicker::For::Folder, tr("Folder to package"), {}); !p.isEmpty())
+    if (const QString pick = m_pick(PathPicker::For::Folder, tr("Folder to package"), {}); !pick.isEmpty())
     {
-        open(p);
+        open(pick);
     }
 }
 
@@ -251,12 +251,12 @@ QString PackagerDesk::notes() const
         lines << qs(n);
     }
 
-    const Recipe& r = m_recipe.recipe();
-    const bool vendor = r.way == Recipe::Way::Installer || r.way == Recipe::Way::Image;
-    if (vendor && !r.product.empty())
+    const Recipe& recipe = m_recipe.recipe();
+    const bool vendor = recipe.way == Recipe::Way::Installer || recipe.way == Recipe::Way::Image;
+    if (vendor && !recipe.product.empty())
     {
         lines << tr("Machines need a grant for “%1” in the catalogue, unless their settings do without.")
-                     .arg(qs(r.product));
+                     .arg(qs(recipe.product));
     }
 
     return lines.join(u'\n');
@@ -293,10 +293,10 @@ void PackagerDesk::ask(const Question& q)
 
 void PackagerDesk::answer(bool yes)
 {
-    const Question q = std::exchange(m_question, {});
-    if (yes && !q.verb.isEmpty() && m_stage == Filling && whyNot().isEmpty())
+    const Question question = std::exchange(m_question, {});
+    if (yes && !question.verb.isEmpty() && m_stage == Filling && whyNot().isEmpty())
     {
-        start(q.replace);
+        start(question.replace);
     }
 }
 
@@ -307,15 +307,15 @@ void PackagerDesk::make()
         return;
     }
 
-    const Recipe& r = m_recipe.recipe();
+    const Recipe& recipe = m_recipe.recipe();
 
     if (m_output.inFolder())
     {
         return start(false);
     }
 
-    const QString title = tr("Publish %1 %2?").arg(qs(r.name), qs(r.version));
-    const QString system = qs(Platforms::title(r.platform));
+    const QString title = tr("Publish %1 %2?").arg(qs(recipe.name), qs(recipe.version));
+    const QString system = qs(Platforms::title(recipe.platform));
 
     if (m_output.onServer())
     {
@@ -341,26 +341,26 @@ void PackagerDesk::make()
 // one.
 std::optional<Maker::Order> PackagerDesk::order(bool replace)
 {
-    Maker::Order o;
-    o.found = m_recipe.finding();
-    o.recipe = m_recipe.recipe();
-    o.release = m_output.release();
-    o.github = m_output.onGitHub();
-    o.server = m_output.onServer();
+    Maker::Order order;
+    order.found = m_recipe.finding();
+    order.recipe = m_recipe.recipe();
+    order.release = m_output.release();
+    order.github = m_output.onGitHub();
+    order.server = m_output.onServer();
 
-    if (o.server)
+    if (order.server)
     {
-        o.at = m_output.serverPlace();
+        order.at = m_output.serverPlace();
     }
 
-    o.replace = replace;
-    o.folder = m_output.folder().trimmed().toStdString();
-    o.notes = m_output.notes().trimmed().toStdString();
-    o.repo = m_output.repo().toStdString();
+    order.replace = replace;
+    order.folder = m_output.folder().trimmed().toStdString();
+    order.notes = m_output.notes().trimmed().toStdString();
+    order.repo = m_output.repo().toStdString();
 
-    if (!o.release)
+    if (!order.release)
     {
-        return o;
+        return order;
     }
 
     const auto key = keys::ApprovalKey::load(m_output.key()->key());
@@ -371,11 +371,11 @@ std::optional<Maker::Order> PackagerDesk::order(bool replace)
         return std::nullopt;
     }
 
-    o.key = key.key;
+    order.key = key.key;
 
-    if (!o.github)
+    if (!order.github)
     {
-        return o;
+        return order;
     }
 
     if (const QString why = m_output.saveToken(); !why.isEmpty())
@@ -384,31 +384,31 @@ std::optional<Maker::Order> PackagerDesk::order(bool replace)
         return std::nullopt;
     }
 
-    o.to.apiBase = m_api;
-    o.to.token = keys::KeyRing::shared().githubToken(m_api);
+    order.to.apiBase = m_api;
+    order.to.token = keys::KeyRing::shared().githubToken(m_api);
 
-    if (o.to.token.empty())
+    if (order.to.token.empty())
     {
         say(tr("The saved GitHub token could not be read."), Tone::Danger);
         return std::nullopt;
     }
 
-    return o;
+    return order;
 }
 
 void PackagerDesk::start(bool replace)
 {
     say({});
-    const auto o = order(replace);
+    const auto currentOrder = order(replace);
 
-    if (!o)
+    if (!currentOrder)
     {
         return emit finished();
     }
 
-    m_unsaved = o->release ? m_output.key()->accepted() : QString();
+    m_unsaved = currentOrder->release ? m_output.key()->accepted() : QString();
 
-    if (o->release)
+    if (currentOrder->release)
     {
         m_output.refresh();
     }
@@ -418,18 +418,18 @@ void PackagerDesk::start(bool replace)
         m_output.remember(*m_settings);
     }
 
-    if (m_settings && o->github)
+    if (m_settings && currentOrder->github)
     {
-        m_settings->setValue(repoSetting(o->recipe.product), m_output.repo());
+        m_settings->setValue(repoSetting(currentOrder->recipe.product), m_output.repo());
     }
 
     begin(Making, tr("Starting"));
-    auto makePackage = [this, order = *o]
+    auto makePackage = [this, order = *currentOrder]
     {
-        const auto m = Maker(host()).run(order);
-        auto finishMaking = [this, order, m]
+        const auto result = Maker(host()).run(order);
+        auto finishMaking = [this, order, result]
         {
-            finish(order, m);
+            finish(order, result);
         };
 
         return std::function<void()>(std::move(finishMaking));
@@ -596,14 +596,14 @@ void PackagerDesk::rememberCorrections()
         return;
     }
 
-    const QVariantMap c = m_recipe.corrections();
-    if (c.isEmpty())
+    const QVariantMap corrections = m_recipe.corrections();
+    if (corrections.isEmpty())
     {
         m_settings->remove(appSetting(app));
     }
     else
     {
-        m_settings->setValue(appSetting(app), c);
+        m_settings->setValue(appSetting(app), corrections);
     }
 }
 

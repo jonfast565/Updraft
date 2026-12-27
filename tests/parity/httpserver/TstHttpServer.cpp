@@ -40,10 +40,10 @@ public:
              })
         {
             const QUrlQuery qt(QString::fromUtf8(raw));
-            const Query q = Query::parse(raw);
+            const Query query = Query::parse(raw);
             for (const char* name : { "product", "channel", "a" })
             {
-                UPDRAFT_COMPARE(QString::fromStdString(q.value(name)),
+                UPDRAFT_COMPARE(QString::fromStdString(query.value(name)),
                                 qt.queryItemValue(QString::fromLatin1(name), QUrl::FullyDecoded));
             }
         }

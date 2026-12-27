@@ -16,8 +16,8 @@ namespace
 
 bool add(X509* x, X509V3_CTX* ctx, int nid, const std::string& value)
 {
-    const Handles::Ext e(X509V3_EXT_conf_nid(nullptr, ctx, nid, value.c_str()));
-    return e && X509_add_ext(x, e.get(), -1) == 1;
+    const Handles::Ext ext(X509V3_EXT_conf_nid(nullptr, ctx, nid, value.c_str()));
+    return ext && X509_add_ext(x, ext.get(), -1) == 1;
 }
 
 bool addSerial(X509* x)
@@ -25,8 +25,8 @@ bool addSerial(X509* x)
     std::string raw = base::Crypto::randomBytes(16);
     raw[0] = char(raw[0] & 0x7F); // positive, and so 16 bytes at most
     using Number = std::unique_ptr<BIGNUM, Handles::Deleter<BN_free>>;
-    const Number n(BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()), int(raw.size()), nullptr));
-    return n && BN_to_ASN1_INTEGER(n.get(), X509_get_serialNumber(x));
+    const Number number(BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()), int(raw.size()), nullptr));
+    return number && BN_to_ASN1_INTEGER(number.get(), X509_get_serialNumber(x));
 }
 
 bool addExtensions(X509* x, X509* issuer, Kind kind, bool ca)
@@ -57,10 +57,10 @@ std::optional<Certificate> make(const Subject& s, X509* issuer, EVP_PKEY* signer
         return std::nullopt;
     };
 
-    const Handles::Cert x(X509_new());
+    const Handles::Cert cert(X509_new());
     const Handles::Key key = Ossl::publicKey(s.key);
 
-    if (!x || !key || !signer)
+    if (!cert || !key || !signer)
     {
         return fail("the key is not an Ed25519 key");
     }
@@ -70,26 +70,26 @@ std::optional<Certificate> make(const Subject& s, X509* issuer, EVP_PKEY* signer
         return fail("it would end before it starts");
     }
 
-    if (!Ossl::setName(X509_get_subject_name(x.get()), s.name))
+    if (!Ossl::setName(X509_get_subject_name(cert.get()), s.name))
     {
         return fail("the name must have 1 to 64 characters");
     }
 
-    X509_set_version(x.get(), 2);
+    X509_set_version(cert.get(), 2);
 
-    const bool made = addSerial(x.get()) && Ossl::setTime(X509_getm_notBefore(x.get()), s.validity.from) &&
-                      Ossl::setTime(X509_getm_notAfter(x.get()), s.validity.until) &&
-                      X509_set_pubkey(x.get(), key.get()) == 1 &&
-                      X509_set_issuer_name(x.get(), X509_get_subject_name(issuer ? issuer : x.get())) == 1 &&
-                      addExtensions(x.get(), issuer ? issuer : x.get(), s.kind, s.ca) &&
-                      X509_sign(x.get(), signer, nullptr) > 0; // Ed25519 names no digest
+    const bool made = addSerial(cert.get()) && Ossl::setTime(X509_getm_notBefore(cert.get()), s.validity.from) &&
+                      Ossl::setTime(X509_getm_notAfter(cert.get()), s.validity.until) &&
+                      X509_set_pubkey(cert.get(), key.get()) == 1 &&
+                      X509_set_issuer_name(cert.get(), X509_get_subject_name(issuer ? issuer : cert.get())) == 1 &&
+                      addExtensions(cert.get(), issuer ? issuer : cert.get(), s.kind, s.ca) &&
+                      X509_sign(cert.get(), signer, nullptr) > 0; // Ed25519 names no digest
     if (!made)
     {
         return fail(Handles::lastError("the certificate could not be made"));
     }
 
     unsigned char* der = nullptr;
-    const int n = i2d_X509(x.get(), &der);
+    const int n = i2d_X509(cert.get(), &der);
 
     if (n <= 0)
     {

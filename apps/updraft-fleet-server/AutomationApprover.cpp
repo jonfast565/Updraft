@@ -155,7 +155,7 @@ Json AutomationApprover::state(TimePoint now) const
         return Json();
     }
 
-    Json o = m_key.state(account() ? whyNot(now) : std::string());
+    Json state = m_key.state(account() ? whyNot(now) : std::string());
     Json may = Json::Array{};
     Json machines = Json::Array{};
 
@@ -172,18 +172,18 @@ Json AutomationApprover::state(TimePoint now) const
         }
     }
 
-    o.set("may", std::move(may))
+    state.set("may", std::move(may))
         .set("machines", std::move(machines))
         .set("last_hour", lastHour(now))
         .set("per_hour", kPerHour)
         .set("machines_at_once", kMostMachines);
 
-    if (const auto s = m_db.queryRow("SELECT who, at FROM automation_stopped"))
+    if (const auto row = m_db.queryRow("SELECT who, at FROM automation_stopped"))
     {
-        o.set("stopped", Json().set("by", s->text(0)).set("at", s->text(1)));
+        state.set("stopped", Json().set("by", row->text(0)).set("at", row->text(1)));
     }
 
-    return o;
+    return state;
 }
 
 AutomationApprover::Answer AutomationApprover::replace(const std::string& newId, TimePoint now)
@@ -193,20 +193,20 @@ AutomationApprover::Answer AutomationApprover::replace(const std::string& newId,
         return { 409, Json().set("message", "This server has no automation (--automate-as).").set("ok", false) };
     }
 
-    Answer a = m_key.replace(newId, now);
+    Answer answer = m_key.replace(newId, now);
 
-    if (a.status == 200)
+    if (answer.status == 200)
     {
-        a.body.set("automation", state(now));
+        answer.body.set("automation", state(now));
     }
 
-    return a;
+    return answer;
 }
 
 std::int64_t AutomationApprover::lastHour(TimePoint now) const
 {
-    const auto n = m_db.queryRow("SELECT COUNT(*) FROM automatic_commands WHERE made > ?", { seconds(now) - 3600 });
-    return n ? n->integer(0) : kPerHour;
+    const auto row = m_db.queryRow("SELECT COUNT(*) FROM automatic_commands WHERE made > ?", { seconds(now) - 3600 });
+    return row ? row->integer(0) : kPerHour;
 }
 
 // Whose key it is comes from a person's vouch, which the root answers for; this server's own list is not enough.
@@ -295,19 +295,19 @@ BuiltCommand AutomationApprover::make(const Json& wanted, int minutes, TimePoint
         return makeJob(wanted, minutes, now);
     }
 
-    const auto c = CommandDraft::read(wanted, CommandDraft::kNobody, minutes, now, &why);
+    const auto draft = CommandDraft::read(wanted, CommandDraft::kNobody, minutes, now, &why);
 
-    if (!c)
+    if (!draft)
     {
         return no(why);
     }
 
-    if (why = refusal(*c, now); !why.empty())
+    if (why = refusal(*draft, now); !why.empty())
     {
         return no(why);
     }
 
-    return CommandBuilder::again(*c, { false, {}, c->machines }, now, 0);
+    return CommandBuilder::again(*draft, { false, {}, draft->machines }, now, 0);
 }
 
 // The console's rule for machines that a person picked by their names (Recipients): an AI picks them by what they call
@@ -319,36 +319,36 @@ std::string AutomationApprover::doubt(const std::vector<std::string>& machines, 
     {
         Json listed = Json::Array{};
 
-        if (Json m = m_around.listed(id); m.isObject())
+        if (Json json = m_around.listed(id); json.isObject())
         {
-            listed.push(std::move(m));
+            listed.push(std::move(json));
         }
 
         const auto known = machine(id);
-        const Recipients r = Recipients::of(listed, { false, {}, { id } },
-                                            known ? std::vector{ *known } : std::vector<EnrolledMachine>{});
+        const Recipients recipients = Recipients::of(listed, { false, {}, { id } },
+                                                     known ? std::vector{ *known } : std::vector<EnrolledMachine>{});
 
-        if (!r.renamed.empty())
+        if (!recipients.renamed.empty())
         {
             return "Nobody has vouched for the name that the machine " + id + " has now." + what + kDraft;
         }
 
-        if (!r.open.empty())
+        if (!recipients.open.empty())
         {
             return "Nobody has vouched for the machine " + id + "." + what + kDraft;
         }
 
-        if (!r.broken.empty())
+        if (!recipients.broken.empty())
         {
             return "The machine " + id + " has another key than the one that somebody vouched for." + what + kDraft;
         }
 
-        if (r.ready.empty())
+        if (recipients.ready.empty())
         {
             return "The machine " + id + " is not in the fleet, is shut out, or has to join again." + kDraft;
         }
 
-        for (ScriptSealer::Machine& m : r.keys())
+        for (ScriptSealer::Machine& m : recipients.keys())
         {
             keys->push_back(std::move(m));
         }
@@ -417,43 +417,46 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
         return refuse(500, key.error, now);
     }
 
-    BuiltCommand c = make(body["command"], int(*minutes), now);
+    BuiltCommand command = make(body["command"], int(*minutes), now);
 
-    if (!c.command)
+    if (!command.command)
     {
-        return refuse(400, c.error, now);
+        return refuse(400, command.error, now);
     }
 
-    c.command->account = me->id;
-    c.command->serial = std::max(
-        c.command->serial, m_queue.lastSerial(c.command->account, CommandVerifier::highestAllowedSerial(now)) + 1);
+    command.command->account = me->id;
+    command.command->serial =
+        std::max(command.command->serial,
+                 m_queue.lastSerial(command.command->account, CommandVerifier::highestAllowedSerial(now)) + 1);
 
-    if (const std::string why = refusal(*c.command, now); !why.empty())
+    if (const std::string why = refusal(*command.command, now); !why.empty())
     {
         return refuse(400, why, now);
     }
 
     Readers machines; // work of its own can be stopped anywhere
 
-    if (const std::string why = c.command->action == CommandAction::Job ? "" : doubt(c.command->machines, &machines);
+    if (const std::string why =
+            command.command->action == CommandAction::Job ? "" : doubt(command.command->machines, &machines);
         !why.empty())
     {
         return refuse(409, why, now);
     }
 
     // For the machines, and for everybody who may approve scripts themselves: somebody has to be able to read what ran.
-    if (c.command->action == CommandAction::RunScript)
+    if (command.command->action == CommandAction::RunScript)
     {
-        c = ScriptSealer::seal(std::move(*c.command), machines, ScriptSealer::approvers(m_trust.now(), now), key.key);
+        command = ScriptSealer::seal(std::move(*command.command), machines, ScriptSealer::approvers(m_trust.now(), now),
+                                     key.key);
     }
 
-    if (!c.command)
+    if (!command.command)
     {
-        return refuse(409, c.error, now);
+        return refuse(409, command.error, now);
     }
 
-    const std::string id = c.command->id;
-    const std::string envelope = CommandSigner::sign(*c.command, key.key);
+    const std::string id = command.command->id;
+    const std::string envelope = CommandSigner::sign(*command.command, key.key);
 
     if (envelope.empty())
     {
@@ -475,7 +478,7 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
 
     m_audit.changed("automation-ran", id,
                     Json()
-                        .set("action", CommandCodec::actionName(c.command->action))
+                        .set("action", CommandCodec::actionName(command.command->action))
                         .set("reason", updraft::fleet::AuditEntry::clean(reason, 200)),
                     now);
     return { 200, Json().set("id", id).set("ok", true) };
@@ -540,10 +543,10 @@ std::optional<Json> AutomationApprover::output(const std::string& command, const
         return std::nullopt;
     }
 
-    const auto m = machine(id);
+    const auto currentMachine = machine(id);
     const auto machineKeys = [&](const std::string&)
     {
-        return m ? m->keys : std::vector<std::string>();
+        return currentMachine ? currentMachine->keys : std::vector<std::string>();
     };
 
     PageReader reader(machineKeys);

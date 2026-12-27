@@ -50,13 +50,13 @@ struct TstLocalAccounts
 {
     void whatIsSentIsReadBack()
     {
-        AccountReport r;
-        r.add({ "bob", Is::Yes, Is::No, "never", Fixed::No });
-        r.add({ "anna", Is::No, Is::Unknown, "2026-12-01T10:00:00Z", Fixed::Own });
-        r.add({ "../x", Is::Yes, Is::Yes, {}, Fixed::No });
-        REQUIRE(!r.whole);
-        const auto back = AccountReport::read(r.toJson());
-        REQUIRE((back && *back == r));
+        AccountReport report;
+        report.add({ "bob", Is::Yes, Is::No, "never", Fixed::No });
+        report.add({ "anna", Is::No, Is::Unknown, "2026-12-01T10:00:00Z", Fixed::Own });
+        report.add({ "../x", Is::Yes, Is::Yes, {}, Fixed::No });
+        REQUIRE(!report.whole);
+        const auto back = AccountReport::read(report.toJson());
+        REQUIRE((back && *back == report));
 
         for (const char* bad : { "-L", "", " a", "a/b", "a:b", "a\nb", "a,b", "$(x)|", "..", "\xff" })
         {
@@ -83,19 +83,19 @@ struct TstLocalAccounts
 
     void rulesCountOnlyWhatIsCertain()
     {
-        AccountReport r;
-        r.add({ "root", Is::Yes, Is::Yes, {}, Fixed::System });
-        r.add({ "anna", Is::Yes, Is::Yes, {}, Fixed::No });
-        r.add({ "bob", Is::Yes, Is::No, {}, Fixed::No });
-        r.add({ "old", Is::No, Is::Unknown, {}, Fixed::No }); // locked: whatever it was
-        UPDRAFT_COMPARE(r.facts()["accounts.admins"].asNumber(), 1.0);
-        UPDRAFT_COMPARE(r.facts()["accounts.enabled"].asNumber(), 2.0);
-        AccountReport unclear = r;
+        AccountReport report;
+        report.add({ "root", Is::Yes, Is::Yes, {}, Fixed::System });
+        report.add({ "anna", Is::Yes, Is::Yes, {}, Fixed::No });
+        report.add({ "bob", Is::Yes, Is::No, {}, Fixed::No });
+        report.add({ "old", Is::No, Is::Unknown, {}, Fixed::No }); // locked: whatever it was
+        UPDRAFT_COMPARE(report.facts()["accounts.admins"].asNumber(), 1.0);
+        UPDRAFT_COMPARE(report.facts()["accounts.enabled"].asNumber(), 2.0);
+        AccountReport unclear = report;
         unclear.add({ "carl", Is::Yes, Is::Unknown, {}, Fixed::No });
         UPDRAFT_COMPARE(unclear.facts()["accounts.admins"].asString(), std::string("unknown"));
         UPDRAFT_COMPARE(unclear.facts()["accounts.enabled"].asNumber(), 3.0);
 
-        for (AccountReport not_ : { r, r })
+        for (AccountReport not_ : { report, report })
         {
             not_.whole = false;
             UPDRAFT_COMPARE(not_.facts()["accounts.enabled"].asString(), std::string("unknown"));
@@ -110,12 +110,12 @@ struct TstLocalAccounts
     {
         const auto may = [](const std::string& rule, const std::string& who = "anna")
         {
-            const SudoRules r = SudoRules::parse(rule);
-            const May m = who[0] == '%' ? r.group(who.substr(1)) : r.user(who);
-            return std::string(m == May::Yes  ? "yes"
-                               : m == May::No ? "no"
-                                              : "unclear") +
-                   (r.allUnclear() ? " all" : "");
+            const SudoRules rules = SudoRules::parse(rule);
+            const May currentMay = who[0] == '%' ? rules.group(who.substr(1)) : rules.user(who);
+            return std::string(currentMay == May::Yes  ? "yes"
+                               : currentMay == May::No ? "no"
+                                                       : "unclear") +
+                   (rules.allUnclear() ? " all" : "");
         };
 
         for (const char* full :
@@ -319,13 +319,13 @@ struct TstLocalAccounts
 
     void thisMachine()
     {
-        const AccountReport r = AccountSystem::collect({});
-        REQUIRE(AccountReport::read(r.toJson()));
+        const AccountReport report = AccountSystem::collect({});
+        REQUIRE(AccountReport::read(report.toJson()));
 #ifdef __APPLE__
-        REQUIRE(r.find("root"));
-        REQUIRE(r.accounts.size() > 1);
+        REQUIRE(report.find("root"));
+        REQUIRE(report.accounts.size() > 1);
 
-        for (const auto& a : r.accounts)
+        for (const auto& a : report.accounts)
         {
             REQUIRE_MESSAGE((a.enabled != Is::Unknown && a.admin != Is::Unknown), a.name);
         }
@@ -338,9 +338,9 @@ struct TstLocalAccounts
         Linux box;
         const auto end = [&]
         {
-            LinuxAccounts s = box.system();
-            const auto o = AccountSystem::endTerm(s, "bob", false);
-            return o.outcome + (o.code.empty() ? "" : " " + o.code);
+            LinuxAccounts accounts = box.system();
+            const auto endTerm = AccountSystem::endTerm(accounts, "bob", false);
+            return endTerm.outcome + (endTerm.code.empty() ? "" : " " + endTerm.code);
         };
 
         UPDRAFT_COMPARE(end(), std::string("applied unchanged"));

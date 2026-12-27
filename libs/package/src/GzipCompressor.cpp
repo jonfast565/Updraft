@@ -42,16 +42,16 @@ bool GzipCompressor::step(std::string_view data, bool end, const Sink& sink)
     {
         d->z.next_out = reinterpret_cast<Bytef*>(d->out.data());
         d->z.avail_out = uInt(d->out.size());
-        const int r = deflate(&d->z, end ? Z_FINISH : Z_NO_FLUSH);
+        const int currentDeflate = deflate(&d->z, end ? Z_FINISH : Z_NO_FLUSH);
 
         const std::size_t n = d->out.size() - d->z.avail_out;
-        if (r == Z_STREAM_ERROR || (n > 0 && !sink(std::string_view(d->out.data(), n))))
+        if (currentDeflate == Z_STREAM_ERROR || (n > 0 && !sink(std::string_view(d->out.data(), n))))
         {
             m_failed = true;
             return false;
         }
 
-        if (end ? r == Z_STREAM_END : d->z.avail_out > 0)
+        if (end ? currentDeflate == Z_STREAM_END : d->z.avail_out > 0)
         {
             return true;
         }

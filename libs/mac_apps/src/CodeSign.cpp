@@ -21,9 +21,9 @@ constexpr const char* kPkgutil = "/usr/sbin/pkgutil";
 
 base::Process::Outcome CodeSign::ask(const char* tool, const std::vector<std::string>& args)
 {
-    base::Process::Options o;
-    o.timeoutMs = 5 * 60 * 1000; // every file of a large application is read
-    return Tool::ask(tool, args, o);
+    base::Process::Options options;
+    options.timeoutMs = 5 * 60 * 1000; // every file of a large application is read
+    return Tool::ask(tool, args, options);
 }
 
 bool CodeSign::isPackage(const std::string& path)
@@ -76,44 +76,44 @@ std::optional<CodeSign::Signer> CodeSign::signer(const std::string& path)
     const std::string said = isPackage(path) ? ask(kPkgutil, { "--check-signature", path }).output
                                              : ask(kCodesign, { "-dv", "--verbose=2", path }).output;
 
-    Signer s
+    Signer signer
     {
         teamIdFrom(said),
         {}
     };
 
-    if (s.team.empty() || !byTeam(path, s.team).empty())
+    if (signer.team.empty() || !byTeam(path, signer.team).empty())
     {
         return std::nullopt;
     }
 
     static const std::regex cert("Developer ID [A-Za-z ]+: ([^\\n]*) \\([A-Z0-9]{10}\\)");
-    if (std::smatch m; std::regex_search(said, m, cert))
+    if (std::smatch match; std::regex_search(said, match, cert))
     {
-        s.name = base::Text::sanitizeUtf8(m[1].str());
+        signer.name = base::Text::sanitizeUtf8(match[1].str());
     }
 
-    return s;
+    return signer;
 }
 
 bool CodeSign::unsealed(const std::string& app)
 {
-    const auto r = ask(kCodesign, { "-dv", "--verbose=2", app });
+    const auto answer = ask(kCodesign, { "-dv", "--verbose=2", app });
 
-    if (!r.started || r.timedOut || r.crashed)
+    if (!answer.started || answer.timedOut || answer.crashed)
     {
         return false;
     }
 
-    return base::Text::contains(r.output, r.ok() ? "linker-signed" : "code object is not signed at all");
+    return base::Text::contains(answer.output, answer.ok() ? "linker-signed" : "code object is not signed at all");
 }
 
 std::string CodeSign::seal(const std::string& app)
 {
-    base::Process::Options o;
-    o.timeoutMs = 5 * 60 * 1000;
+    base::Process::Options options;
+    options.timeoutMs = 5 * 60 * 1000;
     return unsealed(app)
-               ? Tool::run(kCodesign, { "--sign", "-", "--force", "--deep", app }, "it could not be sealed", o)
+               ? Tool::run(kCodesign, { "--sign", "-", "--force", "--deep", app }, "it could not be sealed", options)
                : "it is signed already";
 }
 
@@ -123,9 +123,9 @@ std::string CodeSign::teamIdFrom(const std::string& out)
     static const std::regex cert("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)");
     for (const std::regex* re : { &ident, &cert })
     {
-        if (std::smatch m; std::regex_search(out, m, *re))
+        if (std::smatch match; std::regex_search(out, match, *re))
         {
-            return m[1].str();
+            return match[1].str();
         }
     }
 
@@ -134,19 +134,19 @@ std::string CodeSign::teamIdFrom(const std::string& out)
 
 std::string CodeSign::packageByTeam(const std::string& file, const std::string& teamId)
 {
-    const auto r = ask(kPkgutil, { "--check-signature", file });
+    const auto answer = ask(kPkgutil, { "--check-signature", file });
 
-    if (!r.started || r.timedOut)
+    if (!answer.started || answer.timedOut)
     {
         return "the signature check did not finish";
     }
 
-    if (!r.ok())
+    if (!answer.ok())
     {
         return "it is not validly signed";
     }
 
-    const std::string team = teamIdFrom(r.output);
+    const std::string team = teamIdFrom(answer.output);
     return team == teamId ? std::string() : wrongTeam(team, teamId);
 }
 
@@ -166,19 +166,19 @@ std::string CodeSign::codesign(const std::string& path, const std::string& requi
     }
 
     args.push_back(path);
-    const auto r = ask(kCodesign, args);
+    const auto answer = ask(kCodesign, args);
 
-    if (!r.started || r.timedOut)
+    if (!answer.started || answer.timedOut)
     {
         return "the signature check did not finish";
     }
 
-    if (!r.crashed && r.exitCode == kUnmet)
+    if (!answer.crashed && answer.exitCode == kUnmet)
     {
         return unmet;
     }
 
-    return r.ok() ? std::string() : "it is not validly signed, or it was changed after it was signed";
+    return answer.ok() ? std::string() : "it is not validly signed, or it was changed after it was signed";
 }
 
 } // namespace updraft::mac_apps

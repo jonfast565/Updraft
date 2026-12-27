@@ -69,8 +69,8 @@ void OutputDocument::write(qsizetype from)
         return;
     }
 
-    QTextCursor c(m_doc);
-    c.movePosition(QTextCursor::End);
+    QTextCursor cursor(m_doc);
+    cursor.movePosition(QTextCursor::End);
 
     for (qsizetype i = from; i < m_chunks.size(); ++i)
     {
@@ -84,7 +84,7 @@ void OutputDocument::write(qsizetype from)
 
         for (const AnsiText::Run& run : (stream == u"err" ? m_err : m_out).take(chunk.value(u"data").toString()))
         {
-            put(&c, run);
+            put(&cursor, run);
         }
     }
 }

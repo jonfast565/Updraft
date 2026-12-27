@@ -63,9 +63,9 @@ std::vector<ComplianceRule> Parser::file()
             break;
         }
 
-        if (auto r = rule())
+        if (auto currentRule = rule())
         {
-            rules.push_back(std::move(*r));
+            rules.push_back(std::move(*currentRule));
         }
         else
         {
@@ -105,14 +105,14 @@ Parser::Node Parser::search()
 
 const Token& Parser::take()
 {
-    const Token& t = peek();
+    const Token& token = peek();
 
     if (!atEnd())
     {
         ++m_pos;
     }
 
-    return t;
+    return token;
 }
 
 std::optional<ComplianceRule> Parser::rule()
@@ -140,9 +140,9 @@ std::optional<ComplianceRule> Parser::rule()
     }
 
     m_ids.insert(id.text);
-    ComplianceRule r;
-    r.id = id.text;
-    r.title = id.text;
+    ComplianceRule rule;
+    rule.id = id.text;
+    rule.title = id.text;
 
     if (peek().kind == Token::String)
     {
@@ -155,7 +155,7 @@ std::optional<ComplianceRule> Parser::rule()
             return std::nullopt;
         }
 
-        r.title = title.text;
+        rule.title = title.text;
     }
 
     if (atWord("for"))
@@ -169,15 +169,15 @@ std::optional<ComplianceRule> Parser::rule()
         }
 
         take();
-        const Token g = take();
+        const Token token = take();
 
-        if (g.kind != Token::String || !nameOk(g.text, false))
+        if (token.kind != Token::String || !nameOk(token.text, false))
         {
-            report(g, "expected a group name in quotes (letters, digits . _ -), found " + describe(g));
+            report(token, "expected a group name in quotes (letters, digits . _ -), found " + describe(token));
             return std::nullopt;
         }
 
-        r.hostGroup = g.text;
+        rule.hostGroup = token.text;
     }
 
     const Token colon = take();
@@ -210,14 +210,14 @@ std::optional<ComplianceRule> Parser::rule()
 
     if (node->contains("fact"))
     {
-        static_cast<Condition&>(r) = *RuleParser::conditionFromJson(*node);
+        static_cast<Condition&>(rule) = *RuleParser::conditionFromJson(*node);
     }
     else
     {
-        r.expr = *node;
+        rule.expr = *node;
     }
 
-    return r;
+    return rule;
 }
 
 Parser::Node Parser::group(const char* key, std::vector<base::Json> kids)
@@ -227,9 +227,9 @@ Parser::Node Parser::group(const char* key, std::vector<base::Json> kids)
         return std::move(kids.front());
     }
 
-    base::Json o;
-    o.set(key, base::Json(base::Json::Array(std::move(kids))));
-    return o;
+    base::Json json;
+    json.set(key, base::Json(base::Json::Array(std::move(kids))));
+    return json;
 }
 
 Parser::Node Parser::orExpr(int depth)
@@ -238,14 +238,14 @@ Parser::Node Parser::orExpr(int depth)
 
     do
     {
-        auto k = andExpr(depth);
+        auto currentAndExpr = andExpr(depth);
 
-        if (!k)
+        if (!currentAndExpr)
         {
             return std::nullopt;
         }
 
-        kids.push_back(std::move(*k));
+        kids.push_back(std::move(*currentAndExpr));
     } while (atWord("or") && (take(), true));
 
     return group("any", std::move(kids));
@@ -257,14 +257,14 @@ Parser::Node Parser::andExpr(int depth)
 
     do
     {
-        auto k = unary(depth);
+        auto currentUnary = unary(depth);
 
-        if (!k)
+        if (!currentUnary)
         {
             return std::nullopt;
         }
 
-        kids.push_back(std::move(*k));
+        kids.push_back(std::move(*currentUnary));
     } while (atWord("and") && (take(), true));
 
     return group("all", std::move(kids));
@@ -288,9 +288,9 @@ Parser::Node Parser::unary(int depth)
             return std::nullopt;
         }
 
-        base::Json o;
-        o.set("not", std::move(*inner));
-        return o;
+        base::Json json;
+        json.set("not", std::move(*inner));
+        return json;
     }
 
     if (peek().kind == Token::LParen)
@@ -337,13 +337,13 @@ Parser::Node Parser::condition()
 
     const FieldType type = field->field->type;
     const Token op = take();
-    Condition c;
-    c.fact = field->factKey;
+    Condition condition;
+    condition.fact = field->factKey;
 
     if (isWord(op, "exists") || isWord(op, "missing"))
     {
-        c.op = op.text == "exists" ? RuleOp::Present : RuleOp::Absent;
-        return RuleParser::conditionToJson(c);
+        condition.op = op.text == "exists" ? RuleOp::Present : RuleOp::Absent;
+        return RuleParser::conditionToJson(condition);
     }
 
     const bool opToken = op.kind == Token::Op || isWord(op, "contains") || isWord(op, "startswith");
@@ -355,8 +355,8 @@ Parser::Node Parser::condition()
 
     if (!RuleSchema::allows(type, op.text))
     {
-        const std::string t = RuleSchema::typeName(type);
-        report(op, "'" + op.text + "' does not apply to " + t + " fields; " + t + " allows " +
+        const std::string typeName = RuleSchema::typeName(type);
+        report(op, "'" + op.text + "' does not apply to " + typeName + " fields; " + typeName + " allows " +
                        base::Text::join(RuleSchema::operatorsFor(type), ", ") + ", exists, missing");
         return std::nullopt;
     }
@@ -368,85 +368,85 @@ Parser::Node Parser::condition()
         return std::nullopt;
     }
 
-    c.op = RuleSchema::ruleOp(type, op.text);
-    c.value = std::move(*value);
-    return RuleParser::conditionToJson(c);
+    condition.op = RuleSchema::ruleOp(type, op.text);
+    condition.value = std::move(*value);
+    return RuleParser::conditionToJson(condition);
 }
 
 std::optional<base::Json> Parser::valueFor(const FieldDef& f, const std::string& op)
 {
-    const Token v = take();
+    const Token token = take();
     switch (f.type)
     {
     case FieldType::Text:
-        if (v.kind != Token::String)
+        if (token.kind != Token::String)
         {
-            report(v, "text is written in quotes, found " + describe(v));
+            report(token, "text is written in quotes, found " + describe(token));
             return std::nullopt;
         }
 
-        if ((op == "contains" || op == "startswith") && v.text.empty())
+        if ((op == "contains" || op == "startswith") && token.text.empty())
         {
-            report(v, "'" + op + "' needs some text to look for");
+            report(token, "'" + op + "' needs some text to look for");
             return std::nullopt;
         }
 
-        return base::Json(v.text);
+        return base::Json(token.text);
     case FieldType::Package:
-        if (v.kind != Token::String)
+        if (token.kind != Token::String)
         {
-            report(v, "a package version is written in quotes, found " + describe(v));
+            report(token, "a package version is written in quotes, found " + describe(token));
             return std::nullopt;
         }
 
-        if (op != "contains" && op != "startswith" && !PackageVersion::validAnywhere(v.text))
+        if (op != "contains" && op != "startswith" && !PackageVersion::validAnywhere(token.text))
         {
-            report(v, "\"" + v.text + "\" is not a package version");
+            report(token, "\"" + token.text + "\" is not a package version");
             return std::nullopt;
         }
 
-        if (v.text.empty())
+        if (token.text.empty())
         {
-            report(v, "'" + op + "' needs some text to look for");
+            report(token, "'" + op + "' needs some text to look for");
             return std::nullopt;
         }
 
-        return base::Json(v.text);
+        return base::Json(token.text);
     case FieldType::Choice:
-        if (v.kind == Token::String && std::find(f.choices.begin(), f.choices.end(), v.text) != f.choices.end())
+        if (token.kind == Token::String && std::find(f.choices.begin(), f.choices.end(), token.text) != f.choices.end())
         {
-            return base::Json(v.text);
+            return base::Json(token.text);
         }
 
-        report(v, "expected \"" + base::Text::join(f.choices, "\" or \"") + "\", found " + describe(v));
+        report(token, "expected \"" + base::Text::join(f.choices, "\" or \"") + "\", found " + describe(token));
         return std::nullopt;
     case FieldType::Bool:
-        if (isWord(v, "true") || isWord(v, "false"))
+        if (isWord(token, "true") || isWord(token, "false"))
         {
-            return base::Json(v.text == "true");
+            return base::Json(token.text == "true");
         }
 
-        report(v, "expected true or false, found " + describe(v));
+        report(token, "expected true or false, found " + describe(token));
         return std::nullopt;
     case FieldType::Version:
-        if (v.kind != Token::Version || !base::Version::parse(v.text))
+        if (token.kind != Token::Version || !base::Version::parse(token.text))
         {
-            report(v, "expected a version like 1.2.0, found " + describe(v));
+            report(token, "expected a version like 1.2.0, found " + describe(token));
             return std::nullopt;
         }
 
-        return base::Json(v.text);
+        return base::Json(token.text);
     case FieldType::Number:
-        if (v.kind != Token::Number)
+        if (token.kind != Token::Number)
         {
-            report(v, "expected a number, found " + describe(v));
+            report(token, "expected a number, found " + describe(token));
             return std::nullopt;
         }
 
-        return number(v);
+        return number(token);
     case FieldType::Size:
     case FieldType::Duration:
-        return quantity(f, v);
+        return quantity(f, token);
     }
 
     return std::nullopt;
@@ -462,9 +462,9 @@ std::optional<base::Json> Parser::quantity(const FieldDef& f, const Token& v)
     }
 
     const Token unit = take();
-    const Unit* u = unit.kind == Token::Word ? RuleSchema::findUnit(f.type, unit.text) : nullptr;
+    const Unit* otherUnit = unit.kind == Token::Word ? RuleSchema::findUnit(f.type, unit.text) : nullptr;
 
-    if (!u)
+    if (!otherUnit)
     {
         std::vector<std::string> names;
 
@@ -478,14 +478,14 @@ std::optional<base::Json> Parser::quantity(const FieldDef& f, const Token& v)
         return std::nullopt;
     }
 
-    const auto n = number(v);
+    const auto currentNumber = number(v);
 
-    if (!n)
+    if (!currentNumber)
     {
         return std::nullopt;
     }
 
-    return base::Json(n->asNumber() * u->factor / RuleSchema::findUnit(f.type, f.baseUnit)->factor);
+    return base::Json(currentNumber->asNumber() * otherUnit->factor / RuleSchema::findUnit(f.type, f.baseUnit)->factor);
 }
 
 std::optional<base::Json> Parser::number(const Token& t)

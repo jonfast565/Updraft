@@ -97,19 +97,19 @@ std::string OwnRights::refusal(const std::string& account) const
         return now.reason;
     }
 
-    const auto* a = now.find(account);
+    const auto* found = now.find(account);
 
-    if (!a)
+    if (!found)
     {
         return "not-local";
     }
 
-    if (a->fixed != AccountReport::Fixed::No)
+    if (found->fixed != AccountReport::Fixed::No)
     {
         return "system-account";
     }
 
-    return a->admin == Is::Unknown ? "admin-unknown" : "";
+    return found->admin == Is::Unknown ? "admin-unknown" : "";
 }
 
 Json OwnRights::view(const ipc::Peer& peer)
@@ -117,32 +117,32 @@ Json OwnRights::view(const ipc::Peer& peer)
     const std::string account = m_host.account(peer);
     const std::string no = refusal(account);
     m_accounts.refresh(base::Time::now());
-    const auto* a = m_accounts.last() ? m_accounts.last()->find(account) : nullptr;
-    const AdminTerm* t = account.empty() ? nullptr : m_host.terms->of(account);
-    const bool admin = a && a->admin == Is::Yes;
-    Json o = Json()
-                 .set("account", account)
-                 .set("known", m_accounts.last().has_value())
-                 .set("admin", admin)
-                 .set("why_not", no)
-                 .set("may", no.empty() ? may(account) : 0)
-                 .set("ask", no.empty() && m_host.can && m_help != nullptr)
-                 .set("doing", !account.empty() && m_doing == account);
+    const auto* otherFound = m_accounts.last() ? m_accounts.last()->find(account) : nullptr;
+    const AdminTerm* term = account.empty() ? nullptr : m_host.terms->of(account);
+    const bool admin = otherFound && otherFound->admin == Is::Yes;
+    Json json = Json()
+                    .set("account", account)
+                    .set("known", m_accounts.last().has_value())
+                    .set("admin", admin)
+                    .set("why_not", no)
+                    .set("may", no.empty() ? may(account) : 0)
+                    .set("ask", no.empty() && m_host.can && m_help != nullptr)
+                    .set("doing", !account.empty() && m_doing == account);
 
-    if (const auto r = m_results.find(account); r != m_results.end())
+    if (const auto found = m_results.find(account); found != m_results.end())
     {
-        o.set("result", r->second);
+        json.set("result", found->second);
     }
 
-    if (t)
+    if (term)
     {
-        o.set("state", AdminTerm::name(t->state))
-            .set("left_s", std::int64_t(m_host.terms->left(*t).count()))
-            .set("minutes", t->minutes)
-            .set("trouble", t->trouble);
+        json.set("state", AdminTerm::name(term->state))
+            .set("left_s", std::int64_t(m_host.terms->left(*term).count()))
+            .set("minutes", term->minutes)
+            .set("trouble", term->trouble);
     }
 
-    return o;
+    return json;
 }
 
 std::string OwnRights::become(const Json& p, const ipc::Peer& peer)
@@ -207,8 +207,8 @@ std::string OwnRights::ask(const Json& p, const ipc::Peer& peer)
         return why;
     }
 
-    if (const auto* a = m_accounts.last() ? m_accounts.last()->find(account) : nullptr;
-        a && a->admin == Is::Yes && !m_host.terms->of(account))
+    if (const auto* found = m_accounts.last() ? m_accounts.last()->find(account) : nullptr;
+        found && found->admin == Is::Yes && !m_host.terms->of(account))
     {
         return "unchanged";
     }

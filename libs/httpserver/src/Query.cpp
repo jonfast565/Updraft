@@ -14,8 +14,8 @@ namespace updraft::http
 
 Query Query::parse(std::string_view raw)
 {
-    Query q;
-    q.m_raw = raw;
+    Query query;
+    query.m_raw = raw;
 
     std::size_t start = 0;
     while (start <= raw.size())
@@ -26,15 +26,15 @@ Query Query::parse(std::string_view raw)
         if (!item.empty())
         {
             const std::size_t eq = item.find('=');
-            q.m_items.emplace_back(base::Url::percentDecode(item.substr(0, eq)),
-                                   eq == std::string_view::npos ? std::string()
-                                                                : base::Url::percentDecode(item.substr(eq + 1)));
+            query.m_items.emplace_back(base::Url::percentDecode(item.substr(0, eq)),
+                                       eq == std::string_view::npos ? std::string()
+                                                                    : base::Url::percentDecode(item.substr(eq + 1)));
         }
 
         start = end + 1;
     }
 
-    return q;
+    return query;
 }
 
 std::string Query::value(std::string_view name) const

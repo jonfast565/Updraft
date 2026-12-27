@@ -58,9 +58,9 @@ public:
 
     std::string folder(const std::string& name) const
     {
-        const std::string f = m_root + "/src-" + name;
-        base::Fs::makeDirs(f);
-        return f;
+        const std::string text = m_root + "/src-" + name;
+        base::Fs::makeDirs(text);
+        return text;
     }
 
     // Written into an empty image: "hdiutil create -srcfolder" does the same and takes ten seconds.
@@ -92,11 +92,11 @@ public:
     // The usual case: one application, a link to the applications folder and something to read.
     std::string demo(const std::string& version) const
     {
-        const std::string f = folder("demo-" + version);
-        app(f, "Demo", "org.example.demo", version);
-        writeFile(f + "/Read Me.txt", "Drag Demo to Applications.");
+        const std::string text = folder("demo-" + version);
+        app(text, "Demo", "org.example.demo", version);
+        writeFile(text + "/Read Me.txt", "Drag Demo to Applications.");
         std::error_code ec;
-        std::filesystem::create_symlink("/Applications", f + "/Applications", ec);
+        std::filesystem::create_symlink("/Applications", text + "/Applications", ec);
         return image("demo-" + version);
     }
 

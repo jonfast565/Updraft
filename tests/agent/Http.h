@@ -19,8 +19,8 @@ struct Http
     static Http request(const std::string& method, const ::updraft::test::Url& url, const std::string& token,
                         const std::string& body = {})
     {
-        const auto a = updraft::test::Fetch::run(method == "POST" ? "POST" : "GET", url.toString(), token, body);
-        return { a.status, ::updraft::test::JsonOps::parse(a.body) };
+        const auto result = updraft::test::Fetch::run(method == "POST" ? "POST" : "GET", url.toString(), token, body);
+        return { result.status, ::updraft::test::JsonOps::parse(result.body) };
     }
 
     int status = 0;

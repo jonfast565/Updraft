@@ -32,8 +32,8 @@ double TelemetryCollector::freeGigabytes(const std::string& dir)
 
 Json TelemetryCollector::facts(const AgentConfig& config, const Inputs& in)
 {
-    Json f;
-    f.set("agent.version", in.agentVersion)
+    Json json;
+    json.set("agent.version", in.agentVersion)
         .set("agent.uptime_s", double(in.uptimeSeconds))
         .set("agent.check_interval_min", config.checkIntervalMinutes)
         .set("reports.queued", in.queuedReports)
@@ -42,35 +42,35 @@ Json TelemetryCollector::facts(const AgentConfig& config, const Inputs& in)
 
     if (const double gb = freeGigabytes(config.stateDir); gb >= 0)
     {
-        f.set("disk.free_gb", gb);
+        json.set("disk.free_gb", gb);
     }
 
-    loadFacts(config, in, &f);
+    loadFacts(config, in, &json);
     const GuestProbe::Facts guest = GuestProbe::probe();
-    f.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
-    packageFacts(config, in, &f);
+    json.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
+    packageFacts(config, in, &json);
 
     if (config.collect.enabled)
     {
-        f.set("collect.lists", names(config.collect.entries));
+        json.set("collect.lists", names(config.collect.entries));
     }
 
     if (config.vms.enabled)
     {
-        vmFacts(config, in, &f);
+        vmFacts(config, in, &json);
     }
 
     if (config.vms.enabled)
     {
-        snapshotFacts(config, in, &f);
+        snapshotFacts(config, in, &json);
     }
 
     if (config.vms.enabled && config.vms.copyAny)
     {
-        otherVmFacts(in, &f);
+        otherVmFacts(in, &json);
     }
 
-    return f;
+    return json;
 }
 
 // Processor load since the last report, memory, and the space of the volume that holds the agent's state (what the
@@ -125,14 +125,14 @@ void TelemetryCollector::packageFacts(const AgentConfig& config, const Inputs& i
             continue; // one fact too many and the server refuses them all
         }
 
-        const auto v = PackageJob::installed(*kind, name, {});
-        if (v && !v->empty())
+        const auto installed = PackageJob::installed(*kind, name, {});
+        if (installed && !installed->empty())
         {
-            f->set(key + ".version", Text::leftUtf16(*v, 100));
+            f->set(key + ".version", Text::leftUtf16(*installed, 100));
         }
         else
         {
-            f->set(key + ".state", v ? "absent" : "unknown");
+            f->set(key + ".state", installed ? "absent" : "unknown");
         }
     }
 }
@@ -247,11 +247,11 @@ void TelemetryCollector::snapshotFacts(const AgentConfig& config, const Inputs& 
 
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i)
     {
-        const OwnedVm& v = in.vms[i];
-        f->set("vmsnaps." + v.name, v.hypervisor != "fusion" && v.hypervisor != "libvirt" ? "unsupported"
-                                    : config.vms.maxSnapshots == 0                        ? "off"
-                                    : v.snapshots ? std::to_string(v.snapshots->total)
-                                                  : std::string("unknown"));
+        const OwnedVm& one = in.vms[i];
+        f->set("vmsnaps." + one.name, one.hypervisor != "fusion" && one.hypervisor != "libvirt" ? "unsupported"
+                                      : config.vms.maxSnapshots == 0                            ? "off"
+                                      : one.snapshots ? std::to_string(one.snapshots->total)
+                                                      : std::string("unknown"));
     }
 
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts; ++i)
@@ -273,23 +273,23 @@ void TelemetryCollector::snapshotFacts(const AgentConfig& config, const Inputs& 
 Json TelemetryCollector::collect(const AgentConfig& config, const Inputs& in)
 {
     const bool postureOnly = config.report.posture && !config.report.telemetry;
-    Json f = postureOnly ? Json(Json::Object{}) : facts(config, in);
+    Json json = postureOnly ? Json(Json::Object{}) : facts(config, in);
 
     if (config.report.posture && in.posture.isObject())
     {
         for (const auto& [key, value] : in.posture.object())
         {
-            f.set(key, value);
+            json.set(key, value);
         }
     }
 
-    Json o;
-    o.set("type", "telemetry")
+    Json otherJson;
+    otherJson.set("type", "telemetry")
         .set("machine", in.machineHash)
         .set("platform", config.platform)
         .set("agent", in.agentVersion)
         .set("check_interval_minutes", config.checkIntervalMinutes)
-        .set("facts", std::move(f));
+        .set("facts", std::move(json));
 
     if (!config.hostGroups.empty())
     {
@@ -300,11 +300,11 @@ Json TelemetryCollector::collect(const AgentConfig& config, const Inputs& in)
             groups.push(g);
         }
 
-        o.set("host_groups", groups);
+        otherJson.set("host_groups", groups);
     }
 
-    addName(config, &o);
-    return o;
+    addName(config, &otherJson);
+    return otherJson;
 }
 
 void TelemetryCollector::addName(const AgentConfig& config, Json* report)

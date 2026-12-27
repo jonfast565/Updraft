@@ -43,33 +43,33 @@ namespace
 std::string toHex(const Blob& b)
 {
     static const char* d = "0123456789abcdef";
-    std::string s = "\\x";
+    std::string text = "\\x";
 
     for (const std::uint8_t c : b)
     {
-        s += d[c >> 4];
-        s += d[c & 15];
+        text += d[c >> 4];
+        text += d[c & 15];
     }
 
-    return s;
+    return text;
 }
 
 Blob fromHex(const char* s)
 {
-    Blob b;
+    Blob blob;
 
     if (s[0] != '\\' || s[1] != 'x')
     {
-        return b;
+        return blob;
     }
 
     for (const char* p = s + 2; p[0] && p[1]; p += 2)
     {
         const char pair[3] = { p[0], p[1], 0 };
-        b.push_back(static_cast<std::uint8_t>(std::strtoul(pair, nullptr, 16)));
+        blob.push_back(static_cast<std::uint8_t>(std::strtoul(pair, nullptr, 16)));
     }
 
-    return b;
+    return blob;
 }
 
 Value cell(PGresult* r, int row, int col)
@@ -140,22 +140,22 @@ std::optional<Rows> PostgresDatabase::run(std::string_view sql, const Params& pa
 
     for (std::size_t i = 0; i < params.size(); ++i)
     {
-        const Value& v = params[i];
-        if (const auto* n = std::get_if<std::int64_t>(&v))
+        const Value& value = params[i];
+        if (const auto* number = std::get_if<std::int64_t>(&value))
         {
-            store[i] = std::to_string(*n);
+            store[i] = std::to_string(*number);
         }
-        else if (const auto* d = std::get_if<double>(&v))
+        else if (const auto* number = std::get_if<double>(&value))
         {
-            store[i] = std::to_string(*d);
+            store[i] = std::to_string(*number);
         }
-        else if (const auto* t = std::get_if<std::string>(&v))
+        else if (const auto* otherText = std::get_if<std::string>(&value))
         {
-            store[i] = *t;
+            store[i] = *otherText;
         }
-        else if (const auto* b = std::get_if<Blob>(&v))
+        else if (const auto* blob = std::get_if<Blob>(&value))
         {
-            store[i] = toHex(*b);
+            store[i] = toHex(*blob);
         }
         else
         {

@@ -17,36 +17,36 @@ base::Json TaskJson::write(const ScheduledTask& t)
         accounts.push(a);
     }
 
-    base::Json o = base::Json()
-                       .set("id", t.id)
-                       .set("accounts", std::move(accounts))
-                       .set("cosign", t.needsTwo)
-                       .set("issued", base::Time::toIso(t.issued))
-                       .set("paused", t.paused);
-    o.set("script", Script::toJson(t.script)).set("schedule", TaskSchedule::toJson(t.schedule));
+    base::Json json = base::Json()
+                          .set("id", t.id)
+                          .set("accounts", std::move(accounts))
+                          .set("cosign", t.needsTwo)
+                          .set("issued", base::Time::toIso(t.issued))
+                          .set("paused", t.paused);
+    json.set("script", Script::toJson(t.script)).set("schedule", TaskSchedule::toJson(t.schedule));
 
     if (t.last)
     {
-        o.set("last", base::Time::toIso(*t.last, true));
+        json.set("last", base::Time::toIso(*t.last, true));
     }
 
-    return o;
+    return json;
 }
 
 std::optional<ScheduledTask> TaskJson::read(const base::Json& o)
 {
-    ScheduledTask t;
-    t.id = o["id"].asString();
-    t.needsTwo = o["cosign"].asBool(false);
-    t.paused = o["paused"].asBool(false);
+    ScheduledTask task;
+    task.id = o["id"].asString();
+    task.needsTwo = o["cosign"].asBool(false);
+    task.paused = o["paused"].asBool(false);
     const auto issued = base::Time::parseIso(o["issued"].asString());
 
-    if (!issued || !CommandCodec::validId(t.id) || t.id.size() > TaskRun::kMaxTaskId || o["accounts"].size() == 0)
+    if (!issued || !CommandCodec::validId(task.id) || task.id.size() > TaskRun::kMaxTaskId || o["accounts"].size() == 0)
     {
         return std::nullopt;
     }
 
-    t.issued = *issued;
+    task.issued = *issued;
 
     for (const base::Json& a : o["accounts"].array())
     {
@@ -55,21 +55,22 @@ std::optional<ScheduledTask> TaskJson::read(const base::Json& o)
             return std::nullopt;
         }
 
-        t.accounts.push_back(a.asString());
+        task.accounts.push_back(a.asString());
     }
 
-    if (o.contains("last") && !(t.last = base::Time::parseIso(o["last"].asString())))
+    if (o.contains("last") && !(task.last = base::Time::parseIso(o["last"].asString())))
     {
         return std::nullopt;
     }
 
     std::string why;
-    if (!Script::read(o["script"], &t.script, &why) || !TaskSchedule::read(o["schedule"], t.issued, &t.schedule, &why))
+    if (!Script::read(o["script"], &task.script, &why) ||
+        !TaskSchedule::read(o["schedule"], task.issued, &task.schedule, &why))
     {
         return std::nullopt;
     }
 
-    return t;
+    return task;
 }
 
 } // namespace updraft::fleet

@@ -35,7 +35,7 @@ std::optional<State::Commands> CommandsReader::read(const base::Json& o)
         return std::nullopt;
     }
 
-    State::Commands c
+    State::Commands commands
     {
         *used,
         *byTwoPeople,
@@ -49,11 +49,11 @@ std::optional<State::Commands> CommandsReader::read(const base::Json& o)
     {
         if (fleet::CommandCodec::validId(id.asString()))
         {
-            c.open.push_back(id.asString());
+            commands.open.push_back(id.asString());
         }
     }
 
-    return c;
+    return commands;
 }
 
 } // namespace updraft::legacy

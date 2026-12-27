@@ -41,8 +41,8 @@ Computer::Kind Mac9Computer::kind(const std::string& path) const
 
     CInfoPBRec pb;
 
-    FSSpec s;
-    if (!about(path, &pb, &s))
+    FSSpec spec;
+    if (!about(path, &pb, &spec))
     {
         return Kind::None;
     }
@@ -58,24 +58,24 @@ bool Mac9Computer::removeFolder(const std::string& path) // the File Manager ref
 std::optional<std::vector<std::string>> Mac9Computer::list(const std::string& path) const
 {
     CInfoPBRec pb;
-    FSSpec s;
+    FSSpec spec;
 
-    if (!about(path.find(':') == std::string::npos ? path + ":" : path, &pb, &s) || !MacFolder::isFolder(pb))
+    if (!about(path.find(':') == std::string::npos ? path + ":" : path, &pb, &spec) || !MacFolder::isFolder(pb))
     {
         return std::nullopt;
     }
 
     const MacFolder folder
     {
-        s.vRefNum,
+        spec.vRefNum,
         pb.dirInfo.ioDrDirID
     };
 
     std::vector<std::string> out;
 
-    for (short i = 1; folder.at(i, &s, &pb); ++i)
+    for (short i = 1; folder.at(i, &spec, &pb); ++i)
     {
-        out.push_back(MacFile::text(s.name));
+        out.push_back(MacFile::text(spec.name));
     }
 
     return out;
@@ -83,15 +83,15 @@ std::optional<std::vector<std::string>> Mac9Computer::list(const std::string& pa
 
 std::int64_t Mac9Computer::freeBytes(const std::string& path) const
 {
-    FSSpec s;
+    FSSpec spec;
 
-    if (MacFile::spec(path.substr(0, path.find(':')) + ":", &s) != noErr)
+    if (MacFile::spec(path.substr(0, path.find(':')) + ":", &spec) != noErr)
     {
         return -1;
     }
 
     HParamBlockRec pb = {};
-    pb.volumeParam.ioVRefNum = s.vRefNum;
+    pb.volumeParam.ioVRefNum = spec.vRefNum;
     return PBHGetVInfoSync(&pb) == noErr ? std::int64_t(pb.volumeParam.ioVFrBlk) * pb.volumeParam.ioVAlBlkSiz
                                          : -1; // at most 2 GB, as it is told to old programs
 }
@@ -162,9 +162,9 @@ std::map<std::string, std::string> Mac9Computer::places(bool) const
 
 std::string Mac9Computer::systemVersion() const // 0x0922
 {
-    const long v = MacSystem::version();
-    return std::to_string((v >> 12 & 15) * 10 + (v >> 8 & 15)) + "." + std::to_string(v >> 4 & 15) + "." +
-           std::to_string(v & 15);
+    const long version = MacSystem::version();
+    return std::to_string((version >> 12 & 15) * 10 + (version >> 8 & 15)) + "." + std::to_string(version >> 4 & 15) +
+           "." + std::to_string(version & 15);
 }
 
 void Mac9Computer::wait(int ms)
@@ -178,18 +178,18 @@ void Mac9Computer::wait(int ms)
 
 bool Mac9Computer::wrapped(const std::string& file)
 {
-    FSSpec s;
+    FSSpec spec;
 
-    if (MacFile::spec(file, &s) != noErr)
+    if (MacFile::spec(file, &spec) != noErr)
     {
         return false;
     }
 
-    const auto in = MacFile::open(s, MacFile::Fork::Data, false);
+    const auto in = MacFile::open(spec, MacFile::Fork::Data, false);
     std::string head(legacy::MacBinary::kHeader, '\0');
     std::string why;
     return in && in->read(head.data(), head.size()) == std::ptrdiff_t(head.size()) &&
-           legacy::MacBinary::parse(head, MacFile::dataSize(s), &why);
+           legacy::MacBinary::parse(head, MacFile::dataSize(spec), &why);
 }
 
 std::string Mac9Computer::nameFor(const std::string& file, const std::string& name) const
@@ -227,11 +227,11 @@ std::optional<bool> Mac9Computer::copy(const std::string& from, const std::strin
 
     FSSpec target;
 
-    if (const OSErr e = MacFile::spec(to, &target); e == noErr && Hfs::remove(target) != noErr)
+    if (const OSErr error = MacFile::spec(to, &target); error == noErr && Hfs::remove(target) != noErr)
     {
         return false;
     }
-    else if (e != noErr && e != fnfErr)
+    else if (error != noErr && error != fnfErr)
     {
         return false;
     }

@@ -141,9 +141,9 @@ const Entry* LocalSettings::find(std::string_view path)
 
 const LocalSettings::Schema* LocalSettings::any(std::string_view path)
 {
-    if (const Entry* e = find(path))
+    if (const Entry* entry = find(path))
     {
-        return &e->schema;
+        return &entry->schema;
     }
 
     return SettingsSchema::find(path);
@@ -255,7 +255,7 @@ Json LocalSettings::shown(std::string_view path, const Json& stored)
         return {};
     }
 
-    if (const Entry* e = find(path); e && e->secret)
+    if (const Entry* entry = find(path); entry && entry->secret)
     {
         return stored.asString().empty() && !stored.isObject() ? Json() : kept();
     }
@@ -265,31 +265,31 @@ Json LocalSettings::shown(std::string_view path, const Json& stored)
         return stored.size() > 0; // the ways it may take stay in the file
     }
 
-    Json v = path == "proxy" ? ProxyAddress::parts(stored.asString()) : stored;
+    Json json = path == "proxy" ? ProxyAddress::parts(stored.asString()) : stored;
 
     if (path == "netboot.dhcp_range" && stored.isArray())
     {
-        v = Json().set("first", stored[0].asString()).set("last", stored[1].asString());
+        json = Json().set("first", stored[0].asString()).set("last", stored[1].asString());
     }
 
-    if (const char* key = secretIn(path); key && v.contains(key))
+    if (const char* key = secretIn(path); key && json.contains(key))
     {
-        v.set(key, kept());
+        json.set(key, kept());
     }
 
-    return v;
+    return json;
 }
 
 Json LocalSettings::stored(std::string_view path, const Json& given, const Json& before, std::string* why)
 {
-    const Entry* e = find(path);
+    const Entry* entry = find(path);
     const auto fail = [&](const std::string& reason)
     {
         *why = std::string(path) + ": " + reason;
         return Json();
     };
 
-    if (e && e->secret && isKept(given))
+    if (entry && entry->secret && isKept(given))
     {
         return before.isNull() ? fail("there is nothing to keep") : before;
     }
@@ -301,25 +301,25 @@ Json LocalSettings::stored(std::string_view path, const Json& given, const Json&
 
     if (path == "proxy")
     {
-        Json o = given;
+        Json json = given;
 
         const Json was = ProxyAddress::parts(before.asString());
-        if (isKept(o["password"]))
+        if (isKept(json["password"]))
         {
-            o.set("password", was["password"]);
+            json.set("password", was["password"]);
         }
 
-        if (o["user"].asString().empty())
+        if (json["user"].asString().empty())
         {
-            o.erase("password");
+            json.erase("password");
         }
 
-        if (o.contains("password") && !o["password"].isString())
+        if (json.contains("password") && !json["password"].isString())
         {
             return fail("there is no password to keep");
         }
 
-        return ProxyAddress::address(o);
+        return ProxyAddress::address(json);
     }
 
     if (path == "netboot.dhcp_range")
@@ -327,27 +327,27 @@ Json LocalSettings::stored(std::string_view path, const Json& given, const Json&
         return Json(Json::Array{ given["first"], given["last"] });
     }
 
-    Json v = given;
+    Json json = given;
 
-    if (const char* key = secretIn(path); key && isKept(v[key]))
+    if (const char* key = secretIn(path); key && isKept(json[key]))
     {
         if (before[key].isNull())
         {
             return fail(std::string("there is no ") + key + " to keep");
         }
 
-        v.set(key, before[key]);
+        json.set(key, before[key]);
     }
 
-    return v;
+    return json;
 }
 
 std::string LocalSettings::problem(std::string_view path, const Json& given, SettingsFor whom)
 {
     const Entry* own = find(path);
-    const Schema* e = any(path);
+    const Schema* schema = any(path);
 
-    if (!e)
+    if (!schema)
     {
         return "'" + std::string(path) + "' is no setting";
     }
@@ -362,12 +362,12 @@ std::string LocalSettings::problem(std::string_view path, const Json& given, Set
         return {};
     }
 
-    if (const std::string why = SettingsSchema::valueProblem(*e, given); !why.empty())
+    if (const std::string why = SettingsSchema::valueProblem(*schema, given); !why.empty())
     {
         return why;
     }
 
-    const std::string why = SettingCheck::value(e->path, given, whom);
+    const std::string why = SettingCheck::value(schema->path, given, whom);
     return why.empty() ? why : std::string(path) + ": " + why;
 }
 

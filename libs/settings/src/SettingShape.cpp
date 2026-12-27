@@ -43,11 +43,11 @@ std::string parsed(const Json& v)
 
 SettingShape schedule()
 {
-    SettingShape s;
-    s.parts = Make::schedule({});
-    s.problem = &parsed<InstallSchedule>;
-    s.words = &Words::schedule;
-    return s;
+    SettingShape shape;
+    shape.parts = Make::schedule({});
+    shape.problem = &parsed<InstallSchedule>;
+    shape.words = &Words::schedule;
+    return shape;
 }
 
 // What has to be there, by the names of the fields.
@@ -77,15 +77,15 @@ std::string missing(const std::vector<Part>& parts, const Json& o)
 
 SettingShape filled(std::vector<Part> parts, std::function<std::string(const Json&)> words)
 {
-    SettingShape s;
-    s.parts = parts;
-    s.problem = [parts = std::move(parts)](const Json& o)
+    SettingShape shape;
+    shape.parts = parts;
+    shape.problem = [parts = std::move(parts)](const Json& o)
     {
         return missing(parts, o);
     };
 
-    s.words = std::move(words);
-    return s;
+    shape.words = std::move(words);
+    return shape;
 }
 
 SettingShape proxmox()
@@ -117,7 +117,7 @@ std::string SettingShape::nothing(const Json&)
 
 SettingShape SettingShape::window()
 {
-    SettingShape s;
+    SettingShape shape;
     Part when = Make::choice("", "Installs", { "At certain hours", "At any time" }, {});
     when.which = [](const Json& o)
     {
@@ -143,11 +143,11 @@ SettingShape SettingShape::window()
         p->has = hours;
     }
 
-    s.parts = { when, from, to, on };
-    s.fresh = Json().set("start", "").set("end", "");
-    s.problem = &parsed<MaintenanceWindow>;
-    s.words = &Words::window;
-    return s;
+    shape.parts = { when, from, to, on };
+    shape.fresh = Json().set("start", "").set("end", "");
+    shape.problem = &parsed<MaintenanceWindow>;
+    shape.words = &Words::window;
+    return shape;
 }
 
 std::string SettingShape::nearbyProblem(const Json& o)
@@ -172,9 +172,9 @@ std::string SettingShape::nearbyProblem(const Json& o)
 
 SettingShape SettingShape::nearby()
 {
-    SettingShape s;
+    SettingShape shape;
 
-    s.parts =
+    shape.parts =
     {
         Make::choice("serve.enabled", "Hands updates to others", { "Not set", "Yes", "No" },
                      { Json(), Json(true), Json(false) }),
@@ -185,8 +185,8 @@ SettingShape SettingShape::nearby()
                     "One address a line, such as http://10.0.0.5:8071. At most 8.")
     };
 
-    s.problem = &nearbyProblem;
-    s.words = [](const Json& o)
+    shape.problem = &nearbyProblem;
+    shape.words = [](const Json& o)
     {
         std::vector<std::string> out;
 
@@ -203,7 +203,7 @@ SettingShape SettingShape::nearby()
         return out.empty() ? std::string("Off") : Words::upper(Text::join(out, "; "));
     };
 
-    return s;
+    return shape;
 }
 
 bool SettingShape::isPackage(const Json& p)
@@ -213,14 +213,14 @@ bool SettingShape::isPackage(const Json& p)
 
 Part SettingShape::productKind()
 {
-    Part p = Make::choice("", "Comes from", { "Releases", "The system's packages" }, {},
-                          "Releases: the place under “Where updates come from”.");
-    p.which = [](const Json& o)
+    Part part = Make::choice("", "Comes from", { "Releases", "The system's packages" }, {},
+                             "Releases: the place under “Where updates come from”.");
+    part.which = [](const Json& o)
     {
         return isPackage(o) ? 1 : 0;
     };
 
-    p.pick = [](Json* o, int i)
+    part.pick = [](Json* o, int i)
     {
         for (const char* key :
         {
@@ -237,7 +237,7 @@ Part SettingShape::productKind()
         }
     };
 
-    return p;
+    return part;
 }
 
 std::string SettingShape::productProblem(const Json& p)
@@ -296,19 +296,19 @@ std::string SettingShape::productsProblem(const Json& all)
 
 SettingShape SettingShape::productList(std::vector<Part> parts)
 {
-    SettingShape s;
-    s.layout = SettingShape::List;
-    s.entry = "Product";
-    s.parts = std::move(parts);
-    s.problem = &productsProblem;
-    s.words = [](const Json& p)
+    SettingShape shape;
+    shape.layout = SettingShape::List;
+    shape.entry = "Product";
+    shape.parts = std::move(parts);
+    shape.problem = &productsProblem;
+    shape.words = [](const Json& p)
     {
         return isPackage(p)         ? "Package " + p["package"]["name"].asString()
                : p.contains("repo") ? p["repo"].asString()
                                     : std::string("Releases");
     };
 
-    return s;
+    return shape;
 }
 
 SettingShape SettingShape::products()
@@ -399,23 +399,23 @@ SettingShape SettingShape::oldProducts()
 
 SettingShape SettingShape::entries(Check pattern)
 {
-    SettingShape s;
-    s.layout = SettingShape::Named;
-    s.entry = "Collection";
-    s.most = 64;
-    s.fresh = Json(Json::Array{});
-    s.nameProblem = [](const std::string& n)
+    SettingShape shape;
+    shape.layout = SettingShape::Named;
+    shape.entry = "Collection";
+    shape.most = 64;
+    shape.fresh = Json(Json::Array{});
+    shape.nameProblem = [](const std::string& n)
     {
         return std::string(fleet::Collect::validName(n) ? "" : "At most 40 lower-case letters, digits, - and _.");
     };
 
-    s.parts =
+    shape.parts =
     {
-        Make::lines("", "Files", std::move(pattern), "One path a line; * and ? in the file name. At most 32.",
-                    true)
+        Make::lines("", "Files", std::move(pattern),
+                    "One path a line; * and ? in the file name. At most 32.", true)
     };
 
-    s.problem = [](const Json& all)
+    shape.problem = [](const Json& all)
     {
         for (const auto& [name, paths] : all.object())
         {
@@ -428,35 +428,35 @@ SettingShape SettingShape::entries(Check pattern)
         return std::string();
     };
 
-    s.words = [](const Json& paths)
+    shape.words = [](const Json& paths)
     {
         return paths[0].asString() + Words::more(paths.size());
     };
 
-    return s;
+    return shape;
 }
 
 SettingShape SettingShape::templates()
 {
-    SettingShape s;
-    s.layout = SettingShape::Named;
-    s.entry = "Template";
-    s.fresh = Json("");
-    s.nameProblem = &VmRules::name;
+    SettingShape shape;
+    shape.layout = SettingShape::Named;
+    shape.entry = "Template";
+    shape.fresh = Json("");
+    shape.nameProblem = &VmRules::name;
 
-    s.parts =
+    shape.parts =
     {
-        Make::text("", "Where it is", {}, "The path of a .vmx or .vhdx, a VM's name, or its Proxmox number.",
-                   true)
+        Make::text("", "Where it is", {},
+                   "The path of a .vmx or .vhdx, a VM's name, or its Proxmox number.", true)
     };
 
-    s.problem = &nothing;
-    s.words = [](const Json& t)
+    shape.problem = &nothing;
+    shape.words = [](const Json& t)
     {
         return t.asString();
     };
 
-    return s;
+    return shape;
 }
 
 std::string SettingShape::imagesProblem(const Json& all)
@@ -482,12 +482,12 @@ std::string SettingShape::imagesProblem(const Json& all)
 
 SettingShape SettingShape::images()
 {
-    SettingShape s;
-    s.layout = SettingShape::Named;
-    s.entry = "Disk image";
-    s.nameProblem = &VmRules::name;
+    SettingShape shape;
+    shape.layout = SettingShape::Named;
+    shape.entry = "Disk image";
+    shape.nameProblem = &VmRules::name;
 
-    s.parts =
+    shape.parts =
     {
         Make::text("file", "File", &Rules::path,
                    "On the machine with the hypervisor: .qcow2, .raw, .vmdk or .vhdx."),
@@ -500,16 +500,16 @@ SettingShape SettingShape::images()
 
     for (const int i : { 0, 2 })
     {
-        s.parts[std::size_t(i)].file = true;
+        shape.parts[std::size_t(i)].file = true;
     }
 
-    s.problem = &imagesProblem;
-    s.words = [](const Json& i)
+    shape.problem = &imagesProblem;
+    shape.words = [](const Json& i)
     {
         return i["file"].asString().empty() ? i["proxmox"].asString() : i["file"].asString();
     };
 
-    return s;
+    return shape;
 }
 
 // A network's name on each hypervisor, by the rules of the agent's hosts.
@@ -592,12 +592,12 @@ std::vector<Part> SettingShape::networkParts()
 
 SettingShape SettingShape::networks()
 {
-    SettingShape s;
-    s.layout = SettingShape::Named;
-    s.entry = "Network";
-    s.nameProblem = &VmRules::name;
-    s.parts = networkParts();
-    s.problem = [](const Json& all)
+    SettingShape shape;
+    shape.layout = SettingShape::Named;
+    shape.entry = "Network";
+    shape.nameProblem = &VmRules::name;
+    shape.parts = networkParts();
+    shape.problem = [](const Json& all)
     {
         for (const auto& [name, net] : all.object())
         {
@@ -610,22 +610,22 @@ SettingShape SettingShape::networks()
         return std::string();
     };
 
-    s.words = [parts = s.parts](const Json& net)
+    shape.words = [parts = shape.parts](const Json& net)
     {
         std::vector<std::string> out;
 
         for (const Part& p : parts)
         {
-            if (const std::string t = p.read(net); !t.empty())
+            if (const std::string content = p.read(net); !content.empty())
             {
-                out.push_back(p.label + " " + t);
+                out.push_back(p.label + " " + content);
             }
         }
 
         return Text::join(out, ", ");
     };
 
-    return s;
+    return shape;
 }
 
 SettingShape SettingShape::proxy(bool old)
@@ -670,9 +670,9 @@ SettingShape SettingShape::proxy(bool old)
                (o["user"].asString().empty() ? "" : ", signed in as " + o["user"].asString());
     };
 
-    SettingShape s = filled({ kind, host, port, user, password }, std::move(words));
-    s.fresh = Json().set("kind", "http");
-    return s;
+    SettingShape shape = filled({ kind, host, port, user, password }, std::move(words));
+    shape.fresh = Json().set("kind", "http");
+    return shape;
 }
 
 SettingShape SettingShape::bootFile()
@@ -727,18 +727,18 @@ SettingShape SettingShape::windowsShare()
         return o["share"].asString();
     };
 
-    SettingShape s = filled(parts, words);
-    s.problem = [parts = std::move(parts)](const Json& o)
+    SettingShape shape = filled(parts, words);
+    shape.problem = [parts = std::move(parts)](const Json& o)
     {
         if (const std::string why = missing(parts, o); !why.empty())
         {
             return why;
         }
 
-        const Json& x = o["wimboot_amd64"];
+        const Json& wimbootAmd64 = o["wimboot_amd64"];
         const Json& arm = o["wimboot_arm64"];
 
-        for (const Json* one : { &x, &arm })
+        for (const Json* one : { &wimbootAmd64, &arm })
         {
             if (one->size() == 1)
             {
@@ -746,28 +746,29 @@ SettingShape SettingShape::windowsShare()
             }
         }
 
-        return std::string(x.size() + arm.size() == 0 ? "Fill in: wimboot, x64" : "");
+        return std::string(wimbootAmd64.size() + arm.size() == 0 ? "Fill in: wimboot, x64" : "");
     };
 
-    return s;
+    return shape;
 }
 
 SettingShape SettingShape::admins()
 {
-    SettingShape s;
-    s.layout = SettingShape::Named;
-    s.entry = "Account";
-    s.most = 32;
-    s.fresh = Json(60);
-    s.nameProblem = &fleet::AccountChange::nameProblem;
+    SettingShape shape;
+    shape.layout = SettingShape::Named;
+    shape.entry = "Account";
+    shape.most = 32;
+    shape.fresh = Json(60);
+    shape.nameProblem = &fleet::AccountChange::nameProblem;
 
-    s.parts =
+    shape.parts =
     {
         Make::number("", "At most, each time (minutes)", fleet::AccountChange::kLeastMinutes,
-                     fleet::AccountChange::kMostMinutes, "Accounts on a machine has them to choose from.")
+                     fleet::AccountChange::kMostMinutes,
+                     "Accounts on a machine has them to choose from.")
     };
 
-    s.problem = [](const Json& all)
+    shape.problem = [](const Json& all)
     {
         for (const auto& [name, most] : all.object())
         {
@@ -780,12 +781,12 @@ SettingShape SettingShape::admins()
         return std::string();
     };
 
-    s.words = [](const Json& most)
+    shape.words = [](const Json& most)
     {
         return fleet::AccountChange::howLong(int(most.asInt()));
     };
 
-    return s;
+    return shape;
 }
 
 const std::map<std::string, SettingShape>& SettingShape::shapes()

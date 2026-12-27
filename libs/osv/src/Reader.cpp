@@ -12,15 +12,15 @@ bool Reader::affected(const base::Json& o, Record::Affected* a) const
         return fail("affected must list objects");
     }
 
-    const base::Json& p = o["package"];
+    const base::Json& package = o["package"];
 
-    if (!p.isNull() && (!p.isObject() || !p["ecosystem"].isString() || !p["name"].isString()))
+    if (!package.isNull() && (!package.isObject() || !package["ecosystem"].isString() || !package["name"].isString()))
     {
         return fail("a package needs an ecosystem and a name");
     }
 
-    a->ecosystem = p["ecosystem"].asString();
-    a->name = p["name"].asString();
+    a->ecosystem = package["ecosystem"].asString();
+    a->name = package["name"].asString();
 
     if (!list(o["versions"], "versions") || !list(o["ranges"], "ranges"))
     {
@@ -50,10 +50,10 @@ bool Reader::affected(const base::Json& o, Record::Affected* a) const
 
 bool Reader::range(const base::Json& o, Record::Affected* a) const
 {
-    Record::Range r;
-    r.type = o["type"].asString();
+    Record::Range range;
+    range.type = o["type"].asString();
 
-    if (r.type != "SEMVER" && r.type != "ECOSYSTEM" && r.type != "GIT")
+    if (range.type != "SEMVER" && range.type != "ECOSYSTEM" && range.type != "GIT")
     {
         return fail("unknown range type");
     }
@@ -65,7 +65,7 @@ bool Reader::range(const base::Json& o, Record::Affected* a) const
 
     for (const base::Json& e : o["events"].array())
     {
-        if (!event(e, &r))
+        if (!event(e, &range))
         {
             return false;
         }
@@ -76,12 +76,12 @@ bool Reader::range(const base::Json& o, Record::Affected* a) const
         return e.kind == Record::EventKind::Introduced;
     };
 
-    if (std::ranges::none_of(r.events, starts))
+    if (std::ranges::none_of(range.events, starts))
     {
         return fail("a range needs an introduced event");
     }
 
-    a->ranges.push_back(std::move(r));
+    a->ranges.push_back(std::move(range));
     return true;
 }
 

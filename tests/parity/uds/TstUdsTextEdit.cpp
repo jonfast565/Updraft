@@ -39,20 +39,20 @@ bool parsePath(const QString& path, QList<Seg>* out, QString* err)
 
     for (const QString& p : path.split(u'.'))
     {
-        const auto m = part.match(p);
+        const auto match = part.match(p);
 
-        if (!m.hasMatch() || (m.captured(1).isEmpty() && m.captured(2).isEmpty()))
+        if (!match.hasMatch() || (match.captured(1).isEmpty() && match.captured(2).isEmpty()))
         {
             *err = QStringLiteral("invalid JSON path '%1'").arg(path);
             return false;
         }
 
-        if (!m.captured(1).isEmpty())
+        if (!match.captured(1).isEmpty())
         {
-            out->append({ m.captured(1), -1 });
+            out->append({ match.captured(1), -1 });
         }
 
-        auto it = idx.globalMatch(m.captured(2));
+        auto it = idx.globalMatch(match.captured(2));
         while (it.hasNext())
         {
             bool ok = false;
@@ -78,39 +78,39 @@ QJsonValue setPath(const QJsonValue& cur, const QList<Seg>& segs, int i, const Q
         return val;
     }
 
-    const Seg& s = segs[i];
+    const Seg& seg = segs[i];
 
-    if (s.isIndex())
+    if (seg.isIndex())
     {
         if (!cur.isArray() && !cur.isUndefined() && !cur.isNull())
         {
-            *err = QStringLiteral("value is not an array at [%1]").arg(s.index);
+            *err = QStringLiteral("value is not an array at [%1]").arg(seg.index);
             return {};
         }
 
         QJsonArray arr = cur.toArray();
 
-        if (s.index > arr.size())
+        if (seg.index > arr.size())
         {
-            *err = QStringLiteral("array index %1 is past the end").arg(s.index);
+            *err = QStringLiteral("array index %1 is past the end").arg(seg.index);
             return {};
         }
 
         const QJsonValue child =
-            setPath(s.index < arr.size() ? arr[s.index] : QJsonValue(QJsonValue::Undefined), segs, i + 1, val, err);
+            setPath(seg.index < arr.size() ? arr[seg.index] : QJsonValue(QJsonValue::Undefined), segs, i + 1, val, err);
 
         if (!err->isEmpty())
         {
             return {};
         }
 
-        if (s.index == arr.size())
+        if (seg.index == arr.size())
         {
             arr.append(child);
         }
         else
         {
-            arr[s.index] = child;
+            arr[seg.index] = child;
         }
 
         return arr;
@@ -118,19 +118,19 @@ QJsonValue setPath(const QJsonValue& cur, const QList<Seg>& segs, int i, const Q
 
     if (!cur.isObject() && !cur.isUndefined() && !cur.isNull())
     {
-        *err = QStringLiteral("value is not an object at '%1'").arg(s.key);
+        *err = QStringLiteral("value is not an object at '%1'").arg(seg.key);
         return {};
     }
 
     QJsonObject obj = cur.toObject();
-    const QJsonValue child = setPath(obj.value(s.key), segs, i + 1, val, err);
+    const QJsonValue child = setPath(obj.value(seg.key), segs, i + 1, val, err);
 
     if (!err->isEmpty())
     {
         return {};
     }
 
-    obj[s.key] = child;
+    obj[seg.key] = child;
     return obj;
 }
 
@@ -226,47 +226,48 @@ std::optional<QString> jsonGet(const QByteArray& file, const QString& path)
         return std::nullopt;
     }
 
-    const QJsonValue v = getPath(doc.isArray() ? QJsonValue(doc.array()) : QJsonValue(doc.object()), segs);
+    const QJsonValue object = getPath(doc.isArray() ? QJsonValue(doc.array()) : QJsonValue(doc.object()), segs);
 
-    if (v.isUndefined())
+    if (object.isUndefined())
     {
         return std::nullopt;
     }
 
-    if (v.isString())
+    if (object.isString())
     {
-        return v.toString();
+        return object.toString();
     }
 
-    if (v.isBool())
+    if (object.isBool())
     {
-        return v.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+        return object.toBool() ? QStringLiteral("true") : QStringLiteral("false");
     }
 
-    if (v.isDouble())
+    if (object.isDouble())
     {
-        return QString::number(v.toDouble(), 'g', 17);
+        return QString::number(object.toDouble(), 'g', 17);
     }
 
-    if (v.isNull())
+    if (object.isNull())
     {
         return QString();
     }
 
-    return QString::fromUtf8(QJsonDocument(v.isArray() ? QJsonDocument(v.toArray()) : QJsonDocument(v.toObject()))
-                                 .toJson(QJsonDocument::Compact));
+    return QString::fromUtf8(
+        QJsonDocument(object.isArray() ? QJsonDocument(object.toArray()) : QJsonDocument(object.toObject()))
+            .toJson(QJsonDocument::Compact));
 }
 
 QString shQuote(const QString& s)
 {
-    QString r = s;
-    r.replace(u'\'', QStringLiteral("'\\''"));
-    return u'\'' + r + u'\'';
+    QString text = s;
+    text.replace(u'\'', QStringLiteral("'\\''"));
+    return u'\'' + text + u'\'';
 }
 
 Model loadModel(const QByteArray& raw)
 {
-    Model m;
+    Model model;
 
     for (const QByteArray& line : raw.split('\n'))
     {
@@ -277,28 +278,28 @@ Model loadModel(const QByteArray& raw)
             continue;
         }
 
-        const QJsonObject o = QJsonDocument::fromJson(line.mid(prefix.size())).object();
+        const QJsonObject document = QJsonDocument::fromJson(line.mid(prefix.size())).object();
 
-        const QJsonObject vars = o.value(u"vars").toObject();
+        const QJsonObject vars = document.value(u"vars").toObject();
         for (auto it = vars.begin(); it != vars.end(); ++it)
         {
-            m.vars.insert(it.key(), it.value().toString());
+            model.vars.insert(it.key(), it.value().toString());
         }
 
-        for (const auto& v : o.value(u"append").toArray())
+        for (const auto& v : document.value(u"append").toArray())
         {
-            m.append << v.toString();
+            model.append << v.toString();
         }
 
-        for (const auto& v : o.value(u"prepend").toArray())
+        for (const auto& v : document.value(u"prepend").toArray())
         {
-            m.prepend << v.toString();
+            model.prepend << v.toString();
         }
 
         break;
     }
 
-    return m;
+    return model;
 }
 
 QByteArray renderShell(const Model& m, const QString& id)
@@ -326,18 +327,18 @@ QByteArray renderShell(const Model& m, const QString& id)
         }
     };
 
-    QString s = QStringLiteral("# Managed by Updraft for '%1'. Edits are overwritten.\n").arg(id);
-    s += QStringLiteral("# updraft-model: ") + QString::fromUtf8(QJsonDocument(model).toJson(QJsonDocument::Compact)) +
-         u'\n';
+    QString text = QStringLiteral("# Managed by Updraft for '%1'. Edits are overwritten.\n").arg(id);
+    text += QStringLiteral("# updraft-model: ") +
+            QString::fromUtf8(QJsonDocument(model).toJson(QJsonDocument::Compact)) + u'\n';
 
     for (auto it = m.vars.begin(); it != m.vars.end(); ++it)
     {
-        s += QStringLiteral("export %1=%2\n").arg(it.key(), shQuote(it.value()));
+        text += QStringLiteral("export %1=%2\n").arg(it.key(), shQuote(it.value()));
     }
 
     for (const QString& d : m.prepend)
     {
-        s +=
+        text +=
             QStringLiteral(
                 "__updraft_d=%1; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=\"$__updraft_d:$PATH\" ;; esac\n")
                 .arg(shQuote(d));
@@ -345,7 +346,7 @@ QByteArray renderShell(const Model& m, const QString& id)
 
     for (const QString& d : m.append)
     {
-        s +=
+        text +=
             QStringLiteral(
                 "__updraft_d=%1; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=\"$PATH:$__updraft_d\" ;; esac\n")
                 .arg(shQuote(d));
@@ -353,10 +354,10 @@ QByteArray renderShell(const Model& m, const QString& id)
 
     if (!m.append.isEmpty() || !m.prepend.isEmpty())
     {
-        s += QStringLiteral("export PATH; unset __updraft_d\n");
+        text += QStringLiteral("export PATH; unset __updraft_d\n");
     }
 
-    return s.toUtf8();
+    return text.toUtf8();
 }
 
 QStringList pathsD(const QByteArray& raw)
@@ -439,8 +440,8 @@ std::optional<QString> jsonGet(const QByteArray& file, const QString& path)
         return std::nullopt;
     }
 
-    const Json* v = jp->get(*doc);
-    return v ? std::optional<QString>(q(JsonPath::text(*v))) : std::nullopt;
+    const Json* json = jp->get(*doc);
+    return json ? std::optional<QString>(q(JsonPath::text(*json))) : std::nullopt;
 }
 
 }
@@ -450,20 +451,20 @@ class TstUdsTextEdit : public QObject
 public:
     void iniMatchesQt()
     {
-        Gen g(20261219);
+        Gen gen(20261219);
         for (int round = 0; round < 4000; ++round)
         {
-            const QByteArray raw = g.ini();
+            const QByteArray raw = gen.ini();
             reference::Ini ref = reference::Ini::parse(raw);
             IniText ini = IniText::parse(raw.toStdString());
             UPDRAFT_COMPARE(QByteArray::fromStdString(ini.serialize()), ref.serialize());
 
             for (int step = 0; step < 6; ++step)
             {
-                const QString sec = g.name();
-                const QString key = g.name();
-                const QString val = g.name();
-                switch (g.below(3))
+                const QString sec = gen.name();
+                const QString key = gen.name();
+                const QString val = gen.name();
+                switch (gen.below(3))
                 {
                 case 0:
                     ref.set(sec, key, val);
@@ -474,13 +475,13 @@ public:
                     break;
                 default:
                 {
-                    const auto a = ref.get(sec, key);
-                    const auto b = ini.get(sec.toStdString(), key.toStdString());
-                    UPDRAFT_COMPARE(bool(b), bool(a));
+                    const auto otherRef = ref.get(sec, key);
+                    const auto otherIni = ini.get(sec.toStdString(), key.toStdString());
+                    UPDRAFT_COMPARE(bool(otherIni), bool(otherRef));
 
-                    if (a)
+                    if (otherRef)
                     {
-                        UPDRAFT_COMPARE(q(*b), *a);
+                        UPDRAFT_COMPARE(q(*otherIni), *otherRef);
                     }
                 }
                 }
@@ -492,41 +493,41 @@ public:
 
     void jsonSetAndGetMatchQt()
     {
-        Gen g(42);
+        Gen gen(42);
         int written = 0;
         int refused = 0;
 
         for (int round = 0; round < 6000; ++round)
         {
-            Json docJson = g.below(4) == 0   ? Json(Json::Array{ g.json(1), g.json(1) })
-                           : g.below(6) == 0 ? g.json()
-                                             : Json(Json::Object{});
+            Json docJson = gen.below(4) == 0   ? Json(Json::Array{ gen.json(1), gen.json(1) })
+                           : gen.below(6) == 0 ? gen.json()
+                                               : Json(Json::Object{});
 
             if (docJson.isObject())
             {
-                for (int k = g.below(4); k > 0; --k)
+                for (int k = gen.below(4); k > 0; --k)
                 {
-                    docJson.set(g.key().toStdString(), g.json(1));
+                    docJson.set(gen.key().toStdString(), gen.json(1));
                 }
             }
 
-            const QByteArray file = QByteArray::fromStdString(docJson.dump(g.below(2) ? -1 : 2));
+            const QByteArray file = QByteArray::fromStdString(docJson.dump(gen.below(2) ? -1 : 2));
             const bool fileIsContainer = docJson.isObject() || docJson.isArray();
-            const QByteArray* maybe = g.below(5) == 0 ? nullptr : &file;
+            const QByteArray* maybe = gen.below(5) == 0 ? nullptr : &file;
 
             if (maybe && !fileIsContainer)
             {
                 continue; // Qt reads a bare value as an empty object; such files are refused now
             }
 
-            const QString path = g.path();
-            const QString value = g.value();
-            QByteArray a;
-            QByteArray b;
-            const QString ea = reference::jsonSet(maybe, path, value, &a);
-            const QString eb = jsonSet(maybe, path, value, &b);
+            const QString path = gen.path();
+            const QString value = gen.value();
+            QByteArray text;
+            QByteArray otherText;
+            const QString ea = reference::jsonSet(maybe, path, value, &text);
+            const QString eb = jsonSet(maybe, path, value, &otherText);
             REQUIRE_MESSAGE(ea == eb, qPrintable(path + " " + value + ": " + ea + " | " + eb));
-            REQUIRE_MESSAGE(a == b, qPrintable(path + " " + value + "\n" + a + "\n" + b));
+            REQUIRE_MESSAGE(text == otherText, qPrintable(path + " " + value + "\n" + text + "\n" + otherText));
             (ea.isEmpty() ? written : refused)++;
             const auto ga = reference::jsonGet(file, path);
             const auto gb = jsonGet(file, path);
@@ -544,7 +545,7 @@ public:
 
     void envSnippetMatchesQt()
     {
-        QRandomGenerator r(99);
+        QRandomGenerator generator(99);
         static const char* names[] = { "JAVA_HOME", "A", "a", "Z_1", "_x", "LANG" };
         static const char* values[] = { "", "/opt/a b", "it's", "é", "$HOME", "a'b'c", "line\nbreak", "%s %1" };
         static const char* dirs[] = { "/opt/acme/bin", "/a b", "/it's", "/é", " /pad ", "/x\ty" };
@@ -553,18 +554,18 @@ public:
             reference::Model ref;
             EnvSnippet mine;
 
-            for (int i = r.bounded(4); i > 0; --i)
+            for (int i = generator.bounded(4); i > 0; --i)
             {
-                const char* n = names[r.bounded(int(std::size(names)))];
-                const char* v = values[r.bounded(int(std::size(values)))];
+                const char* n = names[generator.bounded(int(std::size(names)))];
+                const char* v = values[generator.bounded(int(std::size(values)))];
                 ref.vars.insert(QString::fromUtf8(n), QString::fromUtf8(v));
                 mine.vars[n] = v;
             }
 
-            for (int i = r.bounded(3); i > 0; --i)
+            for (int i = generator.bounded(3); i > 0; --i)
             {
-                const char* d = dirs[r.bounded(int(std::size(dirs)))];
-                (r.bounded(2) ? ref.append : ref.prepend) << QString::fromUtf8(d);
+                const char* d = dirs[generator.bounded(int(std::size(dirs)))];
+                (generator.bounded(2) ? ref.append : ref.prepend) << QString::fromUtf8(d);
             }
 
             for (const QString& d : ref.append)
@@ -588,7 +589,7 @@ public:
 
             if (!bad.isEmpty())
             {
-                bad[r.bounded(int(bad.size()))] = "{}[]\",:x"[r.bounded(8)];
+                bad[generator.bounded(int(bad.size()))] = "{}[]\",:x"[generator.bounded(8)];
             }
 
             // Qt also took JSON that is not JSON (unknown escapes such as "\}"): such a line now reads as no model
@@ -614,7 +615,7 @@ public:
 
             for (const QString& d : ref.prepend + ref.append)
             {
-                list += d.toUtf8() + (r.bounded(5) ? "\n" : "\n\n");
+                list += d.toUtf8() + (generator.bounded(5) ? "\n" : "\n\n");
             }
 
             QStringList got;

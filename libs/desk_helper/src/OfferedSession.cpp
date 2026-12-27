@@ -11,16 +11,16 @@ using base::Json;
 desk::HostSession::Options OfferedSession::options(const client::DeskOffer& offer)
 {
     const fleet::DesktopGrant& grant = offer.command.desktop;
-    desk::HostSession::Options o;
-    o.session = grant.session;
-    o.viewerKey = grant.viewerKey;
-    o.scope = grant.scope;
-    o.macros = offer.macros;
-    o.maxFps = offer.fps;
-    o.hold = offer.hold;
-    o.longest = std::chrono::minutes(offer.minutes);
-    o.machineId = offer.machineId;
-    return o;
+    desk::HostSession::Options options;
+    options.session = grant.session;
+    options.viewerKey = grant.viewerKey;
+    options.scope = grant.scope;
+    options.macros = offer.macros;
+    options.maxFps = offer.fps;
+    options.hold = offer.hold;
+    options.longest = std::chrono::minutes(offer.minutes);
+    options.machineId = offer.machineId;
+    return options;
 }
 
 void OfferedSession::start(desk::HostSession* session, const fleet::DesktopGrant& grant, const Json& approvedBy)
@@ -31,12 +31,12 @@ void OfferedSession::start(desk::HostSession* session, const fleet::DesktopGrant
         Crypto::fromBase64(approvedBy["signature"].asString(), 64).value_or("")
     };
 
-    desk_net::RelayLink::Options l;
-    l.url = grant.relay;
-    l.session = grant.session;
-    l.role = desk_net::RelayLink::Role::Agent;
-    l.ticket = approvedBy["ticket"].asString();
-    session->start(std::move(me), std::make_unique<desk_net::RelayLink>(std::move(l)));
+    desk_net::RelayLink::Options options;
+    options.url = grant.relay;
+    options.session = grant.session;
+    options.role = desk_net::RelayLink::Role::Agent;
+    options.ticket = approvedBy["ticket"].asString();
+    session->start(std::move(me), std::make_unique<desk_net::RelayLink>(std::move(options)));
 }
 
 Json OfferedSession::summary(const desk::HostSession::Summary& s)

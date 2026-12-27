@@ -47,10 +47,10 @@ public:
         Rig rig;
         rig.start();
         StandInAgent agent(rig);
-        boot_net::BootNetwork n;
+        boot_net::BootNetwork network;
         std::string why;
-        REQUIRE_MESSAGE(HelperWire::readNetwork(agent.call("network").result, &n, &why), why);
-        REQUIRE(n == rig.o.config.network);
+        REQUIRE_MESSAGE(HelperWire::readNetwork(agent.call("network").result, &network, &why), why);
+        REQUIRE(network == rig.o.config.network);
         REQUIRE(!rig.helper->serving()); // nothing until it is asked for
         const auto first = agent.call("serve", HelperWire::hosts({ { "52:54:00:aa:bb:cc", "web01" } }));
         REQUIRE_MESSAGE((!first.failed() && first.result["problem"].isNull()), first.error);
@@ -191,9 +191,9 @@ public:
         std::string why;
         REQUIRE(!HelperConfig::load(rig.o.places, &why));
         write(rig.o.places.config(), rig.o.config.toJson().dump());
-        const auto c = HelperConfig::load(rig.o.places, &why);
-        REQUIRE_MESSAGE(c, why);
-        REQUIRE((c->uid == kUser && c->network == rig.o.config.network));
+        const auto config = HelperConfig::load(rig.o.places, &why);
+        REQUIRE_MESSAGE(config, why);
+        REQUIRE((config->uid == kUser && config->network == rig.o.config.network));
         rig.open.insert(rig.o.places.config());
         REQUIRE(!HelperConfig::load(rig.o.places, &why));
         REQUIRE(why.find("no administrators") != std::string::npos);
@@ -243,77 +243,77 @@ public:
 
     void installsAndLeavesNothing()
     {
-        Computer c;
-        UPDRAFT_COMPARE(c.install(), std::string());
+        Computer computer;
+        UPDRAFT_COMPARE(computer.install(), std::string());
         std::string why;
-        const auto config = HelperConfig::load(c.s.places, &why);
+        const auto config = HelperConfig::load(computer.s.places, &why);
         REQUIRE_MESSAGE(config, why);
         UPDRAFT_COMPARE(config->uid, kUser);
         UPDRAFT_COMPARE(config->network.ipxeEfi.sha256, base::Crypto::sha256Hex("loader"));
-        UPDRAFT_COMPARE(*Fs::readFile(c.s.places.files() + "/ipxe.efi", 100), std::string("loader"));
-        UPDRAFT_COMPARE(c.s.programs.find(""), c.s.programs.copyPath());
+        UPDRAFT_COMPARE(*Fs::readFile(computer.s.places.files() + "/ipxe.efi", 100), std::string("loader"));
+        UPDRAFT_COMPARE(computer.s.programs.find(""), computer.s.programs.copyPath());
 
         for (const char* part : { "en0, 10.0.0.20", "Account:  jon", "SHA-256", "will decide what machines" })
         {
-            REQUIRE_MESSAGE(c.all().find(part) != std::string::npos, part);
+            REQUIRE_MESSAGE(computer.all().find(part) != std::string::npos, part);
         }
 
-        REQUIRE((c.readers == std::set<std::int64_t>{ kUser }));
-        const std::string plist = *Fs::readFile(c.s.places.serviceFile, 10000);
+        REQUIRE((computer.readers == std::set<std::int64_t>{ kUser }));
+        const std::string plist = *Fs::readFile(computer.s.places.serviceFile, 10000);
         REQUIRE(plist.find("com.updraft.boot-helper") != std::string::npos);
         REQUIRE(plist.find("AbandonProcessGroup") == std::string::npos);
-        REQUIRE(HelperSetup::systemdUnit(c.s.places).find("KillMode") == std::string::npos);
-        REQUIRE(HelperSetup(c.s).status());
-        REQUIRE_MESSAGE(HelperSetup(c.s).uninstall(&why), why);
-        REQUIRE(c.nothingLeft());
-        REQUIRE(!HelperSetup(c.s).status());
+        REQUIRE(HelperSetup::systemdUnit(computer.s.places).find("KillMode") == std::string::npos);
+        REQUIRE(HelperSetup(computer.s).status());
+        REQUIRE_MESSAGE(HelperSetup(computer.s).uninstall(&why), why);
+        REQUIRE(computer.nothingLeft());
+        REQUIRE(!HelperSetup(computer.s).status());
     }
 
     void aNoOrAFailureLeavesNothing()
     {
-        Computer c;
-        c.yes = false;
-        UPDRAFT_COMPARE(c.install(), std::string("nothing was changed"));
-        REQUIRE((c.nothingLeft() && c.ran.empty()));
-        c.yes = true;
-        c.open.insert(c.s.places.folder); // others could change it
-        REQUIRE(c.install().find("removed again") != std::string::npos);
-        REQUIRE(c.nothingLeft());
-        c.open.erase(c.s.places.folder);
-        c.starts = false;
-        REQUIRE(c.install().find("launchd did not start") != std::string::npos);
-        REQUIRE(c.nothingLeft());
+        Computer computer;
+        computer.yes = false;
+        UPDRAFT_COMPARE(computer.install(), std::string("nothing was changed"));
+        REQUIRE((computer.nothingLeft() && computer.ran.empty()));
+        computer.yes = true;
+        computer.open.insert(computer.s.places.folder); // others could change it
+        REQUIRE(computer.install().find("removed again") != std::string::npos);
+        REQUIRE(computer.nothingLeft());
+        computer.open.erase(computer.s.places.folder);
+        computer.starts = false;
+        REQUIRE(computer.install().find("launchd did not start") != std::string::npos);
+        REQUIRE(computer.nothingLeft());
     }
 
     void aFailedRenewalKeepsTheOldOne()
     {
-        Computer c;
-        UPDRAFT_COMPARE(c.install(), std::string());
-        const std::string config = *Fs::readFile(c.s.places.config(), 10000);
-        write(c.dir.filePath("ipxe.efi"), "another loader");
+        Computer computer;
+        UPDRAFT_COMPARE(computer.install(), std::string());
+        const std::string config = *Fs::readFile(computer.s.places.config(), 10000);
+        write(computer.dir.filePath("ipxe.efi"), "another loader");
         int tries = 0; // the new one never starts, the old one does
-        c.s.run = [&](const std::vector<std::string>& w)
+        computer.s.run = [&](const std::vector<std::string>& w)
         {
             return w[1] != "bootstrap" || ++tries > 10;
         };
 
-        const std::string why = c.install();
+        const std::string why = computer.install();
         REQUIRE_MESSAGE(why.find("from before runs again") != std::string::npos, why);
-        UPDRAFT_COMPARE(*Fs::readFile(c.s.places.config(), 10000), config);
-        UPDRAFT_COMPARE(*Fs::readFile(c.s.places.files() + "/ipxe.efi", 100), std::string("loader"));
-        REQUIRE((Fs::existsAny(c.s.places.serviceFile) && Fs::existsAny(c.s.programs.copyPath()) &&
-                 !Fs::existsAny(c.s.places.folder + ".before")));
+        UPDRAFT_COMPARE(*Fs::readFile(computer.s.places.config(), 10000), config);
+        UPDRAFT_COMPARE(*Fs::readFile(computer.s.places.files() + "/ipxe.efi", 100), std::string("loader"));
+        REQUIRE((Fs::existsAny(computer.s.places.serviceFile) && Fs::existsAny(computer.s.programs.copyPath()) &&
+                 !Fs::existsAny(computer.s.places.folder + ".before")));
     }
 
     void whatIsNotInstalled()
     {
         const auto refused = [](const std::function<void(Computer&)>& change, const std::string& reason)
         {
-            Computer c;
-            change(c);
-            const std::string why = c.install();
+            Computer computer;
+            change(computer);
+            const std::string why = computer.install();
             REQUIRE_MESSAGE(why.find(reason) != std::string::npos, why);
-            REQUIRE((c.nothingLeft() && c.ran.empty()));
+            REQUIRE((computer.nothingLeft() && computer.ran.empty()));
         };
 
         const auto archive = [](Computer& c)
@@ -368,28 +368,28 @@ public:
 
     void statusNamesWhatIsOld()
     {
-        Computer c;
-        UPDRAFT_COMPARE(c.install(), std::string());
-        c.said.clear();
-        write(c.dir.filePath("brew"), MacProgram::program({ "/usr/lib/libc.dylib" }));
-        write(c.s.self, MacProgram::program({ "/usr/lib/libc.dylib" }));
-        HelperSetup(c.s).status();
-        REQUIRE(c.all().find("dnsmasq is older") != std::string::npos);
-        REQUIRE(c.all().find("another version") != std::string::npos);
-        UPDRAFT_COMPARE(c.install(), std::string()); // which renews both
-        c.said.clear();
-        HelperSetup(c.s).status();
-        REQUIRE(c.all().find("install again") == std::string::npos);
+        Computer computer;
+        UPDRAFT_COMPARE(computer.install(), std::string());
+        computer.said.clear();
+        write(computer.dir.filePath("brew"), MacProgram::program({ "/usr/lib/libc.dylib" }));
+        write(computer.s.self, MacProgram::program({ "/usr/lib/libc.dylib" }));
+        HelperSetup(computer.s).status();
+        REQUIRE(computer.all().find("dnsmasq is older") != std::string::npos);
+        REQUIRE(computer.all().find("another version") != std::string::npos);
+        UPDRAFT_COMPARE(computer.install(), std::string()); // which renews both
+        computer.said.clear();
+        HelperSetup(computer.s).status();
+        REQUIRE(computer.all().find("install again") == std::string::npos);
     }
 
     void theCopyStaysForASystemsAgent()
     {
-        Computer c;
-        UPDRAFT_COMPARE(c.install(), std::string());
-        c.s.agentIsSystems = true;
+        Computer computer;
+        UPDRAFT_COMPARE(computer.install(), std::string());
+        computer.s.agentIsSystems = true;
         std::string why;
-        REQUIRE(HelperSetup(c.s).uninstall(&why));
-        REQUIRE(Fs::existsAny(c.s.programs.copyPath()));
+        REQUIRE(HelperSetup(computer.s).uninstall(&why));
+        REQUIRE(Fs::existsAny(computer.s.programs.copyPath()));
     }
 };
 

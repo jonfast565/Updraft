@@ -17,15 +17,15 @@ ApiCalls::~ApiCalls()
 
 std::string ApiCalls::checkServer(const std::string& base)
 {
-    const auto u = base::Url::parse(base);
+    const auto url = base::Url::parse(base);
 
-    const bool local = u && u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost");
-    if (!u || !u->hasAuthority() || u->host().empty() || !(u->scheme() == "https" || local))
+    const bool local = url && url->scheme() == "http" && (url->host() == "127.0.0.1" || url->host() == "localhost");
+    if (!url || !url->hasAuthority() || url->host().empty() || !(url->scheme() == "https" || local))
     {
         return "The server address must be an https URL.";
     }
 
-    if (!u->userInfo().empty())
+    if (!url->userInfo().empty())
     {
         return "The server address must not contain a user name or password.";
     }
@@ -35,8 +35,8 @@ std::string ApiCalls::checkServer(const std::string& base)
 
 Json ApiCalls::objectOf(const std::string& body)
 {
-    auto j = Json::parse(body);
-    return j && j->isObject() ? std::move(*j) : Json::Object();
+    auto parsed = Json::parse(body);
+    return parsed && parsed->isObject() ? std::move(*parsed) : Json::Object();
 }
 
 void ApiCalls::send(const Call& c, Done done)
@@ -54,26 +54,27 @@ void ApiCalls::send(const Call& c, Done done)
         return;
     }
 
-    io::HttpRequest r;
-    r.method = c.method;
-    r.url = url->toString();
+    io::HttpRequest request;
+    request.method = c.method;
+    request.url = url->toString();
 
     if (c.method != "DELETE")
     {
-        r.body = c.body; // Qt announces a DELETE's body and then does not send it
+        request.body = c.body; // Qt announces a DELETE's body and then does not send it
     }
 
-    r.timeoutMs = 15000;
-    r.setHeader("Content-Type", "application/json");
+    request.timeoutMs = 15000;
+    request.setHeader("Content-Type", "application/json");
 
     if (!c.token.empty())
     {
-        r.setHeader("Authorization", "Bearer " + c.token); // backends never follow a redirect: the token goes here only
+        request.setHeader("Authorization",
+                          "Bearer " + c.token); // backends never follow a redirect: the token goes here only
     }
 
     if (c.background)
     {
-        r.setHeader("X-Updraft-Background", "1");
+        request.setHeader("X-Updraft-Background", "1");
     }
 
     struct State
@@ -86,14 +87,14 @@ void ApiCalls::send(const Call& c, Done done)
 
     constexpr std::size_t kMostAnswer = 64 * 1024 * 1024;
     auto st = std::make_shared<State>();
-    io::HttpClient::Handlers h;
-    h.onResponse = [st](const io::HttpResponse& resp)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [st](const io::HttpResponse& resp)
     {
         st->status = resp.status;
         return true;
     };
 
-    h.onData = [st](std::string_view chunk)
+    handlers.onData = [st](std::string_view chunk)
     {
         if (st->body.size() + chunk.size() <= kMostAnswer)
         {
@@ -106,7 +107,7 @@ void ApiCalls::send(const Call& c, Done done)
         return false;
     };
 
-    h.onDone = [this, st, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error*)
+    handlers.onDone = [this, st, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error*)
     {
         if (alive.expired())
         {
@@ -122,7 +123,7 @@ void ApiCalls::send(const Call& c, Done done)
         }
     };
 
-    auto call = m_http.send(std::move(r), std::move(h));
+    auto call = m_http.send(std::move(request), std::move(handlers));
     st->call = call;
 
     if (call && !st->done)

@@ -13,14 +13,14 @@ bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, 
     set("INSTDIR", dir);
     set("OUTDIR", dir);
     m_folderVars.push_back("INSTDIR");
-    Flow f = call("un.onInit");
+    Flow flow = call("un.onInit");
 
-    if (f == Flow::Next)
+    if (flow == Flow::Next)
     {
-        f = call("un.onUninstall");
+        flow = call("un.onUninstall");
     }
 
-    if (f != Flow::Next)
+    if (flow != Flow::Next)
     {
         *why = m_why.empty() ? "Its script stopped the removal" : m_why;
         return false;
@@ -62,8 +62,8 @@ bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, 
 // With the value goes a key that is empty then.
 bool Script::removeValue(const std::string& key, const std::string& name, std::string* why)
 {
-    Registry* r = m_ground.computer.registry();
-    const auto before = r ? r->read(key, name) : std::nullopt;
+    Registry* registry = m_ground.computer.registry();
+    const auto before = registry ? registry->read(key, name) : std::nullopt;
 
     if (!before)
     {
@@ -75,15 +75,15 @@ bool Script::removeValue(const std::string& key, const std::string& name, std::s
         return false;
     }
 
-    if (!r->remove(key, name))
+    if (!registry->remove(key, name))
     {
         *why = "cannot change " + key;
         return false;
     }
 
-    if (r->names(key).empty() && r->keys(key).empty())
+    if (registry->names(key).empty() && registry->keys(key).empty())
     {
-        r->removeKey(key);
+        registry->removeKey(key);
     }
 
     return true;

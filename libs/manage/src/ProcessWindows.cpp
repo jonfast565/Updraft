@@ -45,39 +45,41 @@ std::vector<Process> ProcessTable::list()
 
     for (BOOL more = Process32FirstW(all.get(), &e); more; more = Process32NextW(all.get(), &e))
     {
-        Process p;
-        p.pid = e.th32ProcessID;
-        p.parent = e.th32ParentProcessID;
-        p.name = base::Text::fromWide(e.szExeFile);
+        Process process;
+        process.pid = e.th32ProcessID;
+        process.parent = e.th32ParentProcessID;
+        process.name = base::Text::fromWide(e.szExeFile);
 
-        if (const Handle h(p.pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID) : nullptr); h)
+        if (const Handle handle(process.pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID)
+                                            : nullptr);
+            handle)
         {
-            WindowsProcess::times(h.get(), &p.started, &p.cpuMs);
-            p.memory = WindowsProcess::memory(h.get());
-            p.user = WindowsProcess::user(h.get());
-            p.command = WindowsProcess::command(h.get());
+            WindowsProcess::times(handle.get(), &process.started, &process.cpuMs);
+            process.memory = WindowsProcess::memory(handle.get());
+            process.user = WindowsProcess::user(handle.get());
+            process.command = WindowsProcess::command(handle.get());
 
-            if (WindowsProcess::critical(h.get()))
+            if (WindowsProcess::critical(handle.get()))
             {
-                p.fixed = "system-process";
+                process.fixed = "system-process";
             }
         }
         else
         {
-            p.fixed = "system-process"; // it can't even be looked at
+            process.fixed = "system-process"; // it can't even be looked at
         }
 
-        if (p.pid <= 4)
+        if (process.pid <= 4)
         {
-            p.fixed = "system-process";
+            process.fixed = "system-process";
         }
 
-        if (p.pid == GetCurrentProcessId())
+        if (process.pid == GetCurrentProcessId())
         {
-            p.fixed = "own-process";
+            process.fixed = "own-process";
         }
 
-        out.push_back(std::move(p));
+        out.push_back(std::move(process));
     }
 
     return out;
@@ -97,31 +99,32 @@ std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool)
         return "own-process";
     }
 
-    const Handle h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, DWORD(pid)));
+    const Handle handle(
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, DWORD(pid)));
 
-    if (!h)
+    if (!handle)
     {
         return GetLastError() == ERROR_ACCESS_DENIED ? "permission" : "gone";
     }
 
     std::uint64_t made = 0;
     std::uint64_t cpu = 0;
-    if (!WindowsProcess::times(h.get(), &made, &cpu) || made != started)
+    if (!WindowsProcess::times(handle.get(), &made, &cpu) || made != started)
     {
         return "gone";
     }
 
-    if (WindowsProcess::critical(h.get()))
+    if (WindowsProcess::critical(handle.get()))
     {
         return "system-process";
     }
 
-    if (!TerminateProcess(h.get(), 1))
+    if (!TerminateProcess(handle.get(), 1))
     {
         return GetLastError() == ERROR_ACCESS_DENIED ? "permission" : "failed";
     }
 
-    return WaitForSingleObject(h.get(), 3000) == WAIT_OBJECT_0 ? "" : "busy";
+    return WaitForSingleObject(handle.get(), 3000) == WAIT_OBJECT_0 ? "" : "busy";
 }
 
 bool ProcessTable::forPerson()
@@ -170,11 +173,11 @@ std::string ProcessTable::ask(const Process& p)
         return "force";
     }
 
-    const Handle h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, DWORD(p.pid)));
+    const Handle handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, DWORD(p.pid)));
 
     std::uint64_t made = 0;
     std::uint64_t cpu = 0;
-    if (!h || !WindowsProcess::times(h.get(), &made, &cpu) || made != p.started)
+    if (!handle || !WindowsProcess::times(handle.get(), &made, &cpu) || made != p.started)
     {
         return "gone";
     }
@@ -184,7 +187,7 @@ std::string ProcessTable::ask(const Process& p)
         PostMessageW(w, WM_CLOSE, 0, 0);
     }
 
-    return WaitForSingleObject(h.get(), 3000) == WAIT_OBJECT_0 ? "" : "busy";
+    return WaitForSingleObject(handle.get(), 3000) == WAIT_OBJECT_0 ? "" : "busy";
 }
 
 #endif

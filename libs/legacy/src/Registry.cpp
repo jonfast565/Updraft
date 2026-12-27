@@ -9,9 +9,9 @@ using base::Text;
 
 std::string Registry::key(std::string_view hive, std::string_view path)
 {
-    const std::string h = Text::lower(hive);
+    const std::string lower = Text::lower(hive);
 
-    if (h != "hklm" && h != "hkcu" && h != "hkcr")
+    if (lower != "hklm" && lower != "hkcu" && lower != "hkcr")
     {
         return {};
     }
@@ -34,7 +34,7 @@ std::string Registry::key(std::string_view hive, std::string_view path)
         return {};
     }
 
-    const std::string name = h == "hklm" ? "HKLM" : h == "hkcu" ? "HKCU" : "HKCR";
+    const std::string name = lower == "hklm" ? "HKLM" : lower == "hkcu" ? "HKCU" : "HKCR";
     return sub.empty() ? name : name + "\\" + sub;
 }
 

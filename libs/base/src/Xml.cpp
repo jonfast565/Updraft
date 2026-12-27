@@ -13,21 +13,21 @@ namespace
 
 void build(pugi::xml_node parent, const XmlElement& e)
 {
-    pugi::xml_node n = parent.append_child(e.name.c_str());
+    pugi::xml_node node = parent.append_child(e.name.c_str());
 
     for (const auto& [k, v] : e.attributes)
     {
-        n.append_attribute(k.c_str()).set_value(v.c_str());
+        node.append_attribute(k.c_str()).set_value(v.c_str());
     }
 
     if (!e.text.empty())
     {
-        n.append_child(pugi::node_pcdata).set_value(e.text.c_str());
+        node.append_child(pugi::node_pcdata).set_value(e.text.c_str());
     }
 
     for (const XmlElement& c : e.children)
     {
-        build(n, c);
+        build(node, c);
     }
 }
 
@@ -85,12 +85,12 @@ bool fromNode(const pugi::xml_node& n, XmlElement* e, std::string* error)
 // Decodes one UTF-8 sequence at s[i]; false on an invalid, overlong or surrogate encoding.
 bool Xml::nextCodePoint(std::string_view s, std::size_t& i, char32_t& cp)
 {
-    const auto b = [&](std::size_t k)
+    const auto one = [&](std::size_t k)
     {
         return static_cast<unsigned char>(s[k]);
     };
 
-    const unsigned char c = b(i);
+    const unsigned char c = one(i);
     const int len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
 
     if (len == 0 || i + len > s.size())
@@ -102,12 +102,12 @@ bool Xml::nextCodePoint(std::string_view s, std::size_t& i, char32_t& cp)
 
     for (int k = 1; k < len; ++k)
     {
-        if ((b(i + k) & 0xC0) != 0x80)
+        if ((one(i + k) & 0xC0) != 0x80)
         {
             return false;
         }
 
-        cp = (cp << 6) | (b(i + k) & 0x3F);
+        cp = (cp << 6) | (one(i + k) & 0x3F);
     }
 
     static constexpr char32_t minimum[] = { 0, 0, 0x80, 0x800, 0x10000 };
@@ -326,13 +326,13 @@ bool Xml::read(std::string_view document, XmlElement* root, std::string* error)
 
     pugi::xml_document doc;
 
-    const pugi::xml_parse_result r =
+    const pugi::xml_parse_result result =
         doc.load_buffer(document.data(), document.size(), pugi::parse_default, pugi::encoding_utf8);
-    if (!r)
+    if (!result)
     {
         if (error)
         {
-            *error = std::string(r.description()) + " at offset " + std::to_string(r.offset);
+            *error = std::string(result.description()) + " at offset " + std::to_string(result.offset);
         }
 
         return false;

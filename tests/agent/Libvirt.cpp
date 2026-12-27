@@ -15,12 +15,12 @@ using namespace updraft;
 
 base::Process::Outcome Libvirt::answer(std::string out, int code, std::string err)
 {
-    base::Process::Outcome o;
-    o.started = true;
-    o.exitCode = code;
-    o.output = std::move(out);
-    o.errorOutput = std::move(err);
-    return o;
+    base::Process::Outcome outcome;
+    outcome.started = true;
+    outcome.exitCode = code;
+    outcome.output = std::move(out);
+    outcome.errorOutput = std::move(err);
+    return outcome;
 }
 
 base::Process::Outcome Libvirt::run(const std::string& program, std::vector<std::string> a)

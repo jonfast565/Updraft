@@ -113,7 +113,7 @@ std::vector<SettingsDesk::Layer> SettingsDesk::layers() const
 
 SettingsDesk::Plan SettingsDesk::plan(const std::string& only) const
 {
-    Plan p
+    Plan plan
     {
         layers(),
         {},
@@ -125,11 +125,11 @@ SettingsDesk::Plan SettingsDesk::plan(const std::string& only) const
     {
         if (auto values = categories.valuesIn(about.tags); !values.empty())
         {
-            p.categories[id] = std::move(values);
+            plan.categories[id] = std::move(values);
         }
     }
 
-    return p;
+    return plan;
 }
 
 std::vector<std::string> SettingsDesk::Plan::categoriesOf(const std::string& machine) const
@@ -315,9 +315,9 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
 
     for (const auto& [path, value] : body["set"].object())
     {
-        const auto* e = SettingsSchema::find(path);
+        const auto* found = SettingsSchema::find(path);
 
-        if (!e)
+        if (!found)
         {
             return
             {
@@ -326,7 +326,7 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
             };
         }
 
-        if (e->part == Part::Software)
+        if (found->part == Part::Software)
         {
             return { 400, note("Software for machines is set by assignments.") };
         }
@@ -342,7 +342,7 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
             return { 400, note("Set a machine's groups on the machine itself, or for all machines.") };
         }
 
-        if (const std::string bad = value.isNull() ? std::string() : SettingsSchema::valueProblem(*e, value);
+        if (const std::string bad = value.isNull() ? std::string() : SettingsSchema::valueProblem(*found, value);
             !bad.empty())
         {
             return { 400, note(bad) };
@@ -413,27 +413,27 @@ std::string SettingsDesk::togetherProblem() const
 
 std::optional<SettingsDesk::File> SettingsDesk::file(const std::string& machine, Part part) const
 {
-    const auto r = m_db.queryRow("SELECT serial, file, signature FROM settings_files WHERE machine = ? AND part = ?",
-                                 { machine, column(part) });
+    const auto row = m_db.queryRow("SELECT serial, file, signature FROM settings_files WHERE machine = ? AND part = ?",
+                                   { machine, column(part) });
 
-    if (!r)
+    if (!row)
     {
         return std::nullopt;
     }
 
-    File f
+    File file
     {
-        r->integer(0),
-        r->text(1),
-        r->text(2)
+        row->integer(0),
+        row->text(1),
+        row->text(2)
     };
 
-    if (const auto parsed = SettingsFile::parse(f.text, nullptr))
+    if (const auto parsed = SettingsFile::parse(file.text, nullptr))
     {
-        f.settings = parsed->settings;
+        file.settings = parsed->settings;
     }
 
-    return f;
+    return file;
 }
 
 bool SettingsDesk::save(const std::string& machine, Part part, const File& f) const
@@ -498,17 +498,17 @@ Json SettingsDesk::forMachine(const std::string& machine, const std::vector<std:
     {
         const Json want = all.wanted(machine, groups, part);
         auto held = file(machine, part);
-        const Due d = due(machine, part, want, held, seen, now);
+        const Due currentDue = due(machine, part, want, held, seen, now);
 
-        if (d == Due::Nothing)
+        if (currentDue == Due::Nothing)
         {
             continue;
         }
 
-        if (d == Due::Sign)
+        if (currentDue == Due::Sign)
         {
-            const SettingsFile f = fresh(machine, part, want, held, now);
-            const auto signature = m_approver.approveSettings(f, now);
+            const SettingsFile settingsFile = fresh(machine, part, want, held, now);
+            const auto signature = m_approver.approveSettings(settingsFile, now);
 
             if (!signature)
             {
@@ -517,8 +517,8 @@ Json SettingsDesk::forMachine(const std::string& machine, const std::vector<std:
 
             held = File
             {
-                f.serial,
-                f.dump(),
+                settingsFile.serial,
+                settingsFile.dump(),
                 *signature,
                 want
             };
@@ -544,8 +544,9 @@ std::string SettingsDesk::waitsFor(const std::string& machine, const std::vector
     for (const Part part : kParts)
     {
         const Json want = all.wanted(machine, groups, part);
-        const Due d = due(machine, part, want, file(machine, part), seen, now);
-        if (d == Due::Send || (d == Due::Sign && m_approver.settingsProblem(part, machine, now).empty()))
+        const Due currentDue = due(machine, part, want, file(machine, part), seen, now);
+        if (currentDue == Due::Send ||
+            (currentDue == Due::Sign && m_approver.settingsProblem(part, machine, now).empty()))
         {
             news += column(part) + want.dump();
         }
@@ -561,7 +562,7 @@ std::vector<SettingsDesk::Known> SettingsDesk::machines() const
     for (const auto& r : m_db.query("SELECT machine, host_groups, seen FROM settings_seen ORDER BY machine")
                              .value_or(updraft::db::Rows{}))
     {
-        Known k
+        Known known
         {
             r.text(0),
             {},
@@ -571,10 +572,10 @@ std::vector<SettingsDesk::Known> SettingsDesk::machines() const
         const Json groups = Json::parse(r.text(1)).value_or(Json());
         for (const Json& g : groups.array())
         {
-            k.groups.push_back(g.asString());
+            known.groups.push_back(g.asString());
         }
 
-        all.push_back(std::move(k));
+        all.push_back(std::move(known));
     }
 
     return all;
@@ -600,7 +601,7 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string& id) const
         return { 404, note("there is no such machine") };
     }
 
-    const auto k = known(id).value_or(Known
+    const auto currentKnown = known(id).value_or(Known
     {
         id,
         {},
@@ -615,7 +616,7 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string& id) const
         settings.set("categories", Json().set("value", words(values)).set("from", "machine"));
     }
 
-    for (const Layer* l : all.of(id, k.groups))
+    for (const Layer* l : all.of(id, currentKnown.groups))
     {
         for (const auto* e : SettingsSchema::in(l->settings))
         {
@@ -629,11 +630,12 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string& id) const
 
     for (const Part part : kParts)
     {
-        if (const auto f = file(id, part))
+        if (const auto currentFile = file(id, part))
         {
             files.set(column(part), Json()
-                                        .set("serial", f->serial)
-                                        .set("current", f->settings.dump() == all.wanted(id, k.groups, part).dump()));
+                                        .set("serial", currentFile->serial)
+                                        .set("current", currentFile->settings.dump() ==
+                                                            all.wanted(id, currentKnown.groups, part).dump()));
         }
     }
 
@@ -641,9 +643,9 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string& id) const
     {
         200, Json()
                  .set("settings", std::move(settings))
-                 .set("groups", words(k.groups))
+                 .set("groups", words(currentKnown.groups))
                  .set("files", std::move(files))
-                 .set("seen", k.seen)
+                 .set("seen", currentKnown.seen)
                  .set("system", systemOf(id))
                  .set("ok", true)
     };
@@ -711,40 +713,41 @@ SettingsDesk::Answer SettingsDesk::takeApproved(const Json& body, const std::str
         std::string why;
         const std::string& text = one["file"].asString();
         const std::string& signature = one["signature"].asString();
-        const auto f = SettingsFile::parse(text, &why);
+        const auto parsed = SettingsFile::parse(text, &why);
 
-        if (!f)
+        if (!parsed)
         {
             return { 400, note(why) };
         }
 
-        const auto k = known(f->machine);
-        const auto held = file(f->machine, f->part);
+        const auto currentKnown = known(parsed->machine);
+        const auto held = file(parsed->machine, parsed->part);
         // Only what somebody asked for here: a signature for anything else is of no use to this server.
-        if (!k || f->settings.dump() != all.wanted(f->machine, k->groups, f->part).dump() ||
-            (held && f->serial <= held->serial) ||
-            f->serial > fresh(f->machine, f->part, {}, held, now + std::chrono::hours(1)).serial)
+        if (!currentKnown ||
+            parsed->settings.dump() != all.wanted(parsed->machine, currentKnown->groups, parsed->part).dump() ||
+            (held && parsed->serial <= held->serial) ||
+            parsed->serial > fresh(parsed->machine, parsed->part, {}, held, now + std::chrono::hours(1)).serial)
         {
             return { 409, note("The settings have changed. Review them again.") };
         }
 
         File file
         {
-            f->serial,
+            parsed->serial,
             text,
             signature,
-            f->settings
+            parsed->settings
         };
 
-        if (why = m_trust.now().verify(updraft::DocumentKind::Settings, SettingsFile::rightFor(f->part), text,
-                                       signature, f->machine, now);
+        if (why = m_trust.now().verify(updraft::DocumentKind::Settings, SettingsFile::rightFor(parsed->part), text,
+                                       signature, parsed->machine, now);
             !why.empty())
         {
             m_audit.approvalRefused(why, now);
             return { 403, note("No machine would take that: " + why) };
         }
 
-        good.emplace_back(*f, std::move(file));
+        good.emplace_back(*parsed, std::move(file));
     }
 
     updraft::db::Transaction tx(m_db);

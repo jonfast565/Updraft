@@ -278,7 +278,7 @@ void RightsDesk::send()
     m_sending = true;
     m_refused.clear();
     emit changed();
-    const Json p = Json().set("minutes", minutes().at(std::size_t(m_length))).set("reason", m_reason.toStdString());
+    const Json json = Json().set("minutes", minutes().at(std::size_t(m_length))).set("reason", m_reason.toStdString());
     const auto body = [this](const ipc::Reply& r)
     {
         m_sending = false;
@@ -294,7 +294,7 @@ void RightsDesk::send()
         emit sent();
     };
 
-    m_link->client().call(m_asking ? "askForRights" : "becomeAdmin", p, body);
+    m_link->client().call(m_asking ? "askForRights" : "becomeAdmin", json, body);
 }
 
 void RightsDesk::end()

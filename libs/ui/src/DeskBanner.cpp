@@ -74,8 +74,8 @@ void DeskBanner::place()
         return;
     }
 
-    const QRect r = m_screen->availableGeometry();
-    window()->setPosition(r.center().x() - window()->width() / 2, r.top() + 8);
+    const QRect rect = m_screen->availableGeometry();
+    window()->setPosition(rect.center().x() - window()->width() / 2, rect.top() + 8);
 }
 
 void DeskBanner::present()
@@ -123,17 +123,17 @@ void DeskBanner::grab()
 void DeskBanner::drag()
 {
     const QPoint to = QCursor::pos() - m_grab;
-    const QScreen* s = QGuiApplication::screenAt(QCursor::pos());
+    const QScreen* screen = QGuiApplication::screenAt(QCursor::pos());
 
-    if (!s)
+    if (!screen)
     {
         return;
     }
 
     m_moved = true;
-    const QRect r = s->availableGeometry();
-    window()->setPosition(std::clamp(to.x(), r.left(), std::max(r.left(), r.right() - window()->width())),
-                          std::clamp(to.y(), r.top(), std::max(r.top(), r.bottom() - window()->height())));
+    const QRect rect = screen->availableGeometry();
+    window()->setPosition(std::clamp(to.x(), rect.left(), std::max(rect.left(), rect.right() - window()->width())),
+                          std::clamp(to.y(), rect.top(), std::max(rect.top(), rect.bottom() - window()->height())));
 }
 
 } // namespace updraft::ui

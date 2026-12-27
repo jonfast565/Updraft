@@ -78,9 +78,9 @@ void MimeApps::find(const std::vector<std::string>& lines, const std::string& mi
 {
     for (int i = 0; i < int(lines.size()); ++i)
     {
-        const std::string t = base::Text::trimmedUnicode(lines[std::size_t(i)]);
+        const std::string trimmed = base::Text::trimmedUnicode(lines[std::size_t(i)]);
 
-        if (t.starts_with('['))
+        if (trimmed.starts_with('['))
         {
             if (*group >= 0)
             {
@@ -88,7 +88,7 @@ void MimeApps::find(const std::vector<std::string>& lines, const std::string& mi
                 return;
             }
 
-            if (t == "[Default Applications]")
+            if (trimmed == "[Default Applications]")
             {
                 *group = i;
             }
@@ -96,7 +96,7 @@ void MimeApps::find(const std::vector<std::string>& lines, const std::string& mi
             continue;
         }
 
-        if (*group >= 0 && keyOf(t) == mime)
+        if (*group >= 0 && keyOf(trimmed) == mime)
         {
             *at = i;
         }

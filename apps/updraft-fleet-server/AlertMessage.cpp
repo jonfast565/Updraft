@@ -13,16 +13,16 @@ using updraft::mail::Message;
 
 std::string AlertMessage::clock(const std::string& iso)
 {
-    const auto t = Time::parseIso(iso);
+    const auto otherIso = Time::parseIso(iso);
 
-    if (!t)
+    if (!otherIso)
     {
         return iso;
     }
 
-    const auto l = updraft::base::LocalTime::fromUtc(*t);
+    const auto utc = updraft::base::LocalTime::fromUtc(*otherIso);
     char out[40];
-    std::snprintf(out, sizeof out, "%04d-%02d-%02d %02d:%02d", l.year, l.month, l.day, l.hour, l.minute);
+    std::snprintf(out, sizeof out, "%04d-%02d-%02d %02d:%02d", utc.year, utc.month, utc.day, utc.hour, utc.minute);
     return out;
 }
 
@@ -30,8 +30,8 @@ std::string AlertMessage::subject() const
 {
     if (m_lines.size() == 1)
     {
-        const Line& l = m_lines[0];
-        return std::string("Updraft: ") + (l.alert.ended.empty() ? "" : "Over: ") + l.machine + ": " + l.title;
+        const Line& line = m_lines[0];
+        return std::string("Updraft: ") + (line.alert.ended.empty() ? "" : "Over: ") + line.machine + ": " + line.title;
     }
 
     const auto matches = [](const Line& l)
@@ -78,21 +78,21 @@ std::string AlertMessage::section(const char* heading, bool ended) const
 
 Message AlertMessage::to(const updraft::fleet::AlertSettings& s, TimePoint now)
 {
-    Message m;
-    m.from = s.mail.from;
-    m.to = s.mail.to;
-    m.date = now;
-    m.id = "<" + updraft::base::Crypto::toHex(updraft::base::Crypto::randomBytes(16)) +
-           s.mail.from.substr(std::min(s.mail.from.size(), s.mail.from.find('@'))) + ">";
-    return m;
+    Message message;
+    message.from = s.mail.from;
+    message.to = s.mail.to;
+    message.date = now;
+    message.id = "<" + updraft::base::Crypto::toHex(updraft::base::Crypto::randomBytes(16)) +
+                 s.mail.from.substr(std::min(s.mail.from.size(), s.mail.from.find('@'))) + ">";
+    return message;
 }
 
 Message AlertMessage::mail(const updraft::fleet::AlertSettings& s, TimePoint now) const
 {
-    Message m = to(s, now);
-    m.subject = subject();
-    m.text = section("New", false) + section("Over", true) + "Open now: " + std::to_string(m_open) + "\n";
-    return m;
+    Message message = to(s, now);
+    message.subject = subject();
+    message.text = section("New", false) + section("Over", true) + "Open now: " + std::to_string(m_open) + "\n";
+    return message;
 }
 
 std::string AlertMessage::body(TimePoint now) const
@@ -102,32 +102,32 @@ std::string AlertMessage::body(TimePoint now) const
 
     for (const Line& l : m_lines)
     {
-        Json o = Json()
-                     .set("id", l.alert.id)
-                     .set("kind", l.alert.rule.empty()                          ? "no-contact"
-                                  : l.alert.rule.find(':') != std::string::npos ? "event"
-                                                                                : "rule")
-                     .set("title", l.title)
-                     .set("machine", l.alert.machine)
-                     .set("name", l.machine)
-                     .set("since", l.alert.since);
+        Json json = Json()
+                        .set("id", l.alert.id)
+                        .set("kind", l.alert.rule.empty()                          ? "no-contact"
+                                     : l.alert.rule.find(':') != std::string::npos ? "event"
+                                                                                   : "rule")
+                        .set("title", l.title)
+                        .set("machine", l.alert.machine)
+                        .set("name", l.machine)
+                        .set("since", l.alert.since);
 
         if (!l.alert.rule.empty())
         {
-            o.set("rule", l.alert.rule);
+            json.set("rule", l.alert.rule);
         }
 
         if (!l.alert.evidence.empty())
         {
-            o.set("evidence", l.alert.evidence);
+            json.set("evidence", l.alert.evidence);
         }
 
         if (!l.alert.ended.empty())
         {
-            o.set("ended", l.alert.ended);
+            json.set("ended", l.alert.ended);
         }
 
-        (l.alert.ended.empty() ? fresh : over).push(std::move(o));
+        (l.alert.ended.empty() ? fresh : over).push(std::move(json));
     }
 
     return Json()
@@ -141,10 +141,10 @@ std::string AlertMessage::body(TimePoint now) const
 
 Message AlertMessage::trial(const updraft::fleet::AlertSettings& s, TimePoint now)
 {
-    Message m = to(s, now);
-    m.subject = "Updraft: Test";
-    m.text = "This is how the fleet server's alerts arrive.\n";
-    return m;
+    Message message = to(s, now);
+    message.subject = "Updraft: Test";
+    message.text = "This is how the fleet server's alerts arrive.\n";
+    return message;
 }
 
 std::string AlertMessage::trialBody(TimePoint now)

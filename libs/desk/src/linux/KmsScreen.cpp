@@ -97,10 +97,10 @@ public:
 
         for (std::size_t c = 0; c < m_cards.size(); ++c)
         {
-            const Resources r(drmModeGetResources(m_cards[c]));
-            for (int i = 0; r && i < r->count_connectors; ++i)
+            const Resources resources(drmModeGetResources(m_cards[c]));
+            for (int i = 0; resources && i < resources->count_connectors; ++i)
             {
-                add(int(c), r->connectors[i]);
+                add(int(c), resources->connectors[i]);
             }
         }
 
@@ -114,18 +114,18 @@ public:
             return nullptr;
         }
 
-        const KmsScreenMonitor m = m_monitors[std::size_t(display)];
-        const int fd = m_cards[std::size_t(m.card)];
+        const KmsScreenMonitor monitor = m_monitors[std::size_t(display)];
+        const int fd = m_cards[std::size_t(monitor.card)];
         std::optional<Shown> primary;
         std::optional<Shown> cursor;
-        planes(fd, m.crtc, &primary, &cursor);
+        planes(fd, monitor.crtc, &primary, &cursor);
 
         if (!primary)
         {
             return nullptr;
         }
 
-        auto out = std::make_shared<Picture>(m.width, m.height);
+        auto out = std::make_shared<Picture>(monitor.width, monitor.height);
         std::memset(out->data(), 0, std::size_t(out->stride()) * std::size_t(out->height()));
         const auto base = pixels(fd, primary->buffer, why);
 
@@ -137,14 +137,14 @@ public:
         lay(*base, *primary, out.get(), false);
 
         std::string ignored; // a pointer that can't be read is no reason to show nothing
-        const auto c = cursor ? pixels(fd, cursor->buffer, &ignored) : nullptr;
+        const auto currentPixels = cursor ? pixels(fd, cursor->buffer, &ignored) : nullptr;
         if (apart)
         {
-            *apart = { c, cursor ? cursor->x : 0, cursor ? cursor->y : 0 };
+            *apart = { currentPixels, cursor ? cursor->x : 0, cursor ? cursor->y : 0 };
         }
-        else if (c)
+        else if (currentPixels)
         {
-            lay(*c, *cursor, out.get(), true);
+            lay(*currentPixels, *cursor, out.get(), true);
         }
 
         return out;
@@ -154,15 +154,15 @@ private:
     void add(int card, std::uint32_t id)
     {
         const int fd = m_cards[std::size_t(card)];
-        const Connector c(drmModeGetConnectorCurrent(fd, id));
+        const Connector connector(drmModeGetConnectorCurrent(fd, id));
 
-        if (!c || c->connection != DRM_MODE_CONNECTED || !c->encoder_id)
+        if (!connector || connector->connection != DRM_MODE_CONNECTED || !connector->encoder_id)
         {
             return;
         }
 
-        const Encoder e(drmModeGetEncoder(fd, c->encoder_id));
-        const Crtc crtc(e ? drmModeGetCrtc(fd, e->crtc_id) : nullptr);
+        const Encoder encoder(drmModeGetEncoder(fd, connector->encoder_id));
+        const Crtc crtc(encoder ? drmModeGetCrtc(fd, encoder->crtc_id) : nullptr);
 
         if (!crtc || !crtc->mode_valid)
         {
@@ -177,12 +177,13 @@ private:
             }
         }
 
-        const char* kind = drmModeGetConnectorTypeName(c->connector_type);
+        const char* kind = drmModeGetConnectorTypeName(connector->connector_type);
         m_monitors.push_back(
-        {
-            card, crtc->crtc_id, std::string(kind ? kind : "Display") + "-" + std::to_string(c->connector_type_id),
-            crtc->mode.hdisplay, crtc->mode.vdisplay
-        });
+            {
+                card, crtc->crtc_id,
+                std::string(kind ? kind : "Display") + "-" + std::to_string(connector->connector_type_id),
+                crtc->mode.hdisplay, crtc->mode.vdisplay
+            });
     }
 
     static void planes(int fd, std::uint32_t crtc, std::optional<Shown>* primary, std::optional<Shown>* cursor)
@@ -190,17 +191,17 @@ private:
         const Planes all(drmModeGetPlaneResources(fd));
         for (std::uint32_t i = 0; all && i < all->count_planes; ++i)
         {
-            const Plane p(drmModeGetPlane(fd, all->planes[i]));
+            const Plane plane(drmModeGetPlane(fd, all->planes[i]));
 
-            if (!p || p->crtc_id != crtc || !p->fb_id)
+            if (!plane || plane->crtc_id != crtc || !plane->fb_id)
             {
                 continue;
             }
 
-            const auto v = values(fd, p->plane_id);
-            const auto of = [&v](const char* name, std::uint64_t other)
+            const auto currentValues = values(fd, plane->plane_id);
+            const auto of = [&currentValues](const char* name, std::uint64_t other)
             {
-                for (const auto& [n, value] : v)
+                for (const auto& [n, value] : currentValues)
                 {
                     if (n == name)
                     {
@@ -211,9 +212,9 @@ private:
                 return other;
             };
 
-            Shown s
+            Shown shown
             {
-                p->fb_id,
+                plane->fb_id,
                 int(std::int32_t(of("CRTC_X", 0))),
                 int(std::int32_t(of("CRTC_Y", 0))),
                 {
@@ -226,12 +227,12 @@ private:
 
             if (type == DRM_PLANE_TYPE_PRIMARY)
             {
-                *primary = s;
+                *primary = shown;
             }
 
             if (type == DRM_PLANE_TYPE_CURSOR)
             {
-                *cursor = s;
+                *cursor = shown;
             }
         }
 
@@ -240,15 +241,17 @@ private:
             return;
         }
 
-        const Crtc c(drmModeGetCrtc(fd, crtc)); // a driver without planes
-        if (c && c->buffer_id)
+        const Crtc currentCrtc(drmModeGetCrtc(fd, crtc)); // a driver without planes
+        if (currentCrtc && currentCrtc->buffer_id)
         {
             *primary = Shown
             {
-                c->buffer_id,
+                currentCrtc->buffer_id,
                 0,
                 0,
-                { int(c->x), int(c->y), int(c->width), int(c->height) }
+                {
+                    int(currentCrtc->x), int(currentCrtc->y), int(currentCrtc->width), int(currentCrtc->height)
+                }
             };
         }
     }
@@ -260,9 +263,9 @@ private:
         const Properties all(drmModeObjectGetProperties(fd, plane, DRM_MODE_OBJECT_PLANE));
         for (std::uint32_t i = 0; all && i < all->count_props; ++i)
         {
-            if (const Property p(drmModeGetProperty(fd, all->props[i])); p)
+            if (const Property property(drmModeGetProperty(fd, all->props[i])); property)
             {
-                out.emplace_back(p->name, all->prop_values[i]);
+                out.emplace_back(property->name, all->prop_values[i]);
             }
         }
 
@@ -273,9 +276,9 @@ private:
     // only its driver knows.
     std::shared_ptr<Picture> pixels(int fd, std::uint32_t id, std::string* why)
     {
-        const Buffer b(drmModeGetFB2(fd, id));
+        const Buffer buffer(drmModeGetFB2(fd, id));
 
-        if (!b || !b->handles[0])
+        if (!buffer || !buffer->handles[0])
         {
             *why = "the screen's picture is not given to this program";
             return nullptr;
@@ -285,58 +288,59 @@ private:
         struct Handles
         {
             int fd;
-            const drmModeFB2& b;
+            const drmModeFB2& buffer;
 
             ~Handles()
             {
                 for (int i = 0; i < 4; ++i)
                 {
-                    bool seen = b.handles[i] == 0;
+                    bool seen = buffer.handles[i] == 0;
 
                     for (int k = 0; k < i; ++k)
                     {
-                        seen = seen || b.handles[k] == b.handles[i];
+                        seen = seen || buffer.handles[k] == buffer.handles[i];
                     }
 
                     if (!seen)
                     {
-                        drmCloseBufferHandle(fd, b.handles[i]);
+                        drmCloseBufferHandle(fd, buffer.handles[i]);
                     }
                 }
             }
-        } const handles{ fd, *b };
+        } const handles{ fd, *buffer };
 
-        const std::uint64_t modifier = b->flags & DRM_MODE_FB_MODIFIERS ? b->modifier : DRM_FORMAT_MOD_INVALID;
+        const std::uint64_t modifier =
+            buffer->flags & DRM_MODE_FB_MODIFIERS ? buffer->modifier : DRM_FORMAT_MOD_INVALID;
 
         if (modifier == DRM_FORMAT_MOD_LINEAR || modifier == DRM_FORMAT_MOD_INVALID)
         {
-            if (auto p = rows(fd, *b, why))
+            if (auto currentRows = rows(fd, *buffer, why))
             {
-                return p;
+                return currentRows;
             }
         }
 
-        GlImport::Source s
+        GlImport::Source source
         {
-            int(b->width),
-            int(b->height),
-            b->pixel_format,
+            int(buffer->width),
+            int(buffer->height),
+            buffer->pixel_format,
             modifier,
             {}
         };
 
         std::vector<std::unique_ptr<KmsScreenFd>> open;
-        for (int i = 0; i < 4 && b->handles[i]; ++i)
+        for (int i = 0; i < 4 && buffer->handles[i]; ++i)
         {
             auto f = std::make_unique<KmsScreenFd>();
 
-            if (drmPrimeHandleToFD(fd, b->handles[i], O_RDONLY | O_CLOEXEC, &f->fd) != 0)
+            if (drmPrimeHandleToFD(fd, buffer->handles[i], O_RDONLY | O_CLOEXEC, &f->fd) != 0)
             {
                 *why = "the screen's picture could not be passed on";
                 return nullptr;
             }
 
-            s.planes.push_back({ f->fd, b->offsets[i], b->pitches[i] });
+            source.planes.push_back({ f->fd, buffer->offsets[i], buffer->pitches[i] });
             open.push_back(std::move(f));
         }
 
@@ -345,7 +349,7 @@ private:
             m_gl = GlImport::make(why);
         }
 
-        return m_gl ? m_gl->read(s, why) : nullptr;
+        return m_gl ? m_gl->read(source, why) : nullptr;
     }
 
     static std::shared_ptr<Picture> rows(int card, const drmModeFB2& b, std::string* why)
@@ -492,8 +496,8 @@ KmsScreen::~KmsScreen() = default;
 
 std::unique_ptr<KmsScreen> KmsScreen::open(std::string* why)
 {
-    std::unique_ptr<KmsScreen> s(new KmsScreen);
-    return s->d->open(why) ? std::move(s) : nullptr;
+    std::unique_ptr<KmsScreen> screen(new KmsScreen);
+    return screen->d->open(why) ? std::move(screen) : nullptr;
 }
 
 std::vector<Display> KmsScreen::displays()

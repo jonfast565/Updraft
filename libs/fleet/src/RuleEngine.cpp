@@ -28,16 +28,16 @@ using Check = std::function<bool(const Json& fact, const Json& want)>;
 template <class Pred>
 bool versionCompare(const Json& fact, const Json& want, Pred pred)
 {
-    const auto f = base::Version::parse(Value::text(fact));
-    const auto w = base::Version::parse(Value::text(want));
-    return f && w && pred(base::Version::compare(*f, *w));
+    const auto version = base::Version::parse(Value::text(fact));
+    const auto parsedVersion = base::Version::parse(Value::text(want));
+    return version && parsedVersion && pred(base::Version::compare(*version, *parsedVersion));
 }
 
 bool textCheck(const Json& fact, const Json& want, bool prefix)
 {
-    const std::string f = base::Text::lower(Value::text(fact));
-    const std::string w = base::Text::lower(Value::text(want));
-    return prefix ? f.rfind(w, 0) == 0 : f.find(w) != std::string::npos;
+    const std::string lower = base::Text::lower(Value::text(fact));
+    const std::string text = base::Text::lower(Value::text(want));
+    return prefix ? lower.rfind(text, 0) == 0 : lower.find(text) != std::string::npos;
 }
 
 const std::map<RuleOp, Check>& checks()
@@ -287,7 +287,7 @@ Finding RuleEngine::combine(const std::vector<Finding>& parts, Verdict decisive)
         return std::any_of(parts.begin(), parts.end(), is(v));
     };
 
-    Finding f;
+    Finding finding;
 
     if (any(decisive))
     {
@@ -299,14 +299,14 @@ Finding RuleEngine::combine(const std::vector<Finding>& parts, Verdict decisive)
         return { {}, Verdict::Unknown, evidenceOf(is(Verdict::Unknown)) };
     }
 
-    f.verdict = decisive == Verdict::Fail ? Verdict::Pass : Verdict::Fail;
+    finding.verdict = decisive == Verdict::Fail ? Verdict::Pass : Verdict::Fail;
     const auto isAny = [](const Finding&)
     {
         return true;
     };
 
-    f.evidence = evidenceOf(isAny);
-    return f;
+    finding.evidence = evidenceOf(isAny);
+    return finding;
 }
 
 // The agent reported that it could not find out: Unknown whatever the rule asks, with the agent's reason if it gave
@@ -349,7 +349,7 @@ Finding RuleEngine::evaluateCondition(const Condition& c, const Json& facts)
         return undetermined(c.fact, facts);
     }
 
-    Finding f;
+    Finding finding;
 
     if (PackageFact::ordered(c.op))
     {
@@ -365,21 +365,21 @@ Finding RuleEngine::evaluateCondition(const Condition& c, const Json& facts)
             };
         }
 
-        f.verdict = *pass ? Verdict::Pass : Verdict::Fail;
+        finding.verdict = *pass ? Verdict::Pass : Verdict::Fail;
     }
     else if (fact && PackageFact::textual(c))
     {
-        f.verdict =
+        finding.verdict =
             (Value::text(*fact) == Value::text(c.value)) == (c.op == RuleOp::Eq) ? Verdict::Pass : Verdict::Fail;
     }
     else
     {
-        f.verdict = passes(c, fact.has_value(), fact ? *fact : Json()) ? Verdict::Pass : Verdict::Fail;
+        finding.verdict = passes(c, fact.has_value(), fact ? *fact : Json()) ? Verdict::Pass : Verdict::Fail;
     }
 
-    f.evidence = fact ? c.fact + " = " + Value::text(*fact) + " (needs " + wantText(c) + ")"
-                      : c.fact + " not reported (needs " + wantText(c) + ")";
-    return f;
+    finding.evidence = fact ? c.fact + " = " + Value::text(*fact) + " (needs " + wantText(c) + ")"
+                            : c.fact + " not reported (needs " + wantText(c) + ")";
+    return finding;
 }
 
 Finding RuleEngine::evaluateExpr(const Json& node, const Json& facts)
@@ -408,22 +408,22 @@ Finding RuleEngine::evaluateExpr(const Json& node, const Json& facts)
 
     if (node.contains("not"))
     {
-        Finding f = evaluateExpr(node["not"], facts);
+        Finding finding = evaluateExpr(node["not"], facts);
 
-        if (f.verdict == Verdict::Pass)
+        if (finding.verdict == Verdict::Pass)
         {
-            f.verdict = Verdict::Fail;
+            finding.verdict = Verdict::Fail;
         }
-        else if (f.verdict == Verdict::Fail)
+        else if (finding.verdict == Verdict::Fail)
         {
-            f.verdict = Verdict::Pass;
+            finding.verdict = Verdict::Pass;
         }
 
-        return f;
+        return finding;
     }
 
-    const auto c = RuleParser::conditionFromJson(node);
-    return c ? evaluateCondition(*c, facts) : Finding{}; // an invalid node is Unknown, never Pass
+    const auto condition = RuleParser::conditionFromJson(node);
+    return condition ? evaluateCondition(*condition, facts) : Finding{}; // an invalid node is Unknown, never Pass
 }
 
 Finding RuleEngine::evaluate(const ComplianceRule& rule, const Json& facts, const std::vector<std::string>& hostGroups)
@@ -433,9 +433,9 @@ Finding RuleEngine::evaluate(const ComplianceRule& rule, const Json& facts, cons
         return { rule.id, Verdict::NotApplicable, {} };
     }
 
-    Finding f = rule.hasExpr() ? evaluateExpr(rule.expr, facts) : evaluateCondition(rule, facts);
-    f.ruleId = rule.id;
-    return f;
+    Finding finding = rule.hasExpr() ? evaluateExpr(rule.expr, facts) : evaluateCondition(rule, facts);
+    finding.ruleId = rule.id;
+    return finding;
 }
 
 std::vector<Finding> RuleEngine::evaluateAll(const std::vector<ComplianceRule>& rules, const Json& facts,

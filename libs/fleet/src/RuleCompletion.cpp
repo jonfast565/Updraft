@@ -136,7 +136,7 @@ Completion RuleCompletion::inCondition(std::string_view before)
 
 Completion RuleCompletion::complete(std::string_view before, bool conditionOnly)
 {
-    Completion c;
+    Completion completion;
     const std::u16string text = Text::toUtf16(before);
     size_t i = text.size();
 
@@ -149,7 +149,7 @@ Completion RuleCompletion::complete(std::string_view before, bool conditionOnly)
 
     if (std::count(text.begin(), text.end(), u'"') % 2 == 1)
     {
-        return c; // inside a string
+        return completion; // inside a string
     }
 
     std::vector<Token> tokens = RuleLanguage::tokenize(Text::fromUtf16(std::u16string_view(text).substr(0, i)));
@@ -160,23 +160,23 @@ Completion RuleCompletion::complete(std::string_view before, bool conditionOnly)
 
     tokens.erase(std::remove_if(tokens.begin(), tokens.end(), hasKind), tokens.end());
 
-    const State s = conditionOnly ? Walker::inCondition(tokens) : Walker::stateAfter(tokens);
+    const State state = conditionOnly ? Walker::inCondition(tokens) : Walker::stateAfter(tokens);
     // Operators are symbols: they are only offered at the start of one, not while typing a word.
-    for (const std::string& item : candidates(s, prefix))
+    for (const std::string& item : candidates(state, prefix))
     {
         if (startsWithIgnoringCase(item, prefix) && item != prefix)
         {
-            c.items.push_back(item);
+            completion.items.push_back(item);
         }
     }
 
     if (conditionOnly)
     {
-        std::erase(c.items, "rule");
+        std::erase(completion.items, "rule");
     }
 
-    c.prefixLength = int(text.size() - i);
-    return c;
+    completion.prefixLength = int(text.size() - i);
+    return completion;
 }
 
 } // namespace updraft::fleet

@@ -40,10 +40,10 @@ struct PipeWireCapture::Impl
 
     static void onState(void* self, pw_stream_state, pw_stream_state now, const char*)
     {
-        auto* d = static_cast<Impl*>(self);
+        auto* impl = static_cast<Impl*>(self);
         if (now == PW_STREAM_STATE_ERROR || now == PW_STREAM_STATE_UNCONNECTED)
         {
-            d->gone();
+            impl->gone();
         }
     }
 
@@ -51,17 +51,17 @@ struct PipeWireCapture::Impl
     // goes.
     static void onRemoved(void* self, std::uint32_t id)
     {
-        auto* d = static_cast<Impl*>(self);
-        if (id == d->node)
+        auto* impl = static_cast<Impl*>(self);
+        if (id == impl->node)
         {
-            d->gone();
+            impl->gone();
         }
     }
 
     void gone()
     {
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
 
             if (stopping || std::exchange(failed, true))
             {
@@ -80,7 +80,7 @@ struct PipeWireCapture::Impl
     // The compositor chose a format: agree on plain memory, and ask for damage and crop.
     static void onParam(void* self, std::uint32_t id, const spa_pod* param)
     {
-        auto* d = static_cast<Impl*>(self);
+        auto* impl = static_cast<Impl*>(self);
         std::uint32_t type = 0;
         std::uint32_t subtype = 0;
 
@@ -90,7 +90,7 @@ struct PipeWireCapture::Impl
         }
 
         if (type != SPA_MEDIA_TYPE_video || subtype != SPA_MEDIA_SUBTYPE_raw ||
-            spa_format_video_raw_parse(param, &d->format) < 0)
+            spa_format_video_raw_parse(param, &impl->format) < 0)
         {
             return;
         }
@@ -113,32 +113,32 @@ struct PipeWireCapture::Impl
                                                                    SPA_PARAM_META_size, SPA_POD_Int(kRegion))),
         };
 
-        pw_stream_update_params(d->stream, params, 3);
+        pw_stream_update_params(impl->stream, params, 3);
 
         {
-            const std::lock_guard l(d->lock);
-            d->width = int(d->format.size.width);
-            d->height = int(d->format.size.height);
-            d->everything = true;
+            const std::lock_guard guard(impl->lock);
+            impl->width = int(impl->format.size.width);
+            impl->height = int(impl->format.size.height);
+            impl->everything = true;
         }
 
-        d->changed.notify_all();
+        impl->changed.notify_all();
     }
 
     static void onProcess(void* self)
     {
-        auto* d = static_cast<Impl*>(self);
+        auto* impl = static_cast<Impl*>(self);
         pw_buffer* newest = nullptr;
 
-        while (pw_buffer* b = pw_stream_dequeue_buffer(d->stream))
+        while (pw_buffer* b = pw_stream_dequeue_buffer(impl->stream))
         {
             if (newest)
             {
-                pw_stream_queue_buffer(d->stream, newest);
+                pw_stream_queue_buffer(impl->stream, newest);
             }
 
             newest = b;
-            d->noteDamage(b->buffer);
+            impl->noteDamage(b->buffer);
         }
 
         if (!newest)
@@ -146,8 +146,8 @@ struct PipeWireCapture::Impl
             return;
         }
 
-        d->deliver(newest->buffer);
-        pw_stream_queue_buffer(d->stream, newest);
+        impl->deliver(newest->buffer);
+        pw_stream_queue_buffer(impl->stream, newest);
     }
 
     void noteDamage(spa_buffer* b)
@@ -193,11 +193,11 @@ struct PipeWireCapture::Impl
 
         const auto* from = static_cast<const std::uint8_t*>(data.data) + chunk->offset;
         const bool redFirst = format.format == SPA_VIDEO_FORMAT_RGBx || format.format == SPA_VIDEO_FORMAT_RGBA;
-        auto p = std::make_shared<Picture>(w, h);
+        auto picture = std::make_shared<Picture>(w, h);
 
         for (int y = 0; y < h; ++y)
         {
-            std::uint8_t* to = p->data() + std::ptrdiff_t(y) * p->stride();
+            std::uint8_t* to = picture->data() + std::ptrdiff_t(y) * picture->stride();
             std::memcpy(to, from + std::ptrdiff_t(y) * stride, std::size_t(w) * 4);
 
             for (int x = 0; redFirst && x < w; ++x)
@@ -206,18 +206,18 @@ struct PipeWireCapture::Impl
             }
         }
 
-        Frame f;
-        f.image = std::move(p);
-        f.captured = Clock::now();
+        Frame frame;
+        frame.image = std::move(picture);
+        frame.captured = Clock::now();
 
         if (!everything && !dirty.empty())
         {
-            f.dirty = dirty;
+            frame.dirty = dirty;
         }
 
         dirty.clear();
         everything = false;
-        sink(std::move(f));
+        sink(std::move(frame));
     }
 
     bool connect(int fd, std::uint32_t screen)
@@ -303,7 +303,7 @@ PipeWireCapture::PipeWireCapture(Desktop::FrameSink sink, std::function<void()> 
 PipeWireCapture::~PipeWireCapture()
 {
     {
-        const std::lock_guard l(d->lock);
+        const std::lock_guard guard(d->lock);
         d->stopping = true;
     }
 
@@ -359,13 +359,13 @@ bool PipeWireCapture::start(Fd remote, std::uint32_t node, std::string* err)
         return false;
     }
 
-    std::unique_lock l(d->lock);
+    std::unique_lock guard(d->lock);
     const auto isKnown = [this]
     {
         return d->width > 0 || d->failed;
     };
 
-    const bool known = d->changed.wait_for(l, std::chrono::seconds(10), isKnown);
+    const bool known = d->changed.wait_for(guard, std::chrono::seconds(10), isKnown);
 
     if (known && !d->failed)
     {
@@ -379,13 +379,13 @@ bool PipeWireCapture::start(Fd remote, std::uint32_t node, std::string* err)
 
 int PipeWireCapture::width() const
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
     return d->width;
 }
 
 int PipeWireCapture::height() const
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
     return d->height;
 }
 

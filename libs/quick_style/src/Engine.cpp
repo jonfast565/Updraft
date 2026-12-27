@@ -85,19 +85,19 @@ Engine::~Engine()
 
 std::unique_ptr<QQuickWindow> Engine::window(const char* module, const char* type, const QVariantMap& properties)
 {
-    QQmlComponent c(this);
-    c.loadFromModule(module, type);
-    QObject* made = c.createWithInitialProperties(properties);
-    auto* w = qobject_cast<QQuickWindow*>(made);
+    QQmlComponent component(this);
+    component.loadFromModule(module, type);
+    QObject* made = component.createWithInitialProperties(properties);
+    auto* window = qobject_cast<QQuickWindow*>(made);
 
-    if (!w)
+    if (!window)
     {
-        qFatal("%s.%s: %s", module, type, qPrintable(c.errorString()));
+        qFatal("%s.%s: %s", module, type, qPrintable(component.errorString()));
     }
 
-    QQmlEngine::setObjectOwnership(w, QQmlEngine::CppOwnership);
-    Graphics::watch(w);
-    return std::unique_ptr<QQuickWindow>(w);
+    QQmlEngine::setObjectOwnership(window, QQmlEngine::CppOwnership);
+    Graphics::watch(window);
+    return std::unique_ptr<QQuickWindow>(window);
 }
 
 } // namespace updraft::quick_style

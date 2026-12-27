@@ -175,8 +175,8 @@ int TestChild::env()
             continue;
         }
 
-        const std::u8string s = std::filesystem::path(p).u8string();
-        lines.emplace_back(s.begin(), s.end());
+        const std::u8string u8string = std::filesystem::path(p).u8string();
+        lines.emplace_back(u8string.begin(), u8string.end());
     }
 
     FreeEnvironmentStringsW(block);

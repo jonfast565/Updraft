@@ -141,11 +141,11 @@ void AccountKeeper::work()
         };
 
         const auto system = m_make(isCancelledNow);
-        const Outcome o = work(*system);
+        const Outcome outcome = work(*system);
         const AccountReport after = looks ? system->read() : AccountReport();
-        return [this, o, after]
+        return [this, outcome, after]
         {
-            finish(o, after);
+            finish(outcome, after);
         };
     };
 

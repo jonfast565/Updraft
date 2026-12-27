@@ -74,8 +74,8 @@ bool MacPackaging::isAppBundle(const std::string& app)
 
 int MacPackaging::app(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl macapp", "A signable app bundle around the setup wizard");
-    p.add({ "output", "dir", "Output app bundle (Name.app)", "", { "o" } })
+    CommandLine line("updraftctl macapp", "A signable app bundle around the setup wizard");
+    line.add({ "output", "dir", "Output app bundle (Name.app)", "", { "o" } })
         .add({ "bundle-id", "id", "CFBundleIdentifier (default: the script's MacBundleId)", "" })
         .add({ "stub", "file", "setup wizard executable (default: updraft-setup next to updraftctl)", "" })
         .add({ "signature", "file", "package signature to bundle (default: PKG.sig when it exists)", "" })
@@ -90,20 +90,20 @@ int MacPackaging::app(const std::vector<std::string>& args)
             "sign-cmd", "cmd", "command that signs the finished app; {file} is its path (default: ad-hoc signature)", ""
         });
 
-    if (!Tools::parse(p, args))
+    if (!Tools::parse(line, args))
     {
         return Tools::kUsage;
     }
 
-    const std::string pkgPath = p.positional()[0];
-    const std::string app = Tools::clean(p.value("output"));
+    const std::string pkgPath = line.positional()[0];
+    const std::string app = Tools::clean(line.value("output"));
 
     if (app.size() < 4 || app.compare(app.size() - 4, 4, ".app") != 0)
     {
         return Tools::usage("-o must end in .app");
     }
 
-    const std::string stub = p.isSet("stub") ? p.value("stub") : defaultStub();
+    const std::string stub = line.isSet("stub") ? line.value("stub") : defaultStub();
 
     if (stub.empty() || !Tools::isExecutable(stub))
     {
@@ -124,7 +124,7 @@ int MacPackaging::app(const std::vector<std::string>& args)
         return Tools::kFail;
     }
 
-    const std::string bundleId = p.isSet("bundle-id") ? p.value("bundle-id") : script->macBundleId;
+    const std::string bundleId = line.isSet("bundle-id") ? line.value("bundle-id") : script->macBundleId;
 
     if (bundleId.empty())
     {
@@ -137,30 +137,30 @@ int MacPackaging::app(const std::vector<std::string>& args)
         return Tools::usage("'" + bundleId + "' is not a reverse-DNS bundle identifier");
     }
 
-    return AppBuild(p, *script, app, bundleId).run(pkgPath, stub);
+    return AppBuild(line, *script, app, bundleId).run(pkgPath, stub);
 }
 
 int MacPackaging::dmg(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl dmg", "A compressed disk image with the app and an Applications link");
-    p.add({ "output", "file", "Output disk image", "", { "o" } })
+    CommandLine line("updraftctl dmg", "A compressed disk image with the app and an Applications link");
+    line.add({ "output", "file", "Output disk image", "", { "o" } })
         .add({ "volname", "name", "volume name (default: the app's name)", "" })
         .add({ "sign-cmd", "cmd", "command that signs the image; {file} is its path", "" });
 
-    if (!Tools::parse(p, args))
+    if (!Tools::parse(line, args))
     {
         return Tools::kUsage;
     }
 
-    const std::string app = Tools::clean(p.positional()[0]);
+    const std::string app = Tools::clean(line.positional()[0]);
 
     if (!isAppBundle(app))
     {
         return Tools::usage(app + " is not an app bundle (make one with updraftctl macapp)");
     }
 
-    const std::string dmg = Tools::clean(p.value("output"));
-    const std::string vol = p.isSet("volname") ? p.value("volname") : Fs::utf8(Fs::path(app).stem());
+    const std::string dmg = Tools::clean(line.value("output"));
+    const std::string vol = line.isSet("volname") ? line.value("volname") : Fs::utf8(Fs::path(app).stem());
     const base::ScratchDir work;
 
     if (!work.isValid())
@@ -193,7 +193,7 @@ int MacPackaging::dmg(const std::vector<std::string>& args)
         return Tools::kFail;
     }
 
-    if (p.isSet("sign-cmd") && !Tools::runSignCmd(p.value("sign-cmd"), dmg))
+    if (line.isSet("sign-cmd") && !Tools::runSignCmd(line.value("sign-cmd"), dmg))
     {
         return Tools::kFail;
     }
@@ -204,8 +204,8 @@ int MacPackaging::dmg(const std::vector<std::string>& args)
 
 int MacPackaging::pkg(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl pkg", "An Installer package that runs the app silently after copying it");
-    p.add({ "output", "file", "Output installer package", "", { "o" } })
+    CommandLine line("updraftctl pkg", "An Installer package that runs the app silently after copying it");
+    line.add({ "output", "file", "Output installer package", "", { "o" } })
         .add({ "identifier", "id", "package identifier (default: the app's bundle id + .pkg)", "" })
         .add({ "set", "assignment", "answer for the silent install, NAME=VALUE (repeatable)", "", {}, true })
         .add({ "sections", "list", "sections to install (comma-separated)", "" })
@@ -217,17 +217,17 @@ int MacPackaging::pkg(const std::vector<std::string>& args)
             })
         .add({ "sign", "identity", "Developer ID Installer identity for productbuild --sign", "" });
 
-    if (!Tools::parse(p, args))
+    if (!Tools::parse(line, args))
     {
         return Tools::kUsage;
     }
 
-    const std::string app = Tools::clean(p.positional()[0]);
+    const std::string app = Tools::clean(line.positional()[0]);
 
     if (!isAppBundle(app))
     {
         return Tools::usage(app + " is not an app bundle (make one with updraftctl macapp)");
     }
 
-    return InstallerBuild(p, app).run();
+    return InstallerBuild(line, app).run();
 }

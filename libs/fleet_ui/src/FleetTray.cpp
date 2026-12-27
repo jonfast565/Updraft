@@ -107,52 +107,52 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
 {
     QPixmap pm(64, 64);
     pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
+    QPainter painter(&pm);
+    painter.setRenderHint(QPainter::Antialiasing);
     const QColor base = monochrome              ? QColor(Qt::black)
                         : s == State::Attention ? QColor("#d97706")
                         : s == State::Healthy   ? QColor("#0f9d8a")
                                                 : QColor("#64748b");
-    p.setBrush(base);
-    p.setPen(Qt::NoPen);
-    p.drawRect(6, 3, 52, 40);
+    painter.setBrush(base);
+    painter.setPen(Qt::NoPen);
+    painter.drawRect(6, 3, 52, 40);
 
     for (const int x : { 6, 26, 46 })
     {
-        p.drawRect(x, 49, 12, 12);
+        painter.drawRect(x, 49, 12, 12);
     }
 
-    p.translate(0, -9); // the glyphs are drawn round the middle of the icon, the tile is higher
+    painter.translate(0, -9); // the glyphs are drawn round the middle of the icon, the tile is higher
 
     if (monochrome)
     {
-        p.setCompositionMode(QPainter::CompositionMode_Clear);
+        painter.setCompositionMode(QPainter::CompositionMode_Clear);
     }
 
-    p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
-    p.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    painter.setBrush(Qt::NoBrush);
 
     switch (s)
     {
     case State::Healthy:
-        p.drawLine(32, 44, 32, 20);
-        p.drawLine(22, 29, 32, 19);
-        p.drawLine(42, 29, 32, 19);
+        painter.drawLine(32, 44, 32, 20);
+        painter.drawLine(22, 29, 32, 19);
+        painter.drawLine(42, 29, 32, 19);
         break;
     case State::Attention:
-        p.drawLine(32, 19, 32, 35);
-        p.drawPoint(32, 45);
+        painter.drawLine(32, 19, 32, 35);
+        painter.drawPoint(32, 45);
         break;
     case State::Disconnected:
-        p.drawLine(22, 22, 42, 42);
-        p.drawLine(42, 22, 22, 42);
+        painter.drawLine(22, 22, 42, 42);
+        painter.drawLine(42, 22, 22, 42);
         break;
     case State::NotConnected:
-        p.drawLine(22, 32, 42, 32);
+        painter.drawLine(22, 32, 42, 32);
         break;
     }
 
-    p.end();
+    painter.end();
     QIcon icon(pm);
     icon.setIsMask(monochrome);
     return icon;

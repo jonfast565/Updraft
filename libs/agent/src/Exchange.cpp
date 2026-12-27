@@ -7,24 +7,24 @@ namespace updraft::agent
 
 ProxmoxApi::Answer Exchange::run(io::HttpRequest request)
 {
-    io::HttpClient::Handlers h;
-    h.onResponse = [this](const io::HttpResponse& head)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [this](const io::HttpResponse& head)
     {
         m_status = head.status;
         return true;
     };
 
-    h.onData = [this](std::string_view chunk)
+    handlers.onData = [this](std::string_view chunk)
     {
         return take(chunk);
     };
 
-    h.onDone = [this](const base::Error* e)
+    handlers.onDone = [this](const base::Error* e)
     {
         done(e != nullptr);
     };
 
-    m_call = m_http.send(std::move(request), std::move(h));
+    m_call = m_http.send(std::move(request), std::move(handlers));
 
     if (!m_finished)
     {

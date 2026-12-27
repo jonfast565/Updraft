@@ -27,52 +27,52 @@ using namespace updraft;
 
 int RolloutVerbs::create()
 {
-    rollout::Plan p;
-    p.id = rollout::Plan::newId();
-    p.created = base::Time::now();
-    p.server = rollout::Plan::canonicalServer(m_p.value("server"));
+    rollout::Plan plan;
+    plan.id = rollout::Plan::newId();
+    plan.created = base::Time::now();
+    plan.server = rollout::Plan::canonicalServer(m_p.value("server"));
 
-    if (p.server.empty())
+    if (plan.server.empty())
     {
         return usage("create needs --server URL: the fleet server whose reports the rollout is judged by");
     }
 
     std::string why;
-    if (!change(&p, &why) || !rings(&p, &why))
+    if (!change(&plan, &why) || !rings(&plan, &why))
     {
         return usage(why);
     }
 
-    p.name = m_p.isSet("name") ? m_p.value("name") : p.change();
-    return saveNew(&p, "created");
+    plan.name = m_p.isSet("name") ? m_p.value("name") : plan.change();
+    return saveNew(&plan, "created");
 }
 
 int RolloutVerbs::edit()
 {
     std::string why;
-    auto p = plan(&why);
+    auto currentPlan = plan(&why);
 
-    if (!p)
+    if (!currentPlan)
     {
         return fail(why);
     }
 
-    if (p->started())
+    if (currentPlan->started())
     {
         return fail("a ring of this rollout is already approved, so its plan can't be changed");
     }
 
-    if ((changes() && !change(&*p, &why)) || (m_p.isSet("ring") && !rings(&*p, &why)))
+    if ((changes() && !change(&*currentPlan, &why)) || (m_p.isSet("ring") && !rings(&*currentPlan, &why)))
     {
         return usage(why);
     }
 
     if (m_p.isSet("name"))
     {
-        p->name = m_p.value("name");
+        currentPlan->name = m_p.value("name");
     }
 
-    return saveNew(&*p, "changed");
+    return saveNew(&*currentPlan, "changed");
 }
 
 int RolloutVerbs::list()
@@ -92,10 +92,13 @@ int RolloutVerbs::list()
             continue;
         }
 
-        const rollout::Plan& p = *e.plan;
-        const std::string state = p.finished ? "done" : p.halt ? "halted" : p.started() ? "started" : "not started";
-        std::cout << p.id << "  " << padded(state, 11) << "  " << p.approvedRings.size() << "/" << p.rings.size()
-                  << " rings approved  " << p.name << "\n";
+        const rollout::Plan& plan = *e.plan;
+        const std::string state = plan.finished    ? "done"
+                                  : plan.halt      ? "halted"
+                                  : plan.started() ? "started"
+                                                   : "not started";
+        std::cout << plan.id << "  " << padded(state, 11) << "  " << plan.approvedRings.size() << "/"
+                  << plan.rings.size() << " rings approved  " << plan.name << "\n";
     }
 
     return kOk;
@@ -104,55 +107,55 @@ int RolloutVerbs::list()
 int RolloutVerbs::show()
 {
     std::string why;
-    auto p = plan(&why);
+    auto currentPlan = plan(&why);
 
-    if (!p || !observe(*p, &why))
+    if (!currentPlan || !observe(*currentPlan, &why))
     {
         return fail(why);
     }
 
-    if (rollout::Judge::record(&*p, m_seen) && !m_store.save(&*p, &why))
+    if (rollout::Judge::record(&*currentPlan, m_seen) && !m_store.save(&*currentPlan, &why))
     {
         return fail(why);
     }
 
-    const rollout::Verdict v = rollout::Judge::evaluate(*p, m_seen);
+    const rollout::Verdict verdict = rollout::Judge::evaluate(*currentPlan, m_seen);
 
     if (m_p.isSet("json"))
     {
-        std::cout << json(*p, v).dump(2) << "\n";
+        std::cout << json(*currentPlan, verdict).dump(2) << "\n";
     }
     else
     {
-        print(*p, v);
+        print(*currentPlan, verdict);
     }
 
-    return v.phase == rollout::Phase::Halted ? kHalted : kOk;
+    return verdict.phase == rollout::Phase::Halted ? kHalted : kOk;
 }
 
 int RolloutVerbs::advance()
 {
     std::string why;
-    auto p = plan(&why);
+    auto currentPlan = plan(&why);
 
-    if (!p || !observe(*p, &why))
+    if (!currentPlan || !observe(*currentPlan, &why))
     {
         return fail(why);
     }
 
-    if (rollout::Judge::record(&*p, m_seen) && !m_store.save(&*p, &why))
+    if (rollout::Judge::record(&*currentPlan, m_seen) && !m_store.save(&*currentPlan, &why))
     {
         return fail(why);
     }
 
     std::optional<publish::PolicyFile> policy;
 
-    if (p->version && !(policy = publish::PolicyFile::read(p->version->policyFile, &why)))
+    if (currentPlan->version && !(policy = publish::PolicyFile::read(currentPlan->version->policyFile, &why)))
     {
         return fail(why);
     }
 
-    const auto proposal = publish::RingApproval::propose(*p, m_seen, m_inventory, policy);
+    const auto proposal = publish::RingApproval::propose(*currentPlan, m_seen, m_inventory, policy);
     std::cout << proposal.summary << "\n";
 
     for (const std::string& w : proposal.warnings)
@@ -165,13 +168,14 @@ int RolloutVerbs::advance()
         return fail(proposal.problem);
     }
 
-    const rollout::Verdict v = rollout::Judge::evaluate(*p, m_seen);
-    const bool allowed = v.canApprove() || (v.canOverride() && !base::Text::trimmed(m_p.value("override")).empty());
+    const rollout::Verdict verdict = rollout::Judge::evaluate(*currentPlan, m_seen);
+    const bool allowed =
+        verdict.canApprove() || (verdict.canOverride() && !base::Text::trimmed(m_p.value("override")).empty());
     if (!allowed)
     {
-        std::cerr << "error: " << v.reason
+        std::cerr << "error: " << verdict.reason
                   << " Going on needs --override \"REASON\"; the reason is recorded in the plan.\n";
-        return v.phase == rollout::Phase::Halted ? kHalted : kFail;
+        return verdict.phase == rollout::Phase::Halted ? kHalted : kFail;
     }
 
     if (m_p.isSet("dry-run"))
@@ -182,7 +186,7 @@ int RolloutVerbs::advance()
 
     if (!proposal.machines.empty())
     {
-        NamedMachines::read(m_p, { p->server, m_token }).show(proposal.machines);
+        NamedMachines::read(m_p, { currentPlan->server, m_token }).show(proposal.machines);
 
         if (!Question::yes("Approve it for them?"))
         {
@@ -190,20 +194,20 @@ int RolloutVerbs::advance()
         }
     }
 
-    return approveRing(*p, policy, proposal.machines);
+    return approveRing(*currentPlan, policy, proposal.machines);
 }
 
 int RolloutVerbs::recall()
 {
     std::string why;
-    auto p = plan(&why);
+    auto currentPlan = plan(&why);
 
-    if (!p)
+    if (!currentPlan)
     {
         return fail(why);
     }
 
-    if (!p->version)
+    if (!currentPlan->version)
     {
         return fail("a command can't be recalled");
     }
@@ -215,19 +219,19 @@ int RolloutVerbs::recall()
         return usage(key.error);
     }
 
-    const auto trust = trustFor(*p, &why);
+    const auto trust = trustFor(*currentPlan, &why);
 
     if (!trust)
     {
         return fail(why);
     }
 
-    const auto policy = publish::PolicyFile::read(p->version->policyFile, &why);
+    const auto policy = publish::PolicyFile::read(currentPlan->version->policyFile, &why);
     std::vector<std::string> warnings;
 
     const auto done =
-        policy ? publish::RingApproval::recall(*policy, *p, key.key, *trust, &why, &warnings) : std::nullopt;
-    if (!done || !done->write(p->version->policyFile, &why))
+        policy ? publish::RingApproval::recall(*policy, *currentPlan, key.key, *trust, &why, &warnings) : std::nullopt;
+    if (!done || !done->write(currentPlan->version->policyFile, &why))
     {
         return fail(why);
     }
@@ -237,14 +241,15 @@ int RolloutVerbs::recall()
         std::cerr << "note: " << w << "\n";
     }
 
-    p->note(base::Time::now(), "Recalled " + p->version->product + " " + p->version->version + " in the policy.");
+    currentPlan->note(base::Time::now(), "Recalled " + currentPlan->version->product + " " +
+                                             currentPlan->version->version + " in the policy.");
 
-    if (!m_store.save(&*p, &why))
+    if (!m_store.save(&*currentPlan, &why))
     {
         std::cerr << "warning: the plan's record was not updated: " << why << "\n";
     }
 
-    std::cout << "recalled in " << p->version->policyFile
+    std::cout << "recalled in " << currentPlan->version->policyFile
               << " (+ .sig); publish both files, then machines on it go back at their next check\n";
     return kOk;
 }
@@ -281,50 +286,50 @@ bool RolloutVerbs::change(rollout::Plan* p, std::string* why) const
         return true;
     }
 
-    rollout::CommandChange c;
+    rollout::CommandChange change;
 
     if (m_p.isSet("valid-for"))
     {
-        c.validForMinutes = std::atoi(m_p.value("valid-for").c_str());
+        change.validForMinutes = std::atoi(m_p.value("valid-for").c_str());
     }
 
-    if (script ? !readScript(&c.command, why) : !readPackages(&c.command, why))
+    if (script ? !readScript(&change.command, why) : !readPackages(&change.command, why))
     {
         return false;
     }
 
     p->version.reset();
-    p->command = std::move(c);
+    p->command = std::move(change);
     return true;
 }
 
 void RolloutVerbs::versionChange(rollout::Plan* p) const
 {
-    rollout::VersionChange v = p->version.value_or(rollout::VersionChange{});
+    rollout::VersionChange change = p->version.value_or(rollout::VersionChange{});
 
     if (m_p.isSet("product"))
     {
-        v.product = m_p.value("product");
+        change.product = m_p.value("product");
     }
 
     const auto parsed = base::Version::parse(m_p.value("version"));
     if (m_p.isSet("version"))
     {
-        v.version = parsed ? parsed->toString() : m_p.value("version");
+        change.version = parsed ? parsed->toString() : m_p.value("version");
     }
 
     if (m_p.isSet("channel"))
     {
-        v.channel = m_p.value("channel");
+        change.channel = m_p.value("channel");
     }
 
     if (m_p.isSet("policy-file"))
     {
-        v.policyFile = base::Fs::absolutePath(m_p.value("policy-file"));
+        change.policyFile = base::Fs::absolutePath(m_p.value("policy-file"));
     }
 
     p->command.reset();
-    p->version = std::move(v);
+    p->version = std::move(change);
 }
 
 bool RolloutVerbs::rings(rollout::Plan* p, std::string* why) const
@@ -340,14 +345,14 @@ bool RolloutVerbs::rings(rollout::Plan* p, std::string* why) const
 
     for (const std::string& s : specs)
     {
-        const auto r = rollout::PlanCodec::ringFromText(s, why);
+        const auto ring = rollout::PlanCodec::ringFromText(s, why);
 
-        if (!r)
+        if (!ring)
         {
             return false;
         }
 
-        p->rings.push_back(*r);
+        p->rings.push_back(*ring);
     }
 
     return true;
@@ -465,7 +470,7 @@ int RolloutVerbs::approveRing(const rollout::Plan& p, const std::optional<publis
     }
 
     const std::int64_t ceiling = fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-    publish::RingApproval::Request r
+    publish::RingApproval::Request request
     {
         key.key,
         m_p.value("override"),
@@ -477,12 +482,13 @@ int RolloutVerbs::approveRing(const rollout::Plan& p, const std::optional<publis
         [&](fleet::Command c)
         {
             std::string no;
-            const auto s = SealedCommand::prepare(m_p, { p.server, m_token }, &no);
-            return s ? s->seal({ std::move(c), {} }, key.key, *trust, false) : fleet::BuiltCommand{ std::nullopt, no };
+            const auto prepare = SealedCommand::prepare(m_p, { p.server, m_token }, &no);
+            return prepare ? prepare->seal({ std::move(c), {} }, key.key, *trust, false)
+                           : fleet::BuiltCommand{ std::nullopt, no };
         }
     };
 
-    publish::RingResult done = publish::RingApproval::approve(p, m_seen, m_inventory, policy, r);
+    publish::RingResult done = publish::RingApproval::approve(p, m_seen, m_inventory, policy, request);
 
     if (!done.ok())
     {
@@ -567,16 +573,18 @@ void RolloutVerbs::print(const rollout::Plan& p, const rollout::Verdict& v) cons
 
     for (int i = 0; i < int(p.rings.size()); ++i)
     {
-        const rollout::RingState& s = v.rings[std::size_t(i)];
+        const rollout::RingState& state = v.rings[std::size_t(i)];
         const bool open = i <= v.current;
-        const auto n = [&](int count)
+        const auto one = [&](int count)
         {
             return open ? std::to_string(count) : std::string("-");
         };
 
-        std::cout << "  " << padded(p.ringName(i), 28) << padded(s.stateText(), 12) << padded(n(s.healthy), 9)
-                  << padded(n(s.failed), 8) << padded(n(s.refused), 9) << padded(open ? waiting(s) : "-", 9)
-                  << (s.state == rollout::RingState::State::Soaking ? rollout::Judge::duration(s.left) : "") << "\n";
+        std::cout << "  " << padded(p.ringName(i), 28) << padded(state.stateText(), 12) << padded(one(state.healthy), 9)
+                  << padded(one(state.failed), 8) << padded(one(state.refused), 9)
+                  << padded(open ? waiting(state) : "-", 9)
+                  << (state.state == rollout::RingState::State::Soaking ? rollout::Judge::duration(state.left) : "")
+                  << "\n";
     }
 
     if (m_seen.already)
@@ -614,21 +622,21 @@ base::Json RolloutVerbs::json(const rollout::Plan& p, const rollout::Verdict& v)
 
     for (int i = 0; i < int(p.rings.size()); ++i)
     {
-        const rollout::RingState& s = v.rings[std::size_t(i)];
-        base::Json o;
-        o.set("ring", i + 1)
+        const rollout::RingState& state = v.rings[std::size_t(i)];
+        base::Json json;
+        json.set("ring", i + 1)
             .set("target", p.rings[std::size_t(i)].target.text())
-            .set("state", s.stateText())
-            .set("healthy", s.healthy)
-            .set("failed", s.failed)
-            .set("refused", s.refused)
-            .set("waiting", s.waitingKnown || s.waiting ? base::Json(s.waiting) : base::Json())
-            .set("waiting_exact", s.waitingKnown && !s.waitingEstimate);
-        rings.push(std::move(o));
+            .set("state", state.stateText())
+            .set("healthy", state.healthy)
+            .set("failed", state.failed)
+            .set("refused", state.refused)
+            .set("waiting", state.waitingKnown || state.waiting ? base::Json(state.waiting) : base::Json())
+            .set("waiting_exact", state.waitingKnown && !state.waitingEstimate);
+        rings.push(std::move(json));
     }
 
-    base::Json o;
-    return o.set("id", p.id)
+    base::Json json;
+    return json.set("id", p.id)
         .set("name", p.name)
         .set("phase", v.phaseName())
         .set("reason", v.reason)

@@ -31,16 +31,16 @@ std::vector<std::uint32_t> TileGrid::changed(const Frame& f, const Picture& last
 
     for (const Rect& r : f.dirty)
     {
-        const Rect c = r.clipped(width, height);
+        const Rect rect = r.clipped(width, height);
 
-        if (c.empty())
+        if (rect.empty())
         {
             continue;
         }
 
-        for (int y = c.y / kTile; y <= (c.y + c.height - 1) / kTile; ++y)
+        for (int y = rect.y / kTile; y <= (rect.y + rect.height - 1) / kTile; ++y)
         {
-            for (int x = c.x / kTile; x <= (c.x + c.width - 1) / kTile; ++x)
+            for (int x = rect.x / kTile; x <= (rect.x + rect.width - 1) / kTile; ++x)
             {
                 look[std::size_t(y) * std::size_t(across()) + std::size_t(x)] = 1;
             }
@@ -51,8 +51,8 @@ std::vector<std::uint32_t> TileGrid::changed(const Frame& f, const Picture& last
 
     for (std::uint32_t i = 0; i < count(); ++i)
     {
-        const Rect t = tile(i);
-        if (look[i] && !same(*f.image, t, last, t.x, t.y))
+        const Rect rect = tile(i);
+        if (look[i] && !same(*f.image, rect, last, rect.x, rect.y))
         {
             out.push_back(i);
         }

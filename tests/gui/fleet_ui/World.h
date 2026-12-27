@@ -63,20 +63,20 @@ struct World : Fleet, FleetPeople
         const std::string token = s.token("ada");
         s.enrol(token);
         std::string why;
-        const auto r = certs::RenewalRound::parse(s.call("GET", "/admin/requests", token).body, &why);
-        REQUIRE_MESSAGE(r, why);
-        auto e = r->edit(*certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why),
-                         certs::Certificate::trustIn(fleet.root.front()), &why);
-        REQUIRE_MESSAGE(e, why);
+        const auto round = certs::RenewalRound::parse(s.call("GET", "/admin/requests", token).body, &why);
+        REQUIRE_MESSAGE(round, why);
+        auto edited = round->edit(*certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why),
+                                  certs::Certificate::trustIn(fleet.root.front()), &why);
+        REQUIRE_MESSAGE(edited, why);
         const auto from = std::chrono::floor<std::chrono::seconds>(base::Time::now()) - std::chrono::minutes(5);
-        UPDRAFT_COMPARE(e->add(r->requests.at(0).request(),
-                               { Account::Kind::Service, "Berlin", { "policy", "settings", "software" }, {} },
-                               { from, from + std::chrono::hours(24 * 90) }),
+        UPDRAFT_COMPARE(edited->add(round->requests.at(0).request(),
+                                    { Account::Kind::Service, "Berlin", { "policy", "settings", "software" }, {} },
+                                    { from, from + std::chrono::hours(24 * 90) }),
                         std::string());
-        const auto next = e->finish(base::Time::now(), &why);
+        const auto next = edited->finish(base::Time::now(), &why);
         REQUIRE_MESSAGE(next, why);
-        const auto a = s.call("POST", "/admin/trust", token, r->answer(*next, r->roots));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
+        const auto answer = s.call("POST", "/admin/trust", token, round->answer(*next, round->roots));
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 
     void go(const QString& who = "alice")
@@ -108,25 +108,25 @@ struct World : Fleet, FleetPeople
 
     void offer(const QString& id, const QVariantMap& more = {}) const
     {
-        PackageForm* f = catalog()->form();
+        PackageForm* form = catalog()->form();
         catalog()->offer(id);
 
         for (auto it = more.cbegin(); it != more.cend(); ++it)
         {
-            f->set(it.key(), it.value());
+            form->set(it.key(), it.value());
         }
 
-        UPDRAFT_COMPARE(f->whyNot(), QString());
-        f->save();
+        UPDRAFT_COMPARE(form->whyNot(), QString());
+        form->save();
         approve();
-        UPDRAFT_TRY_MESSAGE(store()->catalog().find(id.toStdString()), qPrintable(f->refused()), 10000);
+        UPDRAFT_TRY_MESSAGE(store()->catalog().find(id.toStdString()), qPrintable(form->refused()), 10000);
     }
 
     const Catalog::Package& package(const char* id) const
     {
-        const auto* p = store()->catalog().find(id);
-        REQUIRE(p);
-        return *p;
+        const auto* found = store()->catalog().find(id);
+        REQUIRE(found);
+        return *found;
     }
 };
 

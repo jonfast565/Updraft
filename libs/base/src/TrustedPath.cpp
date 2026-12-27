@@ -224,8 +224,8 @@ bool TrustedPath::onlyAdministratorsChange(const std::string&)
 
 bool TrustedPath::isTrusted(const std::string& path, std::string* why)
 {
-    const std::wstring p = wide(path);
-    const DWORD attrs = GetFileAttributesW(p.c_str());
+    const std::wstring text = wide(path);
+    const DWORD attrs = GetFileAttributesW(text.c_str());
 
     if (attrs == INVALID_FILE_ATTRIBUTES)
     {
@@ -241,8 +241,9 @@ bool TrustedPath::isTrusted(const std::string& path, std::string* why)
     PACL dacl = nullptr;
 
     LocalFreer sd;
-    if (GetNamedSecurityInfoW(p.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner,
-                              nullptr, &dacl, nullptr, reinterpret_cast<PSECURITY_DESCRIPTOR*>(&sd.p)) != ERROR_SUCCESS)
+    if (GetNamedSecurityInfoW(text.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                              &owner, nullptr, &dacl, nullptr,
+                              reinterpret_cast<PSECURITY_DESCRIPTOR*>(&sd.p)) != ERROR_SUCCESS)
     {
         return fail(why, "cannot read the security of " + path);
     }
@@ -289,9 +290,9 @@ bool TrustedPath::isTrusted(const std::string& path, std::string* why)
 
 bool TrustedPath::isOwnedByUs(const std::string& path)
 {
-    const std::wstring p = wide(path);
+    const std::wstring text = wide(path);
 
-    const DWORD attrs = GetFileAttributesW(p.c_str());
+    const DWORD attrs = GetFileAttributesW(text.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
     {
         return false;
@@ -300,8 +301,8 @@ bool TrustedPath::isOwnedByUs(const std::string& path)
     PSID owner = nullptr;
 
     LocalFreer sd;
-    if (GetNamedSecurityInfoW(p.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr,
-                              reinterpret_cast<PSECURITY_DESCRIPTOR*>(&sd.p)) != ERROR_SUCCESS)
+    if (GetNamedSecurityInfoW(text.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr,
+                              nullptr, reinterpret_cast<PSECURITY_DESCRIPTOR*>(&sd.p)) != ERROR_SUCCESS)
     {
         return false;
     }
@@ -405,9 +406,10 @@ bool TrustedPath::restrictToOwner(const std::string& dir, std::string* why)
         acl
     };
 
-    std::wstring p = wide(dir);
-    if (SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                              nullptr, nullptr, acl, nullptr) != ERROR_SUCCESS)
+    std::wstring text = wide(dir);
+    if (SetNamedSecurityInfoW(text.data(), SE_FILE_OBJECT,
+                              DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, acl,
+                              nullptr) != ERROR_SUCCESS)
     {
         return fail(why, "cannot restrict " + dir);
     }
@@ -432,8 +434,8 @@ bool TrustedPath::shareReadOnly(const std::string& path, std::string* why)
         return fail(why, "cannot build the access list for " + path);
     }
 
-    std::wstring p = wide(path);
-    if (SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT,
+    std::wstring text = wide(path);
+    if (SetNamedSecurityInfoW(text.data(), SE_FILE_OBJECT,
                               OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION |
                                   PROTECTED_DACL_SECURITY_INFORMATION,
                               owner, nullptr, dacl, nullptr) != ERROR_SUCCESS)

@@ -45,9 +45,9 @@ Graphics::Graphics(int argc, char** argv, const QStringList& again)
 
     for (int i = 1; i < argc; ++i)
     {
-        if (const QString a = QString::fromLocal8Bit(argv[i]); !again.contains(a))
+        if (const QString local8Bit = QString::fromLocal8Bit(argv[i]); !again.contains(local8Bit))
         {
-            m_arguments << a;
+            m_arguments << local8Bit;
         }
     }
 }

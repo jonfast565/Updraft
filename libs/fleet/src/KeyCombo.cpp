@@ -12,33 +12,33 @@ namespace updraft::fleet
 std::optional<KeyCombo> KeyCombo::parse(std::string_view text)
 {
     const std::vector<std::string> parts = base::Text::split(text, '+');
-    KeyCombo c;
+    KeyCombo combo;
     for (std::size_t i = 0; i < parts.size(); ++i)
     {
-        const auto u = Keys::usage(parts[i]);
+        const auto usage = Keys::usage(parts[i]);
 
-        if (!u)
+        if (!usage)
         {
             return std::nullopt;
         }
 
-        if (std::find(c.modifiers.begin(), c.modifiers.end(), *u) != c.modifiers.end())
+        if (std::find(combo.modifiers.begin(), combo.modifiers.end(), *usage) != combo.modifiers.end())
         {
             return std::nullopt;
         }
 
         if (i + 1 == parts.size())
         {
-            c.key = *u;
-            return c;
+            combo.key = *usage;
+            return combo;
         }
 
-        if (!Keys::modifier(*u))
+        if (!Keys::modifier(*usage))
         {
             return std::nullopt;
         }
 
-        c.modifiers.push_back(*u);
+        combo.modifiers.push_back(*usage);
     }
 
     return std::nullopt;

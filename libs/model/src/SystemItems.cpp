@@ -92,17 +92,18 @@ std::string SystemItems::pathProblem(std::string_view system, std::string_view p
     {
         // A colon after the drive would name another stream of the file, and a dot or space at an end is dropped by
         // Windows: two names, one file.
-        std::string p = Text::replaceAll(path, "/", "\\");
+        std::string replaced = Text::replaceAll(path, "/", "\\");
 
-        const bool drive = p.size() > 3 && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) &&
-                           p[1] == ':' && p[2] == '\\';
-        if (!drive || !plainParts(std::string_view(p).substr(3), '\\') ||
-            p.find_first_of(":*?\"<>|", 3) != std::string::npos)
+        const bool drive = replaced.size() > 3 &&
+                           ((replaced[0] >= 'A' && replaced[0] <= 'Z') || (replaced[0] >= 'a' && replaced[0] <= 'z')) &&
+                           replaced[1] == ':' && replaced[2] == '\\';
+        if (!drive || !plainParts(std::string_view(replaced).substr(3), '\\') ||
+            replaced.find_first_of(":*?\"<>|", 3) != std::string::npos)
         {
             return "The whole path of a file, such as C:\\ProgramData\\app\\app.ini.";
         }
 
-        const auto parts = Text::split(std::string_view(p).substr(3), '\\');
+        const auto parts = Text::split(std::string_view(replaced).substr(3), '\\');
         const auto matches = [](const std::string& s)
         {
             return s.back() == '.' || s.back() == ' ' || s.find('~') != std::string::npos;
@@ -403,32 +404,32 @@ std::optional<SystemItem> SystemItems::entry(Kind kind, const std::string& name,
         }
     };
 
-    SystemItem i;
-    i.kind = kind;
-    i.name = name;
-    i.system = o["system"].asString();
+    SystemItem item;
+    item.kind = kind;
+    item.name = name;
+    item.system = o["system"].asString();
 
     if (kind == Kind::Registry || kind == Kind::Preference)
     {
-        i.type = o["type"].asString();
-        i.text = o["value"].asString();
+        item.type = o["type"].asString();
+        item.text = o["value"].asString();
     }
 
     const bool named = kind == Kind::Registry || kind == Kind::Preference ||
-                       std::find(systems().begin(), systems().end(), i.system) != systems().end();
+                       std::find(systems().begin(), systems().end(), item.system) != systems().end();
     std::string bad = !validName(name) ? "A name has at most 40 lower-case letters, digits, - and _."
                       : !o.isObject()  ? "It has no fields."
                       : !named         ? "Say for which system it is."
-                                       : readers.at(kind)(o, &i);
+                                       : readers.at(kind)(o, &item);
 
     if (bad.empty())
     {
-        bad = takenProblem(i);
+        bad = takenProblem(item);
     }
 
     if (bad.empty())
     {
-        return i;
+        return item;
     }
 
     *why = name.substr(0, 40) + ": " + bad;
@@ -500,29 +501,29 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
 
     for (const Ready& r : ItemTables::kReady)
     {
-        const Json& v = o[r.name];
+        const Json& one = o[r.name];
 
-        if (v.isNull() || v.asString() == "leave")
+        if (one.isNull() || one.asString() == "leave")
         {
             continue;
         }
 
-        SystemItem i;
-        i.kind = r.kind;
-        i.name = r.name;
+        SystemItem item;
+        item.kind = r.kind;
+        item.name = r.name;
         std::int64_t minutes = 0;
 
-        const bool good = r.kind == Kind::Firewall ? v.asString() == "on"
+        const bool good = r.kind == Kind::Firewall ? one.asString() == "on"
                           : r.kind == Kind::Updates
-                              ? v.asString() == "automatic"
-                              : Text::toInt64(v.asString(), &minutes) && minutes >= 1 && minutes <= 60;
+                              ? one.asString() == "automatic"
+                              : Text::toInt64(one.asString(), &minutes) && minutes >= 1 && minutes <= 60;
         if (!good)
         {
             return refuse(std::string("system.") + r.name + " can't be that");
         }
 
-        i.minutes = int(minutes);
-        all.items.push_back(std::move(i));
+        item.minutes = int(minutes);
+        all.items.push_back(std::move(item));
     }
 
     for (const Json& one : o["give_back"].array())
@@ -568,20 +569,20 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
                 continue;
             }
 
-            const auto i = entry(l.kind, name, one, say);
+            const auto currentEntry = entry(l.kind, name, one, say);
 
-            if (!i)
+            if (!currentEntry)
             {
                 return std::nullopt;
             }
 
-            const auto [other, fresh] = taken.emplace(i->about(), name);
+            const auto [other, fresh] = taken.emplace(currentEntry->about(), name);
             if (!fresh)
             {
                 return refuse(name + ": " + other->second + " is about the same.");
             }
 
-            all.items.push_back(*i);
+            all.items.push_back(*currentEntry);
         }
     }
 

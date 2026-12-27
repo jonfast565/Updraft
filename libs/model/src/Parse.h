@@ -19,8 +19,8 @@ public:
     // A whole number that fits an int, else `def` (absent, not a number, fractional or out of range).
     static int intOr(const base::Json& v, int def)
     {
-        const auto n = v.integer();
-        return n && *n >= INT32_MIN && *n <= INT32_MAX ? int(*n) : def;
+        const auto number = v.integer();
+        return number && *number >= INT32_MIN && *number <= INT32_MAX ? int(*number) : def;
     }
 
     static bool startsWith(std::string_view s, std::string_view prefix) { return s.substr(0, prefix.size()) == prefix; }

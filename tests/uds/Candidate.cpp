@@ -19,48 +19,48 @@ using namespace updraft::test::corpus;
 
 Candidate Candidate::of(const base::Json& r, Trees& trees, const Corpus& c)
 {
-    Candidate k;
+    Candidate candidate;
 
     if (!r["program"].isString())
     {
-        return k;
+        return candidate;
     }
 
-    const Replay p = Replay::prepare(r, trees, c);
+    const Replay replay = Replay::prepare(r, trees, c);
     std::string text = r["program"].asString();
-    k.key = base::Crypto::sha256Hex(r["target"].asString() + "\n" + text + "\n" + r["payloadTree"].dump());
-    k.payload = p.options.payloadDir;
-    k.includeRoot = p.options.includeRoot;
-    std::string filled = ::updraft::base::Text::replaceAll(::updraft::base::Text::replaceAll(text, "@PAY@", k.payload),
-                                                           "@INC@", k.includeRoot);
-    k.program = uds::Program::parse(filled);
+    candidate.key = base::Crypto::sha256Hex(r["target"].asString() + "\n" + text + "\n" + r["payloadTree"].dump());
+    candidate.payload = replay.options.payloadDir;
+    candidate.includeRoot = replay.options.includeRoot;
+    std::string filled = ::updraft::base::Text::replaceAll(
+        ::updraft::base::Text::replaceAll(text, "@PAY@", candidate.payload), "@INC@", candidate.includeRoot);
+    candidate.program = uds::Program::parse(filled);
 
-    if (k.program && !Eligible::program(*k.program))
+    if (candidate.program && !Eligible::program(*candidate.program))
     {
-        k.program.reset();
+        candidate.program.reset();
     }
 
-    return k;
+    return candidate;
 }
 
 Candidate Candidate::ofScript(const std::string& source, const std::string& target)
 {
-    Candidate k;
-    uds::CompileOptions o;
-    o.target = *uds::Target::parse(target);
-    const uds::CompileResult r = uds::compileSource("trap.uds", source, o);
+    Candidate candidate;
+    uds::CompileOptions options;
+    options.target = *uds::Target::parse(target);
+    const uds::CompileResult result = uds::compileSource("trap.uds", source, options);
 
-    if (!r.program)
+    if (!result.program)
     {
-        return k;
+        return candidate;
     }
 
-    k.key = base::Crypto::sha256Hex("trap\n" + target + "\n" + r.program->dump());
+    candidate.key = base::Crypto::sha256Hex("trap\n" + target + "\n" + result.program->dump());
 
-    if (Eligible::program(*r.program))
+    if (Eligible::program(*result.program))
     {
-        k.program = r.program;
+        candidate.program = result.program;
     }
 
-    return k;
+    return candidate;
 }

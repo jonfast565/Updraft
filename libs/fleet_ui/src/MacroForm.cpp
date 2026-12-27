@@ -273,17 +273,17 @@ void MacroForm::load(const Macro& m)
 
 Macro MacroForm::built() const
 {
-    Macro m;
-    m.name = m_name.toStdString();
-    m.display = m_display.toInt();
-    m.repeat = m_repeat.toInt();
+    Macro macro;
+    macro.name = m_name.toStdString();
+    macro.display = m_display.toInt();
+    macro.repeat = m_repeat.toInt();
 
     for (const Step& s : m_steps)
     {
-        m.steps.push_back(s.step);
+        macro.steps.push_back(s.step);
     }
 
-    return m;
+    return macro;
 }
 
 std::optional<Macro> MacroForm::macro() const
@@ -328,8 +328,8 @@ QString MacroForm::length() const
 // What a field may be, in a sentence.
 QString MacroForm::numberProblem(Number rule, double scale)
 {
-    const Macro::Range r = Macro::range(rule);
-    return tr("%1 to %2.").arg(plain(r.low * scale), plain(r.high * scale));
+    const Macro::Range range = Macro::range(rule);
+    return tr("%1 to %2.").arg(plain(range.low * scale), plain(range.high * scale));
 }
 
 std::optional<double> MacroForm::number(const QString& text, Number rule, double scale)
@@ -344,8 +344,8 @@ bool MacroForm::numbersHold(const Step& s)
     const auto& fields = fieldsOf(s.step.kind);
     const auto matches = [&](const Field& f)
     {
-        const auto t = s.typed.constFind(QLatin1String(f.name));
-        return t == s.typed.constEnd() || number(*t, f.rule, f.scale);
+        const auto constFind = s.typed.constFind(QLatin1String(f.name));
+        return constFind == s.typed.constEnd() || number(*constFind, f.rule, f.scale);
     };
 
     return std::ranges::all_of(fields, matches);
@@ -429,8 +429,8 @@ void MacroForm::edited()
     const QStringList names = kinds();
     for (std::size_t i = 0; i < m_steps.size(); ++i)
     {
-        const Step& s = m_steps[i];
-        QString why = problemOf(s);
+        const Step& step = m_steps[i];
+        QString why = problemOf(step);
 
         if (held && held->step == i)
         {
@@ -441,7 +441,7 @@ void MacroForm::edited()
         {
             {
                 "key",
-                s.key
+                step.key
             },
             {
                 "number",
@@ -449,11 +449,11 @@ void MacroForm::edited()
             },
             {
                 "what",
-                names[int(s.step.kind)]
+                names[int(step.step.kind)]
             },
             {
                 "words",
-                words(s.step)
+                words(step.step)
             },
             {
                 "problem",
@@ -494,15 +494,15 @@ void MacroForm::showNumbers()
 {
     QList<QVariantMap> rows;
 
-    const Step* s = now();
-    if (s)
+    const Step* step = now();
+    if (step)
     {
-        for (const Field& f : fieldsOf(s->step.kind))
+        for (const Field& f : fieldsOf(step->step.kind))
         {
             const QString name = QLatin1String(f.name);
-            const double value = f.real ? s->step.*f.real : double(s->step.*f.whole);
-            const QString text = s->typed.value(name, plain(value * f.scale));
-            const bool bad = s->typed.contains(name) && !number(text, f.rule, f.scale);
+            const double value = f.real ? step->step.*f.real : double(step->step.*f.whole);
+            const QString text = step->typed.value(name, plain(value * f.scale));
+            const bool bad = step->typed.contains(name) && !number(text, f.rule, f.scale);
             rows << QVariantMap
             {
                 {
@@ -535,36 +535,36 @@ void MacroForm::showNumbers()
 // A number that is none stays in its field, and the step is wrong until it is one.
 void MacroForm::setNumber(const QString& field, const QString& text)
 {
-    Step* s = now();
+    Step* step = now();
 
-    if (!s)
+    if (!step)
     {
         return;
     }
 
-    const auto& fields = fieldsOf(s->step.kind);
+    const auto& fields = fieldsOf(step->step.kind);
     const auto matches = [&](const Field& x)
     {
         return field == QLatin1String(x.name);
     };
 
-    const auto f = std::ranges::find_if(fields, matches);
+    const auto found = std::ranges::find_if(fields, matches);
 
-    if (f == fields.end())
+    if (found == fields.end())
     {
         return;
     }
 
-    s->typed[field] = text;
+    step->typed[field] = text;
 
-    const auto v = number(text, f->rule, f->scale);
-    if (v && f->real)
+    const auto currentNumber = number(text, found->rule, found->scale);
+    if (currentNumber && found->real)
     {
-        s->step.*f->real = *v;
+        step->step.*found->real = *currentNumber;
     }
-    else if (v)
+    else if (currentNumber)
     {
-        s->step.*f->whole = int(*v);
+        step->step.*found->whole = int(*currentNumber);
     }
 
     edited();
@@ -624,9 +624,9 @@ void MacroForm::setKey(int index)
         return;
     }
 
-    KeyCombo& c = now()->step.keys;
-    c.key = all[std::size_t(index)];
-    std::erase(c.modifiers, c.key);
+    KeyCombo& combo = now()->step.keys;
+    combo.key = all[std::size_t(index)];
+    std::erase(combo.modifiers, combo.key);
     edited();
 }
 
@@ -639,10 +639,10 @@ QList<int> MacroForm::held() const
         return out;
     }
 
-    const auto& m = now()->step.keys.modifiers;
+    const auto& modifiers = now()->step.keys.modifiers;
     for (int i = 0; i < int(std::size(kModifiers)); ++i)
     {
-        if (std::ranges::find(m, kModifiers[i]) != m.end())
+        if (std::ranges::find(modifiers, kModifiers[i]) != modifiers.end())
         {
             out << i;
         }
@@ -658,10 +658,10 @@ void MacroForm::toggleModifier(int index)
         return;
     }
 
-    auto& m = now()->step.keys.modifiers;
-    if (std::erase(m, kModifiers[index]) == 0 && now()->step.keys.key != kModifiers[index])
+    auto& modifiers = now()->step.keys.modifiers;
+    if (std::erase(modifiers, kModifiers[index]) == 0 && now()->step.keys.key != kModifiers[index])
     {
-        m.push_back(kModifiers[index]);
+        modifiers.push_back(kModifiers[index]);
     }
 
     edited();
@@ -669,14 +669,14 @@ void MacroForm::toggleModifier(int index)
 
 void MacroForm::record(const QString& combo)
 {
-    const auto c = KeyCombo::parse(combo.toStdString());
+    const auto parsedCombo = KeyCombo::parse(combo.toStdString());
 
-    if (!now() || !c)
+    if (!now() || !parsedCombo)
     {
         return;
     }
 
-    now()->step.keys = *c;
+    now()->step.keys = *parsedCombo;
 
     if (now()->step.kind != Kind::Key)
     {
@@ -710,9 +710,10 @@ QString MacroForm::keyText() const
 
 QString MacroForm::keyProblem() const
 {
-    const Step* s = now();
-    const int row = s ? m_rows.rowOf(s->key) : -1;
-    const bool keyed = s && (s->step.kind == Kind::Key || s->step.kind == Kind::Press || s->step.kind == Kind::Release);
+    const Step* step = now();
+    const int row = step ? m_rows.rowOf(step->key) : -1;
+    const bool keyed =
+        step && (step->step.kind == Kind::Key || step->step.kind == Kind::Press || step->step.kind == Kind::Release);
     return keyed && row >= 0 ? m_rows.rows()[row].value(QStringLiteral("problem")).toString() : QString();
 }
 
@@ -758,34 +759,34 @@ void MacroForm::add(int kind)
         return;
     }
 
-    MacroStep s;
-    s.kind = Kind(kind);
+    MacroStep step;
+    step.kind = Kind(kind);
 
-    if (s.kind == Kind::Move)
+    if (step.kind == Kind::Move)
     {
-        s.x = s.y = 0.5;
+        step.x = step.y = 0.5;
     }
 
-    if (s.kind == Kind::Wait)
+    if (step.kind == Kind::Wait)
     {
-        s.ms = 500;
+        step.ms = 500;
     }
 
-    if (s.kind == Kind::Scroll)
+    if (step.kind == Kind::Scroll)
     {
-        s.dy = 3;
+        step.dy = 3;
     }
 
-    if (s.kind == Kind::Drag)
+    if (step.kind == Kind::Drag)
     {
-        s.x = s.y = 0.25;
-        s.toX = s.toY = 0.75;
-        s.ms = 400;
+        step.x = step.y = 0.25;
+        step.toX = step.toY = 0.75;
+        step.ms = 400;
     }
 
     const auto where = at() < 0 ? m_steps.end() : m_steps.begin() + at() + 1;
     const QString key = QString::number(++m_nextKey);
-    m_steps.insert(where, { key, s, {} });
+    m_steps.insert(where, { key, step, {} });
     setChosen(key);
 }
 
@@ -813,9 +814,9 @@ void MacroForm::move(int by)
         return;
     }
 
-    Step s = std::move(m_steps[std::size_t(from)]);
+    Step step = std::move(m_steps[std::size_t(from)]);
     m_steps.erase(m_steps.begin() + from);
-    m_steps.insert(m_steps.begin() + to, std::move(s));
+    m_steps.insert(m_steps.begin() + to, std::move(step));
     edited();
 }
 
@@ -831,10 +832,10 @@ void MacroForm::open()
     std::string why;
 
     const auto text = base::Fs::readFile(path.toStdString(), 8 * 1024 * 1024, &why);
-    const auto m = text ? Macro::parse(*text, &why) : std::nullopt;
-    if (m)
+    const auto macro = text ? Macro::parse(*text, &why) : std::nullopt;
+    if (macro)
     {
-        return load(*m);
+        return load(*macro);
     }
 
     m_problem = tr("That file can't be used: %1.").arg(QString::fromStdString(why));
@@ -843,8 +844,8 @@ void MacroForm::open()
 
 void MacroForm::save()
 {
-    const auto m = macro();
-    const QString path = m ? m_pick(true, m_name + QStringLiteral(".json")) : QString();
+    const auto currentMacro = macro();
+    const QString path = currentMacro ? m_pick(true, m_name + QStringLiteral(".json")) : QString();
 
     if (path.isEmpty())
     {
@@ -852,8 +853,9 @@ void MacroForm::save()
     }
 
     std::string why;
-    const bool ok = base::Fs::writeFileAtomic(path.toStdString(), Macro::pretty(*m), base::Fs::Access::Private,
-                                              &why); // what was typed is in it
+    const bool ok =
+        base::Fs::writeFileAtomic(path.toStdString(), Macro::pretty(*currentMacro), base::Fs::Access::Private,
+                                  &why); // what was typed is in it
     m_problem = ok ? QString() : tr("Couldn't save it: %1.").arg(QString::fromStdString(why));
     emit changed();
 }

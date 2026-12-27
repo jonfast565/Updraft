@@ -53,8 +53,8 @@ public:
     std::optional<base::TimePoint> bootedAt() const
     {
         const auto stat = base::Fs::readFile(m_root + "/proc/stat", 4 * kToolOutput);
-        const auto s = stat ? PostureParser::bootSeconds(*stat) : std::nullopt;
-        return s ? std::optional(fromUnix(*s)) : std::nullopt;
+        const auto bootSeconds = stat ? PostureParser::bootSeconds(*stat) : std::nullopt;
+        return bootSeconds ? std::optional(fromUnix(*bootSeconds)) : std::nullopt;
     }
 
 private:

@@ -77,9 +77,9 @@ Frame frameOf(ImagePtr image, std::vector<Rect> dirty = {})
 fleet::Macro macro(const std::string& steps, const std::string& head = {})
 {
     std::string why;
-    auto m = fleet::Macro::parse(R"({"name":"m",)" + head + R"("steps":)" + steps + "}", &why);
-    REQUIRE_MESSAGE(m, why);
-    return *m;
+    auto macro = fleet::Macro::parse(R"({"name":"m",)" + head + R"("steps":)" + steps + "}", &why);
+    REQUIRE_MESSAGE(macro, why);
+    return *macro;
 }
 
 std::string recorded(MacroRecorder& r)
@@ -94,55 +94,55 @@ class TstDesk
 public:
     void bothSidesAgreeAndShowTheSameCode()
     {
-        Pair p;
-        UPDRAFT_COMPARE(p.host.code, p.viewer.code);
-        UPDRAFT_COMPARE(p.host.code.size(), std::size_t(6));
-        UPDRAFT_COMPARE(*p.viewer.channel.open(p.host.channel.seal("one")), std::string("one"));
-        UPDRAFT_COMPARE(*p.viewer.channel.open(p.host.channel.seal("")), std::string());
-        UPDRAFT_COMPARE(*p.host.channel.open(p.viewer.channel.seal("back")), std::string("back"));
+        Pair pair;
+        UPDRAFT_COMPARE(pair.host.code, pair.viewer.code);
+        UPDRAFT_COMPARE(pair.host.code.size(), std::size_t(6));
+        UPDRAFT_COMPARE(*pair.viewer.channel.open(pair.host.channel.seal("one")), std::string("one"));
+        UPDRAFT_COMPARE(*pair.viewer.channel.open(pair.host.channel.seal("")), std::string());
+        UPDRAFT_COMPARE(*pair.host.channel.open(pair.viewer.channel.seal("back")), std::string("back"));
         // another key, or another transcript, gives another channel and another code
-        auto other = Handshake::viewer(Handshake::KeyPair::make(), p.h.publicKey, "t");
-        const auto moved = Handshake::viewer(p.v, p.h.publicKey, "u");
-        REQUIRE(!p.host.channel.open("short"));
-        REQUIRE(!other->channel.open(p.host.channel.seal("x")));
-        REQUIRE(moved->code != p.viewer.code);
-        REQUIRE(!Handshake::host(p.h, std::string(32, '\0'), "t")); // a key that would fix the shared secret
-        REQUIRE(!Handshake::host(p.h, "short", "t"));
+        auto other = Handshake::viewer(Handshake::KeyPair::make(), pair.h.publicKey, "t");
+        const auto moved = Handshake::viewer(pair.v, pair.h.publicKey, "u");
+        REQUIRE(!pair.host.channel.open("short"));
+        REQUIRE(!other->channel.open(pair.host.channel.seal("x")));
+        REQUIRE(moved->code != pair.viewer.code);
+        REQUIRE(!Handshake::host(pair.h, std::string(32, '\0'), "t")); // a key that would fix the shared secret
+        REQUIRE(!Handshake::host(pair.h, "short", "t"));
     }
 
     void replayReorderDropAndTamperingAreRefused()
     {
-        Pair p;
-        const std::string a = p.host.channel.seal("a");
-        const std::string b = p.host.channel.seal("b");
-        const std::string c = p.host.channel.seal("c");
-        REQUIRE(!p.viewer.channel.open(b)); // out of order
-        REQUIRE(p.viewer.channel.open(a));
-        REQUIRE(!p.viewer.channel.open(a)); // again
-        REQUIRE(!p.viewer.channel.open(c)); // b went missing
+        Pair pair;
+        const std::string sealed = pair.host.channel.seal("a");
+        const std::string text = pair.host.channel.seal("b");
+        const std::string otherSealed = pair.host.channel.seal("c");
+        REQUIRE(!pair.viewer.channel.open(text)); // out of order
+        REQUIRE(pair.viewer.channel.open(sealed));
+        REQUIRE(!pair.viewer.channel.open(sealed));      // again
+        REQUIRE(!pair.viewer.channel.open(otherSealed)); // b went missing
 
-        for (std::size_t i = 0; i < b.size(); ++i)
+        for (std::size_t i = 0; i < text.size(); ++i)
         {
-            std::string bad = b;
+            std::string bad = text;
             bad[i] = char(bad[i] ^ 1);
-            REQUIRE(!p.viewer.channel.open(bad));
+            REQUIRE(!pair.viewer.channel.open(bad));
         }
 
-        REQUIRE(!p.host.channel.open(a));  // its own words sent back
-        REQUIRE(p.viewer.channel.open(b)); // none of that moved the counter
+        REQUIRE(!pair.host.channel.open(sealed)); // its own words sent back
+        REQUIRE(pair.viewer.channel.open(text));  // none of that moved the counter
     }
 
     // The console says three lines for each notch of the wheel; the machine turns its own by one.
     void threeLinesAreANotch()
     {
         UPDRAFT_COMPARE(WheelNotches::of(3), 1.0);
-        WheelNotches w;
-        UPDRAFT_COMPARE(w.add(3), 1);
-        UPDRAFT_COMPARE(w.add(-6), -2);
-        UPDRAFT_COMPARE(w.add(1), 0);
-        UPDRAFT_COMPARE(w.add(1.5), 0);
-        UPDRAFT_COMPARE(w.add(1), 1);
-        UPDRAFT_COMPARE(w.add(-3), 0); // half a line was left
+        WheelNotches notches;
+        UPDRAFT_COMPARE(notches.add(3), 1);
+        UPDRAFT_COMPARE(notches.add(-6), -2);
+        UPDRAFT_COMPARE(notches.add(1), 0);
+        UPDRAFT_COMPARE(notches.add(1.5), 0);
+        UPDRAFT_COMPARE(notches.add(1), 1);
+        UPDRAFT_COMPARE(notches.add(-3), 0); // half a line was left
     }
 
     void messagesReadBack()
@@ -150,7 +150,7 @@ public:
         using M = Messages;
         const std::string data(1000, 'd');
 
-        M::Welcome w
+        M::Welcome welcome
         {
             Scope::Control,
             true,
@@ -190,7 +190,7 @@ public:
                 "{}"
             },
             M::StopMacro{},
-            w,
+            welcome,
             M::Video
             {
                 5,
@@ -266,7 +266,7 @@ public:
     {
         using M = Messages;
 
-        M::Welcome w
+        M::Welcome welcome
         {
             Scope::View,
             false,
@@ -278,24 +278,24 @@ public:
             false
         };
 
-        M::Welcome plain = w;
+        M::Welcome plain = welcome;
         plain.lighter = false;
 
-        M::Ready r
+        M::Ready ready
         {
             { Codec::Tiles },
             30
         };
 
-        M::Ready light = r;
+        M::Ready light = ready;
         light.lighter = true;
-        UPDRAFT_COMPARE(Wire::encode(light).size(), Wire::encode(r).size() + 1);
-        UPDRAFT_COMPARE(Wire::encode(w).size(), Wire::encode(plain).size() + 1);
-        REQUIRE(!std::get<M::Ready>(*Wire::decode(Wire::encode(r))).lighter);
+        UPDRAFT_COMPARE(Wire::encode(light).size(), Wire::encode(ready).size() + 1);
+        UPDRAFT_COMPARE(Wire::encode(welcome).size(), Wire::encode(plain).size() + 1);
+        REQUIRE(!std::get<M::Ready>(*Wire::decode(Wire::encode(ready))).lighter);
         REQUIRE(std::get<M::Ready>(*Wire::decode(Wire::encode(light))).lighter);
-        REQUIRE(!std::get<M::Welcome>(*Wire::decode(Wire::encode(w))).pointerApart);
-        w.pointerApart = true;
-        REQUIRE(std::get<M::Welcome>(*Wire::decode(Wire::encode(w))).pointerApart);
+        REQUIRE(!std::get<M::Welcome>(*Wire::decode(Wire::encode(welcome))).pointerApart);
+        welcome.pointerApart = true;
+        REQUIRE(std::get<M::Welcome>(*Wire::decode(Wire::encode(welcome))).pointerApart);
 
         const M::Moves moves
         {
@@ -357,8 +357,8 @@ public:
 
         for (const auto& [x, y] : { std::pair{ 0.5, 0.5 }, { 1.0, 0.0 }, { 0.25, 0.999 } })
         {
-            const auto e = there.follow(0, here.stepTo(x, y));
-            REQUIRE((e && std::abs(e->x - x) < 1e-5 && std::abs(e->y - y) < 1e-5));
+            const auto follow = there.follow(0, here.stepTo(x, y));
+            REQUIRE((follow && std::abs(follow->x - x) < 1e-5 && std::abs(follow->y - y) < 1e-5));
         }
 
         REQUIRE(!there.follow(0, { 65535, 0 }));
@@ -372,14 +372,14 @@ public:
             told.push_back(std::move(p));
         };
 
-        PointerTeller t(sink);
+        PointerTeller teller(sink);
         const auto look = std::make_shared<Pointer::Look>();
-        t.tell(true, 0, 0, 101, 51, look);
-        t.tell(true, 0, 0, 101, 51);
-        t.tell(true, 50, 50, 101, 51);
+        teller.tell(true, 0, 0, 101, 51, look);
+        teller.tell(true, 0, 0, 101, 51);
+        teller.tell(true, 50, 50, 101, 51);
         REQUIRE((told.size() == 2 && told[1].x == 0.5 && told[1].y == 1.0 && !told[1].look));
-        t.tell(false, 9, 9, 101, 51);
-        t.tell(false, 20, 9, 101, 51); // hidden is hidden
+        teller.tell(false, 9, 9, 101, 51);
+        teller.tell(false, 20, 9, 101, 51); // hidden is hidden
         REQUIRE((told.size() == 3 && !told[2].visible));
 
         // Linux with nobody there: which pixel points is learned from where input put it.
@@ -402,18 +402,18 @@ public:
 
     void pointersArePackedAndOpened()
     {
-        PointerShape s; // a text cursor, which inverts what is behind it
-        s.width = 5;
-        s.height = 8;
-        s.argb.assign(40, 0);
-        s.invert.assign(40, 0);
+        PointerShape shape; // a text cursor, which inverts what is behind it
+        shape.width = 5;
+        shape.height = 8;
+        shape.argb.assign(40, 0);
+        shape.invert.assign(40, 0);
 
         for (std::size_t y = 0; y < 8; ++y)
         {
-            s.invert[y * 5 + 2] = 1;
+            shape.invert[y * 5 + 2] = 1;
         }
 
-        const auto look = PointerPack::look(s, 2, 4);
+        const auto look = PointerPack::look(shape, 2, 4);
         const auto packed = PointerPack::pack(*look);
         const auto back = PointerPack::open(*packed);
         REQUIRE((back && samePixels(*back->image, *look->image) && back->hotX == 2 && back->hotY == 4));
@@ -443,29 +443,29 @@ public:
         int second = 0;
         const auto show = [&](const std::shared_ptr<Picture>& now)
         {
-            const auto p = enc.encode({ now, {}, start + std::chrono::seconds(second++) }, false, &err);
-            REQUIRE_MESSAGE(p, err);
-            const ImagePtr shown = dec.decode(*p, &err);
+            const auto encoded = enc.encode({ now, {}, start + std::chrono::seconds(second++) }, false, &err);
+            REQUIRE_MESSAGE(encoded, err);
+            const ImagePtr shown = dec.decode(*encoded, &err);
             REQUIRE_MESSAGE(shown, err);
             REQUIRE(samePixels(*shown, *now));
-            return p->data.size();
+            return encoded->data.size();
         };
 
-        const auto a = TestDesktop::pattern(1000, 700, 0, 0);
-        const auto b = TestDesktop::pattern(1000, 700, 20, 0);
-        show(a);
-        const std::size_t first = show(b);
-        show(a);
-        const std::size_t again = show(b);
+        const auto pattern = TestDesktop::pattern(1000, 700, 0, 0);
+        const auto otherPattern = TestDesktop::pattern(1000, 700, 20, 0);
+        show(pattern);
+        const std::size_t first = show(otherPattern);
+        show(pattern);
+        const std::size_t again = show(otherPattern);
         REQUIRE_MESSAGE((enc.last().kept > 50 && again * 5 < first), again << " of " << first);
 
         // the pattern's "text" goes up by a line with each picture
-        auto moved = std::make_shared<Picture>(*b);
+        auto moved = std::make_shared<Picture>(*otherPattern);
 
         for (int y = 0; y < 640; ++y)
         {
-            std::memcpy(moved->data() + y * moved->stride(), b->pixels() + (y + 37) * b->stride(),
-                        std::size_t(b->stride()));
+            std::memcpy(moved->data() + y * moved->stride(), otherPattern->pixels() + (y + 37) * otherPattern->stride(),
+                        std::size_t(otherPattern->stride()));
         }
 
         show(moved);
@@ -473,12 +473,12 @@ public:
                         enc.last().copied << " copied, " << enc.last().fresh << " fresh");
 
         // Drawn by nobody but the one who has the pictures before.
-        const auto p = enc.encode({ a, {}, start + std::chrono::seconds(second) }, false, &err);
+        const auto encoded = enc.encode({ pattern, {}, start + std::chrono::seconds(second) }, false, &err);
         KeptTilesDecoder late;
-        REQUIRE(!late.decode(*p, &err));
-        const auto key = enc.encode({ a, {}, start + std::chrono::seconds(second) }, true, &err);
+        REQUIRE(!late.decode(*encoded, &err));
+        const auto key = enc.encode({ pattern, {}, start + std::chrono::seconds(second) }, true, &err);
         REQUIRE((key->key && late.decode(*key, &err)));
-        REQUIRE(!late.decode(*p, &err)); // its shelf is empty
+        REQUIRE(!late.decode(*encoded, &err)); // its shelf is empty
     }
 
     void tilesAreLosslessAndSmall()
@@ -490,11 +490,11 @@ public:
         for (int i = 0; i < 6; ++i)
         {
             const auto now = TestDesktop::pattern(1000, 700, i, 0);
-            const auto p =
+            const auto encoded =
                 enc.encode(frameOf(now, i ? TestDesktop::changed(1000, 700, i) : std::vector<Rect>{}), false, &err);
-            REQUIRE_MESSAGE(p, err);
-            UPDRAFT_COMPARE(p->key, i == 0);
-            const ImagePtr shown = dec.decode(*p, &err);
+            REQUIRE_MESSAGE(encoded, err);
+            UPDRAFT_COMPARE(encoded->key, i == 0);
+            const ImagePtr shown = dec.decode(*encoded, &err);
             REQUIRE_MESSAGE(shown, err);
             REQUIRE(samePixels(*shown, *now));
         }
@@ -551,7 +551,7 @@ public:
                 }
             }
 
-            Packet p
+            Packet packet
             {
                 Codec::RunTiles,
                 true,
@@ -560,10 +560,10 @@ public:
                 {}
             };
 
-            tiles.add(&p.data, 0, rgb.data(), w, h);
-            REQUIRE(p.data.size() <= RunTiles::kMaxTile);
+            tiles.add(&packet.data, 0, rgb.data(), w, h);
+            REQUIRE(packet.data.size() <= RunTiles::kMaxTile);
             RunTilesDecoder dec;
-            ImagePtr shown = dec.decode(p, &err);
+            ImagePtr shown = dec.decode(packet, &err);
             REQUIRE_MESSAGE(shown, err);
             const auto pixel = [&shown](std::size_t i)
             {
@@ -581,9 +581,9 @@ public:
                 continue;
             }
 
-            p.data.clear();
-            tiles.add(&p.data, 0, numbers.data(), palette.data(), w, h);
-            shown = dec.decode(p, &err);
+            packet.data.clear();
+            tiles.add(&packet.data, 0, numbers.data(), palette.data(), w, h);
+            shown = dec.decode(packet, &err);
             REQUIRE_MESSAGE(shown, err);
 
             for (std::size_t i = 0; i < rgb.size(); ++i)
@@ -667,20 +667,20 @@ public:
 
         for (int i = 0; i < 8; ++i)
         {
-            const auto p = enc->encode(frameOf(TestDesktop::pattern(1280, 720, i, 0)), i == 5, &err);
-            REQUIRE_MESSAGE(p, err);
+            const auto encoded = enc->encode(frameOf(TestDesktop::pattern(1280, 720, i, 0)), i == 5, &err);
+            REQUIRE_MESSAGE(encoded, err);
 
-            if (p->data.empty())
+            if (encoded->data.empty())
             {
                 continue;
             }
 
             if (i == 0 || i == 5)
             {
-                REQUIRE(p->key);
+                REQUIRE(encoded->key);
             }
 
-            shown = dec->decode(*p, &err);
+            shown = dec->decode(*encoded, &err);
             REQUIRE_MESSAGE(shown, err);
         }
 
@@ -783,15 +783,16 @@ public:
 
         UPDRAFT_COMPARE(H264Headers(1920, 1080, 60).level(), 42);
         UPDRAFT_COMPARE(H264Headers(3840, 2160, 60).level(), 52);
-        BitWriter w; // no start code inside a unit
+        BitWriter writer; // no start code inside a unit
 
         for (int i = 0; i < 5; ++i)
         {
-            w.bits(0, 8);
+            writer.bits(0, 8);
         }
 
-        const auto u = H264Headers::unit(1, w);
-        REQUIRE((AnnexB::units(u.bytes).size() == 1 && u.count == u.bytes.size() * 8 && u.bytes.size() == 5 + 5 + 2));
+        const auto unit = H264Headers::unit(1, writer);
+        REQUIRE((AnnexB::units(unit.bytes).size() == 1 && unit.count == unit.bytes.size() * 8 &&
+                 unit.bytes.size() == 5 + 5 + 2));
     }
 
     void keysMapBothWays()
@@ -852,20 +853,20 @@ public:
             }
         };
 
-        Pacer p(60, true);
+        Pacer pacer(60, true);
         auto now = Clock::now();
         std::uint32_t frame = 0;
-        const auto best = p.quality();
-        run(p, now, frame, 120, 15);
-        REQUIRE(p.quality() == best);
-        run(p, now, frame, 60, 200);
-        REQUIRE(p.quality().bitrate < best.bitrate);
-        UPDRAFT_COMPARE(p.quality().scale, 1.0); // the picture only gets smaller after that
-        run(p, now, frame, 600, 900);
-        UPDRAFT_COMPARE(p.quality().fps, 15);
-        UPDRAFT_COMPARE(p.quality().scale, 0.5);
-        run(p, now, frame, 6000, 15);
-        REQUIRE(p.quality() == best);
+        const auto best = pacer.quality();
+        run(pacer, now, frame, 120, 15);
+        REQUIRE(pacer.quality() == best);
+        run(pacer, now, frame, 60, 200);
+        REQUIRE(pacer.quality().bitrate < best.bitrate);
+        UPDRAFT_COMPARE(pacer.quality().scale, 1.0); // the picture only gets smaller after that
+        run(pacer, now, frame, 600, 900);
+        UPDRAFT_COMPARE(pacer.quality().fps, 15);
+        UPDRAFT_COMPARE(pacer.quality().scale, 0.5);
+        run(pacer, now, frame, 6000, 15);
+        REQUIRE(pacer.quality() == best);
         Pacer lossless(30, false);
         UPDRAFT_COMPARE(lossless.quality().fps, 30);
         lossless.sent(1, now);
@@ -875,35 +876,35 @@ public:
 
     void timelineIsExactAndReleasesEverything()
     {
-        const auto m = macro(
+        const auto currentMacro = macro(
             R"([{"move":[0.5,0.5],"ms":80},{"click":"left","count":2},{"press":"shift"},{"key":"ctrl+shift+p"},{"release":"shift"},
             {"text":"aé\n"},{"drag":[[0,0],[1,1]],"ms":40},{"scroll":[1,-2]},{"wait":70}])");
-        const auto t = MacroTimeline::expand(m);
+        const auto expanded = MacroTimeline::expand(currentMacro);
         HeldInput held;
         int last = 0;
         std::string typed;
 
-        for (const auto& e : t)
+        for (const auto& e : expanded)
         {
             REQUIRE(e.atMs >= last);
             last = e.atMs;
             held.note(e.event);
             typed += e.event.text;
-            REQUIRE(e.atMs <= m.durationMs());
+            REQUIRE(e.atMs <= currentMacro.durationMs());
         }
 
         REQUIRE(held.empty());
-        UPDRAFT_COMPARE(typed, std::string("aé")); // the new line is the Enter key
-        UPDRAFT_COMPARE(t.front().atMs, 80);       // from an unknown place it arrives at the end
+        UPDRAFT_COMPARE(typed, std::string("aé"));  // the new line is the Enter key
+        UPDRAFT_COMPARE(expanded.front().atMs, 80); // from an unknown place it arrives at the end
         int shifts = 0;
 
-        for (const auto& e : t)
+        for (const auto& e : expanded)
         {
             shifts += e.event.kind == Kind::Key && e.event.usage == fleet::Keys::kShift;
         }
 
         UPDRAFT_COMPARE(shifts, 2); // the combination leaves the held key alone
-        const auto from = MacroTimeline::expand(m, MacroTimeline::Point
+        const auto from = MacroTimeline::expand(currentMacro, MacroTimeline::Point
         {
             0,
             0
@@ -914,37 +915,37 @@ public:
 
     void playerKeepsTime()
     {
-        TestDesktop d;
+        TestDesktop desktop;
         std::string err;
-        d.open(Scope::Control, &err);
-        const auto m = macro(R"([{"key":"a"},{"wait":100},{"key":"b"},{"wait":60}])", R"("repeat":2,)");
+        desktop.open(Scope::Control, &err);
+        const auto currentMacro = macro(R"([{"key":"a"},{"wait":100},{"key":"b"},{"wait":60}])", R"("repeat":2,)");
         const auto start = Clock::now();
-        const auto r = MacroPlayer(d).play(m);
+        const auto play = MacroPlayer(desktop).play(currentMacro);
         const auto took = Clock::now() - start;
-        UPDRAFT_COMPARE(r.reason, std::string("done"));
-        UPDRAFT_COMPARE(r.steps, 8);
-        UPDRAFT_COMPARE(r.keys, 4);
-        const auto in = d.injected();
+        UPDRAFT_COMPARE(play.reason, std::string("done"));
+        UPDRAFT_COMPARE(play.steps, 8);
+        UPDRAFT_COMPARE(play.keys, 4);
+        const auto in = desktop.injected();
         UPDRAFT_COMPARE(in.size(), std::size_t(8));
         // the third piece (b goes down) is due 150 ms in: never early, and late only by the machine's own delays
         const auto at = in[2].at - start;
         REQUIRE(at >= milliseconds(150));
         REQUIRE(at < milliseconds(230));
-        REQUIRE(took >= milliseconds(m.durationMs()));
+        REQUIRE(took >= milliseconds(currentMacro.durationMs()));
     }
 
     void everyEndLetsGo()
     {
-        const auto m = macro(R"([{"press":"shift"},{"wait":5000},{"release":"shift"}])");
+        const auto currentMacro = macro(R"([{"press":"shift"},{"wait":5000},{"release":"shift"}])");
         const auto play = [&](TestDesktop& d, const std::function<void(MacroPlayer&)>& meanwhile)
         {
             std::string err;
             d.open(Scope::Control, &err);
-            MacroPlayer p(d);
-            p.setPauseLimit(milliseconds(150));
+            MacroPlayer player(d);
+            player.setPauseLimit(milliseconds(150));
             const auto work = [&]
             {
-                return p.play(m);
+                return player.play(currentMacro);
             };
 
             auto done = std::async(std::launch::async, work);
@@ -954,40 +955,40 @@ public:
             };
 
             REQUIRE(test::Wait::until(hasTyped));
-            meanwhile(p);
-            const auto r = done.get();
+            meanwhile(player);
+            const auto otherDone = done.get();
             REQUIRE(d.holdsNothing());
-            return r;
+            return otherDone;
         };
 
-        TestDesktop a;
-        TestDesktop b;
-        TestDesktop c;
-        TestDesktop e;
+        TestDesktop desktop;
+        TestDesktop testDesktop;
+        TestDesktop otherDesktop;
+        TestDesktop nextDesktop;
         const auto stopHere = [](MacroPlayer& p)
         {
             p.stop("ended-here");
         };
 
-        UPDRAFT_COMPARE(play(a, stopHere).reason, std::string("ended-here"));
+        UPDRAFT_COMPARE(play(desktop, stopHere).reason, std::string("ended-here"));
         const auto lockSession = [&](MacroPlayer&)
         {
-            b.setSession(SessionState::Locked);
+            testDesktop.setSession(SessionState::Locked);
         };
 
-        UPDRAFT_COMPARE(play(b, lockSession).reason, std::string("locked"));
+        UPDRAFT_COMPARE(play(testDesktop, lockSession).reason, std::string("locked"));
         const auto useLocally = [&](MacroPlayer&)
         {
             std::this_thread::sleep_for(milliseconds(350));
-            c.useLocally();
+            otherDesktop.useLocally();
         };
 
-        UPDRAFT_COMPARE(play(c, useLocally).reason, std::string("interrupted"));
-        e.refuseInput(true);
+        UPDRAFT_COMPARE(play(otherDesktop, useLocally).reason, std::string("interrupted"));
+        nextDesktop.refuseInput(true);
         const auto ignoreStart = [](MacroPlayer&) {};
-        const auto r = play(e, ignoreStart);
-        UPDRAFT_COMPARE(r.reason, std::string("input"));
-        UPDRAFT_COMPARE(r.steps, 0);
+        const auto currentPlay = play(nextDesktop, ignoreStart);
+        UPDRAFT_COMPARE(currentPlay.reason, std::string("input"));
+        UPDRAFT_COMPARE(currentPlay.steps, 0);
     }
 
     void continueGoesOnWhereItStopped()
@@ -1001,11 +1002,11 @@ public:
             isPaused = s.paused;
         };
 
-        MacroPlayer q(d2, progress);
-        q.setPauseLimit(std::chrono::seconds(10));
+        MacroPlayer player(d2, progress);
+        player.setPauseLimit(std::chrono::seconds(10));
         const auto work = [&]
         {
-            return q.play(macro(R"([{"press":"shift"},{"wait":700},{"key":"a"},{"release":"shift"}])"));
+            return player.play(macro(R"([{"press":"shift"},{"wait":700},{"key":"a"},{"release":"shift"}])"));
         };
 
         auto second = std::async(std::launch::async, work);
@@ -1018,7 +1019,7 @@ public:
 
         REQUIRE(test::Wait::until(done));
         std::this_thread::sleep_for(milliseconds(50));
-        q.resume();
+        player.resume();
         UPDRAFT_COMPARE(second.get().reason, std::string("done"));
         int downs = 0;
 
@@ -1036,7 +1037,7 @@ public:
     {
         for (const bool paused : { false, true })
         {
-            TestDesktop d;
+            TestDesktop desktop;
             std::promise<MacroPlayer::Progress> done;
             const auto start = Clock::now();
             const auto ended = [&](const auto& p)
@@ -1044,54 +1045,54 @@ public:
                 done.set_value(p);
             };
 
-            MacroRun run(d, macro(R"([{"press":"shift"},{"wait":60000},{"release":"shift"}])"), milliseconds(700), {},
-                         ended);
+            MacroRun run(desktop, macro(R"([{"press":"shift"},{"wait":60000},{"release":"shift"}])"), milliseconds(700),
+                         {}, ended);
             run.start();
 
             if (paused)
             {
                 std::this_thread::sleep_for(milliseconds(400));
-                d.useLocally();
+                desktop.useLocally();
             }
 
-            auto f = done.get_future();
-            REQUIRE(f.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
-            UPDRAFT_COMPARE(f.get().reason, std::string("expired"));
+            auto result = done.get_future();
+            REQUIRE(result.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+            UPDRAFT_COMPARE(result.get().reason, std::string("expired"));
             REQUIRE(Clock::now() - start < milliseconds(3000));
-            REQUIRE(d.holdsNothing());
+            REQUIRE(desktop.holdsNothing());
         }
     }
 
     void noStepAfterALock()
     {
-        TestDesktop d;
+        TestDesktop desktop;
         std::string err;
-        d.open(Scope::Control, &err);
-        const auto m = macro(R"([{"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}])");
-        MacroPlayer p(d);
+        desktop.open(Scope::Control, &err);
+        const auto currentMacro = macro(R"([{"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}])");
+        MacroPlayer player(desktop);
         const auto work = [&]
         {
-            return p.play(m);
+            return player.play(currentMacro);
         };
 
         auto done = std::async(std::launch::async, work);
         const auto hasTypedMore = [&]
         {
-            return d.injected().size() > 5;
+            return desktop.injected().size() > 5;
         };
 
         REQUIRE(test::Wait::until(hasTypedMore));
-        d.setSession(SessionState::Locked);
-        const std::size_t then = d.injected().size();
+        desktop.setSession(SessionState::Locked);
+        const std::size_t then = desktop.injected().size();
         UPDRAFT_COMPARE(done.get().reason, std::string("locked"));
-        REQUIRE(d.injected().size() <= then + 1);
+        REQUIRE(desktop.injected().size() <= then + 1);
     }
 
     void whatIsNotLetGoStaysToBeLetGo()
     {
-        HeldInput h;
-        h.note(InputEvent::key(0x04, true));
-        h.note(InputEvent::press(MouseButton::Left, true));
+        HeldInput input;
+        input.note(InputEvent::key(0x04, true));
+        input.note(InputEvent::press(MouseButton::Left, true));
         int asked = 0;
         const auto version = [&](const InputEvent& e)
         {
@@ -1100,69 +1101,69 @@ public:
             return e.kind == Kind::Button;
         };
 
-        h.release(version);
+        input.release(version);
         UPDRAFT_COMPARE(asked, 2);
-        const auto left = h.takeReleases();
+        const auto left = input.takeReleases();
         UPDRAFT_COMPARE(left.size(), std::size_t(1));
         UPDRAFT_COMPARE(int(left[0].usage), 0x04);
     }
 
     void recorderWritesWhatAPersonWould()
     {
-        auto t = Clock::now();
-        const auto after = [&t](int ms)
+        auto now = Clock::now();
+        const auto after = [&now](int ms)
         {
-            return t += milliseconds(ms);
+            return now += milliseconds(ms);
         };
 
-        MacroRecorder r;
-        r.add(InputEvent::move(0, 0.1, 0.1), t);
-        r.add(InputEvent::move(0, 0.5, 0.25), after(10));
+        MacroRecorder recorder;
+        recorder.add(InputEvent::move(0, 0.1, 0.1), now);
+        recorder.add(InputEvent::move(0, 0.5, 0.25), after(10));
 
         for (int i = 0; i < 2; ++i)
         {
-            r.add(InputEvent::press(MouseButton::Left, true), after(60));
-            r.add(InputEvent::press(MouseButton::Left, false), after(40));
+            recorder.add(InputEvent::press(MouseButton::Left, true), after(60));
+            recorder.add(InputEvent::press(MouseButton::Left, false), after(40));
         }
 
-        r.add(InputEvent::key(fleet::Keys::kCtrl, true), after(200));
-        r.add(InputEvent::key(0x06, true), after(20));
-        r.add(InputEvent::key(0x06, true), after(5)); // the viewer's auto-repeat
-        r.add(InputEvent::key(0x06, false), after(20));
-        r.add(InputEvent::key(fleet::Keys::kCtrl, false), after(20));
-        r.add(InputEvent::press(MouseButton::Left, true), after(10));
-        r.add(InputEvent::move(0, 0.75, 0.5), after(100));
-        r.add(InputEvent::press(MouseButton::Left, false), after(100));
-        r.add(InputEvent::scroll(0, 1), after(10));
-        r.add(InputEvent::scroll(0, 2), after(10));
-        const std::string got = recorded(r);
+        recorder.add(InputEvent::key(fleet::Keys::kCtrl, true), after(200));
+        recorder.add(InputEvent::key(0x06, true), after(20));
+        recorder.add(InputEvent::key(0x06, true), after(5)); // the viewer's auto-repeat
+        recorder.add(InputEvent::key(0x06, false), after(20));
+        recorder.add(InputEvent::key(fleet::Keys::kCtrl, false), after(20));
+        recorder.add(InputEvent::press(MouseButton::Left, true), after(10));
+        recorder.add(InputEvent::move(0, 0.75, 0.5), after(100));
+        recorder.add(InputEvent::press(MouseButton::Left, false), after(100));
+        recorder.add(InputEvent::scroll(0, 1), after(10));
+        recorder.add(InputEvent::scroll(0, 2), after(10));
+        const std::string got = recorded(recorder);
         UPDRAFT_COMPARE(
             got,
             std::string(
                 R"([{"move":[0.5,0.25]},{"click":"left","count":2},{"wait":200},{"key":"ctrl+c"},{"drag":[[0.5,0.25],[0.75,0.5]],"ms":200},{"scroll":[0,3]}])"));
 
         MacroRecorder held; // shift around a click stays a press and a release
-        held.add(InputEvent::key(fleet::Keys::kShift, true), t);
+        held.add(InputEvent::key(fleet::Keys::kShift, true), now);
         held.add(InputEvent::press(MouseButton::Left, true), after(10));
         held.add(InputEvent::press(MouseButton::Left, false), after(10));
         held.add(InputEvent::key(0x04, true), after(10));
-        const auto m = held.finish("x"); // still held at the end
+        const auto result = held.finish("x"); // still held at the end
         std::string why;
-        REQUIRE_MESSAGE(fleet::Macro::parse(fleet::Macro::pretty(*m), &why), why << fleet::Macro::pretty(*m));
-        REQUIRE(m->steps.front().kind == fleet::MacroStep::Kind::Press);
+        REQUIRE_MESSAGE(fleet::Macro::parse(fleet::Macro::pretty(*result), &why), why << fleet::Macro::pretty(*result));
+        REQUIRE(result->steps.front().kind == fleet::MacroStep::Kind::Press);
         REQUIRE(!MacroRecorder().finish("empty"));
     }
 
     void scaledPicturesKeepTheirColours()
     {
-        Picture p(8, 8);
+        Picture picture(8, 8);
 
         for (int i = 0; i < 64; ++i)
         {
-            std::memcpy(p.data() + i * 4, "\x10\x20\x30\xFF", 4);
+            std::memcpy(picture.data() + i * 4, "\x10\x20\x30\xFF", 4);
         }
 
-        const auto half = Picture::scaled(p, 5, 3);
+        const auto half = Picture::scaled(picture, 5, 3);
         for (int i = 0; i < 15; ++i)
         {
             UPDRAFT_COMPARE(std::memcmp(half->pixels() + i * 4, "\x10\x20\x30\xFF", 4), 0);
@@ -1174,54 +1175,55 @@ public:
     {
         using A = LocalHold::Answer;
         using std::chrono::milliseconds;
-        LocalHold h;
-        auto t = Clock::now();
+        LocalHold hold;
+        auto now = Clock::now();
         const auto press = [&](std::uint32_t code, bool escape = false)
         {
-            const auto a = h.key(code, escape, true, t);
-            h.key(code, escape, false, t);
-            return a;
+            const auto key = hold.key(code, escape, true, now);
+            hold.key(code, escape, false, now);
+            return key;
         };
 
-        REQUIRE((press(4) == A::Passes && h.other(t) == A::Passes && h.since() == Clock::time_point{}));
-        REQUIRE(h.key(5, false, true, t) == A::Passes); // down when it begins: its release still counts
-        h.set(true, t);
-        REQUIRE((h.on(t) && h.since() == t));
-        REQUIRE(h.key(5, false, false, t) == A::Passes);
-        REQUIRE(h.key(77, false, false, t) == A::Passes); // one nobody knew about
-        REQUIRE((press(4) == A::Swallowed && h.other(t) == A::Swallowed && h.button(1, true, t) == A::Swallowed));
-        h.set(false, t);
-        REQUIRE((h.button(1, false, t) == A::Swallowed &&
-                 h.button(1, true, t) == A::Passes)); // no release without its press
+        REQUIRE((press(4) == A::Passes && hold.other(now) == A::Passes && hold.since() == Clock::time_point{}));
+        REQUIRE(hold.key(5, false, true, now) == A::Passes); // down when it begins: its release still counts
+        hold.set(true, now);
+        REQUIRE((hold.on(now) && hold.since() == now));
+        REQUIRE(hold.key(5, false, false, now) == A::Passes);
+        REQUIRE(hold.key(77, false, false, now) == A::Passes); // one nobody knew about
+        REQUIRE(
+            (press(4) == A::Swallowed && hold.other(now) == A::Swallowed && hold.button(1, true, now) == A::Swallowed));
+        hold.set(false, now);
+        REQUIRE((hold.button(1, false, now) == A::Swallowed &&
+                 hold.button(1, true, now) == A::Passes)); // no release without its press
         // it lapses when nobody renews it
-        h.set(true, t);
-        t += LocalHold::kLapse - milliseconds(1);
-        REQUIRE(h.on(t));
-        h.set(true, t);
-        t += LocalHold::kLapse - milliseconds(1);
-        REQUIRE(h.on(t));
-        t += milliseconds(1);
-        REQUIRE((!h.on(t) && press(4) == A::Passes));
+        hold.set(true, now);
+        now += LocalHold::kLapse - milliseconds(1);
+        REQUIRE(hold.on(now));
+        hold.set(true, now);
+        now += LocalHold::kLapse - milliseconds(1);
+        REQUIRE(hold.on(now));
+        now += milliseconds(1);
+        REQUIRE((!hold.on(now) && press(4) == A::Passes));
         // three times Escape: not one that is held down, not slowly, and nothing between them
-        h.set(true, t);
+        hold.set(true, now);
 
         for (int i = 0; i < 10; ++i)
         {
-            REQUIRE(h.key(1, true, true, t) == A::Swallowed);
+            REQUIRE(hold.key(1, true, true, now) == A::Swallowed);
         }
 
-        h.key(1, true, false, t);
-        t += LocalHold::kOutWithin + milliseconds(1);
-        h.set(true, t);
+        hold.key(1, true, false, now);
+        now += LocalHold::kOutWithin + milliseconds(1);
+        hold.set(true, now);
         REQUIRE((press(1, true) == A::Swallowed && press(1, true) == A::Swallowed && press(4) == A::Swallowed &&
                  press(1, true) == A::Swallowed && press(1, true) == A::Swallowed));
         REQUIRE(press(1, true) == A::Out);
-        REQUIRE((!h.on(t) && press(4) == A::Passes)); // at once, whatever the session does
-        h.set(true, t);
-        REQUIRE(!h.on(t)); // and it does not begin again by itself
-        h.set(false, t);
-        h.set(true, t);
-        REQUIRE(h.on(t));
+        REQUIRE((!hold.on(now) && press(4) == A::Passes)); // at once, whatever the session does
+        hold.set(true, now);
+        REQUIRE(!hold.on(now)); // and it does not begin again by itself
+        hold.set(false, now);
+        hold.set(true, now);
+        REQUIRE(hold.on(now));
     }
 };
 

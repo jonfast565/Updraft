@@ -33,7 +33,7 @@ bool ClientGrantStore::createTables() const
 
 ClientGrant ClientGrantStore::read(const db::Row& r)
 {
-    ClientGrant g
+    ClientGrant grant
     {
         r.text(0),
         r.text(1),
@@ -52,10 +52,10 @@ ClientGrant ClientGrantStore::read(const db::Row& r)
     const auto scopes = AccessKey::scopesFrom(r.text(7));
     if (scopes && ClientGrant::allowed(*scopes))
     {
-        g.scopes = *scopes; // a row that says more than it can opens nothing
+        grant.scopes = *scopes; // a row that says more than it can opens nothing
     }
 
-    return g;
+    return grant;
 }
 
 std::string ClientGrantStore::add(ClientGrant g) const
@@ -148,18 +148,18 @@ std::optional<ClientGrant> ClientGrantStore::byAccess(const std::string& token, 
         return std::nullopt;
     }
 
-    const auto r = m_db.queryRow(
+    const auto row = m_db.queryRow(
         "SELECT " + kCols +
             " FROM auth_grants g JOIN auth_grant_tokens t ON t.grant_id = g.id WHERE t.token_hash = ? AND t.expires > ?",
         { AccountStore::hashOf(token), now });
 
-    if (!r)
+    if (!row)
     {
         return std::nullopt;
     }
 
-    const ClientGrant g = read(*r);
-    return g.over(now) ? std::nullopt : std::optional(g);
+    const ClientGrant grant = read(*row);
+    return grant.over(now) ? std::nullopt : std::optional(grant);
 }
 
 std::optional<ClientGrantStore::Shown> ClientGrantStore::byRefresh(const std::string& token) const
@@ -172,25 +172,25 @@ std::optional<ClientGrantStore::Shown> ClientGrantStore::byRefresh(const std::st
         return std::nullopt;
     }
 
-    const auto r = m_db.queryRow("SELECT " + kCols + ", g.turn_hash FROM auth_grants g WHERE g.family_hash = ?",
-                                 { AccountStore::hashOf(family) });
+    const auto row = m_db.queryRow("SELECT " + kCols + ", g.turn_hash FROM auth_grants g WHERE g.family_hash = ?",
+                                   { AccountStore::hashOf(family) });
 
-    if (!r)
+    if (!row)
     {
         return std::nullopt;
     }
 
     return Shown
     {
-        read(*r),
-        base::Secret::equal(r->text(12), AccountStore::hashOf(turn))
+        read(*row),
+        base::Secret::equal(row->text(12), AccountStore::hashOf(turn))
     };
 }
 
 std::optional<ClientGrant> ClientGrantStore::byId(const std::string& id) const
 {
-    const auto r = m_db.queryRow("SELECT " + kCols + " FROM auth_grants g WHERE g.id = ?", { id });
-    return r ? std::optional(read(*r)) : std::nullopt;
+    const auto row = m_db.queryRow("SELECT " + kCols + " FROM auth_grants g WHERE g.id = ?", { id });
+    return row ? std::optional(read(*row)) : std::nullopt;
 }
 
 std::vector<ClientGrant> ClientGrantStore::of(const std::string& account) const

@@ -69,8 +69,8 @@ public:
 
     std::string systemName() const override
     {
-        const std::string v = systemVersion();
-        return v.empty() ? v : "Mac OS X " + v;
+        const std::string text = systemVersion();
+        return text.empty() ? text : "Mac OS X " + text;
     }
 
     std::vector<Listed> list(const std::string& folder) override;

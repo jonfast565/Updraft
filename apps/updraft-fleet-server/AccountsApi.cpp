@@ -55,8 +55,8 @@ std::string AccountsApi::iso(std::int64_t seconds)
 
 std::string AccountsApi::bearer(const updraft::http::Request& r)
 {
-    const std::string h = r.header("authorization");
-    return h.starts_with("Bearer ") ? h.substr(7) : std::string();
+    const std::string header = r.header("authorization");
+    return header.starts_with("Bearer ") ? header.substr(7) : std::string();
 }
 
 Json AccountsApi::bodyOf(const updraft::http::Request& r)
@@ -276,8 +276,8 @@ std::string AccountsApi::idIn(const Request& r, std::size_t segment)
 
 std::string AccountsApi::clientLabel(const Json& body)
 {
-    const std::string& c = body["client"].asString();
-    return AccountRules::checkDisplayName(c).empty() ? c : std::string();
+    const std::string& client = body["client"].asString();
+    return AccountRules::checkDisplayName(client).empty() ? client : std::string();
 }
 
 void AccountsApi::record(const std::string& kind, const Request& r, const std::string& subject,
@@ -315,7 +315,7 @@ Caller AccountsApi::personFor(const std::string& token) const
         return {};
     }
 
-    Caller c
+    Caller caller
     {
         Caller::Kind::Person,
         *account,
@@ -325,15 +325,15 @@ Caller AccountsApi::personFor(const std::string& token) const
 
     if (session->renewBy != 0 && now >= session->renewBy)
     {
-        c.kind = Caller::Kind::Lapsed;
+        caller.kind = Caller::Kind::Lapsed;
     }
 
     if (byPassword)
     {
-        c.owes = owedBy(*account);
+        caller.owes = owedBy(*account);
     }
 
-    return c;
+    return caller;
 }
 
 MayApprove AccountsApi::mayApprove(const Caller& c) const
@@ -451,19 +451,19 @@ Caller AccountsApi::program(const Request& r) const
             return {};
         }
 
-        Caller c;
-        c.kind = Caller::Kind::Program;
-        c.client = true;
-        c.account = held->second;
+        Caller caller;
+        caller.kind = Caller::Kind::Program;
+        caller.client = true;
+        caller.account = held->second;
 
-        c.key =
+        caller.key =
         {
             held->first.id, held->first.account, held->first.name, held->first.scopes, held->first.created,
             held->first.lastUsed, held->first.expires
         };
 
-        c.owes = held->first.method == "password" ? owedBy(c.account) : std::string();
-        return c;
+        caller.owes = held->first.method == "password" ? owedBy(caller.account) : std::string();
+        return caller;
     }
 
     const auto key = safeChannel(r) && m_admin.accessKeysOn() ? m_keys.bySecret(bearer(r)) : std::nullopt;
@@ -487,12 +487,12 @@ Caller AccountsApi::program(const Request& r) const
         m_keys.used(key->id, now);
     }
 
-    Caller c;
-    c.kind = Caller::Kind::Program;
-    c.account = *account;
-    c.key = *key;
-    c.owes = owedBy(*account);
-    return c;
+    Caller caller;
+    caller.kind = Caller::Kind::Program;
+    caller.account = *account;
+    caller.key = *key;
+    caller.owes = owedBy(*account);
+    return caller;
 }
 
 bool AccountsApi::stillAllowed(Role role, const std::string& account, const std::string& session) const
@@ -502,9 +502,9 @@ bool AccountsApi::stillAllowed(Role role, const std::string& account, const std:
         return m_admin.sharedTokenOn();
     }
 
-    const auto a = m_store.byId(account);
+    const auto found = m_store.byId(account);
 
-    if (!a || !a->enabled || !Roles::covers(a->role, role))
+    if (!found || !found->enabled || !Roles::covers(found->role, role))
     {
         return false;
     }
@@ -520,7 +520,7 @@ bool AccountsApi::stillAllowed(Role role, const std::string& account, const std:
         // a company sign-in is confirmed again by the console's next request, so a little late is not yet gone
         const bool confirmed = s.renewBy == 0 || now < s.renewBy + kRenewalGrace;
         return now < s.expires && now < s.lastUsed + m_opt.idleSeconds && confirmed &&
-               ((s.method == "password" && passwordAllowed(*a) && owedBy(*a).empty()) ||
+               ((s.method == "password" && passwordAllowed(*found) && owedBy(*found).empty()) ||
                 (s.method == "sso" && m_sso != nullptr)); // a code step opens nothing
     }
 
@@ -1040,11 +1040,12 @@ void AccountsApi::signInCode(const ResponderPtr& s, const Request& r, const Call
         return refuse(s, detail == "too many codes" ? 429 : 401, why, Json().set("restart", last));
     }
 
-    const Challenge c = it->second;
-    m_store.endSession(account->id, c.row);
+    const Challenge challenge = it->second;
+    m_store.endSession(account->id, challenge.row);
     m_challenges.erase(it);
     openSession(*account, "password",
-                { .account = account->id, .detail = detail, .device = c.device, .confirmed = true }, c.client, s, r);
+                { .account = account->id, .detail = detail, .device = challenge.device, .confirmed = true },
+                challenge.client, s, r);
 }
 
 void AccountsApi::openSession(const Account& a, const std::string& method, const SignInMethod::Result& result,
@@ -1055,7 +1056,7 @@ void AccountsApi::openSession(const Account& a, const std::string& method, const
     m_store.dropExpired(now, now - m_opt.idleSeconds);
     const std::string token = AccountStore::newToken();
 
-    Session n
+    Session session
     {
         .account = a.id,
         .method = method,
@@ -1070,17 +1071,17 @@ void AccountsApi::openSession(const Account& a, const std::string& method, const
     // Without a refresh token the provider cannot be asked again, so the session is simply short.
     if (method == "sso" && result.refresh.empty())
     {
-        n.expires = now + span;
+        session.expires = now + span;
     }
 
     if (method == "sso" && !result.refresh.empty())
     {
-        n.renewBy = now + span;
-        n.refresh = updraft::base::Crypto::toBase64(
+        session.renewBy = now + span;
+        session.refresh = updraft::base::Crypto::toBase64(
             Secret::seal(result.refresh, Secret::deriveKey(token, kRefreshPurpose), a.id));
     }
 
-    if (m_store.addSession(n, token).empty())
+    if (m_store.addSession(session, token).empty())
     {
         return refuse(s, 503, "The session could not be stored. Try again.");
     }
@@ -1113,34 +1114,34 @@ void AccountsApi::openSession(const Account& a, const std::string& method, const
 void AccountsApi::replaceSession(const Caller& before, const std::string& detail, const ResponderPtr& s,
                                  const Request& r)
 {
-    const Account a = *m_store.byId(before.account.id);
+    const Account account = *m_store.byId(before.account.id);
 
     if (before.session.method == "password")
     {
-        return openSession(a, "password", { .detail = detail, .device = "kept" }, before.session.client, s, r);
+        return openSession(account, "password", { .detail = detail, .device = "kept" }, before.session.client, s, r);
     }
 
     // A company session stays one: the provider goes on being asked, with the refresh token sealed under the new token.
     const std::string token = AccountStore::newToken();
-    Session n = before.session;
-    n.lastUsed = m_opt.now();
+    Session session = before.session;
+    session.lastUsed = m_opt.now();
 
-    if (!n.refresh.empty())
+    if (!session.refresh.empty())
     {
-        const auto sealed = updraft::base::Crypto::fromBase64Up(n.refresh, 32 * 1024);
+        const auto sealed = updraft::base::Crypto::fromBase64Up(session.refresh, 32 * 1024);
         const auto refresh =
-            sealed ? Secret::open(*sealed, Secret::deriveKey(bearer(r), kRefreshPurpose), a.id) : std::nullopt;
+            sealed ? Secret::open(*sealed, Secret::deriveKey(bearer(r), kRefreshPurpose), account.id) : std::nullopt;
 
         if (!refresh)
         {
             return refuse(s, 401, "Done. Sign in again.");
         }
 
-        n.refresh =
-            updraft::base::Crypto::toBase64(Secret::seal(*refresh, Secret::deriveKey(token, kRefreshPurpose), a.id));
+        session.refresh = updraft::base::Crypto::toBase64(
+            Secret::seal(*refresh, Secret::deriveKey(token, kRefreshPurpose), account.id));
     }
 
-    if (m_store.addSession(n, token).empty())
+    if (m_store.addSession(session, token).empty())
     {
         return refuse(s, 503, "Done, but the session could not be stored. Sign in again.");
     }
@@ -1151,43 +1152,43 @@ void AccountsApi::replaceSession(const Caller& before, const std::string& detail
 
 Json AccountsApi::describe(const Caller& c) const
 {
-    Json o;
+    Json json;
 
     if (c.kind == Caller::Kind::SharedToken)
     {
-        return o.set("shared", true)
+        return json.set("shared", true)
             .set("user", "")
             .set("display_name", "Shared admin token")
             .set("role", "admin")
             .set("owes", "");
     }
 
-    const Account& a = c.account;
+    const Account& account = c.account;
     const std::int64_t now = m_opt.now();
-    o.set("shared", false)
-        .set("user", a.name)
-        .set("display_name", a.displayName)
-        .set("role", Roles::name(a.role))
+    json.set("shared", false)
+        .set("user", account.name)
+        .set("display_name", account.displayName)
+        .set("role", Roles::name(account.role))
         .set("owes", c.owes)
         .set("method", c.session.method)
-        .set("two_factor", a.secondFactor())
-        .set("recovery_codes_left", m_store.recoveryCodesLeft(a.id))
-        .set("has_password", !a.password.empty())
-        .set("operator_key", a.operatorKey)
+        .set("two_factor", account.secondFactor())
+        .set("recovery_codes_left", m_store.recoveryCodesLeft(account.id))
+        .set("has_password", !account.password.empty())
+        .set("operator_key", account.operatorKey)
         .set("expires", iso(c.session.expires))
         .set("session", c.session.id);
 
     if (c.session.renewBy)
     {
-        o.set("renew_in", std::max<std::int64_t>(0, c.session.renewBy - now));
+        json.set("renew_in", std::max<std::int64_t>(0, c.session.renewBy - now));
     }
 
     if (!c.session.amr.empty())
     {
-        o.set("amr", c.session.amr);
+        json.set("amr", c.session.amr);
     }
 
-    return o;
+    return json;
 }
 
 void AccountsApi::whoAmI(const ResponderPtr& s, const Request&, const Caller& c)
@@ -1254,9 +1255,9 @@ void AccountsApi::startCompany(const Request& r, const std::string& challenge,
 
 std::string AccountsApi::connectProblem(const std::string& token) const
 {
-    const Caller c = personFor(token);
+    const Caller caller = personFor(token);
 
-    if (c.kind != Caller::Kind::Person || !c.owes.empty())
+    if (caller.kind != Caller::Kind::Person || !caller.owes.empty())
     {
         return "This sign-in is over. Start again in the program.";
     }
@@ -1266,7 +1267,7 @@ std::string AccountsApi::connectProblem(const std::string& token) const
         return "An admin has turned off access for programs.";
     }
 
-    if (c.session.method == "password" && !c.account.issuer.empty())
+    if (caller.session.method == "password" && !caller.account.issuer.empty())
     {
         return "This account signs in through the company. Start again in the program, and use that.";
     }
@@ -1282,11 +1283,11 @@ ClientGrants::Allowed AccountsApi::connect(const std::string& token, const Clien
         return { {}, std::move(why) };
     }
 
-    const Caller c = personFor(token);
+    const Caller caller = personFor(token);
 
     if (asked.scopes.contains(KeyScope::Sign))
     {
-        if (const auto no = unsure(c))
+        if (const auto no = unsure(caller))
         {
             return
             {
@@ -1297,13 +1298,13 @@ ClientGrants::Allowed AccountsApi::connect(const std::string& token, const Clien
         }
     }
 
-    const auto allowed =
-        m_clients.allow(c.account, c.session,
-                        c.session.method == "sso" ? providerToken(c.session, token) : std::string(), asked, address);
+    const auto allowed = m_clients.allow(
+        caller.account, caller.session,
+        caller.session.method == "sso" ? providerToken(caller.session, token) : std::string(), asked, address);
 
     if (!allowed.code.empty())
     {
-        m_store.endSession(c.account.id, c.session.id);
+        m_store.endSession(caller.account.id, caller.session.id);
     }
 
     return allowed;
@@ -1515,15 +1516,16 @@ Json AccountsApi::clientJson(const ClientGrant& g, const Caller& c) const
 
 bool AccountsApi::endClient(const std::string& id, const Request& r, const Caller& c)
 {
-    const auto g = m_clients.store().byId(id);
+    const auto found = m_clients.store().byId(id);
 
-    if (!g || (g->account != c.account.id && !Roles::covers(c.role(), Role::Admin)) || !m_clients.store().remove(id))
+    if (!found || (found->account != c.account.id && !Roles::covers(c.role(), Role::Admin)) ||
+        !m_clients.store().remove(id))
     {
         return false;
     }
 
-    const auto owner = m_store.byId(g->account);
-    m_admin.record("client-ended", by(r, c), owner ? owner->name : std::string(), g->name);
+    const auto owner = m_store.byId(found->account);
+    m_admin.record("client-ended", by(r, c), owner ? owner->name : std::string(), found->name);
     return true;
 }
 
@@ -1609,15 +1611,15 @@ void AccountsApi::makeAccessKey(const ResponderPtr& s, const Request& r, const C
 
     auto then = [this, s, r, c](const Json& body, const Account& a)
     {
-        AccessKey k;
+        AccessKey key;
 
-        if (const std::string why = keyProblem(body, a, &k); !why.empty())
+        if (const std::string why = keyProblem(body, a, &key); !why.empty())
         {
             return refuse(s, 400, why);
         }
 
         const std::string secret = AccessKey::newSecret();
-        const std::string id = m_keys.add(k, secret);
+        const std::string id = m_keys.add(key, secret);
 
         if (id.empty())
         {
@@ -1625,8 +1627,8 @@ void AccountsApi::makeAccessKey(const ResponderPtr& s, const Request& r, const C
         }
 
         m_admin.record("access-key-made", by(r, c), a.name,
-                       k.name + ": " + AccessKey::scopesText(k.scopes) + ", until " + iso(k.expires));
-        done(s, Json().set("id", id).set("key", secret).set("expires", iso(k.expires)));
+                       key.name + ": " + AccessKey::scopesText(key.scopes) + ", until " + iso(key.expires));
+        done(s, Json().set("id", id).set("key", secret).set("expires", iso(key.expires)));
     };
 
     withPassword(s, r, c, "password", std::move(then));
@@ -1639,20 +1641,20 @@ void AccountsApi::endAccessKey(const ResponderPtr& s, const Request& r, const Ca
         return done(s);
     }
 
-    const auto k = m_keys.byId(idIn(r, 3));
+    const auto found = m_keys.byId(idIn(r, 3));
 
-    if (!k || (k->account != c.account.id && !Roles::covers(c.role(), Role::Admin)))
+    if (!found || (found->account != c.account.id && !Roles::covers(c.role(), Role::Admin)))
     {
         return refuse(s, 404, "There is no such access key.");
     }
 
-    if (!m_keys.remove(k->id))
+    if (!m_keys.remove(found->id))
     {
         return refuse(s, 503, "The access key could not be removed. Try again.");
     }
 
-    const auto owner = m_store.byId(k->account);
-    m_admin.record("access-key-ended", by(r, c), owner ? owner->name : std::string(), k->name);
+    const auto owner = m_store.byId(found->account);
+    m_admin.record("access-key-ended", by(r, c), owner ? owner->name : std::string(), found->name);
     done(s);
 }
 
@@ -1872,8 +1874,8 @@ void AccountsApi::endOwnSession(const ResponderPtr& s, const Request& r, const C
 
 Json AccountsApi::accountJson(const Account& a)
 {
-    Json o;
-    return o.set("id", a.id)
+    Json json;
+    return json.set("id", a.id)
         .set("user", a.name)
         .set("display_name", a.displayName)
         .set("role", Roles::name(a.role))
@@ -1958,8 +1960,8 @@ void AccountsApi::createAccount(const ResponderPtr& s, const Request& r, const C
 
 bool AccountsApi::stillAdmin(const Request& r) const
 {
-    const Caller c = whoIs(r);
-    return c.kind == Caller::Kind::Person && c.owes.empty() && c.role() == Role::Admin;
+    const Caller caller = whoIs(r);
+    return caller.kind == Caller::Kind::Person && caller.owes.empty() && caller.role() == Role::Admin;
 }
 
 // One change per request, so each is done or not: {"role"} or {"enabled"} or {"display_name"} or {"operator_key"} or
@@ -2022,9 +2024,9 @@ void AccountsApi::resetPassword(const ResponderPtr& s, const Request& r, const C
 {
     const std::string id = idIn(r, 3);
     const std::string password = AccountRules::normalPassword(bodyOf(r)["password"].asString());
-    const auto a = m_store.byId(id);
+    const auto found = m_store.byId(id);
 
-    if (!a)
+    if (!found)
     {
         return refuse(s, 404, "There is no such account.");
     }
@@ -2034,12 +2036,12 @@ void AccountsApi::resetPassword(const ResponderPtr& s, const Request& r, const C
         return refuse(s, 409, "Change your own password under My account, with the current one.");
     }
 
-    if (a->role == Role::Admin && !sure(s, c))
+    if (found->role == Role::Admin && !sure(s, c))
     {
         return; // whoever has it could sign as them
     }
 
-    if (const std::string why = AccountRules::checkPassword(password, a->name); !why.empty())
+    if (const std::string why = AccountRules::checkPassword(password, found->name); !why.empty())
     {
         return refuse(s, 400, why);
     }
@@ -2070,7 +2072,7 @@ void AccountsApi::resetSecondFactor(const ResponderPtr& s, const Request& r, con
         return refuse(s, 409, "Turn your own second factor off under My account, with a code.");
     }
 
-    if (const auto a = m_store.byId(id); a && a->role == Role::Admin && !sure(s, c))
+    if (const auto found = m_store.byId(id); found && found->role == Role::Admin && !sure(s, c))
     {
         return;
     }
@@ -2084,7 +2086,7 @@ void AccountsApi::linkAccount(const ResponderPtr& s, const Request& r, const Cal
 
     for (const std::string& id : { idIn(r, 3), from })
     {
-        if (const auto a = m_store.byId(id); a && a->role == Role::Admin && !sure(s, c))
+        if (const auto found = m_store.byId(id); found && found->role == Role::Admin && !sure(s, c))
         {
             return;
         }
@@ -2100,43 +2102,43 @@ void AccountsApi::accountSessions(const ResponderPtr& s, const Request& r, const
 
 void AccountsApi::endAccountSession(const ResponderPtr& s, const Request& r, const Caller& c)
 {
-    const auto a = m_store.byId(idIn(r, 3));
+    const auto found = m_store.byId(idIn(r, 3));
 
-    if (!a || !m_store.endSession(a->id, idIn(r, 5)))
+    if (!found || !m_store.endSession(found->id, idIn(r, 5)))
     {
         return refuse(s, 404, "There is no such session.");
     }
 
-    m_admin.record("session-ended", by(r, c), a->name, "revoked");
+    m_admin.record("session-ended", by(r, c), found->name, "revoked");
     done(s);
 }
 
 void AccountsApi::settings(const ResponderPtr& s, const Request&, const Caller&)
 {
-    Json o;
-    o.set("shared_token", m_admin.sharedTokenOn() && !m_opt.adminToken.empty())
+    Json json;
+    json.set("shared_token", m_admin.sharedTokenOn() && !m_opt.adminToken.empty())
         .set("shared_token_configured", !m_opt.adminToken.empty())
         .set("sso_only", m_admin.ssoOnly())
         .set("access_keys", m_admin.accessKeysOn());
 
     for (const Role role : { Role::Viewer, Role::Operator, Role::Admin })
     {
-        o.set(std::string("require_2fa_") + Roles::name(role), m_admin.secondFactorRequired(role));
+        json.set(std::string("require_2fa_") + Roles::name(role), m_admin.secondFactorRequired(role));
     }
 
-    o.set("sso", Json());
+    json.set("sso", Json());
 
     if (m_sso)
     {
-        o.set("sso", Json()
-                         .set("name", m_sso->config().name)
-                         .set("issuer", m_sso->config().issuer)
-                         .set("session_minutes", m_sso->config().sessionMinutes)
-                         .set("public_url", m_sso->config().publicUrl)
-                         .set("redirect_uri", "http://127.0.0.1" + m_sso->config().redirectPath()));
+        json.set("sso", Json()
+                            .set("name", m_sso->config().name)
+                            .set("issuer", m_sso->config().issuer)
+                            .set("session_minutes", m_sso->config().sessionMinutes)
+                            .set("public_url", m_sso->config().publicUrl)
+                            .set("redirect_uri", "http://127.0.0.1" + m_sso->config().redirectPath()));
     }
 
-    done(s, std::move(o));
+    done(s, std::move(json));
 }
 
 bool AccountsApi::loosens(const std::map<std::string, bool>& settings) const

@@ -55,23 +55,23 @@ QList<SelectorModel::One> SelectorModel::known(const QJsonArray& machines, const
 
     for (const QJsonValue& v : machines)
     {
-        const QJsonObject m = v.toObject();
+        const QJsonObject object = v.toObject();
 
-        for (const QJsonValue& g : m.value(u"host_groups").toArray())
+        for (const QJsonValue& g : object.value(u"host_groups").toArray())
         {
             ++groups[g.toString()];
         }
 
-        for (const QJsonValue& t : m.value(u"tags").toArray())
+        for (const QJsonValue& t : object.value(u"tags").toArray())
         {
             ++tags[t.toString()];
         }
 
         single << One
         {
-            QStringLiteral("machine:") + m.value(u"id").toString(),
+            QStringLiteral("machine:") + object.value(u"id").toString(),
             tr("Machines"),
-            MachinesModel::displayName(m)
+            MachinesModel::displayName(object)
         };
     }
 
@@ -176,7 +176,7 @@ void SelectorModel::choose(const Part& part)
 
 SelectorModel::Part SelectorModel::part() const
 {
-    Part p;
+    Part part;
 
     for (const QString& key : m_on)
     {
@@ -184,12 +184,12 @@ SelectorModel::Part SelectorModel::part() const
         {
             if (key.startsWith(QLatin1String(k.key)))
             {
-                (p.*k.list).push_back(key.mid(QLatin1String(k.key).size()).toStdString());
+                (part.*k.list).push_back(key.mid(QLatin1String(k.key).size()).toStdString());
             }
         }
     }
 
-    return p;
+    return part;
 }
 
 void SelectorModel::setSearch(const QString& s)
@@ -299,8 +299,8 @@ QString SelectorModel::said(const Part& part, const QJsonArray& machines, const 
 
     for (const std::string& s : part.smart)
     {
-        const auto* g = sorting.groups().find(s);
-        names << (g ? q(g->name) : q(s));
+        const auto* found = sorting.groups().find(s);
+        names << (found ? q(found->name) : q(s));
     }
 
     for (const std::string& m : part.machines)

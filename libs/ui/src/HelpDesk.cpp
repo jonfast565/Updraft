@@ -339,12 +339,12 @@ void HelpDesk::send()
     m_sending = true;
     m_refused.clear();
     emit changed();
-    Json p =
+    Json json =
         Json().set("subject", HelpRequest::subjects()[std::size_t(m_subject)].code).set("note", m_note.toStdString());
 
     if (m_attach)
     {
-        p.set("token", m_problems["token"]);
+        json.set("token", m_problems["token"]);
     }
 
     const auto body = [this](const ipc::Reply& r)
@@ -369,7 +369,7 @@ void HelpDesk::send()
         emit sent();
     };
 
-    m_link->client().call("askForHelp", p, body);
+    m_link->client().call("askForHelp", json, body);
 }
 
 QString HelpDesk::reasonText(const QString& code)

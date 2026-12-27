@@ -26,25 +26,25 @@ using namespace updraft::agent;
 
 FleetServer::Options CommandRig::serverOptions(std::uint16_t port)
 {
-    FleetServer::Options o;
-    o.http.port = port;
-    o.http.maxRequest = 256 * 1024;
-    o.adminToken = "admin";
-    o.keepBodies = true;
-    return o;
+    FleetServer::Options options;
+    options.http.port = port;
+    options.http.maxRequest = 256 * 1024;
+    options.adminToken = "admin";
+    options.keepBodies = true;
+    return options;
 }
 
 updraft::fleet::Command CommandRig::approvedFor(std::int64_t serial, const std::string& machine,
                                                 updraft::fleet::CommandAction action)
 {
-    updraft::fleet::Command c;
-    c.id = "cmd-" + std::to_string(serial);
-    c.serial = serial;
-    c.issued = updraft::base::Time::now() - std::chrono::seconds(30);
-    c.expires = c.issued + std::chrono::hours(1);
-    c.action = action;
-    c.machines = { machine };
-    return c;
+    updraft::fleet::Command command;
+    command.id = "cmd-" + std::to_string(serial);
+    command.serial = serial;
+    command.issued = updraft::base::Time::now() - std::chrono::seconds(30);
+    command.expires = command.issued + std::chrono::hours(1);
+    command.action = action;
+    command.machines = { machine };
+    return command;
 }
 
 bool CommandRig::init()
@@ -81,8 +81,9 @@ std::string CommandRig::send(updraft::fleet::Command c)
                                                f.keys.secretKey);
     }
 
-    const auto r = Http::request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(c));
-    return r.status == 200 ? c.id : std::string();
+    const auto answer =
+        Http::request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(c));
+    return answer.status == 200 ? c.id : std::string();
 }
 
 bool CommandRig::until(AgentEngine& e, const std::function<bool()>& done, int ms)

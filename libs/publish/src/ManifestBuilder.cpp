@@ -66,9 +66,9 @@ std::string ManifestBuilder::addPackage(const std::string& path)
         return "two packages target " + info.platform;
     }
 
-    const auto m = Measured::of(path);
+    const auto measured = Measured::of(path);
 
-    if (!m)
+    if (!measured)
     {
         return unreadable(path);
     }
@@ -80,15 +80,15 @@ std::string ManifestBuilder::addPackage(const std::string& path)
         return why;
     }
 
-    Json a;
-    a.set("platform", info.platform).set("asset", name).set("size", m->size).set("sha256", m->sha256);
+    Json json;
+    json.set("platform", info.platform).set("asset", name).set("size", measured->size).set("sha256", measured->sha256);
 
     if (m_in.requiresReboot)
     {
-        a.set("requires_reboot", true);
+        json.set("requires_reboot", true);
     }
 
-    m_artifacts.push_back(std::move(a));
+    m_artifacts.push_back(std::move(json));
     m_out.assetNames.push_back(name);
     return {};
 }
@@ -110,19 +110,19 @@ std::string ManifestBuilder::addExternal(const ExternalInput& e)
         return e.platform + ": give a file or a url, not both or neither";
     }
 
-    Json a;
-    a.set("platform", e.platform).set("installer", e.installer.toJson());
+    Json json;
+    json.set("platform", e.platform).set("installer", e.installer.toJson());
 
     if (!e.url.empty())
     {
-        a.set("url", e.url).set("size", e.size).set("sha256", base::Text::lower(e.sha256));
-        m_artifacts.push_back(std::move(a));
+        json.set("url", e.url).set("size", e.size).set("sha256", base::Text::lower(e.sha256));
+        m_artifacts.push_back(std::move(json));
         return {};
     }
 
-    const auto m = Measured::of(e.file);
+    const auto measured = Measured::of(e.file);
 
-    if (!m)
+    if (!measured)
     {
         return unreadable(e.file);
     }
@@ -134,8 +134,8 @@ std::string ManifestBuilder::addExternal(const ExternalInput& e)
         return why;
     }
 
-    a.set("asset", name).set("size", m->size).set("sha256", m->sha256);
-    m_artifacts.push_back(std::move(a));
+    json.set("asset", name).set("size", measured->size).set("sha256", measured->sha256);
+    m_artifacts.push_back(std::move(json));
     m_out.assetNames.push_back(name);
     return {};
 }
@@ -155,9 +155,9 @@ std::string ManifestBuilder::addDelta(const std::string& fromVersion, const std:
         return path + ": " + di.error().message;
     }
 
-    const auto m = Measured::of(path);
+    const auto measured = Measured::of(path);
 
-    if (!m)
+    if (!measured)
     {
         return unreadable(path);
     }
@@ -177,7 +177,10 @@ std::string ManifestBuilder::addDelta(const std::string& fromVersion, const std:
         }
 
         Json entry;
-        entry.set("version", fromVersion).set("asset", name).set("size", m->size).set("sha256", m->sha256);
+        entry.set("version", fromVersion)
+            .set("asset", name)
+            .set("size", measured->size)
+            .set("sha256", measured->sha256);
         Json list = a["delta_from"].isArray() ? a["delta_from"] : Json(Json::Array());
         list.push(std::move(entry));
         a.set("delta_from", std::move(list));
@@ -190,29 +193,29 @@ std::string ManifestBuilder::addDelta(const std::string& fromVersion, const std:
 
 Json ManifestBuilder::document() const
 {
-    Json m;
-    m.set("product", m_out.product).set("version", m_out.version);
-    m.set("released", m_in.released.empty() ? base::Time::toIso(base::Time::now()) : m_in.released);
-    m.set("artifacts", m_artifacts)
+    Json json;
+    json.set("product", m_out.product).set("version", m_out.version);
+    json.set("released", m_in.released.empty() ? base::Time::toIso(base::Time::now()) : m_in.released);
+    json.set("artifacts", m_artifacts)
         .set("downgrade_allowed", m_in.downgradeAllowed)
         .set("undo_allowed", m_in.undoAllowed);
 
     if (!m_in.notesMarkdown.empty())
     {
-        m.set("notes_md", m_in.notesMarkdown);
+        json.set("notes_md", m_in.notesMarkdown);
     }
 
     if (!m_in.minAgent.empty())
     {
-        m.set("min_agent", m_in.minAgent);
+        json.set("min_agent", m_in.minAgent);
     }
 
     if (!m_in.upgradeFrom.empty())
     {
-        m.set("upgrade_from", m_in.upgradeFrom);
+        json.set("upgrade_from", m_in.upgradeFrom);
     }
 
-    return m;
+    return json;
 }
 
 base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std::string_view secretKey)
@@ -226,21 +229,21 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
         };
     }
 
-    ManifestBuilder b(in);
-    b.m_out.product = in.product;
-    b.m_out.version = in.version;
-    const auto refuse = [&b](const std::string& why)
+    ManifestBuilder builder(in);
+    builder.m_out.product = in.product;
+    builder.m_out.version = in.version;
+    const auto refuse = [&builder](const std::string& why)
     {
         return base::Error
         {
-            b.m_kind,
+            builder.m_kind,
             why
         };
     };
 
     for (const std::string& path : in.packages)
     {
-        if (std::string why = b.addPackage(path); !why.empty())
+        if (std::string why = builder.addPackage(path); !why.empty())
         {
             return refuse(why);
         }
@@ -248,7 +251,7 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
 
     for (const ExternalInput& e : in.externals)
     {
-        if (std::string why = b.addExternal(e); !why.empty())
+        if (std::string why = builder.addExternal(e); !why.empty())
         {
             return refuse(why);
         }
@@ -256,16 +259,16 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
 
     for (const auto& [from, path] : in.deltas)
     {
-        if (std::string why = b.addDelta(from, path); !why.empty())
+        if (std::string why = builder.addDelta(from, path); !why.empty())
         {
             return refuse(why);
         }
     }
 
-    b.m_out.json = b.document().dump(4) + "\n";
+    builder.m_out.json = builder.document().dump(4) + "\n";
 
     std::string why;
-    if (!Manifest::fromJson(b.m_out.json, &why))
+    if (!Manifest::fromJson(builder.m_out.json, &why))
     {
         return base::Error
         {
@@ -274,9 +277,9 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
         };
     }
 
-    b.m_out.signature = Signatures::file(DocumentKind::Release, b.m_out.json, secretKey);
+    builder.m_out.signature = Signatures::file(DocumentKind::Release, builder.m_out.json, secretKey);
 
-    if (b.m_out.signature.empty())
+    if (builder.m_out.signature.empty())
     {
         return base::Error
         {
@@ -285,7 +288,7 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
         };
     }
 
-    return std::move(b.m_out);
+    return std::move(builder.m_out);
 }
 
 } // namespace updraft::publish

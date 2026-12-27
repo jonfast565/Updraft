@@ -20,8 +20,8 @@ QtFleetClient::~QtFleetClient() = default;
 
 fleet_client::FleetClient::Listener QtFleetClient::listener()
 {
-    fleet_client::FleetClient::Listener l;
-    l.machinesChanged = [this]
+    fleet_client::FleetClient::Listener listener;
+    listener.machinesChanged = [this]
     {
         ++m_round;
         m_machines.reset();
@@ -29,40 +29,40 @@ fleet_client::FleetClient::Listener QtFleetClient::listener()
         emit machinesChanged();
     };
 
-    l.complianceChanged = [this]
+    listener.complianceChanged = [this]
     {
         m_compliance.reset();
         emit complianceChanged();
     };
 
-    l.fleetChanged = [this]
+    listener.fleetChanged = [this]
     {
         m_fleet.reset();
         emit fleetChanged();
     };
 
-    l.commandsChanged = [this]
+    listener.commandsChanged = [this]
     {
         m_commands.reset();
         emit commandsChanged();
     };
 
-    l.connectionChanged = [this](bool on, const std::string& problem)
+    listener.connectionChanged = [this](bool on, const std::string& problem)
     {
         emit connectionChanged(on, QString::fromStdString(problem));
     };
 
-    l.liveChanged = [this](bool on)
+    listener.liveChanged = [this](bool on)
     {
         emit liveChanged(on);
     };
 
-    l.sessionEnded = [this](const std::string& why)
+    listener.sessionEnded = [this](const std::string& why)
     {
         emit sessionEnded(QString::fromStdString(why));
     };
 
-    return l;
+    return listener;
 }
 
 QString QtFleetClient::setServer(const QUrl& base, const QByteArray& adminToken)
@@ -165,20 +165,20 @@ void QtFleetClient::get(const std::string& path, fleet_client::FleetClient::Call
 
 quint64 QtFleetClient::watch(const QStringList& topics, std::function<void()> changed)
 {
-    std::vector<std::string> t;
+    std::vector<std::string> list;
 
     for (const QString& one : topics)
     {
-        t.push_back(one.toStdString());
+        list.push_back(one.toStdString());
     }
 
-    return m_client.watch(std::move(t), std::move(changed));
+    return m_client.watch(std::move(list), std::move(changed));
 }
 
 QString QtFleetClient::transport() const
 {
-    const auto t = m_client.transport();
-    return t ? QString::fromLatin1(live::Transports::name(*t)) : QString();
+    const auto transport = m_client.transport();
+    return transport ? QString::fromLatin1(live::Transports::name(*transport)) : QString();
 }
 
 template <typename T>
@@ -244,8 +244,8 @@ QJsonObject QtFleetClient::commandsAnswer() const
 
 QDateTime QtFleetClient::updated() const
 {
-    const auto t = m_client.updated();
-    return t ? QtTime::fromStd(*t) : QDateTime();
+    const auto updated = m_client.updated();
+    return updated ? QtTime::fromStd(*updated) : QDateTime();
 }
 
 } // namespace updraft::fleet_ui

@@ -89,9 +89,9 @@ std::map<std::string, ScheduleList::Last> ScheduleList::lastRuns(const std::vect
         updraft::db::Params(ids.begin(), ids.end()));
     for (const Row& r : rows ? *rows : Rows{})
     {
-        Last& l = out[r.text(0)];
-        (r.text(1) == "failed" ? l.failed : r.text(1) == "running" ? l.running : l.applied) = r.integer(2);
-        l.at = std::max(l.at, r.text(3));
+        Last& last = out[r.text(0)];
+        (r.text(1) == "failed" ? last.failed : r.text(1) == "running" ? last.running : last.applied) = r.integer(2);
+        last.at = std::max(last.at, r.text(3));
     }
 
     return out;
@@ -119,8 +119,8 @@ ScheduleList::Standing ScheduleList::standing(const State& s, const Json& target
 std::optional<std::string> ScheduleList::issued(const std::string& envelope)
 {
     std::string why;
-    const auto c = CommandQueue::open(envelope, &why);
-    return c ? std::optional(Time::toIso(c->issued)) : std::nullopt;
+    const auto queue = CommandQueue::open(envelope, &why);
+    return queue ? std::optional(Time::toIso(queue->issued)) : std::nullopt;
 }
 
 Json ScheduleList::list(TimePoint now, bool ended) const
@@ -140,42 +140,43 @@ Json ScheduleList::list(TimePoint now, bool ended) const
 
     for (const Row& q : rows ? *rows : Rows{})
     {
-        const State& s = known[q.text(0)];
+        const State& state = known[q.text(0)];
         const Json targets = Json::parse(q.text(7)).value_or(Json());
-        const Standing at = standing(s, targets, q.text(4), q.text(5), now);
+        const Standing at = standing(state, targets, q.text(4), q.text(5), now);
 
         if (at.active == ended)
         {
             continue;
         }
 
-        const Last& l = last[q.text(0)];
-        Json o = Json()
-                     .set("id", q.text(0))
-                     .set("name", q.text(1))
-                     .set("schedule", Json::parse(q.text(2)).value_or(Json()))
-                     .set("issued", issued(q.text(8)).value_or(q.text(3)))
-                     .set("expires", q.text(4))
-                     .set("runs_until", q.text(5))
-                     .set("account", q.text(6))
-                     .set("targets", targets)
-                     .set("active", at.active)
-                     .set("open", at.open)
-                     .set("machines", Json()
-                                          .set("scheduled", s.scheduled)
-                                          .set("paused", s.paused)
-                                          .set("stopped", s.stopped)
-                                          .set("ended", s.ended)
-                                          .set("refused", s.refused)
-                                          .set("silent", at.silent))
-                     .set("last", Json().set("applied", l.applied).set("running", l.running).set("failed", l.failed));
+        const Last& one = last[q.text(0)];
+        Json json =
+            Json()
+                .set("id", q.text(0))
+                .set("name", q.text(1))
+                .set("schedule", Json::parse(q.text(2)).value_or(Json()))
+                .set("issued", issued(q.text(8)).value_or(q.text(3)))
+                .set("expires", q.text(4))
+                .set("runs_until", q.text(5))
+                .set("account", q.text(6))
+                .set("targets", targets)
+                .set("active", at.active)
+                .set("open", at.open)
+                .set("machines", Json()
+                                     .set("scheduled", state.scheduled)
+                                     .set("paused", state.paused)
+                                     .set("stopped", state.stopped)
+                                     .set("ended", state.ended)
+                                     .set("refused", state.refused)
+                                     .set("silent", at.silent))
+                .set("last", Json().set("applied", one.applied).set("running", one.running).set("failed", one.failed));
 
-        if (!l.at.empty())
+        if (!one.at.empty())
         {
-            o.set("last_run", l.at);
+            json.set("last_run", one.at);
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     return Json().set("schedules", std::move(list));

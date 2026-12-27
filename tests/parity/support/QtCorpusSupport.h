@@ -30,25 +30,25 @@ inline const QString kCorpus = QStringLiteral(UDS_CORPUS_FILE);
 
 inline bool readCorpus(Corpus* c, QString* why)
 {
-    QFile f(kCorpus);
+    QFile file(kCorpus);
 
-    if (!f.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly))
     {
         *why = "cannot read " + kCorpus;
         return false;
     }
 
-    const QByteArray packed = f.readAll();
+    const QByteArray packed = file.readAll();
     std::string text;
 
-    pkg::ZstdDecompressor z;
-    if (const auto e = z.feed(std::string_view(packed.constData(), std::size_t(packed.size())),
-                              [&](std::string_view d)
-                              {
-                                  text.append(d);
-                                  return true;
-                              });
-        e || !z.finished())
+    pkg::ZstdDecompressor decompressor;
+    if (const auto feed = decompressor.feed(std::string_view(packed.constData(), std::size_t(packed.size())),
+                                            [&](std::string_view d)
+                                            {
+                                                text.append(d);
+                                                return true;
+                                            });
+        feed || !decompressor.finished())
     {
         *why = "corrupt corpus";
         return false;

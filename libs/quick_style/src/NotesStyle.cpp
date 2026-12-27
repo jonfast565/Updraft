@@ -30,51 +30,51 @@ void NotesStyle::apply(QTextDocument& doc, const QColor& link)
 
 void NotesStyle::space(const QTextBlock& b, bool heading)
 {
-    QTextCursor c(b);
-    QTextBlockFormat f;
-    f.setTopMargin(heading && b.blockNumber() > 0 ? 10 : 0);
-    f.setBottomMargin(heading || b.textList() ? 4 : 10);
+    QTextCursor cursor(b);
+    QTextBlockFormat format;
+    format.setTopMargin(heading && b.blockNumber() > 0 ? 10 : 0);
+    format.setBottomMargin(heading || b.textList() ? 4 : 10);
 
     if (b.textList())
     {
-        f.setLeftMargin(16 * b.textList()->format().indent());
+        format.setLeftMargin(16 * b.textList()->format().indent());
 
         QTextListFormat list = b.textList()->format();
         if (list.indent() > 0 && b.textList()->itemNumber(b) == b.textList()->count() - 1)
         {
             list.setIndent(0);
-            c.mergeBlockFormat(f);
+            cursor.mergeBlockFormat(format);
             b.textList()->setFormat(list);
             return;
         }
     }
 
-    c.mergeBlockFormat(f);
+    cursor.mergeBlockFormat(format);
 }
 
 void NotesStyle::style(QTextDocument& doc, const QTextFragment& part, bool heading, const QColor& link)
 {
-    QTextCharFormat f;
+    QTextCharFormat format;
 
     if (heading)
     {
-        f.setProperty(QTextFormat::FontPixelSize, Theme::lead());
+        format.setProperty(QTextFormat::FontPixelSize, Theme::lead());
     }
 
     if (heading)
     {
-        f.setProperty(QTextFormat::FontSizeAdjustment, 0);
+        format.setProperty(QTextFormat::FontSizeAdjustment, 0);
     }
 
     if (part.charFormat().isAnchor())
     {
-        f.setForeground(link);
+        format.setForeground(link);
     }
 
-    QTextCursor c(&doc);
-    c.setPosition(part.position());
-    c.setPosition(part.position() + part.length(), QTextCursor::KeepAnchor);
-    c.mergeCharFormat(f);
+    QTextCursor cursor(&doc);
+    cursor.setPosition(part.position());
+    cursor.setPosition(part.position() + part.length(), QTextCursor::KeepAnchor);
+    cursor.mergeCharFormat(format);
 }
 
 } // namespace updraft::quick_style

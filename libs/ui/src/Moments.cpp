@@ -7,8 +7,8 @@ namespace updraft::ui
 
 QDateTime Moments::parse(const QString& iso)
 {
-    const QDateTime t = QDateTime::fromString(iso, Qt::ISODateWithMs);
-    return (t.isValid() ? t : QDateTime::fromString(iso, Qt::ISODate)).toLocalTime();
+    const QDateTime time = QDateTime::fromString(iso, Qt::ISODateWithMs);
+    return (time.isValid() ? time : QDateTime::fromString(iso, Qt::ISODate)).toLocalTime();
 }
 
 QString Moments::ahead(const QDateTime& at)

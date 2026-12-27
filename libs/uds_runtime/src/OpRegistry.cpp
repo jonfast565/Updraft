@@ -30,7 +30,7 @@ std::vector<std::string> OpRegistry::names() const
 
 OpRegistry OpRegistry::builtin()
 {
-    OpRegistry r;
+    OpRegistry registry;
 
     for (const Module& m :
          {
@@ -39,16 +39,16 @@ OpRegistry OpRegistry::builtin()
              Module(registerFileAssocOps), Module(registerPlatformOps)
          })
     {
-        r.addModule(m);
+        registry.addModule(m);
     }
 
-    return r;
+    return registry;
 }
 
 const OpRegistry& OpRegistry::shared()
 {
-    static const OpRegistry r = builtin();
-    return r;
+    static const OpRegistry registry = builtin();
+    return registry;
 }
 
 } // namespace updraft::uds

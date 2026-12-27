@@ -29,8 +29,9 @@ QList<QVariantMap> ComputerWords::rows(const QJsonObject& computer)
 
     for (const auto& [key, name] : shown)
     {
-        const QJsonValue v = computer.value(QLatin1String(key));
-        const QString value = v.isArray() ? v.toVariant().toStringList().join(QStringLiteral(", ")) : v.toString();
+        const QJsonValue object = computer.value(QLatin1String(key));
+        const QString value =
+            object.isArray() ? object.toVariant().toStringList().join(QStringLiteral(", ")) : object.toString();
 
         if (value.isEmpty())
         {

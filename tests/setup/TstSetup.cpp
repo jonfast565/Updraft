@@ -69,13 +69,13 @@ class TstSetup
     // A minimal PE image: MZ header, "PE\0\0", optional header magic and an (empty) certificate-table entry.
     static std::string fakePe(bool pe32plus)
     {
-        std::string b(0x400, '\0');
-        b[0] = 'M';
-        b[1] = 'Z';
-        ::updraft::test::Bytes::toLittleEndian<std::uint32_t>(0x80, b.data() + 0x3c);
-        memcpy(b.data() + 0x80, "PE\0\0", 4);
-        ::updraft::test::Bytes::toLittleEndian<std::uint16_t>(pe32plus ? 0x20b : 0x10b, b.data() + 0x80 + 24);
-        return b;
+        std::string text(0x400, '\0');
+        text[0] = 'M';
+        text[1] = 'Z';
+        ::updraft::test::Bytes::toLittleEndian<std::uint32_t>(0x80, text.data() + 0x3c);
+        memcpy(text.data() + 0x80, "PE\0\0", 4);
+        ::updraft::test::Bytes::toLittleEndian<std::uint16_t>(pe32plus ? 0x20b : 0x10b, text.data() + 0x80 + 24);
+        return text;
     }
 
     static int certDirOffset(bool pe32plus) { return 0x80 + 24 + (pe32plus ? 112 : 96) + 4 * 8; }
@@ -106,13 +106,13 @@ public:
 
     void parsesNsisAndGnuArguments()
     {
-        auto o = SetupOptions::parse(
+        auto options = SetupOptions::parse(
             { "/S", "--package", "a.upkg", "--dry-run", "--sections", "A,B", "--log", "l.txt", "/D=/opt/my app/dir" });
-        REQUIRE(o.error.empty());
-        REQUIRE((o.silent && o.dryRun && o.sectionsGiven));
-        UPDRAFT_COMPARE(o.package, std::string("a.upkg"));
-        UPDRAFT_COMPARE(o.sections, (std::vector<std::string>{ "A", "B" }));
-        UPDRAFT_COMPARE(o.instDir, std::string("/opt/my app/dir"));
+        REQUIRE(options.error.empty());
+        REQUIRE((options.silent && options.dryRun && options.sectionsGiven));
+        UPDRAFT_COMPARE(options.package, std::string("a.upkg"));
+        UPDRAFT_COMPARE(options.sections, (std::vector<std::string>{ "A", "B" }));
+        UPDRAFT_COMPARE(options.instDir, std::string("/opt/my app/dir"));
         UPDRAFT_COMPARE(SetupOptions::parse({ "--uninstall", "/x" }).uninstallDir, std::string("/x"));
         REQUIRE(!SetupOptions::parse({ "--nonsense" }).error.empty());
         REQUIRE(!SetupOptions::parse({ "--package" }).error.empty());
@@ -125,10 +125,10 @@ public:
         REQUIRE(updraft::test::writeFile(stub, std::string(5000, 'x')));
         const std::string sfx = root + "/installer.bin";
         REQUIRE(pkg::Sfx::write(std::string(stub), std::string(upkg), std::string(sfx)).ok());
-        const auto e = pkg::Sfx::find(std::string(sfx));
-        REQUIRE(e.ok());
-        UPDRAFT_COMPARE(e->size, ::updraft::test::FileInfo(upkg).size());
-        UPDRAFT_COMPARE(e->offset, std::int64_t(5000));
+        const auto found = pkg::Sfx::find(std::string(sfx));
+        REQUIRE(found.ok());
+        UPDRAFT_COMPARE(found->size, ::updraft::test::FileInfo(upkg).size());
+        UPDRAFT_COMPARE(found->offset, std::int64_t(5000));
         REQUIRE(pkg::Sfx::copyPackage(std::string(sfx), std::string(root + "/out.upkg")).ok());
         UPDRAFT_COMPARE(updraft::test::readAll(root + "/out.upkg"), updraft::test::readAll(upkg));
         REQUIRE(pkg::Package::inspect((root + "/out.upkg")).ok());
@@ -144,26 +144,26 @@ public:
 
     void sessionInstallsRecordsAndUninstalls()
     {
-        SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sb1";
-        o.instDir = root + "/sb1/inst";
-        o.logFile = root + "/sb1.log";
-        SetupSession s(o);
+        SetupOptions options;
+        options.package = upkg;
+        options.sandbox = root + "/sb1";
+        options.instDir = root + "/sb1/inst";
+        options.logFile = root + "/sb1.log";
+        SetupSession session(options);
         std::string err;
-        REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        UPDRAFT_COMPARE(s.program().product, std::string("hello-app"));
-        UPDRAFT_COMPARE(s.installDir(), o.instDir);
-        REQUIRE(!s.needsElevation());
-        const auto r = s.install(nullptr);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        const std::string inst = o.instDir;
+        REQUIRE_MESSAGE(session.load(&err), err.c_str());
+        UPDRAFT_COMPARE(session.program().product, std::string("hello-app"));
+        UPDRAFT_COMPARE(session.installDir(), options.instDir);
+        REQUIRE(!session.needsElevation());
+        const auto result = session.install(nullptr);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
+        const std::string inst = options.instDir;
         REQUIRE(::updraft::test::FileInfo::exists(inst + "/bin"));
         REQUIRE(::updraft::test::FileInfo::exists(inst + "/.updraft/install-log.json"));
-        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(o.logFile)), "Installing"));
+        REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(options.logFile)), "Installing"));
         // each line starts with the local time as Qt's ISO date wrote it
         const std::string firstLine =
-            ::updraft::test::TextOps::section(std::string(updraft::test::readAll(o.logFile)), '\n', 0, 0);
+            ::updraft::test::TextOps::section(std::string(updraft::test::readAll(options.logFile)), '\n', 0, 0);
         const ::updraft::test::DateTime stamp = ::updraft::test::DateTime::fromString(
             ::updraft::test::TextOps::section(firstLine, ' ', 0, 0), ::updraft::test::DateTime::ISODate);
         REQUIRE_MESSAGE((stamp.isValid() && std::abs(stamp.secsTo(::updraft::test::DateTime::currentDateTime())) < 300),
@@ -171,32 +171,32 @@ public:
         UPDRAFT_COMPARE(::updraft::test::TextOps::section(firstLine, ' ', 0, 0),
                         stamp.toString(::updraft::test::DateTime::ISODate));
 
-        SetupOptions u;
-        u.sandbox = o.sandbox;
-        u.uninstall = true;
-        SetupSession us(u);
-        REQUIRE_MESSAGE(us.loadInstalled(o.instDir, &err), err.c_str());
+        SetupOptions setupOptions;
+        setupOptions.sandbox = options.sandbox;
+        setupOptions.uninstall = true;
+        SetupSession us(setupOptions);
+        REQUIRE_MESSAGE(us.loadInstalled(options.instDir, &err), err.c_str());
         const auto ur = us.uninstall(nullptr);
         REQUIRE_MESSAGE(ur.ok, (ur.error).c_str());
         REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(inst),
                         "the installation directory and its record should be gone");
-        const std::string sb = o.sandbox;
+        const std::string sb = options.sandbox;
         REQUIRE((!::updraft::test::FileInfo::exists(sb + "/home/Desktop/Hello App") &&
                  !::updraft::test::FileInfo::exists(sb + "/home/Desktop/Hello App.command")));
     }
 
     void dryRunChangesNothing()
     {
-        SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sb2";
-        o.instDir = root + "/sb2/inst";
-        o.dryRun = true;
-        SetupSession s(o);
+        SetupOptions options;
+        options.package = upkg;
+        options.sandbox = root + "/sb2";
+        options.instDir = root + "/sb2/inst";
+        options.dryRun = true;
+        SetupSession session(options);
         std::string err;
-        REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        REQUIRE(s.install(nullptr).ok);
-        REQUIRE(!::updraft::test::FileInfo::exists(o.instDir));
+        REQUIRE_MESSAGE(session.load(&err), err.c_str());
+        REQUIRE(session.install(nullptr).ok);
+        REQUIRE(!::updraft::test::FileInfo::exists(options.instDir));
     }
 
     void packageHashIsCheckedOnAPrivateCopy()
@@ -205,22 +205,22 @@ public:
         REQUIRE(in.open(::updraft::test::File::ReadOnly));
         const std::string good =
             std::string(::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(in.readAll())));
-        SetupOptions o;
-        o.package = upkg;
-        o.sandbox = root + "/sha";
-        o.expectedSha256 = std::string(64, '0');
+        SetupOptions options;
+        options.package = upkg;
+        options.sandbox = root + "/sha";
+        options.expectedSha256 = std::string(64, '0');
         std::string err;
 
         {
-            SetupSession s(o);
-            REQUIRE(!s.load(&err));
+            SetupSession session(options);
+            REQUIRE(!session.load(&err));
             REQUIRE_MESSAGE(updraft::base::Text::contains(err, "refusing"), err.c_str());
         }
 
-        o.expectedSha256 = ::updraft::base::Text::upperUnicode(good);
-        SetupSession s(o);
-        REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        UPDRAFT_COMPARE(s.packageSha256(), good);
+        options.expectedSha256 = ::updraft::base::Text::upperUnicode(good);
+        SetupSession session(options);
+        REQUIRE_MESSAGE(session.load(&err), err.c_str());
+        UPDRAFT_COMPARE(session.packageSha256(), good);
         REQUIRE(updraft::base::Text::contains(SetupOptions::parse({ "--sha256", "xyz" }).error, "64 hex"));
         UPDRAFT_COMPARE(SetupOptions::parse({ "--sha256", good }).expectedSha256, good);
     }
@@ -231,12 +231,12 @@ public:
         const std::vector<std::string> child =
             Elevation::childArguments({ "/S", "--set", "K=a b", "/D=C:\\Program Files\\Acme" }, std::string(64, 'a'));
         UPDRAFT_COMPARE(child.front(), std::string("--elevated"));
-        const SetupOptions o = SetupOptions::parse(child);
-        REQUIRE_MESSAGE(o.error.empty(), o.error.c_str());
-        REQUIRE((o.elevated && o.silent));
-        UPDRAFT_COMPARE(o.instDir, std::string("C:\\Program Files\\Acme"));
-        UPDRAFT_COMPARE(o.expectedSha256, std::string(64, 'a'));
-        UPDRAFT_COMPARE(o.vars.at("K"), std::string("a b"));
+        const SetupOptions options = SetupOptions::parse(child);
+        REQUIRE_MESSAGE(options.error.empty(), options.error.c_str());
+        REQUIRE((options.elevated && options.silent));
+        UPDRAFT_COMPARE(options.instDir, std::string("C:\\Program Files\\Acme"));
+        UPDRAFT_COMPARE(options.expectedSha256, std::string(64, 'a'));
+        UPDRAFT_COMPARE(options.vars.at("K"), std::string("a b"));
         // an explicit --sha256 is not doubled, a stray --elevated is not repeated
         UPDRAFT_COMPARE(Elevation::childArguments({ "--sha256", "x", "--elevated" }, "y"),
                         (std::vector<std::string>{ "--elevated", "--sha256", "x" }));
@@ -258,19 +258,19 @@ public:
         memcpy(t + 8, "UDSFX001", 8);
         f.write(t, 16);
         f.close();
-        const auto r = pkg::Sfx::find(std::string(exe));
-        REQUIRE(!r.ok());
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(std::string(r.error().message), "corrupt"),
-                        r.error().message.c_str());
+        const auto found = pkg::Sfx::find(std::string(exe));
+        REQUIRE(!found.ok());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(std::string(found.error().message), "corrupt"),
+                        found.error().message.c_str());
     }
 
     void refusesMissingPackage()
     {
-        SetupOptions o;
-        o.package = root + "/missing.upkg";
-        SetupSession s(o);
+        SetupOptions options;
+        options.package = root + "/missing.upkg";
+        SetupSession session(options);
         std::string err;
-        REQUIRE(!s.load(&err));
+        REQUIRE(!session.load(&err));
         REQUIRE(!err.empty());
 
         SetupSession embedded
@@ -478,8 +478,8 @@ public:
         REQUIRE(
             pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(sfx), std::string_view(sig)).ok());
         REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(bare)).ok());
-        const auto e = pkg::Sfx::find(std::string(sfx));
-        REQUIRE((e.ok() && e->size == std::ssize(bytes) && e->sigSize == std::ssize(sig)));
+        const auto found = pkg::Sfx::find(std::string(sfx));
+        REQUIRE((found.ok() && found->size == std::ssize(bytes) && found->sigSize == std::ssize(sig)));
         UPDRAFT_COMPARE(std::string(*pkg::Sfx::readSignature(std::string(sfx))), sig);
         UPDRAFT_COMPARE(
             run(sfx, { "/S", "--root", pem, "--sandbox", root + "/sig3", "/D=" + root + "/sig3/inst" }, &out), 0);

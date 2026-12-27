@@ -14,9 +14,9 @@ void FakeHttp::complete(const std::string& body, int status)
         return;
     }
 
-    HttpResponse r;
-    r.status = status;
-    last->h.onResponse(r);
+    HttpResponse response;
+    response.status = status;
+    last->h.onResponse(response);
 
     if (!body.empty() && !last->h.onData(body))
     {

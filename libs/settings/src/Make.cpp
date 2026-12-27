@@ -5,13 +5,13 @@ namespace updraft::settings
 
 Make::Part Make::text(const std::string& key, const char* label, Check check, const char* hint, bool needed)
 {
-    Part p;
-    p.key = key;
-    p.label = label;
-    p.hint = hint;
-    p.check = std::move(check);
-    p.needed = needed;
-    return p;
+    Part part;
+    part.key = key;
+    part.label = label;
+    part.hint = hint;
+    part.check = std::move(check);
+    part.needed = needed;
+    return part;
 }
 
 std::vector<Make::Part> Make::schedule(const std::string& under)

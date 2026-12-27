@@ -218,27 +218,27 @@ std::string_view ScriptLanguages::firstLine(std::string_view body)
 std::vector<std::string> ScriptLanguages::words(std::string_view s)
 {
     std::vector<std::string> out;
-    std::string w;
+    std::string text;
 
     for (const char c : s)
     {
         if (c != ' ' && c != '\t')
         {
-            w += c;
+            text += c;
             continue;
         }
 
-        if (!w.empty())
+        if (!text.empty())
         {
-            out.push_back(std::move(w));
+            out.push_back(std::move(text));
         }
 
-        w.clear();
+        text.clear();
     }
 
-    if (!w.empty())
+    if (!text.empty())
     {
-        out.push_back(std::move(w));
+        out.push_back(std::move(text));
     }
 
     return out;
@@ -259,21 +259,21 @@ std::vector<std::string> ScriptLanguages::shebangWords(std::string_view body)
         return {};
     }
 
-    std::vector<std::string> w = words(line.substr(2));
+    std::vector<std::string> list = words(line.substr(2));
 
-    if (w.empty() || baseName(w[0]) != "env")
+    if (list.empty() || baseName(list[0]) != "env")
     {
-        return w;
+        return list;
     }
 
     std::size_t i = 1;
 
-    while (i < w.size() && (w[i][0] == '-' || w[i].find('=') != std::string::npos))
+    while (i < list.size() && (list[i][0] == '-' || list[i].find('=') != std::string::npos))
     {
         ++i;
     }
 
-    return { w.begin() + std::ptrdiff_t(std::min(i, w.size())), w.end() };
+    return { list.begin() + std::ptrdiff_t(std::min(i, list.size())), list.end() };
 }
 
 // "python3.12" -> "python3", "bash.exe" -> "bash"
@@ -359,8 +359,8 @@ const std::vector<std::string>& ScriptLanguages::ids()
 
 std::string ScriptLanguages::displayName(std::string_view id)
 {
-    const Def* d = find(id);
-    return d ? d->name : std::string(id);
+    const Def* definition = find(id);
+    return definition ? definition->name : std::string(id);
 }
 
 std::string ScriptLanguages::Detected::reason() const
@@ -422,8 +422,8 @@ ScriptLanguages::Detected ScriptLanguages::detect(std::string_view fileName, std
 
 std::string ScriptLanguages::shebangProgram(std::string_view body)
 {
-    const auto w = shebangWords(body);
-    return w.empty() ? std::string() : baseName(w[0]);
+    const auto currentShebangWords = shebangWords(body);
+    return currentShebangWords.empty() ? std::string() : baseName(currentShebangWords[0]);
 }
 
 bool ScriptLanguages::shebangHasOptions(std::string_view body)
@@ -433,17 +433,17 @@ bool ScriptLanguages::shebangHasOptions(std::string_view body)
 
 std::string ScriptLanguages::mismatch(std::string_view id, std::string_view body)
 {
-    const Def* d = find(id);
+    const Def* definition = find(id);
 
     const std::string_view line = firstLine(body);
-    if (!d || d->shebangWord.empty() || line.substr(0, 2) != "#!" ||
-        line.find(d->shebangWord) != std::string_view::npos)
+    if (!definition || definition->shebangWord.empty() || line.substr(0, 2) != "#!" ||
+        line.find(definition->shebangWord) != std::string_view::npos)
     {
         return {};
     }
 
-    return "the first line of a " + d->name + " script must name " + d->shebangWord + " or be left out (" +
-           d->shebangWord + " would not run it itself)";
+    return "the first line of a " + definition->name + " script must name " + definition->shebangWord +
+           " or be left out (" + definition->shebangWord + " would not run it itself)";
 }
 
 std::string ScriptLanguages::withoutBom(std::string_view body)
@@ -453,8 +453,8 @@ std::string ScriptLanguages::withoutBom(std::string_view body)
 
 std::string ScriptLanguages::fileBytes(std::string_view id, std::string_view body)
 {
-    const Def* d = find(id);
-    const bool add = d && d->utf8Bom && body.substr(0, kBom.size()) != kBom;
+    const Def* definition = find(id);
+    const bool add = definition && definition->utf8Bom && body.substr(0, kBom.size()) != kBom;
     return (add ? std::string(kBom) : std::string()) + std::string(body);
 }
 

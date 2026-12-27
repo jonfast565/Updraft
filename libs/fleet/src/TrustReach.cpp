@@ -17,9 +17,9 @@ std::string TrustReach::nameOf(const Json& m)
 {
     for (const char* key : { "label", "hostname" })
     {
-        if (const std::string& s = m[key].asString(); !s.empty())
+        if (const std::string& one = m[key].asString(); !one.empty())
         {
-            return s;
+            return one;
         }
     }
 
@@ -28,26 +28,26 @@ std::string TrustReach::nameOf(const Json& m)
 
 TrustReach TrustReach::of(const Json& machines, std::int64_t serial)
 {
-    TrustReach r;
+    TrustReach reach;
 
     for (const Json& m : machines.array())
     {
-        ++r.all;
+        ++reach.all;
 
-        const Json& t = m["trust"];
-        const auto has = t["serial"].integer();
-        const std::string& problem = t["problem"].asString();
+        const Json& trust = m["trust"];
+        const auto has = trust["serial"].integer();
+        const std::string& problem = trust["problem"].asString();
         if (!has)
         {
-            ++r.silent;
+            ++reach.silent;
         }
         else if (*has >= serial && problem.empty())
         {
-            ++r.have;
+            ++reach.have;
         }
         else
         {
-            r.late.push_back({ m["id"].asString(), nameOf(m), m["last_seen"].asString(), *has, problem });
+            reach.late.push_back({ m["id"].asString(), nameOf(m), m["last_seen"].asString(), *has, problem });
         }
     }
 
@@ -56,8 +56,8 @@ TrustReach TrustReach::of(const Json& machines, std::int64_t serial)
         return std::tuple(a.problem.empty(), a.has, a.name) < std::tuple(b.problem.empty(), b.has, b.name);
     };
 
-    std::stable_sort(r.late.begin(), r.late.end(), isBefore);
-    return r;
+    std::stable_sort(reach.late.begin(), reach.late.end(), isBefore);
+    return reach;
 }
 
 std::string TrustReach::Late::text() const

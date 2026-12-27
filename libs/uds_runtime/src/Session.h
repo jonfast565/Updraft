@@ -111,12 +111,12 @@ inline void dedupe(InstallLog* log)
 // Common wrap-up for both run kinds: maps the flow to a RunResult, rolls back, commits.
 inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOptions& opt, const std::string& failCallback)
 {
-    RunResult r;
-    r.opsExecuted = m.opCounter;
-    r.journalRows = m.env.rows;
-    r.rebootRequired = m.env.var("REBOOT_REQUIRED") == "1";
-    r.errorFile = m.errorFile;
-    r.errorLine = m.errorLine;
+    RunResult result;
+    result.opsExecuted = m.opCounter;
+    result.journalRows = m.env.rows;
+    result.rebootRequired = m.env.var("REBOOT_REQUIRED") == "1";
+    result.errorFile = m.errorFile;
+    result.errorLine = m.errorLine;
     std::vector<std::string> warnings = m.warnings;
 
     if (const auto& used = m.env.inUse; used.size() == 1)
@@ -133,16 +133,16 @@ inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOption
 
     if (flow == Flow::Crash)
     {
-        r.warnings = warnings;
-        r.crashed = true;
-        r.error = "injected crash";
-        return r;
+        result.warnings = warnings;
+        result.crashed = true;
+        result.error = "injected crash";
+        return result;
     }
 
     if (flow == Flow::Next || flow == Flow::Return || flow == Flow::Quit)
     {
-        r.ok = true;
-        r.quit = flow == Flow::Quit;
+        result.ok = true;
+        result.quit = flow == Flow::Quit;
 
         if (opt.commitOnSuccess)
         {
@@ -150,32 +150,32 @@ inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOption
         }
 
         dedupe(&m.log);
-        r.installLog = m.log;
+        result.installLog = m.log;
         std::vector<std::string> followUps = m.env.followUps;
         removeDuplicates(followUps);
-        r.followUps = followUps;
-        r.warnings = warnings;
-        r.error = error;
-        return r;
+        result.followUps = followUps;
+        result.warnings = warnings;
+        result.error = error;
+        return result;
     }
 
-    r.cancelled = flow == Flow::Cancel;
+    result.cancelled = flow == Flow::Cancel;
 
     if (opt.autoRollback)
     {
-        r.rollback = journal.rollback();
-        r.rolledBack = r.rollback.ok;
+        result.rollback = journal.rollback();
+        result.rolledBack = result.rollback.ok;
 
         if (!failCallback.empty())
         {
-            const Flow f = m.runCallback(failCallback);
-            if (f == Flow::Fail)
+            const Flow callback = m.runCallback(failCallback);
+            if (callback == Flow::Fail)
             {
                 warnings.push_back(failCallback + " failed: " + m.error);
             }
         }
 
-        if (r.rollback.ok)
+        if (result.rollback.ok)
         {
             journal.commit();
         }
@@ -184,9 +184,9 @@ inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOption
         removeDuplicates(warnings);
     }
 
-    r.warnings = warnings;
-    r.error = flow == Flow::Cancel ? std::string("cancelled") : error;
-    return r;
+    result.warnings = warnings;
+    result.error = flow == Flow::Cancel ? std::string("cancelled") : error;
+    return result;
 }
 
 // Template Method: both run kinds share setup (host, journal, backup check, machine init), a kind-specific body
@@ -223,18 +223,18 @@ template <typename Body>
 RunResult runSession(const Program& program, const RunOptions& opt, const std::string& mode,
                      const std::string& failCallback, Body body)
 {
-    Session s(program, opt, mode);
+    Session session(program, opt, mode);
 
     std::string err;
-    if (!s.prepare(opt, &err))
+    if (!session.prepare(opt, &err))
     {
-        RunResult r;
-        r.error = err;
-        return r;
+        RunResult result;
+        result.error = err;
+        return result;
     }
 
-    const Flow flow = body(s);
-    return finish(s.machine, s.journal, flow, opt, failCallback);
+    const Flow flow = body(session);
+    return finish(session.machine, session.journal, flow, opt, failCallback);
 }
 
 } // namespace updraft::uds::internal

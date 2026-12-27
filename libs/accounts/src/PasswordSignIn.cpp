@@ -153,11 +153,11 @@ bool PasswordSignIn::hash(const std::string& by, std::string password, std::func
 {
     auto body = [this, password = AccountRules::normalPassword(password), done = std::move(done)]() mutable
     {
-        const std::string h = PasswordHash::make(password, m_cost);
+        const std::string hash = PasswordHash::make(password, m_cost);
         base::Secret::wipe(password);
         const auto finishRefused = [&]
         {
-            done(h);
+            done(hash);
         };
 
         m_exclusive(finishRefused);

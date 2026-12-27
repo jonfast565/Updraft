@@ -60,21 +60,22 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
     CfRef<CMBlockBufferRef> block;
     CfRef<CMSampleBufferRef> sample;
     const std::size_t size = units.size();
-    OSStatus s = CMBlockBufferCreateWithMemoryBlock(nullptr, units.data(), size, kCFAllocatorNull, nullptr, 0, size, 0,
-                                                    block.out());
+    OSStatus memoryBlock = CMBlockBufferCreateWithMemoryBlock(nullptr, units.data(), size, kCFAllocatorNull, nullptr, 0,
+                                                              size, 0, block.out());
 
-    if (s == noErr)
+    if (memoryBlock == noErr)
     {
-        s = CMSampleBufferCreateReady(nullptr, block.get(), m_format.get(), 1, 0, nullptr, 1, &size, sample.out());
+        memoryBlock =
+            CMSampleBufferCreateReady(nullptr, block.get(), m_format.get(), 1, 0, nullptr, 1, &size, sample.out());
     }
 
-    if (s != noErr)
+    if (memoryBlock != noErr)
     {
         return refuse("a damaged picture");
     }
 
     __block CVPixelBufferRef picture = nullptr;
-    s = VTDecompressionSessionDecodeFrameWithOutputHandler(
+    memoryBlock = VTDecompressionSessionDecodeFrameWithOutputHandler(
         m_session.get(), sample.get(), 0, nullptr,
         ^(OSStatus status, VTDecodeInfoFlags, CVImageBufferRef image, CMTime, CMTime) {
           if (status == noErr && image)
@@ -84,7 +85,7 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
         });
     VTDecompressionSessionWaitForAsynchronousFrames(m_session.get()); // the units are only borrowed
 
-    if (s != noErr || !picture)
+    if (memoryBlock != noErr || !picture)
     {
         if (picture)
         {
@@ -122,8 +123,8 @@ bool VtDecoder::begin(std::string_view sps, std::string_view pps)
         return false;
     }
 
-    const CMVideoDimensions d = CMVideoFormatDescriptionGetDimensions(m_format.get());
-    if (!Codecs::validSize(d.width, d.height))
+    const CMVideoDimensions dimensions = CMVideoFormatDescriptionGetDimensions(m_format.get());
+    if (!Codecs::validSize(dimensions.width, dimensions.height))
     {
         return false;
     }

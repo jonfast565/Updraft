@@ -16,8 +16,8 @@ bool Grammar::number(std::string_view s, int* out)
         return false;
     }
 
-    const auto r = std::from_chars(s.data(), s.data() + s.size(), *out);
-    return r.ec == std::errc() && r.ptr == s.data() + s.size();
+    const auto result = std::from_chars(s.data(), s.data() + s.size(), *out);
+    return result.ec == std::errc() && result.ptr == s.data() + s.size();
 }
 
 std::vector<std::string_view> Grammar::split(std::string_view s, char sep)

@@ -50,8 +50,8 @@ std::string home()
 // An XDG variable is used only when it holds an absolute path.
 std::string xdg(const char* name, const std::string& fallback)
 {
-    const std::string v = env(name);
-    return !v.empty() && v.front() == '/' ? v : fallback;
+    const std::string text = env(name);
+    return !text.empty() && text.front() == '/' ? text : fallback;
 }
 #endif
 

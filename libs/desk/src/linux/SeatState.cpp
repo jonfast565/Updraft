@@ -59,11 +59,12 @@ SessionState SeatState::state()
         return m_state = SessionState::NoUser;
     }
 
-    base::Process::Options o;
-    o.timeoutMs = 3000;
-    o.maxOutput = 4096;
-    const auto r = base::Process::run("loginctl", { "show-session", id, "-p", "Class", "-p", "LockedHint" }, o);
-    return m_state = judge(r.ok() ? r.output : std::string());
+    base::Process::Options options;
+    options.timeoutMs = 3000;
+    options.maxOutput = 4096;
+    const auto result =
+        base::Process::run("loginctl", { "show-session", id, "-p", "Class", "-p", "LockedHint" }, options);
+    return m_state = judge(result.ok() ? result.output : std::string());
 }
 
 } // namespace updraft::desk

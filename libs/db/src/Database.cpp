@@ -59,9 +59,9 @@ std::unique_ptr<Database> Database::open(const std::string& url, std::string* er
         return fail("not a database url");
     }
 
-    if (const Factory f = Registry::instance().find(url.substr(0, colon)))
+    if (const Factory factory = Registry::instance().find(url.substr(0, colon)))
     {
-        return f(url, err);
+        return factory(url, err);
     }
 
     return fail("no driver for " + url.substr(0, colon) + ":// in this program");

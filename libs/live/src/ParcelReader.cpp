@@ -46,14 +46,14 @@ bool ParcelReader::messages(const base::Json& v, Parcel* p)
             return false;
         }
 
-        auto m = base::Crypto::fromBase64Up(one.asString(), Parcel::kMaxMessage);
+        auto base64Up = base::Crypto::fromBase64Up(one.asString(), Parcel::kMaxMessage);
 
-        if (!m || m->empty())
+        if (!base64Up || base64Up->empty())
         {
             return false;
         }
 
-        p->messages.push_back(std::move(*m));
+        p->messages.push_back(std::move(*base64Up));
     }
 
     return true;

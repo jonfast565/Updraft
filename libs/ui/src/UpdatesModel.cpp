@@ -57,28 +57,28 @@ QVariant UpdatesModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    const Row& r = m_rows[index.row()];
+    const Row& row = m_rows[index.row()];
     switch (role)
     {
     case Qt::DisplayRole:
     case NameRole:
-        return r.name;
+        return row.name;
     case KeyRole:
-        return r.key;
+        return row.key;
     case GroupRole:
-        return groupName(r.group);
+        return groupName(row.group);
     case LineRole:
-        return r.line;
+        return row.line;
     case ToneRole:
-        return int(r.tone);
+        return int(row.tone);
     case VersionRole:
-        return r.version;
+        return row.version;
     case HueRole:
-        return quick_style::Theme::hueOf(r.name);
+        return quick_style::Theme::hueOf(row.name);
     case GlyphRole:
-        return int(r.product ? quick_style::IconItem::None : quick_style::IconItem::Activity);
+        return int(row.product ? quick_style::IconItem::None : quick_style::IconItem::Activity);
     case ProgressRole:
-        return r.progress;
+        return row.progress;
     default:
         return {};
     }
@@ -134,16 +134,16 @@ QJsonObject UpdatesModel::workOn(const QString& product) const
 
 UpdatesModel::Row UpdatesModel::row(const ProductView& p) const
 {
-    const ProductView::Status s = p.status();
+    const ProductView::Status status = p.status();
     const QString next = p.available();
-    Row r
+    Row row
     {
         productKey(p.name()),
         p.name(),
-        s.text,
+        status.text,
         next.isEmpty() ? p.installed() : next,
         group(p),
-        s.tone,
+        status.tone,
         -1,
         true,
         p.asks()
@@ -154,23 +154,23 @@ UpdatesModel::Row UpdatesModel::row(const ProductView& p) const
 
     if (work.isEmpty())
     {
-        return r;
+        return row;
     }
 
     const QString phase = work.value(u"phase").toString();
     const bool runs = work.value(u"state").toString() == u"running";
-    r.group = Group::Working;
-    r.line = runs && !phase.isEmpty() ? WorkWords::phaseName(phase) : WorkWords::stateText(work);
-    r.tone = WorkWords::held(work) ? Tone::Warning : Tone::Accent;
+    row.group = Group::Working;
+    row.line = runs && !phase.isEmpty() ? WorkWords::phaseName(phase) : WorkWords::stateText(work);
+    row.tone = WorkWords::held(work) ? Tone::Warning : Tone::Accent;
 
     if (now.isEmpty() || now.value(u"job") != work.value(u"job"))
     {
-        return r;
+        return row;
     }
 
-    r.progress = now.value(u"progress").toDouble();
-    r.version = QStringLiteral("%1%").arg(int(r.progress * 100));
-    return r;
+    row.progress = now.value(u"progress").toDouble();
+    row.version = QStringLiteral("%1%").arg(int(row.progress * 100));
+    return row;
 }
 
 UpdatesModel::Row UpdatesModel::row(const QJsonObject& work)
@@ -203,10 +203,10 @@ QList<UpdatesModel::Row> UpdatesModel::rows() const
 
     for (const QJsonValue& v : WorkWords::pieces(m_agent->work(), m_agent->progress()))
     {
-        const QJsonObject w = v.toObject();
-        if (w.value(u"kind").toString() != u"install" || !products.contains(w.value(u"product").toString()))
+        const QJsonObject object = v.toObject();
+        if (object.value(u"kind").toString() != u"install" || !products.contains(object.value(u"product").toString()))
         {
-            all << row(w);
+            all << row(object);
         }
     }
 
@@ -344,10 +344,10 @@ ProductView UpdatesModel::product() const
 
 QJsonObject UpdatesModel::work() const
 {
-    const ProductView p = product();
-    if (!p.empty())
+    const ProductView view = product();
+    if (!view.empty())
     {
-        return workOn(p.name());
+        return workOn(view.name());
     }
 
     for (const QJsonValue& w : WorkWords::pieces(m_agent->work(), m_agent->progress()))

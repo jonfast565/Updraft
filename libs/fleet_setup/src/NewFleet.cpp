@@ -50,31 +50,31 @@ Issuer::Validity NewFleet::from(std::chrono::seconds lasts)
 // Beside this program, in a build folder beside its own, or where the system looks for programs.
 NewFleet::Place NewFleet::Place::usual()
 {
-    Place p;
+    Place place;
 
     const std::string here = Process::executableDir();
     for (const char* way : { "/", "/../updraft-fleet-server/", "/../../../../updraft-fleet-server/" })
     {
-        if (const std::string f = Fs::cleanPath(here + way + kProgram);
-            p.program.empty() && !here.empty() && Fs::existsAny(f))
+        if (const std::string clean = Fs::cleanPath(here + way + kProgram);
+            place.program.empty() && !here.empty() && Fs::existsAny(clean))
         {
-            p.program = f;
+            place.program = clean;
         }
     }
 
-    if (p.program.empty())
+    if (place.program.empty())
     {
-        p.program = Process::findExecutable(kProgram);
+        place.program = Process::findExecutable(kProgram);
     }
 
-    if (p.carried = OwnServer::Carried::usual(); p.carried)
+    if (place.carried = OwnServer::Carried::usual(); place.carried)
     {
-        p.program = p.carried->dir + "/bin/" + kProgram;
+        place.program = place.carried->dir + "/bin/" + kProgram;
     }
 
-    p.folder = base::AppPaths::stateDir(base::AppPaths::Scope::User) + "/fleet-server";
-    p.service = ServerService::system();
-    return p;
+    place.folder = base::AppPaths::stateDir(base::AppPaths::Scope::User) + "/fleet-server";
+    place.service = ServerService::system();
+    return place;
 }
 
 NewFleet::NewFleet(Place place, keys::KeyRing& ring, keys::KnownFleet& known)
@@ -196,8 +196,8 @@ std::string NewFleet::hostProblem(const std::string& host)
         return {};
     }
 
-    const auto u = base::Url::parse("https://" + host + "/");
-    return u && u->host() == host && host.find_first_of(":/@?# ") == std::string::npos
+    const auto url = base::Url::parse("https://" + host + "/");
+    return url && url->host() == host && host.find_first_of(":/@?# ") == std::string::npos
                ? std::string()
                : "Only the name or address, as in fleet.example.com.";
 }
@@ -318,8 +318,8 @@ std::string NewFleet::make(const Wanted& w)
 
 std::string NewFleet::writeConfig(const Wanted& w) const
 {
-    Json c;
-    c.set("bind", w.open() ? "0.0.0.0" : "127.0.0.1")
+    Json json;
+    json.set("bind", w.open() ? "0.0.0.0" : "127.0.0.1")
         .set("port", w.port)
         .set("data", "fleet.sqlite")
         .set("desk", true)
@@ -327,17 +327,17 @@ std::string NewFleet::writeConfig(const Wanted& w) const
         .set("updates_upload", true)
         .set("root", "root.pem")
         .set("ready", OwnServer::kReady);
-    c.set("approver", Json().set("account", kServer).set("keys", "keys"));
+    json.set("approver", Json().set("account", kServer).set("keys", "keys"));
 
     if (w.open())
     {
-        c.set("tls", w.tlsCert).set("tls_key", w.tlsKey);
+        json.set("tls", w.tlsCert).set("tls_key", w.tlsKey);
     }
 
     std::string why;
     const bool written = Fs::makeDirs(at("updates"), &why) &&
                          Fs::writeFileAtomic(at("root.pem"), m_certificate->pem(), Fs::Access::KeepOrShared, &why) &&
-                         Fs::writeFileAtomic(at("server.json"), c.dump(2) + "\n", Fs::Access::Private, &why);
+                         Fs::writeFileAtomic(at("server.json"), json.dump(2) + "\n", Fs::Access::Private, &why);
     return written ? std::string() : why;
 }
 
@@ -361,16 +361,16 @@ std::string NewFleet::askServer(const Wanted& w, std::string* request) const
         return why;
     }
 
-    Process::Options o;
-    o.timeoutMs = 60000;
-    o.mergeStderr = false;
-    o.captureStderr = true;
-    const auto r =
-        Process::run(m_place.program, { "setup", "--config", at("server.json"), "--first", at("first.json") }, o);
+    Process::Options options;
+    options.timeoutMs = 60000;
+    options.mergeStderr = false;
+    options.captureStderr = true;
+    const auto result =
+        Process::run(m_place.program, { "setup", "--config", at("server.json"), "--first", at("first.json") }, options);
 
-    if (!r.ok())
+    if (!result.ok())
     {
-        const auto lines = Text::split(Text::trimmed(r.errorOutput), '\n');
+        const auto lines = Text::split(Text::trimmed(result.errorOutput), '\n');
         std::string said = lines.empty() ? std::string() : lines.back();
 
         if (said.starts_with("error: "))
@@ -379,10 +379,10 @@ std::string NewFleet::askServer(const Wanted& w, std::string* request) const
         }
 
         return "The fleet server could not start: " +
-               (said.empty() ? (r.error.empty() ? "it gave no reason" : r.error) : said);
+               (said.empty() ? (result.error.empty() ? "it gave no reason" : result.error) : said);
     }
 
-    const auto answer = Json::parse(Text::trimmed(r.output), &why);
+    const auto answer = Json::parse(Text::trimmed(result.output), &why);
     if (answer)
     {
         *request = (*answer)["request"].asString();

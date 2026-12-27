@@ -94,8 +94,8 @@ std::int64_t Json::asInt(std::int64_t def) const
         return def;
     }
 
-    const double d = std::get<double>(m_v);
-    return std::fabs(d) < 9.2e18 ? static_cast<std::int64_t>(d) : def;
+    const double number = std::get<double>(m_v);
+    return std::fabs(number) < 9.2e18 ? static_cast<std::int64_t>(number) : def;
 }
 
 std::optional<std::int64_t> Json::integer() const
@@ -105,14 +105,14 @@ std::optional<std::int64_t> Json::integer() const
         return std::nullopt;
     }
 
-    const double d = std::get<double>(m_v);
+    const double number = std::get<double>(m_v);
 
-    if (d != std::floor(d) || std::fabs(d) >= 9.2e18)
+    if (number != std::floor(number) || std::fabs(number) >= 9.2e18)
     {
         return std::nullopt;
     }
 
-    return static_cast<std::int64_t>(d);
+    return static_cast<std::int64_t>(number);
 }
 
 const std::string& Json::asString() const&
@@ -147,8 +147,8 @@ Json::Object Json::object() &&
 
 const Json& Json::operator[](std::string_view key) const&
 {
-    const Json* v = isObject() ? object().find(key) : nullptr;
-    return v ? *v : kNull;
+    const Json* found = isObject() ? object().find(key) : nullptr;
+    return found ? *found : kNull;
 }
 
 Json Json::operator[](std::string_view key) &&

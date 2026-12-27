@@ -25,12 +25,12 @@ namespace fs = std::filesystem;
 
 bool SwapRunner::isTrusted(const std::string& p, std::string* why)
 {
-    std::string w;
-    const bool ok = base::TrustedPath::isTrusted(p, &w);
+    std::string text;
+    const bool ok = base::TrustedPath::isTrusted(p, &text);
 
     if (!ok && why)
     {
-        *why = w;
+        *why = text;
     }
 
     return ok;
@@ -58,14 +58,14 @@ void SwapRunner::runCommand(const std::vector<std::string>& cmd, SwapState& s, c
         return;
     }
 
-    base::Process::Options o;
-    o.timeoutMs = 120000;
+    base::Process::Options options;
+    options.timeoutMs = 120000;
 
-    const auto r = base::Process::run(cmd.front(), std::vector<std::string>(cmd.begin() + 1, cmd.end()), o);
-    if (!r.ok())
+    const auto result = base::Process::run(cmd.front(), std::vector<std::string>(cmd.begin() + 1, cmd.end()), options);
+    if (!result.ok())
     {
         s.warnings.push_back(std::string(what) + " command failed: " + Text::join(cmd, " ") + " " +
-                             Text::trimmed(r.started ? r.output : r.error));
+                             Text::trimmed(result.started ? result.output : result.error));
     }
 }
 
@@ -153,27 +153,27 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
     session.setJournal(&sink, m_dir.backup());
     session.setMode(plan.mode, plan.from);
     session.setCommitOnSuccess(false);
-    uds::FaultInjection f;
-    f.crashAtOp = m_faults.installCrashAtOp;
-    f.failAtOp = m_faults.installFailAtOp;
-    session.setFaults(f);
-    const uds::RunResult r = session.install(nullptr);
+    uds::FaultInjection injection;
+    injection.crashAtOp = m_faults.installCrashAtOp;
+    injection.failAtOp = m_faults.installFailAtOp;
+    session.setFaults(injection);
+    const uds::RunResult result = session.install(nullptr);
 
-    if (r.crashed)
+    if (result.crashed)
     {
         return false; // test hook: "died" mid-install; the recorded phase is still `installing`
     }
 
-    s.warnings.insert(s.warnings.end(), r.warnings.begin(), r.warnings.end());
+    s.warnings.insert(s.warnings.end(), result.warnings.begin(), result.warnings.end());
 
-    if (!r.ok)
+    if (!result.ok)
     {
-        s.error = r.error;
+        s.error = result.error;
         // the interpreter already replayed the journal; a second pass (in rollBack) is a no-op if it succeeded
         return record(s, Phase::RollingBack);
     }
 
-    s.installLog = r.installLog;
+    s.installLog = result.installLog;
     std::error_code ec;
     fs::remove(Fs::path(m_dir.confirmed()), ec);
     return record(s, Phase::Starting);
@@ -244,25 +244,25 @@ SwapState SwapRunner::run()
         return refused;
     }
 
-    SwapState s = m_dir.readState().value_or(SwapState{});
+    SwapState state = m_dir.readState().value_or(SwapState{});
     std::string err;
     const auto plan = m_dir.readPlan(&err);
 
     if (!plan)
     {
-        s.error = err;
-        s.phase = Phase::Failed;
-        m_dir.writeState(s, nullptr);
-        return s;
+        state.error = err;
+        state.phase = Phase::Failed;
+        m_dir.writeState(state, nullptr);
+        return state;
     }
 
-    s.helperPid = base::Process::currentPid();
+    state.helperPid = base::Process::currentPid();
 
-    while (step(s, *plan))
+    while (step(state, *plan))
     {
     }
 
-    return s;
+    return state;
 }
 
 } // namespace updraft::selfswap

@@ -34,7 +34,7 @@ struct Terminal
 
     QPoint cell(int col, int row) const
     {
-        const QSizeF c = item->pane()->cell();
-        return item->mapToScene({ 6 + (col + 0.5) * c.width(), 6 + (row + 0.5) * c.height() }).toPoint();
+        const QSizeF sizeF = item->pane()->cell();
+        return item->mapToScene({ 6 + (col + 0.5) * sizeF.width(), 6 + (row + 0.5) * sizeF.height() }).toPoint();
     }
 };

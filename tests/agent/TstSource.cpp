@@ -75,13 +75,13 @@ class TstSource
 {
     static AgentConfig staticConfig(const Fixture& f, const ::updraft::test::Url& base, const std::string& auth = {})
     {
-        AgentConfig c = f.config();
-        c.source.kind = "https";
-        c.source.url = base.toString();
-        c.source.authorization = auth;
-        c.policyRepo = {};
-        c.products[0].repo = {};
-        return c;
+        AgentConfig config = f.config();
+        config.source.kind = "https";
+        config.source.url = base.toString();
+        config.source.authorization = auth;
+        config.policyRepo = {};
+        config.products[0].repo = {};
+        return config;
     }
 
 public:
@@ -133,16 +133,16 @@ public:
         for (const char* url :
              { "https://cdn.example/other/x", "https://cdn.example/a b/x", "https://evil.example/a%20b/x" })
         {
-            ReleaseAsset a;
-            a.name = "x";
-            a.apiUrl = url;
+            ReleaseAsset asset;
+            asset.name = "x";
+            asset.apiUrl = url;
             std::optional<base::Result<std::string>> got;
             const auto callback = [&](base::Result<std::string> r)
             {
                 got.emplace(std::move(r));
             };
 
-            src->fetchAsset(a, callback);
+            src->fetchAsset(asset, callback);
             REQUIRE_MESSAGE((got && !got->ok()), url); // refused before any request
             REQUIRE_MESSAGE(got->error().message.find("not on the update server") != std::string::npos, url);
         }
@@ -172,10 +172,10 @@ public:
     // install -> upgrade by delta -> recall, served by a static host; the policy check uses ETags
     void agentUpdatesFromAStaticHost()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        f.staticRoot = f.root + "/www";
-        StaticHost host(f.staticRoot);
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.staticRoot = fixture.root + "/www";
+        StaticHost host(fixture.staticRoot);
         REQUIRE(host.start());
         std::string why;
         std::string err;
@@ -187,106 +187,107 @@ public:
             c = char(rng.bounded(256u));
         }
 
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", big } }, &why);
-        const auto v2 = f.makePackage("2.0.0", { { "app.txt", "two" }, { "big.bin", big } }, &why);
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", big } }, &why);
+        const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "big.bin", big } }, &why);
         REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), (why).c_str());
-        f.publish("1.0.0", v1);
+        fixture.publish("1.0.0", v1);
         REQUIRE(
-            pkg::Delta::make(std::string(v1.path), std::string(v2.path), std::string(f.root + "/d12.udelta"), 5).ok());
-        REQUIRE(f.publishWithDelta("2.0.0", v2, "1.0.0", f.root + "/d12.udelta"));
-        f.setPolicy(1, "1.0.0");
+            pkg::Delta::make(std::string(v1.path), std::string(v2.path), std::string(fixture.root + "/d12.udelta"), 5)
+                .ok());
+        REQUIRE(fixture.publishWithDelta("2.0.0", v2, "1.0.0", fixture.root + "/d12.udelta"));
+        fixture.setPolicy(1, "1.0.0");
 
-        TestEngine e(staticConfig(f, host.baseUrl()));
-        REQUIRE_MESSAGE(e.start(&err), err.c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
-        UPDRAFT_COMPARE(f.gh.requests().size(), 0); // GitHub never asked
+        TestEngine engine(staticConfig(fixture, host.baseUrl()));
+        REQUIRE_MESSAGE(engine.start(&err), err.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("one"));
+        UPDRAFT_COMPARE(fixture.gh.requests().size(), 0); // GitHub never asked
 
         // nothing changed: the policy comes back as 304
         const int before = host.requests().size();
-        REQUIRE(runUntilIdle(e));
+        REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(host.requests().size(), before + 3); // the trust file, the policy and the catalogue
         REQUIRE(!::updraft::test::MapOps::value(host.requests().back().headers, "if-none-match").empty());
 
-        f.setPolicy(2, "2.0.0");
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
+        fixture.setPolicy(2, "2.0.0");
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
+        UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("two"));
         UPDRAFT_COMPARE(host.requestsMatching(std::string("/releases/acme-app/v2.0.0/") + v2.asset).size(),
                         0); // only the delta was fetched
         REQUIRE(host.requestsMatching(".udelta").size() > 0);
 
-        f.setPolicy(3, "1.0.0", {}, { "2.0.0" });
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        REQUIRE(e.status()["lastCheckError"].asString().empty());
+        fixture.setPolicy(3, "1.0.0", {}, { "2.0.0" });
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        REQUIRE(engine.status()["lastCheckError"].asString().empty());
 
         // a server hiccup fails one check; the next one works
         host.failNext = 3; // the trust file and the catalogue, which it can do without for once, and the policy
-        f.setPolicy(4, "2.0.0");
-        REQUIRE(runUntilIdle(e));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(e.status()["lastCheckError"].asString(), "503"),
-                        (e.status()["lastCheckError"].asString()).c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+        fixture.setPolicy(4, "2.0.0");
+        REQUIRE(runUntilIdle(engine));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(engine.status()["lastCheckError"].asString(), "503"),
+                        (engine.status()["lastCheckError"].asString()).c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
     }
 
     // The fleet server hands out the same folder (--updates).
     void agentUpdatesFromTheFleetServer()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        f.staticRoot = f.root + "/www";
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.staticRoot = fixture.root + "/www";
         std::string why;
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
-        const auto v2 = f.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
         REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
-        f.publish("1.0.0", v1);
-        f.publish("2.0.0", v2);
-        f.setPolicy(1, "1.0.0");
-        FleetServer::Options o;
-        o.http.port = 0;
-        o.updates.folder = f.staticRoot;
-        FleetServer server(o);
+        fixture.publish("1.0.0", v1);
+        fixture.publish("2.0.0", v2);
+        fixture.setPolicy(1, "1.0.0");
+        FleetServer::Options options;
+        options.http.port = 0;
+        options.updates.folder = fixture.staticRoot;
+        FleetServer server(options);
         REQUIRE_MESSAGE(server.start(&why), why.c_str());
 
-        TestEngine e(
-            staticConfig(f, ::updraft::test::Url("http://127.0.0.1:" + std::to_string(server.port()) + "/updates")));
-        REQUIRE_MESSAGE(e.start(&why), why.c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        f.setPolicy(2, "2.0.0");
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
+        TestEngine engine(staticConfig(
+            fixture, ::updraft::test::Url("http://127.0.0.1:" + std::to_string(server.port()) + "/updates")));
+        REQUIRE_MESSAGE(engine.start(&why), why.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        fixture.setPolicy(2, "2.0.0");
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
+        UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("two"));
     }
 
     // The unsigned parts (index.json, the files themselves) can be tampered with: that only ever ends in a failed
     // verification, never in installing something else or fetching from elsewhere.
     void tamperedFilesOnTheHostAreRefused()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        f.staticRoot = f.root + "/www";
-        StaticHost host(f.staticRoot);
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.staticRoot = fixture.root + "/www";
+        StaticHost host(fixture.staticRoot);
         REQUIRE(host.start());
         std::string why;
         std::string err;
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
-        f.publish("1.0.0", v1);
-        f.setPolicy(1, "1.0.0");
-        const std::string dir = f.staticRoot + "/releases/acme-app/v1.0.0/";
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        fixture.publish("1.0.0", v1);
+        fixture.setPolicy(1, "1.0.0");
+        const std::string dir = fixture.staticRoot + "/releases/acme-app/v1.0.0/";
 
         std::string pkgBytes = v1.pkg;
         pkgBytes[std::ssize(pkgBytes) / 2] =
             char(pkgBytes[std::ssize(pkgBytes) / 2] ^ 0x55); // same size, different bytes
         REQUIRE(writeFile(dir + v1.asset, pkgBytes));
-        TestEngine e(staticConfig(f, host.baseUrl()));
-        REQUIRE(e.start(&err));
-        EventSpy events(e);
-        REQUIRE(runUntilIdle(e));
-        REQUIRE(f.installed(e.db()).empty());
+        TestEngine engine(staticConfig(fixture, host.baseUrl()));
+        REQUIRE(engine.start(&err));
+        EventSpy events(engine);
+        REQUIRE(runUntilIdle(engine));
+        REQUIRE(fixture.installed(engine.db()).empty());
         std::string error;
 
         for (const auto& a : events)
@@ -303,12 +304,13 @@ public:
 
         // an index that points outside the release folder is refused before anything is fetched
         REQUIRE(writeFile(dir + "index.json", kJson7));
-        REQUIRE(e.install("acme-app", "1.0.0", &err));
-        UPDRAFT_TRY(!e.busy(), 30000);
-        REQUIRE(::updraft::base::Text::contains(e.db().recentJobs(1).at(0).error, "invalid asset name"));
+        REQUIRE(engine.install("acme-app", "1.0.0", &err));
+        UPDRAFT_TRY(!engine.busy(), 30000);
+        REQUIRE(::updraft::base::Text::contains(engine.db().recentJobs(1).at(0).error, "invalid asset name"));
 
         // a manifest that is not the signed one
-        REQUIRE(StaticLayout::writeRelease(f.staticRoot, "acme-app", "v1.0.0", {}, nullptr)); // rebuilds a clean index
+        REQUIRE(StaticLayout::writeRelease(fixture.staticRoot, "acme-app", "v1.0.0", {},
+                                           nullptr)); // rebuilds a clean index
         REQUIRE(writeFile(dir + "index.json", StaticLayout::indexJson("v1.0.0",
         {
             { "manifest.json", 10 },
@@ -318,22 +320,22 @@ public:
         REQUIRE(writeFile(
             dir + "manifest.json",
             ::updraft::base::Text::replaceAll(std::string(readAll(dir + "manifest.json")), "acme-app", "acme-ap2")));
-        REQUIRE(e.install("acme-app", "1.0.0", &err));
-        UPDRAFT_TRY(!e.busy(), 30000);
-        REQUIRE_MESSAGE(e.db().recentJobs(1).at(0).error.find("signature") != std::string::npos,
-                        e.db().recentJobs(1).at(0).error.c_str());
-        REQUIRE(f.installed(e.db()).empty());
+        REQUIRE(engine.install("acme-app", "1.0.0", &err));
+        UPDRAFT_TRY(!engine.busy(), 30000);
+        REQUIRE_MESSAGE(engine.db().recentJobs(1).at(0).error.find("signature") != std::string::npos,
+                        engine.db().recentJobs(1).at(0).error.c_str());
+        REQUIRE(fixture.installed(engine.db()).empty());
     }
 
     // The Authorization header goes to the update server only: a package served from another origin (a CDN redirect)
     // is fetched without it.
     void credentialsStayOnTheUpdateServer()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        f.staticRoot = f.root + "/www";
-        StaticHost host(f.staticRoot);
-        StaticHost cdn(f.staticRoot);
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.staticRoot = fixture.root + "/www";
+        StaticHost host(fixture.staticRoot);
+        StaticHost cdn(fixture.staticRoot);
         REQUIRE((host.start() && cdn.start()));
         ::updraft::test::Url cdnBase = cdn.baseUrl();
         cdnBase.setHost("localhost"); // another origin (same machine)
@@ -341,13 +343,13 @@ public:
         host.redirectTo = cdnBase;
         std::string why;
         std::string err;
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
-        f.publish("1.0.0", v1);
-        f.setPolicy(1, "1.0.0");
-        TestEngine e(staticConfig(f, host.baseUrl(), "Bearer s3cret"));
-        REQUIRE(e.start(&err));
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        fixture.publish("1.0.0", v1);
+        fixture.setPolicy(1, "1.0.0");
+        TestEngine engine(staticConfig(fixture, host.baseUrl(), "Bearer s3cret"));
+        REQUIRE(engine.start(&err));
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
         REQUIRE(!host.requests().empty());
 
         for (const auto& r : host.requests())
@@ -362,79 +364,79 @@ public:
             REQUIRE_MESSAGE(!r.headers.contains("authorization"), r.target.c_str());
         }
 
-        REQUIRE(!::updraft::base::Text::contains(::updraft::base::Json(e.status()).dumpPretty(), "s3cret"));
+        REQUIRE(!::updraft::base::Text::contains(::updraft::base::Json(engine.status()).dumpPretty(), "s3cret"));
     }
 
     // What the publisher writes is what the agent reads: updraftctl release create --to dir: + policy promote --file,
     // then an agent pointed at that folder installs it.
     void publisherAndAgentAgreeOnTheLayout()
     {
-        Fixture f;
-        REQUIRE(f.init());
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
         std::string err;
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "published" } }, &why);
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "published" } }, &why);
         REQUIRE_MESSAGE(!v1.pkg.empty(), (why).c_str());
-        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
-        const std::string www = f.root + "/www";
+        REQUIRE(writeFile(fixture.root + "/pub.key", ::updraft::base::Crypto::toBase64(fixture.keys.secretKey)));
+        const std::string www = fixture.root + "/www";
 
         for (const char* name : { "/trust.json", "/trust.json.sig" })
         {
-            REQUIRE(writeFile(www + name, name[11] ? f.fleet.sig() : f.fleet.json()));
+            REQUIRE(writeFile(www + name, name[11] ? fixture.fleet.sig() : fixture.fleet.json()));
         }
 
         const auto ctl = [&](const std::vector<std::string>& args)
         {
             ::updraft::test::Process p;
             ::updraft::base::Environment env = ::updraft::base::Environment::system();
-            f.fleet.tell(f.root, &env);
+            fixture.fleet.tell(fixture.root, &env);
             p.setProcessEnvironment(env);
             p.start(UPDRAFTCTL_EXE, args);
             p.waitForFinished(60000);
             return std::pair{ p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError()) };
         };
 
-        auto r = ctl({ "release", "create", "--to", "dir:" + www, "--key", f.root + "/pub.key", v1.path });
-        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
-        r = ctl(
+        auto result = ctl({ "release", "create", "--to", "dir:" + www, "--key", fixture.root + "/pub.key", v1.path });
+        REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
+        result = ctl(
         {
             "policy", "promote", "acme-app", "1.0.0", "--file", www + "/channels.json", "--channel", "stable", "--key",
-            f.root + "/pub.key"
+            fixture.root + "/pub.key"
         });
-        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
-        TestEngine e(staticConfig(f, ::updraft::test::Url::fromLocalFile(www)));
-        REQUIRE(e.start(&err));
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("published"));
+        REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
+        TestEngine engine(staticConfig(fixture, ::updraft::test::Url::fromLocalFile(www)));
+        REQUIRE(engine.start(&err));
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("published"));
     }
 
     // An air-gapped mirror: a folder (a USB stick, a network share) given as file:///
     void agentUpdatesFromAFileMirror()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        f.staticRoot = f.root + "/mirror";
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.staticRoot = fixture.root + "/mirror";
         std::string why;
         std::string err;
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
-        const auto v2 = f.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
-        f.publish("1.0.0", v1);
-        f.publish("2.0.0", v2);
-        f.setPolicy(1, "1.0.0");
-        TestEngine e(staticConfig(f, ::updraft::test::Url::fromLocalFile(f.staticRoot + "/")));
-        REQUIRE(e.start(&err));
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        f.setPolicy(2, "2.0.0");
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
-        UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
+        fixture.publish("1.0.0", v1);
+        fixture.publish("2.0.0", v2);
+        fixture.setPolicy(1, "1.0.0");
+        TestEngine engine(staticConfig(fixture, ::updraft::test::Url::fromLocalFile(fixture.staticRoot + "/")));
+        REQUIRE(engine.start(&err));
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        fixture.setPolicy(2, "2.0.0");
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
+        UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("two"));
         // a release missing from the mirror is a clear error
-        REQUIRE(e.install("acme-app", "9.9.9", &err));
-        UPDRAFT_TRY(!e.busy(), 30000);
-        REQUIRE_MESSAGE(e.db().recentJobs(1).at(0).error.find("not found") != std::string::npos,
-                        e.db().recentJobs(1).at(0).error.c_str());
+        REQUIRE(engine.install("acme-app", "9.9.9", &err));
+        UPDRAFT_TRY(!engine.busy(), 30000);
+        REQUIRE_MESSAGE(engine.db().recentJobs(1).at(0).error.find("not found") != std::string::npos,
+                        engine.db().recentJobs(1).at(0).error.c_str());
     }
 };
 

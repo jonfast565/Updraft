@@ -51,12 +51,12 @@ ImagePtr MfDecoder::decode(const Packet& p, std::string* err)
 
     ImagePtr picture;
 
-    const HRESULT r = feed(p.data, &picture);
-    if (FAILED(r))
+    const HRESULT status = feed(p.data, &picture);
+    if (FAILED(status))
     {
         m_transform.Reset();
         char code[16];
-        std::snprintf(code, sizeof code, "0x%08lX", static_cast<unsigned long>(r));
+        std::snprintf(code, sizeof code, "0x%08lX", static_cast<unsigned long>(status));
         *err = "a picture that cannot be decoded (Media Foundation error " + std::string(code) + ")";
         return nullptr;
     }
@@ -79,24 +79,24 @@ HRESULT MfDecoder::feed(std::string_view stream, ImagePtr* picture)
         return E_OUTOFMEMORY;
     }
 
-    if (const HRESULT r = m_transform->ProcessInput(0, in.Get(), 0); FAILED(r))
+    if (const HRESULT status = m_transform->ProcessInput(0, in.Get(), 0); FAILED(status))
     {
-        return r;
+        return status;
     }
 
     for (int late = 0;;)
     {
         const auto use = [&](const BYTE* b, DWORD n)
         {
-            if (auto x = read(b, n))
+            if (auto content = read(b, n))
             {
-                *picture = std::move(x);
+                *picture = std::move(content);
             }
         };
 
-        const HRESULT r = Mf::output(m_transform.Get(), use);
+        const HRESULT status = Mf::output(m_transform.Get(), use);
 
-        if (r == MF_E_TRANSFORM_NEED_MORE_INPUT)
+        if (status == MF_E_TRANSFORM_NEED_MORE_INPUT)
         {
             if (*picture || late++ == kLateMs)
             {
@@ -107,9 +107,9 @@ HRESULT MfDecoder::feed(std::string_view stream, ImagePtr* picture)
             continue;
         }
 
-        if (FAILED(r) && (r != MF_E_TRANSFORM_STREAM_CHANGE || !chooseOutput()))
+        if (FAILED(status) && (status != MF_E_TRANSFORM_STREAM_CHANGE || !chooseOutput()))
         {
-            return r;
+            return status;
         }
     }
 }
@@ -142,11 +142,11 @@ bool MfDecoder::begin(int w, int h)
 
 bool MfDecoder::chooseOutput()
 {
-    ComPtr<IMFMediaType> t;
-    for (DWORD i = 0; SUCCEEDED(m_transform->GetOutputAvailableType(0, i, t.ReleaseAndGetAddressOf())); ++i)
+    ComPtr<IMFMediaType> com;
+    for (DWORD i = 0; SUCCEEDED(m_transform->GetOutputAvailableType(0, i, com.ReleaseAndGetAddressOf())); ++i)
     {
         GUID subtype{};
-        if (FAILED(t->GetGUID(MF_MT_SUBTYPE, &subtype)) || subtype != MFVideoFormat_NV12)
+        if (FAILED(com->GetGUID(MF_MT_SUBTYPE, &subtype)) || subtype != MFVideoFormat_NV12)
         {
             continue;
         }
@@ -154,13 +154,13 @@ bool MfDecoder::chooseOutput()
         UINT32 w = 0;
         UINT32 h = 0;
 
-        if (FAILED(MFGetAttributeSize(t.Get(), MF_MT_FRAME_SIZE, &w, &h)) ||
-            FAILED(m_transform->SetOutputType(0, t.Get(), 0)))
+        if (FAILED(MFGetAttributeSize(com.Get(), MF_MT_FRAME_SIZE, &w, &h)) ||
+            FAILED(m_transform->SetOutputType(0, com.Get(), 0)))
         {
             return false;
         }
 
-        m_stride = int(MFGetAttributeUINT32(t.Get(), MF_MT_DEFAULT_STRIDE, w));
+        m_stride = int(MFGetAttributeUINT32(com.Get(), MF_MT_DEFAULT_STRIDE, w));
         m_rows = int(h);
         return m_stride >= m_width && m_rows >= m_height;
     }

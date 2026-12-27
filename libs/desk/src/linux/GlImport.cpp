@@ -87,8 +87,8 @@ public:
     // rows.
     std::shared_ptr<Picture> read(const Source& s, std::string* why)
     {
-        const std::vector<EGLint> a = attributes(s);
-        const EGLImageKHR image = createImage(m_display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, a.data());
+        const std::vector<EGLint> lints = attributes(s);
+        const EGLImageKHR image = createImage(m_display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, lints.data());
 
         if (image == EGL_NO_IMAGE_KHR)
         {
@@ -169,23 +169,27 @@ private:
             EGL_DMA_BUF_PLANE3_MODIFIER_HI_EXT
         };
 
-        std::vector<EGLint> a{ EGL_WIDTH, s.width, EGL_HEIGHT, s.height, EGL_LINUX_DRM_FOURCC_EXT, EGLint(s.format) };
+        std::vector<EGLint> lints
+        {
+            EGL_WIDTH, s.width, EGL_HEIGHT, s.height, EGL_LINUX_DRM_FOURCC_EXT, EGLint(s.format)
+        };
 
         for (std::size_t i = 0; i < s.planes.size() && i < 4; ++i)
         {
-            a.insert(a.end(),
+            lints.insert(lints.end(),
             {
                 kFd[i], s.planes[i].fd, kOffset[i], EGLint(s.planes[i].offset), kPitch[i], EGLint(s.planes[i].pitch)
             });
 
             if (s.modifier != DRM_FORMAT_MOD_INVALID)
             {
-                a.insert(a.end(), { kLow[i], EGLint(s.modifier & 0xFFFFFFFF), kHigh[i], EGLint(s.modifier >> 32) });
+                lints.insert(lints.end(),
+                             { kLow[i], EGLint(s.modifier & 0xFFFFFFFF), kHigh[i], EGLint(s.modifier >> 32) });
             }
         }
 
-        a.push_back(EGL_NONE);
-        return a;
+        lints.push_back(EGL_NONE);
+        return lints;
     }
 
     bool program()
@@ -195,22 +199,22 @@ private:
         const char* colour =
             "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying highp vec2 where; uniform samplerExternalOES screen;"
             "void main() { gl_FragColor = texture2D(screen, where).bgra; }";
-        const GLuint p = glCreateProgram();
+        const GLuint gLuint = glCreateProgram();
 
         for (const auto& [kind, text] :
              { std::pair{ GLenum(GL_VERTEX_SHADER), corner }, { GLenum(GL_FRAGMENT_SHADER), colour } })
         {
-            const GLuint s = glCreateShader(kind);
-            glShaderSource(s, 1, &text, nullptr);
-            glCompileShader(s);
-            glAttachShader(p, s);
+            const GLuint luint = glCreateShader(kind);
+            glShaderSource(luint, 1, &text, nullptr);
+            glCompileShader(luint);
+            glAttachShader(gLuint, luint);
         }
 
-        glBindAttribLocation(p, 0, "at");
-        glLinkProgram(p);
+        glBindAttribLocation(gLuint, 0, "at");
+        glLinkProgram(gLuint);
         GLint ok = 0;
-        glGetProgramiv(p, GL_LINK_STATUS, &ok);
-        glUseProgram(p);
+        glGetProgramiv(gLuint, GL_LINK_STATUS, &ok);
+        glUseProgram(gLuint);
         return ok != 0;
     }
 
@@ -315,8 +319,8 @@ GlImport::~GlImport() = default;
 
 std::unique_ptr<GlImport> GlImport::make(std::string* why)
 {
-    std::unique_ptr<GlImport> g(new GlImport);
-    return g->d->open(why) ? std::move(g) : nullptr;
+    std::unique_ptr<GlImport> import(new GlImport);
+    return import->d->open(why) ? std::move(import) : nullptr;
 }
 
 std::shared_ptr<Picture> GlImport::read(const Source& s, std::string* why)

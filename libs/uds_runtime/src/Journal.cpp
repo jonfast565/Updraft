@@ -27,27 +27,27 @@ Journal::Journal(JournalSink& sink, std::string backupDir)
 int Journal::begin(const std::string& op, const std::vector<std::string>& args, const Undo::List& undo,
                    bool irreversible)
 {
-    JournalEntry e;
-    e.seq = m_seq + 1;
-    e.op = op;
-    base::Json a = base::Json::Array();
+    JournalEntry entry;
+    entry.seq = m_seq + 1;
+    entry.op = op;
+    base::Json array = base::Json::Array();
 
     for (const std::string& x : args)
     {
-        a.push(x);
+        array.push(x);
     }
 
-    e.argsJson = a.dump();
-    e.undoJson = base::Json(undo).dump();
-    e.status = irreversible ? "irreversible" : "pending";
+    entry.argsJson = array.dump();
+    entry.undoJson = base::Json(undo).dump();
+    entry.status = irreversible ? "irreversible" : "pending";
 
-    if (!m_sink.append(e))
+    if (!m_sink.append(entry))
     {
         return 0;
     }
 
-    m_seq = e.seq;
-    return e.seq;
+    m_seq = entry.seq;
+    return entry.seq;
 }
 
 void Journal::markDone(int seq)
@@ -64,16 +64,16 @@ std::string Journal::newBackupPath(const std::string& hint)
     std::string safe = hint.substr(hint.find_last_of('/') + 1);
     std::replace(safe.begin(), safe.end(), ':', '_');
     // A journal reopened for recovery starts counting again: never reuse a name an earlier backup still holds.
-    std::string p;
+    std::string text;
 
     do
     {
         char n[16];
         std::snprintf(n, sizeof n, "%06d", ++m_backupCounter);
-        p = m_backupDir + "/" + n + "_" + safe;
-    } while (Files::existsAny(p));
+        text = m_backupDir + "/" + n + "_" + safe;
+    } while (Files::existsAny(text));
 
-    return p;
+    return text;
 }
 
 std::string Journal::describe(const JournalEntry& e)
@@ -89,27 +89,27 @@ RollbackReport Journal::rollback()
     const std::vector<JournalEntry> entries = m_sink.load();
     for (auto it = entries.rbegin(); it != entries.rend(); ++it)
     {
-        const JournalEntry& e = *it;
+        const JournalEntry& entry = *it;
 
-        if (e.status == "undone")
+        if (entry.status == "undone")
         {
             continue;
         }
 
-        if (e.status == "irreversible")
+        if (entry.status == "irreversible")
         {
-            rep.irreversible.push_back(describe(e));
+            rep.irreversible.push_back(describe(entry));
             continue;
         }
 
         bool allOk = true;
-        const auto actions = base::Json::parse(e.undoJson);
+        const auto actions = base::Json::parse(entry.undoJson);
 
         if (!actions || !actions->isArray())
         {
             // a damaged row: say so rather than call it undone
             allOk = false;
-            rep.warnings.push_back("undo of " + e.op + " failed: its journal row cannot be read");
+            rep.warnings.push_back("undo of " + entry.op + " failed: its journal row cannot be read");
         }
 
         const base::Json::Array none;
@@ -124,7 +124,7 @@ RollbackReport Journal::rollback()
             }
 
             allOk = false;
-            rep.warnings.push_back("undo of " + e.op + " failed: " + err);
+            rep.warnings.push_back("undo of " + entry.op + " failed: " + err);
         }
 
         if (!allOk)
@@ -133,7 +133,7 @@ RollbackReport Journal::rollback()
             continue;
         }
 
-        m_sink.setStatus(e.seq, "undone");
+        m_sink.setStatus(entry.seq, "undone");
         ++rep.entriesUndone;
     }
 

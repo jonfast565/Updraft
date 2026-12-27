@@ -18,8 +18,8 @@ bool FileRegistry::load(std::string* err)
     std::string why;
 
     const auto text = base::Fs::readFile(m_path, 64u << 20, &why);
-    const auto j = text ? base::Json::parse(*text, &why) : std::nullopt;
-    if (j && Registry::treeFromJson(*j, &m_tree))
+    const auto parsed = text ? base::Json::parse(*text, &why) : std::nullopt;
+    if (parsed && Registry::treeFromJson(*parsed, &m_tree))
     {
         return true;
     }
@@ -35,23 +35,23 @@ bool FileRegistry::load(std::string* err)
 
 bool FileRegistry::get(const std::string& key, const std::string& name, RegValue* out)
 {
-    const auto k = m_tree.find(Registry::fold(key));
+    const auto found = m_tree.find(Registry::fold(key));
 
-    if (k == m_tree.end())
+    if (found == m_tree.end())
     {
         return false;
     }
 
-    const auto v = k->second.find(Registry::fold(name));
+    const auto otherFound = found->second.find(Registry::fold(name));
 
-    if (v == k->second.end())
+    if (otherFound == found->second.end())
     {
         return false;
     }
 
     if (out)
     {
-        *out = v->second;
+        *out = otherFound->second;
     }
 
     return true;
@@ -59,10 +59,10 @@ bool FileRegistry::get(const std::string& key, const std::string& name, RegValue
 
 bool FileRegistry::keyExists(const std::string& key)
 {
-    const std::string p = Registry::fold(key);
+    const std::string fold = Registry::fold(key);
     for (const auto& [k, vals] : m_tree)
     {
-        if (under(k, p))
+        if (under(k, fold))
         {
             return true;
         }
@@ -75,10 +75,10 @@ RegTree FileRegistry::snapshot(const std::string& key)
 {
     RegTree out;
 
-    const std::string p = Registry::fold(key);
+    const std::string fold = Registry::fold(key);
     for (const auto& [k, vals] : m_tree)
     {
-        if (under(k, p))
+        if (under(k, fold))
         {
             out.emplace(k, vals);
         }
@@ -89,10 +89,10 @@ RegTree FileRegistry::snapshot(const std::string& key)
 
 bool FileRegistry::removeTree(const std::string& key, std::string* err)
 {
-    const std::string p = Registry::fold(key);
-    const auto matches = [&p](const auto& entry)
+    const std::string fold = Registry::fold(key);
+    const auto matches = [&fold](const auto& entry)
     {
-        return under(entry.first, p);
+        return under(entry.first, fold);
     };
 
     std::erase_if(m_tree, matches);
@@ -101,17 +101,17 @@ bool FileRegistry::removeTree(const std::string& key, std::string* err)
 
 bool FileRegistry::removeKeyIfEmpty(const std::string& key)
 {
-    const std::string p = Registry::fold(key);
+    const std::string fold = Registry::fold(key);
 
     for (const auto& [k, vals] : m_tree)
     {
-        if (k.starts_with(p + '\\') || (k == p && !vals.empty()))
+        if (k.starts_with(fold + '\\') || (k == fold && !vals.empty()))
         {
             return false;
         }
     }
 
-    m_tree.erase(p);
+    m_tree.erase(fold);
     return save(nullptr);
 }
 

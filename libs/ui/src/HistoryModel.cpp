@@ -61,74 +61,74 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject& j, const QJsonArray
         }
     };
 
-    Entry e;
+    Entry entry;
     const QString state = j.value(u"state").toString();
     const QString from = j.value(u"from").toString();
     const QString product = j.value(u"product").toString();
     const QString kind = j.value(u"kind").toString();
     const QString version = j.value(u"version").toString();
-    const auto r = results.find(state);
-    e.at = Moments::parse(j.value(u"started").toString());
-    e.result = r == results.end() ? state : tr(r->second.first);
-    e.tone = r == results.end() ? Tone::Neutral : r->second.second;
+    const auto found = results.find(state);
+    entry.at = Moments::parse(j.value(u"started").toString());
+    entry.result = found == results.end() ? state : tr(found->second.first);
+    entry.tone = found == results.end() ? Tone::Neutral : found->second.second;
 
     if (WorkWords::held(WorkWords::forJob(work, j.value(u"job").toInt(-1))))
     {
-        e.result = tr("Paused");
-        e.tone = Tone::Warning;
+        entry.result = tr("Paused");
+        entry.tone = Tone::Warning;
     }
 
     if (WorkWords::stopped(j))
     {
-        e.result = tr("Stopped");
-        e.tone = Tone::Neutral;
+        entry.result = tr("Stopped");
+        entry.tone = Tone::Neutral;
     }
 
     const QString way = from.isEmpty() ? version : tr("%1 to %2").arg(from, version);
-    e.title = kind == u"update"      ? tr("Update %1 %2").arg(product, way)
-              : kind == u"rollback"  ? tr("Roll back %1 %2").arg(product, way)
-              : kind == u"uninstall" ? tr("Remove %1").arg(product)
-                                     : tr("Install %1 %2").arg(product, way);
+    entry.title = kind == u"update"      ? tr("Update %1 %2").arg(product, way)
+                  : kind == u"rollback"  ? tr("Roll back %1 %2").arg(product, way)
+                  : kind == u"uninstall" ? tr("Remove %1").arg(product)
+                                         : tr("Install %1 %2").arg(product, way);
 
     if (const double s = j.value(u"seconds").toDouble(-1); s >= 0)
     {
-        e.took = QString::fromStdString(base::ProgressText::duration(s));
+        entry.took = QString::fromStdString(base::ProgressText::duration(s));
     }
 
-    e.install = true;
-    e.fetched = state == u"awaiting-approval" || state == u"ready";
-    e.problem = !WorkWords::stopped(j) && (state == u"failed" || state == u"rolledback");
+    entry.install = true;
+    entry.fetched = state == u"awaiting-approval" || state == u"ready";
+    entry.problem = !WorkWords::stopped(j) && (state == u"failed" || state == u"rolledback");
 
-    if (e.problem)
+    if (entry.problem)
     {
-        e.text = j.value(u"error").toString();
+        entry.text = j.value(u"error").toString();
     }
 
-    e.key = QStringLiteral("job:%1").arg(j.value(u"job").toInt());
-    return e;
+    entry.key = QStringLiteral("job:%1").arg(j.value(u"job").toInt());
+    return entry;
 }
 
 HistoryModel::Entry HistoryModel::note(const QJsonObject& o)
 {
-    Entry e;
+    Entry entry;
     const QString level = o.value(u"level").toString().toLower();
     const QString product = o.value(u"product").toString();
     const QString message = o.value(u"message").toString();
     const bool error = level.startsWith(u"err");
     const bool warning = level.startsWith(u"warn");
-    e.at = Moments::parse(o.value(u"ts").toString());
-    e.result = error ? tr("Error") : warning ? tr("Warning") : tr("Note");
-    e.tone = error ? Tone::Danger : warning ? Tone::Warning : Tone::Neutral;
-    e.title = product.isEmpty() ? message : tr("%1: %2").arg(product, message);
+    entry.at = Moments::parse(o.value(u"ts").toString());
+    entry.result = error ? tr("Error") : warning ? tr("Warning") : tr("Note");
+    entry.tone = error ? Tone::Danger : warning ? Tone::Warning : Tone::Neutral;
+    entry.title = product.isEmpty() ? message : tr("%1: %2").arg(product, message);
 
     if (message.contains(u'\n') || message.size() > 160)
     {
-        e.text = message; // else the title has it all
+        entry.text = message; // else the title has it all
     }
 
-    e.problem = error || warning;
-    e.key = o.value(u"ts").toString() + message;
-    return e;
+    entry.problem = error || warning;
+    entry.key = o.value(u"ts").toString() + message;
+    return entry;
 }
 
 QList<HistoryModel::Entry> HistoryModel::merged(const QJsonArray& jobs, const QJsonArray& events,
@@ -203,22 +203,22 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    const Entry& e = m_entries[index.row()];
+    const Entry& entry = m_entries[index.row()];
     switch (role)
     {
     case KeyRole:
-        return e.key;
+        return entry.key;
     case DayRole:
-        return Moments::day(e.at.date());
+        return Moments::day(entry.at.date());
     case Qt::DisplayRole:
     case TitleRole:
-        return QString(e.title).replace(u'\n', u' ');
+        return QString(entry.title).replace(u'\n', u' ');
     case ResultRole:
-        return e.result;
+        return entry.result;
     case ToneRole:
-        return int(e.tone);
+        return int(entry.tone);
     case TimeRole:
-        return QLocale().toString(e.at.time(), QLocale::ShortFormat);
+        return QLocale().toString(entry.at.time(), QLocale::ShortFormat);
     default:
         return {};
     }
@@ -305,15 +305,15 @@ HistoryModel::Entry HistoryModel::selected() const
 
 QString HistoryModel::about() const
 {
-    const Entry e = selected();
+    const Entry entry = selected();
 
-    if (e.key.isEmpty())
+    if (entry.key.isEmpty())
     {
         return {};
     }
 
-    const QString when = QLocale().toString(e.at, QLocale::ShortFormat);
-    return e.took.isEmpty() ? when : tr("%1, took %2").arg(when, e.took);
+    const QString when = QLocale().toString(entry.at, QLocale::ShortFormat);
+    return entry.took.isEmpty() ? when : tr("%1, took %2").arg(when, entry.took);
 }
 
 bool HistoryModel::hasOlder() const

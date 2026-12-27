@@ -94,15 +94,15 @@ void FilesDesk::choosePath()
 std::optional<bundle::BundleReader::Bundle> FilesDesk::opened()
 {
     QString why;
-    auto b = m_files.open(m_key.key(), &why);
+    auto opened = m_files.open(m_key.key(), &why);
 
-    if (!b)
+    if (!opened)
     {
         m_key.offerOther();
     }
 
     say(why);
-    return b;
+    return opened;
 }
 
 QStringList FilesDesk::pictures() const
@@ -135,14 +135,14 @@ void FilesDesk::showPictures()
         return;
     }
 
-    const auto b = opened();
+    const auto currentOpened = opened();
 
-    if (!b)
+    if (!currentOpened)
     {
         return;
     }
 
-    m_pictures = CollectedFiles::picturesIn(*b);
+    m_pictures = CollectedFiles::picturesIn(*currentOpened);
     m_picture = 0;
     say(m_pictures.isEmpty() ? tr("There is no picture in it.") : QString());
 }
@@ -154,16 +154,16 @@ void FilesDesk::save()
         return;
     }
 
-    const auto b = opened();
+    const auto currentOpened = opened();
 
-    if (!b)
+    if (!currentOpened)
     {
         return;
     }
 
     const QString path = m_path.trimmed();
 
-    if (const QString why = CollectedFiles::save(*b, path); !why.isEmpty())
+    if (const QString why = CollectedFiles::save(*currentOpened, path); !why.isEmpty())
     {
         return say(why);
     }

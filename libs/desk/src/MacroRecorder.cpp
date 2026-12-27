@@ -33,9 +33,9 @@ double MacroRecorder::tidy(double v)
 
 MacroStep& MacroRecorder::push(Kind kind)
 {
-    MacroStep s;
-    s.kind = kind;
-    m_steps.push_back(s);
+    MacroStep step;
+    step.kind = kind;
+    m_steps.push_back(step);
     return m_steps.back();
 }
 
@@ -51,10 +51,10 @@ void MacroRecorder::reach(Clock::time_point at)
             push(Kind::Wait).ms = std::min(gap - glide, 60000);
         }
 
-        MacroStep& s = push(Kind::Move);
-        s.x = m_shownX = m_x;
-        s.y = m_shownY = m_y;
-        s.ms = glide;
+        MacroStep& step = push(Kind::Move);
+        step.x = m_shownX = m_x;
+        step.y = m_shownY = m_y;
+        step.ms = glide;
     }
     else if (gap >= 50)
     {
@@ -102,9 +102,9 @@ void MacroRecorder::add(const InputEvent& e, Clock::time_point at)
             reach(at);
         }
 
-        MacroStep& s = more ? m_steps.back() : push(Kind::Scroll);
-        s.dx += dx;
-        s.dy += dy;
+        MacroStep& step = more ? m_steps.back() : push(Kind::Scroll);
+        step.dx += dx;
+        step.dy += dy;
         m_last = at;
         return;
     }
@@ -149,21 +149,21 @@ void MacroRecorder::button(const InputEvent& e, Clock::time_point at)
         return;
     }
 
-    MacroStep& s = m_steps.back();
+    MacroStep& step = m_steps.back();
     const bool moved = std::hypot(m_x - m_downX, m_y - m_downY) > 0.004;
-    if (!moved || e.button != MouseButton::Left || s.count > 0)
+    if (!moved || e.button != MouseButton::Left || step.count > 0)
     {
-        s.count = std::min(s.count + 1, 3);
+        step.count = std::min(step.count + 1, 3);
     }
     else
     {
-        s = {};
-        s.kind = Kind::Drag;
-        s.x = m_downX;
-        s.y = m_downY;
-        s.toX = m_shownX = m_x;
-        s.toY = m_shownY = m_y;
-        s.ms = std::min(msBetween(m_downAt, at), 60000);
+        step = {};
+        step.kind = Kind::Drag;
+        step.x = m_downX;
+        step.y = m_downY;
+        step.toX = m_shownX = m_x;
+        step.toY = m_shownY = m_y;
+        step.ms = std::min(msBetween(m_downAt, at), 60000);
     }
 
     m_last = at;
@@ -202,21 +202,21 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
         return;
     }
 
-    const Held h = *it;
+    const Held held = *it;
     m_held.erase(it);
-    const bool alone = h.step + 1 == m_steps.size();
+    const bool alone = held.step + 1 == m_steps.size();
 
-    if (alone && msBetween(h.at, at) < kTap)
+    if (alone && msBetween(held.at, at) < kTap)
     {
-        MacroStep& s = m_steps.back();
-        s.kind = Kind::Key;
-        s.keys.key = usage;
+        MacroStep& step = m_steps.back();
+        step.kind = Kind::Key;
+        step.keys.key = usage;
 
         for (const Held& m : m_held)
         {
             if (Keys::modifier(m.usage))
             {
-                s.keys.modifiers.push_back(m.usage);
+                step.keys.modifiers.push_back(m.usage);
             }
         }
 
@@ -224,7 +224,7 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
         return;
     }
 
-    const auto from = m_steps.begin() + std::ptrdiff_t(h.step) + 1;
+    const auto from = m_steps.begin() + std::ptrdiff_t(held.step) + 1;
     const auto matches = [&](const MacroStep& s)
     {
         return s.kind == Kind::Wait ||
@@ -235,11 +235,11 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
     const bool onlyKeys = Keys::modifier(usage) && !alone && std::all_of(from, m_steps.end(), matches);
     if (onlyKeys)
     {
-        m_steps.erase(m_steps.begin() + std::ptrdiff_t(h.step));
+        m_steps.erase(m_steps.begin() + std::ptrdiff_t(held.step));
 
         for (Held& o : m_held)
         {
-            if (o.step > h.step)
+            if (o.step > held.step)
             {
                 --o.step;
             }
@@ -267,18 +267,18 @@ std::optional<Macro> MacroRecorder::finish(const std::string& name)
 
     std::erase_if(m_steps,
                   matches); // a button never let go
-    Macro m;
-    m.name = name;
-    m.display = m_display;
-    m.steps = std::move(m_steps);
+    Macro macro;
+    macro.name = name;
+    macro.display = m_display;
+    macro.steps = std::move(m_steps);
     m_steps.clear();
 
-    if (m.steps.empty())
+    if (macro.steps.empty())
     {
         return std::nullopt;
     }
 
-    return m;
+    return macro;
 }
 
 } // namespace updraft::desk

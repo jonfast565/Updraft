@@ -80,24 +80,24 @@ std::string FusionHost::vmxPath(const std::string& dir, const std::string& name)
 std::vector<std::pair<std::string, std::string>> FusionHost::entries(const VmCreate& c, bool fromSpec)
 {
     std::vector<std::pair<std::string, std::string>> e;
-    const fleet::VmEntry& v = c.entry;
+    const fleet::VmEntry& entry = c.entry;
 
     if (fromSpec)
     {
         e.insert(e.end(),
         {
-            { "memsize", std::to_string(v.spec->memoryMib) },
-            { "numvcpus", std::to_string(v.spec->cpus) },
+            { "memsize", std::to_string(entry.spec->memoryMib) },
+            { "numvcpus", std::to_string(entry.spec->cpus) },
             { "firmware", "efi" },
             { "nvme0.present", "TRUE" },
             { "nvme0:0.present", "TRUE" },
-            { "nvme0:0.fileName", v.name + ".vmdk" }
+            { "nvme0:0.fileName", entry.name + ".vmdk" }
         });
     }
 
     // Windows on arm64 and the small kernels of cloud images have no e1000e driver; iPXE and wimboot are not signed for
     // Secure Boot
-    const bool windows = fromSpec && v.spec->guest == "windows";
+    const bool windows = fromSpec && entry.spec->guest == "windows";
 
     if (windows)
     {
@@ -123,7 +123,7 @@ std::vector<std::pair<std::string, std::string>> FusionHost::entries(const VmCre
         e.push_back({ "ethernet0.vnet", net });
     }
 
-    e.insert(e.end(), { { "ethernet0.addressType", "static" }, { "ethernet0.address", v.mac } });
+    e.insert(e.end(), { { "ethernet0.addressType", "static" }, { "ethernet0.address", entry.mac } });
 
     if (!c.bootDisk.empty())
     {
@@ -149,19 +149,19 @@ std::string FusionHost::vmxValue(const std::string& vmxText, std::string_view ke
 {
     for (const std::string& line : Text::split(vmxText, '\n'))
     {
-        const std::string t = Text::trimmed(line);
-        const std::size_t eq = t.find('=');
+        const std::string trimmed = Text::trimmed(line);
+        const std::size_t eq = trimmed.find('=');
 
-        if (eq == std::string::npos || Text::trimmed(t.substr(0, eq)) != key)
+        if (eq == std::string::npos || Text::trimmed(trimmed.substr(0, eq)) != key)
         {
             continue;
         }
 
-        const std::size_t q1 = t.find('"', eq);
-        const std::size_t q2 = t.rfind('"');
+        const std::size_t q1 = trimmed.find('"', eq);
+        const std::size_t q2 = trimmed.rfind('"');
         if (q1 != std::string::npos && q2 > q1)
         {
-            return t.substr(q1 + 1, q2 - q1 - 1);
+            return trimmed.substr(q1 + 1, q2 - q1 - 1);
         }
     }
 
@@ -175,8 +175,8 @@ std::string FusionHost::macFrom(const std::string& vmxText)
 
 std::string FusionHost::set(const std::string& vmx, const std::string& key, const std::string& value)
 {
-    const auto o = m_exec(m_vmcli, { vmx, "ConfigParams", "SetEntry", key, value });
-    return o.ok() ? std::string() : failure("vmcli ConfigParams SetEntry " + key, o);
+    const auto result = m_exec(m_vmcli, { vmx, "ConfigParams", "SetEntry", key, value });
+    return result.ok() ? std::string() : failure("vmcli ConfigParams SetEntry " + key, result);
 }
 
 // The raw image sits in the VM's folder behind a flat descriptor, so Fusion attaches it as a SATA disk.
@@ -209,11 +209,11 @@ VmCreated FusionHost::cloned(const VmCreate& c, const std::string& vmx)
     const std::string bundle = Fs::utf8(Fs::path(vmx).parent_path());
     Fs::makeDirs(bundle);
 
-    const auto o = m_copy(m_vmrun, { "-T", "fusion", "clone", from, vmx, "full", "-cloneName=" + c.entry.name });
-    if (!o.ok())
+    const auto copy = m_copy(m_vmrun, { "-T", "fusion", "clone", from, vmx, "full", "-cloneName=" + c.entry.name });
+    if (!copy.ok())
     {
         (void)Fs::removeTree(bundle);
-        return { {}, {}, "tool", withoutPaths(withoutPaths(failure("vmrun clone", o), vmx), from) };
+        return { {}, {}, "tool", withoutPaths(withoutPaths(failure("vmrun clone", copy), vmx), from) };
     }
 
     std::string why = c.sourceId.empty() ? std::string() : detachBootDisk(vmx);
@@ -314,7 +314,7 @@ std::int64_t FusionHost::capacityFrom(const std::string& start)
 
 VmSource FusionHost::source(const std::string& vmx)
 {
-    VmSource s = VmHost::source(vmx);
+    VmSource source = VmHost::source(vmx);
 
     const auto folder = Fs::path(vmx).parent_path();
     for (const std::string& line : Text::split(Fs::readFile(vmx, 1 << 20).value_or(""), '\n'))
@@ -327,11 +327,11 @@ VmSource FusionHost::source(const std::string& vmx)
             continue;
         }
 
-        s.diskBytes =
-            std::max(s.diskBytes, capacityFrom(Fs::readPrefix(Fs::utf8(folder / file), 1 << 16).value_or("")));
+        source.diskBytes =
+            std::max(source.diskBytes, capacityFrom(Fs::readPrefix(Fs::utf8(folder / file), 1 << 16).value_or("")));
     }
 
-    return s;
+    return source;
 }
 
 // Fusion has no command for it: its own list of VMs, and the folder it makes them in.
@@ -382,8 +382,8 @@ std::optional<std::vector<VmOther>> FusionHost::others(std::string*)
 
 VmCreated FusionHost::create(const VmCreate& c)
 {
-    const fleet::VmEntry& v = c.entry;
-    const std::string vmx = vmxPath(c.dir, v.name);
+    const fleet::VmEntry& entry = c.entry;
+    const std::string vmx = vmxPath(c.dir, entry.name);
     const std::string bundle = Fs::utf8(Fs::path(vmx).parent_path());
 
     if (Fs::existsAny(bundle))
@@ -391,21 +391,28 @@ VmCreated FusionHost::create(const VmCreate& c)
         return { {}, {}, "exists", vmx + " is already there" };
     }
 
-    base::Process::Outcome o;
-    if (v.spec)
+    base::Process::Outcome outcome;
+    if (entry.spec)
     {
         // vmcli writes NAME.vmx into the folder it is given, so it gets the bundle; a bundle it left half made is
         // removed (it was not there before: "exists" above).
-        o = m_exec(m_vmcli, { "VM", "Create", "-n", v.name, "-d", bundle, "-c", guestType(*v.spec) });
+        outcome = m_exec(m_vmcli, { "VM", "Create", "-n", entry.name, "-d", bundle, "-c", guestType(*entry.spec) });
 
-        if (!o.ok() || !Fs::existsAny(vmx))
+        if (!outcome.ok() || !Fs::existsAny(vmx))
         {
             std::error_code ec;
             std::filesystem::remove_all(Fs::path(bundle), ec);
-            return { {}, {}, "tool", !o.ok() ? failure("vmcli VM Create", o) : "vmcli VM Create made no " + vmx };
+
+            return
+            {
+                {},
+                {},
+                "tool",
+                !outcome.ok() ? failure("vmcli VM Create", outcome) : "vmcli VM Create made no " + vmx
+            };
         }
 
-        const std::string disk = Fs::utf8(Fs::path(vmx).parent_path() / (v.name + ".vmdk"));
+        const std::string disk = Fs::utf8(Fs::path(vmx).parent_path() / (entry.name + ".vmdk"));
         std::error_code ec;
         std::filesystem::remove(Fs::path(disk),
                                 ec); // VM Create's own 20 GB disk, which the .vmx does not use: made to size below
@@ -417,13 +424,14 @@ VmCreated FusionHost::create(const VmCreate& c)
                 return { vmx, {}, "tool", why };
             }
         }
-        else if (o = m_exec(m_vmcli,
+        else if (outcome = m_exec(m_vmcli,
         {
-            vmx, "Disk", "Create", "-f", disk, "-a", "lsilogic", "-s", std::to_string(v.spec->diskGib) + "GB", "-t", "0"
+            vmx, "Disk", "Create", "-f", disk, "-a", "lsilogic", "-s", std::to_string(entry.spec->diskGib) + "GB", "-t",
+            "0"
         });
-                 !o.ok())
+                 !outcome.ok())
         {
-            return { vmx, {}, "tool", failure("vmcli Disk Create", o) };
+            return { vmx, {}, "tool", failure("vmcli Disk Create", outcome) };
         }
     }
     else if (const VmCreated copy = cloned(c, vmx); !copy.code.empty())
@@ -439,7 +447,7 @@ VmCreated FusionHost::create(const VmCreate& c)
         }
     }
 
-    for (const auto& [key, value] : entries(c, bool(v.spec)))
+    for (const auto& [key, value] : entries(c, bool(entry.spec)))
     {
         if (const std::string why = set(vmx, key, value); !why.empty())
         {
@@ -452,28 +460,28 @@ VmCreated FusionHost::create(const VmCreate& c)
 
 std::string FusionHost::start(const std::string& vmx)
 {
-    const auto o = m_exec(m_vmrun, { "-T", "fusion", "start", vmx, "nogui" });
-    return o.ok() ? std::string() : failure("vmrun start", o);
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "start", vmx, "nogui" });
+    return result.ok() ? std::string() : failure("vmrun start", result);
 }
 
 std::string FusionHost::stop(const std::string& vmx)
 {
-    const auto o = m_exec(m_vmrun, { "-T", "fusion", "stop", vmx, "hard" });
-    return o.ok() ? std::string() : withoutPaths(failure("vmrun stop", o), vmx);
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "stop", vmx, "hard" });
+    return result.ok() ? std::string() : withoutPaths(failure("vmrun stop", result), vmx);
 }
 
 // Suspended to disk ("hard": without asking VMware Tools in the guest first, so a guest without them suspends too).
 std::string FusionHost::suspend(const std::string& vmx)
 {
-    const auto o = m_exec(m_vmrun, { "-T", "fusion", "suspend", vmx, "hard" });
-    return o.ok() ? std::string() : failure("vmrun suspend", o);
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "suspend", vmx, "hard" });
+    return result.ok() ? std::string() : failure("vmrun suspend", result);
 }
 
 // vmrun start resumes a suspended VM from its saved state (a VM that is powered off boots instead).
 std::string FusionHost::resume(const std::string& vmx)
 {
-    const auto o = m_exec(m_vmrun, { "-T", "fusion", "start", vmx, "nogui" });
-    return o.ok() ? std::string() : failure("vmrun start (resume)", o);
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "start", vmx, "nogui" });
+    return result.ok() ? std::string() : failure("vmrun start (resume)", result);
 }
 
 // Stopped first (an error there means it was not running); then Fusion deletes the VM and its files.
@@ -483,10 +491,10 @@ std::string FusionHost::remove(const std::string& vmx)
 {
     (void)m_exec(m_vmrun, { "-T", "fusion", "stop", vmx, "hard" });
 
-    const auto o = m_exec(m_vmrun, { "-T", "fusion", "deleteVM", vmx });
-    if (!o.ok())
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "deleteVM", vmx });
+    if (!result.ok())
     {
-        return failure("vmrun deleteVM", o);
+        return failure("vmrun deleteVM", result);
     }
 
     const std::filesystem::path bundle = Fs::path(vmx).parent_path();
@@ -538,8 +546,8 @@ std::optional<std::vector<std::string>> FusionHost::countedLines(const std::stri
 // list that cannot be read whole, leaves it unknown. Only this VM's line is looked at, never kept or reported.
 VmPower FusionHost::power(const std::string& vmx)
 {
-    const auto o = m_exec(m_vmrun, { "-T", "fusion", "list" });
-    const auto running = o.ok() ? countedLines(o.output, "Total running VMs") : std::nullopt;
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "list" });
+    const auto running = result.ok() ? countedLines(result.output, "Total running VMs") : std::nullopt;
 
     if (!running)
     {
@@ -597,7 +605,7 @@ std::optional<VmSpace> FusionHost::space(const std::string& vmx)
 {
     const std::filesystem::path bundle = Fs::path(vmx).parent_path();
     const std::string stem = Fs::utf8(Fs::path(vmx).stem());
-    VmSpace s;
+    VmSpace space;
     std::error_code ec;
 
     std::filesystem::directory_iterator it(bundle, ec);
@@ -618,18 +626,18 @@ std::optional<VmSpace> FusionHost::space(const std::string& vmx)
         }
 
         const std::string name = Fs::utf8(it->path().filename());
-        s.files[name] = bytes;
+        space.files[name] = bytes;
 
         if (!isSnapshotFile(stem, name))
         {
             continue;
         }
 
-        s.snapshotBytes += bytes;
+        space.snapshotBytes += bytes;
 
         if (name.ends_with(".vmdk"))
         {
-            s.largestDelta = std::max(s.largestDelta, bytes);
+            space.largestDelta = std::max(space.largestDelta, bytes);
         }
     }
 
@@ -641,11 +649,11 @@ std::optional<VmSpace> FusionHost::space(const std::string& vmx)
     std::int64_t mib = 0;
     if (Text::toInt64(vmxValue(Fs::readFile(vmx, 1 << 20).value_or(""), "memsize"), &mib) && mib > 0 && mib < (1 << 24))
     {
-        s.memoryBytes = mib * 1024 * 1024;
+        space.memoryBytes = mib * 1024 * 1024;
     }
 
-    s.freeBytes = Fs::freeBytes(Fs::utf8(bundle));
-    return s;
+    space.freeBytes = Fs::freeBytes(Fs::utf8(bundle));
+    return space;
 }
 
 // The tool's words go to the fleet server: without the VM's path in them.
@@ -657,13 +665,13 @@ std::string FusionHost::withoutPaths(std::string said, const std::string& vmx)
 
 std::optional<std::vector<std::string>> FusionHost::snapshots(const std::string& vmx, std::string* why)
 {
-    const auto o = m_exec(m_vmrun, { "-T", "fusion", "listSnapshots", vmx });
-    const auto names = o.ok() ? countedLines(o.output, "Total snapshots") : std::nullopt;
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "listSnapshots", vmx });
+    const auto names = result.ok() ? countedLines(result.output, "Total snapshots") : std::nullopt;
 
     if (!names && why)
     {
-        *why = o.ok() ? "vmrun listSnapshots: its answer could not be read"
-                      : withoutPaths(failure("vmrun listSnapshots", o), vmx);
+        *why = result.ok() ? "vmrun listSnapshots: its answer could not be read"
+                           : withoutPaths(failure("vmrun listSnapshots", result), vmx);
     }
 
     return names;
@@ -671,14 +679,14 @@ std::optional<std::vector<std::string>> FusionHost::snapshots(const std::string&
 
 std::string FusionHost::snapshotVerb(const std::string& verb, const std::string& vmx, const std::string& name)
 {
-    const auto o = m_slow(m_vmrun, { "-T", "fusion", verb, vmx, name });
-    return o.ok() ? std::string() : withoutPaths(failure("vmrun " + verb, o), vmx);
+    const auto result = m_slow(m_vmrun, { "-T", "fusion", verb, vmx, name });
+    return result.ok() ? std::string() : withoutPaths(failure("vmrun " + verb, result), vmx);
 }
 
 std::string FusionHost::picture(const std::string& vmx, const std::string& file)
 {
-    const auto o = m_exec(m_vmcli, { vmx, "MKS", "captureScreenshot", file });
-    return o.ok() ? std::string() : withoutPaths(failure("vmcli MKS captureScreenshot", o), vmx);
+    const auto result = m_exec(m_vmcli, { vmx, "MKS", "captureScreenshot", file });
+    return result.ok() ? std::string() : withoutPaths(failure("vmcli MKS captureScreenshot", result), vmx);
 }
 
 std::string FusionHost::takeSnapshot(const std::string& vmx, const std::string& name)

@@ -109,10 +109,10 @@ bool SessionController::resume(const QUrl& server)
         return false;
     }
 
-    Session s;
-    s.token = *token;
+    Session session;
+    session.token = *token;
 
-    if (!m_client->setSession(server, s).isEmpty())
+    if (!m_client->setSession(server, session).isEmpty())
     {
         return false;
     }
@@ -147,27 +147,27 @@ void SessionController::identify()
             return;
         }
 
-        Session s = QtFleetClient::sessionOf(body);
-        s.token = token;
+        Session session = QtFleetClient::sessionOf(body);
+        session.token = token;
 
         if (status == 404)
         {
-            s.shared = true;
-            s.role = "admin";
+            session.shared = true;
+            session.role = "admin";
         }
 
-        if (s.shared)
+        if (session.shared)
         {
             m_client->setServer(m_client->server(),
                                 QByteArray::fromStdString(token)); // a refusal is about the token then, not a session
             SavedSession::keepShared(*m_store, m_client->server().toEncoded().toStdString(), token);
         }
-        else if (s.renewIn)
+        else if (session.renewIn)
         {
-            m_client->setSession(m_client->server(), s);
+            m_client->setSession(m_client->server(), session);
         }
 
-        setSession(s);
+        setSession(session);
         settleWhatIsOwed();
     };
 
@@ -311,9 +311,9 @@ void SessionController::offerUnsent()
         return;
     }
 
-    const Unsent u = *std::exchange(m_unsent, std::nullopt);
+    const Unsent unsent = *std::exchange(m_unsent, std::nullopt);
 
-    if (u.user != m_session->user)
+    if (unsent.user != m_session->user)
     {
         return; // someone else signed in: it was not theirs
     }
@@ -326,10 +326,10 @@ void SessionController::offerUnsent()
     m_askUnsent(
     {
         QStringLiteral("Not done yet"),
-        QStringLiteral("%1 was not sent, because your session had ended. Send it now?").arg(u.what),
+        QStringLiteral("%1 was not sent, because your session had ended. Send it now?").arg(unsent.what),
         QStringLiteral("Send")
     },
-                u.again);
+                unsent.again);
 }
 
 } // namespace updraft::fleet_ui

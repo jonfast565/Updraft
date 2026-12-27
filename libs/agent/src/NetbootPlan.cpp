@@ -63,18 +63,18 @@ bool NetbootPlan::validToken(std::string_view t)
 
 NetbootPlan NetbootPlan::make(const std::string& commandId, base::TimePoint expires, const fleet::Netboot& netboot)
 {
-    NetbootPlan p;
-    p.commandId = commandId;
-    p.expires = expires;
-    p.netboot = netboot;
+    NetbootPlan plan;
+    plan.commandId = commandId;
+    plan.expires = expires;
+    plan.netboot = netboot;
 
     for (std::size_t i = 0; i < netboot.profiles.size(); ++i)
     {
-        p.tokens.push_back(base::Crypto::toHex(base::Crypto::randomBytes(16)));
-        p.steps.push_back(Step::Waiting);
+        plan.tokens.push_back(base::Crypto::toHex(base::Crypto::randomBytes(16)));
+        plan.steps.push_back(Step::Waiting);
     }
 
-    return p;
+    return plan;
 }
 
 int NetbootPlan::indexOfMac(std::string_view mac) const
@@ -126,8 +126,8 @@ bool NetbootPlan::bootsInstaller(int index, base::TimePoint now) const
         return false;
     }
 
-    const BootProfile& p = netboot.profiles[std::size_t(index)];
-    return !(p.windows() || p.proxmox()) || int(steps[std::size_t(index)]) < int(Step::Config);
+    const BootProfile& profile = netboot.profiles[std::size_t(index)];
+    return !(profile.windows() || profile.proxmox()) || int(steps[std::size_t(index)]) < int(Step::Config);
 }
 
 bool NetbootPlan::finished() const
@@ -183,8 +183,8 @@ Json NetbootPlan::toJson() const
         tokens_.push(t);
     }
 
-    Json o;
-    return o.set("command", commandId)
+    Json json;
+    return json.set("command", commandId)
         .set("expires", base::Time::toIso(expires))
         .set("profiles", fleet::Netboot::toJson(netboot))
         .set("tokens", std::move(tokens_))
@@ -195,22 +195,22 @@ Json NetbootPlan::toJson() const
 // The plan as saved by this agent; anything that does not read back is dropped rather than half-used.
 std::optional<NetbootPlan> NetbootPlan::fromJson(const Json& o)
 {
-    NetbootPlan p;
+    NetbootPlan plan;
     const auto expires = base::Time::parseIso(o["expires"].asString());
 
-    if (!o.isObject() || !expires || !fleet::Netboot::read(o["profiles"], &p.netboot, nullptr))
+    if (!o.isObject() || !expires || !fleet::Netboot::read(o["profiles"], &plan.netboot, nullptr))
     {
         return std::nullopt;
     }
 
-    p.commandId = o["command"].asString();
-    p.expires = *expires;
-    p.seq = o["seq"].integer().value_or(0);
+    plan.commandId = o["command"].asString();
+    plan.expires = *expires;
+    plan.seq = o["seq"].integer().value_or(0);
     const Json& tokens = o["tokens"];
     const Json& steps = o["steps"];
-    const std::size_t n = p.netboot.profiles.size();
+    const std::size_t n = plan.netboot.profiles.size();
 
-    if (p.commandId.empty() || !tokens.isArray() || !steps.isArray() || tokens.size() != n || steps.size() != n)
+    if (plan.commandId.empty() || !tokens.isArray() || !steps.isArray() || tokens.size() != n || steps.size() != n)
     {
         return std::nullopt;
     }
@@ -225,11 +225,11 @@ std::optional<NetbootPlan> NetbootPlan::fromJson(const Json& o)
             return std::nullopt;
         }
 
-        p.tokens.push_back(token);
-        p.steps.push_back(*step);
+        plan.tokens.push_back(token);
+        plan.steps.push_back(*step);
     }
 
-    return p;
+    return plan;
 }
 
 } // namespace updraft::agent

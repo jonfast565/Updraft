@@ -51,9 +51,9 @@ std::map<std::string, std::vector<std::string>> WayBack::ways(std::string_view p
     }
 
     const auto after = Policy::fromJson(editor->json());
-    const ProductPolicy* p = after ? after->product(product) : nullptr;
+    const ProductPolicy* productPolicy = after ? after->product(product) : nullptr;
 
-    if (!p)
+    if (!productPolicy)
     {
         return {};
     }
@@ -61,7 +61,7 @@ std::map<std::string, std::vector<std::string>> WayBack::ways(std::string_view p
     std::map<std::string, std::vector<std::string>> out;
     const auto may = [&](const Version& v, const std::string& channel)
     {
-        if (!(v < *from) || p->isRecalled(v))
+        if (!(v < *from) || productPolicy->isRecalled(v))
         {
             return;
         }
@@ -73,7 +73,7 @@ std::map<std::string, std::vector<std::string>> WayBack::ways(std::string_view p
         }
     };
 
-    for (const auto& [name, channel] : p->channels)
+    for (const auto& [name, channel] : productPolicy->channels)
     {
         may(channel.version, name);
 

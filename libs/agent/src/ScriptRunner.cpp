@@ -20,8 +20,8 @@ using fleet::ScriptLanguages;
 
 std::string ScriptRunner::fileName(const std::string& interpreter)
 {
-    const fleet::ScriptLanguageDef* d = ScriptLanguages::find(interpreter);
-    return d ? d->fileName : "script";
+    const fleet::ScriptLanguageDef* def = ScriptLanguages::find(interpreter);
+    return def ? def->fileName : "script";
 }
 
 std::string ScriptRunner::findInterpreter(const std::string& name, const std::string& os)
@@ -37,103 +37,103 @@ std::vector<std::string> ScriptRunner::commandLine(const std::string& interprete
 
 std::string ScriptRunner::missing(const std::string& interpreter, const std::string& os)
 {
-    const fleet::ScriptLanguageDef* d = ScriptLanguages::find(interpreter);
+    const fleet::ScriptLanguageDef* def = ScriptLanguages::find(interpreter);
 
-    if (!d)
+    if (!def)
     {
         return "interpreter";
     }
 
-    return ScriptLanguages::locate(interpreter, os).empty() ? d->missingCode : std::string();
+    return ScriptLanguages::locate(interpreter, os).empty() ? def->missingCode : std::string();
 }
 
 ScriptResult ScriptRunner::run(const fleet::Script& script, const Options& options)
 {
-    ScriptResult r;
+    ScriptResult result;
     const base::ScratchDir work; // owner-only, removed with everything in it when the run ends
 
     if (!work.isValid())
     {
-        r.error = "cannot make a private folder for the script";
-        return r;
+        result.error = "cannot make a private folder for the script";
+        return result;
     }
 
     const std::string file = base::Fs::utf8(base::Fs::path(work.path()) / fileName(script.interpreter));
 
     const std::string body = ScriptLanguages::fileBytes(script.interpreter, script.body);
-    if (!base::Fs::writeFileAtomic(file, body, base::Fs::Access::Private, &r.error))
+    if (!base::Fs::writeFileAtomic(file, body, base::Fs::Access::Private, &result.error))
     {
-        return r;
+        return result;
     }
 
     std::vector<std::string> line = commandLine(script.interpreter, file, options.os);
 
     if (line.empty())
     {
-        r.error = "the " + script.interpreter + " interpreter is not installed";
-        return r;
+        result.error = "the " + script.interpreter + " interpreter is not installed";
+        return result;
     }
 
     line.insert(line.end(), script.args.begin(), script.args.end());
 
     OutputChunker chunks(options);
-    base::Process::Options o;
-    o.timeoutMs = int(std::min<std::int64_t>(std::int64_t(script.timeoutSec) * 1000, INT32_MAX));
-    o.environment = ExternalInstaller::cleanEnvironment(options.os);
+    base::Process::Options otherOptions;
+    otherOptions.timeoutMs = int(std::min<std::int64_t>(std::int64_t(script.timeoutSec) * 1000, INT32_MAX));
+    otherOptions.environment = ExternalInstaller::cleanEnvironment(options.os);
 
     for (const auto& [name, value] : options.extraEnv)
     {
-        o.environment->insert(name, value);
+        otherOptions.environment->insert(name, value);
     }
 
-    o.workingDir = work.path();
-    o.mergeStderr = false;
-    o.captureStderr = true;
-    o.onOutput = [&chunks](std::string_view b)
+    otherOptions.workingDir = work.path();
+    otherOptions.mergeStderr = false;
+    otherOptions.captureStderr = true;
+    otherOptions.onOutput = [&chunks](std::string_view b)
     {
         chunks.add("out", b);
     };
 
-    o.onErrorOutput = [&chunks](std::string_view b)
+    otherOptions.onErrorOutput = [&chunks](std::string_view b)
     {
         chunks.add("err", b);
     };
 
     // polled about every 100 ms while the script runs: the clock for flushing quiet output
-    o.cancelled = [&chunks, &options]
+    otherOptions.cancelled = [&chunks, &options]
     {
         chunks.tick();
         return options.cancel && options.cancel->load();
     };
 
-    o.processGroup = true;
-    o.paused = [&options]
+    otherOptions.processGroup = true;
+    otherOptions.paused = [&options]
     {
         return options.pause && options.pause->load();
     };
 
-    o.onPauseChanged = options.onPaused;
+    otherOptions.onPauseChanged = options.onPaused;
     const std::string program = line.front();
     line.erase(line.begin());
-    const auto p = base::Process::run(program, line, o);
+    const auto otherResult = base::Process::run(program, line, otherOptions);
     chunks.finish();
 
-    r.started = p.started;
-    r.timedOut = p.timedOut;
-    r.cancelled = p.cancelled;
-    r.crashed = p.crashed;
-    r.exitCode = p.exitCode;
-    r.bytes = chunks.bytes();
-    r.truncated = chunks.truncated();
+    result.started = otherResult.started;
+    result.timedOut = otherResult.timedOut;
+    result.cancelled = otherResult.cancelled;
+    result.crashed = otherResult.crashed;
+    result.exitCode = otherResult.exitCode;
+    result.bytes = chunks.bytes();
+    result.truncated = chunks.truncated();
 
-    if (!p.started)
+    if (!otherResult.started)
     {
-        r.error = p.error;
-        return r;
+        result.error = otherResult.error;
+        return result;
     }
 
-    evaluate(script, chunks.captured(), options, &r);
-    return r;
+    evaluate(script, chunks.captured(), options, &result);
+    return result;
 }
 
 void ScriptRunner::evaluate(const fleet::Script& script, const std::string& captured, const Options& options,
@@ -160,16 +160,16 @@ bool ScriptRunner::checkHolds(const ScriptCheck& c, const std::string& captured,
         return *known;
     }
 
-    base::Process::Options o;
-    o.timeoutMs = 60 * 1000;
-    o.discardOutput = true;
-    o.environment = ExternalInstaller::cleanEnvironment(options.os);
-    o.cancelled = [&options]
+    base::Process::Options otherOptions;
+    otherOptions.timeoutMs = 60 * 1000;
+    otherOptions.discardOutput = true;
+    otherOptions.environment = ExternalInstaller::cleanEnvironment(options.os);
+    otherOptions.cancelled = [&options]
     {
         return options.cancel && options.cancel->load();
     };
 
-    return base::Process::run(c.value, c.args, o).ok();
+    return base::Process::run(c.value, c.args, otherOptions).ok();
 }
 
 } // namespace updraft::agent

@@ -15,11 +15,11 @@ DayRule DayRule::parse(std::string_view text)
 {
     DayRule rule;
 
-    DayRuleParser p(text);
-    if (!p.rule(&rule.m_parts))
+    DayRuleParser parser(text);
+    if (!parser.rule(&rule.m_parts))
     {
         rule.m_parts.clear();
-        rule.m_error = p.message();
+        rule.m_error = parser.message();
     }
 
     return rule;

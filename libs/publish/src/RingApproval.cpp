@@ -71,7 +71,7 @@ int RingApproval::elsewhere(const rollout::VersionChange& v, const std::vector<s
 // Why this ring can't be put into that policy. Beyond the plan's own state, somebody may have edited the policy since.
 std::string RingApproval::policyProblem(const Plan& p, int ring, const std::string& json, const Inventory& inv)
 {
-    const rollout::VersionChange& v = *p.version;
+    const rollout::VersionChange& change = *p.version;
     std::string why;
     const auto policy = Policy::fromJson(json, &why);
 
@@ -80,16 +80,16 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
         return "The policy file is not valid: " + why + ".";
     }
 
-    const PolicyView now(*policy, v);
+    const PolicyView now(*policy, change);
 
     if (now.package())
     {
-        return v.product + " is an OS package product; those have no staged rollout.";
+        return change.product + " is an OS package product; those have no staged rollout.";
     }
 
     if (now.recalled())
     {
-        return v.version + " is recalled in the policy. This rollout can't go on.";
+        return change.version + " is recalled in the policy. This rollout can't go on.";
     }
 
     for (const std::string& g : p.groupsThrough(ring))
@@ -103,17 +103,17 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
 
     const std::vector<std::string>& adds = p.rings[std::size_t(ring)].target.groups;
     const std::string undone =
-        " A pin would give them " + v.version + " now and the last ring would take it away again.";
+        " A pin would give them " + change.version + " now and the last ring would take it away again.";
 
-    if (const int n = elsewhere(v, adds, inv); n > 0)
+    if (const int n = elsewhere(change, adds, inv); n > 0)
     {
         return std::to_string(n) + " machine(s) in " + base::Text::join(adds, ", ") + " follow another channel than " +
-               v.channel + "." + undone + " Use a percentage, or another group.";
+               change.channel + "." + undone + " Use a percentage, or another group.";
     }
 
-    if (!adds.empty() && now.overridden(v.channel))
+    if (!adds.empty() && now.overridden(change.channel))
     {
-        return "The policy has a platform override on " + v.channel + "." + undone +
+        return "The policy has a platform override on " + change.channel + "." + undone +
                " Use percentages, or clear the override first.";
     }
 
@@ -122,7 +122,7 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
 
     if (ring > 0 && !now.targets())
     {
-        return "The policy's " + v.channel + " channel no longer targets " + v.version +
+        return "The policy's " + change.channel + " channel no longer targets " + change.version +
                ": somebody changed it since the last ring.";
     }
 
@@ -135,7 +135,7 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
             return {};
         }
 
-        return "The policy already has " + v.version + " at " + std::to_string(pct) + "%, not the " +
+        return "The policy already has " + change.version + " at " + std::to_string(pct) + "%, not the " +
                std::to_string(before) + "% this plan left it at.";
     }
 
@@ -145,16 +145,16 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
     }
 
     // Both of these would move machines outside the ring at once.
-    if (now.channel()->version > *base::Version::parse(v.version))
+    if (now.channel()->version > *base::Version::parse(change.version))
     {
-        return "The policy's " + v.channel + " channel is at " + now.channel()->version.toString() +
-               ", which is newer: every machine would go back to " + v.version + " at once, not ring by ring.";
+        return "The policy's " + change.channel + " channel is at " + now.channel()->version.toString() +
+               ", which is newer: every machine would go back to " + change.version + " at once, not ring by ring.";
     }
 
     if (now.channel()->rolloutPct < 100)
     {
         return now.channel()->version.toString() + " is still at " + std::to_string(now.channel()->rolloutPct) +
-               "% on " + v.channel + ". Finish that rollout first: starting this one would send it to everybody.";
+               "% on " + change.channel + ". Finish that rollout first: starting this one would send it to everybody.";
     }
 
     return {};
@@ -184,35 +184,36 @@ RingProposal RingApproval::propose(const Plan& p, const Observation& o, const In
         return out;
     }
 
-    const rollout::VersionChange& v = *p.version;
+    const rollout::VersionChange& change = *p.version;
 
     if (!policy)
     {
-        out.problem = "The policy file " + v.policyFile + " can't be read.";
+        out.problem = "The policy file " + change.policyFile + " can't be read.";
         return out;
     }
 
     out.problem = policyProblem(p, ring, policy->json, inv);
-    const rollout::RingTarget& t = p.rings[std::size_t(ring)].target;
-    const std::string what = v.product + " " + v.version;
-    out.summary = t.groups.empty() ? "Sets " + what + " on " + v.channel + " to " + std::to_string(t.percent) + "%"
-                                   : "Pins " + what + " for " + base::Text::join(t.groups, ", ");
-    out.summary += " in " + v.policyFile + " (" + reachText(reach) + ").";
+    const rollout::RingTarget& target = p.rings[std::size_t(ring)].target;
+    const std::string what = change.product + " " + change.version;
+    out.summary = target.groups.empty()
+                      ? "Sets " + what + " on " + change.channel + " to " + std::to_string(target.percent) + "%"
+                      : "Pins " + what + " for " + base::Text::join(target.groups, ", ");
+    out.summary += " in " + change.policyFile + " (" + reachText(reach) + ").";
 
     const auto doc = Policy::fromJson(policy->json);
-    if (doc && PolicyView(*doc, v).overridden(v.channel))
+    if (doc && PolicyView(*doc, change).overridden(change.channel))
     {
         out.warnings.push_back(
             "The policy has a platform override on this channel; machines on that platform follow it, not the rings.");
     }
 
-    if (const int n = ring == 0 ? newerMachines(v, inv) : 0; n > 0)
+    if (const int n = ring == 0 ? newerMachines(change, inv) : 0; n > 0)
     {
         out.warnings.push_back(std::to_string(n) + " machine(s) on this channel have a newer version and go back to " +
-                               v.version + " with the first ring. When the fleet server approves, they keep it.");
+                               change.version + " with the first ring. When the fleet server approves, they keep it.");
     }
 
-    if (const int n = t.everyone() ? elsewhere(v, p.groupsThrough(ring), inv) : 0; n > 0)
+    if (const int n = target.everyone() ? elsewhere(change, p.groupsThrough(ring), inv) : 0; n > 0)
     {
         out.warnings.push_back(
             std::to_string(n) +
@@ -249,36 +250,36 @@ std::string RingApproval::mayEdit(const PolicyFile& f, std::string_view secretKe
 bool RingApproval::approvePolicy(int ring, const PolicyFile& policy, const Inventory& inv, const Request& r,
                                  RingResult* out)
 {
-    const Plan& p = out->plan;
-    const rollout::VersionChange& v = *p.version;
+    const Plan& plan = out->plan;
+    const rollout::VersionChange& change = *plan.version;
 
     if (out->error = mayEdit(policy, r.secretKey, r.trust, r.byServer); !out->error.empty())
     {
         return false;
     }
 
-    if (out->error = policyProblem(p, ring, policy.json, inv); !out->error.empty())
+    if (out->error = policyProblem(plan, ring, policy.json, inv); !out->error.empty())
     {
         return false;
     }
 
     const auto before = Policy::fromJson(policy.json);
-    const PolicyView now(*before, v);
-    const int percent = p.percentThrough(ring);
-    const Json channel = Json().set("product", v.product).set("channel", v.channel).set("rollout", percent);
+    const PolicyView now(*before, change);
+    const int percent = plan.percentThrough(ring);
+    const Json channel = Json().set("product", change.product).set("channel", change.channel).set("rollout", percent);
     PolicyChanges changes;
     changes.add(now.targets() ? Json(channel).set("do", "rollout")
-                              : Json(channel).set("do", "promote").set("version", v.version));
+                              : Json(channel).set("do", "promote").set("version", change.version));
 
     // Host groups are pinned until the last ring, which reaches everyone; a pin left behind would hold back the next
     // version.
-    const bool last = p.rings[std::size_t(ring)].target.everyone();
-    for (const std::string& g : p.groupsThrough(ring))
+    const bool last = plan.rings[std::size_t(ring)].target.everyone();
+    for (const std::string& g : plan.groupsThrough(ring))
     {
-        const Json pin = Json().set("product", v.product).set("who", "host-group:" + g);
+        const Json pin = Json().set("product", change.product).set("who", "host-group:" + g);
         if (!last)
         {
-            changes.add(Json(pin).set("do", "pin").set("version", v.version));
+            changes.add(Json(pin).set("do", "pin").set("version", change.version));
         }
         else if (now.pin(g))
         {
@@ -332,7 +333,7 @@ void RingApproval::completed(RingResult* r, const PolicyFile& policy)
 bool RingApproval::approveCommands(const std::vector<std::string>& machines, const Request& r, RingResult* out)
 {
     using fleet::CommandBuilder;
-    const rollout::CommandChange& c = *out->plan.command;
+    const rollout::CommandChange& change = *out->plan.command;
 
     if (std::set(machines.begin(), machines.end()) != std::set(r.seen.begin(), r.seen.end()))
     {
@@ -340,7 +341,7 @@ bool RingApproval::approveCommands(const std::vector<std::string>& machines, con
         return false;
     }
 
-    if (fleet::Rights::needsTwo(r.trust, c.command.action))
+    if (fleet::Rights::needsTwo(r.trust, change.command.action))
     {
         out->error =
             "This needs two approvals, and a staged rollout can't wait for a second one yet. Push it to each group with a second approval instead.";
@@ -350,7 +351,8 @@ bool RingApproval::approveCommands(const std::vector<std::string>& machines, con
     const std::string key = fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(r.secretKey));
     const std::string account = fleet::Approver::of(r.trust, key).account;
 
-    if (out->error = fleet::Rights::approvalProblem(r.trust, c.command.action, key, false, c.command.unusuallyLong());
+    if (out->error =
+            fleet::Rights::approvalProblem(r.trust, change.command.action, key, false, change.command.unusuallyLong());
         !out->error.empty())
     {
         return false;
@@ -364,9 +366,10 @@ bool RingApproval::approveCommands(const std::vector<std::string>& machines, con
                                machines.begin() +
                                    std::ptrdiff_t(std::min(machines.size(), from + kMachinesPerCommand)));
         auto built =
-            c.command.action == fleet::CommandAction::RunScript
-                ? CommandBuilder::buildScript(c.command.script, target, r.localNow, serial, c.validForMinutes)
-                : CommandBuilder::buildPackages(c.command.packages, target, r.localNow, serial, c.validForMinutes);
+            change.command.action == fleet::CommandAction::RunScript
+                ? CommandBuilder::buildScript(change.command.script, target, r.localNow, serial, change.validForMinutes)
+                : CommandBuilder::buildPackages(change.command.packages, target, r.localNow, serial,
+                                                change.validForMinutes);
 
         if (built.command)
         {
@@ -407,13 +410,14 @@ RingResult RingApproval::approve(const Plan& p, const Observation& o, const Inve
 {
     RingResult out;
     out.plan = p;
-    const Verdict v = Judge::evaluate(p, o);
+    const Verdict verdict = Judge::evaluate(p, o);
     const std::string reason = base::Text::trimmed(r.overrideReason);
-    const bool overriding = !v.canApprove() && v.canOverride() && !reason.empty();
+    const bool overriding = !verdict.canApprove() && verdict.canOverride() && !reason.empty();
 
-    if (!v.canApprove() && !overriding)
+    if (!verdict.canApprove() && !overriding)
     {
-        out.error = v.next < 0 ? "Every ring is approved." : v.reason + " Going on needs an override with a reason.";
+        out.error = verdict.next < 0 ? "Every ring is approved."
+                                     : verdict.reason + " Going on needs an override with a reason.";
         return out;
     }
 
@@ -429,7 +433,7 @@ RingResult RingApproval::approve(const Plan& p, const Observation& o, const Inve
 
     if (overriding)
     {
-        ring.override = rollout::Override{ reason, v.phaseName(), v.failures() };
+        ring.override = rollout::Override{ reason, verdict.phaseName(), verdict.failures() };
     }
 
     out.plan.approvedRings.push_back(std::move(ring));
@@ -440,8 +444,8 @@ RingResult RingApproval::approve(const Plan& p, const Observation& o, const Inve
         return out;
     }
 
-    const bool ok = p.version ? approvePolicy(v.next, *policy, inv, r, &out)
-                              : approveCommands(Members::added(p, v.next, inv), r, &out);
+    const bool ok = p.version ? approvePolicy(verdict.next, *policy, inv, r, &out)
+                              : approveCommands(Members::added(p, verdict.next, inv), r, &out);
     if (!ok)
     {
         return out;
@@ -451,7 +455,7 @@ RingResult RingApproval::approve(const Plan& p, const Observation& o, const Inve
 
     if (overriding)
     {
-        out.plan.note(o.now, "Override while " + v.phaseName() + ": " + reason + " [" + v.reason + "]");
+        out.plan.note(o.now, "Override while " + verdict.phaseName() + ": " + reason + " [" + verdict.reason + "]");
     }
 
     if (out.policy)
@@ -461,8 +465,8 @@ RingResult RingApproval::approve(const Plan& p, const Observation& o, const Inve
 
     if (p.command)
     {
-        out.plan.note(o.now,
-                      "Approved " + p.ringName(v.next) + ", " + std::to_string(out.envelopes.size()) + " command(s).");
+        out.plan.note(o.now, "Approved " + p.ringName(verdict.next) + ", " + std::to_string(out.envelopes.size()) +
+                                 " command(s).");
     }
 
     return out;
@@ -505,20 +509,20 @@ PolicyChanges RingApproval::recallOf(const PolicyFile& current, const Plan& p)
         return out;
     }
 
-    const rollout::VersionChange& v = *p.version;
-    const PolicyView now(*policy, v);
+    const rollout::VersionChange& change = *p.version;
+    const PolicyView now(*policy, change);
 
     for (const std::string& g : p.groupsThrough(int(p.rings.size()) - 1))
     {
         if (now.pin(g) && !now.pinnedElsewhere(g))
         {
-            out.add(Json().set("do", "unpin").set("product", v.product).set("who", "host-group:" + g));
+            out.add(Json().set("do", "unpin").set("product", change.product).set("who", "host-group:" + g));
         }
     }
 
     if (!now.recalled())
     {
-        out.add(Json().set("do", "recall").set("product", v.product).set("version", v.version));
+        out.add(Json().set("do", "recall").set("product", change.product).set("version", change.version));
     }
 
     return out;

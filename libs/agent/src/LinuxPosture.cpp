@@ -162,8 +162,8 @@ bool LinuxPosture::active(const std::string& unit) const
         return PostureFact::onOff(o.exitCode == 0 && base::Text::trimmed(o.output) == "active");
     };
 
-    const PostureFact f = tool({ "/usr/bin/systemctl", "/bin/systemctl" }, { "is-active", unit }, parse);
-    return f.known() && f.value.asString() == "on";
+    const PostureFact fact = tool({ "/usr/bin/systemctl", "/bin/systemctl" }, { "is-active", unit }, parse);
+    return fact.known() && fact.value.asString() == "on";
 }
 
 bool LinuxPosture::fresh(const std::vector<std::string>& paths) const

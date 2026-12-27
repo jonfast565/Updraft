@@ -51,28 +51,28 @@ DeskBroker::DeskBroker(io::Scheduler& scheduler, Options options, Host host)
 
 std::string DeskBroker::start(const fleet::Command& c, const std::string& envelope, const fleet::ApprovedBy& by)
 {
-    Offer o;
-    o.command = c;
-    o.envelope = envelope;
-    o.by = by;
-    o.trust = m_host.trust(by);
+    Offer offer;
+    offer.command = c;
+    offer.envelope = envelope;
+    offer.by = by;
+    offer.trust = m_host.trust(by);
     std::string why = refusal(c);
 
     if (why == "no-tray" || (why.empty() && unattended(c)))
     {
-        why = open(&o);
+        why = open(&offer);
     }
 
     if (!why.empty())
     {
-        note("warn", o.who() + " asked to " + o.what() + ": refused (" + why + ")");
+        note("warn", offer.who() + " asked to " + offer.what() + ": refused (" + why + ")");
         return why;
     }
 
     const int asked = c.action == fleet::CommandAction::Macro ? m_opt.config.maxMinutes : c.desktop.minutes;
-    o.minutes = std::min(asked, m_opt.config.maxMinutes);
-    o.stageAt = m_host.clock();
-    m_offer = std::move(o);
+    offer.minutes = std::min(asked, m_opt.config.maxMinutes);
+    offer.stageAt = m_host.clock();
+    m_offer = std::move(offer);
     m_timer.start(std::chrono::seconds(1));
     m_host.changed();
     return {};
@@ -198,9 +198,9 @@ std::string DeskBroker::helperRefusal(const fleet::Command& c) const
 
 bool DeskBroker::relayIsOurs(const std::string& relay) const
 {
-    const auto r = base::Url::parse(relay);
-    const auto s = base::Url::parse(m_opt.reportUrl);
-    return r && s && !s->host().empty() && r->host() == s->host();
+    const auto url = base::Url::parse(relay);
+    const auto parsedUrl = base::Url::parse(m_opt.reportUrl);
+    return url && parsedUrl && !parsedUrl->host().empty() && url->host() == parsedUrl->host();
 }
 
 bool DeskBroker::present(const Tray& t) const
@@ -289,19 +289,19 @@ void DeskBroker::tick()
 
 void DeskBroker::finish(const std::string& outcome, const std::string& code, const std::string& detail)
 {
-    const Offer o = *m_offer;
+    const Offer offer = *m_offer;
     m_offer.reset();
     m_timer.stop();
 
-    if (o.opened)
+    if (offer.opened)
     {
         m_host.lockScreen(); // whoever comes to the machine next finds it as shut as it was
     }
 
-    note(outcome == "applied" ? "info" : "warn", o.who() + ": " + (o.started ? "ended" : "did not start") + " (" +
-                                                     o.what() + ")" + (detail.empty() ? "" : ", " + detail));
-    m_host.chunk(o.command.id, { 1, "out", (detail.empty() ? code : detail) + "\n" });
-    m_host.result(o.command.id, outcome, code);
+    note(outcome == "applied" ? "info" : "warn", offer.who() + ": " + (offer.started ? "ended" : "did not start") +
+                                                     " (" + offer.what() + ")" + (detail.empty() ? "" : ", " + detail));
+    m_host.chunk(offer.command.id, { 1, "out", (detail.empty() ? code : detail) + "\n" });
+    m_host.result(offer.command.id, outcome, code);
     m_host.changed();
 }
 
@@ -360,7 +360,7 @@ Reply DeskBroker::handle(const std::string& method, const Json& params)
 
 Json DeskBroker::offerJson() const
 {
-    const Offer& o = *m_offer;
+    const Offer& offer = *m_offer;
     Json groups = Json::Array{};
 
     for (const std::string& g : m_opt.hostGroups)
@@ -369,14 +369,14 @@ Json DeskBroker::offerJson() const
     }
 
     return Json()
-        .set("trust", o.trust)
-        .set("id", o.command.id)
-        .set("stage", o.stage == Stage::Offered ? "offered" : "running")
-        .set("command", o.envelope)
+        .set("trust", offer.trust)
+        .set("id", offer.command.id)
+        .set("stage", offer.stage == Stage::Offered ? "offered" : "running")
+        .set("command", offer.envelope)
         .set("machine", m_opt.machineId)
         .set("host_groups", std::move(groups))
-        .set("ask", m_opt.config.ask && !o.helper())
-        .set("minutes", o.minutes)
+        .set("ask", m_opt.config.ask && !offer.helper())
+        .set("minutes", offer.minutes)
         .set("fps", m_opt.config.maxFps)
         .set("macros", m_opt.config.macros)
         .set("hold", m_opt.config.holdInput);
@@ -385,32 +385,32 @@ Json DeskBroker::offerJson() const
 // For the banner: the tray app has no part in it, but whoever is there sees who else is, and can end it.
 Json DeskBroker::sharingJson() const
 {
-    const Offer& o = *m_offer;
+    const Offer& offer = *m_offer;
     return Json()
-        .set("who", o.who())
-        .set("control", o.command.desktop.scope == fleet::DesktopGrant::Scope::Control)
-        .set("live", o.started)
-        .set("code", o.code)
+        .set("who", offer.who())
+        .set("control", offer.command.desktop.scope == fleet::DesktopGrant::Scope::Control)
+        .set("live", offer.started)
+        .set("code", offer.code)
         .set("hold", m_opt.config.holdInput);
 }
 
 void DeskBroker::look(const std::string& state)
 {
-    Offer& o = *m_offer;
+    Offer& offer = *m_offer;
     const bool shut = state == "locked" || state == "no-user";
 
     if (shut)
     {
-        o.wasShut = true;
+        offer.wasShut = true;
     }
 
     if (shut)
     {
-        o.opened = false;
+        offer.opened = false;
     }
-    else if (state == "active" && o.wasShut && o.started)
+    else if (state == "active" && offer.wasShut && offer.started)
     {
-        o.opened = true;
+        offer.opened = true;
     }
 }
 
@@ -450,7 +450,7 @@ Reply DeskBroker::hello(const Json& p)
         m_offer->heldAt = m_host.clock();
     }
 
-    Json r;
+    Json json;
     Json notices = Json::Array{};
 
     if (!helper)
@@ -463,24 +463,24 @@ Reply DeskBroker::hello(const Json& p)
         m_notices.clear();
     }
 
-    r.set("notices", std::move(notices));
+    json.set("notices", std::move(notices));
 
     if (mine && m_offer && m_offer->stage != Stage::Opening)
     {
-        r.set("offer", offerJson());
+        json.set("offer", offerJson());
     }
 
     if (!helper && m_offer && m_offer->helper() && m_offer->stage == Stage::Signed)
     {
-        r.set("sharing", sharingJson());
+        json.set("sharing", sharingJson());
     }
 
     if (helper && m_offer)
     {
-        r.set("end", m_offer->endWanted);
+        json.set("end", m_offer->endWanted);
     }
 
-    return Reply::ok(std::move(r));
+    return Reply::ok(std::move(json));
 }
 
 Reply DeskBroker::answer(const Json& p)
@@ -524,11 +524,11 @@ Reply DeskBroker::sign(const Json& p)
         return Reply::fail("key must be a base64 X25519 public key");
     }
 
-    const fleet::DesktopGrant& g = m_offer->command.desktop;
+    const fleet::DesktopGrant& grant = m_offer->command.desktop;
     const std::string signature =
         m_opt.identity
             ? m_opt.identity->sign(DocumentKind::Session,
-                                   fleet::SessionProof::text(g.session, g.viewerKey, *hostKey, m_opt.machineId))
+                                   fleet::SessionProof::text(grant.session, grant.viewerKey, *hostKey, m_opt.machineId))
             : std::string();
 
     if (signature.empty())
@@ -548,7 +548,7 @@ Reply DeskBroker::sign(const Json& p)
                          .set("machine", m_opt.machineId)
                          .set("machine_key", base::Crypto::toBase64(m_opt.identity->key()))
                          .set("signature", base::Crypto::toBase64(signature))
-                         .set("ticket", m_opt.ticket(g.session)));
+                         .set("ticket", m_opt.ticket(grant.session)));
 }
 
 Reply DeskBroker::started(const Json& p)
@@ -615,8 +615,8 @@ Reply DeskBroker::ended(const Json& p)
     }
 
     const std::string reason = p["reason"].asString();
-    const auto e = fleet::DeskEnding::of(reason);
-    std::vector<std::string> parts{ e.words };
+    const auto one = fleet::DeskEnding::of(reason);
+    std::vector<std::string> parts{ one.words };
 
     if (m_offer->macro())
     {
@@ -633,7 +633,7 @@ Reply DeskBroker::ended(const Json& p)
     detail +=
         fleet::DeskEnding::Counts{ count(p, "seconds"), count(p, "characters"), count(p, "keys"), count(p, "clicks") }
             .text();
-    finish(e.outcome, e.code(), detail);
+    finish(one.outcome, one.code(), detail);
     return Reply::ok();
 }
 

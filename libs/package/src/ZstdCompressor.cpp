@@ -62,15 +62,15 @@ bool ZstdCompressor::finish(const Sink& sink)
 std::string ZstdCompressor::compress(std::string_view in, int level)
 {
     std::string out;
-    ZstdCompressor c(level);
+    ZstdCompressor compressor(level);
     const auto sink = [&](std::string_view b)
     {
         out += b;
         return true;
     };
 
-    c.write(in, sink);
-    c.finish(sink);
+    compressor.write(in, sink);
+    compressor.finish(sink);
     return out;
 }
 

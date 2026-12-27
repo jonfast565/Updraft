@@ -41,31 +41,31 @@ class TstMachineRegister
 public:
     void aCodeLetsInWhomItIsFor()
     {
-        MachineRegisterBench b;
-        const EnrolCode one = b.code();
-        const EnrolCode forTwo = b.code(1, kTwo);
-        const EnrolCode ended = b.code(1, {}, std::chrono::hours(1));
+        MachineRegisterBench bench;
+        const EnrolCode one = bench.code();
+        const EnrolCode forTwo = bench.code(1, kTwo);
+        const EnrolCode ended = bench.code(1, {}, std::chrono::hours(1));
 
-        Hand m
+        Hand hand
         {
             kOne,
             {}
         };
 
         UPDRAFT_COMPARE(
-            b.join(&m, *EnrolCode::from(Crypto::randomBytes(16), b.maker.secretKey)).body["code"].asString(),
+            bench.join(&hand, *EnrolCode::from(Crypto::randomBytes(16), bench.maker.secretKey)).body["code"].asString(),
             std::string("code")); // never made here
-        UPDRAFT_COMPARE(b.join(&m, forTwo).status, 403);
+        UPDRAFT_COMPARE(bench.join(&hand, forTwo).status, 403);
         const auto enrolLate = [&](MachineRegister& r)
         {
-            return r.enrol(m.joining(ended), Time::now() + std::chrono::hours(2));
+            return r.enrol(hand.joining(ended), Time::now() + std::chrono::hours(2));
         };
 
-        const auto late = b.reg(enrolLate);
+        const auto late = bench.reg(enrolLate);
         UPDRAFT_COMPARE(late.body["code"].asString(), std::string("code"));
-        REQUIRE(b.join(&m, one).status == 200);
-        REQUIRE(!m.realm.empty());
-        UPDRAFT_COMPARE(b.join(&m, one).status, 200); // the answer got lost: the same once more
+        REQUIRE(bench.join(&hand, one).status == 200);
+        REQUIRE(!hand.realm.empty());
+        UPDRAFT_COMPARE(bench.join(&hand, one).status, 200); // the answer got lost: the same once more
 
         Hand other
         {
@@ -73,11 +73,11 @@ public:
             {}
         };
 
-        UPDRAFT_COMPARE(b.join(&other, one).status, 403); // used up
-        UPDRAFT_COMPARE(b.join(&other, forTwo).status, 200);
+        UPDRAFT_COMPARE(bench.join(&other, one).status, 403); // used up
+        UPDRAFT_COMPARE(bench.join(&other, forTwo).status, 200);
 
         // the server knows neither half of a code that would let it make one up, and the list shows no secret
-        const std::string all = b.s.call("GET", "/admin/enrolment", "shared").text;
+        const std::string all = bench.s.call("GET", "/admin/enrolment", "shared").text;
         REQUIRE(Text::contains(all, one.hash()));
 
         for (const std::string& secret : { one.text(), Crypto::toBase64(one.open()), Crypto::toBase64(one.secret()) })
@@ -86,8 +86,8 @@ public:
         }
 
         // and whoever made it sees that the key is the machine's own
-        const Json seen = b.listed(kOne);
-        const std::string secret = EnrolCode::secretFor(seen["code"].asString(), b.maker.secretKey);
+        const Json seen = bench.listed(kOne);
+        const std::string secret = EnrolCode::secretFor(seen["code"].asString(), bench.maker.secretKey);
         REQUIRE(
             EnrolCode::checks(seen["check"].asString(), secret, kOne, *Crypto::fromBase64(seen["key"].asString(), 32)));
         REQUIRE(!EnrolCode::checks(seen["check"].asString(), secret, kOne, Crypto::generateKeyPair().publicKey));
@@ -95,28 +95,28 @@ public:
 
     void aCodeForManyIsUsedThatOften()
     {
-        MachineRegisterBench b;
-        const EnrolCode c = b.code(3);
+        MachineRegisterBench bench;
+        const EnrolCode code = bench.code(3);
 
         for (int i = 0; i < 5; ++i)
         {
-            Hand m
+            Hand hand
             {
                 std::string(31, '0') + std::to_string(i),
                 {}
             };
 
-            UPDRAFT_COMPARE(b.join(&m, c).status, i < 3 ? 200 : 403);
+            UPDRAFT_COMPARE(bench.join(&hand, code).status, i < 3 ? 200 : 403);
         }
 
-        UPDRAFT_COMPARE(b.s.call("DELETE", "/admin/enrolment/codes/" + c.hash(), "shared").status, 200);
-        UPDRAFT_COMPARE(b.s.call("DELETE", "/admin/enrolment/codes/" + c.hash(), "shared").status, 404);
+        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), "shared").status, 200);
+        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), "shared").status, 404);
     }
 
     void nobodyTakesAMachinesPlace()
     {
-        MachineRegisterBench b;
-        Hand real = b.joined(kOne);
+        MachineRegisterBench bench;
+        Hand real = bench.joined(kOne);
 
         Hand thief
         {
@@ -124,48 +124,49 @@ public:
             {}
         };
 
-        UPDRAFT_COMPARE(b.join(&thief, b.code()).body["code"].asString(), std::string("known"));
-        REQUIRE(!b.listed(kOne)["asked"].asString().empty()); // the console sees that someone tried
-        UPDRAFT_COMPARE(b.send(&real, "/v1/report", facts(kOne)).status, 200);
-        REQUIRE((b.access(kOne, "again").status == 403 &&
-                 b.access(kOne, "again").body["set_up"].asBool())); // a session alone gives nobody its place
-        b.s.enrol(b.admin);
-        UPDRAFT_COMPARE(b.access(kOne, "again").status, 200); // set up anew: an admin says so
-        UPDRAFT_COMPARE(b.join(&thief, b.code()).status, 200);
-        UPDRAFT_COMPARE(b.send(&real, "/v1/report", facts(kOne)).status, 401);
+        UPDRAFT_COMPARE(bench.join(&thief, bench.code()).body["code"].asString(), std::string("known"));
+        REQUIRE(!bench.listed(kOne)["asked"].asString().empty()); // the console sees that someone tried
+        UPDRAFT_COMPARE(bench.send(&real, "/v1/report", facts(kOne)).status, 200);
+        REQUIRE((bench.access(kOne, "again").status == 403 &&
+                 bench.access(kOne, "again").body["set_up"].asBool())); // a session alone gives nobody its place
+        bench.s.enrol(bench.admin);
+        UPDRAFT_COMPARE(bench.access(kOne, "again").status, 200); // set up anew: an admin says so
+        UPDRAFT_COMPARE(bench.join(&thief, bench.code()).status, 200);
+        UPDRAFT_COMPARE(bench.send(&real, "/v1/report", facts(kOne)).status, 401);
     }
 
     // What a stolen machine can't do, though it has a good key.
     void aStolenMachineSpeaksForItselfOnly()
     {
-        MachineRegisterBench b;
-        Hand stolen = b.joined(kOne);
-        Hand other = b.joined(kTwo);
-        REQUIRE(b.send(&other, "/v1/report", facts(kTwo)).status == 200);
+        MachineRegisterBench bench;
+        Hand stolen = bench.joined(kOne);
+        Hand other = bench.joined(kTwo);
+        REQUIRE(bench.send(&other, "/v1/report", facts(kTwo)).status == 200);
 
-        UPDRAFT_COMPARE(b.send(&stolen, "/v1/report", facts(kTwo)).body["accepted"].asInt(),
+        UPDRAFT_COMPARE(bench.send(&stolen, "/v1/report", facts(kTwo)).body["accepted"].asInt(),
                         std::int64_t(0)); // reports as another
         const auto asks =
-            b.send(&stolen, "/v1/report", Json().set("machine", kTwo).set("reports", Json(Json::Array{})));
+            bench.send(&stolen, "/v1/report", Json().set("machine", kTwo).set("reports", Json(Json::Array{})));
         UPDRAFT_COMPARE(asks.status, 200);
         REQUIRE(!asks.body.contains("commands")); // or reads what is for it
         stolen.machine = kTwo;
-        UPDRAFT_COMPARE(b.send(&stolen, "/v1/report", facts(kTwo)).body["code"].asString(), std::string("wrong-key"));
+        UPDRAFT_COMPARE(bench.send(&stolen, "/v1/report", facts(kTwo)).body["code"].asString(),
+                        std::string("wrong-key"));
         stolen.machine = kOne;
         const Json another =
             Json().set("statement", MachineKey::make(kTwo, Crypto::generateKeyPair().secretKey, stolen.key.secretKey));
-        UPDRAFT_COMPARE(b.send(&stolen, "/v1/renew", another).status, 400); // renews another's key
+        UPDRAFT_COMPARE(bench.send(&stolen, "/v1/renew", another).status, 400); // renews another's key
 
         for (const char* path : { "/admin/machines", "/admin/enrolment", "/admin/commands" }) // is no person
         {
             UPDRAFT_COMPARE(test::Fetch::run(
                                 [&]
                                 {
-                                    io::HttpRequest r;
-                                    r.method = "GET";
-                                    r.url = b.s.base() + path;
-                                    r.setHeader("Authorization", stolen.header(path, {}, "GET"));
-                                    return r;
+                                    io::HttpRequest request;
+                                    request.method = "GET";
+                                    request.url = bench.s.base() + path;
+                                    request.setHeader("Authorization", stolen.header(path, {}, "GET"));
+                                    return request;
                                 }())
                                 .status,
                             401);
@@ -174,33 +175,36 @@ public:
 
     void whatWasSignedCountsOnceAndHereOnly()
     {
-        MachineRegisterBench b;
+        MachineRegisterBench bench;
         MachineRegisterBench elsewhere;
-        Hand m = b.joined(kOne);
+        Hand hand = bench.joined(kOne);
         const std::string body = facts(kOne).dump();
-        const std::string header = m.header("/v1/report", body);
-        UPDRAFT_COMPARE(b.post("/v1/report", body, header).status, 200);
-        UPDRAFT_COMPARE(b.post("/v1/report", body, header).body["code"].asString(), std::string("seen"));
-        UPDRAFT_COMPARE(b.post("/v1/report", body + " ", m.header("/v1/report", body)).status,
-                        401);                                                                // changed on the way
-        UPDRAFT_COMPARE(b.post("/v1/live", body, m.header("/v1/report", body)).status, 401); // meant for something else
+        const std::string header = hand.header("/v1/report", body);
+        UPDRAFT_COMPARE(bench.post("/v1/report", body, header).status, 200);
+        UPDRAFT_COMPARE(bench.post("/v1/report", body, header).body["code"].asString(), std::string("seen"));
+        UPDRAFT_COMPARE(bench.post("/v1/report", body + " ", hand.header("/v1/report", body)).status,
+                        401); // changed on the way
+        UPDRAFT_COMPARE(bench.post("/v1/live", body, hand.header("/v1/report", body)).status,
+                        401); // meant for something else
         Hand there = elsewhere.joined(kOne);
-        there.key = m.key;
-        UPDRAFT_COMPARE(elsewhere.post("/v1/report", body, m.header("/v1/report", body)).status, 401);
-        UPDRAFT_COMPARE(b.post("/v1/report", body, {}).body["code"].asString(), std::string("not-enrolled"));
-        REQUIRE(Text::contains(b.s.call("GET", "/admin/audit?after=0&limit=100", "shared").text, "machine-enrolled"));
+        there.key = hand.key;
+        UPDRAFT_COMPARE(elsewhere.post("/v1/report", body, hand.header("/v1/report", body)).status, 401);
+        UPDRAFT_COMPARE(bench.post("/v1/report", body, {}).body["code"].asString(), std::string("not-enrolled"));
+        REQUIRE(
+            Text::contains(bench.s.call("GET", "/admin/audit?after=0&limit=100", "shared").text, "machine-enrolled"));
     }
 
     void shuttingOutWorksAtOnce()
     {
-        MachineRegisterBench b;
-        Hand m = b.joined(kOne);
-        REQUIRE(b.send(&m, "/v1/report", facts(kOne)).status == 200);
-        UPDRAFT_COMPARE(b.access(kOne, "shut").status, 200);
-        UPDRAFT_COMPARE(b.send(&m, "/v1/report", facts(kOne)).body["code"].asString(), std::string("shut-out"));
-        UPDRAFT_COMPARE(b.send(&m, "/v1/renew",
-                               Json().set("statement",
-                                          MachineKey::make(kOne, Crypto::generateKeyPair().secretKey, m.key.secretKey)))
+        MachineRegisterBench bench;
+        Hand hand = bench.joined(kOne);
+        REQUIRE(bench.send(&hand, "/v1/report", facts(kOne)).status == 200);
+        UPDRAFT_COMPARE(bench.access(kOne, "shut").status, 200);
+        UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).body["code"].asString(), std::string("shut-out"));
+        UPDRAFT_COMPARE(bench
+                            .send(&hand, "/v1/renew",
+                                  Json().set("statement", MachineKey::make(kOne, Crypto::generateKeyPair().secretKey,
+                                                                           hand.key.secretKey)))
                             .status,
                         403);
 
@@ -210,105 +214,111 @@ public:
             {}
         };
 
-        UPDRAFT_COMPARE(b.join(&again, b.code()).status, 409); // a code alone does not bring it back
-        UPDRAFT_COMPARE(b.access(kOne, "open").status, 200);
-        UPDRAFT_COMPARE(b.send(&m, "/v1/report", facts(kOne)).status, 200);
-        UPDRAFT_COMPARE(b.access(kTwo, "shut").status, 404);
-        UPDRAFT_COMPARE(b.access(kOne, "whatever").status, 400);
+        UPDRAFT_COMPARE(bench.join(&again, bench.code()).status, 409); // a code alone does not bring it back
+        UPDRAFT_COMPARE(bench.access(kOne, "open").status, 200);
+        UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).status, 200);
+        UPDRAFT_COMPARE(bench.access(kTwo, "shut").status, 404);
+        UPDRAFT_COMPARE(bench.access(kOne, "whatever").status, 400);
     }
 
     // Two disks with one key take turns; both are shut out until someone has looked.
     void twoCopiesAreFoundOut()
     {
-        MachineRegisterBench b;
-        Hand m = b.joined(kOne);
-        Hand copy = m;
-        REQUIRE(b.send(&m, "/v1/report", facts(kOne)).status == 200);
+        MachineRegisterBench bench;
+        Hand hand = bench.joined(kOne);
+        Hand copy = hand;
+        REQUIRE(bench.send(&hand, "/v1/report", facts(kOne)).status == 200);
         copy.run = "00000000000000b2";
-        copy.counter = m.counter + 100;
-        REQUIRE(b.send(&copy, "/v1/report", facts(kOne)).status == 200); // could be the same machine, started again
-        m.counter = copy.counter + 100;
-        UPDRAFT_COMPARE(b.send(&m, "/v1/report", facts(kOne)).body["code"].asString(), std::string("copied"));
-        UPDRAFT_COMPARE(b.send(&copy, "/v1/report", facts(kOne)).body["code"].asString(), std::string("copied"));
-        UPDRAFT_COMPARE(b.listed(kOne)["access"].asString(), std::string("copied"));
-        UPDRAFT_COMPARE(b.access(kOne, "open").status, 409);
+        copy.counter = hand.counter + 100;
+        REQUIRE(bench.send(&copy, "/v1/report", facts(kOne)).status == 200); // could be the same machine, started again
+        hand.counter = copy.counter + 100;
+        UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).body["code"].asString(), std::string("copied"));
+        UPDRAFT_COMPARE(bench.send(&copy, "/v1/report", facts(kOne)).body["code"].asString(), std::string("copied"));
+        UPDRAFT_COMPARE(bench.listed(kOne)["access"].asString(), std::string("copied"));
+        UPDRAFT_COMPARE(bench.access(kOne, "open").status, 409);
     }
 
     // A VM set back to a snapshot: its next number was used already, and the server says where to go on.
     void aMachineSetBackGoesOn()
     {
-        MachineRegisterBench b;
-        Hand m = b.joined(kOne);
-        m.counter += 5000;
-        REQUIRE(b.send(&m, "/v1/report", facts(kOne)).status == 200);
-        m.run = "00000000000000b9";
-        m.counter -= 4000;
-        const auto a = b.send(&m, "/v1/report", facts(kOne));
-        UPDRAFT_COMPARE(a.body["code"].asString(), std::string("behind"));
-        m.counter = *a.body["next"].integer() - 1;
-        UPDRAFT_COMPARE(b.send(&m, "/v1/report", facts(kOne)).status, 200);
+        MachineRegisterBench bench;
+        Hand hand = bench.joined(kOne);
+        hand.counter += 5000;
+        REQUIRE(bench.send(&hand, "/v1/report", facts(kOne)).status == 200);
+        hand.run = "00000000000000b9";
+        hand.counter -= 4000;
+        const auto answer = bench.send(&hand, "/v1/report", facts(kOne));
+        UPDRAFT_COMPARE(answer.body["code"].asString(), std::string("behind"));
+        hand.counter = *answer.body["next"].integer() - 1;
+        UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).status, 200);
     }
 
     void aKeyIsRenewedAndTheChainKept()
     {
-        MachineRegisterBench b;
-        Hand m = b.joined(kOne);
-        const std::string first = m.key.publicKey;
-        const Hand before = m;
+        MachineRegisterBench bench;
+        Hand hand = bench.joined(kOne);
+        const std::string first = hand.key.publicKey;
+        const Hand before = hand;
         const auto next = Crypto::generateKeyPair();
-        const Json asks = Json().set("statement", MachineKey::make(kOne, next.secretKey, m.key.secretKey));
-        UPDRAFT_COMPARE(b.send(&m, "/v1/renew", Json().set("statement", MachineKey::make(kOne, next.secretKey))).status,
-                        403); // the old key has to say so
-        UPDRAFT_COMPARE(b.send(&m, "/v1/renew", asks).status, 200);
-        UPDRAFT_COMPARE(b.send(&m, "/v1/renew", asks).status, 200); // the answer got lost: the old key still opens
+        const Json asks = Json().set("statement", MachineKey::make(kOne, next.secretKey, hand.key.secretKey));
+        UPDRAFT_COMPARE(
+            bench.send(&hand, "/v1/renew", Json().set("statement", MachineKey::make(kOne, next.secretKey))).status,
+            403); // the old key has to say so
+        UPDRAFT_COMPARE(bench.send(&hand, "/v1/renew", asks).status, 200);
+        UPDRAFT_COMPARE(bench.send(&hand, "/v1/renew", asks).status,
+                        200); // the answer got lost: the old key still opens
         // it stopped before it saved that one, and makes another
         const auto instead = Crypto::generateKeyPair();
         UPDRAFT_COMPARE(
-            b.send(&m, "/v1/renew", Json().set("statement", MachineKey::make(kOne, instead.secretKey, m.key.secretKey)))
+            bench
+                .send(&hand, "/v1/renew",
+                      Json().set("statement", MachineKey::make(kOne, instead.secretKey, hand.key.secretKey)))
                 .status,
             200);
-        Hand old = m;
-        m.key = instead;
-        UPDRAFT_COMPARE(b.send(&m, "/v1/report", facts(kOne)).status, 200);
-        old.counter = m.counter + 1;
-        UPDRAFT_COMPARE(b.send(&old, "/v1/report", facts(kOne)).status,
+        Hand old = hand;
+        hand.key = instead;
+        UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).status, 200);
+        old.counter = hand.counter + 1;
+        UPDRAFT_COMPARE(bench.send(&old, "/v1/report", facts(kOne)).status,
                         401); // the new one was used, so the old one is over
         std::vector<MachineKey> chain;
 
-        const Json seen = b.listed(kOne);
+        const Json seen = bench.listed(kOne);
         for (const Json& one : seen["chain"].array())
         {
             chain.push_back(*MachineKey::parse(one.asString(), nullptr));
         }
 
         UPDRAFT_COMPARE(chain.size(), std::size_t(2));
-        REQUIRE(MachineKey::latest(first, kOne, chain) == m.key.publicKey);
+        REQUIRE(MachineKey::latest(first, kOne, chain) == hand.key.publicKey);
     }
 
     // The agent's own half: lost answers, a renewal, a damaged file.
     void theAgentKeepsItsKey()
     {
-        MachineRegisterBench b;
+        MachineRegisterBench bench;
         test::TempDir dir;
         std::string why;
         agent::MachineIdentity id(dir.path());
         REQUIRE((id.load(&why) && !id.joined()));
-        UPDRAFT_COMPARE(id.authorization("POST", b.s.base() + "/v1/report", "{}"), std::string());
-        const EnrolCode c = b.code();
-        const auto body = id.join(c, kOne, &why);
+        UPDRAFT_COMPARE(id.authorization("POST", bench.s.base() + "/v1/report", "{}"), std::string());
+        const EnrolCode code = bench.code();
+        const auto body = id.join(code, kOne, &why);
         REQUIRE_MESSAGE(body, why);
-        REQUIRE(b.post("/v1/enrol", body->dump(), {}).status == 200); // and it stops before it reads the answer
+        REQUIRE(bench.post("/v1/enrol", body->dump(), {}).status == 200); // and it stops before it reads the answer
 
         agent::MachineIdentity later(dir.path());
         REQUIRE((later.load(&why) && !later.joined()));
-        const auto again = later.join(c, kOne, &why);
-        const auto a = b.post("/v1/enrol", again->dump(), {});
-        REQUIRE_MESSAGE(a.status == 200, a.text);
-        REQUIRE((later.accepted(a.body, kOne, &why) && later.joined()));
+        const auto again = later.join(code, kOne, &why);
+        const auto answer = bench.post("/v1/enrol", again->dump(), {});
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
+        REQUIRE((later.accepted(answer.body, kOne, &why) && later.joined()));
         const auto send = [&](agent::MachineIdentity& who)
         {
-            const std::string t = facts(kOne).dump();
-            return b.post("/v1/report", t, who.authorization("POST", b.s.base() + "/v1/report", t)).status;
+            const std::string otherText = facts(kOne).dump();
+            return bench
+                .post("/v1/report", otherText, who.authorization("POST", bench.s.base() + "/v1/report", otherText))
+                .status;
         };
 
         UPDRAFT_COMPARE(send(later), 200);
@@ -318,8 +328,9 @@ public:
         REQUIRE_MESSAGE(renewal, why);
         const std::string key = later.key();
         const std::string text = renewal->dump();
-        const auto r = b.post("/v1/renew", text, later.authorization("POST", b.s.base() + "/v1/renew", text));
-        REQUIRE((r.status == 200 && later.renewed(r.body, &why) && later.key() != key));
+        const auto otherAnswer =
+            bench.post("/v1/renew", text, later.authorization("POST", bench.s.base() + "/v1/renew", text));
+        REQUIRE((otherAnswer.status == 200 && later.renewed(otherAnswer.body, &why) && later.key() != key));
         UPDRAFT_COMPARE(send(later), 200);
         agent::MachineIdentity third(dir.path());
         REQUIRE((third.load(&why) && third.key() == later.key()));
@@ -352,44 +363,46 @@ public:
             return *EnrolledMachine::read(entry, fleet.trust(), fleet.root, mine);
         };
 
-        MachineRegisterBench b;
-        b.maker.secretKey = alex;
-        Hand m = b.joined(kOne);
-        REQUIRE(read(b.listed(kOne), { alex }).standing == Standing::Fits);
-        REQUIRE(read(b.listed(kOne), { sam }).standing == Standing::Open);
+        MachineRegisterBench bench;
+        bench.maker.secretKey = alex;
+        Hand hand = bench.joined(kOne);
+        REQUIRE(read(bench.listed(kOne), { alex }).standing == Standing::Fits);
+        REQUIRE(read(bench.listed(kOne), { sam }).standing == Standing::Open);
         // a server that puts a key of its own in the machine's place
         const auto servers = Crypto::generateKeyPair();
-        Json lie = b.listed(kOne);
+        Json lie = bench.listed(kOne);
         lie.set("key", Crypto::toBase64(servers.publicKey))
             .set("chain", Json::Array{ Json(MachineKey::make(kOne, servers.secretKey)) });
         REQUIRE(read(lie, { alex }).standing == Standing::Open);
 
         const auto vouch = [&](const std::string& text)
         {
-            return b.s.call("POST", "/admin/machines/" + kOne + "/vouch", "shared", Json().set("vouch", text)).status;
+            return bench.s.call("POST", "/admin/machines/" + kOne + "/vouch", "shared", Json().set("vouch", text))
+                .status;
         };
 
-        UPDRAFT_COMPARE(MachineVouch::make(kOne, m.key.publicKey, "", certificate("alex"), sam, Time::now()),
+        UPDRAFT_COMPARE(MachineVouch::make(kOne, hand.key.publicKey, "", certificate("alex"), sam, Time::now()),
                         std::string());
-        UPDRAFT_COMPARE(vouch(MachineVouch::make(kOne, m.key.publicKey, "", certificate("sam"), sam, Time::now())),
+        UPDRAFT_COMPARE(vouch(MachineVouch::make(kOne, hand.key.publicKey, "", certificate("sam"), sam, Time::now())),
                         200);
-        const auto notHers = read(b.listed(kOne), { alex });
+        const auto notHers = read(bench.listed(kOne), { alex });
         REQUIRE((notHers.standing == Standing::Fits && Text::contains(notHers.note, "may not vouch")));
         REQUIRE(!notHers.called("Lobby")); // whoever made the code knows the key by it, not the name
-        REQUIRE(MachineVouch::make(kOne, m.key.publicKey, "Lobby\n", certificate("alex"), alex, Time::now())
+        REQUIRE(MachineVouch::make(kOne, hand.key.publicKey, "Lobby\n", certificate("alex"), alex, Time::now())
                     .empty()); // not as it is shown
         UPDRAFT_COMPARE(
-            vouch(MachineVouch::make(kOne, m.key.publicKey, "Lobby", certificate("alex"), alex, Time::now())), 200);
-        const auto seen = read(b.listed(kOne), { sam });
+            vouch(MachineVouch::make(kOne, hand.key.publicKey, "Lobby", certificate("alex"), alex, Time::now())), 200);
+        const auto seen = read(bench.listed(kOne), { sam });
         REQUIRE((seen.name == "Lobby" && seen.called("Lobby") && seen.called("") && !seen.called("Hall")));
         REQUIRE(seen.standing == Standing::Vouched);
         UPDRAFT_COMPARE(seen.by, std::string("alex"));
 
         const auto next = Crypto::generateKeyPair(); // the machine renews by itself: nobody has to vouch again
-        REQUIRE(
-            b.send(&m, "/v1/renew", Json().set("statement", MachineKey::make(kOne, next.secretKey, m.key.secretKey)))
-                .status == 200);
-        const Json renewed = b.listed(kOne);
+        REQUIRE(bench
+                    .send(&hand, "/v1/renew",
+                          Json().set("statement", MachineKey::make(kOne, next.secretKey, hand.key.secretKey)))
+                    .status == 200);
+        const Json renewed = bench.listed(kOne);
         REQUIRE(read(renewed, { sam }).standing == Standing::Vouched);
         REQUIRE((read(renewed, { sam }).key == next.publicKey && read(renewed, { sam }).called("Lobby")));
         lie = renewed;
@@ -409,7 +422,7 @@ public:
 
     void whoMayDoWhat()
     {
-        MachineRegisterBench b;
+        MachineRegisterBench bench;
 
         for (const auto& [name, role] : std::vector<std::pair<std::string, Role>>
         {
@@ -418,21 +431,22 @@ public:
             { "ada", Role::Admin }
         })
         {
-            b.s.add(name, role);
+            bench.s.add(name, role);
         }
 
-        const std::string viewer = b.s.token("vera");
-        const std::string op = b.s.token("otto");
-        const std::string admin = b.s.token("ada");
-        (void)b.joined(kOne);
-        UPDRAFT_COMPARE(b.s.call("GET", "/admin/enrolment", viewer).status, 403);
-        UPDRAFT_COMPARE(b.s.call("GET", "/admin/enrolment", op).status, 200);
+        const std::string viewer = bench.s.token("vera");
+        const std::string op = bench.s.token("otto");
+        const std::string admin = bench.s.token("ada");
+        (void)bench.joined(kOne);
+        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrolment", viewer).status, 403);
+        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrolment", op).status, 200);
         UPDRAFT_COMPARE(
-            b.s.call("POST", "/admin/machines/" + kOne + "/access", op, Json().set("access", "shut")).status, 403);
+            bench.s.call("POST", "/admin/machines/" + kOne + "/access", op, Json().set("access", "shut")).status, 403);
         UPDRAFT_COMPARE(
-            b.s.call("POST", "/admin/machines/" + kOne + "/access", admin, Json().set("access", "shut")).status, 200);
-        UPDRAFT_COMPARE(b.s.call("POST", "/admin/machines/" + kOne + "/vouch", op, Json().set("vouch", "junk")).status,
-                        400);
+            bench.s.call("POST", "/admin/machines/" + kOne + "/access", admin, Json().set("access", "shut")).status,
+            200);
+        UPDRAFT_COMPARE(
+            bench.s.call("POST", "/admin/machines/" + kOne + "/vouch", op, Json().set("vouch", "junk")).status, 400);
 
         for (const Json& bad :
         {
@@ -452,54 +466,57 @@ public:
                 .set("until", Time::toIso(Time::now() + MachineRegisterBench::kDay))
         })
         {
-            UPDRAFT_COMPARE(b.s.call("POST", "/admin/enrolment/codes", op, bad).status, 400);
+            UPDRAFT_COMPARE(bench.s.call("POST", "/admin/enrolment/codes", op, bad).status, 400);
         }
     }
 
     void theLedgerSurvivesWhatItIsGiven()
     {
         using V = ProofLedger::Verdict;
-        ProofLedger l;
-        REQUIRE(l.take("a", 100) == V::Fresh);
-        REQUIRE(l.take("a", 102) == V::Fresh);
-        REQUIRE(l.take("a", 101) == V::Fresh); // sent together, came in another order
-        REQUIRE(l.take("a", 101) == V::Seen);
-        l = ProofLedger::fromJson(l.toJson());
-        REQUIRE(l.take("a", 102) == V::Seen);
+        ProofLedger ledger;
+        REQUIRE(ledger.take("a", 100) == V::Fresh);
+        REQUIRE(ledger.take("a", 102) == V::Fresh);
+        REQUIRE(ledger.take("a", 101) == V::Fresh); // sent together, came in another order
+        REQUIRE(ledger.take("a", 101) == V::Seen);
+        ledger = ProofLedger::fromJson(ledger.toJson());
+        REQUIRE(ledger.take("a", 102) == V::Seen);
 
         for (int i = 0; i < 100; ++i)
         {
-            REQUIRE(l.take("a", 200 + i) == V::Fresh);
+            REQUIRE(ledger.take("a", 200 + i) == V::Fresh);
         }
 
-        REQUIRE(l.take("a", 103) != V::Fresh);
-        REQUIRE(l.take("b", 150) == V::Behind);
-        REQUIRE(l.take("b", l.next()) == V::Fresh);
-        REQUIRE(l.take("a", l.next()) == V::Copied);
+        REQUIRE(ledger.take("a", 103) != V::Fresh);
+        REQUIRE(ledger.take("b", 150) == V::Behind);
+        REQUIRE(ledger.take("b", ledger.next()) == V::Fresh);
+        REQUIRE(ledger.take("a", ledger.next()) == V::Copied);
         REQUIRE(ProofLedger::fromJson(Json("junk")).next() >= 0);
 
         // Old clients: each answer offers the next run.
         const auto both = [](ProofLedger* l, const std::string& run, std::int64_t n, const std::string& offer)
         {
-            const V v = l->take(run, n);
+            const V taken = l->take(run, n);
 
-            if (v == V::Fresh)
+            if (taken == V::Fresh)
             {
                 l->offer(offer);
             }
 
             *l = ProofLedger::fromJson(l->toJson());
-            return v;
+            return taken;
         };
 
-        ProofLedger o;
-        REQUIRE((both(&o, "r0", 1, "r1") == V::Fresh && both(&o, "r1", 2, "r2") == V::Fresh));
-        REQUIRE((o.take("r1", 2) == V::Seen && o.take("r0", 1) == V::Seen)); // recorded and sent again
-        REQUIRE(both(&o, "r1", 3, "r3") == V::Fresh);                        // the answer got lost
-        REQUIRE((both(&o, "r3", 4, "r4") == V::Fresh && both(&o, "r4", 5, "r5") == V::Fresh));
-        REQUIRE((both(&o, "r1", 6, "r6") == V::Fresh && both(&o, "r6", 7, "r7") == V::Fresh)); // restored from a backup
-        REQUIRE((o.take("r5", 7) == V::Seen && o.take("r5", 8) == V::Copied)); // the other one goes on too
-        ProofLedger same;                                                      // copied before the next request
+        ProofLedger proofLedger;
+        REQUIRE((both(&proofLedger, "r0", 1, "r1") == V::Fresh && both(&proofLedger, "r1", 2, "r2") == V::Fresh));
+        REQUIRE(
+            (proofLedger.take("r1", 2) == V::Seen && proofLedger.take("r0", 1) == V::Seen)); // recorded and sent again
+        REQUIRE(both(&proofLedger, "r1", 3, "r3") == V::Fresh);                              // the answer got lost
+        REQUIRE((both(&proofLedger, "r3", 4, "r4") == V::Fresh && both(&proofLedger, "r4", 5, "r5") == V::Fresh));
+        REQUIRE((both(&proofLedger, "r1", 6, "r6") == V::Fresh &&
+                 both(&proofLedger, "r6", 7, "r7") == V::Fresh)); // restored from a backup
+        REQUIRE((proofLedger.take("r5", 7) == V::Seen &&
+                 proofLedger.take("r5", 8) == V::Copied)); // the other one goes on too
+        ProofLedger same;                                  // copied before the next request
         REQUIRE((both(&same, "a", 1, "b") == V::Fresh && both(&same, "b", 2, "c") == V::Fresh &&
                  both(&same, "b", 3, "d") == V::Fresh));
         REQUIRE(same.take("c", 4) == V::Copied);

@@ -279,44 +279,44 @@ double SelfService::load(const std::function<bool()>& cancelled)
 
 SelfService::Look SelfService::look(const std::function<bool()>& cancelled) const
 {
-    Look l;
-    l.cpu = load(cancelled); // before the tools below make work
-    l.memory = SystemStats::memory();
-    l.restart = m_host.restartWanted();
-    l.uptime = BootMark::now().uptimeMs / 1000;
-    l.disks = m_host.disks(cancelled);
-    return l;
+    Look look;
+    look.cpu = load(cancelled); // before the tools below make work
+    look.memory = SystemStats::memory();
+    look.restart = m_host.restartWanted();
+    look.uptime = BootMark::now().uptimeMs / 1000;
+    look.disks = m_host.disks(cancelled);
+    return look;
 }
 
 Json SelfService::health()
 {
     const bool fresh = m_look.refresh(base::Time::now());
-    Json o = Json().set("looking", !fresh).set("advice", advice());
+    Json json = Json().set("looking", !fresh).set("advice", advice());
 
     if (!m_look.last())
     {
-        return o;
+        return json;
     }
 
-    const Look& l = *m_look.last();
-    o.set("at", m_at)
+    const Look& look = *m_look.last();
+    json.set("at", m_at)
         .set("disks", m_before.toJson())
-        .set("uptime_s", l.uptime)
-        .set("restart", l.restart || (m_host.restartPlanned && m_host.restartPlanned()));
+        .set("uptime_s", look.uptime)
+        .set("restart", look.restart || (m_host.restartPlanned && m_host.restartPlanned()));
 
-    if (l.cpu >= 0)
+    if (look.cpu >= 0)
     {
-        o.set("cpu_percent", l.cpu);
+        json.set("cpu_percent", look.cpu);
     }
 
-    if (l.memory.valid())
+    if (look.memory.valid())
     {
-        o.set("memory", Json()
-                            .set("used_gb", SystemStats::gigabytes(l.memory.usedBytes))
-                            .set("total_gb", SystemStats::gigabytes(l.memory.totalBytes)));
+        json.set("memory", Json()
+                               .set("used_gb", SystemStats::gigabytes(look.memory.usedBytes))
+                               .set("total_gb", SystemStats::gigabytes(look.memory.totalBytes)));
     }
 
-    return o;
+    return json;
 }
 
 // {"at", "items"}; null when the fleet never said anything about this.
@@ -349,14 +349,14 @@ void SelfService::advised(const Json& answer)
         return;
     }
 
-    const auto a = FleetAdvice::read(answer["advice"]);
+    const auto readAdvice = FleetAdvice::read(answer["advice"]);
 
-    if (!a)
+    if (!readAdvice)
     {
         return;
     }
 
-    const Json items = a->toJson();
+    const Json items = readAdvice->toJson();
     const bool same = advice()["items"].dump() == items.dump();
     m_host.keep(kAdvice, Json().set("at", base::Time::toIso(base::Time::now())).set("items", items).dump());
 

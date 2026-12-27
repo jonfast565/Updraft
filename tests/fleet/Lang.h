@@ -34,8 +34,8 @@ public:
 
     static std::optional<std::string> printRule(const ComplianceRule& r)
     {
-        const auto s = RuleLanguage::printRule(r);
-        return s ? std::optional<std::string>(*s) : std::nullopt;
+        const auto currentPrintRule = RuleLanguage::printRule(r);
+        return currentPrintRule ? std::optional<std::string>(*currentPrintRule) : std::nullopt;
     }
 
     static Compl complete(const std::string& before);

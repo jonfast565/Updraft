@@ -79,8 +79,8 @@ bool ActivityDesk::fits(const Entry& e) const
         return false;
     }
 
-    const QString s = m_search.trimmed();
-    return s.isEmpty() || (e.text + u' ' + e.details + u' ' + e.result).contains(s, Qt::CaseInsensitive);
+    const QString trimmed = m_search.trimmed();
+    return trimmed.isEmpty() || (e.text + u' ' + e.details + u' ' + e.result).contains(trimmed, Qt::CaseInsensitive);
 }
 
 void ActivityDesk::show()

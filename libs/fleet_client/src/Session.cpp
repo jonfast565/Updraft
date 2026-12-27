@@ -8,20 +8,20 @@ namespace updraft::fleet_client
 
 Session Session::read(const base::Json& a, const std::string& token)
 {
-    Session s;
-    s.token = a["token"].asString().empty() ? token : a["token"].asString();
-    s.shared = a["shared"].asBool();
-    s.user = a["user"].asString();
-    s.displayName = a["display_name"].asString();
-    s.role = a["role"].asString();
-    s.method = a["method"].asString();
-    s.owes = a["owes"].asString();
-    s.operatorKey = a["operator_key"].asString();
-    s.secondFactor = a["two_factor"].asBool();
-    s.hasPassword = a["has_password"].asBool();
-    s.recoveryCodesLeft = int(a["recovery_codes_left"].asInt());
-    s.renewIn = a["renew_in"].integer();
-    return s;
+    Session session;
+    session.token = a["token"].asString().empty() ? token : a["token"].asString();
+    session.shared = a["shared"].asBool();
+    session.user = a["user"].asString();
+    session.displayName = a["display_name"].asString();
+    session.role = a["role"].asString();
+    session.method = a["method"].asString();
+    session.owes = a["owes"].asString();
+    session.operatorKey = a["operator_key"].asString();
+    session.secondFactor = a["two_factor"].asBool();
+    session.hasPassword = a["has_password"].asBool();
+    session.recoveryCodesLeft = int(a["recovery_codes_left"].asInt());
+    session.renewIn = a["renew_in"].integer();
+    return session;
 }
 
 int Session::rank(const std::string& role)

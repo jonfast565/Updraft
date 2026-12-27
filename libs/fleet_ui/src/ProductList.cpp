@@ -27,18 +27,18 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
     {
         for (const QJsonValue& p : m.toObject().value(u"products").toArray())
         {
-            const QJsonObject o = p.toObject();
+            const QJsonObject object = p.toObject();
 
-            counts[o.value(u"product").toString()][o.value(u"installed").toString()]
+            counts[object.value(u"product").toString()][object.value(u"installed").toString()]
                 << Has
                 {
                     m[u"id"].toString(),
-                    o.value(u"channel").toString()
+                    object.value(u"channel").toString()
                 };
 
-            if (o.value(u"delivery").toString() == u"vendor")
+            if (object.value(u"delivery").toString() == u"vendor")
             {
-                vendor[o.value(u"product").toString()]++;
+                vendor[object.value(u"product").toString()]++;
             }
         }
     }
@@ -47,20 +47,20 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
 
     for (auto it = counts.cbegin(); it != counts.cend(); ++it)
     {
-        Product p;
-        p.name = it.key();
-        p.vendorMachines = vendor.value(it.key());
+        Product product;
+        product.name = it.key();
+        product.vendorMachines = vendor.value(it.key());
         std::optional<QtVersion> best;
 
         for (auto v = it->cbegin(); v != it->cend(); ++v)
         {
-            p.versions.append({ v.key(), int(v->size()) });
-            p.machines += int(v->size());
+            product.versions.append({ v.key(), int(v->size()) });
+            product.machines += int(v->size());
 
             if (const auto ver = QtVersion::parse(v.key()); ver && (!best || *ver > *best))
             {
                 best = ver;
-                p.newest = v.key();
+                product.newest = v.key();
             }
         }
 
@@ -77,10 +77,10 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
             return bool(va) > bool(vb);
         };
 
-        std::ranges::stable_sort(p.versions, isBefore);
+        std::ranges::stable_sort(product.versions, isBefore);
         QSet<QString> channels; // that have the newest: a machine on another one is not behind, it gets other versions
 
-        for (const Has& h : it->value(p.newest))
+        for (const Has& h : it->value(product.newest))
         {
             if (best)
             {
@@ -100,13 +100,13 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
             {
                 if (channels.contains(h.channel))
                 {
-                    p.late << h.machine;
+                    product.late << h.machine;
                 }
             }
         }
 
-        p.behind = int(p.late.size());
-        out.append(p);
+        product.behind = int(product.late.size());
+        out.append(product);
     }
 
     return out;

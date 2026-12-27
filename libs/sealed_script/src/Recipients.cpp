@@ -63,7 +63,7 @@ std::vector<Json> Recipients::everyone(const Json& listed, const std::vector<Enr
 Recipients Recipients::of(const Json& machines, const fleet::CommandTarget& target,
                           const std::vector<EnrolledMachine>& enrolled)
 {
-    Recipients r;
+    Recipients recipients;
     std::vector<std::string> missing = target.machines;
 
     for (const Json& m : everyone(machines, enrolled))
@@ -84,32 +84,32 @@ Recipients Recipients::of(const Json& machines, const fleet::CommandTarget& targ
         const auto it = std::ranges::find_if(enrolled, hasMachine);
         if (it == enrolled.end() || it->access != "open")
         {
-            r.out.push_back(nameOf(m));
+            recipients.out.push_back(nameOf(m));
         }
         else if (it->standing == EnrolledMachine::Standing::Broken)
         {
-            r.broken.push_back(nameOf(m));
+            recipients.broken.push_back(nameOf(m));
         }
         else if (!it->believed())
         {
-            r.open.push_back(nameOf(m));
+            recipients.open.push_back(nameOf(m));
         }
         else if (has(target.machines, id) && !target.all && !it->called(MachineName::reported(m)))
         {
-            r.renamed.push_back(nameOf(m));
+            recipients.renamed.push_back(nameOf(m));
         }
         else
         {
-            r.ready.push_back({ id, nameOf(m), it->key });
+            recipients.ready.push_back({ id, nameOf(m), it->key });
         }
     }
 
     for (const std::string& id : missing)
     {
-        r.out.push_back(MachineName::unnamed(id)); // the server does not list it
+        recipients.out.push_back(MachineName::unnamed(id)); // the server does not list it
     }
 
-    return r;
+    return recipients;
 }
 
 std::string Recipients::someOf(const std::vector<std::string>& names)

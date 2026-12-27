@@ -51,14 +51,14 @@ std::string WinScreen::problem(bool control)
 
 legacy::Screen::Answer WinScreen::ask(const Question& question)
 {
-    const Answer a = ShareQuestion::ask(question);
+    const Answer answer = ShareQuestion::ask(question);
 
-    if (a != Answer::Allowed)
+    if (answer != Answer::Allowed)
     {
         m_input.end();
     }
 
-    return a;
+    return answer;
 }
 
 void WinScreen::hide()
@@ -165,16 +165,16 @@ void WinScreen::wholePixels()
 
 void WinScreen::pump()
 {
-    MSG m;
-    while (PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE))
+    MSG message;
+    while (PeekMessageA(&message, nullptr, 0, 0, PM_REMOVE))
     {
-        if (m_banner.takes(m))
+        if (m_banner.takes(message))
         {
             continue;
         }
 
-        TranslateMessage(&m);
-        DispatchMessageA(&m);
+        TranslateMessage(&message);
+        DispatchMessageA(&message);
     }
 }
 
@@ -260,13 +260,13 @@ legacy::Screen::Shape WinScreen::shape()
 
 WinScreen::Header WinScreen::header(int rows) const
 {
-    Header h = {};
-    h.head.biSize = sizeof h.head;
-    h.head.biWidth = m_shape.width;
-    h.head.biHeight = rows;
-    h.head.biPlanes = 1;
-    h.head.biBitCount = m_shape.layout == Layout::Bits1 ? 1 : m_shape.layout == Layout::Bits4 ? 4 : 24;
-    return h;
+    Header header = {};
+    header.head.biSize = sizeof header.head;
+    header.head.biWidth = m_shape.width;
+    header.head.biHeight = rows;
+    header.head.biPlanes = 1;
+    header.head.biBitCount = m_shape.layout == Layout::Bits1 ? 1 : m_shape.layout == Layout::Bits4 ? 4 : 24;
+    return header;
 }
 
 std::vector<std::uint32_t> WinScreen::palette(HDC screen) const
@@ -291,14 +291,14 @@ std::vector<std::uint32_t> WinScreen::palette(HDC screen) const
         return out;
     }
 
-    Header h = header(stripRows()); // Windows writes them beside the pixels
+    Header currentHeader = header(stripRows()); // Windows writes them beside the pixels
     std::vector<std::uint8_t> row(std::size_t(m_shape.width + 31) / 8 * 4);
-    GetDIBits(screen, m_strip, 0, 1, row.data(), reinterpret_cast<BITMAPINFO*>(&h), DIB_RGB_COLORS);
+    GetDIBits(screen, m_strip, 0, 1, row.data(), reinterpret_cast<BITMAPINFO*>(&currentHeader), DIB_RGB_COLORS);
 
-    for (int i = 0; i < 1 << h.head.biBitCount; ++i)
+    for (int i = 0; i < 1 << currentHeader.head.biBitCount; ++i)
     {
-        out.push_back(std::uint32_t(h.colors[i].rgbRed) << 16 | std::uint32_t(h.colors[i].rgbGreen) << 8 |
-                      h.colors[i].rgbBlue);
+        out.push_back(std::uint32_t(currentHeader.colors[i].rgbRed) << 16 |
+                      std::uint32_t(currentHeader.colors[i].rgbGreen) << 8 | currentHeader.colors[i].rgbBlue);
     }
 
     return out;
@@ -372,9 +372,9 @@ bool WinScreen::read(int count, std::uint8_t* to)
     }
 
     const ScreenDc screen;
-    Header h = header(stripRows());
-    if (GetDIBits(screen, m_strip, UINT(stripRows() - count), UINT(count), to, reinterpret_cast<BITMAPINFO*>(&h),
-                  DIB_RGB_COLORS) != count)
+    Header currentHeader = header(stripRows());
+    if (GetDIBits(screen, m_strip, UINT(stripRows() - count), UINT(count), to,
+                  reinterpret_cast<BITMAPINFO*>(&currentHeader), DIB_RGB_COLORS) != count)
     {
         return false;
     }

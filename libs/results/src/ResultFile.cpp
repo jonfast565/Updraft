@@ -65,14 +65,14 @@ private:
         char last = '\n';
         const auto send = [&](std::string_view s)
         {
-            std::string t = m_o.raw ? std::string(s) : PlainText::clean(s);
+            std::string currentText = m_o.raw ? std::string(s) : PlainText::clean(s);
 
-            if (!t.empty())
+            if (!currentText.empty())
             {
-                last = t.back();
+                last = currentText.back();
             }
 
-            put(csvQuotes ? Text::replaceAll(t, "\"", "\"\"") : t);
+            put(csvQuotes ? Text::replaceAll(currentText, "\"", "\"\"") : currentText);
         };
 
         const auto out = [&](std::string_view p)
@@ -150,9 +150,9 @@ private:
 
     void groups()
     {
-        if (const std::string s = m_o.ignore.text(); !s.empty())
+        if (const std::string currentText = m_o.ignore.text(); !currentText.empty())
         {
-            put(safe(s) + "\n");
+            put(safe(currentText) + "\n");
         }
 
         const bool byOutput = Groups::outputFirst(m_r);
@@ -182,7 +182,7 @@ private:
 
         for (const std::size_t i : m_which)
         {
-            const Row& r = m_r.rows[i];
+            const Row& row = m_r.rows[i];
             const auto number = [](const auto& n)
             {
                 return n ? std::to_string(*n) : std::string();
@@ -190,9 +190,9 @@ private:
 
             const std::vector<std::string> fields
             {
-                r.machine, r.name, r.command, r.ring < 0 ? "" : std::to_string(r.ring + 1), Row::stateName(r.state),
-                r.settled ? "yes" : "no", r.reason, number(r.exitCode), number(r.seconds),
-                Text::join(r.failedChecks, ", "), r.version, Row::textName(r.text)
+                row.machine, row.name, row.command, row.ring < 0 ? "" : std::to_string(row.ring + 1),
+                Row::stateName(row.state), row.settled ? "yes" : "no", row.reason, number(row.exitCode),
+                number(row.seconds), Text::join(row.failedChecks, ", "), row.version, Row::textName(row.text)
             };
 
             std::string line;
@@ -203,9 +203,9 @@ private:
             }
 
             put(line);
-            csvText(r.hasText() ? r.out : std::string());
+            csvText(row.hasText() ? row.out : std::string());
             put(",");
-            csvText(r.hasText() ? r.err : std::string());
+            csvText(row.hasText() ? row.err : std::string());
             put("\r\n");
         }
     }
@@ -226,7 +226,7 @@ private:
     // {"format": "updraft-results", "version": 1, ...}: documented in docs/fleet-console.md. Each text is there once.
     void json()
     {
-        const Summary s = m_r.summary();
+        const Summary summary = m_r.summary();
         Json pushes = Json::Array{};
         Json rings = Json::Array{};
         Json by = Json::Object{};
@@ -247,38 +247,39 @@ private:
 
         for (const RingCount& c : m_r.rings)
         {
-            Json o;
-            o.set("name", c.name).set("healthy", c.healthy).set("failed", c.failed).set("refused", c.refused);
-            o.set("waiting", c.waitingKnown ? Json(c.waiting) : Json()).set("waiting_estimate", c.waitingEstimate);
-            rings.push(std::move(o));
+            Json currentJson;
+            currentJson.set("name", c.name).set("healthy", c.healthy).set("failed", c.failed).set("refused", c.refused);
+            currentJson.set("waiting", c.waitingKnown ? Json(c.waiting) : Json())
+                .set("waiting_estimate", c.waitingEstimate);
+            rings.push(std::move(currentJson));
         }
 
-        for (const auto& [state, n] : s.states)
+        for (const auto& [state, n] : summary.states)
         {
             by.set(Row::stateName(state), n);
         }
 
-        for (const auto& [code, n] : s.exitCodes)
+        for (const auto& [code, n] : summary.exitCodes)
         {
             exits.set(std::to_string(code), n);
         }
 
         Json sum;
-        sum.set("machines", s.machines)
-            .set("finished", s.finished)
+        sum.set("machines", summary.machines)
+            .set("finished", summary.finished)
             .set("outcomes", std::move(by))
             .set("exit_codes", std::move(exits));
 
-        if (s.typicalSeconds)
+        if (summary.typicalSeconds)
         {
-            sum.set("typical_seconds", *s.typicalSeconds)
-                .set("slowest_seconds", *s.slowestSeconds)
-                .set("slowest", s.slowest);
+            sum.set("typical_seconds", *summary.typicalSeconds)
+                .set("slowest_seconds", *summary.slowestSeconds)
+                .set("slowest", summary.slowest);
         }
 
         put("{\"format\":\"updraft-results\",\"version\":" + std::to_string(kJsonVersion) + ",\"generated\":" +
             Json(m_o.generated.empty() ? base::Time::toIso(base::Time::now()) : m_o.generated).dump() +
-            ",\"title\":" + quoted(m_r.title) + ",\"complete\":" + (s.complete() ? "true" : "false") +
+            ",\"title\":" + quoted(m_r.title) + ",\"complete\":" + (summary.complete() ? "true" : "false") +
             ",\"commands\":" + escaped(pushes.dump()) + ",\"rings\":" + escaped(rings.dump()) +
             ",\"summary\":" + escaped(sum.dump()) + ",\"machines\":[");
         std::set<std::string> texts;
@@ -315,27 +316,29 @@ private:
         };
 
         Json checks = Json::Array{};
-        Json o;
+        Json currentJson;
 
         for (const std::string& c : r.failedChecks)
         {
             checks.push(c);
         }
 
-        o.set("machine", r.machine)
+        currentJson.set("machine", r.machine)
             .set("name", r.name)
             .set("command", r.command)
             .set("ring", r.ring < 0 ? Json() : Json(r.ring + 1));
-        o.set("outcome", Row::stateName(r.state))
+        currentJson.set("outcome", Row::stateName(r.state))
             .set("finished", r.settled)
             .set("code", r.code)
             .set("reason", r.reason);
-        o.set("exit_code", r.exitCode ? Json(*r.exitCode) : Json())
+        currentJson.set("exit_code", r.exitCode ? Json(*r.exitCode) : Json())
             .set("timed_out", r.timedOut)
             .set("seconds", r.seconds ? Json(*r.seconds) : Json());
-        o.set("failed_checks", std::move(checks)).set("version", r.version).set("output", Row::textName(r.text));
-        o.set("stdout", r.hasText() ? text(r.out) : Json()).set("stderr", r.hasText() ? text(r.err) : Json());
-        return o;
+        currentJson.set("failed_checks", std::move(checks))
+            .set("version", r.version)
+            .set("output", Row::textName(r.text));
+        currentJson.set("stdout", r.hasText() ? text(r.out) : Json()).set("stderr", r.hasText() ? text(r.err) : Json());
+        return currentJson;
     }
 
     // JSON escapes the C0 controls itself; the C1 ones and DEL would otherwise reach a terminal as they are.
@@ -466,17 +469,17 @@ std::string ResultFile::duration(std::int64_t s)
 
 std::string ResultFile::summaryText(const Report& r, int ring)
 {
-    const Summary s = r.summary(ring);
-    std::string out = r.title + "\n" + (s.complete() ? "" : "PARTIAL: ") + s.progress() + "\n";
+    const Summary summary = r.summary(ring);
+    std::string out = r.title + "\n" + (summary.complete() ? "" : "PARTIAL: ") + summary.progress() + "\n";
 
-    if (!s.complete())
+    if (!summary.complete())
     {
-        out += "Outcomes so far: " + s.outcomes() + "\n";
+        out += "Outcomes so far: " + summary.outcomes() + "\n";
     }
 
     std::vector<std::string> codes;
 
-    for (const auto& [code, n] : s.exitCodes)
+    for (const auto& [code, n] : summary.exitCodes)
     {
         codes.push_back(std::to_string(code) + " on " + std::to_string(n));
     }
@@ -486,15 +489,15 @@ std::string ResultFile::summaryText(const Report& r, int ring)
         out += "Exit codes: " + Text::join(codes, ", ") + "\n";
     }
 
-    if (s.typicalSeconds)
+    if (summary.typicalSeconds)
     {
-        out += "Run time, as the server saw it: typically " + duration(*s.typicalSeconds) + ", slowest " +
-               duration(*s.slowestSeconds) + " (" + s.slowest + ")\n";
+        out += "Run time, as the server saw it: typically " + duration(*summary.typicalSeconds) + ", slowest " +
+               duration(*summary.slowestSeconds) + " (" + summary.slowest + ")\n";
     }
 
-    if (!s.failedChecks.empty())
+    if (!summary.failedChecks.empty())
     {
-        out += "Failed checks: " + Text::join(s.failedChecks, "; ") + "\n";
+        out += "Failed checks: " + Text::join(summary.failedChecks, "; ") + "\n";
     }
 
     for (std::size_t i = 0; i < r.rings.size(); ++i)

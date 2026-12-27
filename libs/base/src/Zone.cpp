@@ -45,9 +45,9 @@ const time_zone* Zone::get()
 
 LocalDateTime Zone::from(local_seconds t)
 {
-    const local_days d = floor<days>(t);
-    const year_month_day ymd{ d };
-    const hh_mm_ss hms{ t - d };
+    const local_days localDays = floor<days>(t);
+    const year_month_day ymd{ localDays };
+    const hh_mm_ss hms{ t - localDays };
     return
     {
         int(ymd.year()), int(unsigned(ymd.month())), int(unsigned(ymd.day())), int(hms.hours().count()),

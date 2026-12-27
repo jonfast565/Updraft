@@ -133,7 +133,7 @@ std::string OAuthPages::hidden(const std::string& flow)
 
 std::string OAuthPages::signIn(const SignIn& p)
 {
-    std::string b =
+    std::string currentText =
         "<p>The program at <b>" + text(p.client) + "</b> wants to use this fleet server.</p>" + problem(p.problem);
     const std::string company = p.company.empty() ? std::string()
                                                   : "<p><a class=\"button" + std::string(p.passwords ? "" : " main") +
@@ -142,10 +142,10 @@ std::string OAuthPages::signIn(const SignIn& p)
 
     if (!p.passwords)
     {
-        b += company + "<hr>";
+        currentText += company + "<hr>";
     }
 
-    b +=
+    currentText +=
         "<form method=\"post\" action=\"/oauth/sign-in\">" + hidden(p.flow) +
         "<label><span>User name</span><input type=\"text\" name=\"user\" autocomplete=\"username\" autocapitalize=\"none\" spellcheck=\"false\" required" +
         (p.passwords ? " autofocus" : "") +
@@ -156,14 +156,14 @@ std::string OAuthPages::signIn(const SignIn& p)
 
     if (!p.passwords)
     {
-        b += "<p><small>Passwords work for admins only.</small></p>";
+        currentText += "<p><small>Passwords work for admins only.</small></p>";
     }
     else if (!company.empty())
     {
-        b += "<hr>" + company;
+        currentText += "<hr>" + company;
     }
 
-    return page("Sign in", b);
+    return page("Sign in", currentText);
 }
 
 std::string OAuthPages::code(const std::string& flow, const std::string& why)
@@ -177,18 +177,19 @@ std::string OAuthPages::code(const std::string& flow, const std::string& why)
 
 std::string OAuthPages::consent(const Consent& p)
 {
-    std::string b = "<dl><dt>Calls itself</dt><dd>" + text(p.name) + "</dd><dt>Comes from</dt><dd><b>" + text(p.host) +
-                    "</b></dd><dt>Goes back to</dt><dd><b>" + text(p.backTo) + "</b>" +
-                    (p.local ? " (this computer)" : "") + "</dd><dt>Acts as</dt><dd>" + text(p.account) + " (" +
-                    text(p.role) + ")</dd></dl>";
+    std::string currentText = "<dl><dt>Calls itself</dt><dd>" + text(p.name) + "</dd><dt>Comes from</dt><dd><b>" +
+                              text(p.host) + "</b></dd><dt>Goes back to</dt><dd><b>" + text(p.backTo) + "</b>" +
+                              (p.local ? " (this computer)" : "") + "</dd><dt>Acts as</dt><dd>" + text(p.account) +
+                              " (" + text(p.role) + ")</dd></dl>";
 
     if (p.local)
     {
-        b +=
+        currentText +=
             "<p class=\"note\">Any program on this computer can say it is this one. Allow it only if you just started this yourself.</p>";
     }
 
-    b += "<form method=\"post\" action=\"/oauth/consent\">" + hidden(p.flow) + "<fieldset><legend>It may</legend>";
+    currentText +=
+        "<form method=\"post\" action=\"/oauth/consent\">" + hidden(p.flow) + "<fieldset><legend>It may</legend>";
 
     for (const Word& w : kWords)
     {
@@ -199,17 +200,17 @@ std::string OAuthPages::consent(const Consent& p)
 
         const std::string name = KeyScopes::name(w.scope);
         const bool always = w.scope == KeyScope::Read;
-        b += "<label class=\"tick\"><input type=\"checkbox\"" +
-             (always ? std::string(" checked disabled") : " name=\"may_" + name + "\" value=\"on\"") + "><span><b>" +
-             w.label + "</b>" + (!always && p.asked.contains(w.scope) ? " (asked for)" : "") + "<small" +
-             (w.warns ? " class=\"warn\"" : "") + ">" + (w.warns ? "Careful: " : "") + w.hint +
-             "</small></span></label>";
+        currentText += "<label class=\"tick\"><input type=\"checkbox\"" +
+                       (always ? std::string(" checked disabled") : " name=\"may_" + name + "\" value=\"on\"") +
+                       "><span><b>" + w.label + "</b>" + (!always && p.asked.contains(w.scope) ? " (asked for)" : "") +
+                       "<small" + (w.warns ? " class=\"warn\"" : "") + ">" + (w.warns ? "Careful: " : "") + w.hint +
+                       "</small></span></label>";
     }
 
-    b +=
+    currentText +=
         "</fieldset><p><small>You can end this in the console under Access keys.</small></p>"
         "<button class=\"main\" type=\"submit\" name=\"decision\" value=\"allow\">Allow</button><button type=\"submit\" name=\"decision\" value=\"deny\">Don't allow</button></form>";
-    return page("Connect " + p.name + "?", b);
+    return page("Connect " + p.name + "?", currentText);
 }
 
 std::string OAuthPages::wait(const std::string& flow)

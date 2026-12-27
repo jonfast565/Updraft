@@ -74,21 +74,23 @@ bool RestartNotice::canHour() const
 
 QString RestartNotice::countdown() const
 {
-    const qint64 s = QDateTime::currentDateTime().secsTo(local(m_plan.at));
+    const qint64 secs = QDateTime::currentDateTime().secsTo(local(m_plan.at));
 
-    if (m_plan.phase != Phase::Warning || s <= 0)
+    if (m_plan.phase != Phase::Warning || secs <= 0)
     {
         return {};
     }
 
-    return s < 60 ? tr("less than a minute left") : s < 120 ? tr("1 minute left") : tr("%1 minutes left").arg(s / 60);
+    return secs < 60    ? tr("less than a minute left")
+           : secs < 120 ? tr("1 minute left")
+                        : tr("%1 minutes left").arg(secs / 60);
 }
 
 // Rounded up: the agent holds it to the owner's limit.
 void RestartNotice::postponeLatest()
 {
-    const qint64 s = QDateTime::currentDateTime().secsTo(local(m_plan.latest));
-    emit postponeRequested(int(std::clamp<qint64>(s / 60 + 1, 1, 7 * 24 * 60)));
+    const qint64 secs = QDateTime::currentDateTime().secsTo(local(m_plan.latest));
+    emit postponeRequested(int(std::clamp<qint64>(secs / 60 + 1, 1, 7 * 24 * 60)));
 }
 
 void RestartNotice::close()

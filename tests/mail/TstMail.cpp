@@ -17,14 +17,14 @@ class TstMail
 public:
     static Message message()
     {
-        Message m;
-        m.from = "updraft@example.com";
-        m.to = { "ann@example.com", "bo@example.org" };
-        m.subject = "Updraft: test";
-        m.text = "One\n.\nTwo\n";
-        m.id = "<1@example.com>";
-        m.date = *base::Time::parseIso("2026-12-25T09:05:03Z");
-        return m;
+        Message currentMessage;
+        currentMessage.from = "updraft@example.com";
+        currentMessage.to = { "ann@example.com", "bo@example.org" };
+        currentMessage.subject = "Updraft: test";
+        currentMessage.text = "One\n.\nTwo\n";
+        currentMessage.id = "<1@example.com>";
+        currentMessage.date = *base::Time::parseIso("2026-12-25T09:05:03Z");
+        return currentMessage;
     }
 
     void addresses()
@@ -82,10 +82,10 @@ public:
     void isTaken()
     {
         test::MailSink sink;
-        Message m = message();
-        m.subject = "Updraft: Büro\nX-Bad: 1";
-        const std::string why =
-            Smtp::send({ "127.0.0.1", sink.port(), Smtp::Security::None, {}, {}, {}, std::chrono::seconds(10) }, m);
+        Message currentMessage = message();
+        currentMessage.subject = "Updraft: Büro\nX-Bad: 1";
+        const std::string why = Smtp::send(
+            { "127.0.0.1", sink.port(), Smtp::Security::None, {}, {}, {}, std::chrono::seconds(10) }, currentMessage);
         REQUIRE_MESSAGE(why.empty(), why.c_str());
         UPDRAFT_COMPARE(sink.mails().size(), std::size_t(1));
         const auto got = sink.mails()[0];
@@ -95,7 +95,7 @@ public:
         REQUIRE(Text::contains(got.data, "Auto-Submitted: auto-generated"));
         REQUIRE(Text::contains(got.data, "charset=utf-8"));
         REQUIRE(!Text::contains(got.data, "\nX-Bad"));
-        UPDRAFT_COMPARE(got.text(), m.text);
+        UPDRAFT_COMPARE(got.text(), currentMessage.text);
     }
 
     void neverWithoutEncryptionElsewhere()

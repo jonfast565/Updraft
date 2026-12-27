@@ -85,11 +85,11 @@ std::optional<Bars> Bars::read(std::string_view ini)
         return std::nullopt;
     }
 
-    Bars b;
-    b.m_text = ini;
-    b.m_percent = percent;
-    b.m_step = { number, of, from, to };
-    return b;
+    Bars bars;
+    bars.m_text = ini;
+    bars.m_percent = percent;
+    bars.m_step = { number, of, from, to };
+    return bars;
 }
 
 } // namespace updraft::legacy

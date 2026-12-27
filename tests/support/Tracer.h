@@ -22,9 +22,10 @@ class Tracer
 public:
     static LONG CALLBACK onException(EXCEPTION_POINTERS* e)
     {
-        const EXCEPTION_RECORD& r = *e->ExceptionRecord;
+        const EXCEPTION_RECORD& exceptionRecord = *e->ExceptionRecord;
 
-        if (r.ExceptionCode != EXCEPTION_ACCESS_VIOLATION && r.ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION)
+        if (exceptionRecord.ExceptionCode != EXCEPTION_ACCESS_VIOLATION &&
+            exceptionRecord.ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION)
         {
             return EXCEPTION_CONTINUE_SEARCH;
         }
@@ -35,17 +36,19 @@ public:
             return EXCEPTION_CONTINUE_SEARCH; // dbghelp is for one thread, and one stack is enough
         }
 
-        const auto touched = r.NumberParameters > 1 ? static_cast<unsigned long long>(r.ExceptionInformation[1]) : 0ull;
-        std::fprintf(stderr, "crash 0x%08lx on thread %lu, address 0x%llx\n", r.ExceptionCode, GetCurrentThreadId(),
-                     touched);
+        const auto touched = exceptionRecord.NumberParameters > 1
+                                 ? static_cast<unsigned long long>(exceptionRecord.ExceptionInformation[1])
+                                 : 0ull;
+        std::fprintf(stderr, "crash 0x%08lx on thread %lu, address 0x%llx\n", exceptionRecord.ExceptionCode,
+                     GetCurrentThreadId(), touched);
         const HANDLE self = GetCurrentProcess();
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
         SymInitialize(self, nullptr, TRUE);
-        print(self, r.ExceptionAddress);
+        print(self, exceptionRecord.ExceptionAddress);
 
         void* frames[48];
-        const USHORT n = CaptureStackBackTrace(0, 48, frames, nullptr);
-        for (USHORT i = 0; i < n; ++i)
+        const USHORT backTrace = CaptureStackBackTrace(0, 48, frames, nullptr);
+        for (USHORT i = 0; i < backTrace; ++i)
         {
             print(self, frames[i]);
         }

@@ -38,59 +38,59 @@ Wanted Wanted::read(int argc, char** argv)
         }
     };
 
-    Wanted w;
+    Wanted wanted;
 
     for (int i = 1; i < argc; ++i)
     {
-        const std::string a = argv[i];
-        const std::string key = a.substr(0, a.find('='));
-        const std::string value = a.find('=') == std::string::npos ? "" : a.substr(a.find('=') + 1);
-        if (a == "h264")
+        const std::string one = argv[i];
+        const std::string key = one.substr(0, one.find('='));
+        const std::string value = one.find('=') == std::string::npos ? "" : one.substr(one.find('=') + 1);
+        if (one == "h264")
         {
-            w.h264 = true;
+            wanted.h264 = true;
         }
-        else if (a == "tiles")
+        else if (one == "tiles")
         {
-            w.h264 = false;
+            wanted.h264 = false;
         }
-        else if (a == "lighter")
+        else if (one == "lighter")
         {
-            w.lighter = true;
+            wanted.lighter = true;
         }
-        else if (a == "pointer")
+        else if (one == "pointer")
         {
-            w.pointer = true;
+            wanted.pointer = true;
         }
         else if (key == "seconds")
         {
-            w.seconds = std::atoi(value.c_str());
+            wanted.seconds = std::atoi(value.c_str());
         }
         else if (key == "fps")
         {
-            w.fps = std::atoi(value.c_str());
+            wanted.fps = std::atoi(value.c_str());
         }
         else if (key == "mbit")
         {
-            w.mbit = std::atof(value.c_str());
+            wanted.mbit = std::atof(value.c_str());
         }
         else if (key == "wait")
         {
-            w.wait = std::atof(value.c_str());
+            wanted.wait = std::atof(value.c_str());
         }
         else if (key == "size")
         {
-            std::sscanf(value.c_str(), "%dx%d", &w.width, &w.height);
+            std::sscanf(value.c_str(), "%dx%d", &wanted.width, &wanted.height);
         }
         else if (key == "scene" && scenes.contains(value))
         {
-            w.scene = scenes.at(value), w.name = value;
+            wanted.scene = scenes.at(value), wanted.name = value;
         }
         else
         {
-            std::fprintf(stderr, "what is \"%s\"?\n", a.c_str());
+            std::fprintf(stderr, "what is \"%s\"?\n", one.c_str());
             std::exit(2);
         }
     }
 
-    return w;
+    return wanted;
 }

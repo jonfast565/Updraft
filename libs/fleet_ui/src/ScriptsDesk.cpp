@@ -145,16 +145,16 @@ void ScriptsDesk::rebuild()
 
     for (const QJsonValue& v : m_jobs)
     {
-        const QJsonObject j = v.toObject();
+        const QJsonObject object = v.toObject();
 
-        if (m_kind == Scripts && j.value(u"action").toString() != u"run-script")
+        if (m_kind == Scripts && object.value(u"action").toString() != u"run-script")
         {
             continue;
         }
 
-        const QString key = keyOf(j);
-        const QString name = nameOf(j.value(u"machine").toString());
-        const QString line = tr("%1 · %2").arg(ResultText::outcome(j), m_core->scriptNames().describeJob(j));
+        const QString key = keyOf(object);
+        const QString name = nameOf(object.value(u"machine").toString());
+        const QString line = tr("%1 · %2").arg(ResultText::outcome(object), m_core->scriptNames().describeJob(object));
 
         if (!words.in(name + u' ' + line))
         {
@@ -163,7 +163,7 @@ void ScriptsDesk::rebuild()
 
         there.insert(key);
 
-        const QDateTime when = QDateTime::fromString(j.value(u"updated").toString(), Qt::ISODate).toLocalTime();
+        const QDateTime when = QDateTime::fromString(object.value(u"updated").toString(), Qt::ISODate).toLocalTime();
         rows << QVariantMap
         {
             {
@@ -180,7 +180,7 @@ void ScriptsDesk::rebuild()
             },
             {
                 "tone",
-                int(CommandOutput::toneOf(j))
+                int(CommandOutput::toneOf(object))
             },
             {
                 "when",
@@ -224,8 +224,8 @@ void ScriptsDesk::rebuild()
 
 QString ScriptsDesk::nameOf(const QString& machine) const
 {
-    const QJsonObject m = m_core->machineById(machine);
-    return m.isEmpty() ? machine.left(12) : MachinesModel::displayName(m);
+    const QJsonObject object = m_core->machineById(machine);
+    return object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
 }
 
 int ScriptsDesk::state() const
@@ -472,8 +472,8 @@ QJsonObject ScriptsDesk::job() const
 // One chosen: its script and output. Several, or none: nobody's.
 void ScriptsDesk::follow()
 {
-    const QJsonObject j = job();
-    const QString command = j.value(u"command").toString();
+    const QJsonObject object = job();
+    const QString command = object.value(u"command").toString();
 
     if (command != m_command)
     {
@@ -482,8 +482,8 @@ void ScriptsDesk::follow()
         fetchScript();
     }
 
-    m_feed.show(command, j.value(u"machine").toString());
-    m_feed.setJob(j);
+    m_feed.show(command, object.value(u"machine").toString());
+    m_feed.setJob(object);
     m_timer.setTopics(command.isEmpty()
                           ? QStringList{ QStringLiteral("commands") }
                           : QStringList{ QStringLiteral("commands"), QStringLiteral("command:") + command });
@@ -539,11 +539,11 @@ QVariantList ScriptsDesk::acts() const
     const auto all = jobs();
     for (const Op op : kOps)
     {
-        const auto n = JobControls::fit(op, all).size();
-        const bool asks = op == Op::Stop || n > 1;
-        const QString reach = all.size() < 2 || n == 0 ? QString()
-                              : n == all.size()        ? QStringLiteral(" %1").arg(n)
-                                                       : tr(" %1 of %2").arg(n).arg(all.size());
+        const auto size = JobControls::fit(op, all).size();
+        const bool asks = op == Op::Stop || size > 1;
+        const QString reach = all.size() < 2 || size == 0 ? QString()
+                              : size == all.size()        ? QStringLiteral(" %1").arg(size)
+                                                          : tr(" %1 of %2").arg(size).arg(all.size());
         out << QVariantMap
         {
             {
@@ -556,7 +556,7 @@ QVariantList ScriptsDesk::acts() const
             },
             {
                 "on",
-                n > 0 && whyNot().isEmpty()
+                size > 0 && whyNot().isEmpty()
             },
             {
                 "why",

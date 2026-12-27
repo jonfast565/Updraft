@@ -19,16 +19,16 @@ using namespace updraft::fleet;
 
 Parsed Lang::parse(const std::string& t)
 {
-    const auto r = RuleLanguage::parse(t);
-    Parsed p;
-    p.rules = std::vector<ComplianceRule>(r.rules.begin(), r.rules.end());
+    const auto parsed = RuleLanguage::parse(t);
+    Parsed otherParsed;
+    otherParsed.rules = std::vector<ComplianceRule>(parsed.rules.begin(), parsed.rules.end());
 
-    for (const Diagnostic& d : r.errors)
+    for (const Diagnostic& d : parsed.errors)
     {
-        ::updraft::test::ListOps::append(p.errors, { diag(d) });
+        ::updraft::test::ListOps::append(otherParsed.errors, { diag(d) });
     }
 
-    return p;
+    return otherParsed;
 }
 
 std::vector<Tok> Lang::tokenize(const std::string& t)
@@ -55,7 +55,7 @@ std::vector<Tok> Lang::tokenize(const std::string& t)
 std::string Lang::print(const std::vector<ComplianceRule>& rules, std::vector<std::string>* unwritable)
 {
     std::vector<std::string> skipped;
-    const std::string s = RuleLanguage::print(std::vector<ComplianceRule>(rules.begin(), rules.end()), &skipped);
+    const std::string print = RuleLanguage::print(std::vector<ComplianceRule>(rules.begin(), rules.end()), &skipped);
 
     if (unwritable)
     {
@@ -65,31 +65,31 @@ std::string Lang::print(const std::vector<ComplianceRule>& rules, std::vector<st
         }
     }
 
-    return s;
+    return print;
 }
 
 Compl Lang::complete(const std::string& before)
 {
-    const Completion c = RuleCompletion::at(before);
+    const Completion completion = RuleCompletion::at(before);
     Compl out;
 
-    for (const auto& i : c.items)
+    for (const auto& i : completion.items)
     {
         ::updraft::test::ListOps::append(out.items, { i });
     }
 
-    out.prefixLength = c.prefixLength;
+    out.prefixLength = completion.prefixLength;
     return out;
 }
 
 std::vector<std::string> Lang::keywords()
 {
-    std::vector<std::string> l;
+    std::vector<std::string> list;
 
     for (const auto& k : RuleSchema::keywords())
     {
-        ::updraft::test::ListOps::append(l, { k });
+        ::updraft::test::ListOps::append(list, { k });
     }
 
-    return l;
+    return list;
 }

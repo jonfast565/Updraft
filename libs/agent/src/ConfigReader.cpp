@@ -70,14 +70,14 @@ std::optional<AgentConfig> ConfigReader::read(std::string* error)
 
 bool ConfigReader::scope()
 {
-    const std::string s = Value::str(m_o["scope"], "system");
+    const std::string text = Value::str(m_o["scope"], "system");
 
-    if (s != "system" && s != "user")
+    if (text != "system" && text != "user")
     {
         return fail("scope must be 'system' or 'user'");
     }
 
-    m_c.scope = s == "user" ? Scope::User : Scope::System;
+    m_c.scope = text == "user" ? Scope::User : Scope::System;
     std::string bad;
     SettingsKeeper::locksOf(m_o, &bad);
 
@@ -110,21 +110,21 @@ bool ConfigReader::source()
         return true;
     }
 
-    const auto u = base::Url::parse(Value::str(so["url"]));
+    const auto url = base::Url::parse(Value::str(so["url"]));
 
     // credentials go in "authorization", never in the URL (which is shown in status and logs)
-    if (u && !u->userInfo().empty())
+    if (url && !url->userInfo().empty())
     {
         return fail("source.url must not contain a user name or password; use source.authorization");
     }
 
-    if (!u || !(u->scheme() == "https" || u->scheme() == "file" || Urls::loopbackHttp(*u)) || u->hasQuery() ||
-        u->hasFragment())
+    if (!url || !(url->scheme() == "https" || url->scheme() == "file" || Urls::loopbackHttp(*url)) || url->hasQuery() ||
+        url->hasFragment())
     {
         return fail("source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment");
     }
 
-    m_c.source.url = u->toString();
+    m_c.source.url = url->toString();
     m_c.source.authorization = Value::str(so["authorization"]);
 
     if (!Value::oneLine(m_c.source.authorization))
@@ -148,14 +148,14 @@ bool ConfigReader::readLive(const base::Json& v, AgentConfig::Report* r)
 
     for (const base::Json& n : v.array())
     {
-        const auto t = live::Transports::fromName(n.asString());
+        const auto name = live::Transports::fromName(n.asString());
 
-        if (!t)
+        if (!name)
         {
             return false;
         }
 
-        r->liveTransports.push_back(*t);
+        r->liveTransports.push_back(*name);
     }
 
     return true;
@@ -169,61 +169,61 @@ bool ConfigReader::report()
     }
 
     const base::Json& ro = m_o["report"];
-    const auto u = base::Url::parse(Value::str(ro["url"]));
+    const auto url = base::Url::parse(Value::str(ro["url"]));
 
-    if (u && !u->userInfo().empty())
+    if (url && !url->userInfo().empty())
     {
         return fail("report.url must not contain a user name or password");
     }
 
-    if (!u || !(u->scheme() == "https" || Urls::loopbackHttp(*u)))
+    if (!url || !(url->scheme() == "https" || Urls::loopbackHttp(*url)))
     {
         return fail("report.url must be an https URL");
     }
 
-    AgentConfig::Report& r = m_c.report;
-    r.url = u->toString();
-    r.state = Value::flag(ro["state"], true);
-    r.telemetry = Value::flag(ro["telemetry"], false);
-    r.posture = Value::flag(ro["posture"], false);
-    r.disks = Value::flag(ro["disks"], false);
-    r.accounts = Value::flag(ro["accounts"], false);
-    r.identify = Value::flag(ro["identify"], false);
-    r.details = Value::flag(ro["details"], r.identify);
-    r.commands = Value::flag(ro["commands"], false);
+    AgentConfig::Report& report = m_c.report;
+    report.url = url->toString();
+    report.state = Value::flag(ro["state"], true);
+    report.telemetry = Value::flag(ro["telemetry"], false);
+    report.posture = Value::flag(ro["posture"], false);
+    report.disks = Value::flag(ro["disks"], false);
+    report.accounts = Value::flag(ro["accounts"], false);
+    report.identify = Value::flag(ro["identify"], false);
+    report.details = Value::flag(ro["details"], report.identify);
+    report.commands = Value::flag(ro["commands"], false);
 
-    if (!readLive(ro["live"], &r))
+    if (!readLive(ro["live"], &report))
     {
         return fail("report.live must be true, false or a list of \"websocket\", \"sse\" and \"poll\"");
     }
 
-    if (r.live && !r.commands)
+    if (report.live && !report.commands)
     {
         return fail("report.live needs report.commands");
     }
 
-    if (r.live && WakeLine::urlFor(r.url).empty())
+    if (report.live && WakeLine::urlFor(report.url).empty())
     {
         return fail("report.live needs a report.url that ends in /v1/report");
     }
 
-    r.installLogs = Value::flag(ro["install_logs"], false);
-    r.software = Value::flag(ro["software"], false);
-    r.requests = Value::flag(ro["requests"], false);
+    report.installLogs = Value::flag(ro["install_logs"], false);
+    report.software = Value::flag(ro["software"], false);
+    report.requests = Value::flag(ro["requests"], false);
 
     if (ro.contains("wake"))
     {
-        r.wakeNetwork = ro["wake"]["network"].asString();
+        report.wakeNetwork = ro["wake"]["network"].asString();
 
-        if (!fleet::Wake::validNetwork(r.wakeNetwork))
+        if (!fleet::Wake::validNetwork(report.wakeNetwork))
         {
             return fail("report.wake.network must be a name of 1 to 40 letters, digits, . _ or -");
         }
     }
 
-    r.label = Value::str(ro["label"]);
+    report.label = Value::str(ro["label"]);
 
-    if (base::Text::utf16Length(r.label) > 60 || r.label.find('\n') != std::string::npos)
+    if (base::Text::utf16Length(report.label) > 60 || report.label.find('\n') != std::string::npos)
     {
         return fail("report.label must be one line of at most 60 characters");
     }
@@ -293,8 +293,8 @@ bool ConfigReader::scripts()
 
 bool ConfigReader::downloads()
 {
-    AgentConfig::Downloads& d = m_c.downloads;
-    d.dir = m_c.stateDir + "/downloads";
+    AgentConfig::Downloads& downloads = m_c.downloads;
+    downloads.dir = m_c.stateDir + "/downloads";
 
     if (!m_o.contains("downloads"))
     {
@@ -302,7 +302,7 @@ bool ConfigReader::downloads()
     }
 
     const base::Json& dl = m_o["downloads"];
-    d.enabled = Value::flag(dl["enabled"], false);
+    downloads.enabled = Value::flag(dl["enabled"], false);
     const std::string dir = Value::str(dl["dir"], {});
 
     if (!dir.empty() && !base::Fs::isAbsolute(dir))
@@ -312,7 +312,7 @@ bool ConfigReader::downloads()
 
     if (!dir.empty())
     {
-        d.dir = dir;
+        downloads.dir = dir;
     }
 
     for (const std::string& h : Value::strings(dl["hosts"]))
@@ -324,17 +324,17 @@ bool ConfigReader::downloads()
             return fail("downloads.hosts must be host names (no scheme, port or path)");
         }
 
-        d.hosts.push_back(*ascii);
+        downloads.hosts.push_back(*ascii);
     }
 
-    const int gib = Value::whole(dl["max_gib"], d.maxGib);
+    const int gib = Value::whole(dl["max_gib"], downloads.maxGib);
 
     if (gib < 1 || gib > 64)
     {
         return fail("downloads.max_gib must be 1 to 64");
     }
 
-    d.maxGib = gib;
+    downloads.maxGib = gib;
     return true;
 }
 
@@ -367,22 +367,22 @@ bool ConfigReader::collect()
         return true;
     }
 
-    const base::Json& o = m_o["collect"];
-    AgentConfig::Collect& c = m_c.collect;
-    c.enabled = Value::flag(o["enabled"], false);
-    c.maxKib = Value::whole(o["max_kib"], c.maxKib);
+    const base::Json& collect = m_o["collect"];
+    AgentConfig::Collect& otherCollect = m_c.collect;
+    otherCollect.enabled = Value::flag(collect["enabled"], false);
+    otherCollect.maxKib = Value::whole(collect["max_kib"], otherCollect.maxKib);
 
-    if (c.maxKib < 16 || c.maxKib > AgentConfig::Collect::kMostKib)
+    if (otherCollect.maxKib < 16 || otherCollect.maxKib > AgentConfig::Collect::kMostKib)
     {
         return fail("collect.max_kib must be 16 to 2900");
     }
 
-    if (o["entries"].size() > 64)
+    if (collect["entries"].size() > 64)
     {
         return fail("collect.entries: at most 64");
     }
 
-    for (const auto& [name, patterns] : o["entries"].object())
+    for (const auto& [name, patterns] : collect["entries"].object())
     {
         if (!fleet::Collect::validName(name))
         {
@@ -404,7 +404,7 @@ bool ConfigReader::collect()
             }
         }
 
-        c.entries[name] = paths;
+        otherCollect.entries[name] = paths;
     }
 
     return true; // on without a list allows nothing: the list is a person's to sign and may come later
@@ -412,7 +412,7 @@ bool ConfigReader::collect()
 
 bool ConfigReader::osPackages()
 {
-    AgentConfig::OsPackages& p = m_c.osPackages;
+    AgentConfig::OsPackages& packages = m_c.osPackages;
     m_c.guestTools.autoInstall = Value::flag(m_o["guest_tools"]["auto"], false);
 
     if (!m_o.contains("os_packages"))
@@ -420,38 +420,38 @@ bool ConfigReader::osPackages()
         return true;
     }
 
-    const base::Json& o = m_o["os_packages"];
-    p.enabled = Value::flag(o["enabled"], true);
-    p.manager = Value::str(o["manager"], p.manager);
-    p.remove = Value::flag(o["remove"], true);
-    p.upgrade = Value::flag(o["upgrade"], false);
+    const base::Json& osPackages = m_o["os_packages"];
+    packages.enabled = Value::flag(osPackages["enabled"], true);
+    packages.manager = Value::str(osPackages["manager"], packages.manager);
+    packages.remove = Value::flag(osPackages["remove"], true);
+    packages.upgrade = Value::flag(osPackages["upgrade"], false);
 
     static const std::vector<std::string> managers =
     {
         "auto", "apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman"
     };
 
-    if (std::ranges::find(managers, p.manager) == managers.end())
+    if (std::ranges::find(managers, packages.manager) == managers.end())
     {
         return fail("os_packages.manager must be auto, apt, dnf, yum, zypper, brew, winget or pkgman");
     }
 
-    const int minutes = Value::whole(o["timeout_minutes"], p.timeoutMinutes);
+    const int minutes = Value::whole(osPackages["timeout_minutes"], packages.timeoutMinutes);
 
     if (minutes < 1 || minutes > 24 * 60)
     {
         return fail("os_packages.timeout_minutes must be 1 to 1440");
     }
 
-    p.timeoutMinutes = minutes;
+    packages.timeoutMinutes = minutes;
     return true;
 }
 
 bool ConfigReader::osUpdates()
 {
-    const base::Json& o = m_o["os_updates"];
-    m_c.osUpdates.enabled = Value::flag(o["enabled"], false);
-    const int minutes = Value::whole(o["timeout_minutes"], m_c.osUpdates.timeoutMinutes);
+    const base::Json& osUpdates = m_o["os_updates"];
+    m_c.osUpdates.enabled = Value::flag(osUpdates["enabled"], false);
+    const int minutes = Value::whole(osUpdates["timeout_minutes"], m_c.osUpdates.timeoutMinutes);
 
     if (minutes < 1 || minutes > 24 * 60)
     {
@@ -459,8 +459,8 @@ bool ConfigReader::osUpdates()
     }
 
     m_c.osUpdates.timeoutMinutes = minutes;
-    m_c.osUpdates.hold = Value::flag(o["hold"], false);
-    m_c.osUpdates.maxHoldDays = Value::whole(o["max_hold_days"], m_c.osUpdates.maxHoldDays);
+    m_c.osUpdates.hold = Value::flag(osUpdates["hold"], false);
+    m_c.osUpdates.maxHoldDays = Value::whole(osUpdates["max_hold_days"], m_c.osUpdates.maxHoldDays);
 
     if (m_c.osUpdates.maxHoldDays < 1 || m_c.osUpdates.maxHoldDays > 365)
     {
@@ -472,28 +472,28 @@ bool ConfigReader::osUpdates()
 
 bool ConfigReader::vms()
 {
-    AgentConfig::Vms& v = m_c.vms;
-    v.dir = m_c.stateDir + "/vms";
+    AgentConfig::Vms& vms = m_c.vms;
+    vms.dir = m_c.stateDir + "/vms";
 
     if (!m_o.contains("vms"))
     {
         return true;
     }
 
-    const base::Json& o = m_o["vms"];
-    v.enabled = Value::flag(o["enabled"], false);
+    const base::Json& json = m_o["vms"];
+    vms.enabled = Value::flag(json["enabled"], false);
 
-    for (const std::string& h : Value::strings(o["hypervisors"]))
+    for (const std::string& h : Value::strings(json["hypervisors"]))
     {
         if (!fleet::Vms::knownHypervisor(h))
         {
             return fail("vms.hypervisors may list " + fleet::Vms::hypervisorList());
         }
 
-        v.hypervisors.push_back(h);
+        vms.hypervisors.push_back(h);
     }
 
-    const std::string dir = Value::str(o["dir"], {});
+    const std::string dir = Value::str(json["dir"], {});
 
     if (!dir.empty() && !base::Fs::isAbsolute(dir))
     {
@@ -502,92 +502,92 @@ bool ConfigReader::vms()
 
     if (!dir.empty())
     {
-        v.dir = dir;
+        vms.dir = dir;
     }
 
-    for (const auto& [name, t] : o["templates"].object())
+    for (const auto& [name, t] : json["templates"].object())
     {
         if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty())
         {
             return fail("vms.templates maps names to a .vmx or .vhdx path, a VM's name or its Proxmox number");
         }
 
-        v.templates[name] = t.asString();
+        vms.templates[name] = t.asString();
     }
 
-    return vmImages(o["images"]) && vmNetworks(o["networks"]) && vmLimits(o) && proxmox(o["proxmox"]);
+    return vmImages(json["images"]) && vmNetworks(json["networks"]) && vmLimits(json) && proxmox(json["proxmox"]);
 }
 
 bool ConfigReader::proxmox(const base::Json& o)
 {
-    AgentConfig::Vms& v = m_c.vms;
+    AgentConfig::Vms& vms = m_c.vms;
 
-    const bool used = std::ranges::find(v.hypervisors, "proxmox") != v.hypervisors.end();
+    const bool used = std::ranges::find(vms.hypervisors, "proxmox") != vms.hypervisors.end();
     if (!o.isObject())
     {
         return !used || fail("vms.proxmox must say which server to use");
     }
 
-    AgentConfig::Vms::Proxmox& p = v.proxmox;
-    const auto u = base::Url::parse(Value::str(o["url"]));
+    AgentConfig::Vms::Proxmox& proxmox = vms.proxmox;
+    const auto url = base::Url::parse(Value::str(o["url"]));
 
-    const bool plain =
-        u && u->userInfo().empty() && !u->hasQuery() && !u->hasFragment() && (u->path().empty() || u->path() == "/");
-    if (!plain || !(u->scheme() == "https" || Urls::loopbackHttp(*u)))
+    const bool plain = url && url->userInfo().empty() && !url->hasQuery() && !url->hasFragment() &&
+                       (url->path().empty() || url->path() == "/");
+    if (!plain || !(url->scheme() == "https" || Urls::loopbackHttp(*url)))
     {
         return fail("vms.proxmox.url must be https://<host>:8006 and nothing more");
     }
 
-    p.url = u->toString();
+    proxmox.url = url->toString();
 
-    if (p.url.ends_with('/'))
+    if (proxmox.url.ends_with('/'))
     {
-        p.url.pop_back();
+        proxmox.url.pop_back();
     }
 
-    p.node = Value::str(o["node"]);
-    p.storage = Value::str(o["storage"]);
-    p.pool = Value::str(o["pool"]);
-    p.caFile = Value::str(o["ca_file"]);
-    p.token = Value::str(o["token"]);
+    proxmox.node = Value::str(o["node"]);
+    proxmox.storage = Value::str(o["storage"]);
+    proxmox.pool = Value::str(o["pool"]);
+    proxmox.caFile = Value::str(o["ca_file"]);
+    proxmox.token = Value::str(o["token"]);
 
-    if (!ProxmoxApi::validId(p.node) || !ProxmoxApi::validId(p.storage))
+    if (!ProxmoxApi::validId(proxmox.node) || !ProxmoxApi::validId(proxmox.storage))
     {
         return fail("vms.proxmox needs the names of a node and a storage");
     }
 
-    if (!p.pool.empty() && !ProxmoxApi::validId(p.pool))
+    if (!proxmox.pool.empty() && !ProxmoxApi::validId(proxmox.pool))
     {
         return fail("vms.proxmox.pool must be a pool's name");
     }
 
-    if (!p.caFile.empty() && !base::Fs::isAbsolute(p.caFile))
+    if (!proxmox.caFile.empty() && !base::Fs::isAbsolute(proxmox.caFile))
     {
         return fail("vms.proxmox.ca_file must be an absolute path");
     }
 
-    return ProxmoxApi::validToken(p.token) || fail("vms.proxmox.token must be user@realm!name=secret");
+    return ProxmoxApi::validToken(proxmox.token) || fail("vms.proxmox.token must be user@realm!name=secret");
 }
 
 bool ConfigReader::desktop()
 {
-    const base::Json& o = m_o["desktop"];
-    AgentConfig::Desktop& d = m_c.desktop;
-    d.enabled = Value::flag(o["enabled"], false);
-    d.control = Value::flag(o["control"], false);
-    d.macros = Value::flag(o["macros"], false);
-    d.ask = Value::flag(o["ask"], true);
-    d.holdInput = Value::flag(o["hold_input"], true);
-    d.unattended = Value::flag(o["unattended"], false);
-    d.maxMinutes = Value::whole(o["max_minutes"], d.maxMinutes);
-    d.maxFps = Value::whole(o["max_fps"], d.maxFps);
+    const base::Json& desktop = m_o["desktop"];
+    AgentConfig::Desktop& otherDesktop = m_c.desktop;
+    otherDesktop.enabled = Value::flag(desktop["enabled"], false);
+    otherDesktop.control = Value::flag(desktop["control"], false);
+    otherDesktop.macros = Value::flag(desktop["macros"], false);
+    otherDesktop.ask = Value::flag(desktop["ask"], true);
+    otherDesktop.holdInput = Value::flag(desktop["hold_input"], true);
+    otherDesktop.unattended = Value::flag(desktop["unattended"], false);
+    otherDesktop.maxMinutes = Value::whole(desktop["max_minutes"], otherDesktop.maxMinutes);
+    otherDesktop.maxFps = Value::whole(desktop["max_fps"], otherDesktop.maxFps);
 
-    if (d.maxMinutes < 1 || d.maxMinutes > fleet::DesktopGrant::kMaxMinutes)
+    if (otherDesktop.maxMinutes < 1 || otherDesktop.maxMinutes > fleet::DesktopGrant::kMaxMinutes)
     {
         return fail("desktop.max_minutes must be 1 or more");
     }
 
-    if (d.maxFps < 1 || d.maxFps > 60)
+    if (otherDesktop.maxFps < 1 || otherDesktop.maxFps > 60)
     {
         return fail("desktop.max_fps must be 1 to 60");
     }
@@ -597,41 +597,42 @@ bool ConfigReader::desktop()
 
 bool ConfigReader::terminal()
 {
-    const base::Json& o = m_o["terminal"];
-    AgentConfig::Terminal& t = m_c.terminal;
-    t.enabled = Value::flag(o["enabled"], false);
-    t.maxMinutes = Value::whole(o["max_minutes"], t.maxMinutes);
-    t.shell = Value::str(o["shell"], {});
+    const base::Json& terminal = m_o["terminal"];
+    AgentConfig::Terminal& otherTerminal = m_c.terminal;
+    otherTerminal.enabled = Value::flag(terminal["enabled"], false);
+    otherTerminal.maxMinutes = Value::whole(terminal["max_minutes"], otherTerminal.maxMinutes);
+    otherTerminal.shell = Value::str(terminal["shell"], {});
 
-    if (t.maxMinutes < 1 || t.maxMinutes > fleet::TerminalGrant::kMaxMinutes)
+    if (otherTerminal.maxMinutes < 1 || otherTerminal.maxMinutes > fleet::TerminalGrant::kMaxMinutes)
     {
         return fail("terminal.max_minutes must be 1 or more");
     }
 
-    return t.shell.empty() || base::Fs::isAbsolute(t.shell) || fail("terminal.shell must be an absolute path");
+    return otherTerminal.shell.empty() || base::Fs::isAbsolute(otherTerminal.shell) ||
+           fail("terminal.shell must be an absolute path");
 }
 
 bool ConfigReader::manage()
 {
-    const base::Json& o = m_o["manage"];
-    AgentConfig::Manage& m = m_c.manage;
-    m.enabled = Value::flag(o["enabled"], false);
-    m.control = Value::flag(o["control"], false);
-    m.maxMinutes = Value::whole(o["max_minutes"], m.maxMinutes);
-    return (m.maxMinutes >= 1 && m.maxMinutes <= fleet::ManageGrant::kMaxMinutes) ||
+    const base::Json& manage = m_o["manage"];
+    AgentConfig::Manage& otherManage = m_c.manage;
+    otherManage.enabled = Value::flag(manage["enabled"], false);
+    otherManage.control = Value::flag(manage["control"], false);
+    otherManage.maxMinutes = Value::whole(manage["max_minutes"], otherManage.maxMinutes);
+    return (otherManage.maxMinutes >= 1 && otherManage.maxMinutes <= fleet::ManageGrant::kMaxMinutes) ||
            fail("manage.max_minutes must be 1 or more");
 }
 
 bool ConfigReader::selfService(const base::Json& o)
 {
-    AgentConfig::SelfServe& s = m_c.selfService;
-    s.health = Value::flag(o["health"], s.health);
-    s.programs = Value::flag(o["programs"], s.programs);
-    s.help = Value::flag(o["help"], s.help);
-    s.services = Value::strings(o["services"]);
+    AgentConfig::SelfServe& serve = m_c.selfService;
+    serve.health = Value::flag(o["health"], serve.health);
+    serve.programs = Value::flag(o["programs"], serve.programs);
+    serve.help = Value::flag(o["help"], serve.help);
+    serve.services = Value::strings(o["services"]);
 
-    const bool named = std::ranges::all_of(s.services, &manage::Limits::serviceName);
-    if (!named || s.services.size() > AgentConfig::SelfServe::kMostServices)
+    const bool named = std::ranges::all_of(serve.services, &manage::Limits::serviceName);
+    if (!named || serve.services.size() > AgentConfig::SelfServe::kMostServices)
     {
         return fail("self_service.services: at most 32 names of services");
     }
@@ -654,7 +655,7 @@ bool ConfigReader::selfService(const base::Json& o)
                                                       : "that is not the name of a local account"));
         }
 
-        s.admin[name] = int(*most);
+        serve.admin[name] = int(*most);
     }
 
     return true;
@@ -662,43 +663,43 @@ bool ConfigReader::selfService(const base::Json& o)
 
 bool ConfigReader::restart()
 {
-    AgentConfig::Restart& r = m_c.restart;
-    r.window = m_c.maintenanceWindow;
+    AgentConfig::Restart& restart = m_c.restart;
+    restart.window = m_c.maintenanceWindow;
 
     if (!m_o.contains("restart"))
     {
         return true;
     }
 
-    const base::Json& o = m_o["restart"];
-    r.enabled = Value::flag(o["enabled"], false);
-    r.deferHours = Value::whole(o["defer_hours"], r.deferHours);
-    r.warnMinutes = Value::whole(o["warn_minutes"], r.warnMinutes);
+    const base::Json& json = m_o["restart"];
+    restart.enabled = Value::flag(json["enabled"], false);
+    restart.deferHours = Value::whole(json["defer_hours"], restart.deferHours);
+    restart.warnMinutes = Value::whole(json["warn_minutes"], restart.warnMinutes);
 
-    if (r.deferHours < 0 || r.deferHours > AgentConfig::Restart::kMaxDeferHours)
+    if (restart.deferHours < 0 || restart.deferHours > AgentConfig::Restart::kMaxDeferHours)
     {
         return fail("restart.defer_hours must be 0 to 168");
     }
 
-    if (r.warnMinutes < 1 || r.warnMinutes > 120)
+    if (restart.warnMinutes < 1 || restart.warnMinutes > 120)
     {
         return fail("restart.warn_minutes must be 1 to 120");
     }
 
-    if (!o.contains("window"))
+    if (!json.contains("window"))
     {
         return true;
     }
 
     std::string why;
-    const auto w = MaintenanceWindow::fromJson(o["window"], &why);
+    const auto window = MaintenanceWindow::fromJson(json["window"], &why);
 
-    if (!w)
+    if (!window)
     {
         return fail("restart.window: " + why);
     }
 
-    r.window = *w;
+    restart.window = *window;
     return true;
 }
 
@@ -832,60 +833,60 @@ bool ConfigReader::vmNetworks(const base::Json& o)
 
 bool ConfigReader::vmLimits(const base::Json& o)
 {
-    AgentConfig::Vms& v = m_c.vms;
-    v.maxVms = Value::whole(o["max_vms"], v.maxVms);
-    v.maxMemoryMib = Value::whole(o["max_memory_mib"], v.maxMemoryMib);
-    v.maxDiskGib = Value::whole(o["max_disk_gib"], v.maxDiskGib);
-    v.maxCpus = Value::whole(o["max_cpus"], v.maxCpus);
+    AgentConfig::Vms& vms = m_c.vms;
+    vms.maxVms = Value::whole(o["max_vms"], vms.maxVms);
+    vms.maxMemoryMib = Value::whole(o["max_memory_mib"], vms.maxMemoryMib);
+    vms.maxDiskGib = Value::whole(o["max_disk_gib"], vms.maxDiskGib);
+    vms.maxCpus = Value::whole(o["max_cpus"], vms.maxCpus);
 
-    if (v.maxVms < 1 || v.maxVms > 64 || v.maxMemoryMib < 512 || v.maxDiskGib < 4 || v.maxCpus < 1)
+    if (vms.maxVms < 1 || vms.maxVms > 64 || vms.maxMemoryMib < 512 || vms.maxDiskGib < 4 || vms.maxCpus < 1)
     {
         return fail(
             "vms limits: max_vms 1 to 64, max_memory_mib at least 512, max_disk_gib at least 4, max_cpus at least 1");
     }
 
-    v.pictures = Value::flag(o["pictures"], v.pictures);
-    v.copyAny = Value::flag(o["copy_any"], v.copyAny);
-    v.maxSnapshots = Value::whole(o["max_snapshots"], v.maxSnapshots);
-    v.maxSnapshotGib = Value::whole(o["max_snapshot_gib"], v.maxSnapshotGib);
+    vms.pictures = Value::flag(o["pictures"], vms.pictures);
+    vms.copyAny = Value::flag(o["copy_any"], vms.copyAny);
+    vms.maxSnapshots = Value::whole(o["max_snapshots"], vms.maxSnapshots);
+    vms.maxSnapshotGib = Value::whole(o["max_snapshot_gib"], vms.maxSnapshotGib);
 
-    if (v.maxSnapshots < 0 || v.maxSnapshots > 16 || v.maxSnapshotGib < 1)
+    if (vms.maxSnapshots < 0 || vms.maxSnapshots > 16 || vms.maxSnapshotGib < 1)
     {
         return fail("vms limits: max_snapshots 0 to 16, max_snapshot_gib at least 1");
     }
 
-    v.vmcli = Value::str(o["vmcli"], v.vmcli);
-    v.vmrun = Value::str(o["vmrun"], v.vmrun);
+    vms.vmcli = Value::str(o["vmcli"], vms.vmcli);
+    vms.vmrun = Value::str(o["vmrun"], vms.vmrun);
 
-    if (!base::Fs::isAbsolute(v.vmcli) || !base::Fs::isAbsolute(v.vmrun))
+    if (!base::Fs::isAbsolute(vms.vmcli) || !base::Fs::isAbsolute(vms.vmrun))
     {
         return fail("vms.vmcli and vms.vmrun must be absolute paths");
     }
 
-    v.virsh = Value::str(o["virsh"], v.virsh);
-    v.qemuImg = Value::str(o["qemu_img"], DiskImage::defaultTool());
-    v.powershell = Value::str(o["powershell"], v.powershell);
+    vms.virsh = Value::str(o["virsh"], vms.virsh);
+    vms.qemuImg = Value::str(o["qemu_img"], DiskImage::defaultTool());
+    vms.powershell = Value::str(o["powershell"], vms.powershell);
 
-    if (!base::Fs::isAbsolute(v.virsh) || !base::Fs::isAbsolute(v.qemuImg))
+    if (!base::Fs::isAbsolute(vms.virsh) || !base::Fs::isAbsolute(vms.qemuImg))
     {
         return fail("vms.virsh and vms.qemu_img must be absolute paths");
     }
 
-    if (!v.powershell.empty() && !base::Fs::isAbsolute(v.powershell))
+    if (!vms.powershell.empty() && !base::Fs::isAbsolute(vms.powershell))
     {
         return fail("vms.powershell must be an absolute path");
     }
 
-    v.tart = Value::str(o["tart"], v.tart);
-    v.vboxmanage = Value::str(o["vboxmanage"], v.vboxmanage);
-    v.qemu = Value::str(o["qemu"], QemuHost::defaultFolder());
+    vms.tart = Value::str(o["tart"], vms.tart);
+    vms.vboxmanage = Value::str(o["vboxmanage"], vms.vboxmanage);
+    vms.qemu = Value::str(o["qemu"], QemuHost::defaultFolder());
 
-    if (!base::Fs::isAbsolute(v.qemu))
+    if (!base::Fs::isAbsolute(vms.qemu))
     {
         return fail("vms.qemu must be an absolute path");
     }
 
-    if (!base::Fs::isAbsolute(v.tart) || (!v.vboxmanage.empty() && !base::Fs::isAbsolute(v.vboxmanage)))
+    if (!base::Fs::isAbsolute(vms.tart) || (!vms.vboxmanage.empty() && !base::Fs::isAbsolute(vms.vboxmanage)))
     {
         return fail("vms.tart and vms.vboxmanage must be absolute paths");
     }
@@ -982,26 +983,26 @@ bool ConfigReader::schedules()
 
     if (m_o.contains("install_schedule"))
     {
-        const auto s = InstallSchedule::fromJson(m_o["install_schedule"], &why);
+        const auto schedule = InstallSchedule::fromJson(m_o["install_schedule"], &why);
 
-        if (!s)
+        if (!schedule)
         {
             return fail("install_schedule: " + why);
         }
 
-        m_c.installSchedule = *s;
+        m_c.installSchedule = *schedule;
     }
 
     if (m_o.contains("maintenance_window"))
     {
-        const auto w = MaintenanceWindow::fromJson(m_o["maintenance_window"], &why);
+        const auto window = MaintenanceWindow::fromJson(m_o["maintenance_window"], &why);
 
-        if (!w)
+        if (!window)
         {
             return fail(why);
         }
 
-        m_c.maintenanceWindow = *w;
+        m_c.maintenanceWindow = *window;
     }
 
     return true;
@@ -1028,14 +1029,14 @@ bool ConfigReader::network()
 
     if (const std::string api = Value::str(m_o["github_api"]); !api.empty())
     {
-        const auto u = base::Url::parse(api);
+        const auto url = base::Url::parse(api);
 
-        if (!u || (u->scheme() != "https" && !Urls::loopback(*u)))
+        if (!url || (url->scheme() != "https" && !Urls::loopback(*url)))
         {
             return fail("github_api must be an https URL");
         }
 
-        m_c.github.apiBase = u->toString();
+        m_c.github.apiBase = url->toString();
     }
 
     m_c.github.token = Value::str(m_o["github_token"]);
@@ -1104,14 +1105,14 @@ bool ConfigReader::product(const base::Json& p)
     if (p.contains("install_schedule"))
     {
         std::string why;
-        const auto s = InstallSchedule::fromJson(p["install_schedule"], &why);
+        const auto schedule = InstallSchedule::fromJson(p["install_schedule"], &why);
 
-        if (!s)
+        if (!schedule)
         {
             return fail(pc.name + ": install_schedule: " + why);
         }
 
-        pc.installSchedule = *s;
+        pc.installSchedule = *schedule;
     }
 
     pc.self = Value::flag(p["self"], false);
@@ -1153,14 +1154,14 @@ bool ConfigReader::packageProduct(const base::Json& p, ProductConfig pc)
     if (p.contains("install_schedule"))
     {
         std::string why;
-        const auto s = InstallSchedule::fromJson(p["install_schedule"], &why);
+        const auto schedule = InstallSchedule::fromJson(p["install_schedule"], &why);
 
-        if (!s)
+        if (!schedule)
         {
             return fail(pc.name + ": install_schedule: " + why);
         }
 
-        pc.installSchedule = *s;
+        pc.installSchedule = *schedule;
     }
 
     for (const ProductConfig& o : m_c.packageProducts)

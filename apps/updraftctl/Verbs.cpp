@@ -55,17 +55,17 @@ int Verbs::macro(const std::vector<std::string>& args)
         return kUsage;
     }
 
-    updraft::fleet::Macro m;
+    updraft::fleet::Macro macro;
 
-    if (!Verbs::readMacro(args[1], &m))
+    if (!Verbs::readMacro(args[1], &macro))
     {
         return kFail;
     }
 
     char seconds[32];
-    std::snprintf(seconds, sizeof seconds, "%.1f", double(m.durationMs()) / 1000);
-    std::cout << "\"" << m.name << "\" OK: " << m.steps.size() << " step(s), " << seconds << " s"
-              << (m.repeat > 1 ? " in " + std::to_string(m.repeat) + " passes" : std::string()) << "\n";
+    std::snprintf(seconds, sizeof seconds, "%.1f", double(macro.durationMs()) / 1000);
+    std::cout << "\"" << macro.name << "\" OK: " << macro.steps.size() << " step(s), " << seconds << " s"
+              << (macro.repeat > 1 ? " in " + std::to_string(macro.repeat) + " passes" : std::string()) << "\n";
     return kOk;
 }
 
@@ -106,18 +106,19 @@ int Verbs::netboot(const std::vector<std::string>& args)
         return WindowsFiles::run(std::vector<std::string>(args.begin() + 1, args.end()));
     }
 
-    updraft::base::CommandLine p("updraftctl fleet netboot", "Boot profiles for the boot server role");
-    p.add({ "kind", "kind", "debian, ubuntu, rhel, windows or proxmox", "" })
+    updraft::base::CommandLine line("updraftctl fleet netboot", "Boot profiles for the boot server role");
+    line.add({ "kind", "kind", "debian, ubuntu, rhel, windows or proxmox", "" })
         .add({ "dir", "folder", "where to write profiles.json and the answer file", "" })
         .add({ "arch", "arch", "amd64 (default) or arm64", "" })
         .add({ "hypervisor", "name", "vmware or qemu: the guest tools to install (default none)", "" })
         .positionals(1, 1, "example");
     std::string why;
-    const bool parsed = p.parse(args, &why) && !p.helpRequested();
-    const ProfilesFile::Example e = ProfilesFile::example(p.value("kind"), p.isSet("arch") ? p.value("arch") : "amd64",
-                                                          p.isSet("hypervisor") ? p.value("hypervisor") : "none");
+    const bool parsed = line.parse(args, &why) && !line.helpRequested();
+    const ProfilesFile::Example example =
+        ProfilesFile::example(line.value("kind"), line.isSet("arch") ? line.value("arch") : "amd64",
+                              line.isSet("hypervisor") ? line.value("hypervisor") : "none");
 
-    if (!parsed || p.positional()[0] != "example" || e.profiles.empty() || !p.isSet("dir"))
+    if (!parsed || line.positional()[0] != "example" || example.profiles.empty() || !line.isSet("dir"))
     {
         std::cerr
             << "usage: updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
@@ -125,16 +126,17 @@ int Verbs::netboot(const std::vector<std::string>& args)
         return kUsage;
     }
 
-    const std::string dir = p.value("dir");
+    const std::string dir = line.value("dir");
 
-    if (const int rc = writeNew(dir, { { "profiles.json", e.profiles }, { e.configName, e.config } }); rc != kOk)
+    if (const int rc = writeNew(dir, { { "profiles.json", example.profiles }, { example.configName, example.config } });
+        rc != kOk)
     {
         return rc;
     }
 
-    std::cout << "wrote " << dir << "/profiles.json and " << dir << "/" << e.configName << "\n";
+    std::cout << "wrote " << dir << "/profiles.json and " << dir << "/" << example.configName << "\n";
 
-    if (p.value("kind") == "windows")
+    if (line.value("kind") == "windows")
     {
         std::cout
             << "next: set the MAC, host name and the lab password (REPLACE-ME); copy WinPE's files out of the ISO\n"
@@ -146,7 +148,7 @@ int Verbs::netboot(const std::vector<std::string>& args)
     }
 
     std::cout << "next: set the MAC and host name, fetch the kernel and initrd"
-              << (p.value("kind") == "ubuntu" ? " and the ISO" : "")
+              << (line.value("kind") == "ubuntu" ? " and the ISO" : "")
               << " to the boot server (push --action fetch), put their SHA-256s in, then\n"
               << "      updraftctl fleet push ... --action netboot --profiles " << dir
               << "/profiles.json --machine BOOT_SERVER_ID\n";
@@ -165,29 +167,29 @@ int Verbs::machines() const
 
     const std::string where = condition();
     const bool search = m_p.isSet("where") || !where.empty();
-    const auto r = search ? found(where, &why) : m_admin.call("GET", "/admin/machines", {}, &why);
+    const auto currentFound = search ? found(where, &why) : m_admin.call("GET", "/admin/machines", {}, &why);
 
-    if (!r)
+    if (!currentFound)
     {
         return fail(why);
     }
 
     if (m_p.isSet("json"))
     {
-        printJson(*r);
+        printJson(*currentFound);
         return kOk;
     }
 
-    const auto& ms = (*r)["machines"].array();
+    const auto& ms = (*currentFound)["machines"].array();
 
     if (search)
     {
-        std::cerr << summary(*r) << "\n";
+        std::cerr << summary(*currentFound) << "\n";
     }
 
     if (m_p.isSet("csv"))
     {
-        std::cout << updraft::results::FleetCsv::machines((*r)["machines"]);
+        std::cout << updraft::results::FleetCsv::machines((*currentFound)["machines"]);
         return kOk;
     }
 
@@ -198,7 +200,7 @@ int Verbs::machines() const
 
     for (const updraft::base::Json& m : ms)
     {
-        const updraft::base::Json& c = m["compliance"];
+        const updraft::base::Json& compliance = m["compliance"];
         std::vector<std::string> products;
 
         for (const updraft::base::Json& pv : m["products"].array())
@@ -209,8 +211,8 @@ int Verbs::machines() const
         const std::string& label = m["label"].asString();
         std::cout << m["id"].asString() << "  " << padded(m["presence"].asString(), 8) << "  "
                   << (label.empty() ? "-" : label) << "  [" << updraft::base::Text::join(products, ", ") << "]  pass "
-                  << num(c["pass"]) << " fail " << num(c["fail"]) << " unknown " << num(c["unknown"]) << tagsOf(m)
-                  << "\n";
+                  << num(compliance["pass"]) << " fail " << num(compliance["fail"]) << " unknown "
+                  << num(compliance["unknown"]) << tagsOf(m) << "\n";
     }
 
     return kOk;
@@ -219,24 +221,24 @@ int Verbs::machines() const
 int Verbs::compliance() const
 {
     std::string why;
-    const auto r = m_admin.call("GET", "/admin/compliance", {}, &why);
+    const auto answer = m_admin.call("GET", "/admin/compliance", {}, &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
     if (m_p.isSet("json"))
     {
-        printJson(*r);
+        printJson(*answer);
         return kOk;
     }
 
-    const auto& rules = (*r)["rules"].array();
+    const auto& rules = (*answer)["rules"].array();
 
     if (m_p.isSet("csv"))
     {
-        return complianceCsv((*r)["rules"]);
+        return complianceCsv((*answer)["rules"]);
     }
 
     if (rules.empty())
@@ -285,29 +287,29 @@ int Verbs::runs() const
 {
     std::string why;
     std::string query = m_p.isSet("machine") ? m_p.values("machine").front() : std::string();
-    const auto r = m_admin.call("GET", "/admin/commands/" + m_p.value("command") + "/runs", {}, &why,
-                                query.empty() ? std::map<std::string, std::string>()
-                                              : std::map<std::string, std::string>{ { "machine", query } });
+    const auto answer = m_admin.call("GET", "/admin/commands/" + m_p.value("command") + "/runs", {}, &why,
+                                     query.empty() ? std::map<std::string, std::string>()
+                                                   : std::map<std::string, std::string>{ { "machine", query } });
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
     if (m_p.isSet("json"))
     {
-        std::cout << r->dump() << "\n";
+        std::cout << answer->dump() << "\n";
         return kOk;
     }
 
-    std::cout << (*r)["name"].asString() << "\n";
+    std::cout << (*answer)["name"].asString() << "\n";
 
-    if ((*r)["runs"].size() == 0)
+    if ((*answer)["runs"].size() == 0)
     {
         std::cout << "it has not run yet\n";
     }
 
-    for (const updraft::base::Json& x : (*r)["runs"].array())
+    for (const updraft::base::Json& x : (*answer)["runs"].array())
     {
         std::cout << x["received"].asString() << "  " << x["machine"].asString() << "  " << x["outcome"].asString()
                   << (x["code"].asString().empty() ? "" : " (" + x["code"].asString() + ")") << "  "
@@ -539,19 +541,19 @@ int Verbs::push() const
 
     const auto build = [&](std::int64_t last)
     {
-        auto b = buildClear(last);
+        auto clear = buildClear(last);
 
-        if (b.command)
+        if (clear.command)
         {
-            b.command->account = account; // before it is sealed: what is sealed is checked whole
+            clear.command->account = account; // before it is sealed: what is sealed is checked whole
         }
 
         if (needsTwo)
         {
-            b = CommandBuilder::byTwoPeople(b);
+            clear = CommandBuilder::byTwoPeople(clear);
         }
 
-        return sealed ? sealed->seal(std::move(b), key.key, *trust, m_p.isSet("leave-out")) : b;
+        return sealed ? sealed->seal(std::move(clear), key.key, *trust, m_p.isSet("leave-out")) : clear;
     };
 
     const auto waiting =
@@ -693,14 +695,14 @@ int Verbs::readTarget(updraft::fleet::CommandTarget* target) const
     }
 
     std::string why;
-    const auto r = found(condition(), &why);
+    const auto currentFound = found(condition(), &why);
 
-    if (!r)
+    if (!currentFound)
     {
         return fail(why);
     }
 
-    for (const updraft::base::Json& m : (*r)["machines"].array())
+    for (const updraft::base::Json& m : (*currentFound)["machines"].array())
     {
         target->machines.push_back(m["id"].asString());
 
@@ -712,7 +714,7 @@ int Verbs::readTarget(updraft::fleet::CommandTarget* target) const
         }
     }
 
-    std::cerr << summary(*r) << "\n";
+    std::cerr << summary(*currentFound) << "\n";
 
     if (target->machines.empty())
     {
@@ -916,22 +918,22 @@ int Verbs::status() const
     const int stale = m_p.isSet("stale-days") ? std::atoi(m_p.value("stale-days").c_str()) : 7;
     const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
     std::string why;
-    const auto s =
+    const auto summary =
         FleetCommand::summary(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")),
                               m_p.value("product"), m_p.value("channel"), stale, &why);
 
-    if (!s)
+    if (!summary)
     {
         return fail(why);
     }
 
     if (m_p.isSet("json"))
     {
-        printJson(*s);
+        printJson(*summary);
         return kOk;
     }
 
-    const auto& products = (*s)["products"].array();
+    const auto& products = (*summary)["products"].array();
 
     if (products.empty())
     {
@@ -944,7 +946,7 @@ int Verbs::status() const
         printProduct(pr, stale, maxRate);
     }
 
-    if (const auto kept = (*s)["reports_kept_days"].asInt(); kept > 0)
+    if (const auto kept = (*summary)["reports_kept_days"].asInt(); kept > 0)
     {
         std::cout << "(reports older than " << updraft::fleet::Removed::days(kept)
                   << " are removed: the counts cover what is kept)\n";
@@ -1169,8 +1171,8 @@ int Verbs::pushFirst(const updraft::fleet::BuiltCommand& built, const std::strin
 bool Verbs::readFetch(updraft::fleet::Fetch* f) const
 {
     f->url = m_p.value("url");
-    const auto u = updraft::base::Url::parse(f->url);
-    const std::string path = u ? u->path() : std::string();
+    const auto url = updraft::base::Url::parse(f->url);
+    const std::string path = url ? url->path() : std::string();
     f->name = m_p.isSet("name") ? m_p.value("name")
                                 : updraft::base::Url::percentDecode(path.substr(path.find_last_of('/') + 1));
 
@@ -1339,11 +1341,11 @@ bool Verbs::readVmOp(updraft::fleet::Vms* v) const
 
     for (const std::string& name : m_p.values("vm"))
     {
-        VmEntry e;
-        e.op = *op;
-        e.name = name;
-        e.snapshot = m_p.value("snapshot");
-        v->vms.push_back(std::move(e));
+        VmEntry entry;
+        entry.op = *op;
+        entry.name = name;
+        entry.snapshot = m_p.value("snapshot");
+        v->vms.push_back(std::move(entry));
     }
 
     std::string why;
@@ -1535,11 +1537,12 @@ void Verbs::printProduct(const updraft::base::Json& pr, int stale, double maxRat
     std::cout << "  versions:   " << counted(pr["versions"], "version", "machines", "   ") << "\n";
 
     bool above = false;
-    if (const std::string n = FleetCommand::newestVersionLine(pr, maxRate, &above); !n.empty())
+    if (const std::string newestVersionLine = FleetCommand::newestVersionLine(pr, maxRate, &above);
+        !newestVersionLine.empty())
     {
         char pct[32];
         std::snprintf(pct, sizeof pct, "%g", maxRate * 100);
-        std::cout << "  " << n
+        std::cout << "  " << newestVersionLine
                   << (above ? std::string("   <- above ") + pct + "%: consider pausing the rollout" : std::string())
                   << "\n";
     }

@@ -69,18 +69,18 @@ bool ViewerLine::ready() const
 
 void ViewerLine::run()
 {
-    Link::Events e;
-    e.received = [this](const std::string& m)
+    Link::Events events;
+    events.received = [this](const std::string& m)
     {
         received(m);
     };
 
-    e.closed = [this](const std::string& reason)
+    events.closed = [this](const std::string& reason)
     {
         end(reason.empty() ? "disconnected" : reason);
     };
 
-    m_link->open(std::move(e));
+    m_link->open(std::move(events));
     std::unique_lock lock(m_lock);
 
     while (m_reason.empty())
@@ -197,29 +197,29 @@ void ViewerLine::received(const std::string& message)
 void ViewerLine::hello(const std::string& message)
 {
     using fleet::SessionProof;
-    const auto h = Handshake::decode(message);
+    const auto handshake = Handshake::decode(message);
 
-    if (!h)
+    if (!handshake)
     {
         return end("protocol");
     }
 
-    const std::string t =
-        SessionProof::text(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId, m_opt.use);
+    const std::string text =
+        SessionProof::text(m_opt.session, m_opt.keys.publicKey, handshake->hostKey, m_opt.machineId, m_opt.use);
 
-    if (!SessionProof::approvedBy(h->machineKey, h->signature, t))
+    if (!SessionProof::approvedBy(handshake->machineKey, handshake->signature, text))
     {
         return end("not-the-machine");
     }
 
-    const bool known = h->machineKey == m_opt.expectedKey;
+    const bool known = handshake->machineKey == m_opt.expectedKey;
 
     if (!known && !m_opt.expectedKey.empty())
     {
         return end("key-changed");
     }
 
-    auto keys = Handshake::viewer(m_opt.keys, h->hostKey, t);
+    auto keys = Handshake::viewer(m_opt.keys, handshake->hostKey, text);
 
     if (!keys)
     {
@@ -239,7 +239,7 @@ void ViewerLine::hello(const std::string& message)
         m_heard = Clock::now();
     }
 
-    m_events.answered(h->machineKey, code, known);
+    m_events.answered(handshake->machineKey, code, known);
 
     if (known)
     {

@@ -147,38 +147,38 @@ std::string ProxmoxApi::withoutWord(const std::string& text, const std::string& 
 
 ProxmoxApi::Reply ProxmoxApi::call(const std::string& method, const std::string& path, const Form& form) const
 {
-    Reply r = read("Proxmox " + method + " " + subject(path), m_send(method, path, form));
+    Reply reply = read("Proxmox " + method + " " + subject(path), m_send(method, path, form));
 
     if (path.starts_with("/nodes/"))
     {
-        r.error = withoutWord(r.error, path.substr(7, path.find('/', 7) - 7));
+        reply.error = withoutWord(reply.error, path.substr(7, path.find('/', 7) - 7));
     }
 
-    return r;
+    return reply;
 }
 
 ProxmoxApi::Send ProxmoxApi::overHttps(const AgentConfig::Vms::Proxmox& server)
 {
     return [server](const std::string& method, const std::string& path, const Form& form)
     {
-        io::HttpRequest r;
-        r.method = method;
-        r.url = server.url + "/api2/json" + path;
-        r.timeoutMs = kQuietMs;
-        r.direct = true;
-        r.setHeader("Authorization", "PVEAPIToken=" + server.token);
+        io::HttpRequest request;
+        request.method = method;
+        request.url = server.url + "/api2/json" + path;
+        request.timeoutMs = kQuietMs;
+        request.direct = true;
+        request.setHeader("Authorization", "PVEAPIToken=" + server.token);
 
         if (method == "POST" || method == "PUT")
         {
-            r.body = encode(form);
-            r.setHeader("Content-Type", "application/x-www-form-urlencoded");
+            request.body = encode(form);
+            request.setHeader("Content-Type", "application/x-www-form-urlencoded");
         }
         else if (!form.empty())
         {
-            r.url += "?" + encode(form);
+            request.url += "?" + encode(form);
         }
 
-        return Exchange(server.caFile).run(std::move(r));
+        return Exchange(server.caFile).run(std::move(request));
     };
 }
 

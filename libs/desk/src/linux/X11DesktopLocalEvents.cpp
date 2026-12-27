@@ -104,10 +104,10 @@ void X11DesktopLocalEvents::run(int opcode)
     {
         while (XPending(m_x.d))
         {
-            XEvent e;
-            XNextEvent(m_x.d, &e);
+            XEvent event;
+            XNextEvent(m_x.d, &event);
 
-            if (e.xcookie.type != GenericEvent || e.xcookie.extension != opcode)
+            if (event.xcookie.type != GenericEvent || event.xcookie.extension != opcode)
             {
                 continue;
             }
@@ -118,7 +118,7 @@ void X11DesktopLocalEvents::run(int opcode)
             }
             else
             {
-                heldEvent(e.xcookie);
+                heldEvent(event.xcookie);
             }
         }
 
@@ -171,39 +171,39 @@ bool X11DesktopLocalEvents::keys(const XIDeviceInfo& d)
 bool X11DesktopLocalEvents::anyDown(int id) const
 {
     bool down = false;
-    XDevice* d = XOpenDevice(m_x.d, XID(id));
-    XDeviceState* s = d ? XQueryDeviceState(m_x.d, d) : nullptr;
+    XDevice* device = XOpenDevice(m_x.d, XID(id));
+    XDeviceState* state = device ? XQueryDeviceState(m_x.d, device) : nullptr;
 
-    const XInputClass* c = s ? s->data : nullptr;
-    for (int i = 0; s && i < s->num_classes; ++i)
+    const XInputClass* data = state ? state->data : nullptr;
+    for (int i = 0; state && i < state->num_classes; ++i)
     {
-        if (c->c_class == KeyClass)
+        if (data->c_class == KeyClass)
         {
-            for (const char b : reinterpret_cast<const XKeyState*>(c)->keys)
+            for (const char b : reinterpret_cast<const XKeyState*>(data)->keys)
             {
                 down |= b != 0;
             }
         }
 
-        if (c->c_class == ButtonClass)
+        if (data->c_class == ButtonClass)
         {
-            for (const char b : reinterpret_cast<const XButtonState*>(c)->buttons)
+            for (const char b : reinterpret_cast<const XButtonState*>(data)->buttons)
             {
                 down |= b != 0;
             }
         }
 
-        c = reinterpret_cast<const XInputClass*>(reinterpret_cast<const char*>(c) + c->length);
+        data = reinterpret_cast<const XInputClass*>(reinterpret_cast<const char*>(data) + data->length);
     }
 
-    if (s)
+    if (state)
     {
-        XFreeDeviceState(s);
+        XFreeDeviceState(state);
     }
 
-    if (d)
+    if (device)
     {
-        XCloseDevice(m_x.d, d);
+        XCloseDevice(m_x.d, device);
     }
 
     return down;
@@ -297,14 +297,14 @@ void X11DesktopLocalEvents::heldEvent(XGenericEventCookie& c)
         return;
     }
 
-    const auto& e = *static_cast<const XIDeviceEvent*>(c.data);
-    const bool escape = XkbKeycodeToKeysym(m_x.d, KeyCode(e.detail), 0, 0) == XK_Escape;
-    const bool repeats = (e.flags & XIKeyRepeat) != 0;
-    const auto a =
-        repeats ? LocalHold::Answer::Swallowed : m_hold.key(std::uint32_t(e.detail), escape, c.evtype == XI_KeyPress);
+    const auto& event = *static_cast<const XIDeviceEvent*>(c.data);
+    const bool escape = XkbKeycodeToKeysym(m_x.d, KeyCode(event.detail), 0, 0) == XK_Escape;
+    const bool repeats = (event.flags & XIKeyRepeat) != 0;
+    const auto swallowed = repeats ? LocalHold::Answer::Swallowed
+                                   : m_hold.key(std::uint32_t(event.detail), escape, c.evtype == XI_KeyPress);
     XFreeEventData(m_x.d, &c);
 
-    if (a != LocalHold::Answer::Out)
+    if (swallowed != LocalHold::Answer::Out)
     {
         return;
     }

@@ -210,9 +210,9 @@ void PackageForm::fill(const Catalog::Package& p)
     m_platforms.choose(QtText::fromStd(p.platforms));
     m_kind = Release;
 
-    if (const auto g = Grant::parse(p.grant, nullptr))
+    if (const auto grant = Grant::parse(p.grant, nullptr))
     {
-        fillGrant(*g);
+        fillGrant(*grant);
     }
 }
 
@@ -245,9 +245,9 @@ QStringList PackageForm::words(const QString& text, QChar between)
 
     for (const QString& w : text.split(between))
     {
-        if (const QString t = w.trimmed(); !t.isEmpty())
+        if (const QString trimmed = w.trimmed(); !trimmed.isEmpty())
         {
-            out << t;
+            out << trimmed;
         }
     }
 
@@ -314,10 +314,10 @@ QStringList PackageForm::managers() const
 
 Json PackageForm::fields() const
 {
-    Json o = Json::Object{};
+    Json object = Json::Object{};
     const auto put = [&](const char* name, const QString& s)
     {
-        o.set(name, s.isEmpty() ? Json() : Json(s.toStdString()));
+        object.set(name, s.isEmpty() ? Json() : Json(s.toStdString()));
     };
 
     for (const char* name : kTexts)
@@ -327,14 +327,14 @@ Json PackageForm::fields() const
 
     if (text("name").isEmpty() && !text("id").isEmpty())
     {
-        o.set("name", text("id").toStdString());
+        object.set("name", text("id").toStdString());
     }
 
     put("category", text("category"));
 
     for (const char* name : kFlags)
     {
-        o.set(name, m_values.value(QLatin1String(name)).toBool());
+        object.set(name, m_values.value(QLatin1String(name)).toBool());
     }
 
     for (const auto& [name, all] :
@@ -344,15 +344,15 @@ Json PackageForm::fields() const
              std::pair{ "platforms", m_platforms.chosen() }
          })
     {
-        o.set(name, all.isEmpty() ? Json() : list(all));
+        object.set(name, all.isEmpty() ? Json() : list(all));
     }
 
     if (m_noPicture)
     {
-        o.set("icon", Json()).set("icon_plain", Json());
+        object.set("icon", Json()).set("icon_plain", Json());
     }
 
-    return o;
+    return object;
 }
 
 Json PackageForm::different() const
@@ -374,32 +374,32 @@ Json PackageForm::different() const
 
 Grant PackageForm::grant() const
 {
-    Grant g;
-    g.package = text("id").toStdString();
-    g.number = 1; // the store gives it its own
-    g.issued = base::TimePoint{};
+    Grant grant;
+    grant.package = text("id").toStdString();
+    grant.number = 1; // the store gives it its own
+    grant.issued = base::TimePoint{};
 
     if (m_kind == System)
     {
-        g.kind = Grant::Kind::System;
+        grant.kind = Grant::Kind::System;
 
         for (const std::string& m : Grant::managers())
         {
             if (const QString name = text(m.c_str()); !name.isEmpty())
             {
-                g.names[m] = name.toStdString();
+                grant.names[m] = name.toStdString();
             }
         }
 
-        return g;
+        return grant;
     }
 
-    g.kind = Grant::Kind::Release;
-    g.repo = text("repo").toStdString();
+    grant.kind = Grant::Kind::Release;
+    grant.repo = text("repo").toStdString();
 
     if (m_values.value(QStringLiteral("vendor")).toBool())
     {
-        g.vendor =
+        grant.vendor =
             Grant::Vendor
             {
                 QtText::toStd(words(text("hosts"), u'\n')),
@@ -407,7 +407,7 @@ Grant PackageForm::grant() const
             };
     }
 
-    return g;
+    return grant;
 }
 
 bool PackageForm::grants() const
@@ -668,28 +668,28 @@ void PackageForm::save()
         return;
     }
 
-    CatalogStore::Edit e;
+    CatalogStore::Edit edit;
     const std::string id = text("id").toStdString();
     const QString name = text("name").isEmpty() ? q(id) : text("name");
 
-    if (const Json f = different(); f.size() > 0)
+    if (const Json json = different(); json.size() > 0)
     {
-        e.changes.add(Json().set("do", "describe").set("package", id).set("fields", f));
+        edit.changes.add(Json().set("do", "describe").set("package", id).set("fields", json));
     }
 
     if (grants())
     {
-        e.grant = grant();
+        edit.grant = grant();
     }
 
-    e.icon = m_icon;
-    e.pictured = id;
+    edit.icon = m_icon;
+    edit.pictured = id;
 
-    const bool vendor = e.grant && e.grant->vendor;
-    e.question =
+    const bool vendor = edit.grant && edit.grant->vendor;
+    edit.question =
     {
         m_existing ? tr("Approve %1").arg(name) : tr("Offer %1").arg(name),
-        !e.grant           ? tr("Its description in the catalogue.")
+        !edit.grant        ? tr("Its description in the catalogue.")
         : m_kind == System ? tr("Machines may install it with their package manager.")
                            : tr("Machines may install releases of %1.").arg(q(id)),
         vendor ? tr("The vendor's own installer may run on every machine that gets it.") : QString(),
@@ -712,7 +712,7 @@ void PackageForm::save()
         }
     };
 
-    m_store->submit(std::move(e), std::move(done));
+    m_store->submit(std::move(edit), std::move(done));
 }
 
 } // namespace updraft::fleet_ui

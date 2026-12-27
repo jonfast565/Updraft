@@ -45,8 +45,8 @@ std::string State::toJson() const
         list.set(name, ProductReader::write(p));
     }
 
-    Json o;
-    o.set("format", 1).set("products", std::move(list));
+    Json otherJson;
+    otherJson.set("format", 1).set("products", std::move(list));
     Json gone = Json::Object{};
 
     for (const auto& [name, v] : had)
@@ -56,7 +56,7 @@ std::string State::toJson() const
 
     if (!had.empty())
     {
-        o.set("had", std::move(gone));
+        otherJson.set("had", std::move(gone));
     }
 
     Json past = Json::Array{};
@@ -68,66 +68,66 @@ std::string State::toJson() const
 
     if (!history.empty())
     {
-        o.set("history", std::move(past));
+        otherJson.set("history", std::move(past));
     }
 
     if (paused)
     {
-        o.set("paused", true);
+        otherJson.set("paused", true);
     }
 
     if (!machine.empty())
     {
-        o.set("machine", machine);
+        otherJson.set("machine", machine);
     }
 
     if (!trust.empty())
     {
-        o.set("trust", Json::parse(trust).value_or(Json()));
+        otherJson.set("trust", Json::parse(trust).value_or(Json()));
     }
 
-    if (const std::string p = policies.toJson(); !p.empty())
+    if (const std::string json = policies.toJson(); !json.empty())
     {
-        o.set("policies", *Json::parse(p));
+        otherJson.set("policies", *Json::parse(json));
     }
 
-    SoftwareReader::write(*this, &o);
+    SoftwareReader::write(*this, &otherJson);
 
     if (!member.machine.empty())
     {
-        o.set("member", MemberReader::write(member));
+        otherJson.set("member", MemberReader::write(member));
     }
 
     if (!settings.empty())
     {
-        o.set("settings", settings);
+        otherJson.set("settings", settings);
     }
 
     if (!kept.empty())
     {
-        o.set("kept", kept);
+        otherJson.set("kept", kept);
     }
 
     if (!system.empty())
     {
-        o.set("system", system);
+        otherJson.set("system", system);
     }
 
     if (!commands.last.empty() || !commands.used.empty() || !commands.usedByTwo.empty())
     {
-        o.set("commands", CommandsReader::write(commands));
+        otherJson.set("commands", CommandsReader::write(commands));
     }
 
     if (!tasks.empty())
     {
-        o.set("tasks", tasks);
+        otherJson.set("tasks", tasks);
     }
 
-    SelfServiceReader::write(*this, &o);
+    SelfServiceReader::write(*this, &otherJson);
 
     if (!messages.empty())
     {
-        o.set("messages", MessagesReader::write(messages));
+        otherJson.set("messages", MessagesReader::write(messages));
     }
 
     Json waiting = Json::Array{};
@@ -139,15 +139,15 @@ std::string State::toJson() const
 
     if (!unsent.empty())
     {
-        o.set("unsent", std::move(waiting));
+        otherJson.set("unsent", std::move(waiting));
     }
 
     if (toldAt)
     {
-        o.set("told", Json().set("what", told).set("at", base::Time::toIso(*toldAt)));
+        otherJson.set("told", Json().set("what", told).set("at", base::Time::toIso(*toldAt)));
     }
 
-    return o.dump(2) + "\n";
+    return otherJson.dump(2) + "\n";
 }
 
 std::optional<State> State::fromJson(std::string_view json, std::string* error)
@@ -176,45 +176,45 @@ std::optional<State> State::fromJson(std::string_view json, std::string* error)
         return fail("products are missing");
     }
 
-    State s;
+    State state;
 
-    if (doc->contains("policies") && !s.policies.restore((*doc)["policies"].dump()))
+    if (doc->contains("policies") && !state.policies.restore((*doc)["policies"].dump()))
     {
         return fail("the policy record is damaged");
     }
 
     for (const auto& [name, value] : (*doc)["products"].object())
     {
-        const auto p = ProductReader::read(value);
+        const auto content = ProductReader::read(value);
 
-        if (!p)
+        if (!content)
         {
             return fail("the record of " + name + " is damaged");
         }
 
-        s.products[name] = *p;
+        state.products[name] = *content;
     }
 
     for (const auto& [name, value] : (*doc)["had"].object())
     {
-        const auto v = Version::parse(value.asString());
+        const auto version = Version::parse(value.asString());
 
-        if (!v)
+        if (!version)
         {
             return fail("the record of what was removed is damaged");
         }
 
-        s.had.emplace(name, *v);
+        state.had.emplace(name, *version);
     }
 
-    if (!SoftwareReader::read(*doc, &s))
+    if (!SoftwareReader::read(*doc, &state))
     {
         return fail("the record of the catalogue is damaged");
     }
 
     if (doc->contains("trust"))
     {
-        s.trust = (*doc)["trust"].dump(); // Trust checks it, signature and all
+        state.trust = (*doc)["trust"].dump(); // Trust checks it, signature and all
     }
 
     if (!(*doc)["paused"].isNull() && !(*doc)["paused"].isBool())
@@ -222,61 +222,61 @@ std::optional<State> State::fromJson(std::string_view json, std::string* error)
         return fail("the record of the pause is damaged");
     }
 
-    s.paused = (*doc)["paused"].asBool(false);
-    s.machine = (*doc)["machine"].asString();
+    state.paused = (*doc)["paused"].asBool(false);
+    state.machine = (*doc)["machine"].asString();
 
-    if (s.machine.size() > 64)
+    if (state.machine.size() > 64)
     {
         return fail("the machine ID is too long");
     }
 
-    s.member = MemberReader::read((*doc)["member"]);
-    s.settings = (*doc)["settings"].asString();
-    s.kept = (*doc)["kept"].asString();
-    s.system = (*doc)["system"].asString();
+    state.member = MemberReader::read((*doc)["member"]);
+    state.settings = (*doc)["settings"].asString();
+    state.kept = (*doc)["kept"].asString();
+    state.system = (*doc)["system"].asString();
 
     if (doc->contains("commands"))
     {
-        const auto c = CommandsReader::read((*doc)["commands"]);
+        const auto content = CommandsReader::read((*doc)["commands"]);
 
-        if (!c)
+        if (!content)
         {
             return fail("the record of commands is damaged");
         }
 
-        s.commands = *c;
+        state.commands = *content;
     }
 
-    s.tasks = (*doc)["tasks"].asString();
-    s.messages = MessagesReader::read((*doc)["messages"]);
-    SelfServiceReader::read(*doc, &s);
+    state.tasks = (*doc)["tasks"].asString();
+    state.messages = MessagesReader::read((*doc)["messages"]);
+    SelfServiceReader::read(*doc, &state);
 
     for (const Json& r : (*doc)["unsent"].array())
     {
-        if (s.unsent.size() < kMaxUnsent && r.isString())
+        if (state.unsent.size() < kMaxUnsent && r.isString())
         {
-            s.unsent.push_back(r.asString());
+            state.unsent.push_back(r.asString());
         }
     }
 
-    s.toldAt = base::Time::parseIso((*doc)["told"]["at"].asString());
+    state.toldAt = base::Time::parseIso((*doc)["told"]["at"].asString());
 
-    if (s.toldAt)
+    if (state.toldAt)
     {
-        s.told = (*doc)["told"]["what"].asString();
+        state.told = (*doc)["told"]["what"].asString();
     }
 
     for (const Json& h : (*doc)["history"].array())
     {
         // only to look at: a damaged line is left out
-        const auto a = ProductReader::attempt(h);
-        if (a && h["product"].isString() && s.history.size() < kMaxHistory)
+        const auto attempt = ProductReader::attempt(h);
+        if (attempt && h["product"].isString() && state.history.size() < kMaxHistory)
         {
-            s.history.push_back({ h["product"].asString(), *a });
+            state.history.push_back({ h["product"].asString(), *attempt });
         }
     }
 
-    return s;
+    return state;
 }
 
 } // namespace updraft::legacy

@@ -48,10 +48,10 @@ std::string FleetCsv::machines(const Json& list)
                         (installed.empty() ? " (not installed)" : " " + installed);
         }
 
-        const Json& c = m["compliance"];
-        const auto count = [&c](const char* of)
+        const Json& compliance = m["compliance"];
+        const auto count = [&compliance](const char* of)
         {
-            return std::to_string(c[of].asInt());
+            return std::to_string(compliance[of].asInt());
         };
 
         out += line(

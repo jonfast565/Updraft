@@ -39,17 +39,17 @@ struct EventLoop::Waker
 #ifdef _WIN32
         WSADATA wsa;
         WSAStartup(MAKEWORD(2, 2), &wsa);
-        SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        int len = sizeof a;
-        ::bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a);
-        ::getsockname(s, reinterpret_cast<sockaddr*>(&a), &len);
-        ::connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a);
+        SOCKET result = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        int len = sizeof address;
+        ::bind(result, reinterpret_cast<sockaddr*>(&address), sizeof address);
+        ::getsockname(result, reinterpret_cast<sockaddr*>(&address), &len);
+        ::connect(result, reinterpret_cast<sockaddr*>(&address), sizeof address);
         u_long nb = 1;
-        ioctlsocket(s, FIONBIO, &nb);
-        readFd = writeFd = int(s);
+        ioctlsocket(result, FIONBIO, &nb);
+        readFd = writeFd = int(result);
 #else
         int fds[2];
 
@@ -274,8 +274,8 @@ void EventLoop::run()
 
         for (std::size_t i = 1; i < fds.size(); ++i)
         {
-            const short r = fds[i].revents;
-            const int mask = ((r & (POLLIN | POLLHUP | POLLERR)) ? Read : 0) | ((r & POLLOUT) ? Write : 0);
+            const short revents = fds[i].revents;
+            const int mask = ((revents & (POLLIN | POLLHUP | POLLERR)) ? Read : 0) | ((revents & POLLOUT) ? Write : 0);
             if (mask)
             {
                 ready.emplace_back(ids[i], mask);

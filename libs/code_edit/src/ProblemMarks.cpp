@@ -60,30 +60,30 @@ void ProblemMarks::paint(QPainter* p)
 
     for (const auto& m : m_script->marks())
     {
-        const QTextBlock b = doc->findBlock(m.where.selectionStart());
+        const QTextBlock block = doc->findBlock(m.where.selectionStart());
         const QTextLine line =
-            b.isValid() && b.layout() && b.layout()->lineCount() ? b.layout()->lineAt(0) : QTextLine();
+            block.isValid() && block.layout() && block.layout()->lineCount() ? block.layout()->lineAt(0) : QTextLine();
 
         if (!line.isValid())
         {
             continue;
         }
 
-        const QRectF r = doc->documentLayout()->blockBoundingRect(b).translated(-m_offset);
+        const QRectF translated = doc->documentLayout()->blockBoundingRect(block).translated(-m_offset);
 
-        if (r.bottom() < 0 || r.top() > height())
+        if (translated.bottom() < 0 || translated.top() > height())
         {
             continue;
         }
 
-        const double from = r.left() + line.cursorToX(m.where.selectionStart() - b.position());
-        const double to =
-            std::min(width(), r.left() + std::max(line.cursorToX(m.where.selectionEnd() - b.position()), 6.0));
+        const double from = translated.left() + line.cursorToX(m.where.selectionStart() - block.position());
+        const double to = std::min(
+            width(), translated.left() + std::max(line.cursorToX(m.where.selectionEnd() - block.position()), 6.0));
         QPolygonF wave;
 
         for (double x = std::max(from, -4.0); x <= to; x += 2)
         {
-            wave << QPointF(x, r.bottom() - 1 - (wave.size() % 2 ? 2 : 0));
+            wave << QPointF(x, translated.bottom() - 1 - (wave.size() % 2 ? 2 : 0));
         }
 
         p->setPen(QPen(m.error ? m_error : m_warning, 1));

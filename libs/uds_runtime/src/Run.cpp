@@ -14,10 +14,10 @@ namespace updraft::uds
 OpOutcome Run::process(OpEnv& env, const std::string& cmd, std::int64_t timeoutMs, bool capture, int* exitCode,
                        std::string* output)
 {
-    Command c;
+    Command command;
 
     std::string err;
-    if (!Command::split(cmd, &c, &err))
+    if (!Command::split(cmd, &command, &err))
     {
         return OpOutcome::fail(err);
     }
@@ -25,22 +25,23 @@ OpOutcome Run::process(OpEnv& env, const std::string& cmd, std::int64_t timeoutM
 #ifndef _WIN32
     if (env.os == "windows")
     {
-        std::replace(c.program.begin(), c.program.end(), '\\',
+        std::replace(command.program.begin(), command.program.end(), '\\',
                      '/'); // a Windows script emulated in a sandbox on POSIX (tests)
     }
 #endif
 
-    const base::Process::Outcome r = base::Process::run(c.program, c.args, options(env, timeoutMs, capture));
-    const std::string& p = c.program;
+    const base::Process::Outcome r =
+        base::Process::run(command.program, command.args, options(env, timeoutMs, capture));
+    const std::string& program = command.program;
 
     if (!r.started)
     {
-        return OpOutcome::fail("cannot start '" + p + "': " + base::Text::readUtf8(r.error));
+        return OpOutcome::fail("cannot start '" + program + "': " + base::Text::readUtf8(r.error));
     }
 
     if (r.outputTooLarge)
     {
-        return OpOutcome::fail("output of '" + p + "' exceeds 1 MiB");
+        return OpOutcome::fail("output of '" + program + "' exceeds 1 MiB");
     }
 
     if (r.cancelled)
@@ -50,12 +51,12 @@ OpOutcome Run::process(OpEnv& env, const std::string& cmd, std::int64_t timeoutM
 
     if (r.timedOut)
     {
-        return OpOutcome::fail("'" + p + "' timed out");
+        return OpOutcome::fail("'" + program + "' timed out");
     }
 
     if (r.crashed)
     {
-        return OpOutcome::fail("'" + p + "' crashed");
+        return OpOutcome::fail("'" + program + "' crashed");
     }
 
     *exitCode = r.exitCode;
@@ -70,19 +71,19 @@ OpOutcome Run::process(OpEnv& env, const std::string& cmd, std::int64_t timeoutM
 
 base::Process::Options Run::options(OpEnv& env, std::int64_t timeoutMs, bool capture)
 {
-    base::Process::Options o;
-    o.timeoutMs = int(std::min<std::int64_t>(timeoutMs, INT_MAX));
-    o.discardOutput = !capture;
-    o.mergeStderr = false;
-    o.discardStderr = true;
-    o.maxOutput = kMaxCapture;
-    o.workingDir = workDir(env);
-    o.cancelled = [&env]
+    base::Process::Options options;
+    options.timeoutMs = int(std::min<std::int64_t>(timeoutMs, INT_MAX));
+    options.discardOutput = !capture;
+    options.mergeStderr = false;
+    options.discardStderr = true;
+    options.maxOutput = kMaxCapture;
+    options.workingDir = workDir(env);
+    options.cancelled = [&env]
     {
         return env.host.cancelled();
     };
 
-    return o;
+    return options;
 }
 
 } // namespace updraft::uds

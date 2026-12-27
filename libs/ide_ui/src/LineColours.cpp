@@ -176,25 +176,26 @@ bool LineColours::variable(Kind around)
 
 LineColours::Kind LineColours::wordKind(View text, bool first)
 {
-    const std::string w = base::Text::fromUtf16(text);
+    const std::string utf16 = base::Text::fromUtf16(text);
 
     if (!first)
     {
-        if (w.size() > 1 && w[0] == '/' && std::isalpha(static_cast<unsigned char>(w[1])) &&
-            w.find_first_of("=$\"'") == std::string::npos)
+        if (utf16.size() > 1 && utf16[0] == '/' && std::isalpha(static_cast<unsigned char>(utf16[1])) &&
+            utf16.find_first_of("=$\"'") == std::string::npos)
         {
             return Kind::Operator;
         }
 
-        return !w.empty() && w.find_first_not_of("0123456789") == std::string::npos ? Kind::Number : Kind::Plain;
+        return !utf16.empty() && utf16.find_first_not_of("0123456789") == std::string::npos ? Kind::Number
+                                                                                            : Kind::Plain;
     }
 
-    if (w.starts_with('!'))
+    if (utf16.starts_with('!'))
     {
         return Kind::Keyword;
     }
 
-    const std::string command = w.substr(0, w.find('.'));
+    const std::string command = utf16.substr(0, utf16.find('.'));
 
     if (uds::OpTable::find(command))
     {
@@ -206,7 +207,7 @@ LineColours::Kind LineColours::wordKind(View text, bool first)
         return Kind::Keyword;
     }
 
-    return w.size() > 1 && w.ends_with(':') ? Kind::Name : Kind::Plain;
+    return utf16.size() > 1 && utf16.ends_with(':') ? Kind::Name : Kind::Plain;
 }
 
 } // namespace updraft::ide_ui

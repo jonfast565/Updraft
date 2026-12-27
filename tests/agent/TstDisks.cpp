@@ -17,11 +17,11 @@ namespace
 
 Outcome printed(std::string text, int exitCode = 0)
 {
-    Outcome o;
-    o.started = true;
-    o.exitCode = exitCode;
-    o.output = std::move(text);
-    return o;
+    Outcome outcome;
+    outcome.started = true;
+    outcome.exitCode = exitCode;
+    outcome.output = std::move(text);
+    return outcome;
 }
 
 std::string said(const DiskReport::Disk& d)
@@ -31,7 +31,7 @@ std::string said(const DiskReport::Disk& d)
 
 std::string judged(int exitCode, const std::string& json)
 {
-    DiskReport::Disk d
+    DiskReport::Disk disk
     {
         "sda",
         "Disk",
@@ -40,8 +40,8 @@ std::string judged(int exitCode, const std::string& json)
         {}
     };
 
-    DiskCollector::smart(exitCode, json, &d);
-    return said(d);
+    DiskCollector::smart(exitCode, json, &disk);
+    return said(disk);
 }
 
 std::string info(const std::string& model, const std::string& smart, const std::string& kind = "Unknown")
@@ -77,37 +77,37 @@ public:
         UPDRAFT_COMPARE(DiskReport::nameFor("D:\\"), std::string("d"));
         UPDRAFT_COMPARE(DiskReport::nameFor("/Volumes/Time Machine"), std::string("time-machine"));
         UPDRAFT_COMPARE(DiskReport::nameFor("///"), std::string("volume"));
-        DiskReport r;
-        r.add("/Volumes/System", false, 10, 1); // only the system's own volume is called that
-        r.add("/", true, 100, 91.26);
-        r.add("/a b", false, 10, 1);
-        r.add("/a-b", false, 10, 12); // more used than there is: full
-        r.add("/none", false, 0, 0);  // no size
+        DiskReport report;
+        report.add("/Volumes/System", false, 10, 1); // only the system's own volume is called that
+        report.add("/", true, 100, 91.26);
+        report.add("/a b", false, 10, 1);
+        report.add("/a-b", false, 10, 12); // more used than there is: full
+        report.add("/none", false, 0, 0);  // no size
         std::string names;
 
-        for (const auto& v : r.volumes)
+        for (const auto& v : report.volumes)
         {
             names += v.name + " ";
         }
 
         UPDRAFT_COMPARE(names, std::string("system-2 system a-b a-b-2 "));
-        UPDRAFT_COMPARE(r.volumes[1].usedPercent(), 91);
-        UPDRAFT_COMPARE(r.volumes[3].usedPercent(), 100);
+        UPDRAFT_COMPARE(report.volumes[1].usedPercent(), 91);
+        UPDRAFT_COMPARE(report.volumes[3].usedPercent(), 100);
 
         for (int i = 0; i < 100; ++i)
         {
-            r.add("/x" + std::to_string(i), false, 1, 0);
+            report.add("/x" + std::to_string(i), false, 1, 0);
         }
 
-        UPDRAFT_COMPARE(r.volumes.size(), DiskReport::kMost);
+        UPDRAFT_COMPARE(report.volumes.size(), DiskReport::kMost);
     }
 
     void whatIsSentIsReadBack()
     {
-        DiskReport r;
-        r.add("/", true, 100, 40);
+        DiskReport report;
+        report.add("/", true, 100, 40);
 
-        r.disks =
+        report.disks =
         {
             {
                 "sda",
@@ -125,9 +125,9 @@ public:
             }
         };
 
-        const auto back = DiskReport::read(r.toJson());
+        const auto back = DiskReport::read(report.toJson());
         REQUIRE(back);
-        REQUIRE(*back == r);
+        REQUIRE(*back == report);
         const Json volume = Json().set("name", "system").set("shown", "/").set("total_gb", 10).set("used_gb", 1);
         const Json disk = Json().set("name", "sda").set("size_gb", 10).set("health", "good");
         const auto read = [](Json v, Json d)
@@ -166,13 +166,14 @@ public:
 
     void rulesAskWhatIsKnown()
     {
-        DiskReport r;
-        UPDRAFT_COMPARE(r.facts()["disks.failing"].asString(), std::string("unknown")); // no disk was seen: not "no"
-        REQUIRE(!r.facts().contains("disks.fullest_percent"));
-        r.add("/", true, 100, 40);
-        r.add("/home", false, 100, 95);
+        DiskReport report;
+        UPDRAFT_COMPARE(report.facts()["disks.failing"].asString(),
+                        std::string("unknown")); // no disk was seen: not "no"
+        REQUIRE(!report.facts().contains("disks.fullest_percent"));
+        report.add("/", true, 100, 40);
+        report.add("/home", false, 100, 95);
 
-        r.disks =
+        report.disks =
         {
             {
                 "sda",
@@ -183,13 +184,13 @@ public:
             }
         };
 
-        UPDRAFT_COMPARE(r.facts()["disks.failing"].asString(), std::string("no"));
-        UPDRAFT_COMPARE(r.facts()["disks.fullest_percent"].asInt(), std::int64_t(95));
-        UPDRAFT_COMPARE(r.facts()["volume.home.free_gb"].asNumber(), 5.0);
-        r.disks.push_back({ "sdb", {}, 10, Health::Unknown, "no-tool" });
-        UPDRAFT_COMPARE(r.facts()["disks.failing"].asString(), std::string("unknown"));
-        r.disks.push_back({ "sdc", {}, 10, Health::Failing, {} });
-        UPDRAFT_COMPARE(r.facts()["disks.failing"].asString(), std::string("yes"));
+        UPDRAFT_COMPARE(report.facts()["disks.failing"].asString(), std::string("no"));
+        UPDRAFT_COMPARE(report.facts()["disks.fullest_percent"].asInt(), std::int64_t(95));
+        UPDRAFT_COMPARE(report.facts()["volume.home.free_gb"].asNumber(), 5.0);
+        report.disks.push_back({ "sdb", {}, 10, Health::Unknown, "no-tool" });
+        UPDRAFT_COMPARE(report.facts()["disks.failing"].asString(), std::string("unknown"));
+        report.disks.push_back({ "sdc", {}, 10, Health::Failing, {} });
+        UPDRAFT_COMPARE(report.facts()["disks.failing"].asString(), std::string("yes"));
     }
 
     void smartctlsAnswers()
@@ -353,21 +354,21 @@ public:
             REQUIRE(!base::Text::contains(at, "/mnt/")); // a server that is gone would hold it up
         }
 
-        const DiskReport r = DiskCollector::fromRoot(root.path(), exec, space);
-        UPDRAFT_COMPARE(r.volumes.size(), std::size_t(2));
-        UPDRAFT_COMPARE(r.volumes[0].name, std::string("system"));
-        REQUIRE(DiskReport::read(r.toJson()));
+        const DiskReport report = DiskCollector::fromRoot(root.path(), exec, space);
+        UPDRAFT_COMPARE(report.volumes.size(), std::size_t(2));
+        UPDRAFT_COMPARE(report.volumes[0].name, std::string("system"));
+        REQUIRE(DiskReport::read(report.toJson()));
     }
 
     void thisMachine()
     {
-        const DiskReport r = DiskCollector::collect({});
-        REQUIRE(DiskReport::read(r.toJson()));
+        const DiskReport report = DiskCollector::collect({});
+        REQUIRE(DiskReport::read(report.toJson()));
 #ifdef __APPLE__
-        REQUIRE(!r.volumes.empty());
-        UPDRAFT_COMPARE(r.volumes[0].name, std::string("system"));
+        REQUIRE(!report.volumes.empty());
+        UPDRAFT_COMPARE(report.volumes[0].name, std::string("system"));
 
-        for (const auto& v : r.volumes)
+        for (const auto& v : report.volumes)
         {
             REQUIRE(v.shown.find("/System/Volumes") == std::string::npos);
         }

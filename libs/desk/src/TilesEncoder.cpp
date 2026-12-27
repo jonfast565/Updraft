@@ -25,7 +25,7 @@ std::optional<Packet> TilesEncoder::encode(const Frame& f, bool key, std::string
 {
     const Image& now = *f.image;
 
-    Packet p
+    Packet packet
     {
         Codec::Tiles,
         key,
@@ -34,38 +34,38 @@ std::optional<Packet> TilesEncoder::encode(const Frame& f, bool key, std::string
         {}
     };
 
-    if (!Codecs::validSize(p.width, p.height) || !now.pixels())
+    if (!Codecs::validSize(packet.width, packet.height) || !now.pixels())
     {
         *err = "the picture cannot be read";
         return std::nullopt;
     }
 
-    const TileGrid g
+    const TileGrid grid
     {
-        p.width,
-        p.height
+        packet.width,
+        packet.height
     };
 
-    if (!d->last || d->last->width() != p.width || d->last->height() != p.height)
+    if (!d->last || d->last->width() != packet.width || d->last->height() != packet.height)
     {
-        d->last = std::make_shared<Picture>(p.width, p.height);
-        p.key = true;
+        d->last = std::make_shared<Picture>(packet.width, packet.height);
+        packet.key = true;
     }
 
-    std::vector<std::uint32_t> tiles(p.key ? g.count() : 0);
+    std::vector<std::uint32_t> tiles(packet.key ? grid.count() : 0);
 
-    if (p.key)
+    if (packet.key)
     {
         std::iota(tiles.begin(), tiles.end(), 0u);
     }
     else
     {
-        tiles = g.changed(f, *d->last);
+        tiles = grid.changed(f, *d->last);
     }
 
-    if (tiles.empty() || d->pack.pack(now, d->last.get(), tiles, &p.data))
+    if (tiles.empty() || d->pack.pack(now, d->last.get(), tiles, &packet.data))
     {
-        return p;
+        return packet;
     }
 
     *err = "cannot compress the picture";

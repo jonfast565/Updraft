@@ -11,7 +11,7 @@ using namespace updraft::agent;
 
 void AgentRig::make()
 {
-    ManageBroker::Options o
+    ManageBroker::Options options
     {
         config,
         reportUrl,
@@ -27,46 +27,46 @@ void AgentRig::make()
         }
     };
 
-    o.connect = [this](const std::string&, const std::string&, const std::string&)
+    options.connect = [this](const std::string&, const std::string&, const std::string&)
     {
         return link(true);
     };
 
-    o.machine = fake();
-    ManageBroker::Host h;
-    h.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
+    options.machine = fake();
+    ManageBroker::Host host;
+    host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
     {
         results[id] = outcome + "/" + code;
     };
 
-    h.chunk = [this](const std::string&, const ScriptChunk& c)
+    host.chunk = [this](const std::string&, const ScriptChunk& c)
     {
         history += c.data;
     };
 
-    h.log = [this](const std::string&, const std::string& m)
+    host.log = [this](const std::string&, const std::string& m)
     {
         history += m + "\n";
     };
 
-    h.notice = [this](const std::string& t)
+    host.notice = [this](const std::string& t)
     {
         notices += t + "\n";
     };
 
-    broker = std::make_unique<ManageBroker>(test::TestLoop::loop(), std::move(o), std::move(h));
+    broker = std::make_unique<ManageBroker>(test::TestLoop::loop(), std::move(options), std::move(host));
 }
 
 fleet::Command AgentRig::command() const
 {
-    fleet::ManageGrant g;
-    g.session = session;
-    g.viewerKey = viewer.keys.publicKey;
-    g.relay = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
-    g.control = control;
-    const auto built = fleet::CommandBuilder::buildManage(g, machineId, base::Time::now(), 0, 10);
+    fleet::ManageGrant grant;
+    grant.session = session;
+    grant.viewerKey = viewer.keys.publicKey;
+    grant.relay = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
+    grant.control = control;
+    const auto built = fleet::CommandBuilder::buildManage(grant, machineId, base::Time::now(), 0, 10);
     REQUIRE_MESSAGE(built.command, built.error);
-    fleet::Command c = *built.command;
-    c.account = "jon";
-    return c;
+    fleet::Command command = *built.command;
+    command.account = "jon";
+    return command;
 }

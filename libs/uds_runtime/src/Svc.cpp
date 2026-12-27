@@ -16,26 +16,26 @@ namespace updraft::uds
 
 Svc::Paths Svc::paths(const OpEnv& env, const std::string& name, bool user)
 {
-    Paths p;
-    p.scope = user ? "user" : "system";
+    Paths paths;
+    paths.scope = user ? "user" : "system";
 
     if (env.os == "linux")
     {
-        p.file = user ? env.sys.home + "/.config/systemd/user/" + name + ".service"
-                      : env.sys.sysRoot + "/etc/systemd/system/" + name + ".service";
+        paths.file = user ? env.sys.home + "/.config/systemd/user/" + name + ".service"
+                          : env.sys.sysRoot + "/etc/systemd/system/" + name + ".service";
     }
     else if (env.os == "macos")
     {
-        p.file = user ? env.sys.home + "/Library/LaunchAgents/" + name + ".plist"
-                      : env.sys.sysRoot + "/Library/LaunchDaemons/" + name + ".plist";
+        paths.file = user ? env.sys.home + "/Library/LaunchAgents/" + name + ".plist"
+                          : env.sys.sysRoot + "/Library/LaunchDaemons/" + name + ".plist";
     }
     else if (env.os == "haiku")
     {
-        p.file =
+        paths.file =
             (user ? env.sys.home + "/config/settings" : env.sys.sysRoot + "/boot/system/settings") + "/launch/" + name;
     }
 
-    return p;
+    return paths;
 }
 
 bool Svc::validName(const std::string& n)

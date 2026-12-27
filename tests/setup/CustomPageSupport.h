@@ -76,26 +76,26 @@ inline bool buildScriptPackage(const std::string& source, const std::string& out
     uds::CompileOptions co;
     co.target = *uds::Target::parse(target.empty() ? hostTargetId() : target);
     co.payloadDir = payloadDir;
-    const auto r = uds::compileSource("cp.uds", source, co);
+    const auto compiled = uds::compileSource("cp.uds", source, co);
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
-        std::string l;
+        std::string text;
 
-        for (const auto& d : r.diagnostics)
+        for (const auto& d : compiled.diagnostics)
         {
-            l += (l.empty() ? "" : "\n") + d.toString();
+            text += (text.empty() ? "" : "\n") + d.toString();
         }
 
-        *why = l;
+        *why = text;
         return false;
     }
 
-    pkg::PackageInfo info{ 1, r.program->product, r.program->version, co.target.id() };
-    const auto b = pkg::Package::build((outPath), info, r.program->dump(), {}, (payloadDir));
-    if (!b)
+    pkg::PackageInfo info{ 1, compiled.program->product, compiled.program->version, co.target.id() };
+    const auto built = pkg::Package::build((outPath), info, compiled.program->dump(), {}, (payloadDir));
+    if (!built)
     {
-        *why = b.error().message;
+        *why = built.error().message;
         return false;
     }
 
@@ -108,15 +108,15 @@ inline std::string compileDiagnostics(const std::string& source)
     using namespace updraft;
     uds::CompileOptions co;
     co.target = *uds::Target::parse(hostTargetId());
-    const auto r = uds::compileSource("t.uds", source, co);
-    std::vector<std::string> l;
+    const auto compiled = uds::compileSource("t.uds", source, co);
+    std::vector<std::string> list;
 
-    for (const auto& d : r.diagnostics)
+    for (const auto& d : compiled.diagnostics)
     {
-        ::updraft::test::ListOps::append(l, { d.toString() });
+        ::updraft::test::ListOps::append(list, { d.toString() });
     }
 
-    return ::updraft::base::Text::join(l, std::string(1, '\n'));
+    return ::updraft::base::Text::join(list, std::string(1, '\n'));
 }
 
 // LangStrings used as UI text, and a file the test can lock: the run replaces it, which needs a restart to clean up.

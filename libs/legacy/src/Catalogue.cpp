@@ -80,7 +80,7 @@ void Catalogue::judge()
 {
     const CheckedGrants& known = m_state.checked;
     const bool all = known.good.empty() || !known.counts(m_trust.serial(), m_host.now());
-    if (const Catalog* c = current(); c && all && !c->packages.empty())
+    if (const Catalog* catalog = current(); catalog && all && !catalog->packages.empty())
     {
         m_host.working("Checking the software catalogue");
     }

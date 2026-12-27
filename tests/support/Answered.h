@@ -46,8 +46,8 @@ public:
         const TempDir dir;
         const std::string file = dir.path() + "/answer";
         base::Fs::writeFileAtomic(file, answer);
-        const Call c = from(file, program, std::move(args));
-        return base::Process::run(c.program, c.args);
+        const Call call = from(file, program, std::move(args));
+        return base::Process::run(call.program, call.args);
     }
 
 private:

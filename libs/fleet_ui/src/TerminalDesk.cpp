@@ -87,17 +87,17 @@ QString TerminalDesk::liveHint(bool capturing) const
 
 fleet::BuiltCommand TerminalDesk::command(const fleet::SessionGrant& common, std::int64_t lastSerial)
 {
-    fleet::TerminalGrant g;
-    static_cast<fleet::SessionGrant&>(g) = common;
-    return fleet::CommandBuilder::buildTerminal(g, m_machine.toStdString(), base::Time::now(), lastSerial,
+    fleet::TerminalGrant grant;
+    static_cast<fleet::SessionGrant&>(grant) = common;
+    return fleet::CommandBuilder::buildTerminal(grant, m_machine.toStdString(), base::Time::now(), lastSerial,
                                                 waitMinutes());
 }
 
 terminal::ViewerSession::Events TerminalDesk::events()
 {
     const int turn = this->turn();
-    terminal::ViewerSession::Events e;
-    e.answered = [this, turn](const std::string& key, const std::string& code, bool known)
+    terminal::ViewerSession::Events events;
+    events.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
         auto when = [this, key, code, known]
         {
@@ -112,7 +112,7 @@ terminal::ViewerSession::Events TerminalDesk::events()
         later(turn, std::move(when));
     };
 
-    e.welcome = [this, turn](const terminal::Messages::Welcome& w)
+    events.welcome = [this, turn](const terminal::Messages::Welcome& w)
     {
         auto when = [this, w]
         {
@@ -122,12 +122,12 @@ terminal::ViewerSession::Events TerminalDesk::events()
         later(turn, std::move(when));
     };
 
-    e.output = [this](const std::string& data)
+    events.output = [this](const std::string& data)
     {
         onOutput(data);
     };
 
-    e.ended = [this, turn](const std::string& reason, std::optional<int> code)
+    events.ended = [this, turn](const std::string& reason, std::optional<int> code)
     {
         auto when = [this, reason, code]
         {
@@ -139,7 +139,7 @@ terminal::ViewerSession::Events TerminalDesk::events()
         later(turn, std::move(when));
     };
 
-    return e;
+    return events;
 }
 
 void TerminalDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant& g,
@@ -153,20 +153,20 @@ void TerminalDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Se
     m_programsTitle.clear();
     m_pane.reset();
     const QSize grid = m_pane.grid();
-    terminal::ViewerSession::Options o;
-    o.session = g.session;
-    o.machineId = m_machine.toStdString();
-    o.keys = std::move(keys);
-    o.expectedKey = knownKey;
-    o.cols = grid.width();
-    o.rows = grid.height();
+    terminal::ViewerSession::Options options;
+    options.session = g.session;
+    options.machineId = m_machine.toStdString();
+    options.keys = std::move(keys);
+    options.expectedKey = knownKey;
+    options.cols = grid.width();
+    options.rows = grid.height();
 
     {
         const std::lock_guard lock(m_outputLock);
         m_output.clear();
     }
 
-    m_session = std::make_unique<terminal::ViewerSession>(std::move(link), std::move(o), events());
+    m_session = std::make_unique<terminal::ViewerSession>(std::move(link), std::move(options), events());
     m_session->start();
     m_pane.setText(tr("Waiting for %1.\n\n%2").arg(m_name, whenTold()));
     setLive(false);

@@ -54,55 +54,55 @@ class TstProvisioning : public QObject
 public:
     void everyFieldOfAProfileIsChecked()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
-        UPDRAFT_COMPARE(w.desk.action(), QString("netboot"));
-        UPDRAFT_COMPARE(f->records()->count(), 1);
-        REQUIRE(f->problems().isEmpty());                 // empty is no mistake yet
-        REQUIRE(w.desk.whyNot().contains("MAC address")); // but asked for
-        f->set("mac", "52-54-00-AA-BB");
-        REQUIRE(f->problems().contains("mac"));
-        REQUIRE(f->records()->rows()[0].value("line").toString().startsWith("MAC address: "));
-        f->set("mac", "53-54-00-AA-BB-01");
-        REQUIRE(f->problems().contains("mac")); // for many machines, not for one
-        f->set("mac", "52-54-00-AA-BB-01");
-        UPDRAFT_COMPARE(f->values().value("mac").toString(), QString("52:54:00:aa:bb:01"));
-        REQUIRE(!f->problems().contains("mac"));
-        f->set("hostname", "Web 01");
-        REQUIRE(f->problems().contains("hostname"));
-        f->set("hostname", "Web01");
-        UPDRAFT_COMPARE(f->values().value("hostname").toString(), QString("web01"));
-        f->set("kernel.name", "../vmlinuz");
-        f->set("kernel.sha256", "12");
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("shaProblem").toString(), QString("64 digits, this has 2."));
-        REQUIRE(!f->files()->rows()[0].value("nameProblem").toString().isEmpty());
-        f->set("cmdline", "quiet; reboot");
-        REQUIRE(f->problems().contains("cmdline"));
-        f->set("cmdline", "quiet");
-        fillDebian(f, "web01", "52:54:00:aa:bb:01");
-        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
+        UPDRAFT_COMPARE(world.desk.action(), QString("netboot"));
+        UPDRAFT_COMPARE(netboot->records()->count(), 1);
+        REQUIRE(netboot->problems().isEmpty());               // empty is no mistake yet
+        REQUIRE(world.desk.whyNot().contains("MAC address")); // but asked for
+        netboot->set("mac", "52-54-00-AA-BB");
+        REQUIRE(netboot->problems().contains("mac"));
+        REQUIRE(netboot->records()->rows()[0].value("line").toString().startsWith("MAC address: "));
+        netboot->set("mac", "53-54-00-AA-BB-01");
+        REQUIRE(netboot->problems().contains("mac")); // for many machines, not for one
+        netboot->set("mac", "52-54-00-AA-BB-01");
+        UPDRAFT_COMPARE(netboot->values().value("mac").toString(), QString("52:54:00:aa:bb:01"));
+        REQUIRE(!netboot->problems().contains("mac"));
+        netboot->set("hostname", "Web 01");
+        REQUIRE(netboot->problems().contains("hostname"));
+        netboot->set("hostname", "Web01");
+        UPDRAFT_COMPARE(netboot->values().value("hostname").toString(), QString("web01"));
+        netboot->set("kernel.name", "../vmlinuz");
+        netboot->set("kernel.sha256", "12");
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("shaProblem").toString(), QString("64 digits, this has 2."));
+        REQUIRE(!netboot->files()->rows()[0].value("nameProblem").toString().isEmpty());
+        netboot->set("cmdline", "quiet; reboot");
+        REQUIRE(netboot->problems().contains("cmdline"));
+        netboot->set("cmdline", "quiet");
+        fillDebian(netboot, "web01", "52:54:00:aa:bb:01");
+        UPDRAFT_COMPARE(world.desk.whyNot(), QString());
 
-        f->duplicate();
-        UPDRAFT_COMPARE(f->values().value("hostname").toString(), QString("web02"));
-        UPDRAFT_COMPARE(f->values().value("mac").toString(), QString());
-        f->set("mac", "52:54:00:aa:bb:01");
-        REQUIRE(f->problems().value("mac").toString().contains("twice"));
-        f->set("mac", "52:54:00:aa:bb:02");
-        f->set("hostname", "web01");
-        REQUIRE(f->problems().contains("hostname"));
-        f->set("hostname", "web02");
-        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        netboot->duplicate();
+        UPDRAFT_COMPARE(netboot->values().value("hostname").toString(), QString("web02"));
+        UPDRAFT_COMPARE(netboot->values().value("mac").toString(), QString());
+        netboot->set("mac", "52:54:00:aa:bb:01");
+        REQUIRE(netboot->problems().value("mac").toString().contains("twice"));
+        netboot->set("mac", "52:54:00:aa:bb:02");
+        netboot->set("hostname", "web01");
+        REQUIRE(netboot->problems().contains("hostname"));
+        netboot->set("hostname", "web02");
+        UPDRAFT_COMPARE(world.desk.whyNot(), QString());
         const QString long1(20 * 1024, u'x');
-        f->set("config", long1);
-        f->choose(f->records()->rows()[0].value("key").toString());
-        f->set("config", long1);
-        REQUIRE(f->problems().value("config").toString().contains("32 KiB"));
+        netboot->set("config", long1);
+        netboot->choose(netboot->records()->rows()[0].value("key").toString());
+        netboot->set("config", long1);
+        REQUIRE(netboot->problems().value("config").toString().contains("32 KiB"));
     }
 
     void eachSystemAsksForItsOwnFiles()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
 
         const std::pair<const char*, QStringList> kinds[] =
         {
@@ -128,176 +128,177 @@ public:
             }
         };
 
-        UPDRAFT_COMPARE(f->choices().value("kind").toList().size(),
+        UPDRAFT_COMPARE(netboot->choices().value("kind").toList().size(),
                         std::size(kinds)); // a new system shows up here by itself
 
         for (const auto& [kind, files] : kinds)
         {
-            f->set("kind", kind);
-            UPDRAFT_COMPARE(fileKeys(f), files);
-            UPDRAFT_COMPARE(f->values().contains("cmdline"), QString(kind) != "windows");
+            netboot->set("kind", kind);
+            UPDRAFT_COMPARE(fileKeys(netboot), files);
+            UPDRAFT_COMPARE(netboot->values().contains("cmdline"), QString(kind) != "windows");
         }
 
-        REQUIRE(!f->values().contains("guest_tools"));
-        f->set("hypervisor", "qemu");
-        REQUIRE(f->values().value("guest_tools").toBool());
-        f->example();
-        UPDRAFT_COMPARE(fileKeys(f).size(), 10); // the five drivers of a virtio card
-        f->removeDriver("drivers.1");
-        UPDRAFT_COMPARE(f->files()->rows()[6].value("name").toString(), QString("netkvm.cat"));
-        f->addDriver();
-        f->set("drivers.4.name", "readme.txt");
-        REQUIRE(!f->files()->rows().last().value("nameProblem").toString().isEmpty());
-        f->set("drivers.4.name", "NETKVM.inf");
-        REQUIRE(f->files()->rows().last().value("nameProblem").toString().contains("twice"));
-        f->set("agent.name", "agent.deb");
-        REQUIRE(!f->files()->rows()[4].value("nameProblem").toString().isEmpty());
-        f->set("kind", "proxmox");
-        UPDRAFT_COMPARE(f->files()->rows()[3].value("nameProblem").toString(), QString());
+        REQUIRE(!netboot->values().contains("guest_tools"));
+        netboot->set("hypervisor", "qemu");
+        REQUIRE(netboot->values().value("guest_tools").toBool());
+        netboot->example();
+        UPDRAFT_COMPARE(fileKeys(netboot).size(), 10); // the five drivers of a virtio card
+        netboot->removeDriver("drivers.1");
+        UPDRAFT_COMPARE(netboot->files()->rows()[6].value("name").toString(), QString("netkvm.cat"));
+        netboot->addDriver();
+        netboot->set("drivers.4.name", "readme.txt");
+        REQUIRE(!netboot->files()->rows().last().value("nameProblem").toString().isEmpty());
+        netboot->set("drivers.4.name", "NETKVM.inf");
+        REQUIRE(netboot->files()->rows().last().value("nameProblem").toString().contains("twice"));
+        netboot->set("agent.name", "agent.deb");
+        REQUIRE(!netboot->files()->rows()[4].value("nameProblem").toString().isEmpty());
+        netboot->set("kind", "proxmox");
+        UPDRAFT_COMPARE(netboot->files()->rows()[3].value("nameProblem").toString(), QString());
     }
 
     void theAnswerFileSaysWhatNothingFillsIn()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
 
-        for (const QVariant& system : f->choices().value("kind").toList())
+        for (const QVariant& system : netboot->choices().value("kind").toList())
         {
-            f->set("kind", system.toMap().value("value"));
-            UPDRAFT_COMPARE(f->whyNoExample(), QString()); // another system's example gives way
-            f->example();
-            UPDRAFT_COMPARE(f->answerNote(), QString());
-            REQUIRE(!f->placeholders().isEmpty());
+            netboot->set("kind", system.toMap().value("value"));
+            UPDRAFT_COMPARE(netboot->whyNoExample(), QString()); // another system's example gives way
+            netboot->example();
+            UPDRAFT_COMPARE(netboot->answerNote(), QString());
+            REQUIRE(!netboot->placeholders().isEmpty());
         }
 
-        f->set("kind", "debian");
-        f->set("config", "{{hostnme}} {{done_url}}");
-        UPDRAFT_COMPARE(f->unknownWords(), QStringList{ "{{hostnme}}" });
-        REQUIRE(f->answerNote().contains("{{hostnme}}"));
-        REQUIRE(!f->whyNoExample().isEmpty());
-        f->example();
-        UPDRAFT_COMPARE(f->values().value("config").toString(), QString("{{hostnme}} {{done_url}}"));
-        f->set("config", "{{hostname}}");
-        REQUIRE(f->answerNote().contains("{{done_url}}"));
-        REQUIRE(f->cautions().size() > 2);
+        netboot->set("kind", "debian");
+        netboot->set("config", "{{hostnme}} {{done_url}}");
+        UPDRAFT_COMPARE(netboot->unknownWords(), QStringList{ "{{hostnme}}" });
+        REQUIRE(netboot->answerNote().contains("{{hostnme}}"));
+        REQUIRE(!netboot->whyNoExample().isEmpty());
+        netboot->example();
+        UPDRAFT_COMPARE(netboot->values().value("config").toString(), QString("{{hostnme}} {{done_url}}"));
+        netboot->set("config", "{{hostname}}");
+        REQUIRE(netboot->answerNote().contains("{{done_url}}"));
+        REQUIRE(netboot->cautions().size() > 2);
     }
 
     void aFileIsKnownByItsLocalCopy()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
         const QByteArray content(9 << 20, 'x');
-        const QString path = w.file("linux", content);
+        const QString path = world.file("linux", content);
         auto pick = [path]
         {
             return path;
         };
 
-        f->setCopyPick(std::move(pick));
-        f->chooseCopy("kernel");
-        UPDRAFT_COMPARE(f->reading(), QString("Kernel"));
-        REQUIRE(!w.desk.whyNot().isEmpty());
-        f->add(); // it goes to the machine it was read for
-        UPDRAFT_TRY(f->reading().isEmpty(), 10000);
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("sha").toString(), QString());
-        f->choose(f->records()->rows()[0].value("key").toString());
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("sha").toString(),
+        netboot->setCopyPick(std::move(pick));
+        netboot->chooseCopy("kernel");
+        UPDRAFT_COMPARE(netboot->reading(), QString("Kernel"));
+        REQUIRE(!world.desk.whyNot().isEmpty());
+        netboot->add(); // it goes to the machine it was read for
+        UPDRAFT_TRY(netboot->reading().isEmpty(), 10000);
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("sha").toString(), QString());
+        netboot->choose(netboot->records()->rows()[0].value("key").toString());
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("sha").toString(),
                         QString::fromStdString(base::Crypto::sha256Hex(content.toStdString())));
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("name").toString(), QString("linux"));
-        f->readCopy("initrd", path);
-        f->stopReading();
-        UPDRAFT_TRY(f->reading().isEmpty(), 10000);
-        UPDRAFT_COMPARE(f->files()->rows()[1].value("sha").toString(), QString());
-        f->readCopy("initrd", w.dir.filePath("absent"));
-        UPDRAFT_TRY(f->noteBad(), 10000);
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("name").toString(), QString("linux"));
+        netboot->readCopy("initrd", path);
+        netboot->stopReading();
+        UPDRAFT_TRY(netboot->reading().isEmpty(), 10000);
+        UPDRAFT_COMPARE(netboot->files()->rows()[1].value("sha").toString(), QString());
+        netboot->readCopy("initrd", world.dir.filePath("absent"));
+        UPDRAFT_TRY(netboot->noteBad(), 10000);
         // the same file for the next machine: its hash comes along
-        f->add();
-        REQUIRE(f->files()->rows()[0].value("known").toStringList().contains("linux"));
-        f->take("kernel", "linux");
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("shaProblem").toString(), QString());
-        REQUIRE(!f->files()->rows()[0].value("sha").toString().isEmpty());
+        netboot->add();
+        REQUIRE(netboot->files()->rows()[0].value("known").toStringList().contains("linux"));
+        netboot->take("kernel", "linux");
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("shaProblem").toString(), QString());
+        REQUIRE(!netboot->files()->rows()[0].value("sha").toString().isEmpty());
     }
 
     void profilesArriveAsFilledIn()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
-        fillDebian(f, "web01", "52:54:00:aa:bb:01");
-        f->set("kind", "windows");
-        f->addDriver();
-        f->set("kind", "debian"); // what Windows would have taken is not sent
-        f->add();
-        fillDebian(f, "web02", "52:54:00:aa:bb:02");
-        UPDRAFT_COMPARE(w.desk.sentence(), QString("Install web01 (Debian), web02 (Debian) over the network"));
-        UPDRAFT_COMPARE(w.desk.losses().size(), 0);
-        UPDRAFT_COMPARE(w.desk.periods()[w.desk.period()], QString("24 hours"));
-        w.desk.target()->setKind(TargetModel::Everyone);
-        UPDRAFT_COMPARE(w.desk.refusals().size(), 0); // nobody says whether it is a boot server
-        const fleet::Command c = w.sent();
-        REQUIRE(c.action == CommandAction::Netboot);
-        UPDRAFT_COMPARE(c.netboot.profiles.size(), std::size_t(2));
-        UPDRAFT_COMPARE(c.netboot.profiles[1].hostname, std::string("web02"));
-        UPDRAFT_COMPARE(c.netboot.profiles[0].config, std::string("wget {{done_url}}\n"));
-        REQUIRE(c.netboot.profiles[0].drivers.empty());
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
+        fillDebian(netboot, "web01", "52:54:00:aa:bb:01");
+        netboot->set("kind", "windows");
+        netboot->addDriver();
+        netboot->set("kind", "debian"); // what Windows would have taken is not sent
+        netboot->add();
+        fillDebian(netboot, "web02", "52:54:00:aa:bb:02");
+        UPDRAFT_COMPARE(world.desk.sentence(), QString("Install web01 (Debian), web02 (Debian) over the network"));
+        UPDRAFT_COMPARE(world.desk.losses().size(), 0);
+        UPDRAFT_COMPARE(world.desk.periods()[world.desk.period()], QString("24 hours"));
+        world.desk.target()->setKind(TargetModel::Everyone);
+        UPDRAFT_COMPARE(world.desk.refusals().size(), 0); // nobody says whether it is a boot server
+        const fleet::Command command = world.sent();
+        REQUIRE(command.action == CommandAction::Netboot);
+        UPDRAFT_COMPARE(command.netboot.profiles.size(), std::size_t(2));
+        UPDRAFT_COMPARE(command.netboot.profiles[1].hostname, std::string("web02"));
+        UPDRAFT_COMPARE(command.netboot.profiles[0].config, std::string("wget {{done_url}}\n"));
+        REQUIRE(command.netboot.profiles[0].drivers.empty());
     }
 
     void manyMachinesAreSummedUp()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
-        fillDebian(f, "web08", "52:54:00:aa:bb:01");
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
+        fillDebian(netboot, "web08", "52:54:00:aa:bb:01");
 
         for (int i = 0; i < 4; ++i)
         {
-            f->duplicate();
+            netboot->duplicate();
         }
 
-        UPDRAFT_COMPARE(f->values().value("hostname").toString(), QString("web12"));
-        UPDRAFT_COMPARE(f->sentence(), QString("Install 5 machines over the network: web08, web09, web10 and 2 more"));
+        UPDRAFT_COMPARE(netboot->values().value("hostname").toString(), QString("web12"));
+        UPDRAFT_COMPARE(netboot->sentence(),
+                        QString("Install 5 machines over the network: web08, web09, web10 and 2 more"));
 
-        while (f->whyNotAdd().isEmpty())
+        while (netboot->whyNotAdd().isEmpty())
         {
-            f->add();
+            netboot->add();
         }
 
-        UPDRAFT_COMPARE(f->records()->count(), 64);
-        f->duplicate();
-        UPDRAFT_COMPARE(f->records()->count(), 64);
+        UPDRAFT_COMPARE(netboot->records()->count(), 64);
+        netboot->duplicate();
+        UPDRAFT_COMPARE(netboot->records()->count(), 64);
     }
 
     void clearingIsAChoiceOfItsOwn()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
-        f->remove();
-        UPDRAFT_COMPARE(f->records()->count(), 0);
-        REQUIRE(!w.desk.whyNot().isEmpty()); // an empty list clears nothing
-        REQUIRE(f->undoable());
-        f->undo();
-        UPDRAFT_COMPARE(f->records()->count(), 1);
-        f->openFile(w.file("none.json", R"({"profiles":[]})"));
-        REQUIRE(f->noteBad());
-        UPDRAFT_COMPARE(f->records()->count(), 1);
-        f->setClearing(true);
-        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
-        UPDRAFT_COMPARE(w.desk.losses().size(), 1);
-        w.desk.target()->choose({ false, {}, { ProvisioningWorld::kHost.toStdString() } });
-        w.desk.goTo(SendDesk::Review);
-        REQUIRE(w.desk.whyNot().contains("lost"));
-        w.desk.setUnderstood(true);
-        const fleet::Command c = w.sent();
-        REQUIRE(c.action == CommandAction::Netboot);
-        REQUIRE(c.netboot.profiles.empty());
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
+        netboot->remove();
+        UPDRAFT_COMPARE(netboot->records()->count(), 0);
+        REQUIRE(!world.desk.whyNot().isEmpty()); // an empty list clears nothing
+        REQUIRE(netboot->undoable());
+        netboot->undo();
+        UPDRAFT_COMPARE(netboot->records()->count(), 1);
+        netboot->openFile(world.file("none.json", R"({"profiles":[]})"));
+        REQUIRE(netboot->noteBad());
+        UPDRAFT_COMPARE(netboot->records()->count(), 1);
+        netboot->setClearing(true);
+        UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+        UPDRAFT_COMPARE(world.desk.losses().size(), 1);
+        world.desk.target()->choose({ false, {}, { ProvisioningWorld::kHost.toStdString() } });
+        world.desk.goTo(SendDesk::Review);
+        REQUIRE(world.desk.whyNot().contains("lost"));
+        world.desk.setUnderstood(true);
+        const fleet::Command command = world.sent();
+        REQUIRE(command.action == CommandAction::Netboot);
+        REQUIRE(command.netboot.profiles.empty());
     }
 
     void profileFilesGoBackAndForth()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
-        const auto e = fleet::ProfilesFile::example("ubuntu");
-        w.file(QString::fromStdString(e.configName), QByteArray::fromStdString(e.config));
-        const QString path = w.file("profiles.json", QByteArray::fromStdString(e.profiles));
-        const QString saved = w.dir.filePath("saved.json");
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
+        const auto example = fleet::ProfilesFile::example("ubuntu");
+        world.file(QString::fromStdString(example.configName), QByteArray::fromStdString(example.config));
+        const QString path = world.file("profiles.json", QByteArray::fromStdString(example.profiles));
+        const QString saved = world.dir.filePath("saved.json");
         auto open = [path]
         {
             return path;
@@ -308,90 +309,91 @@ public:
             return saved;
         };
 
-        f->setPicks(std::move(open), std::move(save));
-        f->open();
-        UPDRAFT_COMPARE(f->values().value("config").toString(), QString::fromStdString(e.config));
-        REQUIRE(w.desk.whyNot().contains("Kernel")); // the starter's hashes are no hashes
-        f->save();
+        netboot->setPicks(std::move(open), std::move(save));
+        netboot->open();
+        UPDRAFT_COMPARE(netboot->values().value("config").toString(), QString::fromStdString(example.config));
+        REQUIRE(world.desk.whyNot().contains("Kernel")); // the starter's hashes are no hashes
+        netboot->save();
         REQUIRE(!QFile::exists(saved)); // nothing that would be refused is written
 
         for (const char* file : { "kernel", "initrd", "iso" })
         {
-            f->set(QString(file) + ".sha256", kSha);
+            netboot->set(QString(file) + ".sha256", kSha);
         }
 
-        f->save();
-        fleet::Netboot n;
+        netboot->save();
+        fleet::Netboot otherNetboot;
         std::string why;
-        REQUIRE_MESSAGE(fleet::ProfilesFile::read(saved.toStdString(), &n, &why), why);
-        UPDRAFT_COMPARE(n.profiles[0].iso.sha256, kSha.toStdString());
+        REQUIRE_MESSAGE(fleet::ProfilesFile::read(saved.toStdString(), &otherNetboot, &why), why);
+        UPDRAFT_COMPARE(otherNetboot.profiles[0].iso.sha256, kSha.toStdString());
 #ifndef _WIN32 // there it is an access list, which Qt does not show (tst_base_fstime)
         UPDRAFT_COMPARE(QFile::permissions(saved) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
 #endif
-        const QVariantMap before = f->values();
-        f->openFile(
-            w.file("bad.json",
-                   QByteArray::fromStdString(ProvisioningWorld::content(saved)).replace("\"lab01\"", "\"lab 01\"")));
-        REQUIRE(f->noteBad());
-        REQUIRE(f->note().contains("hostname"));
-        UPDRAFT_COMPARE(f->values(), before);
-        f->openFile(saved);
-        REQUIRE(!f->noteBad());
-        UPDRAFT_COMPARE(f->values(), before);
-        f->undo();
-        f->saveFile(saved);
-        REQUIRE(!f->noteBad());
+        const QVariantMap before = netboot->values();
+        netboot->openFile(world.file(
+            "bad.json",
+            QByteArray::fromStdString(ProvisioningWorld::content(saved)).replace("\"lab01\"", "\"lab 01\"")));
+        REQUIRE(netboot->noteBad());
+        REQUIRE(netboot->note().contains("hostname"));
+        UPDRAFT_COMPARE(netboot->values(), before);
+        netboot->openFile(saved);
+        REQUIRE(!netboot->noteBad());
+        UPDRAFT_COMPARE(netboot->values(), before);
+        netboot->undo();
+        netboot->saveFile(saved);
+        REQUIRE(!netboot->noteBad());
     }
 
     void onlyTheOperationsFieldsShow()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
-        UPDRAFT_COMPARE(f->choices().value("op").toList().size(), 9);
-        UPDRAFT_COMPARE(f->choices().value("hypervisor").toList().size(), qsizetype(fleet::Vms::hypervisors().size()));
+        ProvisioningWorld world;
+        auto* vms = world.vms();
+        UPDRAFT_COMPARE(vms->choices().value("op").toList().size(), 9);
+        UPDRAFT_COMPARE(vms->choices().value("hypervisor").toList().size(),
+                        qsizetype(fleet::Vms::hypervisors().size()));
 
         for (const char* op : { "start", "stop", "suspend", "resume", "delete" })
         {
-            f->set("op", op);
-            UPDRAFT_COMPARE(f->values().keys(), (QStringList{ "name", "op" }));
+            vms->set("op", op);
+            UPDRAFT_COMPARE(vms->values().keys(), (QStringList{ "name", "op" }));
         }
 
         for (const char* op : { "snapshot", "revert", "delete-snapshot" })
         {
-            f->set("op", op);
-            UPDRAFT_COMPARE(f->values().keys(), (QStringList{ "name", "op", "snapshot" }));
+            vms->set("op", op);
+            UPDRAFT_COMPARE(vms->values().keys(), (QStringList{ "name", "op", "snapshot" }));
         }
 
-        UPDRAFT_COMPARE(f->offers().value("name").toStringList(), (QStringList{ "lab01", "lab02" }));
-        f->set("name", "lab01");
-        UPDRAFT_COMPARE(f->offers().value("snapshot").toStringList(), QStringList{ "clean" });
-        f->set("snapshot", "-x");
-        REQUIRE(f->problems().contains("snapshot"));
-        f->set("snapshot", "Clean");
-        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        UPDRAFT_COMPARE(vms->offers().value("name").toStringList(), (QStringList{ "lab01", "lab02" }));
+        vms->set("name", "lab01");
+        UPDRAFT_COMPARE(vms->offers().value("snapshot").toStringList(), QStringList{ "clean" });
+        vms->set("snapshot", "-x");
+        REQUIRE(vms->problems().contains("snapshot"));
+        vms->set("snapshot", "Clean");
+        UPDRAFT_COMPARE(world.desk.whyNot(), QString());
     }
 
     void everyFieldOfAVirtualMachineIsChecked()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
-        REQUIRE(f->problems().isEmpty());
-        f->set("name", "1lab");
-        REQUIRE(f->problems().contains("name"));
-        f->set("name", "Lab07");
-        UPDRAFT_COMPARE(f->values().value("name").toString(), QString("lab07"));
-        f->set("hypervisor", "fusion");
-        f->set("mac", "52-54-00-00-00-01");
-        REQUIRE(f->problems().value("mac").toString().contains("00:50:56"));
-        f->set("hypervisor", "proxmox");
-        REQUIRE(!f->problems().contains("mac"));
-        UPDRAFT_COMPARE(f->values().value("boot").toString(), QString("disk")); // all there is on Proxmox
-        UPDRAFT_COMPARE(f->choices().value("boot").toList().size(), 1);
-        f->set("network", "Lab Net");
-        REQUIRE(f->problems().contains("network"));
-        f->set("network", "lab");
-        REQUIRE(w.desk.whyNot().contains("Architecture"));
-        f->set("spec.arch", "arm64");
+        ProvisioningWorld world;
+        auto* vms = world.vms();
+        REQUIRE(vms->problems().isEmpty());
+        vms->set("name", "1lab");
+        REQUIRE(vms->problems().contains("name"));
+        vms->set("name", "Lab07");
+        UPDRAFT_COMPARE(vms->values().value("name").toString(), QString("lab07"));
+        vms->set("hypervisor", "fusion");
+        vms->set("mac", "52-54-00-00-00-01");
+        REQUIRE(vms->problems().value("mac").toString().contains("00:50:56"));
+        vms->set("hypervisor", "proxmox");
+        REQUIRE(!vms->problems().contains("mac"));
+        UPDRAFT_COMPARE(vms->values().value("boot").toString(), QString("disk")); // all there is on Proxmox
+        UPDRAFT_COMPARE(vms->choices().value("boot").toList().size(), 1);
+        vms->set("network", "Lab Net");
+        REQUIRE(vms->problems().contains("network"));
+        vms->set("network", "lab");
+        REQUIRE(world.desk.whyNot().contains("Architecture"));
+        vms->set("spec.arch", "arm64");
 
         const std::tuple<const char*, const char*, const char*> numbers[] =
         {
@@ -414,31 +416,31 @@ public:
 
         for (const auto& [field, bad, good] : numbers)
         {
-            f->set(field, bad);
-            REQUIRE_MESSAGE(f->problems().contains(field), field);
-            f->set(field, good);
-            REQUIRE_MESSAGE(!f->problems().contains(field), field);
+            vms->set(field, bad);
+            REQUIRE_MESSAGE(vms->problems().contains(field), field);
+            vms->set(field, good);
+            REQUIRE_MESSAGE(!vms->problems().contains(field), field);
         }
 
-        f->set("spec.memory_mib", "1024");
-        f->set("spec.guest", "windows");
-        UPDRAFT_COMPARE(f->values().value("spec.memory_mib").toString(), QString("4096"));
-        REQUIRE(f->problems().contains("spec.arch"));
-        f->set("spec.arch", "amd64");
-        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
-        f->set("hypervisor", "tart"); // nothing installs an empty VM there
-        UPDRAFT_COMPARE(f->values().value("from").toString(), QString("template"));
-        UPDRAFT_COMPARE(f->choices().value("from").toList().size(), 3); // or a copy
-        f->duplicate();
-        UPDRAFT_COMPARE(f->values().value("name").toString(), QString("lab08"));
-        f->set("name", "lab07");
-        REQUIRE(f->problems().value("name").toString().contains("twice"));
+        vms->set("spec.memory_mib", "1024");
+        vms->set("spec.guest", "windows");
+        UPDRAFT_COMPARE(vms->values().value("spec.memory_mib").toString(), QString("4096"));
+        REQUIRE(vms->problems().contains("spec.arch"));
+        vms->set("spec.arch", "amd64");
+        UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+        vms->set("hypervisor", "tart"); // nothing installs an empty VM there
+        UPDRAFT_COMPARE(vms->values().value("from").toString(), QString("template"));
+        UPDRAFT_COMPARE(vms->choices().value("from").toList().size(), 3); // or a copy
+        vms->duplicate();
+        UPDRAFT_COMPARE(vms->values().value("name").toString(), QString("lab08"));
+        vms->set("name", "lab07");
+        REQUIRE(vms->problems().value("name").toString().contains("twice"));
     }
 
     void virtualMachinesArriveAsFilledIn()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
+        ProvisioningWorld world;
+        auto* vms = world.vms();
 
         for (const auto& [field, value] :
         {
@@ -449,31 +451,32 @@ public:
             { "spec.arch", "amd64" }
         })
         {
-            f->set(field, value);
+            vms->set(field, value);
         }
 
-        f->set("start", false);
-        f->add();
-        UPDRAFT_COMPARE(f->values().value("network").toString(), QString("lab")); // the next is made in the same place
-        f->set("op", "stop");
-        f->set("name", "lab02");
-        UPDRAFT_COMPARE(w.desk.sentence(), QString("Create: lab07 on Proxmox VE; Stop: lab02"));
-        const fleet::Command c = w.sent();
-        REQUIRE(c.action == CommandAction::Vm);
-        UPDRAFT_COMPARE(c.vms.vms.size(), std::size_t(2));
-        const fleet::VmEntry& e = c.vms.vms[0];
-        UPDRAFT_COMPARE(e.hypervisor, std::string("proxmox"));
-        UPDRAFT_COMPARE(e.boot, std::string("disk"));
-        UPDRAFT_COMPARE(e.spec->memoryMib, 2048);
-        REQUIRE(!e.start);
-        REQUIRE(c.vms.vms[1].op == fleet::VmEntry::Op::Stop);
+        vms->set("start", false);
+        vms->add();
+        UPDRAFT_COMPARE(vms->values().value("network").toString(),
+                        QString("lab")); // the next is made in the same place
+        vms->set("op", "stop");
+        vms->set("name", "lab02");
+        UPDRAFT_COMPARE(world.desk.sentence(), QString("Create: lab07 on Proxmox VE; Stop: lab02"));
+        const fleet::Command command = world.sent();
+        REQUIRE(command.action == CommandAction::Vm);
+        UPDRAFT_COMPARE(command.vms.vms.size(), std::size_t(2));
+        const fleet::VmEntry& entry = command.vms.vms[0];
+        UPDRAFT_COMPARE(entry.hypervisor, std::string("proxmox"));
+        UPDRAFT_COMPARE(entry.boot, std::string("disk"));
+        UPDRAFT_COMPARE(entry.spec->memoryMib, 2048);
+        REQUIRE(!entry.start);
+        REQUIRE(command.vms.vms[1].op == fleet::VmEntry::Op::Stop);
     }
 
     // From a VM that is there: the names are offered, and it starts from its own disk.
     void aCopyIsFilledIn()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
+        ProvisioningWorld world;
+        auto* vms = world.vms();
 
         for (const auto& [field, value] :
         {
@@ -483,33 +486,33 @@ public:
             { "from", "copy_of" }
         })
         {
-            f->set(field, value);
+            vms->set(field, value);
         }
 
-        UPDRAFT_COMPARE(f->values().value("boot").toString(), QString("disk"));
-        REQUIRE((!f->values().contains("spec.cpus") && !f->values().contains("template")));
-        UPDRAFT_COMPARE(f->offers().value("copy_of").toStringList(), (QStringList{ "lab01", "lab02" }));
-        UPDRAFT_COMPARE(f->offers().value("network").toStringList(), QStringList{ "lab" });
-        f->set("network", "lab");
-        f->set("copy_of", "lab09");
-        w.desk.target()->setKind(TargetModel::Everyone);
-        UPDRAFT_COMPARE(w.desk.refusals()[0].toMap()["why"].toString(), QString("Has no VM “lab09”"));
-        f->set("copy_of", "lab07");
-        REQUIRE(f->problems().contains("copy_of")); // of itself
-        f->set("copy_of", "lab02");
-        const QString saved = w.dir.filePath("copy.json");
-        f->saveFile(saved);
-        f->openFile(saved);
-        UPDRAFT_COMPARE(f->values().value("copy_of").toString(), QString("lab02"));
-        const fleet::Command c = w.sent();
-        UPDRAFT_COMPARE(c.vms.vms[0].copyOf, std::string("lab02"));
-        REQUIRE((!c.vms.vms[0].spec && c.vms.vms[0].templateName.empty()));
+        UPDRAFT_COMPARE(vms->values().value("boot").toString(), QString("disk"));
+        REQUIRE((!vms->values().contains("spec.cpus") && !vms->values().contains("template")));
+        UPDRAFT_COMPARE(vms->offers().value("copy_of").toStringList(), (QStringList{ "lab01", "lab02" }));
+        UPDRAFT_COMPARE(vms->offers().value("network").toStringList(), QStringList{ "lab" });
+        vms->set("network", "lab");
+        vms->set("copy_of", "lab09");
+        world.desk.target()->setKind(TargetModel::Everyone);
+        UPDRAFT_COMPARE(world.desk.refusals()[0].toMap()["why"].toString(), QString("Has no VM “lab09”"));
+        vms->set("copy_of", "lab07");
+        REQUIRE(vms->problems().contains("copy_of")); // of itself
+        vms->set("copy_of", "lab02");
+        const QString saved = world.dir.filePath("copy.json");
+        vms->saveFile(saved);
+        vms->openFile(saved);
+        UPDRAFT_COMPARE(vms->values().value("copy_of").toString(), QString("lab02"));
+        const fleet::Command command = world.sent();
+        UPDRAFT_COMPARE(command.vms.vms[0].copyOf, std::string("lab02"));
+        REQUIRE((!command.vms.vms[0].spec && command.vms.vms[0].templateName.empty()));
     }
 
     void anImageIsFilledIn()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
+        ProvisioningWorld world;
+        auto* vms = world.vms();
 
         for (const auto& [field, value] :
         {
@@ -521,113 +524,113 @@ public:
             { "spec.arch", "arm64" }
         })
         {
-            f->set(field, value);
+            vms->set(field, value);
         }
 
-        REQUIRE((f->values().contains("spec.cpus") && !f->values().contains("template") &&
-                 f->values().value("boot") == "disk"));
-        w.desk.target()->setKind(TargetModel::Everyone);
-        REQUIRE_MESSAGE(w.desk.whyNot().contains("Disk image"),
-                        w.desk.whyNot().toStdString()); // never sent as an empty disk
-        f->set("image", "Debian 13");
-        REQUIRE(f->problems().contains("image"));
-        f->set("image", "debian-13");
-        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
-        const QString saved = w.dir.filePath("image.json");
-        f->saveFile(saved);
-        f->openFile(saved);
-        UPDRAFT_COMPARE(f->values().value("from").toString(), QString("image"));
-        const fleet::Command c = w.sent();
-        REQUIRE((c.vms.vms[0].image == "debian-13" && c.vms.vms[0].spec));
-        f->set("from", "spec");
-        REQUIRE(!f->values().contains("image"));
-        f->set("from", "from_vm");
-        REQUIRE_MESSAGE(f->problem().contains("Virtual machine"), f->problem().toStdString());
-        REQUIRE(!f->values().contains("spec.cpus"));
-        UPDRAFT_COMPARE(f->offers().value("from_vm").toStringList(), (QStringList{ "last one", "Windows 11", "Z" }));
-        f->set("hypervisor", "utm");
-        UPDRAFT_COMPARE(f->offers().value("from_vm").toStringList(), QStringList());
-        f->set("hypervisor", "fusion");
-        f->set("from_vm", "Windows 11");
+        REQUIRE((vms->values().contains("spec.cpus") && !vms->values().contains("template") &&
+                 vms->values().value("boot") == "disk"));
+        world.desk.target()->setKind(TargetModel::Everyone);
+        REQUIRE_MESSAGE(world.desk.whyNot().contains("Disk image"),
+                        world.desk.whyNot().toStdString()); // never sent as an empty disk
+        vms->set("image", "Debian 13");
+        REQUIRE(vms->problems().contains("image"));
+        vms->set("image", "debian-13");
+        UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+        const QString saved = world.dir.filePath("image.json");
+        vms->saveFile(saved);
+        vms->openFile(saved);
+        UPDRAFT_COMPARE(vms->values().value("from").toString(), QString("image"));
+        const fleet::Command command = world.sent();
+        REQUIRE((command.vms.vms[0].image == "debian-13" && command.vms.vms[0].spec));
+        vms->set("from", "spec");
+        REQUIRE(!vms->values().contains("image"));
+        vms->set("from", "from_vm");
+        REQUIRE_MESSAGE(vms->problem().contains("Virtual machine"), vms->problem().toStdString());
+        REQUIRE(!vms->values().contains("spec.cpus"));
+        UPDRAFT_COMPARE(vms->offers().value("from_vm").toStringList(), (QStringList{ "last one", "Windows 11", "Z" }));
+        vms->set("hypervisor", "utm");
+        UPDRAFT_COMPARE(vms->offers().value("from_vm").toStringList(), QStringList());
+        vms->set("hypervisor", "fusion");
+        vms->set("from_vm", "Windows 11");
         ProvisioningWorld other; // one command per world: the server hands out the first again until it is reported
-        const QString any = w.dir.filePath("any.json");
-        f->saveFile(any);
+        const QString any = world.dir.filePath("any.json");
+        vms->saveFile(any);
         other.vms()->openFile(any);
         UPDRAFT_COMPARE(other.sent().vms.vms[0].fromVm, std::string("Windows 11"));
     }
 
     void whatAVmLosesIsAgreedToForAnHour()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
-        f->set("op", "revert");
-        f->set("name", "lab01");
-        f->set("snapshot", "clean");
-        UPDRAFT_COMPARE(w.desk.periods()[w.desk.period()], QString("1 hour"));
-        UPDRAFT_COMPARE(w.desk.losses().size(), 1);
-        w.desk.target()->choose({ false, {}, { ProvisioningWorld::kHost.toStdString() } });
-        w.desk.goTo(SendDesk::Review);
-        REQUIRE(w.desk.whyNot().contains("lost"));
-        w.desk.setUnderstood(true);
-        f->set("snapshot", "older"); // agreed to for the other one
-        REQUIRE(!w.desk.understood());
-        w.desk.setPeriod(2);
-        UPDRAFT_COMPARE(w.desk.period(), 2); // a person may choose otherwise
-        f->set("op", "stop");
-        UPDRAFT_COMPARE(w.desk.periods()[w.desk.period()], QString("24 hours"));
-        f->set("op", "delete");
-        REQUIRE(f->loss().contains("lab01"));
-        w.desk.setPeriod(0);
-        w.desk.setUnderstood(true);
-        const fleet::Command c = w.sent();
-        REQUIRE(c.vms.vms[0].op == fleet::VmEntry::Op::Delete);
-        REQUIRE(c.expires - base::Time::now() <= std::chrono::minutes(60));
+        ProvisioningWorld world;
+        auto* vms = world.vms();
+        vms->set("op", "revert");
+        vms->set("name", "lab01");
+        vms->set("snapshot", "clean");
+        UPDRAFT_COMPARE(world.desk.periods()[world.desk.period()], QString("1 hour"));
+        UPDRAFT_COMPARE(world.desk.losses().size(), 1);
+        world.desk.target()->choose({ false, {}, { ProvisioningWorld::kHost.toStdString() } });
+        world.desk.goTo(SendDesk::Review);
+        REQUIRE(world.desk.whyNot().contains("lost"));
+        world.desk.setUnderstood(true);
+        vms->set("snapshot", "older"); // agreed to for the other one
+        REQUIRE(!world.desk.understood());
+        world.desk.setPeriod(2);
+        UPDRAFT_COMPARE(world.desk.period(), 2); // a person may choose otherwise
+        vms->set("op", "stop");
+        UPDRAFT_COMPARE(world.desk.periods()[world.desk.period()], QString("24 hours"));
+        vms->set("op", "delete");
+        REQUIRE(vms->loss().contains("lab01"));
+        world.desk.setPeriod(0);
+        world.desk.setUnderstood(true);
+        const fleet::Command command = world.sent();
+        REQUIRE(command.vms.vms[0].op == fleet::VmEntry::Op::Delete);
+        REQUIRE(command.expires - base::Time::now() <= std::chrono::minutes(60));
     }
 
     void manyLossesAreSummedUpByName()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
-        f->set("op", "delete");
+        ProvisioningWorld world;
+        auto* vms = world.vms();
+        vms->set("op", "delete");
 
         for (const char* name : { "a1", "a2", "a3", "a4", "a5" })
         {
             if (QString(name) != "a1")
             {
-                f->add();
+                vms->add();
             }
 
-            f->set("name", name);
+            vms->set("name", name);
         }
 
-        UPDRAFT_COMPARE(f->losses().size(), 1);
-        REQUIRE(f->losses()[0].contains("a1, a2, a3, a4, a5"));
-        UPDRAFT_COMPARE(f->sentence(), QString("5 virtual machines. Delete: 5"));
-        f->set("op", "start");
-        UPDRAFT_COMPARE(f->sentence(), QString("5 virtual machines. Start: 1; Delete: 4"));
+        UPDRAFT_COMPARE(vms->losses().size(), 1);
+        REQUIRE(vms->losses()[0].contains("a1, a2, a3, a4, a5"));
+        UPDRAFT_COMPARE(vms->sentence(), QString("5 virtual machines. Delete: 5"));
+        vms->set("op", "start");
+        UPDRAFT_COMPARE(vms->sentence(), QString("5 virtual machines. Start: 1; Delete: 4"));
     }
 
     void onlyWhatIsKnownIsRefused()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
-        w.desk.target()->setKind(TargetModel::Everyone);
+        ProvisioningWorld world;
+        auto* vms = world.vms();
+        world.desk.target()->setKind(TargetModel::Everyone);
         const auto why = [&]
         {
-            return w.desk.refusals().isEmpty() ? QString() : w.desk.refusals()[0].toMap()["why"].toString();
+            return world.desk.refusals().isEmpty() ? QString() : world.desk.refusals()[0].toMap()["why"].toString();
         };
 
-        f->set("op", "stop");
-        f->set("name", "lab01");
+        vms->set("op", "stop");
+        vms->set("name", "lab01");
         UPDRAFT_COMPARE(why(), QString()); // Lobby says nothing about VMs: unknown is not refused
-        f->set("name", "lab09");
+        vms->set("name", "lab09");
         UPDRAFT_COMPARE(why(), QString("Has no VM “lab09”"));
-        UPDRAFT_COMPARE(w.desk.refusals().size(), 1);
-        f->set("op", "create");
+        UPDRAFT_COMPARE(world.desk.refusals().size(), 1);
+        vms->set("op", "create");
         UPDRAFT_COMPARE(why(), QString());
-        f->set("name", "lab02");
+        vms->set("name", "lab02");
         UPDRAFT_COMPARE(why(), QString("Already has a VM “lab02”"));
-        f->set("op", "snapshot");
+        vms->set("op", "snapshot");
         UPDRAFT_COMPARE(why(), QString("Takes no snapshots of “lab02”"));
 
         const QJsonObject more
@@ -642,23 +645,23 @@ public:
             }
         }; // it could not list them all
 
-        f->set("name", "lab33");
-        UPDRAFT_COMPARE(f->refusal(more), QString());
+        vms->set("name", "lab33");
+        UPDRAFT_COMPARE(vms->refusal(more), QString());
     }
 
     void vmFilesGoBackAndForth()
     {
-        ProvisioningWorld w;
-        auto* f = w.vms();
+        ProvisioningWorld world;
+        auto* vms = world.vms();
         const QByteArray list =
             R"([{"op":"create","name":"lab07","hypervisor":"utm","template":"base","mac":"52:54:00:00:00:07","network":"lab","boot":"disk","start":false},
             {"op":"create","name":"lab08","hypervisor":"libvirt","spec":{"arch":"amd64","cpus":4,"memory_mib":4096,"disk_gib":64,"guest":"windows"},"mac":"52:54:00:00:00:08","network":"lab"},
             {"op":"revert","name":"lab01","snapshot":"clean"}])";
-        f->openFile(w.file("vms.json", R"({"vms":)" + list + "}"));
-        UPDRAFT_COMPARE(f->records()->count(), 3);
-        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
-        const QString saved = w.dir.filePath("saved.json");
-        f->saveFile(saved);
+        vms->openFile(world.file("vms.json", R"({"vms":)" + list + "}"));
+        UPDRAFT_COMPARE(vms->records()->count(), 3);
+        UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+        const QString saved = world.dir.filePath("saved.json");
+        vms->saveFile(saved);
         fleet::Vms was;
         fleet::Vms is;
         std::string why;
@@ -668,9 +671,9 @@ public:
 
         for (const char* bad : { "{", R"({"vms":[]})", R"({"vms":[{"op":"reboot","name":"a"}]})" })
         {
-            f->openFile(w.file("bad.json", bad));
-            REQUIRE_MESSAGE(f->noteBad(), bad);
-            UPDRAFT_COMPARE(f->records()->count(), 3);
+            vms->openFile(world.file("bad.json", bad));
+            REQUIRE_MESSAGE(vms->noteBad(), bad);
+            UPDRAFT_COMPARE(vms->records()->count(), 3);
         }
     }
 
@@ -678,19 +681,20 @@ public:
     // to trust.
     void filesFetchedBeforeAreOffered()
     {
-        ProvisioningWorld w;
-        auto* f = w.netboot();
-        f->setCommands(QJsonArray
+        ProvisioningWorld world;
+        auto* netboot = world.netboot();
+        netboot->setCommands(QJsonArray
         {
             QJsonObject{ { "action", "fetch" }, { "file", "linux" } },
             QJsonObject{ { "action", "fetch" }, { "file", "agent_1.0.deb" } },
             QJsonObject{ { "action", "fetch" }, { "file", "../x" } }
         });
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("known").toStringList(), (QStringList{ "agent_1.0.deb", "linux" }));
-        UPDRAFT_COMPARE(f->files()->rows()[2].value("known").toStringList(), QStringList{ "agent_1.0.deb" });
-        f->take("kernel", "linux");
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("name").toString(), QString("linux"));
-        UPDRAFT_COMPARE(f->files()->rows()[0].value("sha").toString(), QString());
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("known").toStringList(),
+                        (QStringList{ "agent_1.0.deb", "linux" }));
+        UPDRAFT_COMPARE(netboot->files()->rows()[2].value("known").toStringList(), QStringList{ "agent_1.0.deb" });
+        netboot->take("kernel", "linux");
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("name").toString(), QString("linux"));
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("sha").toString(), QString());
     }
 };
 

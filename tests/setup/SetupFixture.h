@@ -41,26 +41,26 @@ inline bool buildHelloPackage(const std::string& outPath, std::string* why)
     co.target = *uds::Target::parse("linux-x64");
 #endif
     co.payloadDir = example + "/payload";
-    const auto r = uds::compileFile(example + "/hello.uds", co);
+    const auto compiled = uds::compileFile(example + "/hello.uds", co);
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
-        std::vector<std::string> l;
+        std::vector<std::string> list;
 
-        for (const auto& d : r.diagnostics)
+        for (const auto& d : compiled.diagnostics)
         {
-            ::updraft::test::ListOps::append(l, { d.toString() });
+            ::updraft::test::ListOps::append(list, { d.toString() });
         }
 
-        *why = ::updraft::base::Text::join(l, std::string(1, '\n'));
+        *why = ::updraft::base::Text::join(list, std::string(1, '\n'));
         return false;
     }
 
-    pkg::PackageInfo info{ 1, r.program->product, r.program->version, co.target.id() };
-    const auto b = pkg::Package::build((outPath), info, r.program->dump(), {}, co.payloadDir);
-    if (!b)
+    pkg::PackageInfo info{ 1, compiled.program->product, compiled.program->version, co.target.id() };
+    const auto built = pkg::Package::build((outPath), info, compiled.program->dump(), {}, co.payloadDir);
+    if (!built)
     {
-        *why = b.error().message;
+        *why = built.error().message;
         return false;
     }
 
@@ -81,26 +81,26 @@ inline bool buildPackageFrom(const std::string& script, const std::string& paylo
     co.target = *uds::Target::parse("linux-x64");
 #endif
     co.payloadDir = payloadDir;
-    const auto r = uds::compileSource("t.uds", script, co);
+    const auto compiled = uds::compileSource("t.uds", script, co);
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
-        std::vector<std::string> l;
+        std::vector<std::string> list;
 
-        for (const auto& d : r.diagnostics)
+        for (const auto& d : compiled.diagnostics)
         {
-            ::updraft::test::ListOps::append(l, { d.toString() });
+            ::updraft::test::ListOps::append(list, { d.toString() });
         }
 
-        *why = ::updraft::base::Text::join(l, std::string(1, '\n'));
+        *why = ::updraft::base::Text::join(list, std::string(1, '\n'));
         return false;
     }
 
-    pkg::PackageInfo info{ 1, r.program->product, r.program->version, co.target.id() };
-    const auto b = pkg::Package::build((outPath), info, r.program->dump(), {}, (payloadDir));
-    if (!b)
+    pkg::PackageInfo info{ 1, compiled.program->product, compiled.program->version, co.target.id() };
+    const auto built = pkg::Package::build((outPath), info, compiled.program->dump(), {}, (payloadDir));
+    if (!built)
     {
-        *why = b.error().message;
+        *why = built.error().message;
         return false;
     }
 

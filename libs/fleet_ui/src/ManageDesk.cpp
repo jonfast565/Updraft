@@ -92,17 +92,18 @@ void ManageDesk::setWatched(bool on)
 
 fleet::BuiltCommand ManageDesk::command(const fleet::SessionGrant& common, std::int64_t lastSerial)
 {
-    fleet::ManageGrant g;
-    static_cast<fleet::SessionGrant&>(g) = common;
-    g.control = m_askControl;
-    return fleet::CommandBuilder::buildManage(g, m_machine.toStdString(), base::Time::now(), lastSerial, waitMinutes());
+    fleet::ManageGrant grant;
+    static_cast<fleet::SessionGrant&>(grant) = common;
+    grant.control = m_askControl;
+    return fleet::CommandBuilder::buildManage(grant, m_machine.toStdString(), base::Time::now(), lastSerial,
+                                              waitMinutes());
 }
 
 manage::ViewerSession::Events ManageDesk::events()
 {
     const int turn = this->turn();
-    manage::ViewerSession::Events e;
-    e.answered = [this, turn](const std::string& key, const std::string& code, bool known)
+    manage::ViewerSession::Events events;
+    events.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
         auto when = [this, key, code, known]
         {
@@ -112,7 +113,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.welcome = [this, turn](const manage::Messages::Welcome& w)
+    events.welcome = [this, turn](const manage::Messages::Welcome& w)
     {
         auto when = [this, w]
         {
@@ -122,7 +123,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.services = [this, turn](std::vector<manage::Service> all, const std::string& reason)
+    events.services = [this, turn](std::vector<manage::Service> all, const std::string& reason)
     {
         auto when = [this, all = std::move(all), reason]
         {
@@ -133,7 +134,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.processes = [this, turn](manage::ViewerSession::Processes all, const std::string& reason)
+    events.processes = [this, turn](manage::ViewerSession::Processes all, const std::string& reason)
     {
         auto when = [this, all = std::move(all), reason]
         {
@@ -144,7 +145,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.sources = [this, turn](std::vector<std::string> all, const std::string&)
+    events.sources = [this, turn](std::vector<std::string> all, const std::string&)
     {
         auto when = [this, all = std::move(all)]
         {
@@ -154,7 +155,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.lines = [this, turn](manage::Messages::Lines lines, std::size_t bytes)
+    events.lines = [this, turn](manage::Messages::Lines lines, std::size_t bytes)
     {
         auto when = [this, lines = std::move(lines), bytes]
         {
@@ -165,7 +166,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.searched = [this, turn](const manage::Messages::Progress& p)
+    events.searched = [this, turn](const manage::Messages::Progress& p)
     {
         auto when = [this, p]
         {
@@ -175,7 +176,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.done = [this, turn](std::uint32_t id, const std::string& reason)
+    events.done = [this, turn](std::uint32_t id, const std::string& reason)
     {
         auto when = [this, id, reason]
         {
@@ -185,7 +186,7 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    e.ended = [this, turn](const std::string& reason)
+    events.ended = [this, turn](const std::string& reason)
     {
         auto when = [this, reason]
         {
@@ -195,18 +196,18 @@ manage::ViewerSession::Events ManageDesk::events()
         later(turn, std::move(when));
     };
 
-    return e;
+    return events;
 }
 
 void ManageDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant& g,
                            sealed::Handshake::KeyPair keys, const std::string& knownKey)
 {
-    manage::ViewerSession::Options o;
-    o.session = g.session;
-    o.machineId = m_machine.toStdString();
-    o.keys = std::move(keys);
-    o.expectedKey = knownKey;
-    m_session = std::make_unique<manage::ViewerSession>(std::move(link), std::move(o), events());
+    manage::ViewerSession::Options options;
+    options.session = g.session;
+    options.machineId = m_machine.toStdString();
+    options.keys = std::move(keys);
+    options.expectedKey = knownKey;
+    m_session = std::make_unique<manage::ViewerSession>(std::move(link), std::move(options), events());
     m_session->start();
     say(tr("Waiting for %1. %2").arg(m_name, whenTold()), 1);
     setHint(waitingHint());
@@ -373,15 +374,15 @@ void ManageDesk::showPeoples()
 
 void ManageDesk::letPeople(bool on)
 {
-    const auto s = m_services.one();
+    const auto one = m_services.one();
 
-    if (!s || !m_services.peoplesAct()[QStringLiteral("why")].toString().isEmpty())
+    if (!one || !m_services.peoplesAct()[QStringLiteral("why")].toString().isEmpty())
     {
         return;
     }
 
-    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(s->name));
-    const auto go = [this, on, id = QString::fromStdString(s->name)]
+    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(one->name));
+    const auto go = [this, on, id = QString::fromStdString(one->name)]
     {
         m_settings.freshOf(m_machine, QStringLiteral("self_service.services"),
                            [this, on, id = id.toStdString(), machine = m_machine](const base::Json& now)
@@ -440,14 +441,14 @@ void ManageDesk::act(const QString& op)
 
 void ManageDesk::actOnService(const QString& op)
 {
-    const auto s = m_services.one();
+    const auto one = m_services.one();
 
-    if (!s)
+    if (!one)
     {
         return;
     }
 
-    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(s->name));
+    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(one->name));
 
     struct Kind
     {
@@ -500,42 +501,43 @@ void ManageDesk::actOnService(const QString& op)
         return;
     }
 
-    const Kind k = *it;
-    const auto go = [this, k, name, id = s->name]
+    const Kind kind = *it;
+    const auto go = [this, kind, name, id = one->name]
     {
         const auto send = [&]
         {
-            return m_session->act(k.op, id);
+            return m_session->act(kind.op, id);
         };
 
-        doIt(k.doing.arg(name), k.done.arg(name), send);
+        doIt(kind.doing.arg(name), kind.done.arg(name), send);
     };
 
-    if (k.title.isEmpty())
+    if (kind.title.isEmpty())
     {
         return go();
     }
 
-    sure()->ask({ k.title.arg(name, m_name), k.words, k.verb }, go);
+    sure()->ask({ kind.title.arg(name, m_name), kind.words, kind.verb }, go);
 }
 
 void ManageDesk::actOnProcess(bool force)
 {
-    const auto p = m_processes.one();
+    const auto one = m_processes.one();
 
-    if (!p)
+    if (!one)
     {
         return;
     }
 
-    const QString name = tr("%1 (%2)").arg(QString::fromStdString(fleet::ApproverLabel::revealed(p->name))).arg(p->pid);
+    const QString name =
+        tr("%1 (%2)").arg(QString::fromStdString(fleet::ApproverLabel::revealed(one->name))).arg(one->pid);
     sure()->ask(
         {
             (force ? tr("Kill %1 on %2?") : tr("End %1 on %2?")).arg(name, m_name),
             force ? tr("It can't save anything first.") : tr("It is asked to end. On Windows it is ended at once."),
             force ? tr("Kill") : tr("End")
         },
-        [this, force, name, pid = p->pid, started = p->started]
+        [this, force, name, pid = one->pid, started = one->started]
         {
             const auto send = [&]
             {
@@ -548,14 +550,14 @@ void ManageDesk::actOnProcess(bool force)
 
 void ManageDesk::showLogOf()
 {
-    const auto s = m_services.one();
+    const auto one = m_services.one();
 
-    if (!s)
+    if (!one)
     {
         return;
     }
 
-    m_log.setSource(QString::fromStdString(s->name));
+    m_log.setSource(QString::fromStdString(one->name));
     m_tab = Log;
     m_log.search();
     emit changed();

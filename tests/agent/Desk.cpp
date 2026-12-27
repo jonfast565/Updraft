@@ -36,10 +36,10 @@ void Desk::start(const BackgroundFact<updraft::DiskReport>::Collect& disks)
 
 updraft::DiskReport Desk::twoDisks()
 {
-    updraft::DiskReport r;
-    r.add("/", true, 100, 95);
+    updraft::DiskReport report;
+    report.add("/", true, 100, 95);
 
-    r.disks =
+    report.disks =
     {
         {
             "sda",
@@ -50,18 +50,18 @@ updraft::DiskReport Desk::twoDisks()
         }
     };
 
-    return r;
+    return report;
 }
 
 updraft::base::Json Desk::known()
 {
-    updraft::base::Json h;
+    updraft::base::Json json;
     const auto done = [&]
     {
-        h = health();
-        return h["at"].isString();
+        json = health();
+        return json["at"].isString();
     };
 
     CHECK(updraft::test::Wait::waitFor(done, 20000));
-    return h;
+    return json;
 }

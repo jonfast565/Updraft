@@ -25,11 +25,11 @@ bool DeskRelay::start(const Options& o, const updraft::http::HttpServer::Options
         return false;
     }
 
-    RelayServer::Options r;
-    m_agentKey = r.agentKey = updraft::base::Crypto::randomBytes(32);
-    r.offers = o.offers;
-    m_viewerKey = r.viewerKey = updraft::base::Crypto::randomBytes(32);
-    m_relay = std::make_unique<Relay>(r);
+    RelayServer::Options options;
+    m_agentKey = options.agentKey = updraft::base::Crypto::randomBytes(32);
+    options.offers = o.offers;
+    m_viewerKey = options.viewerKey = updraft::base::Crypto::randomBytes(32);
+    m_relay = std::make_unique<Relay>(options);
     m_shared = o.on;
     m_tls = !http.tlsCert.empty();
     m_url = o.url;
@@ -39,11 +39,11 @@ bool DeskRelay::start(const Options& o, const updraft::http::HttpServer::Options
         return true;
     }
 
-    r.bindAddress = http.bindAddress;
-    r.port = std::uint16_t(o.port);
-    r.tlsCert = http.tlsCert;
-    r.tlsKey = http.tlsKey;
-    m_door = std::make_unique<RelayServer>(std::move(r), *m_relay);
+    options.bindAddress = http.bindAddress;
+    options.port = std::uint16_t(o.port);
+    options.tlsCert = http.tlsCert;
+    options.tlsKey = http.tlsKey;
+    m_door = std::make_unique<RelayServer>(std::move(options), *m_relay);
 
     if (m_door->start(err))
     {
@@ -162,20 +162,20 @@ void DeskRelay::recheck(const std::function<bool(const Holder&)>& stillAllowed)
 
 updraft::base::Json DeskRelay::describe(std::uint16_t serverPort) const
 {
-    updraft::base::Json o;
-    o.set("enabled", on());
+    updraft::base::Json json;
+    json.set("enabled", on());
 
     if (!on())
     {
-        return o;
+        return json;
     }
 
-    o.set("scheme", scheme()).set("port", int(m_door ? ownPort() : serverPort));
+    json.set("scheme", scheme()).set("port", int(m_door ? ownPort() : serverPort));
 
     if (!m_url.empty())
     {
-        o.set("url", m_url);
+        json.set("url", m_url);
     }
 
-    return o;
+    return json;
 }

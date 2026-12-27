@@ -27,14 +27,14 @@ SessionWindows::~SessionWindows()
 
 SessionWindows::Open SessionWindows::make(CommandAction kind, const QString& machine, const QString& name)
 {
-    Open o;
+    Open open;
     const char* file = nullptr;
     const char* place = nullptr;
     QVariant desk;
     const auto use = [&]<class Desk>(std::unique_ptr<Desk> d, const char* itsFile, const char* itsPlace)
     {
         desk = QVariant::fromValue(d.get());
-        o.desk = std::move(d);
+        open.desk = std::move(d);
         file = itsFile;
         place = itsPlace;
     };
@@ -52,18 +52,18 @@ SessionWindows::Open SessionWindows::make(CommandAction kind, const QString& mac
         use(std::make_unique<DesktopDesk>(m_core, machine, name, m_settings), "DesktopMain", "windows/desktop");
     }
 
-    o.window = quick_style::Engine::shared().window("Updraft.Fleet", file, { { QStringLiteral("desk"), desk } });
-    o.window->setIcon(ui_style::fleetIcon());
-    quick_style::WindowPlace::keep(m_places, place, *o.window);
-    connect(o.window.get(), &QWindow::activeChanged, o.desk.get(),
-            [w = o.window.get(), d = o.desk.get()]
+    open.window = quick_style::Engine::shared().window("Updraft.Fleet", file, { { QStringLiteral("desk"), desk } });
+    open.window->setIcon(ui_style::fleetIcon());
+    quick_style::WindowPlace::keep(m_places, place, *open.window);
+    connect(open.window.get(), &QWindow::activeChanged, open.desk.get(),
+            [w = open.window.get(), d = open.desk.get()]
             {
                 if (w->isActive())
                 {
                     d->lookedAt();
                 }
             });
-    return o;
+    return open;
 }
 
 void SessionWindows::open(CommandAction kind, const QString& machine, const QString& name)

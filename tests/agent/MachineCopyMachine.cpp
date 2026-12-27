@@ -26,13 +26,13 @@ AgentConfig MachineCopyMachine::start(const std::string& hardware, bool starting
         said.push_back(m);
     };
 
-    const auto c = CentralSettings::load(file, &why, log, starting, hardware);
-    REQUIRE_MESSAGE(c, why);
+    const auto settings = CentralSettings::load(file, &why, log, starting, hardware);
+    REQUIRE_MESSAGE(settings, why);
 
     if (starting)
     {
-        MachineCopy::remember(*c, hardware);
+        MachineCopy::remember(*settings, hardware);
     }
 
-    return *c;
+    return *settings;
 }

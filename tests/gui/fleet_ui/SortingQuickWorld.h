@@ -31,17 +31,17 @@ struct SortingQuickWorld : test::FleetPeople
     static base::Json json(const char* text)
     {
         std::string why;
-        const auto j = base::Json::parse(text, &why);
-        REQUIRE_MESSAGE(j, why);
-        return *j;
+        const auto parsed = base::Json::parse(text, &why);
+        REQUIRE_MESSAGE(parsed, why);
+        return *parsed;
     }
 
     void put(const std::string& path, const char* name, const base::Json& list, const std::string& token)
     {
-        const auto a =
+        const auto answer =
             s.call("PUT", path, token,
                    base::Json().set(name, list).set("revision", s.call("GET", path, token).body["revision"]));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 
     // Three machines, two categories with values and two smart groups. Alice has a second factor from here on.

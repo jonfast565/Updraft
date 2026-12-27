@@ -40,8 +40,8 @@ const char* const kUsageText =
 
 CommandLine RolloutCommand::options()
 {
-    CommandLine p("updraftctl fleet rollout", "Staged rollouts: rings that advance only when you approve them");
-    p.add({ "server", "url", "create: the fleet server this rollout is judged by", "" })
+    CommandLine line("updraftctl fleet rollout", "Staged rollouts: rings that advance only when you approve them");
+    line.add({ "server", "url", "create: the fleet server this rollout is judged by", "" })
         .add(
             {
                 "token-file", "file",
@@ -78,25 +78,25 @@ CommandLine RolloutCommand::options()
         .add({ "dry-run", "", "advance: say what would be approved, and stop", "" })
         .add({ "json", "", "show: print JSON", "" })
         .positionals(1, 2, "create|edit|list|show|advance|recall|delete [ID]");
-    TrustOption::add(&p);
-    PackagesOption::add(&p);
-    return p;
+    TrustOption::add(&line);
+    PackagesOption::add(&line);
+    return line;
 }
 
 int RolloutCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n" << kUsageText;
         return RolloutVerbs::kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kUsageText << "\n" << p.helpText();
+        std::cout << kUsageText << "\n" << line.helpText();
         return RolloutVerbs::kOk;
     }
 
@@ -134,7 +134,7 @@ int RolloutCommand::run(const std::vector<std::string>& args)
         }
     };
 
-    const auto verb = kVerbs.find(p.positional()[0]);
+    const auto verb = kVerbs.find(line.positional()[0]);
 
     if (verb == kVerbs.end())
     {
@@ -144,9 +144,9 @@ int RolloutCommand::run(const std::vector<std::string>& args)
 
     if (verb->first == "create")
     {
-        FleetProfile::fill(&p); // the others ask the plan's own server
+        FleetProfile::fill(&line); // the others ask the plan's own server
     }
 
-    RolloutVerbs verbs(p);
+    RolloutVerbs verbs(line);
     return (verbs.*verb->second)();
 }

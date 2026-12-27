@@ -27,10 +27,10 @@ bool LaunchServices::load(const std::string& root, Json* out, std::string* err)
     std::string why;
 
     const auto text = base::Fs::readFile(standIn(root), 16u << 20, &why);
-    const auto j = text ? Json::parse(*text, &why) : std::nullopt;
-    if (j && j->isObject())
+    const auto parsed = text ? Json::parse(*text, &why) : std::nullopt;
+    if (parsed && parsed->isObject())
     {
-        *out = *j;
+        *out = *parsed;
         return true;
     }
 
@@ -55,14 +55,14 @@ bool LaunchServices::registerApp(const std::string& root, const std::string& app
         return nativeRegister(appPath, err);
     }
 
-    Json o;
+    Json json;
 
-    if (!load(root, &o, err))
+    if (!load(root, &json, err))
     {
         return false;
     }
 
-    Json reg = o["registered"].isArray() ? o["registered"] : Json(Json::Array{});
+    Json reg = json["registered"].isArray() ? json["registered"] : Json(Json::Array{});
     bool known = false;
 
     for (const Json& p : reg.array())
@@ -75,8 +75,8 @@ bool LaunchServices::registerApp(const std::string& root, const std::string& app
         reg.push(appPath);
     }
 
-    o.set("registered", std::move(reg));
-    return save(root, o, err);
+    json.set("registered", std::move(reg));
+    return save(root, json, err);
 }
 
 std::string LaunchServices::defaultHandler(const std::string& root, const std::string& ext)
@@ -86,14 +86,14 @@ std::string LaunchServices::defaultHandler(const std::string& root, const std::s
         return nativeDefault(ext);
     }
 
-    Json o;
+    Json json;
 
-    if (!load(root, &o, nullptr))
+    if (!load(root, &json, nullptr))
     {
         return {};
     }
 
-    return o["defaults"][Text::lowerUnicode(ext)].asString();
+    return json["defaults"][Text::lowerUnicode(ext)].asString();
 }
 
 bool LaunchServices::setDefaultHandler(const std::string& root, const std::string& ext, const std::string& bundleId,
@@ -109,14 +109,14 @@ bool LaunchServices::setDefaultHandler(const std::string& root, const std::strin
         return nativeSetDefault(ext, bundleId, err, pending);
     }
 
-    Json o;
+    Json json;
 
-    if (!load(root, &o, err))
+    if (!load(root, &json, err))
     {
         return false;
     }
 
-    Json::Object entries = o["defaults"].object(); // empty when absent
+    Json::Object entries = json["defaults"].object(); // empty when absent
 
     if (bundleId.empty())
     {
@@ -127,8 +127,8 @@ bool LaunchServices::setDefaultHandler(const std::string& root, const std::strin
         entries[Text::lowerUnicode(ext)] = bundleId;
     }
 
-    o.set("defaults", Json(std::move(entries)));
-    return save(root, o, err);
+    json.set("defaults", Json(std::move(entries)));
+    return save(root, json, err);
 }
 
 Json LaunchServices::undoDefault(const std::string& root, const std::string& ext, const std::string& previous)

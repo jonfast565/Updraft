@@ -31,15 +31,15 @@ constexpr std::size_t kMaxAnswer = CarriedProof::kMaxBytes;
 
 bool ActivationClient::allowedUrl(const std::string& text)
 {
-    const auto u = base::Url::parse(text);
+    const auto url = base::Url::parse(text);
 
-    if (!u || u->host().empty())
+    if (!url || url->host().empty())
     {
         return false;
     }
 
-    const bool local = u->host() == "localhost" || u->host() == "127.0.0.1";
-    return u->scheme() == "https" || (u->scheme() == "http" && local);
+    const bool local = url->host() == "localhost" || url->host() == "127.0.0.1";
+    return url->scheme() == "https" || (url->scheme() == "http" && local);
 }
 
 // Server text shown to the user: one line, no control characters, bounded (300 UTF-16 units).
@@ -81,18 +81,18 @@ std::string ActivationClient::cleanMessage(const std::string& s)
 
 ActivationOutcome ActivationClient::outcome(ActivationOutcome::Status st, const std::string& message)
 {
-    ActivationOutcome o;
-    o.status = st;
-    o.message = message;
-    return o;
+    ActivationOutcome outcome;
+    outcome.status = st;
+    outcome.message = message;
+    return outcome;
 }
 
 // A JSON number as the value text the script gets: six significant digits (Qt's number format), whatever the C locale.
 std::string ActivationClient::numberText(double d)
 {
     char buf[64];
-    const auto r = std::to_chars(buf, buf + sizeof buf, d, std::chars_format::general, 6);
-    return std::string(buf, r.ptr);
+    const auto result = std::to_chars(buf, buf + sizeof buf, d, std::chars_format::general, 6);
+    return std::string(buf, result.ptr);
 }
 
 ActivationClient::ActivationClient(io::HttpClient& http)
@@ -119,14 +119,14 @@ std::string ActivationClient::keyHash(const std::string& key)
 
 std::string ActivationClient::maskKey(const std::string& key)
 {
-    const std::u16string k = Text::toUtf16(Text::trimmedUnicode(key));
+    const std::u16string wide = Text::toUtf16(Text::trimmedUnicode(key));
 
-    if (k.size() < 12)
+    if (wide.size() < 12)
     {
         return "••••";
     }
 
-    return Text::fromUtf16(k.substr(0, 4)) + "…" + Text::fromUtf16(k.substr(k.size() - 4));
+    return Text::fromUtf16(wide.substr(0, 4)) + "…" + Text::fromUtf16(wide.substr(wide.size() - 4));
 }
 
 std::string ActivationClient::requestBody(const Request& r, const std::string& nonce)
@@ -171,27 +171,27 @@ void ActivationClient::start(const Request& r, std::function<void(const Activati
     req.timeoutMs = r.timeoutSec * 1000;
     req.body = requestBody(r, m_nonce); // never followed elsewhere: the backends do not redirect
     m_answer = Answer{};
-    io::HttpClient::Handlers h;
-    h.onResponse = [this](const io::HttpResponse& resp)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [this](const io::HttpResponse& resp)
     {
         m_answer.head = resp;
         return true;
     };
 
-    h.onData = [this](std::string_view chunk)
+    handlers.onData = [this](std::string_view chunk)
     {
         m_answer.body.append(chunk);
         m_answer.tooLarge = m_answer.body.size() > kMaxAnswer;
         return !m_answer.tooLarge;
     };
 
-    h.onDone = [this](const base::Error* e)
+    handlers.onDone = [this](const base::Error* e)
     {
         const auto call = std::move(m_call);
         finish(evaluate(e, call && call->timedOut()));
     };
 
-    m_call = m_http.send(std::move(req), std::move(h));
+    m_call = m_http.send(std::move(req), std::move(handlers));
 }
 
 ActivationOutcome ActivationClient::evaluate(const base::Error* error, bool timedOut) const
@@ -253,28 +253,28 @@ ActivationOutcome ActivationClient::evaluateBody(const Request& r, const std::st
         return outcome(ActivationOutcome::Untrusted, "The activation server's answer could not be read.");
     }
 
-    const Json& o = *doc;
+    const Json& json = *doc;
 
-    if (!o["nonce"].isString() || o["nonce"].asString() != nonce)
+    if (!json["nonce"].isString() || json["nonce"].asString() != nonce)
     {
         return outcome(ActivationOutcome::Untrusted, "The activation server's answer does not belong to this request.");
     }
 
-    const std::string message = cleanMessage(o["message"].isString() ? o["message"].asString() : std::string());
+    const std::string message = cleanMessage(json["message"].isString() ? json["message"].asString() : std::string());
 
-    if (!o["ok"].asBool())
+    if (!json["ok"].asBool())
     {
         return outcome(ActivationOutcome::Refused, message.empty() ? "The license key was not accepted." : message);
     }
 
     ActivationOutcome ok = outcome(ActivationOutcome::Approved, message);
 
-    if (!o["values"].isObject())
+    if (!json["values"].isObject())
     {
         return ok;
     }
 
-    for (const auto& [key, value] : o["values"].object())
+    for (const auto& [key, value] : json["values"].object())
     {
         const std::string name = Text::upperUnicode(key);
 
@@ -283,17 +283,17 @@ ActivationOutcome ActivationClient::evaluateBody(const Request& r, const std::st
             continue; // only what the script asked for
         }
 
-        const std::string v = value.isNumber()   ? numberText(value.asNumber())
-                              : value.isString() ? value.asString()
-                                                 : std::string();
+        const std::string currentNumberText = value.isNumber()   ? numberText(value.asNumber())
+                                              : value.isString() ? value.asString()
+                                                                 : std::string();
 
-        if (uds::SystemRules::hasControlChars(v) || Text::utf16Length(v) > 4096)
+        if (uds::SystemRules::hasControlChars(currentNumberText) || Text::utf16Length(currentNumberText) > 4096)
         {
             return outcome(ActivationOutcome::Untrusted,
                            "The activation server sent an unusable value for " + name + ".");
         }
 
-        ok.values[name] = v;
+        ok.values[name] = currentNumberText;
     }
 
     return ok;
@@ -314,7 +314,7 @@ ActivationOutcome ActivationClient::run(const Request& r)
 {
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
-    ActivationClient c(http);
+    ActivationClient client(http);
     ActivationOutcome result;
     bool finished = false;
     const auto done = [&](const ActivationOutcome& o)
@@ -324,7 +324,7 @@ ActivationOutcome ActivationClient::run(const Request& r)
         loop.stop();
     };
 
-    c.start(r, done);
+    client.start(r, done);
 
     if (!finished)
     {

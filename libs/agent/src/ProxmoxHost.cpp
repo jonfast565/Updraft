@@ -46,8 +46,8 @@ std::string ProxmoxHost::textOf(const Json& v)
         return v.asString();
     }
 
-    const auto n = v.integer();
-    return n ? std::to_string(*n) : std::string();
+    const auto number = v.integer();
+    return number ? std::to_string(*number) : std::string();
 }
 
 bool ProxmoxHost::isUuid(std::string_view s)
@@ -322,11 +322,11 @@ std::int64_t ProxmoxHost::diskBytes(const Json& config)
                 continue;
             }
 
-            const auto n = number(std::string_view(part).substr(5, part.size() - 6), 1, kHighestVmid);
+            const auto currentNumber = number(std::string_view(part).substr(5, part.size() - 6), 1, kHighestVmid);
             const std::size_t unit = std::string_view("KMGT").find(part.back());
-            if (n && unit != std::string_view::npos && (unit < 3 || *n < 1024))
+            if (currentNumber && unit != std::string_view::npos && (unit < 3 || *currentNumber < 1024))
             {
-                most = std::max(most, std::int64_t(*n) << (10 * (unit + 1)));
+                most = std::max(most, std::int64_t(*currentNumber) << (10 * (unit + 1)));
             }
         }
     }
@@ -338,17 +338,17 @@ std::int64_t ProxmoxHost::diskBytes(const Json& config)
 // Those on the configured node that the token may see.
 std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string* why)
 {
-    const auto r = m_api.get(nodePath() + "/qemu");
+    const auto api = m_api.get(nodePath() + "/qemu");
 
-    if (!r.ok() || !r.data.isArray())
+    if (!api.ok() || !api.data.isArray())
     {
-        *why = r.ok() ? "Proxmox did not list its VMs" : r.error;
+        *why = api.ok() ? "Proxmox did not list its VMs" : api.error;
         return std::nullopt;
     }
 
     std::vector<VmOther> all;
 
-    for (const Json& vm : r.data.array())
+    for (const Json& vm : api.data.array())
     {
         const auto vmid = number(textOf(vm["vmid"]), kLowestVmid, kHighestVmid);
         if (vmid)
@@ -468,14 +468,14 @@ std::string ProxmoxHost::freeNumber(int* vmid) const
         return next.error;
     }
 
-    const auto n = number(textOf(next.data), kLowestVmid, kHighestVmid);
+    const auto currentNumber = number(textOf(next.data), kLowestVmid, kHighestVmid);
 
-    if (!n)
+    if (!currentNumber)
     {
         return "Proxmox gave no free VM number";
     }
 
-    *vmid = *n;
+    *vmid = *currentNumber;
     return {};
 }
 
@@ -494,42 +494,42 @@ VmCreated ProxmoxHost::create(const VmCreate& c)
 // too old for RHEL 9; this is what Proxmox's own page picks.
 ProxmoxApi::Form ProxmoxHost::specForm(const VmCreate& c, const std::string& uuid) const
 {
-    const fleet::VmSpec& s = *c.entry.spec;
+    const fleet::VmSpec& spec = *c.entry.spec;
 
-    const bool windows = s.guest == "windows";
+    const bool windows = spec.guest == "windows";
     const std::string disk = windows ? "sata0" : "scsi0";
-    ProxmoxApi::Form f
+    ProxmoxApi::Form form
     {
         { "name", c.entry.name },
         { "smbios1", "uuid=" + uuid },
         { "ostype", windows ? "win11" : "l26" },
         { "bios", "ovmf" },
-        { "machine", s.arch == "arm64" ? "virt" : "q35" },
+        { "machine", spec.arch == "arm64" ? "virt" : "q35" },
         { "efidisk0", m_server.storage + ":1,efitype=4m,pre-enrolled-keys=0" },
-        { "cores", std::to_string(s.cpus) },
-        { "memory", std::to_string(s.memoryMib) },
+        { "cores", std::to_string(spec.cpus) },
+        { "memory", std::to_string(spec.memoryMib) },
         { "agent", "1" },
         { "scsihw", "virtio-scsi-pci" },
         {
             disk, m_server.storage + ":" +
-                      (c.image.empty() ? std::to_string(s.diskGib) : "0,import-from=" + c.image)
+                      (c.image.empty() ? std::to_string(spec.diskGib) : "0,import-from=" + c.image)
         },
         { "net0", netValue(windows ? "e1000e" : "virtio", c.entry.mac, c.network.proxmox) },
         { "serial0", "socket" },
         { "boot", "order=" + disk + ";net0" }
     };
 
-    if (s.arch == "amd64")
+    if (spec.arch == "amd64")
     {
-        f.push_back({ "cpu", "x86-64-v2-AES" });
+        form.push_back({ "cpu", "x86-64-v2-AES" });
     }
 
     if (!m_server.pool.empty())
     {
-        f.push_back({ "pool", m_server.pool });
+        form.push_back({ "pool", m_server.pool });
     }
 
-    return f;
+    return form;
 }
 
 VmCreated ProxmoxHost::fromSpec(const VmCreate& c)

@@ -29,33 +29,33 @@ QString ProductView::available() const
         return pending().value(u"version").toString();
     }
 
-    const QString a = action();
-    return a == u"upgrade" || a == u"install" || a == u"downgrade" ? target() : QString();
+    const QString text = action();
+    return text == u"upgrade" || text == u"install" || text == u"downgrade" ? target() : QString();
 }
 
 ProductView::Status ProductView::pendingStatus() const
 {
-    const QJsonObject p = pending();
+    const QJsonObject object = pending();
 
-    if (p.value(u"reason").toString() == u"in-use")
+    if (object.value(u"reason").toString() == u"in-use")
     {
-        return { QObject::tr("Close %1").arg(openApplication(p)), Tone::Warning };
+        return { QObject::tr("Close %1").arg(openApplication(object)), Tone::Warning };
     }
 
-    const QDateTime at = QDateTime::fromString(p.value(u"installAt").toString(), Qt::ISODate);
+    const QDateTime at = QDateTime::fromString(object.value(u"installAt").toString(), Qt::ISODate);
     if (at.isValid())
     {
         return { QObject::tr("Installs %1").arg(Moments::ahead(at)), Tone::Accent };
     }
 
-    if (!p.value(u"approved").toBool())
+    if (!object.value(u"approved").toBool())
     {
         return { QObject::tr("Ready to install"), Tone::Accent };
     }
 
     return
     {
-        p.value(u"when").toString() == u"window" ? QObject::tr("Installs later") : QObject::tr("Installing"),
+        object.value(u"when").toString() == u"window" ? QObject::tr("Installs later") : QObject::tr("Installing"),
         Tone::Accent
     };
 }
@@ -73,29 +73,29 @@ ProductView::Status ProductView::status() const
         return { QObject::tr("Skipped %1").arg(target()), Tone::Neutral };
     }
 
-    const QString a = action();
+    const QString text = action();
 
-    if (a.isEmpty())
+    if (text.isEmpty())
     {
         return { QObject::tr("Not checked yet"), Tone::Neutral };
     }
 
-    if (a == u"upgrade")
+    if (text == u"upgrade")
     {
         return { QObject::tr("Update available"), Tone::Accent };
     }
 
-    if (a == u"install")
+    if (text == u"install")
     {
         return { QObject::tr("Not installed"), Tone::Neutral };
     }
 
-    if (a == u"downgrade")
+    if (text == u"downgrade")
     {
         return { QObject::tr("Going back to %1").arg(target()), Tone::Warning };
     }
 
-    if (a == u"blocked")
+    if (text == u"blocked")
     {
         return { waitsForPerson() ? QObject::tr("Waiting for approval") : QObject::tr("Recalled"), Tone::Warning };
     }
@@ -115,10 +115,10 @@ ProductView::Status ProductView::status() const
 
 QString ProductView::detail() const
 {
-    const QString a = action();
+    const QString currentAction = action();
     const QString reason = text(u"reason");
 
-    if (asks() || a.isEmpty())
+    if (asks() || currentAction.isEmpty())
     {
         return {};
     }
@@ -128,7 +128,7 @@ QString ProductView::detail() const
         return QObject::tr("A version after %1 will be offered again.").arg(target());
     }
 
-    if (a == u"downgrade")
+    if (currentAction == u"downgrade")
     {
         return QObject::tr("The installed version was withdrawn; the agent will roll it back.");
     }
@@ -138,7 +138,7 @@ QString ProductView::detail() const
         return QObject::tr("An administrator has to allow going back to %1.").arg(target());
     }
 
-    if (a == u"blocked")
+    if (currentAction == u"blocked")
     {
         return QObject::tr("The version on offer was withdrawn and there is no safe one before it.");
     }
@@ -173,9 +173,9 @@ QString ProductView::updateHeld() const
         return QObject::tr("Select a product first.");
     }
 
-    const QString a = action();
+    const QString text = action();
 
-    if ((a == u"upgrade" || a == u"install") && !target().isEmpty())
+    if ((text == u"upgrade" || text == u"install") && !target().isEmpty())
     {
         return {};
     }
@@ -185,7 +185,7 @@ QString ProductView::updateHeld() const
         return more;
     }
 
-    return a.isEmpty() ? QObject::tr("Check for updates first.") : QObject::tr("%1 is up to date.").arg(name());
+    return text.isEmpty() ? QObject::tr("Check for updates first.") : QObject::tr("%1 is up to date.").arg(name());
 }
 
 QString ProductView::rollBackHeld() const

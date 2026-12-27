@@ -51,8 +51,8 @@ AccessKeysDesk::AccessKeysDesk(ConsoleCore* core, QObject* parent)
 
 QString AccessKeysDesk::role() const
 {
-    const auto s = m_core->session()->session();
-    return s ? QString::fromStdString(s->role) : QString();
+    const auto session = m_core->session()->session();
+    return session ? QString::fromStdString(session->role) : QString();
 }
 
 void AccessKeysDesk::begin()
@@ -144,30 +144,30 @@ void AccessKeysDesk::put(const QJsonArray& keys)
 
     for (const QJsonValue& v : keys)
     {
-        const QJsonObject k = v.toObject();
+        const QJsonObject object = v.toObject();
         QStringList may;
         QStringList line;
 
-        for (const QJsonValue& s : k.value(u"scopes").toArray())
+        for (const QJsonValue& s : object.value(u"scopes").toArray())
         {
             may << s.toString();
         }
 
-        const bool over = k.value(u"ended").toBool();
-        const bool connected = !k.value(u"client").toString().isEmpty();
-        const QString until =
-            QLocale().toString(QDateTime::fromString(k.value(u"expires").toString(), Qt::ISODate).toLocalTime().date(),
-                               QLocale::ShortFormat);
-        const QString used = k.value(u"last_used").toString();
+        const bool over = object.value(u"ended").toBool();
+        const bool connected = !object.value(u"client").toString().isEmpty();
+        const QString until = QLocale().toString(
+            QDateTime::fromString(object.value(u"expires").toString(), Qt::ISODate).toLocalTime().date(),
+            QLocale::ShortFormat);
+        const QString used = object.value(u"last_used").toString();
 
-        if (!k.value(u"mine").toBool())
+        if (!object.value(u"mine").toBool())
         {
-            line << k.value(u"user").toString();
+            line << object.value(u"user").toString();
         }
 
         if (connected)
         {
-            line << tr("signed in, back to %1").arg(k.value(u"back_to").toString());
+            line << tr("signed in, back to %1").arg(object.value(u"back_to").toString());
         }
 
         line << may.join(QStringLiteral(", ")) << (over ? tr("ended %1").arg(until) : tr("until %1").arg(until));
@@ -180,11 +180,11 @@ void AccessKeysDesk::put(const QJsonArray& keys)
         {
             {
                 "key",
-                k.value(u"id").toString()
+                object.value(u"id").toString()
             },
             {
                 "text",
-                k.value(u"name").toString()
+                object.value(u"name").toString()
             },
             {
                 "line",
@@ -227,8 +227,8 @@ QString AccessKeysDesk::whyNotMake() const
         return tr("The access keys are not loaded.");
     }
 
-    const auto s = m_core->session()->session();
-    return s && !s->hasPassword
+    const auto session = m_core->session()->session();
+    return session && !session->hasPassword
                ? (signInAt().isEmpty() ? tr("Accounts that sign in through the company can't have any.")
                                        : tr("Company accounts have none: let the program sign in."))
                : QString();

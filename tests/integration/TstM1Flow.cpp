@@ -100,9 +100,9 @@ public:
         REQUIRE(SignedWith::key(keys.publicKey, DocumentKind::Release, **mBytes, **sBytes));
 
         std::string err;
-        const auto m = Manifest::fromJson(std::string_view(**mBytes), &err);
-        REQUIRE_MESSAGE(m, err.c_str());
-        const Artifact* art = m->artifactFor(platform);
+        const auto readManifest = Manifest::fromJson(std::string_view(**mBytes), &err);
+        REQUIRE_MESSAGE(readManifest, err.c_str());
+        const Artifact* art = readManifest->artifactFor(platform);
         REQUIRE(art);
         const ReleaseAsset* pkgAsset = (*rel)->asset(art->asset);
         REQUIRE(pkgAsset);
@@ -123,10 +123,10 @@ public:
 
         {
             TestDownloads first(&db);
-            DownloadManager::Options o;
-            o.baseRetryDelayMs = 10;
-            o.maxAttempts = 2; // first drop -> retry with Range, second drop -> give up
-            first.setOptions(o);
+            DownloadManager::Options options;
+            options.baseRetryDelayMs = 10;
+            options.maxAttempts = 2; // first drop -> retry with Range, second drop -> give up
+            first.setOptions(options);
             ::updraft::test::Spy failed(&first, &TestDownloads::failed);
             id = first.enqueue(dr);
             REQUIRE(failed.wait(15000));
@@ -135,9 +135,9 @@ public:
         UPDRAFT_COMPARE(db.download(id)->received, 1024 * 1024);
 
         TestDownloads second(&db);
-        DownloadManager::Options o;
-        o.baseRetryDelayMs = 10;
-        second.setOptions(o);
+        DownloadManager::Options options;
+        options.baseRetryDelayMs = 10;
+        second.setOptions(options);
         const auto requestFactory = [&client](const std::string& u)
         {
             return client.assetDownloadRequest(u);

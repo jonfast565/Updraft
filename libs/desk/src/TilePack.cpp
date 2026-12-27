@@ -91,7 +91,7 @@ void TilePack::give(Picture* to, const Rect& t, const std::uint8_t* in)
 
 bool TilePack::pack(const Image& now, Picture* last, const std::vector<std::uint32_t>& tiles, std::string* data)
 {
-    const TileGrid g
+    const TileGrid grid
     {
         now.width(),
         now.height()
@@ -103,20 +103,20 @@ bool TilePack::pack(const Image& now, Picture* last, const std::vector<std::uint
     {
         const std::size_t from = tiles.size() * i / n;
         const std::size_t to = tiles.size() * (i + 1) / n;
-        Ctx& c = m_pieces[i];
-        c.raw.resize(g.bytes(tiles, from, to));
+        Ctx& context = m_pieces[i];
+        context.raw.resize(grid.bytes(tiles, from, to));
 
-        auto* out = reinterpret_cast<std::uint8_t*>(c.raw.data());
+        auto* out = reinterpret_cast<std::uint8_t*>(context.raw.data());
         for (std::size_t t = from; t < to; ++t)
         {
-            const Rect r = g.tile(tiles[t]);
-            take(now, r, last, out);
-            out += std::size_t(r.width) * std::size_t(r.height) * 3;
+            const Rect rect = grid.tile(tiles[t]);
+            take(now, rect, last, out);
+            out += std::size_t(rect.width) * std::size_t(rect.height) * 3;
         }
 
-        packed[i].resize(ZSTD_compressBound(c.raw.size()));
-        const std::size_t size =
-            ZSTD_compressCCtx(c.c.get(), packed[i].data(), packed[i].size(), c.raw.data(), c.raw.size(), 1);
+        packed[i].resize(ZSTD_compressBound(context.raw.size()));
+        const std::size_t size = ZSTD_compressCCtx(context.c.get(), packed[i].data(), packed[i].size(),
+                                                   context.raw.data(), context.raw.size(), 1);
         packed[i].resize(ZSTD_isError(size) ? 0 : size);
     };
 
@@ -237,9 +237,9 @@ void TilePack::put(const TileGrid& g, Picture* to)
         const auto* from = reinterpret_cast<const std::uint8_t*>(m_pieces[i].raw.data());
         for (std::size_t t = m_tiles.size() * i / m_count; t < m_tiles.size() * (i + 1) / m_count; ++t)
         {
-            const Rect r = g.tile(m_tiles[t]);
-            give(to, r, from);
-            from += std::size_t(r.width) * std::size_t(r.height) * 3;
+            const Rect rect = g.tile(m_tiles[t]);
+            give(to, rect, from);
+            from += std::size_t(rect.width) * std::size_t(rect.height) * 3;
         }
     };
 

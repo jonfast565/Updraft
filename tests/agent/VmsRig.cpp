@@ -14,11 +14,11 @@ using namespace updraft::agent;
 
 AgentConfig::Vms VmsRig::gate()
 {
-    AgentConfig::Vms g;
-    g.enabled = true;
-    g.hypervisors = { "fusion", "utm" };
+    AgentConfig::Vms vms;
+    vms.enabled = true;
+    vms.hypervisors = { "fusion", "utm" };
 
-    g.templates =
+    vms.templates =
     {
         {
             "debian-base",
@@ -26,7 +26,7 @@ AgentConfig::Vms VmsRig::gate()
         }
     };
 
-    g.networks =
+    vms.networks =
     {
         {
             "lab",
@@ -38,8 +38,8 @@ AgentConfig::Vms VmsRig::gate()
         }
     };
 
-    g.maxVms = 3;
-    return g;
+    vms.maxVms = 3;
+    return vms;
 }
 
 VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std::shared_ptr<FakeHost> fusionHost)
@@ -49,11 +49,11 @@ VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std
         fusion = fusionHost;
     }
 
-    VmRunner::Options o;
-    o.config = std::move(config);
-    o.config.dir = dir.path();
-    o.userScope = user;
-    o.imageTool = [this](const std::string&, const std::vector<std::string>& a)
+    VmRunner::Options options;
+    options.config = std::move(config);
+    options.config.dir = dir.path();
+    options.userScope = user;
+    options.imageTool = [this](const std::string&, const std::vector<std::string>& a)
     {
         base::Process::Outcome done;
         done.started = true;
@@ -72,7 +72,7 @@ VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std
         return done;
     };
 
-    o.hosts =
+    options.hosts =
     {
         {
             "fusion",
@@ -88,27 +88,27 @@ VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std
         }
     };
 
-    VmRunner::Host h;
-    h.chunk = [this](const std::string& id, const ScriptChunk& c)
+    VmRunner::Host host;
+    host.chunk = [this](const std::string& id, const ScriptChunk& c)
     {
         output[id] += c.data;
     };
 
-    h.result =
+    host.result =
         [this](const std::string& id, const std::string& outcome, const std::string& code, const std::string& detail)
     {
         results[id] = { outcome, code, detail };
     };
 
-    h.save = [this](const std::string& r)
+    host.save = [this](const std::string& r)
     {
         registry = r;
     };
 
-    h.running = [this](const std::string& id)
+    host.running = [this](const std::string& id)
     {
         running = id;
     };
 
-    runner = std::make_unique<VmRunner>(test::TestLoop::loop(), std::move(o), std::move(h), saved);
+    runner = std::make_unique<VmRunner>(test::TestLoop::loop(), std::move(options), std::move(host), saved);
 }

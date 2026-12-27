@@ -34,78 +34,78 @@ void AuthorizeRequest::takeScopes(const std::string& text)
             continue; // whether there is a refresh token is ours to say
         }
 
-        const auto s = KeyScopes::parse(word);
+        const auto parsedScopes = KeyScopes::parse(word);
 
-        if (s == KeyScope::Run)
+        if (parsedScopes == KeyScope::Run)
         {
             return refuse("invalid_scope",
                           "Running commands without a person needs an access key that an admin made for it.");
         }
 
-        if (!s || !ClientGrant::offered().contains(*s))
+        if (!parsedScopes || !ClientGrant::offered().contains(*parsedScopes))
         {
             return refuse("invalid_scope", "The scopes are read, private, change and approve.");
         }
 
-        scopes.insert(*s);
+        scopes.insert(*parsedScopes);
     }
 }
 
 AuthorizeRequest AuthorizeRequest::parse(std::string_view query, const std::string& issuer)
 {
-    AuthorizeRequest r;
-    const auto f = query.size() <= 8 * 1024 ? base::FormFields::parse(query, &r.unusable) : std::nullopt;
+    AuthorizeRequest request;
+    const auto f = query.size() <= 8 * 1024 ? base::FormFields::parse(query, &request.unusable) : std::nullopt;
 
     if (!f)
     {
-        if (r.unusable.empty())
+        if (request.unusable.empty())
         {
-            r.unusable = "it asked for too much at once";
+            request.unusable = "it asked for too much at once";
         }
 
-        return r;
+        return request;
     }
 
-    r.client = f->value("client_id");
-    r.redirect = f->value("redirect_uri");
-    r.state = f->value("state");
-    r.unusable = ClientMetadata::idProblem(r.client);
+    request.client = f->value("client_id");
+    request.redirect = f->value("redirect_uri");
+    request.state = f->value("state");
+    request.unusable = ClientMetadata::idProblem(request.client);
 
-    if (r.unusable.empty() && !ClientMetadata::redirectOk(r.redirect))
+    if (request.unusable.empty() && !ClientMetadata::redirectOk(request.redirect))
     {
-        r.unusable = "it doesn't say where the answer goes, or not in a safe way";
+        request.unusable = "it doesn't say where the answer goes, or not in a safe way";
     }
 
-    if (!r.unusable.empty())
+    if (!request.unusable.empty())
     {
-        return r;
+        return request;
     }
 
-    r.challenge = f->value("code_challenge");
-    const auto challenge = base::Base64Url::decode(r.challenge, 32);
+    request.challenge = f->value("code_challenge");
+    const auto challenge = base::Base64Url::decode(request.challenge, 32);
 
     if (f->value("response_type") != "code")
     {
-        r.refuse("unsupported_response_type", "response_type has to be code.");
+        request.refuse("unsupported_response_type", "response_type has to be code.");
     }
 
-    if (r.state.size() > 2048)
+    if (request.state.size() > 2048)
     {
-        r.refuse("invalid_request", "state is too long.");
+        request.refuse("invalid_request", "state is too long.");
     }
 
     if (f->value("code_challenge_method") != "S256" || !challenge || challenge->size() != 32)
     {
-        r.refuse("invalid_request", "A PKCE code_challenge with the method S256 is needed.");
+        request.refuse("invalid_request", "A PKCE code_challenge with the method S256 is needed.");
     }
 
     if (!OAuthAddress::isResource(f->value("resource"), issuer))
     {
-        r.refuse("invalid_target", "resource has to be this server's address of /mcp.");
+        request.refuse("invalid_target", "resource has to be this server's address of /mcp.");
     }
 
-    r.takeScopes(f->value("scope"));
-    return r;
+    request.takeScopes(f->value("scope"));
+    return request;
 }
 
 } // namespace updraft::accounts

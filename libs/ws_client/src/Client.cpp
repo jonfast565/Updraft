@@ -34,29 +34,30 @@ std::unique_ptr<asio::ssl::context> tlsFor(const Client::Options& o, const std::
         return SystemTrust::apply(*ctx, host) ? std::move(ctx) : nullptr;
     }
 
-    error_code e;
-    ctx->load_verify_file(o.caFile, e);
+    error_code error;
+    ctx->load_verify_file(o.caFile, error);
     ctx->set_verify_callback(asio::ssl::host_name_verification(host));
-    return e ? nullptr : std::move(ctx);
+    return error ? nullptr : std::move(ctx);
 }
 
 }
 
 Client::Client(Options o)
 {
-    const auto t = Target::of(o);
+    const auto target = Target::of(o);
 
-    if (t && !t->tls)
+    if (target && !target->tls)
     {
-        d = std::make_unique<Socket<beast::tcp_stream>>(std::move(o), *t, nullptr);
+        d = std::make_unique<Socket<beast::tcp_stream>>(std::move(o), *target, nullptr);
     }
 
-    if (t && t->tls)
+    if (target && target->tls)
     {
-        if (auto ctx = tlsFor(o, t->host))
+        if (auto ctx = tlsFor(o, target->host))
         {
             auto& ref = *ctx;
-            d = std::make_unique<Socket<asio::ssl::stream<beast::tcp_stream>>>(std::move(o), *t, std::move(ctx), ref);
+            d = std::make_unique<Socket<asio::ssl::stream<beast::tcp_stream>>>(std::move(o), *target, std::move(ctx),
+                                                                               ref);
         }
     }
 

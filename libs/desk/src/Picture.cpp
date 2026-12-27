@@ -27,13 +27,13 @@ std::shared_ptr<Picture> Picture::scaled(const Image& from, int width, int heigh
     const auto map = [](int i, int n, int m)
     {
         // where output pixel i of n falls among m
-        const std::int64_t p = std::max<std::int64_t>(0, (std::int64_t(2 * i + 1) * m * 256 / (2 * n)) - 128);
-        const int at = std::min(int(p >> 8), m - 1);
+        const std::int64_t most = std::max<std::int64_t>(0, (std::int64_t(2 * i + 1) * m * 256 / (2 * n)) - 128);
+        const int at = std::min(int(most >> 8), m - 1);
         return Column
         {
             at,
             std::min(at + 1, m - 1),
-            std::uint32_t(p & 255)
+            std::uint32_t(most & 255)
         };
     };
 
@@ -44,9 +44,9 @@ std::shared_ptr<Picture> Picture::scaled(const Image& from, int width, int heigh
 
     for (int y = 0; y < height; ++y)
     {
-        const Column r = map(y, height, from.height());
-        const std::uint8_t* a = src + std::ptrdiff_t(r.at) * from.stride();
-        const std::uint8_t* b = src + std::ptrdiff_t(r.next) * from.stride();
+        const Column column = map(y, height, from.height());
+        const std::uint8_t* a = src + std::ptrdiff_t(column.at) * from.stride();
+        const std::uint8_t* b = src + std::ptrdiff_t(column.next) * from.stride();
         std::uint8_t* to = out->data() + std::ptrdiff_t(y) * out->stride();
         for (const Column& c : columns)
         {
@@ -54,7 +54,7 @@ std::shared_ptr<Picture> Picture::scaled(const Image& from, int width, int heigh
             {
                 const std::uint32_t top = a[c.at * 4 + k] * (256 - c.part) + a[c.next * 4 + k] * c.part;
                 const std::uint32_t low = b[c.at * 4 + k] * (256 - c.part) + b[c.next * 4 + k] * c.part;
-                *to++ = std::uint8_t((top * (256 - r.part) + low * r.part) >> 16);
+                *to++ = std::uint8_t((top * (256 - column.part) + low * column.part) >> 16);
             }
         }
     }

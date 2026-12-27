@@ -36,9 +36,9 @@ constexpr int kGoing = 36;
 // "print-disabled" says which of all known ones do not start.
 manage::Machine::Found<manage::Service> LaunchdMachine::services()
 {
-    const auto o = m_tools.run(kLaunchctl, { "print", "system" });
+    const auto result = m_tools.run(kLaunchctl, { "print", "system" });
 
-    if (const std::string why = reason(o); !why.empty())
+    if (const std::string why = reason(result); !why.empty())
     {
         return { why, {} };
     }
@@ -46,7 +46,7 @@ manage::Machine::Found<manage::Service> LaunchdMachine::services()
     std::map<std::string, Service> found;
 
     bool inside = false;
-    for (const std::string& line : Text::split(o.output, '\n'))
+    for (const std::string& line : Text::split(result.output, '\n'))
     {
         if (line == "\tservices = {")
         {
@@ -58,45 +58,47 @@ manage::Machine::Found<manage::Service> LaunchdMachine::services()
         }
         else if (inside)
         {
-            const std::string t = Text::trimmed(line);
-            const std::size_t space = t.find(' ');
-            const std::size_t tab = t.rfind('\t');
+            const std::string trimmed = Text::trimmed(line);
+            const std::size_t space = trimmed.find(' ');
+            const std::size_t tab = trimmed.rfind('\t');
             std::uint64_t pid = 0;
 
-            if (space == std::string::npos || tab == std::string::npos || !Text::toUInt64(t.substr(0, space), &pid))
+            if (space == std::string::npos || tab == std::string::npos ||
+                !Text::toUInt64(trimmed.substr(0, space), &pid))
             {
                 continue;
             }
 
-            Service s;
-            s.name = t.substr(tab + 1);
-            s.pid = pid;
-            s.state = pid ? ServiceState::Running : ServiceState::Stopped;
-            s.atStart = AtStart::On;
-            found[s.name] = std::move(s);
+            Service service;
+            service.name = trimmed.substr(tab + 1);
+            service.pid = pid;
+            service.state = pid ? ServiceState::Running : ServiceState::Stopped;
+            service.atStart = AtStart::On;
+            found[service.name] = std::move(service);
         }
     }
 
     const auto disabled = m_tools.run(kLaunchctl, { "print-disabled", "system" });
     for (const std::string& line : Text::split(disabled.output, '\n'))
     {
-        const std::size_t a = line.find('"');
-        const std::size_t b = line.rfind('"');
+        const std::size_t otherFound = line.find('"');
+        const std::size_t rfind = line.rfind('"');
 
-        if (a == std::string::npos || b <= a || !(line.ends_with("=> disabled") || line.ends_with("=> true")))
+        if (otherFound == std::string::npos || rfind <= otherFound ||
+            !(line.ends_with("=> disabled") || line.ends_with("=> true")))
         {
             continue;
         }
 
-        Service& s = found[line.substr(a + 1, b - a - 1)];
+        Service& service = found[line.substr(otherFound + 1, rfind - otherFound - 1)];
 
-        if (s.name.empty())
+        if (service.name.empty())
         {
-            s.state = ServiceState::Stopped;
+            service.state = ServiceState::Stopped;
         }
 
-        s.name = line.substr(a + 1, b - a - 1);
-        s.atStart = AtStart::Off;
+        service.name = line.substr(otherFound + 1, rfind - otherFound - 1);
+        service.atStart = AtStart::Off;
     }
 
     Found<Service> out;
@@ -139,25 +141,25 @@ base::Process::Outcome LaunchdMachine::tell(ServiceOp op, const std::string& id)
     switch (op)
     {
     case ServiceOp::Start:
-        if (const auto o = load(id); !o.ok())
+        if (const auto loaded = load(id); !loaded.ok())
         {
-            return o;
+            return loaded;
         }
 
         return m_tools.run(kLaunchctl, { "kickstart", target });
     case ServiceOp::Stop:
         break;
     case ServiceOp::Restart:
-        if (const auto o = load(id); !o.ok())
+        if (const auto loaded = load(id); !loaded.ok())
         {
-            return o;
+            return loaded;
         }
 
         return m_tools.run(kLaunchctl, { "kickstart", "-k", target });
     case ServiceOp::Enable:
-        if (const auto o = m_tools.run(kLaunchctl, { "enable", target }); !o.ok())
+        if (const auto result = m_tools.run(kLaunchctl, { "enable", target }); !result.ok())
         {
-            return o;
+            return result;
         }
 
         return load(id);
@@ -172,14 +174,14 @@ base::Process::Outcome LaunchdMachine::tell(ServiceOp op, const std::string& id)
         return m_tools.run(kLaunchctl, { "kill", "SIGTERM", target });
     }
 
-    auto o = m_tools.run(kLaunchctl, { "bootout", target });
+    auto result = m_tools.run(kLaunchctl, { "bootout", target });
 
-    if (o.exitCode == kGoing)
+    if (result.exitCode == kGoing)
     {
-        o.exitCode = 0; // settle() sees when it is through
+        result.exitCode = 0; // settle() sees when it is through
     }
 
-    return o;
+    return result;
 }
 
 // One that was disabled when the Mac started, or stopped since, is unknown to launchd until its file is loaded.
@@ -217,8 +219,8 @@ std::string LaunchdMachine::fileOf(const std::string& id)
             continue;
         }
 
-        if (const auto o = m_tools.run(kPlutil, { "-extract", "Label", "raw", "-o", "-", path });
-            o.ok() && Text::trimmed(o.output) == id)
+        if (const auto result = m_tools.run(kPlutil, { "-extract", "Label", "raw", "-o", "-", path });
+            result.ok() && Text::trimmed(result.output) == id)
         {
             return path;
         }
@@ -242,23 +244,23 @@ manage::Machine::Found<std::string> LaunchdMachine::sources()
 
 std::optional<LaunchdMachine::Entry> LaunchdMachine::entry(std::string_view json)
 {
-    const auto j = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!j || !j->isObject() || !(*j)["messageType"].isString() || !(*j)["eventMessage"].isString())
+    if (!parsed || !parsed->isObject() || !(*parsed)["messageType"].isString() || !(*parsed)["eventMessage"].isString())
     {
         return std::nullopt; // activities, and the count at the end
     }
 
-    Entry e;
-    const std::string& type = (*j)["messageType"].asString();
-    const std::string& path = (*j)["processImagePath"].asString();
-    e.line.level = type == "Error" || type == "Fault" ? LogLevel::Error
-                   : type == "Default"                ? LogLevel::Info
-                                                      : LogLevel::Debug;
-    e.line.text = (*j)["eventMessage"].asString();
-    e.line.source = path.substr(path.rfind('/') + 1);
-    e.subsystem = (*j)["subsystem"].asString();
-    std::string when = (*j)["timestamp"].asString(); // 2026-12-25 15:19:59.956007-0500
+    Entry entry;
+    const std::string& type = (*parsed)["messageType"].asString();
+    const std::string& path = (*parsed)["processImagePath"].asString();
+    entry.line.level = type == "Error" || type == "Fault" ? LogLevel::Error
+                       : type == "Default"                ? LogLevel::Info
+                                                          : LogLevel::Debug;
+    entry.line.text = (*parsed)["eventMessage"].asString();
+    entry.line.source = path.substr(path.rfind('/') + 1);
+    entry.subsystem = (*parsed)["subsystem"].asString();
+    std::string when = (*parsed)["timestamp"].asString(); // 2026-12-25 15:19:59.956007-0500
 
     if (when.size() != 31)
     {
@@ -267,15 +269,15 @@ std::optional<LaunchdMachine::Entry> LaunchdMachine::entry(std::string_view json
 
     when[10] = 'T';
     when.insert(29, ":").erase(23, 3); // as ISO 8601, in milliseconds
-    const auto t = base::Time::parseIso(when);
+    const auto iso = base::Time::parseIso(when);
 
-    if (!t)
+    if (!iso)
     {
         return std::nullopt;
     }
 
-    e.line.ms = std::chrono::duration_cast<std::chrono::milliseconds>(t->time_since_epoch()).count();
-    return e;
+    entry.line.ms = std::chrono::duration_cast<std::chrono::milliseconds>(iso->time_since_epoch()).count();
+    return entry;
 }
 
 std::vector<std::string> LaunchdMachine::only(std::vector<std::string> args, LogLevel level)
@@ -303,15 +305,16 @@ std::string LaunchdMachine::read(const LogFilter& filter, std::int64_t from, std
 
     const auto collectEntry = [&](std::string_view line)
     {
-        if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
+        if (auto currentEntry = entry(line);
+            currentEntry && filter.matches(currentEntry->line, currentEntry->subsystem))
         {
-            out->add(std::move(e->line));
+            out->add(std::move(currentEntry->line));
         }
     };
 
     const auto neverStop = [] {};
-    const auto o = m_tools.stream(kLog, only(std::move(args), filter.level), collectEntry, neverStop, stop);
-    return !o.started ? "unsupported" : o.cancelled ? std::string() : reason(o);
+    const auto result = m_tools.stream(kLog, only(std::move(args), filter.level), collectEntry, neverStop, stop);
+    return !result.started ? "unsupported" : result.cancelled ? std::string() : reason(result);
 }
 
 // A Mac writes tens of thousands of lines a minute and shows them oldest first: so the past is read in slices from its
@@ -387,15 +390,16 @@ std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
 
     const auto passEntry = [&](std::string_view line)
     {
-        if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
+        if (auto currentEntry = entry(line);
+            currentEntry && filter.matches(currentEntry->line, currentEntry->subsystem))
         {
-            sink.line(std::move(e->line));
+            sink.line(std::move(currentEntry->line));
         }
     };
 
     const auto live = m_tools.stream(
-        kLog, only({ "stream", "--level", filter.level == LogLevel::Debug ? "debug" : "default" }, filter.level), passEntry,
-        sink.flush, sink.stopped);
+        kLog, only({ "stream", "--level", filter.level == LogLevel::Debug ? "debug" : "default" }, filter.level),
+        passEntry, sink.flush, sink.stopped);
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }
 

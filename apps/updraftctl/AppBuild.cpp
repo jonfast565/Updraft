@@ -21,7 +21,7 @@ std::string AppBuild::infoPlist(const PackageScript& p, const std::string& bundl
 {
     const std::string version = p.version.empty() ? "1.0" : p.version;
     const std::string name = (p.name.empty() ? p.product : p.name) + " Setup";
-    base::Plist::Dict d
+    base::Plist::Dict dict
     {
         {
             "CFBundleDevelopmentRegion",
@@ -75,10 +75,10 @@ std::string AppBuild::infoPlist(const PackageScript& p, const std::string& bundl
 
     if (icon)
     {
-        d.emplace_back("CFBundleIconFile", "AppIcon");
+        dict.emplace_back("CFBundleIconFile", "AppIcon");
     }
 
-    return base::Plist(std::move(d)).toXml(error);
+    return base::Plist(std::move(dict)).toXml(error);
 }
 
 int AppBuild::run(const std::string& pkgPath, const std::string& stub)

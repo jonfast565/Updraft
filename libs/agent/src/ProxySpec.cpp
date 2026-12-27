@@ -17,48 +17,48 @@ std::optional<ProxySpec> ProxySpec::parse(const std::string& url, std::string* e
         return std::nullopt;
     };
 
-    const auto u = base::Url::parse(url);
+    const auto parsedUrl = base::Url::parse(url);
 
-    if (!u || u->host().empty())
+    if (!parsedUrl || parsedUrl->host().empty())
     {
         return fail("proxy must look like http://host:port");
     }
 
-    ProxySpec p;
+    ProxySpec spec;
 
-    const std::string& scheme = u->scheme();
+    const std::string& scheme = parsedUrl->scheme();
     if (scheme == "http" || scheme == "https")
     {
-        p.type = Type::Http;
-        p.port = scheme == "https" ? 443 : 3128;
+        spec.type = Type::Http;
+        spec.port = scheme == "https" ? 443 : 3128;
     }
     else if (scheme == "socks5")
     {
-        p.type = Type::Socks5;
-        p.port = 1080;
+        spec.type = Type::Socks5;
+        spec.port = 1080;
     }
     else
     {
         return fail("unsupported proxy scheme '" + scheme + "' (use http, https or socks5)");
     }
 
-    p.host = u->host();
+    spec.host = parsedUrl->host();
 
-    if (u->port() >= 0)
+    if (parsedUrl->port() >= 0)
     {
-        p.port = u->port();
+        spec.port = parsedUrl->port();
     }
 
-    const std::string& info = u->userInfo();
+    const std::string& info = parsedUrl->userInfo();
     const std::size_t colon = info.find(':');
-    p.user = base::Url::percentDecode(info.substr(0, colon));
+    spec.user = base::Url::percentDecode(info.substr(0, colon));
 
     if (colon != std::string::npos)
     {
-        p.password = base::Url::percentDecode(info.substr(colon + 1));
+        spec.password = base::Url::percentDecode(info.substr(colon + 1));
     }
 
-    return p;
+    return spec;
 }
 
 } // namespace updraft::agent

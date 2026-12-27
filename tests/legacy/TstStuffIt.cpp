@@ -49,9 +49,9 @@ public:
         UPDRAFT_COMPARE(sink.ended, std::vector<std::string>{ "Demo" });
         UPDRAFT_COMPARE(base::Crypto::sha256Hex(sink.forks["Demo"]), std::string(SitSamples::kDemoData));
         UPDRAFT_COMPARE(base::Crypto::sha256Hex(sink.forks["Demo/rsrc"]), std::string(SitSamples::kDemoResources));
-        const StuffIt::Entry& e = sink.entries["Demo"];
-        UPDRAFT_COMPARE(e.type, std::uint32_t(0x4150504c)); // 'APPL'
-        UPDRAFT_COMPARE(e.dataSize, std::uint32_t(14036));
+        const StuffIt::Entry& entry = sink.entries["Demo"];
+        UPDRAFT_COMPARE(entry.type, std::uint32_t(0x4150504c)); // 'APPL'
+        UPDRAFT_COMPARE(entry.dataSize, std::uint32_t(14036));
         REQUIRE(ticks >= 4); // reading and writing of both forks
     }
 
@@ -114,9 +114,9 @@ public:
         REQUIRE(sink.entries["Demo 2.0:Extras"].folder);
         UPDRAFT_COMPARE(sink.forks["Demo 2.0:Demo/rsrc"], std::string("resources"));
         REQUIRE(!sink.forks.count("Demo 2.0:Empty"));
-        const StuffIt::Entry& e = sink.entries["Demo 2.0:Demo"];
-        UPDRAFT_COMPARE(int(e.finderFlags), 0x2000);
-        UPDRAFT_COMPARE(e.modified, std::uint32_t(3000000000u));
+        const StuffIt::Entry& entry = sink.entries["Demo 2.0:Demo"];
+        UPDRAFT_COMPARE(int(entry.finderFlags), 0x2000);
+        UPDRAFT_COMPARE(entry.modified, std::uint32_t(3000000000u));
     }
 
     void refusesWithAReason()
@@ -159,14 +159,14 @@ public:
     void limits()
     {
         const std::string archive = SitBuilder().file("a", "12345").file("b", "12345").done();
-        StuffIt::Limits l;
-        l.entries = 1;
-        REQUIRE(contains(refused(archive, l), "too many"));
-        l.entries = 2;
-        l.bytes = 9;
-        REQUIRE(contains(refused(archive, l), "too large"));
-        l.bytes = 10;
-        REQUIRE(refused(archive, l).empty());
+        StuffIt::Limits currentLimits;
+        currentLimits.entries = 1;
+        REQUIRE(contains(refused(archive, currentLimits), "too many"));
+        currentLimits.entries = 2;
+        currentLimits.bytes = 9;
+        REQUIRE(contains(refused(archive, currentLimits), "too large"));
+        currentLimits.bytes = 10;
+        REQUIRE(refused(archive, currentLimits).empty());
 
         MemorySink sink;
         sink.room = 7;
@@ -202,8 +202,8 @@ public:
         const auto pick = [](std::vector<P::Item> items)
         {
             std::string why;
-            const P::Item* i = P::pick(items, &why);
-            return i ? i->name : "- " + why;
+            const P::Item* item = P::pick(items, &why);
+            return item ? item->name : "- " + why;
         };
 
         UPDRAFT_COMPARE(pick({ { "Read Me", K::Other }, { "Demo", K::Application }, { "Goodies", K::Folder } }),

@@ -27,15 +27,15 @@ namespace
 
 fleet::Command command(const std::string& id = "cmd-1")
 {
-    fleet::Command c;
-    c.id = id;
-    c.account = "alex";
-    c.serial = 5;
-    c.action = fleet::CommandAction::Restart;
-    c.allMachines = true;
-    c.issued = base::Time::now();
-    c.expires = c.issued + hours(1);
-    return c;
+    fleet::Command currentCommand;
+    currentCommand.id = id;
+    currentCommand.account = "alex";
+    currentCommand.serial = 5;
+    currentCommand.action = fleet::CommandAction::Restart;
+    currentCommand.allMachines = true;
+    currentCommand.issued = base::Time::now();
+    currentCommand.expires = currentCommand.issued + hours(1);
+    return currentCommand;
 }
 
 }
@@ -45,38 +45,38 @@ class TstRestart
 public:
     void warnedThenRestartedThenProved()
     {
-        RestartRig r;
-        REQUIRE(r.keeper->start("cmd-1", "Alex"));
-        UPDRAFT_COMPARE(r.phase(), std::string("warning"));
-        UPDRAFT_COMPARE(r.left().count(), minutes(10).count());
-        UPDRAFT_COMPARE(r.keeper->refusal(), std::string("already-planned"));
-        r.pass(minutes(9));
-        UPDRAFT_COMPARE(r.restarts, 0);
-        r.pass(minutes(1));
-        UPDRAFT_COMPARE(r.restarts, 1);
-        UPDRAFT_COMPARE(r.phase(), std::string("restarting"));
-        UPDRAFT_COMPARE(r.keeper->postpone(r.now + hours(1)), std::string("restarting"));
-        REQUIRE(!r.keeper->cancel("cmd-1"));
-        REQUIRE(r.results.empty()); // not yet: it has only been asked for
-        r.again();                  // the agent alone started again
-        REQUIRE(r.results.empty());
-        UPDRAFT_COMPARE(r.restarts, 1);
-        r.boot = { "boot-2", 30000 };
-        r.again();
-        UPDRAFT_COMPARE(r.results["cmd-1"], std::string("applied/restarted"));
-        REQUIRE(r.saved.empty());
-        REQUIRE(r.keeper->view().isNull());
+        RestartRig rig;
+        REQUIRE(rig.keeper->start("cmd-1", "Alex"));
+        UPDRAFT_COMPARE(rig.phase(), std::string("warning"));
+        UPDRAFT_COMPARE(rig.left().count(), minutes(10).count());
+        UPDRAFT_COMPARE(rig.keeper->refusal(), std::string("already-planned"));
+        rig.pass(minutes(9));
+        UPDRAFT_COMPARE(rig.restarts, 0);
+        rig.pass(minutes(1));
+        UPDRAFT_COMPARE(rig.restarts, 1);
+        UPDRAFT_COMPARE(rig.phase(), std::string("restarting"));
+        UPDRAFT_COMPARE(rig.keeper->postpone(rig.now + hours(1)), std::string("restarting"));
+        REQUIRE(!rig.keeper->cancel("cmd-1"));
+        REQUIRE(rig.results.empty()); // not yet: it has only been asked for
+        rig.again();                  // the agent alone started again
+        REQUIRE(rig.results.empty());
+        UPDRAFT_COMPARE(rig.restarts, 1);
+        rig.boot = { "boot-2", 30000 };
+        rig.again();
+        UPDRAFT_COMPARE(rig.results["cmd-1"], std::string("applied/restarted"));
+        REQUIRE(rig.saved.empty());
+        REQUIRE(rig.keeper->view().isNull());
     }
 
     void aMachineThatStaysUpIsAFailure()
     {
-        RestartRig r;
-        r.keeper->start("cmd-1", "");
-        r.pass(minutes(10));
-        r.pass(minutes(9));
-        REQUIRE(r.results.empty());
-        r.pass(minutes(2));
-        UPDRAFT_COMPARE(r.results["cmd-1"], std::string("failed/not-restarted"));
+        RestartRig rig;
+        rig.keeper->start("cmd-1", "");
+        rig.pass(minutes(10));
+        rig.pass(minutes(9));
+        REQUIRE(rig.results.empty());
+        rig.pass(minutes(2));
+        UPDRAFT_COMPARE(rig.results["cmd-1"], std::string("failed/not-restarted"));
         RestartRig bad;
         bad.refuses = "ended with 1";
         bad.keeper->start("cmd-2", "");
@@ -87,26 +87,26 @@ public:
 
     void putOffButNeverPastTheOwnersLimit()
     {
-        RestartRig r({ true, 2, 10, {} });
-        r.keeper->start("cmd-1", "");
-        UPDRAFT_COMPARE(r.keeper->postpone(r.now + minutes(5)), std::string("earlier"));
-        UPDRAFT_COMPARE(r.keeper->postpone(r.now + hours(1)), std::string());
-        UPDRAFT_COMPARE(r.phase(), std::string("planned"));
-        UPDRAFT_COMPARE(r.left().count(), minutes(60).count());
-        r.pass(minutes(50));
-        UPDRAFT_COMPARE(r.phase(), std::string("warning")); // a full warning again
-        UPDRAFT_COMPARE(r.keeper->postpone(r.now + hours(100)), std::string());
-        UPDRAFT_COMPARE(r.left().count(), minutes(70).count()); // two hours after it was asked for, not a hundred
-        REQUIRE(!r.keeper->view()["postpone"].asBool(true));
+        RestartRig rig({ true, 2, 10, {} });
+        rig.keeper->start("cmd-1", "");
+        UPDRAFT_COMPARE(rig.keeper->postpone(rig.now + minutes(5)), std::string("earlier"));
+        UPDRAFT_COMPARE(rig.keeper->postpone(rig.now + hours(1)), std::string());
+        UPDRAFT_COMPARE(rig.phase(), std::string("planned"));
+        UPDRAFT_COMPARE(rig.left().count(), minutes(60).count());
+        rig.pass(minutes(50));
+        UPDRAFT_COMPARE(rig.phase(), std::string("warning")); // a full warning again
+        UPDRAFT_COMPARE(rig.keeper->postpone(rig.now + hours(100)), std::string());
+        UPDRAFT_COMPARE(rig.left().count(), minutes(70).count()); // two hours after it was asked for, not a hundred
+        REQUIRE(!rig.keeper->view()["postpone"].asBool(true));
 
         for (int i = 0; i < 20; ++i)
         {
-            r.pass(minutes(3));
-            UPDRAFT_COMPARE(r.keeper->postpone(r.now + hours(5)), std::string("limit")); // however often they ask
+            rig.pass(minutes(3));
+            UPDRAFT_COMPARE(rig.keeper->postpone(rig.now + hours(5)), std::string("limit")); // however often they ask
         }
 
-        r.pass(minutes(10));
-        UPDRAFT_COMPARE(r.restarts, 1);
+        rig.pass(minutes(10));
+        UPDRAFT_COMPARE(rig.restarts, 1);
 
         RestartRig never({ true, 0, 10, {} });
         never.keeper->start("cmd-1", "");
@@ -116,70 +116,70 @@ public:
 
     void onlyInsideTheOwnersWindow()
     {
-        MaintenanceWindow w;
-        w.enabled = true;
-        w.startMinute = 2 * 60;
-        w.endMinute = 4 * 60;
-        RestartRig r({ true, 8, 10, w });
-        r.now = *base::LocalTime::parse("2026-06-10 12:00");
-        r.again();
-        r.keeper->start("cmd-1", "");
-        UPDRAFT_COMPARE(r.phase(), std::string("planned"));
-        UPDRAFT_COMPARE(r.left().count(), minutes(14 * 60).count());
-        r.pass(minutes(14 * 60 - 10));
-        UPDRAFT_COMPARE(r.phase(), std::string("warning"));
-        r.pass(hours(9)); // asleep through the window: nobody is restarted in the morning
-        UPDRAFT_COMPARE(r.restarts, 0);
-        UPDRAFT_COMPARE(r.phase(), std::string("planned"));
-        REQUIRE(w.contains(r.now + r.left()));
-        r.pass(r.left() - minutes(10));
-        r.pass(minutes(10));
-        UPDRAFT_COMPARE(r.restarts, 1);
-        REQUIRE(w.contains(r.now));
+        MaintenanceWindow window;
+        window.enabled = true;
+        window.startMinute = 2 * 60;
+        window.endMinute = 4 * 60;
+        RestartRig rig({ true, 8, 10, window });
+        rig.now = *base::LocalTime::parse("2026-06-10 12:00");
+        rig.again();
+        rig.keeper->start("cmd-1", "");
+        UPDRAFT_COMPARE(rig.phase(), std::string("planned"));
+        UPDRAFT_COMPARE(rig.left().count(), minutes(14 * 60).count());
+        rig.pass(minutes(14 * 60 - 10));
+        UPDRAFT_COMPARE(rig.phase(), std::string("warning"));
+        rig.pass(hours(9)); // asleep through the window: nobody is restarted in the morning
+        UPDRAFT_COMPARE(rig.restarts, 0);
+        UPDRAFT_COMPARE(rig.phase(), std::string("planned"));
+        REQUIRE(window.contains(rig.now + rig.left()));
+        rig.pass(rig.left() - minutes(10));
+        rig.pass(minutes(10));
+        UPDRAFT_COMPARE(rig.restarts, 1);
+        REQUIRE(window.contains(rig.now));
     }
 
     void neverIntoRunningWork()
     {
-        RestartRig r;
-        r.keeper->start("cmd-1", "");
-        r.busy = "the package manager";
-        r.pass(minutes(10));
-        r.pass(minutes(10));
-        r.pass(minutes(10));
-        UPDRAFT_COMPARE(r.restarts, 0);
-        UPDRAFT_COMPARE(r.output.find("waiting for the package manager"),
-                        r.output.rfind("waiting for the package manager")); // said once
-        REQUIRE(r.output.find("waiting for the package manager") != std::string::npos);
-        r.busy.clear();
-        r.pass(minutes(1));
-        UPDRAFT_COMPARE(r.restarts, 0); // the person is still being warned
-        r.pass(minutes(9));
-        UPDRAFT_COMPARE(r.restarts, 1);
+        RestartRig rig;
+        rig.keeper->start("cmd-1", "");
+        rig.busy = "the package manager";
+        rig.pass(minutes(10));
+        rig.pass(minutes(10));
+        rig.pass(minutes(10));
+        UPDRAFT_COMPARE(rig.restarts, 0);
+        UPDRAFT_COMPARE(rig.output.find("waiting for the package manager"),
+                        rig.output.rfind("waiting for the package manager")); // said once
+        REQUIRE(rig.output.find("waiting for the package manager") != std::string::npos);
+        rig.busy.clear();
+        rig.pass(minutes(1));
+        UPDRAFT_COMPARE(rig.restarts, 0); // the person is still being warned
+        rig.pass(minutes(9));
+        UPDRAFT_COMPARE(rig.restarts, 1);
     }
 
     void restartedByHandCounts()
     {
-        RestartRig r;
-        r.keeper->start("cmd-1", "");
-        r.keeper->postpone(r.now + hours(3));
-        r.boot = { "boot-2", 5000 };
-        r.now += minutes(20);
-        r.again();
-        UPDRAFT_COMPARE(r.results["cmd-1"], std::string("applied/restarted"));
-        UPDRAFT_COMPARE(r.restarts, 0);
-        REQUIRE(r.output.find("before its time") != std::string::npos);
+        RestartRig rig;
+        rig.keeper->start("cmd-1", "");
+        rig.keeper->postpone(rig.now + hours(3));
+        rig.boot = { "boot-2", 5000 };
+        rig.now += minutes(20);
+        rig.again();
+        UPDRAFT_COMPARE(rig.results["cmd-1"], std::string("applied/restarted"));
+        UPDRAFT_COMPARE(rig.restarts, 0);
+        REQUIRE(rig.output.find("before its time") != std::string::npos);
     }
 
     void cancelledRefusedAndDamaged()
     {
-        RestartRig r;
-        REQUIRE(!r.keeper->cancel("cmd-1"));
-        r.keeper->start("cmd-1", "");
-        REQUIRE(!r.keeper->cancel("cmd-2"));
-        REQUIRE(r.keeper->cancel("cmd-1"));
-        UPDRAFT_COMPARE(r.results["cmd-1"], std::string("failed/cancelled"));
-        r.pass(hours(10));
-        UPDRAFT_COMPARE(r.restarts, 0);
+        RestartRig rig;
+        REQUIRE(!rig.keeper->cancel("cmd-1"));
+        rig.keeper->start("cmd-1", "");
+        REQUIRE(!rig.keeper->cancel("cmd-2"));
+        REQUIRE(rig.keeper->cancel("cmd-1"));
+        UPDRAFT_COMPARE(rig.results["cmd-1"], std::string("failed/cancelled"));
+        rig.pass(hours(10));
+        UPDRAFT_COMPARE(rig.restarts, 0);
         UPDRAFT_COMPARE(RestartRig({ true, 8, 10, {} }, false).keeper->refusal(), std::string("needs-system"));
 
         for (const char* bad :
@@ -188,13 +188,13 @@ public:
             R"({"command":"cmd-1","due":"soon","limit":"2026-01-01T00:00:00Z"})"
         })
         {
-            r.saved = bad;
-            r.again();
-            REQUIRE(r.saved.empty());
-            REQUIRE(r.keeper->view().isNull());
+            rig.saved = bad;
+            rig.again();
+            REQUIRE(rig.saved.empty());
+            REQUIRE(rig.keeper->view().isNull());
         }
 
-        UPDRAFT_COMPARE(r.restarts, 0);
+        UPDRAFT_COMPARE(rig.restarts, 0);
     }
 
     // Without an id only a clock that started again is proof; a clock that is merely behind the calendar is not.
@@ -224,15 +224,15 @@ public:
 
     void thePersonsSocket()
     {
-        RestartRig r;
+        RestartRig rig;
         const auto call = [&](const std::string& m, const Json& p)
         {
-            return RestartEndpoint::handle(*r.keeper, r.now, m, p);
+            return RestartEndpoint::handle(*rig.keeper, rig.now, m, p);
         };
 
         REQUIRE(call("restartStatus", {}).result["restart"].isNull());
         UPDRAFT_COMPARE(call("postponeRestart", Json().set("minutes", 60)).error, std::string("none"));
-        r.keeper->start("cmd-1", "Alex");
+        rig.keeper->start("cmd-1", "Alex");
         UPDRAFT_COMPARE(call("restartStatus", {}).result["restart"]["by"].asString(), std::string("Alex"));
 
         for (const Json& m : { Json(0), Json(-5), Json(10081), Json("60"), Json(1.5), Json() })
@@ -241,7 +241,7 @@ public:
         }
 
         REQUIRE(!call("postponeRestart", Json().set("minutes", 60)).failed());
-        UPDRAFT_COMPARE(r.left().count(), minutes(60).count());
+        UPDRAFT_COMPARE(rig.left().count(), minutes(60).count());
         REQUIRE(call("pause", {}).failed()); // nothing else
     }
 
@@ -260,11 +260,11 @@ public:
         REQUIRE_MESSAGE(parse("", &err), err);
         REQUIRE(!parse("", &err)->restart.enabled);
         REQUIRE(!parse(R"(,"restart":{"defer_hours":4})", &err)->restart.enabled);
-        const auto c =
+        const auto parsed =
             parse(R"(,"maintenance_window":{"start":"02:00","end":"04:00"},"restart":{"enabled":true})", &err);
-        REQUIRE_MESSAGE(c, err);
-        REQUIRE(c->restart.enabled);
-        UPDRAFT_COMPARE(c->restart.window.startMinute, 120); // the maintenance window, unless it has its own
+        REQUIRE_MESSAGE(parsed, err);
+        REQUIRE(parsed->restart.enabled);
+        UPDRAFT_COMPARE(parsed->restart.window.startMinute, 120); // the maintenance window, unless it has its own
         const auto own = parse(
             R"(,"maintenance_window":{"start":"02:00","end":"04:00"},"restart":{"enabled":true,"window":{"start":"12:00","end":"13:00"}})",
             &err);
@@ -287,10 +287,10 @@ public:
         const auto back = fleet::CommandCodec::decode(json);
         REQUIRE(back);
         REQUIRE(back->action == fleet::CommandAction::Restart);
-        fleet::Command c = command();
-        c.overrideWindow = true;
+        fleet::Command currentCommand = command();
+        currentCommand.overrideWindow = true;
         std::string why;
-        REQUIRE(!fleet::CommandCodec::decode(std::string(fleet::CommandCodec::encode(c)), &why));
+        REQUIRE(!fleet::CommandCodec::decode(std::string(fleet::CommandCodec::encode(currentCommand)), &why));
         REQUIRE_MESSAGE(why.find("cannot override") != std::string::npos, why);
     }
 
@@ -298,9 +298,9 @@ public:
     // resumed.
     void inTheAgent()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        AgentConfig cfg = f.config();
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        AgentConfig cfg = fixture.config();
         std::string err;
         int restarts = 0;
         const auto fake = [&](TestService& s)

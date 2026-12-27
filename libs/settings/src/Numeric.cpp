@@ -67,14 +67,14 @@ bool Numeric::groups(const std::string& t, std::vector<int>* out)
     const auto parts = base::Text::split(t, ':');
     for (std::size_t i = 0; i < parts.size(); ++i)
     {
-        const std::string& p = parts[i];
+        const std::string& part = parts[i];
 
         bool ignored = false;
-        if (i + 1 == parts.size() && four(p, &ignored))
+        if (i + 1 == parts.size() && four(part, &ignored))
         {
-            const auto n = base::Text::split(p, '.');
-            out->push_back(std::stoi(n[0]) * 256 + std::stoi(n[1]));
-            out->push_back(std::stoi(n[2]) * 256 + std::stoi(n[3]));
+            const auto otherParts = base::Text::split(part, '.');
+            out->push_back(std::stoi(otherParts[0]) * 256 + std::stoi(otherParts[1]));
+            out->push_back(std::stoi(otherParts[2]) * 256 + std::stoi(otherParts[3]));
             continue;
         }
 
@@ -83,13 +83,13 @@ bool Numeric::groups(const std::string& t, std::vector<int>* out)
             return digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
         };
 
-        const bool hex = !p.empty() && p.size() <= 4 && std::all_of(p.begin(), p.end(), matches);
+        const bool hex = !part.empty() && part.size() <= 4 && std::all_of(part.begin(), part.end(), matches);
         if (!hex)
         {
             return false;
         }
 
-        out->push_back(std::stoi(p, nullptr, 16));
+        out->push_back(std::stoi(part, nullptr, 16));
     }
 
     return true;

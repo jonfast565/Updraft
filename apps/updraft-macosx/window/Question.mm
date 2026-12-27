@@ -30,31 +30,31 @@ using updraft::legacy::Contents;
         return [self confirm:question] ? @"" : nil;
     }
 
-    Question* q = [[[Question alloc] initFor:question about:action] autorelease];
-    return [q run];
+    Question* one = [[[Question alloc] initFor:question about:action] autorelease];
+    return [one run];
 }
 
 - (NSTextField*)label:(NSRect)frame text:(NSString*)text in:(NSView*)view
 {
-    NSTextField* l = [[[NSTextField alloc] initWithFrame:frame] autorelease];
-    [l setStringValue:text];
-    [l setEditable:NO];
-    [l setBordered:NO];
-    [l setDrawsBackground:NO];
-    [view addSubview:l];
-    return l;
+    NSTextField* field = [[[NSTextField alloc] initWithFrame:frame] autorelease];
+    [field setStringValue:text];
+    [field setEditable:NO];
+    [field setBordered:NO];
+    [field setDrawsBackground:NO];
+    [view addSubview:field];
+    return field;
 }
 
 - (NSButton*)button:(NSRect)frame title:(NSString*)title key:(NSString*)key action:(SEL)action in:(NSView*)view
 {
-    NSButton* b = [[[NSButton alloc] initWithFrame:frame] autorelease];
-    [b setBezelStyle:NSRoundedBezelStyle];
-    [b setTitle:title];
-    [b setKeyEquivalent:key];
-    [b setTarget:self];
-    [b setAction:action];
-    [view addSubview:b];
-    return b;
+    NSButton* one = [[[NSButton alloc] initWithFrame:frame] autorelease];
+    [one setBezelStyle:NSRoundedBezelStyle];
+    [one setTitle:title];
+    [one setKeyEquivalent:key];
+    [one setTarget:self];
+    [one setAction:action];
+    [view addSubview:one];
+    return one;
 }
 
 - (id)initFor:(const Contents::Question&)question about:(Contents::Action)action

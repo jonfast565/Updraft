@@ -92,9 +92,10 @@ std::string MacArchive::applications(const std::string& wanted, const MacFolder&
     }
     else
     {
-        FSSpec s;
+        FSSpec spec;
         const std::string path = legacy::Charset::fromUtf8(wanted, legacy::Charset::Name::MacRoman);
-        if (MacFile::spec(path, &s) != noErr || !MacFolder{ s.vRefNum, s.parID }.enter(MacFile::text(s.name), out))
+        if (MacFile::spec(path, &spec) != noErr ||
+            !MacFolder{ spec.vRefNum, spec.parID }.enter(MacFile::text(spec.name), out))
         {
             return "There is no folder " + path;
         }
@@ -110,12 +111,12 @@ std::vector<Payload::Item> MacArchive::list(const MacFolder& folder)
     constexpr unsigned short kAlias = 0x8000;
     std::vector<Payload::Item> out;
 
-    FSSpec s;
+    FSSpec spec;
     CInfoPBRec about;
-    for (short i = 1; folder.at(i, &s, &about); ++i)
+    for (short i = 1; folder.at(i, &spec, &about); ++i)
     {
         using Kind = Payload::Kind;
-        const std::string name = MacFile::text(s.name);
+        const std::string name = MacFile::text(spec.name);
         const bool plain = !(about.hFileInfo.ioFlFndrInfo.fdFlags & (kInvisible | kAlias));
         Kind kind = Kind::Other;
 
@@ -136,9 +137,9 @@ std::vector<Payload::Item> MacArchive::list(const MacFolder& folder)
 
 bool MacArchive::holdsApplication(const MacFolder& folder)
 {
-    FSSpec s;
+    FSSpec spec;
     CInfoPBRec about;
-    for (short i = 1; folder.at(i, &s, &about); ++i)
+    for (short i = 1; folder.at(i, &spec, &about); ++i)
     {
         if (!MacFolder::isFolder(about) && about.hFileInfo.ioFlFndrInfo.fdType == kApplication)
         {
@@ -151,9 +152,9 @@ bool MacArchive::holdsApplication(const MacFolder& folder)
 
 OSType MacArchive::creatorOf(const MacFolder& folder, const std::string& name)
 {
-    FSSpec s;
+    FSSpec spec;
     FInfo info = {};
-    return folder.item(name, &s) == noErr && Hfs::about(s, &info) == noErr && info.fdType == kApplication
+    return folder.item(name, &spec) == noErr && Hfs::about(spec, &info) == noErr && info.fdType == kApplication
                ? info.fdCreator
                : 0;
 }
@@ -166,20 +167,20 @@ bool MacArchive::sameApplication(const MacFolder& a, const MacFolder& b, const s
         return creator == creatorOf(b, name);
     }
 
-    MacFolder x;
-    MacFolder y;
+    MacFolder folder;
+    MacFolder macFolder;
 
-    if (!a.enter(name, &x) || !b.enter(name, &y))
+    if (!a.enter(name, &folder) || !b.enter(name, &macFolder))
     {
         return false;
     }
 
-    FSSpec s;
+    FSSpec spec;
     CInfoPBRec about;
-    for (short i = 1; x.at(i, &s, &about); ++i)
+    for (short i = 1; folder.at(i, &spec, &about); ++i)
     {
-        const std::string inside = MacFile::text(s.name);
-        if (const OSType creator = creatorOf(x, inside); creator && creator == creatorOf(y, inside))
+        const std::string inside = MacFile::text(spec.name);
+        if (const OSType creator = creatorOf(folder, inside); creator && creator == creatorOf(macFolder, inside))
         {
             return true;
         }

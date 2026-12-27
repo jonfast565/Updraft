@@ -28,14 +28,14 @@ std::vector<char> tokenInfo(HANDLE token, TOKEN_INFORMATION_CLASS c)
 {
     DWORD len = 0;
     GetTokenInformation(token, c, nullptr, 0, &len);
-    std::vector<char> b(len);
+    std::vector<char> list(len);
 
-    if (!len || !GetTokenInformation(token, c, b.data(), len, &len))
+    if (!len || !GetTokenInformation(token, c, list.data(), len, &len))
     {
-        b.clear();
+        list.clear();
     }
 
-    return b;
+    return list;
 }
 
 std::string sidText(PSID sid)
@@ -58,14 +58,14 @@ std::string sidText(PSID sid)
 // are not: so an ordinary user's pipe never shows SYSTEM or Administrators.
 Peer Peer::server(std::intptr_t handle)
 {
-    Peer p;
+    Peer peer;
     PSID owner = nullptr;
     PSECURITY_DESCRIPTOR sd = nullptr;
 
     if (GetSecurityInfo(reinterpret_cast<HANDLE>(handle), SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr,
                         nullptr, nullptr, &sd) != ERROR_SUCCESS)
     {
-        return p;
+        return peer;
     }
 
     HANDLE mine = nullptr;
@@ -73,14 +73,14 @@ Peer Peer::server(std::intptr_t handle)
     {
         const auto me = tokenInfo(mine, TokenUser);
         CloseHandle(mine);
-        p.known = !me.empty();
-        p.admin = IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
-        p.sameUser = p.known && EqualSid(owner, reinterpret_cast<const TOKEN_USER*>(me.data())->User.Sid);
-        p.user = sidText(owner);
+        peer.known = !me.empty();
+        peer.admin = IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
+        peer.sameUser = peer.known && EqualSid(owner, reinterpret_cast<const TOKEN_USER*>(me.data())->User.Sid);
+        peer.user = sidText(owner);
     }
 
     LocalFree(sd);
-    return p;
+    return peer;
 }
 
 // An account of this computer by its name alone, any other with its domain before it.
@@ -151,25 +151,25 @@ bool Peer::stillWrites(std::intptr_t handle, const Peer& peer)
 // The pipe's client process -> its token -> user SID and enabled groups.
 Peer Peer::of(std::intptr_t handle)
 {
-    Peer p;
+    Peer peer;
     ULONG pid = 0;
 
     if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(handle), &pid))
     {
-        return p;
+        return peer;
     }
 
     ULONG session = 0;
     if (GetNamedPipeClientSessionId(reinterpret_cast<HANDLE>(handle), &session))
     {
-        p.session = std::int64_t(session);
+        peer.session = std::int64_t(session);
     }
 
     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
 
     if (!proc)
     {
-        return p;
+        return peer;
     }
 
     HANDLE tok = nullptr;
@@ -186,10 +186,10 @@ Peer Peer::of(std::intptr_t handle)
         if (!user.empty() && !myUser.empty())
         {
             const PSID sid = reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid;
-            p.known = true;
-            p.user = sidText(sid);
-            p.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER*>(myUser.data())->User.Sid) != FALSE;
-            p.admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
+            peer.known = true;
+            peer.user = sidText(sid);
+            peer.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER*>(myUser.data())->User.Sid) != FALSE;
+            peer.admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
 
             if (!groups.empty())
             {
@@ -199,7 +199,7 @@ Peer Peer::of(std::intptr_t handle)
                     if ((g->Groups[i].Attributes & SE_GROUP_ENABLED) &&
                         IsWellKnownSid(g->Groups[i].Sid, WinBuiltinAdministratorsSid))
                     {
-                        p.admin = true;
+                        peer.admin = true;
                     }
                 }
             }
@@ -216,7 +216,7 @@ Peer Peer::of(std::intptr_t handle)
         CloseHandle(mine);
     }
 
-    return p;
+    return peer;
 }
 #else
 bool Peer::stillWrites(std::intptr_t, const Peer&)
@@ -251,11 +251,11 @@ std::string Peer::localAccount(const Peer& peer)
 
 Peer Peer::of(std::intptr_t handle)
 {
-    Peer p;
+    Peer peer;
 
     if (handle < 0)
     {
-        return p;
+        return peer;
     }
 
 #if defined(__linux__) || defined(__HAIKU__)
@@ -264,26 +264,26 @@ Peer Peer::of(std::intptr_t handle)
     socklen_t len = sizeof cr;
     if (::getsockopt(int(handle), SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0)
     {
-        return p; // untested
+        return peer; // untested
     }
 
-    p.uid = cr.uid;
+    peer.uid = cr.uid;
 #else
     uid_t uid = 0;
 
     gid_t gid = 0;
     if (::getpeereid(int(handle), &uid, &gid) != 0)
     {
-        return p;
+        return peer;
     }
 
-    p.uid = uid;
+    peer.uid = uid;
 #endif
-    p.known = true;
-    p.user = std::to_string(p.uid);
-    p.sameUser = p.uid == std::int64_t(::geteuid());
-    p.admin = p.uid == 0;
-    return p;
+    peer.known = true;
+    peer.user = std::to_string(peer.uid);
+    peer.sameUser = peer.uid == std::int64_t(::geteuid());
+    peer.admin = peer.uid == 0;
+    return peer;
 }
 
 // The system keeps the credentials of whoever called listen(), and answers for either end alike.

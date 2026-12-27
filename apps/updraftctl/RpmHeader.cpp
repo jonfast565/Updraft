@@ -9,38 +9,38 @@ namespace updraft::nativepkg
 
 void RpmHeader::strings(int tag, const std::vector<std::string>& v)
 {
-    std::string d;
+    std::string text;
 
     for (const std::string& s : v)
     {
-        d += s + '\0';
+        text += s + '\0';
     }
 
-    put(tag, kStringArray, int(v.size()), d);
+    put(tag, kStringArray, int(v.size()), text);
 }
 
 void RpmHeader::int32(int tag, const std::vector<std::uint32_t>& v)
 {
-    std::string d;
+    std::string text;
 
     for (const std::uint32_t x : v)
     {
-        be32(d, x);
+        be32(text, x);
     }
 
-    put(tag, kInt32, int(v.size()), d);
+    put(tag, kInt32, int(v.size()), text);
 }
 
 void RpmHeader::int16(int tag, const std::vector<std::uint16_t>& v)
 {
-    std::string d;
+    std::string text;
 
     for (const std::uint16_t x : v)
     {
-        be16(d, x);
+        be16(text, x);
     }
 
-    put(tag, kInt16, int(v.size()), d);
+    put(tag, kInt16, int(v.size()), text);
 }
 
 std::string RpmHeader::build(int regionTag) const
@@ -82,11 +82,11 @@ std::string RpmHeader::build(int regionTag) const
     be32(regionIndex, std::uint32_t(store.size()));
     be32(regionIndex, 16);
     store += region;
-    std::string h("\x8e\xad\xe8\x01", 4);
-    h += std::string(4, '\0');
-    be32(h, std::uint32_t(nindex));
-    be32(h, std::uint32_t(store.size()));
-    return h + regionIndex + index + store;
+    std::string text("\x8e\xad\xe8\x01", 4);
+    text += std::string(4, '\0');
+    be32(text, std::uint32_t(nindex));
+    be32(text, std::uint32_t(store.size()));
+    return text + regionIndex + index + store;
 }
 
 } // namespace updraft::nativepkg

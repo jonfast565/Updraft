@@ -29,73 +29,73 @@ using namespace updraft;
 
 int ScriptCommands::compile(const std::vector<std::string>& args)
 {
-    Cli c("compile");
-    Common::script(c).add(Common::output("Output file (default: stdout)"));
+    Cli cli("compile");
+    Common::script(cli).add(Common::output("Output file (default: stdout)"));
 
-    if (const int rc = c.parse(args, 1, 1); rc != Cli::kContinue)
+    if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
     {
         return rc;
     }
 
     uds::CompileOptions co;
 
-    if (!Common::compileOptions(c, &co))
+    if (!Common::compileOptions(cli, &co))
     {
         return Cli::kUsage;
     }
 
-    const auto r = uds::compileFile(c.arg(0), co);
-    Common::print(r.diagnostics);
+    const auto compiled = uds::compileFile(cli.arg(0), co);
+    Common::print(compiled.diagnostics);
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
         return kFail;
     }
 
-    const std::string json = r.program->toJson().dumpPretty();
+    const std::string json = compiled.program->toJson().dumpPretty();
 
-    if (!c.isSet("output"))
+    if (!cli.isSet("output"))
     {
         std::cout << json;
         return Cli::kOk;
     }
 
-    return Common::write(c.value("output"), json) ? Cli::kOk : kFail;
+    return Common::write(cli.value("output"), json) ? Cli::kOk : kFail;
 }
 
 int ScriptCommands::lint(const std::vector<std::string>& args)
 {
-    Cli c("lint");
-    c.add(Common::define())
+    Cli cli("lint");
+    cli.add(Common::define())
         .add(Common::payload())
         .add({ "json", "", "Print the diagnostics as a JSON array (editors, CI)", "" });
 
-    if (const int rc = c.parse(args, 1, 1); rc != Cli::kContinue)
+    if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
     {
         return rc;
     }
 
     uds::CompileOptions co;
     bool ok = true;
-    co.defines = Common::defines(c.values("define"), &ok);
-    co.payloadDir = c.value("payload");
+    co.defines = Common::defines(cli.values("define"), &ok);
+    co.payloadDir = cli.value("payload");
 
     if (!ok)
     {
         return Cli::kUsage;
     }
 
-    const auto d = uds::lintFile(c.arg(0), co);
+    const auto lintFile = uds::lintFile(cli.arg(0), co);
 
-    if (c.isSet("json"))
+    if (cli.isSet("json"))
     {
-        std::cout << diagnosticsJson(d).dump() << "\n";
-        return uds::hasErrors(d) ? kFail : Cli::kOk;
+        std::cout << diagnosticsJson(lintFile).dump() << "\n";
+        return uds::hasErrors(lintFile) ? kFail : Cli::kOk;
     }
 
-    Common::print(d);
+    Common::print(lintFile);
 
-    if (uds::hasErrors(d))
+    if (uds::hasErrors(lintFile))
     {
         return kFail;
     }
@@ -106,30 +106,30 @@ int ScriptCommands::lint(const std::vector<std::string>& args)
 
 int ScriptCommands::grammar(const std::vector<std::string>& args)
 {
-    Cli c("grammar");
-    c.add({ "vscode", "", "TextMate grammar for the VS Code extension", "" })
+    Cli cli("grammar");
+    cli.add({ "vscode", "", "TextMate grammar for the VS Code extension", "" })
         .add(Common::output("Output file (default: stdout)"));
 
-    if (const int rc = c.parse(args, 0, 0); rc != Cli::kContinue)
+    if (const int rc = cli.parse(args, 0, 0); rc != Cli::kContinue)
     {
         return rc;
     }
 
-    const std::string g = Grammar::vscode();
+    const std::string vscode = Grammar::vscode();
 
-    if (!c.isSet("output"))
+    if (!cli.isSet("output"))
     {
-        std::cout << g;
+        std::cout << vscode;
         return Cli::kOk;
     }
 
-    return Common::write(c.value("output"), g) ? Cli::kOk : kFail;
+    return Common::write(cli.value("output"), vscode) ? Cli::kOk : kFail;
 }
 
 int ScriptCommands::package(const std::vector<std::string>& args)
 {
-    Cli c("package");
-    Common::script(c)
+    Cli cli("package");
+    Common::script(cli)
         .add(Common::output("Output .upkg"))
         .add({ "uninstall", "script", "Separate uninstall script", "" })
         .add({ "level", "n", "Compression level (default 9)", "" })
@@ -138,12 +138,12 @@ int ScriptCommands::package(const std::vector<std::string>& args)
             "compression", "how", "zstd, or gzip, which the clients for old systems need (default: by platform)", ""
         });
 
-    if (const int rc = c.parse(args, 1, 1); rc != Cli::kContinue)
+    if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
     {
         return rc;
     }
 
-    if (!c.isSet("output") || !c.isSet("payload"))
+    if (!cli.isSet("output") || !cli.isSet("payload"))
     {
         std::cerr << "error: package needs -o and --payload\n";
         return Cli::kUsage;
@@ -151,20 +151,20 @@ int ScriptCommands::package(const std::vector<std::string>& args)
 
     uds::CompileOptions co;
 
-    if (!Common::compileOptions(c, &co))
+    if (!Common::compileOptions(cli, &co))
     {
         return Cli::kUsage;
     }
 
-    const auto r = uds::compileFile(c.arg(0), co);
-    Common::print(r.diagnostics);
+    const auto otherCompiled = uds::compileFile(cli.arg(0), co);
+    Common::print(otherCompiled.diagnostics);
 
-    if (!r.ok())
+    if (!otherCompiled.ok())
     {
         return kFail;
     }
 
-    if (r.program->product.empty() || r.program->version.empty())
+    if (otherCompiled.program->product.empty() || otherCompiled.program->version.empty())
     {
         std::cerr << "error: the script must declare Product and Version\n";
         return kFail;
@@ -172,30 +172,30 @@ int ScriptCommands::package(const std::vector<std::string>& args)
 
     std::string uninstall;
 
-    if (c.isSet("uninstall"))
+    if (cli.isSet("uninstall"))
     {
-        const auto u = uds::compileFile(c.value("uninstall"), co);
-        Common::print(u.diagnostics);
+        const auto compiled = uds::compileFile(cli.value("uninstall"), co);
+        Common::print(compiled.diagnostics);
 
-        if (!u.ok())
+        if (!compiled.ok())
         {
             return kFail;
         }
 
-        uninstall = u.program->dump();
+        uninstall = compiled.program->dump();
     }
 
-    pkg::PackageInfo info{ 1, r.program->product, r.program->version, co.target.id() };
+    pkg::PackageInfo info{ 1, otherCompiled.program->product, otherCompiled.program->version, co.target.id() };
     pkg::BuildOptions bo;
 
     std::int64_t level = 0; // not a number: 0, as before
-    if (c.isSet("level"))
+    if (cli.isSet("level"))
     {
-        bo.compressionLevel = base::Text::toInt64(c.value("level"), &level) ? int(level) : 0;
+        bo.compressionLevel = base::Text::toInt64(cli.value("level"), &level) ? int(level) : 0;
     }
 
     const bool old = uds::Program::forOldSystem(info.platform);
-    const std::string how = c.isSet("compression") ? c.value("compression") : old ? "gzip" : "zstd";
+    const std::string how = cli.isSet("compression") ? cli.value("compression") : old ? "gzip" : "zstd";
 
     if (how != "gzip" && how != "zstd")
     {
@@ -210,12 +210,12 @@ int ScriptCommands::package(const std::vector<std::string>& args)
     }
 
     bo.compression = how == "gzip" ? pkg::BuildOptions::Compression::Gzip : pkg::BuildOptions::Compression::Zstd;
-    const std::string out = c.value("output");
+    const std::string out = cli.value("output");
 
-    const auto b = pkg::Package::build(out, info, r.program->dump(), uninstall, co.payloadDir, bo);
-    if (!b)
+    const auto built = pkg::Package::build(out, info, otherCompiled.program->dump(), uninstall, co.payloadDir, bo);
+    if (!built)
     {
-        std::cerr << "error: " << b.error().message << "\n";
+        std::cerr << "error: " << built.error().message << "\n";
         return kFail;
     }
 
@@ -228,20 +228,20 @@ int ScriptCommands::package(const std::vector<std::string>& args)
 
 int ScriptCommands::inspect(const std::vector<std::string>& args)
 {
-    Cli c("inspect");
+    Cli cli("inspect");
 
-    if (const int rc = c.parse(args, 1, 1); rc != Cli::kContinue)
+    if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
     {
         return rc;
     }
 
-    return c.arg(0).ends_with(".upkg") ? inspectPackage(c.arg(0)) : inspectScript(c.arg(0));
+    return cli.arg(0).ends_with(".upkg") ? inspectPackage(cli.arg(0)) : inspectScript(cli.arg(0));
 }
 
 int ScriptCommands::run(const std::vector<std::string>& args)
 {
-    Cli c("run");
-    Common::script(c)
+    Cli cli("run");
+    Common::script(cli)
         .add({ "instdir", "dir", "Install directory (overrides InstallDir)", "" })
         .add({ "sandbox", "dir", "Redirect $HOME, $TEMP, env snippets... below this directory", "" })
         .add({ "mode", "mode", "install | upgrade | downgrade | repair", "install" })
@@ -262,85 +262,85 @@ int ScriptCommands::run(const std::vector<std::string>& args)
         .add({ "trace-json", "file", "Write the same trace as JSON lines to FILE", "" })
         .add({ "break-on-fail", "", "At a failing instruction, print all variables before the rollback", "" });
 
-    if (const int rc = c.parse(args, 1, 1); rc != Cli::kContinue)
+    if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
     {
         return rc;
     }
 
-    Loaded l;
+    Loaded loaded;
 
-    if (!l.load(c, c.arg(0), false))
+    if (!loaded.load(cli, cli.arg(0), false))
     {
         return kFail;
     }
 
-    uds::RunOptions ro = runOptions(c);
+    uds::RunOptions ro = runOptions(cli);
 
-    if (c.isSet("payload"))
+    if (cli.isSet("payload"))
     {
-        l.payloadDir = c.value("payload");
+        loaded.payloadDir = cli.value("payload");
     }
 
-    ro.payloadDir = l.payloadDir;
-    ro.mode = c.value("mode");
-    ro.prevVersion = c.value("prev");
-    ro.dryRun = c.isSet("dry-run");
+    ro.payloadDir = loaded.payloadDir;
+    ro.mode = cli.value("mode");
+    ro.prevVersion = cli.value("prev");
+    ro.dryRun = cli.isSet("dry-run");
 
-    if (c.isSet("sections"))
+    if (cli.isSet("sections"))
     {
         ro.selectionGiven = true;
-        ro.selectedSections = nonEmpty(base::Text::split(c.value("sections"), ','));
+        ro.selectedSections = nonEmpty(base::Text::split(cli.value("sections"), ','));
     }
 
     TraceHost host;
 
-    if (const int rc = traceOptions(c, *l.program, &ro, &host); rc != Cli::kContinue)
+    if (const int rc = traceOptions(cli, *loaded.program, &ro, &host); rc != Cli::kContinue)
     {
         return rc;
     }
 
-    const auto r = uds::Interpreter::run(*l.program, ro);
+    const auto result = uds::Interpreter::run(*loaded.program, ro);
 
-    if (r.ok)
+    if (result.ok)
     {
         host.bar.finish();
     }
 
-    report(r);
+    report(result);
 
-    if (r.ok && c.isSet("save-log") &&
-        !Common::write(c.value("save-log"), InstallLogEntry::toJson(r.installLog).dumpPretty()))
+    if (result.ok && cli.isSet("save-log") &&
+        !Common::write(cli.value("save-log"), InstallLogEntry::toJson(result.installLog).dumpPretty()))
     {
         return kFail;
     }
 
-    return r.ok ? Cli::kOk : kFail;
+    return result.ok ? Cli::kOk : kFail;
 }
 
 int ScriptCommands::uninstall(const std::vector<std::string>& args)
 {
-    Cli c("uninstall");
-    Common::script(c)
+    Cli cli("uninstall");
+    Common::script(cli)
         .add({ "log", "file", "Install log written by `run --save-log`", "" })
         .add({ "instdir", "dir", "Install directory", "" })
         .add({ "sandbox", "dir", "Redirect system locations below this directory", "" });
 
-    if (const int rc = c.parse(args, 1, 1); rc != Cli::kContinue)
+    if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
     {
         return rc;
     }
 
-    if (!c.isSet("log"))
+    if (!cli.isSet("log"))
     {
         std::cerr << "error: uninstall needs --log\n";
         return Cli::kUsage;
     }
 
-    const auto text = base::Fs::readFile(c.value("log"), kMaxInput);
+    const auto text = base::Fs::readFile(cli.value("log"), kMaxInput);
 
     if (!text)
     {
-        std::cerr << "error: cannot read " << c.value("log") << "\n";
+        std::cerr << "error: cannot read " << cli.value("log") << "\n";
         return kFail;
     }
 
@@ -349,34 +349,35 @@ int ScriptCommands::uninstall(const std::vector<std::string>& args)
 
     if (!json || !json->isArray())
     {
-        std::cerr << "error: " << c.value("log") << " is not an install log" << (why.empty() ? "" : ": " + why) << "\n";
+        std::cerr << "error: " << cli.value("log") << " is not an install log" << (why.empty() ? "" : ": " + why)
+                  << "\n";
         return kFail;
     }
 
-    Loaded l;
+    Loaded loaded;
 
-    if (!l.load(c, c.arg(0), true))
+    if (!loaded.load(cli, cli.arg(0), true))
     {
         return kFail;
     }
 
-    uds::RunOptions ro = runOptions(c);
+    uds::RunOptions ro = runOptions(cli);
     ConsoleHost host;
     ro.host = &host;
-    const auto r = uds::Interpreter::uninstall(*l.program, InstallLogEntry::fromJsonArray(*json), ro);
+    const auto result = uds::Interpreter::uninstall(*loaded.program, InstallLogEntry::fromJsonArray(*json), ro);
 
-    if (r.ok)
+    if (result.ok)
     {
         host.bar.finish();
     }
 
-    report(r);
-    return r.ok ? Cli::kOk : kFail;
+    report(result);
+    return result.ok ? Cli::kOk : kFail;
 }
 
 base::Json ScriptCommands::diagnosticsJson(const std::vector<uds::Diagnostic>& d)
 {
-    base::Json a = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const auto& x : d)
     {
@@ -387,34 +388,34 @@ base::Json ScriptCommands::diagnosticsJson(const std::vector<uds::Diagnostic>& d
             from.push(f);
         }
 
-        a.push(base::Json()
-                   .set("file", x.file)
-                   .set("line", x.line)
-                   .set("col", x.col)
-                   .set("severity", x.severity == uds::Diagnostic::Severity::Error ? "error" : "warning")
-                   .set("message", x.message)
-                   .set("includedFrom", from));
+        array.push(base::Json()
+                       .set("file", x.file)
+                       .set("line", x.line)
+                       .set("col", x.col)
+                       .set("severity", x.severity == uds::Diagnostic::Severity::Error ? "error" : "warning")
+                       .set("message", x.message)
+                       .set("includedFrom", from));
     }
 
-    return a;
+    return array;
 }
 
 int ScriptCommands::inspectPackage(const std::string& path)
 {
-    const auto l = pkg::Package::inspect(path);
+    const auto inspected = pkg::Package::inspect(path);
 
-    if (!l)
+    if (!inspected)
     {
-        std::cerr << "error: " << l.error().message << "\n";
+        std::cerr << "error: " << inspected.error().message << "\n";
         return kFail;
     }
 
-    std::cout << "package  " << l->info.product << " " << l->info.version << " (" << l->info.platform << "), format "
-              << l->info.formatVersion << "\n"
-              << "uninstall script: " << (l->hasUninstallScript ? "yes" : "no") << "\n"
-              << "payload: " << l->entries.size() << " entries, " << l->payloadBytes << " bytes\n";
+    std::cout << "package  " << inspected->info.product << " " << inspected->info.version << " ("
+              << inspected->info.platform << "), format " << inspected->info.formatVersion << "\n"
+              << "uninstall script: " << (inspected->hasUninstallScript ? "yes" : "no") << "\n"
+              << "payload: " << inspected->entries.size() << " entries, " << inspected->payloadBytes << " bytes\n";
 
-    for (const auto& e : l->entries)
+    for (const auto& e : inspected->entries)
     {
         char cols[48];
         std::snprintf(cols, sizeof cols, "%04o %10lld", unsigned(e.mode), static_cast<long long>(e.size));
@@ -434,20 +435,20 @@ int ScriptCommands::inspectScript(const std::string& path)
         return kFail;
     }
 
-    std::string e;
-    const auto p = uds::Program::parse(*text, &e);
+    std::string otherText;
+    const auto program = uds::Program::parse(*text, &otherText);
 
-    if (!p)
+    if (!program)
     {
-        std::cerr << "error: not a valid compiled script: " << e << "\n";
+        std::cerr << "error: not a valid compiled script: " << otherText << "\n";
         return kFail;
     }
 
-    std::cout << "script   " << p->product << " " << p->version << " (" << p->target << ")\n"
-              << "sections " << p->sections.size() << ", functions " << p->functions.size() << ", instructions "
-              << p->instructionCount() << "\n";
+    std::cout << "script   " << program->product << " " << program->version << " (" << program->target << ")\n"
+              << "sections " << program->sections.size() << ", functions " << program->functions.size()
+              << ", instructions " << program->instructionCount() << "\n";
 
-    for (const auto& s : p->sections)
+    for (const auto& s : program->sections)
     {
         std::cout << "  section " << s.name
                   << (s.required   ? " [required]"
@@ -461,15 +462,15 @@ int ScriptCommands::inspectScript(const std::string& path)
 
 uds::RunOptions ScriptCommands::runOptions(const Cli& c)
 {
-    uds::RunOptions o;
+    uds::RunOptions options;
 
     if (c.isSet("sandbox"))
     {
-        o.system = uds::SystemContext::sandbox(base::Fs::absolutePath(c.value("sandbox")));
+        options.system = uds::SystemContext::sandbox(base::Fs::absolutePath(c.value("sandbox")));
     }
 
-    o.instDir = c.value("instdir");
-    return o;
+    options.instDir = c.value("instdir");
+    return options;
 }
 
 int ScriptCommands::traceOptions(const Cli& c, const uds::Program& program, uds::RunOptions* ro, TraceHost* host)

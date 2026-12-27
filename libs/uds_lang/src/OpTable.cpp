@@ -9,10 +9,10 @@ namespace updraft::uds
 
 std::vector<OpSpec> OpTable::build()
 {
-    std::vector<OpSpec> t;
+    std::vector<OpSpec> specs;
     auto add = [&](OpSpec s)
     {
-        t.push_back(std::move(s));
+        specs.push_back(std::move(s));
     };
 
     const std::vector<std::string> posix{ "macos", "linux", "haiku" };
@@ -137,14 +137,14 @@ std::vector<OpSpec> OpTable::build()
     add({ "CheckDiskSpace", 2, 2, {}, { 0 }, {}, {}, false });
     add({ "OSVersion", 1, 1, {}, { 0 }, {}, {}, false });
     add({ "IsUserAdmin", 1, 1, {}, { 0 }, {}, {}, false });
-    return t;
+    return specs;
 }
 
 std::string OpTable::lower(std::string_view s)
 {
-    std::string r(s);
+    std::string text(s);
 
-    for (char& c : r)
+    for (char& c : text)
     {
         if (c >= 'A' && c <= 'Z')
         {
@@ -152,7 +152,7 @@ std::string OpTable::lower(std::string_view s)
         }
     }
 
-    return r;
+    return text;
 }
 
 const std::set<std::string, std::less<>>& OpTable::controls()
@@ -169,8 +169,8 @@ const std::set<std::string, std::less<>>& OpTable::controls()
 
 const std::vector<OpSpec>& OpTable::all()
 {
-    static const std::vector<OpSpec> t = build();
-    return t;
+    static const std::vector<OpSpec> built = build();
+    return built;
 }
 
 const OpSpec* OpTable::find(std::string_view name)

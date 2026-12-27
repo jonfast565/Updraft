@@ -15,10 +15,10 @@ using agent::ProxmoxSetup;
 
 base::CommandLine ProxmoxSetupCommand::options()
 {
-    base::CommandLine c("updraftd proxmox-setup",
-                        "Lets this server's agent make VMs on it. Run it as root on the Proxmox VE server.");
-    c.positionals(0, 0, "");
-    c.add({ "bridge", "name", "the bridge new VMs are on", "" })
+    base::CommandLine line("updraftd proxmox-setup",
+                           "Lets this server's agent make VMs on it. Run it as root on the Proxmox VE server.");
+    line.positionals(0, 0, "");
+    line.add({ "bridge", "name", "the bridge new VMs are on", "" })
         .add({ "address", "address/bits", "make that bridge, isolated, with this address, such as 10.20.0.1/24", "" })
         .add(
         {
@@ -32,7 +32,7 @@ base::CommandLine ProxmoxSetupCommand::options()
         .add({ "config", "file", "the agent's config", "/etc/updraft/agent.json" })
         .add({ "new-token", "", "replace the API token", "" })
         .add({ "dry-run", "", "only show what would be done", "" });
-    return c;
+    return line;
 }
 
 bool ProxmoxSetupCommand::isRoot()
@@ -46,18 +46,18 @@ bool ProxmoxSetupCommand::isRoot()
 
 ProxmoxSetup::Options ProxmoxSetupCommand::from(const base::CommandLine& c)
 {
-    ProxmoxSetup::Options o;
-    o.bridge = c.value("bridge");
-    o.address = c.value("address");
-    o.natOut = c.value("nat");
-    o.netboot = c.isSet("netboot");
-    o.storage = c.value("storage");
-    o.pool = c.value("pool");
-    o.network = c.value("network");
-    o.url = c.value("url");
-    o.newToken = c.isSet("new-token");
-    o.dryRun = c.isSet("dry-run");
-    return o;
+    ProxmoxSetup::Options options;
+    options.bridge = c.value("bridge");
+    options.address = c.value("address");
+    options.natOut = c.value("nat");
+    options.netboot = c.isSet("netboot");
+    options.storage = c.value("storage");
+    options.pool = c.value("pool");
+    options.network = c.value("network");
+    options.url = c.value("url");
+    options.newToken = c.isSet("new-token");
+    options.dryRun = c.isSet("dry-run");
+    return options;
 }
 
 int ProxmoxSetupCommand::fail(const std::string& why)
@@ -68,18 +68,18 @@ int ProxmoxSetupCommand::fail(const std::string& why)
 
 int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
 {
-    base::CommandLine c = options();
+    base::CommandLine commandLine = options();
     std::string why;
 
-    if (!c.parse(args, &why))
+    if (!commandLine.parse(args, &why))
     {
         std::cerr << "error: " << why << " (see --help)\n";
         return 3;
     }
 
-    if (c.helpRequested())
+    if (commandLine.helpRequested())
     {
-        std::cout << c.helpText();
+        std::cout << commandLine.helpText();
         return 0;
     }
 
@@ -88,7 +88,7 @@ int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
         return fail("run this as root on the Proxmox VE server");
     }
 
-    const std::string file = c.value("config");
+    const std::string file = commandLine.value("config");
 
     if (!base::TrustedPath::isTrusted(file, &why))
     {
@@ -107,7 +107,7 @@ int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
         std::cout << line << "\n";
     };
 
-    ProxmoxSetup setup(from(c), agent::VmHost::processExec(2 * 60 * 1000, {}, true), log);
+    ProxmoxSetup setup(from(commandLine), agent::VmHost::processExec(2 * 60 * 1000, {}, true), log);
     const auto made = setup.run(*text, &why);
 
     if (!made)
@@ -115,7 +115,7 @@ int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
         return fail(why);
     }
 
-    if (c.isSet("dry-run"))
+    if (commandLine.isSet("dry-run"))
     {
         std::cout << "nothing was changed (--dry-run)\n";
         return 0;

@@ -77,8 +77,8 @@ struct IdeUiBench
 
     QPoint middle(const char* name) const
     {
-        const QQuickItem* i = item(name);
-        return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint();
+        const QQuickItem* quickItem = item(name);
+        return quickItem->mapToScene(QPointF(quickItem->width() / 2, quickItem->height() / 2)).toPoint();
     }
 
     void snap(const char* name, bool small = false) const;

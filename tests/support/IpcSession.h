@@ -40,11 +40,11 @@ public:
 
     ipc::Reply callSync(const std::string& method, Params params = {}, int timeoutMs = 10000)
     {
-        base::Json p = base::Json::Object();
+        base::Json object = base::Json::Object();
 
         for (const auto& [k, v] : params)
         {
-            p.set(k, v);
+            object.set(k, v);
         }
 
         auto out = std::make_shared<std::optional<ipc::Reply>>(); // outlives a call that times out
@@ -53,7 +53,7 @@ public:
             *out = std::move(r);
         };
 
-        m_client.call(method, p, std::move(body));
+        m_client.call(method, object, std::move(body));
         const auto done = [&]
         {
             return out->has_value();

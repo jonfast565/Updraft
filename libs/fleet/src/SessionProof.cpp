@@ -13,15 +13,16 @@ std::string SessionProof::text(std::string_view session, std::string_view viewer
                                std::string_view machineId, Use use)
 {
     static constexpr const char* kUses[] = { "desktop\n", "terminal\n", "manage\n" };
-    std::string t = kUses[std::size_t(use)];
+    std::string kUse = kUses[std::size_t(use)];
 
     for (const std::string_view part : { session, viewerKey, hostKey, machineId })
     {
-        t += char(part.size()); // every part is shorter than 256 bytes; its length keeps two splits from reading alike
-        t.append(part);
+        kUse +=
+            char(part.size()); // every part is shorter than 256 bytes; its length keeps two splits from reading alike
+        kUse.append(part);
     }
 
-    return t;
+    return kUse;
 }
 
 bool SessionProof::approvedBy(std::string_view machineKey, std::string_view signature, std::string_view text)

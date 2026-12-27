@@ -33,17 +33,17 @@ Tone ResultsRead::toneOf(Row::State s)
 
 QString ResultsRead::progress(const results::Report& r)
 {
-    const results::Summary s = r.summary();
-    return (s.complete() ? QString() : QStringLiteral("Partial: ")) + q(s.progress());
+    const results::Summary summary = r.summary();
+    return (summary.complete() ? QString() : QStringLiteral("Partial: ")) + q(summary.progress());
 }
 
 Tone ResultsRead::progressTone(const results::Report& r)
 {
-    const results::Summary s = r.summary();
-    return !s.complete()                                  ? Tone::Warning
-           : s.count(Row::State::Failed)                  ? Tone::Danger
-           : s.count(Row::State::Succeeded) == s.machines ? Tone::Success
-                                                          : Tone::Warning;
+    const results::Summary summary = r.summary();
+    return !summary.complete()                                        ? Tone::Warning
+           : summary.count(Row::State::Failed)                        ? Tone::Danger
+           : summary.count(Row::State::Succeeded) == summary.machines ? Tone::Success
+                                                                      : Tone::Warning;
 }
 
 std::vector<std::size_t> ResultsRead::candidates(const results::Report& r, const Filter& f)
@@ -66,7 +66,7 @@ std::vector<std::size_t> ResultsRead::candidates(const results::Report& r, const
 std::shared_ptr<ResultsRead::Answer> ResultsRead::answer(const results::Report& r, const results::TextStore& texts,
                                                          const Filter& f, const std::atomic<bool>& cancelled)
 {
-    auto a = std::make_shared<Answer>();
+    auto answer = std::make_shared<Answer>();
 
     const std::string find = f.find.toStdString();
     const std::string name = base::Text::lower(find);
@@ -81,7 +81,7 @@ std::shared_ptr<ResultsRead::Answer> ResultsRead::answer(const results::Report& 
         if (find.empty() || base::Text::contains(base::Text::lower(row.name), name) || texts.contains(row.out, find) ||
             texts.contains(row.err, find))
         {
-            a->which.push_back(i);
+            answer->which.push_back(i);
         }
     }
 
@@ -90,29 +90,29 @@ std::shared_ptr<ResultsRead::Answer> ResultsRead::answer(const results::Report& 
         return cancelled.load();
     };
 
-    a->groups =
-        Groups::outputFirst(r) ? Groups::byOutput(r, a->which, texts, f.ignore, isCancelled) : Groups::byOutcome(r, a->which);
-    a->table = results::ValueTable::of(r, a->which, texts);
-    return a;
+    answer->groups = Groups::outputFirst(r) ? Groups::byOutput(r, answer->which, texts, f.ignore, isCancelled)
+                                            : Groups::byOutcome(r, answer->which);
+    answer->table = results::ValueTable::of(r, answer->which, texts);
+    return answer;
 }
 
 QString ResultsRead::shown(const std::string& key, const results::TextStore& texts)
 {
     bool cut = false;
-    QString s = clean(texts.text(key, kMaxShown, &cut));
+    QString text = clean(texts.text(key, kMaxShown, &cut));
 
     if (cut)
     {
-        s += QStringLiteral("\n[Only the first %1 MiB are shown here; Save… writes all of it.]\n")
-                 .arg(kMaxShown / (1024 * 1024));
+        text += QStringLiteral("\n[Only the first %1 MiB are shown here; Save… writes all of it.]\n")
+                    .arg(kMaxShown / (1024 * 1024));
     }
 
-    return s;
+    return text;
 }
 
 QString ResultsRead::outputOf(const Row& r, const results::TextStore* texts)
 {
-    QString s;
+    QString text;
 
     if (r.text == Row::Text::None)
     {
@@ -121,27 +121,27 @@ QString ResultsRead::outputOf(const Row& r, const results::TextStore* texts)
 
     if (const std::string note = r.textNote(); !note.empty())
     {
-        s = u'[' + q(note) + QStringLiteral("]\n");
+        text = u'[' + q(note) + QStringLiteral("]\n");
     }
 
     if (!r.hasText() || !texts)
     {
-        return s;
+        return text;
     }
 
-    s += shown(r.out, *texts);
+    text += shown(r.out, *texts);
 
     if (r.err.empty())
     {
-        return s;
+        return text;
     }
 
-    if (!r.out.empty() && !s.endsWith(u'\n'))
+    if (!r.out.empty() && !text.endsWith(u'\n'))
     {
-        s += u'\n';
+        text += u'\n';
     }
 
-    return s + QStringLiteral("--- stderr ---\n") + shown(r.err, *texts);
+    return text + QStringLiteral("--- stderr ---\n") + shown(r.err, *texts);
 }
 
 QString ResultsRead::difference(const results::Report& r, const results::Group& largest, const Row& row,

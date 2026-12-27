@@ -73,21 +73,21 @@ bool Resolver::load(OSType folder, OSType creator)
     Str255 name;
     for (short i = 1; i < 2000; ++i)
     {
-        CInfoPBRec p;
-        std::memset(&p, 0, sizeof p);
-        p.hFileInfo.ioNamePtr = name;
-        p.hFileInfo.ioVRefNum = volume;
-        p.hFileInfo.ioDirID = directory;
-        p.hFileInfo.ioFDirIndex = i;
+        CInfoPBRec record;
+        std::memset(&record, 0, sizeof record);
+        record.hFileInfo.ioNamePtr = name;
+        record.hFileInfo.ioVRefNum = volume;
+        record.hFileInfo.ioDirID = directory;
+        record.hFileInfo.ioFDirIndex = i;
 
-        if (PBGetCatInfoSync(&p) != noErr)
+        if (PBGetCatInfoSync(&record) != noErr)
         {
             return false;
         }
 
         constexpr int kIsFolder = 16;
-        if (p.hFileInfo.ioFlAttrib & kIsFolder || p.hFileInfo.ioFlFndrInfo.fdType != 'cdev' ||
-            p.hFileInfo.ioFlFndrInfo.fdCreator != creator)
+        if (record.hFileInfo.ioFlAttrib & kIsFolder || record.hFileInfo.ioFlFndrInfo.fdType != 'cdev' ||
+            record.hFileInfo.ioFlFndrInfo.fdCreator != creator)
         {
             continue;
         }

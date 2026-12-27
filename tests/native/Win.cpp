@@ -39,27 +39,27 @@ std::string Win::regString(HKEY root, const std::string& key, const std::string&
 {
     wchar_t buf[1024];
     DWORD size = sizeof(buf);
-    const std::wstring k = wide(key);
-    const std::wstring n = wide(name);
-    const LSTATUS s = RegGetValueW(root, k.c_str(), name.empty() ? nullptr : n.c_str(),
-                                   RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, buf, &size);
+    const std::wstring text = wide(key);
+    const std::wstring currentWide = wide(name);
+    const LSTATUS status = RegGetValueW(root, text.c_str(), name.empty() ? nullptr : currentWide.c_str(),
+                                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, buf, &size);
 
     if (found)
     {
-        *found = s == ERROR_SUCCESS;
+        *found = status == ERROR_SUCCESS;
     }
 
-    return s == ERROR_SUCCESS ? utf8(buf) : std::string();
+    return status == ERROR_SUCCESS ? utf8(buf) : std::string();
 }
 
 bool Win::regKeyExists(HKEY root, const std::string& key)
 {
-    HKEY h = nullptr;
-    const bool ok = RegOpenKeyExW(root, wide(key).c_str(), 0, KEY_READ, &h) == ERROR_SUCCESS;
+    HKEY otherKey = nullptr;
+    const bool ok = RegOpenKeyExW(root, wide(key).c_str(), 0, KEY_READ, &otherKey) == ERROR_SUCCESS;
 
-    if (h)
+    if (otherKey)
     {
-        RegCloseKey(h);
+        RegCloseKey(otherKey);
     }
 
     return ok;

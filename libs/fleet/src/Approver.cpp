@@ -19,9 +19,9 @@ std::string Approver::name() const
 
 Approver Approver::of(const Trust& trust, std::string_view fingerprint)
 {
-    const Account* a = trust.file() ? trust.file()->holder(fingerprint) : nullptr;
+    const Account* account = trust.file() ? trust.file()->holder(fingerprint) : nullptr;
 
-    if (!a)
+    if (!account)
     {
         return { {}, {}, std::string(fingerprint) };
     }
@@ -31,8 +31,12 @@ Approver Approver::of(const Trust& trust, std::string_view fingerprint)
         return one.fingerprint() == fingerprint;
     };
 
-    const auto c = std::find_if(a->certificates.begin(), a->certificates.end(), hasFingerprint);
-    return { a->id, a->label, std::string(fingerprint), c == a->certificates.end() ? std::string() : c->key };
+    const auto found = std::find_if(account->certificates.begin(), account->certificates.end(), hasFingerprint);
+    return
+    {
+        account->id, account->label, std::string(fingerprint),
+        found == account->certificates.end() ? std::string() : found->key
+    };
 }
 
 } // namespace updraft::fleet

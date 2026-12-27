@@ -143,11 +143,11 @@ std::optional<MachineCategories> MachineCategories::parse(const Json& list, std:
             return refuse(bad);
         }
 
-        Category& c = out.m_all.back();
+        Category& category = out.m_all.back();
 
         if (o["values"].size() > kMaxValues)
         {
-            return refuse(c.name + " can have at most " + std::to_string(kMaxValues) + " values");
+            return refuse(category.name + " can have at most " + std::to_string(kMaxValues) + " values");
         }
 
         for (const Json& v : o["values"].array())
@@ -157,14 +157,15 @@ std::optional<MachineCategories> MachineCategories::parse(const Json& list, std:
                 return refuse("a value has an id and a name");
             }
 
-            if (const std::string bad = read(v, "value", &c.values); !bad.empty())
+            if (const std::string bad = read(v, "value", &category.values); !bad.empty())
             {
-                return refuse(c.name + ": " + bad);
+                return refuse(category.name + ": " + bad);
             }
 
-            if (!MachineTags::valid(c.tag(c.values.back())))
+            if (!MachineTags::valid(category.tag(category.values.back())))
             {
-                return refuse(c.name + ": \"" + c.tag(c.values.back()) + "\" is too long: " + MachineTags::kTagRule);
+                return refuse(category.name + ": \"" + category.tag(category.values.back()) +
+                              "\" is too long: " + MachineTags::kTagRule);
             }
         }
     }
@@ -193,9 +194,9 @@ Json MachineCategories::toJson() const
 
 MachineCategories MachineCategories::starting()
 {
-    MachineCategories m;
+    MachineCategories categories;
 
-    m.m_all =
+    categories.m_all =
     {
         {
             "role",
@@ -219,7 +220,7 @@ MachineCategories MachineCategories::starting()
         }
     };
 
-    return m;
+    return categories;
 }
 
 const MachineCategories::Category* MachineCategories::owner(std::string_view tag) const
@@ -230,14 +231,14 @@ const MachineCategories::Category* MachineCategories::owner(std::string_view tag
 
 const MachineCategories::Value* MachineCategories::value(std::string_view tag) const
 {
-    const Category* c = owner(tag);
-    return c ? withId(c->values, tag.substr(c->id.size() + 1)) : nullptr;
+    const Category* category = owner(tag);
+    return category ? withId(category->values, tag.substr(category->id.size() + 1)) : nullptr;
 }
 
 std::string MachineCategories::label(std::string_view tag) const
 {
-    const Value* v = value(tag);
-    return v ? owner(tag)->name + ": " + v->name : std::string(tag);
+    const Value* currentValue = value(tag);
+    return currentValue ? owner(tag)->name + ": " + currentValue->name : std::string(tag);
 }
 
 std::vector<std::string> MachineCategories::valuesIn(const std::vector<std::string>& tags) const

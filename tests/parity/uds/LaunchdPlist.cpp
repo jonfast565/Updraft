@@ -24,29 +24,29 @@ QByteArray LaunchdPlist::build(const QString& label, const QStringList& argv,
                                const std::function<void(QXmlStreamWriter&)>& rest)
 {
     QByteArray out;
-    QXmlStreamWriter w(&out);
-    w.setAutoFormatting(true);
-    w.writeStartDocument();
-    w.writeDTD(QStringLiteral(
+    QXmlStreamWriter writer(&out);
+    writer.setAutoFormatting(true);
+    writer.writeStartDocument();
+    writer.writeDTD(QStringLiteral(
         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"));
-    w.writeStartElement(QStringLiteral("plist"));
-    w.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
-    w.writeStartElement(QStringLiteral("dict"));
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
-    w.writeTextElement(QStringLiteral("string"), label);
-    w.writeTextElement(QStringLiteral("key"), QStringLiteral("ProgramArguments"));
-    w.writeStartElement(QStringLiteral("array"));
+    writer.writeStartElement(QStringLiteral("plist"));
+    writer.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
+    writer.writeStartElement(QStringLiteral("dict"));
+    writer.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
+    writer.writeTextElement(QStringLiteral("string"), label);
+    writer.writeTextElement(QStringLiteral("key"), QStringLiteral("ProgramArguments"));
+    writer.writeStartElement(QStringLiteral("array"));
 
     for (const QString& s : argv)
     {
-        w.writeTextElement(QStringLiteral("string"), s);
+        writer.writeTextElement(QStringLiteral("string"), s);
     }
 
-    w.writeEndElement();
-    rest(w);
-    w.writeEndElement();
-    w.writeEndElement();
-    w.writeEndDocument();
+    writer.writeEndElement();
+    rest(writer);
+    writer.writeEndElement();
+    writer.writeEndElement();
+    writer.writeEndDocument();
     return out;
 }
 

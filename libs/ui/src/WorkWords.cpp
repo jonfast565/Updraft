@@ -287,18 +287,18 @@ QString WorkWords::answerText(const QString& op, const QString& error, bool pend
 
     if (!error.isEmpty())
     {
-        const auto r = refusals.find(error);
-        return tr("The agent did not %1 it: %2.").arg(op, r == refusals.end() ? error : tr(r->second));
+        const auto found = refusals.find(error);
+        return tr("The agent did not %1 it: %2.").arg(op, found == refusals.end() ? error : tr(found->second));
     }
 
-    const auto v = verbs.find(op);
+    const auto found = verbs.find(op);
 
-    if (v == verbs.end())
+    if (found == verbs.end())
     {
         return {};
     }
 
-    return tr(pending ? v->second.first : v->second.second);
+    return tr(pending ? found->second.first : found->second.second);
 }
 
 QString WorkWords::key(const QJsonObject& w)

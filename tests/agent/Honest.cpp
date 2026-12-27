@@ -19,14 +19,14 @@ bool Honest::init(bool knowsTrust)
         return false;
     }
 
-    FleetServer::Options o;
-    o.http.maxRequest = 256 * 1024;
-    o.adminToken = "admin";
-    o.keepBodies = true;
-    o.updates.folder = f.root + "/updates";
-    o.rootFile = f.root + "/fleet-root.pem";
+    FleetServer::Options options;
+    options.http.maxRequest = 256 * 1024;
+    options.adminToken = "admin";
+    options.keepBodies = true;
+    options.updates.folder = f.root + "/updates";
+    options.rootFile = f.root + "/fleet-root.pem";
 
-    if (!writeFile(o.rootFile, f.fleet.root.front().pem()) || !base::Fs::makeDirs(o.updates.folder))
+    if (!writeFile(options.rootFile, f.fleet.root.front().pem()) || !base::Fs::makeDirs(options.updates.folder))
     {
         return false;
     }
@@ -36,7 +36,7 @@ bool Honest::init(bool knowsTrust)
         tellServer();
     }
 
-    server = std::make_unique<FleetServer>(o);
+    server = std::make_unique<FleetServer>(options);
 
     std::string err;
     if (!FleetServerTest::start(*server, &err))
@@ -60,9 +60,9 @@ Answer Honest::approve(const std::string& id, const test::Operator& by) const
             continue;
         }
 
-        if (const auto s = sealed_script::ScriptSealer::open(r.command(), by.pair.secretKey, nullptr))
+        if (const auto opened = sealed_script::ScriptSealer::open(r.command(), by.pair.secretKey, nullptr))
         {
-            r.setScript(*s);
+            r.setScript(*opened);
         }
 
         return call("POST", "/admin/pending/" + id + "/cosign", r.approve(by.pair.secretKey, base::Time::now()).body);

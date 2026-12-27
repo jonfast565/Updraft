@@ -50,10 +50,10 @@ OpOutcome opExecWait(OpEnv& env, const OpArgs& a)
 
     int code = 0;
 
-    OpOutcome o = Run::process(env, a.a[0], Run::timeoutOf(a), false, &code, nullptr);
-    if (!o.ok)
+    OpOutcome outcome = Run::process(env, a.a[0], Run::timeoutOf(a), false, &code, nullptr);
+    if (!outcome.ok)
     {
-        return o;
+        return outcome;
     }
 
     if (a.a.size() > 1 && !a.a[1].empty())
@@ -78,10 +78,10 @@ OpOutcome opExecCapture(OpEnv& env, const OpArgs& a)
     int code = 0;
     std::string out;
 
-    OpOutcome o = Run::process(env, a.a[0], Run::timeoutOf(a), true, &code, &out);
-    if (!o.ok)
+    OpOutcome outcome = Run::process(env, a.a[0], Run::timeoutOf(a), true, &code, &out);
+    if (!outcome.ok)
     {
-        return o;
+        return outcome;
     }
 
     env.setVar(a.a[1], out);
@@ -107,52 +107,52 @@ bool sandboxFolder(const OpEnv& env, const std::string& name, std::string* value
         return false;
     }
 
-    const SystemContext& s = env.sys;
+    const SystemContext& context = env.sys;
     const std::pair<const char*, const std::string*> folders[] =
     {
         {
             "programdata",
-            &s.programData
+            &context.programData
         },
         {
             "allusersprofile",
-            &s.programData
+            &context.programData
         },
         {
             "appdata",
-            &s.appData
+            &context.appData
         },
         {
             "localappdata",
-            &s.localAppData
+            &context.localAppData
         },
         {
             "programfiles",
-            &s.programFiles64
+            &context.programFiles64
         },
         {
             "programw6432",
-            &s.programFiles64
+            &context.programFiles64
         },
         {
             "programfiles(x86)",
-            &s.programFiles
+            &context.programFiles
         },
         {
             "userprofile",
-            &s.home
+            &context.home
         },
         {
             "home",
-            &s.home
+            &context.home
         },
         {
             "temp",
-            &s.temp
+            &context.temp
         },
         {
             "tmp",
-            &s.temp
+            &context.temp
         }
     };
 

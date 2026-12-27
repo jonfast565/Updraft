@@ -16,10 +16,10 @@ std::string_view Parts::number(std::string_view* s)
         ++n;
     }
 
-    std::string_view d = s->substr(0, n);
+    std::string_view part = s->substr(0, n);
     s->remove_prefix(n);
-    d.remove_prefix(std::min(d.find_first_not_of('0'), d.size()));
-    return d;
+    part.remove_prefix(std::min(part.find_first_not_of('0'), part.size()));
+    return part;
 }
 
 std::optional<Parts> Parts::of(std::string_view s, std::string_view versionChars, std::string_view releaseChars)
@@ -29,37 +29,37 @@ std::optional<Parts> Parts::of(std::string_view s, std::string_view versionChars
         return std::nullopt;
     }
 
-    Parts p;
+    Parts parts;
 
     if (const std::size_t colon = s.find(':'); colon != std::string_view::npos)
     {
-        const std::string_view e = s.substr(0, colon);
+        const std::string_view part = s.substr(0, colon);
 
-        if (e.empty() || e.size() > 9 || !std::all_of(e.begin(), e.end(), digit))
+        if (part.empty() || part.size() > 9 || !std::all_of(part.begin(), part.end(), digit))
         {
             return std::nullopt;
         }
 
-        std::string_view rest = e;
-        p.epoch = number(&rest);
+        std::string_view rest = part;
+        parts.epoch = number(&rest);
         s.remove_prefix(colon + 1);
     }
 
     if (const std::size_t dash = s.rfind('-'); dash != std::string_view::npos)
     {
-        p.release = s.substr(dash + 1);
-        p.hasRelease = true;
+        parts.release = s.substr(dash + 1);
+        parts.hasRelease = true;
         s = s.substr(0, dash);
     }
 
-    p.version = s;
+    parts.version = s;
 
-    if (!wordOf(p.version, versionChars) || (p.hasRelease && !wordOf(p.release, releaseChars)))
+    if (!wordOf(parts.version, versionChars) || (parts.hasRelease && !wordOf(parts.release, releaseChars)))
     {
         return std::nullopt;
     }
 
-    return p;
+    return parts;
 }
 
 } // namespace updraft::fleet

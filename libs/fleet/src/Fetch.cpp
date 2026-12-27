@@ -27,16 +27,17 @@ bool Fetch::validUrl(std::string_view url)
         return false;
     }
 
-    const auto u = base::Url::parse(url);
+    const auto parsedUrl = base::Url::parse(url);
 
-    if (!u || u->host().empty() || !u->userInfo().empty() || u->hasFragment())
+    if (!parsedUrl || parsedUrl->host().empty() || !parsedUrl->userInfo().empty() || parsedUrl->hasFragment())
     {
         return false;
     }
 
     const bool loopback =
-        u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost" || u->host() == "[::1]");
-    return u->scheme() == "https" || loopback;
+        parsedUrl->scheme() == "http" &&
+        (parsedUrl->host() == "127.0.0.1" || parsedUrl->host() == "localhost" || parsedUrl->host() == "[::1]");
+    return parsedUrl->scheme() == "https" || loopback;
 }
 
 } // namespace updraft::fleet

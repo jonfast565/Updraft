@@ -55,30 +55,32 @@ std::optional<CommandReview> CommandReview::open(std::string_view envelope, cons
         return std::nullopt;
     }
 
-    const auto c = CommandCodec::decode(env->payload, why);
+    const auto decoded = CommandCodec::decode(env->payload, why);
 
-    if (!c)
+    if (!decoded)
     {
         return std::nullopt;
     }
 
-    if (!c->needsTwo)
+    if (!decoded->needsTwo)
     {
         refuse(why, "the command is not made for two approvals");
         return std::nullopt;
     }
 
-    CommandReview r;
-    r.m_payload = env->payload;
-    r.m_json = Json::parse(env->payload).value_or(Json());
-    r.m_command = *c;
-    r.m_trust = trust;
-    r.m_approver = Approver::of(trust, env->signatures.front().key);
+    CommandReview review;
+    review.m_payload = env->payload;
+    review.m_json = Json::parse(env->payload).value_or(Json());
+    review.m_command = *decoded;
+    review.m_trust = trust;
+    review.m_approver = Approver::of(trust, env->signatures.front().key);
     const Trust::Verdict who = trust.approversOf(DocumentKind::Command, env->payload, env->signatures, now);
-    const bool own = who.ok() && who.approvers.front()->id == c->account;
-    r.m_first = own ? First::Verified : who.ok() || who.code == "bad-signature" ? First::BadSignature : First::Unknown;
-    r.m_doubt = who.error;
-    return r;
+    const bool own = who.ok() && who.approvers.front()->id == decoded->account;
+    review.m_first = own                                       ? First::Verified
+                     : who.ok() || who.code == "bad-signature" ? First::BadSignature
+                                                               : First::Unknown;
+    review.m_doubt = who.error;
+    return review;
 }
 
 std::vector<CommandReview> CommandReview::openAll(const Json& answer, const Trust& trust, base::TimePoint now,
@@ -93,10 +95,10 @@ std::vector<CommandReview> CommandReview::openAll(const Json& answer, const Trus
 
     for (const Json& e : answer["pending"].array())
     {
-        auto r = open(e["envelope"].dump(), trust, now, nullptr);
-        if (r)
+        auto opened = open(e["envelope"].dump(), trust, now, nullptr);
+        if (opened)
         {
-            out.push_back(std::move(*r));
+            out.push_back(std::move(*opened));
         }
         else if (unreadable)
         {
@@ -210,8 +212,8 @@ std::vector<CommandReview::Fact> CommandReview::texts() const
 
 std::vector<CommandReview::Fact> CommandReview::facts() const
 {
-    const Command& c = m_command;
-    std::vector<Fact> out = content(c, m_json);
+    const Command& command = m_command;
+    std::vector<Fact> out = content(command, m_json);
 
     for (Fact f :
     {
@@ -223,17 +225,17 @@ std::vector<CommandReview::Fact> CommandReview::facts() const
         Fact
         {
             "Issued",
-            base::Time::toIso(c.issued)
+            base::Time::toIso(command.issued)
         },
         Fact
         {
             "Serial",
-            std::to_string(c.serial)
+            std::to_string(command.serial)
         },
         Fact
         {
             "Command",
-            c.id
+            command.id
         }
     })
     {

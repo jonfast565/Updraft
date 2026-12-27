@@ -46,14 +46,14 @@ const std::vector<std::string>& Script::interpreters()
 
 bool Script::read(const Json& o, Script* out, std::string* why)
 {
-    Script s;
+    Script script;
 
-    if (!ScriptReader::parts(o, &s, why))
+    if (!ScriptReader::parts(o, &script, why))
     {
         return false;
     }
 
-    *out = std::move(s);
+    *out = std::move(script);
     return true;
 }
 

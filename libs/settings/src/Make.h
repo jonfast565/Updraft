@@ -25,43 +25,43 @@ public:
     static Part number(const std::string& key, const char* label, std::int64_t least, std::int64_t most,
                        const char* hint = "")
     {
-        Part p = text(key, label, {}, hint);
-        p.kind = Part::Number;
-        p.least = least;
-        p.most = most;
-        return p;
+        Part part = text(key, label, {}, hint);
+        part.kind = Part::Number;
+        part.least = least;
+        part.most = most;
+        return part;
     }
 
     static Part choice(const std::string& key, const char* label, std::vector<std::string> words,
                        std::vector<base::Json> values, const char* hint = "")
     {
-        Part p = text(key, label, {}, hint);
-        p.kind = Part::Choice;
-        p.choices = std::move(words);
-        p.values = std::move(values);
-        return p;
+        Part part = text(key, label, {}, hint);
+        part.kind = Part::Choice;
+        part.choices = std::move(words);
+        part.values = std::move(values);
+        return part;
     }
 
     static Part lines(const std::string& key, const char* label, Check check, const char* hint, bool needed = false)
     {
-        Part p = text(key, label, std::move(check), hint, needed);
-        p.kind = Part::Lines;
-        return p;
+        Part part = text(key, label, std::move(check), hint, needed);
+        part.kind = Part::Lines;
+        return part;
     }
 
     static Part days(const std::string& key)
     {
-        Part p = text(key, "Days", {}, "None ticked: every day.");
-        p.kind = Part::Days;
-        return p;
+        Part part = text(key, "Days", {}, "None ticked: every day.");
+        part.kind = Part::Days;
+        return part;
     }
 
     static Part secret(const std::string& key, const char* label, Check check, const char* hint = "",
                        bool needed = false)
     {
-        Part p = text(key, label, std::move(check), hint, needed);
-        p.kind = Part::Secret;
-        return p;
+        Part part = text(key, label, std::move(check), hint, needed);
+        part.kind = Part::Secret;
+        return part;
     }
 
     // "at", "days", ... of a schedule that is the setting itself, or a part of a product.

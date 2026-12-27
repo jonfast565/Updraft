@@ -107,15 +107,15 @@ void ActivityLog::add(const QString& line)
 
 bool ActivityLog::saveTo(const QString& path) const
 {
-    QFile f(path);
+    QFile file(path);
 
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
     {
         return false;
     }
 
-    f.write((m_lines.join(u'\n') + u'\n').toUtf8());
-    return f.flush() && f.error() == QFileDevice::NoError;
+    file.write((m_lines.join(u'\n') + u'\n').toUtf8());
+    return file.flush() && file.error() == QFileDevice::NoError;
 }
 
 void ActivityLog::copy() const

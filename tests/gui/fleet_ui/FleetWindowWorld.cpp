@@ -39,9 +39,9 @@ FleetWindowWorld::FleetWindowWorld(bool machines)
 
 void FleetWindowWorld::type(const QString& field, const QString& text) const
 {
-    QQuickItem* f = test::QuickLook::item(w(), field);
-    REQUIRE_MESSAGE(f, qPrintable(field));
-    f->forceActiveFocus();
+    QQuickItem* item = test::QuickLook::item(w(), field);
+    REQUIRE_MESSAGE(item, qPrintable(field));
+    item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
 
     for (const QChar c : text)

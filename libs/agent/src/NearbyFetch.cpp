@@ -20,8 +20,8 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
       m_pace(scheduler)
 {
     setLimits({});
-    DownloadManager::Events e;
-    e.progress = [this](const DownloadProgress& p)
+    DownloadManager::Events events;
+    events.progress = [this](const DownloadProgress& p)
     {
         if (p.id != m_id)
         {
@@ -36,7 +36,7 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
         }
     };
 
-    e.finished = [this](int id, const std::string&)
+    events.finished = [this](int id, const std::string&)
     {
         if (id == m_id)
         {
@@ -44,7 +44,7 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
         }
     };
 
-    e.failed = [this](int id, const base::Error& error)
+    events.failed = [this](int id, const base::Error& error)
     {
         if (id == m_id)
         {
@@ -52,7 +52,7 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
         }
     };
 
-    m_downloads.setEvents(std::move(e));
+    m_downloads.setEvents(std::move(events));
     m_pace.setRepeating(true);
     const auto callback = [this]
     {
@@ -65,11 +65,11 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
 void NearbyFetch::setLimits(const Limits& l)
 {
     m_limits = l;
-    DownloadManager::Options o;
-    o.maxAttempts = 1;
-    o.retryMismatch = false;
-    o.transferTimeoutMs = l.silenceMs;
-    m_downloads.setOptions(o);
+    DownloadManager::Options options;
+    options.maxAttempts = 1;
+    options.retryMismatch = false;
+    options.transferTimeoutMs = l.silenceMs;
+    m_downloads.setOptions(options);
 }
 
 void NearbyFetch::start(Package package)
@@ -119,17 +119,17 @@ void NearbyFetch::askNext()
         return m_events.gaveUp("this machine has no certificate of its fleet server yet");
     }
 
-    DownloadRequest r;
-    r.request.url = m_peers[m_next++] + path;
-    r.request.setHeader("Authorization", pass);
-    r.request.setHeader("User-Agent", "updraft-agent");
-    r.request.direct = true;
-    r.redirects = false;
-    r.destPath = partial();
-    r.expectedSize = m_package.size;
-    r.expectedSha256 = m_package.sha256;
+    DownloadRequest request;
+    request.request.url = m_peers[m_next++] + path;
+    request.request.setHeader("Authorization", pass);
+    request.request.setHeader("User-Agent", "updraft-agent");
+    request.request.direct = true;
+    request.redirects = false;
+    request.destPath = partial();
+    request.expectedSize = m_package.size;
+    request.expectedSha256 = m_package.sha256;
     m_received = m_atLastLook = 0;
-    m_id = m_downloads.enqueue(r);
+    m_id = m_downloads.enqueue(request);
     m_pace.start(std::chrono::milliseconds(m_limits.paceMs));
 }
 

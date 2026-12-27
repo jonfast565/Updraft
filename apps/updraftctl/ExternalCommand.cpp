@@ -43,15 +43,17 @@ std::optional<Measured> ExternalCommand::measureUrl(const std::string& url, std:
     bool tooBig = false;
     io::HttpRequest req;
     req.url = url;
-    HttpSync::Options o;
-    o.followRedirects = true; // vendor links usually redirect to a CDN; never to plain http
-    o.onHead = [&](const io::HttpResponse& r)
+    HttpSync::Options options;
+    options.followRedirects = true; // vendor links usually redirect to a CDN; never to plain http
+    options.onHead = [&](const io::HttpResponse& r)
     {
-        const std::string n = base::Text::trimmed(r.header("Content-Length"));
-        total = !n.empty() && n.find_first_not_of("0123456789") == std::string::npos ? std::atoll(n.c_str()) : -1;
+        const std::string trimmed = base::Text::trimmed(r.header("Content-Length"));
+        total = !trimmed.empty() && trimmed.find_first_not_of("0123456789") == std::string::npos
+                    ? std::atoll(trimmed.c_str())
+                    : -1;
     };
 
-    o.onChunk = [&](std::string_view b)
+    options.onChunk = [&](std::string_view b)
     {
         size += std::int64_t(b.size());
         hash.add(b);
@@ -61,7 +63,7 @@ std::optional<Measured> ExternalCommand::measureUrl(const std::string& url, std:
         return !tooBig;
     };
 
-    const HttpSync::Reply r = HttpSync::run(std::move(req), o);
+    const HttpSync::Reply reply = HttpSync::run(std::move(req), options);
     std::cerr << "\n";
 
     if (tooBig)
@@ -70,15 +72,15 @@ std::optional<Measured> ExternalCommand::measureUrl(const std::string& url, std:
         return std::nullopt;
     }
 
-    if (!r.error.empty())
+    if (!reply.error.empty())
     {
-        *why = r.error;
+        *why = reply.error;
         return std::nullopt;
     }
 
-    if (r.status != 200)
+    if (reply.status != 200)
     {
-        *why = "HTTP " + std::to_string(r.status);
+        *why = "HTTP " + std::to_string(reply.status);
         return std::nullopt;
     }
 
@@ -112,20 +114,20 @@ std::optional<Json> ExternalCommand::codes(const std::vector<std::string>& value
 
 Json ExternalCommand::strings(const std::vector<std::string>& values)
 {
-    Json a = Json::Array();
+    Json array = Json::Array();
 
     for (const std::string& v : values)
     {
-        a.push(v);
+        array.push(v);
     }
 
-    return a;
+    return array;
 }
 
 base::CommandLine ExternalCommand::options()
 {
-    base::CommandLine p("updraftctl external", "Vendor installers as release artifacts");
-    p.add({ "url", "url", "Pinned vendor download (https); the file is measured once, not stored", "" })
+    base::CommandLine line("updraftctl external", "Vendor installers as release artifacts");
+    line.add({ "url", "url", "Pinned vendor download (https); the file is measured once, not stored", "" })
         .add({ "sha256", "hex", "With --url: the SHA-256 you already know (otherwise it is measured)", "" })
         .add({ "size", "n", "With --url: the size in bytes", "" })
         .add({ "platform", "id", "Platform id, e.g. windows-x64, macos-arm64 (required)", "" })
@@ -162,7 +164,7 @@ base::CommandLine ExternalCommand::options()
         .add({ "license-sha256", "hex", "SHA-256 of that text", "" })
         .add({ "output", "file", "Write the description here (then: release create --external FILE)", "", { "o" } })
         .positionals(1, 2, "add [FILE]");
-    return p;
+    return line;
 }
 
 // The "installer" object from the options; nullopt (and *why) when a value is wrong.
@@ -179,16 +181,16 @@ std::optional<Json> ExternalCommand::installerOf(const base::CommandLine& p, con
 
     for (const std::string key : { "success-code", "reboot-code" })
     {
-        const auto c = codes(p.values(key), why);
+        const auto currentCodes = codes(p.values(key), why);
 
-        if (!c)
+        if (!currentCodes)
         {
             return std::nullopt;
         }
 
-        if (!c->array().empty())
+        if (!currentCodes->array().empty())
         {
-            inst.set(base::Text::replaceAll(key, "-", "_") + "s", *c);
+            inst.set(base::Text::replaceAll(key, "-", "_") + "s", *currentCodes);
         }
     }
 
@@ -204,19 +206,19 @@ std::optional<Json> ExternalCommand::installerOf(const base::CommandLine& p, con
 
     if (p.isSet("uninstall") || p.isSet("uninstall-program") || p.isSet("uninstall-arg"))
     {
-        Json u = Json::Object();
+        Json object = Json::Object();
 
         if (p.isSet("uninstall-program"))
         {
-            u.set("program", p.value("uninstall-program"));
+            object.set("program", p.value("uninstall-program"));
         }
 
         if (p.isSet("uninstall-arg"))
         {
-            u.set("args", strings(p.values("uninstall-arg")));
+            object.set("args", strings(p.values("uninstall-arg")));
         }
 
-        inst.set("uninstall", u);
+        inst.set("uninstall", object);
     }
 
     if (p.isSet("root"))
@@ -278,37 +280,37 @@ std::optional<std::vector<publish::ExternalInput>> ExternalCommand::load(const s
             return std::nullopt;
         }
 
-        publish::ExternalInput e;
-        e.platform = (*doc)["platform"].asString();
-        e.installer = *installer;
-        e.url = (*doc)["url"].asString();
-        e.sha256 = (*doc)["sha256"].asString();
-        e.size = (*doc)["size"].asInt();
+        publish::ExternalInput input;
+        input.platform = (*doc)["platform"].asString();
+        input.installer = *installer;
+        input.url = (*doc)["url"].asString();
+        input.sha256 = (*doc)["sha256"].asString();
+        input.size = (*doc)["size"].asInt();
 
         if (const std::string& file = (*doc)["file"].asString(); !file.empty())
         {
-            e.file = base::Fs::path(file).is_relative()
-                         ? base::Fs::utf8(base::Fs::path(path).parent_path() / base::Fs::path(file))
-                         : file;
+            input.file = base::Fs::path(file).is_relative()
+                             ? base::Fs::utf8(base::Fs::path(path).parent_path() / base::Fs::path(file))
+                             : file;
         }
 
-        if (!e.url.empty() && (e.sha256.empty() || e.size <= 0))
+        if (!input.url.empty() && (input.sha256.empty() || input.size <= 0))
         {
-            std::cerr << "measuring " << e.url << " (once, at publish time)…\n";
+            std::cerr << "measuring " << input.url << " (once, at publish time)…\n";
             std::string mwhy;
-            const auto m = measureUrl(e.url, &mwhy);
+            const auto measured = measureUrl(input.url, &mwhy);
 
-            if (!m)
+            if (!measured)
             {
-                *why = e.url + ": " + mwhy;
+                *why = input.url + ": " + mwhy;
                 return std::nullopt;
             }
 
-            e.sha256 = m->sha256;
-            e.size = m->size;
+            input.sha256 = measured->sha256;
+            input.size = measured->size;
         }
 
-        result.push_back(std::move(e));
+        result.push_back(std::move(input));
     }
 
     return result;
@@ -316,13 +318,13 @@ std::optional<std::vector<publish::ExternalInput>> ExternalCommand::load(const s
 
 int ExternalCommand::run(const std::vector<std::string>& args)
 {
-    base::CommandLine p = options();
+    base::CommandLine line = options();
     std::string why;
-    const bool parsed = p.parse(args, &why);
-    const auto& pos = p.positional();
+    const bool parsed = line.parse(args, &why);
+    const auto& pos = line.positional();
 
-    if (!parsed || p.helpRequested() || pos[0] != "add" || !p.isSet("output") || !p.isSet("platform") ||
-        (pos.size() == 2) == p.isSet("url"))
+    if (!parsed || line.helpRequested() || pos[0] != "add" || !line.isSet("output") || !line.isSet("platform") ||
+        (pos.size() == 2) == line.isSet("url"))
     {
         if (!why.empty())
         {
@@ -332,16 +334,16 @@ int ExternalCommand::run(const std::vector<std::string>& args)
         std::cerr
             << "usage: updraftctl external add (FILE | --url URL) --platform ID [--type T] [--arg A]... [--success-code N]... -o SPEC.json\n";
 
-        if (p.helpRequested())
+        if (line.helpRequested())
         {
-            std::cerr << "\n" << p.helpText();
+            std::cerr << "\n" << line.helpText();
         }
 
-        return p.helpRequested() ? kOk : kUsage;
+        return line.helpRequested() ? kOk : kUsage;
     }
 
     const std::string file = pos.size() == 2 ? pos[1] : std::string();
-    std::string typeName = p.value("type").empty() ? "auto" : p.value("type");
+    std::string typeName = line.value("type").empty() ? "auto" : line.value("type");
 
     if (typeName == "auto")
     {
@@ -351,18 +353,18 @@ int ExternalCommand::run(const std::vector<std::string>& args)
             return kUsage;
         }
 
-        const auto t = packager::InstallerSniffer::typeOf(file, p.value("platform"), &why);
+        const auto type = packager::InstallerSniffer::typeOf(file, line.value("platform"), &why);
 
-        if (!t)
+        if (!type)
         {
             std::cerr << "error: " << why << "\n";
             return kFail;
         }
 
-        typeName = InstallerSpec::typeName(*t);
+        typeName = InstallerSpec::typeName(*type);
     }
 
-    const auto inst = installerOf(p, typeName, &why);
+    const auto inst = installerOf(line, typeName, &why);
 
     if (!inst)
     {
@@ -371,7 +373,7 @@ int ExternalCommand::run(const std::vector<std::string>& args)
     }
 
     Json spec;
-    spec.set("platform", p.value("platform")).set("installer", *inst);
+    spec.set("platform", line.value("platform")).set("installer", *inst);
 
     if (!file.empty())
     {
@@ -379,26 +381,26 @@ int ExternalCommand::run(const std::vector<std::string>& args)
     }
     else
     {
-        spec.set("url", p.value("url"));
+        spec.set("url", line.value("url"));
 
-        if (p.isSet("sha256"))
+        if (line.isSet("sha256"))
         {
-            spec.set("sha256", base::Text::lower(p.value("sha256")));
+            spec.set("sha256", base::Text::lower(line.value("sha256")));
         }
 
-        if (p.isSet("size"))
+        if (line.isSet("size"))
         {
-            spec.set("size", std::int64_t(std::atoll(p.value("size").c_str())));
+            spec.set("size", std::int64_t(std::atoll(line.value("size").c_str())));
         }
     }
 
-    const std::string output = p.value("output");
-    std::ofstream o(base::Fs::path(output + ".tmp"), std::ios::binary | std::ios::trunc);
-    o << spec.dump(4) << "\n";
+    const std::string output = line.value("output");
+    std::ofstream out(base::Fs::path(output + ".tmp"), std::ios::binary | std::ios::trunc);
+    out << spec.dump(4) << "\n";
 
     std::error_code ec;
-    if (!o.flush() ||
-        (o.close(), std::filesystem::rename(base::Fs::path(output + ".tmp"), base::Fs::path(output), ec), ec))
+    if (!out.flush() ||
+        (out.close(), std::filesystem::rename(base::Fs::path(output + ".tmp"), base::Fs::path(output), ec), ec))
     {
         std::cerr << "error: cannot write " << output << "\n";
         return kFail;

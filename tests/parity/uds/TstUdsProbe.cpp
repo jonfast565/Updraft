@@ -24,8 +24,8 @@ namespace reference
 QString firstVersion(const QString& text)
 {
     static const QRegularExpression re(QStringLiteral("(\\d+(?:\\.\\d+)+)"));
-    const auto m = re.match(text);
-    return m.hasMatch() ? m.captured(1) : QString();
+    const auto match = re.match(text);
+    return match.hasMatch() ? match.captured(1) : QString();
 }
 
 bool atLeast(const QString& have, const QString& need)
@@ -50,17 +50,17 @@ QString newest(const QString& listing, const QString& family, const QString& nee
     const int major = need.isEmpty() ? -1 : QVersionNumber::fromString(need).majorVersion();
     for (const QString& line : listing.split(u'\n'))
     {
-        const QStringList w = line.simplified().split(u' ');
+        const QStringList texts = line.simplified().split(u' ');
 
-        if (w.size() < 2 || w[0] != family)
+        if (texts.size() < 2 || texts[0] != family)
         {
             continue;
         }
 
-        const QVersionNumber v = QVersionNumber::fromString(w[1]);
-        if ((major < 0 || v.majorVersion() == major) && v > best)
+        const QVersionNumber number = QVersionNumber::fromString(texts[1]);
+        if ((major < 0 || number.majorVersion() == major) && number > best)
         {
-            best = v;
+            best = number;
         }
     }
 
@@ -103,14 +103,14 @@ QString randomVersionText(QRandomGenerator& r)
         "\t", "2147483647", "2147483648", "+-1"
     };
 
-    QString s;
+    QString text;
 
     for (int i = r.bounded(7); i >= 0; --i)
     {
-        s += QString::fromLatin1(parts[r.bounded(int(std::size(parts)))]);
+        text += QString::fromLatin1(parts[r.bounded(int(std::size(parts)))]);
     }
 
-    return s;
+    return text;
 }
 
 }
@@ -120,16 +120,19 @@ class TstUdsProbe : public QObject
 public:
     void versionsCompareAsQt()
     {
-        QRandomGenerator r(5);
+        QRandomGenerator generator(5);
         for (int i = 0; i < 50000; ++i)
         {
-            const QString a = randomVersionText(r);
-            const QString b = randomVersionText(r);
-            REQUIRE_MESSAGE(SystemProbe::atLeast(a.toStdString(), b.toStdString()) == reference::atLeast(a, b),
-                            qPrintable(a + " >= " + b));
-            const auto sa = SystemProbe::segments(a.toStdString());
-            UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::format(sa)), QVersionNumber::fromString(a).toString());
-            const QString text = randomVersionText(r) + u' ' + randomVersionText(r);
+            const QString currentRandomVersionText = randomVersionText(generator);
+            const QString otherRandomVersionText = randomVersionText(generator);
+            REQUIRE_MESSAGE(
+                SystemProbe::atLeast(currentRandomVersionText.toStdString(), otherRandomVersionText.toStdString()) ==
+                    reference::atLeast(currentRandomVersionText, otherRandomVersionText),
+                qPrintable(currentRandomVersionText + " >= " + otherRandomVersionText));
+            const auto sa = SystemProbe::segments(currentRandomVersionText.toStdString());
+            UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::format(sa)),
+                            QVersionNumber::fromString(currentRandomVersionText).toString());
+            const QString text = randomVersionText(generator) + u' ' + randomVersionText(generator);
             UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::firstVersion(text.toStdString())),
                             reference::firstVersion(text));
         }
@@ -137,7 +140,7 @@ public:
 
     void newestRuntimeAsQt()
     {
-        QRandomGenerator r(11);
+        QRandomGenerator generator(11);
 
         static const char* fam[] =
         {
@@ -148,14 +151,14 @@ public:
         {
             QString listing;
 
-            for (int n = r.bounded(6); n > 0; --n)
+            for (int n = generator.bounded(6); n > 0; --n)
             {
-                listing += QString::fromLatin1(fam[r.bounded(4)]) + (r.bounded(2) ? "  " : " ") + randomVersionText(r) +
-                           " [/usr/share]\n";
+                listing += QString::fromLatin1(fam[generator.bounded(4)]) + (generator.bounded(2) ? "  " : " ") +
+                           randomVersionText(generator) + " [/usr/share]\n";
             }
 
-            const QString need = r.bounded(3) ? randomVersionText(r) : QString();
-            const QString family = QString::fromLatin1(fam[r.bounded(4)]);
+            const QString need = generator.bounded(3) ? randomVersionText(generator) : QString();
+            const QString family = QString::fromLatin1(fam[generator.bounded(4)]);
             const auto needSeg = SystemProbe::segments(need.toStdString());
             const int major = need.isEmpty() ? -1 : needSeg.empty() ? 0 : int(needSeg[0]);
             UPDRAFT_COMPARE(

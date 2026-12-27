@@ -51,42 +51,42 @@ class TstHttpClient
 
     Outcome run(Backend& b, HttpRequest r, std::function<bool(const io::HttpResponse&)> onResponse = {})
     {
-        Outcome o;
-        HttpClient::Handlers h;
-        h.onResponse = [&, onResponse](const io::HttpResponse& resp)
+        Outcome outcome;
+        HttpClient::Handlers handlers;
+        handlers.onResponse = [&, onResponse](const io::HttpResponse& resp)
         {
-            o.status = resp.status;
-            o.location = resp.header("location");
-            o.xtest = resp.header("X-Test");
-            o.url = resp.url;
+            outcome.status = resp.status;
+            outcome.location = resp.header("location");
+            outcome.xtest = resp.header("X-Test");
+            outcome.url = resp.url;
             return onResponse ? onResponse(resp) : true;
         };
 
-        h.onData = [&](std::string_view chunk)
+        handlers.onData = [&](std::string_view chunk)
         {
-            o.body += chunk;
+            outcome.body += chunk;
             return true;
         };
 
-        h.onDone = [&](const base::Error* e)
+        handlers.onDone = [&](const base::Error* e)
         {
-            o.done = true;
-            o.failed = e != nullptr;
+            outcome.done = true;
+            outcome.failed = e != nullptr;
 
             if (e)
             {
-                o.kind = e->kind;
+                outcome.kind = e->kind;
             }
         };
 
-        auto call = b.client().send(std::move(r), std::move(h));
+        auto call = b.client().send(std::move(r), std::move(handlers));
         const auto done = [&]
         {
-            return o.done;
+            return outcome.done;
         };
 
         b.runUntil(done, 10000);
-        return o;
+        return outcome;
     }
 
 public:
@@ -138,7 +138,7 @@ public:
 
             if (r.path == "/slow")
             {
-                std::lock_guard g(m_lock);
+                std::lock_guard guard(m_lock);
                 return m_held.push_back(s);
             }
 
@@ -155,12 +155,12 @@ public:
     // Through an HTTP proxy that wants credentials; the target host is never resolved here.
     void goesThroughAProxy()
     {
-        auto b = backend();
-        b->setProxy({ false, "127.0.0.1", m_server->port(), "u", "p@ss" });
-        const Outcome o = run(*b, HttpRequest{ .url = "http://upstream.invalid/hello" });
-        REQUIRE((o.done && !o.failed));
-        UPDRAFT_COMPARE(o.status, 200);
-        UPDRAFT_COMPARE(o.body, std::string("via proxy upstream.invalid"));
+        auto currentBackend = backend();
+        currentBackend->setProxy({ false, "127.0.0.1", m_server->port(), "u", "p@ss" });
+        const Outcome outcome = run(*currentBackend, HttpRequest{ .url = "http://upstream.invalid/hello" });
+        REQUIRE((outcome.done && !outcome.failed));
+        UPDRAFT_COMPARE(outcome.status, 200);
+        UPDRAFT_COMPARE(outcome.body, std::string("via proxy upstream.invalid"));
     }
 
     // curl: each request asks the resolver (io::SystemProxy in updraftd); Direct also overrides *_proxy variables.
@@ -181,9 +181,9 @@ public:
 
     void followsTheProxyResolver()
     {
-        auto b = backend();
+        auto currentBackend = backend();
 
-        if (!b->curl())
+        if (!currentBackend->curl())
         {
             UPDRAFT_SKIP("Qt's client reads the system proxy itself");
         }
@@ -201,18 +201,18 @@ public:
             return io::ProxyChoice::direct();
         };
 
-        b->curl()->setProxyResolver(resolver);
-        const Outcome via = run(*b, HttpRequest{ .url = "http://upstream.invalid/hello" });
+        currentBackend->curl()->setProxyResolver(resolver);
+        const Outcome via = run(*currentBackend, HttpRequest{ .url = "http://upstream.invalid/hello" });
         UPDRAFT_COMPARE(via.body, std::string("via proxy upstream.invalid"));
         ::updraft::test::Env::set("http_proxy", "http://127.0.0.1:1"); // dead: only a request that reads it fails
-        const Outcome direct = run(*b, HttpRequest{ .url = url("/hello") });
+        const Outcome direct = run(*currentBackend, HttpRequest{ .url = url("/hello") });
         const auto proxyResolver = [](const std::string&)
         {
             return io::ProxyChoice::environment();
         };
 
-        b->curl()->setProxyResolver(proxyResolver);
-        const Outcome fromEnv = run(*b, HttpRequest{ .url = url("/hello") });
+        currentBackend->curl()->setProxyResolver(proxyResolver);
+        const Outcome fromEnv = run(*currentBackend, HttpRequest{ .url = url("/hello") });
         ::updraft::test::Env::unset("http_proxy");
         UPDRAFT_COMPARE(direct.body, std::string("hello"));
         REQUIRE(fromEnv.failed);
@@ -221,20 +221,20 @@ public:
 
     void getsAResponse()
     {
-        auto b = backend();
-        const Outcome o = run(*b, HttpRequest{ .url = url("/hello") });
-        REQUIRE((o.done && !o.failed));
-        UPDRAFT_COMPARE(o.status, 200);
-        UPDRAFT_COMPARE(o.body, std::string("hello"));
-        UPDRAFT_COMPARE(o.xtest, std::string("1"));
-        UPDRAFT_COMPARE(o.url, url("/hello"));
+        auto currentBackend = backend();
+        const Outcome outcome = run(*currentBackend, HttpRequest{ .url = url("/hello") });
+        REQUIRE((outcome.done && !outcome.failed));
+        UPDRAFT_COMPARE(outcome.status, 200);
+        UPDRAFT_COMPARE(outcome.body, std::string("hello"));
+        UPDRAFT_COMPARE(outcome.xtest, std::string("1"));
+        UPDRAFT_COMPARE(outcome.url, url("/hello"));
     }
 
     void sendsMethodBodyAndHeaders()
     {
-        auto b = backend();
+        auto currentBackend = backend();
 
-        HttpRequest r
+        HttpRequest request
         {
             .method = "POST",
             .url = url("/echo"),
@@ -242,28 +242,28 @@ public:
             .body = "data"
         };
 
-        const Outcome o = run(*b, r);
-        UPDRAFT_COMPARE(o.body, std::string("POST data yes")); // an empty header is not sent
-        r.method = "PUT";
-        UPDRAFT_COMPARE(run(*b, r).body, std::string("PUT data yes"));
+        const Outcome outcome = run(*currentBackend, request);
+        UPDRAFT_COMPARE(outcome.body, std::string("POST data yes")); // an empty header is not sent
+        request.method = "PUT";
+        UPDRAFT_COMPARE(run(*currentBackend, request).body, std::string("PUT data yes"));
     }
 
     void redirectsAndErrorStatusesAreResponses()
     {
-        auto b = backend();
-        const Outcome r = run(*b, HttpRequest{ .url = url("/redirect") });
-        REQUIRE((r.done && !r.failed));
-        UPDRAFT_COMPARE(r.status, 302);
-        UPDRAFT_COMPARE(r.location, std::string("/hello"));
-        const Outcome n = run(*b, HttpRequest{ .url = url("/missing") });
-        REQUIRE((n.done && !n.failed));
-        UPDRAFT_COMPARE(n.status, 404);
-        UPDRAFT_COMPARE(n.body, std::string("nope"));
+        auto currentBackend = backend();
+        const Outcome outcome = run(*currentBackend, HttpRequest{ .url = url("/redirect") });
+        REQUIRE((outcome.done && !outcome.failed));
+        UPDRAFT_COMPARE(outcome.status, 302);
+        UPDRAFT_COMPARE(outcome.location, std::string("/hello"));
+        const Outcome result = run(*currentBackend, HttpRequest{ .url = url("/missing") });
+        REQUIRE((result.done && !result.failed));
+        UPDRAFT_COMPARE(result.status, 404);
+        UPDRAFT_COMPARE(result.body, std::string("nope"));
     }
 
     void transportFailuresAreNetworkErrors()
     {
-        auto b = backend();
+        auto currentBackend = backend();
         std::uint16_t closed = 0;
 
         {
@@ -274,80 +274,82 @@ public:
             closed = probe.port();
         }
 
-        const Outcome o = run(*b, HttpRequest{ .url = "http://127.0.0.1:" + std::to_string(closed) + "/" });
-        REQUIRE((o.done && o.failed));
-        UPDRAFT_COMPARE(o.kind, base::Error::Kind::Network);
+        const Outcome outcome =
+            run(*currentBackend, HttpRequest{ .url = "http://127.0.0.1:" + std::to_string(closed) + "/" });
+        REQUIRE((outcome.done && outcome.failed));
+        UPDRAFT_COMPARE(outcome.kind, base::Error::Kind::Network);
     }
 
     void timesOutWhenTheServerGoesQuiet()
     {
-        auto b = backend();
-        Outcome o;
-        HttpClient::Handlers h;
-        h.onDone = [&](const base::Error* e)
+        auto currentBackend = backend();
+        Outcome outcome;
+        HttpClient::Handlers handlers;
+        handlers.onDone = [&](const base::Error* e)
         {
-            o.done = true;
-            o.failed = e;
+            outcome.done = true;
+            outcome.failed = e;
 
             if (e)
             {
-                o.kind = e->kind;
+                outcome.kind = e->kind;
             }
         };
 
-        auto call = b->client().send(HttpRequest{ .url = url("/slow"), .timeoutMs = 300 }, std::move(h));
+        auto call =
+            currentBackend->client().send(HttpRequest{ .url = url("/slow"), .timeoutMs = 300 }, std::move(handlers));
         const auto done = [&]
         {
-            return o.done;
+            return outcome.done;
         };
 
-        b->runUntil(done, 10000);
-        REQUIRE((o.done && o.failed));
-        UPDRAFT_COMPARE(o.kind, base::Error::Kind::Network);
+        currentBackend->runUntil(done, 10000);
+        REQUIRE((outcome.done && outcome.failed));
+        UPDRAFT_COMPARE(outcome.kind, base::Error::Kind::Network);
         REQUIRE(call->timedOut());
     }
 
     void cancelsAndAborts()
     {
-        auto b = backend();
+        auto currentBackend = backend();
         const auto onResponse = [](const io::HttpResponse&)
         {
             return false;
         };
 
-        const Outcome c = run(*b, HttpRequest{ .url = url("/big") }, onResponse);
-        REQUIRE((c.done && c.failed));
-        UPDRAFT_COMPARE(c.kind, base::Error::Kind::Cancelled);
+        const Outcome outcome = run(*currentBackend, HttpRequest{ .url = url("/big") }, onResponse);
+        REQUIRE((outcome.done && outcome.failed));
+        UPDRAFT_COMPARE(outcome.kind, base::Error::Kind::Cancelled);
         // abort() from inside a handler: nothing runs afterwards
         bool doneRan = false;
         int chunks = 0;
         std::shared_ptr<io::HttpCall> call;
-        HttpClient::Handlers h;
-        h.onData = [&](std::string_view)
+        HttpClient::Handlers handlers;
+        handlers.onData = [&](std::string_view)
         {
             ++chunks;
             call->abort();
             return true;
         };
 
-        h.onDone = [&](const base::Error*)
+        handlers.onDone = [&](const base::Error*)
         {
             doneRan = true;
         };
 
-        call = b->client().send(HttpRequest{ .url = url("/big") }, std::move(h));
+        call = currentBackend->client().send(HttpRequest{ .url = url("/big") }, std::move(handlers));
         const auto done = [&]
         {
             return chunks > 0;
         };
 
-        b->runUntil(done, 10000);
+        currentBackend->runUntil(done, 10000);
         const auto never = []
         {
             return false;
         };
 
-        b->runUntil(never, 200);
+        currentBackend->runUntil(never, 200);
         UPDRAFT_COMPARE(chunks, 1);
         REQUIRE(!doneRan);
     }
@@ -355,7 +357,7 @@ public:
     // Pull mode with a small buffer: the reader drains it at its own pace and still gets every byte.
     void pullModeReadsAtTheCallersPace()
     {
-        auto b = backend();
+        auto currentBackend = backend();
 
         // shared: a drain timer may still be queued when the exchange ends
         struct Reader
@@ -368,7 +370,7 @@ public:
         };
 
         auto st = std::make_shared<Reader>();
-        Backend* be = b.get();
+        Backend* be = currentBackend.get();
         auto drain = std::make_shared<std::function<void()>>();
         *drain = [st, be, w = std::weak_ptr<std::function<void()>>(drain)]
         {
@@ -381,15 +383,15 @@ public:
 
             st->got += st->call->read(8 * 1024).size();
 
-            if (auto d = w.lock(); d && st->call->available() > 0)
+            if (auto held = w.lock(); held && st->call->available() > 0)
             {
                 st->draining = true;
-                be->later(1, *d);
+                be->later(1, *held);
             }
         };
 
-        HttpClient::Handlers h;
-        h.onReadable = [st, be, drain]
+        HttpClient::Handlers handlers;
+        handlers.onReadable = [st, be, drain]
         {
             if (!st->draining)
             {
@@ -398,7 +400,7 @@ public:
             }
         };
 
-        h.onDone = [st](const base::Error* e)
+        handlers.onDone = [st](const base::Error* e)
         {
             st->done = true;
             st->failed = e;
@@ -409,13 +411,14 @@ public:
             }
         };
 
-        st->call = b->client().send(HttpRequest{ .url = url("/big"), .readBufferBytes = 16 * 1024 }, std::move(h));
+        st->call = currentBackend->client().send(HttpRequest{ .url = url("/big"), .readBufferBytes = 16 * 1024 },
+                                                 std::move(handlers));
         const auto isDrained = [&]
         {
             return st->done && !st->draining;
         };
 
-        b->runUntil(isDrained, 20000);
+        currentBackend->runUntil(isDrained, 20000);
         REQUIRE((st->done && !st->failed));
         UPDRAFT_COMPARE(st->got, std::size_t(1 << 20));
         st->call.reset();
@@ -423,19 +426,19 @@ public:
 
     void readsFileUrls()
     {
-        auto b = backend();
+        auto currentBackend = backend();
         ::updraft::test::TempDir dir;
         ::updraft::test::File f(dir.filePath(std::string("a b.txt")));
         REQUIRE(f.open(::updraft::test::File::WriteOnly));
         f.write("local bytes");
         f.close();
         const std::string base = ::updraft::test::Url::fromLocalFile(dir.path()).toEncoded();
-        const Outcome ok = run(*b, HttpRequest{ .url = base + "/a%20b.txt" });
+        const Outcome ok = run(*currentBackend, HttpRequest{ .url = base + "/a%20b.txt" });
         REQUIRE((ok.done && !ok.failed));
         UPDRAFT_COMPARE(ok.status, 200);
         UPDRAFT_COMPARE(ok.body, std::string("local bytes"));
-        UPDRAFT_COMPARE(run(*b, HttpRequest{ .url = base + "/missing.txt" }).status, 404);
-        UPDRAFT_COMPARE(run(*b, HttpRequest{ .url = base }).status, 404); // a directory
+        UPDRAFT_COMPARE(run(*currentBackend, HttpRequest{ .url = base + "/missing.txt" }).status, 404);
+        UPDRAFT_COMPARE(run(*currentBackend, HttpRequest{ .url = base }).status, 404); // a directory
     }
 };
 

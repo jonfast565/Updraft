@@ -31,15 +31,15 @@ std::vector<MoveFinder::Move> MoveFinder::find(const Image& now, const Picture& 
     const std::size_t step = std::max<std::size_t>(1, changed.size() / kMostTiles);
     for (std::size_t i = 0; i < changed.size(); ++i)
     {
-        const Rect t = g.tile(changed[i]);
-        left = std::min(left, t.x);
-        top = std::min(top, t.y);
-        right = std::max(right, t.x + t.width);
-        bottom = std::max(bottom, t.y + t.height);
+        const Rect rect = g.tile(changed[i]);
+        left = std::min(left, rect.x);
+        top = std::min(top, rect.y);
+        right = std::max(right, rect.x + rect.width);
+        bottom = std::max(bottom, rect.y + rect.height);
 
-        if (i % step == 0 && TileGrid::whole(t))
+        if (i % step == 0 && TileGrid::whole(rect))
         {
-            probes.add(now, t);
+            probes.add(now, rect);
         }
     }
 
@@ -53,23 +53,23 @@ std::vector<MoveFinder::Move> MoveFinder::find(const Image& now, const Picture& 
     int cast = 0;
     for (int y = top; y < bottom && cast < kMostVotes; ++y)
     {
-        const MoveFinderRow r = MoveFinderRow::of(before, y);
+        const MoveFinderRow row = MoveFinderRow::of(before, y);
         Roll roll;
-        roll.h = Roll::of(r, left);
+        roll.h = Roll::of(row, left);
 
         for (int x = left;; ++x)
         {
             if (const auto* at = probes.at(roll.h))
             {
-                const Move m
+                const Move move
                 {
                     x - at->first,
                     y - at->second
                 };
 
-                if (m != Move{ 0, 0 })
+                if (move != Move{ 0, 0 })
                 {
-                    ++votes[m], ++cast;
+                    ++votes[move], ++cast;
                 }
             }
 
@@ -78,7 +78,7 @@ std::vector<MoveFinder::Move> MoveFinder::find(const Image& now, const Picture& 
                 break;
             }
 
-            roll.shift(r[x + Roll::kRun], r[x]);
+            roll.shift(row[x + Roll::kRun], row[x]);
         }
     }
 

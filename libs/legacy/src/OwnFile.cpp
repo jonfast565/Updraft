@@ -353,19 +353,19 @@ Json OwnFile::view(Host& host, const std::string& folder)
     }
 
     const auto root = base::Crypto::fromBase64Up(own["root_certificate"].asString(), 8192);
-    Json v = Json()
-                 .set("root", root && !root->empty() ? base::Crypto::sha256Hex(*root) : std::string())
-                 .set("fleet", !own["report"]["url"].isNull())
-                 .set("paths", styleOf(host.paths()))
-                 .set("https", host.speaksHttps())
-                 .set("problem", now ? std::string() : why);
+    Json json = Json()
+                    .set("root", root && !root->empty() ? base::Crypto::sha256Hex(*root) : std::string())
+                    .set("fleet", !own["report"]["url"].isNull())
+                    .set("paths", styleOf(host.paths()))
+                    .set("https", host.speaksHttps())
+                    .set("problem", now ? std::string() : why);
 
     if (!own.isNull())
     {
-        v.set("settings", rows.toJson()); // without a file there is nothing to change: joining makes one
+        json.set("settings", rows.toJson()); // without a file there is nothing to change: joining makes one
     }
 
-    return v;
+    return json;
 }
 
 void OwnFile::show(Host& host, const std::string& folder)

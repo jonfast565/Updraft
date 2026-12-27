@@ -58,8 +58,8 @@ std::unique_ptr<Stream> Tls::over(std::unique_ptr<Stream> plain, const std::stri
     }
 
     Clock::use(m_host);
-    auto s = std::make_unique<Secured>(std::move(plain), m_host, m_random);
-    return s->open(m_host.paths().join(m_folder, "roots.pem"), server, why) ? std::move(s) : nullptr;
+    auto secured = std::make_unique<Secured>(std::move(plain), m_host, m_random);
+    return secured->open(m_host.paths().join(m_folder, "roots.pem"), server, why) ? std::move(secured) : nullptr;
 }
 
 } // namespace updraft::legacy

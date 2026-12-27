@@ -27,7 +27,7 @@ namespace updraft::uds
 // segments continue only across a '.'.
 SystemProbe::Segments SystemProbe::segments(std::string_view s)
 {
-    Segments v;
+    Segments segments;
 
     std::size_t i = 0;
     for (;;)
@@ -50,7 +50,7 @@ SystemProbe::Segments SystemProbe::segments(std::string_view s)
             break;
         }
 
-        v.push_back(n);
+        segments.push_back(n);
         i = std::size_t(ptr - s.data());
 
         if (i >= s.size() || s[i] != '.')
@@ -61,7 +61,7 @@ SystemProbe::Segments SystemProbe::segments(std::string_view s)
         ++i;
     }
 
-    return v;
+    return segments;
 }
 
 int SystemProbe::compare(const Segments& a, const Segments& b)
@@ -85,14 +85,14 @@ int SystemProbe::compare(const Segments& a, const Segments& b)
 
 std::string SystemProbe::format(const Segments& v)
 {
-    std::string s;
+    std::string text;
 
     for (const std::uint64_t n : v)
     {
-        s += (s.empty() ? "" : ".") + std::to_string(n);
+        text += (text.empty() ? "" : ".") + std::to_string(n);
     }
 
-    return s;
+    return text;
 }
 
 bool SystemProbe::atLeast(const std::string& have, const std::string& need)
@@ -156,7 +156,7 @@ std::string SystemProbe::newestRuntime(std::string_view listing, const std::stri
 
     for (const std::string& line : base::Text::split(listing, '\n'))
     {
-        std::vector<std::string> w;
+        std::vector<std::string> list;
 
         std::string cur;
         for (const char c : line + " ")
@@ -165,7 +165,7 @@ std::string SystemProbe::newestRuntime(std::string_view listing, const std::stri
             {
                 if (!cur.empty())
                 {
-                    w.push_back(cur);
+                    list.push_back(cur);
                 }
 
                 cur.clear();
@@ -176,16 +176,16 @@ std::string SystemProbe::newestRuntime(std::string_view listing, const std::stri
             }
         }
 
-        if (w.size() < 2 || w[0] != family)
+        if (list.size() < 2 || list[0] != family)
         {
             continue;
         }
 
-        const Segments v = segments(w[1]);
-        const int vMajor = v.empty() ? 0 : int(v[0]);
-        if ((major < 0 || vMajor == major) && compare(v, best) > 0)
+        const Segments currentSegments = segments(list[1]);
+        const int vMajor = currentSegments.empty() ? 0 : int(currentSegments[0]);
+        if ((major < 0 || vMajor == major) && compare(currentSegments, best) > 0)
         {
-            best = v;
+            best = currentSegments;
         }
     }
 
@@ -203,14 +203,14 @@ std::string SystemProbe::osVersion()
         return {};
     }
 
-    Segments v = segments(buf);
+    Segments currentSegments = segments(buf);
 
-    while (!v.empty() && v.size() < 3)
+    while (!currentSegments.empty() && currentSegments.size() < 3)
     {
-        v.push_back(0); // major.minor.patch, as the OS reports it to apps
+        currentSegments.push_back(0); // major.minor.patch, as the OS reports it to apps
     }
 
-    return format(v);
+    return format(currentSegments);
 #elif defined(_WIN32)
     using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
     const auto fn = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
@@ -250,14 +250,14 @@ std::string osReleaseVersion(const std::string& file)
             continue;
         }
 
-        std::string v = line.substr(11);
+        std::string part = line.substr(11);
 
-        if (v.size() >= 2 && (v.front() == '"' || v.front() == '\'') && v.back() == v.front())
+        if (part.size() >= 2 && (part.front() == '"' || part.front() == '\'') && part.back() == part.front())
         {
-            v = v.substr(1, v.size() - 2);
+            part = part.substr(1, part.size() - 2);
         }
 
-        return v;
+        return part;
     }
 
     return {};
@@ -299,16 +299,16 @@ std::string SystemProbe::commandOutput(const std::string& command)
 
     const std::string program = parts.front();
     parts.erase(parts.begin());
-    base::Process::Options o;
-    o.timeoutMs = 15000;
-    const auto r = base::Process::run(program, parts, o);
+    base::Process::Options options;
+    options.timeoutMs = 15000;
+    const auto result = base::Process::run(program, parts, options);
 
-    if (!r.started || r.timedOut)
+    if (!result.started || result.timedOut)
     {
         return {};
     }
 
-    return r.output.substr(0, 64 * 1024);
+    return result.output.substr(0, 64 * 1024);
 }
 
 std::string SystemProbe::nativeSeparators(std::string path)

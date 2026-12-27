@@ -45,27 +45,27 @@ VmRunner::VmRunner(io::Scheduler& scheduler, Options options, Host host, const s
         return flag->load();
     };
 
-    const AgentConfig::Vms& c = m_opt.config;
-    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(c.vmcli, c.vmrun, VmHost::processExec(),
+    const AgentConfig::Vms& vms = m_opt.config;
+    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(vms.vmcli, vms.vmrun, VmHost::processExec(),
                                                          VmHost::processExec(VmHost::kSnapshotTimeoutMs, quitting),
                                                          VmHost::processExec(VmHost::kSnapshotTimeoutMs));
     m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec(), "/usr/bin/osascript",
                                                    VmHost::processExec(VmHost::kSnapshotTimeoutMs));
     m_opt.hosts["libvirt"] =
-        std::make_shared<LibvirtHost>(c.virsh, c.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true),
+        std::make_shared<LibvirtHost>(vms.virsh, vms.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true),
                                       VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
     m_opt.hosts["hyperv"] = std::make_shared<HyperVHost>(
-        HyperVHost::powerShell(c.powershell.empty() ? HyperVHost::defaultPowerShell() : c.powershell));
+        HyperVHost::powerShell(vms.powershell.empty() ? HyperVHost::defaultPowerShell() : vms.powershell));
     const std::string tartHome = TartHost::defaultHome();
     m_opt.hosts["tart"] = std::make_shared<TartHost>(
-        c.tart, tartHome, VmHost::processExec(5 * 60 * 1000, {}, false, TartHost::variables(tartHome)),
+        vms.tart, tartHome, VmHost::processExec(5 * 60 * 1000, {}, false, TartHost::variables(tartHome)),
         TartHost::processLaunch(tartHome));
     m_opt.hosts["virtualbox"] = std::make_shared<VirtualBoxHost>(
-        c.vboxmanage.empty() ? VirtualBoxHost::defaultTool() : c.vboxmanage,
+        vms.vboxmanage.empty() ? VirtualBoxHost::defaultTool() : vms.vboxmanage,
         VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
     m_opt.hosts["qemu"] =
-        std::make_shared<QemuHost>(c.qemu, c.qemuImg, VmHost::processExec(VmHost::kSnapshotTimeoutMs));
-    m_opt.hosts["proxmox"] = std::make_shared<ProxmoxHost>(c.proxmox, ProxmoxApi::overHttps(c.proxmox), quitting);
+        std::make_shared<QemuHost>(vms.qemu, vms.qemuImg, VmHost::processExec(VmHost::kSnapshotTimeoutMs));
+    m_opt.hosts["proxmox"] = std::make_shared<ProxmoxHost>(vms.proxmox, ProxmoxApi::overHttps(vms.proxmox), quitting);
 }
 
 // The names of the host's own VMs, for whoever may copy them: read aside, since a hypervisor may take its time.
@@ -144,14 +144,14 @@ VmRunner::~VmRunner()
 std::vector<OwnedVm> VmRunner::registryFrom(const std::string& json)
 {
     std::vector<OwnedVm> out;
-    const auto o = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!o || !o->isArray())
+    if (!parsed || !parsed->isArray())
     {
         return out;
     }
 
-    for (const Json& e : o->array())
+    for (const Json& e : parsed->array())
     {
         OwnedVm v
         {
@@ -179,30 +179,30 @@ std::string VmRunner::registryJson(const std::vector<OwnedVm>& owned)
 
     for (const OwnedVm& v : owned)
     {
-        Json o;
-        o.set("name", v.name).set("hypervisor", v.hypervisor).set("id", v.id);
+        Json json;
+        json.set("name", v.name).set("hypervisor", v.hypervisor).set("id", v.id);
 
         if (!v.lastOp.empty())
         {
-            o.set("last", v.lastOp);
+            json.set("last", v.lastOp);
         }
 
         if (v.bootDisk)
         {
-            o.set("boot_disk", true);
+            json.set("boot_disk", true);
         }
 
         if (v.seeded)
         {
-            o.set("seeded", true);
+            json.set("seeded", true);
         }
 
         if (v.snapshots)
         {
-            o.set("snapshots", VmSnapshotList::toJson(*v.snapshots));
+            json.set("snapshots", VmSnapshotList::toJson(*v.snapshots));
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     return list.dump();
@@ -296,14 +296,14 @@ std::string VmRunner::sourceRefusal(const fleet::VmEntry& e) const
 
 std::string VmRunner::createRefusal(const fleet::VmEntry& e, int* creates) const
 {
-    const AgentConfig::Vms& c = m_opt.config;
+    const AgentConfig::Vms& vms = m_opt.config;
 
     if (!mayDrive(e.hypervisor))
     {
         return "needs-user";
     }
 
-    if (std::ranges::find(c.hypervisors, e.hypervisor) == c.hypervisors.end())
+    if (std::ranges::find(vms.hypervisors, e.hypervisor) == vms.hypervisors.end())
     {
         return "hypervisor-off";
     }
@@ -313,8 +313,8 @@ std::string VmRunner::createRefusal(const fleet::VmEntry& e, int* creates) const
         return why;
     }
 
-    const auto net = c.networks.find(e.network);
-    if (net == c.networks.end() || net->second.on(e.hypervisor).empty())
+    const auto net = vms.networks.find(e.network);
+    if (net == vms.networks.end() || net->second.on(e.hypervisor).empty())
     {
         return "network";
     }
@@ -324,12 +324,13 @@ std::string VmRunner::createRefusal(const fleet::VmEntry& e, int* creates) const
         return "exists";
     }
 
-    if (e.spec && (e.spec->memoryMib > c.maxMemoryMib || e.spec->diskGib > c.maxDiskGib || e.spec->cpus > c.maxCpus))
+    if (e.spec &&
+        (e.spec->memoryMib > vms.maxMemoryMib || e.spec->diskGib > vms.maxDiskGib || e.spec->cpus > vms.maxCpus))
     {
         return "limit";
     }
 
-    if (int(m_owned.size()) + ++*creates > c.maxVms)
+    if (int(m_owned.size()) + ++*creates > vms.maxVms)
     {
         return "limit";
     }
@@ -520,10 +521,10 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
     const auto alive = m_alive;
     auto work = [this, alive, id, vms]
     {
-        ScriptRunner::Options o;
-        o.maxOutput = m_opt.maxOutput;
-        o.lastSeq = 1; // after the "started" result
-        o.onChunk = [this, alive, id](ScriptChunk c)
+        ScriptRunner::Options options;
+        options.maxOutput = m_opt.maxOutput;
+        options.lastSeq = 1; // after the "started" result
+        options.onChunk = [this, alive, id](ScriptChunk c)
         {
             auto path = [this, alive, id, c]
             {
@@ -536,7 +537,7 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
             m_scheduler.post(std::move(path));
         };
 
-        OutputChunker out(o);
+        OutputChunker out(options);
 
         Step last
         {
@@ -619,16 +620,16 @@ void VmRunner::resume(const std::string& runningId)
 
 VmRunner::Step VmRunner::runEntry(const fleet::VmEntry& e, OutputChunker& out)
 {
-    const Step s = e.op == Op::Create               ? create(e, out)
-                   : fleet::Vms::usesSnapshot(e.op) ? snapshotOp(e, out)
-                                                    : simpleOp(e, out);
+    const Step step = e.op == Op::Create               ? create(e, out)
+                      : fleet::Vms::usesSnapshot(e.op) ? snapshotOp(e, out)
+                                                       : simpleOp(e, out);
 
-    if (s.outcome != "applied")
+    if (step.outcome != "applied")
     {
-        out.add("err", e.name + ": " + s.code + (s.detail.empty() ? "" : ": " + s.detail) + "\n");
+        out.add("err", e.name + ": " + step.code + (step.detail.empty() ? "" : ": " + step.detail) + "\n");
     }
 
-    return s;
+    return step;
 }
 
 const OwnedVm* VmRunner::seen(const std::string& name) const
@@ -795,14 +796,15 @@ std::optional<VmRunner::Step> VmRunner::fromImage(const VmHost& host, const flee
 
     c->disk = base + "-disk." + host.diskFormat();
     const auto exec = m_opt.imageTool ? m_opt.imageTool : VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true);
-    const auto p = DiskImage(m_opt.config.qemuImg, exec)
-                       .write(image.file, image.format, c->disk, host.diskFormat(), e.spec->diskGib);
-    return p.code.empty() ? std::nullopt : std::optional(Step
-    {
-        "failed",
-        p.code,
-        e.image + ": " + p.detail
-    });
+    const auto written = DiskImage(m_opt.config.qemuImg, exec)
+                             .write(image.file, image.format, c->disk, host.diskFormat(), e.spec->diskGib);
+    return written.code.empty() ? std::nullopt
+                                : std::optional(Step
+                                {
+                                    "failed",
+                                    written.code,
+                                    e.image + ": " + written.detail
+                                });
 }
 
 // Made, its MAC read back (a hypervisor that picked another one fails the entry, the VM kept so it can be deleted),
@@ -816,7 +818,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
         return { "failed", "hypervisor-off", e.hypervisor + " is not available here" };
     }
 
-    VmCreate c
+    VmCreate order
     {
         e,
         m_opt.config.dir,
@@ -830,7 +832,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
 
     if (!e.fromVm.empty())
     {
-        if (const auto wrong = findOther(*host, e, &c))
+        if (const auto wrong = findOther(*host, e, &order))
         {
             return *wrong;
         }
@@ -844,8 +846,8 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
             return { "failed", "no-source", fleet::Vms::copyReason("no-source") };
         }
 
-        c.sourceId = source->id;
-        c.sourceHasBootDisk = source->bootDisk;
+        order.sourceId = source->id;
+        order.sourceHasBootDisk = source->bootDisk;
         seeded = source->seeded;
 
         if (const auto wrong = copyProblem(*host, *source))
@@ -854,16 +856,16 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
         }
     }
 
-    base::Fs::makeDirs(c.dir);
+    base::Fs::makeDirs(order.dir);
     const std::string arch = archOf(e);
 
     const auto archEnum = arch == "arm64" ? fleet::BootProfile::Arch::Arm64 : fleet::BootProfile::Arch::Amd64;
     if (e.boot == "ipxe-disk")
     {
-        c.bootDisk = base::Fs::utf8(base::Fs::path(c.dir) / (e.name + "-boot.img"));
+        order.bootDisk = base::Fs::utf8(base::Fs::path(order.dir) / (e.name + "-boot.img"));
 
         if (const std::string why =
-                BootDisk::write(c.bootDisk, archEnum, m_workerBoot.ipxeFor.at(arch), m_workerBoot.url);
+                BootDisk::write(order.bootDisk, archEnum, m_workerBoot.ipxeFor.at(arch), m_workerBoot.url);
             !why.empty())
         {
             return { "failed", "boot", why };
@@ -872,18 +874,18 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
 
     if (copy && seeded)
     {
-        c.bootDisk = base::Fs::utf8(base::Fs::path(c.dir) / (e.name + "-seed.img"));
+        order.bootDisk = base::Fs::utf8(base::Fs::path(order.dir) / (e.name + "-seed.img"));
 
-        if (const std::string why = BootDisk::writeSeed(c.bootDisk, e.name, {}); !why.empty())
+        if (const std::string why = BootDisk::writeSeed(order.bootDisk, e.name, {}); !why.empty())
         {
             return { "failed", "image-seed", why };
         }
     }
 
-    const auto noImage = e.image.empty() ? std::nullopt : fromImage(*host, e, &c);
-    const VmCreated made = noImage ? VmCreated{ {}, {}, noImage->code, noImage->detail } : host->create(c);
+    const auto noImage = e.image.empty() ? std::nullopt : fromImage(*host, e, &order);
+    const VmCreated made = noImage ? VmCreated{ {}, {}, noImage->code, noImage->detail } : host->create(order);
 
-    for (const std::string& file : { c.bootDisk, c.disk })
+    for (const std::string& file : { order.bootDisk, order.disk })
     {
         if (!file.empty())
         {
@@ -921,7 +923,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
         made.id,
         "created",
         VmSnapshotList{},
-        !c.bootDisk.empty(),
+        !order.bootDisk.empty(),
         seeded
     };
 
@@ -941,9 +943,9 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
         : copy ? "copy of " + e.copyOf + e.fromVm
                : "from " + e.templateName;
     out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network +
-                       (c.bootDisk.empty() ? ""
-                        : !seeded          ? ", iPXE boot disk"
-                                           : ", with a seed disk") +
+                       (order.bootDisk.empty() ? ""
+                        : !seeded              ? ", iPXE boot disk"
+                                               : ", with a seed disk") +
                        "\n");
 
     if (!e.start)
@@ -1033,14 +1035,14 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
             };
         }
 
-        const VmSnapshots::Step s = VmSnapshots(*host, m_opt.config, it->id, it->snapshots).check(e);
+        const VmSnapshots::Step step = VmSnapshots(*host, m_opt.config, it->id, it->snapshots).check(e);
 
-        if (s.code.empty())
+        if (step.code.empty())
         {
             continue;
         }
 
-        out.add("err", e.name + ": " + s.code + ": " + s.detail + "\n");
+        out.add("err", e.name + ": " + step.code + ": " + step.detail + "\n");
 
         if (entries.size() > 1)
         {
@@ -1050,8 +1052,8 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
         return Step
         {
             "failed",
-            s.code,
-            s.detail
+            step.code,
+            step.detail
         };
     }
 
@@ -1086,24 +1088,27 @@ VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry& e, OutputChunker& out)
     }
 
     record(vm, true);
-    const VmSnapshots::Step s = VmSnapshots(*host, m_opt.config, vm.id, known).run(e);
-    vm.snapshots = s.list;
-    const bool untouched = !s.code.empty() && s.code != "tool"; // a check said no
+    const VmSnapshots::Step step = VmSnapshots(*host, m_opt.config, vm.id, known).run(e);
+    vm.snapshots = step.list;
+    const bool untouched = !step.code.empty() && step.code != "tool"; // a check said no
 
     if (untouched)
     {
-        vm.snapshots = s.list ? s.list : known;
+        vm.snapshots = step.list ? step.list : known;
     }
 
-    vm.lastOp = e.op != Op::Revert || untouched ? lastOp : s.code.empty() ? "reverted" : s.stopped ? "stopped" : "";
+    vm.lastOp = e.op != Op::Revert || untouched ? lastOp
+                : step.code.empty()             ? "reverted"
+                : step.stopped                  ? "stopped"
+                                                : "";
     record(vm, true);
 
-    if (!s.code.empty())
+    if (!step.code.empty())
     {
-        return { "failed", s.code, s.detail };
+        return { "failed", step.code, step.detail };
     }
 
-    out.add("out", e.name + ": " + s.said + "\n");
+    out.add("out", e.name + ": " + step.said + "\n");
     return { "applied", {}, {} };
 }
 

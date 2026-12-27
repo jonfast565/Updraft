@@ -19,7 +19,7 @@ std::string BundleMaker::fileName(const std::string& path)
 
 BundleMaker::Result BundleMaker::make(const fleet::Collect& what, const Options& o)
 {
-    Result r;
+    Result result;
 
     for (std::int64_t tail = 4 * 1024 * 1024; tail >= 16 * 1024; tail /= 4)
     {
@@ -36,7 +36,7 @@ BundleMaker::Result BundleMaker::make(const fleet::Collect& what, const Options&
             return { "cancelled", {}, {} };
         }
 
-        r.summary = BundlePack::summary(entries);
+        result.summary = BundlePack::summary(entries);
 
         const auto matches = [](const Entry& e)
         {
@@ -45,34 +45,34 @@ BundleMaker::Result BundleMaker::make(const fleet::Collect& what, const Options&
 
         if (std::all_of(entries.begin(), entries.end(), matches))
         {
-            r.code = "nothing";
-            return r;
+            result.code = "nothing";
+            return result;
         }
 
-        r.sealed =
+        result.sealed =
             SealedFiles::seal(o.command, o.machine, archive(entries, o), o.readers, o.sign, SealedLetter::random());
 
-        if (r.sealed.empty())
+        if (result.sealed.empty())
         {
-            r.code = "seal";
-            return r;
+            result.code = "seal";
+            return result;
         }
 
-        if (r.sealed.size() <= o.maxSealed)
+        if (result.sealed.size() <= o.maxSealed)
         {
-            return r;
+            return result;
         }
     }
 
-    r.sealed.clear();
-    r.code = "too-large";
-    return r;
+    result.sealed.clear();
+    result.code = "too-large";
+    return result;
 }
 
 BundleMaker::Entry BundleMaker::made(const std::string& name, const std::map<std::string, std::string>& files,
                                      std::int64_t* room)
 {
-    Entry e
+    Entry entry
     {
         name,
         {},
@@ -85,15 +85,15 @@ BundleMaker::Entry BundleMaker::made(const std::string& name, const std::map<std
 
         if (size > *room)
         {
-            ++e.skipped;
+            ++entry.skipped;
             continue;
         }
 
         *room -= size;
-        e.files.push_back({ BundlePack::safeName(file), data, size });
+        entry.files.push_back({ BundlePack::safeName(file), data, size });
     }
 
-    return e;
+    return entry;
 }
 
 BundleMaker::Entry BundleMaker::gather(const std::string& name, const Options& o, std::int64_t tail, std::int64_t* room)
@@ -103,7 +103,7 @@ BundleMaker::Entry BundleMaker::gather(const std::string& name, const Options& o
         return made(name, it->second, room);
     }
 
-    Entry e
+    Entry entry
     {
         name,
         {},
@@ -129,31 +129,31 @@ BundleMaker::Entry BundleMaker::gather(const std::string& name, const Options& o
     {
         if (cancelled(o))
         {
-            return e;
+            return entry;
         }
 
         const std::int64_t max = std::min(tail, *room);
-        auto t = int(e.files.size()) < BundlePack::kMaxFiles && max > 0 ? OwnFile::tail(p, max) : OwnFile::Tail{};
+        auto t = int(entry.files.size()) < BundlePack::kMaxFiles && max > 0 ? OwnFile::tail(p, max) : OwnFile::Tail{};
 
         if (!t.ok)
         {
-            ++e.skipped;
+            ++entry.skipped;
             continue;
         }
 
         *room -= std::int64_t(t.data.size());
-        std::string n = BundlePack::safeName(fileName(p));
+        std::string safeName = BundlePack::safeName(fileName(p));
 
-        for (int i = 2; std::find(names.begin(), names.end(), n) != names.end(); ++i)
+        for (int i = 2; std::find(names.begin(), names.end(), safeName) != names.end(); ++i)
         {
-            n = std::to_string(i) + "-" + BundlePack::safeName(fileName(p));
+            safeName = std::to_string(i) + "-" + BundlePack::safeName(fileName(p));
         }
 
-        names.push_back(n);
-        e.files.push_back({ n, std::move(t.data), t.size });
+        names.push_back(safeName);
+        entry.files.push_back({ safeName, std::move(t.data), t.size });
     }
 
-    return e;
+    return entry;
 }
 
 std::string BundleMaker::archive(const std::vector<Entry>& entries, const Options& o)

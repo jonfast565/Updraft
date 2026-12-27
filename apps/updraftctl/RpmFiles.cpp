@@ -11,37 +11,37 @@ namespace updraft::nativepkg
 std::string RpmFiles::cpioEntry(std::uint32_t ino, std::uint32_t mode, const std::string& name, const std::string& data)
 {
     const std::string nm = name + '\0';
-    std::string h = "070701" + hex8(ino) + hex8(mode) + hex8(0) + hex8(0) + hex8(1) + hex8(0) +
-                    hex8(std::uint32_t(data.size())) + hex8(0) + hex8(0) + hex8(0) + hex8(0) +
-                    hex8(std::uint32_t(nm.size())) + hex8(0);
-    h += nm;
+    std::string text = "070701" + hex8(ino) + hex8(mode) + hex8(0) + hex8(0) + hex8(1) + hex8(0) +
+                       hex8(std::uint32_t(data.size())) + hex8(0) + hex8(0) + hex8(0) + hex8(0) +
+                       hex8(std::uint32_t(nm.size())) + hex8(0);
+    text += nm;
 
-    while (h.size() % 4)
+    while (text.size() % 4)
     {
-        h += '\0';
+        text += '\0';
     }
 
-    h += data;
+    text += data;
 
-    while (h.size() % 4)
+    while (text.size() % 4)
     {
-        h += '\0';
+        text += '\0';
     }
 
-    return h;
+    return text;
 }
 
 std::string RpmFiles::hex8(std::uint32_t v)
 {
     static constexpr char kHex[] = "0123456789ABCDEF";
-    std::string s(8, '0');
+    std::string text(8, '0');
 
     for (int i = 7; i >= 0; --i, v >>= 4)
     {
-        s[std::size_t(i)] = kHex[v & 15];
+        text[std::size_t(i)] = kHex[v & 15];
     }
 
-    return s;
+    return text;
 }
 
 void RpmFiles::add(const FileEntry& f, std::uint32_t ino)

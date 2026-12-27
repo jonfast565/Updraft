@@ -71,9 +71,9 @@ private:
 
     std::string needOption(std::size_t n, const char* option) const
     {
-        if (std::string m = need(n); !m.empty())
+        if (std::string text = need(n); !text.empty())
         {
-            return m;
+            return text;
         }
 
         return m_p.isSet(option) ? std::string() : m_action + " needs --" + option;

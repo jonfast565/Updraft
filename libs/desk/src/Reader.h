@@ -24,9 +24,9 @@ public:
 
     double lines()
     {
-        const auto v = std::int32_t(num<std::uint32_t>());
-        check(v >= -256000 && v <= 256000);
-        return v / 256.0;
+        const auto result = std::int32_t(num<std::uint32_t>());
+        check(result >= -256000 && result <= 256000);
+        return result / 256.0;
     }
 };
 

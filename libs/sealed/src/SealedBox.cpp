@@ -49,15 +49,15 @@ std::optional<SealedBox::Keys> SealedBox::keysFor(std::string_view approvalKey)
         return std::nullopt;
     }
 
-    Keys k
+    Keys keys
     {
         std::string(crypto_box_PUBLICKEYBYTES, '\0'),
         std::string(crypto_box_SECRETKEYBYTES, '\0')
     };
 
-    crypto_box_seed_keypair(u(k.publicKey), u(k.secretKey), u(seed));
+    crypto_box_seed_keypair(u(keys.publicKey), u(keys.secretKey), u(seed));
     sodium_memzero(seed.data(), seed.size());
-    return k;
+    return keys;
 }
 
 std::string SealedBox::seal(std::string_view publicKey, std::string_view plain)

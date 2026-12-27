@@ -19,11 +19,11 @@ public:
     void roundTripsBetweenQtAndStd()
     {
         const QByteArray text = R"({"a":[1,2.5,"x",null,true,{"k":"v"}],"b":{"c":false},"s":"café"})";
-        const auto j = QtJson::parse(text);
-        REQUIRE(j);
-        const QJsonValue q = QtJson::toQt(*j);
-        UPDRAFT_COMPARE(q, QJsonValue(QJsonDocument::fromJson(text).object()));
-        UPDRAFT_COMPARE(QtJson::fromQt(q), *j);
+        const auto json = QtJson::parse(text);
+        REQUIRE(json);
+        const QJsonValue object = QtJson::toQt(*json);
+        UPDRAFT_COMPARE(object, QJsonValue(QJsonDocument::fromJson(text).object()));
+        UPDRAFT_COMPARE(QtJson::fromQt(object), *json);
     }
 
     // Switching parsers must not change what any document we ship or test means: every JSON file in the repository
@@ -64,10 +64,10 @@ public:
             QDirIterator it(root + '/' + dir, { "*.json", "*.cpp", "*.h" }, QDir::Files, QDirIterator::Subdirectories);
             while (it.hasNext())
             {
-                QFile f(it.next());
-                REQUIRE(f.open(QIODevice::ReadOnly));
-                const QByteArray body = f.readAll();
-                const QString rel = f.fileName().mid(root.size() + 1);
+                QFile file(it.next());
+                REQUIRE(file.open(QIODevice::ReadOnly));
+                const QByteArray body = file.readAll();
+                const QString rel = file.fileName().mid(root.size() + 1);
 
                 if (rel == u"tests/base/TstBaseJson.cpp")
                 {

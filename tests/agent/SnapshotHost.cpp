@@ -50,12 +50,12 @@ std::string SnapshotHost::takeSnapshot(const std::string& id, const std::string&
     }
 
     names.push_back(name);
-    const std::string n = std::to_string(names.size());
-    files->files["a-00000" + n + ".vmdk"] = 1 << 20;
+    const std::string text = std::to_string(names.size());
+    files->files["a-00000" + text + ".vmdk"] = 1 << 20;
 
     if (state != VmPower::Stopped)
     {
-        files->files["a-Snapshot" + n + ".vmem"] = 2 * kGib;
+        files->files["a-Snapshot" + text + ".vmem"] = 2 * kGib;
     }
 
     return {};

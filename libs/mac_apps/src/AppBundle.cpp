@@ -57,27 +57,27 @@ std::optional<AppBundle> AppBundle::read(const std::string& app)
         return std::nullopt;
     }
 
-    AppBundle b;
-    b.identifier = textOf(info, kCFBundleIdentifierKey);
-    b.name = textOf(info, CFSTR("CFBundleDisplayName"));
+    AppBundle bundle;
+    bundle.identifier = textOf(info, kCFBundleIdentifierKey);
+    bundle.name = textOf(info, CFSTR("CFBundleDisplayName"));
 
-    if (b.name.empty())
+    if (bundle.name.empty())
     {
-        b.name = textOf(info, kCFBundleNameKey);
+        bundle.name = textOf(info, kCFBundleNameKey);
     }
 
-    b.version = textOf(info, CFSTR("CFBundleShortVersionString"));
+    bundle.version = textOf(info, CFSTR("CFBundleShortVersionString"));
 
-    if (b.version.empty())
+    if (bundle.version.empty())
     {
-        b.version = textOf(info, kCFBundleVersionKey);
+        bundle.version = textOf(info, kCFBundleVersionKey);
     }
 
     const std::string program = textOf(info, kCFBundleExecutableKey);
     std::string icon = textOf(info, CFSTR("CFBundleIconFile"));
     CFRelease(info);
 
-    if (b.identifier.empty())
+    if (bundle.identifier.empty())
     {
         return std::nullopt;
     }
@@ -85,7 +85,7 @@ std::optional<AppBundle> AppBundle::read(const std::string& app)
     const std::string path = app + "/Contents/MacOS/" + program;
     if (!program.empty() && program.find('/') == std::string::npos && base::Fs::existsAny(path))
     {
-        b.program = path;
+        bundle.program = path;
     }
 
     if (!icon.empty() && !icon.ends_with(".icns"))
@@ -96,10 +96,10 @@ std::optional<AppBundle> AppBundle::read(const std::string& app)
     const std::string picture = app + "/Contents/Resources/" + icon;
     if (!icon.empty() && icon.find('/') == std::string::npos && base::Fs::existsAny(picture))
     {
-        b.picture = picture;
+        bundle.picture = picture;
     }
 
-    return b;
+    return bundle;
 }
 
 bool AppBundle::dropFinderNotes(const std::string& path)
@@ -108,8 +108,8 @@ bool AppBundle::dropFinderNotes(const std::string& path)
     const auto one = [](const fs::directory_entry& e)
     {
         std::error_code ec;
-        const fs::file_status s = e.symlink_status(ec);
-        if (ec || (!fs::is_symlink(s) && !fs::is_directory(s) && !fs::is_regular_file(s)))
+        const fs::file_status result = e.symlink_status(ec);
+        if (ec || (!fs::is_symlink(result) && !fs::is_directory(result) && !fs::is_regular_file(result)))
         {
             return false;
         }

@@ -14,21 +14,21 @@ std::uint32_t LegacyDigest::rotl(std::uint32_t x, int n)
 // The message padded to whole 64-byte blocks, its bit length appended little- or big-endian.
 std::string LegacyDigest::padded(std::string_view data, bool bigEndianLength)
 {
-    std::string m(data);
+    std::string text(data);
     const std::uint64_t bits = std::uint64_t(data.size()) * 8;
-    m += char(0x80);
+    text += char(0x80);
 
-    while (m.size() % 64 != 56)
+    while (text.size() % 64 != 56)
     {
-        m += '\0';
+        text += '\0';
     }
 
     for (int i = 0; i < 8; ++i)
     {
-        m += char(bits >> (8 * (bigEndianLength ? 7 - i : i)));
+        text += char(bits >> (8 * (bigEndianLength ? 7 - i : i)));
     }
 
-    return m;
+    return text;
 }
 
 std::uint32_t LegacyDigest::word(const std::string& m, std::size_t at, bool bigEndian)
@@ -86,20 +86,20 @@ std::string LegacyDigest::md5(std::string_view data)
     }();
     std::uint32_t h[4] = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 };
 
-    const std::string m = padded(data, false);
-    for (std::size_t block = 0; block < m.size(); block += 64)
+    const std::string text = padded(data, false);
+    for (std::size_t block = 0; block < text.size(); block += 64)
     {
         std::uint32_t w[16];
 
         for (int i = 0; i < 16; ++i)
         {
-            w[i] = word(m, block + std::size_t(i) * 4, false);
+            w[i] = word(text, block + std::size_t(i) * 4, false);
         }
 
-        std::uint32_t a = h[0];
-        std::uint32_t b = h[1];
+        std::uint32_t one = h[0];
+        std::uint32_t otherOne = h[1];
         std::uint32_t c = h[2];
-        std::uint32_t d = h[3];
+        std::uint32_t nextOne = h[3];
 
         for (int i = 0; i < 64; ++i)
         {
@@ -108,36 +108,36 @@ std::string LegacyDigest::md5(std::string_view data)
 
             if (i < 16)
             {
-                f = (b & c) | (~b & d);
+                f = (otherOne & c) | (~otherOne & nextOne);
                 g = i;
             }
             else if (i < 32)
             {
-                f = (d & b) | (~d & c);
+                f = (nextOne & otherOne) | (~nextOne & c);
                 g = (5 * i + 1) % 16;
             }
             else if (i < 48)
             {
-                f = b ^ c ^ d;
+                f = otherOne ^ c ^ nextOne;
                 g = (3 * i + 5) % 16;
             }
             else
             {
-                f = c ^ (b | ~d);
+                f = c ^ (otherOne | ~nextOne);
                 g = (7 * i) % 16;
             }
 
-            const std::uint32_t next = d;
-            d = c;
-            c = b;
-            b = b + rotl(a + f + kK[std::size_t(i)] + w[g], kShift[std::size_t(i)]);
-            a = next;
+            const std::uint32_t next = nextOne;
+            nextOne = c;
+            c = otherOne;
+            otherOne = otherOne + rotl(one + f + kK[std::size_t(i)] + w[g], kShift[std::size_t(i)]);
+            one = next;
         }
 
-        h[0] += a;
-        h[1] += b;
+        h[0] += one;
+        h[1] += otherOne;
         h[2] += c;
-        h[3] += d;
+        h[3] += nextOne;
     }
 
     std::string out;
@@ -154,14 +154,14 @@ std::string LegacyDigest::sha1(std::string_view data)
 {
     std::uint32_t h[5] = { 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 };
 
-    const std::string m = padded(data, true);
-    for (std::size_t block = 0; block < m.size(); block += 64)
+    const std::string text = padded(data, true);
+    for (std::size_t block = 0; block < text.size(); block += 64)
     {
         std::uint32_t w[80];
 
         for (int i = 0; i < 16; ++i)
         {
-            w[i] = word(m, block + std::size_t(i) * 4, true);
+            w[i] = word(text, block + std::size_t(i) * 4, true);
         }
 
         for (int i = 16; i < 80; ++i)
@@ -169,11 +169,11 @@ std::string LegacyDigest::sha1(std::string_view data)
             w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
         }
 
-        std::uint32_t a = h[0];
-        std::uint32_t b = h[1];
+        std::uint32_t one = h[0];
+        std::uint32_t otherOne = h[1];
         std::uint32_t c = h[2];
-        std::uint32_t d = h[3];
-        std::uint32_t e = h[4];
+        std::uint32_t nextOne = h[3];
+        std::uint32_t thirdOne = h[4];
 
         for (int i = 0; i < 80; ++i)
         {
@@ -182,38 +182,38 @@ std::string LegacyDigest::sha1(std::string_view data)
 
             if (i < 20)
             {
-                f = (b & c) | (~b & d);
+                f = (otherOne & c) | (~otherOne & nextOne);
                 k = 0x5A827999;
             }
             else if (i < 40)
             {
-                f = b ^ c ^ d;
+                f = otherOne ^ c ^ nextOne;
                 k = 0x6ED9EBA1;
             }
             else if (i < 60)
             {
-                f = (b & c) | (b & d) | (c & d);
+                f = (otherOne & c) | (otherOne & nextOne) | (c & nextOne);
                 k = 0x8F1BBCDC;
             }
             else
             {
-                f = b ^ c ^ d;
+                f = otherOne ^ c ^ nextOne;
                 k = 0xCA62C1D6;
             }
 
-            const std::uint32_t t = rotl(a, 5) + f + e + k + w[i];
-            e = d;
-            d = c;
-            c = rotl(b, 30);
-            b = a;
-            a = t;
+            const std::uint32_t t = rotl(one, 5) + f + thirdOne + k + w[i];
+            thirdOne = nextOne;
+            nextOne = c;
+            c = rotl(otherOne, 30);
+            otherOne = one;
+            one = t;
         }
 
-        h[0] += a;
-        h[1] += b;
+        h[0] += one;
+        h[1] += otherOne;
         h[2] += c;
-        h[3] += d;
-        h[4] += e;
+        h[3] += nextOne;
+        h[4] += thirdOne;
     }
 
     std::string out;

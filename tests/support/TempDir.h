@@ -62,8 +62,8 @@ private:
             t += "-XXXXXX";
         }
 
-        std::error_code e;
-        std::filesystem::create_directories(Path::of(Path::dirOf(t)), e);
+        std::error_code error;
+        std::filesystem::create_directories(Path::of(Path::dirOf(t)), error);
 
         static const char digits[] = "abcdefghijklmnopqrstuvwxyz0123456789";
         std::random_device rd;
@@ -74,7 +74,7 @@ private:
                 t[i] = digits[rd() % 36];
             }
 
-            if (std::filesystem::create_directory(Path::of(t), e))
+            if (std::filesystem::create_directory(Path::of(t), error))
             {
                 return t; // false when it already exists
             }

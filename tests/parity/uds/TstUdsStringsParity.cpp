@@ -52,10 +52,10 @@ bool walk(const QString& s, OnText&& onText, OnVar&& var, QString* error)
 {
     for (qsizetype i = 0; i < s.size(); ++i)
     {
-        const QChar c = s[i];
-        if (c != u'$')
+        const QChar one = s[i];
+        if (one != u'$')
         {
-            onText(c);
+            onText(one);
             continue;
         }
 
@@ -69,13 +69,13 @@ bool walk(const QString& s, OnText&& onText, OnVar&& var, QString* error)
             return false;
         }
 
-        const QChar n = s[i + 1];
-        if (n == u'$')
+        const QChar otherOne = s[i + 1];
+        if (otherOne == u'$')
         {
             onText(QChar(u'$'));
             ++i;
         }
-        else if (n == u'\\')
+        else if (otherOne == u'\\')
         {
             if (i + 2 >= s.size() || !escapeChar(s[i + 2]))
             {
@@ -91,7 +91,7 @@ bool walk(const QString& s, OnText&& onText, OnVar&& var, QString* error)
             onText(*escapeChar(s[i + 2]));
             i += 2;
         }
-        else if (n == u'(')
+        else if (otherOne == u'(')
         {
             const qsizetype end = s.indexOf(u')', i + 2);
 
@@ -129,7 +129,7 @@ bool walk(const QString& s, OnText&& onText, OnVar&& var, QString* error)
 
             i = end;
         }
-        else if (isNameChar(n))
+        else if (isNameChar(otherOne))
         {
             qsizetype j = i + 1;
 
@@ -195,9 +195,9 @@ std::optional<QString> interpolate(const QString& s,
 
     const auto var = [&](const QString& name, QString* err)
     {
-        const auto v = lookup(name);
+        const auto currentLookup = lookup(name);
 
-        if (!v)
+        if (!currentLookup)
         {
             if (err)
             {
@@ -207,7 +207,7 @@ std::optional<QString> interpolate(const QString& s,
             return false;
         }
 
-        out += *v;
+        out += *currentLookup;
         return true;
     };
 
@@ -437,8 +437,8 @@ std::optional<QString> oldLookup(const QString& n)
 
 std::optional<std::string> newLookup(const std::string& n)
 {
-    const auto r = oldLookup(QString::fromStdString(n));
-    return r ? std::optional<std::string>(r->toStdString()) : std::nullopt;
+    const auto currentOldLookup = oldLookup(QString::fromStdString(n));
+    return currentOldLookup ? std::optional<std::string>(currentOldLookup->toStdString()) : std::nullopt;
 }
 
 bool nonAscii(const char* s)
@@ -476,13 +476,13 @@ public:
             {
                 for (const char* op : kOps)
                 {
-                    const bool o = old::compareValues(op, QString::fromUtf8(a), QString::fromUtf8(b));
+                    const bool order = old::compareValues(op, QString::fromUtf8(a), QString::fromUtf8(b));
                     const bool n = Strings::compareValues(op, a, b);
-                    if (o != n && !acceptedCompare(a, b))
+                    if (order != n && !acceptedCompare(a, b))
                     {
                         diff << QStringLiteral("'%1' %2 '%3': qt %4 std %5")
                                     .arg(QString::fromUtf8(a), op, QString::fromUtf8(b))
-                                    .arg(o)
+                                    .arg(order)
                                     .arg(n);
                     }
                 }
@@ -507,9 +507,9 @@ public:
             {
                 for (const char* op : kVersionOps)
                 {
-                    const auto o = old::compareVersions(op, QString::fromUtf8(a), QString::fromUtf8(b));
-                    const auto n = Strings::compareVersions(op, a, b);
-                    if (o != n)
+                    const auto order = old::compareVersions(op, QString::fromUtf8(a), QString::fromUtf8(b));
+                    const auto otherOrder = Strings::compareVersions(op, a, b);
+                    if (order != otherOrder)
                     {
                         diff << QStringLiteral("'%1' %2 '%3'").arg(QString::fromUtf8(a), op, QString::fromUtf8(b));
                     }
@@ -529,35 +529,35 @@ public:
     {
         for (const char* t : kTexts)
         {
-            const QString q = QString::fromUtf8(t);
+            const QString otherText = QString::fromUtf8(t);
 
             // Accepted: Qt upper-cased a $(...) name with full Unicode rules, so $(straße) named STRASSE; names are
             // ASCII, and such a name is now rejected as invalid.
             if (std::string_view(t) == "$(stra\xC3\x9F)")
             {
-                std::string e;
-                REQUIRE(!Strings::interpolate(t, newLookup, &e));
-                UPDRAFT_COMPARE(e, std::string("invalid variable name 'STRA\xC3\x9F'"));
+                std::string text;
+                REQUIRE(!Strings::interpolate(t, newLookup, &text));
+                UPDRAFT_COMPARE(text, std::string("invalid variable name 'STRA\xC3\x9F'"));
                 continue;
             }
 
             QString oe;
             std::string ne;
-            const auto o = old::interpolate(q, oldLookup, &oe);
-            const auto n = Strings::interpolate(t, newLookup, &ne);
-            UPDRAFT_COMPARE(n.has_value(), o.has_value());
+            const auto interpolate = old::interpolate(otherText, oldLookup, &oe);
+            const auto otherInterpolate = Strings::interpolate(t, newLookup, &ne);
+            UPDRAFT_COMPARE(otherInterpolate.has_value(), interpolate.has_value());
 
-            if (o)
+            if (interpolate)
             {
-                UPDRAFT_COMPARE(QString::fromStdString(*n), *o);
+                UPDRAFT_COMPARE(QString::fromStdString(*otherInterpolate), *interpolate);
             }
             else
             {
                 UPDRAFT_COMPARE(QString::fromStdString(ne), oe);
             }
 
-            UPDRAFT_COMPARE(Strings::hasVariables(t), old::hasVariables(q));
-            const auto ou = old::unescapeLiteral(q);
+            UPDRAFT_COMPARE(Strings::hasVariables(t), old::hasVariables(otherText));
+            const auto ou = old::unescapeLiteral(otherText);
             const auto nu = Strings::unescapeLiteral(t);
             UPDRAFT_COMPARE(nu.has_value(), ou.has_value());
 
@@ -576,7 +576,7 @@ public:
                 return x != "UNKNOWN";
             };
 
-            const bool ook = old::validateInterpolation(q, onVar, &ove);
+            const bool ook = old::validateInterpolation(otherText, onVar, &ove);
             const auto keepUnknownName = [&](const std::string& x)
             {
                 nv << QString::fromStdString(x);

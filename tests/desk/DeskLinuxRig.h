@@ -36,9 +36,9 @@ struct DeskLinuxRig
     {
         REQUIRE(bus.start());
         REQUIRE(fake.start(bus.address));
-        auto b = Bus::open(bus.address, &err);
-        REQUIRE_MESSAGE(b, err);
-        portal = std::make_unique<Portal>(std::move(b));
+        auto otherBus = Bus::open(bus.address, &err);
+        REQUIRE_MESSAGE(otherBus, err);
+        portal = std::make_unique<Portal>(std::move(otherBus));
     }
 };
 

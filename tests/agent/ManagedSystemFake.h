@@ -29,11 +29,11 @@ struct ManagedSystemFake
 
     static Outcome said(const std::string& text, int code = 0)
     {
-        Outcome o;
-        o.started = true;
-        o.exitCode = code;
-        o.output = text;
-        return o;
+        Outcome outcome;
+        outcome.started = true;
+        outcome.exitCode = code;
+        outcome.output = text;
+        return outcome;
     }
 
     std::vector<std::pair<std::string, std::deque<Outcome>>> answers;

@@ -13,10 +13,10 @@ namespace fs = std::filesystem;
 
 std::string FileUndo::removeFile(const base::Json& a)
 {
-    const std::string p = str(a, "path");
-    if (Files::existsAny(p) && !Files::removeFileOrLink(p) && !isRealDir(p))
+    const std::string text = str(a, "path");
+    if (Files::existsAny(text) && !Files::removeFileOrLink(text) && !isRealDir(text))
     {
-        return "cannot remove " + p;
+        return "cannot remove " + text;
     }
 
     return {};
@@ -24,11 +24,11 @@ std::string FileUndo::removeFile(const base::Json& a)
 
 std::string FileUndo::removeDir(const base::Json& a)
 {
-    const std::string p = str(a, "path");
+    const std::string text = str(a, "path");
     std::error_code ec;
-    if (isRealDir(p) && fs::is_empty(base::Fs::path(p), ec))
+    if (isRealDir(text) && fs::is_empty(base::Fs::path(text), ec))
     {
-        Files::removeEmptyDir(p); // non-empty: leave user data
+        Files::removeEmptyDir(text); // non-empty: leave user data
     }
 
     return {};
@@ -36,25 +36,25 @@ std::string FileUndo::removeDir(const base::Json& a)
 
 std::string FileUndo::restoreFile(const base::Json& a)
 {
-    const std::string p = str(a, "path");
-    const std::string b = str(a, "backup");
+    const std::string text = str(a, "path");
+    const std::string otherText = str(a, "backup");
 
     // Backups are written before their journal row and deleted only after a fully successful rollback, so a
     // missing backup for an entry that is not yet "undone" means the original content is lost.
-    if (!exists(b))
+    if (!exists(otherText))
     {
-        return "backup " + b + " is missing; the original content of " + p + " cannot be restored";
+        return "backup " + otherText + " is missing; the original content of " + text + " cannot be restored";
     }
 
     std::string err;
-    if (!Files::copyFile(b, p, &err))
+    if (!Files::copyFile(otherText, text, &err))
     {
         return err;
     }
 
-    if (const int m = mode(a, -1); m >= 0)
+    if (const int currentMode = mode(a, -1); currentMode >= 0)
     {
-        Files::setMode(p, m);
+        Files::setMode(text, currentMode);
     }
 
     return {};
@@ -83,10 +83,10 @@ std::string FileUndo::restoreMove(const base::Json& a)
 
 std::string FileUndo::chmod(const base::Json& a)
 {
-    const std::string p = str(a, "path");
-    if (exists(p) && !Files::setMode(p, mode(a, 0)))
+    const std::string text = str(a, "path");
+    if (exists(text) && !Files::setMode(text, mode(a, 0)))
     {
-        return "cannot restore permissions of " + p;
+        return "cannot restore permissions of " + text;
     }
 
     return {};
@@ -94,39 +94,39 @@ std::string FileUndo::chmod(const base::Json& a)
 
 std::string FileUndo::restoreSymlink(const base::Json& a)
 {
-    const std::string p = str(a, "path");
+    const std::string text = str(a, "path");
     std::string err;
 
-    if (Files::existsAny(p))
+    if (Files::existsAny(text))
     {
         return {};
     }
 
-    if (!Files::ensureParent(p, &err))
+    if (!Files::ensureParent(text, &err))
     {
         return err;
     }
 
-    return Files::makeSymlink(str(a, "target"), p, &err) ? std::string() : err;
+    return Files::makeSymlink(str(a, "target"), text, &err) ? std::string() : err;
 }
 
 std::string FileUndo::makeDir(const base::Json& a)
 {
-    const std::string p = str(a, "path");
+    const std::string text = str(a, "path");
 
-    if (!exists(p))
+    if (!exists(text))
     {
-        Files::makePath(p);
+        Files::makePath(text);
     }
 
-    if (!exists(p))
+    if (!exists(text))
     {
-        return "cannot recreate directory " + p;
+        return "cannot recreate directory " + text;
     }
 
-    if (const int m = mode(a, -1); m >= 0)
+    if (const int currentMode = mode(a, -1); currentMode >= 0)
     {
-        Files::setMode(p, m);
+        Files::setMode(text, currentMode);
     }
 
     return {};

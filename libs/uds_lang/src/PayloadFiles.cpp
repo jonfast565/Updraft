@@ -184,9 +184,9 @@ bool PayloadFiles::folder(const std::string& relFromRoot, const std::string& abs
         const std::string dest = name + '/' + sub;
         if (PayloadDisk::isDir(path) && !PayloadDisk::isSymLink(path))
         {
-            Json::Object o;
-            o["dir"] = dest;
-            m_byDest[dest] = Json(std::move(o));
+            Json::Object object;
+            object["dir"] = dest;
+            m_byDest[dest] = Json(std::move(object));
         }
         else if (!addFile(path, dest))
         {
@@ -226,13 +226,13 @@ bool PayloadFiles::addFile(const std::string& abs, const std::string& dest)
         return fail(ScriptText::fmt("cannot read '%1'", { abs }));
     }
 
-    Json::Object o;
-    o["src"] = canon.substr(m_root.size() + 1);
-    o["dest"] = dest;
-    o["size"] = Json(static_cast<std::int64_t>(ec ? 0 : size));
-    o["sha256"] = base::Crypto::toHex(*digest);
-    o["mode"] = PayloadDisk::ownerCanExecute(abs) ? 0755 : 0644;
-    m_byDest[dest] = Json(std::move(o));
+    Json::Object object;
+    object["src"] = canon.substr(m_root.size() + 1);
+    object["dest"] = dest;
+    object["size"] = Json(static_cast<std::int64_t>(ec ? 0 : size));
+    object["sha256"] = base::Crypto::toHex(*digest);
+    object["mode"] = PayloadDisk::ownerCanExecute(abs) ? 0755 : 0644;
+    m_byDest[dest] = Json(std::move(object));
     return true;
 }
 

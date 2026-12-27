@@ -37,16 +37,16 @@ public:
 
     Schema needed() const
     {
-        Schema s = *this;
-        s.m_needed = true;
-        return s;
+        Schema schema = *this;
+        schema.m_needed = true;
+        return schema;
     }
 
     Schema orNull() const
     {
-        Schema s = *this;
-        s.m_null = true;
-        return s;
+        Schema schema = *this;
+        schema.m_null = true;
+        return schema;
     }
 
     bool isNeeded() const { return m_needed; }

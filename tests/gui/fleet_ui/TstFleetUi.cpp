@@ -95,17 +95,17 @@ QJsonObject machine(const QString& id, const QString& label, const QString& pres
 
 QPalette darkPalette()
 {
-    QPalette p;
-    p.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
-    p.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
-    p.setColor(QPalette::AlternateBase, QColor(0x22, 0x22, 0x22));
-    p.setColor(QPalette::Text, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Button, QColor(0x2a, 0x2a, 0x2a));
-    p.setColor(QPalette::ButtonText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Highlight, QColor(0x33, 0x8c, 0xed));
-    p.setColor(QPalette::PlaceholderText, QColor(0x9c, 0x9c, 0x9c));
-    return p;
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
+    palette.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
+    palette.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
+    palette.setColor(QPalette::AlternateBase, QColor(0x22, 0x22, 0x22));
+    palette.setColor(QPalette::Text, QColor(0xef, 0xef, 0xef));
+    palette.setColor(QPalette::Button, QColor(0x2a, 0x2a, 0x2a));
+    palette.setColor(QPalette::ButtonText, QColor(0xef, 0xef, 0xef));
+    palette.setColor(QPalette::Highlight, QColor(0x33, 0x8c, 0xed));
+    palette.setColor(QPalette::PlaceholderText, QColor(0x9c, 0x9c, 0x9c));
+    return palette;
 }
 
 }
@@ -115,28 +115,28 @@ class TstFleetUi : public QObject
 public:
     void modelShowsNamesTonesAndTimes()
     {
-        MachinesModel m;
-        m.setMachines(
+        MachinesModel model;
+        model.setMachines(
         {
             machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0),
             machine("fedcba9876543210", "", "Stale", 1, 1, 0), machine("aaaaaaaabbbbbbbb", "", "Offline", 0, 0, 2)
         });
-        UPDRAFT_COMPARE(m.index(0, MachinesModel::Name).data().toString(), QString("Build Mac"));
-        UPDRAFT_COMPARE(m.index(1, MachinesModel::Name).data().toString(),
+        UPDRAFT_COMPARE(model.index(0, MachinesModel::Name).data().toString(), QString("Build Mac"));
+        UPDRAFT_COMPARE(model.index(1, MachinesModel::Name).data().toString(),
                         QString("Machine fedcba98")); // no label: short id
-        UPDRAFT_COMPARE(m.index(0, MachinesModel::Status).data(MachinesModel::ToneRole).toInt(),
+        UPDRAFT_COMPARE(model.index(0, MachinesModel::Status).data(MachinesModel::ToneRole).toInt(),
                         int(ui_style::Tone::Success));
-        UPDRAFT_COMPARE(m.index(1, MachinesModel::Status).data(MachinesModel::ToneRole).toInt(),
+        UPDRAFT_COMPARE(model.index(1, MachinesModel::Status).data(MachinesModel::ToneRole).toInt(),
                         int(ui_style::Tone::Warning));
-        UPDRAFT_COMPARE(m.index(2, MachinesModel::Status).data(MachinesModel::ToneRole).toInt(),
+        UPDRAFT_COMPARE(model.index(2, MachinesModel::Status).data(MachinesModel::ToneRole).toInt(),
                         int(ui_style::Tone::Danger));
-        UPDRAFT_COMPARE(m.index(0, MachinesModel::Compliance).data().toString(), QString("100%"));
-        UPDRAFT_COMPARE(m.index(1, MachinesModel::Compliance).data(MachinesModel::ToneRole).toInt(),
+        UPDRAFT_COMPARE(model.index(0, MachinesModel::Compliance).data().toString(), QString("100%"));
+        UPDRAFT_COMPARE(model.index(1, MachinesModel::Compliance).data(MachinesModel::ToneRole).toInt(),
                         int(ui_style::Tone::Danger));
-        UPDRAFT_COMPARE(m.index(2, MachinesModel::Compliance).data().toString(),
+        UPDRAFT_COMPARE(model.index(2, MachinesModel::Compliance).data().toString(),
                         QString("Unknown")); // nothing failed, nothing could be checked
-        UPDRAFT_COMPARE(m.index(0, MachinesModel::Software).data().toString(), QString("acme-app 2.0.0"));
-        UPDRAFT_COMPARE(m.rowOfId("fedcba9876543210"), 1);
+        UPDRAFT_COMPARE(model.index(0, MachinesModel::Software).data().toString(), QString("acme-app 2.0.0"));
+        UPDRAFT_COMPARE(model.rowOfId("fedcba9876543210"), 1);
         UPDRAFT_COMPARE(MachinesModel::relativeTime(kNow.addSecs(-10), kNow), QString("Just now"));
         UPDRAFT_COMPARE(MachinesModel::relativeTime(kNow.addSecs(-5 * 60), kNow), QString("5 min ago"));
         UPDRAFT_COMPARE(MachinesModel::relativeTime(kNow.addSecs(-3 * 3600), kNow), QString("3 h ago"));
@@ -146,25 +146,25 @@ public:
 
     void filterCombinesSearchStatusAndGroup()
     {
-        MachinesModel m;
+        MachinesModel model;
         QJsonObject other = machine("fedcba9876543210", "Front desk", "Stale", 1, 0, 0);
         other["host_groups"] = QJsonArray{ "office" };
-        m.setMachines({ machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), other });
-        MachineFilterModel f;
-        f.setSourceModel(&m);
-        UPDRAFT_COMPARE(f.rowCount(), 2);
-        f.setText("build");
-        UPDRAFT_COMPARE(f.rowCount(), 1);
-        f.setText("fedcba"); // by id prefix too
-        UPDRAFT_COMPARE(f.rowCount(), 1);
-        f.setText({});
-        f.setPresence("Stale");
-        UPDRAFT_COMPARE(f.rowCount(), 1);
-        f.setGroup("lab");
-        UPDRAFT_COMPARE(f.rowCount(), 0);
-        f.setPresence({});
-        f.setGroup("office");
-        UPDRAFT_COMPARE(f.rowCount(), 1);
+        model.setMachines({ machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), other });
+        MachineFilterModel machineFilterModel;
+        machineFilterModel.setSourceModel(&model);
+        UPDRAFT_COMPARE(machineFilterModel.rowCount(), 2);
+        machineFilterModel.setText("build");
+        UPDRAFT_COMPARE(machineFilterModel.rowCount(), 1);
+        machineFilterModel.setText("fedcba"); // by id prefix too
+        UPDRAFT_COMPARE(machineFilterModel.rowCount(), 1);
+        machineFilterModel.setText({});
+        machineFilterModel.setPresence("Stale");
+        UPDRAFT_COMPARE(machineFilterModel.rowCount(), 1);
+        machineFilterModel.setGroup("lab");
+        UPDRAFT_COMPARE(machineFilterModel.rowCount(), 0);
+        machineFilterModel.setPresence({});
+        machineFilterModel.setGroup("office");
+        UPDRAFT_COMPARE(machineFilterModel.rowCount(), 1);
     }
 
     void attentionIsRankedAndCounted()
@@ -210,13 +210,13 @@ public:
         const QJsonArray ms{ machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), current, offline, other };
         PushTarget all;
         all.all = true;
-        const auto p = PushPlanner::plan(ms, fleet::CommandAction::Install, "acme-app", "2.1.0", all);
-        UPDRAFT_COMPARE(p.receive, QStringList{ "0123456789abcdef" });
-        UPDRAFT_COMPARE(p.waiting, QStringList{ "aaaaaaaabbbbbbbb" });
-        UPDRAFT_COMPARE(p.skipped.size(), 2);
-        UPDRAFT_COMPARE(p.skipped[0].reason, QString("Already on 2.1.0"));
-        UPDRAFT_COMPARE(p.skipped[1].reason, QString("Doesn't run acme-app"));
-        REQUIRE(PushPlanner::summary(p).startsWith("1 machine will receive it"));
+        const auto plan = PushPlanner::plan(ms, fleet::CommandAction::Install, "acme-app", "2.1.0", all);
+        UPDRAFT_COMPARE(plan.receive, QStringList{ "0123456789abcdef" });
+        UPDRAFT_COMPARE(plan.waiting, QStringList{ "aaaaaaaabbbbbbbb" });
+        UPDRAFT_COMPARE(plan.skipped.size(), 2);
+        UPDRAFT_COMPARE(plan.skipped[0].reason, QString("Already on 2.1.0"));
+        UPDRAFT_COMPARE(plan.skipped[1].reason, QString("Doesn't run acme-app"));
+        REQUIRE(PushPlanner::summary(plan).startsWith("1 machine will receive it"));
         PushTarget groups;
         groups.groups = { "nowhere" };
         UPDRAFT_COMPARE(PushPlanner::plan(ms, fleet::CommandAction::CheckNow, {}, {}, groups).matched(), 0);
@@ -326,14 +326,14 @@ public:
         };
 
         QJsonArray withVersions = ms;
-        QJsonObject b = withVersions[1].toObject();
+        QJsonObject withVersion = withVersions[1].toObject();
 
-        b["products"] = QJsonArray
+        withVersion["products"] = QJsonArray
         {
             QJsonObject{ { "product", "acme-app" }, { "installed", "1.9.0" } }
         };
 
-        withVersions[1] = b;
+        withVersions[1] = withVersion;
         const auto products = ProductList::of(withVersions);
         UPDRAFT_COMPARE(products.size(), 1);
         UPDRAFT_COMPARE(products[0].newest, QString("2.0.0"));
@@ -617,11 +617,11 @@ public:
         {
             QList<QPair<QString, ScriptToken>> out;
 
-            const QString l = text.split('\n').at(line);
+            const QString parts = text.split('\n').at(line);
             const auto all = ScriptHighlighter::classify(interpreter, text);
             for (const ScriptSpan& s : all.at(line))
             {
-                out.append({ l.mid(s.offset, s.length), s.kind });
+                out.append({ parts.mid(s.offset, s.length), s.kind });
             }
 
             return out;
@@ -676,13 +676,13 @@ public:
 
         // the highlighter paints it on a real document, in both palettes, and follows the interpreter
         QTextDocument doc("if true; then echo \"hi\"; fi\n");
-        ScriptHighlighter h(&doc);
-        h.setInterpreter("bash");
+        ScriptHighlighter highlighter(&doc);
+        highlighter.setInterpreter("bash");
         const auto formats = doc.firstBlock().layout()->formats();
         REQUIRE(!formats.isEmpty());
         REQUIRE(formats.first().format.foreground().color() != QColor());
-        UPDRAFT_COMPARE(h.interpreter(), QString("bash"));
-        h.setInterpreter("nothing");
+        UPDRAFT_COMPARE(highlighter.interpreter(), QString("bash"));
+        highlighter.setInterpreter("nothing");
         REQUIRE(doc.firstBlock().layout()->formats().isEmpty());
         QPalette dark = darkPalette();
         const QPalette light(QColor(0xef, 0xef, 0xef),
@@ -748,24 +748,24 @@ public:
         for (const QPalette& pal : { light, dark })
         {
             const bool isDark = ui_style::isDark(pal);
-            QPalette p = pal;
+            QPalette palette = pal;
 
             if (!isDark)
             {
-                p.setColor(QPalette::Window, QColor(0xef, 0xef, 0xef));
-                p.setColor(QPalette::WindowText, Qt::black);
+                palette.setColor(QPalette::Window, QColor(0xef, 0xef, 0xef));
+                palette.setColor(QPalette::WindowText, Qt::black);
             }
 
             for (auto tone : { ui_style::Tone::Success, ui_style::Tone::Warning, ui_style::Tone::Danger })
             {
-                const double r = ratio(ui_style::toneColor(tone, p), p.color(QPalette::Window));
-                REQUIRE_MESSAGE(r >= 3.0, qPrintable(QStringLiteral("tone %1 on %2 window: %3:1")
-                                                         .arg(int(tone))
-                                                         .arg(isDark ? "dark" : "light")
-                                                         .arg(r)));
+                const double currentRatio = ratio(ui_style::toneColor(tone, palette), palette.color(QPalette::Window));
+                REQUIRE_MESSAGE(currentRatio >= 3.0, qPrintable(QStringLiteral("tone %1 on %2 window: %3:1")
+                                                                    .arg(int(tone))
+                                                                    .arg(isDark ? "dark" : "light")
+                                                                    .arg(currentRatio)));
             }
 
-            REQUIRE(ratio(ui_style::mutedText(p), p.color(QPalette::Window)) >= 3.0);
+            REQUIRE(ratio(ui_style::mutedText(palette), palette.color(QPalette::Window)) >= 3.0);
         }
     }
 
@@ -773,12 +773,12 @@ public:
     {
         for (int px : { 16, 24, 32, 48, 64, 128, 256 })
         {
-            const QImage a = ui_style::brandMark(px).toImage();
-            const QImage f = ui_style::fleetMark(px).toImage();
-            UPDRAFT_COMPARE(f.size(), QSize(px, px));
-            REQUIRE(qAlpha(f.pixel(px / 2, px / 2)) > 0); // painted
-            UPDRAFT_COMPARE(qAlpha(f.pixel(0, 0)), 0);    // rounded tile: corners stay clear
-            REQUIRE(a != f);
+            const QImage image = ui_style::brandMark(px).toImage();
+            const QImage otherImage = ui_style::fleetMark(px).toImage();
+            UPDRAFT_COMPARE(otherImage.size(), QSize(px, px));
+            REQUIRE(qAlpha(otherImage.pixel(px / 2, px / 2)) > 0); // painted
+            UPDRAFT_COMPARE(qAlpha(otherImage.pixel(0, 0)), 0);    // rounded tile: corners stay clear
+            REQUIRE(image != otherImage);
         }
 
         REQUIRE(!ui_style::fleetIcon().availableSizes().isEmpty());
@@ -834,16 +834,19 @@ public:
 
         const auto failing = [](const QStringList& ids)
         {
-            QJsonArray f;
+            QJsonArray object;
 
             for (const QString& id : ids)
             {
-                f.append(QJsonObject{ { "machine", id }, { "evidence", "disk.free_gb = 3" } });
+                object.append(QJsonObject{ { "machine", id }, { "evidence", "disk.free_gb = 3" } });
             }
 
             return QJsonObject
             {
-                { "rules", QJsonArray{ QJsonObject{ { "id", "disk" }, { "title", "10 GB free" }, { "failing", f } } } }
+                {
+                    "rules",
+                    QJsonArray{ QJsonObject{ { "id", "disk" }, { "title", "10 GB free" }, { "failing", object } } }
+                }
             };
         };
 
@@ -1011,10 +1014,10 @@ public:
     // The rule the console wrote, as updraftctl sees it; and what it signs is in the same list.
     void theCliSeesTheSameFleet()
     {
-        FleetServer::Options o;
-        o.http.port = 0;
-        o.adminToken = "admin";
-        FleetServer server(o);
+        FleetServer::Options options;
+        options.http.port = 0;
+        options.adminToken = "admin";
+        FleetServer server(options);
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
@@ -1058,7 +1061,7 @@ public:
         keys.fleet.tell(known.path().toStdString(), &told);
         const auto ctl = [&](const QStringList& args, QString* stdoutText = nullptr)
         {
-            QProcess p;
+            QProcess process;
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
 
             for (const char* name : { "UPDRAFT_ROOT", "UPDRAFT_TRUST" })
@@ -1066,25 +1069,25 @@ public:
                 env.insert(name, QString::fromStdString(told.value(name)));
             }
 
-            p.setProcessEnvironment(env);
-            p.setProgram(UPDRAFTCTL_EXE);
-            p.setArguments(QStringList{ "fleet" } + args +
-                           QStringList
-                           {
-                               "--server", base.toString(), "--token-file",
-                               QString::fromStdString(::updraft::test::tokenFile("admin"))
-                           });
+            process.setProcessEnvironment(env);
+            process.setProgram(UPDRAFTCTL_EXE);
+            process.setArguments(QStringList{ "fleet" } + args +
+                                 QStringList
+                                 {
+                                     "--server", base.toString(), "--token-file",
+                                     QString::fromStdString(::updraft::test::tokenFile("admin"))
+                                 });
             QEventLoop loop;
-            QObject::connect(&p, &QProcess::finished, &loop, &QEventLoop::quit);
-            p.start();
+            QObject::connect(&process, &QProcess::finished, &loop, &QEventLoop::quit);
+            process.start();
             loop.exec();
 
             if (stdoutText)
             {
-                *stdoutText = QString::fromUtf8(p.readAllStandardOutput());
+                *stdoutText = QString::fromUtf8(process.readAllStandardOutput());
             }
 
-            return p.exitCode();
+            return process.exitCode();
         };
 
         QString text;

@@ -34,9 +34,9 @@ struct SnapshotFirst
 
     updraft::fleet::BuiltCommand build(std::int64_t last, int minutes) const
     {
-        updraft::fleet::CommandTarget t;
-        t.machines = { host };
-        return updraft::fleet::CommandBuilder::buildVmOp(updraft::fleet::VmEntry::Op::Snapshot, vms, t,
+        updraft::fleet::CommandTarget target;
+        target.machines = { host };
+        return updraft::fleet::CommandBuilder::buildVmOp(updraft::fleet::VmEntry::Op::Snapshot, vms, target,
                                                          updraft::base::Time::now(), last, minutes, name);
     }
 

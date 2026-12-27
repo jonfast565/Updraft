@@ -281,9 +281,9 @@ QJsonObject CommandOutput::result() const
 void CommandOutput::choose(const QString& key)
 {
     m_chosen = key;
-    const QJsonObject r = result();
-    m_feed.show(r.value(u"command").toString(m_command), r.value(u"machine").toString(key));
-    m_feed.setJob(r);
+    const QJsonObject object = result();
+    m_feed.show(object.value(u"command").toString(m_command), object.value(u"machine").toString(key));
+    m_feed.setJob(object);
     emit changed();
 }
 

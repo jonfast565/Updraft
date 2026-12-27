@@ -44,9 +44,9 @@ const char* const kAll = R"({"enabled":true,"control":true,"macros":true})";
 fleet::Macro macro(const std::string& json)
 {
     std::string why;
-    const auto m = fleet::Macro::parse(json, &why);
-    REQUIRE_MESSAGE(m, why);
-    return *m;
+    const auto parsedMacro = fleet::Macro::parse(json, &why);
+    REQUIRE_MESSAGE(parsedMacro, why);
+    return *parsedMacro;
 }
 
 }
@@ -59,15 +59,15 @@ public:
     // What it lacks may be installed while the app runs, so the app looks again.
     void aDesktopThatIsPreparedLater()
     {
-        Rig r(kAll, true, true, true, false);
-        r.ask(true);
+        Rig rig(kAll, true, true, true, false);
+        rig.ask(true);
         const QString why = DesktopDesk::reasonText("view-unsupported");
         REQUIRE(why.contains("Prepare a Linux desktop for remote control"));
-        UPDRAFT_TRY(r.desk()->problem() == why, 10000);
-        REQUIRE(!r.tray->consent());
-        r.prepared = true;
+        UPDRAFT_TRY(rig.desk()->problem() == why, 10000);
+        REQUIRE(!rig.tray->consent());
+        rig.prepared = true;
         test::Wait::wait(800);
-        r.live(true);
+        rig.live(true);
     }
 
     // Windows takes Ctrl+Alt+Del from nobody but a service, so only where the agent's helper runs there is a button for
@@ -82,23 +82,23 @@ public:
         for (const bool helper : { false, true })
         {
             Borrowed::called = helper ? "windows-system" : "";
-            Rig r(kAll);
-            r.ask(true);
-            r.consent(true);
-            UPDRAFT_TRY(r.desk()->live() && r.pane()->hasPicture(), 10000);
-            UPDRAFT_COMPARE(shown(r), helper);
+            Rig rig(kAll);
+            rig.ask(true);
+            rig.consent(true);
+            UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
+            UPDRAFT_COMPARE(shown(rig), helper);
 
             if (!helper)
             {
                 continue;
             }
 
-            UPDRAFT_COMPARE(QuickLook::unnamed(r.c->w()), QString());
-            QuickLook::snapBoth(r.c->w(), "session-28-desktop-attention");
-            REQUIRE(r.c->click("attention"));
+            UPDRAFT_COMPARE(QuickLook::unnamed(rig.c->w()), QString());
+            QuickLook::snapBoth(rig.c->w(), "session-28-desktop-attention");
+            REQUIRE(rig.c->click("attention"));
             const auto pressed = [&](std::uint16_t usage)
             {
-                const auto all = r.screen.injected();
+                const auto all = rig.screen.injected();
                 const auto matches = [&](const auto& i)
                 {
                     return i.event.kind == desk::InputEvent::Kind::Key && i.event.usage == usage && i.event.down;
@@ -115,41 +115,42 @@ public:
 
     void aControlSessionFromAskingToEnd()
     {
-        Rig r(kAll);
-        QQuickWindow* w = r.c->w();
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "session-20-desktop-ask");
-        r.ask(true);
-        UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
-        UPDRAFT_COMPARE(r.tray->consent()->question(), QString("Let someone see and control this screen?"));
+        Rig rig(kAll);
+        QQuickWindow* window = rig.c->w();
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "session-20-desktop-ask");
+        rig.ask(true);
+        UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
+        UPDRAFT_COMPARE(rig.tray->consent()->question(), QString("Let someone see and control this screen?"));
         REQUIRE_MESSAGE(
-            r.tray->consent()->details().startsWith("Asked by Alex from IT. This computer checked their signature."),
-            qPrintable(r.tray->consent()->details()));
+            rig.tray->consent()->details().startsWith("Asked by Alex from IT. This computer checked their signature."),
+            qPrintable(rig.tray->consent()->details()));
         test::Wait::wait(50);
-        REQUIRE(QuickLook::item(r.tray->consent()->window(), "deny")->hasActiveFocus());
-        UPDRAFT_COMPARE(QuickLook::unnamed(r.tray->consent()->window()), QString());
-        QuickLook::snapBoth(r.tray->consent()->window(), "desk-1-consent");
-        REQUIRE(!r.screen.capturing()); // nothing before the person said yes
-        UPDRAFT_TRY(r.pane()->text().contains("Waiting for"),
+        REQUIRE(QuickLook::item(rig.tray->consent()->window(), "deny")->hasActiveFocus());
+        UPDRAFT_COMPARE(QuickLook::unnamed(rig.tray->consent()->window()), QString());
+        QuickLook::snapBoth(rig.tray->consent()->window(), "desk-1-consent");
+        REQUIRE(!rig.screen.capturing()); // nothing before the person said yes
+        UPDRAFT_TRY(rig.pane()->text().contains("Waiting for"),
                     5000); // the machine may ask before this console has joined
-        r.consent(true);
-        UPDRAFT_TRY(r.desk()->live() && r.pane()->hasPicture(), 10000);
-        UPDRAFT_TRY(r.tray->banner() && r.tray->banner()->text() == "Alex from IT sees and controls this screen", 5000);
-        UPDRAFT_COMPARE(r.c->text("code"), r.tray->banner()->code());
-        UPDRAFT_COMPARE(r.desk()->displays().size(), 2);
-        UPDRAFT_COMPARE(QuickLook::unnamed(r.tray->banner()->window()), QString());
-        r.tray->banner()->window()->hide(); // whatever hides it, it comes back
-        UPDRAFT_TRY(r.tray->banner()->isVisible(), 3000);
-        QuickLook::snapBoth(r.tray->banner()->window(), "desk-2-banner");
-        w->requestActivate();
-        UPDRAFT_TRY(r.item()->hasActiveFocus() && r.desk()->capturing(), 3000);
-        REQUIRE(r.c->text("hint").startsWith("Your keyboard goes to Studio Mac"));
+        rig.consent(true);
+        UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
+        UPDRAFT_TRY(rig.tray->banner() && rig.tray->banner()->text() == "Alex from IT sees and controls this screen",
+                    5000);
+        UPDRAFT_COMPARE(rig.c->text("code"), rig.tray->banner()->code());
+        UPDRAFT_COMPARE(rig.desk()->displays().size(), 2);
+        UPDRAFT_COMPARE(QuickLook::unnamed(rig.tray->banner()->window()), QString());
+        rig.tray->banner()->window()->hide(); // whatever hides it, it comes back
+        UPDRAFT_TRY(rig.tray->banner()->isVisible(), 3000);
+        QuickLook::snapBoth(rig.tray->banner()->window(), "desk-2-banner");
+        window->requestActivate();
+        UPDRAFT_TRY(rig.item()->hasActiveFocus() && rig.desk()->capturing(), 3000);
+        REQUIRE(rig.c->text("hint").startsWith("Your keyboard goes to Studio Mac"));
 
-        r.clickScreen();
-        r.key(Qt::Key_A);
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
         const auto has = [&](const std::function<bool(const desk::InputEvent&)>& f)
         {
-            for (const auto& i : r.screen.injected())
+            for (const auto& i : rig.screen.injected())
             {
                 if (f(i.event))
                 {
@@ -178,73 +179,74 @@ public:
         };
 
         REQUIRE(has(isButtonDown));
-        UPDRAFT_TRY(r.c->text("stats").contains("fps"), 5000);
-        r.desk()->macro()->load(macro(R"({"name":"Save","steps":[{"key":"ctrl+s"},{"wait":300},{"text":"licence"}]})"));
-        REQUIRE(r.c->click("macros"));
-        REQUIRE(r.c->text("macroLength").startsWith("3 steps"));
-        r.desk()->macro()->setChosen(r.desk()->macro()->steps()->rows()[0].value("key").toString());
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        UPDRAFT_TRY(rig.c->text("stats").contains("fps"), 5000);
+        rig.desk()->macro()->load(
+            macro(R"({"name":"Save","steps":[{"key":"ctrl+s"},{"wait":300},{"text":"licence"}]})"));
+        REQUIRE(rig.c->click("macros"));
+        REQUIRE(rig.c->text("macroLength").startsWith("3 steps"));
+        rig.desk()->macro()->setChosen(rig.desk()->macro()->steps()->rows()[0].value("key").toString());
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
         test::Wait::wait(1200);
-        QuickLook::snapBoth(w, "session-21-desktop-live");
+        QuickLook::snapBoth(window, "session-21-desktop-live");
 
-        r.item()->forceActiveFocus();
-        QTest::keyPress(w, Qt::Key_Shift);
-        UPDRAFT_TRY(!r.screen.holdsNothing(), 3000);
-        REQUIRE(QuickLook::click(r.tray->banner()->window(), "end")); // the person has the last word
-        UPDRAFT_TRY(!r.desk()->live(), 5000);
-        REQUIRE((r.screen.holdsNothing() && !r.screen.capturing()));
-        UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
-        UPDRAFT_COMPARE(r.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
-        UPDRAFT_TRY(r.history().find("someone at this machine ended it") != std::string::npos, 5000);
-        const std::string h = r.history();
-        REQUIRE_MESSAGE(h.find("Alex from IT: started (see and control this screen), allowed at this machine") !=
+        rig.item()->forceActiveFocus();
+        QTest::keyPress(window, Qt::Key_Shift);
+        UPDRAFT_TRY(!rig.screen.holdsNothing(), 3000);
+        REQUIRE(QuickLook::click(rig.tray->banner()->window(), "end")); // the person has the last word
+        UPDRAFT_TRY(!rig.desk()->live(), 5000);
+        REQUIRE((rig.screen.holdsNothing() && !rig.screen.capturing()));
+        UPDRAFT_TRY(rig.tray->banner() == nullptr, 5000);
+        UPDRAFT_COMPARE(rig.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
+        UPDRAFT_TRY(rig.history().find("someone at this machine ended it") != std::string::npos, 5000);
+        const std::string history = rig.history();
+        REQUIRE_MESSAGE(history.find("Alex from IT: started (see and control this screen), allowed at this machine") !=
                             std::string::npos,
-                        h);
-        UPDRAFT_TRY(r.sink.bodies.filter("ended").size() == 1, 5000);
-        UPDRAFT_COMPARE(r.sink.bodies.filter("started").size(), 1);
+                        history);
+        UPDRAFT_TRY(rig.sink.bodies.filter("ended").size() == 1, 5000);
+        UPDRAFT_COMPARE(rig.sink.bodies.filter("started").size(), 1);
     }
 
     // While somebody controls it, the mouse and keyboard there wait; both sides see that, and each has a way to end it.
     void theirMouseAndKeyboardWait()
     {
-        Rig r(kAll);
-        QQuickWindow* w = r.c->w();
-        r.ask(true);
-        UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
-        REQUIRE((r.tray->consent()->details().contains("Esc three times") &&
-                 r.tray->consent()->details().contains("locked")));
-        r.consent(true);
-        UPDRAFT_TRY(r.desk()->live() && r.pane()->hasPicture(), 10000);
-        REQUIRE((!r.c->shown("hold") && r.screen.useLocally())); // nothing was done yet
-        r.clickScreen();
-        UPDRAFT_TRY(r.c->shown("hold") && r.c->text("hold") == "Unlock their input", 10000);
-        REQUIRE(!r.screen.useLocally());
+        Rig rig(kAll);
+        QQuickWindow* window = rig.c->w();
+        rig.ask(true);
+        UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
+        REQUIRE((rig.tray->consent()->details().contains("Esc three times") &&
+                 rig.tray->consent()->details().contains("locked")));
+        rig.consent(true);
+        UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
+        REQUIRE((!rig.c->shown("hold") && rig.screen.useLocally())); // nothing was done yet
+        rig.clickScreen();
+        UPDRAFT_TRY(rig.c->shown("hold") && rig.c->text("hold") == "Unlock their input", 10000);
+        REQUIRE(!rig.screen.useLocally());
         UPDRAFT_TRY(
-            r.tray->banner() &&
-                r.tray->banner()->text() ==
+            rig.tray->banner() &&
+                rig.tray->banner()->text() ==
                     "Alex from IT controls this screen. Your mouse and keyboard are locked. Press Esc three times to end it.",
             5000);
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "session-29-desktop-hold");
-        QuickLook::snapBoth(r.tray->banner()->window(), "desk-2-banner-hold");
-        REQUIRE(r.c->click("hold"));
-        UPDRAFT_TRY(r.c->text("hold") == "Lock their input" && r.screen.useLocally(), 5000);
-        UPDRAFT_TRY(r.tray->banner()->text() == "Alex from IT sees and controls this screen", 5000);
-        REQUIRE(r.c->click("hold"));
-        UPDRAFT_TRY(!r.screen.useLocally(), 5000);
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "session-29-desktop-hold");
+        QuickLook::snapBoth(rig.tray->banner()->window(), "desk-2-banner-hold");
+        REQUIRE(rig.c->click("hold"));
+        UPDRAFT_TRY(rig.c->text("hold") == "Lock their input" && rig.screen.useLocally(), 5000);
+        UPDRAFT_TRY(rig.tray->banner()->text() == "Alex from IT sees and controls this screen", 5000);
+        REQUIRE(rig.c->click("hold"));
+        UPDRAFT_TRY(!rig.screen.useLocally(), 5000);
 
         for (int i = 0; i < 3; ++i)
         {
             for (const bool down : { true, false })
             {
-                r.screen.pressLocally(0x29, down);
+                rig.screen.pressLocally(0x29, down);
             }
         }
 
-        REQUIRE(r.screen.useLocally());
-        UPDRAFT_TRY(!r.desk()->live(), 5000);
-        UPDRAFT_COMPARE(r.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
-        REQUIRE(r.screen.holdsNothing());
+        REQUIRE(rig.screen.useLocally());
+        UPDRAFT_TRY(!rig.desk()->live(), 5000);
+        UPDRAFT_COMPARE(rig.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
+        REQUIRE(rig.screen.holdsNothing());
 
         Rig other(kAll); // a system that can't
         other.screen.cannotHold();
@@ -259,154 +261,155 @@ public:
 
     void viewOnlyDeniedAndOwnersRefusal()
     {
-        Rig r(R"({"enabled":true})");
-        r.ask(true);
-        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("control-off"), 15000);
-        REQUIRE(r.tray->consent() == nullptr);
-        r.ask(false);
-        r.consent(false);
-        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("denied"), 15000);
-        REQUIRE(r.tray->banner() == nullptr);
-        r.live(false);
-        r.clickScreen();
-        r.key(Qt::Key_A);
+        Rig rig(R"({"enabled":true})");
+        rig.ask(true);
+        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("control-off"), 15000);
+        REQUIRE(rig.tray->consent() == nullptr);
+        rig.ask(false);
+        rig.consent(false);
+        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("denied"), 15000);
+        REQUIRE(rig.tray->banner() == nullptr);
+        rig.live(false);
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
         test::Wait::wait(200);
-        REQUIRE(r.screen.injected().empty());
-        REQUIRE(r.c->text("hint").startsWith("You see the screen."));
-        REQUIRE(r.c->click("macros"));
-        REQUIRE((!QuickLook::enabled(r.c->w(), "play") && !QuickLook::enabled(r.c->w(), "record")));
-        UPDRAFT_COMPARE(r.c->text("recordWhy"), QString("This session does not control the screen."));
-        REQUIRE(r.c->click("end"));
-        UPDRAFT_COMPARE(r.desk()->sure()->title(), QString("End the session?"));
-        r.c->answer(true);
-        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("ended-by-viewer"), 5000);
-        UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
-        const std::string h = r.history();
-        REQUIRE_MESSAGE(h.find("refused (control-off)") != std::string::npos, h);
-        REQUIRE_MESSAGE(h.find("it was refused at this machine") != std::string::npos, h);
+        REQUIRE(rig.screen.injected().empty());
+        REQUIRE(rig.c->text("hint").startsWith("You see the screen."));
+        REQUIRE(rig.c->click("macros"));
+        REQUIRE((!QuickLook::enabled(rig.c->w(), "play") && !QuickLook::enabled(rig.c->w(), "record")));
+        UPDRAFT_COMPARE(rig.c->text("recordWhy"), QString("This session does not control the screen."));
+        REQUIRE(rig.c->click("end"));
+        UPDRAFT_COMPARE(rig.desk()->sure()->title(), QString("End the session?"));
+        rig.c->answer(true);
+        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("ended-by-viewer"), 5000);
+        UPDRAFT_TRY(rig.tray->banner() == nullptr, 5000);
+        const std::string history = rig.history();
+        REQUIRE_MESSAGE(history.find("refused (control-off)") != std::string::npos, history);
+        REQUIRE_MESSAGE(history.find("it was refused at this machine") != std::string::npos, history);
     }
 
     void aMachineWithAnotherKeyIsNotAsked()
     {
-        Rig r(R"({"enabled":true,"ask":false})");
-        r.poll.stop();
-        test::TestMachines::swapKey(*r.server, r.c->machine.toStdString(), base::Crypto::generateKeyPair().publicKey);
-        r.ask(false);
-        UPDRAFT_TRY(r.c->shown("problemText"), 15000);
-        REQUIRE_MESSAGE(r.c->problem().contains("does not follow from the one"), qPrintable(r.c->problem()));
-        REQUIRE((!r.c->shown("verify") && !r.pane()->hasPicture() && r.tray->consent() == nullptr &&
-                 r.tray->banner() == nullptr));
+        Rig rig(R"({"enabled":true,"ask":false})");
+        rig.poll.stop();
+        test::TestMachines::swapKey(*rig.server, rig.c->machine.toStdString(),
+                                    base::Crypto::generateKeyPair().publicKey);
+        rig.ask(false);
+        UPDRAFT_TRY(rig.c->shown("problemText"), 15000);
+        REQUIRE_MESSAGE(rig.c->problem().contains("does not follow from the one"), qPrintable(rig.c->problem()));
+        REQUIRE((!rig.c->shown("verify") && !rig.pane()->hasPicture() && rig.tray->consent() == nullptr &&
+                 rig.tray->banner() == nullptr));
     }
 
     // Not to ask is the owner's choice; it is written down.
     void withoutAskingIsWrittenDown()
     {
-        Rig r(R"({"enabled":true,"ask":false})");
-        r.ask(false);
-        UPDRAFT_TRY(r.desk()->live(), 15000);
-        REQUIRE((r.tray->consent() == nullptr && !r.c->shown("verify")));
-        UPDRAFT_TRY(r.tray->banner() && r.tray->banner()->isVisible(), 3000); // up even without asking
-        UPDRAFT_TRY(r.history().find("without asking") != std::string::npos, 5000);
+        Rig rig(R"({"enabled":true,"ask":false})");
+        rig.ask(false);
+        UPDRAFT_TRY(rig.desk()->live(), 15000);
+        REQUIRE((rig.tray->consent() == nullptr && !rig.c->shown("verify")));
+        UPDRAFT_TRY(rig.tray->banner() && rig.tray->banner()->isVisible(), 3000); // up even without asking
+        UPDRAFT_TRY(rig.history().find("without asking") != std::string::npos, 5000);
     }
 
     // Without a session: reviewed and signed in this window, then asked about at the machine.
     void aSentMacroAsksPausesAndEnds()
     {
-        Rig r(kAll);
-        REQUIRE(r.c->click("macros"));
-        REQUIRE((!QuickLook::enabled(r.c->w(), "sendMacro") && r.c->text("sendMacroWhy").startsWith("Add a step")));
-        r.desk()->macro()->load(macro(
+        Rig rig(kAll);
+        REQUIRE(rig.c->click("macros"));
+        REQUIRE((!QuickLook::enabled(rig.c->w(), "sendMacro") && rig.c->text("sendMacroWhy").startsWith("Add a step")));
+        rig.desk()->macro()->load(macro(
             R"({"name":"Fill in the form","steps":[{"press":"shift"},{"wait":1500},{"release":"shift"},{"text":"hunter2"}]})"));
-        REQUIRE(r.c->click("sendMacro"));
+        REQUIRE(rig.c->click("sendMacro"));
         test::Wait::wait(250);
-        REQUIRE_MESSAGE(r.c->text("approveSummary").startsWith("Plays “Fill in the form” on Studio Mac"),
-                        qPrintable(r.c->text("approveSummary")));
+        REQUIRE_MESSAGE(rig.c->text("approveSummary").startsWith("Plays “Fill in the form” on Studio Mac"),
+                        qPrintable(rig.c->text("approveSummary")));
         REQUIRE(
-            !QuickLook::item(r.c->console->window(), "approveSummary")); // here, and not in the console's own window
-        QuickLook::snapBoth(r.c->w(), "session-22-macro-send");
-        REQUIRE(r.c->click("yes"));
-        UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
-        UPDRAFT_COMPARE(r.tray->consent()->question(),
+            !QuickLook::item(rig.c->console->window(), "approveSummary")); // here, and not in the console's own window
+        QuickLook::snapBoth(rig.c->w(), "session-22-macro-send");
+        REQUIRE(rig.c->click("yes"));
+        UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
+        UPDRAFT_COMPARE(rig.tray->consent()->question(),
                         QString("Let the macro “Fill in the form” run on this computer?"));
-        QuickLook::snapBoth(r.tray->consent()->window(), "desk-3-consent-macro");
-        REQUIRE(r.screen.injected().empty());
-        r.consent(true);
-        UPDRAFT_TRY(!r.screen.injected().empty(), 5000);
-        REQUIRE(r.tray->banner()->isVisible());
+        QuickLook::snapBoth(rig.tray->consent()->window(), "desk-3-consent-macro");
+        REQUIRE(rig.screen.injected().empty());
+        rig.consent(true);
+        UPDRAFT_TRY(!rig.screen.injected().empty(), 5000);
+        REQUIRE(rig.tray->banner()->isVisible());
         test::Wait::wait(400);
-        r.screen.useLocally();
-        UPDRAFT_TRY(r.tray->banner()->paused(), 3000);
-        REQUIRE(r.screen.holdsNothing());
-        QuickLook::snapBoth(r.tray->banner()->window(), "desk-4-banner-paused");
-        r.tray->banner()->window()->setProperty("still",
-                                                1e9); // a click meant for End, where Continue has just appeared
-        REQUIRE(QuickLook::click(r.tray->banner()->window(), "continue"));
+        rig.screen.useLocally();
+        UPDRAFT_TRY(rig.tray->banner()->paused(), 3000);
+        REQUIRE(rig.screen.holdsNothing());
+        QuickLook::snapBoth(rig.tray->banner()->window(), "desk-4-banner-paused");
+        rig.tray->banner()->window()->setProperty("still",
+                                                  1e9); // a click meant for End, where Continue has just appeared
+        REQUIRE(QuickLook::click(rig.tray->banner()->window(), "continue"));
         test::Wait::wait(1000);
-        REQUIRE((r.tray->banner() && r.tray->banner()->paused()));
-        r.tray->banner()->window()->setProperty("still", 0);
-        REQUIRE(QuickLook::click(r.tray->banner()->window(), "continue"));
-        UPDRAFT_TRY(r.tray->banner() == nullptr, 10000);
-        UPDRAFT_TRY(r.history().find("4 of 4 steps") != std::string::npos, 5000);
-        const std::string h = r.history();
-        REQUIRE_MESSAGE(h.find("typed 7 characters") != std::string::npos, h);
-        REQUIRE((h.find("hunter2") == std::string::npos && r.screen.holdsNothing() &&
-                 r.sink.bodies.filter("hunter2").isEmpty()));
+        REQUIRE((rig.tray->banner() && rig.tray->banner()->paused()));
+        rig.tray->banner()->window()->setProperty("still", 0);
+        REQUIRE(QuickLook::click(rig.tray->banner()->window(), "continue"));
+        UPDRAFT_TRY(rig.tray->banner() == nullptr, 10000);
+        UPDRAFT_TRY(rig.history().find("4 of 4 steps") != std::string::npos, 5000);
+        const std::string history = rig.history();
+        REQUIRE_MESSAGE(history.find("typed 7 characters") != std::string::npos, history);
+        REQUIRE((history.find("hunter2") == std::string::npos && rig.screen.holdsNothing() &&
+                 rig.sink.bodies.filter("hunter2").isEmpty()));
     }
 
     // Step by step, with no file and no session, in the smallest window.
     void aMacroIsMadeByHand()
     {
-        Rig r(kAll);
-        QQuickWindow* w = r.c->w();
-        w->resize(w->minimumSize());
-        REQUIRE(r.c->click("macros"));
+        Rig rig(kAll);
+        QQuickWindow* window = rig.c->w();
+        window->resize(window->minimumSize());
+        REQUIRE(rig.c->click("macros"));
         const auto add = [&](int kind)
         {
-            REQUIRE(r.c->click("stepAdd"));
-            REQUIRE(QuickLook::click(w, "addKind" + QString::number(kind)));
-            UPDRAFT_COMPARE(r.desk()->macro()->kind(), kind);
+            REQUIRE(rig.c->click("stepAdd"));
+            REQUIRE(QuickLook::click(window, "addKind" + QString::number(kind)));
+            UPDRAFT_COMPARE(rig.desk()->macro()->kind(), kind);
         };
 
-        r.c->write("macroName", "By hand");
+        rig.c->write("macroName", "By hand");
         add(MacroForm::Drag);
-        r.c->write("number-toX", "101");
-        REQUIRE(r.desk()->macro()->whyNot().startsWith("Step 1"));
-        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
-        QuickLook::snapBoth(w, "session-25-macro-by-hand");
-        r.c->write("number-toX", "62.5");
-        UPDRAFT_COMPARE(QuickLook::item(w, "number-toX")->property("text").toString(), QString("62.5"));
+        rig.c->write("number-toX", "101");
+        REQUIRE(rig.desk()->macro()->whyNot().startsWith("Step 1"));
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+        QuickLook::snapBoth(window, "session-25-macro-by-hand");
+        rig.c->write("number-toX", "62.5");
+        UPDRAFT_COMPARE(QuickLook::item(window, "number-toX")->property("text").toString(), QString("62.5"));
         add(MacroForm::Key);
-        REQUIRE(r.c->click("hearKey"));
-        QTest::keyPress(w, Qt::Key_Shift, Qt::ShiftModifier);
-        QTest::keyClick(w, Qt::Key_F5, Qt::ShiftModifier);
+        REQUIRE(rig.c->click("hearKey"));
+        QTest::keyPress(window, Qt::Key_Shift, Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_F5, Qt::ShiftModifier);
         QuickLook::settle();
-        UPDRAFT_COMPARE(r.desk()->macro()->keyText(), QString("Shift+F5"));
+        UPDRAFT_COMPARE(rig.desk()->macro()->keyText(), QString("Shift+F5"));
         add(MacroForm::Text);
-        r.c->write("stepText", "abc");
-        REQUIRE(r.c->click("stepUp"));
-        UPDRAFT_COMPARE(r.desk()->macro()->steps()->rows()[1].value("words").toString(), QString("abc"));
-        const auto m = r.desk()->macro()->macro();
-        REQUIRE((m && m->name == "By hand" && m->steps.size() == 3 && m->steps[0].toX == 0.625 &&
-                 m->steps[1].text == "abc"));
-        REQUIRE(QuickLook::enabled(w, "sendMacro"));
-        QuickLook::snapBoth(w, "session-26-macro-text");
-        REQUIRE(r.c->click("step1")); // a click on a row chooses it
-        UPDRAFT_COMPARE(r.desk()->macro()->kind(), int(MacroForm::Drag));
+        rig.c->write("stepText", "abc");
+        REQUIRE(rig.c->click("stepUp"));
+        UPDRAFT_COMPARE(rig.desk()->macro()->steps()->rows()[1].value("words").toString(), QString("abc"));
+        const auto macro = rig.desk()->macro()->macro();
+        REQUIRE((macro && macro->name == "By hand" && macro->steps.size() == 3 && macro->steps[0].toX == 0.625 &&
+                 macro->steps[1].text == "abc"));
+        REQUIRE(QuickLook::enabled(window, "sendMacro"));
+        QuickLook::snapBoth(window, "session-26-macro-text");
+        REQUIRE(rig.c->click("step1")); // a click on a row chooses it
+        UPDRAFT_COMPARE(rig.desk()->macro()->kind(), int(MacroForm::Drag));
     }
 
     void recordingFillsTheListAndPlays()
     {
-        Rig r(kAll);
-        r.live(true);
-        REQUIRE(r.c->click("macros"));
-        UPDRAFT_COMPARE(r.c->text("record"), QString("Record"));
-        REQUIRE(r.c->click("record"));
-        UPDRAFT_TRY(r.item()->hasActiveFocus(), 3000);
-        REQUIRE(!QuickLook::enabled(r.c->w(), "play"));
-        r.clickScreen();
-        r.key(Qt::Key_B);
-        REQUIRE(r.c->click("record"));
-        MacroForm* form = r.desk()->macro();
+        Rig rig(kAll);
+        rig.live(true);
+        REQUIRE(rig.c->click("macros"));
+        UPDRAFT_COMPARE(rig.c->text("record"), QString("Record"));
+        REQUIRE(rig.c->click("record"));
+        UPDRAFT_TRY(rig.item()->hasActiveFocus(), 3000);
+        REQUIRE(!QuickLook::enabled(rig.c->w(), "play"));
+        rig.clickScreen();
+        rig.key(Qt::Key_B);
+        REQUIRE(rig.c->click("record"));
+        MacroForm* form = rig.desk()->macro();
         QStringList what;
 
         for (const auto& row : form->steps()->rows())
@@ -416,95 +419,95 @@ public:
 
         REQUIRE_MESSAGE((!what.filter("Click Left").isEmpty() && !what.filter("Key B").isEmpty()),
                         qPrintable(what.join('|')));
-        REQUIRE(r.c->text("macroNote").contains("do not keep passwords in a macro"));
-        QuickLook::snapBoth(r.c->w(), "session-23-macro-recorded");
-        const std::size_t before = r.screen.injected().size();
-        REQUIRE(r.c->click("play"));
-        UPDRAFT_TRY(r.desk()->note().contains("It finished"), 10000);
-        REQUIRE((r.screen.injected().size() > before && r.desk()->live())); // the session goes on
+        REQUIRE(rig.c->text("macroNote").contains("do not keep passwords in a macro"));
+        QuickLook::snapBoth(rig.c->w(), "session-23-macro-recorded");
+        const std::size_t before = rig.screen.injected().size();
+        REQUIRE(rig.c->click("play"));
+        UPDRAFT_TRY(rig.desk()->note().contains("It finished"), 10000);
+        REQUIRE((rig.screen.injected().size() > before && rig.desk()->live())); // the session goes on
         const int steps = form->steps()->count();
-        UPDRAFT_COMPARE(r.c->text("record"), QString("Record…")); // it would replace that one now
-        REQUIRE(r.c->click("record"));
-        UPDRAFT_COMPARE(r.desk()->sure()->title(), QString("Replace the macro?"));
-        r.c->answer(false);
-        REQUIRE((!r.desk()->recording() && form->steps()->count() == steps));
+        UPDRAFT_COMPARE(rig.c->text("record"), QString("Record…")); // it would replace that one now
+        REQUIRE(rig.c->click("record"));
+        UPDRAFT_COMPARE(rig.desk()->sure()->title(), QString("Replace the macro?"));
+        rig.c->answer(false);
+        REQUIRE((!rig.desk()->recording() && form->steps()->count() == steps));
     }
 
     // The server chooses the names it shows, so it could swap two of them: the right key under another name is
     // compared, on a console's first session too.
     void aMachineUnderAnotherNameIsComparedAgain()
     {
-        Rig r(kAll);
-        r.vouchAs("Lobby screen");
-        REQUIRE((r.c->vouched("Lobby screen") && !r.c->vouched("Studio Mac")));
-        r.live(true);
-        REQUIRE((r.c->shown("verify") && !r.desk()->verified()));
-        REQUIRE_MESSAGE(r.c->text("verifyText").startsWith("This machine was vouched for as “Lobby screen”"),
-                        qPrintable(r.c->text("verifyText")));
-        QuickLook::snapBoth(r.c->w(), "session-26-desktop-name");
-        r.clickScreen();
-        r.key(Qt::Key_A);
+        Rig rig(kAll);
+        rig.vouchAs("Lobby screen");
+        REQUIRE((rig.c->vouched("Lobby screen") && !rig.c->vouched("Studio Mac")));
+        rig.live(true);
+        REQUIRE((rig.c->shown("verify") && !rig.desk()->verified()));
+        REQUIRE_MESSAGE(rig.c->text("verifyText").startsWith("This machine was vouched for as “Lobby screen”"),
+                        qPrintable(rig.c->text("verifyText")));
+        QuickLook::snapBoth(rig.c->w(), "session-26-desktop-name");
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
         test::Wait::wait(200);
-        REQUIRE(r.screen.injected().empty());
-        REQUIRE(r.c->click("match"));
-        UPDRAFT_TRY(r.c->vouched("Studio Mac"), 5000); // and nobody else has to compare it
+        REQUIRE(rig.screen.injected().empty());
+        REQUIRE(rig.c->click("match"));
+        UPDRAFT_TRY(rig.c->vouched("Studio Mac"), 5000); // and nobody else has to compare it
     }
 
     void aMachineVouchedForBeforeItHadANameIsComparedOnce()
     {
-        Rig r(kAll);
-        r.vouchAs({});
-        r.live(true);
-        REQUIRE((r.c->shown("verify") && !r.desk()->verified()));
-        REQUIRE_MESSAGE(r.c->text("verifyText").startsWith("Nobody has vouched for the name of this machine."),
-                        qPrintable(r.c->text("verifyText")));
-        r.clickScreen();
-        r.key(Qt::Key_A);
+        Rig rig(kAll);
+        rig.vouchAs({});
+        rig.live(true);
+        REQUIRE((rig.c->shown("verify") && !rig.desk()->verified()));
+        REQUIRE_MESSAGE(rig.c->text("verifyText").startsWith("Nobody has vouched for the name of this machine."),
+                        qPrintable(rig.c->text("verifyText")));
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
         test::Wait::wait(200);
-        REQUIRE(r.screen.injected().empty());
-        REQUIRE(r.c->click("match"));
-        UPDRAFT_TRY(r.c->vouched("Studio Mac"), 5000);
-        REQUIRE(r.c->click("end"));
-        r.c->answer(true);
-        UPDRAFT_TRY(r.tray->banner() == nullptr && !r.desk()->live(), 5000);
-        r.live(true);
-        REQUIRE((!r.c->shown("verify") && r.desk()->verified()));
+        REQUIRE(rig.screen.injected().empty());
+        REQUIRE(rig.c->click("match"));
+        UPDRAFT_TRY(rig.c->vouched("Studio Mac"), 5000);
+        REQUIRE(rig.c->click("end"));
+        rig.c->answer(true);
+        UPDRAFT_TRY(rig.tray->banner() == nullptr && !rig.desk()->live(), 5000);
+        rig.live(true);
+        REQUIRE((!rig.c->shown("verify") && rig.desk()->verified()));
     }
 
     // The first time, nobody has checked who answers: the picture may show, but nothing goes there and nothing is kept.
     void aMachineNobodyVouchedForIsComparedBeforeAnythingIsSent()
     {
-        Rig r(kAll, true, true, false);
-        r.ask(true);
-        r.consent(true);
-        UPDRAFT_TRY(r.c->shown("verify"), 10000); // when the codes differ
-        REQUIRE(r.c->click("differ"));
-        UPDRAFT_COMPARE(r.c->problem(), DesktopDesk::reasonText("codes-differ"));
-        UPDRAFT_TRY(r.tray->banner() == nullptr && !r.desk()->live(), 5000);
-        REQUIRE(!r.c->vouched());
+        Rig rig(kAll, true, true, false);
+        rig.ask(true);
+        rig.consent(true);
+        UPDRAFT_TRY(rig.c->shown("verify"), 10000); // when the codes differ
+        REQUIRE(rig.c->click("differ"));
+        UPDRAFT_COMPARE(rig.c->problem(), DesktopDesk::reasonText("codes-differ"));
+        UPDRAFT_TRY(rig.tray->banner() == nullptr && !rig.desk()->live(), 5000);
+        REQUIRE(!rig.c->vouched());
 
-        r.live(true);
-        REQUIRE((r.c->shown("verify") && !r.desk()->verified()));
-        const QString text = r.c->text("verifyText");
-        const QString code = r.tray->banner()->code().mid(5);
+        rig.live(true);
+        REQUIRE((rig.c->shown("verify") && !rig.desk()->verified()));
+        const QString text = rig.c->text("verifyText");
+        const QString code = rig.tray->banner()->code().mid(5);
         REQUIRE_MESSAGE((text.startsWith("Nobody has vouched for this machine.") && text.contains(code) &&
-                         text.contains(QString::fromStdString(KeyFingerprint::of(r.key())))),
+                         text.contains(QString::fromStdString(KeyFingerprint::of(rig.key())))),
                         qPrintable(text));
-        REQUIRE(r.c->click("macros"));
-        REQUIRE((!r.desk()->capturing() && !QuickLook::enabled(r.c->w(), "record") &&
-                 r.c->text("recordWhy") == "Compare the codes first."));
-        UPDRAFT_COMPARE(QuickLook::unnamed(r.c->w()), QString());
-        QuickLook::snapBoth(r.c->w(), "session-24-desktop-first");
-        r.clickScreen();
-        r.key(Qt::Key_A);
+        REQUIRE(rig.c->click("macros"));
+        REQUIRE((!rig.desk()->capturing() && !QuickLook::enabled(rig.c->w(), "record") &&
+                 rig.c->text("recordWhy") == "Compare the codes first."));
+        UPDRAFT_COMPARE(QuickLook::unnamed(rig.c->w()), QString());
+        QuickLook::snapBoth(rig.c->w(), "session-24-desktop-first");
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
         test::Wait::wait(300);
-        REQUIRE((r.screen.injected().empty() && !r.c->vouched()));
-        REQUIRE(r.c->click("match"));
-        REQUIRE((!r.c->shown("verify") && r.desk()->verified()));
-        UPDRAFT_TRY(r.c->vouched(), 5000); // and nobody else has to compare it
-        UPDRAFT_TRY(r.item()->hasActiveFocus(), 3000);
-        r.key(Qt::Key_A);
-        UPDRAFT_TRY(!r.screen.injected().empty(), 5000);
+        REQUIRE((rig.screen.injected().empty() && !rig.c->vouched()));
+        REQUIRE(rig.c->click("match"));
+        REQUIRE((!rig.c->shown("verify") && rig.desk()->verified()));
+        UPDRAFT_TRY(rig.c->vouched(), 5000); // and nobody else has to compare it
+        UPDRAFT_TRY(rig.item()->hasActiveFocus(), 3000);
+        rig.key(Qt::Key_A);
+        UPDRAFT_TRY(!rig.screen.injected().empty(), 5000);
     }
 
     // A kill by signal runs the ordinary way out, on which held keys are let go.
@@ -534,33 +537,33 @@ public:
     // Closing the window ends the session, and lets go of what was held.
     void closingAsksAndLetsGo()
     {
-        Rig r(kAll);
-        r.live(true);
-        QTest::keyPress(r.c->w(), Qt::Key_Shift);
-        UPDRAFT_TRY(!r.screen.holdsNothing(), 3000);
-        REQUIRE(!r.c->w()->close());
-        UPDRAFT_TRY(r.screen.holdsNothing(), 3000); // the question has the keyboard now
-        r.c->answer(true);
-        UPDRAFT_TRY(r.c->w() == nullptr, 3000);
-        UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
+        Rig rig(kAll);
+        rig.live(true);
+        QTest::keyPress(rig.c->w(), Qt::Key_Shift);
+        UPDRAFT_TRY(!rig.screen.holdsNothing(), 3000);
+        REQUIRE(!rig.c->w()->close());
+        UPDRAFT_TRY(rig.screen.holdsNothing(), 3000); // the question has the keyboard now
+        rig.c->answer(true);
+        UPDRAFT_TRY(rig.c->w() == nullptr, 3000);
+        UPDRAFT_TRY(rig.tray->banner() == nullptr, 5000);
     }
 
     void theQuestionGoesWithTheSession()
     {
-        Rig r(kAll);
-        r.live(true);
-        REQUIRE(r.c->click("end"));
-        UPDRAFT_TRY(r.c->shown("yes"), 3000);
-        REQUIRE(QuickLook::click(r.tray->banner()->window(), "end")); // the person there was faster
-        UPDRAFT_TRY(!r.desk()->live(), 5000);
-        UPDRAFT_TRY(!r.c->shown("yes"), 3000);
+        Rig rig(kAll);
+        rig.live(true);
+        REQUIRE(rig.c->click("end"));
+        UPDRAFT_TRY(rig.c->shown("yes"), 3000);
+        REQUIRE(QuickLook::click(rig.tray->banner()->window(), "end")); // the person there was faster
+        UPDRAFT_TRY(!rig.desk()->live(), 5000);
+        UPDRAFT_TRY(!rig.c->shown("yes"), 3000);
     }
 
     void withoutARelayItSaysSo()
     {
-        Rig r(kAll, false);
-        r.ask(false);
-        UPDRAFT_TRY(r.c->problem().contains("--desk"), 10000);
+        Rig rig(kAll, false);
+        rig.ask(false);
+        UPDRAFT_TRY(rig.c->problem().contains("--desk"), 10000);
     }
 
     // The picture in a window of its own: keys, the way back, the mouse, and its actual size.
@@ -569,11 +572,11 @@ public:
         fleet_ui::DeskPane pane;
         pane.setControl(true);
         pane.setPicture(TestDesktop::pattern(400, 300, 0, 0));
-        const auto w =
+        const auto stage =
             QuickLook::stage("Updraft.Fleet", "DeskPad", { 400, 300 }, { { "pane", QVariant::fromValue(&pane) } });
-        QQuickItem* v = QuickLook::item(w.get(), "desk");
-        REQUIRE(v);
-        v->forceActiveFocus();
+        QQuickItem* item = QuickLook::item(stage.get(), "desk");
+        REQUIRE(item);
+        item->forceActiveFocus();
         std::vector<desk::InputEvent> sent;
         const auto onInput = [&](const desk::InputEvent& e)
         {
@@ -581,18 +584,18 @@ public:
         };
 
         QObject::connect(&pane, &fleet_ui::DeskPane::input, onInput);
-        QTest::keyClick(w.get(), Qt::Key_Tab); // stays here, and goes there
-        REQUIRE(v->hasActiveFocus());
+        QTest::keyClick(stage.get(), Qt::Key_Tab); // stays here, and goes there
+        REQUIRE(item->hasActiveFocus());
         UPDRAFT_COMPARE(int(sent.at(0).usage), 0x2B);
         sent.clear();
-        QTest::keyPress(w.get(), Qt::Key_Shift, Qt::ShiftModifier);
+        QTest::keyPress(stage.get(), Qt::Key_Shift, Qt::ShiftModifier);
 #ifdef Q_OS_MACOS
         const auto ctrl = Qt::MetaModifier;
 #else
         const auto ctrl = Qt::ControlModifier;
 #endif
-        QTest::keyPress(w.get(), Qt::Key_Escape, ctrl | Qt::AltModifier | Qt::ShiftModifier);
-        REQUIRE(!v->hasActiveFocus());
+        QTest::keyPress(stage.get(), Qt::Key_Escape, ctrl | Qt::AltModifier | Qt::ShiftModifier);
+        REQUIRE(!item->hasActiveFocus());
         desk::HeldInput held; // everything let go with the focus, and Esc not sent
 
         for (const auto& e : sent)
@@ -604,7 +607,7 @@ public:
         REQUIRE((sent.size() >= 2 && held.empty()));
 
         sent.clear();
-        QTest::mouseDClick(w.get(), Qt::LeftButton, {}, { 200, 150 }); // two presses and two releases, not three
+        QTest::mouseDClick(stage.get(), Qt::LeftButton, {}, { 200, 150 }); // two presses and two releases, not three
         const auto count = [&](bool down)
         {
             const auto matches = [&](const auto& e)
@@ -615,24 +618,24 @@ public:
             return std::ranges::count_if(sent, matches);
         };
 
-        REQUIRE(v->hasActiveFocus());
+        REQUIRE(item->hasActiveFocus());
         UPDRAFT_COMPARE(int(count(true)), 2);
         UPDRAFT_COMPARE(int(count(false)), 2);
 
         // One pointer: the other machine's, for as long as pictures answer.
         const auto blank = [&]
         {
-            return v->cursor().shape() == Qt::BlankCursor;
+            return item->cursor().shape() == Qt::BlankCursor;
         };
 
-        QTest::mouseMove(w.get(), { 100, 80 });
+        QTest::mouseMove(stage.get(), { 100, 80 });
         UPDRAFT_TRY(blank(), 1000);
         pane.setPicture(TestDesktop::pattern(400, 300, 0, 9));
         pane.setControl(false); // only watching: this one points
         REQUIRE(!blank());
         pane.setControl(true);
         REQUIRE(blank());
-        QTest::mouseMove(w.get(), { 101, 80 });
+        QTest::mouseMove(stage.get(), { 101, 80 });
         UPDRAFT_TRY(!blank(), 3000); // nothing came back
         pane.setPicture(TestDesktop::pattern(400, 300, 0, 0));
         REQUIRE(blank());
@@ -650,22 +653,22 @@ public:
             4,
             6
         }));
-        QTest::mouseMove(w.get(), { 110, 85 });
-        UPDRAFT_TRY(v->cursor().shape() == Qt::BitmapCursor, 1000);
+        QTest::mouseMove(stage.get(), { 110, 85 });
+        UPDRAFT_TRY(item->cursor().shape() == Qt::BitmapCursor, 1000);
         test::Wait::wait(1000); // no picture has to answer a movement
-        UPDRAFT_COMPARE(int(v->cursor().shape()), int(Qt::BitmapCursor));
+        UPDRAFT_COMPARE(int(item->cursor().shape()), int(Qt::BitmapCursor));
         pane.setPointerAt(true, 110 / 400.0 + 0.0005, 85 / 300.0); // where this hand put it, but for rounding
-        UPDRAFT_COMPARE(int(v->cursor().shape()), int(Qt::BitmapCursor));
+        UPDRAFT_COMPARE(int(item->cursor().shape()), int(Qt::BitmapCursor));
         pane.setPointerAt(true, 0.75, 0.75); // the person there moved it: it is drawn where it is
         REQUIRE(blank());
-        QTest::mouseMove(w.get(), { 112, 85 }); // and follows this hand again
-        UPDRAFT_TRY(v->cursor().shape() == Qt::BitmapCursor, 1000);
+        QTest::mouseMove(stage.get(), { 112, 85 }); // and follows this hand again
+        UPDRAFT_TRY(item->cursor().shape() == Qt::BitmapCursor, 1000);
         pane.setPointerAt(false, 0.75, 0.75); // hidden there, as while typing
-        REQUIRE(v->cursor().shape() != Qt::BitmapCursor);
+        REQUIRE(item->cursor().shape() != Qt::BitmapCursor);
         pane.setPointerApart(false);
 
         // A mouse that rests here is not sent again with every picture: the person there needs theirs, to press End.
-        QTest::mouseMove(w.get(), { 120, 90 });
+        QTest::mouseMove(stage.get(), { 120, 90 });
         QuickLook::settle();
         sent.clear();
 
@@ -681,15 +684,15 @@ public:
         REQUIRE((sent.size() == 1 && sent[0].kind == desk::InputEvent::Kind::Move));
 
         pane.setPicture(TestDesktop::pattern(1600, 1200, 0, 0));
-        UPDRAFT_COMPARE(v->width(), 400.0);
+        UPDRAFT_COMPARE(item->width(), 400.0);
         pane.setFit(false);
-        UPDRAFT_COMPARE(v->width(), 1600 / w->effectiveDevicePixelRatio());
+        UPDRAFT_COMPARE(item->width(), 1600 / stage->effectiveDevicePixelRatio());
     }
 
     void aCheckedNameIsShownAsOne()
     {
-        const ui::DeskConsent c({ QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false });
-        REQUIRE(c.details().startsWith("Asked by Alex from IT. This computer checked their signature."));
+        const ui::DeskConsent consent({ QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false });
+        REQUIRE(consent.details().startsWith("Asked by Alex from IT. This computer checked their signature."));
         // Wayland: the desktop's own question has a switch of its own for control, which is off
         REQUIRE(ui::DeskConsent({ QStringLiteral("Alex"), true, true, 5, {}, 0, 0, true, true })
                     .details()
@@ -709,12 +712,12 @@ public:
 
     void noAnswerIsNo()
     {
-        ui::DeskConsent c({ QStringLiteral("A <b>name</b>"), true, true, 5, {}, 0, 0, true, false }, 1);
-        c.show();
-        REQUIRE(QuickLook::text(c.window(), "details").contains("<b>name</b>")); // as text
-        UPDRAFT_TRY(!c.isVisible(), 5000);
-        REQUIRE(c.unanswered());
-        REQUIRE(!c.allowed());
+        ui::DeskConsent consent({ QStringLiteral("A <b>name</b>"), true, true, 5, {}, 0, 0, true, false }, 1);
+        consent.show();
+        REQUIRE(QuickLook::text(consent.window(), "details").contains("<b>name</b>")); // as text
+        UPDRAFT_TRY(!consent.isVisible(), 5000);
+        REQUIRE(consent.unanswered());
+        REQUIRE(!consent.allowed());
         ui::DeskConsent esc({ QStringLiteral("A"), true, false, 5, {}, 0, 0, true, false });
         esc.show();
         test::Wait::wait(100);
@@ -727,26 +730,26 @@ public:
 
     void anAgentOfTheUsersOwnAlwaysAsks()
     {
-        Rig r(R"({"enabled":true,"ask":false})", true, false);
-        r.ask(false);
-        UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
-        REQUIRE(r.tray->consent()->details().startsWith("Asked by a program running under your account"));
+        Rig rig(R"({"enabled":true,"ask":false})", true, false);
+        rig.ask(false);
+        UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
+        REQUIRE(rig.tray->consent()->details().startsWith("Asked by a program running under your account"));
 
         {
             // all of it can be read, whatever its length
             test::Wait::wait(50);
-            QQuickWindow* w = r.tray->consent()->window();
-            const QQuickItem* d = QuickLook::item(w, "details");
-            const QQuickItem* deny = QuickLook::item(w, "deny");
-            REQUIRE((d->height() >= d->implicitHeight() && !d->property("truncated").toBool()));
-            REQUIRE(d->mapToScene({ 0, d->height() }).y() < deny->mapToScene({}).y());
-            REQUIRE(deny->mapToScene({ 0, deny->height() }).y() < w->height());
+            QQuickWindow* window = rig.tray->consent()->window();
+            const QQuickItem* item = QuickLook::item(window, "details");
+            const QQuickItem* deny = QuickLook::item(window, "deny");
+            REQUIRE((item->height() >= item->implicitHeight() && !item->property("truncated").toBool()));
+            REQUIRE(item->mapToScene({ 0, item->height() }).y() < deny->mapToScene({}).y());
+            REQUIRE(deny->mapToScene({ 0, deny->height() }).y() < window->height());
         }
 
-        QuickLook::snapBoth(r.tray->consent()->window(), "desk-5-consent-own-account");
-        REQUIRE(!r.screen.capturing());
-        r.consent(false);
-        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("denied"), 15000);
+        QuickLook::snapBoth(rig.tray->consent()->window(), "desk-5-consent-own-account");
+        REQUIRE(!rig.screen.capturing());
+        rig.consent(false);
+        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("denied"), 15000);
     }
 
     void aFakeAgentGetsNothingWithoutThePerson()
@@ -769,7 +772,7 @@ public:
             const test::Operator liar =
                 test::Operator::everything("Alex from IT"); // a fleet it made up, with the real admin's name in it
 
-            fleet::DesktopGrant g
+            fleet::DesktopGrant grant
             {
                 {
                     session,
@@ -780,14 +783,15 @@ public:
                 fleet::DesktopGrant::Scope::Control
             };
 
-            const auto built = fleet::CommandBuilder::buildDesktop(g, std::string(32, 'a'), base::Time::now(), 0, 15);
+            const auto built =
+                fleet::CommandBuilder::buildDesktop(grant, std::string(32, 'a'), base::Time::now(), 0, 15);
             REQUIRE_MESSAGE(built.command, built.error);
             const std::string id = withCommand ? built.command->id : "evil";
             io::QtReactor reactor;
             int answers = 0;
             const auto handler = [&](const std::string& m, const base::Json& p)
             {
-                base::Json r = base::Json::Object{};
+                base::Json object = base::Json::Object{};
 
                 if (m == "deskAnswer")
                 {
@@ -797,8 +801,9 @@ public:
                 if (m == "deskHello")
                 {
                     base::Json
-                        o; // the proof's loose fields, and in the second round a command signed with a key of its own
-                    o.set("id", id)
+                        // the proof's loose fields, and in the second round a command signed with a key of its own
+                        json;
+                    json.set("id", id)
                         .set("operator", "Nobody")
                         .set("minutes", 480)
                         .set("ask", false)
@@ -815,17 +820,17 @@ public:
 
                     if (withCommand)
                     {
-                        o.set("command", test::Operators::sign(*built.command, liar))
+                        json.set("command", test::Operators::sign(*built.command, liar))
                             .set("trust", *base::Json::parse(test::Operators::fleet({ &liar }).json()));
                     }
 
-                    r.set("offer", o);
+                    object.set("offer", json);
                 }
 
                 if (m == "deskSign")
                 {
                     const auto hk = base::Crypto::fromBase64(p["key"].asString(), 32);
-                    r.set("machine_key", base::Crypto::toBase64(machineKey.publicKey))
+                    object.set("machine_key", base::Crypto::toBase64(machineKey.publicKey))
                         .set("ticket", fleet::RelayTicket::agent("x", session))
                         .set("signature", base::Crypto::toBase64(
                                               Signature::make(DocumentKind::Session,
@@ -835,17 +840,17 @@ public:
                                                   ->signature));
                 }
 
-                return ipc::Reply::ok(r);
+                return ipc::Reply::ok(object);
             };
 
             ipc::Server evil(reactor, handler);
             REQUIRE_MESSAGE(evil.listen(dir.filePath("a-desk"), false, &why), why);
-            TestDesktop* d = nullptr;
-            ui::DeskController::Options t;
-            t.helloMs = 100;
-            t.desktop = [&]
+            TestDesktop* testDesktop = nullptr;
+            ui::DeskController::Options options;
+            options.helloMs = 100;
+            options.desktop = [&]
             {
-                auto x = std::make_unique<TestDesktop>(TestDesktop::Options
+                auto desktop = std::make_unique<TestDesktop>(TestDesktop::Options
                 {
                     320,
                     200,
@@ -853,8 +858,8 @@ public:
                     30,
                     true
                 });
-                d = x.get();
-                return x;
+                testDesktop = desktop.get();
+                return desktop;
             };
 
             DeskQuickSink sink;
@@ -866,7 +871,7 @@ public:
                 notifier.addCategory(c);
             }
 
-            ui::DeskController tray({ QString::fromStdString(dir.filePath("a")) }, &notifier, t);
+            ui::DeskController tray({ QString::fromStdString(dir.filePath("a")) }, &notifier, options);
             tray.start();
 
             if (withCommand)
@@ -880,7 +885,8 @@ public:
 
             test::Wait::wait(700);
             REQUIRE(tray.banner() == nullptr);
-            REQUIRE((d && !d->isOpen() && !d->capturing() && d->injected().empty()));
+            REQUIRE((testDesktop && !testDesktop->isOpen() && !testDesktop->capturing() &&
+                     testDesktop->injected().empty()));
 
             if (withCommand)
             {
@@ -911,22 +917,22 @@ public:
 
         ipc::Server evil(reactor, handler);
         REQUIRE(evil.listen(dir.filePath("a-desk"), false, &why));
-        ui::DeskController::Options t;
-        t.helloMs = 50;
-        t.desktop = []
+        ui::DeskController::Options options;
+        options.helloMs = 50;
+        options.desktop = []
         {
             return std::make_unique<TestDesktop>();
         };
 
-        t.serverLookup = [](std::intptr_t)
+        options.serverLookup = [](std::intptr_t)
         {
-            ipc::Peer p;
-            p.known = true;
-            p.uid = 4242;
-            return p;
+            ipc::Peer peer;
+            peer.known = true;
+            peer.uid = 4242;
+            return peer;
         };
 
-        ui::DeskController tray({ QString::fromStdString(dir.filePath("a")) }, nullptr, t);
+        ui::DeskController tray({ QString::fromStdString(dir.filePath("a")) }, nullptr, options);
         tray.start();
         test::Wait::wait(500);
         UPDRAFT_COMPARE(calls, 0);
@@ -934,22 +940,22 @@ public:
 
     void aBannerOnEveryScreen()
     {
-        ui::DeskBanners b;
+        ui::DeskBanners banners;
         const auto screens = QGuiApplication::screens();
-        UPDRAFT_COMPARE(b.all().size(), screens.size());
+        UPDRAFT_COMPARE(banners.all().size(), screens.size());
 
         if (const int want = qEnvironmentVariableIntValue("UPDRAFT_TEST_SCREENS"))
         {
             UPDRAFT_COMPARE(int(screens.size()), want);
         }
 
-        b.say("Shown");
-        b.setCode("123456");
-        b.present();
+        banners.say("Shown");
+        banners.setCode("123456");
+        banners.present();
 
         for (qsizetype i = 0; i < screens.size(); ++i)
         {
-            const ui::DeskBanner* one = b.all().at(i);
+            const ui::DeskBanner* one = banners.all().at(i);
             REQUIRE(one->isVisible());
             REQUIRE(screens[i]->geometry().contains(one->window()->geometry().center()));
             UPDRAFT_COMPARE(one->code(), QString("Code 123 456"));
@@ -961,13 +967,13 @@ public:
             ++ends;
         };
 
-        QObject::connect(&b, &ui::DeskBanners::endRequested, onEndRequested);
-        REQUIRE(QuickLook::click(b.all().last()->window(), "end")); // any of them ends it
+        QObject::connect(&banners, &ui::DeskBanners::endRequested, onEndRequested);
+        REQUIRE(QuickLook::click(banners.all().last()->window(), "end")); // any of them ends it
         UPDRAFT_COMPARE(ends, 1);
-        b.hide();
+        banners.hide();
         test::Wait::wait(1200);
 
-        for (const ui::DeskBanner* one : b.all())
+        for (const ui::DeskBanner* one : banners.all())
         {
             REQUIRE(!one->isVisible()); // and stays away once it is over
         }

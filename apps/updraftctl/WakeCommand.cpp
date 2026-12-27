@@ -30,9 +30,9 @@ int WakeCommand::fail(const std::string& why)
 
 CommandLine WakeCommand::options()
 {
-    CommandLine p("updraftctl fleet wake",
-                  "Wake machines that are asleep, through one on the same network that is awake");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet wake",
+                     "Wake machines that are asleep, through one on the same network that is awake");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -49,7 +49,7 @@ CommandLine WakeCommand::options()
         .add({ "valid-for", "minutes", "Minutes the command stays valid (default 120)", "" })
         .add({ "dry-run", "", "Print the approved command instead of sending it", "" })
         .positionals(1, 100, "ID...");
-    return p;
+    return line;
 }
 
 // The push of one Send, as the arguments of `fleet push`: signing, second signatures and sending are the same as for
@@ -84,32 +84,32 @@ std::vector<std::string> WakeCommand::pushArgs(const CommandLine& p, const WakeP
 
 int WakeCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
-        std::cerr << "error: " << why << "\n" << p.helpText();
+        std::cerr << "error: " << why << "\n" << line.helpText();
         return kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << p.helpText();
+        std::cout << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         std::cerr << "error: --server is needed\n";
         return kUsage;
     }
 
-    const std::string server = p.value("server");
-    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
-    const auto machines = FleetCommand::machineIds(server, token, p.positional(), &why);
+    const std::string server = line.value("server");
+    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const auto machines = FleetCommand::machineIds(server, token, line.positional(), &why);
 
     if (!machines)
     {
@@ -143,10 +143,10 @@ int WakeCommand::run(const std::vector<std::string>& args)
     {
         std::cerr << s.senderName << " wakes " << s.machines.size()
                   << (s.machines.size() == 1 ? " machine" : " machines") << " on " << s.network << "\n";
-        worst = std::max(worst, FleetCommand::run(pushArgs(p, s)));
+        worst = std::max(worst, FleetCommand::run(pushArgs(line, s)));
     }
 
-    if (!plan.sends.empty() && !p.isSet("dry-run"))
+    if (!plan.sends.empty() && !line.isSet("dry-run"))
     {
         std::cerr << "nothing answers a wake packet: a machine that woke shows Online at its next report\n";
     }

@@ -17,39 +17,39 @@ using namespace std::chrono;
 
 RuleTimes RuleTimes::make(std::string_view rule, Day start, TimePoint issued, TimePoint until)
 {
-    RuleTimes t;
-    t.m_text = base::Text::trimmed(rule);
-    t.m_start = start;
+    RuleTimes times;
+    times.m_text = base::Text::trimmed(rule);
+    times.m_start = start;
     const Day approvedOn = floor<std::chrono::days>(issued),
               last = floor<std::chrono::days>(until) + std::chrono::days(1);
-    const DayRule read = DayRule::parse(t.m_text);
-    t.m_problem = read.error();
+    const DayRule read = DayRule::parse(times.m_text);
+    times.m_problem = read.error();
 
-    if (!t.m_problem.empty())
+    if (!times.m_problem.empty())
     {
-        return t;
+        return times;
     }
 
     if (abs(start - approvedOn) > std::chrono::days(kMostDaysOff))
     {
-        t.m_problem = "It can count from a day at most 366 days away";
+        times.m_problem = "It can count from a day at most 366 days away";
     }
 
     if (last - approvedOn > std::chrono::days(kMostDaysOff + 2))
     {
-        t.m_problem = "It can run for at most 366 days";
+        times.m_problem = "It can run for at most 366 days";
     }
 
-    if (!t.m_problem.empty())
+    if (!times.m_problem.empty())
     {
-        return t;
+        return times;
     }
 
-    t.m_counts = read.countsFromStart();
+    times.m_counts = read.countsFromStart();
 
     for (const DayRule::Part& p : read.parts())
     {
-        Part& mine = t.m_parts.emplace_back();
+        Part& mine = times.m_parts.emplace_back();
         mine.minutes.assign(p.times.begin(), p.times.end());
 
         for (const Day d : read.days(p, start, approvedOn - std::chrono::days(1), last))
@@ -58,8 +58,8 @@ RuleTimes RuleTimes::make(std::string_view rule, Day start, TimePoint issued, Ti
         }
     }
 
-    t.m_problem = t.spacing();
-    return t;
+    times.m_problem = times.spacing();
+    return times;
 }
 
 std::vector<int> RuleTimes::minutesOn(int offset) const
@@ -182,8 +182,8 @@ std::string RuleTimes::writeDay(Day day)
 
 RuleTimes::Day RuleTimes::dayOf(TimePoint t)
 {
-    const LocalDateTime l = LocalTime::fromUtc(t);
-    return sys_days(year(l.year) / month(unsigned(l.month)) / day(unsigned(l.day)));
+    const LocalDateTime time = LocalTime::fromUtc(t);
+    return sys_days(year(time.year) / month(unsigned(time.month)) / day(unsigned(time.day)));
 }
 
 } // namespace updraft::fleet

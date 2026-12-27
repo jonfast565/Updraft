@@ -26,16 +26,16 @@ const std::string kOs = base::Platform::osName(base::Platform::currentOs());
 
 ScriptLanguagesRun run(const Script& s)
 {
-    ScriptLanguagesRun r;
-    ScriptRunner::Options o;
-    o.os = kOs;
-    o.onChunk = [&r](ScriptChunk c)
+    ScriptLanguagesRun scriptLanguagesRun;
+    ScriptRunner::Options options;
+    options.os = kOs;
+    options.onChunk = [&scriptLanguagesRun](ScriptChunk c)
     {
-        (c.stream == "out" ? r.out : r.err) += c.data;
+        (c.stream == "out" ? scriptLanguagesRun.out : scriptLanguagesRun.err) += c.data;
     };
 
-    r.result = ScriptRunner::run(s, o);
-    return r;
+    scriptLanguagesRun.result = ScriptRunner::run(s, options);
+    return scriptLanguagesRun;
 }
 
 const Probe kProbes[] =
@@ -92,16 +92,16 @@ std::string machineHash(const AgentConfig& cfg)
 fleet::Command scriptCommand(std::int64_t serial, const std::string& machine, const std::string& interpreter,
                              const std::string& body)
 {
-    fleet::Command c;
-    c.id = "cmd-" + std::to_string(serial);
-    c.serial = serial;
-    c.issued = base::Time::now() - std::chrono::seconds(30);
-    c.expires = c.issued + std::chrono::hours(1);
-    c.action = fleet::CommandAction::RunScript;
-    c.machines = { machine };
-    c.script.interpreter = interpreter;
-    c.script.body = body;
-    return c;
+    fleet::Command command;
+    command.id = "cmd-" + std::to_string(serial);
+    command.serial = serial;
+    command.issued = base::Time::now() - std::chrono::seconds(30);
+    command.expires = command.issued + std::chrono::hours(1);
+    command.action = fleet::CommandAction::RunScript;
+    command.machines = { machine };
+    command.script.interpreter = interpreter;
+    command.script.body = body;
+    return command;
 }
 
 }
@@ -123,18 +123,19 @@ public:
                 continue;
             }
 
-            Script s;
-            s.interpreter = p.id;
+            Script script;
+            script.interpreter = p.id;
             const std::string comment = ScriptLanguages::find(p.id)->lineComment;
-            s.body = std::string(p.body) + comment +
-                     " tab\t nbsp\xC2\xA0 caf\xC3\xA9 \xF0\x9F\x98\x80 trailing  "; // and no newline at the end
-            s.args = { "two words", "$(x);", "caf\xC3\xA9" };
-            const ScriptLanguagesRun r = run(s);
-            const std::string wanted = base::Crypto::toHex(ScriptLanguages::fileBytes(p.id, s.body)) +
+            script.body = std::string(p.body) + comment +
+                          " tab\t nbsp\xC2\xA0 caf\xC3\xA9 \xF0\x9F\x98\x80 trailing  "; // and no newline at the end
+            script.args = { "two words", "$(x);", "caf\xC3\xA9" };
+            const ScriptLanguagesRun result = run(script);
+            const std::string wanted = base::Crypto::toHex(ScriptLanguages::fileBytes(p.id, script.body)) +
                                        "\n[two words]\n[$(x);]\n[caf\xC3\xA9]\n";
-            REQUIRE_MESSAGE(r.result.started, p.id);
-            REQUIRE_MESSAGE(r.result.exitCode == 0, (std::string(p.id) + ": " + r.err));
-            REQUIRE_MESSAGE(base::Text::replaceAll(r.out, "\r\n", "\n") == wanted, (std::string(p.id) + ": " + r.out));
+            REQUIRE_MESSAGE(result.result.started, p.id);
+            REQUIRE_MESSAGE(result.result.exitCode == 0, (std::string(p.id) + ": " + result.err));
+            REQUIRE_MESSAGE(base::Text::replaceAll(result.out, "\r\n", "\n") == wanted,
+                            (std::string(p.id) + ": " + result.out));
             ran.push_back(p.id);
         }
 
@@ -161,23 +162,23 @@ public:
                 continue; // installs packages: never on the machine that tests
             }
 
-            Script s;
-            s.interpreter = t.interpreter;
-            s.body = t.body;
+            Script script;
+            script.interpreter = t.interpreter;
+            script.body = t.body;
 
             if (t.name == "Free disk space")
             {
-                s.args = { "100" };
+                script.args = { "100" };
             }
 
             if (t.name == "Loop over arguments")
             {
-                s.args = { "sh", "no-such-program" };
+                script.args = { "sh", "no-such-program" };
             }
 
-            const ScriptLanguagesRun r = run(s);
-            REQUIRE_MESSAGE(r.result.exitCode == 0, (t.interpreter + " " + t.name + ": " + r.err));
-            REQUIRE_MESSAGE(!r.out.empty(), (t.interpreter + " " + t.name));
+            const ScriptLanguagesRun result = run(script);
+            REQUIRE_MESSAGE(result.result.exitCode == 0, (t.interpreter + " " + t.name + ": " + result.err));
+            REQUIRE_MESSAGE(!result.out.empty(), (t.interpreter + " " + t.name));
         }
     }
 
@@ -199,25 +200,26 @@ public:
     {
         LooseRelay relay;
         REQUIRE(relay.start());
-        Fixture f;
+        Fixture fixture;
         std::string why;
-        REQUIRE(f.init());
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        REQUIRE(fixture.init());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.report.url = relay.url();
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
         cfg.scripts.interpreters = { "sh", kOs == "windows" ? "zsh" : "cmd" };
         const std::string me = machineHash(cfg);
-        const std::string mark = f.root + "/ran";
+        const std::string mark = fixture.root + "/ran";
         const auto key = base::Crypto::generateKeyPair();
         ::updraft::test::Joined::in(cfg.stateDir, me, key);
         const auto offer = [&](std::int64_t serial, const std::string& interpreter)
         {
-            fleet::Command c = scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n");
-            c.account = f.publisher.id();
-            relay.offer(f.sign(::updraft::test::SealedScripts::of(c, { { me, key.publicKey } }, f.keys.secretKey)));
+            fleet::Command command = scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n");
+            command.account = fixture.publisher.id();
+            relay.offer(fixture.sign(
+                ::updraft::test::SealedScripts::of(command, { { me, key.publicKey } }, fixture.keys.secretKey)));
         };
 
         // "lua" is to this agent what perl is to one from before it: correctly signed, and a language it has never
@@ -225,8 +227,8 @@ public:
         offer(11, "lua");
         offer(12, "perl");
         offer(13, cfg.scripts.interpreters[1]);
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&why), why);
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&why), why);
         const std::string absent = ScriptLanguages::find(cfg.scripts.interpreters[1])->missingCode;
         auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
         const auto done = [&]
@@ -234,7 +236,7 @@ public:
             // each check asks the relay for commands
             if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(300))
             {
-                e.checkNow();
+                engine.checkNow();
                 last = std::chrono::steady_clock::now();
             }
 
@@ -275,7 +277,7 @@ public:
         REQUIRE(!base::Fs::existsAny(mark));
         bool logged = false;
 
-        for (const base::Json& h : e.history(100))
+        for (const base::Json& h : engine.history(100))
         {
             logged = logged || base::Text::contains(h["message"].asString(), "unknown script interpreter");
         }
@@ -297,12 +299,12 @@ public:
             {}
         };
 
-        const auto v =
+        const auto verified =
             fleet::CommandVerifier::verify(test::Operators::sign(scriptCommand(5, ctx.machineId, "lua", "x"), somebody),
                                            test::Operators::trust({ &somebody }), ctx);
-        REQUIRE(!v.command);
-        REQUIRE(!v.notForThisMachine);
-        UPDRAFT_COMPARE(v.error, std::string("unknown script interpreter"));
+        REQUIRE(!verified.command);
+        REQUIRE(!verified.notForThisMachine);
+        UPDRAFT_COMPARE(verified.error, std::string("unknown script interpreter"));
     }
 };
 

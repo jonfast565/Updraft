@@ -40,10 +40,10 @@ ScriptOrigin::Source ScriptOrigin::of(const QJsonObject& answer,
 
     const auto wire = [](const fleet::Script& s)
     {
-        fleet::Command c;
-        c.action = fleet::CommandAction::RunScript;
-        c.script = s;
-        return fleet::CommandCodec::encode(c);
+        fleet::Command command;
+        command.action = fleet::CommandAction::RunScript;
+        command.script = s;
+        return fleet::CommandCodec::encode(command);
     };
 
     return wire(ScriptOrigin::script(script)) == wire(*approvedHere->whole)
@@ -53,20 +53,20 @@ ScriptOrigin::Source ScriptOrigin::of(const QJsonObject& answer,
 
 fleet::Script ScriptOrigin::script(const QJsonObject& o)
 {
-    fleet::Script s;
-    s.interpreter = o.value(u"interpreter").toString().toStdString();
-    s.body = o.value(u"body").toString().toStdString();
-    s.timeoutSec = o.value(u"timeout_sec").toInt(fleet::Script::kDefaultTimeoutSec);
+    fleet::Script script;
+    script.interpreter = o.value(u"interpreter").toString().toStdString();
+    script.body = o.value(u"body").toString().toStdString();
+    script.timeoutSec = o.value(u"timeout_sec").toInt(fleet::Script::kDefaultTimeoutSec);
 
     for (const QJsonValue& a : o.value(u"args").toArray())
     {
-        s.args.push_back(a.toString().toStdString());
+        script.args.push_back(a.toString().toStdString());
     }
 
     for (const QJsonValue& v : o.value(u"checks").toArray())
     {
-        const QJsonObject c = v.toObject();
-        const auto kind = fleet::Script::kindFromName(c.value(u"kind").toString().toStdString());
+        const QJsonObject object = v.toObject();
+        const auto kind = fleet::Script::kindFromName(object.value(u"kind").toString().toStdString());
 
         if (!kind)
         {
@@ -75,21 +75,21 @@ fleet::Script ScriptOrigin::script(const QJsonObject& o)
 
         fleet::ScriptCheck check
         {
-            c.value(u"name").toString().toStdString(),
+            object.value(u"name").toString().toStdString(),
             *kind,
-            c.value(u"value").toString().toStdString(),
+            object.value(u"value").toString().toStdString(),
             {}
         };
 
-        for (const QJsonValue& a : c.value(u"args").toArray())
+        for (const QJsonValue& a : object.value(u"args").toArray())
         {
             check.args.push_back(a.toString().toStdString());
         }
 
-        s.checks.push_back(std::move(check));
+        script.checks.push_back(std::move(check));
     }
 
-    return s;
+    return script;
 }
 
 QString ScriptOrigin::text(Source s)

@@ -11,22 +11,22 @@ namespace updraft::base
 
 std::string Text::shellQuote(std::string_view s)
 {
-    std::string q = "'";
+    std::string text = "'";
 
     for (const char c : s)
     {
         if (c == '\'')
         {
-            q += "'\\''";
+            text += "'\\''";
         }
         else
         {
-            q += c;
+            text += c;
         }
     }
 
-    q += '\'';
-    return q;
+    text += '\'';
+    return text;
 }
 
 std::string Text::formatted(const char* fmt, double v, const char* unit)
@@ -152,21 +152,21 @@ std::string Text::sanitizeUtf8(std::string_view s)
 
 std::string Text::readUtf8(std::string_view s)
 {
-    std::string t = sanitizeUtf8(s);
+    std::string clean = sanitizeUtf8(s);
 
-    if (t.starts_with("\xEF\xBB\xBF"))
+    if (clean.starts_with("\xEF\xBB\xBF"))
     {
-        t.erase(0, 3);
+        clean.erase(0, 3);
     }
 
-    return t;
+    return clean;
 }
 
 std::string Text::lower(std::string_view ascii)
 {
-    std::string r(ascii);
+    std::string text(ascii);
 
-    for (char& c : r)
+    for (char& c : text)
     {
         if (c >= 'A' && c <= 'Z')
         {
@@ -174,24 +174,24 @@ std::string Text::lower(std::string_view ascii)
         }
     }
 
-    return r;
+    return text;
 }
 
 std::string Text::join(const std::vector<std::string>& parts, std::string_view sep)
 {
-    std::string r;
+    std::string text;
 
     for (std::size_t i = 0; i < parts.size(); ++i)
     {
         if (i)
         {
-            r += sep;
+            text += sep;
         }
 
-        r += parts[i];
+        text += parts[i];
     }
 
-    return r;
+    return text;
 }
 
 std::string Text::trimmed(std::string_view s)
@@ -252,12 +252,12 @@ std::string Text::replaceAll(std::string_view s, std::string_view from, std::str
 // One code point from `s` at `i` (advanced past it), or U+FFFD for a malformed sequence (one byte consumed).
 char32_t Text::decodeUtf8(std::string_view s, std::size_t& i)
 {
-    const auto b = [&](std::size_t k)
+    const auto one = [&](std::size_t k)
     {
         return static_cast<unsigned char>(s[k]);
     };
 
-    const unsigned char c = b(i);
+    const unsigned char c = one(i);
     const int n = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
 
     if (n == 0)
@@ -276,13 +276,13 @@ char32_t Text::decodeUtf8(std::string_view s, std::size_t& i)
 
     for (int k = 1; k <= n; ++k)
     {
-        if ((b(i + k) & 0xC0) != 0x80)
+        if ((one(i + k) & 0xC0) != 0x80)
         {
             ++i;
             return 0xFFFD;
         }
 
-        cp = (cp << 6) | (b(i + k) & 0x3F);
+        cp = (cp << 6) | (one(i + k) & 0x3F);
     }
 
     static const char32_t kMin[] = { 0, 0x80, 0x800, 0x10000 };
@@ -440,9 +440,9 @@ bool Text::fixedDigits(std::string_view s, std::size_t at, std::size_t n, int* o
 
 bool Text::toInt64(std::string_view s, std::int64_t* out, int base)
 {
-    const std::string t = trimmed(s);
-    const char* begin = t.data();
-    const char* end = t.data() + t.size();
+    const std::string text = trimmed(s);
+    const char* begin = text.data();
+    const char* end = text.data() + text.size();
 
     if (begin != end && *begin == '+')
     {
@@ -454,7 +454,7 @@ bool Text::toInt64(std::string_view s, std::int64_t* out, int base)
         return false;
     }
 
-    if (*begin == '-' && t.data() != begin)
+    if (*begin == '-' && text.data() != begin)
     {
         return false; // "+-1"
     }
@@ -473,9 +473,9 @@ bool Text::toInt64(std::string_view s, std::int64_t* out, int base)
 
 bool Text::toUInt64(std::string_view s, std::uint64_t* out)
 {
-    const std::string t = trimmed(s);
-    const char* begin = t.data();
-    const char* end = t.data() + t.size();
+    const std::string text = trimmed(s);
+    const char* begin = text.data();
+    const char* end = text.data() + text.size();
 
     if (begin != end && *begin == '+')
     {

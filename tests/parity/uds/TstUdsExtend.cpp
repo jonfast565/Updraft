@@ -43,16 +43,16 @@ public:
     {
         const QString odd = QString::fromUtf8("/tmp/a \"q\" \\b\t\x01\x1f/\u00e9\u2028\xf0\x9f\x98\x80/\x7f</x>");
 
-        const std::string s = odd.toStdString();
+        const std::string text = odd.toStdString();
         const Undo::List mine
         {
-            Undo::removeFile(s),
-            Undo::removeDir(s),
-            Undo::restoreFile(s, s + ".bak", 0755),
-            Undo::restoreMove(s, "/x"),
-            Undo::chmod(s, 0),
-            Undo::restoreSymlink(s, "../t"),
-            Undo::makeDir(s, -1)
+            Undo::removeFile(text),
+            Undo::removeDir(text),
+            Undo::restoreFile(text, text + ".bak", 0755),
+            Undo::restoreMove(text, "/x"),
+            Undo::chmod(text, 0),
+            Undo::restoreSymlink(text, "../t"),
+            Undo::makeDir(text, -1)
         };
 
         const QJsonArray qt

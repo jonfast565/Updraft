@@ -126,16 +126,16 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
         return m_file.empty() ? std::optional(Index()) : bad("it is empty");
     }
 
-    const auto o = Json::parse(text);
+    const auto parsed = Json::parse(text);
 
-    if (!o || !(*o)["keys"].isArray())
+    if (!parsed || !(*parsed)["keys"].isArray())
     {
         return bad("not a list of keys");
     }
 
     Index index;
 
-    for (const Json& j : (*o)["keys"].array())
+    for (const Json& j : (*parsed)["keys"].array())
     {
         const auto pub = Crypto::fromBase64(j["public_key"].asString(), Crypto::kPublicKeyBytes);
         const std::string& state = j["state"].asString();
@@ -155,12 +155,12 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
         });
     }
 
-    for (const Json& api : (*o)["github"].array())
+    for (const Json& api : (*parsed)["github"].array())
     {
         index.github.push_back(api.asString());
     }
 
-    if (const std::string& root = (*o)["root"].asString(); !root.empty())
+    if (const std::string& root = (*parsed)["root"].asString(); !root.empty())
     {
         const auto pub = Crypto::fromBase64(root, Crypto::kPublicKeyBytes);
 
@@ -170,8 +170,8 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
         }
 
         index.root = *pub;
-        index.rootSaved = (*o)["root_saved"].asString();
-        index.rootCopied = (*o)["root_copied"].asBool();
+        index.rootSaved = (*parsed)["root_saved"].asString();
+        index.rootCopied = (*parsed)["root_copied"].asBool();
     }
 
     return index;
@@ -297,8 +297,8 @@ KeyRing::Loaded KeyRing::approvalKey()
         return { {}, why };
     }
 
-    const auto k = approver();
-    return k ? load(*k) : Loaded{ {}, "No approval key is saved on this computer." };
+    const auto currentApprover = approver();
+    return currentApprover ? load(*currentApprover) : Loaded{ {}, "No approval key is saved on this computer." };
 }
 
 std::vector<std::string> KeyRing::openingKeys(std::string* problem)
@@ -308,17 +308,17 @@ std::vector<std::string> KeyRing::openingKeys(std::string* problem)
 
     for (const SavedKey& k : all(problem))
     {
-        Loaded l = load(k);
-        if (!l.ok())
+        Loaded loaded = load(k);
+        if (!loaded.ok())
         {
             if (problem)
             {
-                *problem = l.error;
+                *problem = loaded.error;
             }
         }
-        else if (std::ranges::find(out, l.key) == out.end())
+        else if (std::ranges::find(out, loaded.key) == out.end())
         {
-            out.push_back(std::move(l.key));
+            out.push_back(std::move(loaded.key));
         }
     }
 
@@ -328,8 +328,8 @@ std::vector<std::string> KeyRing::openingKeys(std::string* problem)
 std::string KeyRing::problem() const
 {
     const std::lock_guard lock(m_mutex);
-    const auto k = approver();
-    const auto it = k ? m_failed.find(k->publicKey) : m_failed.end();
+    const auto currentApprover = approver();
+    const auto it = currentApprover ? m_failed.find(currentApprover->publicKey) : m_failed.end();
     return it == m_failed.end() ? std::string() : it->second.error;
 }
 
@@ -549,21 +549,21 @@ std::optional<int> KeyRing::restore(const std::vector<Entry>& entries, std::stri
             return std::nullopt;
         }
 
-        SavedKey k = e.about;
+        SavedKey key = e.about;
 
         const auto hasState = [&](const SavedKey& o)
         {
-            return o.state == k.state;
+            return o.state == key.state;
         };
 
         const bool taken = std::ranges::any_of(keys, hasState);
-        if (k.state != State::Retired && taken)
+        if (key.state != State::Retired && taken)
         {
-            k.state = State::Retired;
+            key.state = State::Retired;
         }
 
-        index->keys.push_back(k);
-        m_failed.erase(k.publicKey);
+        index->keys.push_back(key);
+        m_failed.erase(key.publicKey);
         ++added;
     }
 

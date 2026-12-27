@@ -35,35 +35,36 @@ int main(int argc, char** argv)
     QGuiApplication::setDesktopFileName("updraft-fleet"); // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::fleetIcon());
-    QCommandLineParser p;
-    p.addHelpOption();
-    p.addVersionOption();
-    p.addOptions(
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addOptions(
         {
             { "server", "Fleet server address (otherwise the one used last time)", "url" },
             { "token-file", "File with the shared admin token (otherwise the sign-in from last time)", "file" }
         });
-    p.process(app);
+    parser.process(app);
 
     QSettings settings;
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     keys::KeyRing::useSystem();
     keys::KnownFleet::useSystem();
     fleet_ui::Recent::setSettings(&settings);
-    QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
+    QUrl url = QUrl(parser.isSet("server") ? parser.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();
     fleet_ui::SessionController::moveOutOfSettings(settings, *store);
     std::string why;
-    const auto given = p.isSet("token-file") ? base::SecretPrompt::fromFile(p.value("token-file").toStdString(), &why)
-                                             : std::optional<std::string>();
+    const auto given = parser.isSet("token-file")
+                           ? base::SecretPrompt::fromFile(parser.value("token-file").toStdString(), &why)
+                           : std::optional<std::string>();
 
-    if (p.isSet("token-file") && !given)
+    if (parser.isSet("token-file") && !given)
     {
         std::cerr << "error: --token-file: " << why << "\n";
         return 2;
     }
 
-    const QString token = p.isSet("token-file") ? QString::fromStdString(*given)
-                                                : fleet_ui::SessionController::leftInSettings(settings, url);
+    const QString token = parser.isSet("token-file") ? QString::fromStdString(*given)
+                                                     : fleet_ui::SessionController::leftInSettings(settings, url);
     return MainConsole::run(app, settings, url, token, store.get());
 }

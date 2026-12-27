@@ -241,14 +241,14 @@ bool ReportStore::storeState(const Json& o, const std::string& now) const
 
     for (const Json& p : products)
     {
-        const auto r = Product::of(p);
+        const auto product = Product::of(p);
 
-        if (!r)
+        if (!product)
         {
             return false;
         }
 
-        rows.push_back(*r);
+        rows.push_back(*product);
     }
 
     if (rows.empty())

@@ -42,7 +42,7 @@ std::optional<Packet> CardEncoder::encode(const Frame& f, bool key, std::string*
         key = true;
     }
 
-    Packet p
+    Packet packet
     {
         Codec::H264,
         key,
@@ -51,14 +51,14 @@ std::optional<Packet> CardEncoder::encode(const Frame& f, bool key, std::string*
         {}
     };
 
-    if (!m_stream->encode(*f.image, key, m_settings, &p.data))
+    if (!m_stream->encode(*f.image, key, m_settings, &packet.data))
     {
         m_stream.reset();
         *err = "the graphics card could not encode";
         return std::nullopt;
     }
 
-    const auto units = AnnexB::units(p.data);
+    const auto units = AnnexB::units(packet.data);
     const auto matches = [](std::string_view u)
     {
         return AnnexB::type(u) == 7;
@@ -66,10 +66,10 @@ std::optional<Packet> CardEncoder::encode(const Frame& f, bool key, std::string*
 
     if (key && std::none_of(units.begin(), units.end(), matches))
     {
-        p.data.insert(0, m_stream->sets());
+        packet.data.insert(0, m_stream->sets());
     }
 
-    return p;
+    return packet;
 }
 
 } // namespace updraft::desk

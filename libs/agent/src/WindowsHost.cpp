@@ -10,12 +10,12 @@ using base::Text;
 
 Json WindowsHost::get(const std::string& key, const std::string& name) const
 {
-    uds::RegValue v;
+    uds::RegValue value;
     const std::string full = "HKLM\\" + key;
 
-    if (registry->get(full, name, &v))
+    if (registry->get(full, name, &value))
     {
-        return Json().set("type", v.type).set("data", v.data);
+        return Json().set("type", value.type).set("data", value.data);
     }
 
     return Json().set("none", registry->keyExists(full));
@@ -49,8 +49,9 @@ std::string WindowsHost::put(const std::string& key, const std::string& name, co
 std::optional<std::int64_t> WindowsHost::number(const std::string& key, const std::string& name) const
 {
     std::int64_t n = 0;
-    const Json v = get(key, name);
-    return v["type"].asString() == "dword" && Text::toInt64(v["data"].asString(), &n) ? std::optional(n) : std::nullopt;
+    const Json answer = get(key, name);
+    return answer["type"].asString() == "dword" && Text::toInt64(answer["data"].asString(), &n) ? std::optional(n)
+                                                                                                : std::nullopt;
 }
 
 } // namespace updraft::agent

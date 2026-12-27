@@ -20,8 +20,8 @@ constexpr std::int64_t kListLasts = 60'000; // milliseconds a client may keep th
 
 Json message(const Json& id) // without one when the request's could not be read
 {
-    Json m = Json().set("jsonrpc", "2.0");
-    return id.isNull() ? m : m.set("id", id);
+    Json json = Json().set("jsonrpc", "2.0");
+    return id.isNull() ? json : json.set("id", id);
 }
 
 } // namespace
@@ -56,14 +56,14 @@ const std::vector<std::string>& Protocol::versions()
 
 Protocol::Answer Protocol::error(const Json& id, int code, const std::string& why, int status, Json data)
 {
-    Json e = Json().set("code", code).set("message", why);
+    Json json = Json().set("code", code).set("message", why);
 
     if (!data.isNull())
     {
-        e.set("data", std::move(data));
+        json.set("data", std::move(data));
     }
 
-    return { status, message(id).set("error", std::move(e)) };
+    return { status, message(id).set("error", std::move(json)) };
 }
 
 Json Protocol::result(Json body, bool modern, const About& about)
@@ -155,17 +155,17 @@ std::optional<Protocol::Answer> Protocol::refuse(const Asked& a, const Header& h
 Protocol::Step Protocol::take(std::string_view body, const Header& header, const std::vector<Tool>& tools) const
 {
     std::string why;
-    const auto m = Json::parse(body, &why, { kDepth, true });
+    const auto parsed = Json::parse(body, &why, { kDepth, true });
 
-    if (!m)
+    if (!parsed)
     {
         return { error(Json(), kParse, "Not JSON: " + why), {} };
     }
 
-    const bool request = m->contains("id");
+    const bool request = parsed->contains("id");
 
-    if (!m->isObject() || (*m)["jsonrpc"].asString() != "2.0" || !(*m)["method"].isString() ||
-        (request && !isId((*m)["id"])) || (m->contains("params") && !(*m)["params"].isObject()))
+    if (!parsed->isObject() || (*parsed)["jsonrpc"].asString() != "2.0" || !(*parsed)["method"].isString() ||
+        (request && !isId((*parsed)["id"])) || (parsed->contains("params") && !(*parsed)["params"].isObject()))
     {
         return { error(Json(), kInvalid, "Expected one JSON-RPC 2.0 request"), {} };
     }
@@ -183,88 +183,88 @@ Protocol::Step Protocol::take(std::string_view body, const Header& header, const
         }; // it was told something; there is nothing to do about it
     }
 
-    Asked a
+    Asked asked
     {
-        (*m)["id"],
-        (*m)["method"].asString(),
-        (*m)["params"],
+        (*parsed)["id"],
+        (*parsed)["method"].asString(),
+        (*parsed)["params"],
         false
     };
 
-    a.modern = a.params["_meta"][kVersion].isString();
+    asked.modern = asked.params["_meta"][kVersion].isString();
 
-    if (auto refused = refuse(a, header))
+    if (auto refused = refuse(asked, header))
     {
         return { std::move(refused), {} };
     }
 
-    if (a.method == "tools/call")
+    if (asked.method == "tools/call")
     {
-        return call(a, tools);
+        return call(asked, tools);
     }
 
-    if (a.method == "tools/list")
+    if (asked.method == "tools/list")
     {
-        return { listed(a, tools, m_about), {} };
+        return { listed(asked, tools, m_about), {} };
     }
 
-    if (a.modern && a.method == "server/discover")
+    if (asked.modern && asked.method == "server/discover")
     {
-        return { discover(a), {} };
+        return { discover(asked), {} };
     }
 
-    if (!a.modern && a.method == "initialize")
+    if (!asked.modern && asked.method == "initialize")
     {
-        return { initialize(a), {} };
+        return { initialize(asked), {} };
     }
 
-    if (!a.modern && a.method == "ping")
+    if (!asked.modern && asked.method == "ping")
     {
         return
         {
             Answer
             {
             200,
-            message(a.id).set("result", Json::Object{})
+            message(asked.id).set("result", Json::Object{})
             },
             {}
         };
     }
 
-    return { error(a.id, kNoMethod, "Method not found", a.modern ? 404 : 200), {} };
+    return { error(asked.id, kNoMethod, "Method not found", asked.modern ? 404 : 200), {} };
 }
 
 Protocol::Answer Protocol::discover(const Asked& a) const
 {
-    Json r = Json()
-                 .set("supportedVersions", words(versions()))
-                 .set("capabilities", Json().set("tools", Json::Object{}))
-                 .set("ttlMs", kListLasts)
-                 .set("cacheScope", "private");
+    Json json = Json()
+                    .set("supportedVersions", words(versions()))
+                    .set("capabilities", Json().set("tools", Json::Object{}))
+                    .set("ttlMs", kListLasts)
+                    .set("cacheScope", "private");
 
     if (!m_about.instructions.empty())
     {
-        r.set("instructions", m_about.instructions);
+        json.set("instructions", m_about.instructions);
     }
 
-    return { 200, message(a.id).set("result", result(std::move(r), true, m_about)) };
+    return { 200, message(a.id).set("result", result(std::move(json), true, m_about)) };
 }
 
 Protocol::Answer Protocol::initialize(const Asked& a) const
 {
     const std::string& wanted = a.params["protocolVersion"].asString();
     const std::string version = wanted == versions()[2] ? wanted : versions()[1];
-    Json r = Json()
-                 .set("protocolVersion", version)
-                 .set("capabilities", Json().set("tools", Json::Object{}))
-                 .set("serverInfo", who(m_about));
+    Json json = Json()
+                    .set("protocolVersion", version)
+                    .set("capabilities", Json().set("tools", Json::Object{}))
+                    .set("serverInfo", who(m_about));
 
     if (!m_about.instructions.empty())
     {
-        r.set("instructions", m_about.instructions);
+        json.set("instructions", m_about.instructions);
     }
 
-    return { 200, message(a.id).set("result", std::move(r)) };
+    return { 200, message(a.id).set("result", std::move(json)) };
 }
 
 // The cursor is the name of the last tool that was told, so a list that changed meanwhile goes on where it belongs.
@@ -298,19 +298,19 @@ Protocol::Answer Protocol::listed(const Asked& a, const std::vector<Tool>& tools
         list.push(tools[i].toJson());
     }
 
-    Json r = Json().set("tools", std::move(list));
+    Json json = Json().set("tools", std::move(list));
 
     if (end < tools.size())
     {
-        r.set("nextCursor", tools[end - 1].name);
+        json.set("nextCursor", tools[end - 1].name);
     }
 
     if (a.modern)
     {
-        r.set("ttlMs", kListLasts).set("cacheScope", "private");
+        json.set("ttlMs", kListLasts).set("cacheScope", "private");
     }
 
-    return { 200, message(a.id).set("result", result(std::move(r), a.modern, about)) };
+    return { 200, message(a.id).set("result", result(std::move(json), a.modern, about)) };
 }
 
 Protocol::Step Protocol::call(const Asked& a, const std::vector<Tool>& tools) const
@@ -335,24 +335,24 @@ Protocol::Step Protocol::call(const Asked& a, const std::vector<Tool>& tools) co
         };
     }
 
-    Call c;
-    c.tool = name;
+    Call call;
+    call.tool = name;
 
     if (a.params.contains("arguments"))
     {
-        c.arguments = a.params["arguments"];
+        call.arguments = a.params["arguments"];
     }
 
-    c.m_id = a.id;
-    c.m_modern = a.modern;
-    c.m_about = m_about;
+    call.m_id = a.id;
+    call.m_modern = a.modern;
+    call.m_about = m_about;
 
-    if (const std::string why = it->takes.problem(c.arguments); !why.empty())
+    if (const std::string why = it->takes.problem(call.arguments); !why.empty())
     {
-        return { c.answer(Outcome::failed(why)), {} };
+        return { call.answer(Outcome::failed(why)), {} };
     }
 
-    return { std::nullopt, std::move(c) };
+    return { std::nullopt, std::move(call) };
 }
 
 Protocol::Answer Protocol::Call::answer(const Outcome& o) const
@@ -360,14 +360,14 @@ Protocol::Answer Protocol::Call::answer(const Outcome& o) const
     const bool failed = !o.failure.empty();
     Json content = Json::Array{};
     content.push(Json().set("type", "text").set("text", failed ? o.failure : o.value.dump()));
-    Json r = Json().set("content", std::move(content)).set("isError", failed);
+    Json json = Json().set("content", std::move(content)).set("isError", failed);
 
     if (!failed)
     {
-        r.set("structuredContent", o.value);
+        json.set("structuredContent", o.value);
     }
 
-    return { 200, message(m_id).set("result", result(std::move(r), m_modern, m_about)) };
+    return { 200, message(m_id).set("result", result(std::move(json), m_modern, m_about)) };
 }
 
 } // namespace updraft::mcp

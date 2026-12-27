@@ -48,14 +48,14 @@ std::optional<Json> SwapDir::readJson(const std::string& path)
         return std::nullopt;
     }
 
-    auto j = Json::parse(*text);
+    auto parsed = Json::parse(*text);
 
-    if (!j || !j->isObject())
+    if (!parsed || !parsed->isObject())
     {
         return std::nullopt;
     }
 
-    return j;
+    return parsed;
 }
 
 bool SwapDir::writePlan(const SwapPlan& p, std::string* err) const
@@ -65,9 +65,9 @@ bool SwapDir::writePlan(const SwapPlan& p, std::string* err) const
 
 std::optional<SwapPlan> SwapDir::readPlan(std::string* err) const
 {
-    const auto o = readJson(plan());
+    const auto json = readJson(plan());
 
-    if (!o)
+    if (!json)
     {
         if (err)
         {
@@ -77,7 +77,7 @@ std::optional<SwapPlan> SwapDir::readPlan(std::string* err) const
         return std::nullopt;
     }
 
-    return SwapPlan::fromJson(*o, err);
+    return SwapPlan::fromJson(*json, err);
 }
 
 bool SwapDir::writeState(const SwapState& s, std::string* err) const
@@ -87,14 +87,14 @@ bool SwapDir::writeState(const SwapState& s, std::string* err) const
 
 std::optional<SwapState> SwapDir::readState() const
 {
-    const auto o = readJson(state());
+    const auto json = readJson(state());
 
-    if (!o)
+    if (!json)
     {
         return std::nullopt;
     }
 
-    return SwapState::fromJson(*o);
+    return SwapState::fromJson(*json);
 }
 
 bool SwapDir::exists() const

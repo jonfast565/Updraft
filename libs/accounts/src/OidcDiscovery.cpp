@@ -36,26 +36,26 @@ std::optional<OidcDiscovery> OidcDiscovery::parse(std::string_view json, const s
         return std::nullopt;
     };
 
-    const auto j = Json::parse(json, nullptr, OidcJson::kShallow);
+    const auto parsed = Json::parse(json, nullptr, OidcJson::kShallow);
 
-    if (!j || !j->isObject())
+    if (!parsed || !parsed->isObject())
     {
         return refuse("the provider's discovery document is not JSON");
     }
 
-    if ((*j)["issuer"].asString() != issuer)
+    if ((*parsed)["issuer"].asString() != issuer)
     {
         return refuse("the provider's discovery document names another issuer");
     }
 
-    OidcDiscovery d;
-    d.authorize = (*j)["authorization_endpoint"].asString();
-    d.token = (*j)["token_endpoint"].asString();
-    d.keys = (*j)["jwks_uri"].asString();
-    d.endSession = (*j)["end_session_endpoint"].asString();
-    d.revoke = (*j)["revocation_endpoint"].asString();
+    OidcDiscovery discovery;
+    discovery.authorize = (*parsed)["authorization_endpoint"].asString();
+    discovery.token = (*parsed)["token_endpoint"].asString();
+    discovery.keys = (*parsed)["jwks_uri"].asString();
+    discovery.endSession = (*parsed)["end_session_endpoint"].asString();
+    discovery.revoke = (*parsed)["revocation_endpoint"].asString();
 
-    for (const std::string* u : { &d.authorize, &d.token, &d.keys })
+    for (const std::string* u : { &discovery.authorize, &discovery.token, &discovery.keys })
     {
         if (!SsoConfig::safeUrl(*u, loopbackHttp, true))
         {
@@ -63,7 +63,7 @@ std::optional<OidcDiscovery> OidcDiscovery::parse(std::string_view json, const s
         }
     }
 
-    for (std::string* u : { &d.endSession, &d.revoke })
+    for (std::string* u : { &discovery.endSession, &discovery.revoke })
     {
         if (!SsoConfig::safeUrl(*u, loopbackHttp, true))
         {
@@ -71,19 +71,19 @@ std::optional<OidcDiscovery> OidcDiscovery::parse(std::string_view json, const s
         }
     }
 
-    if (!offers((*j)["response_types_supported"], "code", true))
+    if (!offers((*parsed)["response_types_supported"], "code", true))
     {
         return refuse("the provider does not offer the authorization code flow");
     }
 
-    if (!offers((*j)["code_challenge_methods_supported"], "S256", true))
+    if (!offers((*parsed)["code_challenge_methods_supported"], "S256", true))
     {
         return refuse("the provider does not offer PKCE with S256");
     }
 
-    d.offlineAccess = offers((*j)["scopes_supported"], "offline_access", false);
-    d.secretInBody = offers((*j)["token_endpoint_auth_methods_supported"], "client_secret_post", false);
-    return d;
+    discovery.offlineAccess = offers((*parsed)["scopes_supported"], "offline_access", false);
+    discovery.secretInBody = offers((*parsed)["token_endpoint_auth_methods_supported"], "client_secret_post", false);
+    return discovery;
 }
 
 } // namespace updraft::accounts

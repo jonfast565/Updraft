@@ -54,14 +54,14 @@ bool TaskScheduleReader::days(const base::Json& v, std::set<int>* out)
 
 bool TaskScheduleReader::number(const base::Json& v, int* out)
 {
-    const auto n = v.integer();
+    const auto number = v.integer();
 
-    if (!n || *n < 0 || *n > 1000000)
+    if (!number || *number < 0 || *number > 1000000)
     {
         return false;
     }
 
-    *out = int(*n);
+    *out = int(*number);
     return true;
 }
 

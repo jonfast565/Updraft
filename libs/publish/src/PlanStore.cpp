@@ -33,15 +33,15 @@ std::vector<PlanStore::Entry> PlanStore::list() const
             continue;
         }
 
-        Entry e
+        Entry entry
         {
             name,
             std::nullopt,
             {}
         };
 
-        e.plan = load(name.substr(0, name.size() - 5), &e.error);
-        (e.plan ? plans : refused).push_back(std::move(e));
+        entry.plan = load(name.substr(0, name.size() - 5), &entry.error);
+        (entry.plan ? plans : refused).push_back(std::move(entry));
     }
 
     const auto isBefore = [](const Entry& a, const Entry& b)

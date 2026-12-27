@@ -18,15 +18,15 @@ namespace fs = std::filesystem;
 
 uds::CompileOptions ScriptBuild::options(const Script& s, const std::string& platform)
 {
-    uds::CompileOptions o;
+    uds::CompileOptions options;
 
-    if (const auto t = uds::Target::parse(platform))
+    if (const auto target = uds::Target::parse(platform))
     {
-        o.target = *t;
+        options.target = *target;
     }
 
-    o.includeRoot = s.folder;
-    return o;
+    options.includeRoot = s.folder;
+    return options;
 }
 
 // The name carries the folder: an !include is looked for beside it.
@@ -37,107 +37,108 @@ std::vector<uds::Diagnostic> ScriptBuild::check(const Script& s)
 
 std::string ScriptBuild::fileName(const Script& s, const std::string& platform)
 {
-    const auto r = uds::compileSource(s.name, s.text, options(s, platform));
-    return r.ok() ? r.program->product + "-" + r.program->version + "-" + platform + ".upkg" : std::string();
+    const auto compiled = uds::compileSource(s.name, s.text, options(s, platform));
+    return compiled.ok() ? compiled.program->product + "-" + compiled.program->version + "-" + platform + ".upkg"
+                         : std::string();
 }
 
 ScriptBuild::Made ScriptBuild::package(const Script& s, const std::string& platform, const std::string& file,
                                        const Host& host)
 {
-    Made m;
-    uds::CompileOptions o = options(s, platform);
-    o.payloadDir = s.payload;
+    Made made;
+    uds::CompileOptions compileOptions = options(s, platform);
+    compileOptions.payloadDir = s.payload;
     std::error_code ec;
 
     if (!fs::is_directory(Fs::path(s.payload), ec))
     {
-        m.error = "Choose the folder with the files to install.";
-        return m;
+        made.error = "Choose the folder with the files to install.";
+        return made;
     }
 
-    const auto r = uds::compileSource(s.name, s.text, o);
-    m.diagnostics = r.diagnostics;
+    const auto compiled = uds::compileSource(s.name, s.text, compileOptions);
+    made.diagnostics = compiled.diagnostics;
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
-        m.error = "The script has problems.";
-        return m;
+        made.error = "The script has problems.";
+        return made;
     }
 
     if (!host.replace && Fs::existsAny(file))
     {
-        m.there = true;
-        m.error = "The file is there already.";
-        return m;
+        made.there = true;
+        made.error = "The file is there already.";
+        return made;
     }
 
     std::string why;
     if (!Fs::makeDirs(Fs::utf8(Fs::path(file).parent_path()), &why))
     {
-        m.error = "Can't write to that folder: " + why;
-        return m;
+        made.error = "Can't write to that folder: " + why;
+        return made;
     }
 
     const std::string unfinished = file + ".part";
-    m.error = write(*r.program, s.payload, unfinished, host).error;
+    made.error = write(*compiled.program, s.payload, unfinished, host).error;
 
-    if (m.ok() && host.commit && !host.commit())
+    if (made.ok() && host.commit && !host.commit())
     {
-        m.error = "Stopped.";
+        made.error = "Stopped.";
     }
 
-    if (m.ok())
+    if (made.ok())
     {
         fs::rename(Fs::path(unfinished), Fs::path(file), ec);
     }
 
-    if (m.ok() && ec)
+    if (made.ok() && ec)
     {
-        m.error = "Can't write " + file + ": " + ec.message();
+        made.error = "Can't write " + file + ": " + ec.message();
     }
 
     fs::remove(Fs::path(unfinished), ec);
-    return m;
+    return made;
 }
 
 ScriptBuild::Made ScriptBuild::preview(const Script& s, const std::string& file)
 {
-    Made m;
-    auto r = uds::compileSource(s.name, s.text, options(s, base::Platform::currentPlatformId()));
-    m.diagnostics = r.diagnostics;
+    Made made;
+    auto compiled = uds::compileSource(s.name, s.text, options(s, base::Platform::currentPlatformId()));
+    made.diagnostics = compiled.diagnostics;
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
-        m.error = "The script has problems.";
-        return m;
+        made.error = "The script has problems.";
+        return made;
     }
 
-    r.program->requirements.clear();
-    r.program->activation = {};
+    compiled.program->requirements.clear();
+    compiled.program->activation = {};
     const base::ScratchDir shown;
 
     if (!s.payload.empty())
     {
-        copyShown(*r.program, s.payload, shown.path());
+        copyShown(*compiled.program, s.payload, shown.path());
     }
 
-    m.error = write(*r.program, shown.path(), file, {}).error;
-    return m;
+    made.error = write(*compiled.program, shown.path(), file, {}).error;
+    return made;
 }
 
 ScriptBuild::Checked ScriptBuild::checkHere(const Script& s)
 {
-    Checked c;
-    const auto r = uds::compileSource(s.name, s.text, options(s, base::Platform::currentPlatformId()));
+    Checked checked;
+    const auto compiled = uds::compileSource(s.name, s.text, options(s, base::Platform::currentPlatformId()));
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
-        c.error = "The script has problems.";
-        return c;
+        checked.error = "The script has problems.";
+        return checked;
     }
 
-    c.results = uds::Interpreter::checkRequirements(*r.program, {}, &c.error);
-    return c;
+    checked.results = uds::Interpreter::checkRequirements(*compiled.program, {}, &checked.error);
+    return checked;
 }
 
 void ScriptBuild::copyShown(const uds::Program& p, const std::string& from, const std::string& to)
@@ -177,17 +178,17 @@ void ScriptBuild::copyShown(const uds::Program& p, const std::string& from, cons
 ScriptBuild::Made ScriptBuild::write(const uds::Program& p, const std::string& payload, const std::string& file,
                                      const Host& host)
 {
-    Made m;
-    pkg::BuildOptions o;
-    o.progress = host.progress;
+    Made made;
+    pkg::BuildOptions options;
+    options.progress = host.progress;
 
-    const auto built = pkg::Package::build(file, { 1, p.product, p.version, p.target }, p.dump(), {}, payload, o);
+    const auto built = pkg::Package::build(file, { 1, p.product, p.version, p.target }, p.dump(), {}, payload, options);
     if (!built)
     {
-        m.error = built.error().message;
+        made.error = built.error().message;
     }
 
-    return m;
+    return made;
 }
 
 } // namespace updraft::ide_ui

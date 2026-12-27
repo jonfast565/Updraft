@@ -103,15 +103,15 @@ QPair<int, QJsonObject> Server::admin(const QByteArray& method, const QString& p
         req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
     }
 
-    QNetworkReply* r = nam.sendCustomRequest(
+    QNetworkReply* reply = nam.sendCustomRequest(
         req, method, method == "GET" || method == "DELETE" ? QByteArray() : QJsonDocument(body).toJson());
     QEventLoop loop;
-    QObject::connect(r, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     loop.exec();
-    const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
-    r->deleteLater();
-    return { status, o };
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QJsonObject document = QJsonDocument::fromJson(reply->readAll()).object();
+    reply->deleteLater();
+    return { status, document };
 }
 
 bool Server::package(const QByteArray& script, const QString& path, std::string* why) const

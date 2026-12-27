@@ -34,8 +34,8 @@ public:
         const Operator alex("Alex", { "run-script" });
         const Operator sam("Sam", { "run-script" });
         const auto keys = Operators::trust({ &alex, &sam }, { "run-script" });
-        fleet::Command c = Operators::script(5, kMe);
-        const std::string good = Operators::envelope(c, { &alex, &sam });
+        fleet::Command command = Operators::script(5, kMe);
+        const std::string good = Operators::envelope(command, { &alex, &sam });
         const std::string payload = fleet::CommandEnvelope::parse(good)->payload;
 
         const fleet::CommandContext ctx
@@ -52,18 +52,18 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string m = mutate(rng, good);
-            const auto v = fleet::CommandVerifier::verify(m, keys, ctx);
+            const std::string text = mutate(rng, good);
+            const auto verified = fleet::CommandVerifier::verify(text, keys, ctx);
 
-            if (!v.command)
+            if (!verified.command)
             {
                 ++refused;
-                REQUIRE(!v.error.empty());
+                REQUIRE(!verified.error.empty());
                 continue;
             }
 
-            UPDRAFT_COMPARE(fleet::CommandCodec::encode(*v.command), payload);
-            UPDRAFT_COMPARE(v.approvedBy.approvers.size(), std::size_t(2));
+            UPDRAFT_COMPARE(fleet::CommandCodec::encode(*verified.command), payload);
+            UPDRAFT_COMPARE(verified.approvedBy.approvers.size(), std::size_t(2));
         }
 
         REQUIRE(refused > 0);
@@ -81,10 +81,10 @@ public:
         const Operator stranger("", { "run-script" });
         const std::vector<const Operator*> people{ &alex, &sam, &lee, &kim, &stranger };
         const auto keys = Operators::trust({ &alex, &sam, &lee, &kim });
-        fleet::Command c = Operators::script(5, kMe);
-        c.needsTwo = true;
-        c.account = alex.id();
-        const std::string payload = fleet::CommandCodec::encode(c);
+        fleet::Command command = Operators::script(5, kMe);
+        command.needsTwo = true;
+        command.account = alex.id();
+        const std::string payload = fleet::CommandCodec::encode(command);
         const std::string other = payload + " ";
 
         const fleet::CommandContext ctx
@@ -100,8 +100,8 @@ public:
 
         for (int i = 0; i < 4000; ++i)
         {
-            fleet::CommandEnvelope e;
-            e.payload = payload;
+            fleet::CommandEnvelope envelope;
+            envelope.payload = payload;
             std::set<const Operator*> good;
 
             std::set<std::string> named;
@@ -116,7 +116,7 @@ public:
                     continue; // an envelope names each key once
                 }
 
-                e.signatures.push_back(
+                envelope.signatures.push_back(
                     {
                         as->fingerprint(),
                         fleet::CommandSigner::signPayload(wrongBytes ? other : payload, by->pair.secretKey)->signature
@@ -128,17 +128,18 @@ public:
                 }
             }
 
-            const auto v = fleet::CommandVerifier::verify(e.dump(), keys, ctx);
-            UPDRAFT_COMPARE(v.command.has_value(), good.size() >= 2 && good.contains(&alex)); // it is in Alex's name
+            const auto verified = fleet::CommandVerifier::verify(envelope.dump(), keys, ctx);
+            UPDRAFT_COMPARE(verified.command.has_value(),
+                            good.size() >= 2 && good.contains(&alex)); // it is in Alex's name
 
-            if (v.command)
+            if (verified.command)
             {
                 ++accepted;
-                UPDRAFT_COMPARE(v.approvedBy.approvers.size(), good.size());
+                UPDRAFT_COMPARE(verified.approvedBy.approvers.size(), good.size());
             }
             else
             {
-                REQUIRE(!v.code.empty());
+                REQUIRE(!verified.code.empty());
             }
         }
 
@@ -152,32 +153,32 @@ public:
         const Operator alex("Alex from IT", { "run-script", "install" });
         const Operator sam("Sam", { "run-script" });
         const Operator kim("", { "check-now" });
-        test::TestFleet f = Operators::fleet({ &alex, &sam, &kim }, { "run-script" });
-        f.service("server", { "policy", "software" });
-        f.automation("bot", { "command:run-script", "command:install" }, { kMe });
-        f.file.keptReleases = { std::string(64, 'a') };
-        f.file.revoked = { "gone" };
-        const std::string seed = f.json();
+        test::TestFleet testFleet = Operators::fleet({ &alex, &sam, &kim }, { "run-script" });
+        testFleet.service("server", { "policy", "software" });
+        testFleet.automation("bot", { "command:run-script", "command:install" }, { kMe });
+        testFleet.file.keptReleases = { std::string(64, 'a') };
+        testFleet.file.revoked = { "gone" };
+        const std::string seed = testFleet.json();
         int accepted = 0;
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string m = mutate(rng, seed);
+            const std::string text = mutate(rng, seed);
             std::string why;
-            const auto t = TrustFile::parse(m, &why);
+            const auto parsed = TrustFile::parse(text, &why);
 
-            if (!t)
+            if (!parsed)
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
             ++accepted;
-            UPDRAFT_COMPARE(t->problem(), std::string());
+            UPDRAFT_COMPARE(parsed->problem(), std::string());
 
             std::set<std::string> ids;
             std::set<std::string> keys;
-            for (const Account& a : t->accounts)
+            for (const Account& a : parsed->accounts)
             {
                 REQUIRE((ids.insert(a.id).second && Account::validId(a.id) &&
                          (a.label.empty() || ApproverLabel::valid(a.label)) && a.certificates.size() <= 2));
@@ -199,7 +200,7 @@ public:
                 }
             }
 
-            for (const Account& a : t->accounts)
+            for (const Account& a : parsed->accounts)
             {
                 if (a.kind == Account::Kind::Automation)
                 {
@@ -207,20 +208,20 @@ public:
                 }
             }
 
-            UPDRAFT_COMPARE(TrustFile::parse(t->dump(), nullptr)->dump(), t->dump());
+            UPDRAFT_COMPARE(TrustFile::parse(parsed->dump(), nullptr)->dump(), parsed->dump());
         }
 
         REQUIRE((accepted > 0 && accepted < kTextIters));
 
         // and none of them counts without the root's signature
-        Trust trust = f.trust();
+        Trust trust = testFleet.trust();
         std::string why;
         for (int i = 0; i < 300; ++i)
         {
-            const std::string m = mutate(rng, seed);
-            if (m != seed)
+            const std::string text = mutate(rng, seed);
+            if (text != seed)
             {
-                REQUIRE(trust.take(m, f.sig(), &why) == Trust::Taken::Refused);
+                REQUIRE(trust.take(text, testFleet.sig(), &why) == Trust::Taken::Refused);
             }
         }
     }
@@ -232,8 +233,8 @@ public:
         const Operator alex("Alex", { "run-script" });
         const Operator sam("Sam", { "run-script" });
         const auto keys = Operators::trust({ &alex, &sam }, { "run-script" });
-        fleet::Command c = Operators::script(5, kMe, "echo \u202e\u200bhi\r\n");
-        const std::string good = Operators::envelope(c, { &alex });
+        fleet::Command command = Operators::script(5, kMe, "echo \u202e\u200bhi\r\n");
+        const std::string good = Operators::envelope(command, { &alex });
         const std::string payload = fleet::CommandEnvelope::parse(good)->payload;
         int shown = 0;
 
@@ -241,17 +242,18 @@ public:
         {
             // the payload itself is mangled too: what a dishonest first signer could sign
             const bool inside = i % 2 == 0;
-            const std::string m = inside ? Operators::envelopeOf(mutate(rng, payload), { &alex }) : mutate(rng, good);
-            const auto r = fleet::CommandReview::open(m, keys, base::Time::now(), nullptr);
+            const std::string envelope =
+                inside ? Operators::envelopeOf(mutate(rng, payload), { &alex }) : mutate(rng, good);
+            const auto review = fleet::CommandReview::open(envelope, keys, base::Time::now(), nullptr);
 
-            if (!r)
+            if (!review)
             {
                 continue;
             }
 
             ++shown;
 
-            for (const auto& list : { r->facts(), r->texts() })
+            for (const auto& list : { review->facts(), review->texts() })
             {
                 for (const auto& f : list)
                 {
@@ -259,17 +261,18 @@ public:
                 }
             }
 
-            const auto a = r->approve(sam.pair.secretKey, base::Time::now());
-            UPDRAFT_COMPARE(a.body.empty(), !a.error.empty());
+            const auto answer = review->approve(sam.pair.secretKey, base::Time::now());
+            UPDRAFT_COMPARE(answer.body.empty(), !answer.error.empty());
 
-            if (!a.body.empty())
+            if (!answer.body.empty())
             {
-                REQUIRE(fleet::CommandCodec::encode(r->command()) == fleet::CommandEnvelope::parse(m)->payload);
+                REQUIRE(fleet::CommandCodec::encode(review->command()) ==
+                        fleet::CommandEnvelope::parse(envelope)->payload);
             }
 
-            if (!inside && !a.body.empty())
+            if (!inside && !answer.body.empty())
             {
-                UPDRAFT_COMPARE(fleet::CommandEnvelope::parse(m)->payload, payload);
+                UPDRAFT_COMPARE(fleet::CommandEnvelope::parse(envelope)->payload, payload);
             }
         }
 
@@ -282,18 +285,18 @@ public:
         const std::string seed = "Alex \u00eb\u5c71 from\u00a0IT\u202e\u200b";
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string m = mutate(rng, seed);
-            const std::string seen = fleet::ApproverLabel::revealed(m);
+            const std::string text = mutate(rng, seed);
+            const std::string seen = fleet::ApproverLabel::revealed(text);
             UPDRAFT_COMPARE(fleet::ApproverLabel::revealed(seen), seen);
 
-            if (!fleet::ApproverLabel::valid(m))
+            if (!fleet::ApproverLabel::valid(text))
             {
                 continue;
             }
 
-            UPDRAFT_COMPARE(seen, m); // a label that is allowed has nothing to reveal
-            UPDRAFT_COMPARE(fleet::ApproverLabel::folded(fleet::ApproverLabel::folded(m)),
-                            fleet::ApproverLabel::folded(m));
+            UPDRAFT_COMPARE(seen, text); // a label that is allowed has nothing to reveal
+            UPDRAFT_COMPARE(fleet::ApproverLabel::folded(fleet::ApproverLabel::folded(text)),
+                            fleet::ApproverLabel::folded(text));
         }
     }
 };

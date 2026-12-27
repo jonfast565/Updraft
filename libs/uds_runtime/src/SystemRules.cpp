@@ -62,17 +62,17 @@ bool SystemRules::isBlank(const std::string& s)
 
 std::vector<std::string> SystemRules::argvOf(const TaskDef& t)
 {
-    std::vector<std::string> v{ t.command };
+    std::vector<std::string> list{ t.command };
 
     if (!isBlank(t.args))
     {
         for (std::string& w : base::Process::splitCommand(t.args))
         {
-            v.push_back(std::move(w));
+            list.push_back(std::move(w));
         }
     }
 
-    return v;
+    return list;
 }
 
 bool SystemRules::installed(const char* tool)
@@ -103,24 +103,24 @@ bool SystemRules::hasControlChars(const std::string& s)
 
 std::string SystemRules::systemdArg(const std::string& arg)
 {
-    std::string r;
+    std::string text;
 
     for (const char c : arg)
     {
         if (c == '\\' || c == '"')
         {
-            r += '\\';
+            text += '\\';
         }
 
         if (c == '%' || c == '$')
         {
-            r += c; // %% and $$: no specifier or variable expansion
+            text += c; // %% and $$: no specifier or variable expansion
         }
 
-        r += c;
+        text += c;
     }
 
-    return '"' + r + '"';
+    return '"' + text + '"';
 }
 
 std::string SystemRules::systemdText(const std::string& text)
@@ -144,20 +144,20 @@ std::string SystemRules::desktopExecArg(const std::string& arg)
         return Text::replaceAll(arg, "%", "%%");
     }
 
-    std::string r;
+    std::string text;
 
     for (const char c : arg)
     {
         if (c == '"' || c == '`' || c == '$' || c == '\\')
         {
-            r += '\\';
+            text += '\\';
         }
 
-        r += c;
+        text += c;
     }
 
-    r = Text::replaceAll(Text::replaceAll(r, "\\", "\\\\"), "%", "%%");
-    return '"' + r + '"';
+    text = Text::replaceAll(Text::replaceAll(text, "\\", "\\\\"), "%", "%%");
+    return '"' + text + '"';
 }
 
 std::string SystemRules::shellArg(const std::string& arg)
@@ -205,7 +205,7 @@ SystemRules::Commands SystemRules::firewallAdd(const std::string& os, const Fire
 {
     if (os == "windows")
     {
-        Command a
+        Command command
         {
             "netsh",
             "advfirewall",
@@ -220,16 +220,16 @@ SystemRules::Commands SystemRules::firewallAdd(const std::string& os, const Fire
 
         if (!r.program.empty())
         {
-            a.push_back("program=" + nativePath(r.program));
+            command.push_back("program=" + nativePath(r.program));
         }
 
         if (r.port > 0)
         {
-            a.push_back("protocol=" + upperAscii(r.proto));
-            a.push_back("localport=" + std::to_string(r.port));
+            command.push_back("protocol=" + upperAscii(r.proto));
+            command.push_back("localport=" + std::to_string(r.port));
         }
 
-        return { a };
+        return { command };
     }
 
     if (os == "macos")
@@ -340,7 +340,7 @@ SystemRules::Commands SystemRules::windowsTaskCreate(const TaskDef& t)
         tr += ' ' + args;
     }
 
-    Command a
+    Command command
     {
         "schtasks",
         "/Create",
@@ -353,23 +353,23 @@ SystemRules::Commands SystemRules::windowsTaskCreate(const TaskDef& t)
 
     if (t.trigger == "boot")
     {
-        a.insert(a.end(), { "/SC", "ONSTART" });
+        command.insert(command.end(), { "/SC", "ONSTART" });
     }
     else if (t.trigger == "daily")
     {
-        a.insert(a.end(), { "/SC", "DAILY", "/ST", t.at });
+        command.insert(command.end(), { "/SC", "DAILY", "/ST", t.at });
     }
     else
     {
-        a.insert(a.end(), { "/SC", "ONLOGON" });
+        command.insert(command.end(), { "/SC", "ONLOGON" });
     }
 
     if (!t.user)
     {
-        a.insert(a.end(), { "/RU", "SYSTEM" });
+        command.insert(command.end(), { "/RU", "SYSTEM" });
     }
 
-    return { a };
+    return { command };
 }
 
 SystemRules::Commands SystemRules::windowsTaskDelete(const std::string& name)
@@ -380,7 +380,7 @@ SystemRules::Commands SystemRules::windowsTaskDelete(const std::string& name)
 std::string SystemRules::launchdPlist(const std::string& label, const std::vector<std::string>& argv,
                                       base::Plist::Dict rest, std::string* error)
 {
-    base::Plist::Dict d
+    base::Plist::Dict dict
     {
         {
             "Label",
@@ -394,10 +394,10 @@ std::string SystemRules::launchdPlist(const std::string& label, const std::vecto
 
     for (auto& entry : rest)
     {
-        d.push_back(std::move(entry));
+        dict.push_back(std::move(entry));
     }
 
-    return base::Plist(std::move(d)).toXml(error);
+    return base::Plist(std::move(dict)).toXml(error);
 }
 
 std::string SystemRules::launchdTaskPlist(const TaskDef& t, std::string* error)

@@ -44,14 +44,14 @@ bool validateField(const FieldIR& f, const QString& value, QString* normalized, 
     }
 
     const QString pattern = QString::fromStdString(f.pattern);
-    QString v = value;
+    QString text = value;
 
     if (kind == u"check")
     {
-        const QString l = v.trimmed().toLower();
-        const bool on = l == u"1" || l == u"true" || l == u"yes" || l == u"on";
+        const QString lower = text.trimmed().toLower();
+        const bool on = lower == u"1" || lower == u"true" || lower == u"yes" || lower == u"on";
 
-        const bool off = l.isEmpty() || l == u"0" || l == u"false" || l == u"no" || l == u"off";
+        const bool off = lower.isEmpty() || lower == u"0" || lower == u"false" || lower == u"no" || lower == u"off";
         if (!on && !off)
         {
             return fail(QStringLiteral("'%1' is not a yes/no value").arg(value));
@@ -70,7 +70,7 @@ bool validateField(const FieldIR& f, const QString& value, QString* normalized, 
         return true;
     }
 
-    for (const QChar c : v)
+    for (const QChar c : text)
     {
         if (c.unicode() < 0x20 || c.unicode() == 0x7f)
         {
@@ -78,28 +78,28 @@ bool validateField(const FieldIR& f, const QString& value, QString* normalized, 
         }
     }
 
-    if (f.required && v.trimmed().isEmpty())
+    if (f.required && text.trimmed().isEmpty())
     {
         return fail(QStringLiteral("is required"));
     }
 
-    if ((kind == u"combo" || kind == u"radio") && !(v.isEmpty() && !f.required) && !options.contains(v))
+    if ((kind == u"combo" || kind == u"radio") && !(text.isEmpty() && !f.required) && !options.contains(text))
     {
-        return fail(QStringLiteral("'%1' is not one of: %2").arg(v, options.join(u", ")));
+        return fail(QStringLiteral("'%1' is not one of: %2").arg(text, options.join(u", ")));
     }
 
-    if (!pattern.isEmpty() && !v.isEmpty())
+    if (!pattern.isEmpty() && !text.isEmpty())
     {
         const auto re = updraft::base::Regex::compile(pattern.toStdString());
-        if (!re || !re->matchesWhole(v.toStdString()))
+        if (!re || !re->matchesWhole(text.toStdString()))
         {
-            return fail(QStringLiteral("'%1' does not match %2").arg(v, pattern));
+            return fail(QStringLiteral("'%1' does not match %2").arg(text, pattern));
         }
     }
 
     if (normalized)
     {
-        *normalized = v;
+        *normalized = text;
     }
 
     return true;

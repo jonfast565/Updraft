@@ -23,10 +23,10 @@ public:
     // A bridge that is there: a pool, a user with rights on that pool, storage and bridge only, and the config.
     void usesABridge()
     {
-        ProxmoxSetupServer s;
-        s.o.bridge = "vmbr0";
+        ProxmoxSetupServer server;
+        server.o.bridge = "vmbr0";
         std::string why;
-        const auto made = s.setUp(s.config(), &why);
+        const auto made = server.setUp(server.config(), &why);
         REQUIRE_MESSAGE(made, why);
 
         for (const char* line :
@@ -36,20 +36,20 @@ public:
                  "pveum acl modify /sdn/zones/localnetwork/vmbr0 --users agent@pve --roles UpdraftNet"
              })
         {
-            REQUIRE_MESSAGE(s.did(line), line);
+            REQUIRE_MESSAGE(server.did(line), line);
         }
 
-        UPDRAFT_COMPARE(s.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
-        const auto c = AgentConfig::fromJson(*made, &why);
-        REQUIRE_MESSAGE(c, why);
-        UPDRAFT_COMPARE(c->vms.proxmox.token, std::string("agent@pve!updraft=0000aaaa-0001"));
-        UPDRAFT_COMPARE(c->vms.proxmox.node, std::string("pve1"));
-        UPDRAFT_COMPARE(c->vms.proxmox.url, std::string("https://localhost:8006"));
-        UPDRAFT_COMPARE(c->vms.networks.at("lab").proxmox, std::string("vmbr0"));
-        REQUIRE((c->vms.enabled && !c->netboot.enabled));
+        UPDRAFT_COMPARE(server.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
+        const auto config = AgentConfig::fromJson(*made, &why);
+        REQUIRE_MESSAGE(config, why);
+        UPDRAFT_COMPARE(config->vms.proxmox.token, std::string("agent@pve!updraft=0000aaaa-0001"));
+        UPDRAFT_COMPARE(config->vms.proxmox.node, std::string("pve1"));
+        UPDRAFT_COMPARE(config->vms.proxmox.url, std::string("https://localhost:8006"));
+        UPDRAFT_COMPARE(config->vms.networks.at("lab").proxmox, std::string("vmbr0"));
+        REQUIRE((config->vms.enabled && !config->netboot.enabled));
         UPDRAFT_COMPARE((*Json::parse(*made))["mine"].dump(), std::string("7")); // the rest of the config stays
 
-        for (const std::string& l : s.log)
+        for (const std::string& l : server.log)
         {
             REQUIRE(!Text::contains(l, "0000aaaa"));
         }
@@ -58,58 +58,58 @@ public:
     // Run again it keeps the token, adds nothing twice and gives the same config.
     void runsAgain()
     {
-        ProxmoxSetupServer s;
-        s.isolated();
+        ProxmoxSetupServer server;
+        server.isolated();
         std::string why;
-        const auto first = s.setUp(s.config(), &why);
+        const auto first = server.setUp(server.config(), &why);
         REQUIRE_MESSAGE(first, why);
-        const std::string net = s.interfaces();
-        s.changes.clear();
-        const auto second = s.setUp(*first, &why);
+        const std::string net = server.interfaces();
+        server.changes.clear();
+        const auto second = server.setUp(*first, &why);
         REQUIRE_MESSAGE(second, why);
         UPDRAFT_COMPARE(*second, *first);
-        UPDRAFT_COMPARE(s.interfaces(), net);
-        UPDRAFT_COMPARE(s.tokensMade, 1);
+        UPDRAFT_COMPARE(server.interfaces(), net);
+        UPDRAFT_COMPARE(server.tokensMade, 1);
 
-        for (const std::string& l : s.changes)
+        for (const std::string& l : server.changes)
         {
             REQUIRE_MESSAGE((l.starts_with("pveum role modify") || l.starts_with("pveum acl modify")), l);
         }
 
         // with a config that does not hold the token: only when told to replace it
-        REQUIRE(!s.setUp(s.config(), &why));
+        REQUIRE(!server.setUp(server.config(), &why));
         REQUIRE_MESSAGE(Text::contains(why, "--new-token"), why);
-        s.o.newToken = true;
-        const auto third = s.setUp(s.config(), &why);
+        server.o.newToken = true;
+        const auto third = server.setUp(server.config(), &why);
         REQUIRE_MESSAGE(third, why);
         REQUIRE(Text::contains(*third, "0000aaaa-0002"));
-        REQUIRE(s.did("pveum user token remove agent@pve updraft"));
+        REQUIRE(server.did("pveum user token remove agent@pve updraft"));
     }
 
     // An isolated bridge with NAT and the boot server on it.
     void makesAnIsolatedBridge()
     {
-        ProxmoxSetupServer s;
-        s.isolated();
+        ProxmoxSetupServer server;
+        server.isolated();
         std::string why;
-        const auto made = s.setUp(s.config(), &why);
+        const auto made = server.setUp(server.config(), &why);
         REQUIRE_MESSAGE(made, why);
-        UPDRAFT_COMPARE(s.changes.front(), std::string("ifup vmbr1"));
+        UPDRAFT_COMPARE(server.changes.front(), std::string("ifup vmbr1"));
         UPDRAFT_COMPARE(
-            s.interfaces(),
+            server.interfaces(),
             "auto lo\niface lo inet loopback\n"
             "\nauto vmbr1\niface vmbr1 inet static\n\taddress 10.20.0.1/24\n\tbridge-ports none\n\tbridge-stp off\n\tbridge-fd 0\n"
             "\tpost-up   echo 1 > /proc/sys/net/ipv4/ip_forward\n"
             "\tpost-up   iptables -t nat -A POSTROUTING -s '10.20.0.0/24' -o vmbr0 -j MASQUERADE\n"
             "\tpost-down iptables -t nat -D POSTROUTING -s '10.20.0.0/24' -o vmbr0 -j MASQUERADE\n");
-        UPDRAFT_COMPARE(*Fs::readFile(s.o.interfaces + ".before-updraft", 1000),
+        UPDRAFT_COMPARE(*Fs::readFile(server.o.interfaces + ".before-updraft", 1000),
                         std::string("auto lo\niface lo inet loopback\n"));
-        const Json n = (*Json::parse(*made))["netboot"];
-        UPDRAFT_COMPARE(n["dhcp_range"].dump(), std::string(R"(["10.20.0.128","10.20.0.254"])"));
-        UPDRAFT_COMPARE(n["dns"].dump(), std::string(R"(["192.168.1.1"])"));
-        UPDRAFT_COMPARE(n["ipxe"]["efi"]["name"].asString(), std::string("ipxe-amd64.efi"));
-        UPDRAFT_COMPARE(n["ipxe"].object().size(), std::size_t(3));
-        UPDRAFT_COMPARE(*Fs::readFile(s.dir.filePath("state/downloads/ipxe-arm64.efi"), 100), std::string("arm"));
+        const Json parsed = (*Json::parse(*made))["netboot"];
+        UPDRAFT_COMPARE(parsed["dhcp_range"].dump(), std::string(R"(["10.20.0.128","10.20.0.254"])"));
+        UPDRAFT_COMPARE(parsed["dns"].dump(), std::string(R"(["192.168.1.1"])"));
+        UPDRAFT_COMPARE(parsed["ipxe"]["efi"]["name"].asString(), std::string("ipxe-amd64.efi"));
+        UPDRAFT_COMPARE(parsed["ipxe"].object().size(), std::size_t(3));
+        UPDRAFT_COMPARE(*Fs::readFile(server.dir.filePath("state/downloads/ipxe-arm64.efi"), 100), std::string("arm"));
     }
 
     // Every refusal comes before the first change.
@@ -265,54 +265,54 @@ public:
 
         for (const auto& [expect, spoil] : cases)
         {
-            ProxmoxSetupServer s;
-            s.isolated();
-            spoil(s);
-            const std::string before = s.interfaces();
+            ProxmoxSetupServer server;
+            server.isolated();
+            spoil(server);
+            const std::string before = server.interfaces();
             std::string why;
-            Json config = *Json::parse(s.config());
+            Json config = *Json::parse(server.config());
 
             if (expect == "max_vms")
             {
                 config.set("vms", Json().set("max_vms", 0));
             }
 
-            REQUIRE_MESSAGE(!s.setUp(config.dump(), &why), expect);
+            REQUIRE_MESSAGE(!server.setUp(config.dump(), &why), expect);
             REQUIRE_MESSAGE(Text::contains(why, expect), (expect + " | " + why));
-            REQUIRE_MESSAGE(s.changes.empty(), expect);
-            UPDRAFT_COMPARE(s.interfaces(), before);
+            REQUIRE_MESSAGE(server.changes.empty(), expect);
+            UPDRAFT_COMPARE(server.interfaces(), before);
         }
 
-        ProxmoxSetupServer s;
+        ProxmoxSetupServer server;
         std::string why;
-        REQUIRE(!s.setUp("[]", &why));
-        REQUIRE(!s.setUp("{", &why));
+        REQUIRE(!server.setUp("[]", &why));
+        REQUIRE(!server.setUp("{", &why));
     }
 
     void dryRunAndFailure()
     {
-        ProxmoxSetupServer s;
-        s.isolated();
-        s.o.dryRun = true;
+        ProxmoxSetupServer server;
+        server.isolated();
+        server.o.dryRun = true;
         std::string why;
-        REQUIRE_MESSAGE(s.setUp(s.config(), &why), why);
-        REQUIRE(s.changes.empty());
-        UPDRAFT_COMPARE(s.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
-        REQUIRE(std::ranges::find(s.log, "ifup vmbr1") != s.log.end());
+        REQUIRE_MESSAGE(server.setUp(server.config(), &why), why);
+        REQUIRE(server.changes.empty());
+        UPDRAFT_COMPARE(server.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
+        REQUIRE(std::ranges::find(server.log, "ifup vmbr1") != server.log.end());
 
-        s.o.dryRun = false; // the bridge does not come up: the file is as it was, and nothing else was done
-        s.failing = "ifup";
-        REQUIRE(!s.setUp(s.config(), &why));
+        server.o.dryRun = false; // the bridge does not come up: the file is as it was, and nothing else was done
+        server.failing = "ifup";
+        REQUIRE(!server.setUp(server.config(), &why));
         UPDRAFT_COMPARE(why, std::string("ifup vmbr1: it broke"));
-        UPDRAFT_COMPARE(s.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
-        UPDRAFT_COMPARE(s.changes.size(), std::size_t(1));
+        UPDRAFT_COMPARE(server.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
+        UPDRAFT_COMPARE(server.changes.size(), std::size_t(1));
     }
 
     void subnets()
     {
-        const auto n = ProxmoxSetup::subnetFrom("192.168.7.200/24");
-        REQUIRE(n);
-        UPDRAFT_COMPARE(n->first + " " + n->last, std::string("192.168.7.1 192.168.7.127"));
+        const auto subnet = ProxmoxSetup::subnetFrom("192.168.7.200/24");
+        REQUIRE(subnet);
+        UPDRAFT_COMPARE(subnet->first + " " + subnet->last, std::string("192.168.7.1 192.168.7.127"));
 
         for (const char* bad :
         {

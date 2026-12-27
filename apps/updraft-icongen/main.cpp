@@ -24,9 +24,9 @@ int main(int argc, char** argv)
     {
         QImage sheet(1100, 420, QImage::Format_ARGB32);
         sheet.fill(Qt::transparent);
-        QPainter p(&sheet);
-        p.fillRect(0, 0, 550, 420, QColor(0xf5, 0xf5, 0xf7));
-        p.fillRect(550, 0, 550, 420, QColor(0x1e, 0x1e, 0x20));
+        QPainter painter(&sheet);
+        painter.fillRect(0, 0, 550, 420, QColor(0xf5, 0xf5, 0xf7));
+        painter.fillRect(550, 0, 550, 420, QColor(0x1e, 0x1e, 0x20));
 
         for (int half = 0; half < 2; ++half)
         {
@@ -35,18 +35,18 @@ int main(int argc, char** argv)
             {
                 const int x = half * 550 + 20 + (g % 8) * 64;
                 const int y = 20 + (g / 8) * 64;
-                p.drawPixmap(x, y, glyphPixmap(Glyph(g), 32, ink));
-                p.drawPixmap(x + 38, y + 8, glyphPixmap(Glyph(g), 16, ink));
+                painter.drawPixmap(x, y, glyphPixmap(Glyph(g), 32, ink));
+                painter.drawPixmap(x + 38, y + 8, glyphPixmap(Glyph(g), 16, ink));
             }
 
-            p.drawPixmap(half * 550 + 20, 220, brandMark(128));
-            p.drawPixmap(half * 550 + 160, 220, brandMark(32));
-            p.drawPixmap(half * 550 + 200, 220, brandMark(16));
-            p.drawPixmap(half * 550 + 160, 270, installerMark(32));
-            p.drawPixmap(half * 550 + 200, 270, installerMark(16));
+            painter.drawPixmap(half * 550 + 20, 220, brandMark(128));
+            painter.drawPixmap(half * 550 + 160, 220, brandMark(32));
+            painter.drawPixmap(half * 550 + 200, 220, brandMark(16));
+            painter.drawPixmap(half * 550 + 160, 270, installerMark(32));
+            painter.drawPixmap(half * 550 + 200, 270, installerMark(16));
         }
 
-        p.end();
+        painter.end();
         return sheet.save(args[1]) ? 0 : 1;
     }
 
@@ -70,8 +70,8 @@ int main(int argc, char** argv)
         QImage img(px, px, QImage::Format_ARGB32);
         img.fill(Qt::transparent);
         const int tile = margin && s >= 128 ? int(px * 824.0 / 1024.0) : px;
-        QPainter p(&img);
-        p.drawPixmap((px - tile) / 2, (px - tile) / 2, mark(tile));
+        QPainter painter(&img);
+        painter.drawPixmap((px - tile) / 2, (px - tile) / 2, mark(tile));
         return img;
     };
 

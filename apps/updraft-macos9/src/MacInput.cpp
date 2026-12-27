@@ -113,23 +113,23 @@ void MacInput::stop()
     while (s_out != s_in)
     {
         // what is held is let go, and what was only to come is not begun
-        const Step s = s_steps[s_out % kSteps];
+        const Step step = s_steps[s_out % kSteps];
         s_out = s_out + 1;
 
-        if (s.what == Do::Up && s_down)
+        if (step.what == Do::Up && s_down)
         {
-            post(mouseUp, s);
+            post(mouseUp, step);
         }
 
-        if (s.what == Do::Up && s_down)
+        if (step.what == Do::Up && s_down)
         {
             global<Byte>(kButtonState) = 0x80;
             s_down = false;
         }
 
-        if ((s.what == Do::Modifiers || s.what == Do::Key) && !(s.message >> 31))
+        if ((step.what == Do::Modifiers || step.what == Do::Key) && !(step.message >> 31))
         {
-            mark(s.code, false);
+            mark(step.code, false);
         }
     }
 }
@@ -287,19 +287,19 @@ const void* MacInput::layout()
         // Apple's smRoman and smScriptKeys
         constexpr short kRoman = 0;
         constexpr short kLayoutOfScript = 32;
-        Handle h = GetResource('KCHR', short(GetScriptVariable(kRoman, kLayoutOfScript)));
+        Handle handle = GetResource('KCHR', short(GetScriptVariable(kRoman, kLayoutOfScript)));
 
-        if (!h)
+        if (!handle)
         {
-            h = GetResource('KCHR', 0);
+            handle = GetResource('KCHR', 0);
         }
 
-        if (h)
+        if (handle)
         {
-            HLock(h);
+            HLock(handle);
         }
 
-        return h;
+        return handle;
     }();
     return keys ? *keys : nullptr;
 }
@@ -347,8 +347,8 @@ void MacInput::watchButton()
         global<short>(kMouse + 2)
     };
 
-    const Rect& b = s_button;
-    if (down && !s_wasDown && at.v >= b.top && at.v < b.bottom && at.h >= b.left && at.h < b.right)
+    const Rect& rect = s_button;
+    if (down && !s_wasDown && at.v >= rect.top && at.v < rect.bottom && at.h >= rect.left && at.h < rect.right)
     {
         s_pressed = true;
     }
@@ -365,21 +365,21 @@ void MacInput::play()
         return;
     }
 
-    Step s = s_steps[s_out % kSteps];
+    Step step = s_steps[s_out % kSteps];
     // The system's queue holds twenty and forgets the oldest. And a program that is busy sees a press later: until then
     // the button stays down, or a menu would be opened by a click.
     constexpr int kRoom = 8;
     constexpr unsigned long kLong = 32;
     constexpr unsigned long kShort = 3;
     constexpr unsigned long kBusy = 180;
-    const unsigned long held = s.at.v < global<short>(kMenuBarHeight) ? kLong : kShort;
+    const unsigned long held = step.at.v < global<short>(kMenuBarHeight) ? kLong : kShort;
 
-    if ((s.what == Do::Key || s.what == Do::Down) && queued() > kRoom)
+    if ((step.what == Do::Key || step.what == Do::Down) && queued() > kRoom)
     {
         return;
     }
 
-    if (s.what == Do::Up && queued(mouseDown) && now - s_clicked < kBusy)
+    if (step.what == Do::Up && queued(mouseDown) && now - s_clicked < kBusy)
     {
         s_next = now + held;
         return;
@@ -387,32 +387,32 @@ void MacInput::play()
 
     s_out = s_out + 1;
 
-    if (s.what == Do::Move)
+    if (step.what == Do::Move)
     {
         // a movement with the button up may be shortened
         while (!s_down && s_out != s_in && s_steps[s_out % kSteps].what == Do::Move)
         {
-            s = s_steps[s_out % kSteps];
+            step = s_steps[s_out % kSteps];
             s_out = s_out + 1;
         }
 
-        return moveTo(s.at);
+        return moveTo(step.at);
     }
 
-    if (s.what == Do::Modifiers)
+    if (step.what == Do::Modifiers)
     {
-        return mark(s.code, s.message >> 31);
+        return mark(step.code, step.message >> 31);
     }
 
-    if (s.what == Do::Key)
+    if (step.what == Do::Key)
     {
-        mark(s.code, s.message >> 31);
-        return post(s.message >> 31 ? keyDown : keyUp, s);
+        mark(step.code, step.message >> 31);
+        return post(step.message >> 31 ? keyDown : keyUp, step);
     }
 
-    s_down = s.what == Do::Down;
+    s_down = step.what == Do::Down;
     global<Byte>(kButtonState) = s_down ? 0 : 0x80;
-    post(s_down ? mouseDown : mouseUp, s);
+    post(s_down ? mouseDown : mouseUp, step);
 
     if (s_down)
     {

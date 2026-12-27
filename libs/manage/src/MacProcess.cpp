@@ -33,17 +33,18 @@ namespace updraft::manage
 #if !(defined(__linux__)) && (defined(__APPLE__))
 Process MacProcess::from(const kinfo_proc& k)
 {
-    Process p;
-    p.pid = std::uint64_t(k.kp_proc.p_pid);
-    p.parent = std::uint64_t(k.kp_eproc.e_ppid);
-    p.started = std::uint64_t(k.kp_proc.p_starttime.tv_sec) * 1000000U + std::uint64_t(k.kp_proc.p_starttime.tv_usec);
-    p.name = k.kp_proc.p_comm;
+    Process process;
+    process.pid = std::uint64_t(k.kp_proc.p_pid);
+    process.parent = std::uint64_t(k.kp_eproc.e_ppid);
+    process.started =
+        std::uint64_t(k.kp_proc.p_starttime.tv_sec) * 1000000U + std::uint64_t(k.kp_proc.p_starttime.tv_usec);
+    process.name = k.kp_proc.p_comm;
 
     char path[PROC_PIDPATHINFO_MAXSIZE];
     if (proc_pidpath(k.kp_proc.p_pid, path, sizeof path) > 0)
     {
         const std::string_view whole = path;
-        p.name = whole.substr(whole.rfind('/') + 1);
+        process.name = whole.substr(whole.rfind('/') + 1);
     }
 
     proc_taskinfo t{};
@@ -55,11 +56,11 @@ Process MacProcess::from(const kinfo_proc& k)
             mach_timebase_info(&b);
             return b;
         }();
-        p.cpuMs = std::uint64_t(double(t.pti_total_user + t.pti_total_system) * base.numer / base.denom / 1e6);
-        p.memory = t.pti_resident_size;
+        process.cpuMs = std::uint64_t(double(t.pti_total_user + t.pti_total_system) * base.numer / base.denom / 1e6);
+        process.memory = t.pti_resident_size;
     }
 
-    return p;
+    return process;
 }
 
 std::string MacProcess::arguments(int pid)

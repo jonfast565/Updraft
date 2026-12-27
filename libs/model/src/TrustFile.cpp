@@ -123,13 +123,13 @@ Json TrustFile::accountJson(const Account& a)
                               .set("x509", Crypto::toBase64(c.x509)));
     }
 
-    Json o = Json()
-                 .set("id", a.id)
-                 .set("kind", Account::kindName(a.kind))
-                 .set("may", strings(a.may))
-                 .set("certificates", std::move(certificates));
-    o.set("machines", a.allMachines ? Json("all") : strings(a.machines));
-    return a.label.empty() ? o : o.set("label", a.label);
+    Json json = Json()
+                    .set("id", a.id)
+                    .set("kind", Account::kindName(a.kind))
+                    .set("may", strings(a.may))
+                    .set("certificates", std::move(certificates));
+    json.set("machines", a.allMachines ? Json("all") : strings(a.machines));
+    return a.label.empty() ? json : json.set("label", a.label);
 }
 
 std::optional<TrustFile> TrustFile::parse(std::string_view text, std::string* why)
@@ -150,27 +150,27 @@ std::optional<TrustFile> TrustFile::parse(std::string_view text, std::string* wh
     }
 
     std::string bad;
-    const auto o = Json::parse(text, &bad);
+    const auto parsed = Json::parse(text, &bad);
 
-    if (!o)
+    if (!parsed)
     {
         return fail(bad);
     }
 
-    TrustFile f;
+    TrustFile file;
 
-    TrustFileReader r;
-    if (!r.file(*o, &f))
+    TrustFileReader reader;
+    if (!reader.file(*parsed, &file))
     {
-        return fail(r.bad);
+        return fail(reader.bad);
     }
 
-    if (bad = together(f); !bad.empty())
+    if (bad = together(file); !bad.empty())
     {
         return fail(bad);
     }
 
-    return f;
+    return file;
 }
 
 std::string TrustFile::dump() const
@@ -182,20 +182,20 @@ std::string TrustFile::dump() const
         all.push(accountJson(a));
     }
 
-    Json o = Json()
-                 .set("format", 1)
-                 .set("serial", serial)
-                 .set("issued", Time::toIso(issued))
-                 .set("accounts", std::move(all));
+    Json json = Json()
+                    .set("format", 1)
+                    .set("serial", serial)
+                    .set("issued", Time::toIso(issued))
+                    .set("accounts", std::move(all));
 
     if (!twoPersonActions.empty())
     {
-        o.set("require_cosign", strings(twoPersonActions));
+        json.set("require_cosign", strings(twoPersonActions));
     }
 
     if (!revoked.empty())
     {
-        o.set("revoked", strings(revoked));
+        json.set("revoked", strings(revoked));
     }
 
     Json kept = Json::Object{};
@@ -212,10 +212,10 @@ std::string TrustFile::dump() const
 
     if (kept.size() > 0)
     {
-        o.set("kept", std::move(kept));
+        json.set("kept", std::move(kept));
     }
 
-    return o.dump(1) + "\n";
+    return json.dump(1) + "\n";
 }
 
 std::string TrustFile::problem() const

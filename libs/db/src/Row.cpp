@@ -19,16 +19,16 @@ std::int64_t Row::integer(std::size_t i, std::int64_t def) const
         return def;
     }
 
-    const Value& v = m_values[i];
+    const Value& value = m_values[i];
 
-    if (const auto* n = std::get_if<std::int64_t>(&v))
+    if (const auto* number = std::get_if<std::int64_t>(&value))
     {
-        return *n;
+        return *number;
     }
 
-    if (const auto* d = std::get_if<double>(&v))
+    if (const auto* number = std::get_if<double>(&value))
     {
-        return static_cast<std::int64_t>(*d);
+        return static_cast<std::int64_t>(*number);
     }
 
     return std::strtoll(text(i).c_str(), nullptr, 10);
@@ -41,16 +41,16 @@ double Row::real(std::size_t i, double def) const
         return def;
     }
 
-    const Value& v = m_values[i];
+    const Value& value = m_values[i];
 
-    if (const auto* d = std::get_if<double>(&v))
+    if (const auto* number = std::get_if<double>(&value))
     {
-        return *d;
+        return *number;
     }
 
-    if (const auto* n = std::get_if<std::int64_t>(&v))
+    if (const auto* number = std::get_if<std::int64_t>(&value))
     {
-        return static_cast<double>(*n);
+        return static_cast<double>(*number);
     }
 
     return std::strtod(text(i).c_str(), nullptr);
@@ -68,13 +68,13 @@ Blob Row::blob(std::size_t i) const
         return {};
     }
 
-    if (const auto* b = std::get_if<Blob>(&m_values[i]))
+    if (const auto* blob = std::get_if<Blob>(&m_values[i]))
     {
-        return *b;
+        return *blob;
     }
 
-    const std::string s = text(i);
-    return Blob(s.begin(), s.end());
+    const std::string currentText = text(i);
+    return Blob(currentText.begin(), currentText.end());
 }
 
 int Row::indexOf(const std::string& name) const

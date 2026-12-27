@@ -50,7 +50,7 @@ bool Win9xHost::tell(const Notice& n)
 // On NT this client runs as the system or as an administrator, which says nothing about who is signed in.
 ComputerDetails Win9xHost::details() const
 {
-    ComputerDetails d;
+    ComputerDetails details;
 
     char text[256] = {};
     DWORD size = sizeof text;
@@ -58,19 +58,20 @@ ComputerDetails Win9xHost::details() const
         NtSystem::version() == 0 ? SystemDll::find<decltype(::GetUserNameA)>("advapi32.dll", "GetUserNameA") : nullptr;
     if (user && user(text, &size))
     {
-        d.user = text;
+        details.user = text;
     }
 
     const std::string processor = "HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0";
     for (const char* name : { "ProcessorNameString", "Identifier" })
     {
-        if (const auto said = WinRegistry().read(processor, name); said && said->type == REG_SZ && d.processor.empty())
+        if (const auto said = WinRegistry().read(processor, name);
+            said && said->type == REG_SZ && details.processor.empty())
         {
-            d.processor = said->bytes.c_str();
+            details.processor = said->bytes.c_str();
         }
     }
 
-    return d;
+    return details;
 }
 
 // By clusters: GetDiskFreeSpaceEx is not on the first Windows 95. Before Windows 95 OSR 2 a drive has at most 2 GB, so
@@ -128,8 +129,8 @@ std::string Win9xHost::programFolder()
 {
     char path[MAX_PATH];
     const DWORD n = GetModuleFileNameA(nullptr, path, sizeof path);
-    const std::string s(path, n);
-    return s.substr(0, s.rfind('\\'));
+    const std::string text(path, n);
+    return text.substr(0, text.rfind('\\'));
 }
 
 // NT lets a program that runs be renamed out of the way.
@@ -184,9 +185,9 @@ std::vector<legacy::Host::Listed> Win9xHost::list(const std::string& folder)
 {
     std::vector<Listed> out;
     WIN32_FIND_DATAA f;
-    const HANDLE h = FindFirstFileA(paths().join(folder, "*").c_str(), &f);
+    const HANDLE handle = FindFirstFileA(paths().join(folder, "*").c_str(), &f);
 
-    if (h == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
         return out;
     }
@@ -208,31 +209,33 @@ std::vector<legacy::Host::Listed> Win9xHost::list(const std::string& folder)
             f.cFileName, whole(f.nFileSizeHigh, f.nFileSizeLow),
             whole(LONG(f.ftLastWriteTime.dwHighDateTime), f.ftLastWriteTime.dwLowDateTime)
         });
-    } while (FindNextFileA(h, &f));
+    } while (FindNextFileA(handle, &f));
 
-    FindClose(h);
+    FindClose(handle);
     return out;
 }
 
 // Looked at once it is open, so nobody can put a link there in between.
 std::unique_ptr<legacy::Stream> Win9xHost::openLog(const std::string& path)
 {
-    const HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                                 NtSystem::version() >= 5 ? FILE_FLAG_OPEN_REPARSE_POINT : 0, nullptr);
+    const HANDLE handle =
+        CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                    NtSystem::version() >= 5 ? FILE_FLAG_OPEN_REPARSE_POINT : 0, nullptr);
 
-    if (h == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
         return nullptr;
     }
 
     BY_HANDLE_FILE_INFORMATION i = {};
-    const bool plain = GetFileType(h) == FILE_TYPE_DISK && GetFileInformationByHandle(h, &i) && i.nNumberOfLinks <= 1 &&
+    const bool plain = GetFileType(handle) == FILE_TYPE_DISK && GetFileInformationByHandle(handle, &i) &&
+                       i.nNumberOfLinks <= 1 &&
                        !(i.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
-    const int fd = plain ? _open_osfhandle(reinterpret_cast<std::intptr_t>(h), _O_RDONLY | _O_BINARY) : -1;
+    const int fd = plain ? _open_osfhandle(reinterpret_cast<std::intptr_t>(handle), _O_RDONLY | _O_BINARY) : -1;
 
     if (fd < 0)
     {
-        CloseHandle(h);
+        CloseHandle(handle);
         return nullptr;
     }
 
@@ -241,8 +244,8 @@ std::unique_ptr<legacy::Stream> Win9xHost::openLog(const std::string& path)
 
 std::string Win9xHost::realPath(const std::string& folder) const
 {
-    const std::string s = Win::shortPath(folder);
-    return s.empty() ? folder : s;
+    const std::string shortPath = Win::shortPath(folder);
+    return shortPath.empty() ? folder : shortPath;
 }
 
 std::string Win9xHost::printed(const std::string& output) const
@@ -259,10 +262,10 @@ std::string Win9xHost::printed(const std::string& output) const
 
 std::string Win9xHost::systemVersion() const
 {
-    const DWORD v = GetVersion();
-    const bool nt = !(v & 0x80000000);
-    const std::string number = std::to_string(v & 0xff) + "." + std::to_string(v >> 8 & 0xff);
-    return nt ? number + "." + std::to_string(v >> 16) : number;
+    const DWORD version = GetVersion();
+    const bool nt = !(version & 0x80000000);
+    const std::string number = std::to_string(version & 0xff) + "." + std::to_string(version >> 8 & 0xff);
+    return nt ? number + "." + std::to_string(version >> 16) : number;
 }
 
 std::unique_ptr<legacy::Stream> Win9xHost::connect(const std::string& server, int port, std::string* why)
@@ -323,7 +326,7 @@ std::string Win9xHost::distrust(const std::string& folder)
 
 Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest& request, bool minimized)
 {
-    Ended e;
+    Ended ended;
     STARTUPINFOA si = {};
     PROCESS_INFORMATION pi = {};
     si.cb = sizeof si;
@@ -331,21 +334,21 @@ Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest& request, b
     si.wShowWindow = minimized ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL;
     const NtJob job;
     const UINT mode = SetErrorMode(0); // a started program gets the usual error messages, not this one's silence
-    e.started =
+    ended.started =
         CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | (job ? CREATE_SUSPENDED : 0),
                        nullptr, request.start().c_str(), &si, &pi) != 0;
 
-    if (!e.started)
+    if (!ended.started)
     {
-        e.error = GetLastError() == ERROR_ELEVATION_REQUIRED ? "It needs an administrator"
-                                                             : Win::error("Could not be started");
+        ended.error = GetLastError() == ERROR_ELEVATION_REQUIRED ? "It needs an administrator"
+                                                                 : Win::error("Could not be started");
     }
 
     SetErrorMode(mode);
 
-    if (!e.started)
+    if (!ended.started)
     {
-        return e;
+        return ended;
     }
 
     const bool whole = job.add(pi.hProcess);
@@ -359,25 +362,25 @@ Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest& request, b
 
     if (!request.attended)
     {
-        e.inTime = NtSystem::ended(pi.hProcess, DWORD(request.timeoutSeconds) * 1000);
+        ended.inTime = NtSystem::ended(pi.hProcess, DWORD(request.timeoutSeconds) * 1000);
 
         // Windows 95 has no way to stop what the program itself started
-        if (!e.inTime && whole)
+        if (!ended.inTime && whole)
         {
             job.end();
         }
-        else if (!e.inTime)
+        else if (!ended.inTime)
         {
             TerminateProcess(pi.hProcess, 1);
         }
-        else if (!GetExitCodeProcess(pi.hProcess, &e.code))
+        else if (!GetExitCodeProcess(pi.hProcess, &ended.code))
         {
-            e.code = DWORD(-1);
+            ended.code = DWORD(-1);
         }
     }
 
     CloseHandle(pi.hProcess);
-    return e;
+    return ended;
 }
 
 RunResult Win9xHost::run(const RunRequest& request)
@@ -407,8 +410,9 @@ RunResult Win9xHost::runInstalled(const RunRequest& request)
         }
     }
 
-    const RunResult r = run(request);
-    return r.end == RunResult::End::Unknown ? RunResult{ r.end, -1, "Windows cannot tell how it ended" } : r;
+    const RunResult result = run(request);
+    return result.end == RunResult::End::Unknown ? RunResult{ result.end, -1, "Windows cannot tell how it ended" }
+                                                 : result;
 }
 
 legacy::ProxySettings Win9xHost::proxies() const
@@ -563,12 +567,12 @@ RunResult Win9xHost::runScript(const RunRequest& request)
         return failed(why);
     }
 
-    const Ended e =
+    const Ended ended =
         start(commandCom() + " /E:4096 /C " + (request.output.empty() ? wrapper : outer), request, !request.attended);
 
-    if (!e.started)
+    if (!ended.started)
     {
-        return failed(e.error);
+        return failed(ended.error);
     }
 
     if (request.attended)
@@ -576,7 +580,7 @@ RunResult Win9xHost::runScript(const RunRequest& request)
         return { RunResult::End::Unknown, -1, {} };
     }
 
-    if (!e.inTime)
+    if (!ended.inTime)
     {
         return { RunResult::End::TimedOut, -1, {} };
     }

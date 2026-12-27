@@ -6,7 +6,7 @@
 
 std::optional<Product> Product::of(const updraft::base::Json& p)
 {
-    Product r
+    Product product
     {
         p["product"].asString(),
         p["installed"].asString(),
@@ -18,42 +18,42 @@ std::optional<Product> Product::of(const updraft::base::Json& p)
         p["delivery"].asString()
     };
 
-    if (r.product.empty() || !FleetFields::plainText(r.product, 100))
+    if (product.product.empty() || !FleetFields::plainText(product.product, 100))
     {
         return std::nullopt;
     }
 
-    if (!r.installed.empty() && !updraft::base::Version::parse(r.installed))
+    if (!product.installed.empty() && !updraft::base::Version::parse(product.installed))
     {
         return std::nullopt;
     }
 
-    if (!r.mode.empty() && !oneOf(r.mode, kModes))
+    if (!product.mode.empty() && !oneOf(product.mode, kModes))
     {
         return std::nullopt;
     }
 
-    if (!r.delivery.empty() && r.delivery != "vendor")
+    if (!product.delivery.empty() && product.delivery != "vendor")
     {
         return std::nullopt;
     }
 
-    if (r.ready.empty())
+    if (product.ready.empty())
     {
-        r.reason.clear();
-        r.at.clear();
-        return r;
+        product.reason.clear();
+        product.at.clear();
+        return product;
     }
 
-    if (!updraft::base::Version::parse(r.ready) || !oneOf(r.reason, kReasons))
-    {
-        return std::nullopt;
-    }
-
-    if (!r.at.empty() && !FleetFields::isoTime(r.at))
+    if (!updraft::base::Version::parse(product.ready) || !oneOf(product.reason, kReasons))
     {
         return std::nullopt;
     }
 
-    return r;
+    if (!product.at.empty() && !FleetFields::isoTime(product.at))
+    {
+        return std::nullopt;
+    }
+
+    return product;
 }

@@ -13,19 +13,19 @@ std::string Gen::text()
         "/", "%"
     };
 
-    std::string s;
+    std::string text;
 
     for (int i = int(m_rng.bounded(6)); i > 0; --i)
     {
-        s += pieces[m_rng.bounded(int(std::size(pieces)))];
+        text += pieces[m_rng.bounded(int(std::size(pieces)))];
     }
 
-    return s;
+    return text;
 }
 
 updraft::base::XmlElement Gen::tree(int depth)
 {
-    updraft::base::XmlElement e
+    updraft::base::XmlElement element
     {
         name(),
         {},
@@ -35,27 +35,27 @@ updraft::base::XmlElement Gen::tree(int depth)
 
     for (int i = int(m_rng.bounded(3)); i > 0; --i)
     {
-        std::string k = name() + std::to_string(i); // attribute names must be unique
-        e.attributes.emplace_back(k, text());
+        std::string currentText = name() + std::to_string(i); // attribute names must be unique
+        element.attributes.emplace_back(currentText, text());
     }
 
     if (depth > 0 && m_rng.bounded(2))
     {
         for (int i = int(m_rng.bounded(4)); i > 0; --i)
         {
-            e.children.push_back(tree(depth - 1));
+            element.children.push_back(tree(depth - 1));
         }
     }
     else
     {
-        e.text = text();
+        element.text = text();
 
         // a leading / trailing space would read back the same, but text that is only white space is indentation
-        if (!e.text.empty() && e.text.find_first_not_of(" \t\n") == std::string::npos)
+        if (!element.text.empty() && element.text.find_first_not_of(" \t\n") == std::string::npos)
         {
-            e.text += "x";
+            element.text += "x";
         }
     }
 
-    return e;
+    return element;
 }

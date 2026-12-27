@@ -26,13 +26,13 @@ using namespace updraft;
 
 Rig::Rig(fleet::DesktopGrant::Scope scope)
 {
-    fleet::DesktopGrant g;
-    g.session = fleet::DesktopGrant::newSession();
-    g.scope = scope;
-    g.minutes = 20;
-    g.viewerKey = base::Crypto::randomBytes(32);
-    g.relay = "wss://fleet.example.com:8445";
-    const auto built = fleet::CommandBuilder::buildDesktop(g, machine, now, 0, 15);
+    fleet::DesktopGrant grant;
+    grant.session = fleet::DesktopGrant::newSession();
+    grant.scope = scope;
+    grant.minutes = 20;
+    grant.viewerKey = base::Crypto::randomBytes(32);
+    grant.relay = "wss://fleet.example.com:8445";
+    const auto built = fleet::CommandBuilder::buildDesktop(grant, machine, now, 0, 15);
     REQUIRE_MESSAGE(built.command, built.error);
     command = *built.command;
     command.account = alex.id();
@@ -40,8 +40,8 @@ Rig::Rig(fleet::DesktopGrant::Scope scope)
 
 base::Json Rig::offer() const
 {
-    base::Json o;
-    return o.set("id", command.id)
+    base::Json json;
+    return json.set("id", command.id)
         .set("stage", "offered")
         .set("command", test::Operators::sign(command, alex))
         .set("trust", accounts({ &alex }))

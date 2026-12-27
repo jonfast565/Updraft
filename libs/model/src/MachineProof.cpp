@@ -48,10 +48,10 @@ std::string MachineProof::signedText(const Request& r, std::string_view realm) c
 
 std::string MachineProof::header(const Request& r, std::string_view realm, std::string_view secretKey) const
 {
-    const auto s = Signature::make(DocumentKind::Proof, signedText(r, realm), secretKey);
-    return s ? std::string(kScheme) + machine + '.' + run + '.' + std::to_string(counter) + '.' +
-                   Base64Url::encode(s->signature)
-             : std::string();
+    const auto signature = Signature::make(DocumentKind::Proof, signedText(r, realm), secretKey);
+    return signature ? std::string(kScheme) + machine + '.' + run + '.' + std::to_string(counter) + '.' +
+                           Base64Url::encode(signature->signature)
+                     : std::string();
 }
 
 std::optional<MachineProof> MachineProof::parse(std::string_view header)
@@ -68,13 +68,14 @@ std::optional<MachineProof> MachineProof::parse(std::string_view header)
         return std::nullopt;
     }
 
-    const std::string& n = parts[2];
+    const std::string& part = parts[2];
     const auto matches = [](char c)
     {
         return c >= '0' && c <= '9';
     };
 
-    const bool number = !n.empty() && n.size() <= 15 && n[0] != '0' && std::all_of(n.begin(), n.end(), matches);
+    const bool number =
+        !part.empty() && part.size() <= 15 && part[0] != '0' && std::all_of(part.begin(), part.end(), matches);
     const auto signature = Base64Url::decode(parts[3], Crypto::kSignatureBytes);
 
     if (!number || !signature || signature->size() != Crypto::kSignatureBytes)
@@ -82,17 +83,17 @@ std::optional<MachineProof> MachineProof::parse(std::string_view header)
         return std::nullopt;
     }
 
-    MachineProof p;
-    p.machine = parts[0];
-    p.run = parts[1];
+    MachineProof proof;
+    proof.machine = parts[0];
+    proof.run = parts[1];
 
-    for (const char c : n)
+    for (const char c : part)
     {
-        p.counter = p.counter * 10 + (c - '0');
+        proof.counter = proof.counter * 10 + (c - '0');
     }
 
-    p.m_signature = *signature;
-    return p;
+    proof.m_signature = *signature;
+    return proof;
 }
 
 bool MachineProof::by(std::string_view publicKey, const Request& r, std::string_view realm) const

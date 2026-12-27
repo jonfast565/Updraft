@@ -26,15 +26,15 @@ public:
     Json grant(const std::string& id, const std::string& secret, std::int64_t number = 0,
                Grant::Kind kind = Grant::Kind::Release) const
     {
-        Grant g;
-        g.package = id;
-        g.number = number ? number : editor.nextNumber(id, now);
-        g.issued = f.start;
-        g.kind = kind;
+        Grant currentGrant;
+        currentGrant.package = id;
+        currentGrant.number = number ? number : editor.nextNumber(id, now);
+        currentGrant.issued = f.start;
+        currentGrant.kind = kind;
         return Json()
             .set("do", "grant")
-            .set("text", g.dump())
-            .set("signatures", Signatures::file(DocumentKind::Grant, g.dump(), secret));
+            .set("text", currentGrant.dump())
+            .set("signatures", Signatures::file(DocumentKind::Grant, currentGrant.dump(), secret));
     }
 
     std::string make(std::vector<Json> changes)
@@ -70,12 +70,12 @@ public:
                                     .set("summary", "Web browser"))
         }),
                  "");
-        const auto* p = editor.catalog().find("firefox");
-        REQUIRE(p);
-        CHECK((p->name == "Firefox" && p->approval && p->category == "browsers"));
+        const auto* found = editor.catalog().find("firefox");
+        REQUIRE(found);
+        CHECK((found->name == "Firefox" && found->approval && found->category == "browsers"));
         CHECK_EQ(make({ describe("firefox", Json().set("summary", Json()).set("approval", false)) }), "");
-        p = editor.catalog().find("firefox");
-        CHECK((p->summary.empty() && !p->approval && p->name == "Firefox"));
+        found = editor.catalog().find("firefox");
+        CHECK((found->summary.empty() && !found->approval && found->name == "Firefox"));
         CHECK_EQ(make(
         {
             change("collection")
@@ -135,10 +135,10 @@ public:
     {
         const CatalogEditor kept = editor;
         const Trust before = trust;
-        TestFleet g;
-        const std::string ann = g.person("ann", { "grant" });
-        const std::string ben = g.person("ben", { "grant" });
-        trust = g.trust();
+        TestFleet fleet;
+        const std::string ann = fleet.person("ann", { "grant" });
+        const std::string ben = fleet.person("ben", { "grant" });
+        trust = fleet.trust();
         const Json old = grant("left", ann);
         CHECK_EQ(make({ old }), "");
         CHECK_EQ(make({ grant("left", ben, 0, Grant::Kind::Withdrawn) }), "");
@@ -147,8 +147,8 @@ public:
             return a.id == "ben";
         };
 
-        std::erase_if(g.file.accounts, hasId);
-        trust = g.trust();
+        std::erase_if(fleet.file.accounts, hasId);
+        trust = fleet.trust();
         CHECK_EQ(make({ old }), "the grant for left is not newer than the one that is there");
         editor = kept;
         trust = before;

@@ -86,8 +86,8 @@ std::string StaticLayout::under(const std::string& base, const std::string& rela
         encoded += (encoded.empty() ? "" : "/") + encodeSegment(seg);
     }
 
-    const auto r = base::Url::resolve(*root, encoded);
-    return r ? r->toString() : std::string();
+    const auto resolved = base::Url::resolve(*root, encoded);
+    return resolved ? resolved->toString() : std::string();
 }
 
 std::string StaticLayout::assetUrl(const std::string& base, const std::string& product, const std::string& tag,
@@ -106,9 +106,9 @@ std::string StaticLayout::indexJson(const std::string& tag,
         list.push(Json().set("name", name).set("size", size));
     }
 
-    Json o;
-    o.set("tag", tag).set("published", base::Time::toIso(base::Time::now())).set("assets", std::move(list));
-    return o.dump(4) + "\n";
+    Json json;
+    json.set("tag", tag).set("published", base::Time::toIso(base::Time::now())).set("assets", std::move(list));
+    return json.dump(4) + "\n";
 }
 
 bool StaticLayout::writeRelease(const std::string& root, const std::string& product, const std::string& tag,
@@ -146,10 +146,10 @@ bool StaticLayout::writeRelease(const std::string& root, const std::string& prod
         {
             for (const Json& v : (*doc)["assets"].array())
             {
-                if (const std::string& n = v["name"].asString();
-                    validSegment(n) && std::filesystem::exists(base::Fs::path(dir + "/" + n), ec))
+                if (const std::string& name = v["name"].asString();
+                    validSegment(name) && std::filesystem::exists(base::Fs::path(dir + "/" + name), ec))
                 {
-                    listed[n] = v["size"].asInt();
+                    listed[name] = v["size"].asInt();
                 }
             }
         }

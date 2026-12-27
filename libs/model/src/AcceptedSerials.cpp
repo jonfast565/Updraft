@@ -18,14 +18,14 @@ bool AcceptedSerials::restore(std::string_view saved)
         return true;
     }
 
-    const auto o = Json::parse(saved);
+    const auto parsed = Json::parse(saved);
 
-    if (!o || (*o)["format"].integer() != 1 || !(*o)["accounts"].isObject())
+    if (!parsed || (*parsed)["format"].integer() != 1 || !(*parsed)["accounts"].isObject())
     {
         return false;
     }
 
-    for (const auto& [account, e] : (*o)["accounts"].object())
+    for (const auto& [account, e] : (*parsed)["accounts"].object())
     {
         const auto serial = e["serial"].integer();
 
@@ -37,7 +37,7 @@ bool AcceptedSerials::restore(std::string_view saved)
         next.m_by[account] = { *serial, e["sha256"].asString() };
     }
 
-    next.m_last = (*o)["last"].asString();
+    next.m_last = (*parsed)["last"].asString();
 
     if (!next.m_by.contains(next.m_last))
     {
@@ -70,8 +70,8 @@ std::string AcceptedSerials::toJson() const
 
 bool AcceptedSerials::counts(const std::string& account, const Trust& trust, std::string_view machineId) const
 {
-    const Account* a = trust.file() ? trust.file()->find(account) : nullptr;
-    return a && a->allows(m_right) && a->covers(machineId);
+    const Account* found = trust.file() ? trust.file()->find(account) : nullptr;
+    return found && found->allows(m_right) && found->covers(machineId);
 }
 
 bool AcceptedSerials::lastCounts(const Trust& trust, std::string_view machineId) const
@@ -132,14 +132,14 @@ void AcceptedSerials::accept(const std::string& account, std::int64_t serial, co
 
 std::string AcceptedSerials::admit(const Offered& d, const Trust& trust, std::string_view machineId, const Save& save)
 {
-    const Verdict v = judge(d.serial, d.sha256, trust, machineId);
+    const Verdict verdict = judge(d.serial, d.sha256, trust, machineId);
 
-    if (v == Verdict::Older)
+    if (verdict == Verdict::Older)
     {
         return d.name + " is older than one that was already used here";
     }
 
-    if (v == Verdict::Conflict)
+    if (verdict == Verdict::Conflict)
     {
         return d.name + " changed without a new number";
     }

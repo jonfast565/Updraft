@@ -15,70 +15,70 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json& entry, const Tr
                                                      const std::vector<Certificate>& roots,
                                                      const std::vector<std::string>& mine)
 {
-    EnrolledMachine m;
-    m.machine = entry["machine"].asString();
-    m.access = entry["access"].asString();
-    m.enrolled = entry["enrolled"].asString();
-    m.asked = entry["asked"].asString();
+    EnrolledMachine machine;
+    machine.machine = entry["machine"].asString();
+    machine.access = entry["access"].asString();
+    machine.enrolled = entry["enrolled"].asString();
+    machine.asked = entry["asked"].asString();
     const auto key = Crypto::fromBase64(entry["key"].asString(), Crypto::kPublicKeyBytes);
 
-    if (!key || !MachineKey::validId(m.machine) || entry["chain"].size() > MachineKey::kMaxChain)
+    if (!key || !MachineKey::validId(machine.machine) || entry["chain"].size() > MachineKey::kMaxChain)
     {
         return std::nullopt;
     }
 
-    m.key = *key;
+    machine.key = *key;
     std::vector<MachineKey> chain;
 
     for (const Json& one : entry["chain"].array())
     {
-        if (auto k = MachineKey::parse(one.asString(), nullptr))
+        if (auto parsedKey = MachineKey::parse(one.asString(), nullptr))
         {
-            chain.push_back(std::move(*k));
+            chain.push_back(std::move(*parsedKey));
         }
     }
 
     if (const auto vouch = MachineVouch::parse(entry["vouch"].asString(), nullptr);
-        vouch && vouch->machine() == m.machine)
+        vouch && vouch->machine() == machine.machine)
     {
-        m.note = vouch->problem(trust, roots);
+        machine.note = vouch->problem(trust, roots);
 
-        if (m.note.empty())
+        if (machine.note.empty())
         {
-            m.by = vouch->by();
-            m.name = vouch->name();
-            const Account* who = trust.file() ? trust.file()->find(m.by) : nullptr;
-            m.byName = who && !who->label.empty() ? who->label : m.by;
-            m.keys = MachineKey::since(vouch->key(), m.machine, chain);
-            m.standing = m.keys.back() == m.key ? Standing::Vouched : Standing::Broken;
+            machine.by = vouch->by();
+            machine.name = vouch->name();
+            const Account* who = trust.file() ? trust.file()->find(machine.by) : nullptr;
+            machine.byName = who && !who->label.empty() ? who->label : machine.by;
+            machine.keys = MachineKey::since(vouch->key(), machine.machine, chain);
+            machine.standing = machine.keys.back() == machine.key ? Standing::Vouched : Standing::Broken;
 
-            if (m.standing == Standing::Broken)
+            if (machine.standing == Standing::Broken)
             {
-                m.keys.clear();
+                machine.keys.clear();
             }
 
-            return m;
+            return machine;
         }
     }
 
     // The check value was made over the first key, which is where the chain begins.
     const std::string& code = entry["code"].asString();
     const std::string& check = entry["check"].asString();
-    const bool whole = !chain.empty() && chain.front().machine() == m.machine &&
-                       MachineKey::latest(chain.front().key(), m.machine, chain) == m.key;
+    const bool whole = !chain.empty() && chain.front().machine() == machine.machine &&
+                       MachineKey::latest(chain.front().key(), machine.machine, chain) == machine.key;
     const auto matches = [&](const std::string& k)
     {
         const std::string secret = EnrolCode::secretFor(code, k);
-        return !secret.empty() && EnrolCode::checks(check, secret, m.machine, chain.front().key());
+        return !secret.empty() && EnrolCode::checks(check, secret, machine.machine, chain.front().key());
     };
 
     if (whole && std::ranges::any_of(mine, matches))
     {
-        m.standing = Standing::Fits;
-        m.keys = MachineKey::since(chain.front().key(), m.machine, chain);
+        machine.standing = Standing::Fits;
+        machine.keys = MachineKey::since(chain.front().key(), machine.machine, chain);
     }
 
-    return m;
+    return machine;
 }
 
 } // namespace updraft::certs

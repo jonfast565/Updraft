@@ -101,19 +101,19 @@ public:
     void basicScriptCompilesForEveryTarget()
     {
         UPDRAFT_FETCH(std::string, target);
-        CompileOptions o;
-        o.target = *Target::parse(target);
-        o.payloadDir = kData + "/golden/payload";
-        const auto r = compileFile(kData + "/golden/basic.uds", o);
+        CompileOptions options;
+        options.target = *Target::parse(target);
+        options.payloadDir = kData + "/golden/payload";
+        const auto compiled = compileFile(kData + "/golden/basic.uds", options);
         std::string msgs;
 
-        for (const auto& d : r.diagnostics)
+        for (const auto& d : compiled.diagnostics)
         {
             msgs += d.toString() + '\n';
         }
 
-        REQUIRE_MESSAGE(r.ok(), (msgs).c_str());
-        ::updraft::base::Json j = r.program->toJson();
+        REQUIRE_MESSAGE(compiled.ok(), (msgs).c_str());
+        ::updraft::base::Json j = compiled.program->toJson();
         ::updraft::base::Json src = ::updraft::test::JsonOps::array();
 
         for (const auto& s : j["sources"])
@@ -128,13 +128,13 @@ public:
 
     void errorScript()
     {
-        CompileOptions o;
-        o.target = *Target::parse("linux-x64");
-        const auto r = compileFile(kData + "/golden/errors.uds", o);
-        REQUIRE(!r.ok());
+        CompileOptions options;
+        options.target = *Target::parse("linux-x64");
+        const auto compiled = compileFile(kData + "/golden/errors.uds", options);
+        REQUIRE(!compiled.ok());
         std::string text;
 
-        for (const auto& d : r.diagnostics)
+        for (const auto& d : compiled.diagnostics)
         {
             text += baseName(d.toString()) + '\n';
         }
@@ -144,23 +144,23 @@ public:
 
     void compilingIsDeterministic()
     {
-        CompileOptions o;
-        o.target = *Target::parse("macos-arm64");
-        o.payloadDir = kData + "/golden/payload";
-        const auto a = compileFile(kData + "/golden/basic.uds", o);
-        const auto b = compileFile(kData + "/golden/basic.uds", o);
-        UPDRAFT_COMPARE(a.program->dump(), b.program->dump());
+        CompileOptions options;
+        options.target = *Target::parse("macos-arm64");
+        options.payloadDir = kData + "/golden/payload";
+        const auto compiled = compileFile(kData + "/golden/basic.uds", options);
+        const auto otherCompiled = compileFile(kData + "/golden/basic.uds", options);
+        UPDRAFT_COMPARE(compiled.program->dump(), otherCompiled.program->dump());
     }
 
     // Truncated and corrupted input must yield diagnostics, never a crash or a hang.
     void truncatedInputNeverCrashes()
     {
         const std::string src = readAll(kData + "/golden/basic.uds") + readAll(kData + "/golden/errors.uds");
-        CompileOptions o;
+        CompileOptions options;
         for (int cut = 0; cut <= std::ssize(src); ++cut)
         {
-            const auto r = compileSource("fuzz.uds", src.substr(0, cut), o);
-            REQUIRE_MESSAGE((r.ok() || !r.diagnostics.empty()),
+            const auto compiled = compileSource("fuzz.uds", src.substr(0, cut), options);
+            REQUIRE_MESSAGE((compiled.ok() || !compiled.diagnostics.empty()),
                             (::updraft::base::Text::qtArg(std::string("cut %1"), std::to_string(cut))).c_str());
         }
     }
@@ -169,35 +169,35 @@ public:
     {
         const std::string base = readAll(kData + "/golden/basic.uds");
         ::updraft::test::Random rng(1234);
-        CompileOptions o;
+        CompileOptions options;
         for (int iter = 0; iter < 1500; ++iter)
         {
-            std::string s = base;
+            std::string text = base;
 
             const int edits = 1 + int(rng.bounded(6u));
-            for (int e = 0; e < edits && !s.empty(); ++e)
+            for (int e = 0; e < edits && !text.empty(); ++e)
             {
-                const int pos = int(rng.bounded(std::uint32_t(s.size())));
+                const int pos = int(rng.bounded(std::uint32_t(text.size())));
                 switch (rng.bounded(4u))
                 {
                 case 0:
-                    s[pos] = char(rng.bounded(256u));
+                    text[pos] = char(rng.bounded(256u));
                     break;
                 case 1:
-                    s.insert(pos, 1, char(rng.bounded(256u)));
+                    text.insert(pos, 1, char(rng.bounded(256u)));
                     break;
                 case 2:
-                    s.erase(pos, 1 + int(rng.bounded(8u)));
+                    text.erase(pos, 1 + int(rng.bounded(8u)));
                     break;
                 default:
-                    s.insert(pos, ::updraft::test::TextOps::mid(std::string("\"$\\${!;/*\n"), int(rng.bounded(10u)),
-                                                                1 + int(rng.bounded(3u))));
+                    text.insert(pos, ::updraft::test::TextOps::mid(std::string("\"$\\${!;/*\n"), int(rng.bounded(10u)),
+                                                                   1 + int(rng.bounded(3u))));
                     break;
                 }
             }
 
-            const auto r = compileSource("fuzz.uds", s, o);
-            REQUIRE_MESSAGE((r.ok() || !r.diagnostics.empty()),
+            const auto compiled = compileSource("fuzz.uds", text, options);
+            REQUIRE_MESSAGE((compiled.ok() || !compiled.diagnostics.empty()),
                             (::updraft::base::Text::qtArg(std::string("iteration %1"), std::to_string(iter))).c_str());
         }
     }
@@ -205,25 +205,25 @@ public:
     void randomBinaryNeverCrashes()
     {
         ::updraft::test::Random rng(99);
-        CompileOptions o;
+        CompileOptions options;
         for (int iter = 0; iter < 300; ++iter)
         {
-            std::string s(int(rng.bounded(400u)), '\0');
+            std::string text(int(rng.bounded(400u)), '\0');
 
-            for (char& c : s)
+            for (char& c : text)
             {
                 c = char(rng.bounded(256u));
             }
 
-            (void)compileSource("bin.uds", s, o);
+            (void)compileSource("bin.uds", text, options);
         }
     }
 
     void hostileSizes()
     {
-        CompileOptions o;
+        CompileOptions options;
         // very long line
-        REQUIRE(!compileSource("x.uds", "Name \"" + std::string(100000, 'a') + "\"\n", o).ok());
+        REQUIRE(!compileSource("x.uds", "Name \"" + std::string(100000, 'a') + "\"\n", options).ok());
         // deep nesting of blocks
         std::string deep = "Function f\n";
 
@@ -232,7 +232,7 @@ public:
             deep += "${If} $0 == 1\n";
         }
 
-        REQUIRE(!compileSource("x.uds", deep, o).ok());
+        REQUIRE(!compileSource("x.uds", deep, options).ok());
         // macro bomb: each level doubles
         std::string bomb = "!macro M0\nDetailPrint \"x\"\n!macroend\n";
 
@@ -243,8 +243,8 @@ public:
         }
 
         bomb += "Function f\n!insertmacro M29\nFunctionEnd\n";
-        const auto r = compileSource("x.uds", bomb, o);
-        REQUIRE(!r.ok()); // capped, not exponential time/memory
+        const auto compiled = compileSource("x.uds", bomb, options);
+        REQUIRE(!compiled.ok()); // capped, not exponential time/memory
     }
 };
 

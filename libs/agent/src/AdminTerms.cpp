@@ -84,8 +84,8 @@ AdminTerms::Term* AdminTerms::open(const std::string& account)
         return one.phase != Phase::Over && one.shown.account == account;
     };
 
-    const auto t = std::ranges::find_if(m_terms, matches);
-    return t == m_terms.end() ? nullptr : &*t;
+    const auto found = std::ranges::find_if(m_terms, matches);
+    return found == m_terms.end() ? nullptr : &*found;
 }
 
 AdminTerms::Term* AdminTerms::byId(const std::string& id)
@@ -95,8 +95,8 @@ AdminTerms::Term* AdminTerms::byId(const std::string& id)
         return one.shown.id == id;
     };
 
-    const auto t = std::ranges::find_if(m_terms, matches);
-    return t == m_terms.end() ? nullptr : &*t;
+    const auto found = std::ranges::find_if(m_terms, matches);
+    return found == m_terms.end() ? nullptr : &*found;
 }
 
 bool AdminTerms::any() const
@@ -111,8 +111,8 @@ bool AdminTerms::any() const
 
 const AdminTerm* AdminTerms::of(const std::string& account) const
 {
-    const Term* t = const_cast<AdminTerms*>(this)->open(account);
-    return t && t->phase == Phase::Given ? &t->shown : nullptr;
+    const Term* term = const_cast<AdminTerms*>(this)->open(account);
+    return term && term->phase == Phase::Given ? &term->shown : nullptr;
 }
 
 std::vector<AdminTerm> AdminTerms::all() const
@@ -132,16 +132,16 @@ std::vector<AdminTerm> AdminTerms::all() const
 
 std::chrono::seconds AdminTerms::left(const AdminTerm& shown) const
 {
-    const Term* t = const_cast<AdminTerms*>(this)->byId(shown.id);
+    const Term* term = const_cast<AdminTerms*>(this)->byId(shown.id);
 
-    if (!t || t->phase == Phase::Over || !t->end.empty())
+    if (!term || term->phase == Phase::Over || !term->end.empty())
     {
         return std::chrono::seconds(0);
     }
 
     const BootMark now = m_host.boot();
     const std::int64_t used =
-        t->usedMs +
+        term->usedMs +
         (BootMark::another(m_mark, now) ? now.uptimeMs : std::max<std::int64_t>(0, now.uptimeMs - m_mark.uptimeMs));
     const auto byUse = std::chrono::milliseconds(shown.minutes * 60000 - used);
     const auto byClock = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -219,9 +219,9 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
         };
     }
 
-    Term t;
+    Term term;
 
-    t.shown =
+    term.shown =
     {
         id,
         w.account,
@@ -241,21 +241,21 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
     if (running)
     {
         // the rights are there: only their end moves
-        t.before = running->before;
-        t.alone = running->alone;
-        t.phase = Phase::Given;
-        *running = t;
+        term.before = running->before;
+        term.alone = running->alone;
+        term.phase = Phase::Given;
+        *running = term;
     }
     else
     {
-        t.before = administrators(now);
+        term.before = administrators(now);
         const auto matches = [](const auto& a)
         {
             return a.admin == Is::Yes && a.enabled == Is::Yes;
         };
 
-        t.alone = std::ranges::none_of(now.accounts, matches);
-        m_terms.push_back(t);
+        term.alone = std::ranges::none_of(now.accounts, matches);
+        m_terms.push_back(term);
     }
 
     keep();
@@ -266,7 +266,7 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
         return std::nullopt;
     }
 
-    m_host.record("warn", sentence(t));
+    m_host.record("warn", sentence(term));
     m_host.changed();
 
     return Outcome
@@ -278,59 +278,59 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
 
 void AdminTerms::given(const std::string& id, const Outcome& o)
 {
-    Term* t = byId(id);
+    Term* term = byId(id);
 
-    if (!t || t->phase != Phase::Giving)
+    if (!term || term->phase != Phase::Giving)
     {
         return;
     }
 
-    t->phase = Phase::Given;
+    term->phase = Phase::Given;
 
     if (o.outcome == "applied")
     {
-        m_host.record("warn", sentence(*t));
+        m_host.record("warn", sentence(*term));
     }
     else
     {
-        t->end = "interrupted"; // a tool that failed half-way may have done it all the same
+        term->end = "interrupted"; // a tool that failed half-way may have done it all the same
     }
 
     keep();
     m_host.changed();
 
-    if (!t->end.empty())
+    if (!term->end.empty())
     {
-        takeBack(*t);
+        takeBack(*term);
     }
 }
 
 std::string AdminTerms::sentence(const Term& t) const
 {
-    const AdminTerm& s = t.shown;
-    return s.account + " is an administrator for " + fleet::AccountChange::howLong(int(s.minutes)) +
-           (s.how == "ahead" ? ", as allowed beforehand"
-            : s.by.empty()   ? ""
-                             : ", allowed by " + s.by) +
-           (s.why.empty() ? "" : ": " + s.why);
+    const AdminTerm& term = t.shown;
+    return term.account + " is an administrator for " + fleet::AccountChange::howLong(int(term.minutes)) +
+           (term.how == "ahead" ? ", as allowed beforehand"
+            : term.by.empty()   ? ""
+                                : ", allowed by " + term.by) +
+           (term.why.empty() ? "" : ": " + term.why);
 }
 
 bool AdminTerms::endNow(const std::string& account)
 {
-    Term* t = open(account);
+    Term* term = open(account);
 
-    if (!t || t->phase != Phase::Given)
+    if (!term || term->phase != Phase::Given)
     {
         return false;
     }
 
-    if (t->end.empty())
+    if (term->end.empty())
     {
-        t->end = "early";
+        term->end = "early";
     }
 
     keep();
-    takeBack(*t);
+    takeBack(*term);
     return true;
 }
 
@@ -361,10 +361,10 @@ std::string AdminTerms::change(const std::string& command, const fleet::AccountC
             }
         }
 
-        Term* t = open(c.name);
-        if (t && (c.op == Op::Admin || c.op == Op::NoAdmin))
+        Term* term = open(c.name);
+        if (term && (c.op == Op::Admin || c.op == Op::NoAdmin))
         {
-            close(*t, c.op == Op::Admin ? "for-good" : "command");
+            close(*term, c.op == Op::Admin ? "for-good" : "command");
         }
         else
         {
@@ -399,34 +399,34 @@ void AdminTerms::takeBack(Term& t)
 
 void AdminTerms::takenBack(const std::string& id, const Outcome& o, const AccountReport& after)
 {
-    Term* t = byId(id);
+    Term* term = byId(id);
 
-    if (!t || t->phase == Phase::Over)
+    if (!term || term->phase == Phase::Over)
     {
         return;
     }
 
-    t->working = false;
+    term->working = false;
 
     if (o.outcome == "applied")
     {
         for (const std::string& n : administrators(after))
         {
-            if (!has(t->before, n) && !open(n) && t->shown.added.size() < AdminTerm::kMostAdded)
+            if (!has(term->before, n) && !open(n) && term->shown.added.size() < AdminTerm::kMostAdded)
             {
-                t->shown.added.push_back(n);
+                term->shown.added.push_back(n);
             }
         }
 
-        return close(*t, o.code == "no-account" ? "account-gone" : t->end);
+        return close(*term, o.code == "no-account" ? "account-gone" : term->end);
     }
 
-    const auto wait = ++t->tries < 10 ? kAgain : kLater;
-    t->again = m_host.now() + wait;
-    t->againUp = m_host.boot().uptimeMs + std::chrono::milliseconds(wait).count();
-    const bool news = t->shown.state != State::Kept || t->shown.trouble != o.code;
-    t->shown.state = State::Kept;
-    t->shown.trouble = o.code;
+    const auto wait = ++term->tries < 10 ? kAgain : kLater;
+    term->again = m_host.now() + wait;
+    term->againUp = m_host.boot().uptimeMs + std::chrono::milliseconds(wait).count();
+    const bool news = term->shown.state != State::Kept || term->shown.trouble != o.code;
+    term->shown.state = State::Kept;
+    term->shown.trouble = o.code;
     keep();
 
     if (!news)
@@ -434,8 +434,8 @@ void AdminTerms::takenBack(const std::string& id, const Outcome& o, const Accoun
         return;
     }
 
-    m_host.record("error", "the administrator rights of " + t->shown.account + " could not be taken back (" + o.code +
-                               "); it is tried again");
+    m_host.record("error", "the administrator rights of " + term->shown.account + " could not be taken back (" +
+                               o.code + "); it is tried again");
     m_host.changed();
 }
 
@@ -531,9 +531,9 @@ void AdminTerms::tick()
 
     for (const std::string& id : over)
     {
-        if (Term* t = byId(id))
+        if (Term* term = byId(id))
         {
-            takeBack(*t);
+            takeBack(*term);
         }
     }
 
@@ -563,21 +563,21 @@ void AdminTerms::read(const std::string& saved)
             continue;
         }
 
-        Term t;
-        t.shown = std::move(*shown);
-        t.phase = j["phase"].asString() == "giving" ? Phase::Giving
-                  : t.shown.state == State::Ended   ? Phase::Over
-                                                    : Phase::Given;
-        t.usedMs = j["used_ms"].asInt();
-        t.alone = j["alone"].asBool();
-        t.end = j["end"].asString();
+        Term term;
+        term.shown = std::move(*shown);
+        term.phase = j["phase"].asString() == "giving"  ? Phase::Giving
+                     : term.shown.state == State::Ended ? Phase::Over
+                                                        : Phase::Given;
+        term.usedMs = j["used_ms"].asInt();
+        term.alone = j["alone"].asBool();
+        term.end = j["end"].asString();
 
         for (const Json& n : j["before"].array())
         {
-            t.before.push_back(n.asString());
+            term.before.push_back(n.asString());
         }
 
-        m_terms.push_back(std::move(t));
+        m_terms.push_back(std::move(term));
     }
 
     m_mark = then; // what went by while no agent ran counts, too

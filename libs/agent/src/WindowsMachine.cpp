@@ -112,25 +112,25 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
 
     const auto from = [&](EVT_HANDLE h)
     {
-        auto e = events.read(h);
+        auto readEvents = events.read(h);
 
-        if (!e)
+        if (!readEvents)
         {
             return true;
         }
 
-        auto& last = newest[e->channel];
-        last = std::max(last, e->record);
-        sink.reached(e->line.ms);
+        auto& last = newest[readEvents->channel];
+        last = std::max(last, readEvents->record);
+        sink.reached(readEvents->line.ms);
 
-        if (!filter.matches(e->line))
+        if (!filter.matches(readEvents->line))
         {
             return true;
         }
 
         if (past.lines.size() < past.most)
         {
-            past.lines.push_front(manage::Limits::tidy(std::move(e->line)));
+            past.lines.push_front(manage::Limits::tidy(std::move(readEvents->line)));
         }
         else
         {
@@ -163,23 +163,24 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
         const auto before = newest;
         const auto passEvent = [&](EVT_HANDLE h)
         {
-            auto e = events.read(h);
+            auto readEvents = events.read(h);
 
-            if (!e)
+            if (!readEvents)
             {
                 return true;
             }
 
-            if (const auto it = before.find(e->channel); it != before.end() && e->record <= it->second)
+            if (const auto it = before.find(readEvents->channel);
+                it != before.end() && readEvents->record <= it->second)
             {
                 return true;
             }
 
-            newest[e->channel] = std::max(newest[e->channel], e->record);
+            newest[readEvents->channel] = std::max(newest[readEvents->channel], readEvents->record);
 
-            if (filter.matches(e->line))
+            if (filter.matches(readEvents->line))
             {
-                sink.line(std::move(e->line));
+                sink.line(std::move(readEvents->line));
             }
 
             return !sink.stopped();
@@ -195,19 +196,19 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
 WindowsMachine::Seen WindowsMachine::look(const std::string& name)
 {
     const ServiceHandle all(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    const std::wstring w = wide(name);
-    const ServiceHandle s(all ? OpenServiceW(all.get(), w.c_str(), SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG)
-                              : nullptr);
+    const std::wstring text = wide(name);
+    const ServiceHandle handle(all ? OpenServiceW(all.get(), text.c_str(), SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG)
+                                   : nullptr);
     SERVICE_STATUS_PROCESS now{};
 
     DWORD needed = 0;
-    if (!s ||
-        !QueryServiceStatusEx(s.get(), SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&now), sizeof now, &needed))
+    if (!handle || !QueryServiceStatusEx(handle.get(), SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&now),
+                                         sizeof now, &needed))
     {
         return {};
     }
 
-    Service found = one(all, w.c_str(), {}, now);
+    Service found = one(all, text.c_str(), {}, now);
     const std::string run = std::to_string(found.pid);
     return { std::move(found), run };
 }
@@ -215,13 +216,13 @@ WindowsMachine::Seen WindowsMachine::look(const std::string& name)
 base::Process::Outcome WindowsMachine::tell(ServiceOp op, const std::string& id)
 {
     const ServiceHandle all(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-    const std::wstring w = wide(id);
+    const std::wstring text = wide(id);
     const DWORD rights = op == ServiceOp::Enable || op == ServiceOp::Disable
                              ? SERVICE_CHANGE_CONFIG
                              : SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS;
-    const ServiceHandle s(all ? OpenServiceW(all.get(), w.c_str(), rights) : nullptr);
+    const ServiceHandle handle(all ? OpenServiceW(all.get(), text.c_str(), rights) : nullptr);
 
-    if (!s)
+    if (!handle)
     {
         return outcome(GetLastError());
     }
@@ -229,7 +230,7 @@ base::Process::Outcome WindowsMachine::tell(ServiceOp op, const std::string& id)
     if (op == ServiceOp::Enable || op == ServiceOp::Disable)
     {
         const DWORD start = op == ServiceOp::Enable ? SERVICE_AUTO_START : SERVICE_DEMAND_START;
-        return outcome(ChangeServiceConfigW(s.get(), SERVICE_NO_CHANGE, start, SERVICE_NO_CHANGE, nullptr, nullptr,
+        return outcome(ChangeServiceConfigW(handle.get(), SERVICE_NO_CHANGE, start, SERVICE_NO_CHANGE, nullptr, nullptr,
                                             nullptr, nullptr, nullptr, nullptr, nullptr)
                            ? 0
                            : GetLastError());
@@ -239,7 +240,7 @@ base::Process::Outcome WindowsMachine::tell(ServiceOp op, const std::string& id)
     {
         SERVICE_STATUS status{};
 
-        const DWORD e = ControlService(s.get(), SERVICE_CONTROL_STOP, &status) ? 0 : GetLastError();
+        const DWORD e = ControlService(handle.get(), SERVICE_CONTROL_STOP, &status) ? 0 : GetLastError();
         if (e && e != ERROR_SERVICE_NOT_ACTIVE)
         {
             return outcome(e);
@@ -250,67 +251,70 @@ base::Process::Outcome WindowsMachine::tell(ServiceOp op, const std::string& id)
             return outcome(0);
         }
 
-        for (int i = 0; i < 40 && QueryServiceStatus(s.get(), &status) && status.dwCurrentState != SERVICE_STOPPED; ++i)
+        for (int i = 0; i < 40 && QueryServiceStatus(handle.get(), &status) && status.dwCurrentState != SERVICE_STOPPED;
+             ++i)
         {
             m_tools.pause(std::chrono::milliseconds(500));
         }
     }
 
-    const DWORD e = StartServiceW(s.get(), 0, nullptr) ? 0 : GetLastError();
+    const DWORD e = StartServiceW(handle.get(), 0, nullptr) ? 0 : GetLastError();
     return outcome(e == ERROR_SERVICE_ALREADY_RUNNING ? 0 : e);
 }
 
 base::Process::Outcome WindowsMachine::outcome(DWORD error)
 {
-    base::Process::Outcome o;
-    o.started = true;
-    o.exitCode = int(error);
+    base::Process::Outcome outcome;
+    outcome.started = true;
+    outcome.exitCode = int(error);
 
     if (error == ERROR_ACCESS_DENIED)
     {
-        o.output = "access denied";
+        outcome.output = "access denied";
     }
 
-    return o;
+    return outcome;
 }
 
 WindowsMachine::Service WindowsMachine::one(const ServiceHandle& all, const wchar_t* name, std::string title,
                                             const SERVICE_STATUS_PROCESS& now) const
 {
-    Service s;
-    s.name = base::Text::fromWide(name);
-    s.title = std::move(title);
-    s.pid = now.dwProcessId;
-    s.state = now.dwCurrentState == SERVICE_RUNNING                                            ? ServiceState::Running
-              : now.dwCurrentState != SERVICE_STOPPED                                          ? ServiceState::Busy
-              : now.dwWin32ExitCode != 0 && now.dwWin32ExitCode != ERROR_SERVICE_NEVER_STARTED ? ServiceState::Failed
-                                                                                               : ServiceState::Stopped;
-    const ServiceHandle h(OpenServiceW(all.get(), name, SERVICE_QUERY_CONFIG));
+    Service service;
+    service.name = base::Text::fromWide(name);
+    service.title = std::move(title);
+    service.pid = now.dwProcessId;
+    service.state = now.dwCurrentState == SERVICE_RUNNING   ? ServiceState::Running
+                    : now.dwCurrentState != SERVICE_STOPPED ? ServiceState::Busy
+                    : now.dwWin32ExitCode != 0 && now.dwWin32ExitCode != ERROR_SERVICE_NEVER_STARTED
+                        ? ServiceState::Failed
+                        : ServiceState::Stopped;
+    const ServiceHandle handle(OpenServiceW(all.get(), name, SERVICE_QUERY_CONFIG));
     std::vector<char> room(8 * 1024); // the most that call gives
     DWORD needed = 0;
     const auto* c = reinterpret_cast<const QUERY_SERVICE_CONFIGW*>(room.data());
 
-    if (h && QueryServiceConfigW(h.get(), reinterpret_cast<QUERY_SERVICE_CONFIGW*>(room.data()), DWORD(room.size()),
-                                 &needed))
+    if (handle && QueryServiceConfigW(handle.get(), reinterpret_cast<QUERY_SERVICE_CONFIGW*>(room.data()),
+                                      DWORD(room.size()), &needed))
     {
-        s.atStart = c->dwStartType == SERVICE_AUTO_START                                           ? AtStart::On
-                    : c->dwStartType == SERVICE_DEMAND_START || c->dwStartType == SERVICE_DISABLED ? AtStart::Off
-                                                                                                   : AtStart::Fixed;
+        service.atStart = c->dwStartType == SERVICE_AUTO_START ? AtStart::On
+                          : c->dwStartType == SERVICE_DEMAND_START || c->dwStartType == SERVICE_DISABLED
+                              ? AtStart::Off
+                              : AtStart::Fixed;
     }
 
-    s.forbidden = s.atStart == AtStart::Off && c->dwStartType == SERVICE_DISABLED;
+    service.forbidden = service.atStart == AtStart::Off && c->dwStartType == SERVICE_DISABLED;
 
     if (now.dwCurrentState == SERVICE_RUNNING && !(now.dwControlsAccepted & SERVICE_ACCEPT_STOP))
     {
-        s.fixed = "system-service";
+        service.fixed = "system-service";
     }
 
-    if (m_tools.self && s.pid == m_tools.self)
+    if (m_tools.self && service.pid == m_tools.self)
     {
-        s.fixed = "own-service";
+        service.fixed = "own-service";
     }
 
-    return s;
+    return service;
 }
 
 EVT_HANDLE WindowsMachine::query(const manage::LogFilter& filter, std::uint64_t ms, bool newestFirst)
@@ -322,15 +326,15 @@ EVT_HANDLE WindowsMachine::query(const manage::LogFilter& filter, std::uint64_t 
 
     std::wstring select = L"*[System[" + std::wstring(kLevels[std::size_t(filter.level)]) +
                           L" and TimeCreated[timediff(@SystemTime) &lt;= " + std::to_wstring(ms) + L"]]]";
-    std::wstring q = L"<QueryList><Query Id=\"0\">";
+    std::wstring text = L"<QueryList><Query Id=\"0\">";
 
     for (const wchar_t* channel : { L"Application", L"System" })
     {
-        q += L"<Select Path=\"" + std::wstring(channel) + L"\">" + select + L"</Select>";
+        text += L"<Select Path=\"" + std::wstring(channel) + L"\">" + select + L"</Select>";
     }
 
-    q += L"</Query></QueryList>";
-    return EvtQuery(nullptr, nullptr, q.c_str(),
+    text += L"</Query></QueryList>";
+    return EvtQuery(nullptr, nullptr, text.c_str(),
                     EvtQueryChannelPath | (newestFirst ? EvtQueryReverseDirection : EvtQueryForwardDirection));
 }
 

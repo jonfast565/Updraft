@@ -73,14 +73,14 @@ void ResultsWatcher::watch(const QStringList& commands)
     }
 
     m_timer.setTopics(topics);
-    results::Collector::Request r;
+    results::Collector::Request request;
 
     for (const QString& c : commands)
     {
-        r.commands.push_back(c.toStdString());
+        request.commands.push_back(c.toStdString());
     }
 
-    begin(std::move(r));
+    begin(std::move(request));
 }
 
 void ResultsWatcher::watchRollout(Plan plan)

@@ -14,24 +14,24 @@ namespace updraft::base
 std::optional<Json> Parser::run(std::string* err)
 {
     skipSpace();
-    auto v = value(0);
+    auto currentValue = value(0);
 
-    if (v)
+    if (currentValue)
     {
         skipSpace();
 
         if (m_i != m_s.size())
         {
-            v = fail("unexpected trailing content");
+            currentValue = fail("unexpected trailing content");
         }
     }
 
-    if (!v && err)
+    if (!currentValue && err)
     {
         *err = m_err + " at byte " + std::to_string(m_errAt);
     }
 
-    return v;
+    return currentValue;
 }
 
 std::nullopt_t Parser::fail(const char* why)
@@ -82,14 +82,14 @@ std::optional<Json> Parser::value(int depth)
         return array(depth);
     case '"':
     {
-        auto s = string();
+        auto text = string();
 
-        if (!s)
+        if (!text)
         {
             return std::nullopt;
         }
 
-        return Json(std::move(*s));
+        return Json(std::move(*text));
     }
     case 't':
         return literal("true") ? std::optional<Json>(Json(true)) : fail("invalid literal");
@@ -425,14 +425,14 @@ std::optional<Json> Parser::array(int depth)
     for (;;)
     {
         skipSpace();
-        auto v = value(depth + 1);
+        auto currentValue = value(depth + 1);
 
-        if (!v)
+        if (!currentValue)
         {
             return std::nullopt;
         }
 
-        items.push_back(std::move(*v));
+        items.push_back(std::move(*currentValue));
         skipSpace();
 
         if (eat(']'))
@@ -487,9 +487,9 @@ std::optional<Json> Parser::object(int depth)
         }
 
         skipSpace();
-        auto v = value(depth + 1);
+        auto currentValue = value(depth + 1);
 
-        if (!v)
+        if (!currentValue)
         {
             return std::nullopt;
         }
@@ -499,7 +499,7 @@ std::optional<Json> Parser::object(int depth)
             return fail("duplicate key");
         }
 
-        members[*key] = std::move(*v);
+        members[*key] = std::move(*currentValue);
         skipSpace();
 
         if (eat('}'))

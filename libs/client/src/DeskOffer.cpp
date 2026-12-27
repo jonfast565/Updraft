@@ -20,11 +20,11 @@ std::optional<DeskOffer> DeskOffer::read(const Json& sent, bool system, base::Ti
         return std::nullopt;
     };
 
-    DeskOffer o;
-    o.trust = system ? DeskTrust::System : DeskTrust::OwnAccount;
+    DeskOffer offer;
+    offer.trust = system ? DeskTrust::System : DeskTrust::OwnAccount;
 
     fleet::CommandContext ctx;
-    ctx.machineId = o.machineId = sent["machine"].asString();
+    ctx.machineId = offer.machineId = sent["machine"].asString();
     ctx.now = now;
 
     for (const Json& g : sent["host_groups"].array())
@@ -40,38 +40,39 @@ std::optional<DeskOffer> DeskOffer::read(const Json& sent, bool system, base::Ti
         return refuse("the agent did not say who may ask");
     }
 
-    const auto v = fleet::CommandVerifier::verify(sent["command"].asString(), Trust::given(std::move(*accounts)), ctx);
+    const auto verified =
+        fleet::CommandVerifier::verify(sent["command"].asString(), Trust::given(std::move(*accounts)), ctx);
 
-    if (!v.command)
+    if (!verified.command)
     {
-        return refuse(v.error);
+        return refuse(verified.error);
     }
 
-    o.signer = v.approvedBy.describe();
-    o.command = *v.command;
+    offer.signer = verified.approvedBy.describe();
+    offer.command = *verified.command;
 
-    if (o.command.action != CommandAction::Desktop && o.command.action != CommandAction::Macro)
+    if (offer.command.action != CommandAction::Desktop && offer.command.action != CommandAction::Macro)
     {
         return refuse("not a desktop command");
     }
 
-    if (o.command.id != sent["id"].asString())
+    if (offer.command.id != sent["id"].asString())
     {
         return refuse("the command is not the one offered");
     }
 
-    o.ask = !system || sent["ask"].asBool(true); // only the system can say that the person need not be asked
-    o.macros = sent["macros"].asBool(false);
-    o.minutes = int(std::clamp<std::int64_t>(sent["minutes"].asInt(1), 1, fleet::DesktopGrant::kMaxMinutes));
-    o.hold = sent["hold"].asBool(false);
-    o.fps = int(std::clamp<std::int64_t>(sent["fps"].asInt(60), 1, 60));
+    offer.ask = !system || sent["ask"].asBool(true); // only the system can say that the person need not be asked
+    offer.macros = sent["macros"].asBool(false);
+    offer.minutes = int(std::clamp<std::int64_t>(sent["minutes"].asInt(1), 1, fleet::DesktopGrant::kMaxMinutes));
+    offer.hold = sent["hold"].asBool(false);
+    offer.fps = int(std::clamp<std::int64_t>(sent["fps"].asInt(60), 1, 60));
 
-    if (!o.macro())
+    if (!offer.macro())
     {
-        o.minutes = std::min(o.minutes, o.command.desktop.minutes);
+        offer.minutes = std::min(offer.minutes, offer.command.desktop.minutes);
     }
 
-    return o;
+    return offer;
 }
 
 } // namespace updraft::client

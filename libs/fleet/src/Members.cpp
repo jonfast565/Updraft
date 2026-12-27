@@ -8,11 +8,11 @@ namespace updraft::fleet
 
 Members& Members::flag(const char* key, bool* out)
 {
-    if (const base::Json* v = take(key))
+    if (const base::Json* taken = take(key))
     {
-        if (v->isBool())
+        if (taken->isBool())
         {
-            *out = v->asBool();
+            *out = taken->asBool();
         }
         else
         {
@@ -25,11 +25,11 @@ Members& Members::flag(const char* key, bool* out)
 
 Members& Members::text(const char* key, std::string* out)
 {
-    if (const base::Json* v = take(key))
+    if (const base::Json* taken = take(key))
     {
-        if (v->isString())
+        if (taken->isString())
         {
-            *out = v->asString();
+            *out = taken->asString();
         }
         else
         {
@@ -42,14 +42,14 @@ Members& Members::text(const char* key, std::string* out)
 
 Members& Members::number(const char* key, int* out)
 {
-    const base::Json* v = take(key);
+    const base::Json* taken = take(key);
 
-    if (!v)
+    if (!taken)
     {
         return *this;
     }
 
-    const double n = v->isNumber() ? v->asNumber() : -1;
+    const double n = taken->isNumber() ? taken->asNumber() : -1;
     if (n >= 0 && n <= 1e6 && n == double(int(n)))
     {
         *out = int(n);

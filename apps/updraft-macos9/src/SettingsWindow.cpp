@@ -79,13 +79,13 @@ WindowPtr newWindow(ControlHandle* root)
     Rect at = kWindowAt;
     const Rect screen = qd.screenBits.bounds;
     OffsetRect(&at, short((screen.right - at.right) / 2), short(std::max(48, (screen.bottom - at.bottom) / 3)));
-    const WindowPtr w = MacSystem::color()
-                            ? NewCWindow(nullptr, &at, "\pSettings", false, kind, WindowPtr(-1), false, 0)
-                            : NewWindow(nullptr, &at, "\pSettings", false, kind, WindowPtr(-1), false, 0);
-    SetThemeWindowBackground(w, kDialogBackground, false);
-    CreateRootControl(w, root);
-    SetPort(w);
-    return w;
+    const WindowPtr window = MacSystem::color()
+                                 ? NewCWindow(nullptr, &at, "\pSettings", false, kind, WindowPtr(-1), false, 0)
+                                 : NewWindow(nullptr, &at, "\pSettings", false, kind, WindowPtr(-1), false, 0);
+    SetThemeWindowBackground(window, kDialogBackground, false);
+    CreateRootControl(window, root);
+    SetPort(window);
+    return window;
 }
 
 } // namespace
@@ -134,8 +134,8 @@ SettingsWindow::~SettingsWindow()
 
 void SettingsWindow::run(legacy::Cli& cli, legacy::Host& host, const std::string& folder, const Others& others)
 {
-    SettingsWindow w(cli, host, folder);
-    w.loop(others);
+    SettingsWindow window(cli, host, folder);
+    window.loop(others);
 }
 
 void SettingsWindow::loop(const Others& others)
@@ -143,13 +143,13 @@ void SettingsWindow::loop(const Others& others)
     constexpr long kBlink = 15;
     while (!m_done)
     {
-        EventRecord e;
-        const bool any = WaitNextEvent(everyEvent, &e, kBlink, nullptr);
+        EventRecord event;
+        const bool any = WaitNextEvent(everyEvent, &event, kBlink, nullptr);
         SetPort(m_window);
 
         if (any)
         {
-            handle(e, others);
+            handle(event, others);
         }
         else
         {
@@ -537,16 +537,16 @@ void SettingsWindow::join()
     }
 
     const std::string file = Files::read(m_host, path, legacy::Config::kMaxBytes, &why).value_or("");
-    const auto j = m_book.joining(file);
+    const auto joining = m_book.joining(file);
 
-    if (j.problem.empty() && confirm("Join a Fleet", j.question, "Join"))
+    if (joining.problem.empty() && confirm("Join a Fleet", joining.question, "Join"))
     {
         return save("join", file);
     }
 
-    if (!j.problem.empty())
+    if (!joining.problem.empty())
     {
-        Question::tell("Join a Fleet", j.problem, 3600);
+        Question::tell("Join a Fleet", joining.problem, 3600);
     }
 
     redraw(kWindowAt);

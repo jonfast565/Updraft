@@ -23,8 +23,8 @@ using base::Version;
 
 bool Engine::managed(const std::string& id) const
 {
-    const Product* p = m_config.product(id);
-    return p && !p->chosen;
+    const Product* product = m_config.product(id);
+    return product && !product->chosen;
 }
 
 void Engine::enlist(const std::string& id)
@@ -34,17 +34,17 @@ void Engine::enlist(const std::string& id)
         return;
     }
 
-    Product p;
-    p.name = id;
-    p.automatic = m_config.automatic;
-    p.chosen = true;
+    Product product;
+    product.name = id;
+    product.automatic = m_config.automatic;
+    product.chosen = true;
 
     if (const auto it = m_state.products.find(id); it != m_state.products.end() && !it->second.channel.empty())
     {
-        p.channel = it->second.channel;
+        product.channel = it->second.channel;
     }
 
-    m_config.products.push_back(std::move(p));
+    m_config.products.push_back(std::move(product));
 }
 
 void Engine::delist(const std::string& id)
@@ -93,9 +93,9 @@ void Engine::dropFailedChoices()
     for (const auto& [id, choice] : m_state.chosen)
     {
         const auto it = m_state.products.find(id);
-        const ProductState p = it == m_state.products.end() ? ProductState{} : it->second;
-        if (p.installed || p.later || p.last.result == Attempt::Result::Started ||
-            p.last.result == Attempt::Result::Opened)
+        const ProductState state = it == m_state.products.end() ? ProductState{} : it->second;
+        if (state.installed || state.later || state.last.result == Attempt::Result::Started ||
+            state.last.result == Attempt::Result::Opened)
         {
             continue;
         }
@@ -242,7 +242,7 @@ std::string Engine::grantRefusal(const Artifact& a, const Product& product, bool
 
 InstallPermit::Facts Engine::permitFacts(const Artifact& a, const Product& product, For what) const
 {
-    InstallPermit::Facts f
+    InstallPermit::Facts facts
     {
         a,
         m_config.external.enabled,
@@ -255,65 +255,65 @@ InstallPermit::Facts Engine::permitFacts(const Artifact& a, const Product& produ
 
     if (m_catalogue)
     {
-        f.grant = m_catalogue->grant(product.name, &f.missing);
+        facts.grant = m_catalogue->grant(product.name, &facts.missing);
     }
 
     if (const auto it = m_accepted.find(product.name); it != m_accepted.end())
     {
-        f.accepted.insert(it->second);
+        facts.accepted.insert(it->second);
     }
 
-    f.optional = m_config.external.withoutGrant && !product.chosen;
-    f.withdrawn = m_catalogue && m_catalogue->withdrawn(product.name);
+    facts.optional = m_config.external.withoutGrant && !product.chosen;
+    facts.withdrawn = m_catalogue && m_catalogue->withdrawn(product.name);
 
     Address from;
     if (!a.url.empty() && vendorAddress(a, &from).empty())
     {
-        f.server = from.server();
+        facts.server = from.server();
     }
 
-    return f;
+    return facts;
 }
 
 SoftwareOffer::Facts Engine::offerFacts(const std::string& id, std::string* version) const
 {
     const auto known = m_state.products.find(id);
-    const ProductState p = known == m_state.products.end() ? ProductState{} : known->second;
-    SoftwareOffer::Facts f;
-    f.portal = m_config.portal.enabled;
-    f.managed = managed(id);
-    f.chosen = m_state.chosen.count(id) > 0;
-    f.package = m_catalogue ? m_catalogue->find(id) : nullptr;
-    f.grant = m_catalogue ? m_catalogue->grant(id) : std::nullopt;
-    f.platform = m_host.platform();
-    f.groups = m_config.audiences();
-    f.installed = p.installed ? p.installed->toString() : std::string();
-    f.waiting = p.later.has_value();
-    f.paused = m_state.paused;
-    f.vendors = m_config.external.enabled;
-    f.requests = m_config.report.requests && hasFleet();
+    const ProductState state = known == m_state.products.end() ? ProductState{} : known->second;
+    SoftwareOffer::Facts facts;
+    facts.portal = m_config.portal.enabled;
+    facts.managed = managed(id);
+    facts.chosen = m_state.chosen.count(id) > 0;
+    facts.package = m_catalogue ? m_catalogue->find(id) : nullptr;
+    facts.grant = m_catalogue ? m_catalogue->grant(id) : std::nullopt;
+    facts.platform = m_host.platform();
+    facts.groups = m_config.audiences();
+    facts.installed = state.installed ? state.installed->toString() : std::string();
+    facts.waiting = state.later.has_value();
+    facts.paused = m_state.paused;
+    facts.vendors = m_config.external.enabled;
+    facts.requests = m_config.report.requests && hasFleet();
     const SettingsKeeper fleet = SettingsKeeper::parse(m_state.settings);
     const auto denied = fleet.denied();
-    f.denied = std::find(denied.begin(), denied.end(), id) != denied.end();
+    facts.denied = std::find(denied.begin(), denied.end(), id) != denied.end();
     const auto items = fleet.assigned(m_config.locks);
     const auto item = items.find(id);
-    f.required = item != items.end() && item->second.required;
+    facts.required = item != items.end() && item->second.required;
     const auto asked = m_state.asked.find(id);
-    f.asked = asked != m_state.asked.end() && SoftwareOffer::stands(asked->second, m_host.now());
+    facts.asked = asked != m_state.asked.end() && SoftwareOffer::stands(asked->second, m_host.now());
 
-    if (p.installed)
+    if (state.installed)
     {
-        f.removal = removalRefusal(id, p);
+        facts.removal = removalRefusal(id, state);
     }
 
-    if (f.package && f.grant)
+    if (facts.package && facts.grant)
     {
-        f.target = targetOf(id, *f.grant, version);
+        facts.target = targetOf(id, *facts.grant, version);
     }
 
     const auto next = Version::parse(*version);
-    f.newer = f.target.empty() && p.installed && next && *p.installed < *next;
-    return f;
+    facts.newer = facts.target.empty() && state.installed && next && *state.installed < *next;
+    return facts;
 }
 
 std::string Engine::targetOf(const std::string& id, const Grant& grant, std::string* version) const
@@ -328,18 +328,18 @@ std::string Engine::targetOf(const std::string& id, const Grant& grant, std::str
         return "other-platform";
     }
 
-    Product p;
-    p.name = id;
+    Product product;
+    product.name = id;
 
     if (const Product* mine = m_config.product(id))
     {
-        p = *mine;
+        product = *mine;
     }
 
     ResolveContext ctx
     {
-        p.name,
-        p.channel,
+        product.name,
+        product.channel,
         m_host.platform(),
         machineId(),
         m_config.hostGroups,
@@ -352,34 +352,34 @@ std::string Engine::targetOf(const std::string& id, const Grant& grant, std::str
         ctx.installed = it->second.installed;
     }
 
-    const Resolution r = resolved(*m_policy, ctx);
+    const Resolution resolution = resolved(*m_policy, ctx);
 
-    if (r.needsPerson)
+    if (resolution.needsPerson)
     {
         return "goes-back";
     }
 
-    if (!r.target || r.action == Resolution::Action::Blocked)
+    if (!resolution.target || resolution.action == Resolution::Action::Blocked)
     {
         return "no-version";
     }
 
-    *version = r.target->toString();
-    return PolicyTarget::of(*m_policy, ctx, r).waitsUntil(m_host.now()) ? "not-yet" : "";
+    *version = resolution.target->toString();
+    return PolicyTarget::of(*m_policy, ctx, resolution).waitsUntil(m_host.now()) ? "not-yet" : "";
 }
 
 std::vector<SoftwareStatus> Engine::software() const
 {
     std::vector<SoftwareStatus> out;
-    const Catalog* c = m_catalogue ? m_catalogue->current() : nullptr;
+    const Catalog* catalog = m_catalogue ? m_catalogue->current() : nullptr;
 
-    if (c)
+    if (catalog)
     {
-        for (const Catalog::Package& p : c->packages)
+        for (const Catalog::Package& p : catalog->packages)
         {
-            const auto g = m_catalogue->grant(p.id);
+            const auto grant = m_catalogue->grant(p.id);
             const bool mine = m_state.chosen.count(p.id) > 0;
-            if (mine || (p.listed && p.isFor(m_config.audiences()) && g && g->kind == Grant::Kind::Release &&
+            if (mine || (p.listed && p.isFor(m_config.audiences()) && grant && grant->kind == Grant::Kind::Release &&
                          p.runsOn(m_host.platform())))
             {
                 out.push_back(softwareOf(p.id));
@@ -389,7 +389,7 @@ std::vector<SoftwareStatus> Engine::software() const
 
     for (const auto& [id, choice] : m_state.chosen)
     {
-        if (!c || !c->find(id))
+        if (!catalog || !catalog->find(id))
         {
             out.push_back(softwareOf(id));
         }
@@ -400,43 +400,43 @@ std::vector<SoftwareStatus> Engine::software() const
 
 SoftwareStatus Engine::softwareOf(const std::string& id) const
 {
-    SoftwareStatus s;
-    s.id = s.name = id;
-    const SoftwareOffer::Facts f = offerFacts(id, &s.version);
+    SoftwareStatus status;
+    status.id = status.name = id;
+    const SoftwareOffer::Facts facts = offerFacts(id, &status.version);
 
-    if (const Catalog::Package* p = f.package)
+    if (const Catalog::Package* package = facts.package)
     {
-        s.name = p->name;
-        s.summary = p->summary;
-        s.publisher = p->publisher;
-        s.icon = p->iconPlain;
-        s.tags = p->tags;
-        s.top = p->category;
+        status.name = package->name;
+        status.summary = package->summary;
+        status.publisher = package->publisher;
+        status.icon = package->iconPlain;
+        status.tags = package->tags;
+        status.top = package->category;
 
         for (const Catalog::Category& c : m_catalogue->current()->categories)
         {
-            if (c.id != p->category)
+            if (c.id != package->category)
             {
                 continue;
             }
 
-            s.category = c.name;
+            status.category = c.name;
 
             if (!c.parent.empty())
             {
-                s.top = c.parent;
+                status.top = c.parent;
             }
         }
     }
 
-    s.installed = f.installed;
-    const SoftwareOffer offer(f);
-    s.state = offer.state();
-    s.install = offer.install();
-    s.remove = offer.remove(true);
-    s.request = offer.request();
-    s.denied = f.asked && f.denied;
-    return s;
+    status.installed = facts.installed;
+    const SoftwareOffer offer(facts);
+    status.state = offer.state();
+    status.install = offer.install();
+    status.remove = offer.remove(true);
+    status.request = offer.request();
+    status.denied = facts.asked && facts.denied;
+    return status;
 }
 
 void Engine::fetchIcons()
@@ -461,10 +461,10 @@ void Engine::fetchIcons()
 
 bool Engine::get(const std::string& id, std::string* why)
 {
-    const SoftwareStatus s = softwareOf(id);
-    if (!s.install.empty())
+    const SoftwareStatus status = softwareOf(id);
+    if (!status.install.empty())
     {
-        *why = SoftwareOffer::text(s.install);
+        *why = SoftwareOffer::text(status.install);
         return false;
     }
 
@@ -497,16 +497,16 @@ bool Engine::ask(const std::string& id, const std::string& note, std::string* wh
         return false;
     }
 
-    Json r = Json().set("type", "software_request").set("machine", scopeId()).set("package", id);
+    Json json = Json().set("type", "software_request").set("machine", scopeId()).set("package", id);
 
     if (!text.empty())
     {
-        r.set("note", text);
+        json.set("note", text);
     }
 
     State next = m_state;
     next.asked[id] = m_host.now();
-    next.report(r.dump());
+    next.report(json.dump());
     return save(std::move(next), why);
 }
 
@@ -524,8 +524,8 @@ std::string Engine::removalRefusal(const std::string& id, const ProductState& p)
 
 std::optional<InstallerSpec> Engine::installerOf(const ProductState& p)
 {
-    const auto o = Json::parse(p.installer);
-    return o ? InstallerSpec::fromJson(*o) : std::nullopt;
+    const auto parsed = Json::parse(p.installer);
+    return parsed ? InstallerSpec::fromJson(*parsed) : std::nullopt;
 }
 
 bool Engine::remove(const std::string& id, std::string* why)
@@ -574,19 +574,20 @@ bool Engine::takeAway(const std::string& id, std::string* why)
         return false; // no record, nothing is touched
     }
 
-    const ProductState p = m_state.products[id];
-    m_host.working("Removing " + id + " " + p.installed->toString());
+    const ProductState state = m_state.products[id];
+    m_host.working("Removing " + id + " " + state.installed->toString());
 
-    if (!p.installer.empty())
+    if (!state.installer.empty())
     {
-        *why = runUninstaller(*installerOf(p), *p.installed);
+        *why = runUninstaller(*installerOf(state), *state.installed);
     }
     else
     {
         Setup setup(m_host, m_folder);
         bool restart = false;
         *why = setup.remove(
-            { id, p.installed->toString(), p.installed->toString(), "uninstall", m_config.applications }, &restart);
+            { id, state.installed->toString(), state.installed->toString(), "uninstall", m_config.applications },
+            &restart);
         if (why->empty() && !(*why = setup.keep()).empty())
         {
             setup.putBack();
@@ -631,17 +632,17 @@ bool Engine::removed(const Product& product, std::string* why)
 bool Engine::notRemoved(const Product& product, const std::string& message, std::string* why)
 {
     State next = m_state;
-    ProductState& p = next.products[product.name];
-    p.removing = false;
+    ProductState& state = next.products[product.name];
+    state.removing = false;
 
-    p.last =
+    state.last =
     {
-        Attempt::Result::Failed, p.installed.value_or(Version()), m_host.now(),
+        Attempt::Result::Failed, state.installed.value_or(Version()), m_host.now(),
         Charset::toUtf8(message, m_host.charset())
     };
 
-    next.ended(product.name, p.last);
-    tellRemoval(product, p.last.version, false, &next);
+    next.ended(product.name, state.last);
+    tellRemoval(product, state.last.version, false, &next);
     return save(std::move(next), why);
 }
 
@@ -652,24 +653,24 @@ void Engine::tellRemoval(const Product& product, const Version& version, bool ok
         return;
     }
 
-    Json r = Json()
-                 .set("machine", scopeId())
-                 .set("platform", platform())
-                 .set("agent", Engine::version().toString())
-                 .set("product", product.name)
-                 .set("from", version.toString());
-    r.set("version", version.toString())
+    Json json = Json()
+                    .set("machine", scopeId())
+                    .set("platform", platform())
+                    .set("agent", Engine::version().toString())
+                    .set("product", product.name)
+                    .set("from", version.toString());
+    json.set("version", version.toString())
         .set("channel", product.channel)
         .set("kind", "uninstall")
         .set("automatic", false);
-    r.set("outcome", ok ? "succeeded" : "failed").set("rollback", false).set("ts", base::Time::toIso(m_host.now()));
+    json.set("outcome", ok ? "succeeded" : "failed").set("rollback", false).set("ts", base::Time::toIso(m_host.now()));
 
     if (!ok)
     {
-        r.set("error_code", "uninstall");
+        json.set("error_code", "uninstall");
     }
 
-    next->report(r.dump());
+    next->report(json.dump());
 }
 
 // The computer stopped while something was being removed. A package's own record says whether it is gone; a vendor's
@@ -706,13 +707,13 @@ Json Engine::softwareReport() const
         }
     }
 
-    const Catalog* c = m_catalogue ? m_catalogue->current() : nullptr;
-    Json r = Json()
-                 .set("type", "software")
-                 .set("machine", scopeId())
-                 .set("catalog", c ? c->serial : std::int64_t(-1))
-                 .set("manager", "")
-                 .set("packages", std::move(packages));
+    const Catalog* catalog = m_catalogue ? m_catalogue->current() : nullptr;
+    Json json = Json()
+                    .set("type", "software")
+                    .set("machine", scopeId())
+                    .set("catalog", catalog ? catalog->serial : std::int64_t(-1))
+                    .set("manager", "")
+                    .set("packages", std::move(packages));
     const AssignedRecord record = AssignedRecord::parse(m_state.assigned);
     Json missing = Json::Object{};
 
@@ -733,10 +734,10 @@ Json Engine::softwareReport() const
 
     if (missing.size() > 0)
     {
-        r.set("missing", std::move(missing));
+        json.set("missing", std::move(missing));
     }
 
-    return r;
+    return json;
 }
 
 } // namespace updraft::legacy

@@ -41,17 +41,17 @@ struct PackagerUiBench : test::PackagerBench
     // Scrolls to it first, as someone with a mouse would.
     void click(const QString& name) const
     {
-        QQuickItem* i = test::QuickLook::item(w, name);
-        REQUIRE_MESSAGE(i, qPrintable(name));
-        i->forceActiveFocus(Qt::TabFocusReason);
+        QQuickItem* item = test::QuickLook::item(w, name);
+        REQUIRE_MESSAGE(item, qPrintable(name));
+        item->forceActiveFocus(Qt::TabFocusReason);
         REQUIRE_MESSAGE(test::QuickLook::click(w, name), qPrintable(name));
     }
 
     void type(const QString& field, const QString& text) const
     {
-        QQuickItem* f = test::QuickLook::item(w, field);
-        REQUIRE_MESSAGE(f, qPrintable(field));
-        f->forceActiveFocus();
+        QQuickItem* item = test::QuickLook::item(w, field);
+        REQUIRE_MESSAGE(item, qPrintable(field));
+        item->forceActiveFocus();
         write(text);
     }
 

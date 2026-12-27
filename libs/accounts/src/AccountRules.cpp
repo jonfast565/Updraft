@@ -51,10 +51,10 @@ bool AccountRules::deceptive(char16_t c)
 
 std::string AccountRules::userName(std::string_view typed)
 {
-    const std::string n = Text::lower(typed);
-    const bool ok = !n.empty() && n.size() <= 64 && std::ranges::all_of(n, nameChar) &&
-                    (std::isalnum(static_cast<unsigned char>(n[0])) != 0);
-    return ok ? n : std::string();
+    const std::string lower = Text::lower(typed);
+    const bool ok = !lower.empty() && lower.size() <= 64 && std::ranges::all_of(lower, nameChar) &&
+                    (std::isalnum(static_cast<unsigned char>(lower[0])) != 0);
+    return ok ? lower : std::string();
 }
 
 std::string AccountRules::checkDisplayName(const std::string& name)

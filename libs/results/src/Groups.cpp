@@ -26,9 +26,9 @@ std::string Groups::normalised(const std::string& key, const Row& row, const Tex
     std::string held;
     const auto take = [&](std::string_view l)
     {
-        const std::string t = ignore.apply(l, row);
+        const std::string result = ignore.apply(l, row);
 
-        if (ignore.blanks && t.empty())
+        if (ignore.blanks && result.empty())
         {
             held += '\n';
             return;
@@ -36,7 +36,7 @@ std::string Groups::normalised(const std::string& key, const Row& row, const Tex
 
         hash.add(held);
         held.clear();
-        hash.add(t + "\n");
+        hash.add(result + "\n");
     };
 
     const auto out = [&](std::string_view p)
@@ -125,13 +125,13 @@ std::vector<Group> Groups::byOutput(const Report& r, const std::vector<std::size
         }
 
         const Row& row = r.rows[i];
-        const std::string k = key(row, texts, ignore);
-        const auto [it, isNew] = at.emplace(k, out.size());
+        const std::string text = key(row, texts, ignore);
+        const auto [it, isNew] = at.emplace(text, out.size());
 
         if (isNew)
         {
             out.push_back({});
-            out.back().key = k;
+            out.back().key = text;
             out.back().whole = row.text == Row::Text::Complete || row.text == Row::Text::ServerOpened ||
                                (row.text == Row::Text::Unproven && !row.part);
             out.back().hasText = row.hasText();
@@ -144,25 +144,25 @@ std::vector<Group> Groups::byOutput(const Report& r, const std::vector<std::size
     {
         const Row& row = r.rows[g.rows[0]];
 
-        const std::string n = machines(g.rows.size());
+        const std::string text = machines(g.rows.size());
         const std::string note = row.textNote();
         if (row.text == Row::Text::Empty)
         {
-            g.label = n + " printed nothing";
+            g.label = text + " printed nothing";
         }
         else if (!g.hasText)
         {
-            g.label =
-                n + ": " + (row.text == Row::Text::None ? row.stateText() : Row::stateLabel(row.state) + ". " + note);
+            g.label = text + ": " +
+                      (row.text == Row::Text::None ? row.stateText() : Row::stateLabel(row.state) + ". " + note);
         }
         else if (g.whole)
         {
-            g.label = n + (g.rows.size() == 1 ? " printed this" : " printed the same") +
+            g.label = text + (g.rows.size() == 1 ? " printed this" : " printed the same") +
                       (row.byServer() ? ", as the fleet server says" : "");
         }
         else
         {
-            g.label = n + " (not the whole output): " + note;
+            g.label = text + " (not the whole output): " + note;
         }
 
         const auto matches = [&](std::size_t i)
@@ -208,9 +208,9 @@ std::vector<Group> Groups::byOutcome(const Report& r, const std::vector<std::siz
             out.push_back({ {}, label, label, true, false });
         }
 
-        Group& g = out[it->second];
-        g.rows.push_back(i);
-        g.hasText = g.hasText || row.hasText();
+        Group& group = out[it->second];
+        group.rows.push_back(i);
+        group.hasText = group.hasText || row.hasText();
     }
 
     for (Group& g : out)

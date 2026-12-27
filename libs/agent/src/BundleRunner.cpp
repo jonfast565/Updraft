@@ -72,19 +72,19 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
     m_seq = 0;
     m_cancel = false;
     m_host.running(id);
-    bundle::BundleMaker::Options o;
-    o.entries = m_opt.config.entries;
-    o.command = id;
-    o.machine = m_opt.machine;
-    o.never = m_opt.stateDir;
-    o.readers = std::move(readers);
-    o.sign = [me = MachineIdentity(*m_opt.identity)](std::string_view text)
+    bundle::BundleMaker::Options options;
+    options.entries = m_opt.config.entries;
+    options.command = id;
+    options.machine = m_opt.machine;
+    options.never = m_opt.stateDir;
+    options.readers = std::move(readers);
+    options.sign = [me = MachineIdentity(*m_opt.identity)](std::string_view text)
     {
         return me.sign(DocumentKind::Output, text);
     }; // a copy: it is another thread's
 
-    o.maxSealed = std::size_t(m_opt.config.maxKib) * 1024;
-    o.cancel = &m_cancel;
+    options.maxSealed = std::size_t(m_opt.config.maxKib) * 1024;
+    options.cancel = &m_cancel;
     Pictures pictures;
 
     for (const std::string& vm : c.vms)
@@ -92,26 +92,27 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
         (void)m_host.picture(vm, &pictures[vm]);
     }
 
-    auto work =
-        [this, o = std::move(o), pictures = std::move(pictures), wanted = fleet::Collect(c), alive = m_alive]() mutable
+    auto work = [this, options = std::move(options), pictures = std::move(pictures), wanted = fleet::Collect(c),
+                 alive = m_alive]() mutable
     {
         std::string missed;
 
         if (!pictures.empty())
         {
             // else the owner may have a file list of that name
-            missed = take(pictures, m_cancel, &o.whole[fleet::Collect::kPictures]);
+            missed = take(pictures, m_cancel, &options.whole[fleet::Collect::kPictures]);
             wanted.names.push_back(fleet::Collect::kPictures);
         }
 
-        auto r = bundle::BundleMaker::make(wanted, o);
-        r.summary = missed + r.summary;
-        auto path = [this, alive, made = Made
-        {
-            r.code,
-            std::move(r.sealed),
-            std::move(r.summary)
-        }]
+        auto otherMade = bundle::BundleMaker::make(wanted, options);
+        otherMade.summary = missed + otherMade.summary;
+        auto path =
+            [this, alive, made = Made
+            {
+                otherMade.code,
+                std::move(otherMade.sealed),
+                std::move(otherMade.summary)
+            }]
         {
             if (*alive)
             {

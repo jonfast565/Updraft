@@ -43,29 +43,29 @@ void SelfUpdate::remove(const SwapDir& dir)
 
 bool SelfUpdate::handOff(const SwapPlan& plan, int jobId, std::string* err)
 {
-    const SwapDir d = dir();
+    const SwapDir swapDir = dir();
 
-    if (const auto st = d.readState(); st && !Phases::isTerminal(st->phase))
+    if (const auto st = swapDir.readState(); st && !Phases::isTerminal(st->phase))
     {
         *err = "a self-update is already in progress";
         return false;
     }
 
-    if (!prepareDir(d, err) || !runsHere(d, err))
+    if (!prepareDir(swapDir, err) || !runsHere(swapDir, err))
     {
-        remove(d);
+        remove(swapDir);
         return false;
     }
 
-    if (!d.writePlan(plan, err) || !d.writeState(SwapState{}, err))
+    if (!swapDir.writePlan(plan, err) || !swapDir.writeState(SwapState{}, err))
     {
-        remove(d);
+        remove(swapDir);
         return false;
     }
 
-    if (!startHelper(d))
+    if (!startHelper(swapDir))
     {
-        remove(d);
+        remove(swapDir);
         *err = "cannot start the self-update helper";
         return false;
     }
@@ -157,9 +157,9 @@ std::vector<std::string> SelfUpdate::runtimeFiles(const std::string& dir)
 // Once the agent has ended for a helper that can't run, nothing is updated and the next check does the same again.
 bool SelfUpdate::runsHere(const SwapDir& d, std::string* err)
 {
-    base::Process::Options o;
-    o.timeoutMs = 20000;
-    const auto said = base::Process::run(d.helperCopy(), { "--version" }, o);
+    base::Process::Options options;
+    options.timeoutMs = 20000;
+    const auto said = base::Process::run(d.helperCopy(), { "--version" }, options);
 
     if (said.started && said.exitCode == 0)
     {
@@ -201,22 +201,22 @@ bool SelfUpdate::trusted(const SwapDir& d)
 
 void SelfUpdate::resume()
 {
-    const SwapDir d = dir();
+    const SwapDir swapDir = dir();
 
-    if (!d.exists() || !trusted(d))
+    if (!swapDir.exists() || !trusted(swapDir))
     {
         return;
     }
 
     std::string err;
-    auto st = d.readState();
-    const auto plan = d.readPlan(&err);
+    auto st = swapDir.readState();
+    const auto plan = swapDir.readPlan(&err);
 
     if (!st || !plan)
     {
         m_host.selfUpdateLog("error", {},
-                             "unreadable self-update state in " + d.path + " (" + err + "); discarding it");
-        remove(d);
+                             "unreadable self-update state in " + swapDir.path + " (" + err + "); discarding it");
+        remove(swapDir);
         return;
     }
 
@@ -233,7 +233,7 @@ void SelfUpdate::resume()
             // The helper never got to change anything.
             st->phase = Phase::Failed;
             st->error = "the self-update helper stopped before installing; nothing was changed";
-            d.writeState(*st, nullptr);
+            swapDir.writeState(*st, nullptr);
             reconcile();
             return;
         }
@@ -242,10 +242,11 @@ void SelfUpdate::resume()
         m_host.selfUpdateLog("warn", plan->product,
                              "the self-update helper stopped in phase " + Phases::name(st->phase) + "; resuming it");
 
-        if (!startHelper(d))
+        if (!startHelper(swapDir))
         {
             m_host.selfUpdateLog("error", plan->product,
-                                 "cannot restart " + d.helperCopy() + ": run it by hand with --dir " + d.path);
+                                 "cannot restart " + swapDir.helperCopy() + ": run it by hand with --dir " +
+                                     swapDir.path);
         }
     }
 
@@ -293,14 +294,14 @@ void SelfUpdate::poll()
 // Records the outcome of a finished swap in the database, then forgets the swap directory.
 void SelfUpdate::reconcile()
 {
-    const SwapDir d = dir();
-    const auto st = d.readState();
-    const auto plan = d.readPlan(nullptr);
+    const SwapDir swapDir = dir();
+    const auto st = swapDir.readState();
+    const auto plan = swapDir.readPlan(nullptr);
     m_holding = false;
 
     if (!st || !plan)
     {
-        remove(d);
+        remove(swapDir);
         return;
     }
 
@@ -333,7 +334,7 @@ void SelfUpdate::reconcile()
     }
 
     m_db.upsertProduct(rec);
-    remove(d);
+    remove(swapDir);
     m_host.selfUpdateSettled();
 }
 

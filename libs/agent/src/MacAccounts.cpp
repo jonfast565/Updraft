@@ -77,7 +77,7 @@ AccountReport MacAccounts::read()
             continue; // services
         }
 
-        AccountReport::Account a
+        AccountReport::Account account
         {
             name,
             Is::Unknown,
@@ -98,21 +98,21 @@ AccountReport MacAccounts::read()
         {
             // nobody signs in as root until it is given a password, and with it a way to prove it
             const auto how = m_exec(kDscl, { ".", "-read", "/Users/" + name, "AuthenticationAuthority" });
-            a.admin = Is::Yes;
-            a.enabled = how.output.find("No such key") != std::string::npos ? Is::No : Is::Unknown;
+            account.admin = Is::Yes;
+            account.enabled = how.output.find("No such key") != std::string::npos ? Is::No : Is::Unknown;
         }
 
-        if (a.enabled == Is::Unknown)
+        if (account.enabled == Is::Unknown)
         {
-            a.enabled = enabledFrom(m_exec(kPolicy, { "-u", name, "authentication-allowed" }).output);
+            account.enabled = enabledFrom(m_exec(kPolicy, { "-u", name, "authentication-allowed" }).output);
         }
 
-        if (a.admin == Is::Unknown)
+        if (account.admin == Is::Unknown)
         {
-            a.admin = adminFrom(m_exec(kMember, { "checkmembership", "-U", name, "-G", "admin" }).output);
+            account.admin = adminFrom(m_exec(kMember, { "checkmembership", "-U", name, "-G", "admin" }).output);
         }
 
-        out.add(std::move(a));
+        out.add(std::move(account));
     }
 
     return out;

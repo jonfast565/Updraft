@@ -45,9 +45,10 @@ std::string NearbyPass::header(std::string_view certificate, std::string_view pa
 
 bool NearbyPass::issuedHere(std::string_view certificate, const TrustFile& fleet, base::TimePoint now, std::string* key)
 {
-    const auto c = Certificate::parse(certificate, nullptr);
+    const auto parsedCertificate = Certificate::parse(certificate, nullptr);
 
-    if (!c || c->kind() != Certificate::Kind::Machine || now < c->from() || now >= c->until())
+    if (!parsedCertificate || parsedCertificate->kind() != Certificate::Kind::Machine ||
+        now < parsedCertificate->from() || now >= parsedCertificate->until())
     {
         return false;
     }
@@ -55,13 +56,14 @@ bool NearbyPass::issuedHere(std::string_view certificate, const TrustFile& fleet
     const auto issued = [&](const AccountCertificate& listed)
     {
         const auto server = listed.valid(now) ? Certificate::parse(listed.x509, nullptr) : std::nullopt;
-        return server && server->canIssue() && c->issuedBy(*server);
+        return server && server->canIssue() && parsedCertificate->issuedBy(*server);
     };
 
-    *key = c->key();
+    *key = parsedCertificate->key();
     const auto matches = [&](const Account& a)
     {
-        return a.kind == Account::Kind::Service && a.covers(c->name()) && std::ranges::any_of(a.certificates, issued);
+        return a.kind == Account::Kind::Service && a.covers(parsedCertificate->name()) &&
+               std::ranges::any_of(a.certificates, issued);
     };
 
     return std::ranges::any_of(fleet.accounts, matches);

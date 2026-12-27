@@ -23,14 +23,14 @@ ProgressThrottle::ProgressThrottle(int intervalMs, ProgressClock::Now now)
 
 bool ProgressThrottle::due(bool force)
 {
-    const std::int64_t t = m_now();
+    const std::int64_t now = m_now();
 
-    if (!force && m_last >= 0 && t - m_last < m_interval)
+    if (!force && m_last >= 0 && now - m_last < m_interval)
     {
         return false;
     }
 
-    m_last = t;
+    m_last = now;
     return true;
 }
 

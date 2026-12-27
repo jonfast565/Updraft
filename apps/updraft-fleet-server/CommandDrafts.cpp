@@ -68,9 +68,9 @@ std::string CommandDrafts::add(const Json& body, const std::string& by, TimePoin
 
     const std::string name = "draft-" + Crypto::toHex(Crypto::randomBytes(16));
     std::string why;
-    const auto c = CommandDraft::read(body["command"], name, int(*minutes), now, &why);
+    const auto draft = CommandDraft::read(body["command"], name, int(*minutes), now, &why);
 
-    if (!c)
+    if (!draft)
     {
         return why;
     }
@@ -79,7 +79,7 @@ std::string CommandDrafts::add(const Json& body, const std::string& by, TimePoin
             "INSERT INTO command_drafts(id, made, until, who, reason, payload, state, command) VALUES (?,?,?,?,?,?,'waiting','')",
             {
                 name, Time::toIso(now), Time::toIso(now + std::chrono::days(kDays)), by, reason,
-                CommandCodec::encode(*c)
+                CommandCodec::encode(*draft)
             }))
     {
         return "the server could not store it";
@@ -113,26 +113,26 @@ Json CommandDrafts::list(TimePoint now) const
 std::optional<Json> CommandDrafts::state(const std::string& id, TimePoint now) const
 {
     age(now);
-    const auto q = m_db.queryRow("SELECT state, command, until FROM command_drafts WHERE id = ?", { id });
+    const auto row = m_db.queryRow("SELECT state, command, until FROM command_drafts WHERE id = ?", { id });
 
-    if (!q)
+    if (!row)
     {
         return std::nullopt;
     }
 
-    Json o = Json().set("id", id).set("state", q->text(0));
+    Json json = Json().set("id", id).set("state", row->text(0));
 
-    if (q->text(0) == "waiting")
+    if (row->text(0) == "waiting")
     {
-        o.set("until", q->text(2));
+        json.set("until", row->text(2));
     }
 
-    if (!q->text(1).empty())
+    if (!row->text(1).empty())
     {
-        o.set("command", q->text(1));
+        json.set("command", row->text(1));
     }
 
-    return o;
+    return json;
 }
 
 bool CommandDrafts::decide(const std::string& id, const char* state, const std::string& command, TimePoint now) const

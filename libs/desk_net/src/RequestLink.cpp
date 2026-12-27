@@ -57,10 +57,10 @@ RequestLink::~RequestLink()
 // A call may be dropped inside one of its own handlers: it goes afterwards.
 void RequestLink::drop(Call* call)
 {
-    if (const auto c = std::exchange(*call, nullptr))
+    if (const auto before = std::exchange(*call, nullptr))
     {
-        c->abort();
-        auto path = [c] {};
+        before->abort();
+        auto path = [before] {};
         m_loop.post(std::move(path));
     }
 }
@@ -74,17 +74,17 @@ void RequestLink::open(Transport t)
 
 io::HttpRequest RequestLink::request(bool stream, const Parcel& p) const
 {
-    io::HttpRequest r;
-    r.method = "POST";
-    r.url = m_opt.url;
-    r.setHeader("Content-Type", "application/json");
-    r.setHeader("Accept", stream ? "text/event-stream" : "application/json");
-    r.setHeader("Authorization", "Bearer " + m_opt.ticket);
-    r.setHeader(Parcel::kLink, m_opt.link);
-    r.setHeader("User-Agent", "Updraft");
-    r.timeoutMs = int(kPatience.count());
-    r.body = p.dump();
-    return r;
+    io::HttpRequest request;
+    request.method = "POST";
+    request.url = m_opt.url;
+    request.setHeader("Content-Type", "application/json");
+    request.setHeader("Accept", stream ? "text/event-stream" : "application/json");
+    request.setHeader("Authorization", "Bearer " + m_opt.ticket);
+    request.setHeader(Parcel::kLink, m_opt.link);
+    request.setHeader("User-Agent", "Updraft");
+    request.timeoutMs = int(kPatience.count());
+    request.body = p.dump();
+    return request;
 }
 
 void RequestLink::ask()
@@ -96,39 +96,39 @@ void RequestLink::ask()
 
     drop(&m_downCall);
     const bool stream = m_transport == Transport::Events;
-    Parcel p;
-    p.ack = m_got;
+    Parcel parcel;
+    parcel.ack = m_got;
     m_unsaid = 0;
     const auto answer = m_down = std::make_shared<Answer>(2 * Parcel::kMaxText);
     const std::weak_ptr<Answer> mine = answer;
-    io::HttpClient::Handlers h;
-    h.onResponse = [mine](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [mine](const io::HttpResponse& r)
     {
-        if (const auto a = mine.lock())
+        if (const auto held = mine.lock())
         {
-            a->status = r.status;
+            held->status = r.status;
         }
 
         return true;
     };
 
-    h.onData = [this, mine, stream](std::string_view chunk)
+    handlers.onData = [this, mine, stream](std::string_view chunk)
     {
-        const auto a = mine.lock();
+        const auto held = mine.lock();
 
-        if (!a)
+        if (!held)
         {
             return false;
         }
 
-        if (!stream || a->status != 200)
+        if (!stream || held->status != 200)
         {
-            a->body.append(chunk);
-            return a->body.size() <= Parcel::kMaxText;
+            held->body.append(chunk);
+            return held->body.size() <= Parcel::kMaxText;
         }
 
         std::vector<std::string> events;
-        const bool ok = a->events.feed(chunk, &events);
+        const bool ok = held->events.feed(chunk, &events);
 
         if (m_open)
         {
@@ -146,16 +146,19 @@ void RequestLink::ask()
         return ok;
     };
 
-    h.onDone = [this, mine](const base::Error* e)
+    handlers.onDone = [this, mine](const base::Error* e)
     {
-        const auto a = mine.lock();
-        if (a)
+        const auto held = mine.lock();
+        if (held)
         {
-            asked(m_downCall && m_downCall->insecure() ? kInsecure : e && a->status == 200 ? 0 : a->status, a->body);
+            asked(m_downCall && m_downCall->insecure() ? kInsecure
+                  : e && held->status == 200           ? 0
+                                                       : held->status,
+                  held->body);
         }
     };
 
-    m_downCall = m_http.send(request(stream, p), std::move(h));
+    m_downCall = m_http.send(request(stream, parcel), std::move(handlers));
 }
 
 void RequestLink::asked(int status, const std::string& body)
@@ -186,9 +189,9 @@ void RequestLink::asked(int status, const std::string& body)
 
 void RequestLink::heard(const std::string& text)
 {
-    auto p = Parcel::parse(text);
+    auto parcel = Parcel::parse(text);
 
-    if (!p || !p->carries || p->from > m_got)
+    if (!parcel || !parcel->carries || parcel->from > m_got)
     {
         return m_open ? m_again.start(pause()) : over(0); // not from the relay, or some are missing
     }
@@ -214,12 +217,12 @@ void RequestLink::heard(const std::string& text)
         }
     }
 
-    const auto had = std::size_t(std::min<std::uint64_t>(m_got - p->from, p->messages.size()));
-    for (std::size_t i = had; i < p->messages.size(); ++i)
+    const auto had = std::size_t(std::min<std::uint64_t>(m_got - parcel->from, parcel->messages.size()));
+    for (std::size_t i = had; i < parcel->messages.size(); ++i)
     {
         ++m_got;
-        m_unsaid += p->messages[i].size();
-        m_events.received(std::move(p->messages[i]));
+        m_unsaid += parcel->messages[i].size();
+        m_events.received(std::move(parcel->messages[i]));
 
         if (alive.expired() || m_over)
         {
@@ -227,7 +230,7 @@ void RequestLink::heard(const std::string& text)
         }
     }
 
-    if (!p->over.empty())
+    if (!parcel->over.empty())
     {
         return over(0);
     }
@@ -276,30 +279,30 @@ void RequestLink::sayGoodbye()
 
 Parcel RequestLink::load() const
 {
-    Parcel p;
-    p.from = m_sent;
-    p.ack = m_got;
-    p.carries = true;
+    Parcel parcel;
+    parcel.from = m_sent;
+    parcel.ack = m_got;
+    parcel.carries = true;
 
     std::size_t size = 0;
     for (const std::string& m : m_out)
     {
         size += m.size();
 
-        if ((!p.messages.empty() && size > Parcel::kBatch) || p.messages.size() >= Parcel::kMaxMessages)
+        if ((!parcel.messages.empty() && size > Parcel::kBatch) || parcel.messages.size() >= Parcel::kMaxMessages)
         {
             break;
         }
 
-        p.messages.push_back(m);
+        parcel.messages.push_back(m);
     }
 
-    if (m_bye && p.messages.size() == m_out.size())
+    if (m_bye && parcel.messages.size() == m_out.size())
     {
-        p.over = "bye";
+        parcel.over = "bye";
     }
 
-    return p;
+    return parcel;
 }
 
 // One request at a time; what comes meanwhile goes with the next.
@@ -315,39 +318,39 @@ void RequestLink::pump()
     m_pumpedAt = Clock::now();
     const auto answer = m_up = std::make_shared<Answer>(0);
     const std::weak_ptr<Answer> mine = answer;
-    io::HttpClient::Handlers h;
-    h.onResponse = [mine](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [mine](const io::HttpResponse& r)
     {
-        if (const auto a = mine.lock())
+        if (const auto held = mine.lock())
         {
-            a->status = r.status;
+            held->status = r.status;
         }
 
         return true;
     };
 
-    h.onData = [mine](std::string_view chunk)
+    handlers.onData = [mine](std::string_view chunk)
     {
-        const auto a = mine.lock();
+        const auto held = mine.lock();
 
-        if (a)
+        if (held)
         {
-            a->body.append(chunk);
+            held->body.append(chunk);
         }
 
-        return a && a->body.size() <= 64 * 1024;
+        return held && held->body.size() <= 64 * 1024;
     };
 
-    h.onDone = [this, mine](const base::Error* e)
+    handlers.onDone = [this, mine](const base::Error* e)
     {
-        const auto a = mine.lock();
-        if (a)
+        const auto held = mine.lock();
+        if (held)
         {
-            pumped(e && a->status == 200 ? 0 : a->status, a->body);
+            pumped(e && held->status == 200 ? 0 : held->status, held->body);
         }
     };
 
-    m_upCall = m_http.send(request(false, load()), std::move(h));
+    m_upCall = m_http.send(request(false, load()), std::move(handlers));
 }
 
 void RequestLink::pumped(int status, const std::string& body)

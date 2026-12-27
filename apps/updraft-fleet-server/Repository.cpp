@@ -349,15 +349,15 @@ std::string Repository::prepare(const Json& body, TimePoint now, Upload* u,
         return "Machines would refuse this release: " + why + ".";
     }
 
-    const auto m = Manifest::fromJson(u->json, &why);
+    const auto manifest = Manifest::fromJson(u->json, &why);
 
-    if (!m)
+    if (!manifest)
     {
         return "The manifest is not valid: " + why;
     }
 
-    u->product = m->product;
-    u->version = m->version.toString();
+    u->product = manifest->product;
+    u->version = manifest->version.toString();
     u->tag = body["tag"].asString().empty() ? "v" + u->version : body["tag"].asString();
 
     for (const std::string* s : { &u->product, &u->tag })
@@ -396,7 +396,7 @@ std::string Repository::prepare(const Json& body, TimePoint now, Upload* u,
         (*sizes)[sha256] = bytes;
     };
 
-    for (const auto& a : m->artifacts)
+    for (const auto& a : manifest->artifacts)
     {
         if (a.url.empty())
         {
@@ -429,14 +429,14 @@ std::string Repository::expect(const std::map<std::string, std::int64_t>& sizes)
         std::error_code ec;
         const auto there = files::file_size(Fs::path(incoming(sha256)), ec);
 
-        File f
+        File file
         {
             bytes
         };
 
-        f.have = ec || std::int64_t(there) > bytes ? 0 : std::int64_t(there);
-        coming += f.size - f.have;
-        added.emplace(sha256, std::move(f));
+        file.have = ec || std::int64_t(there) > bytes ? 0 : std::int64_t(there);
+        coming += file.size - file.have;
+        added.emplace(sha256, std::move(file));
     }
 
     for (const auto& [sha256, f] : m_files)
@@ -466,33 +466,33 @@ std::string Repository::expect(const std::map<std::string, std::int64_t>& sizes)
 
 Repository::Answer Repository::begin(const Json& body, TimePoint now)
 {
-    Upload u;
+    Upload upload;
     std::map<std::string, std::int64_t> sizes;
 
-    if (const std::string why = prepare(body, now, &u, &sizes); !why.empty())
+    if (const std::string why = prepare(body, now, &upload, &sizes); !why.empty())
     {
         m_audit.approvalRefused("release: " + why, now);
         return no(400, why);
     }
 
-    const std::string id = Crypto::sha256Hex(u.json + '\n' + u.signature + '\n' + u.tag).substr(0, 32);
+    const std::string id = Crypto::sha256Hex(upload.json + '\n' + upload.signature + '\n' + upload.tag).substr(0, 32);
 
-    if (const auto there = Fs::readFile(releaseOf(u.product, u.tag) + "/manifest.json", kMaxManifest))
+    if (const auto there = Fs::readFile(releaseOf(upload.product, upload.tag) + "/manifest.json", kMaxManifest))
     {
-        if (*there == u.json)
+        if (*there == upload.json)
         {
             return
             {
                 200, Json()
                          .set("done", true)
-                         .set("product", u.product)
-                         .set("version", u.version)
-                         .set("tag", u.tag)
+                         .set("product", upload.product)
+                         .set("version", upload.version)
+                         .set("tag", upload.tag)
                          .set("ok", true)
             };
         }
 
-        if (const std::string why = ReleaseJoin::problem(*there, u.json); !why.empty())
+        if (const std::string why = ReleaseJoin::problem(*there, upload.json); !why.empty())
         {
             return no(409, why);
         }
@@ -501,7 +501,7 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
         const auto matches = [&](const auto& f)
         {
             // its files are there and stay
-            const bool has = Fs::existsAny(releaseOf(u.product, u.tag) + "/" + f.first);
+            const bool has = Fs::existsAny(releaseOf(upload.product, upload.tag) + "/" + f.first);
 
             if (has)
             {
@@ -511,9 +511,9 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
             return has;
         };
 
-        std::erase_if(u.files, matches);
+        std::erase_if(upload.files, matches);
 
-        for (const auto& f : u.files)
+        for (const auto& f : upload.files)
         {
             sizes.try_emplace(f.second, all.at(f.second)); // two names, one content
         }
@@ -529,8 +529,8 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
         return no(507, why);
     }
 
-    forgetAllBut(id, u);
-    Upload& mine = m_uploads.insert_or_assign(id, std::move(u))
+    forgetAllBut(id, upload);
+    Upload& mine = m_uploads.insert_or_assign(id, std::move(upload))
                        .first->second; // the release may have got files since this was begun
     mine.touched = now;
 
@@ -549,13 +549,13 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
 
     for (const auto& [name, sha256] : mine.files)
     {
-        const File& f = m_files.at(sha256);
+        const File& file = m_files.at(sha256);
         list.push(Json()
                       .set("name", name)
                       .set("sha256", sha256)
-                      .set("size", f.size)
-                      .set("have", f.have)
-                      .set("ready", f.ready));
+                      .set("size", file.size)
+                      .set("have", file.have)
+                      .set("ready", file.ready));
     }
 
     return { 200, Json().set("id", id).set("part", m_part).set("files", std::move(list)).set("ok", true) };
@@ -638,60 +638,60 @@ Repository::Answer Repository::take(const std::string& id, const std::string& n,
         return no(404, "It was used by another release. Start it again.");
     }
 
-    File& f = found->second;
+    File& file = found->second;
     it->second.touched = now;
-    const auto state = [&f](int status, bool ok)
+    const auto state = [&file](int status, bool ok)
     {
         return Answer
         {
             status,
-            Json().set("have", f.have).set("ready", f.ready).set("ok", ok)
+            Json().set("have", file.have).set("ready", file.ready).set("ok", ok)
         };
     };
 
-    if (f.ready)
+    if (file.ready)
     {
         return state(200, true);
     }
 
-    if (from != f.have)
+    if (from != file.have)
     {
-        Answer a = state(409, false);
-        a.body.set("message", "wrong upload offset");
-        return a;
+        Answer answer = state(409, false);
+        answer.body.set("message", "wrong upload offset");
+        return answer;
     }
 
-    if (std::int64_t(bytes.size()) > f.size - f.have)
+    if (std::int64_t(bytes.size()) > file.size - file.have)
     {
         return no(400, "that is more than the manifest says");
     }
 
     if (!bytes.empty())
     {
-        if (const std::string why = append(&f, incoming(sha256), bytes); !why.empty())
+        if (const std::string why = append(&file, incoming(sha256), bytes); !why.empty())
         {
             return no(507, why);
         }
     }
 
-    if (f.checked < f.have)
+    if (file.checked < file.have)
     {
-        check(&f, incoming(sha256));
+        check(&file, incoming(sha256));
     }
 
-    if (f.checked < f.size)
+    if (file.checked < file.size)
     {
         return state(200, true);
     }
 
-    if (Crypto::toHex(f.hash->finish()) == sha256)
+    if (Crypto::toHex(file.hash->finish()) == sha256)
     {
-        f.ready = true;
+        file.ready = true;
         return state(200, true);
     }
 
     Fs::remove(incoming(sha256));
-    f.startOver();
+    file.startOver();
     return no(422, "What arrived of " + name + " is not what was approved. Send it again.");
 }
 
@@ -757,31 +757,36 @@ Repository::Answer Repository::drop(const std::string& id)
 
 Repository::Answer Repository::place(const std::string& id, TimePoint now)
 {
-    const Upload& u = m_uploads.at(id);
+    const Upload& upload = m_uploads.at(id);
     std::map<std::string, std::string> move;
 
-    for (const auto& [name, sha256] : u.files)
+    for (const auto& [name, sha256] : upload.files)
     {
         move[name] = incoming(sha256);
     }
 
     std::string why;
-    const updraft::publish::BuiltManifest built{ u.product, u.version, u.json, u.signature };
-    const bool ok = StaticLayout::writeRelease(m_folder, u.product, u.tag, move, &why, StaticLayout::Take::Move) &&
-                    ReleaseFolder::write(m_folder, u.tag, built, {}, &why);
+    const updraft::publish::BuiltManifest built{ upload.product, upload.version, upload.json, upload.signature };
+    const bool ok =
+        StaticLayout::writeRelease(m_folder, upload.product, upload.tag, move, &why, StaticLayout::Take::Move) &&
+        ReleaseFolder::write(m_folder, upload.tag, built, {}, &why);
 
-    for (const auto& [name, sha256] : u.files)
+    for (const auto& [name, sha256] : upload.files)
     {
         m_files.erase(sha256); // moved: another upload that wants one asks for it again
     }
 
-    const Json done =
-        Json().set("done", true).set("product", u.product).set("version", u.version).set("tag", u.tag).set("ok", true);
+    const Json done = Json()
+                          .set("done", true)
+                          .set("product", upload.product)
+                          .set("version", upload.version)
+                          .set("tag", upload.tag)
+                          .set("ok", true);
 
     if (ok)
     {
-        m_audit.changed("release-uploaded", u.product + " " + u.version,
-                        Json().set("tag", u.tag).set("files", std::int64_t(u.files.size())), now);
+        m_audit.changed("release-uploaded", upload.product + " " + upload.version,
+                        Json().set("tag", upload.tag).set("files", std::int64_t(upload.files.size())), now);
     }
 
     m_uploads.erase(id);

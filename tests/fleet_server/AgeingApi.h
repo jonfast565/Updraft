@@ -20,9 +20,9 @@ struct AgeingApi
     {
         [this]
         {
-            FleetServer::Options o;
-            o.dataFile = dir.filePath("fleet.sqlite");
-            return o;
+            FleetServer::Options options;
+            options.dataFile = dir.filePath("fleet.sqlite");
+            return options;
         }()
     };
 

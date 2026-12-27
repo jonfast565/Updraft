@@ -47,8 +47,8 @@ struct Appearance
 
     static const Appearance& get()
     {
-        static const Appearance a;
-        return a;
+        static const Appearance appearance;
+        return appearance;
     }
 };
 

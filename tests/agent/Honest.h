@@ -33,8 +33,8 @@ struct Honest : TwoPeopleMachine
 
     Answer call(const std::string& method, const std::string& path, const std::string& body = {}) const
     {
-        const auto a = test::Fetch::run(method, url() + path, "admin", body);
-        return { a.status, base::Json::parse(a.body).value_or(base::Json()) };
+        const auto result = test::Fetch::run(method, url() + path, "admin", body);
+        return { result.status, base::Json::parse(result.body).value_or(base::Json()) };
     }
 
     static std::string first(fleet::Command c, const test::Operator& by)

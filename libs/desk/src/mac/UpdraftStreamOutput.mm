@@ -52,14 +52,14 @@ using updraft::desk::Desktop;
         return; // idle: nothing on the screen changed
     }
 
-    updraft::desk::Frame f;
-    f.image = std::make_shared<updraft::desk::PixelBufferImage>(buffer);
-    f.captured = Clock::now();
+    updraft::desk::Frame frame;
+    frame.image = std::make_shared<updraft::desk::PixelBufferImage>(buffer);
+    frame.captured = Clock::now();
     const std::lock_guard lock(_lock);
 
     if (_sink)
     {
-        _sink(std::move(f));
+        _sink(std::move(frame));
     }
 }
 

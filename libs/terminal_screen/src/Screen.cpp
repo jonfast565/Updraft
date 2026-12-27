@@ -161,9 +161,9 @@ public:
         VTermState* state = vterm_obtain_state(vterm);
         for (int i = 0; i < 16; ++i)
         {
-            VTermColor c;
-            vterm_color_rgb(&c, table[i][0], table[i][1], table[i][2]);
-            vterm_state_set_palette_color(state, i, &c);
+            VTermColor color;
+            vterm_color_rgb(&color, table[i][0], table[i][1], table[i][2]);
+            vterm_state_set_palette_color(state, i, &color);
         }
     }
 
@@ -281,10 +281,10 @@ public:
 
     VTermScreenCell empty() const
     {
-        VTermScreenCell c{};
-        c.width = 1;
-        vterm_state_get_default_colors(vterm_obtain_state(vterm), &c.fg, &c.bg);
-        return c;
+        VTermScreenCell cell{};
+        cell.width = 1;
+        vterm_state_get_default_colors(vterm_obtain_state(vterm), &cell.fg, &cell.bg);
+        return cell;
     }
 
     // libvterm keeps margins and the saved cursor over a resize even where the new size does not have them, and then
@@ -344,14 +344,14 @@ public:
             return row < kMaxRows && vterm_screen_get_cell(screen, { int(row), col }, c) != 0;
         }
 
-        const Line& l = history[std::size_t(i)];
+        const Line& one = history[std::size_t(i)];
 
-        if (std::size_t(col) >= l.size())
+        if (std::size_t(col) >= one.size())
         {
             return false;
         }
 
-        *c = l[std::size_t(col)];
+        *c = one[std::size_t(col)];
         return true;
     }
 
@@ -391,9 +391,9 @@ void Screen::write(std::string_view output)
     const std::string safe = m->guard.pass(output, cols());
     vterm_input_write(m->vterm, safe.data(), safe.size());
 
-    if (std::string t; m->guard.takeTitle(&t))
+    if (std::string text; m->guard.takeTitle(&text))
     {
-        m->setTitle(t);
+        m->setTitle(text);
     }
 
     vterm_screen_flush_damage(m->screen);
@@ -472,62 +472,62 @@ const std::string& Screen::title() const
 
 Cell Screen::cell(std::int64_t line, int col) const
 {
-    VTermScreenCell c;
+    VTermScreenCell cell;
     Cell out;
 
-    if (!m->raw(line, col, &c))
+    if (!m->raw(line, col, &cell))
     {
         return out;
     }
 
-    for (int i = 0; i < VTERM_MAX_CHARS_PER_CELL && c.chars[i] != 0 && c.chars[i] != std::uint32_t(-1); ++i)
+    for (int i = 0; i < VTERM_MAX_CHARS_PER_CELL && cell.chars[i] != 0 && cell.chars[i] != std::uint32_t(-1); ++i)
     {
-        out.text.push_back(char32_t(c.chars[i]));
+        out.text.push_back(char32_t(cell.chars[i]));
     }
 
-    out.width = std::max(1, int(c.width));
-    out.bold = c.attrs.bold;
-    out.italic = c.attrs.italic;
-    out.underline = c.attrs.underline != 0;
-    out.strike = c.attrs.strike;
-    out.reverse = c.attrs.reverse;
-    out.hidden = c.attrs.conceal;
-    out.foreground = m->colour(c.fg);
-    out.background = m->colour(c.bg);
+    out.width = std::max(1, int(cell.width));
+    out.bold = cell.attrs.bold;
+    out.italic = cell.attrs.italic;
+    out.underline = cell.attrs.underline != 0;
+    out.strike = cell.attrs.strike;
+    out.reverse = cell.attrs.reverse;
+    out.hidden = cell.attrs.conceal;
+    out.foreground = m->colour(cell.fg);
+    out.background = m->colour(cell.bg);
     return out;
 }
 
 std::string Screen::text(std::int64_t line, int fromCol, int toCol) const
 {
-    std::string s;
+    std::string text;
     std::size_t end = 0;
 
     for (int col = std::max(0, fromCol); col < std::min(toCol, cols()); ++col)
     {
-        const Cell c = cell(line, col);
+        const Cell currentCell = cell(line, col);
 
-        if (c.text.empty() && col > 0 && cell(line, col - 1).width > 1)
+        if (currentCell.text.empty() && col > 0 && cell(line, col - 1).width > 1)
         {
             continue;
         }
 
-        if (c.text.empty())
+        if (currentCell.text.empty())
         {
-            s += ' ';
+            text += ' ';
         }
 
-        for (const char32_t ch : c.text)
+        for (const char32_t ch : currentCell.text)
         {
-            append(&s, ch);
+            append(&text, ch);
         }
 
-        if (!c.text.empty() && c.text != U" ")
+        if (!currentCell.text.empty() && currentCell.text != U" ")
         {
-            end = s.size();
+            end = text.size();
         }
     }
 
-    return s.substr(0, end);
+    return text.substr(0, end);
 }
 
 // Shells read the plain forms of these four, not the ones libvterm has for each modifier.
@@ -550,31 +550,31 @@ std::string Screen::key(Key k, Modifiers mods)
 
 std::string Screen::typed(std::string_view text, Modifiers mods)
 {
-    std::string s = base::Text::sanitizeUtf8(text);
+    std::string clean = base::Text::sanitizeUtf8(text);
 
-    if (s.empty())
+    if (clean.empty())
     {
-        return s;
+        return clean;
     }
 
     if (mods.ctrl)
     {
-        const char c = s[0];
+        const char c = clean[0];
         if (c == '?')
         {
-            s = "\x7f";
+            clean = "\x7f";
         }
         else if (c == ' ')
         {
-            s = std::string(1, '\0');
+            clean = std::string(1, '\0');
         }
         else if (c >= '@' && c <= '~')
         {
-            s = std::string(1, char(c & 0x1f));
+            clean = std::string(1, char(c & 0x1f));
         }
     }
 
-    return mods.alt ? "\x1b" + s : s;
+    return mods.alt ? "\x1b" + clean : clean;
 }
 
 std::string Screen::pasted(std::string_view text)

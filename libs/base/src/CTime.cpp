@@ -46,14 +46,14 @@ std::tm CTime::local(std::time_t t)
 std::optional<std::time_t> CTime::exact(const LocalDateTime& l, int isDst)
 {
     std::tm tm = toTm(l, isDst);
-    const std::time_t t = std::mktime(&tm);
+    const std::time_t result = std::mktime(&tm);
 
-    if (t == std::time_t(-1))
+    if (result == std::time_t(-1))
     {
         return std::nullopt;
     }
 
-    return fromTm(local(t)) == l ? std::optional<std::time_t>(t) : std::nullopt;
+    return fromTm(local(result)) == l ? std::optional<std::time_t>(result) : std::nullopt;
 }
 
 } // namespace updraft::base

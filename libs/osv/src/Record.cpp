@@ -33,16 +33,16 @@ std::optional<Record> Record::fromJson(const Json& o, std::string* why)
         return refuse("not an OSV record: it has no valid id");
     }
 
-    Record r;
-    r.id = o["id"].asString();
-    r.modified = o["modified"].asString();
+    Record record;
+    record.id = o["id"].asString();
+    record.modified = o["modified"].asString();
 
-    if (!base::Time::parseIso(r.modified))
+    if (!base::Time::parseIso(record.modified))
     {
-        return refuse(r.id + ": modified must be a time");
+        return refuse(record.id + ": modified must be a time");
     }
 
-    r.withdrawn = !o["withdrawn"].isNull();
+    record.withdrawn = !o["withdrawn"].isNull();
 
     if (!read.list(o["affected"], "affected"))
     {
@@ -51,22 +51,22 @@ std::optional<Record> Record::fromJson(const Json& o, std::string* why)
 
     for (const Json& a : o["affected"].array())
     {
-        r.affected.emplace_back();
+        record.affected.emplace_back();
 
-        if (read.affected(a, &r.affected.back()))
+        if (read.affected(a, &record.affected.back()))
         {
             continue;
         }
 
         if (why)
         {
-            *why = r.id + ": " + *why;
+            *why = record.id + ": " + *why;
         }
 
         return std::nullopt;
     }
 
-    return r;
+    return record;
 }
 
 std::optional<std::vector<Record>> Record::parse(std::string_view text, std::string* why)
@@ -88,9 +88,9 @@ std::optional<std::vector<Record>> Record::parse(std::string_view text, std::str
     const std::vector<Json> one{ *doc };
     for (const Json& o : doc->isArray() ? doc->array() : one)
     {
-        auto r = fromJson(o, &reason);
+        auto read = fromJson(o, &reason);
 
-        if (!r)
+        if (!read)
         {
             if (why)
             {
@@ -100,7 +100,7 @@ std::optional<std::vector<Record>> Record::parse(std::string_view text, std::str
             return std::nullopt;
         }
 
-        out.push_back(std::move(*r));
+        out.push_back(std::move(*read));
     }
 
     return out;

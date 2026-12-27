@@ -22,11 +22,11 @@ struct WakeServer
 
     static FleetServer::Options options(const std::string& updates)
     {
-        FleetServer::Options o;
-        o.http.maxRequest = 256 * 1024;
-        o.adminToken = "admin";
-        o.updates.folder = updates;
-        return o;
+        FleetServer::Options currentOptions;
+        currentOptions.http.maxRequest = 256 * 1024;
+        currentOptions.adminToken = "admin";
+        currentOptions.updates.folder = updates;
+        return currentOptions;
     }
 
     explicit WakeServer(const std::string& updates = {})
@@ -50,10 +50,10 @@ struct WakeServer
 
     std::string push(const fleet::Command& c, const test::Operator& by) const
     {
-        const std::string e = test::Operators::sign(c, by);
-        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", e);
-        REQUIRE_MESSAGE(a.status == 200, a.body);
-        return e;
+        const std::string signature = test::Operators::sign(c, by);
+        const auto result = test::Fetch::run("POST", url() + "/admin/commands", "admin", signature);
+        REQUIRE_MESSAGE(result.status == 200, result.body);
+        return signature;
     }
 
     std::string push(const fleet::Command& c) const { return push(c, key); }

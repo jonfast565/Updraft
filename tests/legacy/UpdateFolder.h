@@ -88,9 +88,9 @@ public:
             product = base::Json().set("channels", base::Json().set("stable", base::Json().set("version", "1.0.0")));
         }
 
-        base::Json o = extra.isObject() ? extra : base::Json(base::Json::Object{});
-        o.set("serial", serial).set("products", base::Json().set("fix", std::move(product)));
-        sign(DocumentKind::Policy, root() + "/channels.json", o.dump());
+        base::Json json = extra.isObject() ? extra : base::Json(base::Json::Object{});
+        json.set("serial", serial).set("products", base::Json().set("fix", std::move(product)));
+        sign(DocumentKind::Policy, root() + "/channels.json", json.dump());
     }
 
     static base::Json channel(const std::string& version)
@@ -124,11 +124,11 @@ public:
 
     base::Json settings() const
     {
-        base::Json c;
-        c.set("root_certificate", base::Crypto::toBase64(fleet.root.front().der()))
+        base::Json json;
+        json.set("root_certificate", base::Crypto::toBase64(fleet.root.front().der()))
             .set("source", base::Json().set("url", "file://" + root()));
-        c.set("products", base::Json(base::Json::Array{ base::Json().set("name", "fix") }));
-        return c;
+        json.set("products", base::Json(base::Json::Array{ base::Json().set("name", "fix") }));
+        return json;
     }
 
     // The catalogue; each change is published at once. "fix" is in it from the start, and may be a vendor's installer.

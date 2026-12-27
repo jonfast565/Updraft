@@ -40,7 +40,7 @@ public:
 
     void readRefusesBrokenDocuments()
     {
-        XmlElement e;
+        XmlElement element;
         std::string error;
 
         for (const char* doc :
@@ -49,15 +49,15 @@ public:
             "<a x='&nope;'/>", "<a>& b</a>", "<a>&#xZZ;</a>"
         })
         {
-            REQUIRE_MESSAGE((!Xml::read(doc, &e, &error) && !error.empty()), doc);
+            REQUIRE_MESSAGE((!Xml::read(doc, &element, &error) && !error.empty()), doc);
         }
 
-        REQUIRE(Xml::read("<a>&amp;&lt;&#65;&#x42;<!-- & --><![CDATA[&]]></a>", &e, &error));
-        UPDRAFT_COMPARE(e.text, std::string("&<AB&"));
-        REQUIRE(Xml::read("<r><Association Identifier=\".acm\" ProgId=\"A\"/></r>", &e, &error));
-        UPDRAFT_COMPARE(e.children.size(), std::size_t(1));
-        UPDRAFT_COMPARE(*e.children[0].attribute("ProgId"), std::string("A"));
-        REQUIRE(e.children[0].attribute("Nope") == nullptr);
+        REQUIRE(Xml::read("<a>&amp;&lt;&#65;&#x42;<!-- & --><![CDATA[&]]></a>", &element, &error));
+        UPDRAFT_COMPARE(element.text, std::string("&<AB&"));
+        REQUIRE(Xml::read("<r><Association Identifier=\".acm\" ProgId=\"A\"/></r>", &element, &error));
+        UPDRAFT_COMPARE(element.children.size(), std::size_t(1));
+        UPDRAFT_COMPARE(*element.children[0].attribute("ProgId"), std::string("A"));
+        REQUIRE(element.children[0].attribute("Nope") == nullptr);
     }
 };
 

@@ -46,8 +46,8 @@ std::string narrow(const wchar_t* s)
 
 std::wstring wide(const std::string& s)
 {
-    const std::u16string u = base::Text::toUtf16(s);
-    return std::wstring(u.begin(), u.end());
+    const std::u16string text = base::Text::toUtf16(s);
+    return std::wstring(text.begin(), text.end());
 }
 
 std::string problemOf(NET_API_STATUS s)
@@ -188,11 +188,11 @@ AccountReport WindowsAccounts::read()
     NetList<USER_INFO_2> list;
 
     DWORD total = 0;
-    const NET_API_STATUS s =
+    const NET_API_STATUS netUserEnum =
         NetUserEnum(nullptr, 2, FILTER_NORMAL_ACCOUNT, list.into(), MAX_PREFERRED_LENGTH, &list.count, &total, nullptr);
-    if (s != NERR_Success)
+    if (netUserEnum != NERR_Success)
     {
-        out.reason = problemOf(s);
+        out.reason = problemOf(netUserEnum);
         return out;
     }
 
@@ -203,7 +203,7 @@ AccountReport WindowsAccounts::read()
         const auto sid = sidOf(u.usri2_name);
         const std::string id = sid ? sidText(PSID(sid->data())) : std::string();
 
-        AccountReport::Account a
+        AccountReport::Account account
         {
             narrow(u.usri2_name),
             u.usri2_flags & UF_ACCOUNTDISABLE ? Is::No : Is::Yes,
@@ -214,15 +214,15 @@ AccountReport WindowsAccounts::read()
 
         if (admins && !id.empty())
         {
-            a.admin = admins->contains(id) ? Is::Yes : Is::No;
+            account.admin = admins->contains(id) ? Is::Yes : Is::No;
         }
 
         if (u.usri2_last_logon)
         {
-            a.last = base::Time::toIso(base::TimePoint(std::chrono::seconds(u.usri2_last_logon)));
+            account.last = base::Time::toIso(base::TimePoint(std::chrono::seconds(u.usri2_last_logon)));
         }
 
-        out.add(std::move(a));
+        out.add(std::move(account));
     }
 
     return out;
@@ -250,9 +250,9 @@ std::string WindowsAccounts::apply(const Change& c)
 
     NetList<USER_INFO_1> now;
 
-    if (const NET_API_STATUS s = NetUserGetInfo(nullptr, name.c_str(), 1, now.into()); s != NERR_Success)
+    if (const NET_API_STATUS getInfo = NetUserGetInfo(nullptr, name.c_str(), 1, now.into()); getInfo != NERR_Success)
     {
-        return problemOf(s);
+        return problemOf(getInfo);
     }
 
     now.count = 1;

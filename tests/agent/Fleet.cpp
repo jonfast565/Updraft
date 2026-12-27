@@ -55,13 +55,13 @@ void Fleet::init()
 
 void Fleet::push(const std::string& id, std::int64_t serial) const
 {
-    fleet::CommandTarget t;
-    t.machines = { me };
-    auto built = fleet::CommandBuilder::buildWake({ { kMac, kOther } }, t, base::Time::now(), serial);
+    fleet::CommandTarget target;
+    target.machines = { me };
+    auto built = fleet::CommandBuilder::buildWake({ { kMac, kOther } }, target, base::Time::now(), serial);
     REQUIRE_MESSAGE(built.command, built.error);
     built.command->id = id;
-    const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", f.sign(*built.command));
-    REQUIRE_MESSAGE(a.status == 200, a.body);
+    const auto result = test::Fetch::run("POST", url() + "/admin/commands", "admin", f.sign(*built.command));
+    REQUIRE_MESSAGE(result.status == 200, result.body);
 }
 
 bool Fleet::until(const std::function<bool()>& done)

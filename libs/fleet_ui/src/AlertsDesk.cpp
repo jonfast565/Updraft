@@ -78,9 +78,9 @@ void AlertsDesk::fetch()
 
 QString AlertsDesk::nameOf(const QString& machine) const
 {
-    const QJsonObject m = m_core->machineById(machine);
-    const QString label = m[u"label"].toString();
-    const QString host = m[u"hostname"].toString();
+    const QJsonObject object = m_core->machineById(machine);
+    const QString label = object[u"label"].toString();
+    const QString host = object[u"hostname"].toString();
     return !label.isEmpty() ? label : !host.isEmpty() ? host : machine.left(12);
 }
 

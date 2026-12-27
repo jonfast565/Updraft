@@ -65,8 +65,8 @@ const char* const kText =
 
 CommandLine MachinesCommand::options()
 {
-    CommandLine p("updraftctl fleet", "Machines that join, and their settings");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet", "Machines that join, and their settings");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -94,8 +94,8 @@ CommandLine MachinesCommand::options()
             { "name", "name", "vouch: what the machine is called now, when it was vouched for under another name", "" })
         .add({ "group", "name", "settings set: for the machines of this host group", "" })
         .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
-    TrustOption::add(&p);
-    return p;
+    TrustOption::add(&line);
+    return line;
 }
 
 std::string MachinesCommand::standing(const EnrolledMachine& m)
@@ -206,51 +206,51 @@ int MachinesCommand::fail(const std::string& why)
 
 int MachinesCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    MachinesCommand c(p);
-    const std::string verb = p.positional()[0];
+    MachinesCommand command(line);
+    const std::string verb = line.positional()[0];
 
     if (verb == "enrol-code")
     {
-        return c.code();
+        return command.code();
     }
 
     if (verb == "enrolled")
     {
-        return c.list();
+        return command.list();
     }
 
     if (verb == "vouch")
     {
-        return c.vouch();
+        return command.vouch();
     }
 
     if (verb == "settings")
     {
-        return c.settings();
+        return command.settings();
     }
 
-    return c.access(verb == "shut-out" ? "shut" : verb == "let-in" ? "open" : "again");
+    return command.access(verb == "shut-out" ? "shut" : verb == "let-in" ? "open" : "again");
 }
 
 std::optional<Json> MachinesCommand::call(const std::string& method, const std::string& path, const Json& body,
@@ -290,36 +290,36 @@ int MachinesCommand::code()
         return fail(why);
     }
 
-    const auto c = m_desk->newCode(what, Time::now(), &why);
+    const auto code = m_desk->newCode(what, Time::now(), &why);
 
-    if (!c)
+    if (!code)
     {
         return fail(why);
     }
 
-    if (!call("POST", "/admin/enrolment/codes", c->body, &why))
+    if (!call("POST", "/admin/enrolment/codes", code->body, &why))
     {
         return fail(why);
     }
 
-    std::cerr << "for " << uses << (uses == 1 ? " machine" : " machines") << ", until " << c->body["until"].asString()
-              << "; it is not shown again:\n";
-    std::cout << c->text << "\n";
+    std::cerr << "for " << uses << (uses == 1 ? " machine" : " machines") << ", until "
+              << code->body["until"].asString() << "; it is not shown again:\n";
+    std::cout << code->text << "\n";
     return kOk;
 }
 
 std::optional<std::map<std::string, std::string>> MachinesCommand::names(std::string* why) const
 {
-    const auto r = call("GET", "/admin/machines", {}, why);
+    const auto answer = call("GET", "/admin/machines", {}, why);
 
-    if (!r)
+    if (!answer)
     {
         return std::nullopt;
     }
 
     std::map<std::string, std::string> all;
 
-    for (const Json& m : (*r)["machines"].array())
+    for (const Json& m : (*answer)["machines"].array())
     {
         all[m["id"].asString()] = MachineName::reported(m);
     }
@@ -336,15 +336,15 @@ int MachinesCommand::list()
         return fail(why);
     }
 
-    const auto r = call("GET", "/admin/enrolment", {}, &why);
-    const auto called = r ? names(&why) : std::nullopt;
+    const auto answer = call("GET", "/admin/enrolment", {}, &why);
+    const auto called = answer ? names(&why) : std::nullopt;
 
     if (!called)
     {
         return fail(why);
     }
 
-    for (const Json& c : (*r)["codes"].array())
+    for (const Json& c : (*answer)["codes"].array())
     {
         if (!c["ended"].asBool())
         {
@@ -354,7 +354,7 @@ int MachinesCommand::list()
         }
     }
 
-    for (const EnrolledMachine& m : m_desk->read(*r))
+    for (const EnrolledMachine& m : m_desk->read(*answer))
     {
         std::cout << m.machine << "  " << standing(m) << nameNote(m, *called)
                   << (m.asked.empty() ? "" : "; another key asked to join as this machine on " + m.asked) << "\n";
@@ -373,8 +373,8 @@ int MachinesCommand::vouch()
         return fail(why);
     }
 
-    const auto r = call("GET", "/admin/enrolment", {}, &why);
-    const auto called = r ? names(&why) : std::nullopt;
+    const auto answer = call("GET", "/admin/enrolment", {}, &why);
+    const auto called = answer ? names(&why) : std::nullopt;
 
     if (!called)
     {
@@ -389,7 +389,7 @@ int MachinesCommand::vouch()
     int done = 0;
     int left = 0;
 
-    for (const EnrolledMachine& m : m_desk->read(*r))
+    for (const EnrolledMachine& m : m_desk->read(*answer))
     {
         const auto matches = [&](const std::string& n)
         {
@@ -467,9 +467,9 @@ int MachinesCommand::access(const char* what)
     }
 
     std::string why;
-    const auto r = call("GET", "/admin/enrolment", {}, &why); // a machine may have joined and never reported
+    const auto answer = call("GET", "/admin/enrolment", {}, &why); // a machine may have joined and never reported
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
@@ -478,7 +478,7 @@ int MachinesCommand::access(const char* what)
     {
         std::vector<std::string> found;
 
-        for (const Json& m : (*r)["machines"].array())
+        for (const Json& m : (*answer)["machines"].array())
         {
             if (g.size() >= 6 && m["machine"].asString().starts_with(g))
             {
@@ -538,19 +538,19 @@ int MachinesCommand::settings()
 int MachinesCommand::showSettings()
 {
     std::string why;
-    const auto r = call("GET", "/admin/machine-settings", {}, &why);
+    const auto answer = call("GET", "/admin/machine-settings", {}, &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    if ((*r)["layers"].size() == 0)
+    if ((*answer)["layers"].size() == 0)
     {
         std::cout << "every machine goes by its own agent.json\n";
     }
 
-    for (const Json& l : (*r)["layers"].array())
+    for (const Json& l : (*answer)["layers"].array())
     {
         std::cout << (l["scope"].asString() == "fleet" ? "all machines"
                                                        : l["scope"].asString() + " " + l["name"].asString())
@@ -562,7 +562,7 @@ int MachinesCommand::showSettings()
         }
     }
 
-    if (const auto n = (*r)["waiting"].asInt())
+    if (const auto n = (*answer)["waiting"].asInt())
     {
         std::cout << n << " waiting for a person's approval: updraftctl fleet settings approve\n";
     }
@@ -576,14 +576,14 @@ int MachinesCommand::showMachine(const std::string& given)
     const std::string server = m_p.value("server");
     const auto ids =
         FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token-file")), { given }, &why);
-    const auto r = ids ? call("GET", "/admin/machine-settings/machines/" + ids->front(), {}, &why) : std::nullopt;
+    const auto answer = ids ? call("GET", "/admin/machine-settings/machines/" + ids->front(), {}, &why) : std::nullopt;
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    const Json& seen = (*r)["seen"];
+    const Json& seen = (*answer)["seen"];
     std::vector<std::string> locks;
 
     for (const Json& l : seen["locks"].array())
@@ -591,34 +591,34 @@ int MachinesCommand::showMachine(const std::string& given)
         locks.push_back(l.asString());
     }
 
-    for (const auto& [path, v] : (*r)["settings"].object())
+    for (const auto& [path, v] : (*answer)["settings"].object())
     {
         std::cout << path << " = " << v["value"].dump() << "   from " << v["from"].asString()
                   << (SettingsSchema::locked(path, locks) ? "   LOCKED on the machine\n" : "\n");
     }
 
-    for (const auto& [id, s] : SystemReport::statesFrom((*r)["system"]).value_or(SystemReport::States{}))
+    for (const auto& [id, s] : SystemReport::statesFrom((*answer)["system"]).value_or(SystemReport::States{}))
     {
         std::cout << SystemWords::name(id) << ": " << SystemWords::line(s) << "\n";
     }
 
     for (const char* part : { "everyday", "protected" })
     {
-        const Json& f = (*r)["files"][part];
+        const Json& json = (*answer)["files"][part];
         const Json& no = seen["refused"][part];
         if (no.isObject())
         {
             std::cout << part << ": the machine did not keep them: " << no["why"].asString() << "\n";
         }
-        else if (f.isObject() && !f["current"].asBool())
+        else if (json.isObject() && !json["current"].asBool())
         {
             std::cout << part << ": the newest wait to be approved\n";
         }
-        else if (f.isObject())
+        else if (json.isObject())
         {
             std::cout << part << ": "
-                      << (seen[part] == f["serial"] ? seen["trial"].asBool() ? "being tried\n" : "in force\n"
-                                                    : "on their way\n");
+                      << (seen[part] == json["serial"] ? seen["trial"].asBool() ? "being tried\n" : "in force\n"
+                                                       : "on their way\n");
         }
     }
 
@@ -627,40 +627,40 @@ int MachinesCommand::showMachine(const std::string& given)
 
 std::optional<Json> MachinesCommand::valueOf(const std::string& path, const std::string& text, std::string* why)
 {
-    const auto* e = SettingsSchema::find(path);
+    const auto* found = SettingsSchema::find(path);
 
-    if (!e)
+    if (!found)
     {
         *why = "there is no setting '" + path + "'";
         return std::nullopt;
     }
 
     using T = SettingsSchema::Type;
-    Json v;
+    Json json;
 
-    if (e->type == T::Text || e->type == T::Choice)
+    if (found->type == T::Text || found->type == T::Choice)
     {
-        v = text;
+        json = text;
     }
-    else if (e->type == T::Texts && !text.starts_with('['))
+    else if (found->type == T::Texts && !text.starts_with('['))
     {
-        v = Json::Array{};
+        json = Json::Array{};
 
         for (const std::string& one : Text::split(text, ','))
         {
             if (!one.empty())
             {
-                v.push(one);
+                json.push(one);
             }
         }
     }
     else
     {
-        v = Json::parse(text).value_or(Json());
+        json = Json::parse(text).value_or(Json());
     }
 
-    *why = SettingsSchema::valueProblem(*e, v);
-    return why->empty() ? std::optional(v) : std::nullopt;
+    *why = SettingsSchema::valueProblem(*found, json);
+    return why->empty() ? std::optional(json) : std::nullopt;
 }
 
 int MachinesCommand::setSettings(const std::vector<std::string>& pairs)
@@ -696,14 +696,14 @@ int MachinesCommand::setSettings(const std::vector<std::string>& pairs)
             return bad("there is no setting '" + path + "'");
         }
 
-        const auto v = text.empty() ? std::optional(Json()) : valueOf(path, text, &why);
+        const auto optional = text.empty() ? std::optional(Json()) : valueOf(path, text, &why);
 
-        if (!v)
+        if (!optional)
         {
             return bad(why);
         }
 
-        what.set(path, *v);
+        what.set(path, *optional);
     }
 
     if (m_p.isSet("machine"))
@@ -724,17 +724,17 @@ int MachinesCommand::setSettings(const std::vector<std::string>& pairs)
                         : m_p.isSet("category") ? "category"
                         : m_p.isSet("group")    ? "group"
                                                 : "machine";
-    const auto r =
+    const auto answer =
         call("PUT", "/admin/machine-settings", Json().set("scope", scope).set("name", name).set("set", what), &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
     std::cout << "saved; machines get it with their next report\n";
 
-    if (const auto n = (*r)["waiting"].asInt())
+    if (const auto n = (*answer)["waiting"].asInt())
     {
         std::cout << n << " waiting for a person's approval: updraftctl fleet settings approve\n";
     }
@@ -759,9 +759,9 @@ int MachinesCommand::approveSettings()
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto r = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET",
-                                         "/admin/machine-settings/waiting", {}, &why); // signed as it is
-    const auto all = r ? MachineDesk::waiting(*r, &why) : std::nullopt;
+    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET",
+                                              "/admin/machine-settings/waiting", {}, &why); // signed as it is
+    const auto all = answer ? MachineDesk::waiting(*answer, &why) : std::nullopt;
 
     if (!all)
     {

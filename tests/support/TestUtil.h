@@ -48,27 +48,27 @@ std::optional<T> await(const std::function<void(std::function<void(T)>)>& start,
 
 inline std::string readAll(const std::string& path)
 {
-    File f(path);
-    return f.open(File::ReadOnly) ? f.readAll() : std::string();
+    File file(path);
+    return file.open(File::ReadOnly) ? file.readAll() : std::string();
 }
 
 // Creates parent folders; `perm` (Qt's permission bits, when non-zero) is applied after writing.
 inline bool writeFile(const std::string& path, std::string_view data, File::Permissions perm = 0)
 {
     Dir().mkpath(FileInfo(path).absolutePath());
-    File f(path);
+    File file(path);
 
-    if (!f.open(File::WriteOnly))
+    if (!file.open(File::WriteOnly))
     {
         return false;
     }
 
-    f.write(data);
-    f.close();
+    file.write(data);
+    file.close();
 
     if (perm)
     {
-        f.setPermissions(perm);
+        file.setPermissions(perm);
     }
 
     return true;
@@ -104,14 +104,14 @@ inline std::map<std::string, std::string> snapshot(const std::string& root)
             continue;
         }
 
-        File f(fi.filePath());
+        File file(fi.filePath());
 
-        if (!f.open(File::ReadOnly))
+        if (!file.open(File::ReadOnly))
         {
             continue;
         }
 
-        s[rel] = "file " + std::to_string(fi.size()) + " " + base::Crypto::sha256Hex(f.readAll()) + " " +
+        s[rel] = "file " + std::to_string(fi.size()) + " " + base::Crypto::sha256Hex(file.readAll()) + " " +
                  hex(fi.permissions());
     }
 

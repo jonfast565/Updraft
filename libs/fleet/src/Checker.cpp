@@ -73,7 +73,7 @@ void Checker::shebang()
         return;
     }
 
-    const auto d = ScriptLanguages::detect({}, m_body);
+    const auto languages = ScriptLanguages::detect({}, m_body);
 
     if (const std::string why = ScriptLanguages::mismatch(m_id, m_body); !why.empty())
     {
@@ -81,7 +81,7 @@ void Checker::shebang()
         return;
     }
 
-    if (d.id != m_id)
+    if (languages.id != m_id)
     {
         add(Kind::Shebang, 1, "The first line names " + program + ", but the script is set to run as " + name() + ".");
         return;

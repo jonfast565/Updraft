@@ -99,36 +99,36 @@ int BundleCommand::save(const updraft::base::CommandLine& p, const Call& call)
     }
 
     const auto machine = SealedCommand::machineKeys(p, { p.value("server"), p.value("token-file") }, machines[0]);
-    updraft::bundle::BundleReader::Bundle b;
+    updraft::bundle::BundleReader::Bundle bundle;
 
     for (const std::string& key : keys)
     {
-        if (b = updraft::bundle::BundleReader::open(*text, key, command, machines[0], machine); b.ok())
+        if (bundle = updraft::bundle::BundleReader::open(*text, key, command, machines[0], machine); bundle.ok())
         {
             break;
         }
     }
 
-    if (!b.ok())
+    if (!bundle.ok())
     {
-        return fail(b.problem);
+        return fail(bundle.problem);
     }
 
-    if (b.unchecked)
+    if (bundle.unchecked)
     {
         std::cerr << "warning: nobody has vouched for this machine, so it may not have sent these\n";
     }
 
-    if (!Fs::writeFileAtomic(out, b.tar, Fs::Access::Private, &why))
+    if (!Fs::writeFileAtomic(out, bundle.tar, Fs::Access::Private, &why))
     {
         return fail(why);
     }
 
-    for (const std::string& f : b.files)
+    for (const std::string& f : bundle.files)
     {
         std::cout << f << "\n";
     }
 
-    std::cerr << b.files.size() << " file(s) in " << out << "\n";
+    std::cerr << bundle.files.size() << " file(s) in " << out << "\n";
     return kOk;
 }

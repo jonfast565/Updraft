@@ -137,17 +137,17 @@ public:
     // core's FileModes: POSIX mode bits and Qt permission bits.
     static Permissions permissionsFromMode(int mode)
     {
-        Permissions p = 0;
+        Permissions permissions = 0;
 
         for (const auto& [bit, perm] : kBits)
         {
             if (mode & bit)
             {
-                p |= perm;
+                permissions |= perm;
             }
         }
 
-        return p;
+        return permissions;
     }
 
     static int modeFromPermissions(Permissions p)

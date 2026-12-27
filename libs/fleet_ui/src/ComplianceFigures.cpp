@@ -35,8 +35,8 @@ double ComplianceFigures::passRate(const QJsonObject& r)
 
 QString ComplianceFigures::rateText(const QJsonObject& r)
 {
-    const double p = passRate(r);
-    return p < 0 ? QStringLiteral("No data") : QStringLiteral("%1%").arg(qRound(p * 100));
+    const double currentPassRate = passRate(r);
+    return currentPassRate < 0 ? QStringLiteral("No data") : QStringLiteral("%1%").arg(qRound(currentPassRate * 100));
 }
 
 } // namespace updraft::fleet_ui

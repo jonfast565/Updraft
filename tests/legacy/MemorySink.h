@@ -24,14 +24,14 @@ public:
 
     static std::string pathOf(const Entry& e)
     {
-        std::string p;
+        std::string text;
 
         for (const std::string& n : e.path)
         {
-            p += (p.empty() ? "" : ":") + n;
+            text += (text.empty() ? "" : ":") + n;
         }
 
-        return p;
+        return text;
     }
 
     std::string begin(const Entry& e) override

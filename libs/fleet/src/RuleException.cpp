@@ -31,8 +31,8 @@ std::optional<base::TimePoint> RuleException::dayStart(std::string_view text)
         return std::nullopt;
     }
 
-    const auto t = base::Time::parseIso(std::string(text) + "T00:00:00Z");
-    return t && day(*t) == text ? t : std::nullopt; // no 30 February
+    const auto iso = base::Time::parseIso(std::string(text) + "T00:00:00Z");
+    return iso && day(*iso) == text ? iso : std::nullopt; // no 30 February
 }
 
 bool RuleException::validReason(std::string_view text)

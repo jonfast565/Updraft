@@ -12,33 +12,33 @@ using namespace updraft;
 
 base::Json Machine::entry(std::vector<std::string> groups) const
 {
-    base::Json g = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const std::string& x : groups)
     {
-        g.push(x);
+        array.push(x);
     }
 
-    return base::Json().set("id", id).set("label", "pc-" + id).set("host_groups", g);
+    return base::Json().set("id", id).set("label", "pc-" + id).set("host_groups", array);
 }
 
 certs::EnrolledMachine Machine::joined(Standing s) const
 {
-    certs::EnrolledMachine e;
-    e.machine = id;
-    e.key = key.publicKey;
-    e.access = "open";
-    e.standing = s;
+    certs::EnrolledMachine machine;
+    machine.machine = id;
+    machine.key = key.publicKey;
+    machine.access = "open";
+    machine.standing = s;
 
-    if (e.believed())
+    if (machine.believed())
     {
-        e.keys = { key.publicKey };
+        machine.keys = { key.publicKey };
     }
 
     if (s == Standing::Vouched)
     {
-        e.name = "pc-" + id;
+        machine.name = "pc-" + id;
     }
 
-    return e;
+    return machine;
 }

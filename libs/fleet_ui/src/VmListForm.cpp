@@ -126,41 +126,41 @@ QString VmListForm::opName(Op op)
 
 VmListForm::Draft VmListForm::draftOf(const VmEntry& e)
 {
-    Draft d;
-    d.e = e;
-    d.from = !e.image.empty()    ? "image"
-             : e.spec            ? "spec"
-             : !e.fromVm.empty() ? "from_vm"
-             : e.copyOf.empty()  ? "template"
-                                 : "copy_of";
+    Draft draft;
+    draft.e = e;
+    draft.from = !e.image.empty()    ? "image"
+                 : e.spec            ? "spec"
+                 : !e.fromVm.empty() ? "from_vm"
+                 : e.copyOf.empty()  ? "template"
+                                     : "copy_of";
 
     if (!e.spec)
     {
-        return d;
+        return draft;
     }
 
-    d.arch = e.spec->arch;
-    d.guest = e.spec->guest;
-    d.cpus = QString::number(e.spec->cpus);
-    d.memory = QString::number(e.spec->memoryMib);
-    d.disk = QString::number(e.spec->diskGib);
-    return d;
+    draft.arch = e.spec->arch;
+    draft.guest = e.spec->guest;
+    draft.cpus = QString::number(e.spec->cpus);
+    draft.memory = QString::number(e.spec->memoryMib);
+    draft.disk = QString::number(e.spec->diskGib);
+    return draft;
 }
 
 VmEntry VmListForm::entryOf(const Draft& d)
 {
-    VmEntry e;
-    e.op = d.e.op;
-    e.name = d.e.name;
+    VmEntry entry;
+    entry.op = d.e.op;
+    entry.name = d.e.name;
 
-    if (Vms::usesSnapshot(e.op))
+    if (Vms::usesSnapshot(entry.op))
     {
-        e.snapshot = d.e.snapshot;
+        entry.snapshot = d.e.snapshot;
     }
 
-    if (e.op != Op::Create)
+    if (entry.op != Op::Create)
     {
-        return e;
+        return entry;
     }
 
     const auto number = [](const QString& text)
@@ -170,37 +170,37 @@ VmEntry VmListForm::entryOf(const Draft& d)
         return ok ? n : -1;
     };
 
-    e = d.e;
-    e.snapshot.clear();
-    e.spec.reset();
+    entry = d.e;
+    entry.snapshot.clear();
+    entry.spec.reset();
 
     if (d.from != "template")
     {
-        e.templateName.clear();
+        entry.templateName.clear();
     }
 
     if (d.from != "copy_of")
     {
-        e.copyOf.clear();
+        entry.copyOf.clear();
     }
 
     if (d.from != "image")
     {
-        e.image.clear();
+        entry.image.clear();
     }
 
     if (d.from != "from_vm")
     {
-        e.fromVm.clear();
+        entry.fromVm.clear();
     }
 
     if (!hasSpec(d))
     {
-        return e;
+        return entry;
     }
 
-    e.spec = fleet::VmSpec{ d.arch, number(d.cpus), number(d.memory), number(d.disk), d.guest };
-    return e;
+    entry.spec = fleet::VmSpec{ d.arch, number(d.cpus), number(d.memory), number(d.disk), d.guest };
+    return entry;
 }
 
 QVariantMap VmListForm::valuesOf(const Draft& d)
@@ -304,100 +304,100 @@ void VmListForm::settle(Draft& d)
 
 void VmListForm::put(const QString& field, const QVariant& value)
 {
-    Draft& d = *m_all.current();
+    Draft& draft = *m_all.current();
 
     const QString text = value.toString().trimmed();
-    const std::string s = text.toStdString();
+    const std::string otherText = text.toStdString();
     if (field == u"op")
     {
-        d.e.op = Vms::opFromName(s).value_or(d.e.op);
+        draft.e.op = Vms::opFromName(otherText).value_or(draft.e.op);
     }
     else if (field == u"name")
     {
-        d.e.name = base::Text::lower(s);
+        draft.e.name = base::Text::lower(otherText);
     }
     else if (field == u"snapshot")
     {
-        d.e.snapshot = base::Text::lower(s);
+        draft.e.snapshot = base::Text::lower(otherText);
     }
     else if (field == u"hypervisor")
     {
-        d.e.hypervisor = s;
+        draft.e.hypervisor = otherText;
     }
     else if (field == u"from")
     {
-        d.from = s;
+        draft.from = otherText;
     }
     else if (field == u"copy_of")
     {
-        d.e.copyOf = base::Text::lower(s);
+        draft.e.copyOf = base::Text::lower(otherText);
     }
     else if (field == u"image")
     {
-        d.e.image = s;
+        draft.e.image = otherText;
     }
     else if (field == u"from_vm")
     {
-        d.e.fromVm = s;
+        draft.e.fromVm = otherText;
     }
     else if (field == u"template")
     {
-        d.e.templateName = s;
+        draft.e.templateName = otherText;
     }
     else if (field == u"mac")
     {
-        d.e.mac = base::Text::replaceAll(base::Text::lower(s), "-", ":");
+        draft.e.mac = base::Text::replaceAll(base::Text::lower(otherText), "-", ":");
     }
     else if (field == u"network")
     {
-        d.e.network = s;
+        draft.e.network = otherText;
     }
     else if (field == u"boot")
     {
-        d.e.boot = s;
+        draft.e.boot = otherText;
     }
     else if (field == u"start")
     {
-        d.e.start = value.toBool();
+        draft.e.start = value.toBool();
     }
     else if (field == u"spec.arch")
     {
-        d.arch = s;
+        draft.arch = otherText;
     }
     else if (field == u"spec.cpus")
     {
-        d.cpus = text;
+        draft.cpus = text;
     }
     else if (field == u"spec.memory_mib")
     {
-        d.memory = text;
+        draft.memory = text;
     }
     else if (field == u"spec.disk_gib")
     {
-        d.disk = text;
+        draft.disk = text;
     }
     else if (field == u"spec.guest")
     {
-        d.guest = s;
-        raise(&d.memory, Vms::memoryFor(s).least);
-        raise(&d.disk, Vms::diskFor(s).least);
+        draft.guest = otherText;
+        raise(&draft.memory, Vms::memoryFor(otherText).least);
+        raise(&draft.disk, Vms::diskFor(otherText).least);
     }
 
-    settle(d);
+    settle(draft);
 }
 
 // An image that is not named yet would read as an empty disk.
 fleet::FieldProblems VmListForm::check(int index) const
 {
     fleet::FieldProblems out = Vms::check(vms(), std::size_t(index));
-    const Draft& d = m_all.items().at(index).entry;
+    const Draft& draft = m_all.items().at(index).entry;
 
-    if (d.e.op == Op::Create && d.from == "image" && d.e.image.empty())
+    if (draft.e.op == Op::Create && draft.from == "image" && draft.e.image.empty())
     {
         out.push_back({ "image", "must be an image name the owner listed" });
     }
 
-    if (d.e.op == Op::Create && d.from == "from_vm" && d.e.fromVm.empty())
+    if (draft.e.op == Op::Create && draft.from == "from_vm" && draft.e.fromVm.empty())
     {
         const auto hasField = [](const fleet::FieldProblem& p)
         {
@@ -502,8 +502,8 @@ QVariantMap VmListForm::choices() const
         hosts << choice(q(h), hypervisorName(h));
     }
 
-    const Draft* d = m_all.current();
-    const std::string hv = d ? d->e.hypervisor : std::string();
+    const Draft* draft = m_all.current();
+    const std::string hv = draft ? draft->e.hypervisor : std::string();
 
     if (Vms::installsEmpty(hv))
     {
@@ -520,7 +520,7 @@ QVariantMap VmListForm::choices() const
         { "op", ops },
         { "hypervisor", hosts },
         { "from", from },
-        { "boot", listed(d ? bootsOf(*d) : Vms::bootsFor(hv, false)) },
+        { "boot", listed(draft ? bootsOf(*draft) : Vms::bootsFor(hv, false)) },
         { "spec.arch", listed(Vms::archs()) },
         { "spec.guest", listed(Vms::guests()) }
     };
@@ -552,23 +552,23 @@ QStringList VmListForm::othersOn(const std::string& hypervisor) const
 // The VMs, templates and networks machines say they have, and the snapshots of the one that is named.
 QVariantMap VmListForm::offers() const
 {
-    const Draft* d = m_all.current();
+    const Draft* draft = m_all.current();
 
-    if (!d)
+    if (!draft)
     {
         return {};
     }
 
     const QStringList known = PushPlanner::factKeys(m_machines, QStringLiteral("vm."), { QString() });
 
-    if (d->e.op == Op::Create)
+    if (draft->e.op == Op::Create)
     {
         return
         {
             { "copy_of", known },
             { "template", PushPlanner::factWords(m_machines, QStringLiteral("vms.templates")) },
             { "image", PushPlanner::factWords(m_machines, QStringLiteral("vms.images")) },
-            { "from_vm", othersOn(d->e.hypervisor) },
+            { "from_vm", othersOn(draft->e.hypervisor) },
             { "network", PushPlanner::factWords(m_machines, QStringLiteral("vms.networks")) }
         };
     }
@@ -581,7 +581,7 @@ QVariantMap VmListForm::offers() const
         }
     };
 
-    if (d->e.op != Op::Revert && d->e.op != Op::DeleteSnapshot)
+    if (draft->e.op != Op::Revert && draft->e.op != Op::DeleteSnapshot)
     {
         return out;
     }
@@ -590,7 +590,7 @@ QVariantMap VmListForm::offers() const
 
     for (const QJsonValue& m : m_machines)
     {
-        for (const auto& s : VmFacts::snapshotsOf(m[u"facts"].toObject(), q(d->e.name)))
+        for (const auto& s : VmFacts::snapshotsOf(m[u"facts"].toObject(), q(draft->e.name)))
         {
             snapshots << s.name;
         }
@@ -603,14 +603,14 @@ QVariantMap VmListForm::offers() const
 
 Vms VmListForm::vms() const
 {
-    Vms v;
+    Vms vms;
 
     for (const auto& i : m_all.items())
     {
-        v.vms.push_back(entryOf(i.entry));
+        vms.vms.push_back(entryOf(i.entry));
     }
 
-    return v;
+    return vms;
 }
 
 QList<RecordForm::Row> VmListForm::list() const
@@ -619,13 +619,13 @@ QList<RecordForm::Row> VmListForm::list() const
 
     for (const auto& i : m_all.items())
     {
-        const VmEntry e = entryOf(i.entry);
-        const QString more = e.op == Op::Create ? hypervisorName(e.hypervisor) : q(e.snapshot);
+        const VmEntry entry = entryOf(i.entry);
+        const QString more = entry.op == Op::Create ? hypervisorName(entry.hypervisor) : q(entry.snapshot);
         out << Row
         {
             QString::number(i.id),
-            e.name.empty() ? tr("New entry") : q(e.name),
-            more.isEmpty() ? opName(e.op) : QStringLiteral("%1: %2").arg(opName(e.op), more)
+            entry.name.empty() ? tr("New entry") : q(entry.name),
+            more.isEmpty() ? opName(entry.op) : QStringLiteral("%1: %2").arg(opName(entry.op), more)
         };
     }
 
@@ -642,14 +642,14 @@ void VmListForm::addNew()
 {
     Draft next;
 
-    if (const Draft* d = m_all.current())
+    if (const Draft* draft = m_all.current())
     {
-        next.e.op = d->e.op;
-        next.e.hypervisor = d->e.hypervisor;
-        next.e.network = d->e.network;
-        next.e.boot = d->e.boot;
-        next.from = d->from;
-        next.arch = d->arch;
+        next.e.op = draft->e.op;
+        next.e.hypervisor = draft->e.hypervisor;
+        next.e.network = draft->e.network;
+        next.e.boot = draft->e.boot;
+        next.from = draft->from;
+        next.arch = draft->arch;
     }
 
     settle(next);
@@ -658,7 +658,7 @@ void VmListForm::addNew()
 
 void VmListForm::addCopy()
 {
-    Draft d = *m_all.current();
+    Draft draft = *m_all.current();
     QStringList taken;
 
     for (const auto& i : m_all.items())
@@ -666,10 +666,10 @@ void VmListForm::addCopy()
         taken << q(i.entry.e.name);
     }
 
-    d.e.name = d.e.op == Op::Create ? nextName(q(d.e.name), taken).toStdString()
-                                    : std::string(); // another that is there has to be named
-    d.e.mac.clear();
-    m_all.add(d);
+    draft.e.name = draft.e.op == Op::Create ? nextName(q(draft.e.name), taken).toStdString()
+                                            : std::string(); // another that is there has to be named
+    draft.e.mac.clear();
+    m_all.add(draft);
 }
 
 void VmListForm::drop()
@@ -680,17 +680,17 @@ void VmListForm::drop()
 
 QString VmListForm::read(const QString& path)
 {
-    Vms v;
+    Vms vms;
 
     std::string why;
-    if (!fleet::VmsFile::read(path.toStdString(), &v, &why))
+    if (!fleet::VmsFile::read(path.toStdString(), &vms, &why))
     {
         return q(why);
     }
 
     QList<Draft> all;
 
-    for (const VmEntry& e : v.vms)
+    for (const VmEntry& e : vms.vms)
     {
         all << draftOf(e);
     }
@@ -702,11 +702,11 @@ QString VmListForm::read(const QString& path)
 
 QString VmListForm::sentence() const
 {
-    const Vms v = vms();
+    const Vms currentVms = vms();
     QStringList each;
     QMap<int, int> counts;
 
-    for (const VmEntry& e : v.vms)
+    for (const VmEntry& e : currentVms.vms)
     {
         ++counts[int(e.op)];
         const QString what = e.snapshot.empty() ? QString() : QStringLiteral(" (%1)").arg(q(e.snapshot));

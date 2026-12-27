@@ -23,8 +23,8 @@ public:
     // toInt(def): a whole number in int range, else def. toInteger(): a whole number, else 0.
     static int toInt(const base::Json& v, int def)
     {
-        const auto i = v.integer();
-        return i && *i >= INT32_MIN && *i <= INT32_MAX ? int(*i) : def;
+        const auto number = v.integer();
+        return number && *number >= INT32_MIN && *number <= INT32_MAX ? int(*number) : def;
     }
 
     static std::int64_t toInteger(const base::Json& v) { return v.integer().value_or(0); }

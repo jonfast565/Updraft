@@ -255,7 +255,7 @@ std::pair<QString, Tone> AgentDesk::summary() const
 
 QString AgentDesk::lastCheck() const
 {
-    const QJsonObject s = m_agent->status();
+    const QJsonObject status = m_agent->status();
 
     if (!online())
     {
@@ -267,27 +267,28 @@ QString AgentDesk::lastCheck() const
         return tr("Checking now");
     }
 
-    return s.contains(u"lastCheck")
-               ? tr("Checked: %1").arg(Moments::past(Moments::parse(s.value(u"lastCheck").toString())))
+    return status.contains(u"lastCheck")
+               ? tr("Checked: %1").arg(Moments::past(Moments::parse(status.value(u"lastCheck").toString())))
                : QString();
 }
 
 QVariantList AgentDesk::facts() const
 {
-    const QJsonObject s = m_agent->status();
+    const QJsonObject status = m_agent->status();
 
-    if (!online() || s.isEmpty())
+    if (!online() || status.isEmpty())
     {
         return {};
     }
 
-    const auto text = [&s](QStringView key)
+    const auto text = [&status](QStringView key)
     {
-        return s.value(key).toString();
+        return status.value(key).toString();
     };
 
-    const QString number =
-        s.contains(u"policySerial") ? QString::number(qint64(s.value(u"policySerial").toDouble())) : tr("None yet");
+    const QString number = status.contains(u"policySerial")
+                               ? QString::number(qint64(status.value(u"policySerial").toDouble()))
+                               : tr("None yet");
     const QDateTime until = Moments::parse(text(u"policyExpires"));
     const auto fact = [](const QString& label, const QString& value)
     {
@@ -310,10 +311,10 @@ QVariantList AgentDesk::facts() const
              until.isValid() ? tr("%1, valid until %2").arg(number, QLocale().toString(until, QLocale::ShortFormat))
                              : number),
         fact(tr("Last check"),
-             s.contains(u"lastCheck") ? Moments::past(Moments::parse(text(u"lastCheck"))) : tr("Never")),
-        fact(tr("Updates"), paused()                  ? tr("Paused")
-                            : s.contains(u"deferred") ? tr("Put off: %1").arg(text(u"deferred"))
-                                                      : tr("On"))
+             status.contains(u"lastCheck") ? Moments::past(Moments::parse(text(u"lastCheck"))) : tr("Never")),
+        fact(tr("Updates"), paused()                       ? tr("Paused")
+                            : status.contains(u"deferred") ? tr("Put off: %1").arg(text(u"deferred"))
+                                                           : tr("On"))
     };
 }
 

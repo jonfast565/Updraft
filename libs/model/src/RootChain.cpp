@@ -31,7 +31,7 @@ std::optional<RootChain::Step> RootChain::read(const Json& j, std::string* why)
         return std::nullopt;
     };
 
-    Step s;
+    Step step;
     const auto bytes =
         j.isObject() && j.size() == 2 ? Crypto::fromBase64Up(j["step"].asString(), 2 * kMaxCertificate) : std::nullopt;
     auto signatures = bytes ? Signatures::read(j["signatures"], why) : std::nullopt;
@@ -41,30 +41,31 @@ std::optional<RootChain::Step> RootChain::read(const Json& j, std::string* why)
         return fail("a step is not valid");
     }
 
-    s.signedBytes = *bytes;
-    s.signatures = std::move(signatures->list);
-    const auto o = Json::parse(s.signedBytes);
+    step.signedBytes = *bytes;
+    step.signatures = std::move(signatures->list);
+    const auto parsed = Json::parse(step.signedBytes);
 
-    if (!o || !o->isObject() || o->size() != 3 || (*o)["format"].integer() != 1)
+    if (!parsed || !parsed->isObject() || parsed->size() != 3 || (*parsed)["format"].integer() != 1)
     {
         return fail("a step is not valid");
     }
 
-    s.from = (*o)["from"].asString();
-    s.certificate = Crypto::fromBase64Up((*o)["certificate"].asString(), kMaxCertificate).value_or(std::string());
-    s.key = Trust::rootKeyIn(s.certificate);
+    step.from = (*parsed)["from"].asString();
+    step.certificate =
+        Crypto::fromBase64Up((*parsed)["certificate"].asString(), kMaxCertificate).value_or(std::string());
+    step.key = Trust::rootKeyIn(step.certificate);
 
-    if (!KeyFingerprint::valid(s.from) || s.key.empty())
+    if (!KeyFingerprint::valid(step.from) || step.key.empty())
     {
         return fail("a step names no usable root");
     }
 
-    if (!s.approvedBy(s.key))
+    if (!step.approvedBy(step.key))
     {
         return fail("a step is not approved by the new root");
     }
 
-    return s;
+    return step;
 }
 
 // One line: each step starts where the one before ended, and no root comes twice.
@@ -114,11 +115,11 @@ std::optional<RootChain> RootChain::parse(std::string_view text, std::string* wh
         return std::nullopt;
     };
 
-    RootChain c;
+    RootChain chain;
 
     if (text.empty())
     {
-        return c;
+        return chain;
     }
 
     const auto o = text.size() <= kMaxBytes ? Json::parse(text) : std::nullopt;
@@ -135,22 +136,22 @@ std::optional<RootChain> RootChain::parse(std::string_view text, std::string* wh
 
     for (const Json& j : (*o)["steps"].array())
     {
-        auto s = read(j, &reason);
+        auto content = read(j, &reason);
 
-        if (!s)
+        if (!content)
         {
             return fail(reason);
         }
 
-        c.m_steps.push_back(std::move(*s));
+        chain.m_steps.push_back(std::move(*content));
     }
 
-    if (reason = c.problem(); !reason.empty())
+    if (reason = chain.problem(); !reason.empty())
     {
         return fail(reason);
     }
 
-    return c;
+    return chain;
 }
 
 std::string RootChain::dump() const
@@ -204,33 +205,33 @@ std::string RootChain::add(std::string_view oldSecret, std::string_view newCerti
 
     const std::string_view oldKey = oldSecret.substr(oldSecret.size() - Crypto::kPublicKeyBytes);
     const std::string_view newKey = newSecret.substr(newSecret.size() - Crypto::kPublicKeyBytes);
-    Step s;
-    s.from = KeyFingerprint::of(oldKey);
-    s.certificate = newCertificate;
-    s.key = Trust::rootKeyIn(newCertificate);
+    Step step;
+    step.from = KeyFingerprint::of(oldKey);
+    step.certificate = newCertificate;
+    step.key = Trust::rootKeyIn(newCertificate);
 
-    if (s.key != newKey)
+    if (step.key != newKey)
     {
         return "the new root's certificate and private key do not belong together";
     }
 
-    s.signedBytes =
-        Json().set("format", 1).set("from", s.from).set("certificate", Crypto::toBase64(newCertificate)).dump();
+    step.signedBytes =
+        Json().set("format", 1).set("from", step.from).set("certificate", Crypto::toBase64(newCertificate)).dump();
 
     for (const std::string_view secret : { oldSecret, newSecret })
     {
-        const auto by = Signature::make(DocumentKind::Root, s.signedBytes, secret);
+        const auto by = Signature::make(DocumentKind::Root, step.signedBytes, secret);
 
         if (!by)
         {
             return "a root's private key is damaged";
         }
 
-        s.signatures.push_back(*by);
+        step.signatures.push_back(*by);
     }
 
     RootChain next = *this;
-    next.m_steps.push_back(std::move(s));
+    next.m_steps.push_back(std::move(step));
 
     if (std::string bad = next.problem(); !bad.empty())
     {

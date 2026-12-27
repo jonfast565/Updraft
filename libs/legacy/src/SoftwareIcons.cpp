@@ -327,16 +327,16 @@ std::string SoftwareIcons::on(const std::string& picture, int side, SoftwareIcon
     {
         for (int x = 0; x < side; ++x)
         {
-            const SoftwareIcon::Pixel p = SoftwareIcon::at(picture, side, x, y);
-            const int from[3] = { p.red, p.green, p.blue };
+            const SoftwareIcon::Pixel pixel = SoftwareIcon::at(picture, side, x, y);
+            const int from[3] = { pixel.red, pixel.green, pixel.blue };
             const int below[3] = { paper.red, paper.green, paper.blue };
             int wanted[3];
             int got[3];
 
             for (int c = 0; c < 3; ++c)
             {
-                got[c] = wanted[c] =
-                    std::clamp((from[c] * p.opacity + below[c] * (255 - p.opacity)) / 255 + at(0, x)[c] / 16, 0, 255);
+                got[c] = wanted[c] = std::clamp(
+                    (from[c] * pixel.opacity + below[c] * (255 - pixel.opacity)) / 255 + at(0, x)[c] / 16, 0, 255);
             }
 
             nearest(got, colours);
@@ -369,11 +369,11 @@ std::string SoftwareIcons::drawn(const std::string& category)
     };
 
     const auto it = std::find_if(std::begin(kDrawn), std::end(kDrawn), hasCategory);
-    const Drawn& d = it == std::end(kDrawn) ? kDrawn[0] : *it;
+    const Drawn& drawn = it == std::end(kDrawn) ? kDrawn[0] : *it;
     std::string out;
     out.reserve(SoftwareIcon::kPlainBytes);
-    draw(d, SoftwareIcon::kLarge, &out);
-    draw(d, SoftwareIcon::kSmall, &out);
+    draw(drawn, SoftwareIcon::kLarge, &out);
+    draw(drawn, SoftwareIcon::kSmall, &out);
     return out;
 }
 

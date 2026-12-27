@@ -18,30 +18,30 @@ void DeskLink::send(std::string message)
 
 Json DeskLink::body(int hold, bool bye) const
 {
-    Parcel p;
-    p.from = m_sent;
-    p.ack = m_got;
-    p.carries = true;
+    Parcel parcel;
+    parcel.from = m_sent;
+    parcel.ack = m_got;
+    parcel.carries = true;
 
     std::size_t size = 0;
     for (const std::string& m : m_out)
     {
         size += m.size();
 
-        if (!p.messages.empty() && size > m_most)
+        if (!parcel.messages.empty() && size > m_most)
         {
             break;
         }
 
-        p.messages.push_back(m);
+        parcel.messages.push_back(m);
     }
 
-    if (bye && p.messages.size() == m_out.size())
+    if (bye && parcel.messages.size() == m_out.size())
     {
-        p.over = "bye";
+        parcel.over = "bye";
     }
 
-    return Json().set("link", m_link).set("ticket", m_ticket).set("hold", hold).set("parcel", p.dump());
+    return Json().set("link", m_link).set("ticket", m_ticket).set("hold", hold).set("parcel", parcel.dump());
 }
 
 DeskLink::Turn DeskLink::turn(int hold, std::vector<std::string>* in)

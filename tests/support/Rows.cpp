@@ -12,8 +12,8 @@ namespace
 
 RowState& rows()
 {
-    static RowState s;
-    return s;
+    static RowState state;
+    return state;
 }
 
 }
@@ -32,8 +32,8 @@ const std::any* Rows::valueIn(const Rows::Table& t, const Rows::Entry* row, std:
         return nullptr;
     }
 
-    const auto i = std::size_t(it - t.columns.begin());
-    return i < row->values.size() ? &row->values[i] : nullptr;
+    const auto result = std::size_t(it - t.columns.begin());
+    return result < row->values.size() ? &row->values[result] : nullptr;
 }
 
 Rows::Table& Rows::local()
@@ -58,9 +58,9 @@ void Rows::collectGlobal(bool on)
 
 Rows::Row Rows::newRow(std::string tag)
 {
-    Table& t = current();
-    t.rows.push_back({ std::move(tag), {} });
-    return Row(&t.rows.back().values);
+    Table& table = current();
+    table.rows.push_back({ std::move(tag), {} });
+    return Row(&table.rows.back().values);
 }
 
 void Rows::select(const Entry* globalRow, const Entry* localRow)
@@ -76,9 +76,9 @@ std::string Rows::currentTag()
 
 const std::any* Rows::find(std::string_view column)
 {
-    if (const std::any* v = valueIn(rows().local, rows().localRow, column))
+    if (const std::any* any = valueIn(rows().local, rows().localRow, column))
     {
-        return v;
+        return any;
     }
 
     return valueIn(rows().global, rows().globalRow, column);

@@ -79,11 +79,11 @@ void Collector::next()
     const std::weak_ptr<bool> alive = m_alive;
     while (m_inFlight < kParallel && !m_tasks.empty())
     {
-        Task t = std::move(m_tasks.front());
+        Task task = std::move(m_tasks.front());
         m_tasks.pop_front();
         ++m_inFlight;
-        m_get(t.path,
-              [this, alive, done = std::move(t.done)](int status, const Json& body)
+        m_get(task.path,
+              [this, alive, done = std::move(task.done)](int status, const Json& body)
               {
                   if (alive.expired())
                   {
@@ -283,25 +283,25 @@ void Collector::outcomes()
 
         for (std::size_t i = 0; i < m_report.rows.size(); ++i)
         {
-            Row& r = m_report.rows[i];
-            const auto it = m_got.find(keyOf(r));
+            Row& row = m_report.rows[i];
+            const auto it = m_got.find(keyOf(row));
 
-            if (it == m_got.end() && r.hasText())
+            if (it == m_got.end() && row.hasText())
             {
                 // nobody may take it for what the machine printed until it is here
-                m_wanted[i] = r.text;
-                r.text = m_request.output ? Row::Text::Fetching : Row::Text::NotFetched;
+                m_wanted[i] = row.text;
+                row.text = m_request.output ? Row::Text::Fetching : Row::Text::NotFetched;
             }
 
-            if (it == m_got.end() || r.text == Row::Text::None)
+            if (it == m_got.end() || row.text == Row::Text::None)
             {
                 continue;
             }
 
-            r.text = it->second.text;
-            r.part = it->second.part;
-            r.out = it->second.out;
-            r.err = it->second.err;
+            row.text = it->second.text;
+            row.part = it->second.part;
+            row.out = it->second.out;
+            row.err = it->second.err;
         }
 
         changed();
@@ -382,16 +382,16 @@ void Collector::outputs()
 {
     for (std::size_t i = 0; i < m_report.rows.size(); ++i)
     {
-        Row& r = m_report.rows[i];
+        Row& row = m_report.rows[i];
 
-        if (m_got.count(keyOf(r)))
+        if (m_got.count(keyOf(row)))
         {
             continue;
         }
 
-        if (r.command.empty())
+        if (row.command.empty())
         {
-            if (r.settled)
+            if (row.settled)
             {
                 findLog(i);
             }
@@ -399,22 +399,22 @@ void Collector::outputs()
             continue;
         }
 
-        if (r.text != Row::Text::Fetching)
+        if (row.text != Row::Text::Fetching)
         {
             continue;
         }
 
-        const auto known = m_automatic.find(r.command); // looked at because of the server's mark
+        const auto known = m_automatic.find(row.command); // looked at because of the server's mark
 
-        if (m_marked.count(r.command) && known == m_automatic.end())
+        if (m_marked.count(row.command) && known == m_automatic.end())
         {
-            r.text = Row::Text::NotFetched;
+            row.text = Row::Text::NotFetched;
             continue;
         }
 
         const bool automatic = known != m_automatic.end() && known->second;
-        auto f = std::make_shared<Fetch>(i, keyOf(r), outputPath(r, automatic), *m_texts);
-        page(f);
+        auto fetch = std::make_shared<Fetch>(i, keyOf(row), outputPath(row, automatic), *m_texts);
+        page(fetch);
     }
 }
 
@@ -438,14 +438,15 @@ void Collector::findLog(std::size_t row)
                     continue;
                 }
 
-                Row& r = m_report.rows[row];
-                r.log = l["log"].asString();
-                r.stored = l["output_bytes"].asInt(0);
-                r.text = Row::Text::Fetching;
+                Row& one = m_report.rows[row];
+                one.log = l["log"].asString();
+                one.stored = l["output_bytes"].asInt(0);
+                one.text = Row::Text::Fetching;
                 m_wanted[row] = l["truncated"].asBool(false) ? Row::Text::Truncated : Row::Text::Complete;
-                page(std::make_shared<Fetch>(
-                    row, keyOf(r),
-                    "/admin/machines/" + escape(machine) + "/installs/" + escape(r.log) + "/output?after=", *m_texts));
+                page(std::make_shared<Fetch>(row, keyOf(one),
+                                             "/admin/machines/" + escape(machine) + "/installs/" + escape(one.log) +
+                                                 "/output?after=",
+                                             *m_texts));
                 return;
             }
         });
@@ -507,14 +508,14 @@ void Collector::page(const std::shared_ptr<Fetch>& f)
 // Clear text of something that may be a script: what was signed decides how it is read, from where it stopped.
 void Collector::look(const std::shared_ptr<Fetch>& f)
 {
-    const Row& r = m_report.rows[f->row];
+    const Row& one = m_report.rows[f->row];
 
-    if (const auto known = m_automatic.find(r.command); known != m_automatic.end())
+    if (const auto known = m_automatic.find(one.command); known != m_automatic.end())
     {
         // another machine's output led to it
         if (known->second)
         {
-            f->path = outputPath(r, true);
+            f->path = outputPath(one, true);
         }
 
         return page(f);
@@ -529,17 +530,17 @@ void Collector::look(const std::shared_ptr<Fetch>& f)
             return;
         }
 
-        const Row& r = m_report.rows[f->row];
-        const bool automatic = m_automatic[r.command] = status == 200 && m_isAutomatic(r.command, b);
+        const Row& row = m_report.rows[f->row];
+        const bool automatic = m_automatic[row.command] = status == 200 && m_isAutomatic(row.command, b);
         if (automatic)
         {
-            f->path = outputPath(r, true);
+            f->path = outputPath(row, true);
         }
 
         page(f);
     };
 
-    ask("/admin/commands/" + escape(r.command) + "/envelope", std::move(done), true);
+    ask("/admin/commands/" + escape(one.command) + "/envelope", std::move(done), true);
 }
 
 std::string Collector::outputPath(const Row& r, bool automatic)
@@ -609,51 +610,51 @@ void Collector::openAgain()
 
 void Collector::finished(const std::shared_ptr<Fetch>& f, bool ok, bool truncated, bool removed)
 {
-    Row& r = m_report.rows[f->row];
-    ok = ok && f->out.finish(&r.out) && f->err.finish(&r.err);
+    Row& row = m_report.rows[f->row];
+    ok = ok && f->out.finish(&row.out) && f->err.finish(&row.err);
 
     if (!ok)
     {
-        r.text = Row::Text::NotFetched;
-        r.out.clear();
-        r.err.clear();
+        row.text = Row::Text::NotFetched;
+        row.out.clear();
+        row.err.clear();
         changed();
         return;
     } // the next round tries again
 
-    r.text = m_wanted[f->row];
-    const bool nothing = r.out.empty() && r.err.empty();
+    row.text = m_wanted[f->row];
+    const bool nothing = row.out.empty() && row.err.empty();
     const bool byServer = f->sealed.starts_with("server");
     const bool doubt = f->sealed == "unproven" || f->sealed == "forged" ||
                        f->sealed == "unchecked"; // whatever else the server says of it
-    r.part = doubt && f->sealed != "forged" && (removed || truncated);
+    row.part = doubt && f->sealed != "forged" && (removed || truncated);
 
     if (doubt)
     {
-        r.text = sealedText(f->sealed, nothing, truncated);
+        row.text = sealedText(f->sealed, nothing, truncated);
     }
     else if (removed)
     {
-        r.text = nothing ? Row::Text::Removed : byServer ? Row::Text::ServerPart : Row::Text::Incomplete;
+        row.text = nothing ? Row::Text::Removed : byServer ? Row::Text::ServerPart : Row::Text::Incomplete;
     }
     else if (!f->sealed.empty())
     {
-        r.text = sealedText(f->sealed, nothing, truncated);
+        row.text = sealedText(f->sealed, nothing, truncated);
     }
-    else if (nothing && r.stored > 0)
+    else if (nothing && row.stored > 0)
     {
-        r.text = Row::Text::Removed; // it was there a moment ago
+        row.text = Row::Text::Removed; // it was there a moment ago
     }
-    else if (nothing && r.printed <= 0)
+    else if (nothing && row.printed <= 0)
     {
-        r.text = Row::Text::Empty;
+        row.text = Row::Text::Empty;
     }
     else if (truncated)
     {
-        r.text = Row::Text::Truncated;
+        row.text = Row::Text::Truncated;
     }
 
-    m_got[f->key] = { r.text, r.part, r.out, r.err };
+    m_got[f->key] = { row.text, row.part, row.out, row.err };
     changed();
 }
 

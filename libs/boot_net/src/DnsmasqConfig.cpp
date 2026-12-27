@@ -131,16 +131,16 @@ std::optional<DhcpLease> DnsmasqConfig::leaseFromLog(std::string_view line)
     std::string rest(line.substr(close + 1));
     for (std::size_t i = 0; i < rest.size();)
     {
-        const std::size_t s = rest.find_first_not_of(" \t\r\n", i);
+        const std::size_t result = rest.find_first_not_of(" \t\r\n", i);
 
-        if (s == std::string::npos)
+        if (result == std::string::npos)
         {
             break;
         }
 
-        const std::size_t e = std::min(rest.find_first_of(" \t\r\n", s), rest.size());
-        words.push_back(rest.substr(s, e - s));
-        i = e;
+        const std::size_t least = std::min(rest.find_first_of(" \t\r\n", result), rest.size());
+        words.push_back(rest.substr(result, least - result));
+        i = least;
     }
 
     if (words.size() < 2 || !Ipv4::parse(words[0]) || !base::NetNames::mac(words[1]))

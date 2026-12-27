@@ -68,9 +68,9 @@ struct FleetPeople
 
     void type(const QString& field, const QString& text) const
     {
-        QQuickItem* f = QuickLook::item(w(), field);
-        REQUIRE_MESSAGE(f, qPrintable(field));
-        f->forceActiveFocus();
+        QQuickItem* item = QuickLook::item(w(), field);
+        REQUIRE_MESSAGE(item, qPrintable(field));
+        item->forceActiveFocus();
         QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(w(), Qt::Key_Backspace);
 

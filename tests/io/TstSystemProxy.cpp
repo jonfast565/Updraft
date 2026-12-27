@@ -75,7 +75,7 @@ public:
 
             if (r.path == "/slow.pac")
             {
-                std::lock_guard g(m_lock);
+                std::lock_guard guard(m_lock);
                 return m_held.push_back(s);
             }
 
@@ -101,10 +101,10 @@ public:
             REQUIRE_MESSAGE(!ProxyRules::isLocal(h), h);
         }
 
-        ProxySettings s;
-        s.http = httpProxy("p", 1);
-        UPDRAFT_COMPARE(ProxyRules::choose(s, "http://127.0.0.1:8080/x"), ProxyChoice::direct());
-        UPDRAFT_COMPARE(ProxyRules::choose(s, "http://[::1]/x"), ProxyChoice::direct());
+        ProxySettings settings;
+        settings.http = httpProxy("p", 1);
+        UPDRAFT_COMPARE(ProxyRules::choose(settings, "http://127.0.0.1:8080/x"), ProxyChoice::direct());
+        UPDRAFT_COMPARE(ProxyRules::choose(settings, "http://[::1]/x"), ProxyChoice::direct());
         UPDRAFT_COMPARE(io::SystemProxy::forUrl("http://localhost:1/"), ProxyChoice::direct());
     }
 
@@ -133,15 +133,15 @@ public:
 
     void eachSchemeGetsItsProxy()
     {
-        ProxySettings s;
-        s.http = httpProxy("h", 3128);
-        s.https = httpProxy("s", 3129);
-        UPDRAFT_COMPARE(ProxyRules::choose(s, "http://example.com/"), ProxyChoice::via(httpProxy("h", 3128)));
-        UPDRAFT_COMPARE(ProxyRules::choose(s, "https://example.com/"), ProxyChoice::via(httpProxy("s", 3129)));
-        s.http.reset(); // http falls back to SOCKS, then to the HTTPS proxy
-        UPDRAFT_COMPARE(ProxyRules::choose(s, "http://example.com/"), ProxyChoice::via(httpProxy("s", 3129)));
-        s.socks = socks("k", 1080);
-        UPDRAFT_COMPARE(ProxyRules::choose(s, "http://example.com/"), ProxyChoice::via(socks("k", 1080)));
+        ProxySettings settings;
+        settings.http = httpProxy("h", 3128);
+        settings.https = httpProxy("s", 3129);
+        UPDRAFT_COMPARE(ProxyRules::choose(settings, "http://example.com/"), ProxyChoice::via(httpProxy("h", 3128)));
+        UPDRAFT_COMPARE(ProxyRules::choose(settings, "https://example.com/"), ProxyChoice::via(httpProxy("s", 3129)));
+        settings.http.reset(); // http falls back to SOCKS, then to the HTTPS proxy
+        UPDRAFT_COMPARE(ProxyRules::choose(settings, "http://example.com/"), ProxyChoice::via(httpProxy("s", 3129)));
+        settings.socks = socks("k", 1080);
+        UPDRAFT_COMPARE(ProxyRules::choose(settings, "http://example.com/"), ProxyChoice::via(socks("k", 1080)));
         ProxySettings onlyHttp;
         onlyHttp.http = httpProxy("h", 3128);
         UPDRAFT_COMPARE(ProxyRules::choose(onlyHttp, "https://example.com/"), ProxyChoice::direct()); // as Qt on macOS
@@ -185,11 +185,11 @@ public:
             return CFStringCreateWithCString(nullptr, s, kCFStringEncodingUTF8);
         };
 
-        CFMutableDictionaryRef d =
+        CFMutableDictionaryRef dictionary =
             CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
         const auto put = [&](CFStringRef k, CFTypeRef v)
         {
-            CFDictionarySetValue(d, k, v);
+            CFDictionarySetValue(dictionary, k, v);
             CFRelease(v);
         };
 
@@ -207,34 +207,35 @@ public:
         put(kCFNetworkProxiesExceptionsList, CFArrayCreate(nullptr, items, 2, &kCFTypeArrayCallBacks));
         CFRelease(items[0]);
         CFRelease(items[1]);
-        const ProxySettings s = io::SystemProxy::fromDictionary(d);
-        CFRelease(d);
-        UPDRAFT_COMPARE(s.http, std::optional(httpProxy("web.corp", 3128)));
-        REQUIRE(!s.https);
-        UPDRAFT_COMPARE(s.socks, std::optional(socks("socks.corp", 1080)));
-        REQUIRE(s.excludeSimpleHosts);
-        UPDRAFT_COMPARE(s.exceptions, (std::vector<std::string>{ "*.local", "169.254/16" }));
-        REQUIRE(s.pacUrl.empty());
-        UPDRAFT_COMPARE(ProxyRules::choose(s, "https://example.com/"), ProxyChoice::via(socks("socks.corp", 1080)));
+        const ProxySettings settings = io::SystemProxy::fromDictionary(dictionary);
+        CFRelease(dictionary);
+        UPDRAFT_COMPARE(settings.http, std::optional(httpProxy("web.corp", 3128)));
+        REQUIRE(!settings.https);
+        UPDRAFT_COMPARE(settings.socks, std::optional(socks("socks.corp", 1080)));
+        REQUIRE(settings.excludeSimpleHosts);
+        UPDRAFT_COMPARE(settings.exceptions, (std::vector<std::string>{ "*.local", "169.254/16" }));
+        REQUIRE(settings.pacUrl.empty());
+        UPDRAFT_COMPARE(ProxyRules::choose(settings, "https://example.com/"),
+                        ProxyChoice::via(socks("socks.corp", 1080)));
         UPDRAFT_COMPARE(io::SystemProxy::fromDictionary(nullptr), ProxySettings{});
     }
 
     // This machine's own settings, whatever they are, decide consistently with the rules.
     void macLiveSettings()
     {
-        const CFDictionaryRef d = CFNetworkCopySystemProxySettings();
-        REQUIRE(d);
-        const ProxySettings s = io::SystemProxy::fromDictionary(d);
-        CFRelease(d);
+        const CFDictionaryRef dictionary = CFNetworkCopySystemProxySettings();
+        REQUIRE(dictionary);
+        const ProxySettings settings = io::SystemProxy::fromDictionary(dictionary);
+        CFRelease(dictionary);
         const ProxyChoice live = io::SystemProxy::forUrl("https://example.com/");
         REQUIRE(live.kind != ProxyChoice::Kind::Environment);
 
-        if (s.pacUrl.empty())
+        if (settings.pacUrl.empty())
         {
-            UPDRAFT_COMPARE(live, ProxyRules::choose(s, "https://example.com/"));
+            UPDRAFT_COMPARE(live, ProxyRules::choose(settings, "https://example.com/"));
         }
 
-        if (ProxyRules::excluded(s, "printer.local"))
+        if (ProxyRules::excluded(settings, "printer.local"))
         {
             UPDRAFT_COMPARE(io::SystemProxy::forUrl("http://printer.local/"), ProxyChoice::direct());
         }

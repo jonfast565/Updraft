@@ -26,25 +26,26 @@ class TstAccountsJoined
     // Asks for a session as `token`; the session's id.
     std::string ask(AccountsServer& s, const std::string& token)
     {
-        fleet::DesktopGrant g;
-        g.session = fleet::DesktopGrant::newSession();
-        g.viewerKey = base::Crypto::randomBytes(32);
-        g.relay = "wss://fleet.example.com:8445";
-        auto built = fleet::CommandBuilder::buildDesktop(g, AccountsServer::kMachine, base::Time::now(), m_serial, 15);
+        fleet::DesktopGrant grant;
+        grant.session = fleet::DesktopGrant::newSession();
+        grant.viewerKey = base::Crypto::randomBytes(32);
+        grant.relay = "wss://fleet.example.com:8445";
+        auto built =
+            fleet::CommandBuilder::buildDesktop(grant, AccountsServer::kMachine, base::Time::now(), m_serial, 15);
         REQUIRE_MESSAGE(built.command, built.error.c_str());
         m_serial = built.command->serial;
         built.command->account = "jon";
-        const auto a = s.call("POST", "/admin/commands", token,
-                              *Json::parse(fleet::CommandSigner::sign(*built.command, m_keys.secretKey)));
-        REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
-        return g.session;
+        const auto answer = s.call("POST", "/admin/commands", token,
+                                   *Json::parse(fleet::CommandSigner::sign(*built.command, m_keys.secretKey)));
+        REQUIRE_MESSAGE(answer.status == 200, answer.text.c_str());
+        return grant.session;
     }
 
     static int ticket(AccountsServer& s, const std::string& token, const std::string& session)
     {
-        const auto a = s.call("POST", "/admin/desk/ticket", token, Json().set("session", session));
-        REQUIRE((a.status == 200) == !a.body["ticket"].asString().empty());
-        return a.status;
+        const auto answer = s.call("POST", "/admin/desk/ticket", token, Json().set("session", session));
+        REQUIRE((answer.status == 200) == !answer.body["ticket"].asString().empty());
+        return answer.status;
     }
 
     // The relay closes what has ended within a second or so.
@@ -61,93 +62,95 @@ class TstAccountsJoined
 public:
     void aDesktopBelongsToWhoAskedForIt()
     {
-        AccountsServer s;
-        withRelay(s);
+        AccountsServer server;
+        withRelay(server);
 
         for (const char* name : { "olive", "oscar" })
         {
-            s.add(name, Role::Operator);
+            server.add(name, Role::Operator);
         }
 
-        s.add("vera", Role::Viewer);
-        const std::string olive = s.token("olive");
-        const std::string oscar = s.token("oscar");
-        const std::string vera = s.token("vera");
-        const std::string again = s.token("olive");
-        const std::string session = ask(s, olive);
-        UPDRAFT_COMPARE(ticket(s, olive, session), 200);
-        UPDRAFT_COMPARE(ticket(s, oscar, session), 404);
-        UPDRAFT_COMPARE(ticket(s, again, session), 404); // the same person, but another sign-in
-        UPDRAFT_COMPARE(ticket(s, "shared", session), 404);
-        UPDRAFT_COMPARE(ticket(s, vera, session), 403);
-        UPDRAFT_COMPARE(ticket(s, "", session), 401);
-        UPDRAFT_COMPARE(ticket(s, olive, fleet::DesktopGrant::newSession()), 404);
-        UPDRAFT_COMPARE(ticket(s, "shared", ask(s, "shared")), 200);
+        server.add("vera", Role::Viewer);
+        const std::string olive = server.token("olive");
+        const std::string oscar = server.token("oscar");
+        const std::string vera = server.token("vera");
+        const std::string again = server.token("olive");
+        const std::string session = ask(server, olive);
+        UPDRAFT_COMPARE(ticket(server, olive, session), 200);
+        UPDRAFT_COMPARE(ticket(server, oscar, session), 404);
+        UPDRAFT_COMPARE(ticket(server, again, session), 404); // the same person, but another sign-in
+        UPDRAFT_COMPARE(ticket(server, "shared", session), 404);
+        UPDRAFT_COMPARE(ticket(server, vera, session), 403);
+        UPDRAFT_COMPARE(ticket(server, "", session), 401);
+        UPDRAFT_COMPARE(ticket(server, olive, fleet::DesktopGrant::newSession()), 404);
+        UPDRAFT_COMPARE(ticket(server, "shared", ask(server, "shared")), 200);
     }
 
     void aDesktopEndsWithTheAccess()
     {
-        AccountsServer s;
-        withRelay(s);
-        s.add("root", Role::Admin);
-        const std::string id = s.add("olive", Role::Operator);
-        const std::string root = s.token("root");
+        AccountsServer server;
+        withRelay(server);
+        server.add("root", Role::Admin);
+        const std::string id = server.add("olive", Role::Operator);
+        const std::string root = server.token("root");
         const auto change = [&](const Json& body)
         {
-            UPDRAFT_COMPARE(s.call("PUT", "/admin/accounts/" + id, root, body).status, 200);
+            UPDRAFT_COMPARE(server.call("PUT", "/admin/accounts/" + id, root, body).status, 200);
         };
 
-        ask(s, s.token("olive"));
-        UPDRAFT_COMPARE(s.server().desk().sessions(), std::size_t(1));
+        ask(server, server.token("olive"));
+        UPDRAFT_COMPARE(server.server().desk().sessions(), std::size_t(1));
         change(Json().set("role", "viewer"));
-        REQUIRE(ended(s));
+        REQUIRE(ended(server));
         change(Json().set("role", "operator"));
 
-        ask(s, s.token("olive"));
+        ask(server, server.token("olive"));
         change(Json().set("enabled", false));
-        REQUIRE(ended(s));
+        REQUIRE(ended(server));
         change(Json().set("enabled", true));
 
-        const std::string olive = s.token("olive");
-        const std::string other = s.token("olive");
-        const std::string session = ask(s, olive);
-        UPDRAFT_COMPARE(s.call("DELETE", "/admin/session", other).status,
+        const std::string olive = server.token("olive");
+        const std::string other = server.token("olive");
+        const std::string session = ask(server, olive);
+        UPDRAFT_COMPARE(server.call("DELETE", "/admin/session", other).status,
                         200); // her other sign-in ends: this one goes on
-        UPDRAFT_COMPARE(ticket(s, olive, session), 200);
-        UPDRAFT_COMPARE(s.call("DELETE", "/admin/session", olive).status, 200);
-        REQUIRE(ended(s));
+        UPDRAFT_COMPARE(ticket(server, olive, session), 200);
+        UPDRAFT_COMPARE(server.call("DELETE", "/admin/session", olive).status, 200);
+        REQUIRE(ended(server));
 
-        ask(s, s.token("olive")); // from now on she owes a second factor, and may do nothing until it is set up
-        UPDRAFT_COMPARE(s.call("PUT", "/admin/settings", root, Json().set("require_2fa_operator", true)).status, 200);
-        REQUIRE(ended(s));
+        ask(server,
+            server.token("olive")); // from now on she owes a second factor, and may do nothing until it is set up
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("require_2fa_operator", true)).status,
+                        200);
+        REQUIRE(ended(server));
 
-        ask(s, "shared");
-        UPDRAFT_COMPARE(s.call("PUT", "/admin/settings", root, Json().set("shared_token", false)).status, 200);
-        REQUIRE(ended(s));
+        ask(server, "shared");
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("shared_token", false)).status, 200);
+        REQUIRE(ended(server));
     }
 
     void theRecordNamesWhoActed()
     {
-        AccountsServer s;
-        withRelay(s);
-        s.add("root", Role::Admin);
-        s.add("olive", Role::Operator);
-        const std::string vera = (s.add("vera", Role::Viewer), s.token("vera"));
-        const std::string olive = s.token("olive");
-        const std::string root = s.token("root");
-        ask(s, olive);
-        ask(s, "shared");
-        UPDRAFT_COMPARE(s.call("PUT", "/admin/rules", olive, Json().set("rules", Json::Array{})).status, 200);
-        UPDRAFT_COMPARE(s.call("PUT", "/admin/rules", vera, Json().set("rules", Json::Array{})).status, 403);
+        AccountsServer server;
+        withRelay(server);
+        server.add("root", Role::Admin);
+        server.add("olive", Role::Operator);
+        const std::string vera = (server.add("vera", Role::Viewer), server.token("vera"));
+        const std::string olive = server.token("olive");
+        const std::string root = server.token("root");
+        ask(server, olive);
+        ask(server, "shared");
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/rules", olive, Json().set("rules", Json::Array{})).status, 200);
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/rules", vera, Json().set("rules", Json::Array{})).status, 403);
 
         for (int i = 0; i < 3; ++i)
         {
-            UPDRAFT_COMPARE(s.signIn("olive", "not the password").status, 401);
+            UPDRAFT_COMPARE(server.signIn("olive", "not the password").status, 401);
         }
 
-        UPDRAFT_COMPARE(s.call("PUT", "/admin/settings", root, Json().set("shared_token", true)).status, 200);
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("shared_token", true)).status, 200);
 
-        const auto page = fleet::AuditPage::fromJson(s.call("GET", "/admin/audit?after=0&limit=500", olive).body);
+        const auto page = fleet::AuditPage::fromJson(server.call("GET", "/admin/audit?after=0&limit=500", olive).body);
         REQUIRE(page);
         const auto has = [&](const std::string& event, const std::string& part)
         {
@@ -176,7 +179,7 @@ public:
             REQUIRE(all.find(secret) == std::string::npos);
         }
 
-        UPDRAFT_COMPARE(s.call("GET", "/admin/audit", vera).status, 403);
+        UPDRAFT_COMPARE(server.call("GET", "/admin/audit", vera).status, 403);
     }
 };
 

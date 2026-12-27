@@ -33,16 +33,16 @@ void TrayMenu::attach(QSystemTrayIcon* tray, QMenu* menu, std::function<void()> 
 #endif
     auto onActivated = [menu, open = std::move(openWindow)](QSystemTrayIcon::ActivationReason r)
     {
-        const Answer a = answer(r, qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
-                                       ? QGuiApplication::platformName()
-                                       : QStringLiteral("wayland")); // also for an X11 program there
+        const Answer currentAnswer = answer(r, qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
+                                                   ? QGuiApplication::platformName()
+                                                   : QStringLiteral("wayland")); // also for an X11 program there
 
-        if (a == Answer::Window)
+        if (currentAnswer == Answer::Window)
         {
             return open();
         }
 
-        if (a != Answer::Menu)
+        if (currentAnswer != Answer::Menu)
         {
             return;
         }

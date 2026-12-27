@@ -24,12 +24,12 @@ InFront::InFront(const std::function<void(EventRecord&)>& onEvent)
     m_moved =
         GetFrontProcess(&m_before) == noErr && GetCurrentProcess(&self) == noErr && SetFrontProcess(&self) == noErr;
 
-    EventRecord e;
+    EventRecord event;
     for (int i = 0; m_moved && i < 60 && !ours(); ++i) // it happens when the other one gives the processor back
     {
-        if (WaitNextEvent(everyEvent, &e, 2, nullptr) && onEvent)
+        if (WaitNextEvent(everyEvent, &event, 2, nullptr) && onEvent)
         {
-            onEvent(e);
+            onEvent(event);
         }
     }
 }

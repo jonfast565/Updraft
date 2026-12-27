@@ -51,10 +51,10 @@ public:
         for (const std::string& n :
              ::updraft::test::Dir(raw).entryList({ "*.json" }, ::updraft::test::Dir::Files, ::updraft::test::Dir::Name))
         {
-            const auto r = base::Fs::readFile((raw + '/' + n), 64 << 20);
-            const auto j = r ? base::Json::parse(*r, nullptr, po) : std::nullopt;
-            REQUIRE_MESSAGE(j, (n).c_str());
-            const Json rec = Packer::tokenize(*j);
+            const auto content = base::Fs::readFile((raw + '/' + n), 64 << 20);
+            const auto parsed = content ? base::Json::parse(*content, nullptr, po) : std::nullopt;
+            REQUIRE_MESSAGE(parsed, (n).c_str());
+            const Json rec = Packer::tokenize(*parsed);
             std::map<std::string, std::string> mine;
 
             if (!Packer::blobsOf(rec, raw, &mine) || Packer::isPrivate(rec.dump()))
@@ -98,18 +98,18 @@ public:
 
     void replaysEveryRecordedCompile()
     {
-        Corpus c;
+        Corpus corpus;
         std::string why;
-        REQUIRE_MESSAGE(readCorpus(&c, &why), (why).c_str());
-        REQUIRE(c.records.size() > 1000);
-        Trees trees(c);
+        REQUIRE_MESSAGE(readCorpus(&corpus, &why), (why).c_str());
+        REQUIRE(corpus.records.size() > 1000);
+        Trees trees(corpus);
         int failures = 0;
 
         int sinceThen = 0;
-        for (const Json& r : c.records)
+        for (const Json& r : corpus.records)
         {
-            const Replay p = Replay::prepare(r, trees, c);
-            const uds::CompileResult got = uds::compileSource(p.name, p.source, p.options);
+            const Replay replay = Replay::prepare(r, trees, corpus);
+            const uds::CompileResult got = uds::compileSource(replay.name, replay.source, replay.options);
             std::vector<std::string> want;
             std::vector<std::string> have;
 
@@ -120,12 +120,12 @@ public:
 
             for (const auto& d : got.diagnostics)
             {
-                ::updraft::test::ListOps::append(have, { p.newToToken.apply(d.toString()) });
+                ::updraft::test::ListOps::append(have, { replay.newToToken.apply(d.toString()) });
             }
 
             const std::string wantProg = withoutExecBits(r["program"].isString() ? q(r, "program") : std::string());
             const std::string haveProg =
-                withoutExecBits(got.program ? p.newToToken.apply(got.program->dump()) : std::string());
+                withoutExecBits(got.program ? replay.newToToken.apply(got.program->dump()) : std::string());
 
             if (want == have && wantProg == haveProg)
             {

@@ -77,8 +77,8 @@ std::string ClientMetadata::idProblem(const std::string& id)
 
 bool ClientMetadata::isLocal(const std::string& redirect)
 {
-    const auto u = Url::parse(redirect);
-    return u && u->hasAuthority() && localHost(*u);
+    const auto url = Url::parse(redirect);
+    return url && url->hasAuthority() && localHost(*url);
 }
 
 bool ClientMetadata::redirectOk(const std::string& redirect)
@@ -133,13 +133,13 @@ std::optional<ClientMetadata> ClientMetadata::parse(std::string_view json, const
         return refuse("it doesn't sign people in");
     }
 
-    ClientMetadata m;
-    m.id = id;
-    m.host = Url::parse(id)->host();
-    m.name = Text::trimmedUnicode((*j)["client_name"].asString());
-    m.refreshes = named((*j)["grant_types"], "refresh_token");
+    ClientMetadata metadata;
+    metadata.id = id;
+    metadata.host = Url::parse(id)->host();
+    metadata.name = Text::trimmedUnicode((*j)["client_name"].asString());
+    metadata.refreshes = named((*j)["grant_types"], "refresh_token");
 
-    if (!AccountRules::checkKeyName(m.name).empty())
+    if (!AccountRules::checkKeyName(metadata.name).empty())
     {
         return refuse("it has no name that can be shown");
     }
@@ -155,16 +155,16 @@ std::optional<ClientMetadata> ClientMetadata::parse(std::string_view json, const
     {
         if (redirectOk(one.asString()))
         {
-            m.redirects.push_back(one.asString());
+            metadata.redirects.push_back(one.asString());
         }
     }
 
-    if (m.redirects.empty())
+    if (metadata.redirects.empty())
     {
         return refuse("it names no address an answer may go to");
     }
 
-    return m;
+    return metadata;
 }
 
 bool ClientMetadata::goesBackTo(const std::string& redirect) const
@@ -188,9 +188,9 @@ bool ClientMetadata::goesBackTo(const std::string& redirect) const
 
     const auto matches = [&](const std::string& one)
     {
-        const auto u = Url::parse(one);
-        return u->scheme() == "http" && u->host() == asked->host() && u->path() == asked->path() &&
-               u->hasQuery() == asked->hasQuery() && u->query() == asked->query();
+        const auto url = Url::parse(one);
+        return url->scheme() == "http" && url->host() == asked->host() && url->path() == asked->path() &&
+               url->hasQuery() == asked->hasQuery() && url->query() == asked->query();
     };
 
     return std::ranges::any_of(redirects, matches);

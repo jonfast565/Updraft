@@ -18,33 +18,36 @@ const char* ServicePart::word(AtStart a)
 
 SystemPart::Seen ServicePart::look(const SystemItem& item)
 {
-    const auto f = m_services->find(item.service);
+    const auto found = m_services->find(item.service);
 
-    if (!f.trouble.empty())
+    if (!found.trouble.empty())
     {
-        return { { f.trouble == "unsupported" ? Is::Impossible : Is::Unknown, f.trouble }, {} };
+        return { { found.trouble == "unsupported" ? Is::Impossible : Is::Unknown, found.trouble }, {} };
     }
 
-    if (!f.service)
+    if (!found.service)
     {
         return { item.running ? SystemState{ Is::Impossible, "no-service" } : SystemState{ Is::InPlace, "" }, {} };
     }
 
-    const Service& s = *f.service;
-    const Json now = Json().set("up", SystemServices::up(s)).set("start", s.forbidden ? "forbidden" : word(s.atStart));
+    const Service& service = *found.service;
+    const Json now = Json()
+                         .set("up", SystemServices::up(service))
+                         .set("start", service.forbidden ? "forbidden" : word(service.atStart));
 
-    if (!s.fixed.empty())
+    if (!service.fixed.empty())
     {
-        return { { Is::Impossible, s.fixed }, now };
+        return { { Is::Impossible, service.fixed }, now };
     }
 
-    if (s.state == ServiceState::Unknown || s.state == ServiceState::Busy || s.atStart == AtStart::Unknown)
+    if (service.state == ServiceState::Unknown || service.state == ServiceState::Busy ||
+        service.atStart == AtStart::Unknown)
     {
-        return { { Is::Unknown, s.state == ServiceState::Busy ? "busy" : "not-told" }, now };
+        return { { Is::Unknown, service.state == ServiceState::Busy ? "busy" : "not-told" }, now };
     }
 
-    const bool starts = s.atStart == AtStart::Fixed || (s.atStart == AtStart::On) == item.running;
-    return { { starts && SystemServices::up(s) == item.running ? Is::InPlace : Is::Differs, "" }, now };
+    const bool starts = service.atStart == AtStart::Fixed || (service.atStart == AtStart::On) == item.running;
+    return { { starts && SystemServices::up(service) == item.running ? Is::InPlace : Is::Differs, "" }, now };
 }
 
 SystemPart::Done ServicePart::apply(const SystemItem& item, const Json&)

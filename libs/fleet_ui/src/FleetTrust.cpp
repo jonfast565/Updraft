@@ -54,17 +54,17 @@ void FleetTrust::ask()
                                               : std::string();
     const auto done = [this](int status, const QJsonObject& body)
     {
-        const QJsonObject t = body.value(u"trust").toObject();
+        const QJsonObject value = body.value(u"trust").toObject();
 
-        if (status != 200 || t.isEmpty())
+        if (status != 200 || value.isEmpty())
         {
             return;
         }
 
         std::string why;
-        const std::string file = t.value(u"file").toString().toStdString();
-        const std::string sig = t.value(u"signature").toString().toStdString();
-        const std::string roots = t.value(u"roots").toString().toStdString();
+        const std::string file = value.value(u"file").toString().toStdString();
+        const std::string sig = value.value(u"signature").toString().toStdString();
+        const std::string roots = value.value(u"roots").toString().toStdString();
         const auto taken = KnownFleet::shared().take(file, sig, &why, roots);
         m_seen = Trust::seenAs(file, sig, roots);
         say(taken == Trust::Taken::Refused

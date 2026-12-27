@@ -44,14 +44,14 @@ Ini Ini::parse(const std::string& raw)
 
 bool Ini::header(const std::string& line, std::string* name)
 {
-    const std::string t = ::updraft::base::Text::trimmed(line);
+    const std::string trimmed = ::updraft::base::Text::trimmed(line);
 
-    if (t.size() < 2 || t.front() != '[' || t.back() != ']')
+    if (trimmed.size() < 2 || trimmed.front() != '[' || trimmed.back() != ']')
     {
         return false;
     }
 
-    *name = ::updraft::base::Text::trimmed(::updraft::test::TextOps::mid(t, 1, std::ssize(t) - 2));
+    *name = ::updraft::base::Text::trimmed(::updraft::test::TextOps::mid(trimmed, 1, std::ssize(trimmed) - 2));
     return true;
 }
 
@@ -59,16 +59,16 @@ std::pair<int, int> Ini::section(const std::string& sec) const
 {
     for (int i = 0; i < std::ssize(lines); ++i)
     {
-        std::string n;
+        std::string text;
 
-        if (!header(lines[i], &n) || ::updraft::test::TextOps::compareCi(n, sec) != 0)
+        if (!header(lines[i], &text) || ::updraft::test::TextOps::compareCi(text, sec) != 0)
         {
             continue;
         }
 
         int j = i + 1;
 
-        while (j < std::ssize(lines) && !header(lines[j], &n))
+        while (j < std::ssize(lines) && !header(lines[j], &text))
         {
             ++j;
         }
@@ -83,15 +83,16 @@ int Ini::findKey(int b, int e, const std::string& key) const
 {
     for (int i = b; i < e; ++i)
     {
-        const std::string t = ::updraft::base::Text::trimmed(lines[i]);
+        const std::string trimmed = ::updraft::base::Text::trimmed(lines[i]);
 
-        if (t.empty() || t.starts_with(';') || t.starts_with('#'))
+        if (trimmed.empty() || trimmed.starts_with(';') || trimmed.starts_with('#'))
         {
             continue;
         }
 
-        const int eq = static_cast<std::int64_t>(t.find('='));
-        if (eq > 0 && ::updraft::test::TextOps::compareCi(::updraft::base::Text::trimmed(t.substr(0, eq)), key) == 0)
+        const int eq = static_cast<std::int64_t>(trimmed.find('='));
+        if (eq > 0 &&
+            ::updraft::test::TextOps::compareCi(::updraft::base::Text::trimmed(trimmed.substr(0, eq)), key) == 0)
         {
             return i;
         }
@@ -169,8 +170,9 @@ std::optional<std::string> Ini::get(const std::string& sec, const std::string& k
         return std::nullopt;
     }
 
-    const std::string t = ::updraft::base::Text::trimmed(lines[k]);
-    return ::updraft::base::Text::trimmed(::updraft::test::TextOps::mid(t, static_cast<std::int64_t>(t.find('=')) + 1));
+    const std::string trimmed = ::updraft::base::Text::trimmed(lines[k]);
+    return ::updraft::base::Text::trimmed(
+        ::updraft::test::TextOps::mid(trimmed, static_cast<std::int64_t>(trimmed.find('=')) + 1));
 }
 
 ::updraft::base::Json setPath(const ::updraft::base::Json& cur, const std::vector<Seg>& segs, int i,
@@ -181,39 +183,41 @@ std::optional<std::string> Ini::get(const std::string& sec, const std::string& k
         return val;
     }
 
-    const Seg& s = segs[i];
+    const Seg& seg = segs[i];
 
-    if (s.isIndex())
+    if (seg.isIndex())
     {
         if (!cur.isArray() && !cur.isNull() && !cur.isNull())
         {
-            *err = ::updraft::base::Text::qtArg(std::string("value is not an array at [%1]"), std::to_string(s.index));
+            *err =
+                ::updraft::base::Text::qtArg(std::string("value is not an array at [%1]"), std::to_string(seg.index));
             return ::updraft::base::Json();
         }
 
         ::updraft::base::Json arr = cur;
 
-        if (s.index > std::ssize(arr))
+        if (seg.index > std::ssize(arr))
         {
-            *err = ::updraft::base::Text::qtArg(std::string("array index %1 is past the end"), std::to_string(s.index));
+            *err =
+                ::updraft::base::Text::qtArg(std::string("array index %1 is past the end"), std::to_string(seg.index));
             return ::updraft::base::Json();
         }
 
-        const ::updraft::base::Json child =
-            setPath(s.index < std::ssize(arr) ? arr[s.index] : ::updraft::base::Json(nullptr), segs, i + 1, val, err);
+        const ::updraft::base::Json child = setPath(
+            seg.index < std::ssize(arr) ? arr[seg.index] : ::updraft::base::Json(nullptr), segs, i + 1, val, err);
 
         if (!err->empty())
         {
             return ::updraft::base::Json();
         }
 
-        if (s.index == std::ssize(arr))
+        if (seg.index == std::ssize(arr))
         {
             arr.push(child);
         }
         else
         {
-            ::updraft::test::JsonOps::setAt(arr, s.index, child);
+            ::updraft::test::JsonOps::setAt(arr, seg.index, child);
         }
 
         return arr;
@@ -221,19 +225,19 @@ std::optional<std::string> Ini::get(const std::string& sec, const std::string& k
 
     if (!cur.isObject() && !cur.isNull() && !cur.isNull())
     {
-        *err = ::updraft::base::Text::qtArg(std::string("value is not an object at '%1'"), s.key);
+        *err = ::updraft::base::Text::qtArg(std::string("value is not an object at '%1'"), seg.key);
         return ::updraft::base::Json();
     }
 
     ::updraft::base::Json obj = cur;
-    const ::updraft::base::Json child = setPath(obj[s.key], segs, i + 1, val, err);
+    const ::updraft::base::Json child = setPath(obj[seg.key], segs, i + 1, val, err);
 
     if (!err->empty())
     {
         return ::updraft::base::Json();
     }
 
-    obj.set(s.key, child);
+    obj.set(seg.key, child);
     return obj;
 }
 

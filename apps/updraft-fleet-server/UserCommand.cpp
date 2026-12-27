@@ -30,22 +30,22 @@ const char* const kUsage =
 
 CommandLine UserCommand::commandLine()
 {
-    CommandLine c("updraftfleetd user", "Accounts of the fleet server, managed on the machine it runs on");
-    c.add({ "config", "file", "The server's settings file", "" })
+    CommandLine line("updraftfleetd user", "Accounts of the fleet server, managed on the machine it runs on");
+    line.add({ "config", "file", "The server's settings file", "" })
         .add({ "data", "file", "The server's SQLite file", "" })
         .add({ "db-url", "url", "The server's database url", "" })
         .add({ "role", "role", "add: viewer, operator or admin", "" })
         .add({ "name", "text", "add: the person's name, as shown to others", "" })
         .add({ "temporary", "", "add: the password must be changed at the first sign-in", "" })
         .positionals(1, 2, "add|list|enable|disable|reset-password|reset-2fa|shared-token|sso-only [NAME|on|off]");
-    return c;
+    return line;
 }
 
 // The database the server uses. It must exist: a mistyped path would otherwise make a new, empty one that no server
 // reads.
 std::optional<std::string> UserCommand::databaseUrl(const CommandLine& c, std::string* why)
 {
-    FleetServer::Options o;
+    FleetServer::Options options;
 
     if (c.isSet("config"))
     {
@@ -55,7 +55,7 @@ std::optional<std::string> UserCommand::databaseUrl(const CommandLine& c, std::s
             return std::nullopt;
         }
 
-        if (!ServerConfig::load(c.value("config"), &o, why))
+        if (!ServerConfig::load(c.value("config"), &options, why))
         {
             return std::nullopt;
         }
@@ -63,17 +63,17 @@ std::optional<std::string> UserCommand::databaseUrl(const CommandLine& c, std::s
 
     if (c.isSet("data"))
     {
-        o.dataFile = c.value("data");
+        options.dataFile = c.value("data");
     }
 
     if (c.isSet("db-url"))
     {
-        o.dbUrl = c.value("db-url");
+        options.dbUrl = c.value("db-url");
     }
 
-    const std::string file = FleetServer::sqliteFile(o);
+    const std::string file = FleetServer::sqliteFile(options);
 
-    if (o.dbUrl.empty() && file.empty())
+    if (options.dbUrl.empty() && file.empty())
     {
         *why = "say which server: --config FILE, --data FILE or --db-url URL (a server without one keeps no accounts)";
         return std::nullopt;
@@ -85,27 +85,27 @@ std::optional<std::string> UserCommand::databaseUrl(const CommandLine& c, std::s
         return std::nullopt;
     }
 
-    return FleetServer::databaseUrl(o);
+    return FleetServer::databaseUrl(options);
 }
 
 int UserCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine c = commandLine();
+    CommandLine line = commandLine();
     std::string why;
 
-    if (!c.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n" << kUsage;
         return 2;
     }
 
-    if (c.helpRequested())
+    if (line.helpRequested())
     {
         std::cout << kUsage;
         return 0;
     }
 
-    const auto url = databaseUrl(c, &why);
+    const auto url = databaseUrl(line, &why);
 
     if (!url)
     {
@@ -144,7 +144,7 @@ int UserCommand::run(const std::vector<std::string>& args)
     };
 
     Admin admin(store, token);
-    return act(c, store, admin);
+    return act(line, store, admin);
 }
 
 int UserCommand::act(const CommandLine& c, AccountStore& store, Admin& admin)
@@ -211,12 +211,12 @@ int UserCommand::act(const CommandLine& c, AccountStore& store, Admin& admin)
     }
     else if (const auto it = onAccount.find(verb); it != onAccount.end() && !what.empty())
     {
-        const auto a = store.byName(AccountRules::userName(what));
-        problem = a ? it->second(*a) : "there is no account '" + what + "'";
+        const auto found = store.byName(AccountRules::userName(what));
+        problem = found ? it->second(*found) : "there is no account '" + what + "'";
 
         if (problem.empty())
         {
-            std::cout << verb << ": " << a->name << " (every session of this account has ended)\n";
+            std::cout << verb << ": " << found->name << " (every session of this account has ended)\n";
         }
     }
     else

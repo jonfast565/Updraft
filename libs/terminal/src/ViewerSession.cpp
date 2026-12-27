@@ -26,8 +26,8 @@ ViewerSession::~ViewerSession()
 
 session::ViewerLine::Events ViewerSession::events()
 {
-    session::ViewerLine::Events e;
-    e.answered = [this](const std::string& key, const std::string& code, bool known)
+    session::ViewerLine::Events events;
+    events.answered = [this](const std::string& key, const std::string& code, bool known)
     {
         if (m_events.answered)
         {
@@ -35,17 +35,17 @@ session::ViewerLine::Events ViewerSession::events()
         }
     };
 
-    e.ready = [this]
+    events.ready = [this]
     {
         ready();
     };
 
-    e.received = [this](const std::string& plain)
+    events.received = [this](const std::string& plain)
     {
         received(plain);
     };
 
-    e.ping = [](std::uint64_t stamp)
+    events.ping = [](std::uint64_t stamp)
     {
         return Wire::encode(M::Ping
         {
@@ -53,7 +53,7 @@ session::ViewerLine::Events ViewerSession::events()
         });
     };
 
-    e.bye = []
+    events.bye = []
     {
         return Wire::encode(M::Bye
         {
@@ -61,7 +61,7 @@ session::ViewerLine::Events ViewerSession::events()
         });
     };
 
-    e.ended = [this](const std::string& reason)
+    events.ended = [this](const std::string& reason)
     {
         std::optional<int> code;
 
@@ -76,19 +76,19 @@ session::ViewerLine::Events ViewerSession::events()
         }
     };
 
-    return e;
+    return events;
 }
 
 void ViewerSession::ready()
 {
-    M::Ready r;
+    M::Ready ready;
 
     {
         const std::lock_guard lock(m_lock);
-        r = { m_opt.cols, m_opt.rows };
+        ready = { m_opt.cols, m_opt.rows };
     }
 
-    post(r);
+    post(ready);
 }
 
 bool ViewerSession::input(std::string_view data)
@@ -162,22 +162,22 @@ void ViewerSession::resize(int cols, int rows)
 void ViewerSession::consumed(std::size_t bytes)
 {
     const std::lock_guard inOrder(m_ackLock); // a total that goes back ends the session at the other side
-    M::Ack a;
+    M::Ack ack;
 
     {
         const std::lock_guard lock(m_lock);
         m_consumed = std::min(m_consumed + bytes, m_received);
-        a.total = m_consumed;
+        ack.total = m_consumed;
     }
 
-    post(a);
+    post(ack);
 }
 
 void ViewerSession::received(const std::string& plain)
 {
-    const auto m = Wire::decode(plain);
+    const auto wire = Wire::decode(plain);
 
-    if (!m)
+    if (!wire)
     {
         return m_line.end("protocol");
     }
@@ -187,7 +187,7 @@ void ViewerSession::received(const std::string& plain)
         on(x);
     };
 
-    std::visit(handleMessage, *m);
+    std::visit(handleMessage, *wire);
 }
 
 void ViewerSession::on(const M::Welcome& m)

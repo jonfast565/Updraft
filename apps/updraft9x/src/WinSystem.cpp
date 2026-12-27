@@ -98,14 +98,15 @@ bool WinSystem::guarded(const std::string& path) const
          cut = path.find_last_of("/\\", cut - 1))
     {
         const std::string folder = path.substr(0, cut);
-        const DWORD a = GetFileAttributesA(folder.c_str());
+        const DWORD fileAttributesA = GetFileAttributesA(folder.c_str());
 
-        if (a == INVALID_FILE_ATTRIBUTES)
+        if (fileAttributesA == INVALID_FILE_ATTRIBUTES)
         {
             continue;
         }
 
-        if (a & FILE_ATTRIBUTE_REPARSE_POINT || !NtSystem::distrust(folder, NtSystem::Change::Swap).empty())
+        if (fileAttributesA & FILE_ATTRIBUTE_REPARSE_POINT ||
+            !NtSystem::distrust(folder, NtSystem::Change::Swap).empty())
         {
             return false;
         }
@@ -145,14 +146,14 @@ std::string WinSystem::rights(const std::string& path) const
     }
 
     get(path.c_str(), kWhat, nullptr, 0, &size);
-    std::string d(size, '\0');
-    return size > 0 && get(path.c_str(), kWhat, d.data(), size, &size) ? plain + d : plain;
+    std::string text(size, '\0');
+    return size > 0 && get(path.c_str(), kWhat, text.data(), size, &size) ? plain + text : plain;
 }
 
 bool WinSystem::setRights(const std::string& path, const std::string& rights) const
 {
-    std::string d = descriptorIn(rights);
-    if (!d.empty() && restricts(path))
+    std::string descriptor = descriptorIn(rights);
+    if (!descriptor.empty() && restricts(path))
     {
         const auto set = SystemDll::find<decltype(::SetFileSecurityA)>(Restoring::kAdvapi, "SetFileSecurityA");
 
@@ -164,10 +165,10 @@ bool WinSystem::setRights(const std::string& path, const std::string& rights) co
         const Restoring may;
 
         const bool owner =
-            NtRights::hasOwner(d) &&
+            NtRights::hasOwner(descriptor) &&
             set(path.c_str(), OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-                d.data());
-        if (!owner && !set(path.c_str(), DACL_SECURITY_INFORMATION, d.data()))
+                descriptor.data());
+        if (!owner && !set(path.c_str(), DACL_SECURITY_INFORMATION, descriptor.data()))
         {
             return false;
         }
@@ -179,8 +180,8 @@ bool WinSystem::setRights(const std::string& path, const std::string& rights) co
 
 bool WinSystem::fits(Readers who, const std::string& rights) const
 {
-    const std::string d = descriptorIn(rights);
-    return d.empty() ? who != Readers::Admins : NtRights::fits(who, d);
+    const std::string descriptor = descriptorIn(rights);
+    return descriptor.empty() ? who != Readers::Admins : NtRights::fits(who, descriptor);
 }
 
 std::string WinSystem::rightsFor(Readers who, const std::string& rights) const
@@ -227,13 +228,13 @@ bool WinSystem::services() const
 legacy::SystemAccess::Service WinSystem::service(const std::string& name) const
 {
     Service out;
-    const Open s(name, SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG);
+    const Open open(name, SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG);
 
-    if (!s)
+    if (!open)
     {
-        if (s.error() != ERROR_SERVICE_DOES_NOT_EXIST)
+        if (open.error() != ERROR_SERVICE_DOES_NOT_EXIST)
         {
-            out.trouble = reason(s.error());
+            out.trouble = reason(open.error());
         }
 
         return out;
@@ -244,7 +245,7 @@ legacy::SystemAccess::Service WinSystem::service(const std::string& name) const
     std::vector<QUERY_SERVICE_CONFIGA> room(8192 / sizeof(QUERY_SERVICE_CONFIGA)); // the most it ever takes
 
     DWORD needed = 0;
-    if (!s.status(&now) || !s->config(s, room.data(), DWORD(room.size() * sizeof room[0]), &needed))
+    if (!open.status(&now) || !open->config(open, room.data(), DWORD(room.size() * sizeof room[0]), &needed))
     {
         return out.trouble = "failed", out;
     }
@@ -268,37 +269,37 @@ legacy::SystemAccess::Service WinSystem::service(const std::string& name) const
 
 std::string WinSystem::setStart(const std::string& name, int start) const
 {
-    const Open s(name, SERVICE_CHANGE_CONFIG);
+    const Open open(name, SERVICE_CHANGE_CONFIG);
 
-    if (!s)
+    if (!open)
     {
-        return reason(s.error());
+        return reason(open.error());
     }
 
-    return s->change(s, SERVICE_NO_CHANGE, DWORD(start), SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr,
-                     nullptr, nullptr)
+    return open->change(open, SERVICE_NO_CHANGE, DWORD(start), SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr,
+                        nullptr, nullptr, nullptr)
                ? ""
                : reason(GetLastError());
 }
 
 std::string WinSystem::run(const std::string& name, bool up) const
 {
-    const Open s(name, SERVICE_QUERY_STATUS | (up ? SERVICE_START : SERVICE_STOP));
+    const Open open(name, SERVICE_QUERY_STATUS | (up ? SERVICE_START : SERVICE_STOP));
 
-    if (!s)
+    if (!open)
     {
-        return reason(s.error());
+        return reason(open.error());
     }
 
     SERVICE_STATUS now = {};
-    const bool ok = up ? s->start(s, 0, nullptr) != 0 : s->tell(s, SERVICE_CONTROL_STOP, &now) != 0;
+    const bool ok = up ? open->start(open, 0, nullptr) != 0 : open->tell(open, SERVICE_CONTROL_STOP, &now) != 0;
     const DWORD e = ok ? 0 : GetLastError();
     if (!ok && e != (up ? ERROR_SERVICE_ALREADY_RUNNING : ERROR_SERVICE_NOT_ACTIVE))
     {
         return reason(e);
     }
 
-    return s.comesTo(up ? SERVICE_RUNNING : SERVICE_STOPPED) ? "" : "timeout";
+    return open.comesTo(up ? SERVICE_RUNNING : SERVICE_STOPPED) ? "" : "timeout";
 }
 
 } // namespace updraft::win9x

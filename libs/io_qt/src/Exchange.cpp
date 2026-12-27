@@ -46,28 +46,28 @@ int Exchange::effectiveStatus(const QUrl& url, int httpStatus, int networkError)
 
 HttpResponse Exchange::responseOf(QNetworkReply* reply)
 {
-    HttpResponse r;
-    r.status = effectiveStatus(reply->url(), reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(),
-                               int(reply->error()));
-    r.url = reply->url().toEncoded().toStdString();
+    HttpResponse response;
+    response.status = effectiveStatus(reply->url(), reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(),
+                                      int(reply->error()));
+    response.url = reply->url().toEncoded().toStdString();
 
     for (const auto& [n, v] : reply->rawHeaderPairs())
     {
-        r.headers.push_back({ n.toStdString(), v.toStdString() });
+        response.headers.push_back({ n.toStdString(), v.toStdString() });
     }
 
-    return r;
+    return response;
 }
 
 void Exchange::abort()
 {
     m_done = true;
 
-    if (QNetworkReply* r = m_reply)
+    if (QNetworkReply* reply = m_reply)
     {
         m_reply = nullptr;
-        r->abort();
-        r->deleteLater();
+        reply->abort();
+        reply->deleteLater();
     }
 }
 
@@ -78,8 +78,8 @@ std::string Exchange::read(std::size_t maxBytes)
         return {};
     }
 
-    const QByteArray b = m_reply->read(qint64(maxBytes));
-    return b.toStdString();
+    const QByteArray content = m_reply->read(qint64(maxBytes));
+    return content.toStdString();
 }
 
 void Exchange::onReadyRead()
@@ -125,11 +125,11 @@ void Exchange::onFinished()
         });
     }
 
-    const HttpResponse r = responseOf(reply);
+    const HttpResponse response = responseOf(reply);
     m_timedOut =
         reply->error() == QNetworkReply::TimeoutError || reply->error() == QNetworkReply::OperationCanceledError;
 
-    if (r.status == 0)
+    if (response.status == 0)
     {
         return done(base::Error
         {
@@ -159,7 +159,7 @@ void Exchange::onFinished()
         {
             base::Error::Kind::Network,
             reply->errorString().toStdString(),
-            r.status
+            response.status
         });
     }
 
@@ -173,16 +173,16 @@ bool Exchange::headersOnce()
         return !m_cancelled && m_reply;
     }
 
-    const HttpResponse r = responseOf(m_reply);
+    const HttpResponse response = responseOf(m_reply);
 
-    if (r.status == 0)
+    if (response.status == 0)
     {
         return false;
     }
 
     m_headersSent = true;
 
-    if (m_h.onResponse && !m_h.onResponse(r))
+    if (m_h.onResponse && !m_h.onResponse(response))
     {
         cancel();
     }

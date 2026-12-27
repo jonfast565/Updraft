@@ -61,8 +61,8 @@ void KnownFleet::load()
 
     std::string why = "it is damaged";
     const auto bytes = Fs::readFile(m_file, kMaxFile, &why);
-    const auto o = bytes ? Json::parse(*bytes) : std::nullopt;
-    auto root = o ? Certificate::parseRootText((*o)["root_certificate"].asString(), &why) : std::nullopt;
+    const auto parsed = bytes ? Json::parse(*bytes) : std::nullopt;
+    auto root = parsed ? Certificate::parseRootText((*parsed)["root_certificate"].asString(), &why) : std::nullopt;
 
     if (!root)
     {
@@ -71,7 +71,7 @@ void KnownFleet::load()
     }
 
     m_trust = Certificate::trustIn(*root);
-    m_trust.restore((*o)["trust"].asString());
+    m_trust.restore((*parsed)["trust"].asString());
 
     if (!m_trust.problem().empty())
     {
@@ -80,11 +80,11 @@ void KnownFleet::load()
         return;
     }
 
-    for (const Json& one : (*o)["later_roots"].array())
+    for (const Json& one : (*parsed)["later_roots"].array())
     {
-        if (auto c = Certificate::parseRootText(one.asString(), nullptr))
+        if (auto rootText = Certificate::parseRootText(one.asString(), nullptr))
         {
-            m_later.push_back(std::move(*c));
+            m_later.push_back(std::move(*rootText));
         }
     }
 
@@ -212,9 +212,9 @@ Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::
             for (const RootChain::Step* s :
                  chain->after(m_root->key())) // up to the one it moved to, whose signatures were checked just now
             {
-                if (auto c = Certificate::parse(s->certificate, nullptr))
+                if (auto certificate = Certificate::parse(s->certificate, nullptr))
                 {
-                    later.push_back(std::move(*c));
+                    later.push_back(std::move(*certificate));
                 }
             }
         }
@@ -233,8 +233,8 @@ Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::
 std::optional<Account> KnownFleet::holder(std::string_view publicKey) const
 {
     const std::lock_guard lock(m_mutex);
-    const Account* a = m_trust.file() ? m_trust.file()->holder(KeyFingerprint::of(publicKey)) : nullptr;
-    return a ? std::optional(*a) : std::nullopt;
+    const Account* account = m_trust.file() ? m_trust.file()->holder(KeyFingerprint::of(publicKey)) : nullptr;
+    return account ? std::optional(*account) : std::nullopt;
 }
 
 bool KnownFleet::switchToNewKey(KeyRing& ring, std::string* why) const

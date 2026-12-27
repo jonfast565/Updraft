@@ -48,20 +48,21 @@ class TstLegacyPackages
                 UpdateFolder::put(files.path() + "/" + name, text);
             }
 
-            uds::CompileOptions o;
-            o.target = *uds::Target::parse("windows9x-x86");
-            o.payloadDir = files.path();
-            const auto r =
+            uds::CompileOptions options;
+            options.target = *uds::Target::parse("windows9x-x86");
+            options.payloadDir = files.path();
+            const auto compiled =
                 uds::compileSource("install.uds",
                                    "Product \"fix\"\nName \"Fix\"\nVersion \"" + version +
                                        "\"\nInstallDir \"$APPDIR/Fix\"\nRequestExecutionLevel admin\n" + body,
-                                   o);
-            REQUIRE_MESSAGE(r.ok(), (r.diagnostics.empty() ? std::string("?") : r.diagnostics.front().toString()));
-            pkg::BuildOptions b;
-            b.compression = compression;
+                                   options);
+            REQUIRE_MESSAGE(compiled.ok(), (compiled.diagnostics.empty() ? std::string("?")
+                                                                         : compiled.diagnostics.front().toString()));
+            pkg::BuildOptions buildOptions;
+            buildOptions.compression = compression;
             const std::string file = files.path() + "-" + version + ".upkg";
-            REQUIRE(pkg::Package::build(file, { 1, "fix", version, "windows9x-x86" }, r.program->dump(), {},
-                                        files.path(), b)
+            REQUIRE(pkg::Package::build(file, { 1, "fix", version, "windows9x-x86" }, compiled.program->dump(), {},
+                                        files.path(), buildOptions)
                         .ok());
             const std::string bytes = *Fs::readFile(file, 1 << 24);
             std::filesystem::remove(file);
@@ -177,26 +178,27 @@ SectionEnd
 public:
     void installsAndUpgrades()
     {
-        Computer c;
-        first(c);
-        REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
-        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("one"));
-        UPDRAFT_COMPARE(c.c.values.read("HKLM\\Software\\Fix", "Number")->shown(), std::string("7"));
-        REQUIRE(Fs::existsAny(c.root() + "/menu/Fix.lnk"));
-        REQUIRE(c.c.values.exists("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\fix"));
-        clutter(c);
-        second(c);
-        REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("two"));
-        UPDRAFT_COMPARE(c.text("fix.ini"),
+        Computer computer;
+        first(computer);
+        REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("one"));
+        UPDRAFT_COMPARE(computer.c.values.read("HKLM\\Software\\Fix", "Number")->shown(), std::string("7"));
+        REQUIRE(Fs::existsAny(computer.root() + "/menu/Fix.lnk"));
+        REQUIRE(computer.c.values.exists("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\fix"));
+        clutter(computer);
+        second(computer);
+        REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("two"));
+        UPDRAFT_COMPARE(computer.text("fix.ini"),
                         std::string("[a]\r\nname=me\r\nfrom=1.0.0 upgrade\r\n")); // a person's file stays
-        UPDRAFT_COMPARE(c.text("old.dll"), std::string("-"));                     // the version before had it
-        REQUIRE((!Fs::existsAny(c.root() + "/programs/Rubbish") && !c.c.values.exists("HKLM\\Software\\Old")));
-        const auto& run = c.m.installedRuns.back();
-        UPDRAFT_COMPARE(run.file, c.root() + "/programs/Fix/fix.exe");
-        REQUIRE((run.args == std::vector<std::string>{ "/q", c.root() + "/programs/Fix/a b" }));
-        UPDRAFT_COMPARE(run.startIn, c.root() + "/programs/Fix");
+        UPDRAFT_COMPARE(computer.text("old.dll"), std::string("-"));              // the version before had it
+        REQUIRE((!Fs::existsAny(computer.root() + "/programs/Rubbish") &&
+                 !computer.c.values.exists("HKLM\\Software\\Old")));
+        const auto& run = computer.m.installedRuns.back();
+        UPDRAFT_COMPARE(run.file, computer.root() + "/programs/Fix/fix.exe");
+        REQUIRE((run.args == std::vector<std::string>{ "/q", computer.root() + "/programs/Fix/a b" }));
+        UPDRAFT_COMPARE(run.startIn, computer.root() + "/programs/Fix");
     }
 
     void followsNoPlantedLink()
@@ -273,35 +275,36 @@ public:
 
         REQUIRE(Trail::misled("/Applications/Acme", look, Trail::End::Followed));
 
-        Computer c;
-        first(c);
-        c.c.planted = c.root() + "/programs/Fix";
-        REQUIRE(!c.run({ "install", "fix" }));
-        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("-"));
-        REQUIRE(!c.c.values.exists("HKLM\\Software\\Fix"));
+        Computer computer;
+        first(computer);
+        computer.c.planted = computer.root() + "/programs/Fix";
+        REQUIRE(!computer.run({ "install", "fix" }));
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("-"));
+        REQUIRE(!computer.c.values.exists("HKLM\\Software\\Fix"));
     }
 
     void goesOnWithoutShortcuts() // System 6 and Windows 3.1 have none
     {
-        Computer c;
-        c.c.hasShortcuts = false;
-        first(c);
-        REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
-        REQUIRE(!Fs::existsAny(c.root() + "/menu"));
+        Computer computer;
+        computer.c.hasShortcuts = false;
+        first(computer);
+        REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+        REQUIRE(!Fs::existsAny(computer.root() + "/menu"));
     }
 
     void goesBack()
     {
-        Computer c;
-        first(c);
-        REQUIRE(c.run({ "install", "fix" }));
-        second(c);
-        REQUIRE(c.run({ "install", "fix" }));
-        REQUIRE_MESSAGE(c.run({ "rollback", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
-        UPDRAFT_COMPARE(c.text("fix.exe") + c.text("old.dll") + c.text("new/x.dll"), std::string("oneold-"));
-        REQUIRE(c.fix().skipped);
+        Computer computer;
+        first(computer);
+        REQUIRE(computer.run({ "install", "fix" }));
+        second(computer);
+        REQUIRE(computer.run({ "install", "fix" }));
+        REQUIRE_MESSAGE(computer.run({ "rollback", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+        UPDRAFT_COMPARE(computer.text("fix.exe") + computer.text("old.dll") + computer.text("new/x.dll"),
+                        std::string("oneold-"));
+        REQUIRE(computer.fix().skipped);
     }
 
     // As on the agent: what was withdrawn gets no updates, but a person may still undo the last one. The policy may not
@@ -321,14 +324,14 @@ public:
             c.u.withdraw("fix");
         };
 
-        Computer c;
-        updated(c);
-        REQUIRE(c.run({ "check" }));
-        REQUIRE(!c.run({ "reinstall", "fix" }));
-        REQUIRE_MESSAGE(contains(c.why, "Not allowed for this computer"), c.why);
-        REQUIRE_MESSAGE(c.run({ "rollback", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
-        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("one"));
+        Computer computer;
+        updated(computer);
+        REQUIRE(computer.run({ "check" }));
+        REQUIRE(!computer.run({ "reinstall", "fix" }));
+        REQUIRE_MESSAGE(contains(computer.why, "Not allowed for this computer"), computer.why);
+        REQUIRE_MESSAGE(computer.run({ "rollback", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("one"));
         Computer moved;
         updated(moved);
         moved.u.policy(++moved.serial, UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{ "2.0.0" })));
@@ -341,44 +344,44 @@ public:
     {
         for (const bool moves : { true, false })
         {
-            Computer c;
-            c.m.moves = moves;
-            first(c);
-            REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
-            clutter(c);
-            const auto before = c.all();
-            c.offer("2.0.0", std::string(kSecond) + "Section \"More\"\n  Abort \"no more\"\nSectionEnd\n",
-                    { { "fix.exe", "two" }, { "new/x.dll", "x" } });
-            REQUIRE(!c.run({ "install", "fix" }));
-            REQUIRE(contains(c.why, "no more (install.uds:"));
-            REQUIRE((c.all() == before));
-            UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+            Computer computer;
+            computer.m.moves = moves;
+            first(computer);
+            REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
+            clutter(computer);
+            const auto before = computer.all();
+            computer.offer("2.0.0", std::string(kSecond) + "Section \"More\"\n  Abort \"no more\"\nSectionEnd\n",
+                           { { "fix.exe", "two" }, { "new/x.dll", "x" } });
+            REQUIRE(!computer.run({ "install", "fix" }));
+            REQUIRE(contains(computer.why, "no more (install.uds:"));
+            REQUIRE((computer.all() == before));
+            UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
         }
     }
 
     void aFailedHealthCheckPutsEverythingBack()
     {
-        Computer c;
-        first(c);
-        REQUIRE(c.run({ "install", "fix" }));
-        clutter(c);
-        const auto before = c.all();
-        c.settings.set(
+        Computer computer;
+        first(computer);
+        REQUIRE(computer.run({ "install", "fix" }));
+        clutter(computer);
+        const auto before = computer.all();
+        computer.settings.set(
             "products",
             Json(Json::Array{ Json().set("name", "fix").set("health_check", Json(Json::Array{ "/opt/ok" })) }));
 
-        c.m.installedResult =
+        computer.m.installedResult =
         {
             End::Exited,
             3,
             {}
         };
 
-        second(c);
-        REQUIRE(!c.run({ "install", "fix" }));
-        REQUIRE_MESSAGE(contains(c.why, "Health check failed (code 3), back to 1.0.0"), c.why);
-        REQUIRE((c.all() == before));
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        second(computer);
+        REQUIRE(!computer.run({ "install", "fix" }));
+        REQUIRE_MESSAGE(contains(computer.why, "Health check failed (code 3), back to 1.0.0"), computer.why);
+        REQUIRE((computer.all() == before));
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
     }
 
     // The power goes off at every single change, and again while it is put back.
@@ -388,17 +391,17 @@ public:
 
         for (int at = 0; finished == 0 && at < 1000; ++at)
         {
-            Computer c;
-            first(c);
-            REQUIRE(c.run({ "install", "fix" }));
-            clutter(c);
-            const auto before = c.all();
-            second(c);
-            c.c.changesLeft = at;
+            Computer computer;
+            first(computer);
+            REQUIRE(computer.run({ "install", "fix" }));
+            clutter(computer);
+            const auto before = computer.all();
+            second(computer);
+            computer.c.changesLeft = at;
 
             try
             {
-                c.run({ "install", "fix" });
+                computer.run({ "install", "fix" });
                 ++finished;
             }
             catch (const PowerCut&)
@@ -406,34 +409,35 @@ public:
 
             for (int again = 1; finished == 0 && again < 4; again += 2)
             {
-                c.c.changesLeft = again;
+                computer.c.changesLeft = again;
 
                 try
                 {
-                    c.run({ "status" });
+                    computer.run({ "status" });
                 }
                 catch (const PowerCut&)
                 {}
             }
 
-            c.c.changesLeft = -1;
-            REQUIRE_MESSAGE(c.run({ "status" }), c.why);
-            const auto now = c.all();
-            const bool whole = c.text("fix.exe") == "two" && c.text("old.dll") == "-" &&
-                               c.text("fix.ini").find("from=") != std::string::npos;
+            computer.c.changesLeft = -1;
+            REQUIRE_MESSAGE(computer.run({ "status" }), computer.why);
+            const auto now = computer.all();
+            const bool whole = computer.text("fix.exe") == "two" && computer.text("old.dll") == "-" &&
+                               computer.text("fix.ini").find("from=") != std::string::npos;
             REQUIRE_MESSAGE((now == before || whole), ("cut off at " + std::to_string(at)));
 
             if (now == before)
             {
-                UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+                UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
             }
 
-            if (c.fix().installed != "2.0.0")
+            if (computer.fix().installed != "2.0.0")
             {
-                REQUIRE_MESSAGE(c.run({ "install", "fix" }), (std::to_string(at) + ": " + c.why)); // and it can go on
+                REQUIRE_MESSAGE(computer.run({ "install", "fix" }),
+                                (std::to_string(at) + ": " + computer.why)); // and it can go on
             }
 
-            UPDRAFT_COMPARE(c.text("fix.exe"), std::string("two"));
+            UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("two"));
         }
 
         REQUIRE(finished == 1);
@@ -462,16 +466,16 @@ FunctionEnd
 
     void removesAllOfIt()
     {
-        Computer c;
-        choose(c, kRemoval);
-        const auto before = c.all();
-        REQUIRE_MESSAGE(c.run({ "get", "fix" }), c.why);
-        UpdateFolder::put(c.root() + "/programs/Fix/left.txt", "made while it ran");
-        c.c.values.write("HKLM\\Software\\Mine", "v", { 1, "x" });
-        REQUIRE_MESSAGE(c.run({ "remove", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("-"));
+        Computer computer;
+        choose(computer, kRemoval);
+        const auto before = computer.all();
+        REQUIRE_MESSAGE(computer.run({ "get", "fix" }), computer.why);
+        UpdateFolder::put(computer.root() + "/programs/Fix/left.txt", "made while it ran");
+        computer.c.values.write("HKLM\\Software\\Mine", "v", { 1, "x" });
+        REQUIRE_MESSAGE(computer.run({ "remove", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("-"));
 
-        for (const auto& [what, is] : c.all())
+        for (const auto& [what, is] : computer.all())
         {
             if (!before.count(what))
             {
@@ -481,34 +485,36 @@ FunctionEnd
 
         for (const auto& [what, is] : before)
         {
-            REQUIRE_MESSAGE(c.all().count(what), what);
+            REQUIRE_MESSAGE(computer.all().count(what), what);
         }
 
-        REQUIRE((!Fs::existsAny(c.root() + "/programs/Fix") && !Fs::existsAny(c.root() + "/menu/Fix.lnk")));
-        REQUIRE(c.view.software.empty());
-        REQUIRE_MESSAGE(c.run({ "get", "fix" }), c.why); // and again from the start
-        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("one"));
+        REQUIRE(
+            (!Fs::existsAny(computer.root() + "/programs/Fix") && !Fs::existsAny(computer.root() + "/menu/Fix.lnk")));
+        REQUIRE(computer.view.software.empty());
+        REQUIRE_MESSAGE(computer.run({ "get", "fix" }), computer.why); // and again from the start
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("one"));
     }
 
     void aPersonsFilesStay()
     {
-        Computer c;
-        choose(c);
-        REQUIRE_MESSAGE(c.run({ "get", "fix" }), c.why);
-        UpdateFolder::put(c.root() + "/programs/Fix/letter.txt", "Dear");
-        REQUIRE_MESSAGE(c.run({ "remove", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.text("letter.txt") + c.text("fix.exe"), std::string("Dear-"));
+        Computer computer;
+        choose(computer);
+        REQUIRE_MESSAGE(computer.run({ "get", "fix" }), computer.why);
+        UpdateFolder::put(computer.root() + "/programs/Fix/letter.txt", "Dear");
+        REQUIRE_MESSAGE(computer.run({ "remove", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.text("letter.txt") + computer.text("fix.exe"), std::string("Dear-"));
     }
 
     void aRemovalThatFailsChangesNothing()
     {
-        Computer c;
-        choose(c, "Function un.onUninstall\n  Delete \"$INSTDIR/old.dll\"\n  Abort \"still open\"\nFunctionEnd\n");
-        REQUIRE_MESSAGE(c.run({ "get", "fix" }), c.why);
-        const auto before = c.all();
-        REQUIRE((!c.run({ "remove", "fix" }) && contains(c.why, "still open")));
-        REQUIRE((c.all() == before));
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        Computer computer;
+        choose(computer,
+               "Function un.onUninstall\n  Delete \"$INSTDIR/old.dll\"\n  Abort \"still open\"\nFunctionEnd\n");
+        REQUIRE_MESSAGE(computer.run({ "get", "fix" }), computer.why);
+        const auto before = computer.all();
+        REQUIRE((!computer.run({ "remove", "fix" }) && contains(computer.why, "still open")));
+        REQUIRE((computer.all() == before));
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
     }
 
     // The power goes off at every change: all of it is there, or none, and what is said about it is true.
@@ -518,43 +524,43 @@ FunctionEnd
 
         for (int at = 0; finished == 0 && at < 1000; ++at)
         {
-            Computer c;
-            choose(c, kRemoval);
-            REQUIRE(c.run({ "get", "fix" }));
-            const auto before = c.all();
-            c.c.changesLeft = at;
+            Computer computer;
+            choose(computer, kRemoval);
+            REQUIRE(computer.run({ "get", "fix" }));
+            const auto before = computer.all();
+            computer.c.changesLeft = at;
 
             try
             {
-                c.run({ "remove", "fix" });
+                computer.run({ "remove", "fix" });
                 ++finished;
             }
             catch (const PowerCut&)
             {}
 
-            c.c.changesLeft = finished ? -1 : 1;
+            computer.c.changesLeft = finished ? -1 : 1;
 
             try
             {
-                c.run({ "status" });
+                computer.run({ "status" });
             }
             catch (const PowerCut&)
             {}
 
-            c.c.changesLeft = -1;
-            REQUIRE_MESSAGE(c.run({ "status" }), c.why);
-            const bool there = c.all() == before;
-            const bool gone = c.text("fix.exe") == "-" && !Fs::existsAny(c.root() + "/menu/Fix.lnk") &&
-                              !c.c.values.exists("HKLM\\Software\\Fix");
+            computer.c.changesLeft = -1;
+            REQUIRE_MESSAGE(computer.run({ "status" }), computer.why);
+            const bool there = computer.all() == before;
+            const bool gone = computer.text("fix.exe") == "-" && !Fs::existsAny(computer.root() + "/menu/Fix.lnk") &&
+                              !computer.c.values.exists("HKLM\\Software\\Fix");
             REQUIRE_MESSAGE(there != gone, ("cut off at " + std::to_string(at)));
-            REQUIRE_MESSAGE(c.view.software.empty() == gone, ("said wrongly, cut off at " + std::to_string(at)));
+            REQUIRE_MESSAGE(computer.view.software.empty() == gone, ("said wrongly, cut off at " + std::to_string(at)));
 
             if (there)
             {
-                REQUIRE_MESSAGE(c.run({ "remove", "fix" }), (std::to_string(at) + ": " + c.why));
+                REQUIRE_MESSAGE(computer.run({ "remove", "fix" }), (std::to_string(at) + ": " + computer.why));
             }
 
-            REQUIRE_MESSAGE(c.run({ "get", "fix" }), (std::to_string(at) + ": " + c.why));
+            REQUIRE_MESSAGE(computer.run({ "get", "fix" }), (std::to_string(at) + ": " + computer.why));
         }
 
         REQUIRE(finished == 1);
@@ -563,12 +569,12 @@ FunctionEnd
     // Whatever is damaged: the package is refused and nothing of it is left, or it is installed as it was made.
     void damagedPackages()
     {
-        Computer c;
-        c.offer("1.0.0", kSelf, { { "a.txt", std::string(3000, 'a') }, { "b.txt", "small" } });
-        const std::string good = *Fs::readFile(c.u.releaseFolder("1.0.0") + "/FIX.UPKG", 1 << 24);
-        const std::string file = c.u.state() + "/x.upkg";
-        const std::string at = c.c.root + "/programs/Fix";
-        REQUIRE(c.m.makeFolder(c.u.state()));
+        Computer computer;
+        computer.offer("1.0.0", kSelf, { { "a.txt", std::string(3000, 'a') }, { "b.txt", "small" } });
+        const std::string good = *Fs::readFile(computer.u.releaseFolder("1.0.0") + "/FIX.UPKG", 1 << 24);
+        const std::string file = computer.u.state() + "/x.upkg";
+        const std::string at = computer.c.root + "/programs/Fix";
+        REQUIRE(computer.m.makeFolder(computer.u.state()));
         test::Random rng(0x4e);
         int refused = 0;
 
@@ -576,7 +582,7 @@ FunctionEnd
         {
             REQUIRE(Fs::writeFileAtomic(file, mutate(rng, good)));
 
-            legacy::Setup setup(c.m, c.u.state());
+            legacy::Setup setup(computer.m, computer.u.state());
             bool restart = false;
             if (const std::string why = setup.install(file, { "fix", "1.0.0", "", "install" }, &restart); !why.empty())
             {
@@ -597,7 +603,7 @@ FunctionEnd
 
     void theBarSaysHowFarItIs()
     {
-        Computer c;
+        Computer computer;
         std::string noise(800000, 0); // which does not get smaller in a package
 
         std::uint32_t n = 1;
@@ -606,12 +612,13 @@ FunctionEnd
             ch = char((n = n * 1103515245 + 12345) >> 16);
         }
 
-        c.offer("1.0.0", kSelf, { { "a", noise.substr(0, 300000) }, { "b", noise.substr(300000) }, { "c", "small" } });
-        c.m.bar.clear();
-        REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
+        computer.offer("1.0.0", kSelf,
+                       { { "a", noise.substr(0, 300000) }, { "b", noise.substr(300000) }, { "c", "small" } });
+        computer.m.bar.clear();
+        REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
         std::map<std::string, std::vector<int>> bars;
 
-        for (const auto& [what, percent] : c.m.bar)
+        for (const auto& [what, percent] : computer.m.bar)
         {
             bars[what].push_back(percent);
         }
@@ -630,9 +637,9 @@ FunctionEnd
 
     void theBarInAFile()
     {
-        Computer c;
-        const std::string path = c.u.state() + "/progress.ini";
-        REQUIRE(c.m.makeFolder(c.u.state()));
+        Computer computer;
+        const std::string path = computer.u.state() + "/progress.ini";
+        REQUIRE(computer.m.makeFolder(computer.u.state()));
         const auto said = [&]
         {
             const auto bars = legacy::Bars::read(Fs::readFile(path, 1000).value_or(""));
@@ -640,7 +647,7 @@ FunctionEnd
         };
 
         {
-            legacy::ProgressFile file(c.m, path);
+            legacy::ProgressFile file(computer.m, path);
             file.progress(5);
             UPDRAFT_COMPARE(said(), std::string("-")); // of what?
             file.step({ 2, 3, 50, 100 });
@@ -650,7 +657,7 @@ FunctionEnd
             file.progress(9);
             file.working("");
             UPDRAFT_COMPARE(said(), std::string("Installing fix 1.0.0 (2 of 3)... 7%")); // not again in the same second
-            c.m.uptime += 1;
+            computer.m.uptime += 1;
             file.progress(10);
             UPDRAFT_COMPARE(said(), std::string("Installing fix 1.0.0 (2 of 3)... 10%"));
         }
@@ -660,14 +667,14 @@ FunctionEnd
 
     void aWindowReadsTheBar()
     {
-        legacy::Contents w;
-        REQUIRE(!w.readProgress("8 1 1 0 100 x\n")); // nothing is going on
-        w.busy("Installing");
-        UPDRAFT_COMPARE(w.status(), std::string("Installing..."));
-        REQUIRE(w.readProgress("8 1 1 0 100 Installing fix 1.0.0\n"));
-        REQUIRE(!w.readProgress("8 1 1 0 100 Installing fix 1.0.0\n"));
-        UPDRAFT_COMPARE(w.status(), std::string("Installing fix 1.0.0... 8%"));
-        REQUIRE(!w.bars().several());
+        legacy::Contents contents;
+        REQUIRE(!contents.readProgress("8 1 1 0 100 x\n")); // nothing is going on
+        contents.busy("Installing");
+        UPDRAFT_COMPARE(contents.status(), std::string("Installing..."));
+        REQUIRE(contents.readProgress("8 1 1 0 100 Installing fix 1.0.0\n"));
+        REQUIRE(!contents.readProgress("8 1 1 0 100 Installing fix 1.0.0\n"));
+        UPDRAFT_COMPARE(contents.status(), std::string("Installing fix 1.0.0... 8%"));
+        REQUIRE(!contents.bars().several());
 
         for (const char* bad :
         {
@@ -676,31 +683,31 @@ FunctionEnd
             "9 1 99999999999 0 100 a\n", "9 1 1 0 100\n"
         })
         {
-            REQUIRE_MESSAGE(!w.readProgress(bad), bad);
+            REQUIRE_MESSAGE(!contents.readProgress(bad), bad);
         }
 
-        REQUIRE(w.readProgress("50 2 4 50 100 Installing fix 1.0.0\n"));
-        REQUIRE(w.bars().several());
-        UPDRAFT_COMPARE(w.bars().all(), (100 + 75) / 4);
-        w.busy("");
-        REQUIRE(!w.isBusy());
+        REQUIRE(contents.readProgress("50 2 4 50 100 Installing fix 1.0.0\n"));
+        REQUIRE(contents.bars().several());
+        UPDRAFT_COMPARE(contents.bars().all(), (100 + 75) / 4);
+        contents.busy("");
+        REQUIRE(!contents.isBusy());
     }
 
     void aSecondBarForAll()
     {
-        Computer c;
-        c.settings.set("products", Json(Json::Array{ Json().set("name", "fix"), Json().set("name", "two") }));
-        c.offer("1.0.0", kSelf, { { "a", "first" } });
-        REQUIRE(c.run({ "check" }));
-        REQUIRE_MESSAGE(c.run({ "install-all" }), c.why);
-        REQUIRE_MESSAGE(!c.m.steps.empty(), "no step was told");
+        Computer computer;
+        computer.settings.set("products", Json(Json::Array{ Json().set("name", "fix"), Json().set("name", "two") }));
+        computer.offer("1.0.0", kSelf, { { "a", "first" } });
+        REQUIRE(computer.run({ "check" }));
+        REQUIRE_MESSAGE(computer.run({ "install-all" }), computer.why);
+        REQUIRE_MESSAGE(!computer.m.steps.empty(), "no step was told");
 
-        for (const legacy::Step& step : c.m.steps)
+        for (const legacy::Step& step : computer.m.steps)
         {
             UPDRAFT_COMPARE(step.of, 1); // one package: one bar
         }
 
-        legacy::Bars b; // two: the whole way, never back
+        legacy::Bars bars; // two: the whole way, never back
         std::vector<int> way;
 
         for (int number : { 1, 2 })
@@ -730,13 +737,13 @@ FunctionEnd
                 }
             })
             {
-                b.step(part);
-                b.working(std::to_string(number) + std::to_string(part.from));
+                bars.step(part);
+                bars.working(std::to_string(number) + std::to_string(part.from));
 
                 for (int p : { -1, 0, 50, 100 })
                 {
-                    b.progress(p);
-                    way.push_back(b.all());
+                    bars.progress(p);
+                    way.push_back(bars.all());
                 }
             }
         }
@@ -772,65 +779,65 @@ FunctionEnd
 
     void replacesItself()
     {
-        Itself c;
-        c.publish(kNext);
-        REQUIRE(c.run({ "check" }));
-        UPDRAFT_COMPARE(c.fix().installed, kMine); // what runs is what is installed
-        REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.has(), std::string("new"));
-        REQUIRE((c.m.installedRuns.back().args == std::vector<std::string>{ "is-version", kNext }));
-        UPDRAFT_COMPARE(c.m.installedRuns.back().file, c.file());
-        UPDRAFT_COMPARE(c.fix().installed, kNext);
-        REQUIRE_MESSAGE(contains(c.fix().text, "open it again"), c.fix().text);
-        REQUIRE(c.run({ "status" })); // still kMine: it did not work out, and is not hidden
-        UPDRAFT_COMPARE(c.fix().installed, kMine);
+        Itself itself;
+        itself.publish(kNext);
+        REQUIRE(itself.run({ "check" }));
+        UPDRAFT_COMPARE(itself.fix().installed, kMine); // what runs is what is installed
+        REQUIRE_MESSAGE(itself.run({ "install", "fix" }), itself.why);
+        UPDRAFT_COMPARE(itself.has(), std::string("new"));
+        REQUIRE((itself.m.installedRuns.back().args == std::vector<std::string>{ "is-version", kNext }));
+        UPDRAFT_COMPARE(itself.m.installedRuns.back().file, itself.file());
+        UPDRAFT_COMPARE(itself.fix().installed, kNext);
+        REQUIRE_MESSAGE(contains(itself.fix().text, "open it again"), itself.fix().text);
+        REQUIRE(itself.run({ "status" })); // still kMine: it did not work out, and is not hidden
+        UPDRAFT_COMPARE(itself.fix().installed, kMine);
     }
 
     void aNewClientThatDoesNotRunIsPutBack()
     {
-        Itself c;
-        c.publish(kNext);
-        c.m.installedResult = { End::NotStarted, -1, "bad program" };
-        REQUIRE(!c.run({ "install", "fix" }));
-        REQUIRE_MESSAGE(contains(c.why, "does not run on this computer"), c.why);
-        UPDRAFT_COMPARE(c.has(), std::string("old"));
-        UPDRAFT_COMPARE(c.fix().installed, kMine);
+        Itself itself;
+        itself.publish(kNext);
+        itself.m.installedResult = { End::NotStarted, -1, "bad program" };
+        REQUIRE(!itself.run({ "install", "fix" }));
+        REQUIRE_MESSAGE(contains(itself.why, "does not run on this computer"), itself.why);
+        UPDRAFT_COMPARE(itself.has(), std::string("old"));
+        UPDRAFT_COMPARE(itself.fix().installed, kMine);
     }
 
     // Windows 95: the new one is set up beside the old one, and takes over when that has ended.
     void handsOverWhereItCannotBeReplaced()
     {
-        Itself c;
-        c.m.replacesOpen = false;
-        c.publish(kNext);
-        REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.has() + c.has("/next"), std::string("oldnew"));
-        const auto& runs = c.m.installedRuns;
-        REQUIRE((runs.size() == 2 && runs[0].file == c.file("/next") && runs[1].file == c.file("/next") &&
+        Itself itself;
+        itself.m.replacesOpen = false;
+        itself.publish(kNext);
+        REQUIRE_MESSAGE(itself.run({ "install", "fix" }), itself.why);
+        UPDRAFT_COMPARE(itself.has() + itself.has("/next"), std::string("oldnew"));
+        const auto& runs = itself.m.installedRuns;
+        REQUIRE((runs.size() == 2 && runs[0].file == itself.file("/next") && runs[1].file == itself.file("/next") &&
                  runs[1].attended));
         REQUIRE((runs[1].args == std::vector<std::string>{ "take-over", "fix" }));
-        c.publish(kMine); // the one that takes over is this one
-        REQUIRE_MESSAGE(c.run({ "take-over", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.has(), std::string("new"));
-        UPDRAFT_COMPARE(c.fix().installed, kMine);
-        REQUIRE(c.run({ "status" }));
-        REQUIRE(!contains(c.fix().state.text, "Failed"));
+        itself.publish(kMine); // the one that takes over is this one
+        REQUIRE_MESSAGE(itself.run({ "take-over", "fix" }), itself.why);
+        UPDRAFT_COMPARE(itself.has(), std::string("new"));
+        UPDRAFT_COMPARE(itself.fix().installed, kMine);
+        REQUIRE(itself.run({ "status" }));
+        REQUIRE(!contains(itself.fix().state.text, "Failed"));
     }
 
     void aTakeOverThatNeverCame()
     {
-        Itself c;
-        c.m.replacesOpen = false;
-        c.publish(kNext);
-        REQUIRE(c.run({ "install", "fix" }));
-        REQUIRE(c.run({ "check" }));
-        UPDRAFT_COMPARE(c.has(), std::string("old"));
-        UPDRAFT_COMPARE(c.fix().installed, kMine);
-        UPDRAFT_COMPARE(c.fix().state.text, std::string("Failed"));
-        c.settings.set("install_mode", "auto");
-        const auto before = c.m.installedRuns.size();
-        REQUIRE(c.run({ "check" }));
-        UPDRAFT_COMPARE(c.m.installedRuns.size(), before); // not at every check
+        Itself itself;
+        itself.m.replacesOpen = false;
+        itself.publish(kNext);
+        REQUIRE(itself.run({ "install", "fix" }));
+        REQUIRE(itself.run({ "check" }));
+        UPDRAFT_COMPARE(itself.has(), std::string("old"));
+        UPDRAFT_COMPARE(itself.fix().installed, kMine);
+        UPDRAFT_COMPARE(itself.fix().state.text, std::string("Failed"));
+        itself.settings.set("install_mode", "auto");
+        const auto before = itself.m.installedRuns.size();
+        REQUIRE(itself.run({ "check" }));
+        UPDRAFT_COMPARE(itself.m.installedRuns.size(), before); // not at every check
     }
 
     void whatItCannotDoIsRefusedFirst()
@@ -838,11 +845,11 @@ FunctionEnd
         const auto refused =
             [](const std::string& body, const std::map<std::string, std::string>& payload = { { "a.txt", "a" } })
         {
-            Computer c;
-            c.offer("1.0.0", body, payload);
-            REQUIRE(!c.run({ "install", "fix" }));
-            REQUIRE(c.all().empty());
-            return c.why;
+            Computer computer;
+            computer.offer("1.0.0", body, payload);
+            REQUIRE(!computer.run({ "install", "fix" }));
+            REQUIRE(computer.all().empty());
+            return computer.why;
         };
 
         const std::string files = "Section \"F\" F /required\n  SetOutPath \"$INSTDIR\"\n  File /r \"*\"\n";
@@ -850,20 +857,20 @@ FunctionEnd
         REQUIRE(contains(refused("Requires os \"windows>=5.0\"\n" + files + "SectionEnd\n"),
                          "It needs windows>=5.0; this is 4.10.2222"));
         REQUIRE(contains(refused("Requires diskspace 2000MB\n" + files + "SectionEnd\n"), "free"));
-        Computer c;
-        c.compression = pkg::BuildOptions::Compression::Zstd;
-        c.offer("1.0.0", files + "SectionEnd\n", { { "a.txt", "a" } });
-        REQUIRE(!c.run({ "install", "fix" }));
-        REQUIRE(contains(c.why, "gzip"));
-        c.m.ground = nullptr;
-        REQUIRE(!c.run({ "install", "fix" }));
-        REQUIRE(contains(c.why, "cannot be installed on this system"));
+        Computer computer;
+        computer.compression = pkg::BuildOptions::Compression::Zstd;
+        computer.offer("1.0.0", files + "SectionEnd\n", { { "a.txt", "a" } });
+        REQUIRE(!computer.run({ "install", "fix" }));
+        REQUIRE(contains(computer.why, "gzip"));
+        computer.m.ground = nullptr;
+        REQUIRE(!computer.run({ "install", "fix" }));
+        REQUIRE(contains(computer.why, "cannot be installed on this system"));
     }
 
     void controlFlowAndText()
     {
-        Computer c;
-        c.offer("1.0.0", R"(
+        Computer computer;
+        computer.offer("1.0.0", R"(
 Var COUNT
 Function Bump
   IntOp $COUNT $COUNT + 1
@@ -890,11 +897,11 @@ Section "S" S /required
   RebootRequired
 SectionEnd
 )");
-        REQUIRE_MESSAGE(c.run({ "install", "fix" }), c.why);
-        UPDRAFT_COMPARE(c.text("sub/c.txt"), std::string("Count 5 of Fix"));
-        REQUIRE(contains(c.text("a.ini"), "k=3"));
-        UPDRAFT_COMPARE(c.text("a.txt"), std::string("-"));
-        UPDRAFT_COMPARE(c.fix().state.text, std::string("Restart"));
+        REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
+        UPDRAFT_COMPARE(computer.text("sub/c.txt"), std::string("Count 5 of Fix"));
+        REQUIRE(contains(computer.text("a.ini"), "k=3"));
+        UPDRAFT_COMPARE(computer.text("a.txt"), std::string("-"));
+        UPDRAFT_COMPARE(computer.fix().state.text, std::string("Restart"));
     }
 };
 

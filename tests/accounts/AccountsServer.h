@@ -50,21 +50,21 @@ public:
         m_options.adminToken = "shared";
         m_options.dataFile = dataFile;
         m_options.dbUrl = dbUrl;
-        auto& a = m_options.accounts;
-        a.passwordCost = base::PasswordHash::cheapest();
-        a.now = [this]
+        auto& otherAccounts = m_options.accounts;
+        otherAccounts.passwordCost = base::PasswordHash::cheapest();
+        otherAccounts.now = [this]
         {
             return clock.load();
         };
 
-        a.clock = [this]
+        otherAccounts.clock = [this]
         {
             return std::chrono::milliseconds(clock.load() * 1000);
         };
 
-        a.events = [this](const accounts::AccountEvent& e)
+        otherAccounts.events = [this](const accounts::AccountEvent& e)
         {
-            std::lock_guard g(m_eventsLock);
+            std::lock_guard guard(m_eventsLock);
             m_events.push_back(e);
         };
     }
@@ -117,10 +117,10 @@ public:
     Answer call(const std::string& method, const std::string& path, const std::string& token,
                 const Json& body = Json::Object())
     {
-        const Answer a = once(method, path, token, body);
-        if (!answersCodes || a.status != 403 || !a.body["confirm"].asBool())
+        const Answer answer = once(method, path, token, body);
+        if (!answersCodes || answer.status != 403 || !answer.body["confirm"].asBool())
         {
-            return a;
+            return answer;
         }
 
         REQUIRE(confirm(token).status == 200);
@@ -144,10 +144,10 @@ public:
         const auto readSecret = [&]
         {
             const auto& store = m_server->accounts().store();
-            const auto a = store.byName(user);
-            REQUIRE((a && a->secondFactor()));
-            secret = a->totpSecret;
-            last = store.lastStep(a->id);
+            const auto found = store.byName(user);
+            REQUIRE((found && found->secondFactor()));
+            secret = found->totpSecret;
+            last = store.lastStep(found->id);
         };
 
         m_server->exclusively(readSecret);
@@ -157,8 +157,8 @@ public:
 
     Answer once(const std::string& method, const std::string& path, const std::string& token, const Json& body)
     {
-        const auto a = Fetch::run(method, base() + path, token, method == "GET" ? std::string() : body.dump());
-        return { a.status, Json::parse(a.body).value_or(Json()), a.body };
+        const auto result = Fetch::run(method, base() + path, token, method == "GET" ? std::string() : body.dump());
+        return { result.status, Json::parse(result.body).value_or(Json()), result.body };
     }
 
     std::string add(const std::string& name, accounts::Role role, bool mustChange = false)
@@ -193,8 +193,8 @@ public:
                 return clock.load();
             };
 
-            accounts::AccountAdmin a(m_server->accounts().store(), {}, now);
-            why = f(a);
+            accounts::AccountAdmin accountAdmin(m_server->accounts().store(), {}, now);
+            why = f(accountAdmin);
         };
 
         m_server->exclusively(changeAccounts);
@@ -203,30 +203,30 @@ public:
 
     Answer signIn(const std::string& user, const std::string& password = kPassword, const std::string& device = {})
     {
-        Json b;
-        b.set("user", user).set("password", password).set("client", "tests");
+        Json json;
+        json.set("user", user).set("password", password).set("client", "tests");
 
         if (!device.empty())
         {
-            b.set("device", device);
+            json.set("device", device);
         }
 
-        return call("POST", "/admin/session", {}, b);
+        return call("POST", "/admin/session", {}, json);
     }
 
     std::string token(const std::string& user)
     {
-        Answer a = signIn(user);
-        REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
+        Answer answer = signIn(user);
+        REQUIRE_MESSAGE(answer.status == 200, answer.text.c_str());
 
-        if (a.body["code_required"].asBool())
+        if (answer.body["code_required"].asBool())
         {
-            a = once("POST", "/admin/session/code", {},
-                     Json().set("challenge", a.body["challenge"]).set("code", freshCode(user)));
+            answer = once("POST", "/admin/session/code", {},
+                          Json().set("challenge", answer.body["challenge"]).set("code", freshCode(user)));
         }
 
-        REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
-        return a.body["token"].asString();
+        REQUIRE_MESSAGE(answer.status == 200, answer.text.c_str());
+        return answer.body["token"].asString();
     }
 
     // Turns the second factor on for a signed-in account; the raw secret.
@@ -256,7 +256,7 @@ public:
 
     std::vector<accounts::AccountEvent> events() const
     {
-        std::lock_guard g(m_eventsLock);
+        std::lock_guard guard(m_eventsLock);
         return m_events;
     }
 

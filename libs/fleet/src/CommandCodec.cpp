@@ -124,14 +124,14 @@ bool readList(const Json& o, const char* key, Valid valid, std::size_t maxCount,
         return true;
     }
 
-    const Json& v = o[key];
+    const Json& one = o[key];
 
-    if (!v.isArray() || v.size() > maxCount)
+    if (!one.isArray() || one.size() > maxCount)
     {
         return ScriptReader::refuse(why, std::string(key) + " must be a short list");
     }
 
-    for (const Json& e : v.array())
+    for (const Json& e : one.array())
     {
         if (!e.isString() || !valid(e.asString()))
         {
@@ -221,10 +221,10 @@ bool CommandCodec::readLicense(const Json& o, Command* c, std::string* why)
         return true;
     }
 
-    const Json& v = o["accept_license"];
-    c->acceptLicense = v.asString();
+    const Json& acceptLicense = o["accept_license"];
+    c->acceptLicense = acceptLicense.asString();
 
-    if (!v.isString() || !CommandField::line(c->acceptLicense, 120))
+    if (!acceptLicense.isString() || !CommandField::line(c->acceptLicense, 120))
     {
         return ScriptReader::refuse(why, "accept_license must be one line of at most 120 characters");
     }
@@ -381,14 +381,14 @@ bool CommandCodec::readSchedule(const Json& o, Command* c, std::string* why)
         return ScriptReader::refuse(why, "the id of a scheduled command can have at most 47 characters");
     }
 
-    TaskSchedule s;
+    TaskSchedule schedule;
 
-    if (!TaskSchedule::read(o["schedule"], c->issued, &s, why))
+    if (!TaskSchedule::read(o["schedule"], c->issued, &schedule, why))
     {
         return false;
     }
 
-    c->schedule = std::move(s);
+    c->schedule = std::move(schedule);
     return true;
 }
 
@@ -407,14 +407,14 @@ bool CommandCodec::readJob(const Json& o, Command* c, std::string* why)
         return ScriptReader::refuse(why, "job belongs to the job action");
     }
 
-    const Json& j = o["job"];
+    const Json& json = o["job"];
 
-    if (!j.isObject())
+    if (!json.isObject())
     {
         return ScriptReader::refuse(why, "job must be an object");
     }
 
-    for (const auto& [key, v] : j.object())
+    for (const auto& [key, v] : json.object())
     {
         if (key != "op" && key != "command")
         {
@@ -422,17 +422,17 @@ bool CommandCodec::readJob(const Json& o, Command* c, std::string* why)
         }
     }
 
-    const auto op = JobControl::opFromName(j["op"].asString());
+    const auto op = JobControl::opFromName(json["op"].asString());
 
-    if (!j["op"].isString() || !op)
+    if (!json["op"].isString() || !op)
     {
         return ScriptReader::refuse(why, "job.op must be stop, pause or resume");
     }
 
     c->job.op = *op;
-    c->job.command = j["command"].asString();
+    c->job.command = json["command"].asString();
 
-    if (!j["command"].isString() || !CommandField::name(c->job.command, 64))
+    if (!json["command"].isString() || !CommandField::name(c->job.command, 64))
     {
         return ScriptReader::refuse(why, "job.command must be a command id");
     }
@@ -490,20 +490,20 @@ bool CommandCodec::readDesktop(const Json& o, Command* c, std::string* why)
 
 Json CommandCodec::fetchJson(const Fetch& f)
 {
-    Json o;
-    return o.set("name", f.name).set("url", f.url).set("sha256", f.sha256).set("size", f.size);
+    Json json;
+    return json.set("name", f.name).set("url", f.url).set("sha256", f.sha256).set("size", f.size);
 }
 
 bool CommandCodec::readAction(const Json& o, Command* c, std::string* why)
 {
-    const auto a = CommandCodec::actionFromName(o["action"].asString());
+    const auto action = CommandCodec::actionFromName(o["action"].asString());
 
-    if (!a)
+    if (!action)
     {
         return ScriptReader::refuse(why, "unknown action");
     }
 
-    c->action = *a;
+    c->action = *action;
     c->product = o["product"].asString();
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
@@ -517,19 +517,19 @@ bool CommandCodec::readAction(const Json& o, Command* c, std::string* why)
     }
 
     // when a machine restarts is its owner's to say
-    if (*a == CommandAction::Restart && c->overrideWindow)
+    if (*action == CommandAction::Restart && c->overrideWindow)
     {
         return ScriptReader::refuse(why, "restart cannot override the window");
     }
 
     const bool needsProduct =
-        *a == CommandAction::Install || *a == CommandAction::Rollback || *a == CommandAction::Uninstall;
+        *action == CommandAction::Install || *action == CommandAction::Rollback || *action == CommandAction::Uninstall;
     if (needsProduct && !CommandField::name(c->product, 100))
     {
         return ScriptReader::refuse(why, "install, rollback and uninstall need a product");
     }
 
-    if (*a == CommandAction::Install && !base::Version::parse(c->version))
+    if (*action == CommandAction::Install && !base::Version::parse(c->version))
     {
         return ScriptReader::refuse(why, "install needs a semantic version");
     }
@@ -605,8 +605,8 @@ std::optional<CommandAction> CommandCodec::actionFromName(std::string_view name)
 
 std::string CommandCodec::encode(const Command& c)
 {
-    Json o;
-    o.set("v", c.needsTwo ? 2 : 1)
+    Json json;
+    json.set("v", c.needsTwo ? 2 : 1)
         .set("id", c.id)
         .set("account", c.account)
         .set("serial", c.serial)
@@ -616,116 +616,116 @@ std::string CommandCodec::encode(const Command& c)
 
     if (!c.product.empty())
     {
-        o.set("product", c.product);
+        json.set("product", c.product);
     }
 
     if (!c.version.empty())
     {
-        o.set("version", c.version);
+        json.set("version", c.version);
     }
 
     if (c.overrideWindow)
     {
-        o.set("override_window", true);
+        json.set("override_window", true);
     }
 
     if (!c.acceptLicense.empty())
     {
-        o.set("accept_license", c.acceptLicense);
+        json.set("accept_license", c.acceptLicense);
     }
 
     if (c.action == CommandAction::RunScript)
     {
-        o.set("script", c.sealedScript.empty() ? CommandJson::scriptJson(c.script)
-                                               : Json().set("sealed", Crypto::toBase64(c.sealedScript)));
+        json.set("script", c.sealedScript.empty() ? CommandJson::scriptJson(c.script)
+                                                  : Json().set("sealed", Crypto::toBase64(c.sealedScript)));
     }
 
     if (c.schedule)
     {
-        o.set("schedule", TaskSchedule::toJson(*c.schedule));
+        json.set("schedule", TaskSchedule::toJson(*c.schedule));
     }
 
     if (c.action == CommandAction::Message)
     {
-        o.set("message", UserMessage::toJson(c.message));
+        json.set("message", UserMessage::toJson(c.message));
     }
 
     if (c.action == CommandAction::LocalAccount)
     {
-        o.set("local_account", AccountChange::toJson(c.localAccount));
+        json.set("local_account", AccountChange::toJson(c.localAccount));
     }
 
     if (c.action == CommandAction::Fetch)
     {
-        o.set("fetch", fetchJson(c.fetch));
+        json.set("fetch", fetchJson(c.fetch));
     }
 
     if (c.action == CommandAction::Netboot)
     {
-        o.set("netboot", Netboot::toJson(c.netboot));
+        json.set("netboot", Netboot::toJson(c.netboot));
     }
 
     if (c.action == CommandAction::Packages)
     {
-        o.set("packages", Packages::toJson(c.packages));
+        json.set("packages", Packages::toJson(c.packages));
     }
 
     if (c.action == CommandAction::Collect)
     {
-        o.set("collect", Collect::toJson(c.collect));
+        json.set("collect", Collect::toJson(c.collect));
     }
 
     if (c.action == CommandAction::Wake)
     {
-        o.set("wake", Wake::toJson(c.wake));
+        json.set("wake", Wake::toJson(c.wake));
     }
 
     if (c.action == CommandAction::Vm)
     {
-        o.set("vms", Vms::toJson(c.vms));
+        json.set("vms", Vms::toJson(c.vms));
     }
 
     if (c.action == CommandAction::Job)
     {
-        o.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
+        json.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
     }
 
     if (c.action == CommandAction::Desktop)
     {
-        o.set("desktop", DesktopGrant::toJson(c.desktop));
+        json.set("desktop", DesktopGrant::toJson(c.desktop));
     }
 
     if (c.action == CommandAction::Terminal)
     {
-        o.set("terminal", TerminalGrant::toJson(c.terminal));
+        json.set("terminal", TerminalGrant::toJson(c.terminal));
     }
 
     if (c.action == CommandAction::Manage)
     {
-        o.set("manage", ManageGrant::toJson(c.manage));
+        json.set("manage", ManageGrant::toJson(c.manage));
     }
 
     if (c.action == CommandAction::Macro)
     {
-        o.set("macro", Macro::toJson(c.macro));
+        json.set("macro", Macro::toJson(c.macro));
     }
 
     if (c.allMachines)
     {
-        o.set("all", true);
+        json.set("all", true);
     }
 
     if (!c.machines.empty())
     {
-        o.set("machines", CommandJson::stringArray(c.machines));
+        json.set("machines", CommandJson::stringArray(c.machines));
     }
 
     if (!c.hostGroups.empty())
     {
-        o.set("host_groups", CommandJson::stringArray(c.hostGroups));
+        json.set("host_groups", CommandJson::stringArray(c.hostGroups));
     }
 
-    return o.dump();
+    return json.dump();
 }
 
 std::optional<Command> CommandCodec::decode(std::string_view json, std::string* why)
@@ -736,28 +736,29 @@ std::optional<Command> CommandCodec::decode(std::string_view json, std::string* 
         return std::nullopt;
     }
 
-    const auto o = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!o || !o->isObject())
+    if (!parsed || !parsed->isObject())
     {
         ScriptReader::refuse(why, "command is not a JSON object");
         return std::nullopt;
     }
 
-    Command c;
+    Command command;
 
-    if (!readHeader(*o, &c, why) || !readTimes(*o, &c, why) || !readAction(*o, &c, why) || !readTargets(*o, &c, why))
+    if (!readHeader(*parsed, &command, why) || !readTimes(*parsed, &command, why) ||
+        !readAction(*parsed, &command, why) || !readTargets(*parsed, &command, why))
     {
         return std::nullopt;
     }
 
-    if (json.size() > (c.sealedScript.empty() ? limitFor(c.action) : kMaxSealedBytes))
+    if (json.size() > (command.sealedScript.empty() ? limitFor(command.action) : kMaxSealedBytes))
     {
         ScriptReader::refuse(why, "command too large");
         return std::nullopt;
     }
 
-    return c;
+    return command;
 }
 
 } // namespace updraft::fleet

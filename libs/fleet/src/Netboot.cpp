@@ -61,8 +61,8 @@ const ArchName kArchs[] =
 
 Json Netboot::fileJson(const FileRef& f)
 {
-    Json o;
-    return o.set("name", f.name).set("sha256", f.sha256);
+    Json json;
+    return json.set("name", f.name).set("sha256", f.sha256);
 }
 
 void Netboot::windowsJson(const BootProfile& p, Json* o)
@@ -276,51 +276,51 @@ Json Netboot::toJson(const Netboot& n)
 
     for (const BootProfile& p : n.profiles)
     {
-        Json o;
-        o.set("mac", p.mac).set("hostname", p.hostname).set("kind", kindName(p.kind));
+        Json json;
+        json.set("mac", p.mac).set("hostname", p.hostname).set("kind", kindName(p.kind));
 
         if (p.windows())
         {
-            windowsJson(p, &o);
+            windowsJson(p, &json);
         }
         else
         {
-            o.set("kernel", fileJson(p.kernel)).set("initrd", fileJson(p.initrd));
+            json.set("kernel", fileJson(p.kernel)).set("initrd", fileJson(p.initrd));
         }
 
-        o.set("config", p.config);
+        json.set("config", p.config);
 
         if (!p.iso.empty())
         {
-            o.set("iso", fileJson(p.iso));
+            json.set("iso", fileJson(p.iso));
         }
 
         if (!p.cmdline.empty())
         {
-            o.set("cmdline", p.cmdline);
+            json.set("cmdline", p.cmdline);
         }
 
         if (p.arch != BootProfile::Arch::Amd64)
         {
-            o.set("arch", archName(p.arch));
+            json.set("arch", archName(p.arch));
         }
 
         if (p.hypervisor != BootProfile::Hypervisor::None)
         {
-            o.set("hypervisor", GuestTools::hypervisorName(p.hypervisor));
+            json.set("hypervisor", GuestTools::hypervisorName(p.hypervisor));
         }
 
         if (p.guestTools != (p.hypervisor != BootProfile::Hypervisor::None))
         {
-            o.set("guest_tools", p.guestTools);
+            json.set("guest_tools", p.guestTools);
         }
 
         if (!p.agent.empty())
         {
-            o.set("agent", fileJson(p.agent));
+            json.set("agent", fileJson(p.agent));
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     return list;
@@ -382,16 +382,16 @@ FieldProblems Netboot::check(const BootProfile& p)
 
 FieldProblems Netboot::check(const Netboot& n, std::size_t index)
 {
-    const BootProfile& p = n.profiles[index];
-    FieldProblems out = check(p);
+    const BootProfile& profile = n.profiles[index];
+    FieldProblems out = check(profile);
     const auto twice = [&](std::string BootProfile::* field)
     {
         const auto matches = [&](const BootProfile& o)
         {
-            return o.*field == p.*field;
+            return o.*field == profile.*field;
         };
 
-        return !(p.*field).empty() && std::count_if(n.profiles.begin(), n.profiles.end(), matches) > 1;
+        return !(profile.*field).empty() && std::count_if(n.profiles.begin(), n.profiles.end(), matches) > 1;
     };
 
     if (twice(&BootProfile::mac))
@@ -431,30 +431,30 @@ bool Netboot::read(const Json& profiles, Netboot* out, std::string* why, bool ty
         return "profile " + std::to_string(i + 1) + ": ";
     };
 
-    Netboot n;
+    Netboot netboot;
 
     for (const Json& p : profiles.array())
     {
-        BootProfile b;
+        BootProfile profile;
 
-        if (!ProfileReader::read(p, at(n.profiles.size()), typed, &b, why))
+        if (!ProfileReader::read(p, at(netboot.profiles.size()), typed, &profile, why))
         {
             return false;
         }
 
-        n.profiles.push_back(std::move(b));
+        netboot.profiles.push_back(std::move(profile));
     }
 
-    for (std::size_t i = 0; i < n.profiles.size(); ++i)
+    for (std::size_t i = 0; i < netboot.profiles.size(); ++i)
     {
-        if (const FieldProblems wrong = check(n, i); !wrong.empty())
+        if (const FieldProblems wrong = check(netboot, i); !wrong.empty())
         {
             return ProfileReader::refuse(why, at(i) + wrong[0].field.substr(0, wrong[0].field.find('.')) + " " +
                                                   wrong[0].text);
         }
     }
 
-    *out = std::move(n);
+    *out = std::move(netboot);
     return true;
 }
 

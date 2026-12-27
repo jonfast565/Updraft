@@ -27,23 +27,23 @@ namespace
 std::optional<Address> parseAddress(std::string_view s)
 {
     const std::string str(s);
-    Address a;
+    Address address;
 
     if (str.find(':') != std::string::npos)
     {
-        a.v6 = true;
+        address.v6 = true;
 
-        if (inet_pton(AF_INET6, str.c_str(), a.bytes.data()) == 1)
+        if (inet_pton(AF_INET6, str.c_str(), address.bytes.data()) == 1)
         {
-            return a;
+            return address;
         }
 
         return std::nullopt;
     }
 
-    if (inet_pton(AF_INET, str.c_str(), a.bytes.data()) == 1)
+    if (inet_pton(AF_INET, str.c_str(), address.bytes.data()) == 1)
     {
-        return a;
+        return address;
     }
 
     return std::nullopt;
@@ -54,17 +54,17 @@ std::optional<std::pair<Address, int>> parseNetwork(std::string_view s)
 {
     if (s.find(':') != std::string_view::npos)
     {
-        const auto a = parseAddress(s);
+        const auto address = parseAddress(s);
 
-        if (!a)
+        if (!address)
         {
             return std::nullopt;
         }
 
-        return std::pair{ *a, 128 };
+        return std::pair{ *address, 128 };
     }
 
-    Address a;
+    Address address;
     int parts = 0;
     std::size_t at = 0;
     while (at <= s.size() && parts < 4)
@@ -78,11 +78,11 @@ std::optional<std::pair<Address, int>> parseNetwork(std::string_view s)
             return std::nullopt;
         }
 
-        a.bytes[std::size_t(parts++)] = static_cast<unsigned char>(v);
+        address.bytes[std::size_t(parts++)] = static_cast<unsigned char>(v);
 
         if (dot == s.size())
         {
-            return std::pair{ a, parts * 8 };
+            return std::pair{ address, parts * 8 };
         }
 
         at = dot + 1;
@@ -112,13 +112,13 @@ std::optional<std::pair<std::string, Proxy>> ProxyRules::parseWindowsEntry(std::
         entry.remove_prefix(sep + 3);
     }
 
-    Proxy p;
-    p.port = 8080;
+    Proxy proxy;
+    proxy.port = 8080;
 
     if (scheme == "socks" || scheme == "socks5")
     {
-        p.socks5 = true;
-        p.port = 1080;
+        proxy.socks5 = true;
+        proxy.port = 1080;
     }
     else if (!scheme.empty() && scheme != "http" && scheme != "https")
     {
@@ -135,7 +135,7 @@ std::optional<std::pair<std::string, Proxy>> ProxyRules::parseWindowsEntry(std::
             return std::nullopt;
         }
 
-        p.port = port;
+        proxy.port = port;
         entry = entry.substr(0, colon);
     }
 
@@ -144,8 +144,8 @@ std::optional<std::pair<std::string, Proxy>> ProxyRules::parseWindowsEntry(std::
         return std::nullopt;
     }
 
-    p.host = std::string(entry);
-    return std::pair{ Text::lower(tag), p };
+    proxy.host = std::string(entry);
+    return std::pair{ Text::lower(tag), proxy };
 }
 
 std::vector<std::string_view> ProxyRules::splitList(std::string_view s)
@@ -170,21 +170,21 @@ std::vector<std::string_view> ProxyRules::splitList(std::string_view s)
 
 std::string ProxyRules::hostOf(std::string_view url)
 {
-    const auto u = base::Url::parse(std::string(url));
+    const auto parsedUrl = base::Url::parse(std::string(url));
 
-    if (!u)
+    if (!parsedUrl)
     {
         return {};
     }
 
-    std::string h = Text::lower(u->host());
+    std::string lower = Text::lower(parsedUrl->host());
 
-    if (h.size() >= 2 && h.front() == '[' && h.back() == ']')
+    if (lower.size() >= 2 && lower.front() == '[' && lower.back() == ']')
     {
-        h = h.substr(1, h.size() - 2);
+        lower = lower.substr(1, lower.size() - 2);
     }
 
-    return h;
+    return lower;
 }
 
 bool ProxyRules::isLocal(std::string_view host)
@@ -194,20 +194,20 @@ bool ProxyRules::isLocal(std::string_view host)
         return true;
     }
 
-    const auto a = parseAddress(host);
+    const auto address = parseAddress(host);
 
-    if (!a)
+    if (!address)
     {
         return false;
     }
 
-    if (!a->v6)
+    if (!address->v6)
     {
-        return a->bytes[0] == 127;
+        return address->bytes[0] == 127;
     }
 
     static const std::array<unsigned char, 16> loopback{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
-    return a->bytes == loopback;
+    return address->bytes == loopback;
 }
 
 bool ProxyRules::wildcardMatch(std::string_view pattern, std::string_view text)
@@ -368,7 +368,7 @@ ProxyChoice ProxyRules::choose(const ProxySettings& s, std::string_view url)
 ProxySettings ProxyRules::fromWindows(std::string_view proxyList, std::string_view bypassList)
 {
     // A request takes the entry tagged with its scheme; without one, Qt hands over the whole list, so the first entry.
-    ProxySettings s;
+    ProxySettings settings;
     std::optional<Proxy> first;
 
     for (const std::string_view text : splitList(proxyList))
@@ -387,41 +387,41 @@ ProxySettings ProxyRules::fromWindows(std::string_view proxyList, std::string_vi
 
         if (entry->first == "http")
         {
-            s.http = entry->second;
+            settings.http = entry->second;
         }
         else if (entry->first == "https")
         {
-            s.https = entry->second;
+            settings.https = entry->second;
         }
         else if (entry->first == "socks")
         {
-            s.socks = entry->second;
+            settings.socks = entry->second;
         }
     }
 
-    if (!s.http)
+    if (!settings.http)
     {
-        s.http = first;
+        settings.http = first;
     }
 
-    if (!s.https)
+    if (!settings.https)
     {
-        s.https = first;
+        settings.https = first;
     }
 
     for (const std::string_view entry : splitList(bypassList))
     {
         if (entry == "<local>")
         {
-            s.excludeSimpleHosts = true;
+            settings.excludeSimpleHosts = true;
         }
         else
         {
-            s.exceptions.emplace_back(entry);
+            settings.exceptions.emplace_back(entry);
         }
     }
 
-    return s;
+    return settings;
 }
 
 } // namespace updraft::io

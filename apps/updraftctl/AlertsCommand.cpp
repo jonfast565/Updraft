@@ -60,8 +60,8 @@ void AlertsCommand::print(const Json& a)
 
 int AlertsCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet alerts", "The open alerts of the fleet server, the newest first");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet alerts", "The open alerts of the fleet server, the newest first");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -73,32 +73,32 @@ int AlertsCommand::run(const std::vector<std::string>& args)
         .add({ "json", "", "Print the server's answer", "" });
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (p.isSet("acknowledge") && p.isSet("acknowledge-all"))
+    if (line.isSet("acknowledge") && line.isSet("acknowledge-all"))
     {
         return bad("--acknowledge or --acknowledge-all, not both");
     }
 
     Json ids = Json::Array{};
 
-    for (const std::string& n : p.values("acknowledge"))
+    for (const std::string& n : line.values("acknowledge"))
     {
         std::int64_t id = 0;
 
@@ -110,17 +110,17 @@ int AlertsCommand::run(const std::vector<std::string>& args)
         ids.push(id);
     }
 
-    const std::string server = p.value("server");
-    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
-    const auto all = p.isSet("acknowledge") ? std::optional(Json())
-                                            : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);
+    const std::string server = line.value("server");
+    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const auto all = line.isSet("acknowledge") ? std::optional(Json())
+                                               : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);
 
     if (!all)
     {
         return fail(why);
     }
 
-    if (p.isSet("acknowledge-all"))
+    if (line.isSet("acknowledge-all"))
     {
         for (const Json& a : (*all)["alerts"].array())
         {
@@ -133,19 +133,19 @@ int AlertsCommand::run(const std::vector<std::string>& args)
 
     if (ids.size() > 0)
     {
-        const auto r = FleetCommand::call(server, token, "POST", "/admin/alerts/acknowledge",
-                                          Json().set("alerts", ids).dump(), &why);
+        const auto answer = FleetCommand::call(server, token, "POST", "/admin/alerts/acknowledge",
+                                               Json().set("alerts", ids).dump(), &why);
 
-        if (!r)
+        if (!answer)
         {
             return fail(why);
         }
 
-        std::cout << "acknowledged " << (*r)["acknowledged"].asInt() << " of " << ids.size() << "\n";
-        return (*r)["acknowledged"].asInt() > 0 ? kOk : kFail;
+        std::cout << "acknowledged " << (*answer)["acknowledged"].asInt() << " of " << ids.size() << "\n";
+        return (*answer)["acknowledged"].asInt() > 0 ? kOk : kFail;
     }
 
-    if (p.isSet("json"))
+    if (line.isSet("json"))
     {
         std::cout << all->dump() << "\n";
         return kOk;

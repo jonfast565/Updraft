@@ -55,8 +55,8 @@ std::vector<const fleet::FileRef*> BootServer::profileFiles(const NetbootConfig&
 
 std::string BootServer::agentExtension(const fleet::BootProfile& p)
 {
-    const std::string& n = p.agent.name;
-    return n.substr(n.find_last_of('.') + 1);
+    const std::string& name = p.agent.name;
+    return name.substr(name.find_last_of('.') + 1);
 }
 
 bool BootServer::hashMatches(const std::string& path, const std::string& sha256)
@@ -261,10 +261,10 @@ bool BootServer::setUp()
                        "boot server: dnsmasq on " + m_config.interfaceName + ", files on " + m_config.baseUrl());
         }
 
-        if (const std::string w = boot_net::DnsmasqProgram().warning(m_config.dnsmasq);
-            dhcp && !w.empty() && m_host.log)
+        if (const std::string warning = boot_net::DnsmasqProgram().warning(m_config.dnsmasq);
+            dhcp && !warning.empty() && m_host.log)
         {
-            m_host.log("warn", "boot server: " + w + " (sudo updraftd protect-dnsmasq)");
+            m_host.log("warn", "boot server: " + warning + " (sudo updraftd protect-dnsmasq)");
         }
 
         return true;
@@ -699,15 +699,16 @@ void BootServer::route(const ResponderPtr& r, const Request& q)
 
 void BootServer::serveBoot(const ResponderPtr& r, const std::string& mac)
 {
-    const NetbootPlan* p = plan();
+    const NetbootPlan* netbootPlan = plan();
 
-    const int i = p ? p->indexOfMac(mac) : -1;
-    if (p && p->bootsInstaller(i, base::Time::now()))
+    const int i = netbootPlan ? netbootPlan->indexOfMac(mac) : -1;
+    if (netbootPlan && netbootPlan->bootsInstaller(i, base::Time::now()))
     {
         advance(i, Step::Booted, "network boot: installing");
     }
 
-    r->send(200, BootFiles::bootScript(m_config, p, mac, base::Time::now()), { { "Content-Type", "text/plain" } });
+    r->send(200, BootFiles::bootScript(m_config, netbootPlan, mac, base::Time::now()),
+            { { "Content-Type", "text/plain" } });
 }
 
 bool BootServer::fileAllowed(const std::string& name) const
@@ -760,14 +761,14 @@ void BootServer::serveConfig(const ResponderPtr& r, const Request& q, const std:
         return r->send(404, "not found\n");
     }
 
-    const fleet::BootProfile& p = m_plan->netboot.profiles[std::size_t(i)];
+    const fleet::BootProfile& profile = m_plan->netboot.profiles[std::size_t(i)];
 
     if (name.starts_with("agent."))
     {
         return serveAgent(r, q, i, name);
     }
 
-    const auto body = BootFiles::answerFile(m_config, p, token, name);
+    const auto body = BootFiles::answerFile(m_config, profile, token, name);
 
     if (!body)
     {
@@ -803,19 +804,19 @@ void BootServer::serveProxmox(const ResponderPtr& r, const Request& q)
 // The profile's agent and its config, only under its own token: the config may hold a code that machines join with.
 void BootServer::serveAgent(const ResponderPtr& r, const Request& q, int i, const std::string& name)
 {
-    const fleet::BootProfile& p = m_plan->netboot.profiles[std::size_t(i)];
+    const fleet::BootProfile& profile = m_plan->netboot.profiles[std::size_t(i)];
 
-    if (p.agent.empty() || !m_config.agentConfig.isObject())
+    if (profile.agent.empty() || !m_config.agentConfig.isObject())
     {
         return r->send(404, "not found\n");
     }
 
-    const std::string ext = agentExtension(p);
+    const std::string ext = agentExtension(profile);
 
     if (name == "agent.json")
     {
         line(who(i) + ": the installer fetched the agent's config");
-        return r->send(200, BootFiles::agentConfigFile(m_config, p), { { "Content-Type", "application/json" } });
+        return r->send(200, BootFiles::agentConfigFile(m_config, profile), { { "Content-Type", "application/json" } });
     }
 
     if (name != "agent." + ext)
@@ -824,7 +825,8 @@ void BootServer::serveAgent(const ResponderPtr& r, const Request& q, int i, cons
     }
 
     line(who(i) + ": installing the Updraft agent");
-    r->sendFile(inDownloads(m_opt.downloadsDir, p.agent.name), q, { { "Content-Type", "application/octet-stream" } });
+    r->sendFile(inDownloads(m_opt.downloadsDir, profile.agent.name), q,
+                { { "Content-Type", "application/octet-stream" } });
 }
 
 void BootServer::markDone(const ResponderPtr& r, const std::string& token)
@@ -875,8 +877,8 @@ void BootServer::advance(int index, Step step, const std::string& text)
 
 std::string BootServer::who(int index) const
 {
-    const fleet::BootProfile& p = m_plan->netboot.profiles[std::size_t(index)];
-    return m_config.reportClients ? p.hostname + " (" + p.mac + ")" : p.hostname;
+    const fleet::BootProfile& profile = m_plan->netboot.profiles[std::size_t(index)];
+    return m_config.reportClients ? profile.hostname + " (" + profile.mac + ")" : profile.hostname;
 }
 
 void BootServer::line(const std::string& text)

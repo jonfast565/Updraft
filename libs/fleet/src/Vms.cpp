@@ -401,17 +401,17 @@ Json Vms::toJson(const Vms& v)
 
     for (const VmEntry& e : v.vms)
     {
-        Json o;
-        o.set("op", opName(e.op)).set("name", e.name);
+        Json json;
+        json.set("op", opName(e.op)).set("name", e.name);
 
         if (usesSnapshot(e.op) || !e.snapshot.empty())
         {
-            o.set("snapshot", e.snapshot);
+            json.set("snapshot", e.snapshot);
         }
 
         if (e.op == VmEntry::Op::Create)
         {
-            o.set("hypervisor", e.hypervisor)
+            json.set("hypervisor", e.hypervisor)
                 .set("mac", e.mac)
                 .set("network", e.network)
                 .set("boot", e.boot)
@@ -419,36 +419,36 @@ Json Vms::toJson(const Vms& v)
 
             if (!e.templateName.empty())
             {
-                o.set("template", e.templateName);
+                json.set("template", e.templateName);
             }
 
             if (!e.copyOf.empty())
             {
-                o.set("copy_of", e.copyOf);
+                json.set("copy_of", e.copyOf);
             }
 
             if (!e.image.empty())
             {
-                o.set("image", e.image);
+                json.set("image", e.image);
             }
 
             if (!e.fromVm.empty())
             {
-                o.set("from_vm", e.fromVm);
+                json.set("from_vm", e.fromVm);
             }
 
             if (e.spec)
             {
-                o.set("spec", Json()
-                                  .set("arch", e.spec->arch)
-                                  .set("cpus", e.spec->cpus)
-                                  .set("memory_mib", e.spec->memoryMib)
-                                  .set("disk_gib", e.spec->diskGib)
-                                  .set("guest", e.spec->guest));
+                json.set("spec", Json()
+                                     .set("arch", e.spec->arch)
+                                     .set("cpus", e.spec->cpus)
+                                     .set("memory_mib", e.spec->memoryMib)
+                                     .set("disk_gib", e.spec->diskGib)
+                                     .set("guest", e.spec->guest));
             }
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     return list;
@@ -461,16 +461,16 @@ FieldProblems Vms::check(const VmEntry& e)
 
 FieldProblems Vms::check(const Vms& v, std::size_t index)
 {
-    const VmEntry& e = v.vms[index];
-    FieldProblems out = check(e);
+    const VmEntry& entry = v.vms[index];
+    FieldProblems out = check(entry);
     const auto twice = [&](std::string VmEntry::* field)
     {
         const auto matches = [&](const VmEntry& o)
         {
-            return o.*field == e.*field;
+            return o.*field == entry.*field;
         };
 
-        return !(e.*field).empty() && std::count_if(v.vms.begin(), v.vms.end(), matches) > 1;
+        return !(entry.*field).empty() && std::count_if(v.vms.begin(), v.vms.end(), matches) > 1;
     };
 
     if (twice(&VmEntry::name))
@@ -480,12 +480,12 @@ FieldProblems Vms::check(const Vms& v, std::size_t index)
 
     const auto files = [&](const VmEntry& o)
     {
-        return &o != &e && o.op == VmEntry::Op::Create && !e.mac.empty() && o.mac == e.mac;
+        return &o != &entry && o.op == VmEntry::Op::Create && !entry.mac.empty() && o.mac == entry.mac;
     };
 
-    if (e.op == VmEntry::Op::Create && std::any_of(v.vms.begin(), v.vms.end(), files))
+    if (entry.op == VmEntry::Op::Create && std::any_of(v.vms.begin(), v.vms.end(), files))
     {
-        out.push_back({ "mac", "gives two machines the MAC " + e.mac });
+        out.push_back({ "mac", "gives two machines the MAC " + entry.mac });
     }
 
     return out;
@@ -503,29 +503,29 @@ bool Vms::read(const Json& list, Vms* out, std::string* why)
         return "vms[" + std::to_string(i) + "]";
     };
 
-    Vms v;
+    Vms vms;
 
     for (std::size_t i = 0; i < list.size(); ++i)
     {
-        VmEntry e;
+        VmEntry entry;
 
-        if (!EntryReader(list[i], at(i)).read(&e, why))
+        if (!EntryReader(list[i], at(i)).read(&entry, why))
         {
             return false;
         }
 
-        v.vms.push_back(std::move(e));
+        vms.vms.push_back(std::move(entry));
     }
 
-    for (std::size_t i = 0; i < v.vms.size(); ++i)
+    for (std::size_t i = 0; i < vms.vms.size(); ++i)
     {
-        if (const FieldProblems wrong = check(v, i); !wrong.empty())
+        if (const FieldProblems wrong = check(vms, i); !wrong.empty())
         {
             return EntryReader::refuse(why, at(i) + "." + wrong[0].field + " " + wrong[0].text);
         }
     }
 
-    *out = std::move(v);
+    *out = std::move(vms);
     return true;
 }
 

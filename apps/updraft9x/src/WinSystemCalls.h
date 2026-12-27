@@ -17,9 +17,9 @@ struct WinSystemCalls
 {
     static const WinSystemCalls* get()
     {
-        static WinSystemCalls c;
-        static const bool there = NtSystem::version() > 0 && c.load();
-        return there ? &c : nullptr;
+        static WinSystemCalls calls;
+        static const bool there = NtSystem::version() > 0 && calls.load();
+        return there ? &calls : nullptr;
     }
 
     decltype(::OpenSCManagerA)* manager = nullptr;

@@ -28,29 +28,29 @@ using namespace updraft;
 
 RolloutPlansWorld::RolloutPlansWorld()
 {
-    FleetServer::Options o;
-    o.http.port = 0;
-    o.adminToken = "admin";
-    server = std::make_unique<FleetServer>(o);
+    FleetServer::Options options;
+    options.http.port = 0;
+    options.adminToken = "admin";
+    server = std::make_unique<FleetServer>(options);
     QString err;
     REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
     REQUIRE(base::Fs::writeFileAtomic(keyFile().toStdString(), base::Crypto::toBase64(keys.secretKey)));
-    publish::PolicyEditor e = publish::PolicyEditor::empty();
-    REQUIRE(e.promote("acme-app", "stable", "2.0.0").empty());
-    const auto s = e.finish(keys.secretKey, nullptr);
-    REQUIRE((publish::PolicyFile{ s->json, s->signature }.write(policyFile(), nullptr)));
+    publish::PolicyEditor editor = publish::PolicyEditor::empty();
+    REQUIRE(editor.promote("acme-app", "stable", "2.0.0").empty());
+    const auto result = editor.finish(keys.secretKey, nullptr);
+    REQUIRE((publish::PolicyFile{ result->json, result->signature }.write(policyFile(), nullptr)));
 }
 
 void RolloutPlansWorld::post(base::Json entry)
 {
     base::Json list = base::Json::Array{};
     list.push(std::move(entry));
-    QNetworkRequest r(url().resolved(QUrl("/v1/report")));
-    r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
+    QNetworkRequest request(url().resolved(QUrl("/v1/report")));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
     const std::string body = base::Json().set("reports", std::move(list)).dump();
-    r.setRawHeader("Authorization", QByteArray::fromStdString(updraft::test::TestMachines::authorization(
-                                        "POST", r.url().toString().toStdString(), body)));
-    QNetworkReply* rep = nam.post(r, QByteArray::fromStdString(body));
+    request.setRawHeader("Authorization", QByteArray::fromStdString(updraft::test::TestMachines::authorization(
+                                              "POST", request.url().toString().toStdString(), body)));
+    QNetworkReply* rep = nam.post(request, QByteArray::fromStdString(body));
     QEventLoop loop;
     QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     loop.exec();

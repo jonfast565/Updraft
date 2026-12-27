@@ -23,28 +23,28 @@ Inventory Inventory::fromJson(const base::Json& list)
 
     for (const base::Json& o : list.array())
     {
-        Machine m;
-        m.id = o["id"].asString();
+        Machine machine;
+        machine.id = o["id"].asString();
 
-        if (m.id.empty())
+        if (machine.id.empty())
         {
             continue;
         }
 
         const std::string& presence = o["presence"].asString();
-        m.offline = presence != "Online" && presence != "Stale";
+        machine.offline = presence != "Online" && presence != "Stale";
 
         for (const base::Json& g : o["host_groups"].array())
         {
-            m.groups.push_back(g.asString());
+            machine.groups.push_back(g.asString());
         }
 
         for (const base::Json& p : o["products"].array())
         {
-            m.products[p["product"].asString()] = { p["installed"].asString(), p["channel"].asString() };
+            machine.products[p["product"].asString()] = { p["installed"].asString(), p["channel"].asString() };
         }
 
-        out.machines.push_back(std::move(m));
+        out.machines.push_back(std::move(machine));
     }
 
     return out;

@@ -36,21 +36,21 @@ std::string LinuxPackage::field(const std::string& v, std::size_t n)
 std::vector<std::string> LinuxPackage::silentSetupArguments(const std::vector<std::string>& sets,
                                                             const std::string& sections)
 {
-    std::vector<std::string> a{ "/S" };
+    std::vector<std::string> list{ "/S" };
 
     for (const std::string& s : sets)
     {
-        a.push_back("--set");
-        a.push_back(Text::shellQuote(s));
+        list.push_back("--set");
+        list.push_back(Text::shellQuote(s));
     }
 
     if (!sections.empty())
     {
-        a.push_back("--sections");
-        a.push_back(Text::shellQuote(sections));
+        list.push_back("--sections");
+        list.push_back(Text::shellQuote(sections));
     }
 
-    return a;
+    return list;
 }
 
 std::string LinuxPackage::nativeVersion(const std::string& semver)
@@ -67,7 +67,7 @@ std::string LinuxPackage::nativeVersion(const std::string& semver)
 
 std::string LinuxPackage::debianName(const std::string& product)
 {
-    std::string n;
+    std::string text;
 
     for (std::size_t i = 0; i < product.size(); ++i)
     {
@@ -78,7 +78,7 @@ std::string LinuxPackage::debianName(const std::string& product)
             // one '-' per UTF-16 unit of a non-ASCII character, as before
             if (c >= 0xC0)
             {
-                n += c >= 0xF0 ? "--" : "-";
+                text += c >= 0xF0 ? "--" : "-";
             }
 
             continue;
@@ -86,20 +86,20 @@ std::string LinuxPackage::debianName(const std::string& product)
 
         const char l = char(std::tolower(c));
         const bool ok = (l >= 'a' && l <= 'z') || (l >= '0' && l <= '9') || l == '+' || l == '.' || l == '-';
-        n += ok ? l : '-';
+        text += ok ? l : '-';
     }
 
-    if (n.size() < 2)
+    if (text.size() < 2)
     {
-        n += "-app";
+        text += "-app";
     }
 
-    if (!std::isalnum(static_cast<unsigned char>(n.front())))
+    if (!std::isalnum(static_cast<unsigned char>(text.front())))
     {
-        n.insert(n.begin(), 'p');
+        text.insert(text.begin(), 'p');
     }
 
-    return n;
+    return text;
 }
 
 std::string LinuxPackage::setupDirFor(const std::string& product)
@@ -110,7 +110,7 @@ std::string LinuxPackage::setupDirFor(const std::string& product)
 std::vector<FileEntry> LinuxPackage::payloadFiles(const Spec& s)
 {
     const std::string dir = setupDirFor(s.product);
-    std::vector<FileEntry> v;
+    std::vector<FileEntry> entries;
 
     std::string acc;
     for (const std::string& part : Text::split(dir, '/'))
@@ -121,7 +121,7 @@ std::vector<FileEntry> LinuxPackage::payloadFiles(const Spec& s)
         }
 
         acc += "/" + part;
-        v.push_back(FileEntry
+        entries.push_back(FileEntry
         {
             acc,
             0755,
@@ -130,14 +130,14 @@ std::vector<FileEntry> LinuxPackage::payloadFiles(const Spec& s)
         });
     }
 
-    v.push_back(FileEntry
+    entries.push_back(FileEntry
     {
         dir + "/updraft-setup",
         0755,
         s.stub,
         false
     });
-    v.push_back(FileEntry
+    entries.push_back(FileEntry
     {
         dir + "/setup.upkg",
         0644,
@@ -147,7 +147,7 @@ std::vector<FileEntry> LinuxPackage::payloadFiles(const Spec& s)
 
     if (!s.signature.empty())
     {
-        v.push_back(FileEntry
+        entries.push_back(FileEntry
         {
             dir + "/setup.upkg.sig",
             0644,
@@ -158,7 +158,7 @@ std::vector<FileEntry> LinuxPackage::payloadFiles(const Spec& s)
 
     if (!s.agentConfig.empty())
     {
-        v.push_back(FileEntry
+        entries.push_back(FileEntry
         {
             dir + "/agent.json",
             0600,
@@ -172,8 +172,8 @@ std::vector<FileEntry> LinuxPackage::payloadFiles(const Spec& s)
         return a.path < b.path;
     };
 
-    std::ranges::sort(v, byPath);
-    return v;
+    std::ranges::sort(entries, byPath);
+    return entries;
 }
 
 // UPDRAFT_PKG_ROOT is a test hook: it prefixes every path so the scripts can run unprivileged against a scratch tree.
@@ -185,22 +185,22 @@ std::string LinuxPackage::scriptPreamble(const Spec& s)
 
 std::string LinuxPackage::postInstallBody(const Spec& s)
 {
-    std::string b = scriptPreamble(s);
-    b += "mkdir -p \"$ROOT/var/log/updraft\"\n";
+    std::string text = scriptPreamble(s);
+    text += "mkdir -p \"$ROOT/var/log/updraft\"\n";
 
     if (!s.agentConfig.empty())
     {
-        b += "# enroll this machine: an agent config that is already there is never replaced\n"
-             "if [ -f \"$D/agent.json\" ] && [ ! -e \"$ROOT/etc/updraft/agent.json\" ]; then\n"
-             "  mkdir -p \"$ROOT/etc/updraft\"\n"
-             "  cp \"$D/agent.json\" \"$ROOT/etc/updraft/agent.json\"\n"
-             "  chmod 600 \"$ROOT/etc/updraft/agent.json\"\n"
-             "fi\n";
+        text += "# enroll this machine: an agent config that is already there is never replaced\n"
+                "if [ -f \"$D/agent.json\" ] && [ ! -e \"$ROOT/etc/updraft/agent.json\" ]; then\n"
+                "  mkdir -p \"$ROOT/etc/updraft\"\n"
+                "  cp \"$D/agent.json\" \"$ROOT/etc/updraft/agent.json\"\n"
+                "  chmod 600 \"$ROOT/etc/updraft/agent.json\"\n"
+                "fi\n";
     }
 
-    b += "\"$D/updraft-setup\" --package \"$D/setup.upkg\" --log \"$LOG-setup.log\" " +
-         Text::join(silentSetupArguments(s.sets, s.sections), " ") + "\n";
-    return b;
+    text += "\"$D/updraft-setup\" --package \"$D/setup.upkg\" --log \"$LOG-setup.log\" " +
+            Text::join(silentSetupArguments(s.sets, s.sections), " ") + "\n";
+    return text;
 }
 
 std::string LinuxPackage::preRemoveBody(const Spec& s)
@@ -217,16 +217,16 @@ std::string LinuxPackage::preRemoveBody(const Spec& s)
 std::string LinuxPackage::arMember(const std::string& name, const std::string& data)
 {
     // names carry no trailing '/', as dpkg-deb writes them
-    std::string m = field(name, 16) + field("0", 12) + field("0", 6) + field("0", 6) + field("100644", 8) +
-                    field(std::to_string(data.size()), 10) + "`\n";
-    m += data;
+    std::string text = field(name, 16) + field("0", 12) + field("0", 6) + field("0", 6) + field("100644", 8) +
+                       field(std::to_string(data.size()), 10) + "`\n";
+    text += data;
 
     if (data.size() % 2)
     {
-        m += '\n';
+        text += '\n';
     }
 
-    return m;
+    return text;
 }
 
 bool LinuxPackage::tarOf(const std::vector<FileEntry>& files, const std::string& prefix, std::string* tar,
@@ -239,37 +239,37 @@ bool LinuxPackage::tarOf(const std::vector<FileEntry>& files, const std::string&
         return true;
     };
 
-    pkg::TarWriter w(sink);
+    pkg::TarWriter writer(sink);
     pkg::TarEntry root;
     root.path = ".";
     root.type = '5';
     root.mode = 0755;
 
-    if (!w.addEntry(root, error))
+    if (!writer.addEntry(root, error))
     {
         return false;
     }
 
     for (const FileEntry& f : files)
     {
-        pkg::TarEntry e;
-        e.path = prefix + f.path;
-        e.type = f.dir ? '5' : '0';
-        e.mode = f.mode;
-        e.data = f.data;
+        pkg::TarEntry entry;
+        entry.path = prefix + f.path;
+        entry.type = f.dir ? '5' : '0';
+        entry.mode = f.mode;
+        entry.data = f.data;
 
         if (!f.dir && f.data.empty())
         {
-            e.size = -1;
+            entry.size = -1;
         }
 
-        if (!w.addEntry(e, error))
+        if (!writer.addEntry(entry, error))
         {
             return false;
         }
     }
 
-    if (!w.finish())
+    if (!writer.finish())
     {
         *error = "write failed";
         return false;
@@ -376,14 +376,14 @@ std::uint32_t LinuxPackage::crc32Of(const std::string& d)
 
 std::string LinuxPackage::le(std::uint32_t v, int n)
 {
-    std::string b;
+    std::string text;
 
     for (int i = 0; i < n; ++i)
     {
-        b += char((v >> (8 * i)) & 0xFF);
+        text += char((v >> (8 * i)) & 0xFF);
     }
 
-    return b;
+    return text;
 }
 
 // A valid gzip stream made of stored (uncompressed) deflate blocks: rpm has no "identity" payload, and the .upkg inside
@@ -429,54 +429,54 @@ std::string LinuxPackage::buildRpm(const Spec& s, std::string*)
     // $1 is the number of installed versions after this transaction: 0 only when the last one is being removed
     const std::string preun = "#!/bin/sh\nif [ \"$1\" -eq 0 ]; then\n" + preRemoveBody(s) + "fi\nexit 0\n";
 
-    RpmHeader h;
-    h.string(1000, name);
-    h.string(1001, version);
-    h.string(1002, "1");
-    h.string(1004, s.description, true);
-    h.string(1005, s.description, true);
-    h.int32(1006, { 0u });
-    h.string(1007, "localhost");
-    h.int32(1009, { std::uint32_t(files.total) });
-    h.string(1014, "Proprietary");
-    h.string(1016, "Applications/System", true);
-    h.string(1021, "linux");
-    h.string(1022, s.arch);
-    h.string(1024, post);
-    h.string(1025, preun);
-    h.string(1086, "/bin/sh");
-    h.string(1087, "/bin/sh");
-    h.int32(1028, files.sizes);
-    h.int16(1030, files.modes);
-    h.int16(1033, files.rdevs);
-    h.int32(1034, files.mtimes);
-    h.strings(1035, files.digests);
-    h.strings(1036, files.linktos);
-    h.int32(1037, files.flags);
-    h.strings(1039, files.users);
-    h.strings(1040, files.groups);
-    h.int32(1045, files.verify);
-    h.int32(1095, files.devices);
-    h.int32(1096, files.inodes);
-    h.strings(1097, files.langs);
-    h.int32(1116, files.dirIdx);
-    h.strings(1117, files.basenames);
-    h.strings(1118, files.dirnames);
-    h.string(1124, "cpio");
-    h.string(1125, "gzip");
-    h.string(1126, "9");
-    h.int32(5011, { 8u }); // file digests are SHA-256
+    RpmHeader rpmHeader;
+    rpmHeader.string(1000, name);
+    rpmHeader.string(1001, version);
+    rpmHeader.string(1002, "1");
+    rpmHeader.string(1004, s.description, true);
+    rpmHeader.string(1005, s.description, true);
+    rpmHeader.int32(1006, { 0u });
+    rpmHeader.string(1007, "localhost");
+    rpmHeader.int32(1009, { std::uint32_t(files.total) });
+    rpmHeader.string(1014, "Proprietary");
+    rpmHeader.string(1016, "Applications/System", true);
+    rpmHeader.string(1021, "linux");
+    rpmHeader.string(1022, s.arch);
+    rpmHeader.string(1024, post);
+    rpmHeader.string(1025, preun);
+    rpmHeader.string(1086, "/bin/sh");
+    rpmHeader.string(1087, "/bin/sh");
+    rpmHeader.int32(1028, files.sizes);
+    rpmHeader.int16(1030, files.modes);
+    rpmHeader.int16(1033, files.rdevs);
+    rpmHeader.int32(1034, files.mtimes);
+    rpmHeader.strings(1035, files.digests);
+    rpmHeader.strings(1036, files.linktos);
+    rpmHeader.int32(1037, files.flags);
+    rpmHeader.strings(1039, files.users);
+    rpmHeader.strings(1040, files.groups);
+    rpmHeader.int32(1045, files.verify);
+    rpmHeader.int32(1095, files.devices);
+    rpmHeader.int32(1096, files.inodes);
+    rpmHeader.strings(1097, files.langs);
+    rpmHeader.int32(1116, files.dirIdx);
+    rpmHeader.strings(1117, files.basenames);
+    rpmHeader.strings(1118, files.dirnames);
+    rpmHeader.string(1124, "cpio");
+    rpmHeader.string(1125, "gzip");
+    rpmHeader.string(1126, "9");
+    rpmHeader.int32(5011, { 8u }); // file digests are SHA-256
     // modern rpm refuses a package with no payload digest ("no digest"): SHA-256 of the payload as stored
-    h.strings(5092, { Crypto::sha256Hex(payload) });
-    h.int32(5093, { 8u });
-    h.strings(1047, { name });
-    h.int32(1112, { 8u });
-    h.strings(1113, { version + "-1" });
-    h.strings(1049,
-              { "/bin/sh", "rpmlib(CompressedFileNames)", "rpmlib(PayloadFilesHavePrefix)", "rpmlib(FileDigests)" });
-    h.int32(1048, { 0u, 0x1000000u | 0xAu, 0x1000000u | 0xAu, 0x1000000u | 0xAu });
-    h.strings(1050, { std::string(), "3.0.4-1", "4.0-1", "4.6.0-1" });
-    const std::string header = h.build(63);
+    rpmHeader.strings(5092, { Crypto::sha256Hex(payload) });
+    rpmHeader.int32(5093, { 8u });
+    rpmHeader.strings(1047, { name });
+    rpmHeader.int32(1112, { 8u });
+    rpmHeader.strings(1113, { version + "-1" });
+    rpmHeader.strings(
+        1049, { "/bin/sh", "rpmlib(CompressedFileNames)", "rpmlib(PayloadFilesHavePrefix)", "rpmlib(FileDigests)" });
+    rpmHeader.int32(1048, { 0u, 0x1000000u | 0xAu, 0x1000000u | 0xAu, 0x1000000u | 0xAu });
+    rpmHeader.strings(1050, { std::string(), "3.0.4-1", "4.0-1", "4.6.0-1" });
+    const std::string header = rpmHeader.build(63);
 
     RpmHeader sig;
     sig.string(269, Crypto::toHex(LegacyDigest::sha1(header)));

@@ -96,8 +96,8 @@ QString JoinForm::serverProblem() const
         return {};
     }
 
-    const auto u = base::Url::parse(m_server.trimmed().toStdString());
-    return u && !u->host().empty() && u->userInfo().empty() && (u->scheme() == "https" || here(*u))
+    const auto url = base::Url::parse(m_server.trimmed().toStdString());
+    return url && !url->host().empty() && url->userInfo().empty() && (url->scheme() == "https" || here(*url))
                ? QString()
                : tr("An https address, such as https://fleet.example.com.");
 }

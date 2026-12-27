@@ -56,9 +56,9 @@ class TstLegacyPortal
 
         legacy::Engine& checked()
         {
-            legacy::Engine& e = start();
-            REQUIRE_MESSAGE(e.check(&why), why);
-            return e;
+            legacy::Engine& engine = start();
+            REQUIRE_MESSAGE(engine.check(&why), why);
+            return engine;
         }
 
         SoftwareStatus fix()
@@ -96,13 +96,14 @@ class TstLegacyPortal
         {
             engine.reset();
             Json all = state();
-            SettingsKeeper k = SettingsKeeper::parse(all["settings"].asString());
-            REQUIRE(k.offer(
-            {
-                SettingsSchema::Part::Software, ++serial, "aaaaaaaa", m.time,
-                Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(denied))
-            }));
-            REQUIRE(Fs::writeFileAtomic(u.state() + "/state.jsn", all.set("settings", k.dump()).dump()));
+            SettingsKeeper keeper = SettingsKeeper::parse(all["settings"].asString());
+            REQUIRE(
+                keeper.offer(
+                {
+                    SettingsSchema::Part::Software, ++serial, "aaaaaaaa", m.time,
+                    Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(denied))
+                }));
+            REQUIRE(Fs::writeFileAtomic(u.state() + "/state.jsn", all.set("settings", keeper.dump()).dump()));
         }
 
         std::string recorded(int number, bool required) const
@@ -121,105 +122,107 @@ class TstLegacyPortal
 public:
     void offersAndInstalls()
     {
-        Computer c;
+        Computer computer;
         const auto change = [](Catalog::Package& p)
         {
             p.summary = "Mends things";
             p.publisher = "ACME";
         };
 
-        c.u.offer("fix", TestCatalogue::vendor(), change);
-        c.checked();
-        SoftwareStatus s = c.fix();
-        UPDRAFT_COMPARE(s.name + ", " + s.summary + ", " + s.publisher + ", " + s.version + ", " + s.state,
+        computer.u.offer("fix", TestCatalogue::vendor(), change);
+        computer.checked();
+        SoftwareStatus status = computer.fix();
+        UPDRAFT_COMPARE(status.name + ", " + status.summary + ", " + status.publisher + ", " + status.version + ", " +
+                            status.state,
                         std::string("The fix, Mends things, ACME, 1.0.0, available"));
-        UPDRAFT_COMPARE(s.install + "|" + s.remove + "|" + s.request, std::string("|not-installed|not-needed"));
-        c.engine->installAutomatic();
-        REQUIRE((c.m.runs.empty() && c.engine->status().empty())); // offered, never installed by itself
+        UPDRAFT_COMPARE(status.install + "|" + status.remove + "|" + status.request,
+                        std::string("|not-installed|not-needed"));
+        computer.engine->installAutomatic();
+        REQUIRE((computer.m.runs.empty() && computer.engine->status().empty())); // offered, never installed by itself
 
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
-        UPDRAFT_COMPARE(c.m.runs.size(), std::size_t(1));
-        s = c.fix();
-        UPDRAFT_COMPARE(s.installed + " " + s.state + " " + s.install + "|" + s.remove,
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
+        UPDRAFT_COMPARE(computer.m.runs.size(), std::size_t(1));
+        status = computer.fix();
+        UPDRAFT_COMPARE(status.installed + " " + status.state + " " + status.install + "|" + status.remove,
                         std::string("1.0.0 installed installed|"));
-        REQUIRE(!c.engine->get("fix", &c.why));
+        REQUIRE(!computer.engine->get("fix", &computer.why));
 
         // from now on it is a product like any other
-        c.newer("1.1.0", 2);
-        c.checked();
-        UPDRAFT_COMPARE(c.fix().state, std::string("update"));
-        UPDRAFT_COMPARE(c.engine->status().at(0).available, std::string("1.1.0"));
-        c.engine->installAutomatic();
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.1.0"));
+        computer.newer("1.1.0", 2);
+        computer.checked();
+        UPDRAFT_COMPARE(computer.fix().state, std::string("update"));
+        UPDRAFT_COMPARE(computer.engine->status().at(0).available, std::string("1.1.0"));
+        computer.engine->installAutomatic();
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.1.0"));
     }
 
     // Put here by the fleet, although nobody here chose it, may choose it or sees it.
     void theFleetPutsItHere()
     {
-        Computer c;
-        c.settings.set("install_mode", "ask");
+        Computer computer;
+        computer.settings.set("install_mode", "ask");
         const auto change = [](Catalog::Package& p)
         {
             p.approval = true;
             p.listed = false;
         };
 
-        c.u.offer("fix", TestCatalogue::vendor(), change);
-        c.checked();
+        computer.u.offer("fix", TestCatalogue::vendor(), change);
+        computer.checked();
         const auto round = [&]
         {
-            c.checked();
-            c.engine->installAutomatic();
+            computer.checked();
+            computer.engine->installAutomatic();
         };
 
-        c.assign(R"({"fix":{"number":1,"required":true},"unknown":{"number":1,"required":false}})");
+        computer.assign(R"({"fix":{"number":1,"required":true},"unknown":{"number":1,"required":false}})");
         round();
-        UPDRAFT_COMPARE(c.fix().installed + " " + c.fix().remove, std::string("1.0.0 required"));
-        REQUIRE((c.state()["chosen"]["fix"]["fleet"].asBool() && c.state()["chosen"].size() == 1));
+        UPDRAFT_COMPARE(computer.fix().installed + " " + computer.fix().remove, std::string("1.0.0 required"));
+        REQUIRE((computer.state()["chosen"]["fix"]["fleet"].asBool() && computer.state()["chosen"].size() == 1));
         round();
-        REQUIRE((!c.engine->remove("fix", &c.why) && c.m.runs.size() == 1));
+        REQUIRE((!computer.engine->remove("fix", &computer.why) && computer.m.runs.size() == 1));
 
-        c.assign(R"({"fix":{"number":2,"required":false}})"); // once: whoever is here may take it off again
+        computer.assign(R"({"fix":{"number":2,"required":false}})"); // once: whoever is here may take it off again
         round();
-        REQUIRE_MESSAGE(c.engine->remove("fix", &c.why), c.why);
+        REQUIRE_MESSAGE(computer.engine->remove("fix", &computer.why), computer.why);
         round();
-        UPDRAFT_COMPARE(c.recorded(2, false), std::string("removed"));
-        REQUIRE(!c.state()["products"]["fix"].contains("installed"));
-        c.assign(R"({"fix":{"number":3,"required":false}})"); // the fleet asks again
+        UPDRAFT_COMPARE(computer.recorded(2, false), std::string("removed"));
+        REQUIRE(!computer.state()["products"]["fix"].contains("installed"));
+        computer.assign(R"({"fix":{"number":3,"required":false}})"); // the fleet asks again
         round();
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
-        c.assign("{}");
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+        computer.assign("{}");
         round();
-        UPDRAFT_COMPARE(c.fix().installed + "|" + c.fix().remove, std::string("1.0.0|"));
+        UPDRAFT_COMPARE(computer.fix().installed + "|" + computer.fix().remove, std::string("1.0.0|"));
     }
 
     void assignedButNotNow()
     {
-        Computer c;
-        c.checked();
+        Computer computer;
+        computer.checked();
         const auto round = [&]
         {
-            c.m.time += std::chrono::minutes(31);
-            c.checked();
-            c.engine->installAutomatic();
+            computer.m.time += std::chrono::minutes(31);
+            computer.checked();
+            computer.engine->installAutomatic();
         };
 
         const auto runs = [&]
         {
-            return c.m.runs.size();
+            return computer.m.runs.size();
         };
 
-        c.assign(R"({"fix":{"number":1,"required":false}})");
-        c.settings.set("locks", Json(Json::Array{ "assigned" }));
+        computer.assign(R"({"fix":{"number":1,"required":false}})");
+        computer.settings.set("locks", Json(Json::Array{ "assigned" }));
         round();
         REQUIRE(runs() == 0); // its owner doesn't let the fleet
-        c.settings.erase("locks");
-        c.checked();
-        REQUIRE(c.engine->pause(true, &c.why));
+        computer.settings.erase("locks");
+        computer.checked();
+        REQUIRE(computer.engine->pause(true, &computer.why));
         round();
-        REQUIRE((runs() == 0 && c.recorded(1, false).empty())); // it waits, and has not tried
-        REQUIRE(c.engine->pause(false, &c.why));
-        c.m.result.exitCode = 1;
+        REQUIRE((runs() == 0 && computer.recorded(1, false).empty())); // it waits, and has not tried
+        REQUIRE(computer.engine->pause(false, &computer.why));
+        computer.m.result.exitCode = 1;
 
         for (int i = 0; i < 5; ++i)
         {
@@ -227,36 +230,36 @@ public:
         }
 
         UPDRAFT_COMPARE(runs(), std::size_t(AssignedRecord::kTries));
-        UPDRAFT_COMPARE(c.recorded(1, false), std::string("failed"));
-        REQUIRE(c.state()["chosen"].size() == 0);
-        c.m.result.exitCode = 0;
-        c.assign(R"({"fix":{"number":2,"required":false}})");
+        UPDRAFT_COMPARE(computer.recorded(1, false), std::string("failed"));
+        REQUIRE(computer.state()["chosen"].size() == 0);
+        computer.m.result.exitCode = 0;
+        computer.assign(R"({"fix":{"number":2,"required":false}})");
         round();
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
         // one whose installer asks questions waits for somebody, and is not tried
-        Computer q;
+        Computer otherComputer;
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "custom").set("attended", true));
         };
 
-        q.u.release("1.0.0", "FIX.BAT", change);
-        q.checked();
-        q.assign(R"({"fix":{"number":1,"required":false}})");
-        q.checked();
-        q.engine->installAutomatic();
-        REQUIRE((q.m.runs.empty() && q.recorded(1, false).empty()));
+        otherComputer.u.release("1.0.0", "FIX.BAT", change);
+        otherComputer.checked();
+        otherComputer.assign(R"({"fix":{"number":1,"required":false}})");
+        otherComputer.checked();
+        otherComputer.engine->installAutomatic();
+        REQUIRE((otherComputer.m.runs.empty() && otherComputer.recorded(1, false).empty()));
     }
 
     void whyNot()
     {
-        Computer c;
+        Computer computer;
         const auto offered =
             [&](const std::function<void(Catalog::Package&)>& change, Grant g = TestCatalogue::vendor())
         {
-            c.u.withdraw("fix");
-            c.u.offer("fix", std::move(g), change);
-            return c.installAnswer() + (c.fix().id.empty() ? " hidden" : "");
+            computer.u.withdraw("fix");
+            computer.u.offer("fix", std::move(g), change);
+            return computer.installAnswer() + (computer.fix().id.empty() ? " hidden" : "");
         };
 
         UPDRAFT_COMPARE(offered({}), std::string());
@@ -279,29 +282,29 @@ public:
 
         UPDRAFT_COMPARE(offered(unlist), std::string(" hidden"));
         UPDRAFT_COMPARE(offered({}, TestCatalogue::system({ { "apt", "fix" } })), std::string(" hidden"));
-        REQUIRE((!c.engine->get("fix", &c.why) && !c.engine->get("other", &c.why)));
-        UPDRAFT_COMPARE(c.why, std::string("It is not offered to this computer."));
-        c.settings.set("host_groups", Json(Json::Array{ "lab" }));
+        REQUIRE((!computer.engine->get("fix", &computer.why) && !computer.engine->get("other", &computer.why)));
+        UPDRAFT_COMPARE(computer.why, std::string("It is not offered to this computer."));
+        computer.settings.set("host_groups", Json(Json::Array{ "lab" }));
         const auto allowAudience = [](Catalog::Package& p)
         {
             p.audience = { "lab" };
         };
 
         UPDRAFT_COMPARE(offered(allowAudience), std::string());
-        c.settings.set("external_installers", Json().set("enabled", false));
-        UPDRAFT_COMPARE(c.installAnswer(), std::string("vendor-off"));
-        c.settings.erase("external_installers");
-        c.settings.set("portal", Json().set("enabled", false));
-        c.settings.set("products", Json(Json::Array{ Json().set("name", "other") }));
-        UPDRAFT_COMPARE(c.installAnswer(), std::string("off"));
-        c.settings.erase("portal");
-        c.settings.set("products", Json(Json::Array{ Json().set("name", "fix") }));
-        UPDRAFT_COMPARE(c.installAnswer(), std::string("managed"));
-        REQUIRE(!c.engine->remove("fix", &c.why)); // the next check would bring it back
-        c.settings.erase("products");
-        c.u.policy(2, Json().set("channels", Json().set("beta", Json().set("version", "1.0.0"))));
-        UPDRAFT_COMPARE(c.installAnswer(), std::string("no-version"));
-        REQUIRE(c.m.runs.empty());
+        computer.settings.set("external_installers", Json().set("enabled", false));
+        UPDRAFT_COMPARE(computer.installAnswer(), std::string("vendor-off"));
+        computer.settings.erase("external_installers");
+        computer.settings.set("portal", Json().set("enabled", false));
+        computer.settings.set("products", Json(Json::Array{ Json().set("name", "other") }));
+        UPDRAFT_COMPARE(computer.installAnswer(), std::string("off"));
+        computer.settings.erase("portal");
+        computer.settings.set("products", Json(Json::Array{ Json().set("name", "fix") }));
+        UPDRAFT_COMPARE(computer.installAnswer(), std::string("managed"));
+        REQUIRE(!computer.engine->remove("fix", &computer.why)); // the next check would bring it back
+        computer.settings.erase("products");
+        computer.u.policy(2, Json().set("channels", Json().set("beta", Json().set("version", "1.0.0"))));
+        UPDRAFT_COMPARE(computer.installAnswer(), std::string("no-version"));
+        REQUIRE(computer.m.runs.empty());
     }
 
     static std::string plain(char shade) { return std::string(SoftwareIcon::kPlainBytes, shade); }
@@ -403,12 +406,12 @@ public:
         using Mark = SoftwareOffer::Mark;
         using Standing = SoftwareOffer::Standing;
         using Icons = legacy::SoftwareIcons;
-        legacy::View::Package p;
-        p.state.text = "Words";
+        legacy::View::Package package;
+        package.state.text = "Words";
         const auto said = [&](Standing s)
         {
-            p.rank = int(s);
-            return p.said();
+            package.rank = int(s);
+            return package.said();
         };
 
         for (const Standing s : { Standing::Available, Standing::Installed, Standing::NeedsApproval })
@@ -462,7 +465,7 @@ public:
     {
         using legacy::Contents;
         using Action = Contents::Action;
-        Computer c;
+        Computer computer;
         const auto offer = [&](const char* id, const char* name, const char* category,
                                const std::function<void(Catalog::Package&)>& change = {})
         {
@@ -479,10 +482,10 @@ public:
                 }
             };
 
-            c.u.offer(id, TestCatalogue::vendor(), describe);
+            computer.u.offer(id, TestCatalogue::vendor(), describe);
         };
 
-        c.u.software.catalog.categories =
+        computer.u.software.catalog.categories =
         {
             {
                 "development",
@@ -519,19 +522,19 @@ public:
         };
 
         offer("none", "ant", "development", setPublisher);
-        c.u.sign(
-            DocumentKind::Policy, c.u.root() + "/channels.json",
+        computer.u.sign(
+            DocumentKind::Policy, computer.u.root() + "/channels.json",
             Json()
                 .set("serial", 2)
                 .set("products",
                      Json().set("fix", UpdateFolder::channel("1.0.0")).set("vault", UpdateFolder::channel("3.1.0")))
                 .dump());
-        c.settings.set("report", Json().set("url", "http://127.0.0.1:9").set("requests", true));
-        c.u.put(c.u.state() + "/config.jsn", c.settings.dump());
-        legacy::Cli cli(c.m, c.u.state());
-        Contents w;
-        w.read("");
-        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title,
+        computer.settings.set("report", Json().set("url", "http://127.0.0.1:9").set("requests", true));
+        computer.u.put(computer.u.state() + "/config.jsn", computer.settings.dump());
+        legacy::Cli cli(computer.m, computer.u.state());
+        Contents contents;
+        contents.read("");
+        UPDRAFT_COMPARE(contents.detail(Contents::Tab::Software).title,
                         std::string("Nothing is offered to this computer yet."));
         const auto run = [&](std::vector<std::string> words)
         {
@@ -539,7 +542,7 @@ public:
             INFO(cli.error());
             const std::string ini = cli.view().ini();
             UPDRAFT_COMPARE(legacy::View::fromIni(ini).ini(), ini);
-            w.read(ini);
+            contents.read(ini);
             return code;
         };
 
@@ -547,16 +550,16 @@ public:
         {
             std::string all;
 
-            for (int i = 0; i < w.shelf().count(); ++i)
+            for (int i = 0; i < contents.shelf().count(); ++i)
             {
-                all += w.shelf().at(i).name + ";";
+                all += contents.shelf().at(i).name + ";";
             }
 
             return all;
         };
 
         REQUIRE_MESSAGE(run({ "check" }) == int(Cli::Ok), cli.error());
-        legacy::Shelf& shelf = w.shelf();
+        legacy::Shelf& shelf = contents.shelf();
         UPDRAFT_COMPARE(names(), std::string("ant;The fix;Vault;"));
         using By = legacy::Shelf::By;
         REQUIRE((shelf.choices(By::Category) ==
@@ -564,7 +567,8 @@ public:
         REQUIRE((shelf.choices(By::Publisher) == std::vector<std::string>{ "Any Publisher", "ACME", "Others" }));
         UPDRAFT_COMPARE(shelf.narrowed(), std::string("All Software"));
         UPDRAFT_COMPARE(shelf.at(1).top, std::string("development"));
-        REQUIRE((w.rows(Contents::Tab::Software)[1] == Contents::Row{ "The fix", "1.0.0", "Databases", "ACME", "" }));
+        REQUIRE((contents.rows(Contents::Tab::Software)[1] ==
+                 Contents::Row{ "The fix", "1.0.0", "Databases", "ACME", "" }));
         shelf.sort(legacy::Shelf::State);
         REQUIRE_MESSAGE(names().ends_with("ant;"), names()); // one without a version last
         shelf.sort(legacy::Shelf::State);
@@ -573,7 +577,7 @@ public:
         shelf.seek(" acme  FIX ");
         UPDRAFT_COMPARE(names(), std::string("The fix;"));
         shelf.seek("nothing like it");
-        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title, std::string("Nothing matches."));
+        UPDRAFT_COMPARE(contents.detail(Contents::Tab::Software).title, std::string("Nothing matches."));
         shelf.seek("");
         shelf.filter(By::Category, 1);
         UPDRAFT_COMPARE(names(), std::string("The fix;"));
@@ -598,80 +602,82 @@ public:
 
         for (const Action a : { Action::Get, Action::Remove, Action::Ask })
         {
-            REQUIRE(!w.can(a)); // nothing is chosen
+            REQUIRE(!contents.can(a)); // nothing is chosen
         }
 
-        w.choose(1);
-        UPDRAFT_COMPARE(w.mainButton(Contents::Tab::Software).title, std::string("Install"));
-        REQUIRE((w.can(Action::Get) && !w.can(Action::Ask) && !w.can(Action::Remove)));
-        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).text, std::string("Something by us\nACME, version 1.0.0."));
-        UPDRAFT_COMPARE(run(w.task(Action::Get).arguments), int(Cli::Ok));
+        contents.choose(1);
+        UPDRAFT_COMPARE(contents.mainButton(Contents::Tab::Software).title, std::string("Install"));
+        REQUIRE((contents.can(Action::Get) && !contents.can(Action::Ask) && !contents.can(Action::Remove)));
+        UPDRAFT_COMPARE(contents.detail(Contents::Tab::Software).text,
+                        std::string("Something by us\nACME, version 1.0.0."));
+        UPDRAFT_COMPARE(run(contents.task(Action::Get).arguments), int(Cli::Ok));
         UPDRAFT_COMPARE(shelf.chosen()->state.text, std::string("Installed")); // still chosen
-        REQUIRE((!w.can(Action::Get) && w.can(Action::Remove) && w.mainButton(Contents::Tab::Software).title.empty()));
-        REQUIRE(!w.question(Action::Remove, c.m.time)->line);
+        REQUIRE((!contents.can(Action::Get) && contents.can(Action::Remove) &&
+                 contents.mainButton(Contents::Tab::Software).title.empty()));
+        REQUIRE(!contents.question(Action::Remove, computer.m.time)->line);
         shelf.filter(By::State, int(SoftwareOffer::Wanted::Installed));
         UPDRAFT_COMPARE(names(), std::string("The fix;"));
         shelf.showAll();
 
-        c.m.installedResult =
+        computer.m.installedResult =
         {
             End::Exited,
             5,
             {}
         };
 
-        UPDRAFT_COMPARE(run(w.task(Action::Remove).arguments), int(Cli::Failed));
-        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title, std::string("Could not finish"));
-        w.choose(0);
-        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title, std::string("ant")); // the next one can be read
-        REQUIRE(!w.can(Action::Get));
-        w.choose(2);
-        UPDRAFT_COMPARE(w.mainButton(Contents::Tab::Software).title, std::string("Ask..."));
-        REQUIRE((w.can(Action::Ask) && !w.can(Action::Get)));
-        const auto question = w.question(Action::Ask, c.m.time);
+        UPDRAFT_COMPARE(run(contents.task(Action::Remove).arguments), int(Cli::Failed));
+        UPDRAFT_COMPARE(contents.detail(Contents::Tab::Software).title, std::string("Could not finish"));
+        contents.choose(0);
+        UPDRAFT_COMPARE(contents.detail(Contents::Tab::Software).title, std::string("ant")); // the next one can be read
+        REQUIRE(!contents.can(Action::Get));
+        contents.choose(2);
+        UPDRAFT_COMPARE(contents.mainButton(Contents::Tab::Software).title, std::string("Ask..."));
+        REQUIRE((contents.can(Action::Ask) && !contents.can(Action::Get)));
+        const auto question = contents.question(Action::Ask, computer.m.time);
         REQUIRE((question && question->line));
-        UPDRAFT_COMPARE(Contents::problem(Action::Ask, "", c.m.time), std::string());
-        UPDRAFT_COMPARE(Contents::problem(Action::Ask, "for the caf\xe9", c.m.time), std::string());
-        REQUIRE(!Contents::problem(Action::Ask, std::string(201, 'x'), c.m.time).empty());
-        run(w.task(Action::Ask, "for me").arguments);
+        UPDRAFT_COMPARE(Contents::problem(Action::Ask, "", computer.m.time), std::string());
+        UPDRAFT_COMPARE(Contents::problem(Action::Ask, "for the caf\xe9", computer.m.time), std::string());
+        REQUIRE(!Contents::problem(Action::Ask, std::string(201, 'x'), computer.m.time).empty());
+        run(contents.task(Action::Ask, "for me").arguments);
         UPDRAFT_COMPARE(shelf.chosen()->state.text, std::string("Asked for"));
-        REQUIRE((!w.can(Action::Ask) &&
-                 contains(Fs::readFile(c.u.state() + "/state.jsn", 1 << 22).value_or(""), "for me")));
+        REQUIRE((!contents.can(Action::Ask) &&
+                 contains(Fs::readFile(computer.u.state() + "/state.jsn", 1 << 22).value_or(""), "for me")));
     }
 
     // The first install that fails leaves an offer, not a product that is tried at every check.
     void aFailedChoiceIsForgotten()
     {
-        Computer c;
-        c.checked();
+        Computer computer;
+        computer.checked();
 
-        c.m.result =
+        computer.m.result =
         {
             End::Exited,
             4,
             {}
         };
 
-        REQUIRE(!c.engine->get("fix", &c.why));
-        UPDRAFT_COMPARE(c.fix().state, std::string("available"));
-        REQUIRE((c.engine->status().empty() && c.state()["chosen"].size() == 0));
-        c.checked();
-        c.engine->installAutomatic();
-        UPDRAFT_COMPARE(c.m.runs.size(), std::size_t(1));
+        REQUIRE(!computer.engine->get("fix", &computer.why));
+        UPDRAFT_COMPARE(computer.fix().state, std::string("available"));
+        REQUIRE((computer.engine->status().empty() && computer.state()["chosen"].size() == 0));
+        computer.checked();
+        computer.engine->installAutomatic();
+        UPDRAFT_COMPARE(computer.m.runs.size(), std::size_t(1));
 
-        c.m.result =
+        computer.m.result =
         {
             End::Exited,
             0,
             {}
         };
 
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
     }
 
     void aLicenceHasToBeAccepted()
     {
-        Computer c;
+        Computer computer;
         const auto licensed = [](Json& a, Json&)
         {
             a.set("installer", Json()
@@ -682,143 +688,144 @@ public:
                                                        .set("sha256", std::string(64, 'a'))));
         };
 
-        c.u.release("1.0.0", "FIX.BAT", licensed);
-        c.checked();
-        REQUIRE((!c.engine->get("fix", &c.why) && contains(c.why, "does not accept the licence ACME")));
-        c.u.allowVendor({}, { "ACME" });
-        c.checked();
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
+        computer.u.release("1.0.0", "FIX.BAT", licensed);
+        computer.checked();
+        REQUIRE((!computer.engine->get("fix", &computer.why) &&
+                 contains(computer.why, "does not accept the licence ACME")));
+        computer.u.allowVendor({}, { "ACME" });
+        computer.checked();
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
     }
 
     void removesAVendorsProgram()
     {
-        Computer c;
-        c.checked();
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
-        c.start(); // without the network: what it needs was kept
+        Computer computer;
+        computer.checked();
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
+        computer.start(); // without the network: what it needs was kept
 
-        c.m.installedResult =
+        computer.m.installedResult =
         {
             End::Exited,
             2,
             {}
         };
 
-        REQUIRE(!c.engine->remove("fix", &c.why));
-        UPDRAFT_COMPARE(c.engine->status().at(0).installed, std::string("1.0.0"));
-        REQUIRE(contains(c.engine->status().at(0).message, "Could not be removed"));
+        REQUIRE(!computer.engine->remove("fix", &computer.why));
+        UPDRAFT_COMPARE(computer.engine->status().at(0).installed, std::string("1.0.0"));
+        REQUIRE(contains(computer.engine->status().at(0).message, "Could not be removed"));
 
-        c.m.installedResult =
+        computer.m.installedResult =
         {
             End::Exited,
             0,
             {}
         };
 
-        REQUIRE_MESSAGE(c.engine->remove("fix", &c.why), c.why);
-        UPDRAFT_COMPARE(c.m.installedRuns.back().file, std::string("/opt/acme/remove"));
-        REQUIRE((c.m.installedRuns.back().args == std::vector<std::string>{ "/quiet" }));
-        REQUIRE((c.engine->status().empty() && c.state()["products"].size() == 0));
-        c.checked(); // and it does not come back
-        c.engine->installAutomatic();
-        UPDRAFT_COMPARE(c.m.runs.size(), std::size_t(1));
-        UPDRAFT_COMPARE(c.fix().state, std::string("available"));
+        REQUIRE_MESSAGE(computer.engine->remove("fix", &computer.why), computer.why);
+        UPDRAFT_COMPARE(computer.m.installedRuns.back().file, std::string("/opt/acme/remove"));
+        REQUIRE((computer.m.installedRuns.back().args == std::vector<std::string>{ "/quiet" }));
+        REQUIRE((computer.engine->status().empty() && computer.state()["products"].size() == 0));
+        computer.checked(); // and it does not come back
+        computer.engine->installAutomatic();
+        UPDRAFT_COMPARE(computer.m.runs.size(), std::size_t(1));
+        UPDRAFT_COMPARE(computer.fix().state, std::string("available"));
     }
 
     // Without a way to do it, that is said before anything is touched.
     void someAreRemovedByHand()
     {
-        Computer c;
+        Computer computer;
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "custom"));
         };
 
-        c.u.release("1.0.0", "FIX.BAT", change);
-        c.checked();
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
-        UPDRAFT_COMPARE(c.fix().remove, std::string("by-hand"));
-        REQUIRE((!c.engine->remove("fix", &c.why) && contains(c.why, "by hand")));
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        computer.u.release("1.0.0", "FIX.BAT", change);
+        computer.checked();
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
+        UPDRAFT_COMPARE(computer.fix().remove, std::string("by-hand"));
+        REQUIRE((!computer.engine->remove("fix", &computer.why) && contains(computer.why, "by hand")));
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
         const auto forbidRemoval = [](Catalog::Package& p)
         {
             p.removable = false;
         };
 
-        c.u.offer("fix", TestCatalogue::vendor(), forbidRemoval);
-        c.checked();
-        UPDRAFT_COMPARE(c.fix().remove, std::string("not-removable"));
+        computer.u.offer("fix", TestCatalogue::vendor(), forbidRemoval);
+        computer.checked();
+        UPDRAFT_COMPARE(computer.fix().remove, std::string("not-removable"));
     }
 
     // The computer stops while the vendor's uninstaller runs: nobody knows how it ended, and nobody says it is gone.
     void anInterruptedRemovalIsNotCalledDone()
     {
-        Computer c;
-        c.checked();
-        REQUIRE(c.engine->get("fix", &c.why));
-        Json s = c.state();
-        Json p = s["products"]["fix"];
-        s.set("products", Json().set("fix", p.set("removing", true)));
-        c.u.put(c.u.state() + "/state.jsn", s.dump());
-        c.start();
-        UPDRAFT_COMPARE(c.engine->status().at(0).installed, std::string("1.0.0"));
-        REQUIRE_MESSAGE(contains(c.engine->status().at(0).message, "it may be half removed"),
-                        c.engine->status().at(0).message);
+        Computer computer;
+        computer.checked();
+        REQUIRE(computer.engine->get("fix", &computer.why));
+        Json state = computer.state();
+        Json fix = state["products"]["fix"];
+        state.set("products", Json().set("fix", fix.set("removing", true)));
+        computer.u.put(computer.u.state() + "/state.jsn", state.dump());
+        computer.start();
+        UPDRAFT_COMPARE(computer.engine->status().at(0).installed, std::string("1.0.0"));
+        REQUIRE_MESSAGE(contains(computer.engine->status().at(0).message, "it may be half removed"),
+                        computer.engine->status().at(0).message);
     }
 
     // Going back runs the vendor's code again, so unlike with an Updraft package somebody still has to allow it.
     void aVendorsInstallerNeedsItsGrantToGoBack()
     {
-        Computer c;
-        c.checked();
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
-        c.newer("1.1.0", 2);
-        c.checked();
-        c.engine->installAutomatic();
-        UPDRAFT_COMPARE(c.fix().installed, std::string("1.1.0"));
-        c.u.withdraw("fix");
-        c.checked();
-        const std::size_t runs = c.m.runs.size();
-        const std::size_t removed = c.m.installedRuns.size();
-        REQUIRE(!c.engine->rollBack("fix", &c.why));
-        REQUIRE_MESSAGE(contains(c.why, "Not allowed for this computer"), c.why);
-        REQUIRE((c.m.runs.size() == runs && c.m.installedRuns.size() == removed));
+        Computer computer;
+        computer.checked();
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
+        computer.newer("1.1.0", 2);
+        computer.checked();
+        computer.engine->installAutomatic();
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.1.0"));
+        computer.u.withdraw("fix");
+        computer.checked();
+        const std::size_t runs = computer.m.runs.size();
+        const std::size_t removed = computer.m.installedRuns.size();
+        REQUIRE(!computer.engine->rollBack("fix", &computer.why));
+        REQUIRE_MESSAGE(contains(computer.why, "Not allowed for this computer"), computer.why);
+        REQUIRE((computer.m.runs.size() == runs && computer.m.installedRuns.size() == removed));
     }
 
     void aWithdrawnOneStaysAsItIs()
     {
-        Computer c;
-        c.checked();
-        REQUIRE(c.engine->get("fix", &c.why));
-        c.u.withdraw("fix");
-        c.newer("1.1.0", 2);
-        c.checked();
-        UPDRAFT_COMPARE(c.fix().state + " " + c.fix().installed, std::string("withdrawn 1.0.0"));
-        c.engine->installAutomatic();
-        UPDRAFT_COMPARE(c.m.runs.size(), std::size_t(1));        // no updates any more
-        REQUIRE_MESSAGE(c.engine->remove("fix", &c.why), c.why); // but it can go
+        Computer computer;
+        computer.checked();
+        REQUIRE(computer.engine->get("fix", &computer.why));
+        computer.u.withdraw("fix");
+        computer.newer("1.1.0", 2);
+        computer.checked();
+        UPDRAFT_COMPARE(computer.fix().state + " " + computer.fix().installed, std::string("withdrawn 1.0.0"));
+        computer.engine->installAutomatic();
+        UPDRAFT_COMPARE(computer.m.runs.size(), std::size_t(1));                      // no updates any more
+        REQUIRE_MESSAGE(computer.engine->remove("fix", &computer.why), computer.why); // but it can go
     }
 
     // Between the check and the click the catalogue ran out: what was on offer is not installed any more.
     void anOfferOutlivesItsGrant()
     {
-        Computer c;
-        c.settings.set("products", Json(Json::Array{ Json().set("name", "fix") }));
-        c.u.software.catalog.expires = c.m.time + std::chrono::hours(1);
-        c.u.publishCatalogue();
-        c.checked();
-        c.m.time += std::chrono::hours(2);
-        REQUIRE(!c.engine->install("fix", &c.why));
-        REQUIRE(contains(c.why, "Not allowed for this computer: the software catalogue expired"));
-        REQUIRE(c.m.runs.empty());
+        Computer computer;
+        computer.settings.set("products", Json(Json::Array{ Json().set("name", "fix") }));
+        computer.u.software.catalog.expires = computer.m.time + std::chrono::hours(1);
+        computer.u.publishCatalogue();
+        computer.checked();
+        computer.m.time += std::chrono::hours(2);
+        REQUIRE(!computer.engine->install("fix", &computer.why));
+        REQUIRE(contains(computer.why, "Not allowed for this computer: the software catalogue expired"));
+        REQUIRE(computer.m.runs.empty());
     }
 
     // Only the newest one that was signed counts, whatever is in the folder or on the disk.
     void whichCatalogueCounts()
     {
-        Computer c;
-        const std::string file = c.u.root() + "/catalog.json";
-        const std::string kept = c.u.state() + "/catalog.jsn";
+        Computer computer;
+        const std::string file = computer.u.root() + "/catalog.json";
+        const std::string kept = computer.u.state() + "/catalog.jsn";
         const std::string first = *Fs::readFile(file, 1 << 20);
         const std::string firstSig = *Fs::readFile(file + ".sig", 1 << 20);
         const auto change = [](Catalog::Package& p)
@@ -826,20 +833,20 @@ public:
             p.name = "Second";
         };
 
-        c.u.offer("fix", TestCatalogue::vendor(), change);
+        computer.u.offer("fix", TestCatalogue::vendor(), change);
         const std::string second = *Fs::readFile(file, 1 << 20);
         const std::string secondSig = *Fs::readFile(file + ".sig", 1 << 20);
-        c.checked();
+        computer.checked();
         const auto name = [&]
         {
-            return c.fix().name;
+            return computer.fix().name;
         };
 
         const auto put = [&](const std::string& text, const std::string& sig)
         {
-            c.u.put(file, text);
-            c.u.put(file + ".sig", sig);
-            c.checked();
+            computer.u.put(file, text);
+            computer.u.put(file + ".sig", sig);
+            computer.checked();
         };
 
         put(first, firstSig);
@@ -850,12 +857,12 @@ public:
         UPDRAFT_COMPARE(name(), std::string("Second"));
         Fs::remove(file);
         Fs::remove(file + ".sig");
-        c.checked();
+        computer.checked();
         UPDRAFT_COMPARE(name(), std::string("Second")); // the one it knows
 
-        c.u.put(kept, first); // what somebody puts on the disk is not taken for it
-        c.u.put(c.u.state() + "/catalog.sig", firstSig);
-        c.start();
+        computer.u.put(kept, first); // what somebody puts on the disk is not taken for it
+        computer.u.put(computer.u.state() + "/catalog.sig", firstSig);
+        computer.start();
         REQUIRE(name().empty());
         put(second, secondSig);
         UPDRAFT_COMPARE(name(), std::string("Second"));
@@ -866,65 +873,65 @@ public:
             f.account(UpdateFolder::kPublisher).may = { Right::kRelease, Right::kPolicy, Right::kSoftware };
         };
 
-        c.u.trust(args);
-        UPDRAFT_COMPARE(c.installAnswer(), std::string());
+        computer.u.trust(args);
+        UPDRAFT_COMPARE(computer.installAnswer(), std::string());
         REQUIRE(name().empty()); // no grant counts, so there is nothing to offer
-        REQUIRE((!c.engine->get("fix", &c.why) && c.m.runs.empty()));
+        REQUIRE((!computer.engine->get("fix", &computer.why) && computer.m.runs.empty()));
     }
 
     void asksForIt()
     {
-        Computer c;
+        Computer computer;
         const auto change = [](Catalog::Package& p)
         {
             p.approval = true;
         };
 
-        c.u.offer("fix", TestCatalogue::vendor(), change);
-        c.checked();
-        UPDRAFT_COMPARE(c.fix().install + " " + c.fix().state + " " + c.fix().request,
+        computer.u.offer("fix", TestCatalogue::vendor(), change);
+        computer.checked();
+        UPDRAFT_COMPARE(computer.fix().install + " " + computer.fix().state + " " + computer.fix().request,
                         std::string("approval available off")); // there is nobody to ask
-        REQUIRE((!c.engine->get("fix", &c.why) && !c.engine->ask("fix", "please", &c.why)));
-        REQUIRE(c.m.runs.empty());
+        REQUIRE((!computer.engine->get("fix", &computer.why) && !computer.engine->ask("fix", "please", &computer.why)));
+        REQUIRE(computer.m.runs.empty());
     }
 
     // The server says 1.0.0 once 2.0.0 is gone from here: that is going back, too.
     void anOlderOneAfterItWasRemoved()
     {
-        Computer c;
+        Computer computer;
         std::string server;
         const auto args = [&](test::TestFleet& f)
         {
             server = f.service("server", { Right::kPolicy });
         };
 
-        c.u.trust(args);
-        c.newer("2.0.0", 2);
-        c.checked();
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
-        REQUIRE_MESSAGE(c.engine->remove("fix", &c.why), c.why);
-        UPDRAFT_COMPARE(c.state()["had"]["fix"].asString(), std::string("2.0.0"));
+        computer.u.trust(args);
+        computer.newer("2.0.0", 2);
+        computer.checked();
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
+        REQUIRE_MESSAGE(computer.engine->remove("fix", &computer.why), computer.why);
+        UPDRAFT_COMPARE(computer.state()["had"]["fix"].asString(), std::string("2.0.0"));
         const auto says = [&](int serial, const std::string& version)
         {
             const std::string text =
                 Json().set("serial", serial).set("products", Json().set("fix", UpdateFolder::channel(version))).dump();
-            const std::string file = c.u.root() + "/channels.json";
+            const std::string file = computer.u.root() + "/channels.json";
             UpdateFolder::put(file, text);
             UpdateFolder::put(file + ".sig", Signatures::file(DocumentKind::Policy, text, server));
-            c.checked();
+            computer.checked();
         };
 
         says(3, "1.0.0");
-        UPDRAFT_COMPARE(c.fix().install, std::string("goes-back"));
-        REQUIRE(!c.engine->get("fix", &c.why));
-        REQUIRE(c.fix().installed.empty());
+        UPDRAFT_COMPARE(computer.fix().install, std::string("goes-back"));
+        REQUIRE(!computer.engine->get("fix", &computer.why));
+        REQUIRE(computer.fix().installed.empty());
         says(4, "2.0.0");
-        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
-        c.engine.reset();
-        Json broken = c.state();
-        REQUIRE(legacy::State::fromJson(broken.dump(), &c.why));
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
+        computer.engine.reset();
+        Json broken = computer.state();
+        REQUIRE(legacy::State::fromJson(broken.dump(), &computer.why));
         REQUIRE(!legacy::State::fromJson(broken.set("had", Json().set("fix", "new")).dump(),
-                                         &c.why)); // not taken for "it never had one"
+                                         &computer.why)); // not taken for "it never had one"
     }
 
     // A note is a person's text: it arrives as one word, whatever is in it.
@@ -939,11 +946,11 @@ public:
 
     void fromTheCommandLine()
     {
-        Computer c;
-        c.u.put(c.u.state() + "/config.jsn", c.settings.dump());
+        Computer computer;
+        computer.u.put(computer.u.state() + "/config.jsn", computer.settings.dump());
         const auto run = [&](const std::vector<std::string>& args)
         {
-            Cli cli(c.m, c.u.state());
+            Cli cli(computer.m, computer.u.state());
             const int code = cli.run(args);
             return std::to_string(code) + " " + cli.output();
         };

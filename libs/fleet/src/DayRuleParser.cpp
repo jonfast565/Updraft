@@ -143,31 +143,31 @@ bool DayRuleParser::endWord(std::string* w)
 void DayRuleParser::readWords(std::string_view text)
 {
     constexpr std::string_view kApostrophe = "\xE2\x80\x99";
-    std::string w;
+    std::string otherText;
 
     for (std::size_t i = 0; i < text.size(); ++i)
     {
         const char c = text[i] >= 'A' && text[i] <= 'Z' ? char(text[i] + 32) : text[i];
         const std::string_view rest = text.substr(i);
 
-        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || (c == ':' && digits(w)))
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || (c == ':' && digits(otherText)))
         {
-            w += c;
+            otherText += c;
             continue;
         }
 
-        if (c == '\'' && !w.empty())
+        if (c == '\'' && !otherText.empty())
         {
             continue;
         }
 
-        if (rest.starts_with(kApostrophe) && !w.empty())
+        if (rest.starts_with(kApostrophe) && !otherText.empty())
         {
             i += 2;
             continue;
         }
 
-        if (!endWord(&w))
+        if (!endWord(&otherText))
         {
             return;
         }
@@ -207,7 +207,7 @@ void DayRuleParser::readWords(std::string_view text)
         return;
     }
 
-    endWord(&w);
+    endWord(&otherText);
 }
 
 bool DayRuleParser::stop(std::string why)
@@ -457,19 +457,19 @@ int DayRuleParser::ordinal()
         "pm"
     };
 
-    const std::string_view w = word();
+    const std::string_view text = word();
 
-    if (digits(w) && ((indexIn(spans, word(1)) && (is("later", 2) || is("after", 2))) || indexIn(halves, word(1))))
+    if (digits(text) && ((indexIn(spans, word(1)) && (is("later", 2) || is("after", 2))) || indexIn(halves, word(1))))
     {
         return 0; // "60 days later", "9 am"
     }
 
     int n = 0;
 
-    const std::string_view number =
-        w.size() > 2 && (w.ends_with("st") || w.ends_with("nd") || w.ends_with("rd") || w.ends_with("th"))
-            ? w.substr(0, w.size() - 2)
-            : w;
+    const std::string_view number = text.size() > 2 && (text.ends_with("st") || text.ends_with("nd") ||
+                                                        text.ends_with("rd") || text.ends_with("th"))
+                                        ? text.substr(0, text.size() - 2)
+                                        : text;
     if (digits(number))
     {
         n = number.size() > 4 ? 9999 : std::atoi(std::string(number).c_str());
@@ -547,12 +547,12 @@ bool DayRuleParser::ordinals(std::vector<int>* out)
 // amount = digits | "one" | ... | "twelve"
 bool DayRuleParser::amount(int* n)
 {
-    const std::string_view w = word();
-    const int value = !digits(w)     ? indexIn(kAmounts, w)
-                      : w.size() > 9 ? DayRule::kMostCount + 1
-                                     : std::atoi(std::string(w).c_str());
+    const std::string_view text = word();
+    const int value = !digits(text)     ? indexIn(kAmounts, text)
+                      : text.size() > 9 ? DayRule::kMostCount + 1
+                                        : std::atoi(std::string(text).c_str());
 
-    if (!digits(w) && !value)
+    if (!digits(text) && !value)
     {
         return false;
     }
@@ -644,25 +644,25 @@ bool DayRuleParser::later(int* days)
 bool DayRuleParser::everyWeekday(std::vector<Days>* out)
 {
     const std::size_t start = m_at;
-    Days d;
-    d.kind = Kind::Weekly;
+    Days days;
+    days.kind = Kind::Weekly;
 
-    if (!takeAny({ "every", "each" }) || (!count(&d.step) && stopped()))
+    if (!takeAny({ "every", "each" }) || (!count(&days.step) && stopped()))
     {
         return back(start);
     }
 
-    if (!weekdayList(&d.weekdays))
+    if (!weekdayList(&days.weekdays))
     {
         if (!weekdayWord())
         {
             return back(start);
         }
 
-        d.weekdays = kWorkweek;
+        days.weekdays = kWorkweek;
     }
 
-    out->push_back(std::move(d));
+    out->push_back(std::move(days));
     return true;
 }
 
@@ -703,11 +703,11 @@ bool DayRuleParser::numbered(std::vector<Days>* out)
             made.clear();
         }
 
-        Days d;
-        d.kind = Kind::NthWeekday;
-        d.nths.assign(split, list.end());
-        d.weekdays = weekdays;
-        made.push_back(std::move(d));
+        Days days;
+        days.kind = Kind::NthWeekday;
+        days.nths.assign(split, list.end());
+        days.weekdays = weekdays;
+        made.push_back(std::move(days));
     }
     else if (weekdayWord())
     {
@@ -753,12 +753,12 @@ bool DayRuleParser::numbered(std::vector<Days>* out)
 bool DayRuleParser::dayGroup(std::vector<Days>* out)
 {
     const std::size_t start = m_at;
-    Days d;
+    Days days;
 
     if (takeAll({ "the", "end", "of", "the", "month" }))
     {
-        d.nths = { -1 };
-        out->push_back(std::move(d));
+        days.nths = { -1 };
+        out->push_back(std::move(days));
         return true;
     }
 
@@ -767,30 +767,30 @@ bool DayRuleParser::dayGroup(std::vector<Days>* out)
         return everyWeekday(out);
     }
 
-    if (weekdayList(&d.weekdays) || take("weekdays") || businessDay("days"))
+    if (weekdayList(&days.weekdays) || take("weekdays") || businessDay("days"))
     {
-        d.kind = Kind::Weekly;
+        days.kind = Kind::Weekly;
 
-        if (!d.weekdays)
+        if (!days.weekdays)
         {
-            d.weekdays = kWorkweek;
+            days.weekdays = kWorkweek;
         }
 
-        out->push_back(std::move(d));
+        out->push_back(std::move(days));
         return true;
     }
 
-    if (const int m = month(word()))
+    if (const int currentMonth = month(word()))
     {
         ++m_at;
-        d.months = std::uint16_t(1u << m);
+        days.months = std::uint16_t(1u << currentMonth);
 
-        if (!ordinals(&d.nths))
+        if (!ordinals(&days.nths))
         {
             return back(start);
         }
 
-        out->push_back(std::move(d));
+        out->push_back(std::move(days));
         return true;
     }
 
@@ -1060,30 +1060,30 @@ int DayRuleParser::time()
     }
 
     const std::size_t start = m_at;
-    std::string_view w = word();
+    std::string_view text = word();
 
-    if (w.empty() || w[0] < '0' || w[0] > '9')
+    if (text.empty() || text[0] < '0' || text[0] > '9')
     {
         return -1;
     }
 
     ++m_at;
-    int half = w.ends_with("am") ? 1 : w.ends_with("pm") ? 2 : 0;
+    int half = text.ends_with("am") ? 1 : text.ends_with("pm") ? 2 : 0;
 
     if (half)
     {
-        w.remove_suffix(2);
+        text.remove_suffix(2);
     }
     else
     {
         half = take("am") ? 1 : take("pm") ? 2 : 0;
     }
 
-    const std::size_t colon = w.find(':');
-    const std::string_view hour = w.substr(0, colon);
+    const std::size_t colon = text.find(':');
+    const std::string_view hour = text.substr(0, colon);
     const bool written = digits(hour) && hour.size() <= 2 && (half || colon != std::string_view::npos);
     const int h = written ? std::atoi(std::string(hour).c_str()) : -1;
-    const int m = colon == std::string_view::npos ? 0 : std::atoi(std::string(w.substr(colon + 1)).c_str());
+    const int m = colon == std::string_view::npos ? 0 : std::atoi(std::string(text.substr(colon + 1)).c_str());
 
     if (h < (half ? 1 : 0) || h > (half ? 12 : 23) || m > 59)
     {
@@ -1105,9 +1105,9 @@ bool DayRuleParser::times(std::vector<int>* out)
         return back(start);
     }
 
-    int t = time();
+    int currentTime = time();
 
-    if (t < 0)
+    if (currentTime < 0)
     {
         want(kWantTime);
         return back(start);
@@ -1115,7 +1115,7 @@ bool DayRuleParser::times(std::vector<int>* out)
 
     for (;;)
     {
-        out->push_back(t);
+        out->push_back(currentTime);
         const std::size_t save = m_at;
 
         if (!listAnd())
@@ -1123,9 +1123,9 @@ bool DayRuleParser::times(std::vector<int>* out)
             break;
         }
 
-        t = time();
+        currentTime = time();
 
-        if (t >= 0)
+        if (currentTime >= 0)
         {
             continue;
         }
@@ -1368,7 +1368,7 @@ bool DayRuleParser::apply(const Cycle& c, std::vector<Days> named, Part* p)
         return std::any_of(named.begin(), named.end(), what);
     };
 
-    Days d;
+    Days days;
 
     if (c.unit == Cycle::Days)
     {
@@ -1377,8 +1377,8 @@ bool DayRuleParser::apply(const Cycle& c, std::vector<Days> named, Part* p)
             return stop("“Every so many days” can't also name days: say “every 3 days”, or name the days alone.");
         }
 
-        d.kind = Kind::Daily;
-        d.step = c.n;
+        days.kind = Kind::Daily;
+        days.step = c.n;
     }
     else if (c.unit == Cycle::Weeks)
     {
@@ -1392,7 +1392,7 @@ bool DayRuleParser::apply(const Cycle& c, std::vector<Days> named, Part* p)
             return stop("“Every so many weeks” goes with weekdays, like “every 2 weeks on Friday”.");
         }
 
-        d.kind = Kind::Weekly;
+        days.kind = Kind::Weekly;
         p->everyWeeks = c.n;
     }
     else if (c.unit == Cycle::Months)
@@ -1408,13 +1408,13 @@ bool DayRuleParser::apply(const Cycle& c, std::vector<Days> named, Part* p)
                 "That could mean two things: say “the second Monday” for one a month, or “every other Monday” for every two weeks.");
         }
 
-        d.nths = { 0 }; // the start date's day
+        days.nths = { 0 }; // the start date's day
         p->everyMonths = c.n;
     }
 
     if (named.empty())
     {
-        named.push_back(std::move(d));
+        named.push_back(std::move(days));
     }
 
     p->days = std::move(named);
@@ -1425,11 +1425,11 @@ bool DayRuleParser::apply(const Cycle& c, std::vector<Days> named, Part* p)
 bool DayRuleParser::part(Part* p)
 {
     std::vector<Days> named;
-    Cycle c;
+    Cycle cycle;
     const std::size_t start = m_at;
     take("on");
 
-    if (!dayAndCycle(&named, &c))
+    if (!dayAndCycle(&named, &cycle))
     {
         if (!stopped())
         {
@@ -1453,7 +1453,7 @@ bool DayRuleParser::part(Part* p)
         times(&p->times);
     }
 
-    return !stopped() && apply(c, std::move(named), p);
+    return !stopped() && apply(cycle, std::move(named), p);
 }
 
 // part-break = ";" | [ "," ] , "plus" | [ "," ] , "but"
@@ -1550,14 +1550,14 @@ bool DayRuleParser::rule(std::vector<Part>* out)
 
     for (int joined = 1;;)
     {
-        Part p;
+        Part currentPart;
 
-        if (!part(&p) || (joined == 2 && !replaceMonths(p, out)))
+        if (!part(&currentPart) || (joined == 2 && !replaceMonths(currentPart, out)))
         {
             return false;
         }
 
-        out->push_back(std::move(p));
+        out->push_back(std::move(currentPart));
 
         if (m_at >= m_words.size())
         {
@@ -1581,14 +1581,14 @@ std::string DayRuleParser::message() const
         return m_problem;
     }
 
-    const std::string w = m_far < m_words.size() ? m_words[m_far] : std::string();
+    const std::string text = m_far < m_words.size() ? m_words[m_far] : std::string();
 
-    if (w == "twice" || w == "once" || w == "times")
+    if (text == "twice" || text == "once" || text == "times")
     {
         return "Say which days rather than how many: “the 1st and 15th”, “the first and third Friday”…";
     }
 
-    if (m_far == 0 && (w == "in" || w == "during" || w == "except"))
+    if (m_far == 0 && (text == "in" || text == "during" || text == "except"))
     {
         return "Say which days first, like “the 7th and 21st in December”.";
     }
@@ -1606,12 +1606,12 @@ std::string DayRuleParser::message() const
         expected += (i == 0 ? "" : i + 1 == m_wants.size() ? " or " : ", ") + m_wants[i];
     }
 
-    if (w.empty())
+    if (text.empty())
     {
         return quoted(before) + " stops short: expected " + expected + ".";
     }
 
-    return "Didn't understand " + quoted(w) + (before.empty() ? "" : " after " + quoted(before)) + ": expected " +
+    return "Didn't understand " + quoted(text) + (before.empty() ? "" : " after " + quoted(before)) + ": expected " +
            expected + ".";
 }
 

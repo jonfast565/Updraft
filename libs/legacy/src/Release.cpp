@@ -170,9 +170,9 @@ base::Result<Manifest> Release::manifest(Host& host, const Config& config, const
         };
     }
 
-    auto m = Manifest::fromJson(file->bytes, &why);
+    auto manifest = Manifest::fromJson(file->bytes, &why);
 
-    if (!m)
+    if (!manifest)
     {
         return Error
         {
@@ -181,17 +181,17 @@ base::Result<Manifest> Release::manifest(Host& host, const Config& config, const
         };
     }
 
-    if (m->product != product.name || m->version != version)
+    if (manifest->product != product.name || manifest->version != version)
     {
         return Error
         {
             Kind::Parse,
-            "the manifest describes " + m->product + " " + m->version.toString() + ", not " +
-                product.name + " " + version.toString()
+            "the manifest describes " + manifest->product + " " + manifest->version.toString() +
+                ", not " + product.name + " " + version.toString()
         };
     }
 
-    return *m;
+    return *manifest;
 }
 
 } // namespace updraft::legacy

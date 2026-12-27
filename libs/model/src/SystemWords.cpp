@@ -19,19 +19,19 @@ bool SystemWords::wrong(Is is)
 
 std::string SystemWords::name(std::string_view id)
 {
-    if (const Kind* k = ReportTables::readyOf(id))
+    if (const Kind* kind = ReportTables::readyOf(id))
     {
-        return std::string(k->name);
+        return std::string(kind->name);
     }
 
-    const Kind* k = ReportTables::listOf(id);
-    return k ? std::string(k->name) + " " + shortName(id) : std::string(id);
+    const Kind* kind = ReportTables::listOf(id);
+    return kind ? std::string(kind->name) + " " + shortName(id) : std::string(id);
 }
 
 std::string SystemWords::shortName(std::string_view id)
 {
-    const Kind* k = ReportTables::listOf(id);
-    return k ? std::string(id.substr(k->prefix.size())) : name(id);
+    const Kind* kind = ReportTables::listOf(id);
+    return kind ? std::string(id.substr(kind->prefix.size())) : name(id);
 }
 
 std::string SystemWords::state(Is is)

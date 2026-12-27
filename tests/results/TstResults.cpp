@@ -34,9 +34,9 @@ namespace
 
 std::vector<std::size_t> everyRow(const Report& r)
 {
-    std::vector<std::size_t> v(r.rows.size());
-    std::iota(v.begin(), v.end(), std::size_t(0));
-    return v;
+    std::vector<std::size_t> list(r.rows.size());
+    std::iota(list.begin(), list.end(), std::size_t(0));
+    return list;
 }
 
 const Row& rowOf(const Report& r, const std::string& name)
@@ -69,10 +69,10 @@ std::string written(const Report& r, const TextStore& t, ResultFile::Options o)
 
 ResultFile::Options as(ResultFile::Format f, bool grouped = false)
 {
-    ResultFile::Options o;
-    o.format = f;
-    o.grouped = grouped;
-    return o;
+    ResultFile::Options options;
+    options.format = f;
+    options.grouped = grouped;
+    return options;
 }
 
 }
@@ -105,46 +105,46 @@ public:
 
     void everythingFinishedIsCompleteAndGrouped()
     {
-        FakeFleet f;
-        f.addMachines(5);
-        f.all("cmd-1");
+        FakeFleet fleet;
+        fleet.addMachines(5);
+        fleet.all("cmd-1");
 
         for (int i = 0; i < 4; ++i)
         {
-            f.done("cmd-1", i, 0, "ok\n", {}, i + 1);
+            fleet.done("cmd-1", i, 0, "ok\n", {}, i + 1);
         }
 
-        f.done("cmd-1", 4, 3, "bad\n", "why\n", 90);
-        f.commands["cmd-1"]
+        fleet.done("cmd-1", 4, 3, "bad\n", "why\n", 90);
+        fleet.commands["cmd-1"]
             .results[FakeFleet::id(4)]
             .fields.set("code", "check")
             .set("checks", *Json::parse(R"([{"name":"disk","pass":false},{"name":"up","pass":true}])"));
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        const Report& r = c.report();
-        REQUIRE(r.complete());
-        const Summary s = r.summary();
-        UPDRAFT_COMPARE(s.count(State::Succeeded), 4);
-        UPDRAFT_COMPARE(s.count(State::Failed), 1);
-        UPDRAFT_COMPARE(s.exitCodes.at(3), 1);
-        UPDRAFT_COMPARE(*s.typicalSeconds, std::int64_t(3));
-        UPDRAFT_COMPARE(*s.slowestSeconds, std::int64_t(90));
-        UPDRAFT_COMPARE(s.slowest, std::string("web005"));
-        REQUIRE(s.failedChecks == std::vector<std::string>{ "web005: disk" });
-        UPDRAFT_COMPARE(s.progress(), std::string("All 5 finished: 4 succeeded, 1 failed"));
-        UPDRAFT_COMPARE(r.exitCode(), 3);
-        const auto g = Groups::byOutput(r, everyRow(r), *c.texts());
-        REQUIRE(g.size() == 2);
-        UPDRAFT_COMPARE(g[0].label, std::string("4 machines printed the same"));
-        UPDRAFT_COMPARE(g[1].label, std::string("1 machine printed this, and failed"));
-        UPDRAFT_COMPARE(c.texts()->count(), 3); // equal texts are kept once
-        const std::string text = written(r, *c.texts(), as(ResultFile::Format::Text, true));
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        const Report& report = collector.report();
+        REQUIRE(report.complete());
+        const Summary summary = report.summary();
+        UPDRAFT_COMPARE(summary.count(State::Succeeded), 4);
+        UPDRAFT_COMPARE(summary.count(State::Failed), 1);
+        UPDRAFT_COMPARE(summary.exitCodes.at(3), 1);
+        UPDRAFT_COMPARE(*summary.typicalSeconds, std::int64_t(3));
+        UPDRAFT_COMPARE(*summary.slowestSeconds, std::int64_t(90));
+        UPDRAFT_COMPARE(summary.slowest, std::string("web005"));
+        REQUIRE(summary.failedChecks == std::vector<std::string>{ "web005: disk" });
+        UPDRAFT_COMPARE(summary.progress(), std::string("All 5 finished: 4 succeeded, 1 failed"));
+        UPDRAFT_COMPARE(report.exitCode(), 3);
+        const auto found = Groups::byOutput(report, everyRow(report), *collector.texts());
+        REQUIRE(found.size() == 2);
+        UPDRAFT_COMPARE(found[0].label, std::string("4 machines printed the same"));
+        UPDRAFT_COMPARE(found[1].label, std::string("1 machine printed this, and failed"));
+        UPDRAFT_COMPARE(collector.texts()->count(), 3); // equal texts are kept once
+        const std::string text = written(report, *collector.texts(), as(ResultFile::Format::Text, true));
         REQUIRE(Text::contains(text, "web001, web002, web003, web004\nok\n"));
         REQUIRE(Text::contains(text, "bad\n--- stderr ---\nwhy\n"));
-        const int asked = f.requests;
-        f.round(c);
-        REQUIRE_MESSAGE((f.requests - asked == 3), (f.requests - asked)); // output is fetched once
-        UPDRAFT_COMPARE(c.texts()->text(rowOf(c.report(), "web005").out, 100), std::string("bad\n"));
+        const int asked = fleet.requests;
+        fleet.round(collector);
+        REQUIRE_MESSAGE((fleet.requests - asked == 3), (fleet.requests - asked)); // output is fetched once
+        UPDRAFT_COMPARE(collector.texts()->text(rowOf(collector.report(), "web005").out, 100), std::string("bad\n"));
     }
 
     // "I removed some of it" from the server takes no doubt away.
@@ -158,11 +158,11 @@ public:
                  { "forged", Row::Text::Forged }
              })
         {
-            FakeFleet f;
-            f.addMachines(1);
-            f.all("cmd-1");
-            f.done("cmd-1", 0, 0, "all is well\n");
-            const auto get = [inner = f.get(), &note](const std::string& path, Collector::Reply done)
+            FakeFleet fleet;
+            fleet.addMachines(1);
+            fleet.all("cmd-1");
+            fleet.done("cmd-1", 0, 0, "all is well\n");
+            const auto get = [inner = fleet.get(), &note](const std::string& path, Collector::Reply done)
             {
                 inner(path,
                       [done, output = Text::contains(path, "/output?"), &note](int status, const Json& b)
@@ -174,26 +174,26 @@ public:
                       });
             };
 
-            Collector c(get, { { "cmd-1" }, std::nullopt, true });
-            f.round(c);
-            CHECK_MESSAGE(rowOf(c.report(), "web001").text == text,
-                          (std::string(note) + " " + Row::textName(rowOf(c.report(), "web001").text)));
+            Collector collector(get, { { "cmd-1" }, std::nullopt, true });
+            fleet.round(collector);
+            CHECK_MESSAGE(rowOf(collector.report(), "web001").text == text,
+                          (std::string(note) + " " + Row::textName(rowOf(collector.report(), "web001").text)));
         }
     }
 
     // What only the server says, because it opened it or nothing shows what was sent, is marked wherever it goes.
     void theServersWordIsMarked()
     {
-        FakeFleet f;
-        f.addMachines(3);
-        f.all("cmd-1");
+        FakeFleet fleet;
+        fleet.addMachines(3);
+        fleet.all("cmd-1");
 
         for (int i = 0; i < 2; ++i)
         {
-            f.done("cmd-1", i, 0, "{\"free\": 4}\n");
+            fleet.done("cmd-1", i, 0, "{\"free\": 4}\n");
         }
 
-        f.done("cmd-1", 2, 0, "");
+        fleet.done("cmd-1", 2, 0, "");
 
         struct How
         {
@@ -224,7 +224,7 @@ public:
             }
         })
         {
-            const auto get = [inner = f.get(), &how](const std::string& path, Collector::Reply done)
+            const auto get = [inner = fleet.get(), &how](const std::string& path, Collector::Reply done)
             {
                 inner(path,
                       [done, output = Text::contains(path, "/output?"), &how](int status, const Json& b)
@@ -233,54 +233,54 @@ public:
                       });
             };
 
-            Collector c(get, { { "cmd-1" }, std::nullopt, true });
-            f.round(c);
-            const Report& r = c.report();
-            UPDRAFT_COMPARE(Row::textName(rowOf(r, "web001").text), std::string(how.name));
-            REQUIRE((rowOf(r, "web001").text == how.text && rowOf(r, "web001").hasText()));
+            Collector collector(get, { { "cmd-1" }, std::nullopt, true });
+            fleet.round(collector);
+            const Report& report = collector.report();
+            UPDRAFT_COMPARE(Row::textName(rowOf(report, "web001").text), std::string(how.name));
+            REQUIRE((rowOf(report, "web001").text == how.text && rowOf(report, "web001").hasText()));
 
             if (how.text == Row::Text::ServerPart)
             {
                 continue;
             }
 
-            const auto groups = Groups::byOutput(r, { 0, 1 }, *c.texts());
+            const auto groups = Groups::byOutput(report, { 0, 1 }, *collector.texts());
             REQUIRE(groups.size() == 1);
             UPDRAFT_COMPARE(groups[0].label, std::string("2 machines printed the same, as the fleet server says"));
-            REQUIRE(ValueTable::of(r, { 0, 1 }, *c.texts()));
+            REQUIRE(ValueTable::of(report, { 0, 1 }, *collector.texts()));
 
             for (const auto format : { ResultFile::Format::Csv, ResultFile::Format::Json })
             {
-                REQUIRE(Text::contains(written(r, *c.texts(), as(format)), how.name));
+                REQUIRE(Text::contains(written(report, *collector.texts(), as(format)), how.name));
             }
 
-            REQUIRE(
-                Text::contains(written(r, *c.texts(), as(ResultFile::Format::Text)), rowOf(r, "web001").textNote()));
+            REQUIRE(Text::contains(written(report, *collector.texts(), as(ResultFile::Format::Text)),
+                                   rowOf(report, "web001").textNote()));
         }
     }
 
     // A machine that did not answer is never done and never a success, and each says why.
     void silenceIsNamedNotCounted()
     {
-        FakeFleet f;
-        f.addMachines(9);
-        f.machines[2].presence = f.machines[8].presence = "Offline";
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, "ok\n");
-        f.state("cmd-1", 1, "applied", "started", false);
-        f.state("cmd-1", 3, "refused", "no-perl", true);
-        f.state("cmd-1", 4, "applied", "paused", false);
-        f.state("cmd-1", 5, "applied", "queued", false);
-        f.state("cmd-1", 6, "failed", "timeout", true);
-        f.state("cmd-1", 8, "applied", "started", false);
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
+        FakeFleet fleet;
+        fleet.addMachines(9);
+        fleet.machines[2].presence = fleet.machines[8].presence = "Offline";
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, "ok\n");
+        fleet.state("cmd-1", 1, "applied", "started", false);
+        fleet.state("cmd-1", 3, "refused", "no-perl", true);
+        fleet.state("cmd-1", 4, "applied", "paused", false);
+        fleet.state("cmd-1", 5, "applied", "queued", false);
+        fleet.state("cmd-1", 6, "failed", "timeout", true);
+        fleet.state("cmd-1", 8, "applied", "started", false);
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
         const auto text = [&](const char* name)
         {
-            return rowOf(c.report(), name).stateText();
+            return rowOf(collector.report(), name).stateText();
         };
 
-        REQUIRE(!c.report().complete());
+        REQUIRE(!collector.report().complete());
         UPDRAFT_COMPARE(text("web002"), std::string("Running"));
         UPDRAFT_COMPARE(text("web003"), std::string("No answer (offline)"));
         UPDRAFT_COMPARE(text("web004"), std::string("Refused (no-perl)"));
@@ -289,53 +289,54 @@ public:
         UPDRAFT_COMPARE(text("web007"), std::string("Failed (timeout)"));
         UPDRAFT_COMPARE(text("web008"), std::string("No answer (not yet)"));
         UPDRAFT_COMPARE(text("web009"), std::string("Running"));
-        UPDRAFT_COMPARE(c.report().summary().progress(),
+        UPDRAFT_COMPARE(collector.report().summary().progress(),
                         std::string("3 of 9 finished, 2 running, 1 queued, 1 paused, 2 no answer"));
-        UPDRAFT_COMPARE(rowOf(c.report(), "web002").textNote(),
+        UPDRAFT_COMPARE(rowOf(collector.report(), "web002").textNote(),
                         std::string("Not finished: its output so far is not included."));
-        REQUIRE(
-            Text::contains(written(c.report(), *c.texts(), as(ResultFile::Format::Text)), "PARTIAL: 3 of 9 finished"));
-        REQUIRE(Text::contains(written(c.report(), *c.texts(), as(ResultFile::Format::Json)), "\"complete\":false"));
+        REQUIRE(Text::contains(written(collector.report(), *collector.texts(), as(ResultFile::Format::Text)),
+                               "PARTIAL: 3 of 9 finished"));
+        REQUIRE(Text::contains(written(collector.report(), *collector.texts(), as(ResultFile::Format::Json)),
+                               "\"complete\":false"));
 
         // the command expires: the silent ones are settled, and still not successes; one that is running may still
         // finish
-        f.commands["cmd-1"].expired = true;
-        f.round(c);
+        fleet.commands["cmd-1"].expired = true;
+        fleet.round(collector);
         UPDRAFT_COMPARE(text("web003"), std::string("No answer (offline until the command expired)"));
         UPDRAFT_COMPARE(text("web008"), std::string("No answer (the command expired before it answered)"));
         UPDRAFT_COMPARE(text("web009"), std::string("No answer (it went offline before it finished)"));
-        REQUIRE(!rowOf(c.report(), "web002").settled);
+        REQUIRE(!rowOf(collector.report(), "web002").settled);
 
         for (const int i : { 1, 4, 5 })
         {
-            f.done("cmd-1", i, 0, "ok\n");
+            fleet.done("cmd-1", i, 0, "ok\n");
         }
 
-        f.round(c);
-        REQUIRE(c.report().complete());
-        UPDRAFT_COMPARE(c.report().summary().count(State::Succeeded), 4);
-        UPDRAFT_COMPARE(c.report().summary().count(State::NoAnswer), 3);
-        UPDRAFT_COMPARE(c.report().exitCode(), Report::kFailed);
-        f.done("cmd-1", 6, 0, "ok\n");
-        f.round(c);
-        UPDRAFT_COMPARE(c.report().exitCode(), Report::kNoAnswer);
+        fleet.round(collector);
+        REQUIRE(collector.report().complete());
+        UPDRAFT_COMPARE(collector.report().summary().count(State::Succeeded), 4);
+        UPDRAFT_COMPARE(collector.report().summary().count(State::NoAnswer), 3);
+        UPDRAFT_COMPARE(collector.report().exitCode(), Report::kFailed);
+        fleet.done("cmd-1", 6, 0, "ok\n");
+        fleet.round(collector);
+        UPDRAFT_COMPARE(collector.report().exitCode(), Report::kNoAnswer);
     }
 
     void missingOutputIsNeverShownAsEmpty()
     {
-        FakeFleet f;
-        f.addMachines(6);
-        Json& t = f.all("cmd-1").targets;
-        (void)t;
+        FakeFleet fleet;
+        fleet.addMachines(6);
+        Json& targets = fleet.all("cmd-1").targets;
+        (void)targets;
 
         for (int i = 0; i < 6; ++i)
         {
-            f.done("cmd-1", i, 0, i == 1 ? "" : "text\n");
+            fleet.done("cmd-1", i, 0, i == 1 ? "" : "text\n");
         }
 
         const auto fields = [&](int n) -> Json&
         {
-            return f.commands["cmd-1"].results[FakeFleet::id(n)].fields;
+            return fleet.commands["cmd-1"].results[FakeFleet::id(n)].fields;
         };
 
         fields(2).set("truncated", true);
@@ -344,12 +345,14 @@ public:
             .set("output_bytes", 0);
         fields(4).set("bytes", 9000);
         fields(5).set("bytes", 9000).set("output_bytes", 0);
-        f.commands["cmd-1"].results[FakeFleet::id(5)].out.clear(); // the agent printed something and none of it arrived
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
+        fleet.commands["cmd-1"]
+            .results[FakeFleet::id(5)]
+            .out.clear(); // the agent printed something and none of it arrived
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
         const auto note = [&](const char* name)
         {
-            return rowOf(c.report(), name).textNote();
+            return rowOf(collector.report(), name).textNote();
         };
 
         UPDRAFT_COMPARE(note("web001"), std::string());
@@ -357,19 +360,19 @@ public:
         REQUIRE(Text::contains(note("web003"), "Cut short"));
         REQUIRE(Text::contains(note("web004"), "removed from the server"));
         UPDRAFT_COMPARE(note("web005"), std::string("Not all of its output reached the server: 5 of 9000 bytes."));
-        const auto groups = Groups::byOutput(c.report(), everyRow(c.report()), *c.texts());
+        const auto groups = Groups::byOutput(collector.report(), everyRow(collector.report()), *collector.texts());
         UPDRAFT_COMPARE(note("web006"), std::string("Not all of its output reached the server: 0 of 9000 bytes."));
         // the same text, but whole, cut short and incomplete are three things
         UPDRAFT_COMPARE(groups.size(), std::size_t(6));
 
-        const std::string text = written(c.report(), *c.texts(), as(ResultFile::Format::Text));
+        const std::string text = written(collector.report(), *collector.texts(), as(ResultFile::Format::Text));
         for (const char* say :
              { "[It printed nothing.]", "[Cut short", "[Its output was removed", "[Not all of its output" })
         {
             REQUIRE_MESSAGE(Text::contains(text, say), say);
         }
 
-        const auto doc = Json::parse(written(c.report(), *c.texts(), as(ResultFile::Format::Json)));
+        const auto doc = Json::parse(written(collector.report(), *collector.texts(), as(ResultFile::Format::Json)));
         REQUIRE(doc);
         std::vector<std::string> states;
 
@@ -384,57 +387,59 @@ public:
 
     void nearlyIdenticalOutputGroupsWhenAsked()
     {
-        FakeFleet f;
-        f.addMachines(4);
-        f.machines[3].name = "web004.example.com";
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, "host web001 up\nserial=A1 ok  \n\n");
-        f.done("cmd-1", 1, 0, "host WEB002 up\nserial=B2 ok\n");
-        f.done("cmd-1", 2, 0, "host web003 up\nserial=C3 ok");
-        f.done("cmd-1", 3, 0, "host web004 up\nserial=D4 failed\n");
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        const Report& r = c.report();
+        FakeFleet fleet;
+        fleet.addMachines(4);
+        fleet.machines[3].name = "web004.example.com";
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, "host web001 up\nserial=A1 ok  \n\n");
+        fleet.done("cmd-1", 1, 0, "host WEB002 up\nserial=B2 ok\n");
+        fleet.done("cmd-1", 2, 0, "host web003 up\nserial=C3 ok");
+        fleet.done("cmd-1", 3, 0, "host web004 up\nserial=D4 failed\n");
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        const Report& report = collector.report();
         const auto count = [&](const IgnoreRules& i)
         {
-            return Groups::byOutput(r, everyRow(r), *c.texts(), i).size();
+            return Groups::byOutput(report, everyRow(report), *collector.texts(), i).size();
         };
 
         UPDRAFT_COMPARE(count({}), std::size_t(4));
         UPDRAFT_COMPARE(count({ true, true, {} }), std::size_t(4));
         const IgnoreRules all{ true, true, IgnoreRules::parse(" serial=* ,") };
         REQUIRE(all.values == std::vector<std::string>{ "serial=" });
-        const auto g = Groups::byOutput(r, everyRow(r), *c.texts(), all);
-        REQUIRE(g.size() == 2);
-        UPDRAFT_COMPARE(g[0].rows.size(), std::size_t(3));
+        const auto found = Groups::byOutput(report, everyRow(report), *collector.texts(), all);
+        REQUIRE(found.size() == 2);
+        UPDRAFT_COMPARE(found[0].rows.size(), std::size_t(3));
         UPDRAFT_COMPARE(
             all.text(),
             std::string(
                 "Ignoring trailing blanks, machine names, what follows “serial=”: outputs in one group can differ in that."));
-        ResultFile::Options o = as(ResultFile::Format::Text, true);
-        o.ignore = all;
-        REQUIRE(Text::contains(written(r, *c.texts(), o), "Ignoring trailing blanks")); // it says when it is on
+        ResultFile::Options options = as(ResultFile::Format::Text, true);
+        options.ignore = all;
+        REQUIRE(Text::contains(written(report, *collector.texts(), options),
+                               "Ignoring trailing blanks")); // it says when it is on
         // a name inside another word is not the name
-        UPDRAFT_COMPARE(all.apply("web0019 web001-a xweb001", rowOf(r, "web001")),
+        UPDRAFT_COMPARE(all.apply("web0019 web001-a xweb001", rowOf(report, "web001")),
                         std::string("web0019 \x01-a xweb001"));
-        const auto d = LineDiff::between(c.texts()->text(r.rows[1].out, 1000), c.texts()->text(r.rows[3].out, 1000));
-        UPDRAFT_COMPARE(LineDiff::text(d),
+        const auto between = LineDiff::between(collector.texts()->text(report.rows[1].out, 1000),
+                                               collector.texts()->text(report.rows[3].out, 1000));
+        UPDRAFT_COMPARE(LineDiff::text(between),
                         std::string("-host WEB002 up\n-serial=B2 ok\n+host web004 up\n+serial=D4 failed\n"));
     }
 
     void differencesStayBounded()
     {
-        std::string a;
-        std::string b;
+        std::string text;
+        std::string otherText;
 
         for (int i = 0; i < 30000; ++i)
         {
-            a += "a" + std::to_string(i) + "\n";
-            b += "b" + std::to_string(i) + "\n";
+            text += "a" + std::to_string(i) + "\n";
+            otherText += "b" + std::to_string(i) + "\n";
         }
 
         const auto begin = std::chrono::steady_clock::now();
-        UPDRAFT_COMPARE(LineDiff::between(a, b).size(), std::size_t(60000));
+        UPDRAFT_COMPARE(LineDiff::between(text, otherText).size(), std::size_t(60000));
         REQUIRE(std::chrono::steady_clock::now() - begin < std::chrono::seconds(5));
         UPDRAFT_COMPARE(
             LineDiff::text(LineDiff::between("1\n2\n3\n4\n5\n6\n7\n8\n9\n", "1\n2\n3\n4\n5\n6\n7\nx\n9\n"), 1),
@@ -444,36 +449,37 @@ public:
 
     void oneValuePerMachineBecomesATable()
     {
-        FakeFleet f;
-        f.addMachines(3);
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, "14.2\n");
-        f.done("cmd-1", 1, 0, "13.0\n");
-        f.state("cmd-1", 2, "refused", "busy", true);
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        auto t = ValueTable::of(c.report(), everyRow(c.report()), *c.texts());
-        REQUIRE(t);
-        REQUIRE(t->columns == std::vector<std::string>{ "Value" });
-        UPDRAFT_COMPARE(t->entries.size(),
+        FakeFleet fleet;
+        fleet.addMachines(3);
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, "14.2\n");
+        fleet.done("cmd-1", 1, 0, "13.0\n");
+        fleet.state("cmd-1", 2, "refused", "busy", true);
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        auto table = ValueTable::of(collector.report(), everyRow(collector.report()), *collector.texts());
+        REQUIRE(table);
+        REQUIRE(table->columns == std::vector<std::string>{ "Value" });
+        UPDRAFT_COMPARE(table->entries.size(),
                         std::size_t(2)); // the one that refused is not in it, and not a blank value either
-        FakeFleet g;
-        g.addMachines(2);
-        g.all("cmd-1");
-        g.done("cmd-1", 0, 0, "{\"os\":\"linux\",\"free\":12.5}\n");
-        g.done("cmd-1", 1, 0, "{\n \"free\": 3, \"tags\": [\"a\"]}\n");
-        Collector d(g.get(), { { "cmd-1" }, std::nullopt, true });
-        g.round(d);
-        t = ValueTable::of(d.report(), everyRow(d.report()), *d.texts());
-        REQUIRE(t);
-        REQUIRE(t->columns.size() == 3);
-        const auto at = std::ranges::find(t->columns, "tags") - t->columns.begin();
-        UPDRAFT_COMPARE(t->entries[0].values[std::size_t(at)], std::string());
-        UPDRAFT_COMPARE(t->entries[1].values[std::size_t(at)], std::string("[\"a\"]"));
-        g.done("cmd-1", 1, 0, "two\nlines\n");
-        Collector e(g.get(), { { "cmd-1" }, std::nullopt, true });
-        g.round(e);
-        REQUIRE(!ValueTable::of(e.report(), everyRow(e.report()), *e.texts()));
+        FakeFleet fakeFleet;
+        fakeFleet.addMachines(2);
+        fakeFleet.all("cmd-1");
+        fakeFleet.done("cmd-1", 0, 0, "{\"os\":\"linux\",\"free\":12.5}\n");
+        fakeFleet.done("cmd-1", 1, 0, "{\n \"free\": 3, \"tags\": [\"a\"]}\n");
+        Collector currentCollector(fakeFleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fakeFleet.round(currentCollector);
+        table =
+            ValueTable::of(currentCollector.report(), everyRow(currentCollector.report()), *currentCollector.texts());
+        REQUIRE(table);
+        REQUIRE(table->columns.size() == 3);
+        const auto at = std::ranges::find(table->columns, "tags") - table->columns.begin();
+        UPDRAFT_COMPARE(table->entries[0].values[std::size_t(at)], std::string());
+        UPDRAFT_COMPARE(table->entries[1].values[std::size_t(at)], std::string("[\"a\"]"));
+        fakeFleet.done("cmd-1", 1, 0, "two\nlines\n");
+        Collector otherCollector(fakeFleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fakeFleet.round(otherCollector);
+        REQUIRE(!ValueTable::of(otherCollector.report(), everyRow(otherCollector.report()), *otherCollector.texts()));
     }
 
     void csvIsSafeInASpreadsheet()
@@ -484,15 +490,15 @@ public:
         }
 
         UPDRAFT_COMPARE(ResultFile::csvField("a \"b\", c"), std::string("\"a \"\"b\"\", c\""));
-        FakeFleet f;
-        f.addMachines(2);
-        f.machines[0].name = "=HYPERLINK(\"http://x\")";
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, "\x1b[2J=1+1,\"x\"\nline two");
-        f.done("cmd-1", 1, 1, "plain");
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        const std::string csv = written(c.report(), *c.texts(), as(ResultFile::Format::Csv));
+        FakeFleet fleet;
+        fleet.addMachines(2);
+        fleet.machines[0].name = "=HYPERLINK(\"http://x\")";
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, "\x1b[2J=1+1,\"x\"\nline two");
+        fleet.done("cmd-1", 1, 1, "plain");
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        const std::string csv = written(collector.report(), *collector.texts(), as(ResultFile::Format::Csv));
         REQUIRE(Text::contains(csv, "\"'=HYPERLINK(\"\"http://x\"\")\""));
         REQUIRE(Text::contains(csv, ",\"'=1+1,\"\"x\"\"\nline two\",")); // seen for what it is once the escape is gone
         REQUIRE(Text::contains(csv, "\"plain\","));
@@ -518,28 +524,28 @@ public:
             REQUIRE_MESSAGE(PlainText::clean(cut).find('\x1b') == std::string::npos, cut);
         }
 
-        FakeFleet f;
-        f.addMachines(1);
-        f.pageBytes = 3; // sequences cut by pages
-        f.machines[0].name = "we\x1b[1mb";
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, nasty);
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
+        FakeFleet fleet;
+        fleet.addMachines(1);
+        fleet.pageBytes = 3; // sequences cut by pages
+        fleet.machines[0].name = "we\x1b[1mb";
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, nasty);
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
 
         for (const auto format : { ResultFile::Format::Text, ResultFile::Format::Csv, ResultFile::Format::Json })
         {
             for (const char* bad : { "\x1b", "\xC2\x9B", "\x7F" })
             {
-                REQUIRE(!Text::contains(written(c.report(), *c.texts(), as(format)), bad));
+                REQUIRE(!Text::contains(written(collector.report(), *collector.texts(), as(format)), bad));
             }
         }
 
         ResultFile::Options raw = as(ResultFile::Format::Text);
         raw.raw = true;
-        REQUIRE(Text::contains(written(c.report(), *c.texts(), raw), nasty));
-        const auto doc =
-            Json::parse(written(c.report(), *c.texts(), as(ResultFile::Format::Json))); // JSON keeps the bytes, escaped
+        REQUIRE(Text::contains(written(collector.report(), *collector.texts(), raw), nasty));
+        const auto doc = Json::parse(written(collector.report(), *collector.texts(),
+                                             as(ResultFile::Format::Json))); // JSON keeps the bytes, escaped
         REQUIRE(doc);
         UPDRAFT_COMPARE((*doc)["format"].asString(), std::string("updraft-results"));
         UPDRAFT_COMPARE((*doc)["version"].asInt(), std::int64_t(1));
@@ -548,25 +554,25 @@ public:
 
     void installsAreJudgedByHowTheyEnded()
     {
-        FakeFleet f;
-        f.addMachines(7);
+        FakeFleet fleet;
+        fleet.addMachines(7);
 
-        for (auto& m : f.machines)
+        for (auto& m : fleet.machines)
         {
             m.product = "acme";
             m.installed = "1.0.0";
         }
 
-        f.machines[5].installed = "2.0.0";
-        FakeFleet::Command& cmd = f.all("cmd-1");
+        fleet.machines[5].installed = "2.0.0";
+        FakeFleet::Command& cmd = fleet.all("cmd-1");
         cmd.action = "install";
         cmd.subject = "acme";
         cmd.version = "2.0.0";
         const auto with = [&](int n, const char* install, const char* log)
         {
-            f.state("cmd-1", n, "applied", "", false);
-            f.commands["cmd-1"].results[FakeFleet::id(n)].fields.set("install", install);
-            f.commands["cmd-1"].results[FakeFleet::id(n)].out = log;
+            fleet.state("cmd-1", n, "applied", "", false);
+            fleet.commands["cmd-1"].results[FakeFleet::id(n)].fields.set("install", install);
+            fleet.commands["cmd-1"].results[FakeFleet::id(n)].out = log;
         };
 
         with(0, "succeeded", "Installing\n");
@@ -576,19 +582,19 @@ public:
 
         for (int i = 4; i < 7; ++i)
         {
-            f.state("cmd-1", i, "applied", "", true); // logs off: "applied" only says it took the job
+            fleet.state("cmd-1", i, "applied", "", true); // logs off: "applied" only says it took the job
         }
 
-        f.extra["/admin/rollout?product=acme&version=2.0.0&after=0"] =
+        fleet.extra["/admin/rollout?product=acme&version=2.0.0&after=0"] =
             *Json::parse(R"({"now":"2026-12-20T10:00:00Z","mark":1,"results":[{"machine":")" + FakeFleet::id(4) +
                          R"(","outcome":"failed","code":"health","at":"2026-12-20T10:00:00Z"},)"
                          R"({"machine":")" +
                          FakeFleet::id(6) + R"(","outcome":"succeeded","code":"","at":"2026-12-01T10:00:00Z"}]})");
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
         const auto text = [&](const char* name)
         {
-            return rowOf(c.report(), name).stateText();
+            return rowOf(collector.report(), name).stateText();
         };
 
         UPDRAFT_COMPARE(text("web001"), std::string("Succeeded"));
@@ -598,38 +604,38 @@ public:
         UPDRAFT_COMPARE(text("web006"), std::string("Succeeded (it reports 2.0.0)")); // from its version
         UPDRAFT_COMPARE(text("web007"),
                         std::string("Unconfirmed (taken; it still reports 1.0.0)")); // an older success is not this one
-        REQUIRE(!rowOf(c.report(), "web007").settled);
-        REQUIRE(Text::contains(rowOf(c.report(), "web005").textNote(), "install_logs is off"));
-        REQUIRE(!Groups::outputFirst(c.report()));
-        const auto g = Groups::byOutcome(c.report(), everyRow(c.report()));
+        REQUIRE(!rowOf(collector.report(), "web007").settled);
+        REQUIRE(Text::contains(rowOf(collector.report(), "web005").textNote(), "install_logs is off"));
+        REQUIRE(!Groups::outputFirst(collector.report()));
+        const auto found = Groups::byOutcome(collector.report(), everyRow(collector.report()));
         const auto hasLabel = [](const Group& x)
         {
             return x.label == "1 machine: Failed (rolled back), on 1.0.0";
         };
 
-        REQUIRE(std::ranges::any_of(g, hasLabel));
-        f.commands["cmd-1"].expired = true;
+        REQUIRE(std::ranges::any_of(found, hasLabel));
+        fleet.commands["cmd-1"].expired = true;
         with(3, "succeeded", "Installed\n");
-        f.round(c);
-        REQUIRE(c.report().complete());
-        UPDRAFT_COMPARE(rowOf(c.report(), "web007").state, State::Unconfirmed);
-        UPDRAFT_COMPARE(c.report().summary().count(State::Succeeded), 3);
+        fleet.round(collector);
+        REQUIRE(collector.report().complete());
+        UPDRAFT_COMPARE(rowOf(collector.report(), "web007").state, State::Unconfirmed);
+        UPDRAFT_COMPARE(collector.report().summary().count(State::Succeeded), 3);
     }
 
     // An action this build has never heard of: the summary, and its output if there is some.
     void unknownActionsGetTheSummary()
     {
-        FakeFleet f;
-        f.addMachines(3);
-        f.all("cmd-1").action = "desktop";
-        f.state("cmd-1", 0, "applied", "", true);
-        f.state("cmd-1", 1, "refused", "desktop-off", true);
-        f.done("cmd-1", 2, 0, "did it\n");
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        UPDRAFT_COMPARE(c.report().summary().outcomes(), std::string("2 succeeded, 1 refused"));
-        UPDRAFT_COMPARE(c.texts()->text(rowOf(c.report(), "web003").out, 100), std::string("did it\n"));
-        UPDRAFT_COMPARE(c.report().title, std::string("desktop"));
+        FakeFleet fakeFleet;
+        fakeFleet.addMachines(3);
+        fakeFleet.all("cmd-1").action = "desktop";
+        fakeFleet.state("cmd-1", 0, "applied", "", true);
+        fakeFleet.state("cmd-1", 1, "refused", "desktop-off", true);
+        fakeFleet.done("cmd-1", 2, 0, "did it\n");
+        Collector collector(fakeFleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fakeFleet.round(collector);
+        UPDRAFT_COMPARE(collector.report().summary().outcomes(), std::string("2 succeeded, 1 refused"));
+        UPDRAFT_COMPARE(collector.texts()->text(rowOf(collector.report(), "web003").out, 100), std::string("did it\n"));
+        UPDRAFT_COMPARE(collector.report().title, std::string("desktop"));
 
         for (const PushKind& k : PushKind::all())
         {
@@ -640,19 +646,19 @@ public:
     // The rings are the judge's own figures, whatever the rows look like.
     void aStagedRolloutCountsAsItsJudgeDoes()
     {
-        FakeFleet f;
-        f.addMachines(8);
-        f.machines[1].presence = "Offline";
-        rollout::Plan p;
-        p.id = "rollout-0123456789abcdef";
-        p.name = "Fix disks";
-        p.created = FakeFleet::at(0);
-        p.rings = { *rollout::PlanCodec::ringFromText("50%"), *rollout::PlanCodec::ringFromText("everyone") };
+        FakeFleet fakeFleet;
+        fakeFleet.addMachines(8);
+        fakeFleet.machines[1].presence = "Offline";
+        rollout::Plan plan;
+        plan.id = "rollout-0123456789abcdef";
+        plan.name = "Fix disks";
+        plan.created = FakeFleet::at(0);
+        plan.rings = { *rollout::PlanCodec::ringFromText("50%"), *rollout::PlanCodec::ringFromText("everyone") };
         rollout::CommandChange change;
         change.command.action = fleet::CommandAction::RunScript;
         change.command.script.interpreter = "sh";
         change.command.script.body = "true\n";
-        p.command = change;
+        plan.command = change;
         std::vector<std::string> first;
         std::vector<std::string> second;
 
@@ -661,11 +667,11 @@ public:
             (i < 5 ? first : second).push_back(FakeFleet::id(i));
         }
 
-        rollout::ApprovedRing a;
-        rollout::ApprovedRing b;
-        a.at = b.at = FakeFleet::at(0);
+        rollout::ApprovedRing ring;
+        rollout::ApprovedRing approvedRing;
+        ring.at = approvedRing.at = FakeFleet::at(0);
 
-        a.sends =
+        ring.sends =
         {
             {
                 "cmd-a",
@@ -674,7 +680,7 @@ public:
             }
         };
 
-        b.sends =
+        approvedRing.sends =
         {
             {
                 "cmd-b",
@@ -683,7 +689,7 @@ public:
             }
         };
 
-        p.approvedRings = { a, b };
+        plan.approvedRings = { ring, approvedRing };
         Json list = Json::Array{};
 
         for (const std::string& m : first)
@@ -691,7 +697,7 @@ public:
             list.push(m);
         }
 
-        f.commands["cmd-a"].targets = Json().set("machines", list);
+        fakeFleet.commands["cmd-a"].targets = Json().set("machines", list);
         list = Json(Json::Array{});
 
         for (const std::string& m : second)
@@ -699,18 +705,18 @@ public:
             list.push(m);
         }
 
-        f.commands["cmd-b"].targets = Json().set("machines", list);
-        f.done("cmd-a", 0, 0, "ok\n");
-        f.done("cmd-a", 1, 0, "ok\n"); // finished, offline since: the judge waits for it
-        f.done("cmd-a", 2, 1, "no\n");
-        f.state("cmd-a", 3, "failed", "cancelled", true);
-        f.done("cmd-b", 5, 0, "ok\n");
-        f.state("cmd-b", 6, "refused", "scripts-off", true);
+        fakeFleet.commands["cmd-b"].targets = Json().set("machines", list);
+        fakeFleet.done("cmd-a", 0, 0, "ok\n");
+        fakeFleet.done("cmd-a", 1, 0, "ok\n"); // finished, offline since: the judge waits for it
+        fakeFleet.done("cmd-a", 2, 1, "no\n");
+        fakeFleet.state("cmd-a", 3, "failed", "cancelled", true);
+        fakeFleet.done("cmd-b", 5, 0, "ok\n");
+        fakeFleet.state("cmd-b", 6, "refused", "scripts-off", true);
         Json results = Json::Array{};
 
         for (const char* cmd : { "cmd-a", "cmd-b" })
         {
-            for (const auto& [m, r] : f.commands[cmd].results)
+            for (const auto& [m, r] : fakeFleet.commands[cmd].results)
             {
                 results.push(Json()
                                  .set("machine", m)
@@ -727,45 +733,47 @@ public:
                                .set("mark", 7)
                                .set("results", results)
                                .set("commands", *Json::parse(R"(["cmd-a","cmd-b"])"));
-        f.extra[rollout::Evidence::path(p)] = reply;
-        Collector c(f.get(), { {}, p, true });
-        f.round(c);
-        const Report& r = c.report();
-        const auto seen = rollout::Evidence::read(p, reply, rollout::Inventory::fromJson(f.machineList()["machines"]));
+        fakeFleet.extra[rollout::Evidence::path(plan)] = reply;
+        Collector collector(fakeFleet.get(), { {}, plan, true });
+        fakeFleet.round(collector);
+        const Report& report = collector.report();
+        const auto seen =
+            rollout::Evidence::read(plan, reply, rollout::Inventory::fromJson(fakeFleet.machineList()["machines"]));
         REQUIRE(seen);
-        const auto v = rollout::Judge::evaluate(p, *seen);
-        REQUIRE(r.rings.size() == 2);
+        const auto evaluate = rollout::Judge::evaluate(plan, *seen);
+        REQUIRE(report.rings.size() == 2);
 
         for (std::size_t i = 0; i < 2; ++i)
         {
-            UPDRAFT_COMPARE(r.rings[i].healthy, v.rings[i].healthy);
-            UPDRAFT_COMPARE(r.rings[i].failed, v.rings[i].failed);
-            UPDRAFT_COMPARE(r.rings[i].refused, v.rings[i].refused);
-            UPDRAFT_COMPARE(r.rings[i].waiting, v.rings[i].waiting);
-            const Summary s = r.summary(int(i)); // and the rows say the same
-            UPDRAFT_COMPARE(s.count(State::Succeeded), v.rings[i].healthy);
-            UPDRAFT_COMPARE(s.count(State::Failed), v.rings[i].failed);
-            UPDRAFT_COMPARE(s.count(State::Refused), v.rings[i].refused);
-            UPDRAFT_COMPARE(s.machines - s.count(State::Succeeded) - s.count(State::Failed) - s.count(State::Refused),
-                            v.rings[i].waiting);
+            UPDRAFT_COMPARE(report.rings[i].healthy, evaluate.rings[i].healthy);
+            UPDRAFT_COMPARE(report.rings[i].failed, evaluate.rings[i].failed);
+            UPDRAFT_COMPARE(report.rings[i].refused, evaluate.rings[i].refused);
+            UPDRAFT_COMPARE(report.rings[i].waiting, evaluate.rings[i].waiting);
+            const Summary summary = report.summary(int(i)); // and the rows say the same
+            UPDRAFT_COMPARE(summary.count(State::Succeeded), evaluate.rings[i].healthy);
+            UPDRAFT_COMPARE(summary.count(State::Failed), evaluate.rings[i].failed);
+            UPDRAFT_COMPARE(summary.count(State::Refused), evaluate.rings[i].refused);
+            UPDRAFT_COMPARE(summary.machines - summary.count(State::Succeeded) - summary.count(State::Failed) -
+                                summary.count(State::Refused),
+                            evaluate.rings[i].waiting);
         }
 
-        UPDRAFT_COMPARE(r.rings[0].waiting, 3);
-        UPDRAFT_COMPARE(rowOf(r, "web002").stateText(), std::string("Unconfirmed (waiting: offline)"));
-        UPDRAFT_COMPARE(rowOf(r, "web006").ring, 1);
-        UPDRAFT_COMPARE(r.title, std::string("Fix disks"));
-        REQUIRE(Text::contains(ResultFile::summaryText(r), "3 waiting"));
-        REQUIRE(Text::contains(ResultFile::summaryText(r, 1), "Ring 2"));
-        REQUIRE(!Text::contains(ResultFile::summaryText(r, 1), "Ring 1"));
+        UPDRAFT_COMPARE(report.rings[0].waiting, 3);
+        UPDRAFT_COMPARE(rowOf(report, "web002").stateText(), std::string("Unconfirmed (waiting: offline)"));
+        UPDRAFT_COMPARE(rowOf(report, "web006").ring, 1);
+        UPDRAFT_COMPARE(report.title, std::string("Fix disks"));
+        REQUIRE(Text::contains(ResultFile::summaryText(report), "3 waiting"));
+        REQUIRE(Text::contains(ResultFile::summaryText(report, 1), "Ring 2"));
+        REQUIRE(!Text::contains(ResultFile::summaryText(report, 1), "Ring 1"));
     }
 
     // A version is rolled out by percentage: whoever is silent has no name here, and is waited for all the same.
     void aVersionRolloutIsNotCompleteWhileItsJudgeWaits()
     {
-        FakeFleet f;
-        f.addMachines(10);
+        FakeFleet fleet;
+        fleet.addMachines(10);
 
-        for (auto& m : f.machines)
+        for (auto& m : fleet.machines)
         {
             m.product = "acme";
             m.installed = "1.0.0";
@@ -773,19 +781,19 @@ public:
 
         for (int i = 0; i < 3; ++i)
         {
-            f.machines[std::size_t(i)].installed = "2.0.0";
+            fleet.machines[std::size_t(i)].installed = "2.0.0";
         }
 
-        rollout::Plan p;
-        p.id = "rollout-0123456789abcdef";
-        p.name = "acme 2.0.0";
-        p.created = FakeFleet::at(0);
-        p.version = rollout::VersionChange{ "acme", "2.0.0", "stable", "/x" };
-        p.rings = { *rollout::PlanCodec::ringFromText("everyone") };
+        rollout::Plan plan;
+        plan.id = "rollout-0123456789abcdef";
+        plan.name = "acme 2.0.0";
+        plan.created = FakeFleet::at(0);
+        plan.version = rollout::VersionChange{ "acme", "2.0.0", "stable", "/x" };
+        plan.rings = { *rollout::PlanCodec::ringFromText("everyone") };
         rollout::ApprovedRing ring;
         ring.at = FakeFleet::at(0);
         ring.mark = 5;
-        p.approvedRings = { ring };
+        plan.approvedRings = { ring };
         const auto answers = [&](int n)
         {
             Json results = Json::Array{};
@@ -800,84 +808,84 @@ public:
                                  .set("at", "2026-12-20T10:00:05Z"));
             }
 
-            f.extra[rollout::Evidence::path(p)] =
+            fleet.extra[rollout::Evidence::path(plan)] =
                 Json().set("now", "2026-12-20T10:01:00Z").set("mark", 7).set("results", results);
         };
 
         answers(0);
-        Collector none(f.get(), { {}, p, true });
-        f.round(none);
+        Collector none(fleet.get(), { {}, plan, true });
+        fleet.round(none);
         REQUIRE(!none.report().complete());
         UPDRAFT_COMPARE(none.report().exitCode(), Report::kNoAnswer);
         answers(3);
-        Collector c(f.get(), { {}, p, true });
-        f.round(c);
-        const Report& r = c.report();
-        UPDRAFT_COMPARE(r.rows.size(), std::size_t(3));
-        UPDRAFT_COMPARE(r.rings[0].healthy, 3);
-        UPDRAFT_COMPARE(r.rings[0].waiting, 7);
-        REQUIRE(!r.complete());
-        UPDRAFT_COMPARE(r.exitCode(), Report::kNoAnswer);
-        REQUIRE_MESSAGE(Text::contains(r.summary().progress(), "3 of 3 finished"), r.summary().progress());
-        REQUIRE_MESSAGE(Text::contains(r.summary().progress(), "7 more waiting"), r.summary().progress());
-        REQUIRE(Text::contains(ResultFile::summaryText(r), "PARTIAL"));
+        Collector collector(fleet.get(), { {}, plan, true });
+        fleet.round(collector);
+        const Report& report = collector.report();
+        UPDRAFT_COMPARE(report.rows.size(), std::size_t(3));
+        UPDRAFT_COMPARE(report.rings[0].healthy, 3);
+        UPDRAFT_COMPARE(report.rings[0].waiting, 7);
+        REQUIRE(!report.complete());
+        UPDRAFT_COMPARE(report.exitCode(), Report::kNoAnswer);
+        REQUIRE_MESSAGE(Text::contains(report.summary().progress(), "3 of 3 finished"), report.summary().progress());
+        REQUIRE_MESSAGE(Text::contains(report.summary().progress(), "7 more waiting"), report.summary().progress());
+        REQUIRE(Text::contains(ResultFile::summaryText(report), "PARTIAL"));
 
-        for (auto& m : f.machines)
+        for (auto& m : fleet.machines)
         {
             m.installed = "2.0.0";
         }
 
         answers(10);
-        f.round(c);
-        REQUIRE_MESSAGE(c.report().complete(), c.report().summary().progress());
-        UPDRAFT_COMPARE(c.report().exitCode(), 0);
+        fleet.round(collector);
+        REQUIRE_MESSAGE(collector.report().complete(), collector.report().summary().progress());
+        UPDRAFT_COMPARE(collector.report().exitCode(), 0);
 
         // over: whoever never came is no longer waited for
         for (std::size_t i = 3; i < 10; ++i)
         {
-            f.machines[i].installed = "1.0.0";
+            fleet.machines[i].installed = "1.0.0";
         }
 
         answers(3);
-        p.finished = FakeFleet::at(60);
-        Collector over(f.get(), { {}, p, true });
-        f.round(over);
+        plan.finished = FakeFleet::at(60);
+        Collector over(fleet.get(), { {}, plan, true });
+        fleet.round(over);
         REQUIRE(over.report().complete());
     }
 
     // Until its text is here a row says so; nobody can copy an empty text as what a machine printed.
     void outputOnItsWayIsNotOutput()
     {
-        FakeFleet f;
-        f.addMachines(20);
-        f.all("cmd-1");
+        FakeFleet fleet;
+        fleet.addMachines(20);
+        fleet.all("cmd-1");
 
         for (int i = 0; i < 20; ++i)
         {
-            f.done("cmd-1", i, 0, "out " + std::to_string(i) + "\n");
+            fleet.done("cmd-1", i, 0, "out " + std::to_string(i) + "\n");
         }
 
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
         int fetching = 0;
-        c.onChanged = [&]
+        collector.onChanged = [&]
         {
-            for (const Row& r : c.report().rows)
+            for (const Row& r : collector.report().rows)
             {
                 REQUIRE((!r.hasText() || !r.out.empty()));
                 fetching += r.text == Row::Text::Fetching;
             }
         };
 
-        f.round(c);
+        fleet.round(collector);
         REQUIRE(fetching > 20);
 
-        for (const Row& r : c.report().rows)
+        for (const Row& r : collector.report().rows)
         {
             UPDRAFT_COMPARE(r.text, Row::Text::Complete);
         }
 
-        Collector brief(f.get(), { { "cmd-1" }, std::nullopt, false }); // without output: said, not shown as empty
-        f.round(brief);
+        Collector brief(fleet.get(), { { "cmd-1" }, std::nullopt, false }); // without output: said, not shown as empty
+        fleet.round(brief);
         UPDRAFT_COMPARE(brief.report().rows[0].text, Row::Text::NotFetched);
     }
 
@@ -886,120 +894,120 @@ public:
         const std::vector<std::string> paths{ "/admin/machines", "/admin/commands", "/admin/commands/cmd-1/machines" };
         for (const std::string& bad : paths)
         {
-            FakeFleet f;
-            f.addMachines(3);
-            f.all("cmd-1");
-            f.done("cmd-1", 0, 0, "ok\n"); // the only one that answered: without the list it would look like all
-            f.failing[bad] = 500;
-            Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-            f.round(c);
-            REQUIRE_MESSAGE(!c.report().complete(), bad);
-            REQUIRE_MESSAGE(c.report().rows.empty(), bad);
-            REQUIRE_MESSAGE(Text::contains(c.problem(), "error (500)"), bad);
-            f.failing.clear();
-            f.round(c);
-            UPDRAFT_COMPARE(c.report().summary().finished, 1);
-            UPDRAFT_COMPARE(c.problem(), std::string());
+            FakeFleet fleet;
+            fleet.addMachines(3);
+            fleet.all("cmd-1");
+            fleet.done("cmd-1", 0, 0, "ok\n"); // the only one that answered: without the list it would look like all
+            fleet.failing[bad] = 500;
+            Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+            fleet.round(collector);
+            REQUIRE_MESSAGE(!collector.report().complete(), bad);
+            REQUIRE_MESSAGE(collector.report().rows.empty(), bad);
+            REQUIRE_MESSAGE(Text::contains(collector.problem(), "error (500)"), bad);
+            fleet.failing.clear();
+            fleet.round(collector);
+            UPDRAFT_COMPARE(collector.report().summary().finished, 1);
+            UPDRAFT_COMPARE(collector.problem(), std::string());
         }
 
-        FakeFleet f; // an output that fails is fetched again
-        f.addMachines(1);
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, "ok\n");
-        f.failing["/admin/commands/cmd-1/output?machine=" + FakeFleet::id(0) + "&after=0"] = 502;
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        UPDRAFT_COMPARE(c.report().rows[0].text, Row::Text::NotFetched);
-        REQUIRE(!c.problem().empty());
-        f.failing.clear();
-        f.round(c);
-        UPDRAFT_COMPARE(c.report().rows[0].text, Row::Text::Complete);
+        FakeFleet fleet; // an output that fails is fetched again
+        fleet.addMachines(1);
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, "ok\n");
+        fleet.failing["/admin/commands/cmd-1/output?machine=" + FakeFleet::id(0) + "&after=0"] = 502;
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        UPDRAFT_COMPARE(collector.report().rows[0].text, Row::Text::NotFetched);
+        REQUIRE(!collector.problem().empty());
+        fleet.failing.clear();
+        fleet.round(collector);
+        UPDRAFT_COMPARE(collector.report().rows[0].text, Row::Text::Complete);
     }
 
     void aRollbackThatWaitsItsTurnIsNotOver()
     {
-        FakeFleet f;
-        f.addMachines(2);
-        auto& c1 = f.all("cmd-1");
+        FakeFleet fleet;
+        fleet.addMachines(2);
+        auto& c1 = fleet.all("cmd-1");
         c1.action = "rollback";
         c1.subject = "acme";
-        f.state("cmd-1", 0, "applied", "", false); // taken, its log still to come
-        f.state("cmd-1", 1, "applied", "", true);  // logs off: nothing more will come
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        REQUIRE(!rowOf(c.report(), "web001").settled);
-        REQUIRE(rowOf(c.report(), "web002").settled);
-        UPDRAFT_COMPARE(rowOf(c.report(), "web002").state, State::Unconfirmed);
-        f.commands["cmd-1"].results[FakeFleet::id(0)].fields.set("install", "succeeded");
-        f.round(c);
-        UPDRAFT_COMPARE(rowOf(c.report(), "web001").state, State::Succeeded);
+        fleet.state("cmd-1", 0, "applied", "", false); // taken, its log still to come
+        fleet.state("cmd-1", 1, "applied", "", true);  // logs off: nothing more will come
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        REQUIRE(!rowOf(collector.report(), "web001").settled);
+        REQUIRE(rowOf(collector.report(), "web002").settled);
+        UPDRAFT_COMPARE(rowOf(collector.report(), "web002").state, State::Unconfirmed);
+        fleet.commands["cmd-1"].results[FakeFleet::id(0)].fields.set("install", "succeeded");
+        fleet.round(collector);
+        UPDRAFT_COMPARE(rowOf(collector.report(), "web001").state, State::Succeeded);
     }
 
     // Retention answers 200 with "removed" and empty lists.
     void aRemovedCommandIsSaidToBeRemoved()
     {
-        FakeFleet f;
-        f.addMachines(2);
-        f.extra["/admin/commands/cmd-1/machines"] = *Json::parse(
+        FakeFleet fleet;
+        fleet.addMachines(2);
+        fleet.extra["/admin/commands/cmd-1/machines"] = *Json::parse(
             R"({"ok":true,"removed":{"at":"2026-12-20T10:00:00Z","reason":"age","days":30},"machines":[],"chunks":[]})");
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        REQUIRE(c.refused());
-        REQUIRE_MESSAGE(Text::contains(c.problem(), "removed that command"), c.problem());
-        REQUIRE(!c.report().complete());
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        REQUIRE(collector.refused());
+        REQUIRE_MESSAGE(Text::contains(collector.problem(), "removed that command"), collector.problem());
+        REQUIRE(!collector.report().complete());
     }
 
     void aServerThatRestartsIsAskedAgain()
     {
-        FakeFleet f;
-        f.addMachines(2);
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, "ok\n");
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        UPDRAFT_COMPARE(c.report().summary().finished, 1);
-        f.status = 0;
-        f.done("cmd-1", 1, 0, "ok\n");
-        f.round(c);
-        UPDRAFT_COMPARE(c.report().summary().finished, 1); // the last report stands
-        REQUIRE(Text::contains(c.problem(), "can't reach"));
-        REQUIRE(!c.refused());
-        f.status = 500;
-        f.round(c);
-        UPDRAFT_COMPARE(c.report().summary().finished, 1);
-        f.status = 200;
-        f.round(c);
-        REQUIRE(c.report().complete());
-        UPDRAFT_COMPARE(c.problem(), std::string());
-        f.status = 401;
-        f.round(c);
-        REQUIRE(c.refused());
-        Collector none(f.get(), { { "cmd-9" }, std::nullopt, true });
-        f.status = 200;
-        f.round(none);
+        FakeFleet fleet;
+        fleet.addMachines(2);
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, "ok\n");
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        UPDRAFT_COMPARE(collector.report().summary().finished, 1);
+        fleet.status = 0;
+        fleet.done("cmd-1", 1, 0, "ok\n");
+        fleet.round(collector);
+        UPDRAFT_COMPARE(collector.report().summary().finished, 1); // the last report stands
+        REQUIRE(Text::contains(collector.problem(), "can't reach"));
+        REQUIRE(!collector.refused());
+        fleet.status = 500;
+        fleet.round(collector);
+        UPDRAFT_COMPARE(collector.report().summary().finished, 1);
+        fleet.status = 200;
+        fleet.round(collector);
+        REQUIRE(collector.report().complete());
+        UPDRAFT_COMPARE(collector.problem(), std::string());
+        fleet.status = 401;
+        fleet.round(collector);
+        REQUIRE(collector.refused());
+        Collector none(fleet.get(), { { "cmd-9" }, std::nullopt, true });
+        fleet.status = 200;
+        fleet.round(none);
         REQUIRE(none.refused());
         REQUIRE(Text::contains(none.problem(), "does not have that command"));
 
         {
             // gone before the answers come
-            Collector gone(f.get(), { { "cmd-1" }, std::nullopt, true });
+            Collector gone(fleet.get(), { { "cmd-1" }, std::nullopt, true });
             gone.poll();
         }
 
-        f.run();
+        fleet.run();
     }
 
     void fiveHundredMachinesStayQuickAndSmall()
     {
-        FakeFleet f;
-        f.addMachines(500);
-        f.all("cmd-1");
+        FakeFleet fleet;
+        fleet.addMachines(500);
+        fleet.all("cmd-1");
 
         const std::string common(200 * 1024, 'x');
         for (int i = 0; i < 500; ++i)
         {
-            f.done("cmd-1", i, i % 50 == 0 ? 1 : 0,
-                   (i % 5 == 0 ? std::to_string(i) : std::string("same")) + common + "\n");
+            fleet.done("cmd-1", i, i % 50 == 0 ? 1 : 0,
+                       (i % 5 == 0 ? std::to_string(i) : std::string("same")) + common + "\n");
         }
 
 #ifndef _WIN32
@@ -1007,23 +1015,24 @@ public:
         getrusage(RUSAGE_SELF, &before);
 #endif
         const auto begin = std::chrono::steady_clock::now();
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
-        REQUIRE(c.report().complete());
-        REQUIRE_MESSAGE(f.mostOpen <= Collector::kParallel, f.mostOpen);
-        const auto g = Groups::byOutput(c.report(), everyRow(c.report()), *c.texts(), { true, true, {} });
-        UPDRAFT_COMPARE(g.size(), std::size_t(101));
-        UPDRAFT_COMPARE(g[0].rows.size(), std::size_t(400));
-        UPDRAFT_COMPARE(c.texts()->count(), 101);
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
+        REQUIRE(collector.report().complete());
+        REQUIRE_MESSAGE(fleet.mostOpen <= Collector::kParallel, fleet.mostOpen);
+        const auto found =
+            Groups::byOutput(collector.report(), everyRow(collector.report()), *collector.texts(), { true, true, {} });
+        UPDRAFT_COMPARE(found.size(), std::size_t(101));
+        UPDRAFT_COMPARE(found[0].rows.size(), std::size_t(400));
+        UPDRAFT_COMPARE(collector.texts()->count(), 101);
         std::int64_t bytes = 0;
-        ResultFile::Options o = as(ResultFile::Format::Csv);
+        ResultFile::Options options = as(ResultFile::Format::Csv);
         const auto why = [&bytes](std::string_view s)
         {
             bytes += std::int64_t(s.size());
             return true;
         };
 
-        REQUIRE(ResultFile::write(c.report(), *c.texts(), o, why));
+        REQUIRE(ResultFile::write(collector.report(), *collector.texts(), options, why));
         REQUIRE(bytes > 100'000'000);
         const auto ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
@@ -1043,16 +1052,17 @@ public:
 
     void aSavedFileIsTheOwnersAlone()
     {
-        FakeFleet f;
-        f.addMachines(1);
-        f.all("cmd-1");
-        f.done("cmd-1", 0, 0, "secret\n");
-        Collector c(f.get(), { { "cmd-1" }, std::nullopt, true });
-        f.round(c);
+        FakeFleet fleet;
+        fleet.addMachines(1);
+        fleet.all("cmd-1");
+        fleet.done("cmd-1", 0, 0, "secret\n");
+        Collector collector(fleet.get(), { { "cmd-1" }, std::nullopt, true });
+        fleet.round(collector);
         ::updraft::test::TempDir dir;
         const std::string path = dir.path() + "/r.txt";
         std::string why;
-        REQUIRE_MESSAGE(ResultFile::save(path, c.report(), *c.texts(), as(ResultFile::Format::Text), &why), why);
+        REQUIRE_MESSAGE(
+            ResultFile::save(path, collector.report(), *collector.texts(), as(ResultFile::Format::Text), &why), why);
         REQUIRE(Text::contains(*base::Fs::readFile(path, 10000), "secret"));
 #ifndef _WIN32
         struct stat st{};
@@ -1060,8 +1070,8 @@ public:
         UPDRAFT_COMPARE(int(st.st_mode & 0777), 0600);
 #endif
         REQUIRE(!base::Fs::existsAny(path + ".part"));
-        REQUIRE(!ResultFile::save(dir.path() + "/no/such/r.txt", c.report(), *c.texts(), as(ResultFile::Format::Text),
-                                  &why));
+        REQUIRE(!ResultFile::save(dir.path() + "/no/such/r.txt", collector.report(), *collector.texts(),
+                                  as(ResultFile::Format::Text), &why));
         REQUIRE(!why.empty());
         // the store reads only what it wrote
         const auto out = [](std::string_view)
@@ -1069,16 +1079,16 @@ public:
             return true;
         };
 
-        REQUIRE(!c.texts()->read("../../etc/hosts", out));
-        REQUIRE(c.texts()->contains(c.report().rows[0].out, "SECRET"));
-        REQUIRE(!c.texts()->contains(c.report().rows[0].out, "secrets"));
+        REQUIRE(!collector.texts()->read("../../etc/hosts", out));
+        REQUIRE(collector.texts()->contains(collector.report().rows[0].out, "SECRET"));
+        REQUIRE(!collector.texts()->contains(collector.report().rows[0].out, "secrets"));
     }
 
     void answersOfTheWrongShapeAreJustNotKnown()
     {
-        Sources s;
+        Sources sources;
 
-        s.commands =
+        sources.commands =
         {
             {
                 "cmd-1",
@@ -1087,11 +1097,12 @@ public:
             }
         };
 
-        s.machines = *Json::parse(R"([{"id":1},null,{"id":"abcdef0123456789","products":"x","host_groups":[1]}])");
-        const Report r = Report::read(s);
-        REQUIRE(r.rows.size() == 1);
-        UPDRAFT_COMPARE(r.rows[0].state, State::NoAnswer);
-        REQUIRE(!r.complete());
+        sources.machines =
+            *Json::parse(R"([{"id":1},null,{"id":"abcdef0123456789","products":"x","host_groups":[1]}])");
+        const Report report = Report::read(sources);
+        REQUIRE(report.rows.size() == 1);
+        UPDRAFT_COMPARE(report.rows[0].state, State::NoAnswer);
+        REQUIRE(!report.complete());
         REQUIRE(Report::read({}).rows.empty());
         UPDRAFT_COMPARE(Report::read({}).exitCode(), Report::kNoAnswer); // nothing asked is not a success
     }

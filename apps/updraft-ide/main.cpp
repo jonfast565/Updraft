@@ -21,11 +21,11 @@ int main(int argc, char** argv)
     QGuiApplication::setDesktopFileName("updraft-ide"); // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::ideIcon());
-    QCommandLineParser p;
-    p.addHelpOption();
-    p.addVersionOption();
-    p.addPositionalArgument("script", "Scripts to open", "[script.uds...]");
-    p.process(app);
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument("script", "Scripts to open", "[script.uds...]");
+    parser.process(app);
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     QSettings settings;
@@ -35,7 +35,7 @@ int main(int argc, char** argv)
     QObject::connect(&window, &ide_ui::IdeWindow::quitRequested, window.window(), &QWindow::close);
     window.show();
 
-    for (const QString& file : p.positionalArguments())
+    for (const QString& file : parser.positionalArguments())
     {
         window.tabs()->open(QFileInfo(file).absoluteFilePath());
     }

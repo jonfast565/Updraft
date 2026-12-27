@@ -28,9 +28,9 @@ class MfDecoder final : public Decoder
 public:
     static bool offered()
     {
-        ComPtr<IMFTransform> t;
+        ComPtr<IMFTransform> com;
         return Mf::ready() &&
-               SUCCEEDED(CoCreateInstance(CLSID_CMSH264DecoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&t)));
+               SUCCEEDED(CoCreateInstance(CLSID_CMSH264DecoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&com)));
     }
 
     ImagePtr decode(const Packet& p, std::string* err) override;

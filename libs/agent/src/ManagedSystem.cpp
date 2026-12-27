@@ -74,14 +74,14 @@ std::string ManagedSystem::act(ServiceOp op, const std::string& name)
 
 bool ManagedSystem::done(ServiceOp op, const Seen& before, const Seen& now)
 {
-    const ServiceState s = now.service.state;
-    const bool up = s == ServiceState::Running || s == ServiceState::Finished;
+    const ServiceState state = now.service.state;
+    const bool up = state == ServiceState::Running || state == ServiceState::Finished;
     switch (op)
     {
     case ServiceOp::Start:
         return up;
     case ServiceOp::Stop:
-        return s == ServiceState::Stopped || s == ServiceState::Failed || (up && now.run != before.run);
+        return state == ServiceState::Stopped || state == ServiceState::Failed || (up && now.run != before.run);
     case ServiceOp::Restart:
         return up && now.run != before.run;
     case ServiceOp::Enable:
@@ -110,14 +110,14 @@ std::string ManagedSystem::settle(ServiceOp op, const Seen& before)
 
             m_tools.pause(std::chrono::milliseconds(1500)); // the second look
             now = look(before.service.name);
-            const ServiceState s = now.service.state;
+            const ServiceState state = now.service.state;
 
             if (op == ServiceOp::Stop)
             {
-                return s == ServiceState::Running || s == ServiceState::Busy ? "comes-back" : "";
+                return state == ServiceState::Running || state == ServiceState::Busy ? "comes-back" : "";
             }
 
-            return s == ServiceState::Failed || s == ServiceState::Stopped ? "did-not-stay" : "";
+            return state == ServiceState::Failed || state == ServiceState::Stopped ? "did-not-stay" : "";
         }
 
         if (op != ServiceOp::Stop && now.service.state == ServiceState::Failed && now.run != before.run)

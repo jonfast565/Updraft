@@ -36,59 +36,59 @@ std::optional<fs::path> PayloadDisk::toDisk(const std::string& name)
 
 std::string PayloadDisk::canonical(const std::string& path)
 {
-    const auto p = toDisk(path);
+    const auto onDisk = toDisk(path);
     std::error_code ec;
-    const fs::path c = p ? fs::canonical(*p, ec) : fs::path();
-    return !p || ec ? std::string() : fromDisk(c);
+    const fs::path canonical = onDisk ? fs::canonical(*onDisk, ec) : fs::path();
+    return !onDisk || ec ? std::string() : fromDisk(canonical);
 }
 
 bool PayloadDisk::isFile(const std::string& path)
 {
     std::error_code ec;
-    const auto p = toDisk(path);
-    return p && fs::is_regular_file(*p, ec);
+    const auto onDisk = toDisk(path);
+    return onDisk && fs::is_regular_file(*onDisk, ec);
 }
 
 bool PayloadDisk::isDir(const std::string& path)
 {
     std::error_code ec;
-    const auto p = toDisk(path);
-    return p && fs::is_directory(*p, ec);
+    const auto onDisk = toDisk(path);
+    return onDisk && fs::is_directory(*onDisk, ec);
 }
 
 bool PayloadDisk::isSymLink(const std::string& path)
 {
     std::error_code ec;
-    const auto p = toDisk(path);
-    return p && fs::is_symlink(fs::symlink_status(*p, ec));
+    const auto onDisk = toDisk(path);
+    return onDisk && fs::is_symlink(fs::symlink_status(*onDisk, ec));
 }
 
 bool PayloadDisk::ownerCanExecute(const std::string& path)
 {
     std::error_code ec;
-    const auto p = toDisk(path);
+    const auto onDisk = toDisk(path);
 
-    if (!p)
+    if (!onDisk)
     {
         return false;
     }
 
-    const fs::file_status s = fs::status(*p, ec);
-    return !ec && base::Fs::ownerCanExecute(*p, s);
+    const fs::file_status status = fs::status(*onDisk, ec);
+    return !ec && base::Fs::ownerCanExecute(*onDisk, status);
 }
 
 std::vector<std::string> PayloadDisk::list(const std::string& dir)
 {
     std::vector<std::string> names;
-    const auto p = toDisk(dir);
+    const auto onDisk = toDisk(dir);
 
-    if (!p)
+    if (!onDisk)
     {
         return names;
     }
 
     std::error_code ec;
-    for (fs::directory_iterator it(*p, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end;
+    for (fs::directory_iterator it(*onDisk, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end;
          it.increment(ec))
     {
         names.push_back(fromDisk(it->path().filename()));
@@ -106,12 +106,12 @@ void PayloadDisk::walk(const std::string& dir, std::vector<std::string>* out, in
 
     for (const std::string& name : list(dir))
     {
-        const std::string p = dir + '/' + name;
-        out->push_back(p);
+        const std::string text = dir + '/' + name;
+        out->push_back(text);
 
-        if (isDir(p) && !isSymLink(p))
+        if (isDir(text) && !isSymLink(text))
         {
-            walk(p, out, depth + 1);
+            walk(text, out, depth + 1);
         }
     }
 }

@@ -51,10 +51,10 @@ void ExceptionForm::setUntil(const QString& u)
 
 QString ExceptionForm::judge(const QString& reason, const QString& until)
 {
-    fleet::RuleException e;
+    fleet::RuleException exception;
     std::string why;
     const base::Json body = base::Json().set("reason", reason.toStdString()).set("until", until.toStdString());
-    return fleet::RuleException::read(body, base::Time::now(), &e, &why) ? QString() : RuleForm::said(why);
+    return fleet::RuleException::read(body, base::Time::now(), &exception, &why) ? QString() : RuleForm::said(why);
 }
 
 QString ExceptionForm::reasonProblem() const

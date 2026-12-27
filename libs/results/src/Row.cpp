@@ -153,14 +153,14 @@ const std::vector<State>& Row::states()
 {
     static const std::vector<State> all = []
     {
-        std::vector<State> v;
+        std::vector<State> states;
 
         for (const StateName& s : kStates)
         {
-            v.push_back(s.state);
+            states.push_back(s.state);
         }
 
-        return v;
+        return states;
     }();
     return all;
 }

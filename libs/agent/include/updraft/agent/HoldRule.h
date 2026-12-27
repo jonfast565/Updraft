@@ -36,13 +36,13 @@ public:
         const bool same = !oldVersion.empty() && oldVersion == newVersion;
         const bool ahead = fetchedAhead(newReason);
         const bool oldAhead = fetchedAhead(oldReason);
-        Merge m;
+        Merge currentMerge;
         // a package fetched ahead of time never replaces the release that is waiting for this machine's own target
-        m.keepOld = ahead && !oldVersion.empty() && !same && !oldAhead;
+        currentMerge.keepOld = ahead && !oldVersion.empty() && !same && !oldAhead;
         // once a package fetched ahead becomes this machine's update, its waiting time starts then
-        m.keepSince = same && !(oldAhead && !ahead);
-        m.keepApproval = same;
-        return m;
+        currentMerge.keepSince = same && !(oldAhead && !ahead);
+        currentMerge.keepApproval = same;
+        return currentMerge;
     }
 };
 

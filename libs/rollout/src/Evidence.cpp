@@ -19,32 +19,32 @@ using Outcome = Answer::Outcome;
 
 std::string Evidence::path(const Plan& p)
 {
-    const auto q = [](const std::string& s)
+    const auto one = [](const std::string& s)
     {
         return base::Url::percentEncode(s);
     };
 
     if (!p.version)
     {
-        return "/admin/rollout?commands=" + q(base::Text::join(p.commandIds(), ","));
+        return "/admin/rollout?commands=" + one(base::Text::join(p.commandIds(), ","));
     }
 
-    return "/admin/rollout?product=" + q(p.version->product) + "&version=" + q(p.version->version) +
+    return "/admin/rollout?product=" + one(p.version->product) + "&version=" + one(p.version->version) +
            "&after=" + std::to_string(p.started() ? p.approvedRings.front().mark : 0);
 }
 
 // An install that ended. The ring is the one that was open when the machine first tried, and never changes.
 Answer Evidence::versionAnswer(const Plan& p, const Json& r, const Inventory& inv)
 {
-    Answer a;
-    a.machine = r["machine"].asString();
+    Answer answer;
+    answer.machine = r["machine"].asString();
 
     const std::int64_t first = r["first"].asInt();
     for (std::size_t i = 0; i < p.approvedRings.size(); ++i)
     {
         if (first > p.approvedRings[i].mark)
         {
-            a.ring = int(i);
+            answer.ring = int(i);
         }
     }
 
@@ -53,91 +53,91 @@ Answer Evidence::versionAnswer(const Plan& p, const Json& r, const Inventory& in
 
     if (code == "cancelled")
     {
-        a.detail = "cancelled";
-        return a;
+        answer.detail = "cancelled";
+        return answer;
     }
 
     if (outcome == "failed" || outcome == "rolledback")
     {
-        a.outcome = Outcome::Failed;
-        a.detail = outcome == "rolledback" ? "rolled back" : code;
-        return a;
+        answer.outcome = Outcome::Failed;
+        answer.detail = outcome == "rolledback" ? "rolled back" : code;
+        return answer;
     }
 
     if (outcome != "succeeded")
     {
-        a.detail = outcome;
-        return a;
+        answer.detail = outcome;
+        return answer;
     }
 
-    const Inventory::Machine* m = inv.find(a.machine);
+    const Inventory::Machine* machine = inv.find(answer.machine);
 
-    if (!m || m->offline)
+    if (!machine || machine->offline)
     {
-        a.detail = "offline";
-        return a;
+        answer.detail = "offline";
+        return answer;
     }
 
-    const auto have = m->products.find(p.version->product);
-    if (have != m->products.end())
+    const auto have = machine->products.find(p.version->product);
+    if (have != machine->products.end())
     {
         const auto installed = base::Version::parse(have->second.installed);
         const auto want = base::Version::parse(p.version->version);
         if (!installed || !want || *installed != *want)
         {
-            a.detail = "no longer on this version";
-            return a;
+            answer.detail = "no longer on this version";
+            return answer;
         }
     }
 
-    a.outcome = Outcome::Healthy;
-    return a;
+    answer.outcome = Outcome::Healthy;
+    return answer;
 }
 
 // A command's result. "applied" alone only says the agent took it; a job is healthy when its final result is.
 Answer Evidence::commandAnswer(const Plan& p, const Json& r, const Inventory& inv)
 {
-    Answer a;
-    a.machine = r["machine"].asString();
-    a.ring = p.ringOf(r["command"].asString(), a.machine);
+    Answer answer;
+    answer.machine = r["machine"].asString();
+    answer.ring = p.ringOf(r["command"].asString(), answer.machine);
     const std::string& outcome = r["outcome"].asString();
     const std::string& code = r["code"].asString();
 
     if (outcome == "refused")
     {
-        a.outcome = Outcome::Refused;
-        a.detail = code;
-        return a;
+        answer.outcome = Outcome::Refused;
+        answer.detail = code;
+        return answer;
     }
 
     if (code == "cancelled")
     {
-        a.detail = code;
-        return a;
+        answer.detail = code;
+        return answer;
     }
 
     if (outcome == "failed")
     {
-        a.outcome = Outcome::Failed;
-        a.detail = code;
-        return a;
+        answer.outcome = Outcome::Failed;
+        answer.detail = code;
+        return answer;
     }
 
     if (outcome != "applied" || !r["final"].asBool(false))
     {
-        a.detail = code.empty() ? "running" : code;
-        return a;
+        answer.detail = code.empty() ? "running" : code;
+        return answer;
     }
 
-    const Inventory::Machine* m = inv.find(a.machine);
-    if (!m || m->offline)
+    const Inventory::Machine* machine = inv.find(answer.machine);
+    if (!machine || machine->offline)
     {
-        a.detail = "offline";
-        return a;
+        answer.detail = "offline";
+        return answer;
     }
 
-    a.outcome = Outcome::Healthy;
-    return a;
+    answer.outcome = Outcome::Healthy;
+    return answer;
 }
 
 // How many machines each signed ring was for. A host group's are known by name; a percentage's only the agents know, so
@@ -195,7 +195,7 @@ void Evidence::versionReach(const Plan& p, const Inventory& inv, Observation* o)
 
 std::optional<Observation> Evidence::read(const Plan& p, const Json& reply, const Inventory& inv, std::string* why)
 {
-    Observation o;
+    Observation observation;
     const auto now = base::Time::parseIso(reply["now"].asString());
     const auto mark = reply["mark"].integer();
 
@@ -209,53 +209,53 @@ std::optional<Observation> Evidence::read(const Plan& p, const Json& reply, cons
         return std::nullopt;
     }
 
-    o.now = *now;
-    o.mark = *mark;
+    observation.now = *now;
+    observation.mark = *mark;
 
     for (const Json& c : reply["commands"].array())
     {
-        o.known.push_back(c.asString());
+        observation.known.push_back(c.asString());
     }
 
     if (!p.started())
     {
-        return o;
+        return observation;
     }
 
     std::set<std::string> seen;
     for (const Json& r : reply["results"].array())
     {
-        Answer a = p.version ? versionAnswer(p, r, inv) : commandAnswer(p, r, inv);
+        Answer answer = p.version ? versionAnswer(p, r, inv) : commandAnswer(p, r, inv);
         const auto at = base::Time::parseIso(r["at"].asString());
 
-        if (!at || a.ring < 0 || a.machine.empty() || !seen.insert(a.machine).second)
+        if (!at || answer.ring < 0 || answer.machine.empty() || !seen.insert(answer.machine).second)
         {
             continue;
         }
 
-        a.at = *at;
-        o.answers.push_back(std::move(a));
+        answer.at = *at;
+        observation.answers.push_back(std::move(answer));
     }
 
-    o.reach.assign(p.approvedRings.size(), -1);
+    observation.reach.assign(p.approvedRings.size(), -1);
 
     if (p.version)
     {
-        versionReach(p, inv, &o);
-        return o;
+        versionReach(p, inv, &observation);
+        return observation;
     }
 
     for (std::size_t i = 0; i < p.approvedRings.size(); ++i)
     {
-        o.reach[i] = 0;
+        observation.reach[i] = 0;
 
         for (const Send& s : p.approvedRings[i].sends)
         {
-            o.reach[i] += int(s.machines.size());
+            observation.reach[i] += int(s.machines.size());
         }
     }
 
-    return o;
+    return observation;
 }
 
 } // namespace updraft::rollout

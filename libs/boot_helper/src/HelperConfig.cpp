@@ -41,10 +41,10 @@ bool HelperConfig::read(const Json& o, HelperConfig* out, std::string* why)
         return o.isObject() ? false : refuse(why, "it is no object");
     }
 
-    HelperConfig c;
-    c.uid = o["uid"].isNumber() ? o["uid"].integer().value_or(-1) : -1;
+    HelperConfig config;
+    config.uid = o["uid"].isNumber() ? o["uid"].integer().value_or(-1) : -1;
 
-    if (c.uid <= 0)
+    if (config.uid <= 0)
     {
         return refuse(why, "uid must be the number of a user's account, not root's");
     }
@@ -54,31 +54,31 @@ bool HelperConfig::read(const Json& o, HelperConfig* out, std::string* why)
         return refuse(why, "user must be the account's name");
     }
 
-    c.user = o["user"].asString();
+    config.user = o["user"].asString();
 
     if (!o["network"].isObject() || !onlyKeys(o["network"], BootNetwork::keys(), why))
     {
         return o["network"].isObject() ? false : refuse(why, "network must be an object");
     }
 
-    if (!BootNetwork::read(o["network"], "network.", &c.network, why))
+    if (!BootNetwork::read(o["network"], "network.", &config.network, why))
     {
         return false;
     }
 
-    if (c.network.dhcp == BootNetwork::Dhcp::None)
+    if (config.network.dhcp == BootNetwork::Dhcp::None)
     {
         return refuse(why, "network.dhcp must be dnsmasq or proxy: without them there is nothing to do as root");
     }
 
-    *out = std::move(c);
+    *out = std::move(config);
     return true;
 }
 
 Json HelperConfig::toJson() const
 {
-    Json o = Json::Object();
-    return o.set("uid", uid).set("user", user).set("network", network.toJson());
+    Json object = Json::Object();
+    return object.set("uid", uid).set("user", user).set("network", network.toJson());
 }
 
 std::optional<HelperConfig> HelperConfig::load(const HelperPlaces& places, std::string* why)
@@ -113,20 +113,20 @@ std::optional<HelperConfig> HelperConfig::load(const HelperPlaces& places, std::
         return fail(err);
     }
 
-    const auto o = base::Json::parse(*text);
-    HelperConfig c;
+    const auto parsed = base::Json::parse(*text);
+    HelperConfig config;
 
-    if (!o)
+    if (!parsed)
     {
         return fail(path + " is no JSON");
     }
 
-    if (!read(*o, &c, &err))
+    if (!read(*parsed, &config, &err))
     {
         return fail(path + ": " + err);
     }
 
-    return c;
+    return config;
 }
 
 } // namespace updraft::boot_helper

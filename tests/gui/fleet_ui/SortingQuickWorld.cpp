@@ -20,9 +20,9 @@ void SortingQuickWorld::go()
         json(
             R"([{"id":"full","name":"Low on space","where":"disk.free < 10 GB # soon full"},{"id":"roomy","name":"Roomy","where":"disk.free > 100 GB"}])"),
         token);
-    const auto a = s.call("POST", "/admin/machine-categories/values", token,
-                          json(R"({"machines":["0123456789abcdef","fedcba9876543210"],"set":{"role":"kiosk"}})"));
-    REQUIRE_MESSAGE(a.status == 200, a.text);
+    const auto answer = s.call("POST", "/admin/machine-categories/values", token,
+                               json(R"({"machines":["0123456789abcdef","fedcba9876543210"],"set":{"role":"kiosk"}})"));
+    REQUIRE_MESSAGE(answer.status == 200, answer.text);
     desk()->setPlace(ConsoleDesk::Machines);
     sorting()->load();
     client.refresh();

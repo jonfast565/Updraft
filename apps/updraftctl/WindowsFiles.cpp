@@ -52,8 +52,8 @@ const WindowsFiles::Part WindowsFiles::kParts[3] =
 
 int WindowsFiles::run(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet netboot windows-files", "Copy WinPE's files out of a Windows install ISO");
-    p.add(
+    CommandLine line("updraftctl fleet netboot windows-files", "Copy WinPE's files out of a Windows install ISO");
+    line.add(
     {
         "dir", "folder",
         "where to write the three files (the boot server's downloads folder, or a folder to fetch from)", ""
@@ -62,32 +62,32 @@ int WindowsFiles::run(const std::vector<std::string>& args)
         .positionals(1, 1, "SOURCE");
     std::string why;
 
-    if (!p.parse(args, &why) || p.helpRequested() || !p.isSet("dir"))
+    if (!line.parse(args, &why) || line.helpRequested() || !line.isSet("dir"))
     {
         std::cerr << "usage: updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]\n";
         return kUsage;
     }
 
-    const std::string source = p.positional()[0];
-    const std::string prefix = p.isSet("name") ? p.value("name") : "win";
+    const std::string source = line.positional()[0];
+    const std::string prefix = line.isSet("name") ? line.value("name") : "win";
 
     if (!updraft::fleet::Fetch::validName(prefix + "-boot.wim"))
     {
         return fail("--name must be a plain file name prefix");
     }
 
-    if (!Fs::makeDirs(p.value("dir"), &why))
+    if (!Fs::makeDirs(line.value("dir"), &why))
     {
-        return fail("cannot create " + p.value("dir") + ": " + why);
+        return fail("cannot create " + line.value("dir") + ": " + why);
     }
 
     std::error_code ec;
     if (fs::is_directory(Fs::path(source), ec))
     {
-        return copy(source, p.value("dir"), prefix);
+        return copy(source, line.value("dir"), prefix);
     }
 
-    const std::string mountPoint = p.value("dir") + "/.iso-" + prefix;
+    const std::string mountPoint = line.value("dir") + "/.iso-" + prefix;
     const std::string root = attach(source, mountPoint, &why);
 
     if (root.empty())
@@ -95,7 +95,7 @@ int WindowsFiles::run(const std::vector<std::string>& args)
         return fail(why);
     }
 
-    const int rc = copy(root, p.value("dir"), prefix);
+    const int rc = copy(root, line.value("dir"), prefix);
     detach(mountPoint);
     return rc;
 }
@@ -147,19 +147,19 @@ std::string WindowsFiles::attach(const std::string& iso, const std::string& moun
         return {};
     }
 
-    const auto r = updraft::base::Process::run("/usr/bin/hdiutil",
-                                               { "attach", "-readonly", "-nobrowse", "-mountpoint", mountPoint, iso });
+    const auto result = updraft::base::Process::run(
+        "/usr/bin/hdiutil", { "attach", "-readonly", "-nobrowse", "-mountpoint", mountPoint, iso });
 
-    if (r.ok())
+    if (result.ok())
     {
         return mountPoint;
     }
 
     std::error_code ec;
     fs::remove(Fs::path(mountPoint), ec);
-    const bool busy = r.output.find("Resource busy") != std::string::npos;
+    const bool busy = result.output.find("Resource busy") != std::string::npos;
     *why = busy ? iso + " is attached already; give its folder (in /Volumes) instead"
-                : "hdiutil could not attach " + iso + ": " + r.output + r.error;
+                : "hdiutil could not attach " + iso + ": " + result.output + result.error;
 #else
     (void)iso;
     (void)mountPoint;

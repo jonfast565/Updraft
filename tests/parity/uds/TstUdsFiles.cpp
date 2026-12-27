@@ -74,17 +74,17 @@ QFileDevice::Permissions fromMode(int m)
         },
     };
 
-    QFileDevice::Permissions p;
+    QFileDevice::Permissions permissions;
 
     for (const Bit& b : kBits)
     {
         if (m & b.mode)
         {
-            p |= b.perm;
+            permissions |= b.perm;
         }
     }
 
-    return p;
+    return permissions;
 }
 
 bool ensureParent(const QString& path, QString* err)
@@ -317,13 +317,13 @@ bool installFile(const QString& src, const QString& dest, const QString& expecte
         return false;
     }
 
-    QCryptographicHash h(QCryptographicHash::Sha256);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
     QByteArray buf(1 << 20, Qt::Uninitialized);
     qint64 n;
 
     while ((n = in.read(buf.data(), buf.size())) > 0)
     {
-        h.addData(QByteArrayView(buf.constData(), n));
+        hash.addData(QByteArrayView(buf.constData(), n));
 
         if (out.write(buf.constData(), n) != n)
         {
@@ -355,7 +355,7 @@ bool installFile(const QString& src, const QString& dest, const QString& expecte
         return false;
     }
 
-    if (!expectedSha256.isEmpty() && QString::fromLatin1(h.result().toHex()) != expectedSha256)
+    if (!expectedSha256.isEmpty() && QString::fromLatin1(hash.result().toHex()) != expectedSha256)
     {
         out.cancelWriting();
 
@@ -424,23 +424,23 @@ bool writeFile(const QString& path, const QByteArray& data, int keepMode, QStrin
     }
 
     const int before = modeForRoot(path);
-    QSaveFile f(path);
+    QSaveFile file(path);
 
-    if (!f.open(QIODevice::WriteOnly))
+    if (!file.open(QIODevice::WriteOnly))
     {
         if (err)
         {
-            *err = QStringLiteral("cannot write %1: %2").arg(path, f.errorString());
+            *err = QStringLiteral("cannot write %1: %2").arg(path, file.errorString());
         }
 
         return false;
     }
 
-    if (f.write(data) != data.size() || !f.commit())
+    if (file.write(data) != data.size() || !file.commit())
     {
         if (err)
         {
-            *err = QStringLiteral("cannot write %1: %2").arg(path, f.errorString());
+            *err = QStringLiteral("cannot write %1: %2").arg(path, file.errorString());
         }
 
         return false;
@@ -458,19 +458,19 @@ bool writeFile(const QString& path, const QByteArray& data, int keepMode, QStrin
 
 bool readFileLimited(const QString& path, qint64 maxBytes, QByteArray* out, QString* err)
 {
-    QFile f(path);
+    QFile file(path);
 
-    if (!f.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly))
     {
         if (err)
         {
-            *err = QStringLiteral("cannot read %1: %2").arg(path, f.errorString());
+            *err = QStringLiteral("cannot read %1: %2").arg(path, file.errorString());
         }
 
         return false;
     }
 
-    if (f.size() > maxBytes)
+    if (file.size() > maxBytes)
     {
         if (err)
         {
@@ -480,7 +480,7 @@ bool readFileLimited(const QString& path, qint64 maxBytes, QByteArray* out, QStr
         return false;
     }
 
-    *out = f.readAll();
+    *out = file.readAll();
     return true;
 }
 
@@ -557,68 +557,71 @@ public:
         UPDRAFT_FETCH(QString, op);
         UPDRAFT_FETCH(QString, from);
         UPDRAFT_FETCH(QString, to);
-        Twins t;
+        Twins twins;
         QString qerr;
         std::string serr;
         bool q = false;
         bool s = false;
 
         // Where the Qt helpers were wrong, std must do what is right instead of what they did.
-        const bool fromMissing = !QFileInfo(t.a(from)).isSymLink() && !QFileInfo::exists(t.a(from));
+        const bool fromMissing = !QFileInfo(twins.a(from)).isSymLink() && !QFileInfo::exists(twins.a(from));
         if ((op == "copyTree" || op == "moveTree") && fromMissing)
         {
-            const QStringList before = t.stdTree();
-            REQUIRE((op == "copyTree" ? !Files::copyTree(t.b(from), t.b(to), &serr)
-                                      : !Files::moveTree(t.b(from), t.b(to), &serr)));
-            UPDRAFT_COMPARE(t.stdTree(),
+            const QStringList before = twins.stdTree();
+            REQUIRE((op == "copyTree" ? !Files::copyTree(twins.b(from), twins.b(to), &serr)
+                                      : !Files::moveTree(twins.b(from), twins.b(to), &serr)));
+            UPDRAFT_COMPARE(twins.stdTree(),
                             before); // the Qt helpers left an empty mode-0000 folder (or zeroed an existing one)
             return;
         }
 
-        if (op == "moveTree" && to == "dangling" && QFileInfo(t.a(from)).isFile() && !QFileInfo(t.a(from)).isSymLink())
+        if (op == "moveTree" && to == "dangling" && QFileInfo(twins.a(from)).isFile() &&
+            !QFileInfo(twins.a(from)).isSymLink())
         {
             QByteArray want;
-            REQUIRE(reference::readFileLimited(t.a(from), 1 << 20, &want, &qerr));
-            REQUIRE(Files::moveTree(t.b(from), t.b(to), &serr));
+            REQUIRE(reference::readFileLimited(twins.a(from), 1 << 20, &want, &qerr));
+            REQUIRE(Files::moveTree(twins.b(from), twins.b(to), &serr));
             std::string got;
-            REQUIRE(Files::readLink(t.b(to)).empty()); // the link is replaced, as copyFile does; Qt wrote through it
-            REQUIRE(Files::readFileLimited(t.b(to), 1 << 20, &got, &serr));
+            REQUIRE(
+                Files::readLink(twins.b(to)).empty()); // the link is replaced, as copyFile does; Qt wrote through it
+            REQUIRE(Files::readFileLimited(twins.b(to), 1 << 20, &got, &serr));
             UPDRAFT_COMPARE(QByteArray::fromStdString(got), want);
-            REQUIRE(!Files::existsAny(t.b("nowhere")));
+            REQUIRE(!Files::existsAny(twins.b("nowhere")));
             return;
         }
 
-        if (from == to && ((op == "copyFile" && QFileInfo(t.a(from)).isFile()) ||
+        if (from == to && ((op == "copyFile" && QFileInfo(twins.a(from)).isFile()) ||
                            ((op == "copyTree" || op == "moveTree") &&
-                            (QFileInfo::exists(t.a(from)) || QFileInfo(t.a(from)).isSymLink()))))
+                            (QFileInfo::exists(twins.a(from)) || QFileInfo(twins.a(from)).isSymLink()))))
         {
             // onto itself nothing is lost; the Qt helpers lost it. A link copied as a file becomes the file.
-            const QStringList before = t.stdTree();
-            const std::string want = updraft::test::readAll(t.b(from));
-            REQUIRE((op == "copyFile"   ? Files::copyFile(t.b(from), t.b(to), &serr)
-                     : op == "copyTree" ? Files::copyTree(t.b(from), t.b(to), &serr)
-                                        : Files::moveTree(t.b(from), t.b(to), &serr)));
-            UPDRAFT_COMPARE(std::string(updraft::test::readAll(t.b(to))), want);
+            const QStringList before = twins.stdTree();
+            const std::string want = updraft::test::readAll(twins.b(from));
+            REQUIRE((op == "copyFile"   ? Files::copyFile(twins.b(from), twins.b(to), &serr)
+                     : op == "copyTree" ? Files::copyTree(twins.b(from), twins.b(to), &serr)
+                                        : Files::moveTree(twins.b(from), twins.b(to), &serr)));
+            UPDRAFT_COMPARE(std::string(updraft::test::readAll(twins.b(to))), want);
 
             if (op != "copyFile")
             {
-                UPDRAFT_COMPARE(t.stdTree(), before);
+                UPDRAFT_COMPARE(twins.stdTree(), before);
             }
 
             return;
         }
 
-        if (op == "copyFile" && !QFileInfo(t.a(from)).isFile())
+        if (op == "copyFile" && !QFileInfo(twins.a(from)).isFile())
         {
-            const QStringList before = t.stdTree();
-            REQUIRE(!Files::copyFile(t.b(from), t.b(to), &serr));
-            UPDRAFT_COMPARE(t.stdTree(),
+            const QStringList before = twins.stdTree();
+            REQUIRE(!Files::copyFile(twins.b(from), twins.b(to), &serr));
+            UPDRAFT_COMPARE(twins.stdTree(),
                             before); // the Qt helpers had deleted what was there before they found nothing to copy
             return;
         }
 
         if ((op == "copyTree" || op == "moveTree") &&
-            (QFileInfo(t.a(from)).isSymLink() || QFileInfo(t.a(from)).isDir()) && linkCopied(t, op, from, to))
+            (QFileInfo(twins.a(from)).isSymLink() || QFileInfo(twins.a(from)).isDir()) &&
+            linkCopied(twins, op, from, to))
         {
             return;
         }
@@ -628,70 +631,70 @@ public:
             QString::fromLatin1(QCryptographicHash::hash("hello\n", QCryptographicHash::Sha256).toHex());
         if (op == "copyFile")
         {
-            q = reference::copyFile(t.a(from), t.a(to), &qerr);
-            s = Files::copyFile(t.b(from), t.b(to), &serr);
+            q = reference::copyFile(twins.a(from), twins.a(to), &qerr);
+            s = Files::copyFile(twins.b(from), twins.b(to), &serr);
         }
         else if (op == "copyTree")
         {
-            q = reference::copyTree(t.a(from), t.a(to), &qerr);
-            s = Files::copyTree(t.b(from), t.b(to), &serr);
+            q = reference::copyTree(twins.a(from), twins.a(to), &qerr);
+            s = Files::copyTree(twins.b(from), twins.b(to), &serr);
         }
         else if (op == "moveTree")
         {
-            q = reference::moveTree(t.a(from), t.a(to), &qerr);
-            s = Files::moveTree(t.b(from), t.b(to), &serr);
+            q = reference::moveTree(twins.a(from), twins.a(to), &qerr);
+            s = Files::moveTree(twins.b(from), twins.b(to), &serr);
         }
         else if (op == "removeTree")
         {
-            q = reference::removeTree(t.a(from), &qerr);
-            s = Files::removeTree(t.b(from), &serr);
+            q = reference::removeTree(twins.a(from), &qerr);
+            s = Files::removeTree(twins.b(from), &serr);
         }
         else if (op == "removeFileOrLink")
         {
-            q = reference::removeFileOrLink(t.a(from));
-            s = Files::removeFileOrLink(t.b(from));
+            q = reference::removeFileOrLink(twins.a(from));
+            s = Files::removeFileOrLink(twins.b(from));
         }
         else if (op == "writeFile")
         {
-            q = reference::writeFile(t.a(from), data, -1, &qerr);
-            s = Files::writeFile(t.b(from), data.toStdString(), -1, &serr);
+            q = reference::writeFile(twins.a(from), data, -1, &qerr);
+            s = Files::writeFile(twins.b(from), data.toStdString(), -1, &serr);
         }
         else if (op == "writeFileKeep")
         {
-            q = reference::writeFile(t.a(from), data, 0751, &qerr);
-            s = Files::writeFile(t.b(from), data.toStdString(), 0751, &serr);
+            q = reference::writeFile(twins.a(from), data, 0751, &qerr);
+            s = Files::writeFile(twins.b(from), data.toStdString(), 0751, &serr);
         }
         else if (op == "installFile")
         {
-            q = reference::installFile(t.a(from), t.a(to), {}, -1, &qerr, {});
-            s = Files::installFile(t.b(from), t.b(to), {}, -1, &serr);
+            q = reference::installFile(twins.a(from), twins.a(to), {}, -1, &qerr, {});
+            s = Files::installFile(twins.b(from), twins.b(to), {}, -1, &serr);
         }
         else if (op == "installFileMode")
         {
-            q = reference::installFile(t.a(from), t.a(to), sum, 0700, &qerr, {});
-            s = Files::installFile(t.b(from), t.b(to), sum.toStdString(), 0700, &serr);
+            q = reference::installFile(twins.a(from), twins.a(to), sum, 0700, &qerr, {});
+            s = Files::installFile(twins.b(from), twins.b(to), sum.toStdString(), 0700, &serr);
         }
         else if (op == "installFileBadSum")
         {
-            q = reference::installFile(t.a(from), t.a(to), "00", -1, &qerr, {});
-            s = Files::installFile(t.b(from), t.b(to), "00", -1, &serr);
+            q = reference::installFile(twins.a(from), twins.a(to), "00", -1, &qerr, {});
+            s = Files::installFile(twins.b(from), twins.b(to), "00", -1, &serr);
         }
         else if (op == "ensureParent")
         {
-            q = reference::ensureParent(t.a(from) + "/x", &qerr);
-            s = Files::ensureParent(t.b(from) + "/x", &serr);
+            q = reference::ensureParent(twins.a(from) + "/x", &qerr);
+            s = Files::ensureParent(twins.b(from) + "/x", &serr);
         }
         else if (op == "makeSymlink")
         {
-            q = reference::makeSymlink(from, t.a(to), &qerr);
-            s = Files::makeSymlink(from.toStdString(), t.b(to), &serr);
+            q = reference::makeSymlink(from, twins.a(to), &qerr);
+            s = Files::makeSymlink(from.toStdString(), twins.b(to), &serr);
         }
 
         REQUIRE_MESSAGE(
             q == s,
             qPrintable(QString("qt %1 (%2), std %3 (%4)").arg(q).arg(qerr).arg(s).arg(QString::fromStdString(serr))));
-        const QString d = t.differences();
-        REQUIRE_MESSAGE(d.isEmpty(), qPrintable(d));
+        const QString differences = twins.differences();
+        REQUIRE_MESSAGE(differences.isEmpty(), qPrintable(differences));
     }
 };
 

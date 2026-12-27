@@ -23,9 +23,9 @@ CorpusTap::CorpusTap(const CompileOptions& o)
     auto inner = o.readFile;
     m_options.readFile = [reads, inner](const std::string& path)
     {
-        const auto d = inner(path);
-        (*reads)[path] = d;
-        return d;
+        const auto currentInner = inner(path);
+        (*reads)[path] = currentInner;
+        return currentInner;
     };
 }
 
@@ -37,27 +37,27 @@ void CorpusTap::record(const std::string& name, std::string_view source, const C
         return;
     }
 
-    CorpusRecorder::Compile c;
-    c.name = name;
-    c.source = std::string(source);
-    c.target = given.target.id();
-    c.includeRoot = given.includeRoot;
-    c.payloadDir = given.payloadDir;
-    c.defines = given.defines;
-    c.customReader = bool(given.readFile);
-    c.reads = *m_reads;
+    CorpusRecorder::Compile compile;
+    compile.name = name;
+    compile.source = std::string(source);
+    compile.target = given.target.id();
+    compile.includeRoot = given.includeRoot;
+    compile.payloadDir = given.payloadDir;
+    compile.defines = given.defines;
+    compile.customReader = bool(given.readFile);
+    compile.reads = *m_reads;
 
     for (const Diagnostic& d : r.diagnostics)
     {
-        c.diagnostics.push_back(d.toString());
+        compile.diagnostics.push_back(d.toString());
     }
 
     if (r.program)
     {
-        c.programJson = r.program->dump();
+        compile.programJson = r.program->dump();
     }
 
-    CorpusRecorder::record(c);
+    CorpusRecorder::record(compile);
 }
 
 } // namespace updraft::uds

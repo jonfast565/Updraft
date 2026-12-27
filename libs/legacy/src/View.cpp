@@ -228,7 +228,7 @@ View::Package View::package(const SoftwareStatus& s)
 
     const S standing = SoftwareOffer::standing(s.state, s.install, s.request);
 
-    Package p
+    Package package
     {
         s.id,
         s.name,
@@ -248,103 +248,103 @@ View::Package View::package(const SoftwareStatus& s)
         !s.installed.empty()
     };
 
-    p.text = s.publisher + (s.publisher.empty() || p.version.empty() ? "" : ", ") +
-             (p.version.empty() ? "" : (s.publisher.empty() ? "Version " : "version ") + p.version);
+    package.text = s.publisher + (s.publisher.empty() || package.version.empty() ? "" : ", ") +
+                   (package.version.empty() ? "" : (s.publisher.empty() ? "Version " : "version ") + package.version);
 
     if (s.state == "update")
     {
-        p.text += (p.text.empty() ? "" : ", ") + s.installed + " is installed";
+        package.text += (package.text.empty() ? "" : ", ") + s.installed + " is installed";
     }
 
-    p.text = sentence(p.text);
+    package.text = sentence(package.text);
 
     if (standing == S::Installed)
     {
-        p.text = "Installed. " + p.text; // its icon has only a mark
+        package.text = "Installed. " + package.text; // its icon has only a mark
     }
 
     if (const std::string why = whyNot(s); !why.empty())
     {
-        p.text += (p.text.empty() ? "" : " ") + why;
+        package.text += (package.text.empty() ? "" : " ") + why;
     }
 
     const bool nothing = s.install == "installed" || s.install == "managed" || s.state == "withdrawn";
-    p.first = nothing ? "" : s.install == "approval" ? "Ask..." : s.state == "update" ? "Update" : "Install";
-    p.can = s.install.empty() || (s.install == "approval" && s.request.empty());
-    p.canRemove = !s.installed.empty() && s.remove.empty();
-    return p;
+    package.first = nothing ? "" : s.install == "approval" ? "Ask..." : s.state == "update" ? "Update" : "Install";
+    package.can = s.install.empty() || (s.install == "approval" && s.request.empty());
+    package.canRemove = !s.installed.empty() && s.remove.empty();
+    return package;
 }
 
 View::Event View::event(const State::Past& h)
 {
     using R = Attempt::Result;
-    const Attempt& a = h.attempt;
-    const Badge result = a.result == R::Installed ? Badge{ Tone::Success, "Succeeded" }
-                         : a.result == R::Failed  ? Badge{ Tone::Danger, "Failed" }
-                         : a.result == R::Removed ? Badge{ Tone::Success, "Removed" }
-                                                  : Badge{ Tone::Warning, "Opened" };
-    return { Engine::when(a.at), h.product, a.version.toString(), result, a.message };
+    const Attempt& attempt = h.attempt;
+    const Badge result = attempt.result == R::Installed ? Badge{ Tone::Success, "Succeeded" }
+                         : attempt.result == R::Failed  ? Badge{ Tone::Danger, "Failed" }
+                         : attempt.result == R::Removed ? Badge{ Tone::Success, "Removed" }
+                                                        : Badge{ Tone::Warning, "Opened" };
+    return { Engine::when(attempt.at), h.product, attempt.version.toString(), result, attempt.message };
 }
 
 View View::of(const Engine* engine, const std::string& error, const std::string& checked, Charset::Name charset)
 {
-    View v;
+    View view;
     const auto shown = [charset](const std::string& s)
     {
         return Charset::display(s, charset);
     };
 
-    v.error = shown(oneLine(error));
+    view.error = shown(oneLine(error));
     const std::vector<ProductStatus> all = engine ? engine->status() : std::vector<ProductStatus>();
-    v.subtitle = (engine ? engine->platform() + ", " : std::string()) + "last checked " +
-                 (checked.empty() ? "never" : checked.substr(checked.find(' ') + 1));
-    v.status = { Tone::Success, Engine::headline(all) };
+    view.subtitle = (engine ? engine->platform() + ", " : std::string()) + "last checked " +
+                    (checked.empty() ? "never" : checked.substr(checked.find(' ') + 1));
+    view.status = { Tone::Success, Engine::headline(all) };
 
     for (const ProductStatus& s : all)
     {
-        v.software.push_back(about(s));
-        v.software.back().text = shown(v.software.back().text);
-        v.software.back().notes = shown(v.software.back().notes);
-        v.canUpdate = v.canUpdate || (s.canInstall && !s.attended && !s.skipped);
+        view.software.push_back(about(s));
+        view.software.back().text = shown(view.software.back().text);
+        view.software.back().notes = shown(view.software.back().notes);
+        view.canUpdate = view.canUpdate || (s.canInstall && !s.attended && !s.skipped);
 
         const Tone tone = toneOf(s.kind);
         if (tone != Tone::Neutral && s.kind != ProductStatus::Kind::Current)
         {
-            v.status.tone = std::max(v.status.tone == Tone::Success ? Tone::Accent : v.status.tone, tone);
+            view.status.tone = std::max(view.status.tone == Tone::Success ? Tone::Accent : view.status.tone, tone);
         }
     }
 
-    v.paused = engine && engine->paused();
+    view.paused = engine && engine->paused();
 
-    if (v.paused)
+    if (view.paused)
     {
-        v.status = { std::max(v.status.tone, Tone::Warning), "Paused. " + v.status.text };
+        view.status = { std::max(view.status.tone, Tone::Warning), "Paused. " + view.status.text };
     }
 
     if (checked.empty())
     {
-        v.status = error.empty() ? Badge{ Tone::Neutral, "Not checked yet" } : Badge{ Tone::Danger, "Check failed" };
+        view.status = error.empty() ? Badge{ Tone::Neutral, "Not checked yet" } : Badge{ Tone::Danger, "Check failed" };
     }
 
-    if (engine && engine->nothingYet() && !v.paused)
+    if (engine && engine->nothingYet() && !view.paused)
     {
-        v.status = { Tone::Neutral, "Nothing published yet" };
+        view.status = { Tone::Neutral, "Nothing published yet" };
     }
 
     if (!engine)
     {
-        return v;
+        return view;
     }
 
     for (const SoftwareStatus& s : engine->software())
     {
-        v.packages.push_back(package(s));
+        view.packages.push_back(package(s));
 
         for (std::string* text :
-        {
-            &v.packages.back().name, &v.packages.back().category, &v.packages.back().publisher,
-            &v.packages.back().summary, &v.packages.back().text
-        })
+             {
+                 &view.packages.back().name, &view.packages.back().category, &view.packages.back().publisher,
+                 &view.packages.back().summary, &view.packages.back().text
+             })
         {
             *text = shown(oneLine(*text));
         }
@@ -352,29 +352,29 @@ View View::of(const Engine* engine, const std::string& error, const std::string&
 
     for (const State::Past& h : engine->history())
     {
-        v.history.insert(v.history.begin(), event(h));
+        view.history.insert(view.history.begin(), event(h));
     }
 
-    for (Event& e : v.history)
+    for (Event& e : view.history)
     {
         e.note = shown(e.note);
     }
 
-    v.about(*engine);
+    view.about(*engine);
 
-    for (std::string* text : { &v.health.text, &v.healthText })
+    for (std::string* text : { &view.health.text, &view.healthText })
     {
         *text = shown(*text);
     }
 
-    v.facts = engine->facts();
+    view.facts = engine->facts();
 
-    for (auto& [name, value] : v.facts)
+    for (auto& [name, value] : view.facts)
     {
         value = shown(value);
     }
 
-    return v;
+    return view;
 }
 
 void View::about(const Engine& engine)
@@ -487,25 +487,25 @@ std::string View::ini() const // View::fromIni reads it
 View View::fromIni(std::string_view text)
 {
     const IniReader in(text);
-    View v;
-    v.subtitle = in.text("Updraft", "Subtitle");
-    v.status = in.badge("Updraft", "Status");
-    v.error = in.text("Updraft", "Error");
-    v.canUpdate = in.flag("Updraft", "CanUpdate");
-    v.paused = in.flag("Updraft", "Paused");
-    v.health = in.badge("Updraft", "Health");
-    v.healthText = in.text("Updraft", "HealthText");
-    v.programs = in.flag("Updraft", "Programs");
-    v.help = in.flag("Updraft", "Help");
+    View view;
+    view.subtitle = in.text("Updraft", "Subtitle");
+    view.status = in.badge("Updraft", "Status");
+    view.error = in.text("Updraft", "Error");
+    view.canUpdate = in.flag("Updraft", "CanUpdate");
+    view.paused = in.flag("Updraft", "Paused");
+    view.health = in.badge("Updraft", "Health");
+    view.healthText = in.text("Updraft", "HealthText");
+    view.programs = in.flag("Updraft", "Programs");
+    view.help = in.flag("Updraft", "Help");
     const auto section = [&in](const char* kind, std::size_t n)
     {
-        const std::string s = kind + std::to_string(n + 1);
-        return in.has(s) ? s : std::string();
+        const std::string otherText = kind + std::to_string(n + 1);
+        return in.has(otherText) ? otherText : std::string();
     };
 
-    for (std::string s; !(s = section("Software", v.software.size())).empty();)
+    for (std::string s; !(s = section("Software", view.software.size())).empty();)
     {
-        v.software.push_back(
+        view.software.push_back(
         {
             in.text(s, "Name"), in.text(s, "Installed"), in.text(s, "Target"), in.text(s, "Channel"),
             in.badge(s, "State"), in.text(s, "Title"), in.text(s, "Text"),
@@ -514,9 +514,9 @@ View View::fromIni(std::string_view text)
         });
     }
 
-    for (std::string s; !(s = section("Package", v.packages.size())).empty();)
+    for (std::string s; !(s = section("Package", view.packages.size())).empty();)
     {
-        v.packages.push_back(
+        view.packages.push_back(
         {
             in.text(s, "Id"), in.text(s, "Name"), in.text(s, "Version"), in.text(s, "Category"),
             in.text(s, "Publisher"), in.text(s, "Summary"), in.text(s, "Tags"), in.text(s, "Top"), in.text(s, "Icon"),
@@ -525,25 +525,25 @@ View View::fromIni(std::string_view text)
         });
     }
 
-    for (std::string s; !(s = section("History", v.history.size())).empty();)
+    for (std::string s; !(s = section("History", view.history.size())).empty();)
     {
-        v.history.push_back(
+        view.history.push_back(
         {
             in.text(s, "When"), in.text(s, "Product"), in.text(s, "Version"), in.badge(s, "Result"), in.text(s, "Note")
         });
     }
 
-    for (std::string s; !(s = section("Fact", v.facts.size())).empty();)
+    for (std::string s; !(s = section("Fact", view.facts.size())).empty();)
     {
-        v.facts.push_back({ in.text(s, "Name"), in.text(s, "Value") });
+        view.facts.push_back({ in.text(s, "Name"), in.text(s, "Value") });
     }
 
-    for (std::string s; !(s = section("Service", v.services.size())).empty();)
+    for (std::string s; !(s = section("Service", view.services.size())).empty();)
     {
-        v.services.push_back(in.text(s, "Name"));
+        view.services.push_back(in.text(s, "Name"));
     }
 
-    return v;
+    return view;
 }
 
 } // namespace updraft::legacy

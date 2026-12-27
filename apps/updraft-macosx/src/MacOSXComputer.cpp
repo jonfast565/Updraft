@@ -23,14 +23,14 @@ using legacy::Computer;
 
 Computer::Kind MacOSXComputer::kind(const std::string& path) const
 {
-    struct stat s;
+    struct stat info;
 
-    if (lstat(path.c_str(), &s) != 0)
+    if (lstat(path.c_str(), &info) != 0)
     {
         return Kind::None;
     }
 
-    return S_ISLNK(s.st_mode) ? Kind::Link : S_ISDIR(s.st_mode) ? Kind::Folder : Kind::File;
+    return S_ISLNK(info.st_mode) ? Kind::Link : S_ISDIR(info.st_mode) ? Kind::Folder : Kind::File;
 }
 
 bool MacOSXComputer::removeFolder(const std::string& path)
@@ -40,41 +40,41 @@ bool MacOSXComputer::removeFolder(const std::string& path)
 
 std::optional<std::vector<std::string>> MacOSXComputer::list(const std::string& folder) const
 {
-    DIR* d = opendir(folder.c_str());
+    DIR* otherFolder = opendir(folder.c_str());
 
-    if (!d)
+    if (!otherFolder)
     {
         return std::nullopt;
     }
 
     std::vector<std::string> out;
 
-    while (const dirent* e = readdir(d))
+    while (const dirent* otherDirent = readdir(otherFolder))
     {
-        const std::string name = e->d_name;
+        const std::string name = otherDirent->d_name;
         if (name != "." && name != "..")
         {
             out.push_back(name);
         }
     }
 
-    closedir(d);
+    closedir(otherFolder);
     return out;
 }
 
 std::int64_t MacOSXComputer::freeBytes(const std::string& path) const
 {
-    struct statfs s;
+    struct statfs currentStatfs;
 
     for (std::string p = path; !p.empty(); p = p.substr(0, p.rfind('/'))) // the folder may not be there yet
     {
-        if (statfs(p.c_str(), &s) == 0)
+        if (statfs(p.c_str(), &currentStatfs) == 0)
         {
-            return std::int64_t(s.f_bavail) * s.f_bsize;
+            return std::int64_t(currentStatfs.f_bavail) * currentStatfs.f_bsize;
         }
     }
 
-    return statfs("/", &s) == 0 ? std::int64_t(s.f_bavail) * s.f_bsize : -1;
+    return statfs("/", &currentStatfs) == 0 ? std::int64_t(currentStatfs.f_bavail) * currentStatfs.f_bsize : -1;
 }
 
 std::map<std::string, std::string> MacOSXComputer::places(bool everyone) const
@@ -148,8 +148,8 @@ std::string MacOSXComputer::find(const std::string& program) const
 
 int MacOSXComputer::mode(const std::string& path) const
 {
-    struct stat s;
-    return stat(path.c_str(), &s) == 0 ? int(s.st_mode & 07777) : -1;
+    struct stat info;
+    return stat(path.c_str(), &info) == 0 ? int(info.st_mode & 07777) : -1;
 }
 
 bool MacOSXComputer::setMode(const std::string& path, int mode)
@@ -178,19 +178,19 @@ bool MacOSXComputer::misled(const std::string& path, bool followed) const
 
     const auto look = [this](const std::string& p) -> std::optional<legacy::Trail::Seen>
     {
-        struct stat s;
+        struct stat info;
 
-        if (lstat(p.c_str(), &s) != 0)
+        if (lstat(p.c_str(), &info) != 0)
         {
             return std::nullopt;
         }
 
         return legacy::Trail::Seen
         {
-            S_ISLNK(s.st_mode) ? linkTarget(p) : std::string(),
-            s.st_uid == 0,
-            (s.st_mode & (S_IWGRP | S_IWOTH)) != 0,
-            (s.st_mode & S_ISVTX) != 0
+            S_ISLNK(info.st_mode) ? linkTarget(p) : std::string(),
+            info.st_uid == 0,
+            (info.st_mode & (S_IWGRP | S_IWOTH)) != 0,
+            (info.st_mode & S_ISVTX) != 0
         };
     };
 
@@ -224,15 +224,15 @@ std::string MacOSXComputer::makeShortcut(const legacy::Shortcut& s)
     }
 
     text += " \"$@\"\n";
-    std::FILE* f = std::fopen(s.path.c_str(), "wb");
+    std::FILE* file = std::fopen(s.path.c_str(), "wb");
 
-    if (!f)
+    if (!file)
     {
         return failed;
     }
 
-    const bool whole = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    return std::fclose(f) == 0 && whole && setMode(s.path, 0755) ? std::string() : failed;
+    const bool whole = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    return std::fclose(file) == 0 && whole && setMode(s.path, 0755) ? std::string() : failed;
 }
 
 } // namespace updraft::macosx

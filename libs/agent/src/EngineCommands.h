@@ -91,8 +91,8 @@ public:
     JobAnswer controlJob(const fleet::Command& c) override
     {
         // the pause ends by itself with the command that asked for it (the engine caps it at kMaxPauseHours)
-        const auto a = m_e.controlWork(c.job.op, c.job.command, c.expires);
-        return { a.refusal, a.pending };
+        const auto controlWork = m_e.controlWork(c.job.op, c.job.command, c.expires);
+        return { controlWork.refusal, controlWork.pending };
     }
 
     std::string startDesk(const fleet::Command& c) override { return m_e.startDesk(c, m_envelope); }

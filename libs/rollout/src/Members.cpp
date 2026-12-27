@@ -104,12 +104,12 @@ std::vector<std::string> Members::warnings(const Plan& p, const Inventory& inv)
 
     for (int i = 0; i < int(p.rings.size()); ++i)
     {
-        const Reach r = reachOf(p, i, inv);
+        const Reach reach = reachOf(p, i, inv);
         const int need = p.rings[std::size_t(i)].guard.minResults;
-        if (r.machines < need)
+        if (reach.machines < need)
         {
-            out.push_back(p.ringName(i) + " adds " + r.text() + " machine(s) but waits for " + std::to_string(need) +
-                          " results: it could only be passed with an override");
+            out.push_back(p.ringName(i) + " adds " + reach.text() + " machine(s) but waits for " +
+                          std::to_string(need) + " results: it could only be passed with an override");
         }
     }
 

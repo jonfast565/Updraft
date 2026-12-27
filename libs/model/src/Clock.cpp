@@ -39,16 +39,16 @@ std::optional<int> Clock::parseHhMm(std::string_view s)
 int Clock::dayNumber(const std::string& name)
 {
     static const std::array<const char*, 7> names = { "mon", "tue", "wed", "thu", "fri", "sat", "sun" };
-    std::string k = name.substr(0, 3);
+    std::string part = name.substr(0, 3);
 
-    for (char& c : k)
+    for (char& c : part)
     {
         c = char(std::tolower(static_cast<unsigned char>(c)));
     }
 
     const auto matches = [&](const char* n)
     {
-        return k == n;
+        return part == n;
     };
 
     const auto it = std::find_if(names.begin(), names.end(), matches);
@@ -62,8 +62,8 @@ int Clock::intOr(const base::Json& v, int def)
         return def;
     }
 
-    const double d = v.asNumber();
-    return d == std::floor(d) && std::fabs(d) < 2147483648.0 ? int(d) : def;
+    const double number = v.asNumber();
+    return number == std::floor(number) && std::fabs(number) < 2147483648.0 ? int(number) : def;
 }
 
 } // namespace updraft

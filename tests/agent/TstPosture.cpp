@@ -28,11 +28,11 @@ namespace
 
 Outcome printed(std::string text, int exitCode = 0)
 {
-    Outcome o;
-    o.started = true;
-    o.exitCode = exitCode;
-    o.output = std::move(text);
-    return o;
+    Outcome outcome;
+    outcome.started = true;
+    outcome.exitCode = exitCode;
+    outcome.output = std::move(text);
+    return outcome;
 }
 
 const std::string kFileVaultOn = "FileVault is On.\n";
@@ -507,16 +507,16 @@ public:
             return answers.at(ran.back());
         };
 
-        Posture p = PostureCollector::mac(exec, std::nullopt, now);
+        Posture posture = PostureCollector::mac(exec, std::nullopt, now);
         UPDRAFT_COMPARE(ran.size(), 6);
-        UPDRAFT_COMPARE(FakeLinux::said(p.facts["security.disk_encryption"]), std::string("on"));
-        UPDRAFT_COMPARE(FakeLinux::said(p.facts["security.firewall"]), std::string("on"));
-        UPDRAFT_COMPARE(FakeLinux::said(p.facts["security.sip"]), std::string("on"));
-        UPDRAFT_COMPARE(FakeLinux::said(p.facts["security.gatekeeper"]), std::string("off"));
+        UPDRAFT_COMPARE(FakeLinux::said(posture.facts["security.disk_encryption"]), std::string("on"));
+        UPDRAFT_COMPARE(FakeLinux::said(posture.facts["security.firewall"]), std::string("on"));
+        UPDRAFT_COMPARE(FakeLinux::said(posture.facts["security.sip"]), std::string("on"));
+        UPDRAFT_COMPARE(FakeLinux::said(posture.facts["security.gatekeeper"]), std::string("off"));
 
         for (const char* f : { "security.secure_boot", "os.reboot_pending" })
         {
-            UPDRAFT_COMPARE(FakeLinux::said(p.facts[f]), std::string("?unsupported"));
+            UPDRAFT_COMPARE(FakeLinux::said(posture.facts[f]), std::string("?unsupported"));
         }
 
         const auto updates = [&](const Outcome& count, const std::string& checked)
@@ -526,7 +526,7 @@ public:
             return PostureCollector::mac(exec, std::nullopt, now).facts["os.updates_pending"];
         };
 
-        UPDRAFT_COMPARE(p.facts["os.updates_pending"].value.asNumber(), 2.0);
+        UPDRAFT_COMPARE(posture.facts["os.updates_pending"].value.asNumber(), 2.0);
         UPDRAFT_COMPARE(updates(printed("0\n"), "2026-12-20T10:00:00Z\n").value.asNumber(), 0.0);
         UPDRAFT_COMPARE(updates(printed("0\n"), "2026-12-01T10:00:00Z\n").reason, std::string("stale"));
         UPDRAFT_COMPARE(updates(printed("no value\n", 1), "2026-12-20T10:00:00Z\n").reason,
@@ -535,9 +535,9 @@ public:
 
         const auto ending = [&](const std::function<void(Outcome&)>& change)
         {
-            Outcome o = printed(kFileVaultOn); // text that would read as "on"
-            change(o);
-            answers["/usr/bin/fdesetup status"] = o;
+            Outcome outcome = printed(kFileVaultOn); // text that would read as "on"
+            change(outcome);
+            answers["/usr/bin/fdesetup status"] = outcome;
             return FakeLinux::said(PostureCollector::mac(exec, std::nullopt).facts["security.disk_encryption"]);
         };
 
@@ -759,9 +759,9 @@ public:
     // As sent: "unknown" with its reason, a known value with none, and the last start as an age.
     void factsAsSent()
     {
-        Posture p;
+        Posture posture;
 
-        p.facts =
+        posture.facts =
         {
             {
                 "security.firewall",
@@ -778,18 +778,18 @@ public:
         };
 
         const base::TimePoint now = base::Time::now();
-        p.bootedAt = now - std::chrono::hours(2);
-        const base::Json o = p.toJson(now);
-        UPDRAFT_COMPARE(o["security.firewall"].asString(), std::string("off"));
-        REQUIRE(!o.contains("security.firewall.reason"));
-        UPDRAFT_COMPARE(o["security.sip"].asString() + " " + o["security.sip.reason"].asString(),
+        posture.bootedAt = now - std::chrono::hours(2);
+        const base::Json json = posture.toJson(now);
+        UPDRAFT_COMPARE(json["security.firewall"].asString(), std::string("off"));
+        REQUIRE(!json.contains("security.firewall.reason"));
+        UPDRAFT_COMPARE(json["security.sip"].asString() + " " + json["security.sip.reason"].asString(),
                         std::string("unknown custom"));
-        UPDRAFT_COMPARE(o["os.updates_pending"].asInt(), 3);
-        UPDRAFT_COMPARE(o["os.last_boot"].asInt(), 7200);
-        UPDRAFT_COMPARE(p.toJson(now - std::chrono::hours(3))["os.last_boot"].asString(),
+        UPDRAFT_COMPARE(json["os.updates_pending"].asInt(), 3);
+        UPDRAFT_COMPARE(json["os.last_boot"].asInt(), 7200);
+        UPDRAFT_COMPARE(posture.toJson(now - std::chrono::hours(3))["os.last_boot"].asString(),
                         std::string("unknown")); // the clock went back
-        p.bootedAt.reset();
-        UPDRAFT_COMPARE(p.toJson(now)["os.last_boot.reason"].asString(), std::string("failed"));
+        posture.bootedAt.reset();
+        UPDRAFT_COMPARE(posture.toJson(now)["os.last_boot.reason"].asString(), std::string("failed"));
     }
 
     // The two opt-ins are separate: each sends only its own facts, and posture without its opt-in is dropped.
@@ -804,9 +804,9 @@ public:
         {
             cfg.report.telemetry = telemetry;
             cfg.report.posture = posture;
-            const base::Json f = TelemetryCollector::collect(cfg, in)["facts"];
-            return std::string(f.contains("agent.version") ? "telemetry " : "") +
-                   (f.contains("security.firewall") ? "posture" : "");
+            const base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+            return std::string(facts.contains("agent.version") ? "telemetry " : "") +
+                   (facts.contains("security.firewall") ? "posture" : "");
         };
 
         UPDRAFT_COMPARE(sent(true, false), std::string("telemetry "));
@@ -832,23 +832,23 @@ public:
         {
             ++collected;
             elsewhere = std::this_thread::get_id() != here;
-            Posture p;
-            p.facts["security.firewall"] = PostureFact::onOff(true);
-            return p;
+            Posture posture;
+            posture.facts["security.firewall"] = PostureFact::onOff(true);
+            return posture;
         };
 
-        PostureRunner r(loop, onReady, collect);
+        PostureRunner runner(loop, onReady, collect);
         const base::TimePoint now = base::Time::now();
-        UPDRAFT_COMPARE(r.facts(now).size(), 0);
-        REQUIRE(!r.refresh(now));
-        REQUIRE(!r.refresh(now)); // one at a time
+        UPDRAFT_COMPARE(runner.facts(now).size(), 0);
+        REQUIRE(!runner.refresh(now));
+        REQUIRE(!runner.refresh(now)); // one at a time
         loop.run();
         UPDRAFT_COMPARE(collected, 1);
         UPDRAFT_COMPARE(ready, 1);
         REQUIRE(elsewhere);
-        REQUIRE(r.refresh(base::Time::now() + std::chrono::hours(1)));
-        UPDRAFT_COMPARE(r.facts(now)["security.firewall"].asString(), std::string("on"));
-        REQUIRE(!r.refresh(base::Time::now() + std::chrono::hours(7)));
+        REQUIRE(runner.refresh(base::Time::now() + std::chrono::hours(1)));
+        UPDRAFT_COMPARE(runner.facts(now)["security.firewall"].asString(), std::string("on"));
+        REQUIRE(!runner.refresh(base::Time::now() + std::chrono::hours(7)));
         loop.run();
         UPDRAFT_COMPARE(collected, 2);
     }
@@ -877,8 +877,8 @@ public:
                 return Posture{};
             };
 
-            PostureRunner r(loop, ready, collect);
-            r.refresh(base::Time::now());
+            PostureRunner runner(loop, ready, collect);
+            runner.refresh(base::Time::now());
         }
 
         REQUIRE(sawCancel);

@@ -15,25 +15,25 @@ namespace updraft::desk
 std::unique_ptr<Bus> Bus::open(const std::string& address, std::string* err)
 {
     dbus_threads_init_default();
-    BusError e;
-    DBusConnection* c = address.empty() ? dbus_bus_get_private(DBUS_BUS_SESSION, &e.e)
-                                        : dbus_connection_open_private(address.c_str(), &e.e);
+    BusError error;
+    DBusConnection* connection = address.empty() ? dbus_bus_get_private(DBUS_BUS_SESSION, &error.e)
+                                                 : dbus_connection_open_private(address.c_str(), &error.e);
 
-    if (c && !address.empty() && !dbus_bus_register(c, &e.e))
+    if (connection && !address.empty() && !dbus_bus_register(connection, &error.e))
     {
-        dbus_connection_close(c);
-        dbus_connection_unref(c);
-        c = nullptr;
+        dbus_connection_close(connection);
+        dbus_connection_unref(connection);
+        connection = nullptr;
     }
 
-    if (!c)
+    if (!connection)
     {
-        *err = e.text();
+        *err = error.text();
         return nullptr;
     }
 
-    dbus_connection_set_exit_on_disconnect(c, false);
-    return std::unique_ptr<Bus>(new Bus(c));
+    dbus_connection_set_exit_on_disconnect(connection, false);
+    return std::unique_ptr<Bus>(new Bus(connection));
 }
 
 Bus::Bus(DBusConnection* c)
@@ -71,18 +71,18 @@ void Bus::run()
 
     while (m_on && !m_lost)
     {
-        pollfd p{ fd, POLLIN, 0 };
-        ::poll(&p, 1, 50);
+        pollfd otherPoll{ fd, POLLIN, 0 };
+        ::poll(&otherPoll, 1, 50);
 
         if (!dbus_connection_read_write(m_c, 0))
         {
             m_lost = true;
         }
 
-        while (DBusMessage* m = dbus_connection_pop_message(m_c))
+        while (DBusMessage* message = dbus_connection_pop_message(m_c))
         {
-            take(m);
-            dbus_message_unref(m);
+            take(message);
+            dbus_message_unref(message);
         }
     }
 
@@ -117,13 +117,14 @@ void Bus::take(DBusMessage* m)
         return;
     }
 
-    Reply r;
-    r.message = BusMessage::read(m);
-    r.ok = type == DBUS_MESSAGE_TYPE_METHOD_RETURN;
+    Reply reply;
+    reply.message = BusMessage::read(m);
+    reply.ok = type == DBUS_MESSAGE_TYPE_METHOD_RETURN;
 
-    if (!r.ok)
+    if (!reply.ok)
     {
-        r.error = std::string(dbus_message_get_error_name(m)) + ": " + r.message.args[std::size_t(0)].asString();
+        reply.error =
+            std::string(dbus_message_get_error_name(m)) + ": " + reply.message.args[std::size_t(0)].asString();
     }
 
     {
@@ -132,7 +133,7 @@ void Bus::take(DBusMessage* m)
         const std::uint32_t serial = dbus_message_get_reply_serial(m);
         if (m_waiting.contains(serial))
         {
-            m_replies[serial] = std::move(r);
+            m_replies[serial] = std::move(reply);
         }
     }
 
@@ -142,15 +143,15 @@ void Bus::take(DBusMessage* m)
 DBusMessage* Bus::message(const std::string& to, const std::string& path, const std::string& interface,
                           const std::string& method, const BusArgs& args)
 {
-    DBusMessage* m = dbus_message_new_method_call(to.c_str(), path.c_str(), interface.c_str(), method.c_str());
+    DBusMessage* message = dbus_message_new_method_call(to.c_str(), path.c_str(), interface.c_str(), method.c_str());
 
-    if (!m)
+    if (!message)
     {
         return nullptr;
     }
 
     DBusMessageIter it;
-    dbus_message_iter_init_append(m, &it);
+    dbus_message_iter_init_append(message, &it);
 
     for (const BusArg::Value& a : args)
     {
@@ -160,22 +161,22 @@ DBusMessage* Bus::message(const std::string& to, const std::string& path, const 
         }, a);
     }
 
-    return m;
+    return message;
 }
 
 Bus::Reply Bus::call(const std::string& to, const std::string& path, const std::string& interface,
                      const std::string& method, const BusArgs& args, int timeoutMs)
 {
     Reply out;
-    DBusMessage* m = message(to, path, interface, method, args);
+    DBusMessage* dBusMessage = message(to, path, interface, method, args);
     std::unique_lock lock(m_lock);
     std::uint32_t serial = 0;
 
-    if (!m || m_lost || !dbus_connection_send(m_c, m, &serial))
+    if (!dBusMessage || m_lost || !dbus_connection_send(m_c, dBusMessage, &serial))
     {
-        if (m)
+        if (dBusMessage)
         {
-            dbus_message_unref(m);
+            dbus_message_unref(dBusMessage);
         }
 
         out.error = "the D-Bus connection is gone";
@@ -183,7 +184,7 @@ Bus::Reply Bus::call(const std::string& to, const std::string& path, const std::
     }
 
     m_waiting[serial] = true; // with the lock held since before it went out, so its answer cannot be missed
-    dbus_message_unref(m);
+    dbus_message_unref(dBusMessage);
     lock.unlock();
     dbus_connection_flush(m_c);
     lock.lock();
@@ -209,16 +210,16 @@ Bus::Reply Bus::call(const std::string& to, const std::string& path, const std::
 bool Bus::send(const std::string& to, const std::string& path, const std::string& interface, const std::string& method,
                const BusArgs& args)
 {
-    DBusMessage* m = message(to, path, interface, method, args);
+    DBusMessage* dBusMessage = message(to, path, interface, method, args);
 
-    if (!m)
+    if (!dBusMessage)
     {
         return false;
     }
 
-    dbus_message_set_no_reply(m, true);
-    const bool ok = !m_lost && dbus_connection_send(m_c, m, nullptr);
-    dbus_message_unref(m);
+    dbus_message_set_no_reply(dBusMessage, true);
+    const bool ok = !m_lost && dbus_connection_send(m_c, dBusMessage, nullptr);
+    dbus_message_unref(dBusMessage);
 
     if (ok)
     {

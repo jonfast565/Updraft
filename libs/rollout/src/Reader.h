@@ -45,15 +45,15 @@ private:
     template <typename Int>
     bool whole(const base::Json& o, const char* key, std::int64_t min, std::int64_t max, Int* out)
     {
-        const auto n = o[key].integer();
+        const auto one = o[key].integer();
 
-        if (!n || *n < min || *n > max)
+        if (!one || *one < min || *one > max)
         {
             return fail(std::string(key) + ": expected a whole number from " + std::to_string(min) + " to " +
                         std::to_string(max));
         }
 
-        *out = Int(*n);
+        *out = Int(*one);
         return true;
     }
 

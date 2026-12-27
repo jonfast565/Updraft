@@ -22,7 +22,7 @@ UdsLanguage::Completions UdsLanguage::complete(const QString& script, int positi
     const auto found = uds::Completion::at(
         { reinterpret_cast<const char16_t*>(script.utf16()), std::size_t(script.size()) }, std::size_t(position));
 
-    Completions c
+    Completions completions
     {
         found.length,
         {}
@@ -30,10 +30,10 @@ UdsLanguage::Completions UdsLanguage::complete(const QString& script, int positi
 
     for (const std::string& w : found.words)
     {
-        c.words << QString::fromStdString(w);
+        completions.words << QString::fromStdString(w);
     }
 
-    return c;
+    return completions;
 }
 
 } // namespace updraft::ide_ui

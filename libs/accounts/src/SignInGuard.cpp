@@ -62,44 +62,44 @@ bool SignInGuard::take(Ticket* t, const std::string& key, const RateLimiter::Rul
 
 SignInGuard::Ticket SignInGuard::password(const Who& who)
 {
-    Ticket t;
+    Ticket ticket;
 
-    if (!who.device.empty() && take(&t, "device " + who.device, kDevice))
+    if (!who.device.empty() && take(&ticket, "device " + who.device, kDevice))
     {
-        t.allowed = true;
-        return t;
+        ticket.allowed = true;
+        return ticket;
     }
 
-    if (!take(&t, "address " + who.network, kAddress))
+    if (!take(&ticket, "address " + who.network, kAddress))
     {
-        return t;
+        return ticket;
     }
 
-    if (!who.site.empty() && who.site != who.network && !take(&t, "site " + who.site, kSite))
+    if (!who.site.empty() && who.site != who.network && !take(&ticket, "site " + who.site, kSite))
     {
-        return t;
+        return ticket;
     }
 
     if (m_limits.take("account " + who.account, kAccount))
     {
-        t.m_taken.emplace_back("account " + who.account, kAccount);
+        ticket.m_taken.emplace_back("account " + who.account, kAccount);
     }
-    else if (!take(&t, "newcomer " + who.account + " " + who.network, kNewcomer) ||
-             !take(&t, "newcomers " + who.account, kNewcomers))
+    else if (!take(&ticket, "newcomer " + who.account + " " + who.network, kNewcomer) ||
+             !take(&ticket, "newcomers " + who.account, kNewcomers))
     {
-        return t;
+        return ticket;
     }
 
-    t.allowed = true;
-    t.wait = 0s;
-    return t;
+    ticket.allowed = true;
+    ticket.wait = 0s;
+    return ticket;
 }
 
 SignInGuard::Ticket SignInGuard::code(const Who& who)
 {
-    Ticket t;
-    t.allowed = take(&t, who.device.empty() ? "code " + who.account : "device code " + who.device, kCode);
-    return t;
+    Ticket ticket;
+    ticket.allowed = take(&ticket, who.device.empty() ? "code " + who.account : "device code " + who.device, kCode);
+    return ticket;
 }
 
 void SignInGuard::succeeded(const Ticket& t)

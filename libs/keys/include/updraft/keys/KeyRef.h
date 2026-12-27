@@ -21,17 +21,17 @@ public:
 
     static KeyRef saved()
     {
-        KeyRef r;
-        r.m_kind = Kind::Saved;
-        return r;
+        KeyRef key;
+        key.m_kind = Kind::Saved;
+        return key;
     }
 
     static KeyRef file(std::string path)
     {
-        KeyRef r;
-        r.m_kind = path.empty() ? Kind::None : Kind::File;
-        r.m_path = std::move(path);
-        return r;
+        KeyRef key;
+        key.m_kind = path.empty() ? Kind::None : Kind::File;
+        key.m_path = std::move(path);
+        return key;
     }
 
     bool none() const { return m_kind == Kind::None; }

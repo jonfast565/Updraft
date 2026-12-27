@@ -69,98 +69,98 @@ class TstCommandDoor
 public:
     void noneRunsTwice()
     {
-        World w;
-        const std::string five = Operators::sign(Operators::script(5, kMe), w.alex);
-        CHECK(w.admit(five).command);
-        CHECK_EQ(w.savedSerial, 5); // the record is there before the command is
-        CHECK(!w.admit(five).command);
-        CHECK(!w.admit(Operators::sign(Operators::script(4, kMe), w.alex)).command);
-        CHECK(w.admit(Operators::sign(Operators::script(4, kMe), w.sam)).command); // everybody counts their own
-        CHECK(w.admit(Operators::envelope(Operators::script(3, kMe), { &w.alex, &w.sam })).command);
-        CHECK_EQ(w.byTwoPeople.at(w.alex.id()), 3);
-        CHECK_EQ(w.single.at(w.alex.id()), 5);
-        CHECK_EQ(w.kept.size(), 3u);
+        World world;
+        const std::string five = Operators::sign(Operators::script(5, kMe), world.alex);
+        CHECK(world.admit(five).command);
+        CHECK_EQ(world.savedSerial, 5); // the record is there before the command is
+        CHECK(!world.admit(five).command);
+        CHECK(!world.admit(Operators::sign(Operators::script(4, kMe), world.alex)).command);
+        CHECK(world.admit(Operators::sign(Operators::script(4, kMe), world.sam)).command); // everybody counts their own
+        CHECK(world.admit(Operators::envelope(Operators::script(3, kMe), { &world.alex, &world.sam })).command);
+        CHECK_EQ(world.byTwoPeople.at(world.alex.id()), 3);
+        CHECK_EQ(world.single.at(world.alex.id()), 5);
+        CHECK_EQ(world.kept.size(), 3u);
     }
 
     void whatIsNotKeptDoesNotRun()
     {
-        World w;
-        w.full = true;
-        const std::string five = Operators::sign(Operators::script(5, kMe), w.alex);
-        const auto v = w.admit(five);
-        CHECK(!v.command);
-        CHECK(Text::contains(v.error, "could run twice"));
-        CHECK(w.single.empty());
-        CHECK(!w.door.refusal(v, kMe, five, w.now)); // it is good, and may come again
-        w.full = false;
-        CHECK(w.admit(five).command);
+        World world;
+        world.full = true;
+        const std::string five = Operators::sign(Operators::script(5, kMe), world.alex);
+        const auto admit = world.admit(five);
+        CHECK(!admit.command);
+        CHECK(Text::contains(admit.error, "could run twice"));
+        CHECK(world.single.empty());
+        CHECK(!world.door.refusal(admit, kMe, five, world.now)); // it is good, and may come again
+        world.full = false;
+        CHECK(world.admit(five).command);
     }
 
     // Turning the switch on later runs nothing that was refused, and only what was signed well uses a serial up.
     void whatTheOwnerKeepsOutStaysOut()
     {
-        World w;
-        test::TestFleet f = Operators::fleet({ &w.alex });
-        const std::string bot = f.automation("bot", { "command:run-script" }, { kMe });
-        w.trust = f.trust();
+        World world;
+        test::TestFleet fleet = Operators::fleet({ &world.alex });
+        const std::string bot = fleet.automation("bot", { "command:run-script" }, { kMe });
+        world.trust = fleet.trust();
         const auto sign = [&](std::int64_t serial, CommandAction action = CommandAction::RunScript)
         {
-            Command c = Operators::script(serial, kMe);
-            c.account = "bot";
+            Command command = Operators::script(serial, kMe);
+            command.account = "bot";
 
             if (action != CommandAction::RunScript)
             {
-                c.action = action;
-                c.script = {};
+                command.action = action;
+                command.script = {};
             }
 
-            return CommandSigner::sign(c, bot);
+            return CommandSigner::sign(command, bot);
         };
 
-        CHECK_EQ(w.admit(sign(9, CommandAction::Restart)).code, "not-allowed");
-        CHECK(w.single.empty());
-        w.full = true;
-        CHECK(w.admit(sign(5)).code.empty()); // it comes again: nothing was kept
-        CHECK(w.single.empty());
-        w.full = false;
-        CHECK_EQ((*w.refused(sign(5)))["code"].asString(), "automation-off");
-        CHECK((w.single.at("bot") == 5 && w.kept.empty()));
-        w.automation = true;
-        CHECK(!w.admit(sign(5)).command);
-        CHECK(w.admit(sign(6)).command);
+        CHECK_EQ(world.admit(sign(9, CommandAction::Restart)).code, "not-allowed");
+        CHECK(world.single.empty());
+        world.full = true;
+        CHECK(world.admit(sign(5)).code.empty()); // it comes again: nothing was kept
+        CHECK(world.single.empty());
+        world.full = false;
+        CHECK_EQ((*world.refused(sign(5)))["code"].asString(), "automation-off");
+        CHECK((world.single.at("bot") == 5 && world.kept.empty()));
+        world.automation = true;
+        CHECK(!world.admit(sign(5)).command);
+        CHECK(world.admit(sign(6)).command);
     }
 
     void aRefusalIsToldOnce()
     {
-        World w;
+        World world;
         const auto junk = [&](int i)
         {
-            return Operators::sign(Operators::script(i, kMe), w.stranger);
+            return Operators::sign(Operators::script(i, kMe), world.stranger);
         };
 
         const std::string first = junk(1);
-        const auto told = w.refused(first);
+        const auto told = world.refused(first);
         REQUIRE(told);
         CHECK_EQ((*told)["code"].asString(), "unknown-key");
-        CHECK(!w.refused(first));
-        const std::string good = Operators::sign(Operators::script(5, kMe), w.alex);
-        w.admit(good);
-        CHECK(!w.refused(good)); // seen before: only logged
+        CHECK(!world.refused(first));
+        const std::string good = Operators::sign(Operators::script(5, kMe), world.alex);
+        world.admit(good);
+        CHECK(!world.refused(good)); // seen before: only logged
 
         std::size_t answers = 1;
 
         for (int i = 2; i < 80; ++i)
         {
-            answers += w.refused(junk(i)) ? 1 : 0;
+            answers += world.refused(junk(i)) ? 1 : 0;
         }
 
         CHECK_EQ(answers, CommandDoor::kMaxRefusals);
-        w.now += std::chrono::minutes(61);
-        CHECK(w.refused(junk(100)));
+        world.now += std::chrono::minutes(61);
+        CHECK(world.refused(junk(100)));
         Json report = Json(Json::Object{});
-        w.door.describe(&report, w.single, w.byTwoPeople);
+        world.door.describe(&report, world.single, world.byTwoPeople);
         CHECK_EQ(report["refused"].size(), CommandDoor::kMaxRefusals);
-        CHECK_EQ(report["after"][w.alex.id()].asInt(), 5);
+        CHECK_EQ(report["after"][world.alex.id()].asInt(), 5);
         CHECK(report["after_cosigned"].isObject());
         Json quiet = Json(Json::Object{});
         CommandDoor().describe(&quiet, {}, {});

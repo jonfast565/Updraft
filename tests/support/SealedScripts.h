@@ -38,9 +38,9 @@ public:
     static fleet::Command of(const fleet::Command& c, const std::vector<Machine>& machines, const std::string& secret,
                              const std::vector<std::string>& people = {})
     {
-        const auto r = sealed_script::ScriptSealer::seal(c, machines, people, secret);
-        REQUIRE_MESSAGE(r.command, r.error);
-        return *r.command;
+        const auto sealed = sealed_script::ScriptSealer::seal(c, machines, people, secret);
+        REQUIRE_MESSAGE(sealed.command, sealed.error);
+        return *sealed.command;
     }
 
     // For suites where nobody opens it: machines of the same names with keys that nobody has.

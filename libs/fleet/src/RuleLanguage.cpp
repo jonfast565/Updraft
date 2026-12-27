@@ -20,24 +20,24 @@ using base::Text;
 
 std::vector<Token> RuleLanguage::tokenize(std::string_view text, std::vector<Diagnostic>* errors)
 {
-    const std::u16string u = Text::toUtf16(text);
-    return Lexer(u, errors).run();
+    const std::u16string wide = Text::toUtf16(text);
+    return Lexer(wide, errors).run();
 }
 
 RuleLanguage::Result RuleLanguage::parse(std::string_view text)
 {
     Result res;
-    const std::u16string u = Text::toUtf16(text);
+    const std::u16string wide = Text::toUtf16(text);
 
-    if (int(u.size()) > kMaxChars)
+    if (int(wide.size()) > kMaxChars)
     {
-        res.errors.push_back(
-            Lexer::diagnosticAt(u, kMaxChars, 1, "rules are limited to " + std::to_string(kMaxChars) + " characters"));
+        res.errors.push_back(Lexer::diagnosticAt(wide, kMaxChars, 1,
+                                                 "rules are limited to " + std::to_string(kMaxChars) + " characters"));
         return res;
     }
 
-    const std::vector<Token> tokens = Lexer(u, &res.errors).run();
-    Parser parser(u, tokens, &res.errors);
+    const std::vector<Token> tokens = Lexer(wide, &res.errors).run();
+    Parser parser(wide, tokens, &res.errors);
     std::vector<ComplianceRule> rules = parser.file();
     const auto byOffset = [](const Diagnostic& a, const Diagnostic& b)
     {
@@ -67,18 +67,18 @@ std::string RuleLanguage::Search::problem() const
 RuleLanguage::Search RuleLanguage::parseCondition(std::string_view text)
 {
     Search res;
-    const std::u16string u = Text::toUtf16(text);
+    const std::u16string wide = Text::toUtf16(text);
 
-    if (u.size() > std::size_t(kMaxConditionChars))
+    if (wide.size() > std::size_t(kMaxConditionChars))
     {
         res.errors.push_back(
-            Lexer::diagnosticAt(u, kMaxConditionChars, 1,
+            Lexer::diagnosticAt(wide, kMaxConditionChars, 1,
                                 "a condition is limited to " + std::to_string(kMaxConditionChars) + " characters"));
         return res;
     }
 
-    const std::vector<Token> tokens = Lexer(u, &res.errors).run();
-    auto node = Parser(u, tokens, &res.errors).search();
+    const std::vector<Token> tokens = Lexer(wide, &res.errors).run();
+    auto node = Parser(wide, tokens, &res.errors).search();
     const auto byOffset = [](const Diagnostic& a, const Diagnostic& b)
     {
         return a.offset < b.offset;
@@ -124,9 +124,9 @@ std::string RuleLanguage::print(const std::vector<ComplianceRule>& rules, std::v
 
     for (const ComplianceRule& r : rules)
     {
-        if (const auto s = printRule(r))
+        if (const auto currentPrintRule = printRule(r))
         {
-            lines.push_back(*s);
+            lines.push_back(*currentPrintRule);
         }
         else if (unwritable)
         {

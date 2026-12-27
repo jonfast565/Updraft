@@ -36,14 +36,14 @@ std::optional<SealedPost::Sent> SealedPost::seal(const Request& r, std::string_v
 
     const std::string box = Crypto::lock(
         Json().set("path", r.path).set("authorization", r.authorization).set("body", r.body).dump(), askKey(shared));
-    Json o = Json()
-                 .set("format", 1)
-                 .set("from", Crypto::toBase64(myKey))
-                 .set("to", Crypto::toBase64(theirKey))
-                 .set("box", Crypto::toBase64(box));
+    Json json = Json()
+                    .set("format", 1)
+                    .set("from", Crypto::toBase64(myKey))
+                    .set("to", Crypto::toBase64(theirKey))
+                    .set("box", Crypto::toBase64(box));
     return Sent
     {
-        o.dump(),
+        json.dump(),
         answerKeyFor(box, shared)
     };
 }
@@ -56,16 +56,16 @@ std::optional<SealedPost::Envelope> SealedPost::parse(std::string_view text, std
         return o ? Crypto::fromBase64((*o)[name].asString(), size).value_or("") : std::string();
     };
 
-    Envelope e
+    Envelope envelope
     {
         field("from", Crypto::kPublicKeyBytes),
         field("to", Crypto::kPublicKeyBytes),
         o ? Crypto::fromBase64Up((*o)["box"].asString(), kMaxBytes).value_or("") : std::string()
     };
 
-    if (o && (*o)["format"].integer() == 1 && !e.from.empty() && !e.to.empty() && !e.box.empty())
+    if (o && (*o)["format"].integer() == 1 && !envelope.from.empty() && !envelope.to.empty() && !envelope.box.empty())
     {
-        return e;
+        return envelope;
     }
 
     *why = "not a sealed request";
@@ -75,9 +75,9 @@ std::optional<SealedPost::Envelope> SealedPost::parse(std::string_view text, std
 std::optional<SealedPost::Request> SealedPost::open(const Envelope& e, std::string_view shared, std::string* answerKey)
 {
     const auto plain = shared.empty() ? std::nullopt : Crypto::unlock(e.box, askKey(shared));
-    const auto o = plain ? Json::parse(*plain) : std::nullopt;
+    const auto parsed = plain ? Json::parse(*plain) : std::nullopt;
 
-    if (!o || !(*o)["path"].isString() || !(*o)["body"].isString())
+    if (!parsed || !(*parsed)["path"].isString() || !(*parsed)["body"].isString())
     {
         return std::nullopt;
     }
@@ -86,9 +86,9 @@ std::optional<SealedPost::Request> SealedPost::open(const Envelope& e, std::stri
 
     return Request
     {
-        (*o)["path"].asString(),
-        (*o)["authorization"].asString(),
-        (*o)["body"].asString()
+        (*parsed)["path"].asString(),
+        (*parsed)["authorization"].asString(),
+        (*parsed)["body"].asString()
     };
 }
 

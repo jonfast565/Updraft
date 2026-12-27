@@ -19,8 +19,8 @@ Socket::~Socket()
     }
 
     order(TCPAbort);
-    TCPiopb p = block(TCPRelease);
-    PBControlSync(reinterpret_cast<ParmBlkPtr>(&p));
+    TCPiopb piopb = block(TCPRelease);
+    PBControlSync(reinterpret_cast<ParmBlkPtr>(&piopb));
 }
 
 bool Socket::open(std::string* why)
@@ -31,47 +31,47 @@ bool Socket::open(std::string* why)
         return false;
     }
 
-    TCPiopb p = block(TCPCreate);
-    p.csParam.create.rcvBuff = m_buffer.data();
-    p.csParam.create.rcvBuffLen = m_buffer.size();
+    TCPiopb piopb = block(TCPCreate);
+    piopb.csParam.create.rcvBuff = m_buffer.data();
+    piopb.csParam.create.rcvBuffLen = m_buffer.size();
 
-    if (finish(p) != noErr)
+    if (finish(piopb) != noErr)
     {
         *why = "no connection is free";
         return false;
     }
 
-    m_stream = p.tcpStream;
+    m_stream = piopb.tcpStream;
     return true;
 }
 
 bool Socket::connect(std::uint32_t address, int port)
 {
-    TCPiopb p = block(TCPActiveOpen);
-    auto& o = p.csParam.open;
-    o.ulpTimeoutValue = o.commandTimeoutValue = Byte(m_patience);
-    o.ulpTimeoutAction = 1; // gives up
-    o.validityFlags = timeoutValue | timeoutAction;
-    o.remoteHost = address;
-    o.remotePort = tcp_port(port);
-    return finish(p) == noErr;
+    TCPiopb piopb = block(TCPActiveOpen);
+    auto& open = piopb.csParam.open;
+    open.ulpTimeoutValue = open.commandTimeoutValue = Byte(m_patience);
+    open.ulpTimeoutAction = 1; // gives up
+    open.validityFlags = timeoutValue | timeoutAction;
+    open.remoteHost = address;
+    open.remotePort = tcp_port(port);
+    return finish(piopb) == noErr;
 }
 
 std::ptrdiff_t Socket::read(char* to, std::size_t max)
 {
-    TCPiopb p = block(TCPRcv);
-    auto& r = p.csParam.receive;
-    r.commandTimeoutValue = Byte(m_patience);
-    r.rcvBuff = to;
-    r.rcvBuffLen = std::uint16_t(std::min<std::size_t>(max, 8 * 1024));
-    const OSErr e = finish(p);
+    TCPiopb piopb = block(TCPRcv);
+    auto& receive = piopb.csParam.receive;
+    receive.commandTimeoutValue = Byte(m_patience);
+    receive.rcvBuff = to;
+    receive.rcvBuffLen = std::uint16_t(std::min<std::size_t>(max, 8 * 1024));
+    const OSErr error = finish(piopb);
 
-    if (e == connectionClosing)
+    if (error == connectionClosing)
     {
         return 0;
     }
 
-    return e == noErr && r.rcvBuffLen > 0 ? std::ptrdiff_t(r.rcvBuffLen) : -1;
+    return error == noErr && receive.rcvBuffLen > 0 ? std::ptrdiff_t(receive.rcvBuffLen) : -1;
 }
 
 bool Socket::write(const char* from, std::size_t count)
@@ -92,15 +92,15 @@ bool Socket::write(const char* from, std::size_t count)
             }
         };
 
-        TCPiopb p = block(TCPSend);
-        auto& s = p.csParam.send;
-        s.ulpTimeoutValue = Byte(m_patience);
-        s.ulpTimeoutAction = 1;
-        s.validityFlags = timeoutValue | timeoutAction;
-        s.pushFlag = 1;
-        s.wdsPtr = reinterpret_cast<Ptr>(pieces);
+        TCPiopb piopb = block(TCPSend);
+        auto& send = piopb.csParam.send;
+        send.ulpTimeoutValue = Byte(m_patience);
+        send.ulpTimeoutAction = 1;
+        send.validityFlags = timeoutValue | timeoutAction;
+        send.pushFlag = 1;
+        send.wdsPtr = reinterpret_cast<Ptr>(pieces);
 
-        if (finish(p) != noErr)
+        if (finish(piopb) != noErr)
         {
             return false;
         }
@@ -111,12 +111,12 @@ bool Socket::write(const char* from, std::size_t count)
 
 TCPiopb Socket::block(short what) const
 {
-    TCPiopb p;
-    std::memset(&p, 0, sizeof p);
-    p.ioCRefNum = m_driver;
-    p.csCode = what;
-    p.tcpStream = m_stream;
-    return p;
+    TCPiopb piopb;
+    std::memset(&piopb, 0, sizeof piopb);
+    piopb.ioCRefNum = m_driver;
+    piopb.csCode = what;
+    piopb.tcpStream = m_stream;
+    return piopb;
 }
 
 OSErr Socket::finish(TCPiopb& p)

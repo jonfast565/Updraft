@@ -40,16 +40,16 @@ struct KeptTilesEncoder::State
     {
         const auto matches = [&](std::uint32_t i)
         {
-            const Rect t = g.tile(i);
+            const Rect rect = g.tile(i);
 
-            if (!TileGrid::whole(t))
+            if (!TileGrid::whole(rect))
             {
                 return false;
             }
 
-            const auto slot = index.find(Index::hash(now, t));
+            const auto slot = index.find(Index::hash(now, rect));
 
-            if (!slot || !shelf.holds(*slot, now, t))
+            if (!slot || !shelf.holds(*slot, now, rect))
             {
                 return false;
             }
@@ -92,7 +92,7 @@ struct KeptTilesEncoder::State
     {
         for (const auto& [dx, dy] : by)
         {
-            Plan::Moved m
+            Plan::Moved moved
             {
                 std::int16_t(dx),
                 std::int16_t(dy),
@@ -101,21 +101,21 @@ struct KeptTilesEncoder::State
 
             const auto matches = [&](std::uint32_t i)
             {
-                const Rect t = g.tile(i);
-                if (!Plan::inside(g, i, m) || !TileGrid::same(now, t, *last, t.x + dx, t.y + dy))
+                const Rect rect = g.tile(i);
+                if (!Plan::inside(g, i, moved) || !TileGrid::same(now, rect, *last, rect.x + dx, rect.y + dy))
                 {
                     return false;
                 }
 
-                m.tiles.push_back(std::uint16_t(i));
+                moved.tiles.push_back(std::uint16_t(i));
                 return true;
             };
 
             std::erase_if(*tiles, matches);
 
-            if (!m.tiles.empty())
+            if (!moved.tiles.empty())
             {
-                plan->moved.push_back(std::move(m));
+                plan->moved.push_back(std::move(moved));
             }
         }
     }
@@ -125,15 +125,15 @@ struct KeptTilesEncoder::State
     {
         for (const std::uint32_t i : tiles)
         {
-            const Rect t = g.tile(i);
+            const Rect rect = g.tile(i);
 
             const bool stayed = at - std::exchange(since[i], at) >= kStayed;
-            if (!stayed || !TileGrid::whole(t))
+            if (!stayed || !TileGrid::whole(rect))
             {
                 continue;
             }
 
-            const std::uint64_t h = Index::hash(*last, t);
+            const std::uint64_t h = Index::hash(*last, rect);
 
             if (index.find(h))
             {
@@ -141,7 +141,7 @@ struct KeptTilesEncoder::State
             }
 
             const std::size_t slot = index.add(h);
-            shelf.put(slot, *last, t);
+            shelf.put(slot, *last, rect);
             plan->leaving.emplace_back(std::uint16_t(i), std::uint16_t(slot));
         }
     }
@@ -191,7 +191,7 @@ std::optional<Packet> KeptTilesEncoder::encode(const Frame& f, bool key, std::st
 {
     const Image& now = *f.image;
 
-    Packet p
+    Packet packet
     {
         Codec::KeptTiles,
         key,
@@ -200,53 +200,53 @@ std::optional<Packet> KeptTilesEncoder::encode(const Frame& f, bool key, std::st
         {}
     };
 
-    if (!Codecs::validSize(p.width, p.height) || !now.pixels())
+    if (!Codecs::validSize(packet.width, packet.height) || !now.pixels())
     {
         *err = "the picture cannot be read";
         return std::nullopt;
     }
 
-    const TileGrid g
+    const TileGrid grid
     {
-        p.width,
-        p.height
+        packet.width,
+        packet.height
     };
 
-    p.key = key || !d->last || d->last->width() != p.width || d->last->height() != p.height;
+    packet.key = key || !d->last || d->last->width() != packet.width || d->last->height() != packet.height;
 
-    if (p.key)
+    if (packet.key)
     {
-        d->reset(p.width, p.height, g.count());
+        d->reset(packet.width, packet.height, grid.count());
     }
 
-    std::vector<std::uint32_t> tiles(p.key ? g.count() : 0);
+    std::vector<std::uint32_t> tiles(packet.key ? grid.count() : 0);
 
-    if (p.key)
+    if (packet.key)
     {
         std::iota(tiles.begin(), tiles.end(), 0u);
     }
     else
     {
-        tiles = g.changed(f, *d->last);
+        tiles = grid.changed(f, *d->last);
     }
 
     if (tiles.empty())
     {
-        return p;
+        return packet;
     }
 
     Plan plan;
     const std::vector<std::uint32_t> all = tiles;
 
-    if (p.key)
+    if (packet.key)
     {
         std::fill(d->since.begin(), d->since.end(), f.captured);
     }
     else
     {
-        d->findKept(now, g, &tiles, &plan);
-        d->findMoved(now, g, &tiles, &plan);
-        d->shelve(g, all, f.captured, &plan);
+        d->findKept(now, grid, &tiles, &plan);
+        d->findMoved(now, grid, &tiles, &plan);
+        d->shelve(grid, all, f.captured, &plan);
     }
 
     d->counts = { tiles.size(), 0, plan.kept.size() };
@@ -254,12 +254,12 @@ std::optional<Packet> KeptTilesEncoder::encode(const Frame& f, bool key, std::st
 
     for (const std::uint32_t i : all)
     {
-        Pixels::copy(now.pixels(), now.stride(), d->last.get(), g.tile(i));
+        Pixels::copy(now.pixels(), now.stride(), d->last.get(), grid.tile(i));
     }
 
-    if (State::write(plan, &p.data) && (tiles.empty() || d->pack.pack(now, d->last.get(), tiles, &p.data)))
+    if (State::write(plan, &packet.data) && (tiles.empty() || d->pack.pack(now, d->last.get(), tiles, &packet.data)))
     {
-        return p;
+        return packet;
     }
 
     *err = "cannot compress the picture";

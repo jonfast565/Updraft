@@ -116,48 +116,48 @@ QList<RuleSpan> RuleHighlighter::classify(const QString& text)
     const std::vector<std::string> keywords = RuleSchema::keywords();
     for (size_t i = 0; i < tokens.size(); ++i)
     {
-        const Token& t = tokens[i];
-        switch (t.kind)
+        const Token& token = tokens[i];
+        switch (token.kind)
         {
         case Token::Comment:
-            out.append({ t.offset, t.length, RuleToken::Comment });
+            out.append({ token.offset, token.length, RuleToken::Comment });
             break;
         case Token::String:
-            out.append({ t.offset, t.length, RuleToken::String });
+            out.append({ token.offset, token.length, RuleToken::String });
             break;
         case Token::Number:
-            out.append({ t.offset, t.length, RuleToken::Number });
+            out.append({ token.offset, token.length, RuleToken::Number });
             break;
         case Token::Version:
-            out.append({ t.offset, t.length, RuleToken::Version });
+            out.append({ token.offset, token.length, RuleToken::Version });
             break;
         case Token::Op:
-            out.append({ t.offset, t.length, RuleToken::Operator });
+            out.append({ token.offset, token.length, RuleToken::Operator });
             break;
         case Token::LParen:
         case Token::RParen:
         case Token::Colon:
-            out.append({ t.offset, t.length, RuleToken::Punct });
+            out.append({ token.offset, token.length, RuleToken::Punct });
             break;
         case Token::Error:
             break;
         case Token::Word:
-            if (t.text == "contains" || t.text == "startswith")
+            if (token.text == "contains" || token.text == "startswith")
             {
-                out.append({ t.offset, t.length, RuleToken::Operator });
+                out.append({ token.offset, token.length, RuleToken::Operator });
             }
-            else if (std::ranges::find(keywords, t.text) != keywords.end())
+            else if (std::ranges::find(keywords, token.text) != keywords.end())
             {
-                out.append({ t.offset, t.length, RuleToken::Keyword });
+                out.append({ token.offset, token.length, RuleToken::Keyword });
             }
             else if (i > 0 && tokens[i - 1].kind == Token::Number &&
-                     tokens[i - 1].offset + tokens[i - 1].length + 1 >= t.offset && isUnitWord(t.text))
+                     tokens[i - 1].offset + tokens[i - 1].length + 1 >= token.offset && isUnitWord(token.text))
             {
-                out.append({ t.offset, t.length, RuleToken::Unit });
+                out.append({ token.offset, token.length, RuleToken::Unit });
             }
             else
             {
-                pathSpans(t, &out);
+                pathSpans(token, &out);
             }
 
             break;
@@ -243,23 +243,23 @@ QTextCharFormat RuleHighlighter::formatFor(RuleToken kind) const
         },
     };
 
-    QTextCharFormat f;
+    QTextCharFormat format;
     const auto it = table.constFind(kind);
 
     if (it == table.constEnd())
     {
-        return f;
+        return format;
     }
 
-    f.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
+    format.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
 
     if (it->bold)
     {
-        f.setFontWeight(QFont::DemiBold);
+        format.setFontWeight(QFont::DemiBold);
     }
 
-    f.setFontItalic(it->italic);
-    return f;
+    format.setFontItalic(it->italic);
+    return format;
 }
 
 void RuleHighlighter::analyze()
@@ -310,19 +310,19 @@ void RuleHighlighter::highlightBlock(const QString& line)
         for (int i = from; i < to; ++i)
         {
             // keep the token colour, add the wavy underline
-            QTextCharFormat f = format(i - base);
-            f.setUnderlineStyle(style);
-            f.setUnderlineColor(danger);
-            setFormat(i - base, 1, f);
+            QTextCharFormat textCharFormat = format(i - base);
+            textCharFormat.setUnderlineStyle(style);
+            textCharFormat.setUnderlineColor(danger);
+            setFormat(i - base, 1, textCharFormat);
         }
 
         if (from == to && d.offset >= base && d.offset <= end && line.size() > 0)
         {
             // an error at the very end: mark the last character
-            QTextCharFormat f = format(int(line.size()) - 1);
-            f.setUnderlineStyle(style);
-            f.setUnderlineColor(danger);
-            setFormat(int(line.size()) - 1, 1, f);
+            QTextCharFormat textCharFormat = format(int(line.size()) - 1);
+            textCharFormat.setUnderlineStyle(style);
+            textCharFormat.setUnderlineColor(danger);
+            setFormat(int(line.size()) - 1, 1, textCharFormat);
         }
     }
 }

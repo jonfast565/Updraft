@@ -9,15 +9,15 @@ using namespace updraft::agent;
 
 std::string ScriptRunnerRun::all(const std::string& stream) const
 {
-    std::string s;
+    std::string text;
 
     for (const ScriptChunk& c : chunks)
     {
         if (c.stream == stream)
         {
-            s += c.data;
+            text += c.data;
         }
     }
 
-    return s;
+    return text;
 }

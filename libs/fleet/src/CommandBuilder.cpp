@@ -39,14 +39,14 @@ std::string CommandBuilder::fillAction(Command& c, std::string_view product, std
         return {};
     }
 
-    const auto v = base::Version::parse(base::Text::trimmed(version));
+    const auto parsedVersion = base::Version::parse(base::Text::trimmed(version));
 
-    if (!v)
+    if (!parsedVersion)
     {
         return "Enter a version such as 2.1.0.";
     }
 
-    c.version = v->toString();
+    c.version = parsedVersion->toString();
     c.overrideWindow = overrideWindow;
     c.acceptLicense = base::Text::trimmed(acceptLicense);
     return {};
@@ -111,15 +111,15 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
         return refuse("Name the account.");
     }
 
-    Command c;
-    c.action = action;
+    Command command;
+    command.action = action;
 
-    if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty())
+    if (std::string text = fillAction(command, product, version, overrideWindow, acceptLicense); !text.empty())
     {
-        return refuse(e);
+        return refuse(text);
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildScript(const Script& script, const CommandTarget& target, base::TimePoint now,
@@ -135,10 +135,10 @@ BuiltCommand CommandBuilder::buildScript(const Script& script, const CommandTarg
         return refuse("A script can be at most 48 KiB.");
     }
 
-    Command c;
-    c.action = CommandAction::RunScript;
-    c.script = script;
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    Command command;
+    command.action = CommandAction::RunScript;
+    command.script = script;
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::scheduled(BuiltCommand script, const TaskSchedule& schedule)
@@ -161,61 +161,61 @@ BuiltCommand CommandBuilder::scheduled(BuiltCommand script, const TaskSchedule& 
 BuiltCommand CommandBuilder::buildMessage(const UserMessage& message, const CommandTarget& target, base::TimePoint now,
                                           std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Message;
+    Command command;
+    command.action = CommandAction::Message;
 
     std::string why;
-    if (!UserMessage::read(UserMessage::toJson(message), &c.message, &why))
+    if (!UserMessage::read(UserMessage::toJson(message), &command.message, &why))
     {
         return refuse(why + '.');
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildAccount(const AccountChange& change, const CommandTarget& target, base::TimePoint now,
                                           std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::LocalAccount;
+    Command command;
+    command.action = CommandAction::LocalAccount;
 
     std::string why;
-    if (!AccountChange::read(AccountChange::toJson(change), &c.localAccount, &why))
+    if (!AccountChange::read(AccountChange::toJson(change), &command.localAccount, &why))
     {
         return refuse(why + '.');
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildCollect(const Collect& collect, const CommandTarget& target, base::TimePoint now,
                                           std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Collect;
+    Command command;
+    command.action = CommandAction::Collect;
 
     std::string why;
-    if (!Collect::read(Collect::toJson(collect), &c.collect, &why))
+    if (!Collect::read(Collect::toJson(collect), &command.collect, &why))
     {
         return refuse(why);
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildWake(const Wake& wake, const CommandTarget& target, base::TimePoint now,
                                        std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Wake;
+    Command command;
+    command.action = CommandAction::Wake;
 
     std::string why;
-    if (!Wake::read(Wake::toJson(wake), &c.wake, &why))
+    if (!Wake::read(Wake::toJson(wake), &command.wake, &why))
     {
         return refuse(why);
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildFetch(const Fetch& fetch, const CommandTarget& target, base::TimePoint now,
@@ -241,73 +241,73 @@ BuiltCommand CommandBuilder::buildFetch(const Fetch& fetch, const CommandTarget&
         return refuse("Give the file's size in bytes (at most 64 GiB).");
     }
 
-    Command c;
-    c.action = CommandAction::Fetch;
-    c.fetch = fetch;
-    c.fetch.sha256 = base::Text::lower(fetch.sha256);
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    Command command;
+    command.action = CommandAction::Fetch;
+    command.fetch = fetch;
+    command.fetch.sha256 = base::Text::lower(fetch.sha256);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildNetboot(const Netboot& netboot, const CommandTarget& target, base::TimePoint now,
                                           std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Netboot;
-    c.netboot = netboot;
+    Command command;
+    command.action = CommandAction::Netboot;
+    command.netboot = netboot;
 
     std::string why;
-    if (!Netboot::read(Netboot::toJson(netboot), &c.netboot, &why, true))
+    if (!Netboot::read(Netboot::toJson(netboot), &command.netboot, &why, true))
     {
         return refuse("The boot profiles are not valid: " + why + '.');
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildPackages(const Packages& packages, const CommandTarget& target, base::TimePoint now,
                                            std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Packages;
+    Command command;
+    command.action = CommandAction::Packages;
 
     std::string why;
-    if (!Packages::read(Packages::toJson(packages), &c.packages, &why))
+    if (!Packages::read(Packages::toJson(packages), &command.packages, &why))
     {
         return refuse("The packages are not valid: " + why + '.');
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildVms(const Vms& vms, const CommandTarget& target, base::TimePoint now,
                                       std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Vm;
+    Command command;
+    command.action = CommandAction::Vm;
 
     std::string why;
-    if (!Vms::read(Vms::toJson(vms), &c.vms, &why))
+    if (!Vms::read(Vms::toJson(vms), &command.vms, &why))
     {
         return refuse("The virtual machines are not valid: " + why + '.');
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildJob(const JobControl& job, const CommandTarget& target, base::TimePoint now,
                                       std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Job;
-    c.job = job;
-    c.job.command = base::Text::trimmed(job.command);
+    Command command;
+    command.action = CommandAction::Job;
+    command.job = job;
+    command.job.command = base::Text::trimmed(job.command);
 
-    if (c.job.command.empty())
+    if (command.job.command.empty())
     {
         return refuse("Name the command whose work it controls (its id, such as cmd-1a2b3c4d5e6f7a8b).");
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildVmOp(VmEntry::Op op, const std::vector<std::string>& names,
@@ -319,89 +319,89 @@ BuiltCommand CommandBuilder::buildVmOp(VmEntry::Op op, const std::vector<std::st
         return refuse("Creating a VM needs its whole description: use a VM list.");
     }
 
-    Vms v;
+    Vms vms;
 
     for (const std::string& n : names)
     {
-        VmEntry e;
-        e.op = op;
-        e.name = n;
-        e.snapshot = snapshot;
-        v.vms.push_back(std::move(e));
+        VmEntry entry;
+        entry.op = op;
+        entry.name = n;
+        entry.snapshot = snapshot;
+        vms.vms.push_back(std::move(entry));
     }
 
-    return buildVms(v, target, now, lastSerial, validForMinutes);
+    return buildVms(vms, target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildDesktop(const DesktopGrant& grant, const std::string& machine, base::TimePoint now,
                                           std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Desktop;
+    Command command;
+    command.action = CommandAction::Desktop;
 
     std::string why;
-    if (!DesktopGrant::read(DesktopGrant::toJson(grant), &c.desktop, &why))
+    if (!DesktopGrant::read(DesktopGrant::toJson(grant), &command.desktop, &why))
     {
         return refuse("The session is not valid: " + why + '.');
     }
 
     CommandTarget target;
     target.machines = { machine };
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildTerminal(const TerminalGrant& grant, const std::string& machine, base::TimePoint now,
                                            std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Terminal;
+    Command command;
+    command.action = CommandAction::Terminal;
 
     std::string why;
-    if (!TerminalGrant::read(TerminalGrant::toJson(grant), &c.terminal, &why))
+    if (!TerminalGrant::read(TerminalGrant::toJson(grant), &command.terminal, &why))
     {
         return refuse("The session is not valid: " + why + '.');
     }
 
     CommandTarget target;
     target.machines = { machine };
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildManage(const ManageGrant& grant, const std::string& machine, base::TimePoint now,
                                          std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Manage;
+    Command command;
+    command.action = CommandAction::Manage;
 
     std::string why;
-    if (!ManageGrant::read(ManageGrant::toJson(grant), &c.manage, &why))
+    if (!ManageGrant::read(ManageGrant::toJson(grant), &command.manage, &why))
     {
         return refuse("The session is not valid: " + why + '.');
     }
 
     CommandTarget target;
     target.machines = { machine };
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildMacro(const Macro& macro, const CommandTarget& target, base::TimePoint now,
                                         std::int64_t lastSerial, int validForMinutes)
 {
-    Command c;
-    c.action = CommandAction::Macro;
+    Command command;
+    command.action = CommandAction::Macro;
 
     std::string why;
-    if (!Macro::read(Macro::toJson(macro), &c.macro, &why))
+    if (!Macro::read(Macro::toJson(macro), &command.macro, &why))
     {
         return refuse("The macro is not valid: " + why + '.');
     }
 
-    if (CommandCodec::encode(c).size() > CommandCodec::kMaxPayloadBytes)
+    if (CommandCodec::encode(command).size() > CommandCodec::kMaxPayloadBytes)
     {
         return refuse("The macro is too long: a command can hold 64 KiB.");
     }
 
-    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
 // As it will travel. Whose command it is, is known only once somebody signs it: until then the longest name stands in,
@@ -530,12 +530,12 @@ BuiltCommand CommandBuilder::again(const Command& sent, const CommandTarget& tar
         }
     }
 
-    Command c = sent;
-    c.machines.clear();
-    c.hostGroups.clear();
+    Command command = sent;
+    command.machines.clear();
+    command.hostGroups.clear();
     const auto valid =
         duration_cast<minutes>(sent.expires - sent.issued).count(); // half a minute more than was asked for
-    return finish(std::move(c), target, now, lastSerial, int(std::clamp<std::int64_t>(valid, 1, 30 * 24 * 60)));
+    return finish(std::move(command), target, now, lastSerial, int(std::clamp<std::int64_t>(valid, 1, 30 * 24 * 60)));
 }
 
 BuiltCommand CommandBuilder::byTwoPeople(BuiltCommand built)

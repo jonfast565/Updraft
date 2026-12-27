@@ -64,13 +64,13 @@ public:
 
         (void)test::Wait::waitFor(never, 700);
         UPDRAFT_COMPARE(wire.packets().size(), std::size_t(6)); // three rounds of two, and then quiet
-        const std::string& p = wire.packets()[0];
-        UPDRAFT_COMPARE(p.size(), std::size_t(102));
-        UPDRAFT_COMPARE(p.substr(0, 6), std::string(6, '\xff'));
+        const std::string& packet = wire.packets()[0];
+        UPDRAFT_COMPARE(packet.size(), std::size_t(102));
+        UPDRAFT_COMPARE(packet.substr(0, 6), std::string(6, '\xff'));
 
-        for (std::size_t i = 6; i < p.size(); i += 6)
+        for (std::size_t i = 6; i < packet.size(); i += 6)
         {
-            REQUIRE(p.substr(i, 6) == std::string("\xa4\x83\xe7\x01\x02\x03", 6));
+            REQUIRE(packet.substr(i, 6) == std::string("\xa4\x83\xe7\x01\x02\x03", 6));
         }
 
         REQUIRE(wire.packets()[1].substr(96) == std::string("\x00\x1b\x63\xaa\xbb\xcc", 6));
@@ -131,10 +131,10 @@ public:
         };
 
         std::string why;
-        const auto c = read(R"(,"wake":{"network":"office-2"}},"wake":{"send":true})", &why);
-        REQUIRE_MESSAGE(c, why);
-        UPDRAFT_COMPARE(c->report.wakeNetwork, std::string("office-2"));
-        REQUIRE(c->wakeSend);
+        const auto content = read(R"(,"wake":{"network":"office-2"}},"wake":{"send":true})", &why);
+        REQUIRE_MESSAGE(content, why);
+        UPDRAFT_COMPARE(content->report.wakeNetwork, std::string("office-2"));
+        REQUIRE(content->wakeSend);
         const auto off = read("}", &why);
         REQUIRE_MESSAGE(off, why);
         REQUIRE((!off->wakeSend && off->report.wakeNetwork.empty()));
@@ -162,50 +162,50 @@ public:
 
     void nothingIsReportedOrSentUntilTheOwnerAgrees()
     {
-        Fleet w;
-        w.init();
+        Fleet fleet;
+        fleet.init();
         Listener wire;
-        w.start(wire.here());
-        w.push("wake-1", 1);
+        fleet.start(wire.here());
+        fleet.push("wake-1", 1);
         const auto done = [&]
         {
-            return !w.result("wake-1")["outcome"].asString().empty();
+            return !fleet.result("wake-1")["outcome"].asString().empty();
         };
 
-        REQUIRE(w.until(done));
-        UPDRAFT_COMPARE(w.result("wake-1")["outcome"].asString(), std::string("refused"));
-        UPDRAFT_COMPARE(w.result("wake-1")["code"].asString(), std::string("wake-off"));
+        REQUIRE(fleet.until(done));
+        UPDRAFT_COMPARE(fleet.result("wake-1")["outcome"].asString(), std::string("refused"));
+        UPDRAFT_COMPARE(fleet.result("wake-1")["code"].asString(), std::string("wake-off"));
         REQUIRE(wire.packets().empty());
-        REQUIRE(!w.mine().contains("network"));
+        REQUIRE(!fleet.mine().contains("network"));
     }
 
     void anApprovedCommandReachesTheWire()
     {
-        Fleet w;
-        w.init();
-        w.cfg.report.wakeNetwork = "office-2";
-        w.cfg.wakeSend = true;
+        Fleet fleet;
+        fleet.init();
+        fleet.cfg.report.wakeNetwork = "office-2";
+        fleet.cfg.wakeSend = true;
         Listener wire;
-        w.start(wire.here());
+        fleet.start(wire.here());
         const auto done = [&]
         {
-            return w.mine()["network"].asString() == "office-2";
+            return fleet.mine()["network"].asString() == "office-2";
         };
 
-        const bool reported = w.until(done);
-        REQUIRE_MESSAGE(reported, w.mine().dump());
-        UPDRAFT_COMPARE(w.mine()["macs"].size(), NetworkCard::all().size());
-        UPDRAFT_COMPARE(w.mine()["sender"]["id"].asString(), w.me);
+        const bool reported = fleet.until(done);
+        REQUIRE_MESSAGE(reported, fleet.mine().dump());
+        UPDRAFT_COMPARE(fleet.mine()["macs"].size(), NetworkCard::all().size());
+        UPDRAFT_COMPARE(fleet.mine()["sender"]["id"].asString(), fleet.me);
 
-        w.push("wake-1", 1);
+        fleet.push("wake-1", 1);
         const auto hasResult = [&]
         {
-            return !w.result("wake-1")["outcome"].asString().empty();
+            return !fleet.result("wake-1")["outcome"].asString().empty();
         };
 
-        REQUIRE(w.until(hasResult));
-        UPDRAFT_COMPARE(w.result("wake-1")["outcome"].asString(), std::string("applied"));
-        UPDRAFT_COMPARE(w.result("wake-1")["code"].asString(), std::string("sent"));
+        REQUIRE(fleet.until(hasResult));
+        UPDRAFT_COMPARE(fleet.result("wake-1")["outcome"].asString(), std::string("applied"));
+        UPDRAFT_COMPARE(fleet.result("wake-1")["code"].asString(), std::string("sent"));
         const auto hasSentAll = [&]
         {
             return wire.packets().size() >= 6;
@@ -214,15 +214,15 @@ public:
         REQUIRE(test::Wait::waitFor(hasSentAll, 5000));
 
         // the owner changes their mind: the server forgets the addresses
-        w.cfg.report.wakeNetwork.clear();
-        w.cfg.wakeSend = false;
-        w.start(wire.here());
+        fleet.cfg.report.wakeNetwork.clear();
+        fleet.cfg.wakeSend = false;
+        fleet.start(wire.here());
         const auto hasNoNetwork = [&]
         {
-            return !w.mine().contains("network");
+            return !fleet.mine().contains("network");
         };
 
-        REQUIRE(w.until(hasNoNetwork));
+        REQUIRE(fleet.until(hasNoNetwork));
     }
 };
 

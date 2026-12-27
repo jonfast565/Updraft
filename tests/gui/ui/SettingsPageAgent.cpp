@@ -46,8 +46,8 @@ void SettingsPageAgent::load()
 {
     std::string why;
     const auto log = [](const std::string&, const std::string&) {};
-    auto c = agent::CentralSettings::load(file(), &why, log, false);
-    REQUIRE_MESSAGE(c, why);
-    m_config = *c;
+    auto settings = agent::CentralSettings::load(file(), &why, log, false);
+    REQUIRE_MESSAGE(settings, why);
+    m_config = *settings;
     m_server.broadcast("settingsChanged", base::Json(base::Json::Object{}));
 }

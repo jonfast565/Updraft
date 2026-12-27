@@ -78,18 +78,18 @@ bool NearbyConfig::readServe(const Json& o, NearbyConfig* out, std::string* why)
 
 bool NearbyConfig::readPeer(const Json& v, NearbyConfig* out, std::string* why)
 {
-    const auto u = base::Url::parse(v.asString());
+    const auto url = base::Url::parse(v.asString());
 
-    const bool plain = u && (u->scheme() == "http" || u->scheme() == "https") && !u->host().empty() &&
-                       u->userInfo().empty() && (u->path().empty() || u->path() == "/") && !u->hasQuery() &&
-                       !u->hasFragment() && u->port() != 0;
+    const bool plain = url && (url->scheme() == "http" || url->scheme() == "https") && !url->host().empty() &&
+                       url->userInfo().empty() && (url->path().empty() || url->path() == "/") && !url->hasQuery() &&
+                       !url->hasFragment() && url->port() != 0;
     if (!plain)
     {
         *why = "nearby.from must be addresses like http://10.0.0.5:8071";
         return false;
     }
 
-    std::string peer = u->toString();
+    std::string peer = url->toString();
 
     if (peer.ends_with('/'))
     {

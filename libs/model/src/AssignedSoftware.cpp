@@ -49,14 +49,14 @@ std::optional<AssignedSoftware::Items> AssignedSoftware::parse(const Json& o, st
 
 Json AssignedSoftware::toJson(const Items& items)
 {
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     for (const auto& [package, i] : items)
     {
-        o.set(package, Json().set("number", i.number).set("required", i.required));
+        object.set(package, Json().set("number", i.number).set("required", i.required));
     }
 
-    return o;
+    return object;
 }
 
 } // namespace updraft

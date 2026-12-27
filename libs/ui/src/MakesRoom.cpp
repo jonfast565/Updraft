@@ -23,10 +23,10 @@ bool MakesRoom::waitsFor(const QJsonArray& products, const QString& program)
     const QString mine = QFileInfo(program).canonicalFilePath();
     const auto matches = [&](const QJsonValue& v)
     {
-        const QJsonObject p = v.toObject();
-        const QJsonObject waiting = p.value(u"pending").toObject();
+        const QJsonObject object = v.toObject();
+        const QJsonObject waiting = object.value(u"pending").toObject();
         const QString folder = QFileInfo(waiting.value(u"app").toString()).canonicalFilePath();
-        return p.value(u"name").toString() == QLatin1String(kProduct) &&
+        return object.value(u"name").toString() == QLatin1String(kProduct) &&
                waiting.value(u"reason").toString() == u"in-use" && !folder.isEmpty() && mine.startsWith(folder + u'/');
     };
 

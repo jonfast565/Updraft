@@ -27,14 +27,14 @@ std::optional<base::Error> GitHubClient::rateLimited() const
         return std::nullopt;
     }
 
-    base::Error e
+    base::Error error
     {
         Kind::RateLimited,
         "GitHub API rate limit exhausted until " + base::Time::toIso(*m_rateLimit.reset)
     };
 
-    e.retryAfter = m_rateLimit.reset;
-    return e;
+    error.retryAfter = m_rateLimit.reset;
+    return error;
 }
 
 // The error a status stands for, or nullopt for 200 and 304.
@@ -45,15 +45,15 @@ std::optional<base::Error> GitHubClient::failure(const Answer& a, const RateLimi
         const std::optional<base::TimePoint> retry = limit.remaining == 0 ? limit.reset : std::nullopt;
         if (retry || a.status == 429)
         {
-            base::Error e
+            base::Error error
             {
                 Kind::RateLimited,
                 "GitHub API rate limited",
                 a.status
             };
 
-            e.retryAfter = retry;
-            return e;
+            error.retryAfter = retry;
+            return error;
         }
     }
 
@@ -112,35 +112,35 @@ void GitHubClient::apiGet(const std::string& url, const std::string& accept, con
                 base::TimePoint(std::chrono::seconds(std::atoll(r->header("X-RateLimit-Reset").c_str())));
         }
 
-        Answer a
+        Answer answer
         {
             r->status,
             std::move(r->body),
             r->header("ETag")
         };
 
-        if (a.status == 403 || a.status == 429)
+        if (answer.status == 403 || answer.status == 429)
         {
             if (const std::string ra = r->header("Retry-After"); !ra.empty())
             {
-                base::Error e
+                base::Error error
                 {
                     Kind::RateLimited,
                     "GitHub API rate limited",
-                    a.status
+                    answer.status
                 };
 
-                e.retryAfter = base::Time::now() + std::chrono::seconds(std::atoll(ra.c_str()));
-                return cb(e);
+                error.retryAfter = base::Time::now() + std::chrono::seconds(std::atoll(ra.c_str()));
+                return cb(error);
             }
         }
 
-        if (const auto e = failure(a, m_rateLimit))
+        if (const auto currentFailure = failure(answer, m_rateLimit))
         {
-            return cb(*e);
+            return cb(*currentFailure);
         }
 
-        cb(std::move(a));
+        cb(std::move(answer));
     };
 
     HttpGet::run(m_http, std::move(req), maxBytes, std::move(prompt));
@@ -153,13 +153,13 @@ std::optional<Release> GitHubClient::parseRelease(const Json& o)
         return std::nullopt;
     }
 
-    Release r;
-    r.id = o["id"].asInt();
-    r.tag = o["tag_name"].asString();
-    r.name = o["name"].asString();
-    r.draft = o["draft"].asBool();
-    r.prerelease = o["prerelease"].asBool();
-    r.publishedAt = base::Time::parseIso(o["published_at"].asString());
+    Release release;
+    release.id = o["id"].asInt();
+    release.tag = o["tag_name"].asString();
+    release.name = o["name"].asString();
+    release.draft = o["draft"].asBool();
+    release.prerelease = o["prerelease"].asBool();
+    release.publishedAt = base::Time::parseIso(o["published_at"].asString());
 
     for (const Json& a : o["assets"].array())
     {
@@ -176,10 +176,10 @@ std::optional<Release> GitHubClient::parseRelease(const Json& o)
             return std::nullopt;
         }
 
-        r.assets.push_back(std::move(asset));
+        release.assets.push_back(std::move(asset));
     }
 
-    return r;
+    return release;
 }
 
 void GitHubClient::releaseByTag(const RepoRef& repo, const std::string& tag,
@@ -302,16 +302,16 @@ void GitHubClient::fetchFile(const RepoRef& repo, const std::string& path, const
             return cb(r.error());
         }
 
-        FetchedFile f;
-        f.etag = r->etag;
-        f.notModified = r->status == 304;
+        FetchedFile file;
+        file.etag = r->etag;
+        file.notModified = r->status == 304;
 
-        if (!f.notModified)
+        if (!file.notModified)
         {
-            f.bytes = std::move(r->body);
+            file.bytes = std::move(r->body);
         }
 
-        cb(std::move(f));
+        cb(std::move(file));
     };
 
     apiGet(url, "application/vnd.github.raw", knownEtag, maxBytes, std::move(callback));

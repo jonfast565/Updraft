@@ -30,9 +30,9 @@ void Sha256::add(std::string_view data)
 
 std::string Sha256::finish()
 {
-    std::string h(crypto_hash_sha256_BYTES, '\0');
-    crypto_hash_sha256_final(&d->st, SodiumBytes::u(h));
-    return h;
+    std::string text(crypto_hash_sha256_BYTES, '\0');
+    crypto_hash_sha256_final(&d->st, SodiumBytes::u(text));
+    return text;
 }
 
 std::optional<std::string> Sha256::file(const std::string& path, std::int64_t* size)
@@ -44,7 +44,7 @@ std::optional<std::string> Sha256::file(const std::string& path, std::int64_t* s
         return std::nullopt;
     }
 
-    Sha256 h;
+    Sha256 hash;
     std::string buf(1 << 20, '\0');
     std::int64_t total = 0;
 
@@ -57,7 +57,7 @@ std::optional<std::string> Sha256::file(const std::string& path, std::int64_t* s
             return std::nullopt;
         }
 
-        h.add(std::string_view(buf.data(), size_t(f.gcount())));
+        hash.add(std::string_view(buf.data(), size_t(f.gcount())));
         total += f.gcount();
     }
 
@@ -66,7 +66,7 @@ std::optional<std::string> Sha256::file(const std::string& path, std::int64_t* s
         *size = total;
     }
 
-    return h.finish();
+    return hash.finish();
 }
 
 } // namespace updraft::base

@@ -40,8 +40,8 @@ public:
 
     void resize(int cols, int rows) override
     {
-        winsize w = sizeOf(cols, rows);
-        ::ioctl(m_master, TIOCSWINSZ, &w);
+        winsize size = sizeOf(cols, rows);
+        ::ioctl(m_master, TIOCSWINSZ, &size);
     }
 
     // What runs in the foreground hears it too, as when a terminal window is closed.
@@ -51,17 +51,17 @@ public:
 
     static winsize sizeOf(int cols, int rows)
     {
-        winsize w{};
-        w.ws_col = static_cast<unsigned short>(cols);
-        w.ws_row = static_cast<unsigned short>(rows);
-        return w;
+        winsize otherWinsize{};
+        otherWinsize.ws_col = static_cast<unsigned short>(cols);
+        otherWinsize.ws_row = static_cast<unsigned short>(rows);
+        return otherWinsize;
     }
 
 private:
     bool ready(short what) const
     {
-        pollfd p{ m_master, what, 0 };
-        return ::poll(&p, 1, 100) > 0;
+        pollfd otherPoll{ m_master, what, 0 };
+        return ::poll(&otherPoll, 1, 100) > 0;
     }
 
     bool reap();

@@ -16,62 +16,64 @@ std::optional<Command> SentCommand::read(std::string_view envelope, std::string_
         return std::nullopt;
     };
 
-    const auto e = CommandEnvelope::parse(envelope);
+    const auto parsedEnvelope = CommandEnvelope::parse(envelope);
 
-    if (!e)
+    if (!parsedEnvelope)
     {
         return refuse("The server's answer is not valid.");
     }
 
-    if (!trust.approversOf(DocumentKind::Command, e->payload, e->signatures, now).ok())
+    if (!trust.approversOf(DocumentKind::Command, parsedEnvelope->payload, parsedEnvelope->signatures, now).ok())
     {
         return refuse("It isn't approved by anybody in the trust file.");
     }
 
     std::string error;
-    auto c = CommandCodec::decode(e->payload, &error);
+    auto decoded = CommandCodec::decode(parsedEnvelope->payload, &error);
 
-    if (!c)
+    if (!decoded)
     {
         *why = error;
         return std::nullopt;
     }
 
-    if (c->id != id)
+    if (decoded->id != id)
     {
         return refuse("The server gave back a different command.");
     }
 
-    return c;
+    return decoded;
 }
 
 SentCommand::Kind SentCommand::kind(std::string_view envelope, std::string_view id, const Trust& trust)
 {
-    const auto e = CommandEnvelope::parse(envelope);
+    const auto parsedEnvelope = CommandEnvelope::parse(envelope);
 
-    if (!e || !trust.file())
+    if (!parsedEnvelope || !trust.file())
     {
         return Kind::Unknown;
     }
 
-    for (const auto& s : e->signatures)
+    for (const auto& s : parsedEnvelope->signatures)
     {
-        const Account* a = trust.file()->holder(s.key);
-        const auto c = a ? approvedCommand(*a, *e, s, trust) : std::nullopt;
+        const Account* account = trust.file()->holder(s.key);
+        const auto currentApprovedCommand =
+            account ? approvedCommand(*account, *parsedEnvelope, s, trust) : std::nullopt;
 
-        if (!c || c->id != id)
+        if (!currentApprovedCommand || currentApprovedCommand->id != id)
         {
             continue;
         }
 
-        const bool script = c->action == CommandAction::RunScript;
+        const bool script = currentApprovedCommand->action == CommandAction::RunScript;
 
-        if (a->kind == Account::Kind::Person)
+        if (account->kind == Account::Kind::Person)
         {
             return script ? Kind::Script : Kind::Other;
         }
 
-        if (a->kind == Account::Kind::Automation && script && !c->needsTwo && e->signatures.size() == 1)
+        if (account->kind == Account::Kind::Automation && script && !currentApprovedCommand->needsTwo &&
+            parsedEnvelope->signatures.size() == 1)
         {
             return Kind::AutomaticScript;
         }
@@ -102,8 +104,8 @@ std::optional<Command> SentCommand::approvedCommand(const Account& a, const Comm
     }
 
     std::string why;
-    auto c = CommandCodec::decode(e.payload, &why);
-    return c && c->account == a.id && good(c->issued) ? c : std::nullopt;
+    auto decoded = CommandCodec::decode(e.payload, &why);
+    return decoded && decoded->account == a.id && good(decoded->issued) ? decoded : std::nullopt;
 }
 
 } // namespace updraft::fleet

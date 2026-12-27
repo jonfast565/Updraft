@@ -32,27 +32,27 @@ IniReader::IniReader(std::string_view text)
 
 std::string IniReader::text(const std::string& section, const char* key) const
 {
-    const auto s = m_sections.find(section);
+    const auto found = m_sections.find(section);
 
-    if (s == m_sections.end())
+    if (found == m_sections.end())
     {
         return {};
     }
 
-    const auto v = s->second.find(key);
-    return v == s->second.end() ? std::string() : v->second;
+    const auto otherFound = found->second.find(key);
+    return otherFound == found->second.end() ? std::string() : otherFound->second;
 }
 
 View::Badge IniReader::badge(const std::string& section, const char* key) const
 {
-    const std::string v = text(section, key);
+    const std::string currentText = text(section, key);
 
-    if (v.empty() || v[0] < '0' || v[0] > '4')
+    if (currentText.empty() || currentText[0] < '0' || currentText[0] > '4')
     {
         return {};
     }
 
-    return { View::Tone(v[0] - '0'), v.substr(1) };
+    return { View::Tone(currentText[0] - '0'), currentText.substr(1) };
 }
 
 } // namespace updraft::legacy

@@ -86,14 +86,14 @@ QString RootKeyForm::whyNot() const
 // Too short is no mistake while somebody types.
 QString RootKeyForm::printProblem() const
 {
-    const auto s = says();
+    const auto currentSays = says();
 
-    if (!asksPrint() || s == certs::ReadOut::Says::Nothing || s == certs::ReadOut::Says::TooShort)
+    if (!asksPrint() || currentSays == certs::ReadOut::Says::Nothing || currentSays == certs::ReadOut::Says::TooShort)
     {
         return {};
     }
 
-    return QString::fromStdString(certs::ReadOut::problem(s));
+    return QString::fromStdString(certs::ReadOut::problem(currentSays));
 }
 
 QString RootKeyForm::wholePrint() const
@@ -103,9 +103,9 @@ QString RootKeyForm::wholePrint() const
 
 void RootKeyForm::choose()
 {
-    if (const QString f = m_pick(); !f.isEmpty())
+    if (const QString pick = m_pick(); !pick.isEmpty())
     {
-        use(f);
+        use(pick);
     }
 }
 
@@ -128,14 +128,14 @@ std::string RootKeyForm::load(std::string* why) const
 {
     if (saved())
     {
-        const auto l = KeyRing::shared().rootKey(rootKeyId());
-        *why = l.error;
-        return l.ok() ? l.key : std::string();
+        const auto rootKey = KeyRing::shared().rootKey(rootKeyId());
+        *why = rootKey.error;
+        return rootKey.ok() ? rootKey.key : std::string();
     }
 
-    const auto l = keys::ApprovalKey::load(keys::KeyRef::file(m_file.toStdString()));
-    *why = l.error;
-    return l.ok() ? l.key : std::string();
+    const auto key = keys::ApprovalKey::load(keys::KeyRef::file(m_file.toStdString()));
+    *why = key.error;
+    return key.ok() ? key.key : std::string();
 }
 
 void RootKeyForm::approve()

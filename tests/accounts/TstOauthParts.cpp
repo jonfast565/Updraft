@@ -99,10 +99,11 @@ public:
     void formsAreReadStrictly()
     {
         std::string why;
-        const auto f = FormFields::parse("a=1&b=x+y%2Bz&c=&d&%C3%A9=%E2%82%AC", &why);
-        REQUIRE_MESSAGE(f, why);
-        UPDRAFT_COMPARE(f->value("b"), std::string("x y+z"));
-        REQUIRE((f->has("c") && f->has("d") && f->value("é") == "€" && !f->has("e") && f->size() == 5));
+        const auto fields = FormFields::parse("a=1&b=x+y%2Bz&c=&d&%C3%A9=%E2%82%AC", &why);
+        REQUIRE_MESSAGE(fields, why);
+        UPDRAFT_COMPARE(fields->value("b"), std::string("x y+z"));
+        REQUIRE((fields->has("c") && fields->has("d") && fields->value("é") == "€" && !fields->has("e") &&
+                 fields->size() == 5));
 
         for (const char* bad :
              { "a=1&a=2", "a=%", "a=%2", "a=%zz", "a=%00", "a=%0d%0aSet-Cookie", "a=%ff", "a=\x01", "a=1&%61=2" })
@@ -217,10 +218,10 @@ public:
 
         for (const auto& [change, code] : told)
         {
-            const auto r = AuthorizeRequest::parse(query(change), kIssuer);
-            REQUIRE_MESSAGE((r.unusable.empty() && r.error == code),
-                            (change.begin()->first + ": " + r.error + r.unusable));
-            REQUIRE(!r.scopes.contains(KeyScope::Run));
+            const auto request = AuthorizeRequest::parse(query(change), kIssuer);
+            REQUIRE_MESSAGE((request.unusable.empty() && request.error == code),
+                            (change.begin()->first + ": " + request.error + request.unusable));
+            REQUIRE(!request.scopes.contains(KeyScope::Run));
         }
 
         // the person is told, and the browser goes nowhere
@@ -284,9 +285,10 @@ public:
     void whatAClientSaysAboutItself()
     {
         std::string why;
-        const auto m = ClientMetadata::parse(document().dump(), kClient, &why);
-        REQUIRE_MESSAGE(m, why);
-        REQUIRE((m->name == "Helper" && m->host == "client.example" && m->refreshes && !m->onlyLocal()));
+        const auto metadata = ClientMetadata::parse(document().dump(), kClient, &why);
+        REQUIRE_MESSAGE(metadata, why);
+        REQUIRE((metadata->name == "Helper" && metadata->host == "client.example" && metadata->refreshes &&
+                 !metadata->onlyLocal()));
 
         for (const char* good :
         {
@@ -294,7 +296,7 @@ public:
             "http://127.0.0.1/callback", "https://client.example/back?a=1"
         })
         {
-            REQUIRE_MESSAGE(m->goesBackTo(good), good);
+            REQUIRE_MESSAGE(metadata->goesBackTo(good), good);
         }
 
         for (const char* bad :
@@ -305,7 +307,7 @@ public:
                  "http://127.0.0.1.evil.example/callback", "http://u@127.0.0.1:5000/callback"
              })
         {
-            REQUIRE_MESSAGE(!m->goesBackTo(bad), bad);
+            REQUIRE_MESSAGE(!metadata->goesBackTo(bad), bad);
         }
 
         const std::vector<std::function<void(Json&)>> bends =
@@ -348,22 +350,22 @@ public:
             },
             [](Json& j)
             {
-                Json l = Json::Array{};
-                j.set("redirect_uris", l.push("app://back").push("http://client.example/back"));
+                Json array = Json::Array{};
+                j.set("redirect_uris", array.push("app://back").push("http://client.example/back"));
             },
             [](Json& j)
             {
-                Json l = Json::Array{};
-                j.set("grant_types", l.push("client_credentials"));
+                Json array = Json::Array{};
+                j.set("grant_types", array.push("client_credentials"));
             }
         };
 
         for (std::size_t i = 0; i < bends.size(); ++i)
         {
-            Json j = document();
-            bends[i](j);
+            Json json = document();
+            bends[i](json);
             why.clear();
-            REQUIRE_MESSAGE((!ClientMetadata::parse(j.dump(), kClient, &why) && !why.empty()), std::to_string(i));
+            REQUIRE_MESSAGE((!ClientMetadata::parse(json.dump(), kClient, &why) && !why.empty()), std::to_string(i));
         }
 
         for (const std::string& bad :
@@ -448,10 +450,10 @@ public:
         REQUIRE_MESSAGE(inside.start(&why), why);
         const auto fetch = [&](const std::string& url, bool open)
         {
-            io::HttpRequest r;
-            r.url = url;
-            r.publicOnly = open;
-            return BoundedFetch::run(std::move(r), { std::chrono::milliseconds(3000), 5120 });
+            io::HttpRequest request;
+            request.url = url;
+            request.publicOnly = open;
+            return BoundedFetch::run(std::move(request), { std::chrono::milliseconds(3000), 5120 });
         };
 
         const std::string port = std::to_string(inside.port());
@@ -464,8 +466,8 @@ public:
                  "https://[::1]:" + port + "/", std::string("file:///etc/hosts")
              })
         {
-            const auto a = fetch(url, true);
-            REQUIRE_MESSAGE((a.status == 0 && a.body.empty() && !a.error.empty()), url);
+            const auto result = fetch(url, true);
+            REQUIRE_MESSAGE((result.status == 0 && result.body.empty() && !result.error.empty()), url);
         }
 
         UPDRAFT_COMPARE(asked.load(), 1);
@@ -480,18 +482,18 @@ public:
             std::int64_t until;
         };
 
-        Waiting<One> w({ .perNetwork = 2, .perSite = 3, .most = 4 });
-        REQUIRE(w.keep("a", { "n1", "s1", 10 }, 1).empty());
-        REQUIRE(w.keep("b", { "n1", "s1", 10 }, 1).empty());
-        REQUIRE(
-            (w.keep("c", { "n1", "s1", 10 }, 1).size() == 1 && !w.find("a", 1) && w.find("b", 1))); // its own oldest
-        REQUIRE(w.keep("d", { "n2", "s1", 10 }, 1).empty());
-        REQUIRE((w.keep("e", { "n3", "s1", 10 }, 1).size() == 1 && !w.find("b", 1))); // the site's
-        REQUIRE(w.keep("f", { "n4", "s2", 20 }, 1).empty());
-        REQUIRE((w.keep("g", { "n5", "s3", 20 }, 1).size() == 1 && !w.find("c", 1) &&
-                 w.size() == 4)); // of whoever holds the most
-        REQUIRE(!w.find("d", 10));
-        REQUIRE((w.dropOver(10).size() == 2 && w.size() == 2));
+        Waiting<One> waiting({ .perNetwork = 2, .perSite = 3, .most = 4 });
+        REQUIRE(waiting.keep("a", { "n1", "s1", 10 }, 1).empty());
+        REQUIRE(waiting.keep("b", { "n1", "s1", 10 }, 1).empty());
+        REQUIRE((waiting.keep("c", { "n1", "s1", 10 }, 1).size() == 1 && !waiting.find("a", 1) &&
+                 waiting.find("b", 1))); // its own oldest
+        REQUIRE(waiting.keep("d", { "n2", "s1", 10 }, 1).empty());
+        REQUIRE((waiting.keep("e", { "n3", "s1", 10 }, 1).size() == 1 && !waiting.find("b", 1))); // the site's
+        REQUIRE(waiting.keep("f", { "n4", "s2", 20 }, 1).empty());
+        REQUIRE((waiting.keep("g", { "n5", "s3", 20 }, 1).size() == 1 && !waiting.find("c", 1) &&
+                 waiting.size() == 4)); // of whoever holds the most
+        REQUIRE(!waiting.find("d", 10));
+        REQUIRE((waiting.dropOver(10).size() == 2 && waiting.size() == 2));
     }
 
     static void grantsOn(db::Database& d)
@@ -512,7 +514,7 @@ public:
         REQUIRE(admin.create({ "sam", "", "hash", Role::Admin, false }, me).empty());
         const ClientGrantStore store(d);
 
-        ClientGrant g
+        ClientGrant grant
         {
             .account = id,
             .client = kClient,
@@ -525,20 +527,20 @@ public:
             .expires = 5'000'000'000
         };
 
-        ClientGrant wide = g;
+        ClientGrant wide = grant;
         wide.scopes.insert(KeyScope::Run);
         REQUIRE(store.add(wide).empty()); // never
         wide.scopes = { KeyScope::Sign };
         REQUIRE(store.add(wide).empty());
-        g.id = store.add(g);
-        REQUIRE(!g.id.empty());
+        grant.id = store.add(grant);
+        REQUIRE(!grant.id.empty());
         const std::string access = ClientGrantStore::newAccess();
         const std::string refresh = ClientGrantStore::newFamily();
-        REQUIRE(store.issue(g, access, 1000, refresh));
-        REQUIRE((store.byAccess(access, 999) && store.byAccess(access, 999)->scopes == g.scopes &&
+        REQUIRE(store.issue(grant, access, 1000, refresh));
+        REQUIRE((store.byAccess(access, 999) && store.byAccess(access, 999)->scopes == grant.scopes &&
                  !store.byAccess(access, 1000)));
         const auto first = store.byRefresh(refresh);
-        REQUIRE((first && first->current && first->grant.id == g.id && first->grant.client == kClient));
+        REQUIRE((first && first->current && first->grant.id == grant.id && first->grant.client == kClient));
 
         // stored as hashes
         for (const char* table : { "auth_grants", "auth_grant_tokens" })
@@ -560,7 +562,7 @@ public:
         const std::string next = ClientGrantStore::nextTurn(refresh);
         const std::string second = ClientGrantStore::newAccess();
         REQUIRE((next != refresh && next.size() == refresh.size()));
-        REQUIRE(store.issue(g, second, 1000, next));
+        REQUIRE(store.issue(grant, second, 1000, next));
         REQUIRE((store.byRefresh(next)->current && store.byRefresh(refresh) && !store.byRefresh(refresh)->current));
         REQUIRE((store.byAccess(access, 500) && store.byAccess(second, 500))); // what is on its way still arrives
 
@@ -575,34 +577,34 @@ public:
 
         REQUIRE((!store.byAccess(refresh, 500) && ClientGrantStore::nextTurn(access).empty()));
         // a row that says more than it can opens nothing
-        REQUIRE(d.execute("UPDATE auth_grants SET scopes = 'read run' WHERE id = ?", { g.id }));
+        REQUIRE(d.execute("UPDATE auth_grants SET scopes = 'read run' WHERE id = ?", { grant.id }));
         REQUIRE(store.byAccess(access, 500)->scopes.empty());
-        REQUIRE(d.execute("UPDATE auth_grants SET scopes = 'read' WHERE id = ?", { g.id }));
+        REQUIRE(d.execute("UPDATE auth_grants SET scopes = 'read' WHERE id = ?", { grant.id }));
         UPDRAFT_COMPARE(store.of("").size(), std::size_t(1));
         REQUIRE(store.of("nobody").empty());
         // unused for long, it is over
         REQUIRE(!store.byAccess(ClientGrantStore::newAccess(), 500));
-        REQUIRE(ClientGrant(*store.byId(g.id)).over(100 + ClientGrant::kIdle));
+        REQUIRE(ClientGrant(*store.byId(grant.id)).over(100 + ClientGrant::kIdle));
         // whatever ends the sessions ends it
         REQUIRE(admin.setRole(id, Role::Viewer, me).empty());
-        REQUIRE((!store.byId(g.id) && !store.byAccess(second, 500) && !store.byRefresh(next)));
-        REQUIRE(!store.issue(g, ClientGrantStore::newAccess(), 1000,
+        REQUIRE((!store.byId(grant.id) && !store.byAccess(second, 500) && !store.byRefresh(next)));
+        REQUIRE(!store.issue(grant, ClientGrantStore::newAccess(), 1000,
                              ClientGrantStore::nextTurn(next))); // not even for somebody at it already
         REQUIRE(d.query("SELECT * FROM auth_grant_tokens")->empty());
-        g.id = store.add(g);
-        REQUIRE(store.issue(g, access, 1000, refresh));
+        grant.id = store.add(grant);
+        REQUIRE(store.issue(grant, access, 1000, refresh));
         store.dropOver(101 + ClientGrant::kIdle);
         REQUIRE((store.of("").empty() && d.query("SELECT * FROM auth_grant_tokens")->empty()));
-        g.id = store.add(g);
-        REQUIRE((store.issue(g, access, 1000, refresh) && store.remove(g.id) && !store.byAccess(access, 500)));
+        grant.id = store.add(grant);
+        REQUIRE((store.issue(grant, access, 1000, refresh) && store.remove(grant.id) && !store.byAccess(access, 500)));
     }
 
     void grants()
     {
         std::string err;
-        const auto d = db::Database::open("sqlite::memory:", &err);
-        REQUIRE(d);
-        grantsOn(*d);
+        const auto database = db::Database::open("sqlite::memory:", &err);
+        REQUIRE(database);
+        grantsOn(*database);
     }
 
     void grantsOnPostgres()
@@ -619,8 +621,8 @@ public:
 
         db::PostgresDriver::install();
         std::string err;
-        const auto d = db::Database::open(url, &err);
-        REQUIRE_MESSAGE(d, err.c_str());
+        const auto database = db::Database::open(url, &err);
+        REQUIRE_MESSAGE(database, err.c_str());
 
         for (const char* t :
         {
@@ -628,10 +630,10 @@ public:
             "auth_access_keys", "auth_grants", "auth_grant_tokens"
         })
         {
-            d->execute(std::string("DROP TABLE IF EXISTS ") + t);
+            database->execute(std::string("DROP TABLE IF EXISTS ") + t);
         }
 
-        grantsOn(*d);
+        grantsOn(*database);
 #endif
     }
 };

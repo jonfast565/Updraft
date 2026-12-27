@@ -26,9 +26,9 @@ std::vector<std::string> PostureParser::linesOf(std::string_view text)
 
     for (const std::string& l : Text::split(text, '\n'))
     {
-        if (std::string t = Text::trimmed(l); !t.empty())
+        if (std::string trimmed = Text::trimmed(l); !trimmed.empty())
         {
-            out.push_back(std::move(t));
+            out.push_back(std::move(trimmed));
         }
     }
 
@@ -54,18 +54,18 @@ std::vector<std::string> PostureParser::words(std::string_view line)
 std::optional<std::int64_t> PostureParser::numberBetween(std::string_view s, std::string_view before,
                                                          std::string_view after)
 {
-    const std::size_t a = s.find(before);
+    const std::size_t found = s.find(before);
 
-    if (a == std::string_view::npos)
+    if (found == std::string_view::npos)
     {
         return std::nullopt;
     }
 
-    const std::string_view rest = s.substr(a + before.size());
-    const std::size_t b = rest.find(after);
+    const std::string_view rest = s.substr(found + before.size());
+    const std::size_t otherFound = rest.find(after);
     std::int64_t n = 0;
 
-    if (b == std::string_view::npos || !Text::toInt64(rest.substr(0, b), &n) || n < 0)
+    if (otherFound == std::string_view::npos || !Text::toInt64(rest.substr(0, otherFound), &n) || n < 0)
     {
         return std::nullopt;
     }
@@ -211,17 +211,17 @@ std::optional<PostureParser::Mount> PostureParser::rootMount(std::string_view mo
 
     for (const std::string& line : linesOf(mountinfo))
     {
-        const std::vector<std::string> w = words(line);
-        const auto dash = std::ranges::find(w, "-");
+        const std::vector<std::string> list = words(line);
+        const auto dash = std::ranges::find(list, "-");
 
-        if (w.size() < 7 || w[4] != "/" || dash - w.begin() < 6 || w.end() - dash < 3)
+        if (list.size() < 7 || list[4] != "/" || dash - list.begin() < 6 || list.end() - dash < 3)
         {
             continue;
         }
 
         root = Mount
         {
-            w[2],
+            list[2],
             *(dash + 1),
             *(dash + 2)
         };
@@ -251,8 +251,8 @@ std::optional<bool> PostureParser::ufwEnabled(std::string_view conf)
             continue;
         }
 
-        const std::string v = Text::lower(Text::replaceAll(line.substr(8), "\"", ""));
-        enabled = v == "yes" ? std::optional(true) : v == "no" ? std::optional(false) : std::nullopt;
+        const std::string lower = Text::lower(Text::replaceAll(line.substr(8), "\"", ""));
+        enabled = lower == "yes" ? std::optional(true) : lower == "no" ? std::optional(false) : std::nullopt;
     }
 
     return enabled;
@@ -273,19 +273,19 @@ PostureFact PostureParser::inputChain(std::string_view header, std::string_view 
 
     for (const std::string& line : lines)
     {
-        std::vector<std::string> w = words(line);
+        std::vector<std::string> list = words(line);
 
-        if (w.size() > 5 && w[0] == "counter" && w[1] == "packets" && w[3] == "bytes")
+        if (list.size() > 5 && list[0] == "counter" && list[1] == "packets" && list[3] == "bytes")
         {
-            w.erase(w.begin(), w.begin() + 5);
+            list.erase(list.begin(), list.begin() + 5);
         }
 
-        if (w[0] == "accept")
+        if (list[0] == "accept")
         {
             return PostureFact::unknown("rules"); // accepts everything that gets this far
         }
 
-        if (w[0] == "drop" || w[0] == "reject")
+        if (list[0] == "drop" || list[0] == "reject")
         {
             return PostureFact::onOff(true);
         }
@@ -425,9 +425,9 @@ PostureFact PostureParser::dnfCheckUpdate(int exitCode, std::string_view text)
             break;
         }
 
-        const std::vector<std::string> w = words(line);
+        const std::vector<std::string> list = words(line);
         const bool wrapped = line.starts_with(" ") || line.starts_with("\t");
-        n += !wrapped && (w.size() == 3 || w.size() == 1) && Text::contains(w[0], ".");
+        n += !wrapped && (list.size() == 3 || list.size() == 1) && Text::contains(list[0], ".");
     }
 
     if ((exitCode != 0 && exitCode != 100) || (exitCode == 100) != (n > 0))

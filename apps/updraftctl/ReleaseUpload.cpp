@@ -45,18 +45,18 @@ int ReleaseUpload::toServer(const std::string& server, const std::string& key) c
         last = tenth;
     };
 
-    const auto r =
+    const auto release =
         publish::ServerPublisher({ server, FleetCommand::tokenFor(server, m_p.value("fleet-token-file")) }, host)
             .release(m_built, m_files, key, m_tag);
 
-    if (!r)
+    if (!release)
     {
-        return fail(r.error().message);
+        return fail(release.error().message);
     }
 
-    std::cout << "released " << r->product << " " << r->version << " to " << server << "\n"
-              << "next: updraftctl policy promote " << r->product << " " << r->version << " --server " << server
-              << " --channel stable ...\n";
+    std::cout << "released " << release->product << " " << release->version << " to " << server << "\n"
+              << "next: updraftctl policy promote " << release->product << " " << release->version << " --server "
+              << server << " --channel stable ...\n";
     return GitHub::kOk;
 }
 

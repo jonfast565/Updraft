@@ -49,10 +49,10 @@ public:
                     bad.resize(std::size_t(rng.bounded(int(bad.size()))));
                 }
 
-                const auto p = packager::Program::parse(bad);
-                if (p)
+                const auto program = packager::Program::parse(bad);
+                if (program)
                 {
-                    REQUIRE((!p->os.empty() && !p->archs.empty()));
+                    REQUIRE((!program->os.empty() && !program->archs.empty()));
                 }
             }
         }
@@ -67,10 +67,10 @@ public:
         const std::string distribution =
             "<?xml version=\"1.0\"?><installer-gui-script minSpecVersion=\"1\"><title>Acme Notes</title><product id=\"org.example\" version=\"2.1\"/>"
             "<pkg-ref id=\"org.example\" version=\"2.1.0\">#acme.pkg</pkg-ref></installer-gui-script>";
-        const auto f =
+        const auto facts =
             packager::PackageFacts::parse(distribution, "<pkg-info identifier=\"org.example\" version=\"2.1.5\"/>");
-        UPDRAFT_COMPARE(f.name, std::string("Acme Notes"));
-        UPDRAFT_COMPARE(f.version, std::string("2.1.5"));
+        UPDRAFT_COMPARE(facts.name, std::string("Acme Notes"));
+        UPDRAFT_COMPARE(facts.version, std::string("2.1.5"));
         UPDRAFT_COMPARE(packager::PackageFacts::parse(distribution, "").version, std::string("2.1"));
 
         test::Random rng(0x5f);
@@ -93,8 +93,8 @@ public:
             {
                 const std::string name = mutate(rng, good);
                 const auto parts = packager::FileName::split(name);
-                const auto v = packager::FileName::version(parts.version);
-                REQUIRE((v.text.empty() || base::Version::parse(v.text)));
+                const auto version = packager::FileName::version(parts.version);
+                REQUIRE((version.text.empty() || base::Version::parse(version.text)));
                 const std::string id = packager::FileName::productId(name);
                 const std::string plain = packager::FileName::plain(name);
                 REQUIRE((id.empty() || packager::FileName::isProductId(id)));

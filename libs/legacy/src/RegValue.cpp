@@ -7,7 +7,7 @@ namespace updraft::legacy
 
 RegValue RegValue::number(std::uint64_t n, bool wide)
 {
-    RegValue v
+    RegValue value
     {
         wide ? kQword : kDword,
         {}
@@ -15,10 +15,10 @@ RegValue RegValue::number(std::uint64_t n, bool wide)
 
     for (int i = 0; i < (wide ? 8 : 4); ++i)
     {
-        v.bytes += char(n >> (8 * i) & 0xff);
+        value.bytes += char(n >> (8 * i) & 0xff);
     }
 
-    return v;
+    return value;
 }
 
 RegValue RegValue::text(std::string s, bool expand)

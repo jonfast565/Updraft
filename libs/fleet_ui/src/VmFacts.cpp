@@ -19,10 +19,10 @@ QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject& facts, const QS
     const QString prefix = QStringLiteral("vmsnap.%1.").arg(vm);
     for (auto it = facts.constBegin(); !vm.isEmpty() && it != facts.constEnd(); ++it)
     {
-        Snapshot s;
-        s.name = it.key().mid(prefix.size());
+        Snapshot snapshot;
+        snapshot.name = it.key().mid(prefix.size());
 
-        if (!it.key().startsWith(prefix) || !fleet::Vms::validSnapshotName(s.name.toStdString()))
+        if (!it.key().startsWith(prefix) || !fleet::Vms::validSnapshotName(snapshot.name.toStdString()))
         {
             continue;
         }
@@ -32,23 +32,23 @@ QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject& facts, const QS
         {
             if (QDateTime::fromString(parts[0], Qt::ISODate).isValid())
             {
-                s.time = parts[0];
+                snapshot.time = parts[0];
             }
 
             bool number = false;
             const qint64 bytes = parts[1].toLongLong(&number);
             if (number && bytes >= 0)
             {
-                s.bytes = bytes;
+                snapshot.bytes = bytes;
             }
 
             if (parts[2] == u"with" || parts[2] == u"without")
             {
-                s.memory = parts[2];
+                snapshot.memory = parts[2];
             }
         }
 
-        out.push_back(s);
+        out.push_back(snapshot);
     }
 
     const auto byTime = [](const Snapshot& a, const Snapshot& b)

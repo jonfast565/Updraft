@@ -10,19 +10,19 @@ namespace updraft::agent
 
 std::int64_t Value::bytes(const base::Json& v)
 {
-    const double d = v.asNumber(0);
+    const double number = v.asNumber(0);
 
-    if (!(d > 0))
+    if (!(number > 0))
     {
         return 0;
     }
 
-    if (d >= 9.2e18)
+    if (number >= 9.2e18)
     {
         return std::numeric_limits<std::int64_t>::max();
     }
 
-    return std::int64_t(d);
+    return std::int64_t(number);
 }
 
 std::vector<std::string> Value::strings(const base::Json& v)

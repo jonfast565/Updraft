@@ -293,32 +293,32 @@ void AlertsForm::type(int field, const QString& text)
 
 void AlertsForm::put(int field, const QString& t)
 {
-    const std::string s = t.toStdString();
+    const std::string text = t.toStdString();
     switch (field)
     {
     case ContactMinutes:
         m_now.contact.minutes = minutesOf(t);
         break;
     case ContactTag:
-        m_now.contact.tag = s;
+        m_now.contact.tag = text;
         break;
     case QuietFrom:
-        m_now.quiet.from = s;
+        m_now.quiet.from = text;
         break;
     case QuietTo:
-        m_now.quiet.to = s;
+        m_now.quiet.to = text;
         break;
     case MailServer:
-        m_now.mail.server = s;
+        m_now.mail.server = text;
         break;
     case MailPort:
         m_now.mail.port = minutesOf(t);
         break;
     case MailUser:
-        m_now.mail.user = s;
+        m_now.mail.user = text;
         break;
     case MailFrom:
-        m_now.mail.from = s;
+        m_now.mail.from = text;
         break;
     case MailTo:
         m_now.mail.to.clear();
@@ -330,7 +330,7 @@ void AlertsForm::put(int field, const QString& t)
 
         break;
     case WebhookUrl:
-        m_now.webhook.url = s;
+        m_now.webhook.url = text;
         break;
     default:
         break;
@@ -420,11 +420,11 @@ QString AlertsForm::summary() const
 
 AlertsForm::AlertSettings AlertsForm::with(const QString& password, const QString& secret) const
 {
-    AlertSettings s = m_now;
-    s.mail.password = password.toStdString();
-    s.mail.passwordSet = passwordSet();
-    s.webhook.secret = secret.trimmed().toStdString();
-    return s;
+    AlertSettings settings = m_now;
+    settings.mail.password = password.toStdString();
+    settings.mail.passwordSet = passwordSet();
+    settings.webhook.secret = secret.trimmed().toStdString();
+    return settings;
 }
 
 QString AlertsForm::firstProblem(const AlertSettings& s)
@@ -453,9 +453,9 @@ QString AlertsForm::whyNot(const QString& password, const QString& secret) const
         return tr("Waiting for the server.");
     }
 
-    const AlertSettings s = with(password, secret);
+    const AlertSettings settings = with(password, secret);
 
-    for (const AlertSettings::Rule& r : s.rules)
+    for (const AlertSettings::Rule& r : settings.rules)
     {
         if (const std::string why = AlertSettings::minutesProblem(r.minutes); !why.empty())
         {
@@ -463,7 +463,7 @@ QString AlertsForm::whyNot(const QString& password, const QString& secret) const
         }
     }
 
-    return firstProblem(s);
+    return firstProblem(settings);
 }
 
 QString AlertsForm::whyNotTest(bool hook, const QString& password, const QString& secret) const
@@ -473,13 +473,13 @@ QString AlertsForm::whyNotTest(bool hook, const QString& password, const QString
         return tr("Waiting for the server.");
     }
 
-    AlertSettings s = with(password, secret);
-    s.contact = {};
-    s.quiet = {};
-    s.rules.clear();
-    s.mail.on = !hook;
-    s.webhook.on = hook;
-    return firstProblem(s);
+    AlertSettings settings = with(password, secret);
+    settings.contact = {};
+    settings.quiet = {};
+    settings.rules.clear();
+    settings.mail.on = !hook;
+    settings.webhook.on = hook;
+    return firstProblem(settings);
 }
 
 void AlertsForm::save(const QString& password, const QString& secret)
@@ -524,21 +524,22 @@ void AlertsForm::test(bool hook, const QString& password, const QString& secret)
 
     m_busy = true;
     say(tr("Sending a test."), Tone::Neutral);
-    AlertSettings s = with(password, secret);
+    AlertSettings settings = with(password, secret);
 
     if (hook)
     {
-        s.mail = {};
+        settings.mail = {};
     }
     else
     {
-        s.webhook = {};
+        settings.webhook = {};
     }
 
-    s.contact = {};
-    s.quiet = {};
-    s.rules.clear();
-    const std::string body = base::Json().set("by", hook ? "webhook" : "mail").set("settings", s.toJson(true)).dump();
+    settings.contact = {};
+    settings.quiet = {};
+    settings.rules.clear();
+    const std::string body =
+        base::Json().set("by", hook ? "webhook" : "mail").set("settings", settings.toJson(true)).dump();
     auto done = [this, self = QPointer(this), hook](int status, const QJsonObject& answer)
     {
         if (!self)

@@ -53,19 +53,19 @@ const QString kOther = "fedcba9876543210";
 EnrolledMachine joined(const std::string& id, Standing s, const std::string& name = {},
                        const std::string& key = Crypto::generateKeyPair().publicKey)
 {
-    EnrolledMachine m;
-    m.machine = id;
-    m.key = key;
-    m.access = "open";
-    m.standing = s;
-    m.name = name;
+    EnrolledMachine machine;
+    machine.machine = id;
+    machine.key = key;
+    machine.access = "open";
+    machine.standing = s;
+    machine.name = name;
 
-    if (m.believed())
+    if (machine.believed())
     {
-        m.keys = { key };
+        machine.keys = { key };
     }
 
-    return m;
+    return machine;
 }
 
 }
@@ -77,40 +77,40 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.vouched(ring);
+        ConsoleCoreWorld world;
+        world.vouched(ring);
         int n = 0;
         const auto goes = [&](const std::function<void()>& f)
         {
-            d.said.clear();
+            world.said.clear();
             f();
-            UPDRAFT_TRY(!d.said.isEmpty(), 10000);
-            REQUIRE_MESSAGE(d.heard("Sent"), qPrintable(d.said.join('|')));
-            UPDRAFT_COMPARE(d.sent(), ++n);
-            REQUIRE_MESSAGE(d.asked.isEmpty(), qPrintable(d.asked.join('|')));
+            UPDRAFT_TRY(!world.said.isEmpty(), 10000);
+            REQUIRE_MESSAGE(world.heard("Sent"), qPrintable(world.said.join('|')));
+            UPDRAFT_COMPARE(world.sent(), ++n);
+            REQUIRE_MESSAGE(world.asked.isEmpty(), qPrintable(world.asked.join('|')));
         };
 
         const auto resumeVm = [&]
         {
-            d.vm(VmOp::Resume, "lab01");
+            world.vm(VmOp::Resume, "lab01");
         };
 
         goes(resumeVm);
         const auto startVm = [&]
         {
-            d.vm(VmOp::Start, "lab01");
+            world.vm(VmOp::Start, "lab01");
         };
 
         goes(startVm);
         const auto suspendVm = [&]
         {
-            d.vm(VmOp::Suspend, "lab02");
+            world.vm(VmOp::Suspend, "lab02");
         };
 
         goes(suspendVm);
         const auto makeSnapshot = [&]
         {
-            d.vm(VmOp::Snapshot, "lab02", "before-3");
+            world.vm(VmOp::Snapshot, "lab02", "before-3");
         };
 
         goes(makeSnapshot);
@@ -119,8 +119,8 @@ public:
         {
             const auto stopJob = [&]
             {
-                d.core.requestControl(
-                    ConsoleCore::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, d.next()),
+                world.core.requestControl(
+                    ConsoleCore::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, world.next()),
                     "Pause it.");
             };
 
@@ -129,10 +129,10 @@ public:
 
         const auto askPicture = [&]
         {
-            d.core.requestPicture(ConsoleCoreWorld::kId, "lab02");
+            world.core.requestPicture(ConsoleCoreWorld::kId, "lab02");
         };
 
-        goes(askPicture);                              // last: it counts its own serial
+        goes(askPicture);                      // last: it counts its own serial
         UPDRAFT_COMPARE(ring.store->reads, 0); // held since it was saved
     }
 
@@ -140,28 +140,29 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.vm(VmOp::Stop, "lab02");
-        d.vm(VmOp::Delete, "lab02");
-        d.vm(VmOp::Revert, "lab02", "x1");
-        d.vm(VmOp::DeleteSnapshot, "lab02", "x1");
-        d.core.requestControl(
+        ConsoleCoreWorld world;
+        world.vm(VmOp::Stop, "lab02");
+        world.vm(VmOp::Delete, "lab02");
+        world.vm(VmOp::Revert, "lab02", "x1");
+        world.vm(VmOp::DeleteSnapshot, "lab02", "x1");
+        world.core.requestControl(
             ConsoleCore::jobCommand(JobOp::Stop, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, 0), "Stop it.");
-        UPDRAFT_COMPARE(int(d.asked.size()), 5);
-        d.core.requestControl(ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0), "Start it.",
-                              "Something to know."); // a warning
-        UPDRAFT_COMPARE(int(d.asked.size()), 6);
+        UPDRAFT_COMPARE(int(world.asked.size()), 5);
+        world.core.requestControl(ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0),
+                                  "Start it.",
+                                  "Something to know."); // a warning
+        UPDRAFT_COMPARE(int(world.asked.size()), 6);
 
         // more than one machine, everyone, and a script are never harmless
-        fleet::Command c = *ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0).command;
-        REQUIRE(ConsoleCore::harmless(c));
-        auto two = c;
+        fleet::Command command = *ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0).command;
+        REQUIRE(ConsoleCore::harmless(command));
+        auto two = command;
         two.machines.push_back(kOther.toStdString());
-        auto group = c;
+        auto group = command;
         group.hostGroups = { "lab" };
-        auto all = c;
+        auto all = command;
         all.allMachines = true;
-        auto script = c;
+        auto script = command;
         script.action = CommandAction::RunScript;
 
         for (const auto& x : { two, group, all, script })
@@ -171,12 +172,12 @@ public:
 
         // two signatures needed: a person has to see that
         ring.needsTwo({ "vm" });
-        d.core.fleetTrust()->refresh();
-        d.vm(VmOp::Start, "lab01");
-        UPDRAFT_COMPARE(int(d.asked.size()), 7);
-        REQUIRE(d.asked.last().contains("two approvals"));
+        world.core.fleetTrust()->refresh();
+        world.vm(VmOp::Start, "lab01");
+        UPDRAFT_COMPARE(int(world.asked.size()), 7);
+        REQUIRE(world.asked.last().contains("two approvals"));
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(d.sent(), 0);
+        UPDRAFT_COMPARE(world.sent(), 0);
     }
 
     // No window that could ask: then nothing is signed, whatever it was.
@@ -184,20 +185,20 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.core.setAskToApprove({});
-        d.vm(VmOp::Stop, "lab02");
-        d.core.controlJobs(JobOp::Stop,
-                           {
-                               QJsonObject{ { "command", "cmd-1" }, { "machine", ConsoleCoreWorld::kId } },
-                               QJsonObject{ { "command", "cmd-2" }, { "machine", ConsoleCoreWorld::kId } }
-                           });
-        d.core.openPush(CommandAction::CheckNow, {}, { ConsoleCoreWorld::kId });
-        d.core.openTerminal(ConsoleCoreWorld::kId, "Lab host");
-        d.core.openDesktop(ConsoleCoreWorld::kId, "Lab host");
-        d.core.session()->askToSignIn();
-        d.core.session()->showAccount();
-        d.core.scriptDesk()->offer(
+        ConsoleCoreWorld world;
+        world.core.setAskToApprove({});
+        world.vm(VmOp::Stop, "lab02");
+        world.core.controlJobs(JobOp::Stop,
+                               {
+                                   QJsonObject{ { "command", "cmd-1" }, { "machine", ConsoleCoreWorld::kId } },
+                                   QJsonObject{ { "command", "cmd-2" }, { "machine", ConsoleCoreWorld::kId } }
+                               });
+        world.core.openPush(CommandAction::CheckNow, {}, { ConsoleCoreWorld::kId });
+        world.core.openTerminal(ConsoleCoreWorld::kId, "Lab host");
+        world.core.openDesktop(ConsoleCoreWorld::kId, "Lab host");
+        world.core.session()->askToSignIn();
+        world.core.session()->showAccount();
+        world.core.scriptDesk()->offer(
         {
             test::Operators::script(1, ConsoleCoreWorld::kId.toStdString()).script,
             { false, {}, { ConsoleCoreWorld::kId.toStdString() } },
@@ -205,7 +206,7 @@ public:
             {}
         });
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(d.sent(), 0);
+        UPDRAFT_COMPARE(world.sent(), 0);
         REQUIRE(QGuiApplication::topLevelWindows().isEmpty());
     }
 
@@ -214,53 +215,53 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.core.joinDesk()->load();
-        UPDRAFT_TRY(d.core.joinDesk()->known(), 10000);
-        d.vm(VmOp::Start, "lab01");
-        UPDRAFT_COMPARE(int(d.asked.size()), 1);
-        REQUIRE_MESSAGE((d.warned.contains("Nobody has vouched") && d.warned.contains("Lab host")),
-                        qPrintable(d.warned));
-        UPDRAFT_COMPARE(d.sent(), 0);
-        d.vouched(ring);
-        d.vm(VmOp::Start, "lab01");
-        UPDRAFT_TRY(d.sent() == 1, 10000);
-        UPDRAFT_COMPARE(int(d.asked.size()), 1);
+        ConsoleCoreWorld world;
+        world.core.joinDesk()->load();
+        UPDRAFT_TRY(world.core.joinDesk()->known(), 10000);
+        world.vm(VmOp::Start, "lab01");
+        UPDRAFT_COMPARE(int(world.asked.size()), 1);
+        REQUIRE_MESSAGE((world.warned.contains("Nobody has vouched") && world.warned.contains("Lab host")),
+                        qPrintable(world.warned));
+        UPDRAFT_COMPARE(world.sent(), 0);
+        world.vouched(ring);
+        world.vm(VmOp::Start, "lab01");
+        UPDRAFT_TRY(world.sent() == 1, 10000);
+        UPDRAFT_COMPARE(int(world.asked.size()), 1);
         // the server gives it another name: the person vouched for "Lab host"
-        d.machine(ConsoleCoreWorld::kId, "Payroll", R"({"vm.lab01":"suspended"})");
-        d.refresh(1);
-        d.core.joinDesk()->load();
-        UPDRAFT_TRY(!d.core.joinDesk()->doubt(ConsoleCoreWorld::kId).isEmpty(), 10000);
-        d.vm(VmOp::Start, "lab01");
-        UPDRAFT_COMPARE(int(d.asked.size()), 2);
-        REQUIRE_MESSAGE(d.warned.contains("Payroll"), qPrintable(d.warned));
-        UPDRAFT_COMPARE(d.sent(), 1);
+        world.machine(ConsoleCoreWorld::kId, "Payroll", R"({"vm.lab01":"suspended"})");
+        world.refresh(1);
+        world.core.joinDesk()->load();
+        UPDRAFT_TRY(!world.core.joinDesk()->doubt(ConsoleCoreWorld::kId).isEmpty(), 10000);
+        world.vm(VmOp::Start, "lab01");
+        UPDRAFT_COMPARE(int(world.asked.size()), 2);
+        REQUIRE_MESSAGE(world.warned.contains("Payroll"), qPrintable(world.warned));
+        UPDRAFT_COMPARE(world.sent(), 1);
     }
 
     void withoutAKeyOrWhenItIsRefusedItIsAsked()
     {
         Ring ring;
-        ConsoleCoreWorld d;
-        d.vouched(ring);
-        d.vm(VmOp::Start, "lab01");
-        UPDRAFT_COMPARE(int(d.asked.size()), 1); // none saved
+        ConsoleCoreWorld world;
+        world.vouched(ring);
+        world.vm(VmOp::Start, "lab01");
+        UPDRAFT_COMPARE(int(world.asked.size()), 1); // none saved
         ring.save();
         ring.reopen();
         ring.store->refuse = true;
         ring.store->reads = 0;
-        d.vm(VmOp::Start, "lab01");
-        d.vm(VmOp::Start, "lab01");
-        UPDRAFT_COMPARE(int(d.asked.size()), 3);
+        world.vm(VmOp::Start, "lab01");
+        world.vm(VmOp::Start, "lab01");
+        UPDRAFT_COMPARE(int(world.asked.size()), 3);
         UPDRAFT_COMPARE(ring.store->reads, 1); // the system asked the person once
-        UPDRAFT_COMPARE(d.sent(), 0);
+        UPDRAFT_COMPARE(world.sent(), 0);
 
-        packager_ui::KeyModel k;
-        k.begin();
-        REQUIRE_MESSAGE(k.note().contains("refused by the test store"), qPrintable(k.note()));
-        REQUIRE((k.key().none() && !k.ready() && !k.mayRemember()));
+        packager_ui::KeyModel model;
+        model.begin();
+        REQUIRE_MESSAGE(model.note().contains("refused by the test store"), qPrintable(model.note()));
+        REQUIRE((model.key().none() && !model.ready() && !model.mayRemember()));
         ring.store->refuse = false;
-        k.switchOver(); // "Use the saved key": asks again
-        REQUIRE((k.key().isSaved() && k.ready() && k.note().isEmpty()));
+        model.switchOver(); // "Use the saved key": asks again
+        REQUIRE((model.key().isSaved() && model.ready() && model.note().isEmpty()));
     }
 
     // The saved key is nobody's business until it does not do.
@@ -270,12 +271,12 @@ public:
         REQUIRE((none.asks() && !none.ready()));
         Ring ring;
         ring.save();
-        packager_ui::KeyModel k;
-        REQUIRE((!k.asks() && k.key().isSaved()));
-        k.offerOther();
-        REQUIRE((k.asks() && k.key().isSaved()));
-        k.begin();
-        REQUIRE(!k.asks());
+        packager_ui::KeyModel model;
+        REQUIRE((!model.asks() && model.key().isSaved()));
+        model.offerOther();
+        REQUIRE((model.asks() && model.key().isSaved()));
+        model.begin();
+        REQUIRE(!model.asks());
         UPDRAFT_COMPARE(ServerReason::text(404, "not found"), QString("This server is too old for that."));
         UPDRAFT_COMPARE(ServerReason::text(404, "there is no such machine"), QString("There is no such machine."));
     }
@@ -284,28 +285,28 @@ public:
     {
         Ring ring;
         const QString file = ring.file("me.key", ring.key);
-        packager_ui::KeyModel k;
-        k.begin();
-        k.use(file);
-        REQUIRE((k.mayRemember() && k.remember() && k.other().isEmpty()));
+        packager_ui::KeyModel model;
+        model.begin();
+        model.use(file);
+        REQUIRE((model.mayRemember() && model.remember() && model.other().isEmpty()));
         REQUIRE(KeyRing::shared().all().empty()); // nobody said yes
-        k.setRemember(false);
-        UPDRAFT_COMPARE(k.accepted(), QString());
+        model.setRemember(false);
+        UPDRAFT_COMPARE(model.accepted(), QString());
         REQUIRE(KeyRing::shared().all().empty());
-        k.begin();
-        k.use(file);
-        k.setRemember(true);
-        UPDRAFT_COMPARE(k.accepted(), QString());
+        model.begin();
+        model.use(file);
+        model.setRemember(true);
+        UPDRAFT_COMPARE(model.accepted(), QString());
         UPDRAFT_COMPARE(KeyRing::shared().approvalKey().key, ring.key);
         REQUIRE(QFile::exists(file));
 
-        k.begin();
-        REQUIRE((k.key().isSaved() && k.ready() && !k.other().isEmpty()));
-        k.switchOver(); // another key, for this once: never saved in passing
-        REQUIRE((k.key().none() && !k.ready() && !k.mayRemember()));
-        k.use(ring.file("other.key", Crypto::generateKeyPair().secretKey));
-        UPDRAFT_COMPARE(k.key().path(), ring.dir.filePath("other.key").toStdString());
-        UPDRAFT_COMPARE(k.accepted(), QString());
+        model.begin();
+        REQUIRE((model.key().isSaved() && model.ready() && !model.other().isEmpty()));
+        model.switchOver(); // another key, for this once: never saved in passing
+        REQUIRE((model.key().none() && !model.ready() && !model.mayRemember()));
+        model.use(ring.file("other.key", Crypto::generateKeyPair().secretKey));
+        UPDRAFT_COMPARE(model.key().path(), ring.dir.filePath("other.key").toStdString());
+        UPDRAFT_COMPARE(model.accepted(), QString());
         UPDRAFT_COMPARE(KeyRing::shared().approvalKey().key, ring.key);
     }
 
@@ -313,15 +314,15 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.vouched(ring);
-        d.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
-        d.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
-        d.core.vmOp(ConsoleCoreWorld::kId, VmOp::Suspend, { "lab02" },
-                    {}); // something else goes, with a higher serial than the one still on its way
-        UPDRAFT_TRY(d.sent() == 2, 10000);
+        ConsoleCoreWorld world;
+        world.vouched(ring);
+        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
+        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
+        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Suspend, { "lab02" },
+                        {}); // something else goes, with a higher serial than the one still on its way
+        UPDRAFT_TRY(world.sent() == 2, 10000);
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(d.sent(), 2);
+        UPDRAFT_COMPARE(world.sent(), 2);
     }
 
     // Each account counts its commands apart: somebody's high number doesn't push the others'.
@@ -329,23 +330,24 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.vouched(ring);
+        ConsoleCoreWorld world;
+        world.vouched(ring);
         const test::Operator other = test::Operator::everything("Somebody");
-        fleet::Command c = *ConsoleCore::vmCommand(VmOp::Start, { "lab02" }, ConsoleCoreWorld::kId, 0).command;
-        c.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 1000;
-        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(c, other)).status, 200);
-        d.client.refresh();
-        UPDRAFT_TRY(PushPlanner::highestSerial(d.client.commands(), other.id()) == c.serial, 10000);
-        UPDRAFT_COMPARE(PushPlanner::highestSerial(d.client.commands(), ring.alex.id()), qint64(0));
-        d.core.requestControl(ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0), "Start it.");
-        UPDRAFT_TRY(d.sent() == 2, 10000);
+        fleet::Command command = *ConsoleCore::vmCommand(VmOp::Start, { "lab02" }, ConsoleCoreWorld::kId, 0).command;
+        command.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 1000;
+        UPDRAFT_COMPARE(world.call("POST", "/admin/commands", test::Operators::sign(command, other)).status, 200);
+        world.client.refresh();
+        UPDRAFT_TRY(PushPlanner::highestSerial(world.client.commands(), other.id()) == command.serial, 10000);
+        UPDRAFT_COMPARE(PushPlanner::highestSerial(world.client.commands(), ring.alex.id()), qint64(0));
+        world.core.requestControl(ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0),
+                                  "Start it.");
+        UPDRAFT_TRY(world.sent() == 2, 10000);
 
-        for (const Json& one : d.commands().array())
+        for (const Json& one : world.commands().array())
         {
             if (one["account"].asString() == ring.alex.id())
             {
-                REQUIRE(one["serial"].asInt() < c.serial);
+                REQUIRE(one["serial"].asInt() < command.serial);
             }
         }
     }
@@ -465,26 +467,28 @@ public:
 
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.answer = KeyRef::saved();
-        d.core.vmCopies(ConsoleCoreWorld::kId, made);
-        UPDRAFT_COMPARE(d.asked, QStringList{ "Copy the VM “lab01” on Lab host to “web1”, “web2” and start them." });
-        UPDRAFT_TRY(d.sent() == 1, 10000);
+        ConsoleCoreWorld world;
+        world.answer = KeyRef::saved();
+        world.core.vmCopies(ConsoleCoreWorld::kId, made);
+        UPDRAFT_COMPARE(world.asked,
+                        QStringList{ "Copy the VM “lab01” on Lab host to “web1”, “web2” and start them." });
+        UPDRAFT_TRY(world.sent() == 1, 10000);
     }
 
     void severalVmsAndJobsAreOneQuestion()
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
-        d.vouched(ring);
-        d.core.vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab02" }, {});
-        UPDRAFT_COMPARE(d.asked, QStringList{ "Stop the VM “lab02” on Lab host." });
-        d.core.vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab01", "lab02" }, {});
-        REQUIRE_MESSAGE(d.asked.last().contains("the VMs “lab01”, “lab02” on Lab host"), qPrintable(d.asked.last()));
-        UPDRAFT_COMPARE(d.sent(), 0);
+        ConsoleCoreWorld world;
+        world.vouched(ring);
+        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab02" }, {});
+        UPDRAFT_COMPARE(world.asked, QStringList{ "Stop the VM “lab02” on Lab host." });
+        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab01", "lab02" }, {});
+        REQUIRE_MESSAGE(world.asked.last().contains("the VMs “lab01”, “lab02” on Lab host"),
+                        qPrintable(world.asked.last()));
+        UPDRAFT_COMPARE(world.sent(), 0);
 
-        d.asked.clear();
+        world.asked.clear();
         const auto job = [](const char* command)
         {
             return QJsonObject
@@ -496,17 +500,17 @@ public:
             };
         };
 
-        d.core.controlJobs(JobOp::Pause, { job("cmd-1") }); // one, with a saved key: at once
-        UPDRAFT_TRY(d.sent() == 1, 10000);
-        UPDRAFT_TRY(d.heard("24 hours"), 5000);
-        d.answer = KeyRef::saved();
-        d.core.controlJobs(JobOp::Stop, { job("cmd-1"), job("cmd-2") });
-        UPDRAFT_TRY(d.sent() == 3, 10000);
-        UPDRAFT_COMPARE(d.asked.size(), 1);
+        world.core.controlJobs(JobOp::Pause, { job("cmd-1") }); // one, with a saved key: at once
+        UPDRAFT_TRY(world.sent() == 1, 10000);
+        UPDRAFT_TRY(world.heard("24 hours"), 5000);
+        world.answer = KeyRef::saved();
+        world.core.controlJobs(JobOp::Stop, { job("cmd-1"), job("cmd-2") });
+        UPDRAFT_TRY(world.sent() == 3, 10000);
+        UPDRAFT_COMPARE(world.asked.size(), 1);
 
         for (const char* part : { "Stop 2 jobs", "cmd-1", "cmd-2", "Lab host" })
         {
-            REQUIRE_MESSAGE(d.asked[0].contains(part), qPrintable(d.asked[0]));
+            REQUIRE_MESSAGE(world.asked[0].contains(part), qPrintable(world.asked[0]));
         }
     }
 
@@ -514,66 +518,66 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
+        ConsoleCoreWorld world;
         const QStringList sleepers{ kOther, "1234123412341234" };
         const auto wakes = [&](const QString& id, const char* network, const char* macs, const char* send)
         {
-            d.report(R"({"type":"machine_wake","machine":")" + id.toStdString() + R"(","network":")" + network +
-                     R"(","macs":)" + macs + R"(,"send":)" + send + "}");
+            world.report(R"({"type":"machine_wake","machine":")" + id.toStdString() + R"(","network":")" + network +
+                         R"(","macs":)" + macs + R"(,"send":)" + send + "}");
         };
 
-        d.machine(sleepers[0], "Lobby");
-        d.machine(sleepers[1], "Den");
+        world.machine(sleepers[0], "Lobby");
+        world.machine(sleepers[1], "Den");
 
         for (const QString& id : sleepers)
         {
-            d.lastSeenAMonthAgo(id.toStdString());
+            world.lastSeenAMonthAgo(id.toStdString());
         }
 
-        d.refresh(3);
-        d.core.askHowToWake({ sleepers[0] });
-        UPDRAFT_TRY(d.heard("Lobby has not reported how to wake it (report.wake)."), 10000);
+        world.refresh(3);
+        world.core.askHowToWake({ sleepers[0] });
+        UPDRAFT_TRY(world.heard("Lobby has not reported how to wake it (report.wake)."), 10000);
         wakes(ConsoleCoreWorld::kId, "office", "[]", "true");
         wakes(sleepers[0], "office", R"(["a4:83:e7:01:02:03"])", "false");
         wakes(sleepers[1], "office", R"(["a4:83:e7:01:02:04"])", "false");
-        d.core.askHowToWake(sleepers);
-        UPDRAFT_TRY(d.asked.size() == 1, 10000);
+        world.core.askHowToWake(sleepers);
+        UPDRAFT_TRY(world.asked.size() == 1, 10000);
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(d.sent(), 0);
-        d.asked.clear();
-        d.core.askHowToWake({ sleepers[0] });
-        UPDRAFT_TRY(d.sent() == 1, 10000);
-        REQUIRE(d.asked.isEmpty());
-        UPDRAFT_TRY(d.heard("Waiting for Lobby to report."), 5000);
+        UPDRAFT_COMPARE(world.sent(), 0);
+        world.asked.clear();
+        world.core.askHowToWake({ sleepers[0] });
+        UPDRAFT_TRY(world.sent() == 1, 10000);
+        REQUIRE(world.asked.isEmpty());
+        UPDRAFT_TRY(world.heard("Waiting for Lobby to report."), 5000);
 
         // on two networks: one question, one command for each
         const QString den = "00000000000000d1";
         const QString friendly = "00000000000000d2";
-        d.machine(den, "Attic");
-        d.machine(friendly, "Kitchen");
+        world.machine(den, "Attic");
+        world.machine(friendly, "Kitchen");
         wakes(den, "home", R"(["a4:83:e7:01:02:05"])", "false");
         wakes(friendly, "home", "[]", "true");
-        d.lastSeenAMonthAgo(den.toStdString());
-        d.refresh(5);
-        d.answer = KeyRef::saved();
-        d.core.askHowToWake({ sleepers[0], den });
-        UPDRAFT_TRY(d.sent() == 3, 10000);
-        UPDRAFT_COMPARE(d.asked.size(), 1);
-        REQUIRE_MESSAGE(
-            (d.asked[0].contains("Wake Lobby through Lab host.") && d.asked[0].contains("Wake Attic through Kitchen.")),
-            qPrintable(d.asked[0]));
+        world.lastSeenAMonthAgo(den.toStdString());
+        world.refresh(5);
+        world.answer = KeyRef::saved();
+        world.core.askHowToWake({ sleepers[0], den });
+        UPDRAFT_TRY(world.sent() == 3, 10000);
+        UPDRAFT_COMPARE(world.asked.size(), 1);
+        REQUIRE_MESSAGE((world.asked[0].contains("Wake Lobby through Lab host.") &&
+                         world.asked[0].contains("Wake Attic through Kitchen.")),
+                        qPrintable(world.asked[0]));
     }
 
     // The same command again, or only where it failed: from the signed bytes, asked about, and signed anew.
     void aCommandGoesOutAgain()
     {
         Ring ring;
-        ConsoleCoreWorld d;
-        d.machine(kOther, "Front desk");
-        d.refresh(2);
+        ConsoleCoreWorld world;
+        world.machine(kOther, "Front desk");
+        world.refresh(2);
         const auto send = [&](const test::Operator& by)
         {
-            const PushTarget t
+            const PushTarget target
             {
                 false,
                 {},
@@ -583,62 +587,63 @@ public:
                 }
             };
 
-            const auto built = PushPlanner::build(CommandAction::Install, "acme-app", "2.1.0", t, false,
-                                                  QDateTime::currentDateTimeUtc(), d.next());
+            const auto built = PushPlanner::build(CommandAction::Install, "acme-app", "2.1.0", target, false,
+                                                  QDateTime::currentDateTimeUtc(), world.next());
             REQUIRE_MESSAGE(built.command, built.error);
-            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status, 200);
+            UPDRAFT_COMPARE(world.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status,
+                            200);
             return *built.command;
         };
 
         const auto first = send(ring.alex);
-        d.report(R"({"type":"command_result","machine":")" + ConsoleCoreWorld::kId.toStdString() + R"(","command":")" +
-                 first.id + R"(","outcome":"failed","code":"download","final":true})");
-        d.client.refresh();
-        UPDRAFT_TRY(d.client.commands().size() == 1, 10000);
-        d.core.pushAgain()->again(QString::fromStdString(first.id)); // and the person says no
-        UPDRAFT_TRY(d.asked.size() == 1, 10000);
+        world.report(R"({"type":"command_result","machine":")" + ConsoleCoreWorld::kId.toStdString() +
+                     R"(","command":")" + first.id + R"(","outcome":"failed","code":"download","final":true})");
+        world.client.refresh();
+        UPDRAFT_TRY(world.client.commands().size() == 1, 10000);
+        world.core.pushAgain()->again(QString::fromStdString(first.id)); // and the person says no
+        UPDRAFT_TRY(world.asked.size() == 1, 10000);
 
         for (const char* part : { "acme-app 2.1.0", "Lab host", "Front desk" })
         {
-            REQUIRE_MESSAGE(d.asked[0].contains(part), qPrintable(d.asked[0]));
+            REQUIRE_MESSAGE(world.asked[0].contains(part), qPrintable(world.asked[0]));
         }
 
-        UPDRAFT_COMPARE(d.sent(), 1);
-        d.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
-        d.core.pushAgain()->retryFailed(QString::fromStdString(first.id));
-        UPDRAFT_TRY(d.sent() == 2, 10000);
-        REQUIRE_MESSAGE((d.asked[1].contains("Lab host") && !d.asked[1].contains("Front desk")),
-                        qPrintable(d.asked[1]));
-        const Json newest = d.commands()[0];
+        UPDRAFT_COMPARE(world.sent(), 1);
+        world.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
+        world.core.pushAgain()->retryFailed(QString::fromStdString(first.id));
+        UPDRAFT_TRY(world.sent() == 2, 10000);
+        REQUIRE_MESSAGE((world.asked[1].contains("Lab host") && !world.asked[1].contains("Front desk")),
+                        qPrintable(world.asked[1]));
+        const Json newest = world.commands()[0];
         UPDRAFT_COMPARE(newest["targets"]["machines"].size(), std::size_t(1));
         REQUIRE((newest["id"].asString() != first.id && newest["serial"].asInt() > first.serial));
 
         // signed by nobody this computer knows: not offered for signing
-        d.serial = newest["serial"].asInt();
+        world.serial = newest["serial"].asInt();
         const auto strange = send(test::Operator::everything("Somebody"));
-        d.core.pushAgain()->again(QString::fromStdString(strange.id));
-        UPDRAFT_TRY(d.heard("isn't approved by anybody in the trust file"), 10000);
-        UPDRAFT_COMPARE(d.sent(), 3);
-        UPDRAFT_COMPARE(d.asked.size(), 2);
+        world.core.pushAgain()->again(QString::fromStdString(strange.id));
+        UPDRAFT_TRY(world.heard("isn't approved by anybody in the trust file"), 10000);
+        UPDRAFT_COMPARE(world.sent(), 3);
+        UPDRAFT_COMPARE(world.asked.size(), 2);
     }
 
     // The server changes its answers under the console's hands: what goes out is what was approved, or nothing.
     void aServerThatLies()
     {
         Ring ring;
-        ConsoleCoreWorld d;
-        d.machine(kOther, "Front desk");
-        d.refresh(2);
-        d.vouched(ring);
-        d.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
-        test::LyingServer liar(d.base());
-        REQUIRE(d.client.setServer(QUrl(QString::fromStdString(liar.base())), "admin").isEmpty());
-        UPDRAFT_TRY(d.client.connected(), 10000);
+        ConsoleCoreWorld world;
+        world.machine(kOther, "Front desk");
+        world.refresh(2);
+        world.vouched(ring);
+        world.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
+        test::LyingServer liar(world.base());
+        REQUIRE(world.client.setServer(QUrl(QString::fromStdString(liar.base())), "admin").isEmpty());
+        UPDRAFT_TRY(world.client.connected(), 10000);
 
         // Another key under a machine's name: whoever vouched did not vouch for that one
-        d.core.joinDesk()->load();
-        UPDRAFT_TRY(d.core.joinDesk()->known(), 10000);
-        UPDRAFT_TRY_COMPARE(d.core.joinDesk()->doubt(ConsoleCoreWorld::kId), QString(), 10000);
+        world.core.joinDesk()->load();
+        UPDRAFT_TRY(world.core.joinDesk()->known(), 10000);
+        UPDRAFT_TRY_COMPARE(world.core.joinDesk()->doubt(ConsoleCoreWorld::kId), QString(), 10000);
         const auto info = [](Json& j)
         {
             Json all = Json::Array{};
@@ -652,21 +657,21 @@ public:
         };
 
         liar.about("/admin/enrolment", info);
-        d.core.joinDesk()->load();
-        UPDRAFT_TRY(d.core.joinDesk()->doubt(ConsoleCoreWorld::kId).contains("Nobody has vouched"), 10000);
+        world.core.joinDesk()->load();
+        UPDRAFT_TRY(world.core.joinDesk()->doubt(ConsoleCoreWorld::kId).contains("Nobody has vouched"), 10000);
 
         // It failed on one machine, and the server names another that the command was never for
         const auto built = PushPlanner::build(CommandAction::Install, "acme-app", "2.1.0",
                                               PushTarget{ false, {}, { ConsoleCoreWorld::kId.toStdString() } }, false,
-                                              QDateTime::currentDateTimeUtc(), d.next());
+                                              QDateTime::currentDateTimeUtc(), world.next());
         REQUIRE_MESSAGE(built.command, built.error);
         const std::string id = built.command->id;
-        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status,
+        UPDRAFT_COMPARE(world.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status,
                         200);
-        d.report(R"({"type":"command_result","machine":")" + ConsoleCoreWorld::kId.toStdString() + R"(","command":")" +
-                 id + R"(","outcome":"failed","code":"download","final":true})");
-        d.client.refresh();
-        UPDRAFT_TRY(d.client.commands().size() == 1, 10000);
+        world.report(R"({"type":"command_result","machine":")" + ConsoleCoreWorld::kId.toStdString() +
+                     R"(","command":")" + id + R"(","outcome":"failed","code":"download","final":true})");
+        world.client.refresh();
+        UPDRAFT_TRY(world.client.commands().size() == 1, 10000);
         const std::string where = "/admin/commands/" + id + "/machines";
         const auto change = [](std::string& body)
         {
@@ -674,19 +679,19 @@ public:
         };
 
         liar.rewrite(where, change);
-        d.core.pushAgain()->retryFailed(QString::fromStdString(id));
-        UPDRAFT_TRY(liar.asked(where) == 1 && !d.said.isEmpty(), 10000);
-        UPDRAFT_COMPARE(d.sent(), 1);
+        world.core.pushAgain()->retryFailed(QString::fromStdString(id));
+        UPDRAFT_TRY(liar.asked(where) == 1 && !world.said.isEmpty(), 10000);
+        UPDRAFT_COMPARE(world.sent(), 1);
         liar.rewrite(where, {});
-        d.asked.clear();
-        d.core.pushAgain()->retryFailed(QString::fromStdString(id));
-        UPDRAFT_TRY(d.sent() == 2, 10000);
-        REQUIRE_MESSAGE(d.asked[0].contains("Lab host"), qPrintable(d.asked[0]));
+        world.asked.clear();
+        world.core.pushAgain()->retryFailed(QString::fromStdString(id));
+        UPDRAFT_TRY(world.sent() == 2, 10000);
+        REQUIRE_MESSAGE(world.asked[0].contains("Lab host"), qPrintable(world.asked[0]));
 
         // The signed bytes of another command in the place of the one that was asked for
         const auto other = PushPlanner::build(CommandAction::Restart, {}, {},
                                               PushTarget{ false, {}, { ConsoleCoreWorld::kId.toStdString() } }, false,
-                                              QDateTime::currentDateTimeUtc(), d.next());
+                                              QDateTime::currentDateTimeUtc(), world.next());
         REQUIRE_MESSAGE(other.command, other.error);
         const Json envelope = *Json::parse(test::Operators::sign(*other.command, ring.alex));
         const auto swapEnvelope = [&](Json& j)
@@ -695,11 +700,11 @@ public:
         };
 
         liar.about("/admin/commands/" + id + "/envelope", swapEnvelope);
-        d.said.clear();
-        d.asked.clear();
-        d.core.pushAgain()->again(QString::fromStdString(id));
-        UPDRAFT_TRY(d.heard("Not sent again"), 10000);
-        REQUIRE(d.asked.isEmpty());
+        world.said.clear();
+        world.asked.clear();
+        world.core.pushAgain()->again(QString::fromStdString(id));
+        UPDRAFT_TRY(world.heard("Not sent again"), 10000);
+        REQUIRE(world.asked.isEmpty());
 
         // A draft that says something else than when it was read
         const std::string wanted =
@@ -711,20 +716,20 @@ public:
                                     .set("version", "2.1.0")
                                     .set("machines", Json(Json::Array{ ConsoleCoreWorld::kId.toStdString() })))
                 .dump();
-        const auto left = d.call("POST", "/admin/drafts", wanted);
+        const auto left = world.call("POST", "/admin/drafts", wanted);
         REQUIRE_MESSAGE(left.status == 200, left.body);
         const QString draft = QString::fromStdString((*Json::parse(left.body))["id"].asString());
-        d.core.drafts()->refresh();
-        UPDRAFT_TRY(d.core.drafts()->find(draft) && d.core.drafts()->find(draft)->command, 10000);
+        world.core.drafts()->refresh();
+        UPDRAFT_TRY(world.core.drafts()->find(draft) && world.core.drafts()->find(draft)->command, 10000);
         const auto changeVersion = [](std::string& body)
         {
             body = base::Text::replaceAll(body, "2.1.0", "1.0.0");
         };
 
         liar.rewrite("/admin/drafts", changeVersion);
-        d.core.drafts()->refresh();
-        UPDRAFT_TRY(!d.core.drafts()->find(draft)->command, 10000);
-        REQUIRE(d.core.drafts()->find(draft)->problem.contains("changed"));
+        world.core.drafts()->refresh();
+        UPDRAFT_TRY(!world.core.drafts()->find(draft)->command, 10000);
+        REQUIRE(world.core.drafts()->find(draft)->problem.contains("changed"));
     }
 
     // A script sent again goes through the scripts' own confirmation, with its typed count.
@@ -732,13 +737,13 @@ public:
     {
         Ring ring;
         ring.save();
-        ConsoleCoreWorld d;
+        ConsoleCoreWorld world;
         const auto built = PushPlanner::buildScript(test::Operators::script(1, "x", "echo again\n").script,
                                                     { false, {}, { ConsoleCoreWorld::kId.toStdString() } },
-                                                    QDateTime::currentDateTimeUtc(), d.next());
+                                                    QDateTime::currentDateTimeUtc(), world.next());
         REQUIRE(built.command);
-        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::SealedScripts::sign(*built.command, ring.alex)).status,
-                        200);
+        UPDRAFT_COMPARE(
+            world.call("POST", "/admin/commands", test::SealedScripts::sign(*built.command, ring.alex)).status, 200);
         QString seen;
         const auto ask = [&](const ScriptDesk::Question& q, auto answer)
         {
@@ -746,41 +751,42 @@ public:
             answer({});
         };
 
-        d.core.scriptDesk()->setAskRun(ask);
-        d.core.pushAgain()->again(QString::fromStdString(built.command->id));
+        world.core.scriptDesk()->setAskRun(ask);
+        world.core.pushAgain()->again(QString::fromStdString(built.command->id));
         UPDRAFT_TRY_COMPARE(seen, QString("echo again\n"), 10000);
-        UPDRAFT_COMPARE(d.sent(), 1);
-        REQUIRE(d.asked.isEmpty());
+        UPDRAFT_COMPARE(world.sent(), 1);
+        REQUIRE(world.asked.isEmpty());
     }
 
     void controlsWaitTooWhenTheyNeedTwo()
     {
         Ring ring;
         ring.needsTwo({ "job" });
-        ConsoleCoreWorld d(&ring.fleet);
-        d.core.fleetTrust()->refresh();
-        d.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
+        ConsoleCoreWorld world(&ring.fleet);
+        world.core.fleetTrust()->refresh();
+        world.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
         int offered = 0;
         const auto onAnswersExpected = [&]
         {
             ++offered;
         };
 
-        QObject::connect(&d.core, &ConsoleCore::answersExpected, &d.core, onAnswersExpected);
-        d.core.requestControl(ConsoleCore::jobCommand(JobOp::Stop, "cmd-1", { ConsoleCoreWorld::kId }, 0), "Stop it.");
-        REQUIRE(d.asked.last().contains("Needs two approvals"));
-        UPDRAFT_TRY(d.heard("Approved first"), 10000);
-        UPDRAFT_TRY_COMPARE(int(d.core.pending()->waiting().size()), 1, 10000);
-        UPDRAFT_COMPARE(ApproverText::describe(d.core.pending()->waiting()[0].command()),
+        QObject::connect(&world.core, &ConsoleCore::answersExpected, &world.core, onAnswersExpected);
+        world.core.requestControl(ConsoleCore::jobCommand(JobOp::Stop, "cmd-1", { ConsoleCoreWorld::kId }, 0),
+                                  "Stop it.");
+        REQUIRE(world.asked.last().contains("Needs two approvals"));
+        UPDRAFT_TRY(world.heard("Approved first"), 10000);
+        UPDRAFT_TRY_COMPARE(int(world.core.pending()->waiting().size()), 1, 10000);
+        UPDRAFT_COMPARE(ApproverText::describe(world.core.pending()->waiting()[0].command()),
                         QString("Job control: stop cmd-1"));
         UPDRAFT_COMPARE(offered, 0);
-        UPDRAFT_COMPARE(d.sent(), 0);
+        UPDRAFT_COMPARE(world.sent(), 0);
         // decided by nobody while no window can show it
-        d.core.pending()->setAsk({});
-        d.core.pending()->review(QString::fromStdString(d.core.pending()->waiting()[0].command().id));
+        world.core.pending()->setAsk({});
+        world.core.pending()->review(QString::fromStdString(world.core.pending()->waiting()[0].command().id));
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(int(d.core.pending()->waiting().size()), 1);
-        UPDRAFT_COMPARE(d.sent(), 0);
+        UPDRAFT_COMPARE(int(world.core.pending()->waiting().size()), 1);
+        UPDRAFT_COMPARE(world.sent(), 0);
     }
 
     // Whose key it is only the trust file says, and without a root there is none; a stranger's first signature the
@@ -790,16 +796,16 @@ public:
         Ring ring;
         ring.needsTwo({ "run-script" });
         test::ThisComputer::forget();
-        ConsoleCoreWorld d(&ring.fleet);
-        d.core.fleetTrust()->refresh();
-        fleet::Command c = test::Operators::script(d.next(), ConsoleCoreWorld::kId.toStdString());
-        c.needsTwo = true;
-        d.core.sendCommand(c, KeyRef::file(ring.file("signing.key", ring.key).toStdString()));
-        REQUIRE_MESSAGE(d.heard("Choose the root certificate"), qPrintable(d.said.join('|')));
+        ConsoleCoreWorld world(&ring.fleet);
+        world.core.fleetTrust()->refresh();
+        fleet::Command command = test::Operators::script(world.next(), ConsoleCoreWorld::kId.toStdString());
+        command.needsTwo = true;
+        world.core.sendCommand(command, KeyRef::file(ring.file("signing.key", ring.key).toStdString()));
+        REQUIRE_MESSAGE(world.heard("Choose the root certificate"), qPrintable(world.said.join('|')));
 
         test::ThisComputer::know(ring.fleet);
-        d.core.fleetTrust()->refresh();
-        d.said.clear();
+        world.core.fleetTrust()->refresh();
+        world.said.clear();
         const test::Operator stranger("", { "run-script" });
         QString why;
         const auto done = [&](bool ok, const QString& message)
@@ -810,41 +816,42 @@ public:
             }
         };
 
-        d.core.sendCommand(c, KeyRef::file(ring.file("stranger.key", stranger.pair.secretKey).toStdString()), done);
+        world.core.sendCommand(command, KeyRef::file(ring.file("stranger.key", stranger.pair.secretKey).toStdString()),
+                               done);
         UPDRAFT_TRY_MESSAGE(why.contains("belongs to no account"), qPrintable(why), 5000);
-        c.account = stranger.id();
-        const auto letter =
-            test::SealedScripts::of(c, { { ConsoleCoreWorld::kId.toStdString(), Crypto::generateKeyPair().publicKey } },
-                                    stranger.pair.secretKey, { ring.alex.pair.publicKey });
+        command.account = stranger.id();
+        const auto letter = test::SealedScripts::of(
+            command, { { ConsoleCoreWorld::kId.toStdString(), Crypto::generateKeyPair().publicKey } },
+            stranger.pair.secretKey, { ring.alex.pair.publicKey });
         const Json first =
             Json().set("envelope", *Json::parse(fleet::CommandSigner::approveFirst(letter, stranger.pair.secretKey)));
-        REQUIRE(d.call("POST", "/admin/pending", first.dump()).status != 200);
-        UPDRAFT_COMPARE(d.sent(), 0);
+        REQUIRE(world.call("POST", "/admin/pending", first.dump()).status != 200);
+        UPDRAFT_COMPARE(world.sent(), 0);
     }
 
     // The second person sees all of it, and signs only with a key of their own.
     void theReviewShowsAllOfItAndApprovesOnlyWithAnotherKey()
     {
         Ring ring;
-        ConsoleCoreWorld d;
-        auto c = test::Operators::script(100, ConsoleCoreWorld::kId.toStdString(),
-                                         "#!/bin/sh\nrm -rf \"$d\"\necho done \u202e\n");
-        c.script.args = { "--force" };
-        c.hostGroups = { "lab" };
+        ConsoleCoreWorld world;
+        auto script = test::Operators::script(100, ConsoleCoreWorld::kId.toStdString(),
+                                              "#!/bin/sh\nrm -rf \"$d\"\necho done \u202e\n");
+        script.script.args = { "--force" };
+        script.hostGroups = { "lab" };
         const Trust trust = test::Operators::trust({ &ring.alex, &ring.sam });
         const auto opened = [&](const test::Operator& by)
         {
-            return *fleet::CommandReview::open(test::Operators::envelope(c, { &by }), trust, base::Time::now(),
+            return *fleet::CommandReview::open(test::Operators::envelope(script, { &by }), trust, base::Time::now(),
                                                nullptr);
         };
 
-        ReviewDesk r(&d.core);
-        r.ask(opened(ring.alex), { "cmd-50" });
-        UPDRAFT_COMPARE(r.first(), QString("Approved first by Alex. The approval is genuine."));
-        REQUIRE(r.note().contains("Approve the oldest first"));
+        ReviewDesk desk(&world.core);
+        desk.ask(opened(ring.alex), { "cmd-50" });
+        UPDRAFT_COMPARE(desk.first(), QString("Approved first by Alex. The approval is genuine."));
+        REQUIRE(desk.note().contains("Approve the oldest first"));
         QStringList seen;
 
-        for (const QVariantMap& row : r.facts()->rows())
+        for (const QVariantMap& row : desk.facts()->rows())
         {
             seen << row.value("name").toString() + "=" + row.value("value").toString();
         }
@@ -859,8 +866,8 @@ public:
             REQUIRE_MESSAGE(all.contains(part), qPrintable(all));
         }
 
-        UPDRAFT_COMPARE(r.texts().size(), qsizetype(1));
-        const QString body = r.texts().first().toMap().value("text").toString();
+        UPDRAFT_COMPARE(desk.texts().size(), qsizetype(1));
+        const QString body = desk.texts().first().toMap().value("text").toString();
         REQUIRE((body.contains("rm -rf \"$d\"") && body.contains("<U+202E>")));
         bool done = false;
         const auto onFinished = [&]
@@ -868,23 +875,23 @@ public:
             done = true;
         };
 
-        QObject::connect(&r, &ReviewDesk::finished, &r, onFinished);
-        r.approve();
-        REQUIRE((!done && !r.whyNot().isEmpty())); // no key yet
-        r.key()->use(ring.file("alex.key", ring.key));
-        r.approve();
-        REQUIRE_MESSAGE((!done && r.problem().contains("approved it first")), qPrintable(r.problem()));
-        r.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
-        UPDRAFT_COMPARE(r.problem(), QString());
-        r.approve();
+        QObject::connect(&desk, &ReviewDesk::finished, &desk, onFinished);
+        desk.approve();
+        REQUIRE((!done && !desk.whyNot().isEmpty())); // no key yet
+        desk.key()->use(ring.file("alex.key", ring.key));
+        desk.approve();
+        REQUIRE_MESSAGE((!done && desk.problem().contains("approved it first")), qPrintable(desk.problem()));
+        desk.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
+        UPDRAFT_COMPARE(desk.problem(), QString());
+        desk.approve();
         REQUIRE(done);
 
         done = false;
-        r.ask(opened(test::Operator("", { "run-script" })), {}); // nobody the trust file knows
-        r.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
-        r.approve();
-        REQUIRE((!r.genuine() && !done));
-        UPDRAFT_COMPARE(r.whyNot(), QString("Nobody should approve this one."));
+        desk.ask(opened(test::Operator("", { "run-script" })), {}); // nobody the trust file knows
+        desk.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
+        desk.approve();
+        REQUIRE((!desk.genuine() && !done));
+        UPDRAFT_COMPARE(desk.whyNot(), QString("Nobody should approve this one."));
     }
 
     // Names come from the trust file, by the fingerprints the machine reported; without it, the fingerprint.
@@ -916,12 +923,12 @@ public:
     void aScriptIsSealedOnlyToWhomSomebodyVouchedFor()
     {
         Ring ring;
-        ConsoleCoreWorld d;
-        d.machine(kOther, "Front desk");
-        d.refresh(2);
-        PrivateScripts scripts(&d.client);
-        const std::string a = ConsoleCoreWorld::kId.toStdString();
-        const std::string b = kOther.toStdString();
+        ConsoleCoreWorld world;
+        world.machine(kOther, "Front desk");
+        world.refresh(2);
+        PrivateScripts scripts(&world.client);
+        const std::string kId = ConsoleCoreWorld::kId.toStdString();
+        const std::string text = kOther.toStdString();
         const auto a1 = Crypto::generateKeyPair();
 
         const PushTarget one
@@ -929,7 +936,7 @@ public:
             false,
             {},
             {
-                a
+                kId
             }
         };
 
@@ -945,42 +952,43 @@ public:
         for (const char* name : { "", "Somebody's Mac" })
         {
             // the key alone is not enough: people choose machines by their name
-            scripts.setMachines({ joined(a, Standing::Vouched, name, a1.publicKey) });
+            scripts.setMachines({ joined(kId, Standing::Vouched, name, a1.publicKey) });
             REQUIRE(scripts.offer(one, false).problem.contains("Nobody has vouched for the name of: Lab host"));
         }
 
-        scripts.setMachines({ joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Open) });
-        auto o = scripts.offer(one, false);
-        REQUIRE_MESSAGE((o.problem.isEmpty() && o.ready == 1 && o.left == 0),
-                        qPrintable(QStringLiteral("%1 %2 %3").arg(o.problem).arg(o.ready).arg(o.left)));
-        UPDRAFT_COMPARE(o.readers(), QString("Only the machine and whoever approves can read it."));
-        o = scripts.offer(both, false);
-        REQUIRE_MESSAGE((o.problem.contains("Nobody has vouched for") && o.left == 1), qPrintable(o.problem));
+        scripts.setMachines({ joined(kId, Standing::Vouched, "Lab host", a1.publicKey), joined(text, Standing::Open) });
+        auto offer = scripts.offer(one, false);
+        REQUIRE_MESSAGE((offer.problem.isEmpty() && offer.ready == 1 && offer.left == 0),
+                        qPrintable(QStringLiteral("%1 %2 %3").arg(offer.problem).arg(offer.ready).arg(offer.left)));
+        UPDRAFT_COMPARE(offer.readers(), QString("Only the machine and whoever approves can read it."));
+        offer = scripts.offer(both, false);
+        REQUIRE_MESSAGE((offer.problem.contains("Nobody has vouched for") && offer.left == 1),
+                        qPrintable(offer.problem));
         REQUIRE(scripts.offer(both, true).problem.isEmpty());
         scripts.setMachines(
         {
-            joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Vouched, "Front desk")
+            joined(kId, Standing::Vouched, "Lab host", a1.publicKey), joined(text, Standing::Vouched, "Front desk")
         }); // somebody just did
-        o = scripts.offer(both, false);
-        REQUIRE((o.problem.isEmpty() && o.left == 0));
-        UPDRAFT_COMPARE(o.readers(), QString("Only these machines and whoever approves can read it."));
-        scripts.setMachines({ joined(a, Standing::Broken), joined(b, Standing::Open) });
+        offer = scripts.offer(both, false);
+        REQUIRE((offer.problem.isEmpty() && offer.left == 0));
+        UPDRAFT_COMPARE(offer.readers(), QString("Only these machines and whoever approves can read it."));
+        scripts.setMachines({ joined(kId, Standing::Broken), joined(text, Standing::Open) });
         REQUIRE((!scripts.offer(one, false).problem.isEmpty() &&
                  !scripts.offer(one, true).problem.isEmpty())); // leaving it out would leave nobody
 
         // what is sealed is sealed to the vouched key, and to a second person who may sign it
         const KeyRef mine = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
         fleet::Command command =
-            *PushPlanner::buildScript(test::Operators::script(1, a).script, both, QDateTime::currentDateTimeUtc(), 0)
+            *PushPlanner::buildScript(test::Operators::script(1, kId).script, both, QDateTime::currentDateTimeUtc(), 0)
                  .command;
         command.account = ring.alex.id(); // PushController::stamp does that before anything is sealed
-        const std::vector<std::string> ids{ a };
+        const std::vector<std::string> ids{ kId };
         REQUIRE(!scripts.seal(command, mine, { true, ids }).command);
-        scripts.setMachines({ joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Open) });
+        scripts.setMachines({ joined(kId, Standing::Vouched, "Lab host", a1.publicKey), joined(text, Standing::Open) });
         REQUIRE(!scripts.seal(command, mine, { false, ids }).command);
         auto sealed = scripts.seal(command, mine, { true, ids });
         REQUIRE_MESSAGE(sealed.command, sealed.error);
-        REQUIRE((sealed.command->machines == std::vector<std::string>{ a } && !sealed.command->allMachines));
+        REQUIRE((sealed.command->machines == std::vector<std::string>{ kId } && !sealed.command->allMachines));
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, a1.secretKey, nullptr));
         UPDRAFT_COMPARE(SealedLetter::readers(sealed.command->sealedScript), std::size_t(2));
         scripts.setTrust(test::Operators::trust({ &ring.alex, &ring.sam }, { "run-script" }));
@@ -993,8 +1001,8 @@ public:
         const auto b1 = Crypto::generateKeyPair();
         scripts.setMachines(
         {
-            joined(a, Standing::Vouched, "Lab host", a1.publicKey),
-            joined(b, Standing::Vouched, "Front desk", b1.publicKey)
+            joined(kId, Standing::Vouched, "Lab host", a1.publicKey),
+            joined(text, Standing::Vouched, "Front desk", b1.publicKey)
         });
 
         for (const auto& to :
@@ -1022,7 +1030,7 @@ public:
                 sealed.error);
         }
 
-        UPDRAFT_COMPARE(scripts.offer(both, false).ids, (std::vector<std::string>{ a, b }));
+        UPDRAFT_COMPARE(scripts.offer(both, false).ids, (std::vector<std::string>{ kId, text }));
         REQUIRE(scripts.seal(command, mine, { false, scripts.offer(both, false).ids }).command);
     }
 
@@ -1072,12 +1080,12 @@ public:
             }
         };
 
-        const ScriptReach r = ScriptReach::of(fleet, all, "bash");
-        UPDRAFT_COMPARE(r.run.size(), qsizetype(7));
-        UPDRAFT_COMPARE(r.offline, QStringList{ "web03" });
-        UPDRAFT_COMPARE(r.cannot, (QStringList{ "web04", "web09" }));
+        const ScriptReach reach = ScriptReach::of(fleet, all, "bash");
+        UPDRAFT_COMPARE(reach.run.size(), qsizetype(7));
+        UPDRAFT_COMPARE(reach.offline, QStringList{ "web03" });
+        UPDRAFT_COMPARE(reach.cannot, (QStringList{ "web04", "web09" }));
         UPDRAFT_COMPARE(
-            r.text("Bash"),
+            reach.text("Bash"),
             QString("7 machines will run it · 1 offline (only if back in time) · 2 can't run Bash and will refuse"));
         UPDRAFT_COMPARE(ScriptReach::of(fleet, all, "cmd").run.size(), qsizetype(2));
         UPDRAFT_COMPARE(ScriptReach::of(fleet, odd, "node").machines(), 5);
@@ -1089,7 +1097,7 @@ public:
     // Once without a question only for exactly what already ran there.
     void theSameAgainAsksOnlyOnce()
     {
-        ScriptRunRequest r
+        ScriptRunRequest request
         {
             test::Operators::script(1, "x").script,
             { false, {}, { ConsoleCoreWorld::kId.toStdString() } },
@@ -1098,18 +1106,18 @@ public:
         };
 
         ScriptRuns runs;
-        REQUIRE(!runs.mayRunAgain(r));
-        runs.sent("cmd-1", r);
-        REQUIRE(!runs.mayRunAgain(r)); // sent is not run
+        REQUIRE(!runs.mayRunAgain(request));
+        runs.sent("cmd-1", request);
+        REQUIRE(!runs.mayRunAgain(request)); // sent is not run
         runs.results(
             "cmd-1",
             { QJsonObject{ { "machine", ConsoleCoreWorld::kId }, { "outcome", "applied" }, { "code", "started" } } });
-        REQUIRE(runs.mayRunAgain(r));
-        auto text = r;
-        auto args = r;
-        auto longer = r;
-        auto more = r;
-        auto elsewhere = r;
+        REQUIRE(runs.mayRunAgain(request));
+        auto text = request;
+        auto args = request;
+        auto longer = request;
+        auto more = request;
+        auto elsewhere = request;
         text.script.body += "#";
         args.script.args = { "x" };
         longer.script.timeoutSec += 60;
@@ -1124,42 +1132,42 @@ public:
 
     void onlyWhatChangesAfterTheFirstLookIsNews()
     {
-        ConsoleCoreWorld d;
+        ConsoleCoreWorld world;
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(d.told.size(), 0); // how the fleet already was is not news
-        d.core.saveRules(QJsonArray{ RuleForm::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "") });
-        UPDRAFT_TRY(d.heard("Rules saved."), 5000);
-        d.machine(ConsoleCoreWorld::kId, "Lab host", R"({"disk.free_gb":3})");
-        d.client.refresh();
-        UPDRAFT_TRY(d.told.size() == 1, 10000);
-        UPDRAFT_COMPARE(d.told[0].category, QString("compliance"));
-        REQUIRE(d.told[0].title.contains("Lab host"));
+        UPDRAFT_COMPARE(world.told.size(), 0); // how the fleet already was is not news
+        world.core.saveRules(QJsonArray{ RuleForm::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "") });
+        UPDRAFT_TRY(world.heard("Rules saved."), 5000);
+        world.machine(ConsoleCoreWorld::kId, "Lab host", R"({"disk.free_gb":3})");
+        world.client.refresh();
+        UPDRAFT_TRY(world.told.size() == 1, 10000);
+        UPDRAFT_COMPARE(world.told[0].category, QString("compliance"));
+        REQUIRE(world.told[0].title.contains("Lab host"));
     }
 
     void aFinishedCommandIsAnnouncedOnce()
     {
         Ring ring;
-        ConsoleCoreWorld d;
-        d.machine(kOther, "Front desk");
-        d.refresh(2);
+        ConsoleCoreWorld world;
+        world.machine(kOther, "Front desk");
+        world.refresh(2);
         const auto send = [&](const std::vector<std::string>& machines)
         {
             const auto built = PushPlanner::build(CommandAction::CheckNow, "", "", { false, {}, machines }, false,
-                                                  QDateTime::currentDateTimeUtc(), d.next());
-            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status,
-                            200);
+                                                  QDateTime::currentDateTimeUtc(), world.next());
+            UPDRAFT_COMPARE(
+                world.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status, 200);
             return built.command->id;
         };
 
         const auto finish = [&](const std::string& command, const QString& id, const char* outcome)
         {
-            d.report(R"({"type":"command_result","machine":")" + id.toStdString() + R"(","command":")" + command +
-                     R"(","outcome":")" + outcome + R"(","code":"health","final":true})");
+            world.report(R"({"type":"command_result","machine":")" + id.toStdString() + R"(","command":")" + command +
+                         R"(","outcome":")" + outcome + R"(","code":"health","final":true})");
         };
 
         const auto look = [&]
         {
-            d.client.refresh();
+            world.client.refresh();
             test::Wait::wait(30);
         };
 
@@ -1167,7 +1175,7 @@ public:
         {
             int n = 0;
 
-            for (const auto& x : d.told)
+            for (const auto& x : world.told)
             {
                 n += x.category == FleetEvents::kResults;
             }
@@ -1177,7 +1185,7 @@ public:
 
         const std::string two = send({ ConsoleCoreWorld::kId.toStdString(), kOther.toStdString() });
         const std::string single = send({ ConsoleCoreWorld::kId.toStdString() });
-        UPDRAFT_TRY((look(), d.client.commands().size() == 2), 20000);
+        UPDRAFT_TRY((look(), world.client.commands().size() == 2), 20000);
         finish(two, ConsoleCoreWorld::kId, "applied");
         finish(single, ConsoleCoreWorld::kId, "applied");
 
@@ -1197,7 +1205,7 @@ public:
 
         UPDRAFT_COMPARE(news(), 1); // and one machine is not worth a word
 
-        for (const auto& n : d.told)
+        for (const auto& n : world.told)
         {
             if (n.category != FleetEvents::kResults)
             {
@@ -1213,7 +1221,7 @@ public:
         QtFleetClient client;
         ConsoleCore late(&client);
         QSignalSpy spy(&late, &ConsoleCore::notificationRaised);
-        REQUIRE(client.setServer(QUrl(QString::fromStdString(d.base())), "admin").isEmpty());
+        REQUIRE(client.setServer(QUrl(QString::fromStdString(world.base())), "admin").isEmpty());
 
         for (int i = 0; i < 8; ++i)
         {
@@ -1234,29 +1242,31 @@ public:
     void theServersRecordIsRead()
     {
         Ring ring;
-        ConsoleCoreWorld d(&ring.fleet);
+        ConsoleCoreWorld world(&ring.fleet);
         const auto send = [&](const test::Operator& by)
         {
             const auto built = PushPlanner::build(CommandAction::Install, "acme", "1.2.3",
                                                   { false, {}, { ConsoleCoreWorld::kId.toStdString() } }, false,
-                                                  QDateTime::currentDateTimeUtc(), d.next());
-            return d.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status;
+                                                  QDateTime::currentDateTimeUtc(), world.next());
+            return world.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status;
         };
 
         UPDRAFT_COMPARE(send(ring.alex), 200);
         REQUIRE(send(test::Operator::everything("Somebody")) != 200);
         UPDRAFT_COMPARE(
-            d.call("PUT", "/admin/rules",
-                   R"({"rules":[{"id":"disk-space","title":"Free space","fact":"disk.free_gb","op":"gt","value":10}]})")
+            world
+                .call(
+                    "PUT", "/admin/rules",
+                    R"({"rules":[{"id":"disk-space","title":"Free space","fact":"disk.free_gb","op":"gt","value":10}]})")
                 .status,
             200);
-        ActivityDesk a(&d.core);
-        a.setView(ActivityDesk::Record);
-        a.setShown(true);
-        UPDRAFT_TRY(a.rows()->count() >= 3, 10000);
+        ActivityDesk desk(&world.core);
+        desk.setView(ActivityDesk::Record);
+        desk.setShown(true);
+        UPDRAFT_TRY(desk.rows()->count() >= 3, 10000);
         const auto cell = [&](int row, const char* what)
         {
-            return a.rows()->rows()[row].value(what).toString();
+            return desk.rows()->rows()[row].value(what).toString();
         };
 
         UPDRAFT_COMPARE(cell(0, "details"), QString("added disk-space; 1 rule now, by shared admin token"));
@@ -1265,30 +1275,30 @@ public:
         REQUIRE_MESSAGE(cell(2, "details").startsWith("install acme 1.2.3 to 1 machine"),
                         qPrintable(cell(2, "details")));
         REQUIRE(cell(2, "details").contains(QString::fromStdString(ring.alex.id())));
-        REQUIRE_MESSAGE(a.note().contains("removed after"), qPrintable(a.note()));
+        REQUIRE_MESSAGE(desk.note().contains("removed after"), qPrintable(desk.note()));
     }
 
     void aTableIsSavedForItsOwnerOnly()
     {
-        ConsoleCoreWorld d;
-        const QString path = d.dir.filePath("machines.csv");
-        d.core.saveCsv(path, "a,b\r\n");
-        REQUIRE(d.heard("readable only by you"));
+        ConsoleCoreWorld world;
+        const QString path = world.dir.filePath("machines.csv");
+        world.core.saveCsv(path, "a,b\r\n");
+        REQUIRE(world.heard("readable only by you"));
 #ifndef _WIN32 // there it is an access list, which Qt does not show (tst_base_fstime)
         UPDRAFT_COMPARE(QFile::permissions(path) & (QFileDevice::ReadGroup | QFileDevice::ReadOther),
                         QFileDevice::Permissions());
 #endif
-        d.core.saveCsv(d.dir.filePath("no/such/folder/x.csv"), "a");
-        REQUIRE(d.heard("Couldn't save it"));
+        world.core.saveCsv(world.dir.filePath("no/such/folder/x.csv"), "a");
+        REQUIRE(world.heard("Couldn't save it"));
     }
 
     void theSharedTokenForgetsNoMachine()
     {
-        ConsoleCoreWorld d;
-        d.lastSeenAMonthAgo(ConsoleCoreWorld::kId.toStdString());
-        d.core.forget({ ConsoleCoreWorld::kId });
-        REQUIRE(d.heard("Sign in as an admin"));
-        d.refresh(1);
+        ConsoleCoreWorld world;
+        world.lastSeenAMonthAgo(ConsoleCoreWorld::kId.toStdString());
+        world.core.forget({ ConsoleCoreWorld::kId });
+        REQUIRE(world.heard("Sign in as an admin"));
+        world.refresh(1);
     }
 
     void filesAreRememberedWhileTheyAreThere()

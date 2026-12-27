@@ -117,20 +117,21 @@ void TaskRunner::run(const ScheduledTask& task)
         return;
     }
 
-    fleet::Command c;
-    c.action = fleet::CommandAction::RunScript;
-    c.script = task.script;
-    c.id = m_book.begin(task.id, *task.due(now));
+    fleet::Command command;
+    command.action = fleet::CommandAction::RunScript;
+    command.script = task.script;
+    command.id = m_book.begin(task.id, *task.due(now));
     store();
 
     if (!why.empty())
     {
-        return m_host.result(c.id, "refused", why);
+        return m_host.result(command.id, "refused", why);
     }
 
     m_host.log("info", "scheduled script \"" + task.schedule.name + "\" (" + task.id + ") starts, approved by " +
                            by.describe());
-    m_host.start(c, by) ? m_host.result(c.id, "applied", "started") : m_host.result(c.id, "failed", "start");
+    m_host.start(command, by) ? m_host.result(command.id, "applied", "started")
+                              : m_host.result(command.id, "failed", "start");
 }
 
 void TaskRunner::store()

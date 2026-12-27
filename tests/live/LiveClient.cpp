@@ -24,20 +24,20 @@ LiveClient::LiveClient(const std::string& url, std::vector<Transport> transports
 
 void LiveClient::start(std::vector<std::string> topics)
 {
-    Line::Hooks h;
-    h.about = [this]
+    Line::Hooks hooks;
+    hooks.about = [this]
     {
-        base::Json::Object o;
+        base::Json::Object object;
 
         if (!about.empty())
         {
-            o["machine"] = about;
+            object["machine"] = about;
         }
 
-        return o;
+        return object;
     };
 
-    h.news = [this](const Topics& t, Line::Ms after)
+    hooks.news = [this](const Topics& t, Line::Ms after)
     {
         for (const auto& [topic, version] : t)
         {
@@ -48,7 +48,7 @@ void LiveClient::start(std::vector<std::string> topics)
         waits.push_back(int(after.count()));
     };
 
-    h.changed = [this](bool up)
+    hooks.changed = [this](bool up)
     {
         if (!up)
         {
@@ -56,12 +56,12 @@ void LiveClient::start(std::vector<std::string> topics)
         }
     };
 
-    h.refused = [this](int s)
+    hooks.refused = [this](int s)
     {
         refused = s;
     };
 
-    line = std::make_unique<Line>(loop, http, options, std::move(h));
+    line = std::make_unique<Line>(loop, http, options, std::move(hooks));
     line->watch(topics);
     line->start();
 }

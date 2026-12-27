@@ -135,10 +135,10 @@ std::vector<std::string_view> Cms::values(std::string_view attributes, std::stri
 
         for (Der set = one.in(Der::kSet); set.more();)
         {
-            const std::string_view v = set.any();
+            const std::string_view any = set.any();
             if (!set.bad())
             {
-                found.push_back(v);
+                found.push_back(any);
             }
         }
     }

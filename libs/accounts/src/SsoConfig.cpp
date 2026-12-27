@@ -89,14 +89,14 @@ bool roles(const Json& v, std::map<std::string, Role>* out)
 
     for (const auto& [group, role] : v.object())
     {
-        const auto r = Roles::parse(role.asString());
+        const auto parsedRoles = Roles::parse(role.asString());
 
-        if (group.empty() || !r)
+        if (group.empty() || !parsedRoles)
         {
             return false;
         }
 
-        (*out)[group] = *r;
+        (*out)[group] = *parsedRoles;
     }
 
     return true;
@@ -111,14 +111,14 @@ bool ports(const Json& v, std::vector<int>* out)
 
     for (const Json& p : v.array())
     {
-        const auto n = p.integer();
+        const auto number = p.integer();
 
-        if (!n || *n < 1024 || *n > 65535)
+        if (!number || *number < 1024 || *number > 65535)
         {
             return false;
         }
 
-        out->push_back(int(*n));
+        out->push_back(int(*number));
     }
 
     return true;
@@ -132,14 +132,14 @@ bool flag(const Json& v, bool* out)
 
 bool minutes(const Json& v, int* out)
 {
-    const auto n = v.integer();
+    const auto number = v.integer();
 
-    if (!n || *n < 5 || *n > 60)
+    if (!number || *number < 5 || *number > 60)
     {
         return false;
     }
 
-    *out = int(*n);
+    *out = int(*number);
     return true;
 }
 
@@ -268,28 +268,28 @@ const std::map<std::string, Setter>& setters()
 
 bool SsoConfig::safeUrl(const std::string& text, bool loopbackHttp, bool allowQuery)
 {
-    const auto u = Url::parse(text);
+    const auto url = Url::parse(text);
 
-    if (!u || !u->hasAuthority() || u->host().empty() || !u->userInfo().empty() || u->hasFragment() ||
-        (u->hasQuery() && !allowQuery))
+    if (!url || !url->hasAuthority() || url->host().empty() || !url->userInfo().empty() || url->hasFragment() ||
+        (url->hasQuery() && !allowQuery))
     {
         return false;
     }
 
-    return u->scheme() == "https" || (loopbackHttp && u->scheme() == "http" && u->host() == "127.0.0.1");
+    return url->scheme() == "https" || (loopbackHttp && url->scheme() == "http" && url->host() == "127.0.0.1");
 }
 
 // Microsoft's shared addresses stand for every tenant there is: a token from any company would do.
 bool SsoConfig::sharedTenant(const std::string& issuer)
 {
-    const auto u = Url::parse(issuer);
+    const auto url = Url::parse(issuer);
 
-    if (!u || !u->host().starts_with("login.microsoftonline."))
+    if (!url || !url->host().starts_with("login.microsoftonline."))
     {
         return false;
     }
 
-    const auto parts = Text::split(u->path(), '/');
+    const auto parts = Text::split(url->path(), '/');
     const std::string tenant = parts.size() > 1 ? Text::lower(parts[1]) : std::string();
     const bool guid = tenant.size() == 36 && tenant.find_first_not_of("0123456789abcdef-") == std::string::npos;
     return !guid || tenant == "9188040d-6c67-4c5b-b112-36a304b66dad"; // the tenant of personal accounts
@@ -312,30 +312,30 @@ bool SsoConfig::parse(const Json& j, SsoConfig* out, std::string* why)
         return fail("must be a JSON object");
     }
 
-    SsoConfig c;
+    SsoConfig config;
 
     for (const auto& [key, value] : j.object())
     {
-        const auto s = setters().find(key);
+        const auto found = setters().find(key);
 
-        if (s == setters().end())
+        if (found == setters().end())
         {
             return fail("unknown key '" + key + "'");
         }
 
-        if (!s->second(value, &c))
+        if (!found->second(value, &config))
         {
             return fail("'" + key + "' has the wrong type or value");
         }
     }
 
-    if (c.name.empty() || c.issuer.empty() || c.clientId.empty())
+    if (config.name.empty() || config.issuer.empty() || config.clientId.empty())
     {
         return fail("name, issuer and client_id are needed");
     }
 
-    const auto here = Url::parse(c.publicUrl);
-    const bool address = here && !base::Origin::of(c.publicUrl).empty() && here->userInfo().empty() &&
+    const auto here = Url::parse(config.publicUrl);
+    const bool address = here && !base::Origin::of(config.publicUrl).empty() && here->userInfo().empty() &&
                          !here->hasQuery() && !here->hasFragment() && (here->path().empty() || here->path() == "/");
     const bool local =
         address && here->scheme() == "http" && (here->host() == "127.0.0.1" || here->host() == "localhost");
@@ -345,33 +345,33 @@ bool SsoConfig::parse(const Json& j, SsoConfig* out, std::string* why)
             "public_url is needed: the https address people type for this server, for example https://fleet.example.com:8444");
     }
 
-    if (!safeUrl(c.issuer, false))
+    if (!safeUrl(config.issuer, false))
     {
         return fail("the issuer must be a plain https address");
     }
 
-    if (sharedTenant(c.issuer))
+    if (sharedTenant(config.issuer))
     {
         return fail("the issuer must name one Entra tenant by its id, not common, organizations or consumers");
     }
 
-    if (c.groupRoles.empty() && !c.defaultRole)
+    if (config.groupRoles.empty() && !config.defaultRole)
     {
         return fail("say who gets in: group_roles, or default_role with email_domains or hosted_domains");
     }
 
-    if (c.defaultRole && c.emailDomains.empty() && c.hostedDomains.empty())
+    if (config.defaultRole && config.emailDomains.empty() && config.hostedDomains.empty())
     {
         return fail(
             "default_role needs email_domains or hosted_domains: otherwise anyone with an account there would get in");
     }
 
-    if (c.defaultRole == Role::Admin)
+    if (config.defaultRole == Role::Admin)
     {
         return fail("default_role cannot be admin: name a group in group_roles, or raise people one by one");
     }
 
-    *out = c;
+    *out = config;
     return true;
 }
 
@@ -411,35 +411,36 @@ bool SsoConfig::domainsLetIn(const Json& claims, std::string* why) const
 
 SsoConfig::Decision SsoConfig::decide(const Json& claims) const
 {
-    Decision d;
+    Decision decision;
 
-    if (!domainsLetIn(claims, &d.why))
+    if (!domainsLetIn(claims, &decision.why))
     {
-        return d;
+        return decision;
     }
 
     for (const Json& g : claims[groupsClaim].array())
     {
         const auto it = groupRoles.find(g.asString());
-        if (it != groupRoles.end() && (!d.role || Roles::covers(it->second, *d.role)))
+        if (it != groupRoles.end() && (!decision.role || Roles::covers(it->second, *decision.role)))
         {
-            d.role = it->second;
+            decision.role = it->second;
         }
     }
 
-    if (!d.role)
+    if (!decision.role)
     {
-        d.role = defaultRole;
+        decision.role = defaultRole;
     }
 
     // Entra leaves the list out for people in very many groups and points at another service instead
     const bool left = claims["_claim_names"].contains(groupsClaim) || claims["hasgroups"].asBool();
-    if (!d.role)
+    if (!decision.role)
     {
-        d.why = left ? "in too many groups for the provider to list; use app roles instead" : "in no allowed group";
+        decision.why =
+            left ? "in too many groups for the provider to list; use app roles instead" : "in no allowed group";
     }
 
-    return d;
+    return decision;
 }
 
 bool SsoConfig::provesSecondFactor(const Json& claims) const
@@ -462,8 +463,8 @@ bool SsoConfig::provesSecondFactor(const std::string& recorded) const
 {
     for (const std::string& word : Text::split(recorded, ' '))
     {
-        const std::string v = word.starts_with("acr=") ? word.substr(4) : word;
-        if (!v.empty() && std::ranges::find(secondFactorValues, v) != secondFactorValues.end())
+        const std::string part = word.starts_with("acr=") ? word.substr(4) : word;
+        if (!part.empty() && std::ranges::find(secondFactorValues, part) != secondFactorValues.end())
         {
             return true;
         }

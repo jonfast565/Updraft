@@ -12,18 +12,18 @@ using namespace updraft;
 
 void ScriptedHttp::answer(int status, const std::string& body)
 {
-    const Handlers h = open.back();
+    const Handlers handlers = open.back();
 
     if (status)
     {
-        h.onResponse({ status, {}, {} });
+        handlers.onResponse({ status, {}, {} });
     }
 
     if (!body.empty())
     {
-        h.onData(body);
+        handlers.onData(body);
     }
 
-    const base::Error e;
-    h.onDone(status ? nullptr : &e);
+    const base::Error error;
+    handlers.onDone(status ? nullptr : &error);
 }

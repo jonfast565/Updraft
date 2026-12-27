@@ -60,7 +60,7 @@ bool Wake::read(const Json& o, Wake* out, std::string* why)
         return refuse(why, "wake must be {\"macs\": [...]} and nothing else");
     }
 
-    Wake w;
+    Wake wake;
 
     for (const Json& m : o["macs"].array())
     {
@@ -69,20 +69,20 @@ bool Wake::read(const Json& o, Wake* out, std::string* why)
             return refuse(why, "wake.macs: each must be a hardware address like 0a:1b:2c:3d:4e:5f");
         }
 
-        if (std::find(w.macs.begin(), w.macs.end(), m.asString()) != w.macs.end())
+        if (std::find(wake.macs.begin(), wake.macs.end(), m.asString()) != wake.macs.end())
         {
             return refuse(why, "wake.macs: each address once");
         }
 
-        w.macs.push_back(m.asString());
+        wake.macs.push_back(m.asString());
     }
 
-    if (w.macs.empty() || w.macs.size() > kMaxAddresses)
+    if (wake.macs.empty() || wake.macs.size() > kMaxAddresses)
     {
         return refuse(why, "wake.macs needs 1 to 50 hardware addresses");
     }
 
-    *out = std::move(w);
+    *out = std::move(wake);
     return true;
 }
 

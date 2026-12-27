@@ -23,8 +23,8 @@ void ScriptEditing::forLines(const QTextCursor& chosen, const std::function<void
 
     for (QTextBlock b = first; b.isValid(); b = b.next())
     {
-        QTextCursor c(b);
-        change(c);
+        QTextCursor cursor(b);
+        change(cursor);
 
         if (b == last)
         {
@@ -102,11 +102,11 @@ void ScriptEditing::toggleComment(const QTextCursor& chosen, const CodeLanguage*
 
     const auto change = [&](QTextCursor& c)
     {
-        const QString t = c.block().text();
-        if (!t.trimmed().isEmpty())
+        const QString text = c.block().text();
+        if (!text.trimmed().isEmpty())
         {
             any = true;
-            all = all && starts(t);
+            all = all && starts(text);
         }
     };
 
@@ -191,9 +191,9 @@ int ScriptEditing::matchingBracket(const QTextDocument& doc, int position)
     int depth = 0;
     const auto isCode = [](const QTextBlock& b, int column)
     {
-        const auto* d = static_cast<ScriptLineData*>(b.userData());
-        const ScriptToken t = d ? d->at(column) : ScriptToken::Plain;
-        return t != ScriptToken::String && t != ScriptToken::Comment;
+        const auto* data = static_cast<ScriptLineData*>(b.userData());
+        const ScriptToken token = data ? data->at(column) : ScriptToken::Plain;
+        return token != ScriptToken::String && token != ScriptToken::Comment;
     };
 
     if (!block.isValid() || at >= block.length() - 1)

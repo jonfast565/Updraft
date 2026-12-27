@@ -63,8 +63,8 @@ void SoftwareShelf::put(QList<Item> items)
         return a.id == b.id && a.category == b.category && a.publisher == b.publisher && a.tags == b.tags;
     };
 
-    const bool same =
-        !m_waiting && items.size() == m_items.size() && std::equal(items.begin(), items.end(), m_items.begin(), isSameItem);
+    const bool same = !m_waiting && items.size() == m_items.size() &&
+                      std::equal(items.begin(), items.end(), m_items.begin(), isSameItem);
     m_waiting.reset();
 
     const QList<Item> was = std::exchange(m_items, std::move(items));
@@ -480,9 +480,9 @@ bool SoftwareShelf::fits(const Item& i) const
         return true;
     }
 
-    if (const Group* c = collection())
+    if (const Group* group = collection())
     {
-        return c->packages.contains(i.id);
+        return group->packages.contains(i.id);
     }
 
     const QString category = m_filter.mid(kCategory.size());
@@ -521,11 +521,11 @@ int SoftwareShelf::compared(const Item& a, const Item& b) const
         return a.rank - b.rank;
     case Version:
     {
-        const auto x = base::Version::parse(a.version.toStdString());
-        const auto y = base::Version::parse(b.version.toStdString());
-        if (x && y)
+        const auto version = base::Version::parse(a.version.toStdString());
+        const auto parsedVersion = base::Version::parse(b.version.toStdString());
+        if (version && parsedVersion)
         {
-            return *x < *y ? -1 : *y < *x ? 1 : 0;
+            return *version < *parsedVersion ? -1 : *parsedVersion < *version ? 1 : 0;
         }
 
         return m_order.compare(a.version, b.version);
@@ -667,38 +667,38 @@ QVariant SoftwareShelf::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    const Item& i = m_items[m_shown[index.row()]];
+    const Item& item = m_items[m_shown[index.row()]];
     switch (role)
     {
     case Qt::DisplayRole:
     case NameRole:
-        return i.name;
+        return item.name;
     case KeyRole:
-        return i.id;
+        return item.id;
     case LineRole:
-        return i.line;
+        return item.line;
     case ToneRole:
-        return int(i.tone);
+        return int(item.tone);
     case VersionRole:
-        return i.version;
+        return item.version;
     case CategoryRole:
-        return categoryName(i.category);
+        return categoryName(item.category);
     case PublisherRole:
-        return i.publisher;
+        return item.publisher;
     case PictureRole:
-        return m_pictures ? m_pictures->get(i.icon) : QImage();
+        return m_pictures ? m_pictures->get(item.icon) : QImage();
     case HueRole:
-        return hueOf(topOf(i.category));
+        return hueOf(topOf(item.category));
     case GlyphRole:
-        return glyphOf(topOf(i.category));
+        return glyphOf(topOf(item.category));
     case ProgressRole:
-        return i.progress;
+        return item.progress;
     case QuietRole:
-        return i.mark != SoftwareOffer::Mark::Words;
+        return item.mark != SoftwareOffer::Mark::Words;
     case BadgeRole:
-        return int(i.mark == SoftwareOffer::Mark::Tick   ? quick_style::IconItem::Tick
-                   : i.mark == SoftwareOffer::Mark::Lock ? quick_style::IconItem::Lock
-                                                         : quick_style::IconItem::None);
+        return int(item.mark == SoftwareOffer::Mark::Tick   ? quick_style::IconItem::Tick
+                   : item.mark == SoftwareOffer::Mark::Lock ? quick_style::IconItem::Lock
+                                                            : quick_style::IconItem::None);
     default:
         return {};
     }

@@ -103,8 +103,8 @@ inline QStringList q(const QStringList& l)
 
 inline QByteArray readAll(const QString& path)
 {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
 // A literal path in a suite still on Qt types reads as before (the std readAll would be as good a match).
@@ -117,19 +117,19 @@ inline QByteArray readAll(const char* path)
 inline bool writeFile(const QString& path, const QByteArray& data, QFileDevice::Permissions perm = {})
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
+    QFile file(path);
 
-    if (!f.open(QIODevice::WriteOnly))
+    if (!file.open(QIODevice::WriteOnly))
     {
         return false;
     }
 
-    f.write(data);
-    f.close();
+    file.write(data);
+    file.close();
 
     if (perm)
     {
-        f.setPermissions(perm);
+        file.setPermissions(perm);
     }
 
     return true;
@@ -160,9 +160,9 @@ inline QMap<QString, QString> snapshot(const QString& root)
             continue;
         }
 
-        QFile f(fi.filePath());
+        QFile file(fi.filePath());
 
-        if (!f.open(QIODevice::ReadOnly))
+        if (!file.open(QIODevice::ReadOnly))
         {
             continue;
         }
@@ -170,7 +170,7 @@ inline QMap<QString, QString> snapshot(const QString& root)
         s[rel] =
             QString("file %1 %2 %3")
                 .arg(fi.size())
-                .arg(QString::fromLatin1(QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256).toHex()))
+                .arg(QString::fromLatin1(QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex()))
                 .arg(int(fi.permissions()), 0, 16);
     }
 

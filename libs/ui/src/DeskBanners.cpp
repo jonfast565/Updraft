@@ -23,19 +23,19 @@ DeskBanners::~DeskBanners()
 
 void DeskBanners::add(QScreen* screen)
 {
-    auto* b = new DeskBanner(screen);
-    connect(b, &DeskBanner::endRequested, this, &DeskBanners::endRequested);
-    connect(b, &DeskBanner::continueRequested, this, &DeskBanners::continueRequested);
-    b->say(m_text);
+    auto* deskBanner = new DeskBanner(screen);
+    connect(deskBanner, &DeskBanner::endRequested, this, &DeskBanners::endRequested);
+    connect(deskBanner, &DeskBanner::continueRequested, this, &DeskBanners::continueRequested);
+    deskBanner->say(m_text);
 
     if (!m_code.isEmpty())
     {
-        b->setCode(m_code);
+        deskBanner->setCode(m_code);
     }
 
-    b->setLive(m_live);
-    b->setPaused(m_paused);
-    m_all << b;
+    deskBanner->setLive(m_live);
+    deskBanner->setPaused(m_paused);
+    m_all << deskBanner;
 }
 
 void DeskBanners::remove(QScreen* screen)

@@ -18,18 +18,18 @@ namespace updraft::ui_style
 QColor GlyphEngine::colorFor(QIcon::Mode mode) const
 {
     const QPalette pal = QApplication::palette();
-    QColor c = m_color.isValid() ? m_color : pal.color(QPalette::WindowText);
+    QColor color = m_color.isValid() ? m_color : pal.color(QPalette::WindowText);
 
     if (mode == QIcon::Disabled)
     {
-        c.setAlphaF(0.35);
+        color.setAlphaF(0.35);
     }
     else if (mode == QIcon::Selected && !m_color.isValid())
     {
-        c = pal.color(QPalette::HighlightedText);
+        color = pal.color(QPalette::HighlightedText);
     }
 
-    return c;
+    return color;
 }
 
 } // namespace updraft::ui_style

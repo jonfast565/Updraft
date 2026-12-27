@@ -50,8 +50,8 @@ void AlertDesk::tick(TimePoint now)
 
     for (Alert& a : m_store.open())
     {
-        const Key k{ a.rule, a.machine };
-        m_open.emplace(k, std::move(a));
+        const Key key{ a.rule, a.machine };
+        m_open.emplace(key, std::move(a));
     }
 
     judgeContact(now);
@@ -188,12 +188,12 @@ void AlertDesk::judgeContact(TimePoint now)
         }
         else if (now - std::max(last, m_start) >= std::chrono::minutes(silentMinutes(*c)))
         {
-            Alert a;
-            a.machine = id;
-            a.since = Time::toIso(last +
-                                  std::chrono::milliseconds(999)); // whole seconds in the text: not before it was heard
-            a.raised = Time::toIso(now);
-            m_news = m_store.add(a) || m_news;
+            Alert alert;
+            alert.machine = id;
+            alert.since = Time::toIso(
+                last + std::chrono::milliseconds(999)); // whole seconds in the text: not before it was heard
+            alert.raised = Time::toIso(now);
+            m_news = m_store.add(alert) || m_news;
         }
     }
 }
@@ -307,8 +307,8 @@ void AlertDesk::judgeEvents(TimePoint now)
         {
             if (wanted(e.key.substr(0, e.key.find(':'))))
             {
-                const Key k{ e.key, e.machine };
-                there.emplace(k, std::move(e));
+                const Key key{ e.key, e.machine };
+                there.emplace(key, std::move(e));
             }
         }
     }
@@ -327,13 +327,13 @@ void AlertDesk::judgeEvents(TimePoint now)
             continue;
         }
 
-        Alert a;
-        a.rule = e.key;
-        a.machine = e.machine;
-        a.since = e.since;
-        a.raised = Time::toIso(now);
-        a.evidence = updraft::fleet::AuditEntry::clean(e.evidence, 200);
-        m_news = m_store.add(a) || m_news;
+        Alert alert;
+        alert.rule = e.key;
+        alert.machine = e.machine;
+        alert.since = e.since;
+        alert.raised = Time::toIso(now);
+        alert.evidence = updraft::fleet::AuditEntry::clean(e.evidence, 200);
+        m_news = m_store.add(alert) || m_news;
     }
 }
 
@@ -349,15 +349,15 @@ void AlertDesk::takeFinding(const std::string& machine, const Finding& f, TimePo
 
     if (open == m_open.end())
     {
-        Alert a;
-        a.rule = f.ruleId;
-        a.machine = machine;
-        a.since = Time::toIso(now);
-        a.evidence = updraft::fleet::AuditEntry::clean(f.evidence, 200);
+        Alert alert;
+        alert.rule = f.ruleId;
+        alert.machine = machine;
+        alert.since = Time::toIso(now);
+        alert.evidence = updraft::fleet::AuditEntry::clean(f.evidence, 200);
 
         if (fails)
         {
-            m_store.add(a);
+            m_store.add(alert);
         }
 
         return;
@@ -404,23 +404,24 @@ void AlertDesk::takeResults(TimePoint now)
 
     for (const Result& done : results)
     {
-        Receiver& r = m_receivers[done.receiver];
-        const bool news = done.why.empty() != r.trouble.empty();
-        r.busy = false;
-        r.trouble = done.why;
-        r.failures = done.why.empty() ? 0 : r.failures + 1;
+        Receiver& receiver = m_receivers[done.receiver];
+        const bool news = done.why.empty() != receiver.trouble.empty();
+        receiver.busy = false;
+        receiver.trouble = done.why;
+        receiver.failures = done.why.empty() ? 0 : receiver.failures + 1;
 
         if (done.why.empty())
         {
-            m_store.told(r.name, r.sent);
+            m_store.told(receiver.name, receiver.sent);
         }
 
-        r.next =
-            now + (done.why.empty() ? kBetween : std::chrono::minutes(std::min(60, 1 << std::min(6, r.failures - 1))));
+        receiver.next =
+            now +
+            (done.why.empty() ? kBetween : std::chrono::minutes(std::min(60, 1 << std::min(6, receiver.failures - 1))));
 
-        if (r.failures == 1)
+        if (receiver.failures == 1)
         {
-            m_audit.changed("alerts-not-sent", r.name,
+            m_audit.changed("alerts-not-sent", receiver.name,
                             Json().set("reason", updraft::fleet::AuditEntry::clean(done.why, 200)), now);
         }
 
@@ -454,20 +455,20 @@ std::set<std::string> AlertDesk::silenced(TimePoint now) const
 
 void AlertDesk::tell(int which, TimePoint now)
 {
-    Receiver& r = m_receivers[which];
+    Receiver& receiver = m_receivers[which];
 
     const bool on = which == 0 ? m_settings.mail.on : m_settings.webhook.on;
-    if (!on && !r.busy)
+    if (!on && !receiver.busy)
     {
-        return m_store.pass(r.name);
+        return m_store.pass(receiver.name);
     }
 
-    if (r.busy || now < r.next)
+    if (receiver.busy || now < receiver.next)
     {
         return;
     }
 
-    std::vector<Alert> news = m_store.untold(r.name);
+    std::vector<Alert> news = m_store.untold(receiver.name);
     std::vector<Alert> quiet;
     const auto hushed = silenced(now);
     const auto matches = [&](const Alert& a)
@@ -489,7 +490,7 @@ void AlertDesk::tell(int which, TimePoint now)
 
     if (!quiet.empty())
     {
-        m_store.told(r.name, quiet);
+        m_store.told(receiver.name, quiet);
     }
 
     if (news.empty() || m_settings.quietAt(updraft::base::LocalTime::fromUtc(now).minuteOfDay()))
@@ -528,8 +529,8 @@ void AlertDesk::tell(int which, TimePoint now)
         return; // next time
     }
 
-    r.busy = true;
-    r.sent = std::move(news);
+    receiver.busy = true;
+    receiver.sent = std::move(news);
 }
 
 std::map<std::string, std::string> AlertDesk::titles() const
@@ -670,37 +671,37 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
 
     for (const auto& l : lines(open))
     {
-        Json o = Json()
-                     .set("id", l.alert.id)
-                     .set("title", l.title)
-                     .set("machine", l.alert.machine)
-                     .set("name", l.machine)
-                     .set("since", l.alert.since)
-                     .set("raised", l.alert.raised)
-                     .set("evidence", l.alert.evidence);
+        Json json = Json()
+                        .set("id", l.alert.id)
+                        .set("title", l.title)
+                        .set("machine", l.alert.machine)
+                        .set("name", l.machine)
+                        .set("since", l.alert.since)
+                        .set("raised", l.alert.raised)
+                        .set("evidence", l.alert.evidence);
 
         if (!l.alert.rule.empty())
         {
-            o.set("rule", l.alert.rule);
+            json.set("rule", l.alert.rule);
         }
 
         if (!l.alert.acknowledged.empty())
         {
-            o.set("acknowledged", l.alert.acknowledged).set("acknowledged_by", l.alert.acknowledgedBy);
+            json.set("acknowledged", l.alert.acknowledged).set("acknowledged_by", l.alert.acknowledgedBy);
         }
 
         if (hushed.contains(l.alert.machine))
         {
-            o.set("silenced", true);
+            json.set("silenced", true);
         }
 
-        all.push(std::move(o));
+        all.push(std::move(json));
     }
 
     for (const auto& one : m_store.silences(now))
     {
-        Json o = Json().set("until", one.until).set("by", one.by);
-        silences.push(std::move(one.tag.empty() ? o.set("machine", one.machine) : o.set("tag", one.tag)));
+        Json json = Json().set("until", one.until).set("by", one.by);
+        silences.push(std::move(one.tag.empty() ? json.set("machine", one.machine) : json.set("tag", one.tag)));
     }
 
     const bool stuck = !m_receivers[0].trouble.empty() || !m_receivers[1].trouble.empty();

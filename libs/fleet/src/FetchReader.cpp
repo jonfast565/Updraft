@@ -26,30 +26,30 @@ bool FetchReader::read(const base::Json& o, Command* c, std::string* why)
         return ScriptReader::refuse(why, "fetch belongs to the fetch action");
     }
 
-    const base::Json& f = o["fetch"];
+    const base::Json& json = o["fetch"];
 
-    if (!f.isObject())
+    if (!json.isObject())
     {
         return ScriptReader::refuse(why, "fetch must be an object");
     }
 
     Fetch& out = c->fetch;
-    out.name = f["name"].asString();
-    out.url = f["url"].asString();
-    out.sha256 = f["sha256"].asString();
-    const auto size = f["size"].integer();
+    out.name = json["name"].asString();
+    out.url = json["url"].asString();
+    out.sha256 = json["sha256"].asString();
+    const auto size = json["size"].integer();
 
-    if (!f["name"].isString() || !Fetch::validName(out.name))
+    if (!json["name"].isString() || !Fetch::validName(out.name))
     {
         return ScriptReader::refuse(why, "fetch.name must be a plain file name");
     }
 
-    if (!f["url"].isString() || !Fetch::validUrl(out.url))
+    if (!json["url"].isString() || !Fetch::validUrl(out.url))
     {
         return ScriptReader::refuse(why, "fetch.url must be https (or http to this machine), without credentials");
     }
 
-    if (!f["sha256"].isString() || out.sha256.size() != 64 || !CommandField::hex(out.sha256))
+    if (!json["sha256"].isString() || out.sha256.size() != 64 || !CommandField::hex(out.sha256))
     {
         return ScriptReader::refuse(why, "fetch.sha256 must be 64 lower-case hex digits");
     }

@@ -141,23 +141,23 @@ bool HostSession::prepare()
         m_began = m_knownAt = Clock::now();
     }
 
-    Link::Events e;
-    e.opened = [this]
+    Link::Events events;
+    events.opened = [this]
     {
         opened();
     };
 
-    e.received = [this](const std::string& m)
+    events.received = [this](const std::string& m)
     {
         received(m);
     };
 
-    e.closed = [this](const std::string&)
+    events.closed = [this](const std::string&)
     {
         end("disconnected");
     };
 
-    m_link->open(std::move(e));
+    m_link->open(std::move(events));
     return true;
 }
 
@@ -376,7 +376,7 @@ void HostSession::finish()
 
     m_desktop.releaseAll();
     m_desktop.onEnded({});
-    Summary s;
+    Summary summary;
     bool live = false;
 
     {
@@ -390,7 +390,7 @@ void HostSession::finish()
             m_summary.seconds = int(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - m_joined).count());
         }
 
-        s = m_summary;
+        summary = m_summary;
         m_slot.reset();
     }
 
@@ -398,7 +398,7 @@ void HostSession::finish()
     {
         send(M::Bye
         {
-            s.reason
+            summary.reason
         });
     }
 
@@ -409,7 +409,7 @@ void HostSession::finish()
 
     if (m_events.ended && !m_silent)
     {
-        m_events.ended(s);
+        m_events.ended(summary);
     }
 }
 
@@ -432,9 +432,9 @@ void HostSession::received(const std::string& message)
         return end("tampered");
     }
 
-    const auto m = Wire::decode(*plain);
+    const auto wire = Wire::decode(*plain);
 
-    if (!m)
+    if (!wire)
     {
         return end("protocol");
     }
@@ -451,7 +451,7 @@ void HostSession::received(const std::string& message)
         m_released = false;
 
         // nothing counts before Ready, and Ready only once
-        if ((m_state == State::Live) == std::holds_alternative<M::Ready>(*m))
+        if ((m_state == State::Live) == std::holds_alternative<M::Ready>(*wire))
         {
             m_reason = "protocol";
             m_wake.notify_all();
@@ -464,7 +464,7 @@ void HostSession::received(const std::string& message)
         on(x);
     };
 
-    std::visit(handleMessage, *m);
+    std::visit(handleMessage, *wire);
 }
 
 void HostSession::on(const M::Ready& m)
@@ -608,14 +608,14 @@ void HostSession::on(const M::Moves& m)
 
     for (const auto& step : m.steps)
     {
-        const auto e = m_trail.follow(m.display, step);
+        const auto follow = m_trail.follow(m.display, step);
 
-        if (!e)
+        if (!follow)
         {
             return end("protocol");
         }
 
-        on(*e);
+        on(*follow);
     }
 }
 
@@ -744,17 +744,17 @@ void HostSession::on(const M::PlayMacro& m)
 
     auto work = [this, tell, player = m_player, macro = std::move(*macro)]
     {
-        const MacroPlayer::Progress p = player->play(macro);
+        const MacroPlayer::Progress progress = player->play(macro);
 
         {
             const std::lock_guard counts(m_lock);
-            m_summary.characters += p.characters;
-            m_summary.keys += p.keys;
-            m_summary.clicks += p.clicks;
+            m_summary.characters += progress.characters;
+            m_summary.keys += progress.keys;
+            m_summary.clicks += progress.clicks;
         }
 
         m_macroRunning = false;
-        tell(p);
+        tell(progress);
     };
 
     m_macroThread = std::thread(std::move(work));
@@ -886,19 +886,19 @@ void HostSession::steered(double x, double y)
 
 Clock::time_point HostSession::pointerDue() const
 {
-    const Pointing& p = m_pointer;
+    const Pointing& pointing = m_pointer;
 
-    if (!p.apart || m_state != State::Live)
+    if (!pointing.apart || m_state != State::Live)
     {
         return Clock::time_point::max();
     }
 
-    if (p.look || (p.moved && p.now.visible != p.told.visible))
+    if (pointing.look || (pointing.moved && pointing.now.visible != pointing.told.visible))
     {
-        return p.next;
+        return pointing.next;
     }
 
-    return p.moved ? std::max(p.next, p.steered + kSteering) : Clock::time_point::max();
+    return pointing.moved ? std::max(pointing.next, pointing.steered + kSteering) : Clock::time_point::max();
 }
 
 void HostSession::sendPointer(Clock::time_point now)
@@ -918,40 +918,41 @@ void HostSession::sendPointer(Clock::time_point now)
     const bool shown = usable(); // while pictures are held back, so is this
     {
         const std::lock_guard lock(m_lock);
-        Pointing& p = m_pointer;
-        p.next = now + (shown && !linkFull() ? kPointerEvery : milliseconds(100));
+        Pointing& pointing = m_pointer;
+        pointing.next = now + (shown && !linkFull() ? kPointerEvery : milliseconds(100));
 
         if (!shown || linkFull())
         {
             return;
         }
 
-        look = std::exchange(p.look, nullptr);
-        const bool steering = now < p.steered + kSteering;
+        look = std::exchange(pointing.look, nullptr);
+        const bool steering = now < pointing.steered + kSteering;
 
-        const bool moved = !steering && std::hypot(p.now.x - p.told.x, p.now.y - p.told.y) > kSamePlace;
-        if (p.moved && (moved || p.now.visible != p.told.visible))
+        const bool moved =
+            !steering && std::hypot(pointing.now.x - pointing.told.x, pointing.now.y - pointing.told.y) > kSamePlace;
+        if (pointing.moved && (moved || pointing.now.visible != pointing.told.visible))
         {
-            const Pointer& place = steering ? p.told : p.now;
+            const Pointer& place = steering ? pointing.told : pointing.now;
             at = M::PointerAt
             {
-                p.now.visible,
+                pointing.now.visible,
                 place.x,
                 place.y
             };
 
-            p.told = { at->visible, at->x, at->y, nullptr };
+            pointing.told = { at->visible, at->x, at->y, nullptr };
         }
 
         if (!steering)
         {
-            p.moved = false;
+            pointing.moved = false;
         }
     }
 
-    if (const auto m = look ? PointerPack::pack(*look) : std::nullopt)
+    if (const auto pack = look ? PointerPack::pack(*look) : std::nullopt)
     {
-        send(*m);
+        send(*pack);
     }
 
     if (at)
@@ -1059,34 +1060,34 @@ bool HostSession::capture(int display)
 
 void HostSession::welcome()
 {
-    M::Welcome w;
-    w.scope = m_opt.scope;
-    w.macros = m_opt.macros && m_opt.scope == Scope::Control;
-    w.backend = m_desktop.backend();
-    w.displays = m_desktop.displays();
+    M::Welcome welcome;
+    welcome.scope = m_opt.scope;
+    welcome.macros = m_opt.macros && m_opt.scope == Scope::Control;
+    welcome.backend = m_desktop.backend();
+    welcome.displays = m_desktop.displays();
 
-    if (w.displays.size() > 16)
+    if (welcome.displays.size() > 16)
     {
-        w.displays.resize(16);
+        welcome.displays.resize(16);
     }
 
     {
         const std::lock_guard lock(m_lock);
         const auto left = m_opt.longest - (Clock::now() - m_joined);
-        w.seconds =
+        welcome.seconds =
             std::uint32_t(std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::seconds>(left).count()));
-        w.display = m_display;
-        w.lighter = m_lighter;
-        w.pointerApart = m_pointer.apart;
+        welcome.display = m_display;
+        welcome.lighter = m_lighter;
+        welcome.pointerApart = m_pointer.apart;
     }
 
-    send(w);
+    send(welcome);
 }
 
 void HostSession::sendPicture(Clock::time_point now)
 {
-    Frame f;
-    Pacer::Quality q;
+    Frame frame;
+    Pacer::Quality quality;
     bool key = false;
 
     {
@@ -1097,19 +1098,20 @@ void HostSession::sendPicture(Clock::time_point now)
             return;
         }
 
-        q = m_pacer->quality();
+        quality = m_pacer->quality();
         key = m_needKey;
 
         if (m_slot)
         {
-            f = std::move(*m_slot);
+            frame = std::move(*m_slot);
             m_slot.reset();
             m_touchUps = m_codec == Codec::H264 ? 3 : 0;
         }
         else if (m_last && (key || (m_touchUps > 0 && now >= m_pacer->nextAt() + milliseconds(100))))
         {
-            f.image = m_last; // an idle screen: a key frame that was asked for, or a sharper copy of the last picture
-            f.captured = now;
+            frame.image =
+                m_last; // an idle screen: a key frame that was asked for, or a sharper copy of the last picture
+            frame.captured = now;
             --m_touchUps;
         }
         else
@@ -1129,25 +1131,25 @@ void HostSession::sendPicture(Clock::time_point now)
         return;
     }
 
-    m_last = f.image;
+    m_last = frame.image;
 
-    if (q.scale < 1)
+    if (quality.scale < 1)
     {
-        const int w = std::max(2, int(f.image->width() * q.scale) & ~1);
-        const int h = std::max(2, int(f.image->height() * q.scale) & ~1);
-        f.image = Picture::scaled(*f.image, w, h);
-        f.dirty.clear();
+        const int w = std::max(2, int(frame.image->width() * quality.scale) & ~1);
+        const int h = std::max(2, int(frame.image->height() * quality.scale) & ~1);
+        frame.image = Picture::scaled(*frame.image, w, h);
+        frame.dirty.clear();
     }
 
-    if (!f.image)
+    if (!frame.image)
     {
         return end("capture");
     }
 
-    const double pixels = double(f.image->width()) * f.image->height() / (1920.0 * 1080);
-    m_encoder->configure({ int(q.bitrate * std::clamp(pixels, 0.5, 2.5)), q.fps });
+    const double pixels = double(frame.image->width()) * frame.image->height() / (1920.0 * 1080);
+    m_encoder->configure({ int(quality.bitrate * std::clamp(pixels, 0.5, 2.5)), quality.fps });
     std::string why;
-    const auto p = m_encoder->encode(f, key, &why);
+    const auto encoded = m_encoder->encode(frame, key, &why);
 
     if (!usable())
     {
@@ -1157,12 +1159,12 @@ void HostSession::sendPicture(Clock::time_point now)
         return;
     }
 
-    if (p && !p->data.empty())
+    if (encoded && !encoded->data.empty())
     {
-        return sendPacket(*p, f.captured);
+        return sendPacket(*encoded, frame.captured);
     }
 
-    if (p)
+    if (encoded)
     {
         return; // nothing visible changed
     }

@@ -131,17 +131,17 @@ OSErr Hfs::open(const FSSpec& file, bool resources, bool write, short* ref)
 {
     HParamBlockRec pb = block(file);
     pb.ioParam.ioPermssn = write ? fsRdWrPerm : fsRdPerm;
-    const OSErr e = resources ? PBHOpenRFSync(&pb) : MacSystem::before7() ? PBHOpenSync(&pb) : PBHOpenDFSync(&pb);
+    const OSErr error = resources ? PBHOpenRFSync(&pb) : MacSystem::before7() ? PBHOpenSync(&pb) : PBHOpenDFSync(&pb);
     *ref = pb.ioParam.ioRefNum;
-    return e;
+    return error;
 }
 
 OSErr Hfs::create(const FSSpec& file, OSType creator, OSType type)
 {
     HParamBlockRec pb = block(file);
-    if (const OSErr e = PBHCreateSync(&pb); e != noErr)
+    if (const OSErr error = PBHCreateSync(&pb); error != noErr)
     {
-        return e;
+        return error;
     }
 
     FInfo info = {};
@@ -183,26 +183,26 @@ OSErr Hfs::move(const FSSpec& item, long folder)
 OSErr Hfs::makeFolder(const FSSpec& where, long* id)
 {
     HParamBlockRec pb = block(where);
-    const OSErr e = PBDirCreateSync(&pb);
+    const OSErr error = PBDirCreateSync(&pb);
     *id = pb.fileParam.ioDirID;
-    return e;
+    return error;
 }
 
 OSErr Hfs::about(const FSSpec& file, FInfo* info)
 {
     HParamBlockRec pb = block(file);
-    const OSErr e = PBHGetFInfoSync(&pb);
+    const OSErr error = PBHGetFInfoSync(&pb);
     *info = pb.fileParam.ioFlFndrInfo;
-    return e;
+    return error;
 }
 
 OSErr Hfs::set(const FSSpec& file, const FInfo& info)
 {
     HParamBlockRec pb = block(file);
 
-    if (const OSErr e = PBHGetFInfoSync(&pb); e != noErr)
+    if (const OSErr error = PBHGetFInfoSync(&pb); error != noErr)
     {
-        return e; // the dates stay
+        return error; // the dates stay
     }
 
     pb.fileParam.ioDirID = file.parID; // the call before put the file's number there

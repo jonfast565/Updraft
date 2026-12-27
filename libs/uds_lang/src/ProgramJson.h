@@ -24,8 +24,10 @@ public:
 
     static int num(const base::Json& v, int def = 0)
     {
-        const auto n = v.integer();
-        return n && *n >= std::numeric_limits<int>::min() && *n <= std::numeric_limits<int>::max() ? int(*n) : def;
+        const auto number = v.integer();
+        return number && *number >= std::numeric_limits<int>::min() && *number <= std::numeric_limits<int>::max()
+                   ? int(*number)
+                   : def;
     }
 
     static base::Json strArray(const std::vector<std::string>& v);

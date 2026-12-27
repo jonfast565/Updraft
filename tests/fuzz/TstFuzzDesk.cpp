@@ -48,26 +48,26 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             std::string why;
-            const auto m = fleet::Macro::parse(mutate(rng, seed), &why);
+            const auto macro = fleet::Macro::parse(mutate(rng, seed), &why);
 
-            if (!m)
+            if (!macro)
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
             ++good;
-            REQUIRE(m->durationMs() <= fleet::Macro::kMaxMs);
+            REQUIRE(macro->durationMs() <= fleet::Macro::kMaxMs);
             HeldInput held;
 
-            for (const auto& e : MacroTimeline::expand(*m))
+            for (const auto& e : MacroTimeline::expand(*macro))
             {
                 held.note(e.event);
                 REQUIRE((e.event.x >= 0 && e.event.x <= 1 && e.event.y >= 0 && e.event.y <= 1));
             }
 
             REQUIRE(held.empty());
-            REQUIRE_MESSAGE(fleet::Macro::parse(fleet::Macro::pretty(*m), &why), why);
+            REQUIRE_MESSAGE(fleet::Macro::parse(fleet::Macro::pretty(*macro), &why), why);
         }
 
         REQUIRE(good > 0);
@@ -85,17 +85,17 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto c = fleet::CommandCodec::decode(mutate(rng, seed), &why);
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, seed), &why);
 
-            if (!c || c->action != fleet::CommandAction::Desktop)
+            if (!decoded || decoded->action != fleet::CommandAction::Desktop)
             {
                 continue;
             }
 
-            REQUIRE((c->machines.size() == 1 && !c->allMachines));
-            REQUIRE((fleet::DesktopGrant::validSession(c->desktop.session) &&
-                     fleet::DesktopGrant::validRelay(c->desktop.relay)));
-            REQUIRE((c->desktop.minutes >= 1 && c->desktop.minutes <= 480));
+            REQUIRE((decoded->machines.size() == 1 && !decoded->allMachines));
+            REQUIRE((fleet::DesktopGrant::validSession(decoded->desktop.session) &&
+                     fleet::DesktopGrant::validRelay(decoded->desktop.relay)));
+            REQUIRE((decoded->desktop.minutes >= 1 && decoded->desktop.minutes <= 480));
         }
     }
 
@@ -223,11 +223,11 @@ public:
             const std::string bytes = Wire::encode(seed);
             for (int i = 0; i < 1000; ++i)
             {
-                const std::string m = mutate(rng, bytes);
-                const auto back = Wire::decode(m);
+                const std::string text = mutate(rng, bytes);
+                const auto back = Wire::decode(text);
                 if (back)
                 {
-                    UPDRAFT_COMPARE(Wire::encode(*back), m);
+                    UPDRAFT_COMPARE(Wire::encode(*back), text);
                 }
             }
         }
@@ -238,14 +238,14 @@ public:
         test::Random rng(0x711E5);
         TilesEncoder enc;
         std::string err;
-        const auto p = enc.encode({ TestDesktop::pattern(300, 200, 0, 0), {}, {} }, true, &err);
+        const auto encoded = enc.encode({ TestDesktop::pattern(300, 200, 0, 0), {}, {} }, true, &err);
         const auto next = enc.encode({ TestDesktop::pattern(300, 200, 1, 0), {}, {} }, false, &err);
         TilesDecoder dec;
-        REQUIRE(dec.decode(*p, &err));
+        REQUIRE(dec.decode(*encoded, &err));
 
         for (int i = 0; i < kBinaryIters * 4; ++i)
         {
-            Packet bad = i % 2 ? *p : *next;
+            Packet bad = i % 2 ? *encoded : *next;
             bad.data = mutate(rng, bad.data);
 
             if (rng.bounded(4u) == 0)
@@ -279,10 +279,10 @@ public:
         for (int i = 0; i < 6; ++i)
         {
             // two windows in turn, so that packets of every kind come
-            const auto p = enc.encode(
+            const auto encoded = enc.encode(
                 { TestDesktop::pattern(400, 300, i % 2 * 5, 0), {}, start + std::chrono::seconds(i) }, i == 0, &err);
-            REQUIRE((p && dec.decode(*p, &err)));
-            good.push_back(*p);
+            REQUIRE((encoded && dec.decode(*encoded, &err)));
+            good.push_back(*encoded);
         }
 
         for (int i = 0; i < kBinaryIters * 4; ++i)
@@ -393,20 +393,20 @@ public:
 
         test::Random rng(0x264);
         std::string err;
-        const auto p = enc->encode({ TestDesktop::pattern(320, 240, 0, 0), {}, {} }, true, &err);
-        REQUIRE_MESSAGE(p, err);
+        const auto encoded = enc->encode({ TestDesktop::pattern(320, 240, 0, 0), {}, {} }, true, &err);
+        REQUIRE_MESSAGE(encoded, err);
 
         const auto dec = Codecs::decoder(Codec::H264);
         for (int i = 0; i < 120; ++i)
         {
-            Packet bad = *p;
+            Packet bad = *encoded;
             bad.data = mutate(rng, bad.data);
             dec->decode(bad, &err);
         }
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            for (const std::string_view u : AnnexB::units(mutate(rng, p->data.substr(0, 200))))
+            for (const std::string_view u : AnnexB::units(mutate(rng, encoded->data.substr(0, 200))))
             {
                 REQUIRE(!u.empty());
             }
@@ -423,29 +423,29 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string m = mutate(rng, hello);
-            if (const auto h = Handshake::decode(m))
+            const std::string text = mutate(rng, hello);
+            if (const auto handshake = Handshake::decode(text))
             {
-                UPDRAFT_COMPARE(Handshake::encode(*h), m);
+                UPDRAFT_COMPARE(Handshake::encode(*handshake), text);
             }
 
-            if (const auto r = desk_relay::RelayPath::parse(mutate(rng, path)))
+            if (const auto parsedPath = desk_relay::RelayPath::parse(mutate(rng, path)))
             {
-                REQUIRE(fleet::DesktopGrant::validSession(r->session));
+                REQUIRE(fleet::DesktopGrant::validSession(parsedPath->session));
             }
         }
 
-        auto a = Handshake::KeyPair::make();
-        auto b = Handshake::KeyPair::make();
-        auto host = Handshake::host(a, b.publicKey, "t");
-        auto viewer = Handshake::viewer(b, a.publicKey, "t");
+        auto pair = Handshake::KeyPair::make();
+        auto otherPair = Handshake::KeyPair::make();
+        auto host = Handshake::host(pair, otherPair.publicKey, "t");
+        auto viewer = Handshake::viewer(otherPair, pair.publicKey, "t");
         const std::string record = host->channel.seal("a sealed message");
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const std::string m = mutate(rng, record); m != record)
+            if (const std::string text = mutate(rng, record); text != record)
             {
-                REQUIRE(!viewer->channel.open(m));
+                REQUIRE(!viewer->channel.open(text));
             }
         }
 

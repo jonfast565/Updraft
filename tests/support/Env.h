@@ -37,10 +37,10 @@ public:
 
     static int intValue(const std::string& name, bool* ok = nullptr)
     {
-        const std::string v = get(name);
+        const std::string answer = get(name);
         char* end = nullptr;
-        const long n = v.empty() ? 0 : std::strtol(v.c_str(), &end, 0);
-        const bool good = !v.empty() && end && *end == '\0';
+        const long n = answer.empty() ? 0 : std::strtol(answer.c_str(), &end, 0);
+        const bool good = !answer.empty() && end && *end == '\0';
 
         if (ok)
         {

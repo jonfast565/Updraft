@@ -80,15 +80,15 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
         return true;
     }
 
-    GopherServer::Options g;
-    g.bindAddress = m_bind;
-    g.port = std::uint16_t(o.gopherPort);
+    GopherServer::Options options;
+    options.bindAddress = m_bind;
+    options.port = std::uint16_t(o.gopherPort);
     const auto findFile = [this](const std::string& selector)
     {
         return find(selector);
     };
 
-    m_gopher = std::make_unique<GopherServer>(g, findFile);
+    m_gopher = std::make_unique<GopherServer>(options, findFile);
     return m_gopher->start(err);
 }
 
@@ -223,19 +223,23 @@ std::optional<UpdateFolder::TrustFiles> UpdateFolder::trustFiles() const
 
 std::string UpdateFolder::trustMark() const
 {
-    const auto t = trustFiles();
-    return t ? updraft::Trust::seenAs(t->json, t->sig, t->roots) : std::string();
+    const auto currentTrustFiles = trustFiles();
+    return currentTrustFiles
+               ? updraft::Trust::seenAs(currentTrustFiles->json, currentTrustFiles->sig, currentTrustFiles->roots)
+               : std::string();
 }
 
 updraft::base::Json UpdateFolder::trustAfter(std::string_view seen) const
 {
-    const auto t = trustFiles();
+    const auto currentTrustFiles = trustFiles();
 
-    if (!t || updraft::Trust::seenAs(t->json, t->sig, t->roots) == seen)
+    if (!currentTrustFiles ||
+        updraft::Trust::seenAs(currentTrustFiles->json, currentTrustFiles->sig, currentTrustFiles->roots) == seen)
     {
         return {};
     }
 
-    updraft::base::Json out = updraft::base::Json().set("file", t->json).set("signature", t->sig);
-    return t->roots.empty() ? out : out.set("roots", t->roots);
+    updraft::base::Json out =
+        updraft::base::Json().set("file", currentTrustFiles->json).set("signature", currentTrustFiles->sig);
+    return currentTrustFiles->roots.empty() ? out : out.set("roots", currentTrustFiles->roots);
 }

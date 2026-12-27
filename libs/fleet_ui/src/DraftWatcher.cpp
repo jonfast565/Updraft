@@ -47,7 +47,7 @@ DraftWatcher::Draft DraftWatcher::read(const QJsonObject& o)
             fleet::ApproverLabel::revealed(o.value(QLatin1String(name)).toString().toStdString()));
     };
 
-    Draft d
+    Draft draft
     {
         o.value(u"id").toString(),
         shown("by"),
@@ -57,15 +57,15 @@ DraftWatcher::Draft DraftWatcher::read(const QJsonObject& o)
     };
 
     std::string why;
-    d.command = fleet::CommandDraft::open(o.value(u"payload").toString().toStdString(), &why);
+    draft.command = fleet::CommandDraft::open(o.value(u"payload").toString().toStdString(), &why);
 
-    if (d.command)
+    if (draft.command)
     {
-        return d;
+        return draft;
     }
 
-    d.problem = tr("It can't be approved: %1.").arg(QString::fromStdString(why));
-    return d;
+    draft.problem = tr("It can't be approved: %1.").arg(QString::fromStdString(why));
+    return draft;
 }
 
 void DraftWatcher::refresh()
@@ -92,18 +92,18 @@ std::vector<DraftWatcher::Draft> DraftWatcher::taken(const QJsonArray& drafts)
 
     for (const QJsonValue& v : drafts)
     {
-        const QJsonObject o = v.toObject();
-        Draft d = read(o);
+        const QJsonObject object = v.toObject();
+        Draft draft = read(object);
 
         const QByteArray says =
-            QCryptographicHash::hash(o.value(u"payload").toString().toUtf8(), QCryptographicHash::Sha256);
-        if (m_first.try_emplace(d.id, says).first->second != says)
+            QCryptographicHash::hash(object.value(u"payload").toString().toUtf8(), QCryptographicHash::Sha256);
+        if (m_first.try_emplace(draft.id, says).first->second != says)
         {
-            d.command.reset();
-            d.problem = tr("It can't be approved: the server changed what it says since it was first shown here.");
+            draft.command.reset();
+            draft.problem = tr("It can't be approved: the server changed what it says since it was first shown here.");
         }
 
-        out.push_back(std::move(d));
+        out.push_back(std::move(draft));
     }
 
     return out;
@@ -137,9 +137,9 @@ std::string DraftWatcher::asks(fleet::Command c)
 
 void DraftWatcher::approving(const QString& id)
 {
-    const Draft* d = find(id);
-    m_approving = d && d->command ? id : QString();
-    m_asks = m_approving.isEmpty() ? std::string() : asks(*d->command);
+    const Draft* draft = find(id);
+    m_approving = draft && draft->command ? id : QString();
+    m_asks = m_approving.isEmpty() ? std::string() : asks(*draft->command);
 }
 
 void DraftWatcher::sent(const fleet::Command& c)

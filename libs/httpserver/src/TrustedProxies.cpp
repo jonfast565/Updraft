@@ -16,21 +16,21 @@ namespace updraft::http
 std::vector<unsigned char> TrustedProxies::bytesOf(const Peer& p)
 {
     boost::system::error_code ec;
-    const auto a = boost::asio::ip::make_address(p.address, ec);
+    const auto otherResult = boost::asio::ip::make_address(p.address, ec);
 
     if (ec)
     {
         return {};
     }
 
-    if (a.is_v4())
+    if (otherResult.is_v4())
     {
-        const auto b = a.to_v4().to_bytes();
-        return { b.begin(), b.end() };
+        const auto result = otherResult.to_v4().to_bytes();
+        return { result.begin(), result.end() };
     }
 
-    const auto b = a.to_v6().to_bytes();
-    return { b.begin(), b.end() };
+    const auto result = otherResult.to_v6().to_bytes();
+    return { result.begin(), result.end() };
 }
 
 std::optional<TrustedProxies> TrustedProxies::parse(const std::vector<std::string>& names, std::string* why)
@@ -42,24 +42,25 @@ std::optional<TrustedProxies> TrustedProxies::parse(const std::vector<std::strin
         const auto slash = name.find('/');
 
         const auto p = name.find('[') == std::string::npos ? Peer::of(name.substr(0, slash)) : std::nullopt;
-        Range r
+        Range range
         {
             p ? bytesOf(*p) : std::vector<unsigned char>{},
             0
         };
 
-        r.bits = int(r.bytes.size()) * 8;
-        std::int64_t bits = r.bits;
+        range.bits = int(range.bytes.size()) * 8;
+        std::int64_t bits = range.bits;
 
-        if (r.bytes.empty() || (slash != std::string::npos &&
-                                (!base::Text::toInt64(name.substr(slash + 1), &bits) || bits < 1 || bits > r.bits)))
+        if (range.bytes.empty() ||
+            (slash != std::string::npos &&
+             (!base::Text::toInt64(name.substr(slash + 1), &bits) || bits < 1 || bits > range.bits)))
         {
             *why = "'" + name + "' is no address or network, such as 10.0.0.5 or 10.1.0.0/16";
             return std::nullopt;
         }
 
-        r.bits = int(bits);
-        out.m_ranges.push_back(std::move(r));
+        range.bits = int(bits);
+        out.m_ranges.push_back(std::move(range));
     }
 
     return out;

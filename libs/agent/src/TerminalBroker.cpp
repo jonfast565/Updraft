@@ -78,7 +78,7 @@ std::string TerminalBroker::refusal(const fleet::Command& c) const
 std::string TerminalBroker::open(const fleet::Command& c)
 {
     using fleet::SessionProof;
-    const fleet::TerminalGrant& g = c.terminal;
+    const fleet::TerminalGrant& grant = c.terminal;
     const auto shell = terminal::Shell::find(m_opt.config.shell, nullptr);
 
     if (!shell)
@@ -91,16 +91,16 @@ std::string TerminalBroker::open(const fleet::Command& c)
         return "key";
     }
 
-    HostSession::Options o = m_opt.session;
-    o.session = g.session;
-    o.viewerKey = g.viewerKey;
-    o.machineId = m_opt.machineId;
-    o.shell = *shell;
-    o.environment = ExternalInstaller::cleanEnvironment(base::Platform::osName(base::Platform::currentOs()));
-    o.limits.longest = std::chrono::minutes(std::min(g.minutes, m_opt.config.maxMinutes));
-    HostSession::Events e;
+    HostSession::Options options = m_opt.session;
+    options.session = grant.session;
+    options.viewerKey = grant.viewerKey;
+    options.machineId = m_opt.machineId;
+    options.shell = *shell;
+    options.environment = ExternalInstaller::cleanEnvironment(base::Platform::osName(base::Platform::currentOs()));
+    options.limits.longest = std::chrono::minutes(std::min(grant.minutes, m_opt.config.maxMinutes));
+    HostSession::Events events;
     const int turn = ++*m_turn;
-    e.live = [this, turn]
+    events.live = [this, turn]
     {
         const auto when = [this]
         {
@@ -110,7 +110,7 @@ std::string TerminalBroker::open(const fleet::Command& c)
         later(turn, when);
     };
 
-    e.ended = [this, turn](const HostSession::Summary& s)
+    events.ended = [this, turn](const HostSession::Summary& s)
     {
         auto when = [this, s]
         {
@@ -120,11 +120,11 @@ std::string TerminalBroker::open(const fleet::Command& c)
         later(turn, std::move(when));
     };
 
-    m_session = std::make_unique<HostSession>(std::move(o), std::move(e));
-    const std::string t = SessionProof::text(g.session, g.viewerKey, m_session->publicKey(), m_opt.machineId,
-                                             SessionProof::Use::Terminal);
-    m_session->start({ m_opt.identity->key(), m_opt.identity->sign(DocumentKind::Session, t) },
-                     m_opt.connect(g.relay, g.session, m_opt.ticket(g.session)));
+    m_session = std::make_unique<HostSession>(std::move(options), std::move(events));
+    const std::string text = SessionProof::text(grant.session, grant.viewerKey, m_session->publicKey(), m_opt.machineId,
+                                                SessionProof::Use::Terminal);
+    m_session->start({ m_opt.identity->key(), m_opt.identity->sign(DocumentKind::Session, text) },
+                     m_opt.connect(grant.relay, grant.session, m_opt.ticket(grant.session)));
     return {};
 }
 
@@ -151,8 +151,8 @@ void TerminalBroker::onLive()
 void TerminalBroker::onEnded(const HostSession::Summary& s)
 {
     m_session.reset();
-    const SessionEnding& e = SessionEnding::of(s.reason);
-    std::string detail = e.words;
+    const SessionEnding& ending = SessionEnding::of(s.reason);
+    std::string detail = ending.words;
 
     if (s.exitCode)
     {
@@ -165,7 +165,7 @@ void TerminalBroker::onEnded(const HostSession::Summary& s)
                   std::to_string(s.printed) + " shown";
     }
 
-    m_host.log(e.applied() ? "info" : "warn",
+    m_host.log(ending.applied() ? "info" : "warn",
                "terminal: " + m_who + ": " + (s.started ? "ended" : "did not start") + ", " + detail);
 
     if (s.started)
@@ -175,7 +175,7 @@ void TerminalBroker::onEnded(const HostSession::Summary& s)
 
     const std::string id = std::exchange(m_id, {});
     m_host.chunk(id, { 1, "out", detail + "\n" });
-    m_host.result(id, e.outcome, e.applied() && s.reason == "exited" ? "" : s.reason);
+    m_host.result(id, ending.outcome, ending.applied() && s.reason == "exited" ? "" : s.reason);
 }
 
 } // namespace updraft::agent

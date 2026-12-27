@@ -89,14 +89,14 @@ std::vector<std::string> snapshot(const std::string& root, const Tokens& t)
     for (auto it = fs::recursive_directory_iterator(top, ec); !ec && it != fs::recursive_directory_iterator();
          it.increment(ec))
     {
-        const fs::path p = it->path();
-        const std::string rel = ::updraft::base::Text::nfc(base::Fs::utf8(p.lexically_relative(top)));
-        const fs::file_status st = fs::symlink_status(p, ec);
+        const fs::path path = it->path();
+        const std::string rel = ::updraft::base::Text::nfc(base::Fs::utf8(path.lexically_relative(top)));
+        const fs::file_status st = fs::symlink_status(path, ec);
         const int mode = int(st.permissions()) & 07777;
         if (fs::is_symlink(st))
         {
             ::updraft::test::ListOps::append(
-                out, { "L " + rel + " -> " + t.apply(base::Fs::utf8(fs::read_symlink(p, ec))) });
+                out, { "L " + rel + " -> " + t.apply(base::Fs::utf8(fs::read_symlink(path, ec))) });
         }
         else if (fs::is_directory(st))
         {
@@ -109,7 +109,7 @@ std::vector<std::string> snapshot(const std::string& root, const Tokens& t)
         }
         else
         {
-            const auto data = base::Fs::readFile(base::Fs::utf8(p), 64 << 20);
+            const auto data = base::Fs::readFile(base::Fs::utf8(path), 64 << 20);
             // through UTF-16 and back, as the recording did (via QString): invalid UTF-8 in binary files becomes U+FFFD
             const std::string text = t.apply(
                 ::updraft::base::Text::fromUtf16(::updraft::base::Text::toUtf16(data.value_or("<unreadable>"))));
@@ -135,9 +135,9 @@ std::vector<std::string> snapshot(const std::string& root, const Tokens& t)
 
 std::vector<std::string> resultLines(const uds::RunResult& r)
 {
-    std::vector<std::string> l;
+    std::vector<std::string> list;
     ::updraft::test::ListOps::append(
-        l,
+        list,
         {
             ::updraft::base::Text::qtArg(
               ::updraft::base::Text::qtArg(
@@ -158,14 +158,15 @@ std::vector<std::string> resultLines(const uds::RunResult& r)
                   std::to_string(r.opsExecuted)),
               std::to_string(r.journalRows))
         });
-    ::updraft::test::ListOps::append(l, { "E " + r.error + " @ " + r.errorFile + ':' + std::to_string(r.errorLine) });
+    ::updraft::test::ListOps::append(list,
+                                     { "E " + r.error + " @ " + r.errorFile + ':' + std::to_string(r.errorLine) });
     Json rb = Json().set("ok", r.rollback.ok).set("undone", r.rollback.entriesUndone);
-    Json w = Json::Array();
+    Json array = Json::Array();
     Json irr = Json::Array();
 
     for (const std::string& s : r.rollback.warnings)
     {
-        w.push(Json(s));
+        array.push(Json(s));
     }
 
     for (const std::string& s : r.rollback.irreversible)
@@ -173,15 +174,15 @@ std::vector<std::string> resultLines(const uds::RunResult& r)
         irr.push(Json(s));
     }
 
-    rb.set("warnings", w).set("irreversible", irr);
-    ::updraft::test::ListOps::append(l, { "B " + rb.dump() });
-    ::updraft::test::ListOps::append(l, { "I " + updraft::InstallLogEntry::toJson(r.installLog).dump() });
-    ::updraft::test::ListOps::append(l,
+    rb.set("warnings", array).set("irreversible", irr);
+    ::updraft::test::ListOps::append(list, { "B " + rb.dump() });
+    ::updraft::test::ListOps::append(list, { "I " + updraft::InstallLogEntry::toJson(r.installLog).dump() });
+    ::updraft::test::ListOps::append(list,
     {
         "W " + ::updraft::base::Text::join(r.warnings, std::string(1, '|')),
         "U " + ::updraft::base::Text::join(r.followUps, std::string(1, '|'))
     });
-    return l;
+    return list;
 }
 
 // One program's install and uninstall in a fresh sandbox, as tokenised lines.
@@ -189,34 +190,35 @@ std::vector<std::string> runOnce(const uds::Program& prog, const std::string& pa
 {
     ::updraft::test::TempDir dir;
     const std::string root = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
-    Tokens t;
-    t.add(root, std::string("@ROOT@"));
-    t.add(payload, std::string("@PAY@"));
-    t.add(includeRoot, std::string("@INC@"));
-    uds::RunOptions o;
-    o.system = uds::SystemContext::sandbox(root);
-    o.payloadDir = std::string(payload);
-    o.instDir = std::string(root + "/app");
-    o.backupDir = std::string(root + "/backup");
-    o.allowForeignTarget = true;
-    o.maxSteps = 200000;
+    Tokens tokens;
+    tokens.add(root, std::string("@ROOT@"));
+    tokens.add(payload, std::string("@PAY@"));
+    tokens.add(includeRoot, std::string("@INC@"));
+    uds::RunOptions options;
+    options.system = uds::SystemContext::sandbox(root);
+    options.payloadDir = std::string(payload);
+    options.instDir = std::string(root + "/app");
+    options.backupDir = std::string(root + "/backup");
+    options.allowForeignTarget = true;
+    options.maxSteps = 200000;
     UdsRuntraceRecordingHost host;
-    o.host = &host;
+    options.host = &host;
     std::vector<std::string> out{ "== install" };
-    const uds::RunResult r = uds::Interpreter::run(prog, o);
+    const uds::RunResult result = uds::Interpreter::run(prog, options);
     ::updraft::test::ListOps::appendAll(
-        ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines), resultLines(r)),
-        snapshot(root, t));
+        ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines), resultLines(result)),
+        snapshot(root, tokens));
     host.lines.clear();
     ::updraft::test::ListOps::append(out, { "== uninstall" });
-    const uds::RunResult u = uds::Interpreter::uninstall(prog, r.installLog, o);
+    const uds::RunResult runResult = uds::Interpreter::uninstall(prog, result.installLog, options);
     ::updraft::test::ListOps::appendAll(
-        ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines), resultLines(u)),
-        snapshot(root, t));
+        ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines),
+                                            resultLines(runResult)),
+        snapshot(root, tokens));
 
     for (std::string& s : out)
     {
-        s = t.apply(s);
+        s = tokens.apply(s);
     }
 
     return out;
@@ -270,51 +272,51 @@ public:
             UPDRAFT_SKIP("set UPDRAFT_UDS_RUNTRACE_RECORD=1 to record the runtime traces again");
         }
 
-        Corpus c;
+        Corpus corpus;
         std::string why;
-        REQUIRE_MESSAGE(readCorpus(&c, &why), (why).c_str());
-        Trees trees(c);
+        REQUIRE_MESSAGE(readCorpus(&corpus, &why), (why).c_str());
+        Trees trees(corpus);
         std::map<std::string, std::vector<std::string>> runs;
         int unstable = 0;
         int leaky = 0;
 
-        for (const auto& [name, k] : candidates(c, trees))
+        for (const auto& [name, k] : candidates(corpus, trees))
         {
             if (!k.program || runs.count(k.key))
             {
                 continue;
             }
 
-            const std::vector<std::string> a = runOnce(*k.program, k.payload, k.includeRoot);
+            const std::vector<std::string> once = runOnce(*k.program, k.payload, k.includeRoot);
 
-            const std::vector<std::string> b = runOnce(*k.program, k.payload, k.includeRoot);
-            if (a != b)
+            const std::vector<std::string> list = runOnce(*k.program, k.payload, k.includeRoot);
+            if (once != list)
             {
                 ++unstable;
                 continue;
             }
 
-            if (isPrivate(::updraft::base::Text::join(a, std::string(1, '\n'))))
+            if (isPrivate(::updraft::base::Text::join(once, std::string(1, '\n'))))
             {
                 ++leaky;
                 continue;
             }
 
-            runs[k.key] = a;
+            runs[k.key] = once;
         }
 
         std::string text;
 
         for (const auto& [key, lines] : runs)
         {
-            Json l = Json::Array();
+            Json array = Json::Array();
 
             for (const std::string& s : lines)
             {
-                l.push(Json(s));
+                array.push(Json(s));
             }
 
-            text += Json().set("key", key).set("lines", l).dump() + "\n";
+            text += Json().set("key", key).set("lines", array).dump() + "\n";
         }
 
         REQUIRE(base::Fs::writeFileAtomic(kTraces, pkg::ZstdCompressor::compress(text, 19),
@@ -334,15 +336,15 @@ public:
             return false;
         }
 
-        const std::string& l = have[at];
-        const std::size_t err = l.find(" err=");
+        const std::string& one = have[at];
+        const std::size_t err = one.find(" err=");
 
         if (err == std::string::npos)
         {
             return false;
         }
 
-        const std::string why = l.substr(err, l.find(" changed=", err) - err);
+        const std::string why = one.substr(err, one.find(" changed=", err) - err);
         // a name ending in a space or a dot, or holding a control character or one of < > " | ? *
         static const std::regex trailing(R"([^/.][ .](/|$|:))");
         static const std::regex forbidden("[\x01-\x1f<>\"|?*]");
@@ -367,14 +369,15 @@ public:
 
         static const std::regex rename(
             R"(^T \S+ op Rename \[([^|\]]*)\|([^\]]*)\] ok=0 .* err=rename target .* already exists )");
-        std::smatch m;
+        std::smatch match;
 
-        if (!std::regex_search(want[at], m, rename) || m[1] == m[2])
+        if (!std::regex_search(want[at], match, rename) || match[1] == match[2])
         {
             return false;
         }
 
-        return ::updraft::base::Text::lowerUnicode(m[1].str()) == ::updraft::base::Text::lowerUnicode(m[2].str()) &&
+        return ::updraft::base::Text::lowerUnicode(match[1].str()) ==
+                   ::updraft::base::Text::lowerUnicode(match[2].str()) &&
                ::updraft::base::Text::contains(have[at], " ok=1 ");
     }
 
@@ -415,9 +418,9 @@ public:
     {
         static const bool sensitive = []
         {
-            const ::updraft::test::TempDir d;
-            ::updraft::base::Fs::writeFileAtomic(d.filePath("case"), "x");
-            return !::updraft::base::Fs::existsAny(d.filePath("CASE"));
+            const ::updraft::test::TempDir dir;
+            ::updraft::base::Fs::writeFileAtomic(dir.filePath("case"), "x");
+            return !::updraft::base::Fs::existsAny(dir.filePath("CASE"));
         }();
         return sensitive;
     }
@@ -428,14 +431,15 @@ public:
         REQUIRE_MESSAGE(f.open(::updraft::test::File::ReadOnly), (kTraces).c_str());
         const std::string packed = f.readAll();
         std::string text;
-        pkg::ZstdDecompressor z;
+        pkg::ZstdDecompressor decompressor;
         const auto sink = [&](std::string_view d)
         {
             text.append(d);
             return true;
         };
 
-        REQUIRE((!z.feed(std::string_view(packed.c_str(), std::size_t(packed.size())), sink) && z.finished()));
+        REQUIRE((!decompressor.feed(std::string_view(packed.c_str(), std::size_t(packed.size())), sink) &&
+                 decompressor.finished()));
         std::map<std::string, std::vector<std::string>> want;
 
         for (const std::string& line : base::Text::split(text, '\n'))
@@ -445,51 +449,51 @@ public:
                 continue;
             }
 
-            const auto j = Json::parse(line);
-            REQUIRE(j);
-            std::vector<std::string> l;
+            const auto parsed = Json::parse(line);
+            REQUIRE(parsed);
+            std::vector<std::string> list;
 
-            for (const Json& s : (*j)["lines"].array())
+            for (const Json& s : (*parsed)["lines"].array())
             {
-                ::updraft::test::ListOps::append(l, { snapshotForm(s.asString()) });
+                ::updraft::test::ListOps::append(list, { snapshotForm(s.asString()) });
             }
 
-            want[(*j)["key"].asString()] = l;
+            want[(*parsed)["key"].asString()] = list;
         }
 
         REQUIRE(want.size() > 300);
-        Corpus c;
+        Corpus corpus;
         std::string why;
-        REQUIRE_MESSAGE(readCorpus(&c, &why), (why).c_str());
-        Trees trees(c);
+        REQUIRE_MESSAGE(readCorpus(&corpus, &why), (why).c_str());
+        Trees trees(corpus);
         std::set<std::string> seen;
         int failures = 0;
 
-        for (const auto& [name, k] : candidates(c, trees))
+        for (const auto& [name, k] : candidates(corpus, trees))
         {
-            const auto w = want.find(k.key);
+            const auto found = want.find(k.key);
 
-            if (!k.program || w == want.end() || !seen.insert(k.key).second)
+            if (!k.program || found == want.end() || !seen.insert(k.key).second)
             {
                 continue;
             }
 
             const std::vector<std::string> have = runOnce(*k.program, k.payload, k.includeRoot);
 
-            if (have == w->second)
+            if (have == found->second)
             {
                 continue;
             }
 
             std::ptrdiff_t i = 0;
 
-            while (i < std::ssize(have) && i < std::ssize(w->second) && have[i] == w->second[i])
+            while (i < std::ssize(have) && i < std::ssize(found->second) && have[i] == found->second[i])
             {
                 ++i;
             }
 
-            if (refusedOnWindows(have, i) || caseOnlyRename(w->second, have, i) || emptyWordKept(w->second, have, i) ||
-                commandStoredForWindows(*k.program, w->second, have, i))
+            if (refusedOnWindows(have, i) || caseOnlyRename(found->second, have, i) ||
+                emptyWordKept(found->second, have, i) || commandStoredForWindows(*k.program, found->second, have, i))
             {
                 continue;
             }
@@ -500,7 +504,7 @@ public:
             }
 
             ::updraft::test::Log::warning().noquote() << "RUN DIFFERS" << name << "at line" << i
-                                                      << "\n want:" << ::updraft::test::ListOps::value(w->second, i)
+                                                      << "\n want:" << ::updraft::test::ListOps::value(found->second, i)
                                                       << "\n have:" << ::updraft::test::ListOps::value(have, i);
         }
 

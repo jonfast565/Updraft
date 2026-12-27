@@ -24,9 +24,9 @@ void Running::fill(std::optional<std::vector<Program>> all)
             return b.service;
         }
 
-        const std::string x = Text::lower(a.name);
-        const std::string y = Text::lower(b.name);
-        return x != y ? x < y : a.id < b.id;
+        const std::string lower = Text::lower(a.name);
+        const std::string text = Text::lower(b.name);
+        return lower != text ? lower < text : a.id < b.id;
     };
 
     std::sort(m_all.begin(), m_all.end(), before);
@@ -110,14 +110,14 @@ void Running::choose(int row)
 
 bool Running::canEnd() const
 {
-    const Program* p = chosen();
-    return p && p->fixed.empty() && (p->service || p->asks || p->force);
+    const Program* program = chosen();
+    return program && program->fixed.empty() && (program->service || program->asks || program->force);
 }
 
 bool Running::forces() const
 {
-    const Program* p = chosen();
-    return canEnd() && !p->service && p->force && (!p->asks || asked());
+    const Program* program = chosen();
+    return canEnd() && !program->service && program->force && (!program->asks || asked());
 }
 
 bool Running::end(Programs& programs)
@@ -127,12 +127,12 @@ bool Running::end(Programs& programs)
         return false;
     }
 
-    const Program p = *chosen();
-    m_trouble = programs.end(p, forces());
+    const Program program = *chosen();
+    m_trouble = programs.end(program, forces());
 
-    if (m_trouble.empty() && !p.service)
+    if (m_trouble.empty() && !program.service)
     {
-        m_asked = p.id;
+        m_asked = program.id;
     }
 
     return m_trouble.empty();

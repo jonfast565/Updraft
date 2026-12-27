@@ -49,7 +49,7 @@ std::optional<Picture> IconSheet::mac(std::string_view bytes)
 {
     std::optional<Picture> best;
 
-    Reader r
+    Reader reader
     {
         bytes
     };
@@ -57,7 +57,7 @@ std::optional<Picture> IconSheet::mac(std::string_view bytes)
     std::uint64_t at = 8;
     for (std::uint32_t i = 0; i < kMostEntries && at + 8 <= bytes.size(); ++i)
     {
-        const std::uint32_t size = r.number(at + 4, 4, true);
+        const std::uint32_t size = reader.number(at + 4, 4, true);
 
         if (size < 8 || size > bytes.size() - at)
         {
@@ -80,18 +80,18 @@ std::optional<Picture> IconSheet::windows(std::string_view bytes)
 {
     std::optional<Picture> best;
 
-    Reader r
+    Reader reader
     {
         bytes
     };
 
-    const std::uint32_t count = std::min(r.u16(4), kMostEntries);
+    const std::uint32_t count = std::min(reader.u16(4), kMostEntries);
     for (std::uint32_t i = 0; i < count; ++i)
     {
-        const std::uint32_t size = r.u32(6 + std::uint64_t(i) * 16 + 8);
-        const std::uint32_t at = r.u32(6 + std::uint64_t(i) * 16 + 12);
+        const std::uint32_t size = reader.u32(6 + std::uint64_t(i) * 16 + 8);
+        const std::uint32_t at = reader.u32(6 + std::uint64_t(i) * 16 + 12);
 
-        if (!r.ok)
+        if (!reader.ok)
         {
             break;
         }

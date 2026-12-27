@@ -322,21 +322,21 @@ void MachineSettingsDesk::propose(const QString& machine, const QString& path, c
     setSearch({});
     setOnlySet(false);
     choose(path);
-    const Entry* e = SettingsSchema::find(path.toStdString());
+    const Entry* entry = SettingsSchema::find(path.toStdString());
 
-    if (!e || !whyNotSet().isEmpty())
+    if (!entry || !whyNotSet().isEmpty())
     {
         return;
     }
 
-    auto err = [this, e](const QString& why)
+    auto err = [this, entry](const QString& why)
     {
         if (!why.isEmpty())
         {
             return m_core->showNotice(why, Tone::Danger);
         }
 
-        if (e->part == Part::Protected)
+        if (entry->part == Part::Protected)
         {
             askToApprove();
         }
@@ -423,25 +423,25 @@ void MachineSettingsDesk::showOffers()
         {
             for (const auto& v : c.values)
             {
-                const Place p
+                const Place place
                 {
                     QStringLiteral("category"),
                     Plain::q(c.tag(v))
                 };
 
-                add(p, nameOf(p), machines(machinesOf(p)));
+                add(place, nameOf(place), machines(machinesOf(place)));
             }
         }
     }
 
     for (const QJsonValue& v : m_core->client()->machines())
     {
-        const QJsonObject m = v.toObject();
+        const QJsonObject object = v.toObject();
 
         const Place one
         {
             QStringLiteral("machine"),
-            m.value(u"id").toString()
+            object.value(u"id").toString()
         };
 
         if (m_offerKind == Machines)
@@ -454,17 +454,17 @@ void MachineSettingsDesk::showOffers()
             continue;
         }
 
-        for (const QJsonValue& g : m.value(u"host_groups").toArray())
+        for (const QJsonValue& g : object.value(u"host_groups").toArray())
         {
-            const Place p
+            const Place place
             {
                 QStringLiteral("group"),
                 g.toString()
             };
 
-            if (!found.contains(keyOf(p)))
+            if (!found.contains(keyOf(place)))
             {
-                add(p, p.name, machines(machinesOf(p)));
+                add(place, place.name, machines(machinesOf(place)));
             }
         }
     }
@@ -473,13 +473,13 @@ void MachineSettingsDesk::showOffers()
     {
         for (const auto& m : m_core->joinDesk()->machines())
         {
-            const Place p
+            const Place place
             {
                 QStringLiteral("machine"),
                 Plain::q(m.machine)
             };
 
-            add(p, nameOf(p), p.name);
+            add(place, nameOf(place), place.name);
         }
     }
 
@@ -954,9 +954,9 @@ QString MachineSettingsDesk::whyNotClear() const
 
 void MachineSettingsDesk::change()
 {
-    const Entry* e = entry();
+    const Entry* currentEntry = entry();
 
-    if (!e || !whyNotChange().isEmpty())
+    if (!currentEntry || !whyNotChange().isEmpty())
     {
         return;
     }
@@ -978,7 +978,7 @@ void MachineSettingsDesk::change()
     }
 
     const QString where = reach().isEmpty() ? name() : tr("%1 (%2)").arg(name(), reach());
-    m_form.begin(*e, SettingsSchema::at(m_source.settingsOf(m_place), e->path), where, groups,
+    m_form.begin(*currentEntry, SettingsSchema::at(m_source.settingsOf(m_place), currentEntry->path), where, groups,
                  [this, place = m_place, path = m_chosen](const Json& value)
                  {
                      const auto err = [this](const QString& why)
@@ -989,7 +989,7 @@ void MachineSettingsDesk::change()
                      m_source.set(place, path, value, err);
                  });
 
-    if (e->type != SettingsSchema::Type::Object)
+    if (currentEntry->type != SettingsSchema::Type::Object)
     {
         return;
     }
@@ -1018,9 +1018,9 @@ void MachineSettingsDesk::offerKnown(const QJsonArray& machines)
         {
             for (const QJsonValue& p : m[u"products"].toArray())
             {
-                if (const QString c = p[u"channel"].toString(); !c.isEmpty() && !channels.contains(c))
+                if (const QString channel = p[u"channel"].toString(); !channel.isEmpty() && !channels.contains(channel))
                 {
-                    channels << c;
+                    channels << channel;
                 }
             }
         }

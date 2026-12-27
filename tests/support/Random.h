@@ -25,8 +25,8 @@ public:
 
     static Random* global()
     {
-        thread_local Random g(std::random_device{}());
-        return &g;
+        thread_local Random otherRandom(std::random_device{}());
+        return &otherRandom;
     }
 
     static Random securelySeeded() { return Random(std::random_device{}()); }

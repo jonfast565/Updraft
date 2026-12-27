@@ -28,15 +28,15 @@ std::vector<Output> Output::all()
         ComPtr<IDXGIOutput> raw;
         for (UINT i = 0; adapter->EnumOutputs(i, raw.ReleaseAndGetAddressOf()) != DXGI_ERROR_NOT_FOUND; ++i)
         {
-            Output o;
-            o.adapter = adapter;
+            Output output;
+            output.adapter = adapter;
 
-            if (FAILED(raw.As(&o.output)) || FAILED(raw->GetDesc(&o.desc)) || !o.desc.AttachedToDesktop)
+            if (FAILED(raw.As(&output.output)) || FAILED(raw->GetDesc(&output.desc)) || !output.desc.AttachedToDesktop)
             {
                 continue;
             }
 
-            out.push_back(o);
+            out.push_back(output);
         }
     }
 

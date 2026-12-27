@@ -125,14 +125,14 @@ CommandExecutor::Result CommandExecutor::runRollback(const fleet::Command& c)
 
 CommandExecutor::Result CommandExecutor::runUninstall(const fleet::Command& c)
 {
-    const CommandTarget::JobAnswer a = m_target.uninstall(c);
+    const CommandTarget::JobAnswer answer = m_target.uninstall(c);
 
-    if (!a.refusal.empty())
+    if (!answer.refusal.empty())
     {
-        return { "refused", a.refusal };
+        return { "refused", answer.refusal };
     }
 
-    return { "applied", a.pending ? "started" : "" };
+    return { "applied", answer.pending ? "started" : "" };
 }
 
 // The first result says the script started; the final one, with exit code and checks, replaces it when the script ends.
@@ -205,14 +205,14 @@ CommandExecutor::Result CommandExecutor::runVms(const fleet::Command& c)
 // own result says when); refused with the reason when the work is not here or its kind does not allow it.
 CommandExecutor::Result CommandExecutor::runJob(const fleet::Command& c)
 {
-    const CommandTarget::JobAnswer a = m_target.controlJob(c);
+    const CommandTarget::JobAnswer answer = m_target.controlJob(c);
 
-    if (!a.refusal.empty())
+    if (!answer.refusal.empty())
     {
-        return { "refused", a.refusal };
+        return { "refused", answer.refusal };
     }
 
-    return { "applied", a.pending ? "pending" : "" };
+    return { "applied", answer.pending ? "pending" : "" };
 }
 
 // The tray app asks the person and does the work; the final result comes when the session or macro ends.

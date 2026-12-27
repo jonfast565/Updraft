@@ -137,25 +137,25 @@ std::vector<NetworkCard> NetworkCard::all()
             continue;
         }
 
-        NetworkCard c;
-        c.name = a->AdapterName;
-        c.mac = macText(a->PhysicalAddress);
+        NetworkCard card;
+        card.name = a->AdapterName;
+        card.mac = macText(a->PhysicalAddress);
 
         if (const auto* u = a->FirstUnicastAddress; u && a->OperStatus == IfOperStatusUp)
         {
             in_addr address = reinterpret_cast<const sockaddr_in*>(u->Address.lpSockaddr)->sin_addr;
-            c.address = dotted(address);
+            card.address = dotted(address);
 
             const unsigned bits = std::min<unsigned>(u->OnLinkPrefixLength, 32);
             if (bits < 31)
             {
                 // a /31 or /32 has no broadcast address
                 address.s_addr |= htonl(bits == 0 ? 0xffffffffu : (1u << (32 - bits)) - 1);
-                c.broadcast = dotted(address);
+                card.broadcast = dotted(address);
             }
         }
 
-        out.push_back(std::move(c));
+        out.push_back(std::move(card));
     }
 
     return usable(std::move(out));
@@ -269,24 +269,24 @@ std::vector<NetworkCard> NetworkCard::all()
             continue;
         }
 
-        NetworkCard& c = cards[name];
-        c.name = name;
+        NetworkCard& card = cards[name];
+        card.name = name;
 
 #ifndef __APPLE__
         if (const std::string mac = macOf(i->ifa_addr); !mac.empty())
         {
-            c.mac = mac;
+            card.mac = mac;
         }
 #endif
 
-        if (i->ifa_addr->sa_family != AF_INET || !c.address.empty() || !(i->ifa_flags & IFF_BROADCAST) ||
+        if (i->ifa_addr->sa_family != AF_INET || !card.address.empty() || !(i->ifa_flags & IFF_BROADCAST) ||
             !i->ifa_broadaddr)
         {
             continue;
         }
 
-        c.address = dotted(reinterpret_cast<const sockaddr_in*>(i->ifa_addr)->sin_addr);
-        c.broadcast = dotted(reinterpret_cast<const sockaddr_in*>(i->ifa_broadaddr)->sin_addr);
+        card.address = dotted(reinterpret_cast<const sockaddr_in*>(i->ifa_addr)->sin_addr);
+        card.broadcast = dotted(reinterpret_cast<const sockaddr_in*>(i->ifa_broadaddr)->sin_addr);
     }
 
     freeifaddrs(list);
@@ -294,9 +294,9 @@ std::vector<NetworkCard> NetworkCard::all()
 #ifdef __APPLE__
     for (const auto& [name, mac] : hardwareAddresses())
     {
-        if (const auto c = cards.find(name); c != cards.end())
+        if (const auto found = cards.find(name); found != cards.end())
         {
-            c->second.mac = mac;
+            found->second.mac = mac;
         }
     }
 #endif

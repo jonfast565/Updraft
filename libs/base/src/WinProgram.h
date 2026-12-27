@@ -67,15 +67,15 @@ private:
 
     static std::string variable(const wchar_t* name)
     {
-        std::wstring v(32768, L'\0');
-        v.resize(GetEnvironmentVariableW(name, v.data(), DWORD(v.size())));
-        return Fs::utf8(std::filesystem::path(v));
+        std::wstring text(32768, L'\0');
+        text.resize(GetEnvironmentVariableW(name, text.data(), DWORD(text.size())));
+        return Fs::utf8(std::filesystem::path(text));
     }
 
     static bool isFile(const std::string& path)
     {
-        const DWORD a = GetFileAttributesW(Fs::path(path).c_str());
-        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+        const DWORD fileAttributesW = GetFileAttributesW(Fs::path(path).c_str());
+        return fileAttributesW != INVALID_FILE_ATTRIBUTES && !(fileAttributesW & FILE_ATTRIBUTE_DIRECTORY);
     }
 };
 

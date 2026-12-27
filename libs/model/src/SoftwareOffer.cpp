@@ -10,7 +10,7 @@ namespace updraft
 
 std::string SoftwareOffer::install() const
 {
-    const Catalog::Package* p = m.package;
+    const Catalog::Package* package = m.package;
 
     if (!m.portal)
     {
@@ -27,7 +27,7 @@ std::string SoftwareOffer::install() const
         return "managed";
     }
 
-    if (!p || (!m.chosen && (!p->listed || !p->isFor(m.groups))))
+    if (!package || (!m.chosen && (!package->listed || !package->isFor(m.groups))))
     {
         return "not-offered";
     }
@@ -37,7 +37,7 @@ std::string SoftwareOffer::install() const
         return why;
     }
 
-    return p->approval && !m.chosen ? "approval" : "";
+    return package->approval && !m.chosen ? "approval" : "";
 }
 
 std::string SoftwareOffer::inTheWay() const
@@ -92,7 +92,7 @@ std::string SoftwareOffer::assign() const
 
 std::string SoftwareOffer::remove(bool person) const
 {
-    const Catalog::Package* p = m.package;
+    const Catalog::Package* package = m.package;
 
     if (person && !m.portal)
     {
@@ -114,7 +114,7 @@ std::string SoftwareOffer::remove(bool person) const
         return "working";
     }
 
-    if (person && !m.chosen && !(p && p->listed))
+    if (person && !m.chosen && !(package && package->listed))
     {
         return "not-offered";
     }
@@ -124,7 +124,7 @@ std::string SoftwareOffer::remove(bool person) const
         return "required";
     }
 
-    if (person && p && !p->removable)
+    if (person && package && !package->removable)
     {
         return "not-removable";
     }

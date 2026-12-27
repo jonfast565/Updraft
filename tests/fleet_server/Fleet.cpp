@@ -113,12 +113,12 @@ void Fleet::answer(int c) const
 
     for (int n = 0; n < kMachines; n += 1 + c % 3)
     {
-        const auto& o = outcomes[(n + c) % 6];
+        const auto& outcome = outcomes[(n + c) % 6];
         REQUIRE(db->execute(
             "INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code) VALUES (?,?,?,?,?,?,0)",
             {
-                name, id(n), at(n % 97), std::string(o[0]), std::string(o[1]),
-                *o[2] ? db::Value(std::int64_t(*o[2] - '0')) : db::Value()
+                name, id(n), at(n % 97), std::string(outcome[0]), std::string(outcome[1]),
+                *outcome[2] ? db::Value(std::int64_t(*outcome[2] - '0')) : db::Value()
             }));
 
         if (c % 2 && n % 5 == 0)

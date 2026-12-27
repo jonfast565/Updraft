@@ -12,9 +12,9 @@ InstallGate::Result InstallGate::decide(const Inputs& in)
         return { "scheduled", in.publisherNext };
     }
 
-    if (const auto r = approval(in))
+    if (const auto currentApproval = approval(in))
     {
-        return *r;
+        return *currentApproval;
     }
 
     return slot(in);

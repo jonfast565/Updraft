@@ -63,8 +63,8 @@ struct SettingsQuickWorld : Computer
     // Which control has the keyboard.
     QString focused() const
     {
-        const QQuickItem* i = w()->activeFocusItem();
-        return i ? i->objectName() : QString();
+        const QQuickItem* item = w()->activeFocusItem();
+        return item ? item->objectName() : QString();
     }
 
     void tabTo(const QString& name) const;

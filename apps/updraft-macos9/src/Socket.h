@@ -43,8 +43,8 @@ private:
 
     OSErr order(short what)
     {
-        TCPiopb p = block(what);
-        return PBControlSync(reinterpret_cast<ParmBlkPtr>(&p));
+        TCPiopb piopb = block(what);
+        return PBControlSync(reinterpret_cast<ParmBlkPtr>(&piopb));
     }
 
     // `p` and what it points at stay the driver's until it has answered. It should give up by itself, but Mac OS 9

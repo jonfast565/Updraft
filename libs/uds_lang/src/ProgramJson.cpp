@@ -7,26 +7,26 @@ namespace updraft::uds
 
 std::vector<std::string> ProgramJson::strs(const base::Json& v)
 {
-    std::vector<std::string> l;
+    std::vector<std::string> list;
 
     for (const base::Json& x : v.array())
     {
-        l.push_back(x.asString());
+        list.push_back(x.asString());
     }
 
-    return l;
+    return list;
 }
 
 base::Json ProgramJson::strArray(const std::vector<std::string>& v)
 {
-    base::Json a = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const std::string& s : v)
     {
-        a.push(s);
+        array.push(s);
     }
 
-    return a;
+    return array;
 }
 
 } // namespace updraft::uds

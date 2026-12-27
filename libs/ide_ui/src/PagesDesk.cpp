@@ -39,8 +39,8 @@ const FormSource::Page* PagesDesk::at() const
 
 const FormSource::Field* PagesDesk::fieldAt() const
 {
-    const auto* p = at();
-    return p && m_field >= 0 && m_field < int(p->fields.size()) ? &p->fields[std::size_t(m_field)] : nullptr;
+    const auto* one = at();
+    return one && m_field >= 0 && m_field < int(one->fields.size()) ? &one->fields[std::size_t(m_field)] : nullptr;
 }
 
 void PagesDesk::setScript(const QString& script)
@@ -268,16 +268,16 @@ bool PagesDesk::ask(const FormSource::Change& change)
 
 QString PagesDesk::take(const FieldIR& f)
 {
-    const auto c = m_source->change(m_page, m_field, f);
+    const auto result = m_source->change(m_page, m_field, f);
 
-    const QString why = m_judge(c);
+    const QString why = m_judge(result);
     if (!why.isEmpty())
     {
         return why;
     }
 
     say({});
-    emit changed(c.edits);
+    emit changed(result.edits);
     return {};
 }
 
@@ -346,11 +346,11 @@ void PagesDesk::showPage(int page)
 void PagesDesk::addPage()
 {
     letGo();
-    const auto c = m_source->addPage("Options");
+    const auto page = m_source->addPage("Options");
 
-    if (!c.ok())
+    if (!page.ok())
     {
-        say(q(c.error));
+        say(q(page.error));
         return;
     }
 
@@ -358,12 +358,12 @@ void PagesDesk::addPage()
 
     for (const auto& p : m_source->pages())
     {
-        place += p.first < c.edits.back().line;
+        place += p.first < page.edits.back().line;
     }
 
     m_page = place;
     m_field = 0;
-    ask(c);
+    ask(page);
 }
 
 void PagesDesk::removePage()
@@ -423,15 +423,15 @@ void PagesDesk::moveTo(int field)
     for (int f = m_field; f != field; f += by)
     {
         const FormSource now(text);
-        const auto c = now.move(m_page, f, by);
+        const auto currentNow = now.move(m_page, f, by);
 
-        if (!c.ok())
+        if (!currentNow.ok())
         {
-            say(q(c.error));
+            say(q(currentNow.error));
             return;
         }
 
-        text = FormSource::apply(text, c.edits);
+        text = FormSource::apply(text, currentNow.edits);
     }
 
     FormSource::Change all;
@@ -463,12 +463,12 @@ void PagesDesk::remove()
     }
 
     m_form.revert();
-    const auto c = m_source->removeField(m_page, m_field);
+    const auto field = m_source->removeField(m_page, m_field);
     const int from = m_field;
     m_field = qMin(m_field, count() - 2);
     m_shownField = -1;
 
-    if (!ask(c))
+    if (!ask(field))
     {
         m_field = m_shownField = from;
     }

@@ -27,7 +27,7 @@ std::optional<std::string> Base64Url::decode(std::string_view text, std::size_t 
         return std::nullopt;
     }
 
-    BitReader r(6);
+    BitReader reader(6);
 
     for (const char c : text)
     {
@@ -38,15 +38,15 @@ std::optional<std::string> Base64Url::decode(std::string_view text, std::size_t 
             return std::nullopt;
         }
 
-        r.add(std::uint32_t(at));
+        reader.add(std::uint32_t(at));
     }
 
-    if (!r.clean())
+    if (!reader.clean())
     {
         return std::nullopt;
     }
 
-    std::string out = r.take();
+    std::string out = reader.take();
 
     if (out.size() > maxSize)
     {

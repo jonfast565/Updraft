@@ -84,11 +84,11 @@ std::string Recognizer::tooMuch(const std::string& folder)
 
 Finding Recognizer::named(Kind kind, const std::string& what, const std::string& path)
 {
-    Finding f;
-    f.kind = kind;
-    f.what = what;
-    f.path = path;
-    return f;
+    Finding finding;
+    finding.kind = kind;
+    finding.what = what;
+    finding.path = path;
+    return finding;
 }
 
 std::optional<Finding> Recognizer::look(const std::string& path, std::string* why) const
@@ -121,14 +121,14 @@ std::optional<Finding> Recognizer::look(const std::string& path, std::string* wh
         return f;
     }
 
-    const FileName::Version v = FileName::version(f->version);
+    const FileName::Version version = FileName::version(f->version);
 
-    if (v.cut)
+    if (version.cut)
     {
         f->notes.push_back("Its version is " + f->version + ". Releases have three numbers, so the rest is left out.");
     }
 
-    f->version = v.text;
+    f->version = version.text;
     return f;
 }
 
@@ -141,28 +141,28 @@ std::optional<Finding> Recognizer::lookAt(const std::string& path, int depth, st
     }
 
     std::error_code ec;
-    auto f = fs::is_directory(Fs::path(path), ec) ? folder(path, why) : file(path, depth, why);
+    auto currentFolder = fs::is_directory(Fs::path(path), ec) ? folder(path, why) : file(path, depth, why);
 
-    if (!f)
+    if (!currentFolder)
     {
-        return f;
+        return currentFolder;
     }
 
     // What it does not say itself, the name may: first that of what was found, then those of what it was found in.
     const FileName::Parts said = FileName::split(SetupMaker::nameOf(path));
 
-    if (f->name.empty())
+    if (currentFolder->name.empty())
     {
-        f->name = said.name;
+        currentFolder->name = said.name;
     }
 
-    if (f->version.empty() && !FileName::version(said.version).text.empty())
+    if (currentFolder->version.empty() && !FileName::version(said.version).text.empty())
     {
-        f->version = said.version;
-        f->guessed = true;
+        currentFolder->version = said.version;
+        currentFolder->guessed = true;
     }
 
-    return f;
+    return currentFolder;
 }
 
 std::optional<Finding> Recognizer::file(const std::string& path, int depth, std::string* why) const
@@ -200,15 +200,15 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
 
     if (ending == ".sit")
     {
-        Finding f = named(Kind::OldArchive, "StuffIt archive", path);
-        f.type = Type::Custom;
-        f.platforms = { "macos9-ppc", "macos9-m68k", "macosx-ppc", "macosx-x86" };
-        return f;
+        Finding finding = named(Kind::OldArchive, "StuffIt archive", path);
+        finding.type = Type::Custom;
+        finding.platforms = { "macos9-ppc", "macos9-m68k", "macosx-ppc", "macosx-x86" };
+        return finding;
     }
 
-    if (auto f = byEnding(path, ending))
+    if (auto found = byEnding(path, ending))
     {
-        return f;
+        return found;
     }
 
     std::string unknown;
@@ -217,14 +217,14 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
         return installer(path, *type);
     }
 
-    if (auto f = program(path))
+    if (auto currentProgram = program(path))
     {
-        return f;
+        return currentProgram;
     }
 
-    Finding f = named(Kind::File, "File", path);
-    f.platforms = Platforms::of({ "macos", "windows", "linux" });
-    return f;
+    Finding finding = named(Kind::File, "File", path);
+    finding.platforms = Platforms::of({ "macos", "windows", "linux" });
+    return finding;
 }
 
 std::optional<Finding> Recognizer::byEnding(const std::string& path, const std::string& ending)
@@ -280,29 +280,29 @@ std::optional<Finding> Recognizer::byEnding(const std::string& path, const std::
         return std::nullopt;
     }
 
-    const Known& k = it->second;
+    const Known& known = it->second;
 
-    if (k.kind == Kind::Script && Fs::readPrefix(path, 1 << 20).value_or("").find('\0') != std::string::npos)
+    if (known.kind == Kind::Script && Fs::readPrefix(path, 1 << 20).value_or("").find('\0') != std::string::npos)
     {
         return std::nullopt; // only called one
     }
 
-    Finding f = named(k.kind, k.what, path);
-    f.platforms = Platforms::of(k.systems);
-    f.platforms.insert(f.platforms.end(), k.old.begin(), k.old.end());
+    Finding finding = named(known.kind, known.what, path);
+    finding.platforms = Platforms::of(known.systems);
+    finding.platforms.insert(finding.platforms.end(), known.old.begin(), known.old.end());
 
-    if (k.kind == Kind::Script)
+    if (known.kind == Kind::Script)
     {
-        f.type = Type::Custom;
+        finding.type = Type::Custom;
     }
 
     const std::string arch = FileName::split(SetupMaker::nameOf(path)).arch;
-    if (k.kind == Kind::LinuxPackage && !arch.empty())
+    if (known.kind == Kind::LinuxPackage && !arch.empty())
     {
-        f.platforms = { "linux-" + arch };
+        finding.platforms = { "linux-" + arch };
     }
 
-    return f;
+    return finding;
 }
 
 Finding Recognizer::installer(const std::string& path, Type type)
@@ -331,64 +331,64 @@ Finding Recognizer::installer(const std::string& path, Type type)
         }
     };
 
-    Finding f = named(Kind::Installer, what.at(type), path);
-    f.type = type;
+    Finding finding = named(Kind::Installer, what.at(type), path);
+    finding.type = type;
 
     if (type == Type::Pkg)
     {
         const PackageFacts facts = PackageFacts::read(path);
-        f.name = facts.name;
-        f.version = facts.version;
-        f.signer = CodeSign::signer(path);
-        f.platforms = { "macos-arm64", "macos-x64" };
-        return f;
+        finding.name = facts.name;
+        finding.version = facts.version;
+        finding.signer = CodeSign::signer(path);
+        finding.platforms = { "macos-arm64", "macos-x64" };
+        return finding;
     }
 
-    f.program = Program::read(path);
-    f.picture = AppPicture::of(path);
+    finding.program = Program::read(path);
+    finding.picture = AppPicture::of(path);
 
-    if (f.program)
+    if (finding.program)
     {
-        f.name = f.program->name;
-        f.version = f.program->version;
-        f.company = f.program->company;
+        finding.name = finding.program->name;
+        finding.version = finding.program->version;
+        finding.company = finding.program->company;
     }
 
-    const bool arm = f.program && f.program->runsOn("arm64");
-    f.platforms =
+    const bool arm = finding.program && finding.program->runsOn("arm64");
+    finding.platforms =
         arm ? std::vector<std::string>{ "windows-arm64" } : std::vector<std::string>{ "windows-x64", "windows-arm64" };
 
-    if (type != Type::Msi && f.program && f.program->runsOn("x86"))
+    if (type != Type::Msi && finding.program && finding.program->runsOn("x86"))
     {
-        f.platforms.push_back("windows9x-x86");
+        finding.platforms.push_back("windows9x-x86");
     }
 
-    return f;
+    return finding;
 }
 
 std::optional<Finding> Recognizer::program(const std::string& path)
 {
-    auto p = Program::read(path);
+    auto program = Program::read(path);
 
-    if (!p)
+    if (!program)
     {
         return std::nullopt;
     }
 
-    if (const auto maker = p->os == "windows" ? SetupMaker::of(path, *p) : std::nullopt)
+    if (const auto maker = program->os == "windows" ? SetupMaker::of(path, *program) : std::nullopt)
     {
-        Finding f = installer(path, Type::Custom);
-        f.what = maker->what;
-        f.quiet = maker->quiet;
+        Finding finding = installer(path, Type::Custom);
+        finding.what = maker->what;
+        finding.quiet = maker->quiet;
 
         if (maker->namesItself)
         {
-            f.name.clear();
-            f.version.clear();
-            f.company.clear();
+            finding.name.clear();
+            finding.version.clear();
+            finding.company.clear();
         }
 
-        return f;
+        return finding;
     }
 
     static const std::map<std::string, const char*> what =
@@ -407,65 +407,66 @@ std::optional<Finding> Recognizer::program(const std::string& path)
         }
     };
 
-    Finding f = named(Kind::Program, p->os == "linux" && p->windowed ? "AppImage" : what.at(p->os), path);
-    f.type = Type::Custom;
-    f.name = p->name;
-    f.version = p->version;
-    f.company = p->company;
+    Finding finding =
+        named(Kind::Program, program->os == "linux" && program->windowed ? "AppImage" : what.at(program->os), path);
+    finding.type = Type::Custom;
+    finding.name = program->name;
+    finding.version = program->version;
+    finding.company = program->company;
 
     for (const char* arch : { "arm64", "x64" })
     {
-        if (p->runsOn(arch))
+        if (program->runsOn(arch))
         {
-            f.platforms.push_back(p->os + "-" + arch);
+            finding.platforms.push_back(program->os + "-" + arch);
         }
     }
 
-    if (p->os == "windows" && p->runsOn("x86"))
+    if (program->os == "windows" && program->runsOn("x86"))
     {
-        f.platforms = { "windows-x64", "windows-arm64", "windows9x-x86" };
+        finding.platforms = { "windows-x64", "windows-arm64", "windows9x-x86" };
     }
 
-    if (p->os == "macos" && p->runsOn("x86"))
+    if (program->os == "macos" && program->runsOn("x86"))
     {
-        f.platforms.push_back("macosx-x86");
+        finding.platforms.push_back("macosx-x86");
     }
 
-    if (p->os == "macos" && p->runsOn("ppc"))
+    if (program->os == "macos" && program->runsOn("ppc"))
     {
-        f.platforms.push_back("macosx-ppc");
+        finding.platforms.push_back("macosx-ppc");
     }
 
-    if (f.platforms.empty())
+    if (finding.platforms.empty())
     {
         return std::nullopt;
     }
 
-    if (p->os == "macos")
+    if (program->os == "macos")
     {
-        f.signer = CodeSign::signer(path);
+        finding.signer = CodeSign::signer(path);
     }
 
-    f.picture = AppPicture::of(path);
-    f.program = std::move(p);
-    return f;
+    finding.picture = AppPicture::of(path);
+    finding.program = std::move(program);
+    return finding;
 }
 
 std::optional<Finding> Recognizer::updraftPackage(const std::string& path, std::string* why) const
 {
-    const auto p = pkg::Package::inspect(path);
+    const auto inspected = pkg::Package::inspect(path);
 
-    if (!p)
+    if (!inspected)
     {
-        *why = "it is not an Updraft package that can be read: " + p.error().message;
+        *why = "it is not an Updraft package that can be read: " + inspected.error().message;
         return std::nullopt;
     }
 
-    Finding f = named(Kind::UpdraftPackage, "Updraft package", path);
-    f.name = p->info.product;
-    f.version = p->info.version;
-    f.platforms = { p->info.platform };
-    return f;
+    Finding finding = named(Kind::UpdraftPackage, "Updraft package", path);
+    finding.name = inspected->info.product;
+    finding.version = inspected->info.version;
+    finding.platforms = { inspected->info.platform };
+    return finding;
 }
 
 std::optional<Finding> Recognizer::folder(const std::string& path, std::string* why) const
@@ -480,10 +481,10 @@ std::optional<Finding> Recognizer::folder(const std::string& path, std::string* 
         return std::nullopt;
     }
 
-    Finding f = named(Kind::Folder, "Folder", path);
-    f.starters = startersIn(path);
-    f.platforms = Platforms::of({ "macos", "windows", "linux" });
-    return f;
+    Finding finding = named(Kind::Folder, "Folder", path);
+    finding.starters = startersIn(path);
+    finding.platforms = Platforms::of({ "macos", "windows", "linux" });
+    return finding;
 }
 
 // What sounds like a setup first; the rest by name.
@@ -639,10 +640,10 @@ std::optional<Finding> Recognizer::application(const std::string& path, std::str
 #else
     const auto into = std::make_shared<base::ScratchDir>();
     const std::string copy = into->path() + "/" + SetupMaker::nameOf(path);
-    base::Process::Options o;
-    o.timeoutMs = 30 * 60 * 1000;
-    o.cancelled = m_cancelled;
-    *why = mac_apps::Tool::run("/usr/bin/ditto", { "--noqtn", "--noacl", path, copy }, "it cannot be copied", o);
+    base::Process::Options options;
+    options.timeoutMs = 30 * 60 * 1000;
+    options.cancelled = m_cancelled;
+    *why = mac_apps::Tool::run("/usr/bin/ditto", { "--noqtn", "--noacl", path, copy }, "it cannot be copied", options);
 
     if (!why->empty())
     {
@@ -655,24 +656,24 @@ std::optional<Finding> Recognizer::application(const std::string& path, std::str
         return std::nullopt;
     }
 
-    Finding f = named(Kind::MacApp, "Mac application", copy);
-    f.unpacked.push_back(into);
-    describeApplication(&f, copy);
+    Finding finding = named(Kind::MacApp, "Mac application", copy);
+    finding.unpacked.push_back(into);
+    describeApplication(&finding, copy);
 
-    if (f.platforms.empty())
+    if (finding.platforms.empty())
     {
         *why = "it is not made for a Mac this knows";
         return std::nullopt;
     }
 
-    if (!f.platforms.front().starts_with("macos-"))
+    if (!finding.platforms.front().starts_with("macos-"))
     {
-        return f; // the clients for old Macs check no signature
+        return finding; // the clients for old Macs check no signature
     }
 
     if (CodeSign::unsealed(copy))
     {
-        f.notes.push_back("It is unsigned. The package seals it so agents notice changes, but names no signer.");
+        finding.notes.push_back("It is unsigned. The package seals it so agents notice changes, but names no signer.");
     }
     else if (!CodeSign::unchanged(copy).empty())
     {
@@ -680,7 +681,7 @@ std::optional<Finding> Recognizer::application(const std::string& path, std::str
         return std::nullopt;
     }
 
-    return f;
+    return finding;
 #endif
 }
 
@@ -702,17 +703,17 @@ std::optional<Finding> Recognizer::diskImage(const std::string& path, int depth,
 #else
     const auto into = std::make_shared<base::ScratchDir>();
     DiskImage disk(into->path() + "/image");
-    base::Process::Options o;
-    o.timeoutMs = 10 * 60 * 1000;
-    o.cancelled = m_cancelled;
-    *why = disk.open(path, o);
+    base::Process::Options options;
+    options.timeoutMs = 10 * 60 * 1000;
+    options.cancelled = m_cancelled;
+    *why = disk.open(path, options);
     const auto apps = why->empty() ? disk.applications(why) : std::vector<std::string>();
     const auto packages = why->empty() ? disk.packages(why) : std::vector<std::string>();
-    std::optional<Finding> f;
+    std::optional<Finding> finding;
 
     if (why->empty() && apps.size() == 1)
     {
-        f = application(disk.folder() + "/" + apps.front(), why);
+        finding = application(disk.folder() + "/" + apps.front(), why);
     }
     else if (why->empty() && apps.empty() && packages.size() == 1)
     {
@@ -726,13 +727,13 @@ std::optional<Finding> Recognizer::diskImage(const std::string& path, int depth,
         }
         else
         {
-            f = lookAt(copy, depth + 1, why);
+            finding = lookAt(copy, depth + 1, why);
         }
 
-        if (f)
+        if (finding)
         {
-            f->what += ", from a disk image";
-            f->unpacked.push_back(into);
+            finding->what += ", from a disk image";
+            finding->unpacked.push_back(into);
         }
     }
     else if (why->empty())
@@ -744,21 +745,21 @@ std::optional<Finding> Recognizer::diskImage(const std::string& path, int depth,
 
     disk.close();
 
-    if (!f || !f->in(Kind::MacApp))
+    if (!finding || !finding->in(Kind::MacApp))
     {
-        return f;
+        return finding;
     }
 
-    if (f->platforms.front().starts_with("macos-") && CodeSign::unsealed(f->path))
+    if (finding->platforms.front().starts_with("macos-") && CodeSign::unsealed(finding->path))
     {
-        return f; // published as it is, agents would refuse it
+        return finding; // published as it is, agents would refuse it
     }
 
-    f->kind = Kind::DiskImage;
-    f->what = "Mac disk image";
-    f->path = path;
-    f->type = Type::Dmg;
-    return f;
+    finding->kind = Kind::DiskImage;
+    finding->what = "Mac disk image";
+    finding->path = path;
+    finding->type = Type::Dmg;
+    return finding;
 #endif
 }
 

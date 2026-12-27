@@ -54,20 +54,21 @@ std::string ClientGrants::opened(const std::string& sealed, const std::string& u
 // The same as for the person's own sessions: whatever closes those closes this.
 std::optional<ClientGrants::Account> ClientGrants::accountOf(const ClientGrant& g) const
 {
-    const auto a = m_around.admin.accessKeysOn() ? m_around.store.byId(g.account) : std::nullopt;
+    const auto found = m_around.admin.accessKeysOn() ? m_around.store.byId(g.account) : std::nullopt;
 
-    if (!a || !a->enabled)
+    if (!found || !found->enabled)
     {
         return std::nullopt;
     }
 
     if (g.method == "sso")
     {
-        return m_around.company() && a->issuer == m_around.company()->config().issuer ? a : std::nullopt;
+        return m_around.company() && found->issuer == m_around.company()->config().issuer ? found : std::nullopt;
     }
 
-    return g.method == "password" && a->issuer.empty() && !a->password.empty() && m_around.passwordAllowed(*a)
-               ? a
+    return g.method == "password" && found->issuer.empty() && !found->password.empty() &&
+                   m_around.passwordAllowed(*found)
+               ? found
                : std::nullopt;
 }
 
@@ -75,27 +76,28 @@ std::optional<std::pair<ClientGrants::ClientGrant, ClientGrants::Account>>
 ClientGrants::holder(const std::string& access) const
 {
     const std::int64_t now = m_around.now();
-    const auto g = m_grants.byAccess(access, now);
-    const auto a = g ? accountOf(*g) : std::nullopt;
+    const auto found = m_grants.byAccess(access, now);
+    const auto account = found ? accountOf(*found) : std::nullopt;
 
-    if (!a)
+    if (!account)
     {
         return std::nullopt;
     }
 
-    if (now - g->lastUsed >= kTouchEvery)
+    if (now - found->lastUsed >= kTouchEvery)
     {
-        m_grants.used(g->id, now);
+        m_grants.used(found->id, now);
     }
 
-    return std::pair(*g, *a);
+    return std::pair(*found, *account);
 }
 
 void ClientGrants::end(const ClientGrant& g, const std::string& who, const std::string& why, const From& from)
 {
     m_grants.remove(g.id);
-    const auto a = m_around.store.byId(g.account);
-    m_around.admin.record("client-ended", { who, from.address }, a ? a->name : std::string(), g.name + ": " + why);
+    const auto found = m_around.store.byId(g.account);
+    m_around.admin.record("client-ended", { who, from.address }, found ? found->name : std::string(),
+                          g.name + ": " + why);
 }
 
 ClientGrants::Allowed ClientGrants::allow(const Account& a, const Session& s, const std::string& provider,
@@ -140,16 +142,16 @@ ClientGrants::Allowed ClientGrants::allow(const Account& a, const Session& s, co
 
     const std::string code = AccountStore::newToken();
 
-    ClientGrant g
+    ClientGrant grant
     {
         .account = a.id, .client = asked.client, .name = asked.name, .backTo = asked.backTo, .method = s.method,
         .amr = s.amr, .scopes = asked.scopes, .created = now, .lastUsed = now, .expires = now + kCodeLife,
         .refresh = sealed(provider, code, a.id)
     };
 
-    g.id = m_grants.add(g);
+    grant.id = m_grants.add(grant);
 
-    if (g.id.empty())
+    if (grant.id.empty())
     {
         return { {}, "The connection could not be stored. Try again." };
     }
@@ -157,11 +159,11 @@ ClientGrants::Allowed ClientGrants::allow(const Account& a, const Session& s, co
     const std::int64_t confirmed = s.method != "sso" ? 0 : s.renewBy ? s.renewBy : s.expires;
     m_codes[AccountStore::hashOf(code)] =
     {
-        g.id, asked.client, asked.redirect, asked.challenge, now + kCodeLife, confirmed, asked.refreshes, false
+        grant.id, asked.client, asked.redirect, asked.challenge, now + kCodeLife, confirmed, asked.refreshes, false
     };
 
     m_around.admin.record("client-connected", { a.name, address }, a.name,
-                          g.name + ": " + AccessKey::scopesText(g.scopes) + ", back to " + g.backTo);
+                          grant.name + ": " + AccessKey::scopesText(grant.scopes) + ", back to " + grant.backTo);
     return { code, {} };
 }
 
@@ -203,15 +205,15 @@ void ClientGrants::redeem(const FormFields& f, const From& from, const Done& don
         return done(refused("invalid_grant", "This code is unknown or was used long ago."));
     }
 
-    Code& c = it->second;
-    const auto g = m_grants.byId(c.grant);
+    Code& code = it->second;
+    const auto found = m_grants.byId(code.grant);
 
-    if (std::exchange(c.used, true))
+    if (std::exchange(code.used, true))
     {
         // somebody else has it too
-        if (g)
+        if (found)
         {
-            end(*g, "server", "its code was used twice", from);
+            end(*found, "server", "its code was used twice", from);
         }
 
         return done(refused("invalid_grant", "This code was used already."));
@@ -220,40 +222,41 @@ void ClientGrants::redeem(const FormFields& f, const From& from, const Done& don
     const std::string verifier = f.value("code_verifier");
     const bool shape = verifier.size() >= 43 && verifier.size() <= 128;
     const bool same =
-        f.value("client_id") == c.client && (!f.has("redirect_uri") || f.value("redirect_uri") == c.redirect);
-    const bool proven = shape && Secret::equal(updraft::base::Base64Url::encode(Crypto::sha256(verifier)), c.challenge);
+        f.value("client_id") == code.client && (!f.has("redirect_uri") || f.value("redirect_uri") == code.redirect);
+    const bool proven =
+        shape && Secret::equal(updraft::base::Base64Url::encode(Crypto::sha256(verifier)), code.challenge);
     const std::int64_t now = m_around.now();
 
-    if (!same || !proven || now >= c.until)
+    if (!same || !proven || now >= code.until)
     {
-        if (g)
+        if (found)
         {
-            end(*g, "server", now >= c.until ? "its code ran out" : "its code came from another program", from);
+            end(*found, "server", now >= code.until ? "its code ran out" : "its code came from another program", from);
         }
 
         return done(refused("invalid_grant",
-                            now >= c.until ? "This code has run out." : "This code was made for another program."));
+                            now >= code.until ? "This code has run out." : "This code was made for another program."));
     }
 
-    const auto a = g ? accountOf(*g) : std::nullopt;
+    const auto account = found ? accountOf(*found) : std::nullopt;
 
-    if (!a)
+    if (!account)
     {
         return done(refused("invalid_grant", kDead));
     }
 
-    const std::string provider = opened(g->refresh, f.value("code"), a->id);
-    const bool lasts = c.refreshes && (g->method != "sso" || !provider.empty());
+    const std::string provider = opened(found->refresh, f.value("code"), account->id);
+    const bool lasts = code.refreshes && (found->method != "sso" || !provider.empty());
 
     if (!lasts && !provider.empty())
     {
         m_around.company()->revoke(provider, from.network);
     }
 
-    ClientGrant fresh = *g;
+    ClientGrant fresh = *found;
     fresh.expires = now + ClientGrant::kLongest;
     done(issue(std::move(fresh), lasts ? ClientGrantStore::newFamily() : std::string(),
-               lasts ? provider : std::string(), c.confirmed));
+               lasts ? provider : std::string(), code.confirmed));
 }
 
 ClientGrants::Answer ClientGrants::issue(ClientGrant g, const std::string& refresh, const std::string& provider,
@@ -313,18 +316,18 @@ void ClientGrants::refresh(const FormFields& f, const From& from, const Done& do
         return done(refused("invalid_grant", kDead));
     }
 
-    const ClientGrant& g = shown->grant;
+    const ClientGrant& grant = shown->grant;
 
     if (!shown->current)
     {
         // two have it: the program and somebody else
-        end(g, "server", "a used refresh token came again", from);
+        end(grant, "server", "a used refresh token came again", from);
         return done(refused("invalid_grant", kDead));
     }
 
-    const auto a = accountOf(g);
+    const auto account = accountOf(grant);
 
-    if (!a)
+    if (!account)
     {
         return done(refused("invalid_grant", kDead));
     }
@@ -332,19 +335,19 @@ void ClientGrants::refresh(const FormFields& f, const From& from, const Done& do
     AuthorizeRequest again; // the same words as when it asked first
     again.takeScopes(f.value("scope"));
 
-    const bool more = !again.error.empty() ||
-                      !std::includes(g.scopes.begin(), g.scopes.end(), again.scopes.begin(), again.scopes.end());
+    const bool more = !again.error.empty() || !std::includes(grant.scopes.begin(), grant.scopes.end(),
+                                                             again.scopes.begin(), again.scopes.end());
     if (more)
     {
         return done(refused("invalid_scope", "That was not allowed. Connect again to ask for more."));
     }
 
-    if (g.method == "sso")
+    if (grant.method == "sso")
     {
-        return askCompany(g, *a, token, from, done);
+        return askCompany(grant, *account, token, from, done);
     }
 
-    done(issue(g, ClientGrantStore::nextTurn(token), {}, 0));
+    done(issue(grant, ClientGrantStore::nextTurn(token), {}, 0));
 }
 
 void ClientGrants::askCompany(const ClientGrant& g, const Account& a, const std::string& token, const From& from,
@@ -363,9 +366,9 @@ void ClientGrants::askCompany(const ClientGrant& g, const Account& a, const std:
                             503)); // a provider may take each token once
     }
 
-    Session s;
-    s.method = g.method;
-    s.amr = g.amr;
+    Session session;
+    session.method = g.method;
+    session.amr = g.amr;
     const std::int64_t span = m_around.company()->config().sessionMinutes * 60;
     auto checked = [this, g, token, from, done, provider, span](const SignInMethod::Result& r)
     {
@@ -409,25 +412,25 @@ void ClientGrants::askCompany(const ClientGrant& g, const Account& a, const std:
                    m_around.now() + span));
     };
 
-    m_around.company()->renew(s, a, provider, std::move(checked));
+    m_around.company()->renew(session, a, provider, std::move(checked));
 }
 
 void ClientGrants::revoke(const FormFields& f, const From& from)
 {
     const std::string token = f.value("token");
     const auto shown = m_grants.byRefresh(token);
-    const auto g = shown ? std::optional(shown->grant) : m_grants.byAccess(token, m_around.now());
+    const auto optional = shown ? std::optional(shown->grant) : m_grants.byAccess(token, m_around.now());
 
-    if (!g || (f.has("client_id") && f.value("client_id") != g->client))
+    if (!optional || (f.has("client_id") && f.value("client_id") != optional->client))
     {
         return;
     }
 
-    if (const std::string provider = shown ? opened(g->refresh, token, g->account) : std::string();
+    if (const std::string provider = shown ? opened(optional->refresh, token, optional->account) : std::string();
         !provider.empty() && m_around.company())
     {
         m_around.company()->revoke(provider, from.network);
     }
 
-    end(*g, g->name, "signed out", from);
+    end(*optional, optional->name, "signed out", from);
 }

@@ -27,10 +27,10 @@ void DeskSession::received(const std::string& record, std::uint64_t now)
         return end("tampered");
     }
 
-    const auto m = Wire::decode(*plain);
+    const auto wire = Wire::decode(*plain);
 
     // nothing counts before Ready, and Ready only once
-    if (!m || m_live == std::holds_alternative<M::Ready>(*m))
+    if (!wire || m_live == std::holds_alternative<M::Ready>(*wire))
     {
         return end("protocol");
     }
@@ -47,7 +47,7 @@ void DeskSession::received(const std::string& record, std::uint64_t now)
         on(x);
     };
 
-    std::visit(handleMessage, *m);
+    std::visit(handleMessage, *wire);
 }
 
 void DeskSession::on(const M::Ready& m)
@@ -205,12 +205,12 @@ std::uint64_t DeskSession::left(std::uint64_t now) const
 
 void DeskSession::welcome(std::uint64_t now)
 {
-    M::Welcome w;
-    w.scope = m_opt.control ? desk::Scope::Control : desk::Scope::View;
-    w.seconds = std::uint32_t(left(now) / 1000);
-    w.backend = m_screen.backend();
+    M::Welcome welcome;
+    welcome.scope = m_opt.control ? desk::Scope::Control : desk::Scope::View;
+    welcome.seconds = std::uint32_t(left(now) / 1000);
+    welcome.backend = m_screen.backend();
 
-    w.displays =
+    welcome.displays =
     {
         {
             "Screen",
@@ -220,7 +220,7 @@ void DeskSession::welcome(std::uint64_t now)
         }
     };
 
-    send(w);
+    send(welcome);
 }
 
 void DeskSession::draw(std::uint64_t now, int reading, std::size_t most)
@@ -270,24 +270,24 @@ void DeskSession::draw(std::uint64_t now, int reading, std::size_t most)
 
 void DeskSession::picture(std::string data, bool key, std::uint64_t now)
 {
-    M::Video v;
-    v.frame = ++m_frame;
-    v.codec = Codec::RunTiles;
-    v.key = key;
-    v.width = m_tiles.shape().width;
-    v.height = m_tiles.shape().height;
-    v.captured = now * 1000;
-    v.total = std::uint32_t(data.size());
+    M::Video video;
+    video.frame = ++m_frame;
+    video.codec = Codec::RunTiles;
+    video.key = key;
+    video.width = m_tiles.shape().width;
+    video.height = m_tiles.shape().height;
+    video.captured = now * 1000;
+    video.total = std::uint32_t(data.size());
 
     for (std::size_t at = 0; at < data.size(); at += M::kChunk)
     {
         // a key picture of the largest screen has more than one
-        v.offset = std::uint32_t(at);
-        v.data = std::string_view(data).substr(at, M::kChunk);
-        send(v);
+        video.offset = std::uint32_t(at);
+        video.data = std::string_view(data).substr(at, M::kChunk);
+        send(video);
     }
 
-    m_onTheWay.push_back(v.frame);
+    m_onTheWay.push_back(video.frame);
 }
 
 void DeskSession::release()

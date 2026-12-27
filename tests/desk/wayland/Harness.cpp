@@ -22,7 +22,7 @@ Harness::Harness(std::unique_ptr<Desktop> desk)
 {
     const auto reason = [this](const std::string& why)
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         ++m_ends;
         m_why = why;
     };
@@ -112,14 +112,14 @@ void Harness::line(const std::string& text)
         }
     };
 
-    const auto f = table.find(word);
+    const auto found = table.find(word);
 
-    if (f == table.end())
+    if (found == table.end())
     {
         return say(false, "unknown command");
     }
 
-    (this->*f->second)(in);
+    (this->*found->second)(in);
 }
 
 void Harness::open(std::istringstream& in)
@@ -164,13 +164,13 @@ void Harness::start(std::istringstream& in)
     std::string err;
 
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         m_last.reset();
     }
 
     const auto sink = [this](Frame f)
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         m_dirty += f.dirty.empty() ? 0 : 1;
         m_last = std::move(f.image);
         ++m_frames;
@@ -186,13 +186,13 @@ void Harness::frames(std::istringstream& in)
     in >> ms;
     const int from = m_frames;
     const int dirty = m_dirty;
-    const auto t = Clock::now();
+    const auto now = Clock::now();
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
-    const double took = std::chrono::duration<double>(Clock::now() - t).count();
+    const double took = std::chrono::duration<double>(Clock::now() - now).count();
     const int n = m_frames - from;
-    std::ostringstream o;
-    o << n << " " << n / took << " " << m_dirty - dirty;
-    say(true, o.str());
+    std::ostringstream out;
+    out << n << " " << n / took << " " << m_dirty - dirty;
+    say(true, out.str());
 }
 
 void Harness::pixel(std::istringstream& in)
@@ -200,7 +200,7 @@ void Harness::pixel(std::istringstream& in)
     double x = 0;
     double y = 0;
     in >> x >> y;
-    const std::lock_guard l(m_lock);
+    const std::lock_guard guard(m_lock);
 
     if (!m_last)
     {
@@ -210,24 +210,24 @@ void Harness::pixel(std::istringstream& in)
     const int px = std::min(int(x * m_last->width()), m_last->width() - 1);
     const int py = std::min(int(y * m_last->height()), m_last->height() - 1);
     const auto* p = m_last->pixels() + std::ptrdiff_t(py) * m_last->stride() + px * 4;
-    std::ostringstream o;
-    o << int(p[2]) << " " << int(p[1]) << " " << int(p[0]) << " " << m_last->width() << " " << m_last->height();
-    say(true, o.str());
+    std::ostringstream out;
+    out << int(p[2]) << " " << int(p[1]) << " " << int(p[0]) << " " << m_last->width() << " " << m_last->height();
+    say(true, out.str());
 }
 
 void Harness::save(std::istringstream& in)
 {
     std::string file;
     in >> file;
-    const std::lock_guard l(m_lock);
-    std::FILE* f = m_last ? std::fopen(file.c_str(), "wb") : nullptr;
+    const std::lock_guard guard(m_lock);
+    std::FILE* otherFile = m_last ? std::fopen(file.c_str(), "wb") : nullptr;
 
-    if (!f)
+    if (!otherFile)
     {
         return say(false, "no picture");
     }
 
-    std::fprintf(f, "P6 %d %d 255\n", m_last->width(), m_last->height());
+    std::fprintf(otherFile, "P6 %d %d 255\n", m_last->width(), m_last->height());
 
     for (int y = 0; y < m_last->height(); ++y)
     {
@@ -235,11 +235,11 @@ void Harness::save(std::istringstream& in)
         {
             const auto* p = m_last->pixels() + std::ptrdiff_t(y) * m_last->stride() + x * 4;
             const unsigned char rgb[] = { p[2], p[1], p[0] };
-            std::fwrite(rgb, 1, 3, f);
+            std::fwrite(rgb, 1, 3, otherFile);
         }
     }
 
-    std::fclose(f);
+    std::fclose(otherFile);
     say(true, file);
 }
 

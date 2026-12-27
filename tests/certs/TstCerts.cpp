@@ -54,10 +54,10 @@ public:
         const auto pair = Crypto::generateKeyPair();
         std::string why;
         const std::string pem = Request::make("alex", pair.secretKey);
-        const auto r = Request::parse(pem, &why);
-        REQUIRE_MESSAGE(r, why);
-        CHECK_EQ(r->name(), "alex");
-        CHECK_EQ(r->key(), pair.publicKey);
+        const auto request = Request::parse(pem, &why);
+        REQUIRE_MESSAGE(request, why);
+        CHECK_EQ(request->name(), "alex");
+        CHECK_EQ(request->key(), pair.publicKey);
         CHECK(pem.find("PRIVATE") == std::string::npos);
         CHECK(Request::make("alex", "short").empty());
         CHECK(Request::make("", pair.secretKey).empty());
@@ -94,38 +94,38 @@ public:
 
     void whoMayIssueWhat()
     {
-        TestFleet f;
-        f.service("server", { "policy" });
+        TestFleet fleet;
+        fleet.service("server", { "policy" });
         const auto serverPair = Crypto::generateKeyPair();
         const Certificate server =
-            f.certificate(f.account("server"), serverPair, { f.start, f.start + 90 * TestFleet::kDay });
-        CHECK((server.canIssue() && server.kind() == Kind::Service && server.issuedBy(f.root.front())));
+            fleet.certificate(fleet.account("server"), serverPair, { fleet.start, fleet.start + 90 * TestFleet::kDay });
+        CHECK((server.canIssue() && server.kind() == Kind::Service && server.issuedBy(fleet.root.front())));
         std::string why;
-        const auto root = Issuer::with(f.root.front(), f.rootPair.secretKey, &why);
+        const auto root = Issuer::with(fleet.root.front(), fleet.rootPair.secretKey, &why);
         const auto byServer = Issuer::with(server, serverPair.secretKey, &why);
         REQUIRE((root && byServer));
         const auto request = *Request::parse(Request::make("0a1b", Crypto::generateKeyPair().secretKey), &why);
 
-        const Issuer::Validity v
+        const Issuer::Validity validity
         {
-            f.start,
-            f.start + TestFleet::kDay
+            fleet.start,
+            fleet.start + TestFleet::kDay
         };
 
-        const auto machine = byServer->issue(request, { Kind::Machine, v }, &why);
+        const auto machine = byServer->issue(request, { Kind::Machine, validity }, &why);
         REQUIRE_MESSAGE(machine, why);
-        CHECK((machine->issuedBy(server) && !machine->issuedBy(f.root.front()) && !machine->canIssue()));
-        CHECK(!byServer->issue(request, { Kind::Person, v }, &why)); // a server makes nobody a person
-        CHECK(!byServer->issue(request, { Kind::Service, v }, &why));
-        CHECK(!root->issue(request, { Kind::Machine, v }, &why));
-        CHECK(!root->issue(request, { Kind::Root, v }, &why));
-        CHECK(!root->issue(request, { Kind::Person, { v.until, v.from } }, &why));
-        const auto person = root->issue(request, { Kind::Person, v, true }, &why);
+        CHECK((machine->issuedBy(server) && !machine->issuedBy(fleet.root.front()) && !machine->canIssue()));
+        CHECK(!byServer->issue(request, { Kind::Person, validity }, &why)); // a server makes nobody a person
+        CHECK(!byServer->issue(request, { Kind::Service, validity }, &why));
+        CHECK(!root->issue(request, { Kind::Machine, validity }, &why));
+        CHECK(!root->issue(request, { Kind::Root, validity }, &why));
+        CHECK(!root->issue(request, { Kind::Person, { validity.until, validity.from } }, &why));
+        const auto person = root->issue(request, { Kind::Person, validity, true }, &why);
         CHECK((person && !person->canIssue()));
         CHECK(!Issuer::with(*person, serverPair.secretKey, &why));
-        CHECK(!Issuer::with(server, f.rootPair.secretKey, &why));
+        CHECK(!Issuer::with(server, fleet.rootPair.secretKey, &why));
         CHECK(!Certificate::parseRoot(server.pem(), &why));
-        CHECK(Certificate::parseRoot(f.root.front().pem(), &why));
+        CHECK(Certificate::parseRoot(fleet.root.front().pem(), &why));
         CHECK(!Certificate::parsePem(server.pem() + server.pem(), &why));
         CHECK(!Certificate::parse(server.der() + "x", &why));
     }
@@ -139,20 +139,23 @@ public:
             return;
         }
 
-        TestFleet f;
-        f.service("server", { "policy" });
+        TestFleet fleet;
+        fleet.service("server", { "policy" });
         base::ScratchDir dir;
         const std::string root = dir.path() + "/root.pem";
         const std::string server = dir.path() + "/server.pem";
         const std::string machine = dir.path() + "/machine.pem";
         std::string why;
         const auto pair = Crypto::generateKeyPair();
-        const Certificate s = f.certificate(f.account("server"), pair, { f.start, f.start + 90 * TestFleet::kDay });
+        const Certificate certificate =
+            fleet.certificate(fleet.account("server"), pair, { fleet.start, fleet.start + 90 * TestFleet::kDay });
         const auto request = Request::parse(Request::make("0a1b", Crypto::generateKeyPair().secretKey), &why);
-        const auto m = Issuer::with(s, pair.secretKey, &why)
-                           ->issue(*request, { Kind::Machine, { f.start, f.start + TestFleet::kDay } }, &why);
-        REQUIRE((base::Fs::writeFileAtomic(root, f.root.front().pem()) && base::Fs::writeFileAtomic(server, s.pem()) &&
-                 base::Fs::writeFileAtomic(machine, m->pem())));
+        const auto issued =
+            Issuer::with(certificate, pair.secretKey, &why)
+                ->issue(*request, { Kind::Machine, { fleet.start, fleet.start + TestFleet::kDay } }, &why);
+        REQUIRE((base::Fs::writeFileAtomic(root, fleet.root.front().pem()) &&
+                 base::Fs::writeFileAtomic(server, certificate.pem()) &&
+                 base::Fs::writeFileAtomic(machine, issued->pem())));
         CHECK_EQ(run({ "verify", "-x509_strict", "-CAfile", root, server }), 0);
         CHECK_EQ(run({ "verify", "-x509_strict", "-CAfile", root, "-untrusted", server, machine }), 0);
         CHECK_NE(run({ "verify", "-x509_strict", "-CAfile", root, machine }), 0);
@@ -160,10 +163,10 @@ public:
 
     void manglingFindsNoOther()
     {
-        TestFleet f;
-        f.person("alex", { "release" });
+        TestFleet fleet;
+        fleet.person("alex", { "release" });
 
-        const std::string good = f.account("alex").certificates[0].x509;
+        const std::string good = fleet.account("alex").certificates[0].x509;
         test::Random rng(0xCE27);
         for (int i = 0; i < 3000; ++i)
         {
@@ -175,14 +178,14 @@ public:
             }
 
             std::string why;
-            const auto c = Certificate::parse(bad, &why);
-            if (!c)
+            const auto certificate = Certificate::parse(bad, &why);
+            if (!certificate)
             {
                 REQUIRE(!why.empty());
             }
             else
             {
-                REQUIRE((bad == good || !c->issuedBy(f.root.front())));
+                REQUIRE((bad == good || !certificate->issuedBy(fleet.root.front())));
             }
         }
     }
@@ -196,31 +199,31 @@ public:
     static certs::Renewal renewal(const std::string& id, const std::string& secret, const std::string& present)
     {
         std::string why;
-        const auto r = certs::Renewal::parse(certs::Renewal::make(id, secret, present), &why);
-        REQUIRE_MESSAGE(r, why);
-        return *r;
+        const auto parsedRenewal = certs::Renewal::parse(certs::Renewal::make(id, secret, present), &why);
+        REQUIRE_MESSAGE(parsedRenewal, why);
+        return *parsedRenewal;
     }
 
     static certs::TrustEditor editor(const TestFleet& f)
     {
         std::string why;
-        auto e =
+        auto opened =
             certs::TrustEditor::open(*Issuer::with(f.root.back(), f.rootPair.secretKey, &why), f.json(), f.sig(), &why);
-        REQUIRE_MESSAGE(e, why);
-        return *e;
+        REQUIRE_MESSAGE(opened, why);
+        return *opened;
     }
 
     static std::string fresh() { return Crypto::generateKeyPair().secretKey; }
 
     void aRenewalProvesWhoAsks()
     {
-        TestFleet f;
-        const std::string alex = f.person("alex", { "release" });
-        const std::string sam = f.person("sam", { "release" });
+        TestFleet fleet;
+        const std::string alex = fleet.person("alex", { "release" });
+        const std::string sam = fleet.person("sam", { "release" });
         const std::string next = fresh();
         const auto sort = [&](std::vector<certs::Renewal> all)
         {
-            return certs::Renewal::states(all, f.file);
+            return certs::Renewal::states(all, fleet.file);
         };
 
         CHECK(sort({ renewal("alex", next, alex) }) == std::vector{ State::Ready });
@@ -234,10 +237,10 @@ public:
         CHECK(sort({ renewal("alex", next, alex), renewal("alex", next, alex) }) ==
               std::vector{ State::Ready, State::Ready }); // asked twice
         // the proof is for this key, not for any
-        auto a = base::Json::parse(certs::Renewal::make("alex", next, alex));
-        auto b = base::Json::parse(certs::Renewal::make("alex", fresh(), {}));
+        auto parsed = base::Json::parse(certs::Renewal::make("alex", next, alex));
+        auto otherParsed = base::Json::parse(certs::Renewal::make("alex", fresh(), {}));
         std::string why;
-        const auto mixed = certs::Renewal::parse(b->set("signatures", (*a)["signatures"]).dump(), &why);
+        const auto mixed = certs::Renewal::parse(otherParsed->set("signatures", (*parsed)["signatures"]).dump(), &why);
         REQUIRE(mixed);
         CHECK(sort({ *mixed }) == std::vector{ State::NoProof });
         // a request as an openssl user makes it is read too
@@ -246,51 +249,52 @@ public:
 
     void renewingClearsAwayWhatIsNotInUse()
     {
-        TestFleet f;
+        TestFleet fleet;
 
-        const Issuer::Validity v
+        const Issuer::Validity validity
         {
-            f.start,
-            f.start + 90 * TestFleet::kDay
+            fleet.start,
+            fleet.start + 90 * TestFleet::kDay
         };
 
-        const std::string first = f.person("alex", { "release" });
+        const std::string first = fleet.person("alex", { "release" });
         const std::string second = fresh();
         const std::string third = fresh();
-        auto e = editor(f);
-        CHECK_EQ(e.renew(renewal("alex", second, first), v), "");
-        CHECK_EQ(e.file().find("alex")->certificates.size(), 2u);
-        CHECK_EQ(e.renew(renewal("alex", third, second), v), ""); // the second is in use by now, so the first is not
-        CHECK_EQ(e.file().find("alex")->certificates.size(), 2u);
-        CHECK_EQ(e.file().holder(KeyFingerprint::of(first.substr(32))), nullptr);
-        CHECK_EQ(e.renew(renewal("alex", fresh(), first), v),
+        auto currentEditor = editor(fleet);
+        CHECK_EQ(currentEditor.renew(renewal("alex", second, first), validity), "");
+        CHECK_EQ(currentEditor.file().find("alex")->certificates.size(), 2u);
+        CHECK_EQ(currentEditor.renew(renewal("alex", third, second), validity),
+                 ""); // the second is in use by now, so the first is not
+        CHECK_EQ(currentEditor.file().find("alex")->certificates.size(), 2u);
+        CHECK_EQ(currentEditor.file().holder(KeyFingerprint::of(first.substr(32))), nullptr);
+        CHECK_EQ(currentEditor.renew(renewal("alex", fresh(), first), validity),
                  "nothing proves that the request is alex's own"); // dropped
         // renewed too late: one that has ended still says whose the request is, and is cleared away then
         TestFleet late(base::Time::now() - 200 * TestFleet::kDay);
         const std::string old = late.person("alex", { "release" });
         const std::string now = fresh();
-        auto l = editor(late);
+        auto otherEditor = editor(late);
         const auto today = base::Time::now();
-        CHECK_EQ(l.renew(renewal("alex", now, old), { today, today + 90 * TestFleet::kDay }), "");
-        CHECK_EQ(l.file().find("alex")->certificates.size(), 1u);
+        CHECK_EQ(otherEditor.renew(renewal("alex", now, old), { today, today + 90 * TestFleet::kDay }), "");
+        CHECK_EQ(otherEditor.file().find("alex")->certificates.size(), 1u);
     }
 
     void aStolenKeyEndsWithItsAccount()
     {
-        TestFleet f;
+        TestFleet fleet;
 
-        const Issuer::Validity v
+        const Issuer::Validity validity
         {
-            f.start,
-            f.start + 90 * TestFleet::kDay
+            fleet.start,
+            fleet.start + 90 * TestFleet::kDay
         };
 
-        const std::string alex = f.person("alex", { "release", "command:run-script" }, "Alex from IT");
+        const std::string alex = fleet.person("alex", { "release", "command:run-script" }, "Alex from IT");
         const std::string next = fresh();
-        f.account("alex").allMachines = false;
-        f.account("alex").machines = { "aabbccdd" };
+        fleet.account("alex").allMachines = false;
+        fleet.account("alex").machines = { "aabbccdd" };
         std::string why;
-        auto e = editor(f);
+        auto currentEditor = editor(fleet);
 
         const certs::TrustEditor::Manifest kept
         {
@@ -304,17 +308,18 @@ public:
             Signatures::file(DocumentKind::Release, "n", fresh())
         };
 
-        CHECK_EQ(e.keepReleasesOf("alex", { kept, other, kept }), 1);
-        CHECK_EQ(e.forgetReleasesOf("alex", { kept, other }), 1);
-        CHECK_EQ(e.replace("alex", *Request::parse(Request::make("alex", next), &why), v),
+        CHECK_EQ(currentEditor.keepReleasesOf("alex", { kept, other, kept }), 1);
+        CHECK_EQ(currentEditor.forgetReleasesOf("alex", { kept, other }), 1);
+        CHECK_EQ(currentEditor.replace("alex", *Request::parse(Request::make("alex", next), &why), validity),
                  "ask for the new certificate under another id: the old one ends for good");
-        REQUIRE(e.file().find("alex"));
-        CHECK_EQ(e.replace("alex", *Request::parse(Request::make("alex-2", next), &why), v), "");
-        const Account* a = e.file().find("alex-2");
-        REQUIRE((a && !e.file().find("alex")));
-        CHECK((a->label == "Alex from IT" && a->may == f.account("alex").may &&
-               a->machines == f.account("alex").machines && !a->allMachines && a->certificates.size() == 1));
-        CHECK(e.finish(base::Time::now(), &why));
+        REQUIRE(currentEditor.file().find("alex"));
+        CHECK_EQ(currentEditor.replace("alex", *Request::parse(Request::make("alex-2", next), &why), validity), "");
+        const Account* account = currentEditor.file().find("alex-2");
+        REQUIRE((account && !currentEditor.file().find("alex")));
+        CHECK((account->label == "Alex from IT" && account->may == fleet.account("alex").may &&
+               account->machines == fleet.account("alex").machines && !account->allMachines &&
+               account->certificates.size() == 1));
+        CHECK(currentEditor.finish(base::Time::now(), &why));
     }
 
     // The number in a certificate says which kind it is of: one that is out there must go on meaning the same.
@@ -332,50 +337,54 @@ public:
 
     void automationIsRenewedByAPersonOnly()
     {
-        TestFleet f;
-        f.person("alex", { "release" });
-        const std::string before = f.automation("bot", { "command:check-now" }, { "0011223344556677" });
+        TestFleet fleet;
+        fleet.person("alex", { "release" });
+        const std::string before = fleet.automation("bot", { "command:check-now" }, { "0011223344556677" });
         const std::string next = fresh();
         const certs::Renewal proven = renewal("bot", next, before);
-        CHECK(certs::Renewal::states({ proven }, f.file) == std::vector<State>{ State::Alone });
+        CHECK(certs::Renewal::states({ proven }, fleet.file) == std::vector<State>{ State::Alone });
         certs::RenewalRound round;
         round.requests = { proven };
-        auto e = editor(f);
-        round.renewAll(&e, { f.start, f.start + 30 * TestFleet::kDay });
-        CHECK((e.file().find("bot")->certificates.size() == 1 && !e.file().holder(proven.fingerprint())));
-        CHECK_EQ(e.renew(proven, { f.start, f.start + 30 * TestFleet::kDay }), ""); // one that was chosen
-        CHECK(e.file().holder(proven.fingerprint()));
-        CHECK(!editor(f).renew(proven, { f.start, f.start + 90 * TestFleet::kDay }).empty());
-        CHECK_EQ(e.reach("bot", { "0011223344556677", "8899aabbccddeeff" }), "");
-        CHECK_EQ(e.file().find("bot")->machines.size(), 2u);
-        CHECK(!e.reach("bot", {}).empty()); // that would be every machine
-        CHECK((!e.file().find("bot")->allMachines && !e.reach("nobody", { "0011223344556677" }).empty()));
-        CHECK_EQ(e.reach("alex", { "0011223344556677" }), "");
-        CHECK(!e.file().find("alex")->covers("8899aabbccddeeff"));
+        auto currentEditor = editor(fleet);
+        round.renewAll(&currentEditor, { fleet.start, fleet.start + 30 * TestFleet::kDay });
+        CHECK((currentEditor.file().find("bot")->certificates.size() == 1 &&
+               !currentEditor.file().holder(proven.fingerprint())));
+        CHECK_EQ(currentEditor.renew(proven, { fleet.start, fleet.start + 30 * TestFleet::kDay }),
+                 ""); // one that was chosen
+        CHECK(currentEditor.file().holder(proven.fingerprint()));
+        CHECK(!editor(fleet).renew(proven, { fleet.start, fleet.start + 90 * TestFleet::kDay }).empty());
+        CHECK_EQ(currentEditor.reach("bot", { "0011223344556677", "8899aabbccddeeff" }), "");
+        CHECK_EQ(currentEditor.file().find("bot")->machines.size(), 2u);
+        CHECK(!currentEditor.reach("bot", {}).empty()); // that would be every machine
+        CHECK((!currentEditor.file().find("bot")->allMachines &&
+               !currentEditor.reach("nobody", { "0011223344556677" }).empty()));
+        CHECK_EQ(currentEditor.reach("alex", { "0011223344556677" }), "");
+        CHECK(!currentEditor.file().find("alex")->covers("8899aabbccddeeff"));
     }
 
     void anotherRootTakesOver()
     {
-        TestFleet f;
-        f.person("alex", { "release" });
-        f.service("server", { "policy" });
-        f.automation("bot", { "command:check-now" }, { "0011223344556677" });
-        auto e = editor(f);
+        TestFleet fleet;
+        fleet.person("alex", { "release" });
+        fleet.service("server", { "policy" });
+        fleet.automation("bot", { "command:check-now" }, { "0011223344556677" });
+        auto currentEditor = editor(fleet);
         std::string why;
         const auto pair = Crypto::generateKeyPair();
-        const auto root = Issuer::makeRoot("Next", pair.secretKey, { f.start, f.start + 3650 * TestFleet::kDay }, &why);
+        const auto root =
+            Issuer::makeRoot("Next", pair.secretKey, { fleet.start, fleet.start + 3650 * TestFleet::kDay }, &why);
         RootChain chain;
-        CHECK_EQ(e.changeRoot(*Issuer::with(*root, pair.secretKey, &why), &chain), "");
-        const auto s = e.finish(base::Time::now(), &why);
-        REQUIRE_MESSAGE(s, why);
-        Trust machine = f.trust();
-        CHECK(machine.take(s->json, s->signature, &why) == Trust::Taken::Refused); // not without the chain
-        CHECK(machine.take(s->json, s->signature, &why, chain.dump()) == Trust::Taken::Changed);
+        CHECK_EQ(currentEditor.changeRoot(*Issuer::with(*root, pair.secretKey, &why), &chain), "");
+        const auto result = currentEditor.finish(base::Time::now(), &why);
+        REQUIRE_MESSAGE(result, why);
+        Trust machine = fleet.trust();
+        CHECK(machine.take(result->json, result->signature, &why) == Trust::Taken::Refused); // not without the chain
+        CHECK(machine.take(result->json, result->signature, &why, chain.dump()) == Trust::Taken::Changed);
         CHECK(machine.root() == pair.publicKey);
 
         for (const char* id : { "alex", "server", "bot" })
         {
-            const auto& before = f.account(id).certificates[0];
+            const auto& before = fleet.account(id).certificates[0];
             const auto& after = machine.file()->find(id)->certificates[0];
             CHECK((before.key == after.key && before.from == after.from && before.until == after.until &&
                    before.x509 != after.x509));
@@ -383,13 +392,13 @@ public:
 
         CHECK(Certificate::parse(machine.file()->find("server")->certificates[0].x509, &why)->canIssue());
         // stopped after the chain was written: the same step is found again; another root in its place is not
-        auto again = editor(f);
-        auto rival = editor(f);
+        auto again = editor(fleet);
+        auto rival = editor(fleet);
         CHECK_EQ(again.changeRoot(*Issuer::with(*root, pair.secretKey, &why), &chain), "");
         CHECK_EQ(chain.steps().size(), 1u);
         const auto third = Crypto::generateKeyPair();
         CHECK_EQ(rival.changeRoot(*Issuer::with(*Issuer::makeRoot("Other", third.secretKey,
-                                                                  { f.start, f.start + TestFleet::kDay }, &why),
+                                                                  { fleet.start, fleet.start + TestFleet::kDay }, &why),
                                                 third.secretKey, &why),
                                   &chain),
                  "roots.json leads to another root than this one");

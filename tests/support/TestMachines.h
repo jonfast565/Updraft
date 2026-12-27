@@ -42,7 +42,7 @@ public:
     // send with everything) is signed by the machine that its body names.
     static void of(FleetServer& s)
     {
-        const std::lock_guard l(lock());
+        const std::lock_guard guard(lock());
         servers()[s.port()] = &s;
         Fetch::sign = &authorization;
     }
@@ -51,9 +51,9 @@ public:
     static std::string authorization(const std::string& method, const std::string& url, const std::string& body,
                                      const std::string& given = {})
     {
-        const std::lock_guard l(lock());
-        const auto u = base::Url::parse(url);
-        const auto it = u ? servers().find(std::uint16_t(u->port())) : servers().end();
+        const std::lock_guard guard(lock());
+        const auto parsedUrl = base::Url::parse(url);
+        const auto it = parsedUrl ? servers().find(std::uint16_t(parsedUrl->port())) : servers().end();
 
         if (it == servers().end())
         {
@@ -73,13 +73,13 @@ public:
             one.key = join(*it->second, machine);
         }
 
-        MachineProof p;
-        p.machine = machine;
-        p.run = "00000000000000aa";
+        MachineProof proof;
+        proof.machine = machine;
+        proof.run = "00000000000000aa";
         const auto now =
             std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
-        p.counter = one.counter = std::max<std::int64_t>(one.counter + 1, now);
-        return p.header({ method, u->path(), body }, it->second->m_register->realm(), one.key);
+        proof.counter = one.counter = std::max<std::int64_t>(one.counter + 1, now);
+        return proof.header({ method, parsedUrl->path(), body }, it->second->m_register->realm(), one.key);
     }
 
     // What the server does once a minute, at a time of the suite's choosing. True: something changed.
@@ -103,9 +103,9 @@ public:
         std::string key;
         const auto readKey = [&]
         {
-            if (const auto r = s.m_db->queryRow("SELECT key FROM enrolled_machines WHERE machine = ?", { machine }))
+            if (const auto row = s.m_db->queryRow("SELECT key FROM enrolled_machines WHERE machine = ?", { machine }))
             {
-                key = base::Crypto::fromBase64(r->text(0), 32).value_or("");
+                key = base::Crypto::fromBase64(row->text(0), 32).value_or("");
             }
         };
 
@@ -116,7 +116,7 @@ public:
     // The other half, which stays on the machine.
     static std::string secretOf(FleetServer& s, const std::string& machine)
     {
-        const std::lock_guard l(lock());
+        const std::lock_guard guard(lock());
         return machines()[{ s.m_register->realm(), machine }].key;
     }
 
@@ -170,11 +170,12 @@ public:
     // Leaves a code where an agent with this state folder looks for one.
     static void letIn(FleetServer& s, const std::string& stateDir)
     {
-        const EnrolCode c = code(s);
+        const EnrolCode enrolCode = code(s);
         std::string why;
         REQUIRE_MESSAGE(base::Fs::makeDirs(stateDir), stateDir);
-        REQUIRE_MESSAGE(base::Fs::writeFileAtomic(stateDir + "/enrol.code", c.text(), base::Fs::Access::Private, &why),
-                        why);
+        REQUIRE_MESSAGE(
+            base::Fs::writeFileAtomic(stateDir + "/enrol.code", enrolCode.text(), base::Fs::Access::Private, &why),
+            why);
     }
 
     // What the server makes of a report of this machine, whoever has its key; for a machine that a real agent runs as
@@ -201,8 +202,8 @@ private:
 
     static std::mutex& lock()
     {
-        static std::mutex m;
-        return m;
+        static std::mutex otherMutex;
+        return otherMutex;
     }
 
     static std::map<std::uint16_t, FleetServer*>& servers()
@@ -219,8 +220,8 @@ private:
 
     static std::string named(const std::string& body)
     {
-        const auto o = base::Json::parse(body).value_or(base::Json());
-        for (const std::string& m : { o["machine"].asString(), o["reports"][0]["machine"].asString() })
+        const auto parsed = base::Json::parse(body).value_or(base::Json());
+        for (const std::string& m : { parsed["machine"].asString(), parsed["reports"][0]["machine"].asString() })
         {
             if (MachineKey::validId(m))
             {
@@ -238,20 +239,21 @@ private:
 
     static EnrolCode code(FleetServer& s)
     {
-        const EnrolCode c = newCode();
+        const EnrolCode enrolCode = newCode();
         const auto now = base::Time::now();
         const auto addCode = [&]
         {
-            const auto a = s.m_register->addCode(base::Json()
-                                                     .set("hash", c.hash())
-                                                     .set("uses", 1)
-                                                     .set("until", base::Time::toIso(now + std::chrono::hours(24))),
-                                                 "test", now);
-            REQUIRE_MESSAGE(a.status == 200, a.body.dump());
+            const auto currentCode =
+                s.m_register->addCode(base::Json()
+                                          .set("hash", enrolCode.hash())
+                                          .set("uses", 1)
+                                          .set("until", base::Time::toIso(now + std::chrono::hours(24))),
+                                      "test", now);
+            REQUIRE_MESSAGE(currentCode.status == 200, currentCode.body.dump());
         };
 
         s.exclusively(addCode);
-        return c;
+        return enrolCode;
     }
 
     static bool gone(FleetServer& s, const std::string& machine) // forgotten, so it has to join again
@@ -269,15 +271,16 @@ private:
     static std::string join(FleetServer& s, const std::string& machine,
                             const base::Crypto::KeyPair& pair = base::Crypto::generateKeyPair())
     {
-        const EnrolCode c = code(s);
+        const EnrolCode enrolCode = code(s);
         const auto enrol = [&]
         {
-            const auto a = s.m_register->enrol(base::Json()
-                                                   .set("code", base::Crypto::toBase64(c.open()))
-                                                   .set("statement", MachineKey::make(machine, pair.secretKey))
-                                                   .set("check", EnrolCode::check(c.secret(), machine, pair.publicKey)),
-                                               base::Time::now());
-            REQUIRE_MESSAGE(a.status == 200, a.body.dump());
+            const auto enrolled =
+                s.m_register->enrol(base::Json()
+                                        .set("code", base::Crypto::toBase64(enrolCode.open()))
+                                        .set("statement", MachineKey::make(machine, pair.secretKey))
+                                        .set("check", EnrolCode::check(enrolCode.secret(), machine, pair.publicKey)),
+                                    base::Time::now());
+            REQUIRE_MESSAGE(enrolled.status == 200, enrolled.body.dump());
         };
 
         s.exclusively(enrol);

@@ -124,17 +124,17 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
         return TaskScheduleReader::refuse(why, "schedule.kind must be daily, every, once or rule");
     }
 
-    TaskSchedule s;
-    s.kind = kind->first;
+    TaskSchedule schedule;
+    schedule.kind = kind->first;
 
-    if (!TaskScheduleReader::known(o, s.kind, why))
+    if (!TaskScheduleReader::known(o, schedule.kind, why))
     {
         return false;
     }
 
-    s.name = o["name"].asString();
+    schedule.name = o["name"].asString();
 
-    if (s.kind != Kind::Once)
+    if (schedule.kind != Kind::Once)
     {
         const auto until = base::Time::parseIso(o["until"].asString());
 
@@ -143,20 +143,20 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
             return TaskScheduleReader::refuse(why, "schedule.until must be an ISO date");
         }
 
-        s.until = *until;
+        schedule.until = *until;
     }
 
-    if (o.contains("window_minutes") && !TaskScheduleReader::number(o["window_minutes"], &s.windowMinutes))
+    if (o.contains("window_minutes") && !TaskScheduleReader::number(o["window_minutes"], &schedule.windowMinutes))
     {
         return TaskScheduleReader::refuse(why, "schedule.window_minutes must be a number of minutes");
     }
 
-    if (s.kind == Kind::Every && !TaskScheduleReader::number(o["minutes"], &s.everyMinutes))
+    if (schedule.kind == Kind::Every && !TaskScheduleReader::number(o["minutes"], &schedule.everyMinutes))
     {
         return TaskScheduleReader::refuse(why, "schedule.minutes must be a number of minutes");
     }
 
-    if (s.kind == Kind::Daily)
+    if (schedule.kind == Kind::Daily)
     {
         const auto at = Written::minuteOf(o["at"].asString());
 
@@ -165,16 +165,16 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
             return TaskScheduleReader::refuse(why, "schedule.at must be a time like 03:00");
         }
 
-        s.atMinute = *at;
+        schedule.atMinute = *at;
 
-        if (!TaskScheduleReader::days(o["days"], &s.days))
+        if (!TaskScheduleReader::days(o["days"], &schedule.days))
         {
             return TaskScheduleReader::refuse(
                 why, "schedule.days must be a list of mon, tue, wed, thu, fri, sat and sun, each once");
         }
     }
 
-    if (s.kind == Kind::Once)
+    if (schedule.kind == Kind::Once)
     {
         const auto date = Written::date(o["at"].asString());
 
@@ -183,10 +183,10 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
             return TaskScheduleReader::refuse(why, "schedule.at must be a local date and time like 2026-12-31T03:00");
         }
 
-        s.date = *date;
+        schedule.date = *date;
     }
 
-    if (s.kind == Kind::Rule)
+    if (schedule.kind == Kind::Rule)
     {
         const auto from = RuleTimes::readDay(o["from"].asString());
 
@@ -195,20 +195,20 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
             return TaskScheduleReader::refuse(why, "schedule.from must be a date like 2026-12-26");
         }
 
-        s.rule = RuleTimes::make(o["rule"].asString(), *from, issued, s.until);
+        schedule.rule = RuleTimes::make(o["rule"].asString(), *from, issued, schedule.until);
 
-        if (s.rule.text() != o["rule"].asString())
+        if (schedule.rule.text() != o["rule"].asString())
         {
             return TaskScheduleReader::refuse(why, "schedule.rule must be text without spaces around it");
         }
     }
 
-    if (std::string bad = s.problem(issued); !bad.empty())
+    if (std::string bad = schedule.problem(issued); !bad.empty())
     {
         return TaskScheduleReader::refuse(why, "schedule: " + bad);
     }
 
-    *out = std::move(s);
+    *out = std::move(schedule);
     return true;
 }
 
@@ -219,31 +219,31 @@ Json TaskSchedule::toJson(const TaskSchedule& s)
                                    {
                                        return s.kind == k.first;
                                    });
-    Json o = Json().set("name", s.name).set("kind", kind->second);
+    Json json = Json().set("name", s.name).set("kind", kind->second);
 
     if (s.kind != Kind::Once)
     {
-        o.set("until", base::Time::toIso(s.until));
+        json.set("until", base::Time::toIso(s.until));
     }
 
     if (s.kind == Kind::Every)
     {
-        return o.set("minutes", s.everyMinutes);
+        return json.set("minutes", s.everyMinutes);
     }
 
-    o.set("window_minutes", s.windowMinutes);
+    json.set("window_minutes", s.windowMinutes);
 
     if (s.kind == Kind::Rule)
     {
-        return o.set("rule", s.rule.text()).set("from", RuleTimes::writeDay(s.rule.start()));
+        return json.set("rule", s.rule.text()).set("from", RuleTimes::writeDay(s.rule.start()));
     }
 
     if (s.kind == Kind::Once)
     {
-        return o.set("at", Written::day(s.date) + "T" + Written::clock(s.date.minuteOfDay()));
+        return json.set("at", Written::day(s.date) + "T" + Written::clock(s.date.minuteOfDay()));
     }
 
-    o.set("at", Written::clock(s.atMinute));
+    json.set("at", Written::clock(s.atMinute));
     Json days = Json::Array{};
 
     for (const int d : s.days)
@@ -253,10 +253,10 @@ Json TaskSchedule::toJson(const TaskSchedule& s)
 
     if (!s.days.empty())
     {
-        o.set("days", std::move(days));
+        json.set("days", std::move(days));
     }
 
-    return o;
+    return json;
 }
 
 bool TaskSchedule::counts(TimePoint start, TimePoint issued) const

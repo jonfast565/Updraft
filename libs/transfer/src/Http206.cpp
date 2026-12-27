@@ -47,9 +47,9 @@ std::optional<Http206::Range> Http206::contentRange(std::string_view v)
 {
     for (std::size_t at = v.find("bytes"); at != std::string_view::npos; at = v.find("bytes", at + 1))
     {
-        if (auto r = rangeAt(v.substr(at + 5)))
+        if (auto range = rangeAt(v.substr(at + 5)))
         {
-            return r;
+            return range;
         }
     }
 
@@ -91,46 +91,46 @@ std::optional<Http206::Range> Http206::rangeAt(std::string_view s)
     }
 
     s.remove_prefix(sp);
-    std::string a;
-    std::string b;
-    std::string c;
+    std::string text;
+    std::string otherText;
+    std::string nextText;
 
-    if (!digits(s, &a) || s.empty() || s[0] != '-')
+    if (!digits(s, &text) || s.empty() || s[0] != '-')
     {
         return std::nullopt;
     }
 
     s.remove_prefix(1);
 
-    if (!digits(s, &b) || s.empty() || s[0] != '/')
+    if (!digits(s, &otherText) || s.empty() || s[0] != '/')
     {
         return std::nullopt;
     }
 
     s.remove_prefix(1);
-    Range r;
+    Range range;
 
-    if (!base::Text::toInt64(a, &r.first))
+    if (!base::Text::toInt64(text, &range.first))
     {
-        r.first = -1;
+        range.first = -1;
     }
 
     if (!s.empty() && s[0] == '*')
     {
-        return r;
+        return range;
     }
 
-    if (!digits(s, &c))
+    if (!digits(s, &nextText))
     {
         return std::nullopt;
     }
 
-    if (!base::Text::toInt64(c, &r.length))
+    if (!base::Text::toInt64(nextText, &range.length))
     {
-        r.length = 0;
+        range.length = 0;
     }
 
-    return r;
+    return range;
 }
 
 } // namespace updraft

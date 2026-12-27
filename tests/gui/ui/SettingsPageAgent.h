@@ -30,9 +30,9 @@ public:
     static base::Json json(const std::string& text)
     {
         std::string why;
-        const auto o = base::Json::parse(text, &why);
-        REQUIRE_MESSAGE(o, why);
-        return *o;
+        const auto parsed = base::Json::parse(text, &why);
+        REQUIRE_MESSAGE(parsed, why);
+        return *parsed;
     }
 
 public:
@@ -44,9 +44,9 @@ public:
 
     void fleet(const std::string& settings)
     {
-        SettingsKeeper k;
-        k.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, json(settings) });
-        REQUIRE(base::Fs::writeFileAtomic(m_dir.path().toStdString() + agent::CentralSettings::kFile, k.dump()));
+        SettingsKeeper keeper;
+        keeper.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, json(settings) });
+        REQUIRE(base::Fs::writeFileAtomic(m_dir.path().toStdString() + agent::CentralSettings::kFile, keeper.dump()));
         load();
     }
 

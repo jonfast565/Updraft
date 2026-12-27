@@ -21,14 +21,14 @@ void OwnPartsMachine::release(const std::string& version, const std::string& las
 {
     std::string why;
     f.sectionExtra = "  FileWrite \"$INSTDIR/version\" \"$VERSION\"\n";
-    const auto p = f.makePackage(version, { { "lasts", lasts } }, &why, kPlatform);
-    REQUIRE_MESSAGE(!p.pkg.empty(), why);
-    const std::string manifest = "{\"product\":\"" + id() + "\",\"version\":\"" + version +
-                                 "\",\"released\":\"2026-12-01T10:00:00Z\",\"artifacts\":[{\"platform\":\"" +
-                                 kPlatform + "\",\"asset\":\"" + p.asset +
-                                 "\",\"size\":" + std::to_string(p.pkg.size()) + ",\"sha256\":\"" + p.sha + "\"}]}";
+    const auto package = f.makePackage(version, { { "lasts", lasts } }, &why, kPlatform);
+    REQUIRE_MESSAGE(!package.pkg.empty(), why);
+    const std::string manifest =
+        "{\"product\":\"" + id() + "\",\"version\":\"" + version +
+        "\",\"released\":\"2026-12-01T10:00:00Z\",\"artifacts\":[{\"platform\":\"" + kPlatform + "\",\"asset\":\"" +
+        package.asset + "\",\"size\":" + std::to_string(package.pkg.size()) + ",\"sha256\":\"" + package.sha + "\"}]}";
     const std::string tag = "v" + version;
-    f.gh.addAsset("acme", "app", tag, p.asset, p.pkg);
+    f.gh.addAsset("acme", "app", tag, package.asset, package.pkg);
     f.gh.addAsset("acme", "app", tag, "manifest.json", manifest);
     f.gh.addAsset("acme", "app", tag, "manifest.json.sig",
                   std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest),

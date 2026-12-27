@@ -48,28 +48,28 @@ int KeyCommand::run(const std::vector<std::string>& args)
 
 int KeyCommand::run(const std::vector<std::string>& args, const World& w)
 {
-    updraft::base::CommandLine p("updraftctl key", "The approval keys saved on this computer");
-    p.add({ "json", "", "show: machine-readable output", "" })
+    updraft::base::CommandLine line("updraftctl key", "The approval keys saved on this computer");
+    line.add({ "json", "", "show: machine-readable output", "" })
         .add({ "yes", "", "remove: I have another copy, or do not need it", "" })
         .add({ "api", "url", "github: GitHub Enterprise's API address", "https://api.github.com" })
         .add({ "forget", "", "github: remove the saved token", "" })
         .positionals(1, 2, "import|show|remove|backup|restore|github [FILE|FINGERPRINT]");
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         w.err << "error: " << why << "\n" << kUsageText;
         return kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
         w.out << kUsageText;
         return kOk;
     }
 
-    const std::string verb = p.positional()[0];
-    const std::string what = p.positional().size() > 1 ? p.positional()[1] : std::string();
+    const std::string verb = line.positional()[0];
+    const std::string what = line.positional().size() > 1 ? line.positional()[1] : std::string();
 
     if (verb == "import" && !what.empty())
     {
@@ -88,17 +88,17 @@ int KeyCommand::run(const std::vector<std::string>& args, const World& w)
 
     if (verb == "show" && what.empty())
     {
-        return show(p.isSet("json"), w);
+        return show(line.isSet("json"), w);
     }
 
     if (verb == "github" && what.empty())
     {
-        return github(p.value("api"), p.isSet("forget"), w);
+        return github(line.value("api"), line.isSet("forget"), w);
     }
 
     if (verb == "remove" && !what.empty())
     {
-        return remove(what, p.isSet("yes"), w);
+        return remove(what, line.isSet("yes"), w);
     }
 
     w.err << kUsageText;

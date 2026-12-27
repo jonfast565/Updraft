@@ -13,23 +13,23 @@ namespace updraft::desk
 
 Decode::M::Ready Decode::ready(Reader& r)
 {
-    M::Ready m;
-    m.fps = r.u8(60);
-    r.check(m.fps >= 1);
+    M::Ready ready;
+    ready.fps = r.u8(60);
+    r.check(ready.fps >= 1);
     const int n = r.u8(8);
     r.check(n >= 1);
 
     for (int i = 0; i < n; ++i)
     {
-        m.codecs.push_back(codec(r));
+        ready.codecs.push_back(codec(r));
     }
 
     if (r.more())
     {
-        m.lighter = r.u8(1) == 1;
+        ready.lighter = r.u8(1) == 1;
     }
 
-    return m;
+    return ready;
 }
 
 InputEvent Decode::input(Reader& r)
@@ -51,8 +51,8 @@ InputEvent Decode::input(Reader& r)
     }
     case InputEvent::Kind::Button:
     {
-        const MouseButton b = button();
-        return InputEvent::press(b, r.flag());
+        const MouseButton mouseButton = button();
+        return InputEvent::press(mouseButton, r.flag());
     }
     case InputEvent::Kind::Scroll:
     {
@@ -61,9 +61,9 @@ InputEvent Decode::input(Reader& r)
     }
     case InputEvent::Kind::Key:
     {
-        const auto k = r.num<std::uint16_t>();
-        r.check(k >= 4 && k <= 0xE7);
-        return InputEvent::key(k, r.flag());
+        const auto number = r.num<std::uint16_t>();
+        r.check(number >= 4 && number <= 0xE7);
+        return InputEvent::key(number, r.flag());
     }
     case InputEvent::Kind::Text:
         return InputEvent::type(r.text(8000));
@@ -75,67 +75,67 @@ InputEvent Decode::input(Reader& r)
 
 Decode::M::Welcome Decode::welcome(Reader& r)
 {
-    M::Welcome m;
-    m.scope = r.flag() ? Scope::Control : Scope::View;
-    m.macros = r.flag();
-    m.seconds = r.num<std::uint32_t>();
-    m.display = r.u8(15);
-    m.backend = r.text(40);
+    M::Welcome welcome;
+    welcome.scope = r.flag() ? Scope::Control : Scope::View;
+    welcome.macros = r.flag();
+    welcome.seconds = r.num<std::uint32_t>();
+    welcome.display = r.u8(15);
+    welcome.backend = r.text(40);
 
     const int n = r.u8(16);
     for (int i = 0; i < n; ++i)
     {
-        Display d;
-        d.name = r.text(200);
+        Display display;
+        display.name = r.text(200);
         const auto width = r.num<std::uint32_t>(), height = r.num<std::uint32_t>();
         r.check(width <= 100000 && height <= 100000);
-        d.width = int(width);
-        d.height = int(height);
-        d.primary = r.flag();
-        m.displays.push_back(std::move(d));
+        display.width = int(width);
+        display.height = int(height);
+        display.primary = r.flag();
+        welcome.displays.push_back(std::move(display));
     }
 
     if (r.more())
     {
         const int how = r.u8(2);
         r.check(how >= 1);
-        m.lighter = true;
-        m.pointerApart = how == 2;
+        welcome.lighter = true;
+        welcome.pointerApart = how == 2;
     }
 
-    return m;
+    return welcome;
 }
 
 Decode::M::Video Decode::video(Reader& r)
 {
-    M::Video m;
-    m.frame = r.num<std::uint32_t>();
-    m.codec = codec(r);
-    m.key = r.flag();
-    const auto w = r.num<std::uint32_t>(), h = r.num<std::uint32_t>();
-    r.check(w <= Codecs::kMaxSide && h <= Codecs::kMaxSide && Codecs::validSize(int(w), int(h)));
-    m.width = int(w);
-    m.height = int(h);
-    m.captured = r.num<std::uint64_t>();
-    m.total = r.num<std::uint32_t>();
-    m.offset = r.num<std::uint32_t>();
-    m.data = r.rest();
-    r.check(!m.data.empty() && m.data.size() <= M::kChunk && m.total <= M::kMaxVideo);
-    r.check(m.offset <= m.total && m.data.size() <= m.total - m.offset);
-    return m;
+    M::Video video;
+    video.frame = r.num<std::uint32_t>();
+    video.codec = codec(r);
+    video.key = r.flag();
+    const auto number = r.num<std::uint32_t>(), h = r.num<std::uint32_t>();
+    r.check(number <= Codecs::kMaxSide && h <= Codecs::kMaxSide && Codecs::validSize(int(number), int(h)));
+    video.width = int(number);
+    video.height = int(h);
+    video.captured = r.num<std::uint64_t>();
+    video.total = r.num<std::uint32_t>();
+    video.offset = r.num<std::uint32_t>();
+    video.data = r.rest();
+    r.check(!video.data.empty() && video.data.size() <= M::kChunk && video.total <= M::kMaxVideo);
+    r.check(video.offset <= video.total && video.data.size() <= video.total - video.offset);
+    return video;
 }
 
 Decode::M::Moves Decode::moves(Reader& r)
 {
-    M::Moves m;
+    M::Moves moves;
     const int first = r.u8(Encode::kWithAck | 15);
-    m.display = first & ~Encode::kWithAck;
-    r.check(m.display <= 15);
+    moves.display = first & ~Encode::kWithAck;
+    r.check(moves.display <= 15);
 
     if (first & Encode::kWithAck)
     {
-        m.ack = r.num<std::uint32_t>();
-        r.check(m.ack != 0);
+        moves.ack = r.num<std::uint32_t>();
+        r.check(moves.ack != 0);
     }
 
     const int n = r.u8(int(M::kMaxSteps));
@@ -144,45 +144,45 @@ Decode::M::Moves Decode::moves(Reader& r)
     for (int i = 0; i < n; ++i)
     {
         const int x = r.small();
-        m.steps.emplace_back(x, r.small());
+        moves.steps.emplace_back(x, r.small());
     }
 
-    return m;
+    return moves;
 }
 
 Decode::M::Pace Decode::pace(Reader& r)
 {
-    const M::Pace m
+    const M::Pace pace
     {
         r.u8(60)
     };
 
-    r.check(m.fps >= 1);
-    return m;
+    r.check(pace.fps >= 1);
+    return pace;
 }
 
 Decode::M::PointerLook Decode::pointerLook(Reader& r)
 {
-    M::PointerLook m;
-    m.width = r.num<std::uint16_t>();
-    m.height = r.num<std::uint16_t>();
-    m.hotX = r.num<std::uint16_t>();
-    m.hotY = r.num<std::uint16_t>();
-    m.data = r.rest();
-    r.check(m.width >= 1 && m.width <= M::kPointerSide && m.height >= 1 && m.height <= M::kPointerSide &&
-            m.hotX < m.width && m.hotY < m.height && !m.data.empty());
-    return m;
+    M::PointerLook look;
+    look.width = r.num<std::uint16_t>();
+    look.height = r.num<std::uint16_t>();
+    look.hotX = r.num<std::uint16_t>();
+    look.hotY = r.num<std::uint16_t>();
+    look.data = r.rest();
+    r.check(look.width >= 1 && look.width <= M::kPointerSide && look.height >= 1 && look.height <= M::kPointerSide &&
+            look.hotX < look.width && look.hotY < look.height && !look.data.empty());
+    return look;
 }
 
 Decode::M::MacroState Decode::macroState(Reader& r)
 {
-    M::MacroState m;
-    m.running = r.flag();
-    m.paused = r.flag();
-    m.steps = r.num<std::uint32_t>();
-    m.of = r.num<std::uint32_t>();
-    m.reason = r.text(80);
-    return m;
+    M::MacroState state;
+    state.running = r.flag();
+    state.paused = r.flag();
+    state.steps = r.num<std::uint32_t>();
+    state.of = r.num<std::uint32_t>();
+    state.reason = r.text(80);
+    return state;
 }
 
 std::optional<Wire::Any> Decode::any(int kind, Reader& r)

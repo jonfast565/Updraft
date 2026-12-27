@@ -16,10 +16,10 @@ std::string Totp::newSecret()
 
 std::string Totp::hmacSha1(std::string_view key, std::string_view message)
 {
-    std::string k = key.size() > 64 ? LegacyDigest::sha1(key) : std::string(key);
-    k.resize(64, '\0');
-    std::string inner = k;
-    std::string outer = k;
+    std::string text = key.size() > 64 ? LegacyDigest::sha1(key) : std::string(key);
+    text.resize(64, '\0');
+    std::string inner = text;
+    std::string outer = text;
 
     for (char& c : inner)
     {
@@ -43,13 +43,13 @@ std::string Totp::code(std::string_view secret, std::int64_t step, int digits)
         counter[std::size_t(7 - i)] = char((std::uint64_t(step) >> (8 * i)) & 0xff);
     }
 
-    const std::string h = hmacSha1(secret, counter);
-    const std::size_t at = static_cast<unsigned char>(h[19]) & 0x0f;
+    const std::string text = hmacSha1(secret, counter);
+    const std::size_t at = static_cast<unsigned char>(text[19]) & 0x0f;
     std::uint32_t n = 0;
 
     for (std::size_t i = 0; i < 4; ++i)
     {
-        n = (n << 8) | static_cast<unsigned char>(h[at + i]);
+        n = (n << 8) | static_cast<unsigned char>(text[at + i]);
     }
 
     n &= 0x7fffffff;
@@ -82,9 +82,9 @@ std::optional<std::int64_t> Totp::match(std::string_view secret, std::string_vie
 
 std::string Totp::uri(std::string_view secret, std::string_view issuer, std::string_view account)
 {
-    const std::string i = Url::percentEncode(issuer);
-    return "otpauth://totp/" + i + ":" + Url::percentEncode(account) + "?secret=" + Base32::encode(secret) +
-           "&issuer=" + i + "&algorithm=SHA1&digits=6&period=30";
+    const std::string percentEncode = Url::percentEncode(issuer);
+    return "otpauth://totp/" + percentEncode + ":" + Url::percentEncode(account) + "?secret=" + Base32::encode(secret) +
+           "&issuer=" + percentEncode + "&algorithm=SHA1&digits=6&period=30";
 }
 
 } // namespace updraft::base

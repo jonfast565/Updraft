@@ -124,14 +124,14 @@ bool Answer::wait()
     const CFAbsoluteTime limit = CFAbsoluteTimeGetCurrent() + m_patience;
     while (!CFReadStreamHasBytesAvailable(m_stream.get()))
     {
-        const CFStreamStatus s = CFReadStreamGetStatus(m_stream.get());
+        const CFStreamStatus status = CFReadStreamGetStatus(m_stream.get());
 
-        if (s == kCFStreamStatusAtEnd)
+        if (status == kCFStreamStatusAtEnd)
         {
             return true;
         }
 
-        if (s == kCFStreamStatusError || s == kCFStreamStatusClosed)
+        if (status == kCFStreamStatusError || status == kCFStreamStatusClosed)
         {
             return false;
         }
@@ -162,27 +162,27 @@ std::string Answer::failure()
 
     UInt8 none = 0;
     CFReadStreamRead(m_stream.get(), &none, 1); // newer systems tell what went wrong only to a read
-    const CFStreamError e = CFReadStreamGetError(m_stream.get());
+    const CFStreamError error = CFReadStreamGetError(m_stream.get());
 
-    if (e.domain == kCFStreamErrorDomainNetDB)
+    if (error.domain == kCFStreamErrorDomainNetDB)
     {
         return "that name is not known";
     }
 
-    if (e.domain == kCFStreamErrorDomainSSL)
+    if (error.domain == kCFStreamErrorDomainSSL)
     {
         return "this Mac does not trust its certificate, or cannot speak its kind of https (" +
-               std::to_string(e.error) + ")";
+               std::to_string(error.error) + ")";
     }
 
     constexpr int kLost = -4; // what newer systems make of a refusal, too
-    const bool refused = e.domain == kCFStreamErrorDomainPOSIX && e.error == ECONNREFUSED;
-    if (refused || (e.domain == kCFStreamErrorDomainHTTP && e.error == kLost))
+    const bool refused = error.domain == kCFStreamErrorDomainPOSIX && error.error == ECONNREFUSED;
+    if (refused || (error.domain == kCFStreamErrorDomainHTTP && error.error == kLost))
     {
         return "no connection on port " + std::to_string(m_file.port());
     }
 
-    return "the connection failed (" + std::to_string(e.domain) + ", " + std::to_string(e.error) + ")";
+    return "the connection failed (" + std::to_string(error.domain) + ", " + std::to_string(error.error) + ")";
 }
 
 } // namespace updraft::macosx

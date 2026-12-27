@@ -98,19 +98,19 @@ void ApproversDesk::check()
         return;
     }
 
-    const RenewalRound& r = *m_work.round();
+    const RenewalRound& round = *m_work.round();
     Trust known = KnownFleet::shared().trust();
     std::string why;
     if (!KnownFleet::shared().root())
     {
         m_doubt = tr("Not checked: no root certificate is chosen on this computer.");
     }
-    else if (known.take(r.json, r.signature, &why, r.roots) == Trust::Taken::Refused)
+    else if (known.take(round.json, round.signature, &why, round.roots) == Trust::Taken::Refused)
     {
         m_doubt =
             tr("The root chosen on this computer did not vouch for this list: %1").arg(ServerReason::text(400, q(why)));
     }
-    else if (known.json() != r.json)
+    else if (known.json() != round.json)
     {
         m_doubt = tr("The server's list is older than the one on this computer. Check why.");
     }
@@ -123,15 +123,15 @@ void ApproversDesk::measure()
 
     for (const QJsonValue& v : m_core->client()->machines())
     {
-        const QJsonObject m = v.toObject();
+        const QJsonObject object = v.toObject();
         base::Json one;
 
         for (const char* key : { "id", "label", "hostname", "last_seen" })
         {
-            one.set(key, m.value(QLatin1StringView(key)).toString().toStdString());
+            one.set(key, object.value(QLatin1StringView(key)).toString().toStdString());
         }
 
-        one.set("trust", QtJson::fromQt(m.value(u"trust").toObject()));
+        one.set("trust", QtJson::fromQt(object.value(u"trust").toObject()));
         machines.push(std::move(one));
     }
 
@@ -274,9 +274,9 @@ void ApproversDesk::look()
 
     if (m_chosen.startsWith(u"id:") && m_work.file())
     {
-        if (const Account* a = m_work.file()->find(of))
+        if (const Account* account = m_work.file()->find(of))
         {
-            m_account = *a;
+            m_account = *account;
         }
     }
 
@@ -427,24 +427,24 @@ int ApproversDesk::kind() const
 
 void ApproversDesk::putApprover()
 {
-    const Account& a = *m_account;
+    const Account& account = *m_account;
     QList<QPair<QString, QString>> facts;
 
-    if (a.name() != a.id)
+    if (account.name() != account.id)
     {
-        facts << qMakePair(tr("Account"), q(a.id));
+        facts << qMakePair(tr("Account"), q(account.id));
     }
 
-    facts << qMakePair(tr("May"), a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a))
-          << qMakePair(tr("Machines"), a.allMachines
-                                           ? tr("All")
-                                           : PushAgain::whom({ false, {}, a.machines }, m_core->client()->machines()));
+    facts << qMakePair(tr("May"), account.may.empty() ? tr("Nothing") : FleetTrust::mayText(account))
+          << qMakePair(tr("Machines"), account.allMachines ? tr("All")
+                                                           : PushAgain::whom({ false, {}, account.machines },
+                                                                             m_core->client()->machines()));
 
-    for (const AccountCertificate& c : a.certificates)
+    for (const AccountCertificate& c : account.certificates)
     {
-        facts << qMakePair(a.certificates.size() < 2       ? tr("Certificate")
-                           : &c == &a.certificates.front() ? tr("Old certificate")
-                                                           : tr("New certificate"),
+        facts << qMakePair(account.certificates.size() < 2       ? tr("Certificate")
+                           : &c == &account.certificates.front() ? tr("Old certificate")
+                                                                 : tr("New certificate"),
                            tr("Until %1").arg(ApproverChange::day(c.until)) + u'\n' +
                                ApproverChange::fingerprint(c.fingerprint()));
     }
@@ -710,9 +710,10 @@ void ApproversDesk::grant()
     {
         m_rights.begin(*m_request, file);
 
-        const QJsonObject a = m_work.automation();
+        const QJsonObject automation = m_work.automation();
         const QString wants = q(m_request->fingerprint());
-        if (wants == a.value(u"fingerprint").toString() || wants == a.value(u"next")[u"fingerprint"].toString())
+        if (wants == automation.value(u"fingerprint").toString() ||
+            wants == automation.value(u"next")[u"fingerprint"].toString())
         {
             m_rights.setKind(int(Account::Kind::Automation)); // as anything else it approves nothing
         }

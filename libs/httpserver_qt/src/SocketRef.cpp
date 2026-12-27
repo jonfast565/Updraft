@@ -21,7 +21,7 @@ std::shared_ptr<SocketRef> SocketRef::track(QTcpSocket* s)
     QObject::connect(s, &QTcpSocket::disconnected, std::move(onDisconnected));
     auto onDestroyed = [ref]
     {
-        std::lock_guard g(ref->lock);
+        std::lock_guard guard(ref->lock);
         ref->socket = nullptr;
         ref->open = false;
     };

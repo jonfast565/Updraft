@@ -90,7 +90,7 @@ void ServiceList::put(std::vector<manage::Service> all, const std::string& reaso
     for (const manage::Service& s : m_services)
     {
         const Said& state = kStates.at(s.state);
-        Row r
+        Row row
         {
             QString::fromStdString(s.name),
             { MachineText::clean(s.name), state.text, kStarts.at(s.atStart), MachineText::clean(s.title) },
@@ -99,12 +99,12 @@ void ServiceList::put(std::vector<manage::Service> all, const std::string& reaso
             {}
         };
 
-        for (const QString& c : std::as_const(r.cells))
+        for (const QString& c : std::as_const(row.cells))
         {
-            r.sorted << c;
+            row.sorted << c;
         }
 
-        rows << r;
+        rows << row;
     }
 
     fill(std::move(rows), reason);
@@ -123,31 +123,34 @@ std::optional<manage::Service> ServiceList::one() const
 
 QString ServiceList::about() const
 {
-    const auto s = one();
+    const auto currentOne = one();
 
-    if (!s)
+    if (!currentOne)
     {
         return {};
     }
 
-    return MachineText::clean(s->name) +
-           (s->title.empty() ? QString() : QStringLiteral("\n") + MachineText::clean(s->title)) +
-           (s->pid ? QStringLiteral("\n") + tr("Process %1").arg(s->pid) : QString());
+    return MachineText::clean(currentOne->name) +
+           (currentOne->title.empty() ? QString() : QStringLiteral("\n") + MachineText::clean(currentOne->title)) +
+           (currentOne->pid ? QStringLiteral("\n") + tr("Process %1").arg(currentOne->pid) : QString());
 }
 
 QString ServiceList::chosenWhyNot() const
 {
-    const auto s = one();
-    return !s ? tr("Choose a service first.") : ManageDesk::reasonText(QString::fromStdString(s->fixed));
+    const auto currentOne = one();
+    return !currentOne ? tr("Choose a service first.")
+                       : ManageDesk::reasonText(QString::fromStdString(currentOne->fixed));
 }
 
 QVariantList ServiceList::acts() const
 {
-    const auto s = one();
-    const bool up = s && (s->state == ServiceState::Running || s->state == ServiceState::Busy);
-    const bool on = s && s->atStart == AtStart::On;
-    const QString fixed =
-        s && s->atStart == AtStart::Fixed ? ManageDesk::reasonText(QStringLiteral("start-fixed")) : QString();
+    const auto currentOne = one();
+    const bool up =
+        currentOne && (currentOne->state == ServiceState::Running || currentOne->state == ServiceState::Busy);
+    const bool on = currentOne && currentOne->atStart == AtStart::On;
+    const QString fixed = currentOne && currentOne->atStart == AtStart::Fixed
+                              ? ManageDesk::reasonText(QStringLiteral("start-fixed"))
+                              : QString();
     return
     {
         act("start", tr("Start"), up ? tr("It runs already.") : QString()),

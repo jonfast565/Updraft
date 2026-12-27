@@ -37,8 +37,8 @@ public:
     const base::Json* take(const char* key)
     {
         m_known.insert(key);
-        const base::Json& v = m_j[key];
-        return m_j.isObject() && !v.isNull() ? &v : nullptr;
+        const base::Json& one = m_j[key];
+        return m_j.isObject() && !one.isNull() ? &one : nullptr;
     }
 
     void fail(const std::string& what)

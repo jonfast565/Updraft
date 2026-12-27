@@ -28,8 +28,8 @@ public:
     static std::string canonical(const std::string& path)
     {
         std::error_code ec;
-        const auto c = std::filesystem::canonical(base::Fs::path(path), ec);
-        return ec ? std::string() : base::Fs::utf8(c.generic_u8string()); // '/' on Windows too
+        const auto currentCanonical = std::filesystem::canonical(base::Fs::path(path), ec);
+        return ec ? std::string() : base::Fs::utf8(currentCanonical.generic_u8string()); // '/' on Windows too
     }
 };
 

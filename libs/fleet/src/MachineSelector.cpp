@@ -83,31 +83,31 @@ bool MachineSelector::readPart(const Json& o, MachineSelector::Part* out, std::s
             return key == x.key;
         };
 
-        const auto l = std::find_if(std::begin(kLists), std::end(kLists), matches);
+        const auto found = std::find_if(std::begin(kLists), std::end(kLists), matches);
 
-        if (l == std::end(kLists))
+        if (found == std::end(kLists))
         {
             *why = "'" + Text::leftUtf16(key, 40) + "' does not choose machines";
             return false;
         }
 
-        if (!value.isArray() || value.size() > l->most)
+        if (!value.isArray() || value.size() > found->most)
         {
-            *why = std::string(l->key) + " must be a list of at most " + std::to_string(l->most);
+            *why = std::string(found->key) + " must be a list of at most " + std::to_string(found->most);
             return false;
         }
 
         for (const Json& one : value.array())
         {
-            if (!one.isString() || !l->valid(one.asString()))
+            if (!one.isString() || !found->valid(one.asString()))
             {
-                *why = std::string(l->key) + " has an entry that can't be one";
+                *why = std::string(found->key) + " has an entry that can't be one";
                 return false;
             }
 
-            if (!among(out->*(l->list), one.asString()))
+            if (!among(out->*(found->list), one.asString()))
             {
-                (out->*(l->list)).push_back(one.asString());
+                (out->*(found->list)).push_back(one.asString());
             }
         }
     }
@@ -117,22 +117,22 @@ bool MachineSelector::readPart(const Json& o, MachineSelector::Part* out, std::s
 
 Json MachineSelector::partJson(const MachineSelector::Part& p)
 {
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     if (p.all)
     {
-        o.set("all", true);
+        object.set("all", true);
     }
 
     for (const List& l : kLists)
     {
         if (const auto& v = p.*(l.list); !v.empty())
         {
-            o.set(l.key, Json(Json::Array(v.begin(), v.end())));
+            object.set(l.key, Json(Json::Array(v.begin(), v.end())));
         }
     }
 
-    return o;
+    return object;
 }
 
 void MachineSelector::tagsIn(const Json& node, std::set<std::string>* out)
@@ -172,7 +172,7 @@ std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::st
         return std::nullopt;
     }
 
-    MachineSelector s;
+    MachineSelector selector;
     Json lists = Json::Object{};
 
     for (const auto& [key, value] : given.object())
@@ -191,7 +191,7 @@ std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::st
             return std::nullopt;
         }
 
-        s.include.all = true;
+        selector.include.all = true;
     }
 
     if (given.contains("except"))
@@ -202,42 +202,42 @@ std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::st
             return std::nullopt;
         }
 
-        if (!readPart(given["except"], &s.except, why))
+        if (!readPart(given["except"], &selector.except, why))
         {
             return std::nullopt;
         }
     }
 
-    if (!readPart(lists, &s.include, why))
+    if (!readPart(lists, &selector.include, why))
     {
         return std::nullopt;
     }
 
-    if (s.include.empty())
+    if (selector.include.empty())
     {
         *why = "Say which machines.";
         return std::nullopt;
     }
 
-    if (s.include.all && partJson(s.include).size() > 1)
+    if (selector.include.all && partJson(selector.include).size() > 1)
     {
         *why = "all machines, or some: not both";
         return std::nullopt;
     }
 
-    return s;
+    return selector;
 }
 
 Json MachineSelector::toJson() const
 {
-    Json o = partJson(include);
+    Json json = partJson(include);
 
     if (!except.empty())
     {
-        o.set("except", partJson(except));
+        json.set("except", partJson(except));
     }
 
-    return o;
+    return json;
 }
 
 Verdict MachineSelector::in(const Part& p, const Subject& m, const SmartGroups::Conditions& smart)
@@ -262,14 +262,15 @@ Verdict MachineSelector::in(const Part& p, const Subject& m, const SmartGroups::
     for (const std::string& id : p.smart)
     {
         const auto it = smart.find(id);
-        const Verdict v = it == smart.end() ? Verdict::Unknown : RuleEngine::evaluateExpr(it->second, m.facts).verdict;
+        const Verdict verdict =
+            it == smart.end() ? Verdict::Unknown : RuleEngine::evaluateExpr(it->second, m.facts).verdict;
 
-        if (v == Verdict::Pass)
+        if (verdict == Verdict::Pass)
         {
-            return v;
+            return verdict;
         }
 
-        unknown = unknown || v == Verdict::Unknown;
+        unknown = unknown || verdict == Verdict::Unknown;
     }
 
     return unknown ? Verdict::Unknown : Verdict::Fail;

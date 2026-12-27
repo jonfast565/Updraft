@@ -74,11 +74,11 @@ base::Result<FetchedFile> GitHub::fetch(const std::string& path, const std::stri
 
 publish::PolicyPublisher GitHub::policies(const std::string& path, const std::string& branch) const
 {
-    publish::Destination d;
-    d.kind = publish::Destination::Kind::GitHub;
-    d.repo = m_repo.toString();
-    d.branch = branch;
-    d.api = m_config.apiBase;
-    d.path = path;
-    return { d, m_config.token };
+    publish::Destination destination;
+    destination.kind = publish::Destination::Kind::GitHub;
+    destination.repo = m_repo.toString();
+    destination.branch = branch;
+    destination.api = m_config.apiBase;
+    destination.path = path;
+    return { destination, m_config.token };
 }

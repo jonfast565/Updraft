@@ -15,38 +15,38 @@ std::optional<Hello> Hello::parse(std::string_view text, std::string* err)
         return MessageRefusal::refuse(err, "too long");
     }
 
-    auto o = Json::parse(text, err);
+    auto parsed = Json::parse(text, err);
 
-    if (!o)
+    if (!parsed)
     {
         return std::nullopt;
     }
 
-    Hello h;
+    Hello hello;
 
-    if (!o->isObject())
+    if (!parsed->isObject())
     {
         return MessageRefusal::refuse(err, "expected an object");
     }
 
-    if (!Fields::topics((*o)["topics"], &h.topics))
+    if (!Fields::topics((*parsed)["topics"], &hello.topics))
     {
         return MessageRefusal::refuse(err, "bad topics");
     }
 
-    if (!Fields::transports((*o)["transports"], &h.transports))
+    if (!Fields::transports((*parsed)["transports"], &hello.transports))
     {
         return MessageRefusal::refuse(err, "bad transports");
     }
 
-    h.fields = std::move(*o);
-    return h;
+    hello.fields = std::move(*parsed);
+    return hello;
 }
 
 std::string Hello::dump() const
 {
-    Json o = fields.isObject() ? fields : Json(Json::Object{});
-    return o.set("topics", Fields::of(topics)).set("transports", Fields::of(transports)).dump();
+    Json json = fields.isObject() ? fields : Json(Json::Object{});
+    return json.set("topics", Fields::of(topics)).set("transports", Fields::of(transports)).dump();
 }
 
 } // namespace updraft::live

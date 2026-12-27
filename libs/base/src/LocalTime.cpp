@@ -21,9 +21,9 @@ using namespace std::chrono;
 LocalDateTime LocalTime::fromUtc(TimePoint t)
 {
 #ifdef UPDRAFT_ZONE_DATABASE
-    if (const time_zone* z = Zone::get())
+    if (const time_zone* zone = Zone::get())
     {
-        return Zone::from(z->to_local(floor<seconds>(t)));
+        return Zone::from(zone->to_local(floor<seconds>(t)));
     }
 #endif
 
@@ -33,9 +33,9 @@ LocalDateTime LocalTime::fromUtc(TimePoint t)
 bool LocalTime::exists(const LocalDateTime& l)
 {
 #ifdef UPDRAFT_ZONE_DATABASE
-    if (const time_zone* z = Zone::get())
+    if (const time_zone* zone = Zone::get())
     {
-        return z->get_info(Zone::of(l)).result != local_info::nonexistent;
+        return zone->get_info(Zone::of(l)).result != local_info::nonexistent;
     }
 #endif
 
@@ -46,10 +46,10 @@ TimePoint LocalTime::toUtc(const LocalDateTime& l)
 {
 #ifdef UPDRAFT_ZONE_DATABASE
     // first: the only offset, the first occurrence's in a repeated hour, the one before a gap (moving the time forward)
-    if (const time_zone* z = Zone::get())
+    if (const time_zone* zone = Zone::get())
     {
         return time_point_cast<milliseconds>(
-            sys_seconds{ (Zone::of(l) - z->get_info(Zone::of(l)).first.offset).time_since_epoch() });
+            sys_seconds{ (Zone::of(l) - zone->get_info(Zone::of(l)).first.offset).time_since_epoch() });
     }
 #endif
 
@@ -79,11 +79,11 @@ LocalDateTime LocalTime::addDays(const LocalDateTime& l, int n)
     const sys_days d =
         sys_days{ year_month_day{ year(l.year), month(unsigned(l.month)), day(unsigned(l.day)) } } + days(n);
     const year_month_day ymd{ d };
-    LocalDateTime r = l;
-    r.year = int(ymd.year());
-    r.month = int(unsigned(ymd.month()));
-    r.day = int(unsigned(ymd.day()));
-    return r;
+    LocalDateTime time = l;
+    time.year = int(ymd.year());
+    time.month = int(unsigned(ymd.month()));
+    time.day = int(unsigned(ymd.day()));
+    return time;
 }
 
 std::optional<TimePoint> LocalTime::parse(std::string_view text)
@@ -98,16 +98,16 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
         text.remove_suffix(1);
     }
 
-    LocalDateTime l;
+    LocalDateTime time;
 
     if (text.size() < 16 || text[4] != '-' || text[7] != '-' || (text[10] != 'T' && text[10] != ' ') || text[13] != ':')
     {
         return std::nullopt;
     }
 
-    if (!Text::fixedDigits(text, 0, 4, &l.year) || !Text::fixedDigits(text, 5, 2, &l.month) ||
-        !Text::fixedDigits(text, 8, 2, &l.day) || !Text::fixedDigits(text, 11, 2, &l.hour) ||
-        !Text::fixedDigits(text, 14, 2, &l.minute))
+    if (!Text::fixedDigits(text, 0, 4, &time.year) || !Text::fixedDigits(text, 5, 2, &time.month) ||
+        !Text::fixedDigits(text, 8, 2, &time.day) || !Text::fixedDigits(text, 11, 2, &time.hour) ||
+        !Text::fixedDigits(text, 14, 2, &time.minute))
     {
         return std::nullopt;
     }
@@ -116,7 +116,7 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
 
     if (i < text.size() && text[i] == ':')
     {
-        if (!Text::fixedDigits(text, i + 1, 2, &l.second))
+        if (!Text::fixedDigits(text, i + 1, 2, &time.second))
         {
             return std::nullopt;
         }
@@ -140,8 +140,8 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
         }
     }
 
-    if (l.hour > 23 || l.minute > 59 || l.second > 59 ||
-        !year_month_day{ year(l.year), month(unsigned(l.month)), day(unsigned(l.day)) }.ok())
+    if (time.hour > 23 || time.minute > 59 || time.second > 59 ||
+        !year_month_day{ year(time.year), month(unsigned(time.month)), day(unsigned(time.day)) }.ok())
     {
         return std::nullopt;
     }
@@ -150,13 +150,13 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
 
     if (zone.empty())
     {
-        return toUtc(l);
+        return toUtc(time);
     }
 
     // An absolute time: let Time do the offset (it wants seconds and an offset with a colon).
     std::string iso(text.substr(0, 10));
     char buf[16];
-    std::snprintf(buf, sizeof buf, "T%02d:%02d:%02d", l.hour, l.minute, l.second);
+    std::snprintf(buf, sizeof buf, "T%02d:%02d:%02d", time.hour, time.minute, time.second);
     iso += buf;
 
     if (zone.size() == 5 && (zone[0] == '+' || zone[0] == '-'))
@@ -173,9 +173,9 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
 
 std::string LocalTime::text(TimePoint t)
 {
-    const LocalDateTime l = fromUtc(t);
+    const LocalDateTime time = fromUtc(t);
     char out[64];
-    std::snprintf(out, sizeof out, "%04d-%02d-%02d %02d:%02d", l.year, l.month, l.day, l.hour, l.minute);
+    std::snprintf(out, sizeof out, "%04d-%02d-%02d %02d:%02d", time.year, time.month, time.day, time.hour, time.minute);
     return out;
 }
 

@@ -8,12 +8,12 @@ namespace updraft::code_edit
 
 ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
 {
-    Loaded l;
-    l.eol = whenNoLines;
-    const auto refuse = [&l](const QString& why)
+    Loaded loaded;
+    loaded.eol = whenNoLines;
+    const auto refuse = [&loaded](const QString& why)
     {
-        l.error = why;
-        return l;
+        loaded.error = why;
+        return loaded;
     };
 
     if (file.size() > kMaxOpen)
@@ -26,8 +26,8 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
         return refuse(QStringLiteral("It is UTF-16 text. Save it as UTF-8 first."));
     }
 
-    l.bom = file.startsWith("\xEF\xBB\xBF");
-    const QByteArray body = l.bom ? file.mid(3) : file;
+    loaded.bom = file.startsWith("\xEF\xBB\xBF");
+    const QByteArray body = loaded.bom ? file.mid(3) : file;
     QStringDecoder decoder(QStringDecoder::Utf8,
                            QStringDecoder::Flag::Stateless | QStringDecoder::Flag::ConvertInitialBom);
     QString text = decoder(body);
@@ -43,17 +43,18 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
 
     if (crlf + lf + cr > 0)
     {
-        l.eol = crlf > lf + cr ? Eol::Crlf : Eol::Lf;
+        loaded.eol = crlf > lf + cr ? Eol::Crlf : Eol::Lf;
     }
 
     text.replace(QLatin1String("\r\n"), QLatin1String("\n")).replace(u'\r', u'\n');
 
     if ((crlf > 0) + (lf > 0) + (cr > 0) > 1 || cr > 0)
     {
-        l.note = QStringLiteral("Its lines ended in different ways; now they all end in %1.").arg(eolName(l.eol));
+        loaded.note =
+            QStringLiteral("Its lines ended in different ways; now they all end in %1.").arg(eolName(loaded.eol));
     }
 
-    l.text = text;
+    loaded.text = text;
     // the few characters a text document keeps for itself would come back as something else
     const QTextDocument doc(text);
     QByteArray plain = body;
@@ -64,7 +65,7 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
         return refuse(QStringLiteral("It holds characters this editor can't keep (such as U+2029)."));
     }
 
-    return l;
+    return loaded;
 }
 
 // toRawText, not toPlainText: the latter turns no-break spaces into spaces and line separators into new lines.

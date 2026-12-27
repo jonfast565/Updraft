@@ -22,8 +22,8 @@ using publish::Destination;
 
 CommandLine CatalogCommand::options()
 {
-    CommandLine p("updraftctl catalog", "The software a fleet offers: catalog.json beside channels.json");
-    p.add({ "server", "url", "This fleet server approves and publishes, for an admin who is signed in", "" })
+    CommandLine line("updraftctl catalog", "The software a fleet offers: catalog.json beside channels.json");
+    line.add({ "server", "url", "This fleet server approves and publishes, for an admin who is signed in", "" })
         .add(
         {
             "fleet-token-file", "file", "File (- = standard input) with the token for --server (default: your sign-in)",
@@ -81,25 +81,25 @@ CommandLine CatalogCommand::options()
         .positionals(
             1, 4,
             "show | grant PACKAGE | withdraw PACKAGE | set PACKAGE | remove PACKAGE | category ID NAME | remove-category ID | collection ID NAME [PACKAGE,...] | remove-collection ID | expire DAYS|never | approve-again");
-    TrustOption::add(&p);
-    return p;
+    TrustOption::add(&line);
+    return line;
 }
 
 int CatalogCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return CatalogEdit::usage(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << p.helpText();
+        std::cout << line.helpText();
         return CatalogEdit::kOk;
     }
 
-    return CatalogEdit(p).run();
+    return CatalogEdit(line).run();
 }

@@ -20,21 +20,21 @@ class TstOwnParts
 public:
     void whereTheyAre()
     {
-        OwnPartsMachine m(OwnParts::kConsole);
+        OwnPartsMachine machine(OwnParts::kConsole);
         const auto where = [&](const char* id)
         {
-            return OwnParts::place(*OwnParts::find(id), m.cfg);
+            return OwnParts::place(*OwnParts::find(id), machine.cfg);
         };
 
-        CHECK_EQ(where(OwnParts::kWindow)->dir, m.cfg.ownUpdate.dir + "/window");
-        CHECK_EQ(where(OwnParts::kConsole)->dir, m.cfg.system.appDirAdmin + "/updraft-fleet");
-        CHECK_EQ(where(OwnParts::kServer)->dir, m.cfg.system.appDirAdmin + "/updraft-fleet-server");
+        CHECK_EQ(where(OwnParts::kWindow)->dir, machine.cfg.ownUpdate.dir + "/window");
+        CHECK_EQ(where(OwnParts::kConsole)->dir, machine.cfg.system.appDirAdmin + "/updraft-fleet");
+        CHECK_EQ(where(OwnParts::kServer)->dir, machine.cfg.system.appDirAdmin + "/updraft-fleet-server");
         CHECK(!where(OwnParts::kConsole)->here());
-        REQUIRE(writeFile(m.dir() + "/version", "1.2.0\n"));
+        REQUIRE(writeFile(machine.dir() + "/version", "1.2.0\n"));
         CHECK_EQ(where(OwnParts::kConsole)->version, "1.2.0");
-        REQUIRE(writeFile(m.dir() + "/version", "newest")); // not a version: as if there were none
+        REQUIRE(writeFile(machine.dir() + "/version", "newest")); // not a version: as if there were none
         CHECK(!where(OwnParts::kConsole)->here());
-        m.cfg.scope = Scope::User;
+        machine.cfg.scope = Scope::User;
         CHECK(!where(OwnParts::kConsole));
         CHECK(!where(OwnParts::kServer));
         CHECK(OwnParts::find("updraft") == nullptr);
@@ -42,16 +42,16 @@ public:
 
     void onWindowsTheRegistrySays()
     {
-        OwnPartsMachine m(OwnParts::kConsole);
-        m.cfg.platform = "windows-x64";
+        OwnPartsMachine machine(OwnParts::kConsole);
+        machine.cfg.platform = "windows-x64";
         const auto where = [&](const char* id)
         {
-            return OwnParts::place(*OwnParts::find(id), m.cfg);
+            return OwnParts::place(*OwnParts::find(id), machine.cfg);
         };
 
         CHECK(!where(OwnParts::kWindow)); // it comes with the agent
         std::string why;
-        const auto registry = updraft::uds::Registry::open(m.cfg.system.sysRoot, &why);
+        const auto registry = updraft::uds::Registry::open(machine.cfg.system.sysRoot, &why);
         REQUIRE_MESSAGE(registry, why);
         const auto say = [&](const char* key, const std::string& value)
         {
@@ -71,130 +71,130 @@ public:
     // One that somebody installed by hand is found, and gets the next version.
     void oneThatIsHereIsKeptUpToDate()
     {
-        OwnPartsMachine m(OwnParts::kConsole);
-        m.byHand("1.0.0");
-        m.release("2.0.0");
-        m.f.setPolicy(1, "2.0.0");
-        m.start();
-        CHECK_EQ(m.at("version"), "1.0.0\n"); // nobody granted it
-        m.f.offer(m.id(), Fixture::release());
-        REQUIRE(runUntilIdle(*m.e));
-        CHECK_EQ(m.at("version"), "2.0.0");
-        CHECK_EQ(m.installed(), "2.0.0");
-        m.start();
-        CHECK_EQ(m.installed(), "2.0.0");
+        OwnPartsMachine machine(OwnParts::kConsole);
+        machine.byHand("1.0.0");
+        machine.release("2.0.0");
+        machine.f.setPolicy(1, "2.0.0");
+        machine.start();
+        CHECK_EQ(machine.at("version"), "1.0.0\n"); // nobody granted it
+        machine.f.offer(machine.id(), Fixture::release());
+        REQUIRE(runUntilIdle(*machine.e));
+        CHECK_EQ(machine.at("version"), "2.0.0");
+        CHECK_EQ(machine.installed(), "2.0.0");
+        machine.start();
+        CHECK_EQ(machine.installed(), "2.0.0");
     }
 
     void oneThatIsNotHereStaysAway()
     {
-        OwnPartsMachine m(OwnParts::kConsole);
-        m.release("2.0.0");
-        m.f.setPolicy(1, "2.0.0");
-        m.f.offer(m.id(), Fixture::release());
-        m.start();
-        CHECK(!fs::exists(m.dir()));
+        OwnPartsMachine machine(OwnParts::kConsole);
+        machine.release("2.0.0");
+        machine.f.setPolicy(1, "2.0.0");
+        machine.f.offer(machine.id(), Fixture::release());
+        machine.start();
+        CHECK(!fs::exists(machine.dir()));
         std::string why;
-        REQUIRE_MESSAGE(m.e->install(m.id(), "2.0.0", &why), why); // somebody chose it
+        REQUIRE_MESSAGE(machine.e->install(machine.id(), "2.0.0", &why), why); // somebody chose it
         const auto done = [&]
         {
-            return !m.e->busy();
+            return !machine.e->busy();
         };
 
         REQUIRE(updraft::test::Wait::waitFor(done, 30000));
-        CHECK_EQ(m.at("version"), "2.0.0"); // where it is looked for from then on
+        CHECK_EQ(machine.at("version"), "2.0.0"); // where it is looked for from then on
     }
 
     void theOwnersNo()
     {
-        OwnPartsMachine m(OwnParts::kConsole);
-        m.byHand("1.0.0");
-        m.release("2.0.0");
-        m.f.setPolicy(1, "2.0.0");
-        m.f.offer(m.id(), Fixture::release());
-        m.cfg.ownUpdate.enabled = false;
-        m.start();
-        CHECK_EQ(m.at("version"), "1.0.0\n");
+        OwnPartsMachine machine(OwnParts::kConsole);
+        machine.byHand("1.0.0");
+        machine.release("2.0.0");
+        machine.f.setPolicy(1, "2.0.0");
+        machine.f.offer(machine.id(), Fixture::release());
+        machine.cfg.ownUpdate.enabled = false;
+        machine.start();
+        CHECK_EQ(machine.at("version"), "1.0.0\n");
     }
 
     void anOpenOneWaits()
     {
-        OwnPartsMachine m(OwnParts::kConsole);
-        m.byHand("1.0.0");
-        m.release("2.0.0");
-        m.f.setPolicy(1, "2.0.0");
-        m.f.offer(m.id(), Fixture::release());
+        OwnPartsMachine machine(OwnParts::kConsole);
+        machine.byHand("1.0.0");
+        machine.release("2.0.0");
+        machine.f.setPolicy(1, "2.0.0");
+        machine.f.offer(machine.id(), Fixture::release());
 
         {
-            const OwnPartsRunning open(m.program(), false);
-            UPDRAFT_TRY(OpenPrograms::under(m.dir()), 5000);
-            m.start();
-            CHECK_EQ(m.held(), "in-use");
-            CHECK_EQ(m.at("version"), "1.0.0\n");
+            const OwnPartsRunning open(machine.program(), false);
+            UPDRAFT_TRY(OpenPrograms::under(machine.dir()), 5000);
+            machine.start();
+            CHECK_EQ(machine.held(), "in-use");
+            CHECK_EQ(machine.at("version"), "1.0.0\n");
         }
 
-        UPDRAFT_TRY_COMPARE(m.installed(), std::string("2.0.0"), 20000);
-        CHECK_EQ(m.at("version"), "2.0.0");
-        CHECK_EQ(m.opened, 0); // whoever closed the console opens it again
+        UPDRAFT_TRY_COMPARE(machine.installed(), std::string("2.0.0"), 20000);
+        CHECK_EQ(machine.at("version"), "2.0.0");
+        CHECK_EQ(machine.opened, 0); // whoever closed the console opens it again
     }
 
     // The window closes itself for its update, so it comes back by itself.
     void theWindowComesBack()
     {
-        OwnPartsMachine m(OwnParts::kWindow);
-        m.byHand("1.0.0");
-        m.release("2.0.0");
-        m.f.setPolicy(1, "2.0.0");
-        m.f.offer(m.id(), Fixture::release());
+        OwnPartsMachine machine(OwnParts::kWindow);
+        machine.byHand("1.0.0");
+        machine.release("2.0.0");
+        machine.f.setPolicy(1, "2.0.0");
+        machine.f.offer(machine.id(), Fixture::release());
 
         {
-            const OwnPartsRunning open(m.program(), false);
-            UPDRAFT_TRY(OpenPrograms::under(m.dir()), 5000);
-            m.start();
-            CHECK_EQ(m.held(), "in-use");
+            const OwnPartsRunning open(machine.program(), false);
+            UPDRAFT_TRY(OpenPrograms::under(machine.dir()), 5000);
+            machine.start();
+            CHECK_EQ(machine.held(), "in-use");
         }
 
-        UPDRAFT_TRY_COMPARE(m.installed(), std::string("2.0.0"), 20000);
-        UPDRAFT_TRY_COMPARE(m.opened, 1, 10000);
-        m.start();
-        CHECK_EQ(m.opened, 1);
+        UPDRAFT_TRY_COMPARE(machine.installed(), std::string("2.0.0"), 20000);
+        UPDRAFT_TRY_COMPARE(machine.opened, 1, 10000);
+        machine.start();
+        CHECK_EQ(machine.opened, 1);
     }
 
     void aServerThatDoesNotStayUpGoesBack()
     {
-        OwnPartsMachine m(OwnParts::kServer);
-        m.byHand("1.0.0");
-        m.release("1.0.0");
-        m.release("2.0.0");
-        m.release("3.0.0", "0"); // ends as soon as it is started
-        m.f.offer(m.id(), Fixture::release());
-        const OwnPartsRunning service(m.program(), true);
-        UPDRAFT_TRY(OpenPrograms::under(m.dir()), 5000);
-        m.f.setPolicy(1, "2.0.0");
-        m.start();
-        CHECK_EQ(m.installed(), "2.0.0");
-        m.f.setPolicy(2, "3.0.0");
-        REQUIRE(runUntilIdle(*m.e));
-        UPDRAFT_TRY_COMPARE(m.installed(), std::string("2.0.0"), 20000);
-        CHECK_EQ(m.at("version"), "2.0.0");
-        CHECK_EQ(m.at("bin/lasts"), "60000");
-        REQUIRE(runUntilIdle(*m.e)); // the next check does not try it again
-        CHECK_EQ(m.installed(), "2.0.0");
-        CHECK_EQ(m.at("version"), "2.0.0");
+        OwnPartsMachine machine(OwnParts::kServer);
+        machine.byHand("1.0.0");
+        machine.release("1.0.0");
+        machine.release("2.0.0");
+        machine.release("3.0.0", "0"); // ends as soon as it is started
+        machine.f.offer(machine.id(), Fixture::release());
+        const OwnPartsRunning service(machine.program(), true);
+        UPDRAFT_TRY(OpenPrograms::under(machine.dir()), 5000);
+        machine.f.setPolicy(1, "2.0.0");
+        machine.start();
+        CHECK_EQ(machine.installed(), "2.0.0");
+        machine.f.setPolicy(2, "3.0.0");
+        REQUIRE(runUntilIdle(*machine.e));
+        UPDRAFT_TRY_COMPARE(machine.installed(), std::string("2.0.0"), 20000);
+        CHECK_EQ(machine.at("version"), "2.0.0");
+        CHECK_EQ(machine.at("bin/lasts"), "60000");
+        REQUIRE(runUntilIdle(*machine.e)); // the next check does not try it again
+        CHECK_EQ(machine.installed(), "2.0.0");
+        CHECK_EQ(machine.at("version"), "2.0.0");
     }
 
     // Its files are here, but nobody made a service of it: there is nothing to wait for.
     void aServerThatDidNotRun()
     {
-        OwnPartsMachine m(OwnParts::kServer);
-        m.byHand("1.0.0");
-        m.release("2.0.0", "0");
-        m.f.setPolicy(1, "2.0.0");
-        m.f.offer(m.id(), Fixture::release());
-        m.start();
-        CHECK_EQ(m.installed(), "2.0.0");
-        CHECK_EQ(m.e->portalRemove(m.id()),
+        OwnPartsMachine machine(OwnParts::kServer);
+        machine.byHand("1.0.0");
+        machine.release("2.0.0", "0");
+        machine.f.setPolicy(1, "2.0.0");
+        machine.f.offer(machine.id(), Fixture::release());
+        machine.start();
+        CHECK_EQ(machine.installed(), "2.0.0");
+        CHECK_EQ(machine.e->portalRemove(machine.id()),
                  "required"); // whoever sits there doesn't take the server from the whole fleet
-        CHECK_EQ(m.installed(), "2.0.0");
+        CHECK_EQ(machine.installed(), "2.0.0");
     }
 
     void theWindowIsFoundBesideTheAgent()

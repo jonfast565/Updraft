@@ -42,21 +42,21 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             why.clear();
-            const auto e = SettingsEdit::parse(mutate(rng, seed), &why);
+            const auto edit = SettingsEdit::parse(mutate(rng, seed), &why);
 
-            if (!e)
+            if (!edit)
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
-            REQUIRE(SettingsEdit::parse(e->dump(), &why)->dump() == e->dump());
+            REQUIRE(SettingsEdit::parse(edit->dump(), &why)->dump() == edit->dump());
             const auto isAccepted = [](const Json&, std::string*)
             {
                 return true;
             };
 
-            const auto text = OwnSettings::apply(own.dump(), SettingsKeeper(), *e, { isAccepted }, &why);
+            const auto text = OwnSettings::apply(own.dump(), SettingsKeeper(), *edit, { isAccepted }, &why);
 
             if (!text)
             {
@@ -82,16 +82,16 @@ public:
             R"([{"name":"a","kind":"http","host":"h","file":"/x.raw","days":["mon"],"start":"22:00","serve":{"enabled":true,"bind":"10.0.0.1"},"from":["http://a"],"package":{"name":"p"}},"text",5,null])";
         for (int i = 0; i < kTextIters / 3; ++i)
         {
-            const auto v = Json::parse(mutate(rng, seed));
+            const auto parsed = Json::parse(mutate(rng, seed));
 
-            if (!v)
+            if (!parsed)
             {
                 continue;
             }
 
             for (const auto* e : LocalSettings::all())
             {
-                for (const Json& value : { *v, (*v)[0], (*v)[1], (*v)[2] })
+                for (const Json& value : { *parsed, (*parsed)[0], (*parsed)[1], (*parsed)[2] })
                 {
                     SettingEditor form(*e, LocalSettings::shown(e->path, value));
                     form.add();
@@ -129,32 +129,33 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto j = Json::parse(mutate(rng, seed));
-            const auto r = j ? SystemReport::read(*j) : std::nullopt;
+            const auto parsed = Json::parse(mutate(rng, seed));
+            const auto report = parsed ? SystemReport::read(*parsed) : std::nullopt;
 
-            if (!r)
+            if (!report)
             {
                 continue;
             }
 
             ++taken;
-            REQUIRE((r->states.size() <= SystemReport::kMostStates && r->events.size() <= SystemReport::kMostEvents));
+            REQUIRE((report->states.size() <= SystemReport::kMostStates &&
+                     report->events.size() <= SystemReport::kMostEvents));
 
-            for (const auto& [id, state] : r->states)
+            for (const auto& [id, state] : report->states)
             {
                 REQUIRE((SystemReport::validId(id) && state.why.size() <= 3 * SystemReport::kMostWhy));
                 SystemWords::name(id);
                 SystemWords::line(state);
             }
 
-            for (const auto& e : r->events)
+            for (const auto& e : report->events)
             {
                 REQUIRE((SystemReport::validId(e.id) && SystemReport::tells(e.what)));
             }
 
-            const auto again = SystemReport::read(r->toJson());
-            REQUIRE((again && again->toJson().dump() == r->toJson().dump()));
-            r->facts();
+            const auto again = SystemReport::read(report->toJson());
+            REQUIRE((again && again->toJson().dump() == report->toJson().dump()));
+            report->facts();
         }
 
         REQUIRE(taken > 0);
@@ -174,17 +175,17 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto v = Json::parse(mutate(rng, seed));
+            const auto parsed = Json::parse(mutate(rng, seed));
 
-            if (!v)
+            if (!parsed)
             {
                 continue;
             }
 
             why.clear();
-            const auto s = SystemItems::parse(*v, &why);
+            const auto items = SystemItems::parse(*parsed, &why);
 
-            if (!s)
+            if (!items)
             {
                 REQUIRE(!why.empty());
                 continue;
@@ -192,7 +193,7 @@ public:
 
             ++read;
 
-            for (const SystemItem& item : s->items)
+            for (const SystemItem& item : items->items)
             {
                 if (item.kind == SystemItem::Kind::File)
                 {
@@ -213,12 +214,12 @@ public:
     void aDamagedRecordIsNoTrouble()
     {
         test::Random rng(0x5E74);
-        SystemRecord r;
+        SystemRecord record;
         SystemItem item;
         item.name = "firewall";
-        r.begin(item, false, 1000);
-        r.mayPutBack("firewall", 1001);
-        const std::string seed = r.dump();
+        record.begin(item, false, 1000);
+        record.mayPutBack("firewall", 1001);
+        const std::string seed = record.dump();
         REQUIRE(!seed.empty());
 
         for (int i = 0; i < kTextIters; ++i)

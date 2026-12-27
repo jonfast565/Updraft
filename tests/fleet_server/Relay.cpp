@@ -35,54 +35,54 @@ bool Relay::init()
         return false;
     }
 
-    fleet::Command c;
-    c.id = "cmd-script";
-    c.serial = 1;
-    c.issued = base::Time::now() - std::chrono::minutes(1);
-    c.expires = base::Time::now() + std::chrono::hours(1);
-    c.action = fleet::CommandAction::RunScript;
-    c.script.interpreter = "sh";
-    c.script.body = "echo hi\n";
-    c.machines = { kMachine };
-    return q->enqueue(test::SealedScripts::sign(c, test::Operator("", {})), base::Time::now(), &id).empty();
+    fleet::Command command;
+    command.id = "cmd-script";
+    command.serial = 1;
+    command.issued = base::Time::now() - std::chrono::minutes(1);
+    command.expires = base::Time::now() + std::chrono::hours(1);
+    command.action = fleet::CommandAction::RunScript;
+    command.script.interpreter = "sh";
+    command.script.body = "echo hi\n";
+    command.machines = { kMachine };
+    return q->enqueue(test::SealedScripts::sign(command, test::Operator("", {})), base::Time::now(), &id).empty();
 }
 
 std::string Relay::add(fleet::CommandAction action, std::int64_t serial, const std::string& product,
                        const std::string& version) const
 {
-    fleet::Command c;
-    c.id = "cmd-" + std::to_string(serial);
-    c.serial = serial;
-    c.issued = base::Time::now() - std::chrono::minutes(1);
-    c.expires = base::Time::now() + std::chrono::hours(1);
-    c.action = action;
-    c.product = product;
-    c.version = version;
-    c.machines = { kMachine };
+    fleet::Command command;
+    command.id = "cmd-" + std::to_string(serial);
+    command.serial = serial;
+    command.issued = base::Time::now() - std::chrono::minutes(1);
+    command.expires = base::Time::now() + std::chrono::hours(1);
+    command.action = action;
+    command.product = product;
+    command.version = version;
+    command.machines = { kMachine };
     std::string out;
-    q->enqueue(test::SealedScripts::sign(c, test::Operator("", {})), base::Time::now(), &out);
+    q->enqueue(test::SealedScripts::sign(command, test::Operator("", {})), base::Time::now(), &out);
     return out;
 }
 
 bool Relay::result(const std::string& command, const std::string& outcome, bool final, const std::string& now) const
 {
-    updraft::base::Json o;
-    o.set("type", "command_result")
+    updraft::base::Json json;
+    json.set("type", "command_result")
         .set("machine", kMachine)
         .set("command", command)
         .set("outcome", outcome)
         .set("code", final ? "" : "started");
-    return q->storeResult(o, now);
+    return q->storeResult(json, now);
 }
 
 bool Relay::chunk(std::int64_t seq, const std::string& stream, const std::string& data) const
 {
-    updraft::base::Json o;
-    o.set("type", "command_output")
+    updraft::base::Json json;
+    json.set("type", "command_output")
         .set("machine", kMachine)
         .set("command", id)
         .set("seq", seq)
         .set("stream", stream)
         .set("data", data);
-    return q->storeOutput(o, "2026-12-20T10:00:00Z");
+    return q->storeOutput(json, "2026-12-20T10:00:00Z");
 }

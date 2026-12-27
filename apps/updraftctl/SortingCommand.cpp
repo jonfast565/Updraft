@@ -38,8 +38,8 @@ const char* const kText =
 
 CommandLine SortingCommand::options()
 {
-    CommandLine p("updraftctl fleet", "Categories of machines, and smart groups");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet", "Categories of machines, and smart groups");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -51,7 +51,7 @@ CommandLine SortingCommand::options()
         .add({ "tag", "tag", "category set, unset: the machines that have this tag (repeatable)", "", {}, true })
         .add({ "where", "condition", "The machines this condition holds for; smart-group save: its condition", "" })
         .positionals(1, 3, "category|smart-group [save|remove|set|unset ID]");
-    return p;
+    return line;
 }
 
 // The object of `list` with this id, added when it is missing.
@@ -122,34 +122,34 @@ int SortingCommand::fail(const std::string& why)
 
 int SortingCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p = options();
+    CommandLine line = options();
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (!FleetCommand::completeIds(&p, { "machine" }, &why))
+    if (!FleetCommand::completeIds(&line, { "machine" }, &why))
     {
         return fail(why);
     }
 
-    const SortingCommand c(p);
-    return p.positional()[0] == "category" ? c.category() : c.smartGroup();
+    const SortingCommand command(line);
+    return line.positional()[0] == "category" ? command.category() : command.smartGroup();
 }
 
 std::optional<Json> SortingCommand::call(const std::string& method, const std::string& path, const Json& body,
@@ -235,14 +235,14 @@ int SortingCommand::category() const
 int SortingCommand::showCategories() const
 {
     std::string why;
-    const auto r = call("GET", kCategories, {}, &why);
+    const auto answer = call("GET", kCategories, {}, &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    for (const Json& c : (*r)["categories"].array())
+    for (const Json& c : (*answer)["categories"].array())
     {
         std::cout << c["id"].asString() << "   " << c["name"].asString()
                   << (c["values"].size() == 0 ? "   (no values yet)\n" : "\n");
@@ -250,11 +250,12 @@ int SortingCommand::showCategories() const
         for (const Json& v : c["values"].array())
         {
             const std::string tag = c["id"].asString() + "." + v["id"].asString();
-            std::cout << "  " << tag << "   " << v["name"].asString() << "   " << (*r)["machines"][tag].asInt() << "\n";
+            std::cout << "  " << tag << "   " << v["name"].asString() << "   " << (*answer)["machines"][tag].asInt()
+                      << "\n";
         }
     }
 
-    for (const auto& [tag, n] : (*r)["loose"].object())
+    for (const auto& [tag, n] : (*answer)["loose"].object())
     {
         std::cout << "only a tag, on " << n.asInt() << ": " << tag << "   (updraftctl fleet category save " << tag
                   << " makes it a value)\n";
@@ -342,16 +343,16 @@ int SortingCommand::setValue(const std::string& id, const std::string& value) co
     if (ids.empty())
     {
         const std::string server = m_p.value("server");
-        const auto r = FleetCommand::find(
+        const auto found = FleetCommand::find(
             server, FleetCommand::tokenFor(server, m_p.value("token-file")),
             m_p.isSet("where") ? m_p.value("where") : MachineTags::condition(m_p.values("tag")), &why);
 
-        if (!r)
+        if (!found)
         {
             return fail(why);
         }
 
-        for (const Json& m : (*r)["machines"].array())
+        for (const Json& m : (*found)["machines"].array())
         {
             ids.push_back(m["id"].asString());
         }
@@ -403,19 +404,19 @@ int SortingCommand::smartGroup() const
 int SortingCommand::showGroups() const
 {
     std::string why;
-    const auto r = call("GET", kGroups, {}, &why);
+    const auto answer = call("GET", kGroups, {}, &why);
 
-    if (!r)
+    if (!answer)
     {
         return fail(why);
     }
 
-    if ((*r)["groups"].size() == 0)
+    if ((*answer)["groups"].size() == 0)
     {
         std::cout << "no smart groups\n";
     }
 
-    for (const Json& g : (*r)["groups"].array())
+    for (const Json& g : (*answer)["groups"].array())
     {
         std::cout << g["id"].asString() << "   " << g["name"].asString() << "   " << g["where"].asString() << "\n";
     }

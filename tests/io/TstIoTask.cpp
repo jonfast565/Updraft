@@ -25,9 +25,9 @@ Task<int> sleepThen(Scheduler& s, std::chrono::milliseconds d, int v, std::strin
 
 Task<int> sum(Scheduler& s, std::string* trace)
 {
-    const int a = co_await sleepThen(s, 20ms, 1, trace);
-    const int b = co_await sleepThen(s, 5ms, 2, trace);
-    co_return a + b;
+    const int currentSleepThen = co_await sleepThen(s, 20ms, 1, trace);
+    const int otherSleepThen = co_await sleepThen(s, 5ms, 2, trace);
+    co_return currentSleepThen + otherSleepThen;
 }
 
 Task<void> throwsAfter(Scheduler& s)
@@ -53,9 +53,9 @@ Task<std::string> catches(Scheduler& s)
 Task<std::string> get(FakeHttp& http, Scheduler& s, std::string url, bool* after,
                       std::size_t cap = Fetch::kDefaultMaxBody)
 {
-    HttpRequest r;
-    r.url = std::move(url);
-    FetchResult res = co_await Fetch(http, s, r, cap);
+    HttpRequest request;
+    request.url = std::move(url);
+    FetchResult res = co_await Fetch(http, s, request, cap);
     *after = true;
     co_return res.ok() ? std::to_string(res.response.status) + ":" + res.body : "error:" + res.error->message;
 }
@@ -69,14 +69,14 @@ public:
     {
         EventLoop loop;
         std::string trace;
-        Task<int> t = sum(loop, &trace);
-        REQUIRE(!t.done()); // lazy: nothing runs before start()
+        Task<int> task = sum(loop, &trace);
+        REQUIRE(!task.done()); // lazy: nothing runs before start()
         const auto err = [&]
         {
             loop.stop();
         };
 
-        t.start(err);
+        task.start(err);
         const auto callback = [&]
         {
             loop.stop();
@@ -84,23 +84,23 @@ public:
 
         loop.after(5s, callback);
         loop.run();
-        REQUIRE(t.done());
-        UPDRAFT_COMPARE(t.result(), 3);
+        REQUIRE(task.done());
+        UPDRAFT_COMPARE(task.result(), 3);
         UPDRAFT_COMPARE(trace, std::string("12"));
     }
 
     void exceptionsReachTheAwaiter()
     {
         EventLoop loop;
-        Task<std::string> t = catches(loop);
+        Task<std::string> task = catches(loop);
         const auto err = [&]
         {
             loop.stop();
         };
 
-        t.start(err);
+        task.start(err);
         loop.run();
-        UPDRAFT_COMPARE(t.result(), std::string("caught boom"));
+        UPDRAFT_COMPARE(task.result(), std::string("caught boom"));
         Task<void> bare = throwsAfter(loop);
         const auto stopLoop = [&]
         {
@@ -221,18 +221,18 @@ public:
         EventLoop loop;
         FakeHttp http;
         bool after = false;
-        Task<std::string> t = get(http, loop, "https://example.com/a", &after);
+        Task<std::string> task = get(http, loop, "https://example.com/a", &after);
         const auto err = [&]
         {
             loop.stop();
         };
 
-        t.start(err);
+        task.start(err);
         UPDRAFT_COMPARE(http.urls.size(), std::size_t(1));
         http.complete("hello");
         REQUIRE(!after); // not resumed inside the backend's callback
         loop.run();
-        UPDRAFT_COMPARE(t.result(), std::string("200:hello"));
+        UPDRAFT_COMPARE(task.result(), std::string("200:hello"));
     }
 
     void fetchCapsTheBody()
@@ -240,16 +240,16 @@ public:
         EventLoop loop;
         FakeHttp http;
         bool after = false;
-        Task<std::string> t = get(http, loop, "https://example.com/big", &after, 4);
+        Task<std::string> task = get(http, loop, "https://example.com/big", &after, 4);
         const auto err = [&]
         {
             loop.stop();
         };
 
-        t.start(err);
+        task.start(err);
         http.complete("too long");
         loop.run();
-        REQUIRE(t.result().starts_with("error:the response is larger than 4"));
+        REQUIRE(task.result().starts_with("error:the response is larger than 4"));
     }
 
     void destroyingAFetchingTaskAbortsTheCall()
@@ -257,10 +257,10 @@ public:
         EventLoop loop;
         FakeHttp http;
         bool after = false;
-        auto t = std::make_unique<Task<std::string>>(get(http, loop, "https://example.com/slow", &after));
-        t->start();
+        auto text = std::make_unique<Task<std::string>>(get(http, loop, "https://example.com/slow", &after));
+        text->start();
         const auto call = http.last;
-        t.reset();
+        text.reset();
         REQUIRE(call->aborted);
         REQUIRE(!after);
     }
@@ -271,10 +271,10 @@ public:
         EventLoop loop;
         FakeHttp http;
         bool after = false;
-        auto t = std::make_unique<Task<std::string>>(get(http, loop, "https://example.com/x", &after));
-        t->start();
+        auto text = std::make_unique<Task<std::string>>(get(http, loop, "https://example.com/x", &after));
+        text->start();
         http.complete("late");
-        t.reset();
+        text.reset();
         const auto callback = [&]
         {
             loop.stop();

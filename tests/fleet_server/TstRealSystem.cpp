@@ -36,22 +36,22 @@ class TstRealSystem
 
         static base::Process::Outcome run(const std::string& line, int timeoutMs)
         {
-            base::Process::Options o;
-            o.timeoutMs = timeoutMs;
-            o.captureStderr = true;
-            return base::Process::run("/bin/sh", { "-c", line }, o);
+            base::Process::Options options;
+            options.timeoutMs = timeoutMs;
+            options.captureStderr = true;
+            return base::Process::run("/bin/sh", { "-c", line }, options);
         }
 
         std::string newCode()
         {
-            const auto c = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), sam);
-            const auto a = post("/admin/enrolment/codes",
-                                Json()
-                                    .set("hash", c.hash())
-                                    .set("uses", 1)
-                                    .set("until", base::Time::toIso(base::Time::now() + std::chrono::hours(24))));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-            return c.text();
+            const auto code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), sam);
+            const auto answer = post("/admin/enrolment/codes",
+                                     Json()
+                                         .set("hash", code.hash())
+                                         .set("uses", 1)
+                                         .set("until", base::Time::toIso(base::Time::now() + std::chrono::hours(24))));
+            REQUIRE_MESSAGE(answer.status == 200, answer.text);
+            return code.text();
         }
 
         std::string sh(const std::string& line) const
@@ -136,112 +136,115 @@ public:
             return;
         }
 
-        Machine m(how);
+        Machine machine(how);
         const std::string file = "cat /etc/realtrial.txt";
-        m.set(json(
+        machine.set(json(
             R"j({"system.apply":"keep","system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"new\n"}}})j"));
-        m.join();
+        machine.join();
         const auto isWaiting = [&]
         {
-            return m.waits();
+            return machine.waits();
         };
 
-        REQUIRE_MESSAGE(m.comes(isWaiting, 40),
-                        (m.sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd") + m.agent.get().output));
-        m.sign();
-        m.machine = m.OldBench::machine().machine;
+        REQUIRE_MESSAGE(
+            machine.comes(isWaiting, 40),
+            (machine.sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd") + machine.agent.get().output));
+        machine.sign();
+        machine.machine = machine.OldBench::machine().machine;
         const auto inPlace = [&]
         {
-            return Text::contains(m.how("file:motd"), "in-place");
+            return Text::contains(machine.how("file:motd"), "in-place");
         };
 
-        CHECK_MESSAGE(m.comes(inPlace, 60), m.how("file:motd"));
-        UPDRAFT_COMPARE(m.sh(file), std::string("new"));
+        CHECK_MESSAGE(machine.comes(inPlace, 60), machine.how("file:motd"));
+        UPDRAFT_COMPARE(machine.sh(file), std::string("new"));
         const auto isTrialOver = [&]
         {
-            return !m.settings(m.machine)["seen"]["trial"].asBool();
+            return !machine.settings(machine.machine)["seen"]["trial"].asBool();
         };
 
-        CHECK(m.comes(isTrialOver, 30));
+        CHECK(machine.comes(isTrialOver, 30));
 
-        m.sh("echo by hand | sudo tee /etc/realtrial.txt");
-        m.again();
+        machine.sh("echo by hand | sudo tee /etc/realtrial.txt");
+        machine.again();
         const auto isFileNew = [&]
         {
-            return m.sh(file) == "new";
+            return machine.sh(file) == "new";
         };
 
-        CHECK(m.comes(isFileNew, 30));
+        CHECK(machine.comes(isFileNew, 30));
         const auto isPutBack = [&]
         {
-            return Text::contains(m.changes(), "put-back");
+            return Text::contains(machine.changes(), "put-back");
         };
 
-        CHECK_MESSAGE(m.comes(isPutBack, 30), m.changes());
+        CHECK_MESSAGE(machine.comes(isPutBack, 30), machine.changes());
 
         // Settings that take the way to the server away, and change the file, too: both come back without anybody's
         // help.
-        m.set(json(
+        machine.set(json(
             R"j({"system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"cut off\n"}},"system.services":{"way":{"system":"linux","service":"trialway","state":"off"}}})j"));
         const auto isWaitingAgain = [&]
         {
-            return m.waits();
+            return machine.waits();
         };
 
-        REQUIRE_MESSAGE(m.comes(isWaitingAgain, 20), (m.s->call("GET", "/admin/machine-settings/waiting", m.admin).text +
-                                          m.settings(m.machine).dump()));
-        m.sign();
-        m.again();
+        REQUIRE_MESSAGE(machine.comes(isWaitingAgain, 20),
+                        (machine.s->call("GET", "/admin/machine-settings/waiting", machine.admin).text +
+                         machine.settings(machine.machine).dump()));
+        machine.sign();
+        machine.again();
         const auto isServiceStopped = [&]
         {
-            return m.sh("systemctl is-active trialway") == "inactive";
+            return machine.sh("systemctl is-active trialway") == "inactive";
         };
 
-        CHECK(m.comes(isServiceStopped, 60));
+        CHECK(machine.comes(isServiceStopped, 60));
         const auto isFileCutOff = [&]
         {
-            return m.sh(file) == "cut off";
+            return machine.sh(file) == "cut off";
         };
 
-        CHECK(m.comes(isFileCutOff, 20));
+        CHECK(machine.comes(isFileCutOff, 20));
         // Three starts without the server end the trial. The same settings get a second one, and are then refused for
         // good.
         const auto refused = [&]
         {
-            return m.sh("sudo grep -c \"tries.: 2\" /var/lib/realtrial/state/settings.json") == "1";
+            return machine.sh("sudo grep -c \"tries.: 2\" /var/lib/realtrial/state/settings.json") == "1";
         };
 
         for (int i = 0; i < 12 && !refused(); ++i)
         {
-            m.again();
+            machine.again();
             std::this_thread::sleep_for(std::chrono::seconds(4));
         }
 
         CHECK(refused());
         const auto isServiceBack = [&]
         {
-            return m.sh("systemctl is-active trialway") == "active";
+            return machine.sh("systemctl is-active trialway") == "active";
         };
 
-        CHECK(m.comes(isServiceBack, 10));
+        CHECK(machine.comes(isServiceBack, 10));
         const auto isFileNewAgain = [&]
         {
-            return m.sh(file) == "new";
+            return machine.sh(file) == "new";
         };
 
-        CHECK(m.comes(isFileNewAgain, 30));
+        CHECK(machine.comes(isFileNewAgain, 30));
         const auto isUndone = [&]
         {
-            return Text::contains(m.changes(), "undone");
+            return Text::contains(machine.changes(), "undone");
         };
 
-        CHECK_MESSAGE(m.comes(isUndone, 60), m.changes());
+        CHECK_MESSAGE(machine.comes(isUndone, 60), machine.changes());
         const auto told = [&]
         {
-            return m.settings(m.machine)["seen"]["refused"]["protected"]["final"].asBool();
+            return machine.settings(machine.machine)["seen"]["refused"]["protected"]["final"].asBool();
         };
 
-        CHECK_MESSAGE(m.comes(told, 30), m.settings(m.machine)["seen"].dump()); // and the server knows
+        CHECK_MESSAGE(machine.comes(told, 30),
+                      machine.settings(machine.machine)["seen"].dump()); // and the server knows
     }
 };
 

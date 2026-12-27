@@ -15,14 +15,14 @@ bool RelayServer::start(std::string* err)
         return false;
     }
 
-    http::HttpServer::Options o;
-    o.bindAddress = m_opt.bindAddress;
-    o.port = m_opt.port;
-    o.tlsCert = m_opt.tlsCert;
-    o.tlsKey = m_opt.tlsKey;
-    o.maxRequest = live::Parcel::kMaxText + 16 * 1024;
+    http::HttpServer::Options options;
+    options.bindAddress = m_opt.bindAddress;
+    options.port = m_opt.port;
+    options.tlsCert = m_opt.tlsCert;
+    options.tlsKey = m_opt.tlsKey;
+    options.maxRequest = live::Parcel::kMaxText + 16 * 1024;
 
-    if (!Relay::mayListen(o, err))
+    if (!Relay::mayListen(options, err))
     {
         return false;
     }
@@ -32,7 +32,7 @@ bool RelayServer::start(std::string* err)
         relay.serve(s, r);
     };
 
-    m_http = std::make_unique<http::HttpServer>(o, std::move(onRequest));
+    m_http = std::make_unique<http::HttpServer>(options, std::move(onRequest));
 
     if (m_http->start(err))
     {

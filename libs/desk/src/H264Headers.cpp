@@ -90,81 +90,81 @@ H264Headers::Bits H264Headers::unit(int type, const BitWriter& w)
 
 std::string H264Headers::sequence() const
 {
-    BitWriter w;
-    w.bits(66, 8);   // Baseline
-    w.bits(0xC0, 8); // ... Constrained
-    w.bits(std::uint32_t(m_level), 8);
-    w.ue(0); // its number
-    w.ue(kFrameNumBits - 4);
-    w.ue(2); // pictures are shown in the order they come
-    w.ue(1); // one picture before is kept
-    w.flag(false);
-    w.ue(std::uint32_t(blocksAcross() - 1));
-    w.ue(std::uint32_t(blocksDown() - 1));
-    w.flag(true); // whole frames
-    w.flag(true);
+    BitWriter writer;
+    writer.bits(66, 8);   // Baseline
+    writer.bits(0xC0, 8); // ... Constrained
+    writer.bits(std::uint32_t(m_level), 8);
+    writer.ue(0); // its number
+    writer.ue(kFrameNumBits - 4);
+    writer.ue(2); // pictures are shown in the order they come
+    writer.ue(1); // one picture before is kept
+    writer.flag(false);
+    writer.ue(std::uint32_t(blocksAcross() - 1));
+    writer.ue(std::uint32_t(blocksDown() - 1));
+    writer.flag(true); // whole frames
+    writer.flag(true);
     const int right = (blocksAcross() * 16 - m_width) / 2;
     const int bottom = (blocksDown() * 16 - m_height) / 2;
-    w.flag(right || bottom);
+    writer.flag(right || bottom);
 
     if (right || bottom)
     {
         for (const int cut : { 0, right, 0, bottom })
         {
-            w.ue(std::uint32_t(cut));
+            writer.ue(std::uint32_t(cut));
         }
     }
 
-    w.flag(true); // about colours and order
-    w.bits(0, 2);
-    w.flag(true);
-    w.bits(5, 3);  // any video format
-    w.flag(false); // 16 to 235
-    w.flag(true);
+    writer.flag(true); // about colours and order
+    writer.bits(0, 2);
+    writer.flag(true);
+    writer.bits(5, 3);  // any video format
+    writer.flag(false); // 16 to 235
+    writer.flag(true);
 
     for (int i = 0; i < 3; ++i)
     {
-        w.bits(1, 8); // BT.709
+        writer.bits(1, 8); // BT.709
     }
 
-    w.bits(0, 5); // no chroma place, timing, NAL or VCL rates, or picture structure
-    w.flag(true);
-    w.flag(true);
+    writer.bits(0, 5); // no chroma place, timing, NAL or VCL rates, or picture structure
+    writer.flag(true);
+    writer.flag(true);
 
     for (const std::uint32_t v : { 0u, 0u, 16u, 16u, 0u, 1u })
     {
-        w.ue(v); // nothing reordered: no picture waits for another
+        writer.ue(v); // nothing reordered: no picture waits for another
     }
 
-    w.stop();
-    return unit(7, w).bytes;
+    writer.stop();
+    return unit(7, writer).bytes;
 }
 
 std::string H264Headers::picture() const
 {
-    BitWriter w;
-    w.ue(0);
-    w.ue(0);
-    w.flag(false); // CAVLC
-    w.flag(false);
-    w.ue(0); // one slice group
-    w.ue(0);
-    w.ue(0);
-    w.bits(0, 3); // no weights
-    w.se(kQp - 26);
-    w.se(0);
-    w.se(0);
-    w.flag(true); // slices say how edges are smoothed
-    w.bits(0, 2);
-    w.stop();
-    return unit(8, w).bytes;
+    BitWriter writer;
+    writer.ue(0);
+    writer.ue(0);
+    writer.flag(false); // CAVLC
+    writer.flag(false);
+    writer.ue(0); // one slice group
+    writer.ue(0);
+    writer.ue(0);
+    writer.bits(0, 3); // no weights
+    writer.se(kQp - 26);
+    writer.se(0);
+    writer.se(0);
+    writer.flag(true); // slices say how edges are smoothed
+    writer.bits(0, 2);
+    writer.stop();
+    return unit(8, writer).bytes;
 }
 
 H264Headers::Bits H264Headers::slice(bool key, std::uint32_t number, std::uint32_t keys) const
 {
-    BitWriter w;
-    slice(&w, key, number, keys);
-    return unit(key ? 5 : 1, w);
+    BitWriter writer;
+    slice(&writer, key, number, keys);
+    return unit(key ? 5 : 1, writer);
 }
 
 void H264Headers::slice(BitWriter* w, bool key, std::uint32_t number, std::uint32_t keys)

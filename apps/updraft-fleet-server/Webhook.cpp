@@ -102,28 +102,29 @@ void Webhook::sendNext()
 
     m_busy = true;
     ++m_sending;
-    io::HttpRequest r;
-    r.method = "POST";
-    r.url = m_opt.url;
-    r.body = m_queue.front();
-    r.timeoutMs = int(m_opt.timeout.count());
-    r.setHeader("Content-Type", "application/json");
-    r.setHeader("User-Agent", "updraftfleetd");
-    r.setHeader("X-Updraft-Signature", signature(r.body, m_opt.secret));
+    io::HttpRequest request;
+    request.method = "POST";
+    request.url = m_opt.url;
+    request.body = m_queue.front();
+    request.timeoutMs = int(m_opt.timeout.count());
+    request.setHeader("Content-Type", "application/json");
+    request.setHeader("User-Agent", "updraftfleetd");
+    request.setHeader("X-Updraft-Signature", signature(request.body, m_opt.secret));
     auto status = std::make_shared<int>(0);
-    io::HttpClient::Handlers h;
-    h.onResponse = [status](const io::HttpResponse& resp)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [status](const io::HttpResponse& resp)
     {
         *status = resp.status;
         return true;
     }; // a redirect is not followed by any backend
 
-    h.onData = [](std::string_view)
+    handlers.onData = [](std::string_view)
     {
         return true;
     }; // what it says does not matter
 
-    h.onDone = [this, sending = m_sending, status, alive = std::weak_ptr<bool>(m_alive)](const base::Error* error)
+    handlers.onDone =
+        [this, sending = m_sending, status, alive = std::weak_ptr<bool>(m_alive)](const base::Error* error)
     {
         // out of the call's own handler before the next one starts
         auto body = [this, alive, sending, status = *status, failed = error != nullptr]
@@ -138,7 +139,7 @@ void Webhook::sendNext()
     };
 
     m_deadline.start(m_opt.timeout);
-    m_call = m_http.send(std::move(r), std::move(h));
+    m_call = m_http.send(std::move(request), std::move(handlers));
 }
 
 Webhook::Verdict Webhook::judge(int status, bool networkError)
@@ -166,11 +167,11 @@ void Webhook::ended(std::uint64_t sending, int status, bool networkError)
     m_busy = false;
     m_call.reset();
     m_deadline.stop();
-    const Verdict v = judge(status, networkError);
+    const Verdict verdict = judge(status, networkError);
     const std::string what =
         status == 0 ? "the receiver did not answer" : "the receiver answered HTTP " + std::to_string(status);
 
-    if (v == Verdict::Again && ++m_tries < m_opt.attempts)
+    if (verdict == Verdict::Again && ++m_tries < m_opt.attempts)
     {
         m_pause.start(m_nextPause);
         m_nextPause = std::min(m_nextPause * 2, m_opt.longestPause);
@@ -180,7 +181,7 @@ void Webhook::ended(std::uint64_t sending, int status, bool networkError)
     m_queue.pop_front();
     m_tries = 0;
 
-    if (v == Verdict::Delivered)
+    if (verdict == Verdict::Delivered)
     {
         m_nextPause = m_opt.firstPause;
 

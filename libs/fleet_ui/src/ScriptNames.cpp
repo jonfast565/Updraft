@@ -41,15 +41,15 @@ void ScriptNames::read()
     const QJsonArray all = text ? QJsonDocument::fromJson(QByteArray::fromStdString(*text)).array() : QJsonArray();
     for (const QJsonValue& v : all)
     {
-        const Entry e
+        const Entry entry
         {
             v[u"command"].toString(),
             cleaned(v[u"name"].toString())
         };
 
-        if (!e.command.isEmpty() && !e.name.isEmpty() && m_entries.size() < kMost)
+        if (!entry.command.isEmpty() && !entry.name.isEmpty() && m_entries.size() < kMost)
         {
-            m_entries << e;
+            m_entries << entry;
         }
     }
 }
@@ -85,13 +85,13 @@ void ScriptNames::write() const
 
 void ScriptNames::remember(const QString& command, const QString& name)
 {
-    const Entry e
+    const Entry entry
     {
         command,
         cleaned(name)
     };
 
-    if (command.isEmpty() || e.name.isEmpty())
+    if (command.isEmpty() || entry.name.isEmpty())
     {
         return;
     }
@@ -102,7 +102,7 @@ void ScriptNames::remember(const QString& command, const QString& name)
     };
 
     m_entries.removeIf(isSameCommand);
-    m_entries << e;
+    m_entries << entry;
 
     if (m_entries.size() > kMost)
     {

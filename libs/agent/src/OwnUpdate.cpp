@@ -16,8 +16,8 @@ namespace updraft::agent
 
 const base::Version& OwnUpdate::running()
 {
-    static const base::Version v = base::Version::parse(base::BuildVersion::text()).value();
-    return v;
+    static const base::Version version = base::Version::parse(base::BuildVersion::text()).value();
+    return version;
 }
 
 std::string OwnUpdate::installDir(const AgentConfig& c)
@@ -87,14 +87,14 @@ std::optional<ProductConfig> OwnUpdate::product(const AgentConfig& c, const std:
         return std::nullopt;
     }
 
-    ProductConfig p;
-    p.name = kId;
-    p.repo = RepoRef::parse(grant->repo);
-    p.installDir = installDir(c);
-    p.self = true;
-    p.selfConfirmMs = c.ownUpdate.confirmMs;
-    p.selfSwapTimeoutMs = c.ownUpdate.timeoutMs;
-    return p;
+    ProductConfig config;
+    config.name = kId;
+    config.repo = RepoRef::parse(grant->repo);
+    config.installDir = installDir(c);
+    config.self = true;
+    config.selfConfirmMs = c.ownUpdate.confirmMs;
+    config.selfSwapTimeoutMs = c.ownUpdate.timeoutMs;
+    return config;
 }
 
 } // namespace updraft::agent

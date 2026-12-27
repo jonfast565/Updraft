@@ -42,10 +42,10 @@ std::vector<std::string> Tools::rpathsOf(const std::string& binary)
             continue;
         }
 
-        const std::string d = line.substr(5, at - 5);
-        if (d.front() != '@' && Tools::isDir(d))
+        const std::string part = line.substr(5, at - 5);
+        if (part.front() != '@' && Tools::isDir(part))
         {
-            dirs.push_back(d);
+            dirs.push_back(part);
         }
     }
 
@@ -55,43 +55,43 @@ std::vector<std::string> Tools::rpathsOf(const std::string& binary)
 std::string Tools::clean(const std::string& path)
 {
     std::error_code ec;
-    std::string s = base::Fs::utf8(fs::absolute(base::Fs::path(path), ec).lexically_normal());
+    std::string utf8 = base::Fs::utf8(fs::absolute(base::Fs::path(path), ec).lexically_normal());
 
-    while (s.size() > 1 && s.back() == '/')
+    while (utf8.size() > 1 && utf8.back() == '/')
     {
-        s.pop_back();
+        utf8.pop_back();
     }
 
-    return s;
+    return utf8;
 }
 
 bool Tools::run(const std::string& program, const std::vector<std::string>& argv, std::string* output)
 {
-    const base::Process::Outcome r = base::Process::run(program, argv);
+    const base::Process::Outcome outcome = base::Process::run(program, argv);
 
-    if (!r.started)
+    if (!outcome.started)
     {
-        return fail(r.error), false;
+        return fail(outcome.error), false;
     }
 
-    if (r.timedOut)
+    if (outcome.timedOut)
     {
         return fail(program + " did not finish"), false;
     }
 
     if (output)
     {
-        *output = r.output;
+        *output = outcome.output;
     }
 
-    if (r.ok())
+    if (outcome.ok())
     {
         return true;
     }
 
     std::cerr << "error: " << fileName(program) << " failed ("
-              << (r.crashed ? std::string("crashed") : "exit " + std::to_string(r.exitCode)) << "):\n"
-              << r.output << "\n";
+              << (outcome.crashed ? std::string("crashed") : "exit " + std::to_string(outcome.exitCode)) << "):\n"
+              << outcome.output << "\n";
     return false;
 }
 
@@ -145,12 +145,12 @@ bool Tools::parse(base::CommandLine& p, const std::vector<std::string>& args)
 std::optional<PackageScript> Tools::readPackage(const std::string& pkgPath, const std::string& workDir)
 {
     std::string why;
-    auto s = PackageScript::read(pkgPath, workDir, &why);
+    auto script = PackageScript::read(pkgPath, workDir, &why);
 
-    if (!s)
+    if (!script)
     {
         fail(why);
     }
 
-    return s;
+    return script;
 }

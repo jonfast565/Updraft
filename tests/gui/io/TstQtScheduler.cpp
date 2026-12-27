@@ -22,9 +22,9 @@ Task<int> sleepThen(Scheduler& s, std::chrono::milliseconds d, int v, std::strin
 
 Task<int> sum(Scheduler& s, std::string* trace)
 {
-    const int a = co_await sleepThen(s, 20ms, 1, trace);
-    const int b = co_await sleepThen(s, 5ms, 2, trace);
-    co_return a + b;
+    const int currentSleepThen = co_await sleepThen(s, 20ms, 1, trace);
+    const int otherSleepThen = co_await sleepThen(s, 5ms, 2, trace);
+    co_return currentSleepThen + otherSleepThen;
 }
 
 }
@@ -34,40 +34,40 @@ class TstQtScheduler
 public:
     void qtSchedulerRunsTimersAndPostsAndCancels()
     {
-        QtScheduler s;
+        QtScheduler scheduler;
         std::string order;
         const auto callback = [&]
         {
             order += 'b';
         };
 
-        s.after(20ms, callback);
+        scheduler.after(20ms, callback);
         const auto addDropped = [&]
         {
             order += 'x';
         };
 
-        const auto dropped = s.after(10ms, addDropped);
+        const auto dropped = scheduler.after(10ms, addDropped);
         const auto path = [&]
         {
             order += 'a';
         };
 
-        s.post(path);
-        s.cancel(dropped);
-        s.cancel(dropped); // twice is harmless
+        scheduler.post(path);
+        scheduler.cancel(dropped);
+        scheduler.cancel(dropped); // twice is harmless
         UPDRAFT_TRY_COMPARE(order, std::string("ab"), 2000);
         std::string trace;
-        Task<int> t = sum(s, &trace);
+        Task<int> task = sum(scheduler, &trace);
         bool ended = false;
         const auto err = [&]
         {
             ended = true;
         };
 
-        t.start(err);
+        task.start(err);
         UPDRAFT_TRY(ended, 2000);
-        UPDRAFT_COMPARE(t.result(), 3);
+        UPDRAFT_COMPARE(task.result(), 3);
     }
 
     void qtSchedulerDropsTimersWhenDestroyed()
@@ -75,19 +75,19 @@ public:
         bool ran = false;
 
         {
-            QtScheduler s;
+            QtScheduler scheduler;
             const auto callback = [&]
             {
                 ran = true;
             };
 
-            s.after(5ms, callback);
+            scheduler.after(5ms, callback);
             const auto path = [&]
             {
                 ran = true;
             };
 
-            s.post(path);
+            scheduler.post(path);
         }
 
         ::updraft::test::Wait::wait(30);

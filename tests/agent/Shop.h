@@ -30,9 +30,9 @@ struct Shop
     void release(const std::string& version, const std::string& text)
     {
         std::string why;
-        const auto p = f.makePackage(version, { { "app.txt", text } }, &why);
-        REQUIRE_MESSAGE(!p.pkg.empty(), why);
-        f.publish(version, p);
+        const auto package = f.makePackage(version, { { "app.txt", text } }, &why);
+        REQUIRE_MESSAGE(!package.pkg.empty(), why);
+        f.publish(version, package);
     }
 
     // With version 1.0.0 published, offered and in the policy.

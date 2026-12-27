@@ -38,21 +38,21 @@ std::optional<RegValue> WinRegistry::read(const std::string& path, const std::st
         return std::nullopt;
     }
 
-    RegValue v
+    RegValue value
     {
         type,
         std::string(size, '\0')
     };
 
-    if (size > 0 && Api::get().query(key, name.c_str(), nullptr, &type, reinterpret_cast<BYTE*>(v.bytes.data()),
+    if (size > 0 && Api::get().query(key, name.c_str(), nullptr, &type, reinterpret_cast<BYTE*>(value.bytes.data()),
                                      &size) != ERROR_SUCCESS)
     {
         return std::nullopt;
     }
 
-    v.type = type;
-    v.bytes.resize(size);
-    return v;
+    value.type = type;
+    value.bytes.resize(size);
+    return value;
 }
 
 bool WinRegistry::write(const std::string& path, const std::string& name, const RegValue& v)

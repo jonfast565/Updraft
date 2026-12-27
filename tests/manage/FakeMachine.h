@@ -43,13 +43,13 @@ public:
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
 
-        const std::lock_guard l(m_w.lock);
+        const std::lock_guard guard(m_w.lock);
         return { {}, m_w.services };
     }
 
     Found<Process> processes() override
     {
-        const std::lock_guard l(m_w.lock);
+        const std::lock_guard guard(m_w.lock);
         return { {}, m_w.processes };
     }
 
@@ -57,7 +57,7 @@ public:
 
     std::string act(ServiceOp op, const std::string& name) override
     {
-        const std::lock_guard l(m_w.lock);
+        const std::lock_guard guard(m_w.lock);
 
         for (Service& s : m_w.services)
         {
@@ -81,7 +81,7 @@ public:
 
     std::string end(std::uint64_t pid, std::uint64_t started, bool force) override
     {
-        const std::lock_guard l(m_w.lock);
+        const std::lock_guard guard(m_w.lock);
         m_w.told.push_back((force ? "kill " : "end ") + std::to_string(pid) + '/' + std::to_string(started));
         const auto hasPid = [&](const Process& p)
         {

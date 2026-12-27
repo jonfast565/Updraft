@@ -38,9 +38,9 @@ std::string SchedulesCommand::machines(const Json& counts)
         { "silent", "not answered" }
     })
     {
-        if (const auto n = counts[key].asInt(); n > 0)
+        if (const auto count = counts[key].asInt(); count > 0)
         {
-            out.push_back(std::to_string(n) + " " + word);
+            out.push_back(std::to_string(count) + " " + word);
         }
     }
 
@@ -52,12 +52,13 @@ std::string SchedulesCommand::line(const Json& o)
 {
     const auto now = Time::now();
     const auto issued = Time::parseIso(o["issued"].asString());
-    TaskSchedule s;
+    TaskSchedule schedule;
     std::string why;
-    const bool readable = issued && TaskSchedule::read(o["schedule"], *issued, &s, &why);
-    const auto next = readable && o["active"].asBool() ? s.next(now, *issued) : std::nullopt;
+    const bool readable = issued && TaskSchedule::read(o["schedule"], *issued, &schedule, &why);
+    const auto next = readable && o["active"].asBool() ? schedule.next(now, *issued) : std::nullopt;
     std::string out = o["id"].asString() + "  " + o["name"].asString() + "\n    " +
-                      (readable ? s.describe() : "times this version can't read") + "\n    " + machines(o["machines"]);
+                      (readable ? schedule.describe() : "times this version can't read") + "\n    " +
+                      machines(o["machines"]);
 
     if (next)
     {
@@ -74,8 +75,8 @@ std::string SchedulesCommand::line(const Json& o)
 
 int SchedulesCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet schedules", "The scripts that run by themselves");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine commandLine("updraftctl fleet schedules", "The scripts that run by themselves");
+    commandLine.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -86,50 +87,51 @@ int SchedulesCommand::run(const std::vector<std::string>& args)
         .add({ "json", "", "Print JSON", "" });
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!commandLine.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n" << kText;
         return 2;
     }
 
-    if (p.helpRequested())
+    if (commandLine.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << commandLine.helpText();
         return 0;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&commandLine);
 
-    if (!p.isSet("server"))
+    if (!commandLine.isSet("server"))
     {
         std::cerr << kText;
         return 2;
     }
 
-    const std::string server = p.value("server");
-    const auto r = FleetCommand::call(server, FleetCommand::tokenFor(server, p.value("token-file")), "GET",
-                                      p.isSet("ended") ? "/admin/schedules?ended=1" : "/admin/schedules", {}, &why);
+    const std::string server = commandLine.value("server");
+    const auto answer =
+        FleetCommand::call(server, FleetCommand::tokenFor(server, commandLine.value("token-file")), "GET",
+                           commandLine.isSet("ended") ? "/admin/schedules?ended=1" : "/admin/schedules", {}, &why);
 
-    if (!r)
+    if (!answer)
     {
         std::cerr << "error: " << why << "\n";
         return 1;
     }
 
-    if (p.isSet("json"))
+    if (commandLine.isSet("json"))
     {
-        std::cout << r->dump() << "\n";
+        std::cout << answer->dump() << "\n";
         return 0;
     }
 
-    for (const Json& o : (*r)["schedules"].array())
+    for (const Json& o : (*answer)["schedules"].array())
     {
         std::cout << line(o);
     }
 
-    if ((*r)["schedules"].size() == 0)
+    if ((*answer)["schedules"].size() == 0)
     {
-        std::cout << (p.isSet("ended") ? "none has ended\n" : "no script runs by itself\n");
+        std::cout << (commandLine.isSet("ended") ? "none has ended\n" : "no script runs by itself\n");
     }
 
     return 0;

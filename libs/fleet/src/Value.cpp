@@ -42,8 +42,8 @@ int Value::compare(const base::Json& a, const base::Json& b)
 
 std::optional<double> Value::parse(std::string_view s)
 {
-    const std::string t = base::Text::trimmedUnicode(s);
-    std::string_view body = t;
+    const std::string trimmed = base::Text::trimmedUnicode(s);
+    std::string_view body = trimmed;
 
     if (!body.empty() && body.front() == '+')
     {

@@ -19,11 +19,13 @@ class ProxmoxRules
 public:
     static std::string url(const std::string& t)
     {
-        const auto u = base::Url::parse(t);
-        const bool plain = u && !u->host().empty() && u->userInfo().empty() && !u->hasQuery() && !u->hasFragment() &&
-                           (u->path().empty() || u->path() == "/");
-        const bool here = u && u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost");
-        return plain && (u->scheme() == "https" || here) ? "" : "An address like https://pve.example.org:8006.";
+        const auto parsedUrl = base::Url::parse(t);
+        const bool plain = parsedUrl && !parsedUrl->host().empty() && parsedUrl->userInfo().empty() &&
+                           !parsedUrl->hasQuery() && !parsedUrl->hasFragment() &&
+                           (parsedUrl->path().empty() || parsedUrl->path() == "/");
+        const bool here = parsedUrl && parsedUrl->scheme() == "http" &&
+                          (parsedUrl->host() == "127.0.0.1" || parsedUrl->host() == "localhost");
+        return plain && (parsedUrl->scheme() == "https" || here) ? "" : "An address like https://pve.example.org:8006.";
     }
 
     static std::string id(const std::string& t)

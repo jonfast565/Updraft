@@ -269,7 +269,7 @@ bool PageReader::missing(const Progress& p, const Json& answer, bool gap, bool e
 
 Json PageReader::output(const std::string& command, const std::string& machine, std::int64_t after, Json answer)
 {
-    Progress& p = m_progress[command + "/" + machine];
+    Progress& progress = m_progress[command + "/" + machine];
 
     if (answer["action"].asString() == "run-script")
     {
@@ -286,35 +286,35 @@ Json PageReader::output(const std::string& command, const std::string& machine, 
         gap = gap || seq != last + 1;
         last = seq;
 
-        if (auto open = chunk(command, machine, c, &p))
+        if (auto open = chunk(command, machine, c, &progress))
         {
             chunks.push(std::move(*open));
         }
     }
 
-    const bool lied =
-        p.ended && answer["final"].asBool() && answer.contains("outcome") && answer["outcome"].asString() != p.outcome;
+    const bool lied = progress.ended && answer["final"].asBool() && answer.contains("outcome") &&
+                      answer["outcome"].asString() != progress.outcome;
 
-    if (missing(p, answer, gap, m_scripts.count(command) > 0 || sent(command)))
+    if (missing(progress, answer, gap, m_scripts.count(command) > 0 || sent(command)))
     {
-        p.worst = std::max(p.worst, Note::Missing);
+        progress.worst = std::max(progress.worst, Note::Missing);
     }
 
     if (lied)
     {
-        p.worst = Note::Forged;
+        progress.worst = Note::Forged;
     }
 
     answer.set("chunks", std::move(chunks));
 
-    if (p.clear && p.worst == Note::None && !m_others.count(command))
+    if (progress.clear && progress.worst == Note::None && !m_others.count(command))
     {
         return answer.set("sealed", noteName(Note::Unproven));
     }
 
-    if (p.worst != Note::None)
+    if (progress.worst != Note::None)
     {
-        return answer.set("sealed", noteName(p.worst));
+        return answer.set("sealed", noteName(progress.worst));
     }
 
     answer.erase("sealed"); // only this reader says how a page was read, never the server
@@ -394,12 +394,12 @@ Json PageReader::openedByServer(const std::string& command, Json answer) const
 
 Json PageReader::script(const std::string& command, Json answer) const
 {
-    fleet::Command c;
-    c.id = command;
-    c.account = answer["account"].asString();
-    c.sealedScript =
+    fleet::Command otherCommand;
+    otherCommand.id = command;
+    otherCommand.account = answer["account"].asString();
+    otherCommand.sealedScript =
         base::Crypto::fromBase64Up(answer["sealed"].asString(), fleet::CommandCodec::kMaxSealedBytes).value_or("");
-    const auto text = script(c);
+    const auto text = script(otherCommand);
     return text ? answer.set("script", fleet::Script::toJson(*text)) : answer;
 }
 

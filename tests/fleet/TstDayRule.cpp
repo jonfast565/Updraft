@@ -44,13 +44,13 @@ class TstDayRule
             rule += " at 09:00";
         }
 
-        const DayRule r = DayRule::parse(rule);
-        REQUIRE_MESSAGE(r.valid(), rule << ": " << r.error());
+        const DayRule dayRule = DayRule::parse(rule);
+        REQUIRE_MESSAGE(dayRule.valid(), rule << ": " << dayRule.error());
         std::vector<Day> all;
 
-        for (const auto& p : r.parts())
+        for (const auto& p : dayRule.parts())
         {
-            for (const Day d : r.days(p, start, start, to))
+            for (const Day d : dayRule.days(p, start, start, to))
             {
                 all.push_back(d);
             }
@@ -77,11 +77,11 @@ class TstDayRule
 
     static std::string times(const std::string& rule, std::size_t part = 0)
     {
-        const DayRule r = DayRule::parse(rule);
-        REQUIRE_MESSAGE(r.valid(), rule << ": " << r.error());
+        const DayRule dayRule = DayRule::parse(rule);
+        REQUIRE_MESSAGE(dayRule.valid(), rule << ": " << dayRule.error());
         std::string out;
 
-        for (const int t : r.parts().at(part).times)
+        for (const int t : dayRule.parts().at(part).times)
         {
             out += (out.empty() ? "" : " ") + std::to_string(t / 60) + ":" + std::to_string(t % 60);
         }

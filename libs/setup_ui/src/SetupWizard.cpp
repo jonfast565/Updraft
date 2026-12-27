@@ -40,42 +40,42 @@ SetupWizard::~SetupWizard() = default;
 // The folder, the license and the answers were settled when it was installed, so only an install asks for them.
 QStringList SetupWizard::order() const
 {
-    QStringList o;
+    QStringList texts;
 
     for (const uds::PageIR& p : m_session.program().pages)
     {
-        if (const QString type = SetupWords::q(p.type); type == u"custom" || !o.contains(type))
+        if (const QString type = SetupWords::q(p.type); type == u"custom" || !texts.contains(type))
         {
-            o << type;
+            texts << type;
         }
     }
 
     if (m_says.mode() == Mode::Modify)
     {
-        o = QStringList{ "welcome", "components" };
+        texts = QStringList{ "welcome", "components" };
     }
     else if (m_says.mode() != Mode::Install)
     {
-        o = QStringList{ "welcome" };
+        texts = QStringList{ "welcome" };
     }
-    else if (o.isEmpty())
+    else if (texts.isEmpty())
     {
-        o = QStringList{ "welcome", "directory", "components" };
+        texts = QStringList{ "welcome", "directory", "components" };
     }
 
-    o.removeAll("finish");
+    texts.removeAll("finish");
 
-    if (!o.contains("instfiles"))
+    if (!texts.contains("instfiles"))
     {
-        o << "instfiles";
+        texts << "instfiles";
     }
 
-    if (o.first() == u"instfiles")
+    if (texts.first() == u"instfiles")
     {
-        o.prepend("welcome"); // nothing runs before a button said so
+        texts.prepend("welcome"); // nothing runs before a button said so
     }
 
-    return o << "finish";
+    return texts << "finish";
 }
 
 void SetupWizard::addPages()

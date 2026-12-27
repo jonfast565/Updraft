@@ -17,10 +17,10 @@ using base::Fs;
 
 bool OpEnv::isBusy(const std::string& p) const
 {
-    const std::string c = Fs::cleanPath(p);
+    const std::string clean = Fs::cleanPath(p);
     for (const std::string& b : opt.fault.busyPaths)
     {
-        if (Fs::cleanPath(b) == c)
+        if (Fs::cleanPath(b) == clean)
         {
             return true;
         }
@@ -38,8 +38,8 @@ bool OpEnv::insideInstDir(const std::string& p) const
 {
     const auto plain = [this](const std::string& s)
     {
-        const std::string c = Fs::cleanPath(Strings::normalizePath(s));
-        return os == "windows" ? base::Text::lower(c) : c;
+        const std::string clean = Fs::cleanPath(Strings::normalizePath(s));
+        return os == "windows" ? base::Text::lower(clean) : clean;
     };
 
     const std::string inst = plain(var("INSTDIR"));
@@ -75,17 +75,18 @@ void OpEnv::deferCleanup(const std::string& aside)
 
 std::string OpEnv::path(const std::string& p) const
 {
-    std::string n = Strings::normalizePath(p);
+    std::string normalizePath = Strings::normalizePath(p);
 
-    const std::u16string u = base::Text::toUtf16(n);
+    const std::u16string wide = base::Text::toUtf16(normalizePath);
     // absolute as QFileInfo judged it ('/' or a ":" resource path), or a drive letter
-    const bool absolute = n.starts_with('/') || n.starts_with(':') || (u.size() > 1 && u[1] == u':');
+    const bool absolute =
+        normalizePath.starts_with('/') || normalizePath.starts_with(':') || (wide.size() > 1 && wide[1] == wide ':');
     if (!absolute)
     {
-        n = (outDir().empty() ? var("INSTDIR") : outDir()) + '/' + n;
+        normalizePath = (outDir().empty() ? var("INSTDIR") : outDir()) + '/' + normalizePath;
     }
 
-    return Fs::cleanPath(n);
+    return Fs::cleanPath(normalizePath);
 }
 
 void OpEnv::done()
@@ -126,11 +127,11 @@ bool OpEnv::record(const std::string& op, const std::vector<std::string>& args, 
 
 OpOutcome OpEnv::abortOutcome() const
 {
-    OpOutcome o;
-    o.ok = false;
-    o.crash = crashed;
-    o.error = crashed ? std::string("injected crash") : journalError;
-    return o;
+    OpOutcome outcome;
+    outcome.ok = false;
+    outcome.crash = crashed;
+    outcome.error = crashed ? std::string("injected crash") : journalError;
+    return outcome;
 }
 
 bool OpEnv::protectFile(const std::string& path, Undo::List* undo, std::string* err)

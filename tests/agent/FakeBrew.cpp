@@ -6,19 +6,19 @@
 
 FakeBrew::FakeBrew()
 {
-    const std::string d = dirs().front();
-    tool("brew", "echo \"$@\" >> " + d +
+    const std::string text = dirs().front();
+    tool("brew", "echo \"$@\" >> " + text +
                      "/log\n"
                      "for a; do name=$a; done\n"
                      "case $1 in\n"
                      "list) [ -f " +
-                     d + "/state.$name ] && echo \"$name $(cat " + d +
+                     text + "/state.$name ] && echo \"$name $(cat " + text +
                      "/state.$name)\" || exit 1;;\n"
                      "install) [ -f " +
-                     d + "/broken ] && exit 1; echo 1.0 > " + d +
+                     text + "/broken ] && exit 1; echo 1.0 > " + text +
                      "/state.$name;;\n"
                      "uninstall) rm -f " +
-                     d +
+                     text +
                      "/state.$name;;\n"
                      "esac\n");
 }

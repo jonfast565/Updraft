@@ -33,23 +33,23 @@ using base::Text;
 
 ComputerDetails ComputerProbe::read()
 {
-    ComputerDetails d;
-    d.name = base::Platform::hostName();
-    d.system = base::OsVersion::prettyName();
-    d.user = signedIn();
-    board(&d);
+    ComputerDetails details;
+    details.name = base::Platform::hostName();
+    details.system = base::OsVersion::prettyName();
+    details.user = signedIn();
+    board(&details);
 
     for (const NetworkCard& c : NetworkCard::all())
     {
-        d.macs.push_back(c.mac);
+        details.macs.push_back(c.mac);
 
         if (!c.address.empty())
         {
-            d.addresses.push_back(c.address);
+            details.addresses.push_back(c.address);
         }
     }
 
-    return d;
+    return details;
 }
 
 #ifdef _WIN32
@@ -84,29 +84,29 @@ std::string firmwareSerial()
 {
     constexpr DWORD kTable = 0x52534D42; // 'RSMB'
     constexpr std::size_t kHeader = 8;
-    std::vector<unsigned char> t(GetSystemFirmwareTable(kTable, 0, nullptr, 0));
+    std::vector<unsigned char> list(GetSystemFirmwareTable(kTable, 0, nullptr, 0));
 
-    if (t.size() < kHeader || GetSystemFirmwareTable(kTable, 0, t.data(), DWORD(t.size())) != t.size())
+    if (list.size() < kHeader || GetSystemFirmwareTable(kTable, 0, list.data(), DWORD(list.size())) != list.size())
     {
         return {};
     }
 
-    for (std::size_t at = kHeader; at + 4 <= t.size() && t[at + 1] >= 4;)
+    for (std::size_t at = kHeader; at + 4 <= list.size() && list[at + 1] >= 4;)
     {
-        const std::size_t texts = at + t[at + 1];
-        const int wanted = t[at] == 1 && t[at + 1] > 7 && at + 7 < t.size() ? t[at + 7] : 0;
-        std::size_t p = texts;
+        const std::size_t texts = at + list[at + 1];
+        const int wanted = list[at] == 1 && list[at + 1] > 7 && at + 7 < list.size() ? list[at + 7] : 0;
+        std::size_t otherTexts = texts;
 
-        for (int n = 1; p < t.size() && t[p] != 0; ++n)
+        for (int n = 1; otherTexts < list.size() && list[otherTexts] != 0; ++n)
         {
             std::string one;
 
-            while (p < t.size() && t[p] != 0)
+            while (otherTexts < list.size() && list[otherTexts] != 0)
             {
-                one += char(t[p++]);
+                one += char(list[otherTexts++]);
             }
 
-            ++p;
+            ++otherTexts;
 
             if (n == wanted)
             {
@@ -114,12 +114,12 @@ std::string firmwareSerial()
             }
         }
 
-        if (t[at] == 1)
+        if (list[at] == 1)
         {
             return {};
         }
 
-        at = p == texts ? p + 2 : p + 1;
+        at = otherTexts == texts ? otherTexts + 2 : otherTexts + 1;
     }
 
     return {};
@@ -235,8 +235,8 @@ void ComputerProbe::board(ComputerDetails*) {} // its kernel does not say
 
 std::string ComputerProbe::signedIn()
 {
-    const passwd* p = getpwuid(getuid());
-    return p ? p->pw_name : std::string();
+    const passwd* otherPasswd = getpwuid(getuid());
+    return otherPasswd ? otherPasswd->pw_name : std::string();
 }
 
 #else
@@ -288,9 +288,9 @@ std::string ComputerProbe::signedIn()
     std::string any;
     setutxent();
 
-    while (const utmpx* u = getutxent())
+    while (const utmpx* otherUtmpx = getutxent())
     {
-        if (u->ut_type != USER_PROCESS)
+        if (otherUtmpx->ut_type != USER_PROCESS)
         {
             continue;
         }
@@ -300,9 +300,9 @@ std::string ComputerProbe::signedIn()
             return std::string(field, strnlen(field, sizeof field));
         };
 
-        const std::string user = text(u->ut_user);
-        const std::string line = text(u->ut_line);
-        const std::string host = text(u->ut_host);
+        const std::string user = text(otherUtmpx->ut_user);
+        const std::string line = text(otherUtmpx->ut_line);
+        const std::string host = text(otherUtmpx->ut_host);
 
         if (any.empty())
         {

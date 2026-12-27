@@ -63,8 +63,8 @@ private:
 
     void row(int y)
     {
-        const Pixel* p = m_p + std::ptrdiff_t(y) * m_width;
-        const Pixel* above = y > 0 ? p - m_width : nullptr;
+        const Pixel* pixel = m_p + std::ptrdiff_t(y) * m_width;
+        const Pixel* above = y > 0 ? pixel - m_width : nullptr;
         int from = 0;
 
         int x = 0;
@@ -73,12 +73,12 @@ private:
             int same = 0;
             int run = 1;
 
-            while (above && x + same < m_width && p[x + same] == above[x + same])
+            while (above && x + same < m_width && pixel[x + same] == above[x + same])
             {
                 ++same;
             }
 
-            while (x + run < m_width && p[x + run] == p[x])
+            while (x + run < m_width && pixel[x + run] == pixel[x])
             {
                 ++run;
             }
@@ -91,7 +91,7 @@ private:
                 continue;
             }
 
-            literal(p + from, x - from);
+            literal(pixel + from, x - from);
 
             if (takesAbove)
             {
@@ -99,14 +99,14 @@ private:
             }
             else
             {
-                repeat(p[x], run);
+                repeat(pixel[x], run);
             }
 
             x += takesAbove ? same : run;
             from = x;
         }
 
-        literal(p + from, m_width - from);
+        literal(pixel + from, m_width - from);
     }
 
     void repeat(Pixel v, int count)

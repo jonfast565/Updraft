@@ -51,10 +51,10 @@ void OutputModel::refresh()
 
 void OutputModel::chooseFolder()
 {
-    if (const QString f = m_pick(PathPicker::For::Folder, m_release ? tr("Update folder") : tr("Folder"), folder());
-        !f.isEmpty())
+    if (const QString pick = m_pick(PathPicker::For::Folder, m_release ? tr("Update folder") : tr("Folder"), folder());
+        !pick.isEmpty())
     {
-        setFolder(f);
+        setFolder(pick);
     }
 }
 
@@ -176,9 +176,9 @@ QString OutputModel::problem() const
             return m_release ? tr("Choose the update folder") : tr("Choose a folder");
         }
 
-        if (const QString p = folderProblem(); !p.isEmpty())
+        if (const QString text = folderProblem(); !text.isEmpty())
         {
-            return tr("%1: %2").arg(m_release ? tr("Update folder") : tr("Save in"), p);
+            return tr("%1: %2").arg(m_release ? tr("Update folder") : tr("Save in"), text);
         }
     }
 
@@ -229,9 +229,9 @@ QString OutputModel::saveToken()
 
 void OutputModel::restore(const QSettings& from)
 {
-    if (const QString f = from.value(QStringLiteral("packager/folder")).toString(); !f.isEmpty())
+    if (const QString value = from.value(QStringLiteral("packager/folder")).toString(); !value.isEmpty())
     {
-        m_folder = f;
+        m_folder = value;
     }
 
     m_updates = from.value(QStringLiteral("packager/updates")).toString();

@@ -92,11 +92,11 @@ Environment Environment::system()
 
     for (const wchar_t* p = block; p && *p; p += std::wcslen(p) + 1)
     {
-        const std::string e = Text::fromWide(p);
-        const std::size_t eq = e.find('=', 1); // "=C:=C:\dir" entries start with '='
+        const std::string wide = Text::fromWide(p);
+        const std::size_t eq = wide.find('=', 1); // "=C:=C:\dir" entries start with '='
         if (eq != std::string::npos)
         {
-            env.insert(e.substr(0, eq), e.substr(eq + 1));
+            env.insert(wide.substr(0, eq), wide.substr(eq + 1));
         }
     }
 
@@ -107,11 +107,11 @@ Environment Environment::system()
 #else
     for (char** p = environ; p && *p; ++p)
     {
-        const std::string e(*p);
-        const std::size_t eq = e.find('=');
+        const std::string text(*p);
+        const std::size_t eq = text.find('=');
         if (eq != std::string::npos && eq > 0)
         {
-            env.insert(e.substr(0, eq), e.substr(eq + 1));
+            env.insert(text.substr(0, eq), text.substr(eq + 1));
         }
     }
 #endif

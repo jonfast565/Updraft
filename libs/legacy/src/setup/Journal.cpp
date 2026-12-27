@@ -83,14 +83,14 @@ std::string Journal::backup()
 
 Json Journal::value(const std::string& key, const std::string& name, const std::optional<RegValue>& before)
 {
-    Json o = Json().set("k", before ? "reg" : "newreg").set("p", key).set("n", name);
+    Json json = Json().set("k", before ? "reg" : "newreg").set("p", key).set("n", name);
 
     if (before)
     {
-        o.set("t", std::int64_t(before->type)).set("v", base::Crypto::toHex(before->bytes));
+        json.set("t", std::int64_t(before->type)).set("v", base::Crypto::toHex(before->bytes));
     }
 
-    return o;
+    return json;
 }
 
 std::string Journal::bytes(const std::string& hex)
@@ -107,73 +107,74 @@ std::string Journal::bytes(const std::string& hex)
 
 bool Journal::undoRegistry(const std::string& kind, const Json& item)
 {
-    Registry* r = m_ground.computer.registry();
+    Registry* registry = m_ground.computer.registry();
     const std::string& key = item["p"].asString();
     const std::string& name = item["n"].asString();
 
-    if (!r)
+    if (!registry)
     {
         return false;
     }
 
     if (kind == "key")
     {
-        return r->create(key);
+        return registry->create(key);
     }
 
     if (kind == "newkey")
     {
-        return !r->exists(key) || !r->names(key).empty() || !r->keys(key).empty() || r->removeKey(key);
+        return !registry->exists(key) || !registry->names(key).empty() || !registry->keys(key).empty() ||
+               registry->removeKey(key);
     }
 
     if (kind == "newreg")
     {
-        return !r->read(key, name) || r->remove(key, name);
+        return !registry->read(key, name) || registry->remove(key, name);
     }
 
-    return r->write(key, name, { std::uint32_t(item["t"].integer().value_or(0)), bytes(item["v"].asString()) });
+    return registry->write(key, name, { std::uint32_t(item["t"].integer().value_or(0)), bytes(item["v"].asString()) });
 }
 
 // Each may have been done, half done or not at all.
 std::string Journal::undo(const Json& item)
 {
     using Kind = Ground::Kind;
-    const std::string& k = item["k"].asString();
-    const std::string& p = item["p"].asString();
-    const std::string& b = item["b"].asString();
+    const std::string& text = item["k"].asString();
+    const std::string& otherText = item["p"].asString();
+    const std::string& nextText = item["b"].asString();
     bool ok = true;
 
-    if (k == "file" && m_ground.there(b))
+    if (text == "file" && m_ground.there(nextText))
     {
-        ok = (!m_ground.there(p) || m_ground.remove(p)) && m_ground.makeFolder(Ground::folderOf(p)) &&
-             m_ground.move(b, p);
+        ok = (!m_ground.there(otherText) || m_ground.remove(otherText)) &&
+             m_ground.makeFolder(Ground::folderOf(otherText)) && m_ground.move(nextText, otherText);
     }
-    else if (k == "new")
+    else if (text == "new")
     {
-        ok = !m_ground.there(p) || m_ground.kind(p) == Kind::Folder || m_ground.remove(p);
+        ok = !m_ground.there(otherText) || m_ground.kind(otherText) == Kind::Folder || m_ground.remove(otherText);
     }
-    else if (k == "newdir" && m_ground.kind(p) == Kind::Folder)
+    else if (text == "newdir" && m_ground.kind(otherText) == Kind::Folder)
     {
-        m_ground.removeFolder(p); // what is not empty holds something of somebody else's
+        m_ground.removeFolder(otherText); // what is not empty holds something of somebody else's
     }
-    else if (k == "dir")
+    else if (text == "dir")
     {
-        ok = m_ground.makeFolder(p);
+        ok = m_ground.makeFolder(otherText);
     }
-    else if (k == "move" && m_ground.there(b) && !m_ground.there(p))
+    else if (text == "move" && m_ground.there(nextText) && !m_ground.there(otherText))
     {
-        ok = m_ground.move(b, p);
+        ok = m_ground.move(nextText, otherText);
     }
-    else if (k == "mode" && m_ground.there(p))
+    else if (text == "mode" && m_ground.there(otherText))
     {
-        ok = m_ground.setMode(p, int(item["m"].integer().value_or(0644)));
+        ok = m_ground.setMode(otherText, int(item["m"].integer().value_or(0644)));
     }
-    else if (k == "reg" || k == "newreg" || k == "key" || k == "newkey")
+    else if (text == "reg" || text == "newreg" || text == "key" || text == "newkey")
     {
-        ok = undoRegistry(k, item);
+        ok = undoRegistry(text, item);
     }
 
-    return ok ? std::string() : p;
+    return ok ? std::string() : otherText;
 }
 
 std::string Journal::putBack()
@@ -194,9 +195,9 @@ std::string Journal::putBack()
         const auto& all = items->array();
         for (auto i = all.rbegin(); i != all.rend(); ++i)
         {
-            if (const std::string p = undo(*i); !p.empty())
+            if (const std::string currentUndo = undo(*i); !currentUndo.empty())
             {
-                failed.push_back(p);
+                failed.push_back(currentUndo);
             }
         }
 

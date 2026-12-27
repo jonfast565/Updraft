@@ -85,13 +85,13 @@ status_t RemoteInput::serve()
 
 bool RemoteInput::holds() const
 {
-    const std::uint8_t* s = m_keys.states();
+    const std::uint8_t* states = m_keys.states();
     const auto matches = [](std::uint8_t b)
     {
         return b != 0;
     };
 
-    return m_buttons || std::any_of(s, s + Keyboard::kStates, matches);
+    return m_buttons || std::any_of(states, states + Keyboard::kStates, matches);
 }
 
 void RemoteInput::take(const updraft::desk::InputPost& p)
@@ -128,12 +128,12 @@ void RemoteInput::move(float x, float y)
         return;
     }
 
-    BMessage* m = made(B_MOUSE_MOVED);
-    m->AddInt32("buttons", std::int32_t(m_buttons));
-    m->AddFloat("x", x);
-    m->AddFloat("y", y);
-    m->AddFloat("be:tablet_x", x);
-    m->AddFloat("be:tablet_y", y);
+    BMessage* message = made(B_MOUSE_MOVED);
+    message->AddInt32("buttons", std::int32_t(m_buttons));
+    message->AddFloat("x", x);
+    message->AddFloat("y", y);
+    message->AddFloat("be:tablet_x", x);
+    message->AddFloat("be:tablet_y", y);
 
     if (std::fabs(x - m_clickX) > 0.004f || std::fabs(y - m_clickY) > 0.004f)
     {
@@ -142,7 +142,7 @@ void RemoteInput::move(float x, float y)
 
     m_x = x;
     m_y = y;
-    send(m);
+    send(message);
 }
 
 void RemoteInput::button(std::uint32_t bit, bool down)
@@ -158,7 +158,7 @@ void RemoteInput::button(std::uint32_t bit, bool down)
     }
 
     m_buttons = down ? m_buttons | bit : m_buttons & ~bit;
-    BMessage* m = made(down ? B_MOUSE_DOWN : B_MOUSE_UP);
+    BMessage* message = made(down ? B_MOUSE_DOWN : B_MOUSE_UP);
 
     if (down)
     {
@@ -167,14 +167,14 @@ void RemoteInput::button(std::uint32_t bit, bool down)
         m_clicked = system_time();
         m_clickX = m_x;
         m_clickY = m_y;
-        m->AddInt32("clicks", m_clicks);
+        message->AddInt32("clicks", m_clicks);
     }
 
-    m->AddInt32("buttons", std::int32_t(m_buttons));
-    m->AddInt32("modifiers", std::int32_t(modifiers()));
-    m->AddInt32("x", 0);
-    m->AddInt32("y", 0);
-    send(m);
+    message->AddInt32("buttons", std::int32_t(m_buttons));
+    message->AddInt32("modifiers", std::int32_t(modifiers()));
+    message->AddInt32("x", 0);
+    message->AddInt32("y", 0);
+    send(message);
 }
 
 void RemoteInput::scroll(float dx, float dy)
@@ -184,10 +184,10 @@ void RemoteInput::scroll(float dx, float dy)
         return;
     }
 
-    BMessage* m = made(B_MOUSE_WHEEL_CHANGED);
-    m->AddFloat("be:wheel_delta_x", std::clamp(dx, -100.0f, 100.0f));
-    m->AddFloat("be:wheel_delta_y", std::clamp(dy, -100.0f, 100.0f));
-    send(m);
+    BMessage* message = made(B_MOUSE_WHEEL_CHANGED);
+    message->AddFloat("be:wheel_delta_x", std::clamp(dx, -100.0f, 100.0f));
+    message->AddFloat("be:wheel_delta_y", std::clamp(dy, -100.0f, 100.0f));
+    send(message);
 }
 
 void RemoteInput::key(std::int32_t code, bool down)
@@ -197,18 +197,18 @@ void RemoteInput::key(std::int32_t code, bool down)
         return;
     }
 
-    const Map m;
+    const Map map;
 
-    if (!m.map)
+    if (!map.map)
     {
         return;
     }
 
     const bool before = m_keys.held(code);
-    const std::uint32_t old = m_keys.modifiers(*m.map, m_locks);
+    const std::uint32_t old = m_keys.modifiers(*map.map, m_locks);
     m_keys.set(code, down);
 
-    if (const std::uint32_t lock = Keyboard::lockOf(*m.map, std::uint32_t(code)))
+    if (const std::uint32_t lock = Keyboard::lockOf(*map.map, std::uint32_t(code)))
     {
         if (down && !before)
         {
@@ -216,19 +216,19 @@ void RemoteInput::key(std::int32_t code, bool down)
         }
     }
 
-    const std::uint32_t now = m_keys.modifiers(*m.map, m_locks);
+    const std::uint32_t now = m_keys.modifiers(*map.map, m_locks);
     if (now != old)
     {
-        BMessage* c = made(B_MODIFIERS_CHANGED);
-        c->AddInt32("modifiers", std::int32_t(now));
-        c->AddInt32("be:old_modifiers", std::int32_t(old));
-        c->AddData("states", B_UINT8_TYPE, m_keys.states(), Keyboard::kStates);
-        send(c);
+        BMessage* message = made(B_MODIFIERS_CHANGED);
+        message->AddInt32("modifiers", std::int32_t(now));
+        message->AddInt32("be:old_modifiers", std::int32_t(old));
+        message->AddData("states", B_UINT8_TYPE, m_keys.states(), Keyboard::kStates);
+        send(message);
     }
 
     const bool shifts =
-        Keyboard::modifierOf(*m.map, std::uint32_t(code)) || Keyboard::lockOf(*m.map, std::uint32_t(code));
-    stroke(*m.map, m.texts, code, down, 0);
+        Keyboard::modifierOf(*map.map, std::uint32_t(code)) || Keyboard::lockOf(*map.map, std::uint32_t(code));
+    stroke(*map.map, map.texts, code, down, 0);
 
     if (down && !before && !shifts)
     {
@@ -248,43 +248,43 @@ void RemoteInput::stroke(const key_map& map, const char* texts, int code, bool d
     const std::uint32_t with = m_keys.modifiers(map, m_locks);
     const std::string writes = Keyboard::text(map, texts, code, with);
     const std::string raw = Keyboard::textAt(texts, map.normal_map[code]);
-    BMessage* k =
+    BMessage* message =
         made(writes.empty() ? (down ? B_UNMAPPED_KEY_DOWN : B_UNMAPPED_KEY_UP) : (down ? B_KEY_DOWN : B_KEY_UP));
-    k->AddInt32("key", code);
-    k->AddInt32("modifiers", std::int32_t(with));
-    k->AddData("states", B_UINT8_TYPE, m_keys.states(), Keyboard::kStates);
+    message->AddInt32("key", code);
+    message->AddInt32("modifiers", std::int32_t(with));
+    message->AddData("states", B_UINT8_TYPE, m_keys.states(), Keyboard::kStates);
 
     for (const char c : writes)
     {
-        k->AddInt8("byte", c);
+        message->AddInt8("byte", c);
     }
 
     if (!writes.empty())
     {
-        k->AddString("bytes", writes.c_str());
+        message->AddString("bytes", writes.c_str());
     }
 
     if (!raw.empty())
     {
-        k->AddInt32("raw_char", std::uint8_t(raw[0]) & 0x7f);
+        message->AddInt32("raw_char", std::uint8_t(raw[0]) & 0x7f);
     }
 
     if (repeats)
     {
-        k->AddInt32("be:key_repeat", repeats);
+        message->AddInt32("be:key_repeat", repeats);
     }
 
-    send(k);
+    send(message);
 }
 
 void RemoteInput::again()
 {
     m_repeatAt = system_time() + kRepeatEvery;
 
-    const Map m;
-    if (m.map)
+    const Map map;
+    if (map.map)
     {
-        stroke(*m.map, m.texts, m_repeat, true, ++m_repeats);
+        stroke(*map.map, map.texts, m_repeat, true, ++m_repeats);
     }
 }
 
@@ -298,19 +298,19 @@ void RemoteInput::text(const std::string& one)
     const std::uint8_t none[Keyboard::kStates] = {};
     for (const bool down : { true, false })
     {
-        BMessage* k = made(down ? B_KEY_DOWN : B_KEY_UP);
-        k->AddInt32("key", 0);
-        k->AddInt32("modifiers", 0);
-        k->AddData("states", B_UINT8_TYPE, none, sizeof none);
+        BMessage* message = made(down ? B_KEY_DOWN : B_KEY_UP);
+        message->AddInt32("key", 0);
+        message->AddInt32("modifiers", 0);
+        message->AddData("states", B_UINT8_TYPE, none, sizeof none);
 
         for (const char c : one)
         {
-            k->AddInt8("byte", c);
+            message->AddInt8("byte", c);
         }
 
-        k->AddString("bytes", one.c_str());
-        k->AddInt32("raw_char", std::uint8_t(one[0]) < 0x80 ? one[0] : 0);
-        send(k);
+        message->AddString("bytes", one.c_str());
+        message->AddInt32("raw_char", std::uint8_t(one[0]) < 0x80 ? one[0] : 0);
+        send(message);
     }
 }
 

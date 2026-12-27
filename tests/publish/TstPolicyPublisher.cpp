@@ -27,84 +27,87 @@ class TstPolicyPublisher
 public:
     void itIsThereAndNobodysChangeIsTakenBack()
     {
-        Bench b;
-        for (const Destination& d : { b.folder, b.github })
+        Bench bench;
+        for (const Destination& d : { bench.folder, bench.github })
         {
-            const PolicyPublisher p(d, "t0ken");
-            const PolicyFile one = b.next({}, "1.0.0");
-            const PolicyFile two = b.next(one, "2.0.0");
-            const PolicyFile rival = b.next(one, "3.0.0");
-            const PolicyFile three = b.next(two, "4.0.0");
-            REQUIRE((p.current() && p.current()->json.empty()));
-            UPDRAFT_COMPARE(p.check(one), std::string());
-            UPDRAFT_COMPARE(p.publish(one, b.pub).why, std::string());
-            UPDRAFT_COMPARE(p.current()->json, one.json);
-            UPDRAFT_COMPARE(p.current()->signature, one.signature);
-            UPDRAFT_COMPARE(p.publish(one, b.pub).why, std::string()); // again is no harm
-            UPDRAFT_COMPARE(p.check(one), std::string());
-            REQUIRE(Text::contains(p.check(two), "is not the published one")); // ahead, or another policy altogether
-            UPDRAFT_COMPARE(p.publish(rival, b.pub).why, std::string());       // a colleague was first
-            REQUIRE(Text::contains(p.check(two), "another one than yours"));
-            REQUIRE(Text::contains(p.publish(two, b.pub).why, "another one than yours"));
-            REQUIRE(Text::contains(p.publish(one, b.pub).why, "newer than yours"));
-            UPDRAFT_COMPARE(p.current()->json, rival.json);
+            const PolicyPublisher publisher(d, "t0ken");
+            const PolicyFile one = bench.next({}, "1.0.0");
+            const PolicyFile two = bench.next(one, "2.0.0");
+            const PolicyFile rival = bench.next(one, "3.0.0");
+            const PolicyFile three = bench.next(two, "4.0.0");
+            REQUIRE((publisher.current() && publisher.current()->json.empty()));
+            UPDRAFT_COMPARE(publisher.check(one), std::string());
+            UPDRAFT_COMPARE(publisher.publish(one, bench.pub).why, std::string());
+            UPDRAFT_COMPARE(publisher.current()->json, one.json);
+            UPDRAFT_COMPARE(publisher.current()->signature, one.signature);
+            UPDRAFT_COMPARE(publisher.publish(one, bench.pub).why, std::string()); // again is no harm
+            UPDRAFT_COMPARE(publisher.check(one), std::string());
+            REQUIRE(Text::contains(publisher.check(two),
+                                   "is not the published one")); // ahead, or another policy altogether
+            UPDRAFT_COMPARE(publisher.publish(rival, bench.pub).why, std::string()); // a colleague was first
+            REQUIRE(Text::contains(publisher.check(two), "another one than yours"));
+            REQUIRE(Text::contains(publisher.publish(two, bench.pub).why, "another one than yours"));
+            REQUIRE(Text::contains(publisher.publish(one, bench.pub).why, "newer than yours"));
+            UPDRAFT_COMPARE(publisher.current()->json, rival.json);
             const auto stranger = Crypto::generateKeyPair();
-            REQUIRE(Text::contains(p.publish(three, Bench::with(stranger)).why, "Machines would refuse this policy"));
-            REQUIRE(Text::contains(p.publish({ three.json + " ", three.signature }, b.pub).why,
+            REQUIRE(Text::contains(publisher.publish(three, Bench::with(stranger)).why,
+                                   "Machines would refuse this policy"));
+            REQUIRE(Text::contains(publisher.publish({ three.json + " ", three.signature }, bench.pub).why,
                                    "Machines would refuse this policy"));
         }
     }
 
     void aCopyFollowsWhatIsPublished()
     {
-        Bench b;
-        const PolicyPublisher p(b.github, "t0ken");
-        const std::string copy = b.dir.filePath("copies/acme/channels.json");
+        Bench bench;
+        const PolicyPublisher publisher(bench.github, "t0ken");
+        const std::string copy = bench.dir.filePath("copies/acme/channels.json");
         bool changed = true;
-        REQUIRE(Text::contains(p.bringUpToDate(copy, &changed), "Nothing is published"));
-        const PolicyFile one = b.next({}, "1.0.0");
-        const PolicyFile two = b.next(one, "2.0.0");
-        const PolicyFile three = b.next(two, "3.0.0");
-        REQUIRE(p.publish(two, b.pub).why.empty());
-        REQUIRE((p.bringUpToDate(copy, &changed).empty() && changed));
+        REQUIRE(Text::contains(publisher.bringUpToDate(copy, &changed), "Nothing is published"));
+        const PolicyFile one = bench.next({}, "1.0.0");
+        const PolicyFile two = bench.next(one, "2.0.0");
+        const PolicyFile three = bench.next(two, "3.0.0");
+        REQUIRE(publisher.publish(two, bench.pub).why.empty());
+        REQUIRE((publisher.bringUpToDate(copy, &changed).empty() && changed));
         UPDRAFT_COMPARE(PolicyFile::read(copy, nullptr)->json, two.json);
-        REQUIRE((p.bringUpToDate(copy, &changed).empty() && !changed));
+        REQUIRE((publisher.bringUpToDate(copy, &changed).empty() && !changed));
         REQUIRE(three.write(copy, nullptr)); // signed here, not published yet: kept
-        REQUIRE((p.bringUpToDate(copy, &changed).empty() && !changed));
+        REQUIRE((publisher.bringUpToDate(copy, &changed).empty() && !changed));
         REQUIRE(one.write(copy, nullptr));
-        REQUIRE((p.bringUpToDate(copy, &changed).empty() && changed));
+        REQUIRE((publisher.bringUpToDate(copy, &changed).empty() && changed));
     }
 
     void whyItIsNotThere()
     {
-        Bench b;
-        const PolicyFile one = b.next({}, "1.0.0");
-        REQUIRE(Text::contains(PolicyPublisher(b.github, "wrong").publish(one, b.pub).why, "bad or missing token"));
+        Bench bench;
+        const PolicyFile one = bench.next({}, "1.0.0");
+        REQUIRE(
+            Text::contains(PolicyPublisher(bench.github, "wrong").publish(one, bench.pub).why, "bad or missing token"));
 
-        for (const auto& r : b.gh.requests())
+        for (const auto& r : bench.gh.requests())
         {
             REQUIRE(!Text::contains(r.body, "t0ken"));
         }
 
-        Destination gone = b.folder;
-        gone.folder = b.dir.filePath("not-mounted");
-        REQUIRE(Text::contains(PolicyPublisher(gone, {}).publish(one, b.pub).why,
+        Destination gone = bench.folder;
+        gone.folder = bench.dir.filePath("not-mounted");
+        REQUIRE(Text::contains(PolicyPublisher(gone, {}).publish(one, bench.pub).why,
                                "The folder is not there")); // an unplugged disk is not made up
         REQUIRE(!Fs::existsAny(gone.folder));
-        b.gh.failNext = 50;
-        REQUIRE(!PolicyPublisher(b.github, "t0ken").publish(one, b.pub).why.empty());
-        b.gh.failNext = 0;
+        bench.gh.failNext = 50;
+        REQUIRE(!PolicyPublisher(bench.github, "t0ken").publish(one, bench.pub).why.empty());
+        bench.gh.failNext = 0;
         // half of it: the document without its signature. The next try completes it.
-        b.gh.setFile("acme", "policy", "channels.json", one.json);
-        UPDRAFT_COMPARE(PolicyPublisher(b.github, "t0ken").publish(one, b.pub).why, std::string());
-        UPDRAFT_COMPARE(b.gh.fileData("acme", "policy", "channels.json.sig"), one.signature);
+        bench.gh.setFile("acme", "policy", "channels.json", one.json);
+        UPDRAFT_COMPARE(PolicyPublisher(bench.github, "t0ken").publish(one, bench.pub).why, std::string());
+        UPDRAFT_COMPARE(bench.gh.fileData("acme", "policy", "channels.json.sig"), one.signature);
     }
 
     void aDestinationReadsBackOrIsRefused()
     {
-        Bench b;
+        Bench bench;
 
-        for (const Destination& d : { Destination(), b.folder, b.github })
+        for (const Destination& d : { Destination(), bench.folder, bench.github })
         {
             const auto back = Destination::fromJson(d.toJson());
             REQUIRE(back);
@@ -122,25 +125,25 @@ public:
             d.path = "../elsewhere.json";
         };
 
-        REQUIRE(bad(b.folder, leaveFolder));
+        REQUIRE(bad(bench.folder, leaveFolder));
         const auto dropFolder = [](Destination& d)
         {
             d.folder.clear();
         };
 
-        REQUIRE(bad(b.folder, dropFolder));
+        REQUIRE(bad(bench.folder, dropFolder));
         const auto setShortRepo = [](Destination& d)
         {
             d.repo = "acme";
         };
 
-        REQUIRE(bad(b.github, setShortRepo));
+        REQUIRE(bad(bench.github, setShortRepo));
         const auto setPlainApi = [](Destination& d)
         {
             d.api = "http://ghe.example/api/v3";
         };
 
-        REQUIRE(bad(b.github,
+        REQUIRE(bad(bench.github,
                     setPlainApi)); // the token would go in clear
         REQUIRE(!Destination::fromJson(base::Json().set("kind", "ftp")));
     }
@@ -152,36 +155,36 @@ public:
         publish::Destination to;
         to.kind = publish::Destination::Kind::Folder;
         to.folder = dir.path();
-        const PolicyPublisher p(to, {});
-        test::TestFleet f;
-        f.person("alex", { "release" });
-        f.person("eve", { "release" });
+        const PolicyPublisher publisher(to, {});
+        test::TestFleet fleet;
+        fleet.person("alex", { "release" });
+        fleet.person("eve", { "release" });
         const auto files = [&]
         {
             return publish::TrustFiles
             {
-                f.json(),
-                f.sig(),
-                f.roots()
+                fleet.json(),
+                fleet.sig(),
+                fleet.roots()
             };
         };
 
         const auto first = files();
-        UPDRAFT_COMPARE(p.publishTrust(first, {}), std::string());
-        const auto with = f.file.accounts;
-        f.file.accounts.pop_back();
-        f.file.serial = 2;
+        UPDRAFT_COMPARE(publisher.publishTrust(first, {}), std::string());
+        const auto with = fleet.file.accounts;
+        fleet.file.accounts.pop_back();
+        fleet.file.serial = 2;
         const auto revoked = files();
-        UPDRAFT_COMPARE(p.publishTrust(revoked, first), std::string());
-        UPDRAFT_COMPARE(p.publishTrust(revoked, first), std::string()); // again: it is there
-        f.file.accounts = with;
-        f.file.serial = 9;
-        REQUIRE(Text::contains(p.publishTrust(files(), first), "Somebody else changed the trust file"));
-        REQUIRE(p.trustFiles()->json == revoked.json);
+        UPDRAFT_COMPARE(publisher.publishTrust(revoked, first), std::string());
+        UPDRAFT_COMPARE(publisher.publishTrust(revoked, first), std::string()); // again: it is there
+        fleet.file.accounts = with;
+        fleet.file.serial = 9;
+        REQUIRE(Text::contains(publisher.publishTrust(files(), first), "Somebody else changed the trust file"));
+        REQUIRE(publisher.trustFiles()->json == revoked.json);
         // a new root, stopped after each of its files: the same again goes on from there
-        f.file.accounts.pop_back();
-        f.file.serial = 3;
-        f.changeRoot();
+        fleet.file.accounts.pop_back();
+        fleet.file.serial = 3;
+        fleet.changeRoot();
         const auto next = files();
 
         const std::pair<const char*, const std::string*> order[] =
@@ -203,16 +206,16 @@ public:
         for (const auto& [name, bytes] : order)
         {
             REQUIRE(base::Fs::writeFileAtomic(dir.path() + "/" + name, *bytes));
-            const auto now = p.trustFiles();
-            Trust machine = certs::Certificate::trustIn(f.root.front());
+            const auto now = publisher.trustFiles();
+            Trust machine = certs::Certificate::trustIn(fleet.root.front());
             std::string why;
             machine.take(revoked.json, revoked.signature, &why);
             machine.take(now->json, now->signature, &why, now->roots);
             const bool all = *now == next;
             REQUIRE((machine.serial() == (all ? 3 : 2) &&
-                     machine.root() == f.root[all ? 1 : 0].key())); // nobody moves half way
-            UPDRAFT_COMPARE(p.publishTrust(next, revoked), std::string());
-            REQUIRE(*p.trustFiles() == next);
+                     machine.root() == fleet.root[all ? 1 : 0].key())); // nobody moves half way
+            UPDRAFT_COMPARE(publisher.publishTrust(next, revoked), std::string());
+            REQUIRE(*publisher.trustFiles() == next);
 
             // back to where it was stopped
             for (const auto& [file, old] :
@@ -241,10 +244,10 @@ public:
     // A fleet server is read like any other place, and written by nobody: it signs what it publishes.
     void theFleetServerPublishesByItself()
     {
-        Bench b;
-        test::StaticHost host(b.dir.path());
+        Bench bench;
+        test::StaticHost host(bench.dir.path());
         REQUIRE(host.start());
-        REQUIRE(base::Fs::makeDirs(b.dir.path() + "/updates"));
+        REQUIRE(base::Fs::makeDirs(bench.dir.path() + "/updates"));
         Destination to;
         to.kind = Destination::Kind::Server;
         REQUIRE(!to.problem().empty());
@@ -258,17 +261,18 @@ public:
         UPDRAFT_COMPARE(to.problem(), std::string());
         REQUIRE(Destination::fromJson(to.toJson())->kind == Destination::Kind::Server);
         REQUIRE(Destination::fromJson(to.toJson())->server.empty()); // which one follows from where one is signed in
-        const PolicyPublisher p(to, {});
-        REQUIRE((p.current() && p.current()->json.empty())); // none yet
-        const PolicyFile one = b.next({}, "1.0.0");
-        REQUIRE(base::Fs::writeFileAtomic(b.dir.path() + "/updates/channels.json", one.json));
-        REQUIRE(base::Fs::writeFileAtomic(b.dir.path() + "/updates/channels.json.sig", one.signature));
-        UPDRAFT_COMPARE(p.current()->json, one.json);
-        UPDRAFT_COMPARE(p.current()->signature, one.signature);
-        REQUIRE(Text::contains(p.publish(b.next(one, "2.0.0"), b.pub).why, "approves and publishes by itself"));
-        UPDRAFT_COMPARE(p.current()->json, one.json);
+        const PolicyPublisher publisher(to, {});
+        REQUIRE((publisher.current() && publisher.current()->json.empty())); // none yet
+        const PolicyFile one = bench.next({}, "1.0.0");
+        REQUIRE(base::Fs::writeFileAtomic(bench.dir.path() + "/updates/channels.json", one.json));
+        REQUIRE(base::Fs::writeFileAtomic(bench.dir.path() + "/updates/channels.json.sig", one.signature));
+        UPDRAFT_COMPARE(publisher.current()->json, one.json);
+        UPDRAFT_COMPARE(publisher.current()->signature, one.signature);
+        REQUIRE(Text::contains(publisher.publish(bench.next(one, "2.0.0"), bench.pub).why,
+                               "approves and publishes by itself"));
+        UPDRAFT_COMPARE(publisher.current()->json, one.json);
         host.failNext = 1;
-        REQUIRE(!p.current()); // unreachable is not "none"
+        REQUIRE(!publisher.current()); // unreachable is not "none"
     }
 
     void changesAreMadeAsAWholeOrNotAtAll()
@@ -285,14 +289,14 @@ public:
         REQUIRE_MESSAGE(two, why);
         UPDRAFT_COMPARE(two->describe(),
                         std::string("promote app 2.0.0 (channel stable, rollout 5); pin app host-group:it 2.0.0"));
-        auto e = publish::PolicyEditor::empty();
-        UPDRAFT_COMPARE(two->apply(&e), std::string());
+        auto empty = publish::PolicyEditor::empty();
+        UPDRAFT_COMPARE(two->apply(&empty), std::string());
         const std::string secret = base::Crypto::generateKeyPair().secretKey;
-        const std::string before = e.finish(secret, &why)->json;
+        const std::string before = empty.finish(secret, &why)->json;
         const auto half = read(
             R"([{"do":"rollout","product":"app","channel":"stable","rollout":50},{"do":"rollout","product":"nothing","channel":"stable","rollout":50}])");
-        REQUIRE(!half->apply(&e).empty());
-        UPDRAFT_COMPARE((*base::Json::parse(e.finish(secret, &why)->json))["products"].dump(),
+        REQUIRE(!half->apply(&empty).empty());
+        UPDRAFT_COMPARE((*base::Json::parse(empty.finish(secret, &why)->json))["products"].dump(),
                         (*base::Json::parse(before))["products"].dump());
 
         for (const char* bad :

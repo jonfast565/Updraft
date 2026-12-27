@@ -51,9 +51,10 @@ public:
         file.serial = 1;
         file.issued = start;
         std::string why;
-        auto c = certs::Issuer::makeRoot("Test fleet", rootPair.secretKey, { start, start + 3650 * kDay }, &why);
-        REQUIRE_MESSAGE(c, why);
-        root.push_back(*c);
+        auto otherRoot =
+            certs::Issuer::makeRoot("Test fleet", rootPair.secretKey, { start, start + 3650 * kDay }, &why);
+        REQUIRE_MESSAGE(otherRoot, why);
+        root.push_back(*otherRoot);
     }
 
     std::chrono::hours lasts = 90 * kDay; // how long the certificates made from here on are good for
@@ -71,13 +72,13 @@ public:
 
     std::string automation(const std::string& id, std::vector<std::string> may, std::vector<std::string> machines)
     {
-        Account a;
-        a.id = id;
-        a.kind = Account::Kind::Automation;
-        a.may = std::move(may);
-        a.allMachines = false;
-        a.machines = std::move(machines);
-        file.accounts.push_back(std::move(a));
+        Account currentAccount;
+        currentAccount.id = id;
+        currentAccount.kind = Account::Kind::Automation;
+        currentAccount.may = std::move(may);
+        currentAccount.allMachines = false;
+        currentAccount.machines = std::move(machines);
+        file.accounts.push_back(std::move(currentAccount));
         return certify(id, Account::lasts(Account::Kind::Automation));
     }
 
@@ -85,12 +86,12 @@ public:
     void enter(const std::string& id, Account::Kind kind, std::vector<std::string> may, const std::string& label,
                const KeyPair& pair)
     {
-        Account a;
-        a.id = id;
-        a.label = label;
-        a.kind = kind;
-        a.may = std::move(may);
-        file.accounts.push_back(std::move(a));
+        Account currentAccount;
+        currentAccount.id = id;
+        currentAccount.label = label;
+        currentAccount.kind = kind;
+        currentAccount.may = std::move(may);
+        file.accounts.push_back(std::move(currentAccount));
         certify(id, lasts, pair);
     }
 
@@ -109,10 +110,10 @@ public:
         const auto request = certs::Request::parse(certs::Request::make(a.id, pair.secretKey), &why);
         REQUIRE_MESSAGE((issuer && request), why);
         const bool service = a.kind == Account::Kind::Service;
-        const auto c = issuer->issue(
+        const auto issued = issuer->issue(
             *request, { certs::Certificate::kindFor(a.kind), v, service && !a.allows(Right::kRelease) }, &why);
-        REQUIRE_MESSAGE(c, why);
-        return *c;
+        REQUIRE_MESSAGE(issued, why);
+        return *issued;
     }
 
     // What a fleet server gives a machine that joined; `secret`: that server's.
@@ -123,9 +124,9 @@ public:
         const auto issuer = certs::Issuer::with(
             *certs::Certificate::parse(account(server).certificates.back().x509, &why), secret, &why);
         REQUIRE_MESSAGE(issuer, why);
-        const auto c = issuer->issueMachine(id, key, { start, start + days }, &why);
-        REQUIRE_MESSAGE(c, why);
-        return *c;
+        const auto issued = issuer->issueMachine(id, key, { start, start + days }, &why);
+        REQUIRE_MESSAGE(issued, why);
+        return *issued;
     }
 
     Account& account(const std::string& id)
@@ -148,11 +149,11 @@ public:
     {
         std::string why;
         const auto next = base::Crypto::generateKeyPair();
-        const auto c = certs::Issuer::makeRoot("Test fleet " + std::to_string(root.size() + 1), next.secretKey,
-                                               { start, start + 3650 * kDay }, &why);
-        REQUIRE_MESSAGE(c, why);
+        const auto otherRoot = certs::Issuer::makeRoot("Test fleet " + std::to_string(root.size() + 1), next.secretKey,
+                                                       { start, start + 3650 * kDay }, &why);
+        REQUIRE_MESSAGE(otherRoot, why);
         const auto from = certs::Issuer::with(root.back(), rootPair.secretKey, &why);
-        const auto to = certs::Issuer::with(*c, next.secretKey, &why);
+        const auto to = certs::Issuer::with(*otherRoot, next.secretKey, &why);
         why = from->handOver(*to, &chain);
         REQUIRE_MESSAGE(why.empty(), why);
 
@@ -166,7 +167,7 @@ public:
             }
         }
 
-        root.push_back(*c);
+        root.push_back(*otherRoot);
         rootPair = next;
     }
 
@@ -214,11 +215,11 @@ public:
     // What a machine of this fleet trusts once it has the file.
     Trust trust() const
     {
-        Trust t = certs::Certificate::trustIn(root.front());
+        Trust currentTrust = certs::Certificate::trustIn(root.front());
         std::string why;
-        const auto taken = t.take(json(), sig(), &why, roots());
+        const auto taken = currentTrust.take(json(), sig(), &why, roots());
         REQUIRE_MESSAGE(taken == Trust::Taken::Changed, why);
-        return t;
+        return currentTrust;
     }
 
     base::TimePoint start; // a little before now: everything is valid from here on

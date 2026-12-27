@@ -29,194 +29,196 @@ class TstJoiningQuick
 public:
     void machinesJoinAndAreVouchedFor()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.click("machineViews"); // its middle one
-        UPDRAFT_COMPARE(b.desk()->machinesView(), int(ConsoleDesk::JoiningMachines));
-        UPDRAFT_COMPARE(b.joining()->waiting(), 2);
-        UPDRAFT_COMPARE(b.standing(JoiningQuickBench::kLobby), QString("Joined with your code"));
-        b.look("joining");
+        JoiningQuickBench bench;
+        bench.two();
+        bench.click("machineViews"); // its middle one
+        UPDRAFT_COMPARE(bench.desk()->machinesView(), int(ConsoleDesk::JoiningMachines));
+        UPDRAFT_COMPARE(bench.joining()->waiting(), 2);
+        UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kLobby), QString("Joined with your code"));
+        bench.look("joining");
 
         // All with one click, but their names are shown first. "Cancel" changes nothing.
-        b.click("vouchAll");
-        UPDRAFT_TRY(b.shown("namesSheet") || b.shown("names"), 5000);
+        bench.click("vouchAll");
+        UPDRAFT_TRY(bench.shown("namesSheet") || bench.shown("names"), 5000);
         QStringList names;
 
-        for (const auto& r : b.joining()->names()->rows()->rows())
+        for (const auto& r : bench.joining()->names()->rows()->rows())
         {
             names << r.value("text").toString();
         }
 
-        REQUIRE((names.contains("“Lobby”") && names.contains("“Hall”") && b.joining()->names()->count() == 2));
-        b.look("joining-names");
-        b.click("no");
-        UPDRAFT_COMPARE(b.standing(JoiningQuickBench::kLobby), QString("Joined with your code"));
+        REQUIRE((names.contains("“Lobby”") && names.contains("“Hall”") && bench.joining()->names()->count() == 2));
+        bench.look("joining-names");
+        bench.click("no");
+        UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kLobby), QString("Joined with your code"));
         // A name the server swaps while it is being read is not signed.
-        b.joining()->vouchAll();
-        b.report(JoiningQuickBench::kLobby, "Vault");
-        b.reload();
-        UPDRAFT_TRY(b.nameOf(JoiningQuickBench::kLobby) == "Vault", 10000);
-        b.joining()->vouchTicked();
-        UPDRAFT_COMPARE(b.standing(JoiningQuickBench::kLobby), QString("Joined with your code"));
-        b.report(JoiningQuickBench::kLobby, "Lobby");
-        b.reload();
-        UPDRAFT_TRY(b.nameOf(JoiningQuickBench::kLobby) == "Lobby", 10000);
-        b.click("vouchAll");
-        b.click("yes");
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kLobby) == "Vouched for by Sam" &&
-                        b.standing(JoiningQuickBench::kHall) == "Vouched for by Sam",
+        bench.joining()->vouchAll();
+        bench.report(JoiningQuickBench::kLobby, "Vault");
+        bench.reload();
+        UPDRAFT_TRY(bench.nameOf(JoiningQuickBench::kLobby) == "Vault", 10000);
+        bench.joining()->vouchTicked();
+        UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kLobby), QString("Joined with your code"));
+        bench.report(JoiningQuickBench::kLobby, "Lobby");
+        bench.reload();
+        UPDRAFT_TRY(bench.nameOf(JoiningQuickBench::kLobby) == "Lobby", 10000);
+        bench.click("vouchAll");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kLobby) == "Vouched for by Sam" &&
+                        bench.standing(JoiningQuickBench::kHall) == "Vouched for by Sam",
                     10000);
-        UPDRAFT_TRY(!b.shown("vouchAll") && b.joining()->waiting() == 0, 5000);
+        UPDRAFT_TRY(!bench.shown("vouchAll") && bench.joining()->waiting() == 0, 5000);
 
         // Shut out, let in, and joining again: asked first, "Cancel" has the keyboard.
-        b.choose(JoiningQuickBench::kHall);
-        REQUIRE(!b.shown("vouch"));
-        b.click("shut");
-        UPDRAFT_TRY_COMPARE(b.focus(), QString("no"), 5000);
-        b.look("joining-shut");
-        b.key(Qt::Key_Return);
-        UPDRAFT_COMPARE(b.standing(JoiningQuickBench::kHall), QString("Vouched for by Sam"));
-        b.click("shut");
-        b.click("yes");
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kHall) == "Shut out", 10000);
-        UPDRAFT_COMPARE(b.text("shut"), QString("Let in"));
-        b.click("shut");
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kHall) == "Vouched for by Sam", 10000);
-        b.click("again");
-        b.click("yes");
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kHall) == "May join again", 10000);
+        bench.choose(JoiningQuickBench::kHall);
+        REQUIRE(!bench.shown("vouch"));
+        bench.click("shut");
+        UPDRAFT_TRY_COMPARE(bench.focus(), QString("no"), 5000);
+        bench.look("joining-shut");
+        bench.key(Qt::Key_Return);
+        UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kHall), QString("Vouched for by Sam"));
+        bench.click("shut");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kHall) == "Shut out", 10000);
+        UPDRAFT_COMPARE(bench.text("shut"), QString("Let in"));
+        bench.click("shut");
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kHall) == "Vouched for by Sam", 10000);
+        bench.click("again");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kHall) == "May join again", 10000);
     }
 
     // Under another name than the one vouched for: the server could have swapped two of them.
     void aChangedNameIsAskedAbout()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.core.joinDesk()->vouch(
+        JoiningQuickBench bench;
+        bench.two();
+        bench.core.joinDesk()->vouch(
             { JoiningQuickBench::q(JoiningQuickBench::kLobby), JoiningQuickBench::q(JoiningQuickBench::kHall) });
-        UPDRAFT_TRY(b.joining()->waiting() == 0 && b.standing(JoiningQuickBench::kHall) == "Vouched for by Sam", 10000);
-        b.report(JoiningQuickBench::kLobby, "Hall");
-        b.report(JoiningQuickBench::kHall, "Lobby");
-        b.reload();
-        b.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kLobby) == "Vouched for as “Lobby”" &&
-                        b.standing(JoiningQuickBench::kHall) == "Vouched for as “Hall”",
+        UPDRAFT_TRY(bench.joining()->waiting() == 0 && bench.standing(JoiningQuickBench::kHall) == "Vouched for by Sam",
                     10000);
-        UPDRAFT_COMPARE(b.joining()->waiting(), 2);
-        UPDRAFT_COMPARE(b.joining()->fitting(), 0);
-        b.choose(JoiningQuickBench::kLobby);
-        UPDRAFT_COMPARE(b.joining()->tone(), int(ui_style::Tone::Warning));
-        UPDRAFT_TRY(!b.shown("vouchAll") && b.text("vouch") == "Vouch…", 5000);
-        b.look("joining-renamed");
-        b.click("vouch");
-        UPDRAFT_COMPARE(b.joining()->names()->rows()->rows()[0].value("text").toString(),
+        bench.report(JoiningQuickBench::kLobby, "Hall");
+        bench.report(JoiningQuickBench::kHall, "Lobby");
+        bench.reload();
+        bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kLobby) == "Vouched for as “Lobby”" &&
+                        bench.standing(JoiningQuickBench::kHall) == "Vouched for as “Hall”",
+                    10000);
+        UPDRAFT_COMPARE(bench.joining()->waiting(), 2);
+        UPDRAFT_COMPARE(bench.joining()->fitting(), 0);
+        bench.choose(JoiningQuickBench::kLobby);
+        UPDRAFT_COMPARE(bench.joining()->tone(), int(ui_style::Tone::Warning));
+        UPDRAFT_TRY(!bench.shown("vouchAll") && bench.text("vouch") == "Vouch…", 5000);
+        bench.look("joining-renamed");
+        bench.click("vouch");
+        UPDRAFT_COMPARE(bench.joining()->names()->rows()->rows()[0].value("text").toString(),
                         QString("“Hall”, until now “Lobby”"));
-        b.look("joining-renamed-asked");
-        b.click("no");
-        UPDRAFT_COMPARE(b.standing(JoiningQuickBench::kLobby), QString("Vouched for as “Lobby”"));
+        bench.look("joining-renamed-asked");
+        bench.click("no");
+        UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kLobby), QString("Vouched for as “Lobby”"));
 
         // Several at once: none is ticked, and only what is ticked is signed.
-        b.click("vouchNames");
-        REQUIRE((b.joining()->names()->rows()->count() == 2 && b.joining()->names()->count() == 0 && !b.on("yes")));
-        b.joining()->vouchTicked();
-        UPDRAFT_COMPARE(b.joining()->waiting(), 2);
-        b.joining()->names()->toggle(JoiningQuickBench::q(JoiningQuickBench::kLobby));
-        b.click("yes");
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kLobby) == "Vouched for by Sam", 10000);
-        UPDRAFT_COMPARE(b.standing(JoiningQuickBench::kHall), QString("Vouched for as “Hall”"));
-        UPDRAFT_COMPARE(b.joining()->waiting(), 1);
+        bench.click("vouchNames");
+        REQUIRE((bench.joining()->names()->rows()->count() == 2 && bench.joining()->names()->count() == 0 &&
+                 !bench.on("yes")));
+        bench.joining()->vouchTicked();
+        UPDRAFT_COMPARE(bench.joining()->waiting(), 2);
+        bench.joining()->names()->toggle(JoiningQuickBench::q(JoiningQuickBench::kLobby));
+        bench.click("yes");
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kLobby) == "Vouched for by Sam", 10000);
+        UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kHall), QString("Vouched for as “Hall”"));
+        UPDRAFT_COMPARE(bench.joining()->waiting(), 1);
     }
 
     void aStrangersMachineIsComparedFirst()
     {
-        JoiningQuickBench b;
-        b.stranger(JoiningQuickBench::kLobby);
-        b.core.joinDesk()->load();
-        b.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kLobby) == "Not vouched for", 10000);
-        REQUIRE(!b.shown("vouchAll"));
-        b.choose(JoiningQuickBench::kLobby);
+        JoiningQuickBench bench;
+        bench.stranger(JoiningQuickBench::kLobby);
+        bench.core.joinDesk()->load();
+        bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kLobby) == "Not vouched for", 10000);
+        REQUIRE(!bench.shown("vouchAll"));
+        bench.choose(JoiningQuickBench::kLobby);
         const QString print =
-            JoiningQuickBench::q(KeyFingerprint::of(b.machines.at(JoiningQuickBench::kLobby).publicKey));
-        UPDRAFT_COMPARE(b.text("fingerprint"), print);
-        UPDRAFT_COMPARE(b.text("vouch"), QString("Vouch…"));
-        b.click("vouch");
-        UPDRAFT_TRY_COMPARE(b.focus(), QString("givenPrint"), 5000);
-        UPDRAFT_COMPARE(b.text("askedPrint"), print);
-        REQUIRE(!b.on("yes"));
-        b.type("givenPrint", "not it");
-        REQUIRE((!b.on("yes") && !b.joining()->givenProblem().isEmpty()));
-        b.type("givenPrint", print.left(63)); // almost is not enough
-        REQUIRE(!b.on("yes"));
-        b.type("givenPrint", QString(64, '0'));
-        REQUIRE((!b.on("yes") && b.joining()->givenProblem().contains("not the fingerprint")));
-        b.joining()->vouchAsked(); // also not past the button
-        UPDRAFT_COMPARE(b.standing(JoiningQuickBench::kLobby), QString("Not vouched for"));
-        b.look("joining-compare");
-        b.type("givenPrint", print);
-        b.key(Qt::Key_Return);
+            JoiningQuickBench::q(KeyFingerprint::of(bench.machines.at(JoiningQuickBench::kLobby).publicKey));
+        UPDRAFT_COMPARE(bench.text("fingerprint"), print);
+        UPDRAFT_COMPARE(bench.text("vouch"), QString("Vouch…"));
+        bench.click("vouch");
+        UPDRAFT_TRY_COMPARE(bench.focus(), QString("givenPrint"), 5000);
+        UPDRAFT_COMPARE(bench.text("askedPrint"), print);
+        REQUIRE(!bench.on("yes"));
+        bench.type("givenPrint", "not it");
+        REQUIRE((!bench.on("yes") && !bench.joining()->givenProblem().isEmpty()));
+        bench.type("givenPrint", print.left(63)); // almost is not enough
+        REQUIRE(!bench.on("yes"));
+        bench.type("givenPrint", QString(64, '0'));
+        REQUIRE((!bench.on("yes") && bench.joining()->givenProblem().contains("not the fingerprint")));
+        bench.joining()->vouchAsked(); // also not past the button
+        UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kLobby), QString("Not vouched for"));
+        bench.look("joining-compare");
+        bench.type("givenPrint", print);
+        bench.key(Qt::Key_Return);
 
-        if (b.shown("givenPrint"))
+        if (bench.shown("givenPrint"))
         {
-            b.click("yes");
+            bench.click("yes");
         }
 
-        UPDRAFT_TRY(b.standing(JoiningQuickBench::kLobby) == "Vouched for by Sam", 10000);
+        UPDRAFT_TRY(bench.standing(JoiningQuickBench::kLobby) == "Vouched for by Sam", 10000);
     }
 
     // The open half goes to the server, the secret one is shown once.
     // What this computer lacks is said before anything is filled in, with the way to it.
     void aCodeNeedsAKeyFirst()
     {
-        JoiningQuickBench b;
+        JoiningQuickBench bench;
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
-        b.desk()->addMachine();
-        UPDRAFT_TRY(b.shown("codeMissing"), 5000);
-        REQUIRE((b.text("codeMissing").contains("approval key") && !b.on("yes")));
-        b.look("new-code-no-key");
-        b.click("codeFix");
-        UPDRAFT_COMPARE(b.desk()->place(), int(ConsoleDesk::Settings));
-        UPDRAFT_COMPARE(b.desk()->settings()->chosen(), QString("keys"));
+        bench.desk()->addMachine();
+        UPDRAFT_TRY(bench.shown("codeMissing"), 5000);
+        REQUIRE((bench.text("codeMissing").contains("approval key") && !bench.on("yes")));
+        bench.look("new-code-no-key");
+        bench.click("codeFix");
+        UPDRAFT_COMPARE(bench.desk()->place(), int(ConsoleDesk::Settings));
+        UPDRAFT_COMPARE(bench.desk()->settings()->chosen(), QString("keys"));
         test::ThisComputer::forget();
-        b.desk()->addMachine();
-        UPDRAFT_TRY(b.text("codeMissing").contains("root certificate"), 5000);
+        bench.desk()->addMachine();
+        UPDRAFT_TRY(bench.text("codeMissing").contains("root certificate"), 5000);
     }
 
     void aCodeComesWithItsSettingsFile()
     {
-        JoiningQuickBench b;
-        b.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
-        UPDRAFT_TRY(b.core.joinDesk()->oldPort() > 0, 10000);
+        JoiningQuickBench bench;
+        bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
+        UPDRAFT_TRY(bench.core.joinDesk()->oldPort() > 0, 10000);
         QStringList notices;
         const auto onNotice = [&](const QString& text)
         {
             notices << text;
         };
 
-        QObject::connect(&b.core, &ConsoleCore::notice, &b.client, onNotice);
+        QObject::connect(&bench.core, &ConsoleCore::notice, &bench.client, onNotice);
 
         for (const bool old : { false, true })
         {
-            b.click("newCode");
-            UPDRAFT_TRY_COMPARE(b.focus(), QString("codeName"), 5000);
-            b.type("codeDays", "0");
-            REQUIRE((!b.on("yes") && !b.joining()->form()->daysProblem().isEmpty()));
-            b.type("codeDays", "3");
+            bench.click("newCode");
+            UPDRAFT_TRY_COMPARE(bench.focus(), QString("codeName"), 5000);
+            bench.type("codeDays", "0");
+            REQUIRE((!bench.on("yes") && !bench.joining()->form()->daysProblem().isEmpty()));
+            bench.type("codeDays", "3");
 
             if (old)
             {
-                b.click("codeOld");
+                bench.click("codeOld");
             }
 
-            REQUIRE(b.on("codeUses") == !old);
-            b.look(old ? "new-code-old" : "new-code");
-            b.click("yes");
-            UPDRAFT_TRY(b.shown("copyCode"), 10000);
-            const QString code = b.text("code");
-            const QString file = b.files.filePath(old ? "config.jsn" : "agent.json");
-            REQUIRE((!code.isEmpty() && b.text("command").contains(code) == !old));
-            UPDRAFT_COMPARE(QuickLook::unnamed(b.w()), QString());
-            b.click("copyCode");
+            REQUIRE(bench.on("codeUses") == !old);
+            bench.look(old ? "new-code-old" : "new-code");
+            bench.click("yes");
+            UPDRAFT_TRY(bench.shown("copyCode"), 10000);
+            const QString code = bench.text("code");
+            const QString file = bench.files.filePath(old ? "config.jsn" : "agent.json");
+            REQUIRE((!code.isEmpty() && bench.text("command").contains(code) == !old));
+            UPDRAFT_COMPARE(QuickLook::unnamed(bench.w()), QString());
+            bench.click("copyCode");
             UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), code);
             QGuiApplication::clipboard()->clear();
             const auto ask = [&](const QString& suggestion)
@@ -225,8 +227,8 @@ public:
                 return file;
             };
 
-            b.joining()->form()->setAskFile(ask);
-            b.click("saveCode");
+            bench.joining()->form()->setAskFile(ask);
+            bench.click("saveCode");
             const std::string text = base::Fs::readFile(file.toStdString(), 1 << 20).value();
 #ifndef _WIN32 // there it is an access list, which Qt does not show (tst_base_fstime)
             UPDRAFT_COMPARE(int(QFile::permissions(file) &
@@ -237,26 +239,26 @@ public:
             std::string why;
             if (old)
             {
-                const auto c = legacy::Config::fromJson(text, legacy::Paths(legacy::Paths::Style::Windows), &why);
-                REQUIRE_MESSAGE(c, why);
-                REQUIRE((c->report.commands && c->report.identify));
-                REQUIRE(
-                    (c->enrolCode == code.toStdString() &&
-                     c->report.server->text() == "http://127.0.0.1:" + std::to_string(b.s->server().oldClientsPort())));
+                const auto config = legacy::Config::fromJson(text, legacy::Paths(legacy::Paths::Style::Windows), &why);
+                REQUIRE_MESSAGE(config, why);
+                REQUIRE((config->report.commands && config->report.identify));
+                REQUIRE((config->enrolCode == code.toStdString() &&
+                         config->report.server->text() ==
+                             "http://127.0.0.1:" + std::to_string(bench.s->server().oldClientsPort())));
             }
             else
             {
-                const Json o = *Json::parse(text);
-                UPDRAFT_COMPARE(o["report"]["url"].asString(), b.s->base() + "/v1/report");
-                UPDRAFT_COMPARE(o["enrol_code"].asString(), code.toStdString());
-                REQUIRE((o["report"]["commands"].asBool() && o["report"]["live"].asBool() &&
-                         o["report"]["identify"].asBool()));
+                const Json parsed = *Json::parse(text);
+                UPDRAFT_COMPARE(parsed["report"]["url"].asString(), bench.s->base() + "/v1/report");
+                UPDRAFT_COMPARE(parsed["enrol_code"].asString(), code.toStdString());
+                REQUIRE((parsed["report"]["commands"].asBool() && parsed["report"]["live"].asBool() &&
+                         parsed["report"]["identify"].asBool()));
             }
 
-            b.click("codeDone");
-            UPDRAFT_TRY(!b.shown("codeDone"), 5000);
-            UPDRAFT_COMPARE(b.joining()->form()->code(), QString()); // forgotten
-            const std::string listed = b.s->call("GET", "/admin/enrolment", b.admin).text;
+            bench.click("codeDone");
+            UPDRAFT_TRY(!bench.shown("codeDone"), 5000);
+            UPDRAFT_COMPARE(bench.joining()->form()->code(), QString()); // forgotten
+            const std::string listed = bench.s->call("GET", "/admin/enrolment", bench.admin).text;
             REQUIRE(listed.find(code.toStdString()) == std::string::npos);
 
             for (const QString& n : notices)
@@ -265,28 +267,28 @@ public:
             }
         }
 
-        UPDRAFT_TRY(b.core.joinDesk()->codes().size() == 2, 10000);
-        b.look("joining-codes");
-        b.click("removeCode");
-        b.click("yes");
-        UPDRAFT_TRY(b.joining()->list()->count() == 1, 10000);
+        UPDRAFT_TRY(bench.core.joinDesk()->codes().size() == 2, 10000);
+        bench.look("joining-codes");
+        bench.click("removeCode");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.joining()->list()->count() == 1, 10000);
     }
 
     void settingsInLayers()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
-        UPDRAFT_TRY(b.shown("settings"), 10000);
-        b.settings()->choose("check_interval_minutes");
-        b.click("changeSetting");
-        UPDRAFT_TRY_COMPARE(b.focus(), QString("settingText"), 5000);
-        b.type("settingText", "2");
-        REQUIRE((!b.on("yes") && !b.settings()->form()->problem().isEmpty()));
-        b.look("setting-number");
-        b.type("settingText", "30");
-        b.click("yes");
-        UPDRAFT_TRY(b.setting("check_interval_minutes", "value") == "30" && !b.shown("settingText"), 10000);
+        JoiningQuickBench bench;
+        bench.two();
+        bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
+        UPDRAFT_TRY(bench.shown("settings"), 10000);
+        bench.settings()->choose("check_interval_minutes");
+        bench.click("changeSetting");
+        UPDRAFT_TRY_COMPARE(bench.focus(), QString("settingText"), 5000);
+        bench.type("settingText", "2");
+        REQUIRE((!bench.on("yes") && !bench.settings()->form()->problem().isEmpty()));
+        bench.look("setting-number");
+        bench.type("settingText", "30");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.setting("check_interval_minutes", "value") == "30" && !bench.shown("settingText"), 10000);
         const auto flag = [](int option)
         {
             return [option](SettingForm* f)
@@ -295,115 +297,117 @@ public:
             };
         };
 
-        b.settings()->open({ "group", "kiosks" });
-        b.change("terminal.enabled", flag(1));
-        b.settings()->open({ "group", "lab" });
-        b.change("terminal.enabled", flag(0));
-        REQUIRE((b.on("groupUp") && !b.on("groupDown")));
-        b.click("groupUp");
-        UPDRAFT_TRY(b.on("groupDown") && !b.on("groupUp"), 10000);
+        bench.settings()->open({ "group", "kiosks" });
+        bench.change("terminal.enabled", flag(1));
+        bench.settings()->open({ "group", "lab" });
+        bench.change("terminal.enabled", flag(0));
+        REQUIRE((bench.on("groupUp") && !bench.on("groupDown")));
+        bench.click("groupUp");
+        UPDRAFT_TRY(bench.on("groupDown") && !bench.on("groupUp"), 10000);
 
         // The machine takes them with its next report, and says what it did. From its details there is a way to its
         // settings.
-        const Json got = b.report(JoiningQuickBench::kLobby, "Lobby")["settings"];
+        const Json got = bench.report(JoiningQuickBench::kLobby, "Lobby")["settings"];
         REQUIRE(got.size() == 1);
         const Json file = *Json::parse(got[0]["file"].asString());
-        b.report(JoiningQuickBench::kLobby, "Lobby",
-                 Json()
-                     .set("everyday", file["serial"])
-                     .set("protected", 0)
-                     .set("locks", Json(Json::Array{ "terminal" }))
-                     .set("ignored", Json(Json::Array{ "check_interval_minutes" })));
-        b.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kLobby));
-        UPDRAFT_COMPARE(b.desk()->machinesView(), int(ConsoleDesk::AllMachines));
-        b.click("more");
-        UPDRAFT_TRY(b.shown("menuSettings"), 5000);
-        b.click("menuSettings");
-        UPDRAFT_COMPARE(b.settings()->place(), "machine:" + JoiningQuickBench::q(JoiningQuickBench::kLobby));
-        UPDRAFT_TRY(b.text("settingsStanding") == "In force", 10000);
-        UPDRAFT_COMPARE(b.setting("terminal.enabled", "note"), QString("Locked there"));
-        UPDRAFT_COMPARE(b.setting("check_interval_minutes", "note"), QString("Not possible there"));
-        b.settings()->open({ "machine", JoiningQuickBench::q(JoiningQuickBench::kHall) });
-        UPDRAFT_TRY(b.setting("check_interval_minutes", "from") == "All machines", 10000);
-        UPDRAFT_COMPARE(b.setting("check_interval_minutes", "value"), QString("30"));
-        UPDRAFT_COMPARE(b.setting("terminal.enabled", "value"), QString("Off"));
-        UPDRAFT_COMPARE(b.setting("terminal.enabled", "from"), QString("Group kiosks"));
-        b.change("terminal.enabled", flag(0));
-        UPDRAFT_COMPARE(b.setting("terminal.enabled", "from"), QString("This machine"));
-        b.look("machine-settings");
-        const int all = b.settings()->settings()->count();
-        b.click("onlySet");
-        REQUIRE((b.settings()->settings()->count() < all && b.settings()->settings()->rowOf("terminal.enabled") >= 0));
-        b.look("machine-settings-only-set");
-        b.click("onlySet");
-        b.type("settingSearch", "remote desktop");
-        REQUIRE((b.settings()->settings()->rowOf("terminal.enabled") < 0 &&
-                 b.settings()->settings()->rowOf("desktop.ask") >= 0));
-        b.type("settingSearch", "");
-        b.settings()->choose("terminal.enabled");
-        b.click("clearSetting");
-        b.click("yes");
-        UPDRAFT_TRY(b.setting("terminal.enabled", "from") == "Group kiosks", 10000);
-        UPDRAFT_TRY_COMPARE(b.text("whyNotChange"), QString("It is not set here."), 5000);
+        bench.report(JoiningQuickBench::kLobby, "Lobby",
+                     Json()
+                         .set("everyday", file["serial"])
+                         .set("protected", 0)
+                         .set("locks", Json(Json::Array{ "terminal" }))
+                         .set("ignored", Json(Json::Array{ "check_interval_minutes" })));
+        bench.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kLobby));
+        UPDRAFT_COMPARE(bench.desk()->machinesView(), int(ConsoleDesk::AllMachines));
+        bench.click("more");
+        UPDRAFT_TRY(bench.shown("menuSettings"), 5000);
+        bench.click("menuSettings");
+        UPDRAFT_COMPARE(bench.settings()->place(), "machine:" + JoiningQuickBench::q(JoiningQuickBench::kLobby));
+        UPDRAFT_TRY(bench.text("settingsStanding") == "In force", 10000);
+        UPDRAFT_COMPARE(bench.setting("terminal.enabled", "note"), QString("Locked there"));
+        UPDRAFT_COMPARE(bench.setting("check_interval_minutes", "note"), QString("Not possible there"));
+        bench.settings()->open({ "machine", JoiningQuickBench::q(JoiningQuickBench::kHall) });
+        UPDRAFT_TRY(bench.setting("check_interval_minutes", "from") == "All machines", 10000);
+        UPDRAFT_COMPARE(bench.setting("check_interval_minutes", "value"), QString("30"));
+        UPDRAFT_COMPARE(bench.setting("terminal.enabled", "value"), QString("Off"));
+        UPDRAFT_COMPARE(bench.setting("terminal.enabled", "from"), QString("Group kiosks"));
+        bench.change("terminal.enabled", flag(0));
+        UPDRAFT_COMPARE(bench.setting("terminal.enabled", "from"), QString("This machine"));
+        bench.look("machine-settings");
+        const int all = bench.settings()->settings()->count();
+        bench.click("onlySet");
+        REQUIRE((bench.settings()->settings()->count() < all &&
+                 bench.settings()->settings()->rowOf("terminal.enabled") >= 0));
+        bench.look("machine-settings-only-set");
+        bench.click("onlySet");
+        bench.type("settingSearch", "remote desktop");
+        REQUIRE((bench.settings()->settings()->rowOf("terminal.enabled") < 0 &&
+                 bench.settings()->settings()->rowOf("desktop.ask") >= 0));
+        bench.type("settingSearch", "");
+        bench.settings()->choose("terminal.enabled");
+        bench.click("clearSetting");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.setting("terminal.enabled", "from") == "Group kiosks", 10000);
+        UPDRAFT_TRY_COMPARE(bench.text("whyNotChange"), QString("It is not set here."), 5000);
 
         // A category counts more than all machines, and less than a group.
-        const auto sorted = b.s->call(
-            "PUT", "/admin/machine-categories", b.admin,
+        const auto sorted = bench.s->call(
+            "PUT", "/admin/machine-categories", bench.admin,
             Json()
                 .set("categories",
                      *Json::parse(R"([{"id":"site","name":"Site","values":[{"id":"berlin","name":"Berlin"}]}])"))
-                .set("revision", b.s->call("GET", "/admin/machine-categories", b.admin).body["revision"]));
+                .set("revision", bench.s->call("GET", "/admin/machine-categories", bench.admin).body["revision"]));
         REQUIRE_MESSAGE(sorted.status == 200, sorted.text);
-        REQUIRE(b.post("/admin/machine-categories/values",
-                       Json()
-                           .set("machines", Json(Json::Array{ Json(JoiningQuickBench::kHall) }))
-                           .set("set", Json().set("site", "berlin")))
+        REQUIRE(bench
+                    .post("/admin/machine-categories/values",
+                          Json()
+                              .set("machines", Json(Json::Array{ Json(JoiningQuickBench::kHall) }))
+                              .set("set", Json().set("site", "berlin")))
                     .status == 200);
-        b.core.sorting()->load();
-        UPDRAFT_TRY(b.core.sorting()->isValue("site.berlin"), 10000);
-        b.click("addPlace");
-        b.settings()->setOfferKind(MachineSettingsDesk::Categories);
-        UPDRAFT_TRY(b.shown("offer-category:site.berlin"), 5000);
-        b.look("settings-for");
-        b.click("offer-category:site.berlin");
-        UPDRAFT_COMPARE(b.settings()->name(), QString("Site: Berlin"));
+        bench.core.sorting()->load();
+        UPDRAFT_TRY(bench.core.sorting()->isValue("site.berlin"), 10000);
+        bench.click("addPlace");
+        bench.settings()->setOfferKind(MachineSettingsDesk::Categories);
+        UPDRAFT_TRY(bench.shown("offer-category:site.berlin"), 5000);
+        bench.look("settings-for");
+        bench.click("offer-category:site.berlin");
+        UPDRAFT_COMPARE(bench.settings()->name(), QString("Site: Berlin"));
         const auto fill = [](SettingForm* f)
         {
             f->setText("45");
         };
 
-        b.change("check_interval_minutes", fill);
-        REQUIRE(!b.shown("groupUp")); // they go in the order of the categories
-        b.settings()->choose("host_groups");
-        REQUIRE(!b.settings()->whyNotChange().isEmpty());
-        b.settings()->open({ "machine", JoiningQuickBench::q(JoiningQuickBench::kHall) });
-        UPDRAFT_TRY(b.setting("check_interval_minutes", "from") == "Site: Berlin", 10000);
+        bench.change("check_interval_minutes", fill);
+        REQUIRE(!bench.shown("groupUp")); // they go in the order of the categories
+        bench.settings()->choose("host_groups");
+        REQUIRE(!bench.settings()->whyNotChange().isEmpty());
+        bench.settings()->open({ "machine", JoiningQuickBench::q(JoiningQuickBench::kHall) });
+        UPDRAFT_TRY(bench.setting("check_interval_minutes", "from") == "Site: Berlin", 10000);
     }
 
     // What the machines say about the settings of their operating system, for all of them and for one.
     void howTheSystemsSettingsStand()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
-        UPDRAFT_TRY(b.shown("settings"), 10000);
+        JoiningQuickBench bench;
+        bench.two();
+        bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
+        UPDRAFT_TRY(bench.shown("settings"), 10000);
         const auto fill = [](SettingForm* f)
         {
             f->setOption(0);
         };
 
-        b.change("system.firewall", fill);
-        UPDRAFT_COMPARE(b.setting("system.firewall", "value"), QString("On"));
-        UPDRAFT_COMPARE(b.setting("system.firewall", "note"), QString("“These settings” is off"));
+        bench.change("system.firewall", fill);
+        UPDRAFT_COMPARE(bench.setting("system.firewall", "value"), QString("On"));
+        UPDRAFT_COMPARE(bench.setting("system.firewall", "note"), QString("“These settings” is off"));
         const auto chooseOption = [](SettingForm* f)
         {
             f->setOption(2);
         };
 
-        b.change("system.apply", chooseOption);
+        bench.change("system.apply", chooseOption);
         const auto system = [&](const std::string& id, const char* states)
         {
-            b.report(
+            bench.report(
                 id, id == JoiningQuickBench::kLobby ? "Lobby" : "Hall", Json(Json::Object{}),
                 Json()
                     .set("type", "system")
@@ -414,39 +418,39 @@ public:
 
         system(JoiningQuickBench::kLobby, R"({"firewall":{"state":"in-place"}})");
         system(JoiningQuickBench::kHall, R"j({"firewall":{"state":"failed","why":"no-rule: sshd (22/tcp)"}})j");
-        b.settings()->retry();
-        UPDRAFT_TRY(b.setting("system.firewall", "note") == "Not in place on 1 of 2", 10000);
-        b.settings()->choose("system.firewall");
-        UPDRAFT_TRY_COMPARE(b.text("stand-firewall"), QString("In place on 1, could not be set on 1"), 5000);
-        UPDRAFT_COMPARE(b.text("stand-" + JoiningQuickBench::q(JoiningQuickBench::kHall)),
+        bench.settings()->retry();
+        UPDRAFT_TRY(bench.setting("system.firewall", "note") == "Not in place on 1 of 2", 10000);
+        bench.settings()->choose("system.firewall");
+        UPDRAFT_TRY_COMPARE(bench.text("stand-firewall"), QString("In place on 1, could not be set on 1"), 5000);
+        UPDRAFT_COMPARE(bench.text("stand-" + JoiningQuickBench::q(JoiningQuickBench::kHall)),
                         QString("Could not be set: it would cut off sshd (22/tcp)"));
-        b.type("settingSearch", "operating system");
-        QTest::mouseMove(b.w(), { 5, 5 }); // off the rows, whose tip would be in the pictures
-        b.look("settings-system");
-        b.click("standsAt-" + JoiningQuickBench::q(JoiningQuickBench::kHall));
-        UPDRAFT_COMPARE(b.settings()->place(), "machine:" + JoiningQuickBench::q(JoiningQuickBench::kHall));
-        UPDRAFT_TRY(b.setting("system.firewall", "note") == "Could not be set", 10000);
-        b.settings()->open({ "group", "kiosks" });
-        UPDRAFT_COMPARE(b.setting("system.firewall", "note"), QString("Not in place on 1 of 2"));
-        b.settings()->open({ "group", "lab" });
-        UPDRAFT_COMPARE(b.setting("system.firewall", "note"), QString());
-        b.settings()->open({ "group", "kiosks" });
+        bench.type("settingSearch", "operating system");
+        QTest::mouseMove(bench.w(), { 5, 5 }); // off the rows, whose tip would be in the pictures
+        bench.look("settings-system");
+        bench.click("standsAt-" + JoiningQuickBench::q(JoiningQuickBench::kHall));
+        UPDRAFT_COMPARE(bench.settings()->place(), "machine:" + JoiningQuickBench::q(JoiningQuickBench::kHall));
+        UPDRAFT_TRY(bench.setting("system.firewall", "note") == "Could not be set", 10000);
+        bench.settings()->open({ "group", "kiosks" });
+        UPDRAFT_COMPARE(bench.setting("system.firewall", "note"), QString("Not in place on 1 of 2"));
+        bench.settings()->open({ "group", "lab" });
+        UPDRAFT_COMPARE(bench.setting("system.firewall", "note"), QString());
+        bench.settings()->open({ "group", "kiosks" });
         const auto form = [&](const QString& path, const std::vector<std::pair<QString, QString>>& parts)
         {
-            b.settings()->choose(path);
-            b.settings()->change();
-            UPDRAFT_TRY(b.shown("yes"), 5000);
-            b.settings()->form()->add();
+            bench.settings()->choose(path);
+            bench.settings()->change();
+            UPDRAFT_TRY(bench.shown("yes"), 5000);
+            bench.settings()->form()->add();
 
             for (const auto& [key, text] : parts)
             {
-                b.settings()->form()->setPart(key, text);
+                bench.settings()->form()->setPart(key, text);
             }
 
             QuickLook::settle();
-            b.look("setting-" + path);
-            b.settings()->form()->close();
-            UPDRAFT_TRY(!b.shown("yes"), 5000);
+            bench.look("setting-" + path);
+            bench.settings()->form()->close();
+            UPDRAFT_TRY(!bench.shown("yes"), 5000);
         };
 
         form("system.files",
@@ -457,40 +461,40 @@ public:
         });
         form("system.services", { { "name", "web" }, { "service", "nginx" } });
         form("system.registry", { { "name", "lock" } });
-        b.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kHall));
-        UPDRAFT_TRY(b.shown("system-firewall"), 10000);
-        b.look("machine-system");
+        bench.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kHall));
+        UPDRAFT_TRY(bench.shown("system-firewall"), 10000);
+        bench.look("machine-system");
     }
 
     // What could run code waits until a person has read and signed it.
     void aPersonApprovesWhatCouldRunCode()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
-        UPDRAFT_TRY(b.shown("settings"), 10000);
-        b.settings()->choose("terminal.shell");
-        b.click("changeSetting");
-        REQUIRE(b.settings()->form()->byPerson());
-        b.type("settingText", "zsh");
-        REQUIRE(!b.on("yes")); // the agent takes a whole path only
-        b.type("settingText", "/bin/zsh");
-        b.click("yes");
-        UPDRAFT_TRY(b.shown("approveSettings"), 10000);
-        UPDRAFT_COMPARE(b.text("approveSettings"), QString("Approve for 2 machines…"));
-        b.click("approveSettings");
-        UPDRAFT_TRY(b.shown("toApprove"), 10000);
-        UPDRAFT_COMPARE(b.settings()->approving()->count(), 1);
-        const QVariantMap row = b.settings()->approving()->rows()[0];
+        JoiningQuickBench bench;
+        bench.two();
+        bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
+        UPDRAFT_TRY(bench.shown("settings"), 10000);
+        bench.settings()->choose("terminal.shell");
+        bench.click("changeSetting");
+        REQUIRE(bench.settings()->form()->byPerson());
+        bench.type("settingText", "zsh");
+        REQUIRE(!bench.on("yes")); // the agent takes a whole path only
+        bench.type("settingText", "/bin/zsh");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.shown("approveSettings"), 10000);
+        UPDRAFT_COMPARE(bench.text("approveSettings"), QString("Approve for 2 machines…"));
+        bench.click("approveSettings");
+        UPDRAFT_TRY(bench.shown("toApprove"), 10000);
+        UPDRAFT_COMPARE(bench.settings()->approving()->count(), 1);
+        const QVariantMap row = bench.settings()->approving()->rows()[0];
         REQUIRE((row["value"] == "/bin/zsh" && row["line"].toString().startsWith("2 machines: ")));
-        b.look("sign-settings");
-        b.click("no");
-        UPDRAFT_COMPARE(b.settings()->waiting(), 2);
-        b.click("approveSettings");
-        UPDRAFT_TRY(b.shown("toApprove"), 10000);
-        b.click("yes");
-        UPDRAFT_TRY(!b.shown("approveSettings"), 10000);
-        const Json approvedOnes = b.report(JoiningQuickBench::kHall, "Hall")["settings"];
+        bench.look("sign-settings");
+        bench.click("no");
+        UPDRAFT_COMPARE(bench.settings()->waiting(), 2);
+        bench.click("approveSettings");
+        UPDRAFT_TRY(bench.shown("toApprove"), 10000);
+        bench.click("yes");
+        UPDRAFT_TRY(!bench.shown("approveSettings"), 10000);
+        const Json approvedOnes = bench.report(JoiningQuickBench::kHall, "Hall")["settings"];
         const auto matches = [](const Json& o)
         {
             return base::Text::contains(o["file"].asString(), "/bin/zsh");
@@ -533,55 +537,55 @@ public:
     // The keyboard alone, and the smallest window.
     void withKeysAndInASmallWindow()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.w()->resize(b.w()->minimumSize());
+        JoiningQuickBench bench;
+        bench.two();
+        bench.w()->resize(bench.w()->minimumSize());
         test::Wait::wait(100);
-        b.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
-        b.look("joining-small");
-        REQUIRE(b.reach("joining"));
-        const QString first = b.joining()->chosen();
-        b.key(Qt::Key_Down);
-        REQUIRE(b.joining()->chosen() != first);
-        REQUIRE(b.reach("vouch"));
-        const std::string id = b.joining()->chosen().section(u':', 1).toStdString();
-        b.key(Qt::Key_Space);
-        UPDRAFT_TRY(b.standing(id) == "Vouched for by Sam", 10000);
-        b.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
-        UPDRAFT_TRY(b.shown("settings"), 10000);
-        b.look("settings-small");
-        REQUIRE(b.reach("settings"));
-        b.settings()->choose("maintenance_window");
-        b.key(Qt::Key_Return);
-        UPDRAFT_TRY(b.shown("part-start"), 5000);
-        REQUIRE(b.reach("part-start"));
-        b.type("part-start", "25:00");
-        REQUIRE((b.focus() == "part-start" && !b.on("yes"))); // typing keeps the field
-        b.type("part-start", "22:00");
-        b.type("part-end", "05:00");
-        b.click("day-mon");
-        b.look("setting-parts-small");
-        b.click("yes");
-        UPDRAFT_TRY(b.setting("maintenance_window", "value") == "Mon, 22:00 to 05:00", 10000);
-        b.settings()->choose("products");
-        b.settings()->change();
-        UPDRAFT_TRY(b.shown("addEntry"), 5000);
-        b.click("addEntry");
-        b.look("setting-products-small");
-        b.key(Qt::Key_Escape);
-        UPDRAFT_TRY(!b.shown("addEntry"), 5000);
+        bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
+        bench.look("joining-small");
+        REQUIRE(bench.reach("joining"));
+        const QString first = bench.joining()->chosen();
+        bench.key(Qt::Key_Down);
+        REQUIRE(bench.joining()->chosen() != first);
+        REQUIRE(bench.reach("vouch"));
+        const std::string id = bench.joining()->chosen().section(u':', 1).toStdString();
+        bench.key(Qt::Key_Space);
+        UPDRAFT_TRY(bench.standing(id) == "Vouched for by Sam", 10000);
+        bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
+        UPDRAFT_TRY(bench.shown("settings"), 10000);
+        bench.look("settings-small");
+        REQUIRE(bench.reach("settings"));
+        bench.settings()->choose("maintenance_window");
+        bench.key(Qt::Key_Return);
+        UPDRAFT_TRY(bench.shown("part-start"), 5000);
+        REQUIRE(bench.reach("part-start"));
+        bench.type("part-start", "25:00");
+        REQUIRE((bench.focus() == "part-start" && !bench.on("yes"))); // typing keeps the field
+        bench.type("part-start", "22:00");
+        bench.type("part-end", "05:00");
+        bench.click("day-mon");
+        bench.look("setting-parts-small");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.setting("maintenance_window", "value") == "Mon, 22:00 to 05:00", 10000);
+        bench.settings()->choose("products");
+        bench.settings()->change();
+        UPDRAFT_TRY(bench.shown("addEntry"), 5000);
+        bench.click("addEntry");
+        bench.look("setting-products-small");
+        bench.key(Qt::Key_Escape);
+        UPDRAFT_TRY(!bench.shown("addEntry"), 5000);
     }
 
     void aViewerIsToldWhy()
     {
-        JoiningQuickBench b("vera", Role::Viewer);
-        b.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
-        UPDRAFT_COMPARE(b.joining()->state(), int(JoiningDesk::NotAllowed));
-        REQUIRE((!b.on("newCode") && !b.joining()->words().isEmpty()));
-        b.look("joining-viewer");
-        b.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
-        UPDRAFT_COMPARE(b.settings()->state(), int(MachineSettingsDesk::NotAllowed));
-        b.look("settings-viewer");
+        JoiningQuickBench bench("vera", Role::Viewer);
+        bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
+        UPDRAFT_COMPARE(bench.joining()->state(), int(JoiningDesk::NotAllowed));
+        REQUIRE((!bench.on("newCode") && !bench.joining()->words().isEmpty()));
+        bench.look("joining-viewer");
+        bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
+        UPDRAFT_COMPARE(bench.settings()->state(), int(MachineSettingsDesk::NotAllowed));
+        bench.look("settings-viewer");
     }
 
     void everySettingHasANameAndAFieldThatFits()
@@ -767,21 +771,21 @@ public:
 
         for (const Try& t : tries)
         {
-            const auto* e = SettingsSchema::find(t.path);
-            const Json v = *Json::parse(t.value);
-            form.begin(*e, v, "All machines", {}, {});
+            const auto* found = SettingsSchema::find(t.path);
+            const Json parsed = *Json::parse(t.value);
+            form.begin(*found, parsed, "All machines", {}, {});
             const std::string what = std::string(t.path) + " " + t.value;
             REQUIRE_MESSAGE(form.whyNot().isEmpty() == t.good, what << ": " << form.whyNot().toStdString());
 
             if (t.good)
             {
-                UPDRAFT_COMPARE(form.value().dump(), v.dump()); // nothing is lost on the way through the fields
+                UPDRAFT_COMPARE(form.value().dump(), parsed.dump()); // nothing is lost on the way through the fields
             }
 
             Json config =
                 *Json::parse(R"({"scope":"user","policy_repo":"a/b","products":[{"name":"p","repo":"o/r"}]})");
             config.set("root_certificate", UPDRAFT_TEST_ROOT);
-            SettingsSchema::set(&config, t.path, v);
+            SettingsSchema::set(&config, t.path, parsed);
             std::string why;
             REQUIRE_MESSAGE(agent::AgentConfig::fromJson(config.dump(), &why).has_value() == t.good,
                             what << ", the agent: " << why);
@@ -791,20 +795,20 @@ public:
     // A setting another window asks for, for one machine: it ends at the question what to sign.
     void aProposedSettingGoesOnToItsSignature()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.desk()->setPlace(ConsoleDesk::Overview);
-        emit b.core.settingWanted(JoiningQuickBench::q(JoiningQuickBench::kHall), "self_service.services",
-                                  Json(Json::Array{ "cups" }));
-        UPDRAFT_TRY(b.shown("toApprove"), 10000);
-        UPDRAFT_COMPARE(b.settings()->place(), "machine:" + JoiningQuickBench::q(JoiningQuickBench::kHall));
-        const QVariantMap row = b.settings()->approving()->rows()[0];
-        REQUIRE((b.settings()->approving()->count() == 1 && row["value"].toString().contains("cups") &&
+        JoiningQuickBench bench;
+        bench.two();
+        bench.desk()->setPlace(ConsoleDesk::Overview);
+        emit bench.core.settingWanted(JoiningQuickBench::q(JoiningQuickBench::kHall), "self_service.services",
+                                      Json(Json::Array{ "cups" }));
+        UPDRAFT_TRY(bench.shown("toApprove"), 10000);
+        UPDRAFT_COMPARE(bench.settings()->place(), "machine:" + JoiningQuickBench::q(JoiningQuickBench::kHall));
+        const QVariantMap row = bench.settings()->approving()->rows()[0];
+        REQUIRE((bench.settings()->approving()->count() == 1 && row["value"].toString().contains("cups") &&
                  row["line"].toString().startsWith("1 machine: ")));
-        b.look("sign-proposed");
-        b.click("yes");
-        UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);
-        const Json files = b.report(JoiningQuickBench::kHall, "Hall")["settings"];
+        bench.look("sign-proposed");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.settings()->waiting() == 0, 10000);
+        const Json files = bench.report(JoiningQuickBench::kHall, "Hall")["settings"];
         const auto matches = [](const Json& o)
         {
             return base::Text::contains(o["file"].asString(), "cups");
@@ -817,35 +821,35 @@ public:
     // that gives rights.
     void whoMayBecomeAdministratorIsApproved()
     {
-        JoiningQuickBench b;
-        b.two();
-        b.report(
+        JoiningQuickBench bench;
+        bench.two();
+        bench.report(
             JoiningQuickBench::kHall, "Hall", Json(Json::Object{}),
             *Json::parse(
                 R"({"type":"accounts","machine":")" + JoiningQuickBench::kHall +
                 R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"no"},{"name":"bob","enabled":"yes","admin":"no"},{"name":"it","enabled":"yes","admin":"yes"}]}})"));
-        b.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kHall));
-        MachineDetail* one = b.desk()->machines()->detail();
+        bench.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kHall));
+        MachineDetail* one = bench.desk()->machines()->detail();
         UPDRAFT_TRY(one->accounts()->told(), 10000);
         one->setTab(MachineDetail::Accounts);
         QuickLook::settle();
-        b.click("account-it");
+        bench.click("account-it");
         UPDRAFT_TRY(one->accounts()->acts()[2].toMap()["why"].toString() == "It is an administrator already.", 10000);
-        b.click("account-anna");
-        b.click("accountAct-let");
-        UPDRAFT_TRY(b.shown("letSheet") || b.shown("howLong"), 5000);
+        bench.click("account-anna");
+        bench.click("accountAct-let");
+        UPDRAFT_TRY(bench.shown("letSheet") || bench.shown("howLong"), 5000);
         one->accounts()->most()->set(120);
         test::Wait::wait(80);
-        b.look("accounts-let");
-        b.click("yes");
-        UPDRAFT_TRY(b.shown("toApprove"), 10000);
-        const QVariantMap row = b.settings()->approving()->rows()[0];
+        bench.look("accounts-let");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.shown("toApprove"), 10000);
+        const QVariantMap row = bench.settings()->approving()->rows()[0];
         REQUIRE_MESSAGE((row["value"].toString().contains("anna") && row["line"].toString().startsWith("1 machine: ")),
                         qPrintable(row["value"].toString()));
-        b.look("accounts-let-sign");
-        b.click("yes");
-        UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);
-        const Json files = b.report(JoiningQuickBench::kHall, "Hall")["settings"];
+        bench.look("accounts-let-sign");
+        bench.click("yes");
+        UPDRAFT_TRY(bench.settings()->waiting() == 0, 10000);
+        const Json files = bench.report(JoiningQuickBench::kHall, "Hall")["settings"];
         const auto matches = [](const Json& o)
         {
             return base::Text::contains(o["file"].asString(), "self_service") &&
@@ -857,22 +861,22 @@ public:
         // The next one is added to what is there by then, and who was taken off doesn't come back with somebody else.
         const auto next = [&](const char* account, const char* act)
         {
-            b.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kHall));
+            bench.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kHall));
             UPDRAFT_TRY(one->accounts()->told(), 10000);
             one->setTab(MachineDetail::Accounts);
             QuickLook::settle();
-            b.click(QStringLiteral("account-") + account);
-            b.click(QStringLiteral("accountAct-") + act);
+            bench.click(QStringLiteral("account-") + account);
+            bench.click(QStringLiteral("accountAct-") + act);
 
             if (act == std::string("let"))
             {
-                b.click("yes");
+                bench.click("yes");
             }
 
-            UPDRAFT_TRY(b.shown("toApprove"), 10000);
-            const QString value = b.settings()->approving()->rows()[0]["value"].toString();
-            b.click("yes");
-            UPDRAFT_TRY(b.settings()->waiting() == 0 && !b.shown("toApprove"), 10000);
+            UPDRAFT_TRY(bench.shown("toApprove"), 10000);
+            const QString value = bench.settings()->approving()->rows()[0]["value"].toString();
+            bench.click("yes");
+            UPDRAFT_TRY(bench.settings()->waiting() == 0 && !bench.shown("toApprove"), 10000);
             return value;
         };
 

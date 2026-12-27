@@ -28,19 +28,19 @@ public:
     // A square with a mark in it, so that one can be told from another.
     static std::string picture(int red, int green, int blue, int size = 256)
     {
-        pictures::Picture p(size, size);
+        pictures::Picture currentPicture(size, size);
 
         for (int y = 0; y < size; ++y)
         {
             for (int x = 0; x < size; ++x)
             {
                 const bool mark = std::abs(x - y) < size / 10 || std::abs(size - 1 - x - y) < size / 10;
-                p.set(x, y, std::uint8_t(mark ? 255 : red), std::uint8_t(mark ? 255 : green),
-                      std::uint8_t(mark ? 255 : blue), 255);
+                currentPicture.set(x, y, std::uint8_t(mark ? 255 : red), std::uint8_t(mark ? 255 : green),
+                                   std::uint8_t(mark ? 255 : blue), 255);
             }
         }
 
-        return pictures::IconFiles::of(p).png;
+        return pictures::IconFiles::of(currentPicture).png;
     }
 
     class Portal
@@ -103,14 +103,14 @@ public:
                  const std::string& category, const std::string& version, const std::string& png,
                  const std::string& summary)
         {
-            Json p = Json()
-                         .set("id", id)
-                         .set("name", name)
-                         .set("publisher", publisher)
-                         .set("category", category)
-                         .set("version", version)
-                         .set("summary", summary);
-            p.set("state", "available")
+            Json json = Json()
+                            .set("id", id)
+                            .set("name", name)
+                            .set("publisher", publisher)
+                            .set("category", category)
+                            .set("version", version)
+                            .set("summary", summary);
+            json.set("state", "available")
                 .set("installed", "")
                 .set("install", "")
                 .set("remove", "not-installed")
@@ -121,11 +121,11 @@ public:
             if (!png.empty())
             {
                 const std::string hash = base::Crypto::sha256Hex(png);
-                p.set("icon", hash);
+                json.set("icon", hash);
                 icons[hash] = png;
             }
 
-            packages.push_back(p);
+            packages.push_back(json);
         }
 
         void changed() { m_server.broadcast("portalChanged", Json(Json::Object{})); }
@@ -152,10 +152,10 @@ public:
 
             if (m == "portalPackage")
             {
-                Json d = at(id);
+                Json one = at(id);
                 return ipc::Reply::ok(
-                    d.set("description",
-                          "It opens pages.\n\n- Blocks **trackers**\n- Syncs between computers\n\n<b>no markup</b>")
+                    one.set("description",
+                            "It opens pages.\n\n- Blocks **trackers**\n- Syncs between computers\n\n<b>no markup</b>")
                         .set("homepage", "https://www.example.org/" + id)
                         .set("licenses", Json(Json::Array{ "MPL-2.0" }))
                         .set("by", "person"));
@@ -202,20 +202,20 @@ public:
                 part.push(packages[i]);
             }
 
-            Json o = Json()
-                         .set("enabled", enabled)
-                         .set("serial", 3)
-                         .set("total", double(packages.size()))
-                         .set("packages", part);
+            Json json = Json()
+                            .set("enabled", enabled)
+                            .set("serial", 3)
+                            .set("total", double(packages.size()))
+                            .set("packages", part);
 
             if (i < packages.size())
             {
-                o.set("next", double(i));
+                json.set("next", double(i));
             }
 
             if (expired)
             {
-                o.set("expired", true);
+                json.set("expired", true);
             }
 
             const auto group = [](const char* id, const char* name, const char* parent)
@@ -223,15 +223,15 @@ public:
                 return Json().set("id", id).set("name", name).set("parent", parent);
             };
 
-            o.set("categories",
-                  Json(Json::Array
-                  {
-                      group("browsers", "Browsers", ""), group("communication", "Communication", ""),
-                      group("development", "Development", ""), group("databases", "Databases", "development"),
-                      group("design", "Design & media", ""), group("security", "Security", ""),
-                      group("drivers", "Drivers & system", ""), group("games", "Games", "")
-                  }));
-            o.set("collections", Json(Json::Array
+            json.set("categories",
+                     Json(Json::Array
+                     {
+                         group("browsers", "Browsers", ""), group("communication", "Communication", ""),
+                         group("development", "Development", ""), group("databases", "Databases", "development"),
+                         group("design", "Design & media", ""), group("security", "Security", ""),
+                         group("drivers", "Drivers & system", ""), group("games", "Games", "")
+                     }));
+            json.set("collections", Json(Json::Array
             {
                 Json()
                     .set("id", "new")
@@ -242,7 +242,7 @@ public:
                         "vscode", "postgres", "firefox", "figma"
                     }))
             }));
-            return ipc::Reply::ok(o);
+            return ipc::Reply::ok(json);
         }
 
         std::string m_name;
@@ -335,13 +335,13 @@ public:
     {
         Portal portal;
         portal.listen();
-        Desk d(portal.name());
-        d.open();
+        Desk desk(portal.name());
+        desk.open();
         // only the portal answers: the window opens here, and says who has the updates
-        UPDRAFT_COMPARE(d.win.desk()->place(), int(ui::AgentDesk::Software));
-        UPDRAFT_COMPARE(d.win.desk()->state(), QString("Managed updates"));
-        REQUIRE((d.tray.softwareAction()->isVisible() && d.tray.checkAction()->isEnabled() &&
-                 !d.tray.pauseAction()->isEnabled()));
+        UPDRAFT_COMPARE(desk.win.desk()->place(), int(ui::AgentDesk::Software));
+        UPDRAFT_COMPARE(desk.win.desk()->state(), QString("Managed updates"));
+        REQUIRE((desk.tray.softwareAction()->isVisible() && desk.tray.checkAction()->isEnabled() &&
+                 !desk.tray.pauseAction()->isEnabled()));
 
         const QStringList all
         {
@@ -349,68 +349,68 @@ public:
             "Visual Studio Code"
         };
 
-        UPDRAFT_COMPARE(d.names(), all);
+        UPDRAFT_COMPARE(desk.names(), all);
 
         for (const Json& p : portal.packages)
         {
-            REQUIRE_MESSAGE(d.shown("package:" + QString::fromStdString(p["id"].asString())), p["id"].asString());
+            REQUIRE_MESSAGE(desk.shown("package:" + QString::fromStdString(p["id"].asString())), p["id"].asString());
         }
 
-        UPDRAFT_TRY(!d.shelf->data(d.shelf->index(0), SoftwareShelf::PictureRole).value<QImage>().isNull(), 5000);
+        UPDRAFT_TRY(!desk.shelf->data(desk.shelf->index(0), SoftwareShelf::PictureRole).value<QImage>().isNull(), 5000);
         // how each stands: a mark, nothing, or words
         const auto marked = [&](int row, bool quiet, int badge)
         {
-            const QModelIndex at = d.shelf->index(row);
-            return d.shelf->data(at, SoftwareShelf::QuietRole).toBool() == quiet &&
-                   d.shelf->data(at, SoftwareShelf::BadgeRole).toInt() == badge;
+            const QModelIndex at = desk.shelf->index(row);
+            return desk.shelf->data(at, SoftwareShelf::QuietRole).toBool() == quiet &&
+                   desk.shelf->data(at, SoftwareShelf::BadgeRole).toInt() == badge;
         };
 
         using Mark = quick_style::IconItem;
         REQUIRE((marked(0, true, Mark::None) && marked(1, true, Mark::Lock) &&
                  marked(2, true, Mark::Tick)));                                  // Blender, Figma, Firefox
         REQUIRE((marked(4, false, Mark::None) && marked(6, false, Mark::None))); // not available yet, an update
-        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
-        QuickLook::snapBoth(d.w, "30-software-icons");
-        REQUIRE(d.click("asList"));
-        UPDRAFT_COMPARE(d.names(), all);
+        UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
+        QuickLook::snapBoth(desk.w, "30-software-icons");
+        REQUIRE(desk.click("asList"));
+        UPDRAFT_COMPARE(desk.names(), all);
 
         for (const Json& p : portal.packages)
         {
-            REQUIRE_MESSAGE(d.shown("package:" + QString::fromStdString(p["id"].asString())), p["id"].asString());
+            REQUIRE_MESSAGE(desk.shown("package:" + QString::fromStdString(p["id"].asString())), p["id"].asString());
         }
 
-        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
-        QuickLook::snapBoth(d.w, "31-software-list");
-        REQUIRE(d.view()->value("software/view").toString() == "list"); // remembered on this computer
-        REQUIRE(d.click("sort4"));
-        UPDRAFT_COMPARE(d.names().first(), QString("Slack")); // the update first
-        REQUIRE(d.click("sort0"));
-        REQUIRE(d.click("sort0"));
-        UPDRAFT_COMPARE(d.names().first(), QString("Visual Studio Code"));
-        QuickLook::snapBoth(d.w, "32-software-list-sorted");
-        d.w->resize(1180, 640);
-        d.software->openPackage("firefox");
+        UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
+        QuickLook::snapBoth(desk.w, "31-software-list");
+        REQUIRE(desk.view()->value("software/view").toString() == "list"); // remembered on this computer
+        REQUIRE(desk.click("sort4"));
+        UPDRAFT_COMPARE(desk.names().first(), QString("Slack")); // the update first
+        REQUIRE(desk.click("sort0"));
+        REQUIRE(desk.click("sort0"));
+        UPDRAFT_COMPARE(desk.names().first(), QString("Visual Studio Code"));
+        QuickLook::snapBoth(desk.w, "32-software-list-sorted");
+        desk.w->resize(1180, 640);
+        desk.software->openPackage("firefox");
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
-        QuickLook::snapBoth(d.w, "33-software-wide-list");
-        REQUIRE(d.click("asIcons"));
-        QuickLook::snapBoth(d.w, "34-software-wide-icons");
+        UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
+        QuickLook::snapBoth(desk.w, "33-software-wide-list");
+        REQUIRE(desk.click("asIcons"));
+        QuickLook::snapBoth(desk.w, "34-software-wide-icons");
     }
 
     void byKeyboard()
     {
         Portal portal;
         portal.listen();
-        Desk d(portal.name());
-        d.open();
-        QQuickItem* grid = QuickLook::item(d.w, "software");
+        Desk desk(portal.name());
+        desk.open();
+        QQuickItem* grid = QuickLook::item(desk.w, "software");
         REQUIRE(grid);
         grid->forceActiveFocus(Qt::TabFocusReason);
         const auto press = [&](int key)
         {
-            QTest::keyClick(d.w, Qt::Key(key));
+            QTest::keyClick(desk.w, Qt::Key(key));
             QuickLook::settle();
-            return d.shelf->current();
+            return desk.shelf->current();
         };
 
         const int across = grid->property("across").toInt();
@@ -418,7 +418,7 @@ public:
         UPDRAFT_COMPARE(press(Qt::Key_Right), QString("blender"));
         UPDRAFT_COMPARE(press(Qt::Key_Right), QString("figma"));
         UPDRAFT_COMPARE(press(Qt::Key_Left), QString("blender"));
-        UPDRAFT_COMPARE(d.shelf->rowOf(press(Qt::Key_Down)), across);
+        UPDRAFT_COMPARE(desk.shelf->rowOf(press(Qt::Key_Down)), across);
         UPDRAFT_COMPARE(press(Qt::Key_Up), QString("blender"));
         UPDRAFT_COMPARE(press(Qt::Key_Up), QString("blender")); // there is nothing above
         UPDRAFT_COMPARE(press(Qt::Key_End), QString("vscode"));
@@ -426,23 +426,23 @@ public:
         UPDRAFT_COMPARE(press(Qt::Key_F), QString("figma"));
         UPDRAFT_COMPARE(press(Qt::Key_I), QString("figma"));
         UPDRAFT_COMPARE(press(Qt::Key_R), QString("firefox")); // "fir"
-        QuickLook::snapBoth(d.w, "35-software-keyboard");
-        REQUIRE(!d.software->isOpen());
+        QuickLook::snapBoth(desk.w, "35-software-keyboard");
+        REQUIRE(!desk.software->isOpen());
         press(Qt::Key_Return);
-        REQUIRE((d.software->isOpen() && d.text("packageName") == "Firefox"));
+        REQUIRE((desk.software->isOpen() && desk.text("packageName") == "Firefox"));
         press(Qt::Key_Escape);
-        REQUIRE(!d.software->isOpen());
+        REQUIRE(!desk.software->isOpen());
         test::Wait::wait(1000);
         press(Qt::Key_S);
-        UPDRAFT_COMPARE(d.shelf->current(), QString("slack")); // the keyboard is back where it was
-        QTest::keySequence(d.w, QKeySequence::Find);
+        UPDRAFT_COMPARE(desk.shelf->current(), QString("slack")); // the keyboard is back where it was
+        QTest::keySequence(desk.w, QKeySequence::Find);
 
         for (const char c : std::string("editor"))
         {
-            QTest::keyClick(d.w, c);
+            QTest::keyClick(desk.w, c);
         }
 
-        UPDRAFT_COMPARE(d.names(), QStringList{ "Visual Studio Code" });
+        UPDRAFT_COMPARE(desk.names(), QStringList{ "Visual Studio Code" });
     }
 
     void lookingForOne()
@@ -450,96 +450,96 @@ public:
         Portal portal;
         portal.each = 3; // it comes in parts
         portal.listen();
-        Desk d(portal.name());
-        d.open();
-        UPDRAFT_COMPARE(d.shelf->total(), 8);
-        UPDRAFT_COMPARE(d.shelf->filters(), (QStringList
+        Desk desk(portal.name());
+        desk.open();
+        UPDRAFT_COMPARE(desk.shelf->total(), 8);
+        UPDRAFT_COMPARE(desk.shelf->filters(), (QStringList
         {
             "All software", "Browsers", "Communication", "Development", "Development: Databases", "Design & media",
             "Security", "Drivers & system", "Collection: New developer"
         }));
-        REQUIRE(!d.shown("softwareMoreFilters"));
-        REQUIRE(d.click("softwareFilters"));
-        QuickLook::snapBoth(d.w, "36-software-filters");
-        d.shelf->setWanted(int(SoftwareOffer::Wanted::Installed));
-        UPDRAFT_COMPARE(d.names(), (QStringList{ "Firefox", "Slack" }));
-        UPDRAFT_COMPARE(d.text("softwareFilters"), QString("Filters (1)"));
+        REQUIRE(!desk.shown("softwareMoreFilters"));
+        REQUIRE(desk.click("softwareFilters"));
+        QuickLook::snapBoth(desk.w, "36-software-filters");
+        desk.shelf->setWanted(int(SoftwareOffer::Wanted::Installed));
+        UPDRAFT_COMPARE(desk.names(), (QStringList{ "Firefox", "Slack" }));
+        UPDRAFT_COMPARE(desk.text("softwareFilters"), QString("Filters (1)"));
         // they go together, and with the words
-        d.shelf->setPublisher(int(d.shelf->publishers().indexOf(d.shelf->item("slack")->publisher)));
-        UPDRAFT_COMPARE(d.names(), QStringList{ "Slack" });
-        d.shelf->setFilter(1);
-        REQUIRE(d.shown("softwareNoMatch"));
-        d.shelf->setFilter(0);
-        d.shelf->setSearch("firefox");
-        UPDRAFT_COMPARE(d.shelf->rowCount(), 0);
-        REQUIRE(d.click("softwareClear"));
-        UPDRAFT_COMPARE(d.shelf->rowCount(), 8);
-        REQUIRE((!d.shown("softwareMoreFilters") && d.shelf->search().isEmpty()));
-        REQUIRE(d.shelf->tags().size() > 1);
-        d.shelf->setTag(1);
-        REQUIRE((d.shelf->rowCount() > 0 && d.shelf->rowCount() < 8));
+        desk.shelf->setPublisher(int(desk.shelf->publishers().indexOf(desk.shelf->item("slack")->publisher)));
+        UPDRAFT_COMPARE(desk.names(), QStringList{ "Slack" });
+        desk.shelf->setFilter(1);
+        REQUIRE(desk.shown("softwareNoMatch"));
+        desk.shelf->setFilter(0);
+        desk.shelf->setSearch("firefox");
+        UPDRAFT_COMPARE(desk.shelf->rowCount(), 0);
+        REQUIRE(desk.click("softwareClear"));
+        UPDRAFT_COMPARE(desk.shelf->rowCount(), 8);
+        REQUIRE((!desk.shown("softwareMoreFilters") && desk.shelf->search().isEmpty()));
+        REQUIRE(desk.shelf->tags().size() > 1);
+        desk.shelf->setTag(1);
+        REQUIRE((desk.shelf->rowCount() > 0 && desk.shelf->rowCount() < 8));
 
-        for (int i = 0; i < d.shelf->rowCount(); ++i)
+        for (int i = 0; i < desk.shelf->rowCount(); ++i)
         {
-            REQUIRE(d.shelf->item(d.shelf->keyAt(i))->tags.contains(d.shelf->tags().at(1)));
+            REQUIRE(desk.shelf->item(desk.shelf->keyAt(i))->tags.contains(desk.shelf->tags().at(1)));
         }
 
-        d.shelf->setWanted(99); // there is no such one
-        UPDRAFT_COMPARE(d.shelf->wanted(), 0);
-        d.shelf->clearFilters();
-        d.shelf->setFilter(3); // with what is under it
-        UPDRAFT_COMPARE(d.names(), (QStringList{ "PostgreSQL Client Tools", "Visual Studio Code" }));
-        d.shelf->setSearch("microsoft code");
-        UPDRAFT_COMPARE(d.names(), QStringList{ "Visual Studio Code" });
-        d.shelf->setSearch("nothing like it");
+        desk.shelf->setWanted(99); // there is no such one
+        UPDRAFT_COMPARE(desk.shelf->wanted(), 0);
+        desk.shelf->clearFilters();
+        desk.shelf->setFilter(3); // with what is under it
+        UPDRAFT_COMPARE(desk.names(), (QStringList{ "PostgreSQL Client Tools", "Visual Studio Code" }));
+        desk.shelf->setSearch("microsoft code");
+        UPDRAFT_COMPARE(desk.names(), QStringList{ "Visual Studio Code" });
+        desk.shelf->setSearch("nothing like it");
         QuickLook::settle();
-        REQUIRE(d.shown("softwareNoMatch"));
-        QuickLook::snapBoth(d.w, "36-software-nothing-found");
-        REQUIRE(d.click("emptyAction"));
-        UPDRAFT_COMPARE(d.shelf->rowCount(), 8);
+        REQUIRE(desk.shown("softwareNoMatch"));
+        QuickLook::snapBoth(desk.w, "36-software-nothing-found");
+        REQUIRE(desk.click("emptyAction"));
+        UPDRAFT_COMPARE(desk.shelf->rowCount(), 8);
         // a change keeps what is looked for
-        d.shelf->setWanted(int(SoftwareOffer::Wanted::Installed));
+        desk.shelf->setWanted(int(SoftwareOffer::Wanted::Installed));
         portal.at("figma").set("state", "installed").set("installed", "1");
         portal.changed();
-        UPDRAFT_TRY(d.names() == (QStringList{ "Figma", "Firefox", "Slack" }), 5000);
+        UPDRAFT_TRY(desk.names() == (QStringList{ "Figma", "Firefox", "Slack" }), 5000);
     }
 
     void installing()
     {
         Portal portal;
         portal.listen();
-        Desk d(portal.name());
-        d.open();
-        REQUIRE(d.click("package:vscode"));
-        UPDRAFT_COMPARE(d.text("packageName"), QString("Visual Studio Code"));
-        UPDRAFT_TRY(!d.software->homepage().isEmpty(), 5000);
-        QuickLook::snapBoth(d.w, "37-software-package");
-        UPDRAFT_COMPARE(d.text("get"), QString("Install"));
-        REQUIRE(d.click("get"));
-        d.software->act(); // a second click on a button that waits
-        UPDRAFT_TRY(d.software->working(), 5000);
+        Desk desk(portal.name());
+        desk.open();
+        REQUIRE(desk.click("package:vscode"));
+        UPDRAFT_COMPARE(desk.text("packageName"), QString("Visual Studio Code"));
+        UPDRAFT_TRY(!desk.software->homepage().isEmpty(), 5000);
+        QuickLook::snapBoth(desk.w, "37-software-package");
+        UPDRAFT_COMPARE(desk.text("get"), QString("Install"));
+        REQUIRE(desk.click("get"));
+        desk.software->act(); // a second click on a button that waits
+        UPDRAFT_TRY(desk.software->working(), 5000);
         UPDRAFT_COMPARE(portal.asked, std::vector<std::string>{ "portalInstall vscode" });
         portal.server().broadcast(
             "portalProgress",
             Json().set("id", "vscode").set("phase", "download").set("progress", 0.42).set("remaining", 70));
-        UPDRAFT_TRY(d.software->progress() > 0.4, 5000);
-        UPDRAFT_COMPARE(d.text("packageLine"), QString("Downloading, about 1:10 left"));
-        QuickLook::snapBoth(d.w, "38-software-installing");
-        REQUIRE(d.click("back"));
-        QuickLook::snapBoth(d.w, "39-software-installing-icons");
+        UPDRAFT_TRY(desk.software->progress() > 0.4, 5000);
+        UPDRAFT_COMPARE(desk.text("packageLine"), QString("Downloading, about 1:10 left"));
+        QuickLook::snapBoth(desk.w, "38-software-installing");
+        REQUIRE(desk.click("back"));
+        QuickLook::snapBoth(desk.w, "39-software-installing-icons");
         portal.at("vscode").set("state", "available").set("install", "").set("failed", "install");
         portal.changed();
-        UPDRAFT_TRY(!d.software->working(), 5000);
-        REQUIRE(d.click("package:vscode"));
-        UPDRAFT_COMPARE(d.text("packageWhy"), QString("The last install did not work."));
-        REQUIRE(d.click("back"));
-        REQUIRE(d.click("package:printer")); // off, and why
-        REQUIRE(
-            (!QuickLook::enabled(d.w, "get") && d.text("packageWhy") == "There is no version for this computer yet."));
-        QuickLook::snapBoth(d.w, "40-software-not-yet");
-        REQUIRE(d.click("back"));
-        REQUIRE(d.click("package:firefox"));
-        REQUIRE((!d.shown("get") && d.shown("removePackage")));
+        UPDRAFT_TRY(!desk.software->working(), 5000);
+        REQUIRE(desk.click("package:vscode"));
+        UPDRAFT_COMPARE(desk.text("packageWhy"), QString("The last install did not work."));
+        REQUIRE(desk.click("back"));
+        REQUIRE(desk.click("package:printer")); // off, and why
+        REQUIRE((!QuickLook::enabled(desk.w, "get") &&
+                 desk.text("packageWhy") == "There is no version for this computer yet."));
+        QuickLook::snapBoth(desk.w, "40-software-not-yet");
+        REQUIRE(desk.click("back"));
+        REQUIRE(desk.click("package:firefox"));
+        REQUIRE((!desk.shown("get") && desk.shown("removePackage")));
         QString opened;
         const auto body = [&opened](const QUrl& u)
         {
@@ -547,14 +547,14 @@ public:
         };
 
         const auto was = std::exchange(quick_style::ReleaseNotes::opener(), body);
-        REQUIRE(d.click("website"));
+        REQUIRE(desk.click("website"));
         quick_style::ReleaseNotes::opener() = was;
         UPDRAFT_COMPARE(opened, QString("https://www.example.org/firefox"));
-        REQUIRE(d.click("removePackage"));
-        QuickLook::snapBoth(d.w, "41-software-remove");
-        REQUIRE(d.answer(false));
+        REQUIRE(desk.click("removePackage"));
+        QuickLook::snapBoth(desk.w, "41-software-remove");
+        REQUIRE(desk.answer(false));
         UPDRAFT_COMPARE(portal.asked.size(), std::size_t(1));
-        REQUIRE((d.click("removePackage") && d.answer(true)));
+        REQUIRE((desk.click("removePackage") && desk.answer(true)));
         UPDRAFT_TRY(portal.asked.back() == "portalRemove firefox", 5000);
     }
 
@@ -562,50 +562,50 @@ public:
     {
         Portal portal;
         portal.listen();
-        Desk d(portal.name());
-        d.open();
-        REQUIRE(d.click("package:figma"));
-        UPDRAFT_COMPARE(d.text("get"), QString("Ask for it…"));
-        REQUIRE(d.click("get"));
+        Desk desk(portal.name());
+        desk.open();
+        REQUIRE(desk.click("package:figma"));
+        UPDRAFT_COMPARE(desk.text("get"), QString("Ask for it…"));
+        REQUIRE(desk.click("get"));
         test::Wait::wait(250);
-        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
-        QuickLook::item(d.w, "requestNote")->setProperty("text", QString(301, 'x'));
+        UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
+        QuickLook::item(desk.w, "requestNote")->setProperty("text", QString(301, 'x'));
         QuickLook::settle();
-        REQUIRE(!QuickLook::enabled(d.w, "yes"));
-        QuickLook::item(d.w, "requestNote")->setProperty("text", "for the drawings");
+        REQUIRE(!QuickLook::enabled(desk.w, "yes"));
+        QuickLook::item(desk.w, "requestNote")->setProperty("text", "for the drawings");
         QuickLook::settle();
-        QuickLook::snapBoth(d.w, "42-software-ask");
-        REQUIRE(d.answer(true));
+        QuickLook::snapBoth(desk.w, "42-software-ask");
+        REQUIRE(desk.answer(true));
         UPDRAFT_TRY(portal.asked == std::vector<std::string>{ "portalRequest figma for the drawings" }, 5000);
-        UPDRAFT_TRY(d.text("packageWhy") == "Requested. An administrator decides.", 5000);
-        REQUIRE(!QuickLook::enabled(d.w, "get"));
+        UPDRAFT_TRY(desk.text("packageWhy") == "Requested. An administrator decides.", 5000);
+        REQUIRE(!QuickLook::enabled(desk.w, "get"));
         portal.at("figma").set("request", "").set("declined", true);
         portal.changed();
-        UPDRAFT_TRY(d.text("packageWhy") == "An administrator denied it. You can ask again.", 5000);
-        REQUIRE(QuickLook::enabled(d.w, "get"));
+        UPDRAFT_TRY(desk.text("packageWhy") == "An administrator denied it. You can ask again.", 5000);
+        REQUIRE(QuickLook::enabled(desk.w, "get"));
     }
 
     void aCollection()
     {
         Portal portal;
         portal.listen();
-        Desk d(portal.name());
-        d.open();
-        REQUIRE(!d.shown("all"));
-        d.shelf->setFilterKey("collection:new");
+        Desk desk(portal.name());
+        desk.open();
+        REQUIRE(!desk.shown("all"));
+        desk.shelf->setFilterKey("collection:new");
         test::Wait::wait(100);
-        UPDRAFT_COMPARE(d.names().size(), 4);
-        UPDRAFT_COMPARE(d.text("all"), QString("Install 2…"));
-        REQUIRE(d.click("all"));
+        UPDRAFT_COMPARE(desk.names().size(), 4);
+        UPDRAFT_COMPARE(desk.text("all"), QString("Install 2…"));
+        REQUIRE(desk.click("all"));
         test::Wait::wait(250);
         UPDRAFT_COMPARE(
-            d.software->consequence(),
+            desk.software->consequence(),
             QString("Installs 2: Visual Studio Code, PostgreSQL Client Tools.\nAsks an administrator for 1: Figma."));
-        QuickLook::snapBoth(d.w, "43-software-collection");
+        QuickLook::snapBoth(desk.w, "43-software-collection");
         REQUIRE(portal.asked.empty());
-        REQUIRE(d.answer(true));
+        REQUIRE(desk.answer(true));
         UPDRAFT_TRY(portal.asked.size() == 3, 5000);
-        UPDRAFT_TRY(d.software->allText().isEmpty(), 5000);
+        UPDRAFT_TRY(desk.software->allText().isEmpty(), 5000);
     }
 
     // Loading, nothing offered, unreadable, gone. And a picture that is not what the catalogue named, or too large, is
@@ -620,23 +620,24 @@ public:
         portal.at("blender").set("icon", base::Crypto::sha256Hex(tall));
         portal.at("vscode").set("name", "<b>Visual</b> <img src='https://example.org/x.png'>");
         portal.problem = "the state database is locked";
-        Desk d(portal.name());
-        REQUIRE((!d.software->offered() && !d.tray.softwareAction()->isVisible()));
-        d.win.showPlace(ui::AgentDesk::Software);
+        Desk desk(portal.name());
+        REQUIRE((!desk.software->offered() && !desk.tray.softwareAction()->isVisible()));
+        desk.win.showPlace(ui::AgentDesk::Software);
         test::Wait::wait(100);
-        UPDRAFT_COMPARE(d.shelf->state(), SoftwareShelf::Loading);
-        d.software->start();
+        UPDRAFT_COMPARE(desk.shelf->state(), SoftwareShelf::Loading);
+        desk.software->start();
         test::Wait::wait(100);
-        REQUIRE(d.shown("softwareFailed"));
+        REQUIRE(desk.shown("softwareFailed"));
         portal.listen();
-        UPDRAFT_TRY(d.software->failure() == "the state database is locked", 5000);
-        QuickLook::snapBoth(d.w, "44-software-failed");
+        UPDRAFT_TRY(desk.software->failure() == "the state database is locked", 5000);
+        QuickLook::snapBoth(desk.w, "44-software-failed");
         portal.problem.clear();
-        REQUIRE(d.click("emptyAction"));
-        UPDRAFT_TRY(d.shelf->state() == SoftwareShelf::Shown, 5000);
+        REQUIRE(desk.click("emptyAction"));
+        UPDRAFT_TRY(desk.shelf->state() == SoftwareShelf::Shown, 5000);
         const auto image = [&](const char* id)
         {
-            return d.shelf->data(d.shelf->index(d.shelf->rowOf(id)), SoftwareShelf::PictureRole).value<QImage>();
+            return desk.shelf->data(desk.shelf->index(desk.shelf->rowOf(id)), SoftwareShelf::PictureRole)
+                .value<QImage>();
         };
 
         UPDRAFT_TRY(!image("figma").isNull(), 5000);
@@ -644,15 +645,15 @@ public:
         REQUIRE((image("firefox").isNull() && image("blender").isNull()));
         portal.expired = true;
         portal.changed();
-        UPDRAFT_TRY(!d.software->notice().isEmpty(), 5000);
-        QuickLook::snapBoth(d.w, "45-software-expired");
+        UPDRAFT_TRY(!desk.software->notice().isEmpty(), 5000);
+        QuickLook::snapBoth(desk.w, "45-software-expired");
         portal.packages.clear();
         portal.changed();
-        UPDRAFT_TRY(d.shown("softwareEmpty"), 5000);
-        QuickLook::snapBoth(d.w, "46-software-empty");
+        UPDRAFT_TRY(desk.shown("softwareEmpty"), 5000);
+        QuickLook::snapBoth(desk.w, "46-software-empty");
         portal.enabled = false;
         portal.changed();
-        UPDRAFT_TRY(!d.software->offered(), 5000);
+        UPDRAFT_TRY(!desk.software->offered(), 5000);
     }
 
     // The smallest window: everything is in it, with nothing cut off that can't be read elsewhere.
@@ -661,21 +662,21 @@ public:
         Portal portal;
         portal.at("vscode").set("name", "Acme Workstation Companion for Field Engineers");
         portal.listen();
-        Desk d(portal.name());
-        d.open();
-        d.w->resize(d.w->minimumSize());
+        Desk desk(portal.name());
+        desk.open();
+        desk.w->resize(desk.w->minimumSize());
         test::Wait::wait(200);
         const auto inside = [&](const char* name)
         {
-            const QQuickItem* i = QuickLook::item(d.w, name);
+            const QQuickItem* item = QuickLook::item(desk.w, name);
 
-            if (!i)
+            if (!item)
             {
                 return false;
             }
 
-            const QRectF r = i->mapRectToScene(QRectF(0, 0, i->width(), i->height()));
-            return r.left() >= 0 && r.right() <= d.w->width();
+            const QRectF toScene = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+            return toScene.left() >= 0 && toScene.right() <= desk.w->width();
         };
 
         for (const char* n : { "softwareSearch", "softwareFilter", "asIcons", "asList", "software", "place3" })
@@ -683,11 +684,11 @@ public:
             REQUIRE_MESSAGE(inside(n), n);
         }
 
-        QuickLook::snapBoth(d.w, "47-software-smallest-icons");
-        d.shelf->setIcons(false);
+        QuickLook::snapBoth(desk.w, "47-software-smallest-icons");
+        desk.shelf->setIcons(false);
         test::Wait::wait(200);
-        QuickLook::snapBoth(d.w, "48-software-smallest-list");
-        d.software->openPackage("vscode");
+        QuickLook::snapBoth(desk.w, "48-software-smallest-list");
+        desk.software->openPackage("vscode");
         test::Wait::wait(200);
 
         for (const char* n : { "back", "get", "website" })
@@ -695,13 +696,13 @@ public:
             REQUIRE_MESSAGE(inside(n), n);
         }
 
-        REQUIRE(!QuickLook::item(d.w, "packageName")->property("truncated").toBool());
-        QuickLook::snapBoth(d.w, "49-software-smallest-package");
-        d.w->resize(760, 480);
-        d.software->close();
-        d.shelf->setIcons(true);
+        REQUIRE(!QuickLook::item(desk.w, "packageName")->property("truncated").toBool());
+        QuickLook::snapBoth(desk.w, "49-software-smallest-package");
+        desk.w->resize(760, 480);
+        desk.software->close();
+        desk.shelf->setIcons(true);
         test::Wait::wait(200);
-        QuickLook::snapBoth(d.w, "50-software-760");
+        QuickLook::snapBoth(desk.w, "50-software-760");
     }
 };
 

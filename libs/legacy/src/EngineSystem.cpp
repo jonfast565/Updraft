@@ -32,15 +32,15 @@ SystemKeeper Engine::systemKeeper()
         }
     };
 
-    const SystemAccess* a = m_host.system();
+    const SystemAccess* access = m_host.system();
 
-    Computer* c = m_host.computer();
-    if (!a || !c || !c->administrator())
+    Computer* computer = m_host.computer();
+    if (!access || !computer || !computer->administrator())
     {
-        return { store, {}, a ? a->system() : "", a ? "own-user" : "not-here" };
+        return { store, {}, access ? access->system() : "", access ? "own-user" : "not-here" };
     }
 
-    return { store, SystemSettings::parts(m_host, m_folder), a->system() };
+    return { store, SystemSettings::parts(m_host, m_folder), access->system() };
 }
 
 void Engine::keepSystem()

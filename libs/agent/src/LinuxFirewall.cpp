@@ -28,9 +28,9 @@ std::string LinuxFirewall::tool() const
 
 SystemPart::Seen LinuxFirewall::look(const SystemItem&)
 {
-    const PostureFact f = PostureCollector::fromRoot(m_host.root(), m_host.exec()).facts["security.firewall"];
+    const PostureFact fact = PostureCollector::fromRoot(m_host.root(), m_host.exec()).facts["security.firewall"];
     const std::string with = tool();
-    const Json now = Json().set("tool", with).set("on", f.known() && f.value.asString() == "on");
+    const Json now = Json().set("tool", with).set("on", fact.known() && fact.value.asString() == "on");
 
     if (now["on"].asBool())
     {
@@ -43,11 +43,13 @@ SystemPart::Seen LinuxFirewall::look(const SystemItem&)
     }
 
     // Rules somebody made with nftables or iptables themselves: a second firewall on top would undo or double them.
-    if (!f.known() && f.reason != "no-tool")
+    if (!fact.known() && fact.reason != "no-tool")
     {
         return
         {
-            { f.reason == "rules" ? Is::Elsewhere : Is::Unknown, f.reason == "rules" ? "own-rules" : f.reason },
+            {
+                fact.reason == "rules" ? Is::Elsewhere : Is::Unknown, fact.reason == "rules" ? "own-rules" : fact.reason
+            },
             now
         };
     }
@@ -134,19 +136,20 @@ bool LinuxFirewall::ufwLets(const std::string& rules, const std::function<std::s
 {
     for (const std::string& line : Text::split(rules, '\n'))
     {
-        const UfwRule r = UfwRule::of(line);
+        const UfwRule rule = UfwRule::of(line);
 
-        if (!r.in || (r.bound && r.allow) ||
-            (!r.protocol.empty() && r.protocol != "any" && r.protocol != (l.udp ? "udp" : "tcp")))
+        if (!rule.in || (rule.bound && rule.allow) ||
+            (!rule.protocol.empty() && rule.protocol != "any" && rule.protocol != (l.udp ? "udp" : "tcp")))
         {
             continue;
         }
 
-        const bool fits = !r.app.empty() ? listed(field(app(r.app), "Ports") + " " + field(app(r.app), "Port"), l)
-                                         : r.ports.empty() || Listener::holds(r.ports, l.port);
+        const bool fits = !rule.app.empty()
+                              ? listed(field(app(rule.app), "Ports") + " " + field(app(rule.app), "Port"), l)
+                              : rule.ports.empty() || Listener::holds(rule.ports, l.port);
         if (fits)
         {
-            return r.allow;
+            return rule.allow;
         }
     }
 

@@ -44,15 +44,15 @@ std::string corpusDir()
 // Stores a file's bytes once, under its hash; returns the hash.
 std::string blob(const std::string& data)
 {
-    const std::string h = base::Crypto::sha256Hex(data).substr(0, 24);
+    const std::string part = base::Crypto::sha256Hex(data).substr(0, 24);
 
-    const std::string path = corpusDir() + "/blobs/" + h;
+    const std::string path = corpusDir() + "/blobs/" + part;
     if (!Fs::existsAny(path))
     {
         Fs::writeFileAtomic(path, data, Fs::Access::KeepOrShared);
     }
 
-    return h;
+    return part;
 }
 
 // A folder tree with modes and content references; false when it is too big to keep.
@@ -84,18 +84,18 @@ bool snapshot(const std::string& dir, Json* out)
     std::size_t bytes = 0;
     for (const fs::path& p : all)
     {
-        Json e = Json::Object();
-        e.set("path", Fs::utf8(p.lexically_relative(Fs::path(dir))));
+        Json object = Json::Object();
+        object.set("path", Fs::utf8(p.lexically_relative(Fs::path(dir))));
 
         const auto st = fs::symlink_status(p, ec);
         if (fs::is_symlink(st))
         {
             // the target may be outside the tree and gone when the corpus is replayed: say what kind it was
-            e.set("link", Fs::utf8(fs::read_symlink(p, ec))).set("linkToDir", fs::is_directory(p, ec));
+            object.set("link", Fs::utf8(fs::read_symlink(p, ec))).set("linkToDir", fs::is_directory(p, ec));
         }
         else if (fs::is_directory(st))
         {
-            e.set("dir", true);
+            object.set("dir", true);
         }
         else
         {
@@ -111,10 +111,10 @@ bool snapshot(const std::string& dir, Json* out)
                 return false;
             }
 
-            e.set("blob", blob(*data)).set("exec", Fs::ownerCanExecute(p, st));
+            object.set("blob", blob(*data)).set("exec", Fs::ownerCanExecute(p, st));
         }
 
-        out->push(std::move(e));
+        out->push(std::move(object));
     }
 
     return true;
@@ -123,8 +123,8 @@ bool snapshot(const std::string& dir, Json* out)
 std::string canonical(const std::string& p)
 {
     std::error_code ec;
-    const fs::path c = p.empty() ? fs::path() : fs::canonical(Fs::path(p), ec);
-    return ec ? std::string() : Fs::utf8(c.generic_u8string()); // '/' on Windows too
+    const fs::path path = p.empty() ? fs::path() : fs::canonical(Fs::path(p), ec);
+    return ec ? std::string() : Fs::utf8(path.generic_u8string()); // '/' on Windows too
 }
 
 } // namespace

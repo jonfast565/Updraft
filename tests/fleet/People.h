@@ -59,7 +59,7 @@ struct People
 
     std::string code(const std::string& envelope) const
     {
-        const auto v = verify(envelope);
-        return v.command ? "accepted" : v.code.empty() ? v.error : v.code;
+        const auto verified = verify(envelope);
+        return verified.command ? "accepted" : verified.code.empty() ? verified.error : verified.code;
     }
 };

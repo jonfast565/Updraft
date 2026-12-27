@@ -29,14 +29,14 @@ public:
 
     static Json object(std::initializer_list<std::pair<std::string, Json>> members)
     {
-        Json o = object();
+        Json json = object();
 
         for (const auto& [k, v] : members)
         {
-            o.set(k, v);
+            json.set(k, v);
         }
 
-        return o;
+        return json;
     }
 
     static Json array() { return Json(Json::Array{}); }
@@ -45,29 +45,29 @@ public:
 
     static Json array(const std::vector<std::string>& items)
     {
-        Json::Array a;
+        Json::Array currentObject;
 
         for (const std::string& s : items)
         {
-            a.emplace_back(s);
+            currentObject.emplace_back(s);
         }
 
-        return Json(std::move(a));
+        return Json(std::move(currentObject));
     }
 
     // The document, or null when it does not parse (error says why).
     static Json parse(std::string_view text, JsonParseError* error = nullptr)
     {
         std::string why;
-        auto j = Json::parse(text, &why);
+        auto parsed = Json::parse(text, &why);
 
         if (error)
         {
-            error->error = j ? JsonParseError::NoError : JsonParseError::IllegalValue;
+            error->error = parsed ? JsonParseError::NoError : JsonParseError::IllegalValue;
             error->message = why;
         }
 
-        return j ? std::move(*j) : Json();
+        return parsed ? std::move(*parsed) : Json();
     }
 
     static Json::Array items(const Json& j) { return j.array(); }

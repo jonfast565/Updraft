@@ -15,14 +15,14 @@ namespace updraft::boot_helper
 RightsOf::RightsOf(std::int64_t uid)
     : m_gid(::getegid())
 {
-    const passwd* p = ::getpwuid(uid_t(uid));
+    const passwd* otherPasswd = ::getpwuid(uid_t(uid));
 
-    if (!p)
+    if (!otherPasswd)
     {
         return;
     }
 
-    const gid_t gid = p->pw_gid;
+    const gid_t gid = otherPasswd->pw_gid;
     m_changed = true;
     m_ok = ::setgroups(1, &gid) == 0 && ::setegid(gid) == 0 && ::seteuid(uid_t(uid)) == 0;
 }

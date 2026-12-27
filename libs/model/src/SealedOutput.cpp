@@ -34,21 +34,21 @@ constexpr std::size_t kMaxPiece = 64 * 1024;
 
 std::string SealedOutput::about(const Place& at)
 {
-    std::string s = "output\n";
+    std::string text = "output\n";
 
     for (const std::string& part : { at.command, at.machine })
     {
         // both are at most 64 characters
-        s += char(part.size());
-        s += part;
+        text += char(part.size());
+        text += part;
     }
 
     for (int shift = 56; shift >= 0; shift -= 8)
     {
-        s += char((std::uint64_t(at.seq) >> shift) & 0xFF);
+        text += char((std::uint64_t(at.seq) >> shift) & 0xFF);
     }
 
-    return s;
+    return text;
 }
 
 std::string SealedOutput::seal(const Place& at, std::string_view stream, std::string_view data,
@@ -89,25 +89,25 @@ std::optional<SealedOutput::Piece> SealedOutput::open(const Place& at, std::stri
 {
     const auto letter = Crypto::fromBase64Up(base64, kMaxPiece);
     const std::string where = about(at);
-    const auto o = letter ? SealedLetter::open(mySecret, where, *letter) : SealedLetter::Opened();
+    const auto opened = letter ? SealedLetter::open(mySecret, where, *letter) : SealedLetter::Opened();
 
     if (mine)
     {
-        *mine = o.mine;
+        *mine = opened.mine;
     }
 
-    if (!o.text || o.text->size() <= Crypto::kSignatureBytes)
+    if (!opened.text || opened.text->size() <= Crypto::kSignatureBytes)
     {
         return std::nullopt;
     }
 
-    const std::string content = o.text->substr(Crypto::kSignatureBytes);
+    const std::string content = opened.text->substr(Crypto::kSignatureBytes);
 
-    Piece p
+    Piece piece
     {
         {},
         content.substr(1),
-        o.text->substr(0, Crypto::kSignatureBytes),
+        opened.text->substr(0, Crypto::kSignatureBytes),
         where + content
     };
 
@@ -115,16 +115,16 @@ std::optional<SealedOutput::Piece> SealedOutput::open(const Place& at, std::stri
     {
         if (content[0] == m.c)
         {
-            p.stream = m.name;
+            piece.stream = m.name;
         }
     }
 
-    if (p.stream.empty())
+    if (piece.stream.empty())
     {
         return std::nullopt;
     }
 
-    return p;
+    return piece;
 }
 
 bool SealedOutput::Piece::from(const std::vector<std::string>& machineKeys) const

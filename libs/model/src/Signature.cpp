@@ -120,9 +120,9 @@ std::optional<Signature> Signature::make(DocumentKind kind, std::string_view doc
     }
 
     const std::string_view publicKey = secretKey.substr(secretKey.size() - Crypto::kPublicKeyBytes);
-    const Signature s{ KeyFingerprint::of(publicKey), Crypto::sign(signedBytes(kind, document), secretKey) };
+    const Signature signature{ KeyFingerprint::of(publicKey), Crypto::sign(signedBytes(kind, document), secretKey) };
     // a damaged key can hold a public half that is not the secret half's: its signatures would name the wrong key
-    return s.verify(kind, document, publicKey) ? std::optional(s) : std::nullopt;
+    return signature.verify(kind, document, publicKey) ? std::optional(signature) : std::nullopt;
 }
 
 bool Signature::verify(DocumentKind kind, std::string_view document, std::string_view publicKey) const

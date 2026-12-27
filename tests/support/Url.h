@@ -53,8 +53,8 @@ public:
 
     static Url fromLocalFile(std::string_view path)
     {
-        const std::string p = (path.empty() || path.front() == '/') ? std::string(path) : "/" + std::string(path);
-        return Url("file://" + base::Url::percentEncode(p, true));
+        const std::string text = (path.empty() || path.front() == '/') ? std::string(path) : "/" + std::string(path);
+        return Url("file://" + base::Url::percentEncode(text, true));
     }
 
     static std::string fromPercentEncoding(std::string_view text) { return base::Url::percentDecode(text); }
@@ -86,8 +86,8 @@ public:
 
     std::string fileName() const
     {
-        const std::string p = path();
-        return p.substr(p.rfind('/') + 1);
+        const std::string text = path();
+        return text.substr(text.rfind('/') + 1);
     }
 
     std::string toLocalFile() const { return isLocalFile() ? path() : std::string(); }
@@ -105,8 +105,8 @@ public:
             return reference;
         }
 
-        const auto r = base::Url::resolve(*m_url, reference.m_text);
-        return r ? Url(r->toString()) : Url();
+        const auto currentResolved = base::Url::resolve(*m_url, reference.m_text);
+        return currentResolved ? Url(currentResolved->toString()) : Url();
     }
 
     void setPath(std::string_view decoded) { rebuild(base::Url::percentEncode(decoded, true), query(), true); }

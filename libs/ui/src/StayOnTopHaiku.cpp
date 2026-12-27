@@ -11,15 +11,15 @@ namespace updraft::ui
 
 void StayOnTop::everywhere(QWindow* w)
 {
-    const SystemWindow s(w);
+    const SystemWindow window(w);
 
-    if (!s)
+    if (!window)
     {
         return;
     }
 
-    s->SetFeel(B_FLOATING_ALL_WINDOW_FEEL);
-    s->SetWorkspaces(B_ALL_WORKSPACES);
+    window->SetFeel(B_FLOATING_ALL_WINDOW_FEEL);
+    window->SetWorkspaces(B_ALL_WORKSPACES);
 }
 
 void StayOnTop::front(QWindow* w)
@@ -29,8 +29,9 @@ void StayOnTop::front(QWindow* w)
 
 bool StayOnTop::isEverywhere(QWindow* w)
 {
-    const SystemWindow s(w);
-    return !s || (s->Feel() == B_FLOATING_ALL_WINDOW_FEEL && s->Workspaces() == uint32(B_ALL_WORKSPACES));
+    const SystemWindow window(w);
+    return !window ||
+           (window->Feel() == B_FLOATING_ALL_WINDOW_FEEL && window->Workspaces() == uint32(B_ALL_WORKSPACES));
 }
 
 } // namespace updraft::ui

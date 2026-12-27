@@ -64,9 +64,9 @@ std::optional<std::string> FileSettings::read(const std::string& path) const
 SystemPart::Seen FileSettings::look(const SystemItem& item)
 {
     const std::string path = native(item.path);
-    Computer* c = m_host.computer();
+    Computer* computer = m_host.computer();
 
-    if (path.empty() || !c)
+    if (path.empty() || !computer)
     {
         return { { Is::Impossible, "unsupported" }, {} };
     }
@@ -76,9 +76,9 @@ SystemPart::Seen FileSettings::look(const SystemItem& item)
         return { { Is::Impossible, "own-file" }, {} };
     }
 
-    const auto kind = c->kind(path);
+    const auto kind = computer->kind(path);
 
-    if (kind == Computer::Kind::Link || c->misled(path, false))
+    if (kind == Computer::Kind::Link || computer->misled(path, false))
     {
         return { { Is::Impossible, "a-link" }, {} };
     }
@@ -180,7 +180,7 @@ std::string FileSettings::write(const std::string& path, const std::string& text
 
 std::string FileSettings::putBack(const std::string& path, const Json& before) const
 {
-    Computer* c = m_host.computer();
+    Computer* computer = m_host.computer();
 
     if (!m_access.guarded(path))
     {
@@ -189,7 +189,7 @@ std::string FileSettings::putBack(const std::string& path, const Json& before) c
 
     if (!before.isObject())
     {
-        return c->kind(path) == Computer::Kind::None || m_host.remove(path) ? "" : "failed";
+        return computer->kind(path) == Computer::Kind::None || m_host.remove(path) ? "" : "failed";
     }
 
     const std::string& sha = before["sha256"].asString();
@@ -210,19 +210,19 @@ std::string FileSettings::restart(const std::string& service) const
         return {};
     }
 
-    const Service s = m_access.service(service);
+    const Service otherService = m_access.service(service);
 
-    if (!s.trouble.empty() || !s.there)
+    if (!otherService.trouble.empty() || !otherService.there)
     {
-        return s.there ? s.trouble : "no-service";
+        return otherService.there ? otherService.trouble : "no-service";
     }
 
-    if (!s.fixed.empty())
+    if (!otherService.fixed.empty())
     {
-        return s.fixed;
+        return otherService.fixed;
     }
 
-    const std::string why = s.up ? m_access.run(service, false) : std::string();
+    const std::string why = otherService.up ? m_access.run(service, false) : std::string();
     return why.empty() ? m_access.run(service, true) : why;
 }
 

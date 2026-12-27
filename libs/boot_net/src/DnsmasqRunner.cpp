@@ -135,19 +135,19 @@ private:
     std::string runOnce()
     {
         std::string pending;
-        base::Process::Options o;
-        o.timeoutMs = INT_MAX;
-        o.cancelled = [this]
+        base::Process::Options options;
+        options.timeoutMs = INT_MAX;
+        options.cancelled = [this]
         {
             return m_stop.load();
         };
 
-        o.onStarted = [this](std::int64_t pid)
+        options.onStarted = [this](std::int64_t pid)
         {
             m_pid = pid;
         };
 
-        o.onOutput = [&](std::string_view data)
+        options.onOutput = [&](std::string_view data)
         {
             pending.append(data);
 
@@ -159,9 +159,9 @@ private:
             }
         };
 
-        const auto r = base::Process::run(m_program, { "--keep-in-foreground", "--conf-file=" + m_conf }, o);
+        const auto result = base::Process::run(m_program, { "--keep-in-foreground", "--conf-file=" + m_conf }, options);
         m_pid = 0;
-        return r.started ? "exit code " + std::to_string(r.exitCode) : r.error;
+        return result.started ? "exit code " + std::to_string(result.exitCode) : result.error;
     }
 
     std::string m_program;
@@ -213,9 +213,9 @@ Problem DnsmasqRunner::prepare(const std::vector<BootHost>& hosts)
         fs::permissions(Fs::path(d), fs::perms(0755), fs::perm_options::replace, ec);
     }
 
-    if (const Problem p = copyLoaders(tftp))
+    if (const Problem problem = copyLoaders(tftp))
     {
-        return p;
+        return problem;
     }
 
     const DnsmasqConfig::Paths paths
@@ -238,13 +238,13 @@ Problem DnsmasqRunner::prepare(const std::vector<BootHost>& hosts)
 // The pinned iPXE programs, under the names dnsmasq's config hands out.
 Problem DnsmasqRunner::copyLoaders(const std::string& tftp) const
 {
-    const BootNetwork& n = m_o.network;
+    const BootNetwork& network = m_o.network;
     for (const auto& [pin, as] :
-    {
-        std::pair{ n.ipxeBios, "undionly.kpxe" },
-        std::pair{ n.ipxeEfi, "ipxe.efi" },
-        std::pair{ n.ipxeArm64, "ipxe-arm64.efi" }
-    })
+         {
+             std::pair{ network.ipxeBios, "undionly.kpxe" },
+             std::pair{ network.ipxeEfi, "ipxe.efi" },
+             std::pair{ network.ipxeArm64, "ipxe-arm64.efi" }
+         })
     {
         if (pin.empty())
         {

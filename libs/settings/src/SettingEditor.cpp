@@ -186,14 +186,14 @@ std::string SettingEditor::problem() const
 
 std::string SettingEditor::take(std::string_view file)
 {
-    const auto o = Json::parse(file);
+    const auto parsed = Json::parse(file);
 
-    if (!o || !o->isObject() || o->size() == 0)
+    if (!parsed || !parsed->isObject() || parsed->size() == 0)
     {
         return "That is no settings file of Updraft.";
     }
 
-    m_file = *o;
+    m_file = *parsed;
     return {};
 }
 
@@ -337,9 +337,9 @@ std::vector<SettingEditor::Field> SettingEditor::fields() const
 
 bool SettingEditor::setPart(const std::string& key, const std::string& text)
 {
-    Item* i = current();
+    Item* item = current();
 
-    if (!i)
+    if (!item)
     {
         return false;
     }
@@ -347,40 +347,40 @@ bool SettingEditor::setPart(const std::string& key, const std::string& text)
     if (key == kName)
     {
         const std::string name = Text::trimmed(text);
-        const bool other = name != i->name;
-        i->name = name;
+        const bool other = name != item->name;
+        item->name = name;
         return other;
     }
 
     const std::string of = key == kValue ? "" : key;
     const auto matches = [&](const SettingPart& one)
     {
-        return one.key == of && has(*i, one);
+        return one.key == of && has(*item, one);
     };
 
-    const auto p = std::find_if(m_shape->parts.begin(), m_shape->parts.end(), matches);
+    const auto found = std::find_if(m_shape->parts.begin(), m_shape->parts.end(), matches);
 
-    if (p == m_shape->parts.end() || typed(*i, *p) == text)
+    if (found == m_shape->parts.end() || typed(*item, *found) == text)
     {
         return false;
     }
 
-    if (p->pick)
+    if (found->pick)
     {
-        i->typed.clear(); // other fields from here on
+        item->typed.clear(); // other fields from here on
     }
     else
     {
-        i->typed[of] = text;
+        item->typed[of] = text;
     }
 
-    if (p->kind == SettingPart::Secret && Text::trimmed(text).empty())
+    if (found->kind == SettingPart::Secret && Text::trimmed(text).empty())
     {
-        SettingsSchema::set(&i->value, of, SettingsSchema::at(i->was, of)); // typed and deleted: as it was
+        SettingsSchema::set(&item->value, of, SettingsSchema::at(item->was, of)); // typed and deleted: as it was
     }
     else
     {
-        p->write(&i->value, text);
+        found->write(&item->value, text);
     }
 
     return true;
@@ -394,14 +394,14 @@ bool SettingEditor::setDay(const std::string& key, const std::string& day, bool 
         return one.key == key;
     };
 
-    const auto f = std::find_if(all.begin(), all.end(), hasKey);
+    const auto found = std::find_if(all.begin(), all.end(), hasKey);
 
-    if (f == all.end())
+    if (found == all.end())
     {
         return false;
     }
 
-    const auto now = Text::split(f->text, ' ');
+    const auto now = Text::split(found->text, ' ');
     std::vector<std::string> next;
 
     for (const char* d : { "mon", "tue", "wed", "thu", "fri", "sat", "sun" })
@@ -554,19 +554,19 @@ std::string SettingEditor::whyNot() const
         return "Choose a setting.";
     }
 
-    const Kind k = kind();
+    const Kind currentKind = kind();
 
-    if (k == Kind::Options && m_option < 0)
+    if (currentKind == Kind::Options && m_option < 0)
     {
         return "Choose one.";
     }
 
-    if ((k == Kind::Text || k == Kind::Secret) && Text::trimmed(m_text).empty())
+    if ((currentKind == Kind::Text || currentKind == Kind::Secret) && Text::trimmed(m_text).empty())
     {
         return "Fill it in.";
     }
 
-    if (k == Kind::File && m_file.isNull())
+    if (currentKind == Kind::File && m_file.isNull())
     {
         return "Choose a file.";
     }
@@ -587,14 +587,14 @@ std::string SettingEditor::whyNot() const
         }
     }
 
-    const Json v = built();
+    const Json json = built();
 
-    if (!SettingsSchema::valueProblem(*m_entry, v).empty())
+    if (!SettingsSchema::valueProblem(*m_entry, json).empty())
     {
         return "It would not be taken like this.";
     }
 
-    return SettingCheck::value(m_entry->path, v, m_whom);
+    return SettingCheck::value(m_entry->path, json, m_whom);
 }
 
 Json SettingEditor::value() const

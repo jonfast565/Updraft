@@ -63,9 +63,9 @@ struct NetbootRig
 
     fleet::Netboot two() const
     {
-        fleet::Netboot n;
-        n.profiles = { profile("52:54:00:00:00:01", "web01"), profile("52:54:00:00:00:02", "web02") };
-        return n;
+        fleet::Netboot netboot;
+        netboot.profiles = { profile("52:54:00:00:00:01", "web01"), profile("52:54:00:00:00:02", "web02") };
+        return netboot;
     }
 
     bool verified()

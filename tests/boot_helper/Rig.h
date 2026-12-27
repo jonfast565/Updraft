@@ -71,10 +71,10 @@ struct Rig
         o.settle = std::chrono::milliseconds(500);
         o.peers = [this](std::intptr_t)
         {
-            ipc::Peer p;
-            p.known = true;
-            p.uid = peer;
-            return p;
+            ipc::Peer otherPeer;
+            otherPeer.known = true;
+            otherPeer.uid = peer;
+            return otherPeer;
         };
 
         std::string why;

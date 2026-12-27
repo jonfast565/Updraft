@@ -67,16 +67,16 @@ public:
             return {};
         }
 
-        std::string b(avail, '\0');
+        std::string text(avail, '\0');
         DWORD n = 0;
 
-        if (!ReadFile(m_h, b.data(), avail, &n, nullptr))
+        if (!ReadFile(m_h, text.data(), avail, &n, nullptr))
         {
             return {};
         }
 
-        b.resize(n);
-        return b;
+        text.resize(n);
+        return text;
     }
 
     HANDLE handle() const { return m_h; }
@@ -87,10 +87,10 @@ private:
     explicit RawSocket(const std::string& path)
     {
         m_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-        sockaddr_un a{};
-        a.sun_family = AF_UNIX;
-        std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
-        m_ok = ::connect(m_fd, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0;
+        sockaddr_un address{};
+        address.sun_family = AF_UNIX;
+        std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+        m_ok = ::connect(m_fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0;
 #ifdef SO_NOSIGPIPE
         const int one = 1;
         ::setsockopt(m_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);

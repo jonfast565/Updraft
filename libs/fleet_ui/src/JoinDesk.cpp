@@ -144,26 +144,26 @@ QStringList JoinDesk::fitting() const
 
 QString JoinDesk::nameOf(const QString& id) const
 {
-    const QJsonObject m = m_client->machine(id);
-    return m.isEmpty() ? id.left(12) : MachinesModel::displayName(m);
+    const QJsonObject machine = m_client->machine(id);
+    return machine.isEmpty() ? id.left(12) : MachinesModel::displayName(machine);
 }
 
 std::string JoinDesk::reported(const QString& id) const
 {
-    const QJsonObject m = m_client->machine(id);
-    return m.isEmpty() ? std::string() : MachineName::reported(QtJson::fromQt(m));
+    const QJsonObject machine = m_client->machine(id);
+    return machine.isEmpty() ? std::string() : MachineName::reported(QtJson::fromQt(machine));
 }
 
 QString JoinDesk::doubt(const QString& id) const
 {
-    const Machine* m = find(id);
+    const Machine* machine = find(id);
 
     if (!m_known)
     {
         return tr("It is not known here whether somebody vouched that this is %1.").arg(nameOf(id));
     }
 
-    return m && m->believed() && m->called(reported(id))
+    return machine && machine->believed() && machine->called(reported(id))
                ? QString()
                : tr("Nobody has vouched that this is %1: the fleet server says so.").arg(nameOf(id));
 }
@@ -292,10 +292,10 @@ QByteArray JoinDesk::settingsFile(const QString& code, bool old) const
 
 QString JoinDesk::saveSettings(const QString& path, const QByteArray& text)
 {
-    QSaveFile f(path);
-    const bool ok = f.open(QIODevice::WriteOnly) && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) &&
-                    f.write(text) == text.size() && f.commit();
-    return ok ? QString() : f.errorString();
+    QSaveFile file(path);
+    const bool ok = file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner) &&
+                    file.write(text) == text.size() && file.commit();
+    return ok ? QString() : file.errorString();
 }
 
 // One after the other, and then one answer: what failed is named, the rest is done.
@@ -343,8 +343,8 @@ void JoinDesk::vouch(const QStringList& ids)
     MachineDesk desk = mine();
     for (const QString& id : ids)
     {
-        const Machine* m = find(id);
-        const auto body = m ? desk.vouch(*m, reported(id), Time::now(), &why) : std::nullopt;
+        const Machine* machine = find(id);
+        const auto body = machine ? desk.vouch(*machine, reported(id), Time::now(), &why) : std::nullopt;
 
         if (!body)
         {

@@ -33,24 +33,24 @@ Completion result(View typed, const Words& offered, const std::string& after = {
 
     for (const std::string& w : offered)
     {
-        if (const std::string l = T::lower(w); !w.empty() && l.starts_with(low))
+        if (const std::string lower = T::lower(w); !w.empty() && lower.starts_with(low))
         {
-            sorted.insert({ l, w + after });
+            sorted.insert({ lower, w + after });
         }
     }
 
-    Completion c;
-    c.length = int(typed.size());
+    Completion completion;
+    completion.length = int(typed.size());
 
     for (const auto& [key, w] : sorted)
     {
         if (w != prefix)
         {
-            c.words.push_back(w);
+            completion.words.push_back(w);
         }
     }
 
-    return c;
+    return completion;
 }
 
 Words commands(Outline::Where where)
@@ -60,29 +60,29 @@ Words commands(Outline::Where where)
         return { "Field", "PageEnd" };
     }
 
-    Words w = ScriptWords::preprocessor();
+    Words words = ScriptWords::preprocessor();
 
     if (where == Outline::Where::Header)
     {
-        add(&w, ScriptWords::directives());
-        return w;
+        add(&words, ScriptWords::directives());
+        return words;
     }
 
     for (const OpSpec& op : OpTable::all())
     {
-        w.push_back(op.name);
+        words.push_back(op.name);
     }
 
-    add(&w, ScriptWords::blockWords());
+    add(&words, ScriptWords::blockWords());
 
     for (const std::string& f : ScriptWords::flowWords())
     {
-        w.push_back("${" + f + "}");
+        words.push_back("${" + f + "}");
     }
 
-    w.push_back("SectionEnd");
-    w.push_back("FunctionEnd");
-    return w;
+    words.push_back("SectionEnd");
+    words.push_back("FunctionEnd");
+    return words;
 }
 
 // The words an argument can be, by the command and what is before it.
@@ -138,9 +138,9 @@ Completion Completion::at(View script, std::size_t position)
     const std::size_t start = newline == View::npos ? 0 : newline + 1;
     const View before = script.substr(start, position - start);
     const char16_t next = position < script.size() ? script[position] : u'\n';
-    const Outline o(script, start);
+    const Outline outline(script, start);
 
-    bool commented = o.commented;
+    bool commented = outline.commented;
     const std::u16string code = Lexer::stripComments16(before, &commented);
     if (commented || code != before)
     {
@@ -158,24 +158,24 @@ Completion Completion::at(View script, std::size_t position)
 
     if (at >= 2 && before[at - 1] == u'{' && before[at - 2] == u'$' && !escaped(before, at - 2))
     {
-        Words w = o.defines;
-        w.insert(w.end(), { "OS", "ARCH" });
-        add(&w, ScriptWords::predicates());
+        Words words = outline.defines;
+        words.insert(words.end(), { "OS", "ARCH" });
+        add(&words, ScriptWords::predicates());
 
         if (Lexer::trimmed(before.substr(0, at - 2)).empty())
         {
-            add(&w, ScriptWords::flowWords());
+            add(&words, ScriptWords::flowWords());
         }
 
-        return result(typed, w, next == u'}' ? "" : "}");
+        return result(typed, words, next == u'}' ? "" : "}");
     }
 
     const bool parenthesis = at >= 2 && before[at - 1] == u'(' && before[at - 2] == u'$';
     if ((at >= 1 && before[at - 1] == u'$' && !escaped(before, at - 1)) || parenthesis)
     {
-        Words w = ScriptWords::builtinVariables();
-        add(&w, o.variables);
-        return result(typed, w, parenthesis && next != u')' ? ")" : "");
+        Words words = ScriptWords::builtinVariables();
+        add(&words, outline.variables);
+        return result(typed, words, parenthesis && next != u')' ? ")" : "");
     }
 
     std::string open;
@@ -192,7 +192,7 @@ Completion Completion::at(View script, std::size_t position)
 
     if (index == 0)
     {
-        return result(word, commands(o.where));
+        return result(word, commands(outline.where));
     }
 
     const std::string command = T::lower(base::Text::fromUtf16(tokens[0].text)).substr(0, tokens[0].text.find(u'.'));
@@ -214,8 +214,8 @@ Completion Completion::at(View script, std::size_t position)
         return result(word, flags);
     }
 
-    const Words w = arguments(o, command, T::lower(base::Text::fromUtf16(tokens[index - 1].text)), index);
-    return w.empty() && fresh ? result(word, ScriptWords::flags(command)) : result(word, w);
+    const Words words = arguments(outline, command, T::lower(base::Text::fromUtf16(tokens[index - 1].text)), index);
+    return words.empty() && fresh ? result(word, ScriptWords::flags(command)) : result(word, words);
 }
 
 } // namespace updraft::uds

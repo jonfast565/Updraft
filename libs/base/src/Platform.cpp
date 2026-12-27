@@ -42,16 +42,16 @@ std::string platformUuid()
 
     std::string out;
 
-    if (CFTypeRef v = IORegistryEntryCreateCFProperty(expert, CFSTR(kIOPlatformUUIDKey), kCFAllocatorDefault, 0))
+    if (CFTypeRef type = IORegistryEntryCreateCFProperty(expert, CFSTR(kIOPlatformUUIDKey), kCFAllocatorDefault, 0))
     {
         char buf[128] = {};
-        if (CFGetTypeID(v) == CFStringGetTypeID() &&
-            CFStringGetCString(static_cast<CFStringRef>(v), buf, sizeof buf, kCFStringEncodingUTF8))
+        if (CFGetTypeID(type) == CFStringGetTypeID() &&
+            CFStringGetCString(static_cast<CFStringRef>(type), buf, sizeof buf, kCFStringEncodingUTF8))
         {
             out = buf;
         }
 
-        CFRelease(v);
+        CFRelease(type);
     }
 
     IOObjectRelease(expert);
@@ -89,11 +89,11 @@ std::string keptId(const std::string& file)
         return {};
     }
 
-    if (FILE* f = std::fopen(file.c_str(), "wx"))
+    if (FILE* otherFile = std::fopen(file.c_str(), "wx"))
     {
         // only the first of two programs makes it
-        std::fputs((Crypto::sha256Hex(Crypto::randomBytes(32)) + "\n").c_str(), f);
-        std::fclose(f);
+        std::fputs((Crypto::sha256Hex(Crypto::randomBytes(32)) + "\n").c_str(), otherFile);
+        std::fclose(otherFile);
     }
 
     return kept();
@@ -110,8 +110,8 @@ std::string machineGuid()
         return {};
     }
 
-    std::u16string w(reinterpret_cast<const char16_t*>(buf));
-    return Text::fromUtf16(w);
+    std::u16string text(reinterpret_cast<const char16_t*>(buf));
+    return Text::fromUtf16(text);
 }
 #endif
 
@@ -157,19 +157,19 @@ Arch Platform::currentArch()
         return Arch::Unknown;
     }
 
-    const std::string m = u.machine;
+    const std::string machine = u.machine;
 
-    if (m == "x86_64" || m == "amd64")
+    if (machine == "x86_64" || machine == "amd64")
     {
         return Arch::X64;
     }
 
-    if (m == "arm64" || m == "aarch64")
+    if (machine == "arm64" || machine == "aarch64")
     {
         return Arch::Arm64;
     }
 
-    if (m == "i386" || m == "i486" || m == "i586" || m == "i686")
+    if (machine == "i386" || machine == "i486" || machine == "i586" || machine == "i686")
     {
         return Arch::X86;
     }

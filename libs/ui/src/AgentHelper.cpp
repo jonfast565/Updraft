@@ -61,12 +61,16 @@ AgentHelper::Result AgentHelper::run(const Job& job)
 
     if (!asks)
     {
-        const auto r = base::Process::run(job.program, args);
-        return { r.exitCode == 0, false, r.exitCode, base::Text::trimmed(r.output) };
+        const auto result = base::Process::run(job.program, args);
+        return { result.exitCode == 0, false, result.exitCode, base::Text::trimmed(result.output) };
     }
 
-    const auto r = Elevated::run(job.program, args, false, job.prompt);
-    return { r.ran && r.exitCode == 0, r.denied, r.exitCode, base::Text::trimmed(r.ran ? r.output : r.why) };
+    const auto result = Elevated::run(job.program, args, false, job.prompt);
+    return
+    {
+        result.ran && result.exitCode == 0, result.denied, result.exitCode,
+        base::Text::trimmed(result.ran ? result.output : result.why)
+    };
 }
 
 std::string AgentHelper::installed()
@@ -97,10 +101,10 @@ void AgentHelper::start(const Run& run, Job job, std::function<void(const Result
 {
     auto runInBackground = [run, job = std::move(job), then = std::move(then)]
     {
-        const Result r = run(job);
-        auto tellResult = [then, r]
+        const Result result = run(job);
+        auto tellResult = [then, result]
         {
-            then(r);
+            then(result);
         };
 
         QMetaObject::invokeMethod(qApp, std::move(tellResult), Qt::QueuedConnection);

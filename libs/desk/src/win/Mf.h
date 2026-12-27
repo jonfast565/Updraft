@@ -38,10 +38,10 @@ public:
     static ComPtr<IMFSample> sample(DWORD size, LONGLONG time, F fill)
     {
         ComPtr<IMFMediaBuffer> buffer;
-        ComPtr<IMFSample> s;
+        ComPtr<IMFSample> com;
         BYTE* bytes = nullptr;
 
-        if (FAILED(MFCreateMemoryBuffer(size, &buffer)) || FAILED(MFCreateSample(&s)) ||
+        if (FAILED(MFCreateMemoryBuffer(size, &buffer)) || FAILED(MFCreateSample(&com)) ||
             FAILED(buffer->Lock(&bytes, nullptr, nullptr)))
         {
             return nullptr;
@@ -50,10 +50,10 @@ public:
         fill(bytes);
         buffer->Unlock();
         buffer->SetCurrentLength(size);
-        s->AddBuffer(buffer.Get());
-        s->SetSampleTime(time);
-        s->SetSampleDuration(166'667);
-        return s;
+        com->AddBuffer(buffer.Get());
+        com->SetSampleTime(time);
+        com->SetSampleDuration(166'667);
+        return com;
     }
 
     // One output of the transform; `use` sees its bytes.
@@ -61,11 +61,11 @@ public:
     static HRESULT output(IMFTransform* t, F use)
     {
         MFT_OUTPUT_STREAM_INFO info{};
-        HRESULT r = t->GetOutputStreamInfo(0, &info);
+        HRESULT outputStreamInfo = t->GetOutputStreamInfo(0, &info);
 
-        if (FAILED(r))
+        if (FAILED(outputStreamInfo))
         {
-            return r;
+            return outputStreamInfo;
         }
 
         MFT_OUTPUT_DATA_BUFFER out{};
@@ -85,7 +85,7 @@ public:
 
         out.pSample = mine.Get();
         DWORD status = 0;
-        r = t->ProcessOutput(0, 1, &out, &status);
+        outputStreamInfo = t->ProcessOutput(0, 1, &out, &status);
 
         if (out.pEvents)
         {
@@ -98,24 +98,24 @@ public:
             theirs.Attach(out.pSample);
         }
 
-        if (FAILED(r))
+        if (FAILED(outputStreamInfo))
         {
-            return r;
+            return outputStreamInfo;
         }
 
         ComPtr<IMFMediaBuffer> buffer;
         BYTE* bytes = nullptr;
         DWORD size = 0;
-        r = out.pSample->ConvertToContiguousBuffer(&buffer);
+        outputStreamInfo = out.pSample->ConvertToContiguousBuffer(&buffer);
 
-        if (SUCCEEDED(r))
+        if (SUCCEEDED(outputStreamInfo))
         {
-            r = buffer->Lock(&bytes, nullptr, &size);
+            outputStreamInfo = buffer->Lock(&bytes, nullptr, &size);
         }
 
-        if (FAILED(r))
+        if (FAILED(outputStreamInfo))
         {
-            return r;
+            return outputStreamInfo;
         }
 
         use(bytes, size);

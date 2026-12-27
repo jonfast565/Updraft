@@ -24,8 +24,8 @@ class NativeRegistry : public RegistryStore
     // wchar_t is UTF-16 on Windows
     static std::wstring w(const std::string& s)
     {
-        const std::u16string u = base::Text::toUtf16(s);
-        return std::wstring(u.begin(), u.end());
+        const std::u16string wide = base::Text::toUtf16(s);
+        return std::wstring(wide.begin(), wide.end());
     }
 
     static std::string utf8(const wchar_t* p, std::size_t n) { return base::Text::fromUtf16(std::u16string(p, p + n)); }

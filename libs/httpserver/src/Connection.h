@@ -185,7 +185,7 @@ public:
     void takeFresh() override
     {
         {
-            const std::lock_guard l(m_shared->lock);
+            const std::lock_guard guard(m_shared->lock);
             std::move(m_shared->fresh.begin(), m_shared->fresh.end(), std::back_inserter(m_out));
             m_shared->fresh.clear();
         }
@@ -543,14 +543,14 @@ private:
     {
         while (!m_held.empty())
         {
-            const WebSocket::Message m = m_held.front();
+            const WebSocket::Message message = m_held.front();
 
-            if (m_events.message && !m_events.message(m))
+            if (m_events.message && !m_events.message(message))
             {
                 return;
             }
 
-            m_heldBytes -= m->size() + kPerMessage;
+            m_heldBytes -= message->size() + kPerMessage;
             m_held.pop_front();
         }
     }
@@ -584,10 +584,10 @@ private:
 
     void over()
     {
-        const auto e = std::exchange(m_events, {}); // what it holds may hold this
-        if (e.closed)
+        const auto before = std::exchange(m_events, {}); // what it holds may hold this
+        if (before.closed)
         {
-            e.closed();
+            before.closed();
         }
     }
 

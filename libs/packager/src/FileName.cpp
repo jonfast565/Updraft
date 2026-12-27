@@ -45,7 +45,7 @@ FileName::Parts FileName::split(const std::string& fileName)
     };
 
     std::ranges::replace_if(text, matches, ' ');
-    Parts p;
+    Parts parts;
     std::vector<std::string> name;
     std::vector<std::string> words = Text::split(text, ' ');
     std::erase(words, std::string());
@@ -55,88 +55,88 @@ FileName::Parts FileName::split(const std::string& fileName)
     {
         const std::string lower = Text::lower(t);
 
-        if (const std::string a = Token::arch(lower); !a.empty())
+        if (const std::string arch = Token::arch(lower); !arch.empty())
         {
-            p.arch = a;
-            versionOver = !p.version.empty();
+            parts.arch = arch;
+            versionOver = !parts.version.empty();
             continue;
         }
 
         if (Token::filler(lower))
         {
-            versionOver = !p.version.empty();
+            versionOver = !parts.version.empty();
             continue;
         }
 
         const bool leads = name.empty() && words.size() > 1 && Token::number(t); // the 7 of 7-Zip
-        if (p.version.empty() && !leads && Token::startsVersion(t))
+        if (parts.version.empty() && !leads && Token::startsVersion(t))
         {
-            p.version = t;
+            parts.version = t;
             continue;
         }
 
         // "FCC_16_200": numbers that follow belong to it, unless it was written with dots already
-        if (!p.version.empty() && !versionOver && Token::number(t) && !Text::contains(p.version, "."))
+        if (!parts.version.empty() && !versionOver && Token::number(t) && !Text::contains(parts.version, "."))
         {
-            p.version += "." + t;
+            parts.version += "." + t;
             versionOver = true;
             continue;
         }
 
-        if (p.version.empty())
+        if (parts.version.empty())
         {
             name.push_back(t);
         }
 
-        versionOver = !p.version.empty();
+        versionOver = !parts.version.empty();
     }
 
-    p.name = Text::join(name, " ");
+    parts.name = Text::join(name, " ");
 
-    if (!p.version.empty() && !Token::digit(p.version.front()))
+    if (!parts.version.empty() && !Token::digit(parts.version.front()))
     {
-        p.version.erase(0, 1);
+        parts.version.erase(0, 1);
     }
 
-    while (!p.version.empty() && p.version.back() == '.')
+    while (!parts.version.empty() && parts.version.back() == '.')
     {
-        p.version.pop_back();
+        parts.version.pop_back();
     }
 
-    return p;
+    return parts;
 }
 
 FileName::Version FileName::version(const std::string& text)
 {
-    std::string s = Text::trimmed(text);
+    std::string trimmed = Text::trimmed(text);
 
-    if (!s.empty() && (s.front() == 'v' || s.front() == 'V'))
+    if (!trimmed.empty() && (trimmed.front() == 'v' || trimmed.front() == 'V'))
     {
-        s.erase(0, 1);
+        trimmed.erase(0, 1);
     }
 
-    if (const auto v = base::Version::parse(s))
+    if (const auto version = base::Version::parse(trimmed))
     {
-        return { v->toString(), false };
+        return { version->toString(), false };
     }
 
     std::vector<std::string> numbers;
     std::size_t i = 0;
 
-    while (i < s.size() && Token::digit(s[i]))
+    while (i < trimmed.size() && Token::digit(trimmed[i]))
     {
         std::size_t end = i;
 
-        while (end < s.size() && Token::digit(s[end]))
+        while (end < trimmed.size() && Token::digit(trimmed[end]))
         {
             ++end;
         }
 
-        const std::size_t first = std::min(s.find_first_not_of('0', i), end - 1); // 07 is 7
-        numbers.push_back(s.substr(first, end - first));
+        const std::size_t first = std::min(trimmed.find_first_not_of('0', i), end - 1); // 07 is 7
+        numbers.push_back(trimmed.substr(first, end - first));
         i = end;
 
-        if (i + 1 < s.size() && (s[i] == '.' || s[i] == ',') && Token::digit(s[i + 1]))
+        if (i + 1 < trimmed.size() && (trimmed[i] == '.' || trimmed[i] == ',') && Token::digit(trimmed[i + 1]))
         {
             ++i;
         }
@@ -151,15 +151,15 @@ FileName::Version FileName::version(const std::string& text)
         return {};
     }
 
-    Version v;
+    Version version;
     const auto matches = [](const std::string& n)
     {
         return n != "0";
     };
 
-    v.cut = numbers.size() > 3 && std::any_of(numbers.begin() + 3, numbers.end(), matches);
+    version.cut = numbers.size() > 3 && std::any_of(numbers.begin() + 3, numbers.end(), matches);
     numbers.resize(3, "0");
-    std::string rest = s.substr(i); // "2.0b1", "2.0-rc1": something before 2.0
+    std::string rest = trimmed.substr(i); // "2.0b1", "2.0-rc1": something before 2.0
 
     if (!rest.empty() && rest.front() == '-')
     {
@@ -168,15 +168,15 @@ FileName::Version FileName::version(const std::string& text)
 
     const std::string plainText = Text::join(numbers, ".");
     const bool early =
-        !rest.empty() && Token::letter(rest.front()) && !v.cut && base::Version::parse(plainText + "-" + rest);
-    v.text = early ? plainText + "-" + rest : plainText;
+        !rest.empty() && Token::letter(rest.front()) && !version.cut && base::Version::parse(plainText + "-" + rest);
+    version.text = early ? plainText + "-" + rest : plainText;
 
-    if (!base::Version::parse(v.text))
+    if (!base::Version::parse(version.text))
     {
         return {}; // a number no version can hold
     }
 
-    return v;
+    return version;
 }
 
 std::string FileName::productId(const std::string& name)

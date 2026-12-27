@@ -195,14 +195,16 @@ QString MyAccountDesk::verb() const
 
 QString MyAccountDesk::how() const
 {
-    const auto s = session();
+    const auto currentSession = session();
     const QString how =
-        s.method == "sso" ? tr("Signed in through your company.")
-        : s.secondFactor  ? tr("Signed in with a password and a second factor.")
-        : s.role == "admin"
+        currentSession.method == "sso" ? tr("Signed in through your company.")
+        : currentSession.secondFactor  ? tr("Signed in with a password and a second factor.")
+        : currentSession.role == "admin"
             ? tr("Signed in with a password. The server approves nothing for you until you set up a second factor.")
             : tr("Signed in with a password. A second factor is recommended.");
-    return s.secondFactor ? how + u' ' + tr("%1 recovery codes left.").arg(s.recoveryCodesLeft) : how;
+    return currentSession.secondFactor
+               ? how + u' ' + tr("%1 recovery codes left.").arg(currentSession.recoveryCodesLeft)
+               : how;
 }
 
 void MyAccountDesk::send(const QByteArray& method, const char* path, const QJsonObject& body, Then then, bool always)
@@ -453,10 +455,10 @@ QString MyAccountDesk::whyNotSave() const
 // Worked out from the approval key itself; the key is read here and goes nowhere.
 void MyAccountDesk::fromFile()
 {
-    const QString f = m_pick();
-    if (!f.isEmpty())
+    const QString pick = m_pick();
+    if (!pick.isEmpty())
     {
-        take(keys::KeyRef::file(f.toStdString()));
+        take(keys::KeyRef::file(pick.toStdString()));
     }
 }
 

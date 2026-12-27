@@ -52,41 +52,41 @@ public:
 
     bool start(std::string* err)
     {
-        error_code e;
-        const auto address = asio::ip::make_address(m_opt.bindAddress, e);
+        error_code error;
+        const auto address = asio::ip::make_address(m_opt.bindAddress, error);
 
-        if (e)
+        if (error)
         {
             *err = "not a numeric address to listen on: " + m_opt.bindAddress;
             return false;
         }
 
         const tcp::endpoint at(address, m_opt.port);
-        m_listener.open(at.protocol(), e);
+        m_listener.open(at.protocol(), error);
 
-        if (!e)
+        if (!error)
         {
-            claim(e);
+            claim(error);
         }
 
-        if (!e)
+        if (!error)
         {
-            m_listener.bind(at, e);
+            m_listener.bind(at, error);
         }
 
-        if (!e)
+        if (!error)
         {
-            m_listener.listen(asio::socket_base::max_listen_connections, e);
+            m_listener.listen(asio::socket_base::max_listen_connections, error);
         }
 
-        if (!e)
+        if (!error)
         {
-            m_port = m_listener.local_endpoint(e).port();
+            m_port = m_listener.local_endpoint(error).port();
         }
 
-        if (e)
+        if (error)
         {
-            *err = "cannot listen on " + m_opt.bindAddress + ':' + std::to_string(m_opt.port) + ": " + e.message();
+            *err = "cannot listen on " + m_opt.bindAddress + ':' + std::to_string(m_opt.port) + ": " + error.message();
             return false;
         }
 
@@ -289,10 +289,10 @@ private:
 
     void begin(tcp::socket s)
     {
-        error_code e;
-        const auto peer = s.remote_endpoint(e);
+        error_code error;
+        const auto peer = s.remote_endpoint(error);
 
-        if (e)
+        if (error)
         {
             return;
         }
@@ -310,9 +310,9 @@ private:
             return; // closes it
         }
 
-        const auto c = std::make_shared<Connection>(*this, std::move(s), from);
-        m_all.insert(c);
-        c->start();
+        const auto connection = std::make_shared<Connection>(*this, std::move(s), from);
+        m_all.insert(connection);
+        connection->start();
     }
 
     const Options m_opt;

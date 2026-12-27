@@ -23,15 +23,15 @@ std::string Time::toIso(TimePoint t, bool withMillis)
     std::snprintf(buf, sizeof buf, "%04d-%02u-%02uT%02d:%02d:%02d", int(ymd.year()), unsigned(ymd.month()),
                   unsigned(ymd.day()), int(hms.hours().count()), int(hms.minutes().count()),
                   int(hms.seconds().count()));
-    std::string s = buf;
+    std::string text = buf;
 
     if (withMillis)
     {
         std::snprintf(buf, sizeof buf, ".%03d", int(hms.subseconds().count()));
-        s += buf;
+        text += buf;
     }
 
-    return s + 'Z';
+    return text + 'Z';
 }
 
 std::optional<TimePoint> Time::parseIso(std::string_view s)

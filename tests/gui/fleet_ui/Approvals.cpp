@@ -49,9 +49,9 @@ QString Approvals::allText(const QQuickItem* item)
         out += item->property(name).toString() + u'|';
     }
 
-    if (const QAccessibleInterface* a = QAccessible::queryAccessibleInterface(const_cast<QQuickItem*>(item)))
+    if (const QAccessibleInterface* interface = QAccessible::queryAccessibleInterface(const_cast<QQuickItem*>(item)))
     {
-        out += a->text(QAccessible::Name) + u'|';
+        out += interface->text(QAccessible::Name) + u'|';
     }
 
     for (const QQuickItem* child : item->childItems())

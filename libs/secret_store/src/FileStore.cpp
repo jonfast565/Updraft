@@ -60,14 +60,14 @@ std::optional<std::map<std::string, std::string>> FileStore::load() const
     }
 
     const auto bytes = Fs::readFile(m_file, kMaxFile);
-    const auto o = bytes ? Json::parse(*bytes) : std::nullopt;
+    const auto parsed = bytes ? Json::parse(*bytes) : std::nullopt;
 
-    if (!o || !o->isObject())
+    if (!parsed || !parsed->isObject())
     {
         return std::nullopt;
     }
 
-    for (const auto& [name, value] : o->object())
+    for (const auto& [name, value] : parsed->object())
     {
         const auto secret = base::Crypto::fromBase64Up(value.asString(), kMaxFile);
 
@@ -84,17 +84,17 @@ std::optional<std::map<std::string, std::string>> FileStore::load() const
 
 bool FileStore::save(const std::map<std::string, std::string>& all) const
 {
-    Json o
+    Json json
     {
         Json::Object{}
     };
 
     for (const auto& [name, secret] : all)
     {
-        o.set(name, base::Crypto::toBase64(secret));
+        json.set(name, base::Crypto::toBase64(secret));
     }
 
-    return Fs::writeFileAtomic(m_file, o.dump(1) + "\n", Fs::Access::Private, nullptr);
+    return Fs::writeFileAtomic(m_file, json.dump(1) + "\n", Fs::Access::Private, nullptr);
 }
 
 SecretStore::Answer FileStore::read(const std::string& name)

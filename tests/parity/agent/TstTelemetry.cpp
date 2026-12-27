@@ -45,11 +45,11 @@ public:
 
     void telemetryEntryShape()
     {
-        AgentConfig c;
-        c.platform = "macos-arm64";
-        c.checkIntervalMinutes = 60;
-        c.hostGroups = { "lab" };
-        c.stateDir = QDir::tempPath().toStdString();
+        AgentConfig config;
+        config.platform = "macos-arm64";
+        config.checkIntervalMinutes = 60;
+        config.hostGroups = { "lab" };
+        config.stateDir = QDir::tempPath().toStdString();
 
         TelemetryCollector::Inputs in
         {
@@ -59,16 +59,17 @@ public:
             "1.2.0"
         };
 
-        const base::Json o = TelemetryCollector::collect(c, in);
-        UPDRAFT_COMPARE(o["type"].asString(), std::string("telemetry"));
-        UPDRAFT_COMPARE(o["machine"].asString(), std::string("00ff"));
-        UPDRAFT_COMPARE(o["host_groups"][std::size_t(0)].asString(), std::string("lab"));
-        UPDRAFT_COMPARE(o["facts"]["agent.uptime_s"].asNumber(), 120.0);
-        UPDRAFT_COMPARE(o["facts"]["os.version"].asString(), QSysInfo::prettyProductName().left(100).toStdString());
-        REQUIRE((!o.contains("hostname") && !o.contains("label"))); // no names unless report.identify
-        c.report.identify = true;
-        c.report.label = "Desk";
-        const base::Json id = TelemetryCollector::collect(c, in);
+        const base::Json collected = TelemetryCollector::collect(config, in);
+        UPDRAFT_COMPARE(collected["type"].asString(), std::string("telemetry"));
+        UPDRAFT_COMPARE(collected["machine"].asString(), std::string("00ff"));
+        UPDRAFT_COMPARE(collected["host_groups"][std::size_t(0)].asString(), std::string("lab"));
+        UPDRAFT_COMPARE(collected["facts"]["agent.uptime_s"].asNumber(), 120.0);
+        UPDRAFT_COMPARE(collected["facts"]["os.version"].asString(),
+                        QSysInfo::prettyProductName().left(100).toStdString());
+        REQUIRE((!collected.contains("hostname") && !collected.contains("label"))); // no names unless report.identify
+        config.report.identify = true;
+        config.report.label = "Desk";
+        const base::Json id = TelemetryCollector::collect(config, in);
         UPDRAFT_COMPARE(id["label"].asString(), std::string("Desk"));
         UPDRAFT_COMPARE(id["hostname"].asString(), QSysInfo::machineHostName().left(100).toStdString());
     }

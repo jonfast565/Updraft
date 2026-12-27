@@ -106,14 +106,14 @@ std::string Script::put(const std::vector<Place>& files)
             return "cannot create the folder " + Ground::folderOf(p.to);
         }
 
-        if (const auto b = backups.find(p.to); b != backups.end())
+        if (const auto found = backups.find(p.to); found != backups.end())
         {
-            if (!m_ground.move(p.to, b->second))
+            if (!m_ground.move(p.to, found->second))
             {
                 return p.to + " is in use: close it and try again";
             }
 
-            backups.erase(b);
+            backups.erase(found);
         }
         else if (m_ground.there(p.to) && !m_ground.remove(p.to))
         {
@@ -298,17 +298,17 @@ std::string Script::tree(const std::string& at, std::vector<std::string>* folder
 
     for (const std::string& n : *names)
     {
-        const std::string p = at + "/" + n;
+        const std::string text = at + "/" + n;
 
-        if (!isFolder(p))
+        if (!isFolder(text))
         {
-            files->push_back(p);
+            files->push_back(text);
             continue;
         }
 
-        folders->push_back(p);
+        folders->push_back(text);
 
-        if (const std::string why = tree(p, folders, files); !why.empty())
+        if (const std::string why = tree(text, folders, files); !why.empty())
         {
             return why;
         }
@@ -319,12 +319,12 @@ std::string Script::tree(const std::string& at, std::vector<std::string>* folder
 
 std::string Script::setOutPath(const Call& c)
 {
-    const std::string p = path(c.a[0]);
-    const std::string why = folder(p);
+    const std::string text = path(c.a[0]);
+    const std::string why = folder(text);
 
     if (why.empty())
     {
-        set("OUTDIR", p);
+        set("OUTDIR", text);
     }
 
     return why;
@@ -372,35 +372,35 @@ std::string Script::file(const Call& c)
 
 std::string Script::deleteFile(const Call& c)
 {
-    const std::string p = path(c.a[0]);
+    const std::string text = path(c.a[0]);
 
-    if (isFolder(p))
+    if (isFolder(text))
     {
-        return p + " is a folder (use RMDir)";
+        return text + " is a folder (use RMDir)";
     }
 
     std::string why;
-    remove({ p }, &why);
+    remove({ text }, &why);
     return why;
 }
 
 std::string Script::rmDir(const Call& c)
 {
-    const std::string p = path(c.a[0]);
+    const std::string text = path(c.a[0]);
 
-    if (!m_ground.there(p))
+    if (!m_ground.there(text))
     {
         return {};
     }
 
-    if (!isFolder(p))
+    if (!isFolder(text))
     {
-        return p + " is not a folder";
+        return text + " is not a folder";
     }
 
-    std::vector<std::string> folders{ p };
+    std::vector<std::string> folders{ text };
     std::vector<std::string> files;
-    std::string why = tree(p, &folders, &files);
+    std::string why = tree(text, &folders, &files);
 
     if (!why.empty())
     {
@@ -409,13 +409,14 @@ std::string Script::rmDir(const Call& c)
 
     if (!c.has("r"))
     {
-        return folders.size() + files.size() > 1 ? p + " is not empty (use /r)" : (removeFolders({ p }, &why), why);
+        return folders.size() + files.size() > 1 ? text + " is not empty (use /r)"
+                                                 : (removeFolders({ text }, &why), why);
     }
 
-    if (uds::SystemFolders::isOne(p) || std::count(p.begin(), p.end(), '/') < 2 || p == var("HOME") ||
-        p == var("PROGRAMFILES"))
+    if (uds::SystemFolders::isOne(text) || std::count(text.begin(), text.end(), '/') < 2 || text == var("HOME") ||
+        text == var("PROGRAMFILES"))
     {
-        return "will not remove all of " + p;
+        return "will not remove all of " + text;
     }
 
     if (remove(files, &why))
@@ -423,7 +424,7 @@ std::string Script::rmDir(const Call& c)
         removeFolders(folders, &why);
     }
 
-    return why.empty() && m_ground.there(p) ? "cannot remove " + p : why;
+    return why.empty() && m_ground.there(text) ? "cannot remove " + text : why;
 }
 
 std::string Script::rename(const Call& c)
@@ -545,8 +546,8 @@ std::string Script::copyFiles(const Call& c)
 
 std::string Script::chmod(const Call& c)
 {
-    const std::string p = path(c.a[0]);
-    const std::string own = m_ground.native(p);
+    const std::string text = path(c.a[0]);
+    const std::string own = m_ground.native(text);
     std::int64_t mode = 0;
 
     if (!Text::toInt64(c.a[1], &mode, 8) || mode < 0 || mode > 07777)
@@ -554,9 +555,9 @@ std::string Script::chmod(const Call& c)
         return "'" + c.a[1] + "' is no file mode";
     }
 
-    if (!m_ground.there(p))
+    if (!m_ground.there(text))
     {
-        return p + " does not exist";
+        return text + " does not exist";
     }
 
     const int before = m_ground.computer.mode(own);
@@ -567,12 +568,12 @@ std::string Script::chmod(const Call& c)
     }
 
     std::string why;
-    if (!m_journal.record({ Journal::mode(p, before) }, &why))
+    if (!m_journal.record({ Journal::mode(text, before) }, &why))
     {
         return why;
     }
 
-    return m_ground.setMode(p, int(mode) & 0777) ? std::string() : "cannot change the permissions of " + p;
+    return m_ground.setMode(text, int(mode) & 0777) ? std::string() : "cannot change the permissions of " + text;
 }
 
 std::string Script::symlink(const Call& c)
@@ -612,15 +613,15 @@ std::string Script::symlink(const Call& c)
 
 std::string Script::fileWrite(const Call& c)
 {
-    const std::string p = path(c.a[0]);
+    const std::string currentPath = path(c.a[0]);
     std::string why;
-    const auto before = c.has("append") ? text(p, &why) : std::optional<std::string>(std::string());
-    return before ? store(p, *before + c.a[1]) : why;
+    const auto before = c.has("append") ? text(currentPath, &why) : std::optional<std::string>(std::string());
+    return before ? store(currentPath, *before + c.a[1]) : why;
 }
 
 std::string Script::fileReplace(const Call& c)
 {
-    const std::string p = path(c.a[0]);
+    const std::string currentPath = path(c.a[0]);
     std::string why;
 
     if (c.a[1].empty())
@@ -628,24 +629,25 @@ std::string Script::fileReplace(const Call& c)
         return "the text to find is empty";
     }
 
-    if (!isFile(p))
+    if (!isFile(currentPath))
     {
-        return p + " does not exist";
+        return currentPath + " does not exist";
     }
 
-    const auto before = text(p, &why);
+    const auto before = text(currentPath, &why);
 
     if (!before)
     {
         return why;
     }
 
-    return Text::contains(*before, c.a[1]) ? store(p, Text::replaceAll(*before, c.a[1], c.a[2])) : std::string();
+    return Text::contains(*before, c.a[1]) ? store(currentPath, Text::replaceAll(*before, c.a[1], c.a[2]))
+                                           : std::string();
 }
 
 std::string Script::writeIni(const Call& c)
 {
-    const std::string p = path(c.a[0]);
+    const std::string currentPath = path(c.a[0]);
     std::string why;
 
     if (c.a[1].empty() || c.a[2].empty())
@@ -653,7 +655,7 @@ std::string Script::writeIni(const Call& c)
         return "a section and a key are needed";
     }
 
-    const auto before = text(p, &why);
+    const auto before = text(currentPath, &why);
 
     if (!before)
     {
@@ -662,14 +664,14 @@ std::string Script::writeIni(const Call& c)
 
     IniText ini = IniText::parse(*before);
     ini.set(c.a[1], c.a[2], c.a[3]);
-    return store(p, ini.serialize());
+    return store(currentPath, ini.serialize());
 }
 
 std::string Script::deleteIni(const Call& c)
 {
-    const std::string p = path(c.a[0]);
+    const std::string currentPath = path(c.a[0]);
     std::string why;
-    const auto before = text(p, &why);
+    const auto before = text(currentPath, &why);
 
     if (!before)
     {
@@ -677,21 +679,21 @@ std::string Script::deleteIni(const Call& c)
     }
 
     IniText ini = IniText::parse(*before);
-    return ini.get(c.a[1], c.a[2]) ? (ini.remove(c.a[1], c.a[2]), store(p, ini.serialize())) : std::string();
+    return ini.get(c.a[1], c.a[2]) ? (ini.remove(c.a[1], c.a[2]), store(currentPath, ini.serialize())) : std::string();
 }
 
 std::string Script::readIni(const Call& c)
 {
-    const std::string p = path(c.a[1]);
+    const std::string currentPath = path(c.a[1]);
     std::string why;
-    const auto now = text(p, &why);
+    const auto now = text(currentPath, &why);
     result(c.a[0], now ? IniText::parse(*now).get(c.a[2], c.a[3]) : std::nullopt);
     return {};
 }
 
 std::string Script::jsonSet(const Call& c)
 {
-    const std::string p = path(c.a[0]);
+    const std::string currentPath = path(c.a[0]);
     std::string why;
     const auto at = JsonPath::parse(c.a[1], &why);
     auto value = at ? JsonPath::value(c.a[2], &why) : std::nullopt;
@@ -701,21 +703,21 @@ std::string Script::jsonSet(const Call& c)
         return why;
     }
 
-    const auto before = text(p, &why);
+    const auto before = text(currentPath, &why);
 
     if (!before)
     {
         return why;
     }
 
-    auto doc = m_ground.there(p) ? JsonPath::document(*before, &why) : std::optional<Json>(Json::Object{});
+    auto doc = m_ground.there(currentPath) ? JsonPath::document(*before, &why) : std::optional<Json>(Json::Object{});
 
     if (!doc)
     {
-        return p + " is not valid JSON: " + why;
+        return currentPath + " is not valid JSON: " + why;
     }
 
-    return at->set(*doc, std::move(*value), &why) ? store(p, JsonPath::write(*doc)) : why;
+    return at->set(*doc, std::move(*value), &why) ? store(currentPath, JsonPath::write(*doc)) : why;
 }
 
 std::string Script::jsonGet(const Call& c)
@@ -728,11 +730,11 @@ std::string Script::jsonGet(const Call& c)
         return why;
     }
 
-    const std::string p = path(c.a[1]);
-    const auto now = isFile(p) ? text(p, &why) : std::nullopt;
+    const std::string currentPath = path(c.a[1]);
+    const auto now = isFile(currentPath) ? text(currentPath, &why) : std::nullopt;
     const auto doc = now ? JsonPath::document(*now, &why) : std::nullopt;
-    const Json* v = doc ? at->get(*doc) : nullptr;
-    result(c.a[0], v ? std::optional<std::string>(JsonPath::text(*v)) : std::nullopt);
+    const Json* json = doc ? at->get(*doc) : nullptr;
+    result(c.a[0], json ? std::optional<std::string>(JsonPath::text(*json)) : std::nullopt);
     return {};
 }
 

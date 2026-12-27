@@ -17,12 +17,12 @@ std::optional<updraft::base::Json> Admin::call(const std::string& method, const 
 {
     const auto cleaned = [raw](const std::string& text)
     {
-        updraft::base::Json j = updraft::base::Json::parse(text).value_or(updraft::base::Json());
-        return raw ? j : updraft::fleet_client::ServerText::clean(j);
+        updraft::base::Json parsed = updraft::base::Json::parse(text).value_or(updraft::base::Json());
+        return raw ? parsed : updraft::fleet_client::ServerText::clean(parsed);
     }; // it goes to a terminal
 
-    const auto u = updraft::base::Url::parse(m_server);
-    if (!u || (u->scheme() != "https" && u->scheme() != "http"))
+    const auto url = updraft::base::Url::parse(m_server);
+    if (!url || (url->scheme() != "https" && url->scheme() != "http"))
     {
         *error = "--server must be an http(s) URL";
         return std::nullopt;
@@ -35,17 +35,17 @@ std::optional<updraft::base::Json> Admin::call(const std::string& method, const 
         base.pop_back();
     }
 
-    std::string q;
+    std::string text;
 
     for (const auto& [k, v] : query)
     {
-        q +=
-            (q.empty() ? "?" : "&") + updraft::base::Url::percentEncode(k) + "=" + updraft::base::Url::percentEncode(v);
+        text += (text.empty() ? "?" : "&") + updraft::base::Url::percentEncode(k) + "=" +
+                updraft::base::Url::percentEncode(v);
     }
 
     updraft::io::HttpRequest req;
     req.method = method;
-    req.url = base + path + q;
+    req.url = base + path + text;
     req.body = body;
     req.setHeader("Authorization", "Bearer " + m_token); // redirects are not followed: the token stays here
 
@@ -55,39 +55,39 @@ std::optional<updraft::base::Json> Admin::call(const std::string& method, const 
     }
 
     req.timeoutMs = 30000;
-    HttpSync::Reply r = HttpSync::run(req);
-    updraft::base::Json o = cleaned(r.body);
+    HttpSync::Reply reply = HttpSync::run(req);
+    updraft::base::Json json = cleaned(reply.body);
 
-    if (r.status == 401 && o["renew"].asBool() && renew(base))
+    if (reply.status == 401 && json["renew"].asBool() && renew(base))
     {
         // refused before anything was done, so asking again repeats nothing
-        r = HttpSync::run(req);
-        o = cleaned(r.body);
+        reply = HttpSync::run(req);
+        json = cleaned(reply.body);
     }
 
-    if (r.status == 403 && o["confirm"].asBool() && confirm(base))
+    if (reply.status == 403 && json["confirm"].asBool() && confirm(base))
     {
         // the server signs only for somebody who showed a code lately
-        r = HttpSync::run(req);
-        o = cleaned(r.body);
+        reply = HttpSync::run(req);
+        json = cleaned(reply.body);
     }
 
-    answered = r.status != 0 && r.error.empty();
+    answered = reply.status != 0 && reply.error.empty();
 
-    if (r.status == 401)
+    if (reply.status == 401)
     {
         *error =
             "the fleet server refused the token (--token-file), or your sign-in has ended (updraftctl fleet login)";
         return std::nullopt;
     }
 
-    if (r.status != 200 || !r.error.empty())
+    if (reply.status != 200 || !reply.error.empty())
     {
-        *error = r.status && r.error.empty()
-                     ? updraft::base::Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " +
-                                                    updraft::fleet_client::ServerText::line(o["message"].asString()))
-                     : r.error;
-        if (r.status == 403 && o["confirm"].asBool())
+        *error = reply.status && reply.error.empty()
+                     ? updraft::base::Text::trimmed("fleet server: HTTP " + std::to_string(reply.status) + " " +
+                                                    updraft::fleet_client::ServerText::line(json["message"].asString()))
+                     : reply.error;
+        if (reply.status == 403 && json["confirm"].asBool())
         {
             *error += " Run it in a terminal, or sign in again first (updraftctl fleet login).";
         }
@@ -95,7 +95,7 @@ std::optional<updraft::base::Json> Admin::call(const std::string& method, const 
         return std::nullopt;
     }
 
-    return o;
+    return json;
 }
 
 bool Admin::confirm(const std::string& base) const
@@ -119,18 +119,18 @@ bool Admin::confirm(const std::string& base) const
         req.setHeader("Authorization", "Bearer " + m_token);
         req.setHeader("Content-Type", "application/json");
         req.timeoutMs = 30000;
-        const HttpSync::Reply r = HttpSync::run(std::move(req));
+        const HttpSync::Reply reply = HttpSync::run(std::move(req));
 
-        if (r.status == 200)
+        if (reply.status == 200)
         {
             return true;
         }
 
         std::cerr << updraft::fleet_client::ServerText::line(
-                         updraft::base::Json::parse(r.body).value_or(updraft::base::Json())["message"].asString())
+                         updraft::base::Json::parse(reply.body).value_or(updraft::base::Json())["message"].asString())
                   << "\n";
 
-        if (r.status != 400)
+        if (reply.status != 400)
         {
             return false;
         }

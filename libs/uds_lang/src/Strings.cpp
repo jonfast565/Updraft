@@ -20,9 +20,9 @@ bool isNameChar(char c)
 
 std::string upper(std::string_view s)
 {
-    std::string r(s);
+    std::string text(s);
 
-    for (char& c : r)
+    for (char& c : text)
     {
         if (c >= 'a' && c <= 'z')
         {
@@ -30,7 +30,7 @@ std::string upper(std::string_view s)
         }
     }
 
-    return r;
+    return text;
 }
 
 std::optional<char> escapeChar(char c)
@@ -201,18 +201,18 @@ bool walk(std::string_view s, const OnText& onText, const OnVar& var, std::strin
 
 std::optional<long long> Strings::integer(std::string_view s)
 {
-    const std::string t = base::Text::trimmedUnicode(s);
-    std::string_view v = t;
+    const std::string trimmed = base::Text::trimmedUnicode(s);
+    std::string_view text = trimmed;
 
-    if (v.size() > 1 && v.front() == '+' && v[1] != '-')
+    if (text.size() > 1 && text.front() == '+' && text[1] != '-')
     {
-        v.remove_prefix(1); // "+12" but not "+-1"
+        text.remove_prefix(1); // "+12" but not "+-1"
     }
 
     long long n = 0;
 
-    const auto [end, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
-    if (v.empty() || ec != std::errc() || end != v.data() + v.size())
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), n);
+    if (text.empty() || ec != std::errc() || end != text.data() + text.size())
     {
         return std::nullopt;
     }
@@ -309,14 +309,14 @@ std::optional<std::string> Strings::interpolate(std::string_view s, const Lookup
 
     const auto var = [&](const std::string& name, std::string* err)
     {
-        const auto v = lookup(name);
+        const auto currentLookup = lookup(name);
 
-        if (!v)
+        if (!currentLookup)
         {
             return fail(err, "undefined variable $" + name);
         }
 
-        out += *v;
+        out += *currentLookup;
         return true;
     };
 
@@ -334,14 +334,14 @@ std::optional<std::string> Strings::interpolateCommand(std::string_view s, const
 
     const auto var = [&](const std::string& name, std::string* err)
     {
-        const auto v = lookup(name);
+        const auto currentLookup = lookup(name);
 
-        if (!v)
+        if (!currentLookup)
         {
             return fail(err, "undefined variable $" + name);
         }
 
-        line.value(*v);
+        line.value(*currentLookup);
         return true;
     };
 
@@ -497,8 +497,8 @@ std::optional<bool> Strings::compareVersions(std::string_view op, std::string_vi
     }
 
     bool known = false;
-    const bool r = byOp(op, base::Version::compare(*va, *vb), "V", &known);
-    return known ? std::optional<bool>(r) : std::nullopt;
+    const bool found = byOp(op, base::Version::compare(*va, *vb), "V", &known);
+    return known ? std::optional<bool>(found) : std::nullopt;
 }
 
 } // namespace updraft::uds

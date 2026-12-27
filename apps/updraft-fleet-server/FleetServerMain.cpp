@@ -15,14 +15,14 @@
 
 updraft::base::CommandLine FleetServerMain::commandLine()
 {
-    updraft::base::CommandLine c("updraftfleetd", "Fleet report server for Updraft agents");
-    c.sayVersion();
-    c.add(
-         {
-             "config", "file",
-             "Settings file (JSON: bind, port, data, db_url, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.",
-             ""
-         })
+    updraft::base::CommandLine line("updraftfleetd", "Fleet report server for Updraft agents");
+    line.sayVersion();
+    line.add(
+            {
+                "config", "file",
+                "Settings file (JSON: bind, port, data, db_url, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.",
+                ""
+            })
         .add({ "service", "", "Run under the Windows Service Control Manager." })
         .add(
         {
@@ -111,8 +111,8 @@ updraft::base::CommandLine FleetServerMain::commandLine()
         })
         .add({ "tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", "" })
         .add({ "tls-key", "key", "PEM private key for --tls.", "" });
-    HousekeepingOptions::add(c);
-    return c;
+    HousekeepingOptions::add(line);
+    return line;
 }
 
 bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
@@ -197,16 +197,16 @@ bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::
 
     if (c.isSet("trusted-proxies"))
     {
-        const auto p =
+        const auto proxies =
             updraft::http::TrustedProxies::parse(updraft::base::Text::split(c.value("trusted-proxies"), ','), err);
 
-        if (!p)
+        if (!proxies)
         {
             *err = "--trusted-proxies: " + *err;
             return false;
         }
 
-        o->http.proxies = *p;
+        o->http.proxies = *proxies;
     }
 
     if (o->http.tlsCert.empty() != o->http.tlsKey.empty())
@@ -322,22 +322,22 @@ bool FleetServerMain::uploads(const updraft::base::CommandLine& c, FleetServer::
 
 void FleetServerMain::sayWhereUpdatesAre(const FleetServer::Options& o, const FleetServer& server)
 {
-    const UpdateFolder& u = server.updates();
+    const UpdateFolder& folder = server.updates();
 
-    if (u.on())
+    if (folder.on())
     {
         std::cout << "updates on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port()
                   << "/updates" << std::endl;
     }
 
-    if (u.httpPort())
+    if (folder.httpPort())
     {
-        std::cout << "updates on http://" << u.bind() << ':' << u.httpPort() << "/updates" << std::endl;
+        std::cout << "updates on http://" << folder.bind() << ':' << folder.httpPort() << "/updates" << std::endl;
     }
 
-    if (u.gopherPort())
+    if (folder.gopherPort())
     {
-        std::cout << "updates on gopher://" << u.bind() << ':' << u.gopherPort() << "/1/updates" << std::endl;
+        std::cout << "updates on gopher://" << folder.bind() << ':' << folder.gopherPort() << "/1/updates" << std::endl;
     }
 }
 

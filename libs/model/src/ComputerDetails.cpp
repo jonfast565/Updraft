@@ -115,17 +115,17 @@ bool ComputerDetails::validMac(std::string_view text)
 
 Json ComputerDetails::toJson() const
 {
-    Json j = Json::Object{};
+    Json object = Json::Object{};
 
     for (const Field& f : kFields)
     {
         if (const std::string text = tidy(this->*f.text); !text.empty())
         {
-            j.set(f.key, text);
+            object.set(f.key, text);
         }
     }
 
-    const auto list = [&j](const char* key, const std::vector<std::string>& all, bool (*valid)(std::string_view))
+    const auto list = [&object](const char* key, const std::vector<std::string>& all, bool (*valid)(std::string_view))
     {
         Json out = Json::Array{};
 
@@ -139,13 +139,13 @@ Json ComputerDetails::toJson() const
 
         if (out.size() > 0)
         {
-            j.set(key, std::move(out));
+            object.set(key, std::move(out));
         }
     };
 
     list("addresses", addresses, &validAddress);
     list("macs", macs, &validMac);
-    return j;
+    return object;
 }
 
 std::optional<ComputerDetails> ComputerDetails::read(const Json& j)
@@ -155,7 +155,7 @@ std::optional<ComputerDetails> ComputerDetails::read(const Json& j)
         return std::nullopt;
     }
 
-    ComputerDetails d;
+    ComputerDetails details;
 
     for (const auto& [key, value] : j.object())
     {
@@ -172,7 +172,7 @@ std::optional<ComputerDetails> ComputerDetails::read(const Json& j)
                 return std::nullopt;
             }
 
-            d.*field->text = value.asString();
+            details.*field->text = value.asString();
             continue;
         }
 
@@ -190,11 +190,11 @@ std::optional<ComputerDetails> ComputerDetails::read(const Json& j)
                 return std::nullopt;
             }
 
-            (macs ? d.macs : d.addresses).push_back(one.asString());
+            (macs ? details.macs : details.addresses).push_back(one.asString());
         }
     }
 
-    return d;
+    return details;
 }
 
 } // namespace updraft

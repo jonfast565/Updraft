@@ -50,8 +50,8 @@ ApprovalKey ApprovalKey::load(const KeyRef& which)
 {
     if (which.isSaved())
     {
-        auto l = KeyRing::shared().approvalKey();
-        return { std::move(l.key), std::move(l.error) };
+        auto approvalKey = KeyRing::shared().approvalKey();
+        return { std::move(approvalKey.key), std::move(approvalKey.error) };
     }
 
     if (which.none())
@@ -68,9 +68,9 @@ ApprovalKey ApprovalKey::load(const KeyRef& which)
         return { {}, "Can't read the key file." };
     }
 
-    ApprovalKey k = parse(*bytes);
+    ApprovalKey key = parse(*bytes);
     base::Secret::wipe(*bytes);
-    return k;
+    return key;
 }
 
 bool ApprovalKey::available(const std::string& file)
@@ -107,14 +107,14 @@ ApprovalKey ApprovalKey::find(const std::string& file)
         };
     }
 
-    ApprovalKey k = load(KeyRef::saved());
+    ApprovalKey key = load(KeyRef::saved());
 
-    if (!k.ok())
+    if (!key.ok())
     {
-        k.error += " Or give it with --key FILE.";
+        key.error += " Or give it with --key FILE.";
     }
 
-    return k;
+    return key;
 }
 
 std::vector<std::string> ApprovalKey::opening(const std::string& file, std::string* why)
@@ -124,15 +124,15 @@ std::vector<std::string> ApprovalKey::opening(const std::string& file, std::stri
         return KeyRing::shared().openingKeys(why);
     }
 
-    ApprovalKey k = find(file);
+    ApprovalKey key = find(file);
 
-    if (!k.ok())
+    if (!key.ok())
     {
-        *why = k.error;
+        *why = key.error;
         return {};
     }
 
-    return { std::move(k.key) };
+    return { std::move(key.key) };
 }
 
 } // namespace updraft::keys

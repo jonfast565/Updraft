@@ -19,20 +19,20 @@ namespace updraft::base
 
 std::optional<std::string> SecretPrompt::line(std::string* why)
 {
-    std::string s;
+    std::string text;
 
-    if (!std::getline(std::cin, s))
+    if (!std::getline(std::cin, text))
     {
         *why = "no password was given";
         return std::nullopt;
     }
 
-    if (!s.empty() && s.back() == '\r')
+    if (!text.empty() && text.back() == '\r')
     {
-        s.pop_back();
+        text.pop_back();
     }
 
-    return s;
+    return text;
 }
 
 bool SecretPrompt::interactive()
@@ -59,9 +59,9 @@ std::optional<std::string> SecretPrompt::read(const std::string& prompt, std::st
     }
 
     std::cerr << prompt << ": " << std::flush;
-    auto s = line(why);
+    auto currentLine = line(why);
     std::cerr << "\n";
-    return s;
+    return currentLine;
 }
 
 std::optional<std::string> SecretPrompt::readNew(const std::string& prompt, std::string* why)

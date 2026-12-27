@@ -19,14 +19,14 @@ std::vector<std::string> Read::strings(const base::Json& v)
 
 base::Json Read::array(const std::vector<std::string>& v)
 {
-    base::Json a = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const std::string& s : v)
     {
-        a.push(s);
+        array.push(s);
     }
 
-    return a;
+    return array;
 }
 
 } // namespace updraft::selfswap

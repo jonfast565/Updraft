@@ -20,17 +20,17 @@ Json McpAnswer::only(const Json& entry, const Json& fields)
         return entry;
     }
 
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     for (const Json& f : fields.array())
     {
         if (entry.contains(f.asString()))
         {
-            o.set(f.asString(), entry[f.asString()]);
+            object.set(f.asString(), entry[f.asString()]);
         }
     }
 
-    return o;
+    return object;
 }
 
 Json McpAnswer::page(Json answer, const std::string& list, const Json& a)

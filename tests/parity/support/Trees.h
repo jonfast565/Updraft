@@ -65,20 +65,20 @@ public:
                 continue;
             }
 
-            QFile f(path);
+            QFile file(path);
 
             const std::string& data = m_corpus.blobs.at(e["blob"].asString());
-            if (f.open(QIODevice::WriteOnly))
+            if (file.open(QIODevice::WriteOnly))
             {
-                f.write(data.data(), qint64(data.size()));
+                file.write(data.data(), qint64(data.size()));
             }
 
-            f.close();
+            file.close();
 
             if (e["exec"].asBool())
             {
-                f.setPermissions(f.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeGroup |
-                                 QFileDevice::ExeOther);
+                file.setPermissions(file.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeGroup |
+                                    QFileDevice::ExeOther);
             }
         }
 
@@ -103,8 +103,8 @@ private:
         }
         else
         {
-            QFile f(standIn);
-            (void)f.open(QIODevice::WriteOnly);
+            QFile file(standIn);
+            (void)file.open(QIODevice::WriteOnly);
         } // a missing stand-in shows up as a mismatch
 
         return standIn;

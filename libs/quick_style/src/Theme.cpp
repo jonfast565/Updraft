@@ -154,9 +154,9 @@ void Theme::follow()
 
 QColor Theme::hover() const
 {
-    QColor c = ink();
-    c.setAlphaF(m_dark ? 0.08f : 0.06f);
-    return c;
+    QColor color = ink();
+    color.setAlphaF(m_dark ? 0.08f : 0.06f);
+    return color;
 }
 
 // In the order of ui_style::Tone: none, neutral, accent, success, warning, danger.

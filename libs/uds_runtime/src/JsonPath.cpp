@@ -113,30 +113,30 @@ bool JsonPath::setAt(Json& cur, const std::vector<Segment>& segs, std::size_t i,
         return true;
     }
 
-    const Segment& s = segs[i];
+    const Segment& segment = segs[i];
 
-    if (s.isIndex())
+    if (segment.isIndex())
     {
         if (!cur.isArray() && !cur.isNull())
         {
-            *err = "value is not an array at [" + std::to_string(s.index) + "]";
+            *err = "value is not an array at [" + std::to_string(segment.index) + "]";
             return false;
         }
 
         Json::Array arr = cur.array();
 
-        if (std::size_t(s.index) > arr.size())
+        if (std::size_t(segment.index) > arr.size())
         {
-            *err = "array index " + std::to_string(s.index) + " is past the end";
+            *err = "array index " + std::to_string(segment.index) + " is past the end";
             return false;
         }
 
-        if (std::size_t(s.index) == arr.size())
+        if (std::size_t(segment.index) == arr.size())
         {
             arr.emplace_back();
         }
 
-        if (!setAt(arr[std::size_t(s.index)], segs, i + 1, value, err))
+        if (!setAt(arr[std::size_t(segment.index)], segs, i + 1, value, err))
         {
             return false;
         }
@@ -147,13 +147,13 @@ bool JsonPath::setAt(Json& cur, const std::vector<Segment>& segs, std::size_t i,
 
     if (!cur.isObject() && !cur.isNull())
     {
-        *err = "value is not an object at '" + s.key + "'";
+        *err = "value is not an object at '" + segment.key + "'";
         return false;
     }
 
     Json::Object obj = cur.object();
 
-    if (!setAt(obj[s.key], segs, i + 1, value, err))
+    if (!setAt(obj[segment.key], segs, i + 1, value, err))
     {
         return false;
     }
@@ -203,17 +203,17 @@ std::optional<Json> JsonPath::value(const std::string& arg, std::string* err)
         return Json(arg);
     }
 
-    Json::ParseOptions o;
-    o.refuseDuplicateKeys = false;
-    const auto v = Json::parse("[" + arg.substr(5) + "]", nullptr, o);
+    Json::ParseOptions options;
+    options.refuseDuplicateKeys = false;
+    const auto parsed = Json::parse("[" + arg.substr(5) + "]", nullptr, options);
 
-    if (!v || v->array().size() != 1)
+    if (!parsed || parsed->array().size() != 1)
     {
         *err = "invalid JSON value after 'json:'";
         return std::nullopt;
     }
 
-    return v->array()[0];
+    return parsed->array()[0];
 }
 
 std::string JsonPath::text(const Json& v)
@@ -245,9 +245,9 @@ std::string JsonPath::text(const Json& v)
 
 std::optional<Json> JsonPath::document(std::string_view text, std::string* err)
 {
-    Json::ParseOptions o;
-    o.refuseDuplicateKeys = false;
-    auto doc = Json::parse(text, err, o);
+    Json::ParseOptions options;
+    options.refuseDuplicateKeys = false;
+    auto doc = Json::parse(text, err, options);
 
     if (doc && !doc->isObject() && !doc->isArray())
     {

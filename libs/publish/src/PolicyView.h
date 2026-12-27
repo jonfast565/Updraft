@@ -31,8 +31,8 @@ public:
 
     bool pinnedElsewhere(const std::string& group) const
     {
-        const base::Version* v = pin(group);
-        return v && *v != m_want;
+        const base::Version* version = pin(group);
+        return version && *version != m_want;
     }
 
     bool overridden(const std::string& channel) const

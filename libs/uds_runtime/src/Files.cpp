@@ -55,16 +55,17 @@ bool Files::fail(std::string* err, const std::string& why)
 std::string Files::absoluteFolderOf(const std::string& path)
 {
     std::error_code ec;
-    const fs::path p = Fs::path(path);
-    const std::string abs = p.is_absolute() ? path : Fs::utf8(fs::current_path(ec) / p);
+    const fs::path text = Fs::path(path);
+    const std::string abs = text.is_absolute() ? path : Fs::utf8(fs::current_path(ec) / text);
     return AtomicFile::folderOf(AtomicFile::cleanPath(abs));
 }
 
 std::string Files::canonical(const std::string& p)
 {
     std::error_code ec;
-    const fs::path c = fs::canonical(Fs::path(p), ec);
-    return ec ? std::string() : Fs::utf8(c.generic_u8string()); // '/' on Windows too, as Fs::cleanPath writes it
+    const fs::path canonical = fs::canonical(Fs::path(p), ec);
+    return ec ? std::string()
+              : Fs::utf8(canonical.generic_u8string()); // '/' on Windows too, as Fs::cleanPath writes it
 }
 
 // A file read from start to end. A reader in an administrator's process takes no link somebody else can change.
@@ -141,8 +142,8 @@ private:
 
 int Files::modeOf(const std::string& path)
 {
-    const fs::file_status s = AtomicFile::targetStatus(path);
-    return fs::exists(s) ? int(s.permissions() & fs::perms::all) : -1;
+    const fs::file_status targetStatus = AtomicFile::targetStatus(path);
+    return fs::exists(targetStatus) ? int(targetStatus.permissions() & fs::perms::all) : -1;
 }
 
 bool Files::setMode(const std::string& path, int mode)
@@ -181,9 +182,9 @@ bool Files::setMode(const std::string& path, int mode)
 
 bool Files::isInside(const std::string& child, const std::string& root)
 {
-    const std::string c = canonical(child);
-    const std::string r = canonical(root);
-    return !c.empty() && !r.empty() && c.rfind(r + "/", 0) == 0;
+    const std::string text = canonical(child);
+    const std::string currentCanonical = canonical(root);
+    return !text.empty() && !currentCanonical.empty() && text.rfind(currentCanonical + "/", 0) == 0;
 }
 
 bool Files::existsAny(const std::string& path)
@@ -309,14 +310,14 @@ bool Files::renameOver(const std::string& from, const std::string& to, std::stri
     return !ec || fail(err, ec.message());
 #else
     const Place a(from);
-    const Place b(to);
+    const Place place(to);
 
-    if (!a.ok() || !b.ok())
+    if (!a.ok() || !place.ok())
     {
-        return fail(err, a.ok() ? b.why() : a.why());
+        return fail(err, a.ok() ? place.why() : a.why());
     }
 
-    return ::renameat(a.folder(), a.name(), b.folder(), b.name()) == 0 || fail(err, AtomicFile::errnoText());
+    return ::renameat(a.folder(), a.name(), place.folder(), place.name()) == 0 || fail(err, AtomicFile::errnoText());
 #endif
 }
 
@@ -696,14 +697,14 @@ bool Files::installFile(const std::string& src, const std::string& dest, const s
         return fail(err, "cannot write " + dest + ": " + out.why());
     }
 
-    base::Sha256 h;
+    base::Sha256 hash;
     std::string buf(std::size_t(1) << 20, '\0');
     std::ptrdiff_t n = 0;
 
     while ((n = in.read(buf.data(), buf.size())) > 0)
     {
         const std::string_view chunk(buf.data(), std::size_t(n));
-        h.add(chunk);
+        hash.add(chunk);
 
         if (!out.write(chunk))
         {
@@ -721,7 +722,7 @@ bool Files::installFile(const std::string& src, const std::string& dest, const s
         return fail(err, "read failed for " + src);
     }
 
-    if (!expectedSha256.empty() && base::Crypto::toHex(h.finish()) != expectedSha256)
+    if (!expectedSha256.empty() && base::Crypto::toHex(hash.finish()) != expectedSha256)
     {
         return fail(err, "payload file " + src + " does not match its recorded checksum");
     }
@@ -770,8 +771,8 @@ std::string Files::readLink(const std::string& path)
 {
 #ifdef _WIN32
     std::error_code ec;
-    const fs::path t = fs::read_symlink(Fs::path(path), ec);
-    return ec ? std::string() : Fs::utf8(t);
+    const fs::path result = fs::read_symlink(Fs::path(path), ec);
+    return ec ? std::string() : Fs::utf8(result);
 #else
     std::string buf(4096, '\0');
     const ssize_t n = ::readlink(path.c_str(), buf.data(), buf.size());
@@ -803,26 +804,26 @@ bool Files::writeFile(const std::string& path, std::string_view data, int keepMo
         return false;
     }
 
-    AtomicFile f(path);
+    AtomicFile file(path);
 
-    if (f.replacesReadOnly())
+    if (file.replacesReadOnly())
     {
-        return fail(err, "cannot write " + path + ": Existing file " + f.finalPath() + " is not writable");
+        return fail(err, "cannot write " + path + ": Existing file " + file.finalPath() + " is not writable");
     }
 
-    if (!f.isOpen())
+    if (!file.isOpen())
     {
-        return fail(err, "cannot write " + path + ": " + f.why());
+        return fail(err, "cannot write " + path + ": " + file.why());
     }
 
     if (keepMode >= 0)
     {
-        f.setMode(keepMode);
+        file.setMode(keepMode);
     }
 
-    if (!f.write(data) || !f.commit())
+    if (!file.write(data) || !file.commit())
     {
-        return fail(err, "cannot write " + path + ": " + f.why());
+        return fail(err, "cannot write " + path + ": " + file.why());
     }
 
     return true;
@@ -835,23 +836,23 @@ bool Files::replaceFile(const std::string& path, std::string_view data, const Ri
         return fail(err, path + " is a link");
     }
 
-    AtomicFile f(path, AtomicFile::Link::WriteThrough, true);
+    AtomicFile file(path, AtomicFile::Link::WriteThrough, true);
 
-    if (f.replacesReadOnly())
+    if (file.replacesReadOnly())
     {
         return fail(err, "cannot write " + path + ": it is read-only");
     }
 
-    if (!f.isOpen())
+    if (!file.isOpen())
     {
-        return fail(err, "cannot write " + path + ": " + f.why());
+        return fail(err, "cannot write " + path + ": " + file.why());
     }
 
-    f.setRights(rights);
+    file.setRights(rights);
 
-    if (!f.write(data) || !f.commit())
+    if (!file.write(data) || !file.commit())
     {
-        return fail(err, "cannot write " + path + ": " + f.why());
+        return fail(err, "cannot write " + path + ": " + file.why());
     }
 
     return true;

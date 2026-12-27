@@ -54,12 +54,12 @@ base::TimePoint seconds(base::TimePoint t)
 
 base::Result<CatalogEditor> CatalogEditor::parse(std::string_view json)
 {
-    CatalogEditor e;
+    CatalogEditor editor;
 
     if (json.empty())
     {
         // a new one starts sorted; the names can be changed, and what nobody wants removed
-        e.m_catalog.categories =
+        editor.m_catalog.categories =
         {
             {
                 "productivity",
@@ -103,13 +103,13 @@ base::Result<CatalogEditor> CatalogEditor::parse(std::string_view json)
             }
         };
 
-        return e;
+        return editor;
     }
 
     std::string why;
-    auto c = Catalog::parse(json, &why);
+    auto catalog = Catalog::parse(json, &why);
 
-    if (!c)
+    if (!catalog)
     {
         return base::Error
         {
@@ -118,8 +118,8 @@ base::Result<CatalogEditor> CatalogEditor::parse(std::string_view json)
         };
     }
 
-    e.m_catalog = std::move(*c);
-    return e;
+    editor.m_catalog = std::move(*catalog);
+    return editor;
 }
 
 // Checked as it would be read, with a serial a new one does not have yet.
@@ -146,37 +146,37 @@ std::string CatalogEditor::grant(const std::string& text, const std::string& sig
                                  base::TimePoint now)
 {
     std::string why;
-    const auto g = Grant::parse(text, &why);
+    const auto grant = Grant::parse(text, &why);
 
-    if (!g)
+    if (!grant)
     {
         return "the grant is not valid: " + why;
     }
 
-    Catalog::Package p;
-    p.id = p.name = g->package;
+    Catalog::Package package;
+    package.id = package.name = grant->package;
 
-    if (const auto* there = m_catalog.find(p.id))
+    if (const auto* there = m_catalog.find(package.id))
     {
-        p = *there;
+        package = *there;
     }
 
-    const auto before = p.grant.empty() ? std::nullopt : Grant::parse(p.grant, nullptr);
-    if (before && couldBe(before->number, now) && g->number <= before->number)
+    const auto before = package.grant.empty() ? std::nullopt : Grant::parse(package.grant, nullptr);
+    if (before && couldBe(before->number, now) && grant->number <= before->number)
     {
-        return "the grant for " + p.id + " is not newer than the one that is there";
+        return "the grant for " + package.id + " is not newer than the one that is there";
     }
 
-    p.grant = text;
-    p.grantSignatures = signatures;
+    package.grant = text;
+    package.grantSignatures = signatures;
 
-    if (!Catalog::grantOf(p, trust, {}, now, &why))
+    if (!Catalog::grantOf(package, trust, {}, now, &why))
     {
-        return "the grant for " + p.id + " does not count: " + why;
+        return "the grant for " + package.id + " does not count: " + why;
     }
 
     Catalog next = m_catalog;
-    put(next.packages, std::move(p));
+    put(next.packages, std::move(package));
     return take(std::move(next));
 }
 
@@ -328,8 +328,8 @@ std::string CatalogEditor::setValidity(int days)
 
 std::int64_t CatalogEditor::nextNumber(const std::string& package, base::TimePoint now) const
 {
-    const auto* p = m_catalog.find(package);
-    const auto before = p ? Grant::parse(p->grant, nullptr) : std::nullopt;
+    const auto* found = m_catalog.find(package);
+    const auto before = found ? Grant::parse(found->grant, nullptr) : std::nullopt;
     const std::int64_t clock = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
     return std::max(clock, before && couldBe(before->number, now) ? before->number + 1 : 1);
 }

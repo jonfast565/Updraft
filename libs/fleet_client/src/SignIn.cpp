@@ -45,18 +45,18 @@ void SignIn::options(std::function<void(const Options&)> done)
 {
     auto path = [done = std::move(done)](int status, const Json& b)
     {
-        Options o;
-        o.reached = status != 0;
-        o.accounts = status == 200 && b["password"].isBool();
-        o.ssoOnly = b["sso_only"].asBool();
-        o.ssoName = ServerText::line(b["sso"]["name"].asString());
+        Options options;
+        options.reached = status != 0;
+        options.accounts = status == 200 && b["password"].isBool();
+        options.ssoOnly = b["sso_only"].asBool();
+        options.ssoName = ServerText::line(b["sso"]["name"].asString());
 
         for (const Json& p : b["sso"]["redirect_ports"].array())
         {
-            o.ssoPorts.push_back(int(p.asInt()));
+            options.ssoPorts.push_back(int(p.asInt()));
         }
 
-        done(o);
+        done(options);
     };
 
     m_calls.send({ "GET", m_base, "/admin/sign-in", {}, {} }, std::move(path));
@@ -64,31 +64,31 @@ void SignIn::options(std::function<void(const Options&)> done)
 
 SignIn::Answer SignIn::read(int status, const Json& b)
 {
-    Answer a;
-    a.message = ServerText::line(b["message"].asString());
-    a.restart = b["restart"].asBool();
-    a.challenge = b["challenge"].asString();
-    a.device = b["device"].asString();
+    Answer answer;
+    answer.message = ServerText::line(b["message"].asString());
+    answer.restart = b["restart"].asBool();
+    answer.challenge = b["challenge"].asString();
+    answer.device = b["device"].asString();
 
     if (status == 0)
     {
-        a.message = "Can't reach the fleet server.";
+        answer.message = "Can't reach the fleet server.";
     }
     else if (status == 200 && b["code_required"].asBool())
     {
-        a.kind = Kind::CodeNeeded;
+        answer.kind = Kind::CodeNeeded;
     }
     else if (status == 200 && !b["token"].asString().empty())
     {
-        a.kind = Kind::SignedIn;
-        a.session = Session::read(b);
+        answer.kind = Kind::SignedIn;
+        answer.session = Session::read(b);
     }
-    else if (a.message.empty() || status == 404)
+    else if (answer.message.empty() || status == 404)
     {
-        a.message = "This server does not offer that way of signing in.";
+        answer.message = "This server does not offer that way of signing in.";
     }
 
-    return a;
+    return answer;
 }
 
 void SignIn::post(const std::string& path, const Json& body, Done done)
@@ -103,15 +103,15 @@ void SignIn::post(const std::string& path, const Json& body, Done done)
 
 void SignIn::password(const std::string& user, const std::string& password, const std::string& device, Done done)
 {
-    Json b;
-    b.set("user", user).set("password", password).set("client", m_client);
+    Json json;
+    json.set("user", user).set("password", password).set("client", m_client);
 
     if (!device.empty())
     {
-        b.set("device", device);
+        json.set("device", device);
     }
 
-    post("/admin/session", b, std::move(done));
+    post("/admin/session", json, std::move(done));
 }
 
 void SignIn::code(const std::string& challenge, const std::string& code, Done done)
@@ -123,21 +123,21 @@ void SignIn::sharedToken(const std::string& token, Done done)
 {
     auto path = [token, done = std::move(done)](int status, const Json& b)
     {
-        Answer a = read(status, b);
+        Answer answer = read(status, b);
 
         if (status == 401 || status == 403)
         {
-            a.message = "The server refused the admin token.";
+            answer.message = "The server refused the admin token.";
         }
 
         if (status == 200 || status == 404)
         {
-            a = { .kind = Kind::SignedIn };
-            a.session.token = token;
-            a.session.shared = true;
+            answer = { .kind = Kind::SignedIn };
+            answer.session.token = token;
+            answer.session.shared = true;
         }
 
-        done(a);
+        done(answer);
     };
 
     m_calls.send({ "GET", m_base, "/admin/session", {}, token }, std::move(path));
@@ -150,23 +150,23 @@ bool SignIn::safeToOpen(const std::string& url, const std::string& server)
         return u.host() == "127.0.0.1" || u.host() == "localhost";
     };
 
-    const auto u = base::Url::parse(url);
+    const auto parsedUrl = base::Url::parse(url);
     const auto at = base::Url::parse(server);
 
-    if (!u || !u->hasAuthority() || u->host().empty() || !u->userInfo().empty())
+    if (!parsedUrl || !parsedUrl->hasAuthority() || parsedUrl->host().empty() || !parsedUrl->userInfo().empty())
     {
         return false;
     }
 
-    return u->scheme() == "https" || (u->scheme() == "http" && local(*u) && at && local(*at));
+    return parsedUrl->scheme() == "https" || (parsedUrl->scheme() == "http" && local(*parsedUrl) && at && local(*at));
 }
 
 bool SignIn::asksForOurs(const std::string& url, const std::string& challenge, const std::string& redirect)
 {
-    const auto u = base::Url::parse(url);
+    const auto parsedUrl = base::Url::parse(url);
     std::map<std::string, std::vector<std::string>> q;
 
-    for (const std::string& item : base::Text::split(u ? u->query() : std::string(), '&'))
+    for (const std::string& item : base::Text::split(parsedUrl ? parsedUrl->query() : std::string(), '&'))
     {
         const std::size_t eq = item.find('=');
         // some servers read names in any case, so any case counts
@@ -179,9 +179,9 @@ bool SignIn::asksForOurs(const std::string& url, const std::string& challenge, c
         return q[name] == std::vector<std::string>{ value };
     };
 
-    return u && !u->hasFragment() && only("code_challenge", challenge) && only("redirect_uri", redirect) &&
-           only("code_challenge_method", "S256") && only("response_type", "code") && !q.contains("request") &&
-           !q.contains("request_uri");
+    return parsedUrl && !parsedUrl->hasFragment() && only("code_challenge", challenge) &&
+           only("redirect_uri", redirect) && only("code_challenge_method", "S256") && only("response_type", "code") &&
+           !q.contains("request") && !q.contains("request_uri");
 }
 
 void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std::chrono::seconds wait)

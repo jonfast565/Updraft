@@ -42,7 +42,7 @@ public:
 
     void undoRecordsRoundTrip()
     {
-        RegTree t
+        RegTree tree
         {
             {
                 "hkcu\\software\\a",
@@ -55,8 +55,8 @@ public:
         };
 
         RegTree back;
-        REQUIRE(Registry::treeFromJson(Registry::treeUndo("/r", t)["tree"], &back));
-        REQUIRE(back == t);
+        REQUIRE(Registry::treeFromJson(Registry::treeUndo("/r", tree)["tree"], &back));
+        REQUIRE(back == tree);
         REQUIRE(!Registry::treeFromJson(updraft::base::Json("x"), &back));
     }
 };

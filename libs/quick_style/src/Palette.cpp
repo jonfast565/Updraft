@@ -15,18 +15,18 @@ Palette::Palette(bool dark, const QColor& main, const QColor& gray)
 
     const QColor m0 = standardMain(dark);
     const QColor g0 = standardGray(dark);
-    const QColor m = main.isValid() ? main : m0;
-    const QColor g = gray.isValid() ? gray : g0;
-    page = tinted(pick(0xffffff, 0x151d2d), g0, g);
-    ground = tinted(pick(0xf6f8fb, 0x111826), g0, g);
-    raised = tinted(pick(0xffffff, 0x1c263a), g0, g);
-    line = tinted(pick(0xd5dce6, 0x2f3c55), g0, g);
-    edge = tinted(pick(0x76839a, 0x7384a3), g0, g);
-    ink = tinted(pick(0x14233b, 0xe9effa), g0, g);
-    quiet = tinted(pick(0xe6ecf4, 0x2b3955), g0, g);
-    selected = pale(pick(0xe8effc, 0x20304f), m0, m);
-    soft = pale(pick(0xdce8fd, 0x2a4070), m0, m);
-    onAccent = tinted(pick(0xffffff, 0x0f1c36), m0, m);
+    const QColor color = main.isValid() ? main : m0;
+    const QColor otherColor = gray.isValid() ? gray : g0;
+    page = tinted(pick(0xffffff, 0x151d2d), g0, otherColor);
+    ground = tinted(pick(0xf6f8fb, 0x111826), g0, otherColor);
+    raised = tinted(pick(0xffffff, 0x1c263a), g0, otherColor);
+    line = tinted(pick(0xd5dce6, 0x2f3c55), g0, otherColor);
+    edge = tinted(pick(0x76839a, 0x7384a3), g0, otherColor);
+    ink = tinted(pick(0x14233b, 0xe9effa), g0, otherColor);
+    quiet = tinted(pick(0xe6ecf4, 0x2b3955), g0, otherColor);
+    selected = pale(pick(0xe8effc, 0x20304f), m0, color);
+    soft = pale(pick(0xdce8fd, 0x2a4070), m0, color);
+    onAccent = tinted(pick(0xffffff, 0x0f1c36), m0, color);
     const QList<QColor> under{ selected, soft, quiet }; // the closest to a word's own lightness decides
     const auto darker = [](const QColor& a, const QColor& b)
     {
@@ -34,8 +34,8 @@ Palette::Palette(bool dark, const QColor& main, const QColor& gray)
     };
 
     const QColor worst = dark ? *std::ranges::max_element(under, darker) : *std::ranges::min_element(under, darker);
-    muted = readable(g, worst, dark);
-    accent = readable(m, worst, dark);
+    muted = readable(otherColor, worst, dark);
+    accent = readable(color, worst, dark);
 }
 
 double Palette::luminance(const QColor& c)

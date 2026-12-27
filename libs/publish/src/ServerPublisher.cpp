@@ -44,9 +44,9 @@ ServerPublisher::ServerPublisher(Place to, Host host)
 
 std::string ServerPublisher::problem(const Place& to)
 {
-    const auto u = base::Url::parse(to.server);
-    const bool here = u && u->scheme() == "http" && (u->host() == "127.0.0.1" || u->host() == "localhost");
-    if (!u || u->host().empty() || !u->userInfo().empty() || !(u->scheme() == "https" || here))
+    const auto url = base::Url::parse(to.server);
+    const bool here = url && url->scheme() == "http" && (url->host() == "127.0.0.1" || url->host() == "localhost");
+    if (!url || url->host().empty() || !url->userInfo().empty() || !(url->scheme() == "https" || here))
     {
         return "The server address must be an https URL.";
     }
@@ -76,20 +76,20 @@ ServerPublisher::Reply ServerPublisher::send(const std::string& method, const st
     io::EventLoop loop;
     io::CurlHttpClient client(loop);
     Reply out;
-    io::HttpClient::Handlers h;
-    h.onResponse = [&out](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [&out](const io::HttpResponse& r)
     {
         out.status = r.status;
         return true;
     };
 
-    h.onData = [&out](std::string_view chunk)
+    handlers.onData = [&out](std::string_view chunk)
     {
         out.body.append(chunk);
         return out.body.size() <= (8u << 20);
     };
 
-    h.onDone = [&](const base::Error* e)
+    handlers.onDone = [&](const base::Error* e)
     {
         if (e)
         {
@@ -100,7 +100,7 @@ ServerPublisher::Reply ServerPublisher::send(const std::string& method, const st
         loop.stop();
     };
 
-    const auto call = client.send(std::move(req), std::move(h));
+    const auto call = client.send(std::move(req), std::move(handlers));
     loop.run();
     out.json = Json::parse(out.body).value_or(Json());
     return out;
@@ -111,10 +111,10 @@ ServerPublisher::Reply ServerPublisher::sure(const std::string& method, const st
 {
     for (int i = 1;; ++i)
     {
-        Reply r = send(method, path, type, body);
-        if (r.status != 0 || i == kTries || (m_host.cancelled && m_host.cancelled()))
+        Reply reply = send(method, path, type, body);
+        if (reply.status != 0 || i == kTries || (m_host.cancelled && m_host.cancelled()))
         {
-            return r;
+            return reply;
         }
 
         std::this_thread::sleep_for(std::chrono::seconds(i));
@@ -210,24 +210,24 @@ std::string ServerPublisher::put(const std::string& id, std::size_t number, cons
             return name + " changed while it was sent";
         }
 
-        const Reply r =
+        const Reply reply =
             sure("PUT", "/admin/uploads/" + id + "/" + std::to_string(number) + "?at=" + std::to_string(have),
                  "application/octet-stream", bytes);
 
         // 409: a part arrived whose answer got lost. 422: something changed it on the way, and it starts over.
-        const bool known =
-            r.status == 200 || (r.status == 409 && r.json["have"].isNumber()) || (r.status == 422 && again == 0);
+        const bool known = reply.status == 200 || (reply.status == 409 && reply.json["have"].isNumber()) ||
+                           (reply.status == 422 && again == 0);
         if (!known)
         {
-            return failed(r, "Sending " + name).message;
+            return failed(reply, "Sending " + name).message;
         }
 
-        if (r.status != 200 && ++again > kTries)
+        if (reply.status != 200 && ++again > kTries)
         {
-            return failed(r, "Sending " + name).message;
+            return failed(reply, "Sending " + name).message;
         }
 
-        have = r.status == 422 ? 0 : r.json["have"].asInt();
+        have = reply.status == 422 ? 0 : reply.json["have"].asInt();
 
         if (have < 0 || have > size)
         {
@@ -239,7 +239,7 @@ std::string ServerPublisher::put(const std::string& id, std::size_t number, cons
             m_host.progress(before + have, all);
         }
 
-        if (r.json["ready"].asBool())
+        if (reply.json["ready"].asBool())
         {
             return {};
         }
@@ -280,14 +280,14 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
     for (int round = 0; round < kRounds; ++round)
     {
         // more than two only when somebody else sends the same files
-        const Reply r = sure("POST", "/admin/uploads", kJson, ask);
+        const Reply reply = sure("POST", "/admin/uploads", kJson, ask);
 
-        if (r.status != 200)
+        if (reply.status != 200)
         {
-            return failed(r, "Publishing");
+            return failed(reply, "Publishing");
         }
 
-        if (r.json["done"].asBool())
+        if (reply.json["done"].asBool())
         {
             return Release
             {
@@ -297,8 +297,8 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
             };
         }
 
-        const std::int64_t part = r.json["part"].asInt();
-        const Json::Array& wanted = r.json["files"].array();
+        const std::int64_t part = reply.json["part"].asInt();
+        const Json::Array& wanted = reply.json["files"].array();
 
         if (part <= 0 || wanted.empty())
         {
@@ -325,7 +325,7 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
             }
 
             const auto it = named.find(wanted[i]["name"].asString());
-            const std::string why = put(r.json["id"].asString(), i, wanted[i],
+            const std::string why = put(reply.json["id"].asString(), i, wanted[i],
                                         it == named.end() ? std::string() : it->second, part, before, all);
             if (!why.empty())
             {
@@ -356,7 +356,7 @@ base::Result<ServerPublisher::Icon> ServerPublisher::icon(const std::string& png
         };
     }
 
-    const Reply r =
+    const Reply reply =
         sure("POST", "/admin/icons", kJson,
              Json().set("png", base::Crypto::toBase64(png)).set("plain", base::Crypto::toBase64(plain)).dump());
 
@@ -366,12 +366,12 @@ base::Result<ServerPublisher::Icon> ServerPublisher::icon(const std::string& png
         base::Crypto::sha256Hex(plain)
     };
 
-    if (r.status != 200)
+    if (reply.status != 200)
     {
-        return failed(r, "Uploading the picture");
+        return failed(reply, "Uploading the picture");
     }
 
-    if (r.json["icon"].asString() != made.png || r.json["icon_plain"].asString() != made.plain)
+    if (reply.json["icon"].asString() != made.png || reply.json["icon_plain"].asString() != made.plain)
     {
         return base::Error
         {

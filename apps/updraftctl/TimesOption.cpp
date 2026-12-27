@@ -103,29 +103,29 @@ std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& p, base::
         return refuse("--on goes with --at, and --catch-up with --at or --when");
     }
 
-    Json o = Json()
-                 .set("name", p.value("name"))
-                 .set("kind", p.isSet("every") ? "every"
-                              : words          ? "rule"
-                              : once           ? "once"
-                                               : "daily");
+    Json json = Json()
+                    .set("name", p.value("name"))
+                    .set("kind", p.isSet("every") ? "every"
+                                 : words          ? "rule"
+                                 : once           ? "once"
+                                                  : "daily");
     const auto number = [&](const char* option, const char* key)
     {
         std::int64_t n = 0;
         if (p.isSet(option))
         {
-            o.set(key, base::Text::toInt64(p.value(option), &n) ? n : -1);
+            json.set(key, base::Text::toInt64(p.value(option), &n) ? n : -1);
         }
     };
 
     if (p.isSet("at"))
     {
-        o.set("at", at);
+        json.set("at", at);
     }
 
     if (words)
     {
-        o.set("rule", p.value("when"))
+        json.set("rule", p.value("when"))
             .set("from", p.isSet("from") ? p.value("from") : fleet::RuleTimes::writeDay(fleet::RuleTimes::dayOf(now)));
     }
 
@@ -141,7 +141,7 @@ std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& p, base::
             days.push(d);
         }
 
-        o.set("days", std::move(days));
+        json.set("days", std::move(days));
     }
 
     if (p.isSet("until"))
@@ -155,18 +155,18 @@ std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& p, base::
             return refuse("--until must be a date like 2027-01-31");
         }
 
-        o.set("until",
-              base::Time::toIso(base::LocalTime::toUtc(base::LocalTime::addDays(base::LocalTime::fromUtc(*day), 1))));
+        json.set("until", base::Time::toIso(
+                              base::LocalTime::toUtc(base::LocalTime::addDays(base::LocalTime::fromUtc(*day), 1))));
     }
 
-    TaskSchedule s;
+    TaskSchedule schedule;
 
-    if (!TaskSchedule::read(o, now, &s, why))
+    if (!TaskSchedule::read(json, now, &schedule, why))
     {
         return std::nullopt;
     }
 
-    return s;
+    return schedule;
 }
 
 std::string TimesOption::nextRuns(const TaskSchedule& s, base::TimePoint issued, std::size_t most)

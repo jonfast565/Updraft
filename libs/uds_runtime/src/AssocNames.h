@@ -45,18 +45,18 @@ public:
     // "<Product>.<ext>": no spaces, starts with a letter, at most 39 characters (the Windows ProgId rules).
     static std::string defaultProgId(const OpEnv& env, const std::string& ext)
     {
-        const std::string e = asciiLower(alnum(ext));
-        return appBase(env).substr(0, 39 - 1 - e.size()) + "." + e;
+        const std::string text = asciiLower(alnum(ext));
+        return appBase(env).substr(0, 39 - 1 - text.size()) + "." + text;
     }
 
     // The name Windows lists the program under in Default Apps. It is both the RegisteredApplications value name and
     // the registeredAppUser / registeredAppMachine argument of the ms-settings link, so both come from here.
     static std::string registeredAppName(const OpEnv& env)
     {
-        std::string n = env.prog.name.empty() ? env.prog.product : env.prog.name;
-        std::erase(n, '\\');
-        n = base::Text::trimmedUnicode(n);
-        return n.empty() ? appBase(env) : n;
+        std::string product = env.prog.name.empty() ? env.prog.product : env.prog.name;
+        std::erase(product, '\\');
+        product = base::Text::trimmedUnicode(product);
+        return product.empty() ? appBase(env) : product;
     }
 
     // \.[A-Za-z0-9_+-]{1,16}

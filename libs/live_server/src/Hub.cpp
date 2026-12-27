@@ -87,13 +87,13 @@ Hub::Hub(Options options, Hooks hooks)
 Hub::~Hub()
 {
     {
-        const std::lock_guard l(d->lock);
+        const std::lock_guard guard(d->lock);
         d->stopping = true;
     }
 
     d->wake.notify_all();
     d->thread.join();
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
 
     for (auto& [id, line] : d->lines)
     {
@@ -110,8 +110,8 @@ void Hub::serve(const http::ResponderPtr& s, const http::Request& r, Who who)
         s->sendJson(status, Json().set("ok", false).set("message", why));
     };
 
-    HubLine l;
-    l.who = std::move(who);
+    HubLine line;
+    line.who = std::move(who);
     const bool upgrade = http::Responder::isUpgrade(r);
 
     if (!upgrade && r.method != "POST")
@@ -124,18 +124,18 @@ void Hub::serve(const http::ResponderPtr& s, const http::Request& r, Who who)
         return refuse(413, "too long");
     }
 
-    l.transport = upgrade                                                             ? Transport::WebSocket
-                  : r.header("accept").find("text/event-stream") != std::string::npos ? Transport::Events
-                                                                                      : Transport::Poll;
+    line.transport = upgrade                                                             ? Transport::WebSocket
+                     : r.header("accept").find("text/event-stream") != std::string::npos ? Transport::Events
+                                                                                         : Transport::Poll;
 
-    if (!d->offers(l.transport))
+    if (!d->offers(line.transport))
     {
         return refuse(406, "this server does not offer that transport");
     }
 
     if (upgrade)
     {
-        return d->acceptSocket(s, r, std::move(l));
+        return d->acceptSocket(s, r, std::move(line));
     }
 
     std::string why;
@@ -146,19 +146,19 @@ void Hub::serve(const http::ResponderPtr& s, const http::Request& r, Who who)
         return refuse(400, why.c_str());
     }
 
-    l.hello = std::make_shared<const Hello>(*hello);
-    l.told = hello->topics;
-    l.due = true;
-    d->acceptRequest(s, r, std::move(l));
+    line.hello = std::make_shared<const Hello>(*hello);
+    line.told = hello->topics;
+    line.due = true;
+    d->acceptRequest(s, r, std::move(line));
 }
 
 // Its events come on the server's connection thread and only leave a note here.
 void Hub::Impl::acceptSocket(const http::ResponderPtr& s, const http::Request& r, HubLine l)
 {
-    http::WebSocket::Options o;
-    o.maxMessage = Hello::kMaxBytes;
-    o.idle = std::chrono::seconds(60);
-    const std::lock_guard g(lock);
+    http::WebSocket::Options options;
+    options.maxMessage = Hello::kMaxBytes;
+    options.idle = std::chrono::seconds(60);
+    const std::lock_guard guard(lock);
 
     if (lines.size() >= opt.most)
     {
@@ -166,20 +166,20 @@ void Hub::Impl::acceptSocket(const http::ResponderPtr& s, const http::Request& r
     }
 
     const std::uint64_t id = next++;
-    http::WebSocket::Events e;
+    http::WebSocket::Events events;
     const auto self = shared_from_this();
-    e.message = [self, id](const http::WebSocket::Message& m)
+    events.message = [self, id](const http::WebSocket::Message& m)
     {
         self->hello(id, *m);
         return true;
     };
 
-    e.closed = [self, id]
+    events.closed = [self, id]
     {
         self->remove(id);
     };
 
-    l.socket = s->upgrade(r, o, std::move(e));
+    l.socket = s->upgrade(r, options, std::move(events));
 
     if (!l.socket)
     {
@@ -192,7 +192,7 @@ void Hub::Impl::acceptSocket(const http::ResponderPtr& s, const http::Request& r
 void Hub::Impl::acceptRequest(const http::ResponderPtr& s, const http::Request&, HubLine l)
 {
     {
-        const std::lock_guard g(lock);
+        const std::lock_guard guard(lock);
 
         if (lines.size() >= opt.most)
         {
@@ -227,9 +227,9 @@ void Hub::Impl::acceptRequest(const http::ResponderPtr& s, const http::Request&,
 
 void Hub::Impl::hello(std::uint64_t id, const std::string& text)
 {
-    const auto h = Hello::parse(text);
+    const auto hello = Hello::parse(text);
     {
-        const std::lock_guard g(lock);
+        const std::lock_guard guard(lock);
         const auto it = lines.find(id);
 
         if (it == lines.end())
@@ -237,13 +237,13 @@ void Hub::Impl::hello(std::uint64_t id, const std::string& text)
             return;
         }
 
-        if (!h)
+        if (!hello)
         {
             return it->second.end("bad-hello");
         }
 
-        it->second.hello = std::make_shared<const Hello>(*h);
-        it->second.told = h->topics;
+        it->second.hello = std::make_shared<const Hello>(*hello);
+        it->second.told = hello->topics;
         it->second.due = look = true;
     }
 
@@ -252,7 +252,7 @@ void Hub::Impl::hello(std::uint64_t id, const std::string& text)
 
 void Hub::Impl::remove(std::uint64_t id)
 {
-    const std::lock_guard g(lock);
+    const std::lock_guard guard(lock);
 
     if (const auto it = lines.find(id); it != lines.end())
     {
@@ -262,10 +262,10 @@ void Hub::Impl::remove(std::uint64_t id)
 
 void Hub::Impl::erase(std::map<std::uint64_t, HubLine>::iterator it)
 {
-    const auto k = byKey.find({ it->second.who.kind, it->second.key });
-    if (k != byKey.end() && k->second == it->first)
+    const auto found = byKey.find({ it->second.who.kind, it->second.key });
+    if (found != byKey.end() && found->second == it->first)
     {
-        byKey.erase(k);
+        byKey.erase(found);
     }
 
     lines.erase(it);
@@ -274,7 +274,7 @@ void Hub::Impl::erase(std::map<std::uint64_t, HubLine>::iterator it)
 void Hub::changed(const std::string& kind, const std::function<bool(const Hello&)>& whom)
 {
     {
-        const std::lock_guard g(d->lock);
+        const std::lock_guard guard(d->lock);
 
         for (auto& [id, l] : d->lines)
         {
@@ -298,7 +298,7 @@ void Hub::changed(const std::string& kind, const std::function<bool(const Hello&
 void Hub::update(const std::string& kind, const std::string& key, const Json& fields)
 {
     {
-        const std::lock_guard g(d->lock);
+        const std::lock_guard guard(d->lock);
         const auto it = d->byKey.find({ kind, key });
 
         if (it == d->byKey.end())
@@ -306,11 +306,11 @@ void Hub::update(const std::string& kind, const std::string& key, const Json& fi
             return;
         }
 
-        HubLine& l = d->lines.at(it->second);
-        Hello h = *l.hello;
-        h.fields = fields;
-        l.hello = std::make_shared<const Hello>(std::move(h));
-        l.due = d->look = true;
+        HubLine& line = d->lines.at(it->second);
+        Hello hello = *line.hello;
+        hello.fields = fields;
+        line.hello = std::make_shared<const Hello>(std::move(hello));
+        line.due = d->look = true;
     }
 
     d->wake.notify_all();
@@ -318,7 +318,7 @@ void Hub::update(const std::string& kind, const std::string& key, const Json& fi
 
 std::size_t Hub::count(const std::string& kind) const
 {
-    const std::lock_guard g(d->lock);
+    const std::lock_guard guard(d->lock);
     const auto matches = [&](const auto& l)
     {
         return l.second.who.kind == kind && l.second.hello;
@@ -329,14 +329,14 @@ std::size_t Hub::count(const std::string& kind) const
 
 std::optional<Transport> Hub::transportOf(const std::string& kind, const std::string& key) const
 {
-    const std::lock_guard g(d->lock);
+    const std::lock_guard guard(d->lock);
     const auto it = d->byKey.find({ kind, key });
     return it == d->byKey.end() ? std::nullopt : std::optional(d->lines.at(it->second).transport);
 }
 
 void Hub::Impl::run()
 {
-    std::unique_lock g(lock);
+    std::unique_lock guard(lock);
     while (!stopping)
     {
         const auto until = upkeep();
@@ -358,7 +358,7 @@ void Hub::Impl::run()
                 return stopping || look;
             };
 
-            wake.wait_until(g, until, mayGoOn);
+            wake.wait_until(guard, until, mayGoOn);
             look = false;
             continue;
         }
@@ -371,9 +371,9 @@ void Hub::Impl::run()
                 return;
             }
 
-            g.unlock();
+            guard.unlock();
             tell(id, nth++);
-            g.lock();
+            guard.lock();
         }
     }
 }
@@ -388,37 +388,37 @@ Clock::time_point Hub::Impl::upkeep()
     for (auto it = lines.begin(); it != lines.end();)
     {
         const auto here = it++;
-        HubLine& l = here->second;
+        HubLine& line = here->second;
 
-        if (!l.open())
+        if (!line.open())
         {
             erase(here);
             continue;
         }
 
-        if (l.queued() > kMostQueued || (!l.hello && now - l.since > opt.greeting))
+        if (line.queued() > kMostQueued || (!line.hello && now - line.since > opt.greeting))
         {
-            l.end("slow");
+            line.end("slow");
             erase(here);
             continue;
         }
 
-        if (l.answer && now - l.since >= opt.hold)
+        if (line.answer && now - line.since >= opt.hold)
         {
-            l.say({ {}, opt.offers, {}, {} });
+            line.say({ {}, opt.offers, {}, {} });
             erase(here);
             continue;
         }
 
-        if (l.stream && now - l.beat >= opt.beat)
+        if (line.stream && now - line.beat >= opt.beat)
         {
-            l.stream->send(EventReader::beat());
-            l.beat = now;
+            line.stream->send(EventReader::beat());
+            line.beat = now;
         }
 
-        if (l.due)
+        if (line.due)
         {
-            until = std::min(until, l.last + l.who.apart);
+            until = std::min(until, line.last + line.who.apart);
         }
     }
 
@@ -432,7 +432,7 @@ void Hub::Impl::tell(std::uint64_t id, int nth)
     std::shared_ptr<const Hello> hello;
 
     {
-        const std::lock_guard g(lock);
+        const std::lock_guard guard(lock);
         const auto it = lines.find(id);
 
         if (it == lines.end())
@@ -446,7 +446,7 @@ void Hub::Impl::tell(std::uint64_t id, int nth)
     }
 
     const auto now = hooks.now(who, *hello);
-    const std::lock_guard g(lock);
+    const std::lock_guard guard(lock);
     const auto it = lines.find(id);
 
     if (it == lines.end())
@@ -454,44 +454,44 @@ void Hub::Impl::tell(std::uint64_t id, int nth)
         return;
     }
 
-    HubLine& l = it->second;
+    HubLine& line = it->second;
 
     if (!now)
     {
-        l.end("ended");
+        line.end("ended");
         return erase(it);
     }
 
-    take(l, id, now->key);
-    News n;
-    n.offers = opt.offers;
+    take(line, id, now->key);
+    News news;
+    news.offers = opt.offers;
 
     for (const auto& [topic, version] : now->topics)
     {
-        const auto told = l.told.find(topic);
-        if (told == l.told.end() || told->second != version)
+        const auto told = line.told.find(topic);
+        if (told == line.told.end() || told->second != version)
         {
-            n.topics.emplace(topic, version);
+            news.topics.emplace(topic, version);
         }
 
-        l.told[topic] = version;
+        line.told[topic] = version;
     }
 
     const bool first =
-        !std::exchange(l.greeted, true) && !l.answer; // a stream or a WebSocket hears at once that it works
-    if (n.topics.empty() && !first)
+        !std::exchange(line.greeted, true) && !line.answer; // a stream or a WebSocket hears at once that it works
+    if (news.topics.empty() && !first)
     {
         return;
     }
 
-    if (!n.topics.empty())
+    if (!news.topics.empty())
     {
-        n.after = std::min<milliseconds>(nth * who.spread, milliseconds(30000));
+        news.after = std::min<milliseconds>(nth * who.spread, milliseconds(30000));
     }
 
-    l.say(n);
+    line.say(news);
 
-    if (l.answer)
+    if (line.answer)
     {
         erase(it);
     }

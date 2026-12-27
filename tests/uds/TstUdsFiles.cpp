@@ -36,9 +36,9 @@ int modeOf(const std::string& path)
 
 bool isInside(const std::string& child, const std::string& root)
 {
-    const std::string c = ::updraft::test::FileInfo(child).canonicalFilePath();
-    const std::string r = ::updraft::test::FileInfo(root).canonicalFilePath();
-    return !c.empty() && !r.empty() && c.starts_with(r + '/');
+    const std::string canonicalFilePath = ::updraft::test::FileInfo(child).canonicalFilePath();
+    const std::string text = ::updraft::test::FileInfo(root).canonicalFilePath();
+    return !canonicalFilePath.empty() && !text.empty() && canonicalFilePath.starts_with(text + '/');
 }
 
 bool existsAny(const std::string& path)
@@ -202,32 +202,32 @@ class TstUdsFiles
 public:
     void queriesMatch()
     {
-        Twins t;
+        Twins twins;
         for (const std::string& p :
         {
             "f.txt", "x.sh", "d", "link-file", "link-dir", "dangling", "missing", "d/sub/two", "missing/a/b",
             "d/sub/x/y"
         })
         {
-            UPDRAFT_COMPARE(Files::modeOf(t.b(p)), reference::modeOf(t.a(p)));
-            UPDRAFT_COMPARE(Files::existsAny(t.b(p)), reference::existsAny(t.a(p)));
-            UPDRAFT_COMPARE(Files::readLink(t.b(p)), reference::readLink(t.a(p)));
+            UPDRAFT_COMPARE(Files::modeOf(twins.b(p)), reference::modeOf(twins.a(p)));
+            UPDRAFT_COMPARE(Files::existsAny(twins.b(p)), reference::existsAny(twins.a(p)));
+            UPDRAFT_COMPARE(Files::readLink(twins.b(p)), reference::readLink(twins.a(p)));
             std::vector<std::string> rel;
 
-            for (const std::string& m : Files::missingDirs(t.b(p)))
+            for (const std::string& m : Files::missingDirs(twins.b(p)))
             {
-                ::updraft::test::ListOps::append(rel, { ::updraft::test::TextOps::mid(m, int(t.b("").size())) });
+                ::updraft::test::ListOps::append(rel, { ::updraft::test::TextOps::mid(m, int(twins.b("").size())) });
             }
 
             std::vector<std::string> want;
 
-            for (const std::string& m : reference::missingDirs(t.a(p)))
+            for (const std::string& m : reference::missingDirs(twins.a(p)))
             {
-                ::updraft::test::ListOps::append(want, { ::updraft::test::TextOps::mid(m, t.a("").size()) });
+                ::updraft::test::ListOps::append(want, { ::updraft::test::TextOps::mid(m, twins.a("").size()) });
             }
 
             UPDRAFT_COMPARE(rel, want);
-            UPDRAFT_COMPARE(Files::isInside(t.b(p), t.b("d")), reference::isInside(t.a(p), t.a("d")));
+            UPDRAFT_COMPARE(Files::isInside(twins.b(p), twins.b("d")), reference::isInside(twins.a(p), twins.a("d")));
 
             std::string qd;
             std::string sd;
@@ -235,8 +235,8 @@ public:
             std::string qe;
             for (std::int64_t cap : { std::int64_t(1), std::int64_t(1000) })
             {
-                const bool qr = reference::readFileLimited(t.a(p), cap, &qd, &qe);
-                UPDRAFT_COMPARE(Files::readFileLimited(t.b(p), cap, &sd, &se), qr);
+                const bool qr = reference::readFileLimited(twins.a(p), cap, &qd, &qe);
+                UPDRAFT_COMPARE(Files::readFileLimited(twins.b(p), cap, &sd, &se), qr);
 
                 if (qr)
                 {

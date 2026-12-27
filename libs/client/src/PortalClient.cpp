@@ -273,8 +273,8 @@ void PortalClient::part(std::size_t offset, const Json& p)
 
     const auto matches = [this](const auto& one)
     {
-        const Json* j = package(one.first);
-        return !j || (*j)["state"].asString() != "working";
+        const Json* json = package(one.first);
+        return !json || (*json)["state"].asString() != "working";
     };
 
     std::erase_if(m_progress, matches);
@@ -345,11 +345,11 @@ void PortalClient::checkNow()
 
 void PortalClient::ask(const char* verb, const char* method, const std::string& id, const std::string& note)
 {
-    Json p = Json().set("id", id);
+    Json json = Json().set("id", id);
 
     if (!note.empty())
     {
-        p.set("note", note);
+        json.set("note", note);
     }
 
     auto then = [this, verb = std::string(verb), id](const ipc::Reply& r)
@@ -362,7 +362,7 @@ void PortalClient::ask(const char* verb, const char* method, const std::string& 
         refresh();
     };
 
-    call(method, p, std::move(then));
+    call(method, json, std::move(then));
 }
 
 void PortalClient::wantIcon(const std::string& icon)

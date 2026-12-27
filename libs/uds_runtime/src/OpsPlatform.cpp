@@ -208,29 +208,29 @@ OpOutcome windowsShortcut(OpEnv& env, Shortcut s)
 
 OpOutcome opCreateShortcut(OpEnv& env, const OpArgs& a)
 {
-    const Shortcut s = Shortcut::of(env, a);
+    const Shortcut shortcut = Shortcut::of(env, a);
 
-    if (s.hasControlChars())
+    if (shortcut.hasControlChars())
     {
         return OpOutcome::fail("CreateShortcut: a value contains a control character");
     }
 
     if (env.os == "linux")
     {
-        return linuxShortcut(env, s);
+        return linuxShortcut(env, shortcut);
     }
 
     if (env.os == "macos")
     {
-        return macShortcut(env, s);
+        return macShortcut(env, shortcut);
     }
 
     if (env.os == "haiku")
     {
-        return haikuShortcut(env, s);
+        return haikuShortcut(env, shortcut);
     }
 
-    return windowsShortcut(env, s);
+    return windowsShortcut(env, shortcut);
 }
 
 // [A-Za-z0-9._-]{1,64}

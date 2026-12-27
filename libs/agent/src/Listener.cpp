@@ -71,12 +71,12 @@ bool Listener::holds(std::string_view ports, int port)
 {
     for (const std::string& one : Text::split(ports, ','))
     {
-        const std::string p = Text::trimmed(one);
-        const std::size_t to = p.find_first_of(":-");
+        const std::string trimmed = Text::trimmed(one);
+        const std::size_t to = trimmed.find_first_of(":-");
         std::int64_t from = 0;
         std::int64_t until = 0;
 
-        if (!Text::toInt64(p.substr(0, to), &from))
+        if (!Text::toInt64(trimmed.substr(0, to), &from))
         {
             continue;
         }
@@ -85,7 +85,7 @@ bool Listener::holds(std::string_view ports, int port)
         {
             until = from;
         }
-        else if (!Text::toInt64(p.substr(to + 1), &until))
+        else if (!Text::toInt64(trimmed.substr(to + 1), &until))
         {
             continue;
         }
@@ -105,18 +105,18 @@ std::vector<Listener> Listener::fromSs(std::string_view text)
 
     for (const std::string& line : Text::split(text, '\n'))
     {
-        const auto w = UfwRule::wordsOf(line);
+        const auto words = UfwRule::wordsOf(line);
 
-        if (w.size() < 6 || (w[0] != "tcp" && w[0] != "udp"))
+        if (words.size() < 6 || (words[0] != "tcp" && words[0] != "udp"))
         {
             continue;
         }
 
-        Listener l;
-        l.port = openPort(w[4]);
-        l.udp = w[0] == "udp";
+        Listener listener;
+        listener.port = openPort(words[4]);
+        listener.udp = words[0] == "udp";
 
-        if (l.port == 0)
+        if (listener.port == 0)
         {
             continue;
         }
@@ -127,14 +127,14 @@ std::vector<Listener> Listener::fromSs(std::string_view text)
 
         for (std::size_t i = 1; i < names.size(); i += 2)
         {
-            l.program = names[i];
-            all.push_back(l);
+            listener.program = names[i];
+            all.push_back(listener);
         }
 
         if (names.size() < 2)
         {
-            l.program = "port";
-            all.push_back(l);
+            listener.program = "port";
+            all.push_back(listener);
         }
     }
 

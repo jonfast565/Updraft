@@ -21,16 +21,16 @@ std::string ClassicArchive::read(Header* header)
     constexpr std::size_t kHeader = 112;
     constexpr unsigned kFolder = 32;
     constexpr unsigned kFolderEnd = 33;
-    std::string h;
+    std::string text;
 
-    if (!take(kHeader, &h) || ForkWriter::crc16(0, h.data(), kHeader - 2) != number(h, kHeader - 2, 2))
+    if (!take(kHeader, &text) || ForkWriter::crc16(0, text.data(), kHeader - 2) != number(text, kHeader - 2, 2))
     {
         return kDamaged;
     }
 
-    const unsigned resource = number(h, 0, 1);
-    const unsigned data = number(h, 1, 1);
-    const unsigned name = number(h, 2, 1);
+    const unsigned resource = number(text, 0, 1);
+    const unsigned data = number(text, 1, 1);
+    const unsigned name = number(text, 2, 1);
 
     if (resource == kFolderEnd || data == kFolderEnd)
     {
@@ -43,10 +43,10 @@ std::string ClassicArchive::read(Header* header)
         return kDamaged;
     }
 
-    header->name = h.substr(3, name);
-    StuffIt::Entry& e = header->file.entry;
-    e.modified = number(h, 80, 4);
-    e.finderFlags = std::uint16_t(number(h, 74, 2));
+    header->name = text.substr(3, name);
+    StuffIt::Entry& entry = header->file.entry;
+    entry.modified = number(text, 80, 4);
+    entry.finderFlags = std::uint16_t(number(text, 74, 2));
 
     if (resource == kFolder || data == kFolder)
     {
@@ -54,14 +54,14 @@ std::string ClassicArchive::read(Header* header)
         return {};
     }
 
-    e.type = number(h, 66, 4);
-    e.creator = number(h, 70, 4);
-    e.resourceSize = number(h, 84, 4);
-    e.dataSize = number(h, 88, 4);
-    PackedFile& f = header->file;
-    f.resource = { 0, number(h, 92, 4), std::uint16_t(number(h, 100, 2)) };
-    f.data = { 0, number(h, 96, 4), std::uint16_t(number(h, 102, 2)) };
-    return method(resource, &f.resource.method) && method(data, &f.data.method) ? std::string() : kPassword;
+    entry.type = number(text, 66, 4);
+    entry.creator = number(text, 70, 4);
+    entry.resourceSize = number(text, 84, 4);
+    entry.dataSize = number(text, 88, 4);
+    PackedFile& file = header->file;
+    file.resource = { 0, number(text, 92, 4), std::uint16_t(number(text, 100, 2)) };
+    file.data = { 0, number(text, 96, 4), std::uint16_t(number(text, 102, 2)) };
+    return method(resource, &file.resource.method) && method(data, &file.data.method) ? std::string() : kPassword;
 }
 
 } // namespace updraft::legacy::stuffit

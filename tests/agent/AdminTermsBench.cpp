@@ -26,35 +26,36 @@ void AdminTermsBench::start()
     {
         keepResult,
         ignoreList
-    }, makeSystem);
-    AdminTerms::Host h;
-    h.now = [this]
+    },
+                                             makeSystem);
+    AdminTerms::Host host;
+    host.now = [this]
     {
         return now;
     };
 
-    h.boot = [this]
+    host.boot = [this]
     {
         return boot;
     };
 
-    h.accounts = [this]() -> AccountKeeper&
+    host.accounts = [this]() -> AccountKeeper&
     {
         return *keeper;
     };
 
-    h.save = [this](const std::string& s)
+    host.save = [this](const std::string& s)
     {
         saved = s;
     };
 
-    h.changed = [] {};
-    h.record = [this](const std::string&, const std::string& text)
+    host.changed = [] {};
+    host.record = [this](const std::string&, const std::string& text)
     {
         history.push_back(text);
     };
 
-    terms = std::make_unique<AdminTerms>(test::TestLoop::loop(), std::move(h), saved);
+    terms = std::make_unique<AdminTerms>(test::TestLoop::loop(), std::move(host), saved);
 }
 
 std::string AdminTermsBench::give(const std::string& who, int forMinutes)

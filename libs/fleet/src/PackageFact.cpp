@@ -13,9 +13,9 @@ std::optional<base::Json> PackageFact::read(const std::string& key, const base::
         return std::nullopt;
     }
 
-    if (const base::Json* f = facts.object().find(key))
+    if (const base::Json* found = facts.object().find(key))
     {
-        return *f;
+        return *found;
     }
 
     if (is(key, kState) && facts.contains(other(key, kState, kVersion)))

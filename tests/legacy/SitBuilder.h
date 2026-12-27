@@ -58,30 +58,30 @@ public:
 private:
     static std::string big(std::uint32_t v, int bytes)
     {
-        std::string s;
+        std::string text;
 
         for (int i = bytes - 1; i >= 0; --i)
         {
-            s += char(v >> (8 * i) & 0xff);
+            text += char(v >> (8 * i) & 0xff);
         }
 
-        return s;
+        return text;
     }
 
     SitBuilder& header(int resourceMethod, int dataMethod, const std::string& name, const std::string& resources,
                        const std::string& data, const std::string& packedResources, const std::string& packedData)
     {
-        std::string h{ char(resourceMethod), char(dataMethod), char(name.size()) };
-        h += (name + std::string(63, '\0')).substr(0, 63) + "APPLUpTs" + big(0x2000, 2) + big(1, 4) +
-             big(3000000000u, 4);
+        std::string text{ char(resourceMethod), char(dataMethod), char(name.size()) };
+        text += (name + std::string(63, '\0')).substr(0, 63) + "APPLUpTs" + big(0x2000, 2) + big(1, 4) +
+                big(3000000000u, 4);
 
         for (const std::string* s : { &resources, &data, &packedResources, &packedData })
         {
-            h += big(std::uint32_t(s->size()), 4);
+            text += big(std::uint32_t(s->size()), 4);
         }
 
-        h += big(crc(resources), 2) + big(crc(data), 2) + std::string(6, '\0');
-        m_body += h + big(crc(h), 2);
+        text += big(crc(resources), 2) + big(crc(data), 2) + std::string(6, '\0');
+        m_body += text + big(crc(text), 2);
         return *this;
     }
 

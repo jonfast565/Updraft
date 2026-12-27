@@ -14,14 +14,14 @@ using namespace updraft::agent;
 
 base::Json Proxmox::object(const Fields& f)
 {
-    base::Json o = base::Json::Object{};
+    base::Json object = base::Json::Object{};
 
     for (const auto& [k, v] : f)
     {
-        o.set(k, v);
+        object.set(k, v);
     }
 
-    return o;
+    return object;
 }
 
 void Proxmox::add(int vmid, const Fields& f)

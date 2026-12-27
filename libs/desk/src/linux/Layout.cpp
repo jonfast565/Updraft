@@ -62,8 +62,8 @@ bool Layout::find(char32_t c, Stroke* out) const
         c == '\n' ? xkb_keysym_t(XKB_KEY_Return) : xkb_utf32_to_keysym(c); // a line feed has a keysym of its own
     const auto bit = [this](const char* name)
     {
-        const xkb_mod_index_t i = xkb_keymap_mod_get_index(m_map, name);
-        return i == XKB_MOD_INVALID ? xkb_mod_mask_t(0) : xkb_mod_mask_t(1) << i;
+        const xkb_mod_index_t result = xkb_keymap_mod_get_index(m_map, name);
+        return result == XKB_MOD_INVALID ? xkb_mod_mask_t(0) : xkb_mod_mask_t(1) << result;
     };
 
     const xkb_mod_mask_t shift = bit(XKB_MOD_NAME_SHIFT);

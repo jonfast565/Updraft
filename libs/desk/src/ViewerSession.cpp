@@ -81,18 +81,18 @@ void ViewerSession::stop(const std::string& reason)
 
 void ViewerSession::run()
 {
-    Link::Events e;
-    e.received = [this](const std::string& m)
+    Link::Events events;
+    events.received = [this](const std::string& m)
     {
         received(m);
     };
 
-    e.closed = [this](const std::string& reason)
+    events.closed = [this](const std::string& reason)
     {
         stop(reason.empty() ? "disconnected" : reason);
     };
 
-    m_link->open(std::move(e));
+    m_link->open(std::move(events));
     std::string reason;
 
     for (;;)
@@ -216,9 +216,9 @@ void ViewerSession::received(const std::string& message)
         return stop("tampered");
     }
 
-    const auto m = Wire::decode(*plain);
+    const auto wire = Wire::decode(*plain);
 
-    if (!m)
+    if (!wire)
     {
         return stop("protocol");
     }
@@ -240,33 +240,33 @@ void ViewerSession::received(const std::string& message)
         on(x);
     };
 
-    std::visit(handleMessage, *m);
+    std::visit(handleMessage, *wire);
 }
 
 // The machine must have signed this very handshake, with its own key, before anything is sent to it.
 void ViewerSession::hello(const std::string& message)
 {
-    const auto h = Handshake::decode(message);
+    const auto handshake = Handshake::decode(message);
 
-    if (!h)
+    if (!handshake)
     {
         return stop("protocol");
     }
 
     const std::string transcript =
-        fleet::SessionProof::text(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId);
+        fleet::SessionProof::text(m_opt.session, m_opt.keys.publicKey, handshake->hostKey, m_opt.machineId);
 
-    if (!fleet::SessionProof::approvedBy(h->machineKey, h->signature, transcript))
+    if (!fleet::SessionProof::approvedBy(handshake->machineKey, handshake->signature, transcript))
     {
         return stop("not-the-machine");
     }
 
-    if (!m_opt.expectedKey.empty() && m_opt.expectedKey != h->machineKey)
+    if (!m_opt.expectedKey.empty() && m_opt.expectedKey != handshake->machineKey)
     {
         return stop("key-changed");
     }
 
-    auto keys = Handshake::viewer(m_opt.keys, h->hostKey, transcript);
+    auto keys = Handshake::viewer(m_opt.keys, handshake->hostKey, transcript);
 
     if (!keys)
     {
@@ -289,7 +289,7 @@ void ViewerSession::hello(const std::string& message)
 
     if (m_events.answered)
     {
-        m_events.answered(h->machineKey, code, m_trusted);
+        m_events.answered(handshake->machineKey, code, m_trusted);
     }
 
     std::vector<Codec> codecs = m_opt.codecs;

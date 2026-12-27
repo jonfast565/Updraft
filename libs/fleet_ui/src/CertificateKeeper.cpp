@@ -132,19 +132,19 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust& trust, TimePo
 
     for (const Signature& s : signatures ? signatures->list : std::vector<Signature>{})
     {
-        const Account* a = file->holder(s.key);
-        byServer = byServer || (a && fleet::ApprovalMode::fleetServer(*a));
+        const Account* account = file->holder(s.key);
+        byServer = byServer || (account && fleet::ApprovalMode::fleetServer(*account));
 
-        if (!a || fleet::ApprovalMode::fleetServer(*a))
+        if (!account || fleet::ApprovalMode::fleetServer(*account))
         {
             continue;
         }
 
-        for (const AccountCertificate& c : a->certificates)
+        for (const AccountCertificate& c : account->certificates)
         {
             if (c.fingerprint() == s.key && (!last || c.until > last->until))
             {
-                last = Due{ QStringLiteral("policy:") + q(s.key), q(a->name()), c.until, Due::Kind::Policy };
+                last = Due{ QStringLiteral("policy:") + q(s.key), q(account->name()), c.until, Due::Kind::Policy };
             }
         }
     }
@@ -154,9 +154,9 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust& trust, TimePo
         out << *last;
     }
 
-    if (const auto e = byServer ? std::nullopt : expiry(policy, now))
+    if (const auto nullopt = byServer ? std::nullopt : expiry(policy, now))
     {
-        out << *e;
+        out << *nullopt;
     }
 
     const auto byUntil = [](const Due& a, const Due& b)

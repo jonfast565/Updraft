@@ -191,14 +191,14 @@ void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault
     const std::string product = req["product"].asString();
     const auto answer = [&](bool approved, const std::string& text, const Json& values = {})
     {
-        Json o = message(approved, text).set("nonce", nonce);
+        Json json = message(approved, text).set("nonce", nonce);
 
         if (approved)
         {
-            o.set("values", values);
+            json.set("values", values);
         }
 
-        reply(s, 200, o, true);
+        reply(s, 200, json, true);
     };
 
     const auto it = m_book.keys.find(Text::trimmedUnicode(req["key"].asString()));
@@ -209,16 +209,16 @@ void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault
         return answer(false, "This license key is not valid.");
     }
 
-    LicenseKey& k = it->second;
+    LicenseKey& key = it->second;
 
-    if (k.revoked)
+    if (key.revoked)
     {
         return answer(false, "This license key has been revoked.");
     }
 
-    if (!k.expires.empty() && k.expires < LicenseBook::today())
+    if (!key.expires.empty() && key.expires < LicenseBook::today())
     {
-        return answer(false, "This license key expired on " + k.expires + ".");
+        return answer(false, "This license key expired on " + key.expires + ".");
     }
 
     const auto hasMachine = [&](const Activation& a)
@@ -226,27 +226,27 @@ void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault
         return a.machine == machine;
     };
 
-    const bool known = std::ranges::any_of(k.activations, hasMachine);
+    const bool known = std::ranges::any_of(key.activations, hasMachine);
 
-    if (!known && int(k.activations.size()) >= k.seats)
+    if (!known && int(key.activations.size()) >= key.seats)
     {
-        return answer(false, "All " + std::to_string(k.seats) +
+        return answer(false, "All " + std::to_string(key.seats) +
                                  " activations of this license key are in use. Deactivate another computer first.");
     }
 
     if (!known)
     {
-        k.activations.push_back(
+        key.activations.push_back(
             { machine, product, req["version"].asString(), req["platform"].asString(), Time::now() });
         save();
     }
 
-    Json values = k.values;
-    values.set("EDITION", k.edition).set("SEATS", std::to_string(k.seats));
+    Json values = key.values;
+    values.set("EDITION", key.edition).set("SEATS", std::to_string(key.seats));
 
-    if (!k.expires.empty())
+    if (!key.expires.empty())
     {
-        values.set("EXPIRES", k.expires);
+        values.set("EXPIRES", key.expires);
     }
 
     if (fault == Fault::BadSignature)
@@ -390,17 +390,17 @@ void ActivationServer::adminFault(const ResponderPtr& s, const Request& r)
         }
     };
 
-    const auto o = object(r.body);
-    const std::string mode = o ? (*o)["mode"].asString() : "";
+    const auto currentObject = object(r.body);
+    const std::string mode = currentObject ? (*currentObject)["mode"].asString() : "";
 
-    if (!o || !modes.count(mode))
+    if (!currentObject || !modes.count(mode))
     {
         return reply(s, 400, message(false, "mode: none|reject|delay|drop|http500|garbage|badsig"));
     }
 
     m_fault = modes.at(mode);
-    m_faultMs = LicenseBook::intOr((*o)["ms"], 5000);
-    m_faultCount = LicenseBook::intOr((*o)["count"], -1);
+    m_faultMs = LicenseBook::intOr((*currentObject)["ms"], 5000);
+    m_faultCount = LicenseBook::intOr((*currentObject)["count"], -1);
     reply(s, 200, Json().set("ok", true).set("mode", mode));
 }
 
@@ -458,37 +458,37 @@ void ActivationServer::adminKeys(const ResponderPtr& s, const Request& r, const 
 
 void ActivationServer::addKey(const ResponderPtr& s, const Request& r)
 {
-    const auto o = object(r.body);
-    LicenseKey k;
-    const std::string expires = o ? (*o)["expires"].asString() : "";
+    const auto currentObject = object(r.body);
+    LicenseKey key;
+    const std::string expires = currentObject ? (*currentObject)["expires"].asString() : "";
 
-    if (o)
+    if (currentObject)
     {
-        k.key = Text::trimmedUnicode((*o)["key"].asString());
-        k.edition = (*o)["edition"].isString() ? (*o)["edition"].asString() : "standard";
-        k.product = (*o)["product"].asString();
-        k.seats = LicenseBook::intOr((*o)["seats"], 1);
+        key.key = Text::trimmedUnicode((*currentObject)["key"].asString());
+        key.edition = (*currentObject)["edition"].isString() ? (*currentObject)["edition"].asString() : "standard";
+        key.product = (*currentObject)["product"].asString();
+        key.seats = LicenseBook::intOr((*currentObject)["seats"], 1);
 
-        if ((*o)["values"].isObject())
+        if ((*currentObject)["values"].isObject())
         {
-            k.values = (*o)["values"];
+            key.values = (*currentObject)["values"];
         }
 
-        k.expires = expires;
+        key.expires = expires;
     }
 
-    if (!o || k.key.empty() || k.seats < 1 || (!expires.empty() && !LicenseBook::isDate(expires)))
+    if (!currentObject || key.key.empty() || key.seats < 1 || (!expires.empty() && !LicenseBook::isDate(expires)))
     {
         return reply(s, 400, message(false, "need {key, edition?, seats>=1?, expires YYYY-MM-DD?, product?, values?}"));
     }
 
-    if (const auto old = m_book.keys.find(k.key); old != m_book.keys.end())
+    if (const auto old = m_book.keys.find(key.key); old != m_book.keys.end())
     {
-        k.activations = old->second.activations; // replacing keeps them
+        key.activations = old->second.activations; // replacing keeps them
     }
 
-    const Json saved = LicenseBook::keyJson(k);
-    m_book.keys[k.key] = std::move(k);
+    const Json saved = LicenseBook::keyJson(key);
+    m_book.keys[key.key] = std::move(key);
     save();
     reply(s, 201, Json().set("ok", true).set("key", saved));
 }

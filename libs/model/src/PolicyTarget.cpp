@@ -5,7 +5,7 @@ namespace updraft
 
 base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
 {
-    base::TimePoint t = now;
+    base::TimePoint time = now;
 
     for (int round = 0; round < 4; ++round)
     {
@@ -14,9 +14,9 @@ base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
 
         for (const InstallSchedule& s : publisher)
         {
-            if (!s.allows(t))
+            if (!s.allows(time))
             {
-                t = s.nextAllowed(t);
+                time = s.nextAllowed(time);
                 all = false;
             }
         }
@@ -27,13 +27,13 @@ base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
         }
     }
 
-    return t;
+    return time;
 }
 
 std::optional<base::TimePoint> PolicyTarget::waitsUntil(base::TimePoint now) const
 {
-    const base::TimePoint t = nextAllowed(now);
-    return t > now ? std::optional<base::TimePoint>(t) : std::nullopt;
+    const base::TimePoint time = nextAllowed(now);
+    return time > now ? std::optional<base::TimePoint>(time) : std::nullopt;
 }
 
 const ChannelTarget* PolicyTarget::channel(const Policy& policy, const ResolveContext& ctx)
@@ -51,7 +51,7 @@ const ChannelTarget* PolicyTarget::channel(const Policy& policy, const ResolveCo
 
 PolicyTarget PolicyTarget::of(const Policy& policy, const ResolveContext& ctx, const Resolution& res)
 {
-    PolicyTarget t;
+    PolicyTarget target;
 
     if (const ProductPolicy* pp = policy.product(ctx.product))
     {
@@ -59,7 +59,7 @@ PolicyTarget PolicyTarget::of(const Policy& policy, const ResolveContext& ctx, c
         {
             if (const auto it = pp->schedules.find("host-group:" + g); it != pp->schedules.end())
             {
-                t.publisher.push_back(it->second);
+                target.publisher.push_back(it->second);
             }
         }
     }
@@ -68,20 +68,20 @@ PolicyTarget PolicyTarget::of(const Policy& policy, const ResolveContext& ctx, c
 
     if (!ct || !res.target || ct->version != *res.target)
     {
-        return t;
+        return target;
     }
 
-    t.forceAfterHours = ct->forceAfterHours;
+    target.forceAfterHours = ct->forceAfterHours;
 
     if (ct->installAt)
     {
-        t.floor = ct->installAt;
-        InstallSchedule s;
-        s.notBefore = *ct->installAt;
-        t.publisher.push_back(s);
+        target.floor = ct->installAt;
+        InstallSchedule schedule;
+        schedule.notBefore = *ct->installAt;
+        target.publisher.push_back(schedule);
     }
 
-    return t;
+    return target;
 }
 
 std::optional<PolicyTarget::Ahead> PolicyTarget::fetchAhead(const Policy& policy, const ResolveContext& ctx,

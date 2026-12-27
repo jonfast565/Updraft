@@ -118,8 +118,8 @@ Json MessageKeeper::view() const
 
     for (const Waiting& w : m_waiting)
     {
-        Json o = fleet::UserMessage::toJson(w.message);
-        all.push(o.set("urgent", w.message.urgent).set("id", w.id).set("by", w.by).set("sent", Time::toIso(w.sent)));
+        Json json = fleet::UserMessage::toJson(w.message);
+        all.push(json.set("urgent", w.message.urgent).set("id", w.id).set("by", w.by).set("sent", Time::toIso(w.sent)));
     }
 
     return all;
@@ -154,7 +154,7 @@ std::vector<MessageKeeper::Waiting> MessageKeeper::parse(const std::string& stat
         const auto sent = Time::parseIso(o["sent"].asString());
         const auto expires = Time::parseIso(o["expires"].asString());
 
-        Waiting w
+        Waiting waiting
         {
             o["id"].asString(),
             o["by"].asString(),
@@ -164,10 +164,10 @@ std::vector<MessageKeeper::Waiting> MessageKeeper::parse(const std::string& stat
         };
 
         std::string why;
-        if (sent && expires && fleet::CommandCodec::validId(w.id) &&
-            fleet::UserMessage::read(o["message"], &w.message, &why) && out.size() < kMost)
+        if (sent && expires && fleet::CommandCodec::validId(waiting.id) &&
+            fleet::UserMessage::read(o["message"], &waiting.message, &why) && out.size() < kMost)
         {
-            out.push_back(std::move(w));
+            out.push_back(std::move(waiting));
         }
     }
 

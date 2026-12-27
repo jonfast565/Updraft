@@ -57,17 +57,17 @@ void ShareBanner::refresh()
         return;
     }
 
-    RECT r;
-    GetWindowRect(m_window, &r);
-    place(r.left, r.top);
+    RECT rect;
+    GetWindowRect(m_window, &rect);
+    place(rect.left, rect.top);
 }
 
 void ShareBanner::place(int x, int y)
 {
-    RECT r;
-    GetWindowRect(m_window, &r);
-    const int right = GetSystemMetrics(SM_CXSCREEN) - (r.right - r.left);
-    const int bottom = GetSystemMetrics(SM_CYSCREEN) - (r.bottom - r.top);
+    RECT rect;
+    GetWindowRect(m_window, &rect);
+    const int right = GetSystemMetrics(SM_CXSCREEN) - (rect.right - rect.left);
+    const int bottom = GetSystemMetrics(SM_CYSCREEN) - (rect.bottom - rect.top);
     m_raised = GetTickCount();
     SetWindowPos(m_window, HWND_TOPMOST, std::max(0, std::min(x, right)), std::max(0, std::min(y, bottom)), 0, 0,
                  SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -109,10 +109,10 @@ bool ShareBanner::handle(UINT message, WPARAM w)
         return true;
     case WM_LBUTTONDOWN:
     {
-        RECT r;
+        RECT rect;
         GetCursorPos(&m_grip);
-        GetWindowRect(m_window, &r);
-        m_grip = { m_grip.x - r.left, m_grip.y - r.top };
+        GetWindowRect(m_window, &rect);
+        m_grip = { m_grip.x - rect.left, m_grip.y - rect.top };
         SetCapture(m_window);
         return true;
     }

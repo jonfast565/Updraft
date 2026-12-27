@@ -93,17 +93,17 @@ bool MachineStore::validGroups(const Json& groups, std::vector<std::string>* out
 
 Json MachineStore::objectOf(const Facts& facts)
 {
-    Json o
+    Json json
     {
         Json::Object{}
     };
 
     for (const auto& [k, v] : facts)
     {
-        o.set(k, v);
+        json.set(k, v);
     }
 
-    return o;
+    return json;
 }
 
 bool MachineStore::createTables(std::string* err) const
@@ -289,21 +289,21 @@ bool MachineStore::storeTrust(const Json& o, const std::string& now) const
         return false;
     }
 
-    Json t = Json().set("root", o["root"]).set("serial", *serial).set("received", now);
+    Json json = Json().set("root", o["root"]).set("serial", *serial).set("received", now);
 
     if (!problem.empty())
     {
-        t.set("problem", problem);
+        json.set("problem", problem);
     }
 
     if (const auto policy = o["policy"].integer(); policy && *policy >= 0)
     {
-        t.set("policy", *policy);
+        json.set("policy", *policy);
     }
 
     return m_db.execute(
         "INSERT INTO machine_trust(machine, received, keys) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, keys = excluded.keys",
-        { machine, now, t.dump() });
+        { machine, now, json.dump() });
 }
 
 void MachineStore::addTrust(std::map<std::string, Row>& rows, const std::string& only) const
@@ -457,25 +457,25 @@ std::vector<MachineStore::Contact> MachineStore::contacts() const
 
     const auto named = [](Contact& c, const std::string& label, const std::string& hostname)
     {
-        if (const std::string& n = label.empty() ? hostname : label; !n.empty())
+        if (const std::string& text = label.empty() ? hostname : label; !text.empty())
         {
-            c.name = n;
+            c.name = text;
         }
     };
 
     const auto from = [&](const updraft::db::Row& q)
     {
-        Contact& c = all[q.text(0)];
-        c.lastSeen = q.text(1);
-        c.intervalMinutes = int(q.integer(2));
-        named(c, q.text(3), q.text(4));
+        Contact& contact = all[q.text(0)];
+        contact.lastSeen = q.text(1);
+        contact.intervalMinutes = int(q.integer(2));
+        named(contact, q.text(3), q.text(4));
     };
 
     each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry", from);
     const auto readContact = [&](const updraft::db::Row& q)
     {
-        Contact& c = all[q.text(0)];
-        c.lastSeen = std::max(c.lastSeen, q.text(1));
+        Contact& contact = all[q.text(0)];
+        contact.lastSeen = std::max(contact.lastSeen, q.text(1));
     };
 
     each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", readContact);
@@ -526,9 +526,9 @@ std::map<std::string, std::vector<Finding>> MachineStore::findings(const std::st
 
         for (Finding& f : found)
         {
-            if (const auto e = exceptions.find({ f.ruleId, r.id }); e != exceptions.end())
+            if (const auto otherFound = exceptions.find({ f.ruleId, r.id }); otherFound != exceptions.end())
             {
-                e->second.apply(&f);
+                otherFound->second.apply(&f);
             }
         }
 
@@ -600,31 +600,31 @@ void MachineStore::storeHistory(const std::string& machine, const Facts& facts, 
 
 void MachineStore::addTelemetry(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    const auto t = rowsOf(
+    const auto otherRows = rowsOf(
         "SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry",
         only);
-    for (const updraft::db::Row& q : t ? *t : updraft::db::Rows{})
+    for (const updraft::db::Row& q : otherRows ? *otherRows : updraft::db::Rows{})
     {
-        Row& r = rows[q.text(0)];
-        r.id = q.text(0);
-        r.lastSeen = q.text(1);
-        r.platform = q.text(2);
-        r.agent = q.text(3);
+        Row& row = rows[q.text(0)];
+        row.id = q.text(0);
+        row.lastSeen = q.text(1);
+        row.platform = q.text(2);
+        row.agent = q.text(3);
 
         if (!q.text(4).empty())
         {
-            r.groups = Text::split(q.text(4), ',');
+            row.groups = Text::split(q.text(4), ',');
         }
 
-        r.label = q.text(5);
-        r.hostname = q.text(6);
-        r.intervalMinutes = int(q.integer(7));
+        row.label = q.text(5);
+        row.hostname = q.text(6);
+        row.intervalMinutes = int(q.integer(7));
 
-        if (const auto f = Json::parse(q.text(8)))
+        if (const auto parsed = Json::parse(q.text(8)))
         {
-            for (const auto& [k, v] : f->object())
+            for (const auto& [k, v] : parsed->object())
             {
-                r.facts[k] = v;
+                row.facts[k] = v;
             }
         }
     }
@@ -637,34 +637,34 @@ void MachineStore::addSnapshots(std::map<std::string, Row>& rows, const std::str
         only, " ORDER BY product");
     for (const updraft::db::Row& s : st ? *st : updraft::db::Rows{})
     {
-        Row& r = rows[s.text(0)];
-        r.id = s.text(0);
+        Row& row = rows[s.text(0)];
+        row.id = s.text(0);
 
-        if (s.text(1) > r.lastSeen)
+        if (s.text(1) > row.lastSeen)
         {
-            r.lastSeen = s.text(1);
+            row.lastSeen = s.text(1);
         }
 
-        if (r.platform.empty())
+        if (row.platform.empty())
         {
-            r.platform = s.text(2);
+            row.platform = s.text(2);
         }
 
-        if (r.agent.empty())
+        if (row.agent.empty())
         {
-            r.agent = s.text(3);
+            row.agent = s.text(3);
         }
 
-        if (r.groups.empty() && !s.text(4).empty())
+        if (row.groups.empty() && !s.text(4).empty())
         {
-            r.groups = Text::split(s.text(4), ',');
+            row.groups = Text::split(s.text(4), ',');
         }
 
-        const std::string p = s.text(5);
+        const std::string text = s.text(5);
         const std::string ready = s.text(9);
         const std::string delivery = s.text(10);
 
-        if (p.empty())
+        if (text.empty())
         {
             continue; // it has none
         }
@@ -677,20 +677,20 @@ void MachineStore::addSnapshots(std::map<std::string, Row>& rows, const std::str
             po.set("delivery", delivery);
         }
 
-        po.set("install_mode", s.text(8)).set("installed", s.text(6)).set("product", p);
+        po.set("install_mode", s.text(8)).set("installed", s.text(6)).set("product", text);
 
         if (!ready.empty())
         {
             po.set("ready", ready);
         }
 
-        r.products.push(std::move(po));
-        r.facts["product." + p + ".installed"] = s.text(6);
-        r.facts["product." + p + ".channel"] = s.text(7);
+        row.products.push(std::move(po));
+        row.facts["product." + text + ".installed"] = s.text(6);
+        row.facts["product." + text + ".channel"] = s.text(7);
 
         if (!ready.empty())
         {
-            r.facts["product." + p + ".ready"] = ready;
+            row.facts["product." + text + ".ready"] = ready;
         }
     }
 }
@@ -742,11 +742,11 @@ std::vector<ComplianceRule> MachineStore::loadRules() const
     {
         for (const updraft::db::Row& q : *rows)
         {
-            if (const auto j = Json::parse(q.text(0)))
+            if (const auto parsed = Json::parse(q.text(0)))
             {
-                if (const auto r = RuleParser::fromJson(*j))
+                if (const auto read = RuleParser::fromJson(*parsed))
                 {
-                    out.push_back(*r);
+                    out.push_back(*read);
                 }
             }
         }
@@ -770,11 +770,11 @@ Json MachineStore::findingsJson(const std::string& machine, std::vector<Finding>
 
     for (Finding& f : findings)
     {
-        const auto e = exceptions.find({ f.ruleId, machine });
+        const auto found = exceptions.find({ f.ruleId, machine });
 
-        if (e != exceptions.end())
+        if (found != exceptions.end())
         {
-            e->second.apply(&f);
+            found->second.apply(&f);
         }
 
         pass += f.verdict == Verdict::Pass;
@@ -787,15 +787,15 @@ Json MachineStore::findingsJson(const std::string& machine, std::vector<Finding>
             continue;
         }
 
-        Json o;
+        Json json;
 
         if (f.verdict == Verdict::Excepted)
         {
-            o.set("reason", e->second.reason).set("until", e->second.until);
+            json.set("reason", found->second.reason).set("until", found->second.until);
         }
 
-        o.set("evidence", f.evidence).set("rule", f.ruleId).set("verdict", RuleEngine::verdictLabel(f.verdict));
-        fa.push(std::move(o));
+        json.set("evidence", f.evidence).set("rule", f.ruleId).set("verdict", RuleEngine::verdictLabel(f.verdict));
+        fa.push(std::move(json));
     }
 
     counts->set("excepted", excepted)
@@ -813,77 +813,77 @@ Json MachineStore::toJson(const Row& r, TimePoint now, const std::vector<Complia
     Json counts;
     const Json findings =
         findingsJson(r.id, RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups), exceptions, &counts);
-    Json o;
-    o.set("agent", r.agent).set("compliance", counts);
+    Json json;
+    json.set("agent", r.agent).set("compliance", counts);
 
     if (detail)
     {
-        o.set("facts", objectOf(r.facts)).set("findings", findings);
+        json.set("facts", objectOf(r.facts)).set("findings", findings);
     }
 
     if (detail && !r.disks.isNull())
     {
-        o.set("disks", r.disks);
+        json.set("disks", r.disks);
     }
 
     if (detail && !r.system.isNull())
     {
-        o.set("system", r.system);
+        json.set("system", r.system);
     }
 
     if (detail && !r.accounts.isNull())
     {
-        o.set("accounts", r.accounts);
+        json.set("accounts", r.accounts);
     }
 
     if (detail && !r.adminTerms.isNull())
     {
-        o.set("admin_terms", r.adminTerms);
+        json.set("admin_terms", r.adminTerms);
     }
 
-    o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
+    json.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
 
     if (!r.hostname.empty())
     {
-        o.set("hostname", r.hostname);
+        json.set("hostname", r.hostname);
     }
 
-    o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
+    json.set("id", r.id).set("interval_minutes", r.intervalMinutes);
 
     if (!r.computer.isNull())
     {
-        o.set("computer", r.computer);
+        json.set("computer", r.computer);
     }
 
     if (!r.trust.isNull())
     {
-        o.set("trust", r.trust);
+        json.set("trust", r.trust);
     }
 
     if (!r.software.isNull())
     {
-        o.set("software", r.software);
+        json.set("software", r.software);
     }
 
     if (!r.label.empty())
     {
-        o.set("label", r.label);
+        json.set("label", r.label);
     }
 
-    o.set("last_seen", r.lastSeen)
+    json.set("last_seen", r.lastSeen)
         .set("platform", r.platform)
         .set("presence", PresenceClassifier::label(presence))
         .set("products", r.products);
 
     if (!r.about.empty())
     {
-        o.set("tags", Json::Array(r.about.tags.begin(), r.about.tags.end()))
+        json.set("tags", Json::Array(r.about.tags.begin(), r.about.tags.end()))
             .set("note", r.about.note)
             .set("about_by", r.about.by)
             .set("about_at", r.about.at);
     }
 
-    return o;
+    return json;
 }
 
 Json MachineStore::machines(TimePoint now, bool facts) const
@@ -932,12 +932,12 @@ Json MachineStore::matching(const Json& expr, TimePoint now) const
 
     for (const Row& r : loadRows())
     {
-        const Finding f = RuleEngine::evaluateExpr(expr, objectOf(r.facts));
-        undetermined += f.verdict == Verdict::Unknown;
+        const Finding finding = RuleEngine::evaluateExpr(expr, objectOf(r.facts));
+        undetermined += finding.verdict == Verdict::Unknown;
 
-        if (f.verdict == Verdict::Pass)
+        if (finding.verdict == Verdict::Pass)
         {
-            out.push(toJson(r, now, rules, exceptions, false).set("evidence", f.evidence));
+            out.push(toJson(r, now, rules, exceptions, false).set("evidence", finding.evidence));
         }
     }
 
@@ -987,8 +987,8 @@ Json MachineStore::history(const std::string& id, const std::string& metric) con
     {
         for (const updraft::db::Row& q : *rows)
         {
-            Json p;
-            points.push(std::move(p.set("ts", q.text(0)).set("value", q.real(1))));
+            Json json;
+            points.push(std::move(json.set("ts", q.text(0)).set("value", q.real(1))));
         }
     }
 
@@ -1032,20 +1032,20 @@ bool MachineStore::setRules(const Json& rules, std::string* why) const
     for (const Json& v : rules.array())
     {
         std::string reason;
-        const auto r = RuleParser::fromJson(v, &reason);
+        const auto read = RuleParser::fromJson(v, &reason);
 
-        if (!r || seen.count(r->id))
+        if (!read || seen.count(read->id))
         {
             if (why)
             {
-                *why = r ? "duplicate rule id " + r->id : reason;
+                *why = read ? "duplicate rule id " + read->id : reason;
             }
 
             return false;
         }
 
-        seen.insert(r->id);
-        parsed.push_back(*r);
+        seen.insert(read->id);
+        parsed.push_back(*read);
     }
 
     const auto before = loadRules();
@@ -1110,33 +1110,34 @@ Json MachineStore::compliance(TimePoint now) const
 
         for (std::size_t i = 0; i < rows.size(); ++i)
         {
-            const Row& r = rows[i];
-            const Finding f = RuleEngine::evaluate(rule, facts[i], r.groups);
-            pass += f.verdict == Verdict::Pass;
-            unknown += f.verdict == Verdict::Unknown;
+            const Row& row = rows[i];
+            const Finding finding = RuleEngine::evaluate(rule, facts[i], row.groups);
+            pass += finding.verdict == Verdict::Pass;
+            unknown += finding.verdict == Verdict::Unknown;
 
-            if (f.verdict != Verdict::Fail)
+            if (finding.verdict != Verdict::Fail)
             {
                 continue;
             }
 
-            Json m = Json().set("evidence", f.evidence).set("label", r.label).set("machine", r.id);
-            const auto e = exceptions.find({ rule.id, r.id });
-            fail += e == exceptions.end();
+            Json json = Json().set("evidence", finding.evidence).set("label", row.label).set("machine", row.id);
+            const auto found = exceptions.find({ rule.id, row.id });
+            fail += found == exceptions.end();
 
-            if (e == exceptions.end())
+            if (found == exceptions.end())
             {
-                failing.push(std::move(m));
+                failing.push(std::move(json));
             }
             else
             {
-                allowed.push(
-                    std::move(m.set("by", e->second.by).set("reason", e->second.reason).set("until", e->second.until)));
+                allowed.push(std::move(json.set("by", found->second.by)
+                                           .set("reason", found->second.reason)
+                                           .set("until", found->second.until)));
             }
         }
 
-        Json o;
-        o.set("excepted", std::int64_t(allowed.size()))
+        Json json;
+        json.set("excepted", std::int64_t(allowed.size()))
             .set("excepted_machines", std::move(allowed))
             .set("fail", fail)
             .set("failing", std::move(failing))
@@ -1144,7 +1145,7 @@ Json MachineStore::compliance(TimePoint now) const
             .set("pass", pass)
             .set("title", rule.title)
             .set("unknown", unknown);
-        out.push(std::move(o));
+        out.push(std::move(json));
     }
 
     Json result;

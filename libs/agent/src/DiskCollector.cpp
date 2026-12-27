@@ -57,8 +57,8 @@ std::optional<XmlElement> DiskCollector::rootDict(std::string_view plist)
 
 std::string DiskCollector::textOf(const XmlElement& dict, std::string_view key)
 {
-    const XmlElement* v = valueOf(dict, key);
-    return v && (v->name == "string" || v->name == "integer") ? v->text : std::string();
+    const XmlElement* element = valueOf(dict, key);
+    return element && (element->name == "string" || element->name == "integer") ? element->text : std::string();
 }
 
 // "\040" in /proc/self/mountinfo is a space.
@@ -147,33 +147,33 @@ std::vector<DiskCollector::Mount> DiskCollector::localMounts(std::string_view mo
 
     for (const std::string& line : Text::split(std::string(mountinfo), '\n'))
     {
-        const std::vector<std::string> f = Text::split(line, ' ');
-        const auto dash = std::ranges::find(f, "-");
+        const std::vector<std::string> parts = Text::split(line, ' ');
+        const auto dash = std::ranges::find(parts, "-");
 
-        if (f.size() < 6 || f.end() - dash < 3)
+        if (parts.size() < 6 || parts.end() - dash < 3)
         {
             continue;
         }
 
-        const Mount m
+        const Mount otherMount
         {
-            f[2],
+            parts[2],
             *(dash + 1),
             unescaped(*(dash + 2)),
-            unescaped(f[4])
+            unescaped(parts[4])
         };
 
         // a folder or a file of a volume mounted somewhere else, as containers have them, is not a volume; btrfs mounts
         // its parts that way
-        if (!kLocal.contains(m.type) || (f[3] != "/" && m.type != "btrfs"))
+        if (!kLocal.contains(otherMount.type) || (parts[3] != "/" && otherMount.type != "btrfs"))
         {
             continue;
         }
 
-        Mount& kept = byPool[poolOf(m)];
-        if (kept.at.empty() || m.at.size() < kept.at.size())
+        Mount& kept = byPool[poolOf(otherMount)];
+        if (kept.at.empty() || otherMount.at.size() < kept.at.size())
         {
-            kept = m;
+            kept = otherMount;
         }
     }
 
@@ -272,7 +272,7 @@ std::vector<std::string> DiskCollector::macDisks(std::string_view plist)
 
 DiskCollector::Disk DiskCollector::macDisk(const std::string& name, std::string_view plist)
 {
-    Disk d
+    Disk disk
     {
         name,
         {},
@@ -285,38 +285,38 @@ DiskCollector::Disk DiskCollector::macDisk(const std::string& name, std::string_
 
     if (!dict)
     {
-        return LinuxDisks::unknown(d, "output");
+        return LinuxDisks::unknown(disk, "output");
     }
 
     std::int64_t bytes = 0;
-    d.model = textOf(*dict, "MediaName");
+    disk.model = textOf(*dict, "MediaName");
 
     if (Text::toInt64(textOf(*dict, "TotalSize"), &bytes) && bytes > 0)
     {
-        d.sizeGb = double(bytes) / LinuxDisks::kGib;
+        disk.sizeGb = double(bytes) / LinuxDisks::kGib;
     }
 
     const std::string status = textOf(*dict, "SMARTStatus");
 
-    if (textOf(*dict, "VirtualOrPhysical") == "Virtual" || isVirtual(d.model))
+    if (textOf(*dict, "VirtualOrPhysical") == "Virtual" || isVirtual(disk.model))
     {
-        return LinuxDisks::unknown(d, "virtual");
+        return LinuxDisks::unknown(disk, "virtual");
     }
 
     if (status == "Verified")
     {
-        d.health = Health::Good;
+        disk.health = Health::Good;
     }
     else if (status == "Failing")
     {
-        d.health = Health::Failing;
+        disk.health = Health::Failing;
     }
     else
     {
-        d.reason = "unsupported";
+        disk.reason = "unsupported";
     }
 
-    return d;
+    return disk;
 }
 
 std::vector<DiskCollector::Disk> DiskCollector::mac(const Exec& exec)
@@ -332,9 +332,9 @@ std::vector<DiskCollector::Disk> DiskCollector::mac(const Exec& exec)
 
     for (const std::string& name : macDisks(list.output))
     {
-        const Outcome o = exec(tool, { "info", "-plist", name });
-        const std::string why = LinuxDisks::silent(o);
-        out.push_back(why.empty() ? macDisk(name, o.output)
+        const Outcome outcome = exec(tool, { "info", "-plist", name });
+        const std::string why = LinuxDisks::silent(outcome);
+        out.push_back(why.empty() ? macDisk(name, outcome.output)
                                   : LinuxDisks::unknown({ name, {}, 0, Health::Unknown, {} }, why));
     }
 
@@ -422,15 +422,15 @@ DiskReport DiskCollector::collect(const Cancelled& cancelled)
 #ifdef __linux__
     const auto space = [](const std::string& at, double* total, double* used)
     {
-        const auto s = base::SystemStats::disk(at);
+        const auto disk = base::SystemStats::disk(at);
 
-        if (!s.valid())
+        if (!disk.valid())
         {
             return false;
         }
 
-        *total = double(s.totalBytes) / LinuxDisks::kGib;
-        *used = double(s.usedBytes) / LinuxDisks::kGib;
+        *total = double(disk.totalBytes) / LinuxDisks::kGib;
+        *used = double(disk.usedBytes) / LinuxDisks::kGib;
         return true;
     };
 

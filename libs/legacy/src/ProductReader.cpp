@@ -10,20 +10,20 @@ namespace updraft::legacy
 
 std::optional<ProductState> ProductReader::read(const base::Json& o)
 {
-    ProductState p;
+    ProductState state;
 
-    if (!o.isObject() || !version(o["installed"], &p.installed) || !time(o["installed_at"], &p.installedAt) ||
-        !time(o["restart_asked"], &p.restartAsked) || !choices(o, &p))
+    if (!o.isObject() || !version(o["installed"], &state.installed) || !time(o["installed_at"], &state.installedAt) ||
+        !time(o["restart_asked"], &state.restartAsked) || !choices(o, &state))
     {
         return std::nullopt;
     }
 
-    p.installer = o["installer"].asString();
-    p.removing = o["removing"].asBool(false);
+    state.installer = o["installer"].asString();
+    state.removing = o["removing"].asBool(false);
 
     if (!o.contains("last"))
     {
-        return p;
+        return state;
     }
 
     const auto last = attempt(o["last"]);
@@ -33,17 +33,18 @@ std::optional<ProductState> ProductReader::read(const base::Json& o)
         return std::nullopt;
     }
 
-    p.last = *last;
-    return p;
+    state.last = *last;
+    return state;
 }
 
 std::optional<Attempt> ProductReader::attempt(const base::Json& l)
 {
     const auto result = Attempt::fromName(l["result"].asString());
-    std::optional<base::Version> v;
+    std::optional<base::Version> currentVersion;
     std::optional<base::TimePoint> at;
 
-    if (!result || !version(l["version"], &v) || !v || !time(l["at"], &at) || !at || !l["message"].isString())
+    if (!result || !version(l["version"], &currentVersion) || !currentVersion || !time(l["at"], &at) || !at ||
+        !l["message"].isString())
     {
         return std::nullopt;
     }
@@ -51,7 +52,7 @@ std::optional<Attempt> ProductReader::attempt(const base::Json& l)
     return Attempt
     {
         *result,
-        *v,
+        *currentVersion,
         *at,
         l["message"].asString()
     };
@@ -59,42 +60,42 @@ std::optional<Attempt> ProductReader::attempt(const base::Json& l)
 
 base::Json ProductReader::write(const ProductState& p)
 {
-    base::Json o = base::Json::Object{};
+    base::Json object = base::Json::Object{};
 
     if (p.installed)
     {
-        o.set("installed", p.installed->toString());
+        object.set("installed", p.installed->toString());
     }
 
     if (p.installedAt)
     {
-        o.set("installed_at", base::Time::toIso(*p.installedAt));
+        object.set("installed_at", base::Time::toIso(*p.installedAt));
     }
 
     if (p.restartAsked)
     {
-        o.set("restart_asked", base::Time::toIso(*p.restartAsked));
+        object.set("restart_asked", base::Time::toIso(*p.restartAsked));
     }
 
-    writeChoices(p, &o);
+    writeChoices(p, &object);
 
     if (!p.installer.empty())
     {
-        o.set("installer", p.installer);
+        object.set("installer", p.installer);
     }
 
     if (p.removing)
     {
-        o.set("removing", true);
+        object.set("removing", true);
     }
 
     if (p.last.result == Attempt::Result::None)
     {
-        return o;
+        return object;
     }
 
-    o.set("last", write(p.last));
-    return o;
+    object.set("last", write(p.last));
+    return object;
 }
 
 bool ProductReader::choices(const base::Json& o, ProductState* p)
@@ -117,15 +118,15 @@ bool ProductReader::choices(const base::Json& o, ProductState* p)
         return true;
     }
 
-    std::optional<base::Version> v;
+    std::optional<base::Version> currentVersion;
     Later later;
 
-    if (!version(o["later"]["version"], &v) || !v || !time(o["later"]["at"], &later.at))
+    if (!version(o["later"]["version"], &currentVersion) || !currentVersion || !time(o["later"]["at"], &later.at))
     {
         return false;
     }
 
-    later.version = *v;
+    later.version = *currentVersion;
     p->later = later;
     return true;
 }

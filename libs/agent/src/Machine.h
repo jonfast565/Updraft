@@ -32,9 +32,9 @@ public:
     {
         DWORD value = 0;
         DWORD size = sizeof value;
-        const LSTATUS r = RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr,
-                                       &value, &size);
-        return r == ERROR_SUCCESS ? std::optional<std::int64_t>(value) : std::nullopt;
+        const LSTATUS status = RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY,
+                                            nullptr, &value, &size);
+        return status == ERROR_SUCCESS ? std::optional<std::int64_t>(value) : std::nullopt;
     }
 
     static std::string text(const wchar_t* key, const wchar_t* name); // short plain text, "" for anything else

@@ -88,11 +88,11 @@ void SortingForm::begin(Kind kind, const QString& id)
 void SortingForm::fill()
 {
     const std::string id = m_id.toStdString();
-    const auto& c = m_store->catalog();
+    const auto& catalog = m_store->catalog();
 
     if (m_kind == Software)
     {
-        if (const auto* one = c.category(id))
+        if (const auto* one = catalog.category(id))
         {
             m_name = q(one->name);
             m_parent = q(one->parent);
@@ -101,7 +101,7 @@ void SortingForm::fill()
 
     if (m_kind == Collection)
     {
-        if (const auto it = at(c.collections, id); it != c.collections.end())
+        if (const auto it = at(catalog.collections, id); it != catalog.collections.end())
         {
             m_name = q(it->name);
             m_summary = q(it->summary);
@@ -124,10 +124,10 @@ void SortingForm::fill()
         return;
     }
 
-    if (const auto* g = m_core->sorting()->groups().find(id))
+    if (const auto* found = m_core->sorting()->groups().find(id))
     {
-        m_name = q(g->name);
-        m_where = q(g->where);
+        m_name = q(found->name);
+        m_where = q(found->where);
     }
 }
 
@@ -162,17 +162,17 @@ QString SortingForm::title() const
 
 bool SortingForm::taken(const QString& id) const
 {
-    const std::string s = id.toStdString();
+    const std::string text = id.toStdString();
     switch (m_kind)
     {
     case Software:
-        return m_store->catalog().category(s);
+        return m_store->catalog().category(text);
     case Collection:
-        return has(m_store->catalog().collections, s);
+        return has(m_store->catalog().collections, text);
     case Machines:
-        return has(m_core->sorting()->categories().all(), s);
+        return has(m_core->sorting()->categories().all(), text);
     default:
-        return m_core->sorting()->groups().find(s);
+        return m_core->sorting()->groups().find(text);
     }
 }
 
@@ -411,14 +411,14 @@ QVariantList SortingForm::loose() const
 
 QString SortingForm::valueProblem(const QString& name) const
 {
-    const std::string s = name.trimmed().toStdString();
+    const std::string trimmed = name.trimmed().toStdString();
 
-    if (s.empty())
+    if (trimmed.empty())
     {
         return {};
     }
 
-    if (!MachineCategories::validName(s))
+    if (!MachineCategories::validName(trimmed))
     {
         return tr("One line of at most %1 characters.").arg(int(MachineCategories::kMaxNameChars));
     }
@@ -570,7 +570,7 @@ Json SortingForm::groupList(std::string* why) const
 
 CatalogStore::Edit SortingForm::edit() const
 {
-    CatalogStore::Edit e;
+    CatalogStore::Edit edit;
     Json change = Json()
                       .set("do", m_kind == Software ? "category" : "collection")
                       .set("id", freshId().toStdString())
@@ -598,9 +598,9 @@ CatalogStore::Edit SortingForm::edit() const
         change.set("packages", std::move(packages));
     }
 
-    e.changes.add(std::move(change));
+    edit.changes.add(std::move(change));
 
-    e.question =
+    edit.question =
     {
         tr("Approve “%1”").arg(m_name.trimmed()),
         tr("The catalogue with this change."),
@@ -608,7 +608,7 @@ CatalogStore::Edit SortingForm::edit() const
         tr("Approve")
     };
 
-    return e;
+    return edit;
 }
 
 QString SortingForm::whyNot(ConsoleCore* core, const CatalogStore* store, Kind kind)

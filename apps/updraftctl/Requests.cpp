@@ -35,17 +35,17 @@ Requests::Make Requests::limited(const char* method)
 {
     return [method](const std::vector<std::string>& pos, const auto&)
     {
-        Request r
+        Request request
         {
             method
         };
 
         if (pos.size() > 1)
         {
-            r.params.set("limit", toInt(pos[1]));
+            request.params.set("limit", toInt(pos[1]));
         }
 
-        return std::optional<Request>(r);
+        return std::optional<Request>(request);
     };
 }
 
@@ -58,19 +58,19 @@ Requests::Make Requests::product(const char* method)
             return std::nullopt;
         }
 
-        Request r
+        Request request
         {
             method
         };
 
-        r.params.set("product", pos[1]);
+        request.params.set("product", pos[1]);
 
         if (pos.size() > 2)
         {
-            r.params.set("version", pos[2]);
+            request.params.set("version", pos[2]);
         }
 
-        return r;
+        return request;
     };
 }
 
@@ -83,7 +83,7 @@ Requests::Make Requests::work(const char* method)
             return std::nullopt;
         }
 
-        Request r
+        Request request
         {
             method
         };
@@ -96,14 +96,14 @@ Requests::Make Requests::work(const char* method)
         const bool number = std::ranges::all_of(pos[1], matches);
         if (number)
         {
-            r.params.set("job", toInt(pos[1]));
+            request.params.set("job", toInt(pos[1]));
         }
         else
         {
-            r.params.set("command", pos[1]);
+            request.params.set("command", pos[1]);
         }
 
-        return r;
+        return request;
     };
 }
 
@@ -148,13 +148,13 @@ const std::map<std::string, Requests::Make>& Requests::table()
                     return std::nullopt;
                 }
 
-                Request r
+                Request request
                 {
                     "install"
                 };
 
-                r.params.set("product", pos[1]).set("version", pos[2]);
-                return r;
+                request.params.set("product", pos[1]).set("version", pos[2]);
+                return request;
             }
         },
         {
@@ -174,13 +174,13 @@ const std::map<std::string, Requests::Make>& Requests::table()
                     return std::nullopt;
                 }
 
-                Request r
+                Request request
                 {
                     "cancel"
                 };
 
-                r.params.set("job", toInt(pos[1]));
-                return r;
+                request.params.set("job", toInt(pos[1]));
+                return request;
             }
         },
         {
@@ -203,16 +203,16 @@ const std::map<std::string, Requests::Make>& Requests::table()
             "approve",
             [](const std::vector<std::string>& pos, const base::CommandLine& p) -> std::optional<Request>
             {
-                auto r = product("approve")(pos, p);
+                auto currentProduct = product("approve")(pos, p);
 
-                if (r)
+                if (currentProduct)
                 {
-                    r->params.set("when", p.isSet("at")        ? p.value("at")
-                                          : p.isSet("tonight") ? std::string("window")
-                                                               : std::string("now"));
+                    currentProduct->params.set("when", p.isSet("at")        ? p.value("at")
+                                                       : p.isSet("tonight") ? std::string("window")
+                                                                            : std::string("now"));
                 }
 
-                return r;
+                return currentProduct;
             }
         },
         {
@@ -232,13 +232,13 @@ const std::map<std::string, Requests::Make>& Requests::table()
                     return std::nullopt;
                 }
 
-                Request r
+                Request request
                 {
                     "postponeRestart"
                 };
 
-                r.params.set("minutes", toInt(pos[1]));
-                return r;
+                request.params.set("minutes", toInt(pos[1]));
+                return request;
             }
         },
     };

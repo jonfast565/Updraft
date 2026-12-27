@@ -326,8 +326,8 @@ OpOutcome opServiceInstall(OpEnv& env, const OpArgs& a)
         return windowsServiceInstall(env, name, command, start, desc, account);
     }
 
-    const Svc::Paths p = Svc::paths(env, name, user);
-    const bool first = !base::Fs::existsAny(p.file);
+    const Svc::Paths paths = Svc::paths(env, name, user);
+    const bool first = !base::Fs::existsAny(paths.file);
     std::string text;
 
     if (env.os == "linux")
@@ -359,13 +359,13 @@ OpOutcome opServiceInstall(OpEnv& env, const OpArgs& a)
         }
     }
 
-    OpOutcome r = JournaledFile::write(env, "ServiceInstall", p.file, text, 0644);
-    if (!r.ok || r.crash)
+    OpOutcome outcome = JournaledFile::write(env, "ServiceInstall", paths.file, text, 0644);
+    if (!outcome.ok || outcome.crash)
     {
-        return r;
+        return outcome;
     }
 
-    env.logInstall("service", name, p.scope);
+    env.logInstall("service", name, paths.scope);
 
     if (env.os == "linux")
     {
@@ -387,24 +387,24 @@ OpOutcome windowsServiceRemove(OpEnv& env, const std::string& name)
 
     if (Reg::sandboxed(env))
     {
-        Reg c;
+        Reg reg;
 
-        if (!c.open(env, &err))
+        if (!reg.open(env, &err))
         {
             return OpOutcome::fail(err);
         }
 
-        if (!c.keyExists(key))
+        if (!reg.keyExists(key))
         {
             return {};
         }
 
-        if (!env.record("ServiceRemove", { name }, c.treeUndo(key)))
+        if (!env.record("ServiceRemove", { name }, reg.treeUndo(key)))
         {
             return env.abortOutcome();
         }
 
-        if (!c.removeTree(key, &err))
+        if (!reg.removeTree(key, &err))
         {
             return OpOutcome::fail(err);
         }
@@ -543,7 +543,7 @@ OpOutcome serviceControl(OpEnv& env, const std::string& name, bool user, bool st
         return linuxServiceStop(env, name, user);
     }
 
-    const SystemRules::Command c = controlCommand(env, name, verb, user);
+    const SystemRules::Command command = controlCommand(env, name, verb, user);
 
     if (!env.record(start ? "ServiceStart" : "ServiceStop", { name }, {}, true))
     {
@@ -551,7 +551,7 @@ OpOutcome serviceControl(OpEnv& env, const std::string& name, bool user, bool st
     }
 
     std::string err;
-    if (!SystemCommand::run(c.front(), { c.begin() + 1, c.end() }, &err))
+    if (!SystemCommand::run(command.front(), { command.begin() + 1, command.end() }, &err))
     {
         // launch_daemon reads its jobs when Haiku starts: until then it does not know a new one
         if (env.os != "haiku" || !Text::contains(err, "Name not found"))
@@ -574,13 +574,13 @@ OpOutcome serviceControl(OpEnv& env, const std::string& name, bool user, bool st
 
 FirewallRule ruleFromJson(const Json& o)
 {
-    FirewallRule r;
-    r.name = o["name"].asString();
-    r.program = o["program"].asString();
+    FirewallRule rule;
+    rule.name = o["name"].asString();
+    rule.program = o["program"].asString();
     const double port = o["port"].asNumber(0); // QJsonValue::toInt: a whole number in range, else 0
-    r.port = port == std::trunc(port) && port >= -2147483648.0 && port <= 2147483647.0 ? int(port) : 0;
-    r.proto = o["proto"].isString() ? o["proto"].asString() : "tcp";
-    return r;
+    rule.port = port == std::trunc(port) && port >= -2147483648.0 && port <= 2147483647.0 ? int(port) : 0;
+    rule.proto = o["proto"].isString() ? o["proto"].asString() : "tcp";
+    return rule;
 }
 
 std::string firewallFile(const OpEnv& env, const std::string& name)
@@ -643,7 +643,7 @@ OpOutcome opFirewallAllow(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail(why);
     }
 
-    const FirewallRule r
+    const FirewallRule rule
     {
         name,
         program,
@@ -654,14 +654,14 @@ OpOutcome opFirewallAllow(OpEnv& env, const OpArgs& a)
     Json rec = Json::Object{};
     rec.set("name", name).set("program", program).set("port", double(port)).set("proto", proto).set("os", env.os);
 
-    OpOutcome w = JournaledFile::write(env, "FirewallAllow", firewallFile(env, name), Svc::record(rec), 0644);
-    if (!w.ok)
+    OpOutcome written = JournaledFile::write(env, "FirewallAllow", firewallFile(env, name), Svc::record(rec), 0644);
+    if (!written.ok)
     {
-        return w;
+        return written;
     }
 
     std::string note;
-    const Commands add = SystemRules::firewallAdd(env.os, r, &note);
+    const Commands add = SystemRules::firewallAdd(env.os, rule, &note);
 
     if (!note.empty())
     {
@@ -672,11 +672,11 @@ OpOutcome opFirewallAllow(OpEnv& env, const OpArgs& a)
     {
         Svc::describe(env, add);
     }
-    else if (OpOutcome n =
-                 Svc::runNative(env, "FirewallAllow", name, add, SystemRules::firewallRemove(env.os, r), true);
-             !n.ok)
+    else if (OpOutcome outcome =
+                 Svc::runNative(env, "FirewallAllow", name, add, SystemRules::firewallRemove(env.os, rule), true);
+             !outcome.ok)
     {
-        return n;
+        return outcome;
     }
 
     env.logInstall("firewall", name, rec.dump());
@@ -698,21 +698,21 @@ OpOutcome opFirewallRemove(OpEnv& env, const OpArgs& a)
     }
 
     const std::string file = firewallFile(env, name);
-    FirewallRule r;
-    r.name = name;
+    FirewallRule rule;
+    rule.name = name;
 
     if (const auto text = base::Fs::readFile(file, 1 << 20))
     {
-        r = ruleFromJson(Svc::parseObject(*text));
+        rule = ruleFromJson(Svc::parseObject(*text));
     }
 
     if (!Reg::sandboxed(env))
     {
-        if (OpOutcome n =
-                Svc::runNative(env, "FirewallRemove", name, SystemRules::firewallRemove(env.os, r), {}, false);
-            !n.ok)
+        if (OpOutcome outcome =
+                Svc::runNative(env, "FirewallRemove", name, SystemRules::firewallRemove(env.os, rule), {}, false);
+            !outcome.ok)
         {
-            return n;
+            return outcome;
         }
     }
 
@@ -721,31 +721,31 @@ OpOutcome opFirewallRemove(OpEnv& env, const OpArgs& a)
 
 TaskFiles taskFiles(const OpEnv& env, const std::string& name, bool user)
 {
-    TaskFiles f;
-    f.service = Svc::paths(env, name, user).file;
+    TaskFiles files;
+    files.service = Svc::paths(env, name, user).file;
 
     if (env.os == "linux")
     {
-        f.timer = f.service.substr(0, f.service.size() - 8) + ".timer"; // ".service"
+        files.timer = files.service.substr(0, files.service.size() - 8) + ".timer"; // ".service"
     }
 
-    return f;
+    return files;
 }
 
 Commands systemctl(bool user, std::initializer_list<std::string> words)
 {
-    SystemRules::Command c
+    SystemRules::Command command
     {
         "systemctl"
     };
 
     if (user)
     {
-        c.push_back("--user");
+        command.push_back("--user");
     }
 
-    c.insert(c.end(), words);
-    return { c };
+    command.insert(command.end(), words);
+    return { command };
 }
 
 Commands taskActivate(const std::string& os, const std::string& name, bool user, const TaskFiles& f)
@@ -760,10 +760,10 @@ Commands taskActivate(const std::string& os, const std::string& name, bool user,
         return { { "launchctl", "load", "-w", f.service } };
     }
 
-    Commands c = systemctl(user, { "daemon-reload" });
+    Commands commands = systemctl(user, { "daemon-reload" });
     const Commands enable = systemctl(user, { "enable", "--now", name + ".timer" });
-    c.insert(c.end(), enable.begin(), enable.end());
-    return c;
+    commands.insert(commands.end(), enable.begin(), enable.end());
+    return commands;
 }
 
 Commands taskDeactivate(const std::string& os, const std::string& name, bool user, const TaskFiles& f)
@@ -786,10 +786,11 @@ OpOutcome writeTaskFiles(OpEnv& env, const TaskDef& t, const TaskFiles& f)
 {
     if (env.os == "linux")
     {
-        OpOutcome w = JournaledFile::write(env, "ScheduledTask", f.service, SystemRules::systemdTaskService(t), 0644);
-        if (!w.ok)
+        OpOutcome outcome =
+            JournaledFile::write(env, "ScheduledTask", f.service, SystemRules::systemdTaskService(t), 0644);
+        if (!outcome.ok)
         {
-            return w;
+            return outcome;
         }
 
         return JournaledFile::write(env, "ScheduledTask", f.timer, SystemRules::systemdTaskTimer(t), 0644);
@@ -855,11 +856,11 @@ OpOutcome opScheduledTask(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail("invalid task name '" + name + "'");
     }
 
-    TaskDef t;
+    TaskDef def;
 
-    if (OpOutcome o = taskDef(a, env.path(a.a[1]), &t); !o.ok)
+    if (OpOutcome outcome = taskDef(a, env.path(a.a[1]), &def); !outcome.ok)
     {
-        return o;
+        return outcome;
     }
 
     if (env.os == "haiku")
@@ -874,41 +875,42 @@ OpOutcome opScheduledTask(OpEnv& env, const OpArgs& a)
 
     Json rec = Json::Object{};
     rec.set("name", name)
-        .set("command", t.command)
-        .set("args", t.args)
-        .set("trigger", t.trigger)
-        .set("at", t.at)
-        .set("user", t.user)
+        .set("command", def.command)
+        .set("args", def.args)
+        .set("trigger", def.trigger)
+        .set("at", def.at)
+        .set("user", def.user)
         .set("os", env.os);
-    OpOutcome w = JournaledFile::write(env, "ScheduledTask", Svc::rulesDir(env) + "/task-" + name + ".json",
-                                       Svc::record(rec), 0644);
+    OpOutcome written = JournaledFile::write(env, "ScheduledTask", Svc::rulesDir(env) + "/task-" + name + ".json",
+                                             Svc::record(rec), 0644);
 
-    if (!w.ok)
+    if (!written.ok)
     {
-        return w;
+        return written;
     }
 
-    const TaskFiles f = taskFiles(env, name, t.user);
+    const TaskFiles files = taskFiles(env, name, def.user);
 
-    if (w = writeTaskFiles(env, t, f); !w.ok)
+    if (written = writeTaskFiles(env, def, files); !written.ok)
     {
-        return w;
+        return written;
     }
 
-    const Commands on = env.os == "windows" ? SystemRules::windowsTaskCreate(t) : taskActivate(env.os, name, t.user, f);
+    const Commands on =
+        env.os == "windows" ? SystemRules::windowsTaskCreate(def) : taskActivate(env.os, name, def.user, files);
     if (Reg::sandboxed(env))
     {
         Svc::describe(env, on);
     }
-    else if (OpOutcome n =
-                 Svc::runNative(env, "ScheduledTask", name, on, taskDeactivate(env.os, name, t.user, f), true);
-             !n.ok)
+    else if (OpOutcome outcome =
+                 Svc::runNative(env, "ScheduledTask", name, on, taskDeactivate(env.os, name, def.user, files), true);
+             !outcome.ok)
     {
-        return n;
+        return outcome;
     }
 
     Json meta = Json::Object{};
-    meta.set("os", env.os).set("user", t.user).set("file", f.service);
+    meta.set("os", env.os).set("user", def.user).set("file", files.service);
     env.logInstall("task", name, meta.dump());
     return {};
 }
@@ -928,28 +930,28 @@ OpOutcome opScheduledTaskRemove(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail(why);
     }
 
-    const TaskFiles f = taskFiles(env, name, user);
+    const TaskFiles files = taskFiles(env, name, user);
 
     if (!Reg::sandboxed(env))
     {
-        if (OpOutcome n =
-                Svc::runNative(env, "ScheduledTaskRemove", name, taskDeactivate(env.os, name, user, f), {}, false);
-            !n.ok)
+        if (OpOutcome outcome =
+                Svc::runNative(env, "ScheduledTaskRemove", name, taskDeactivate(env.os, name, user, files), {}, false);
+            !outcome.ok)
         {
-            return n;
+            return outcome;
         }
     }
 
-    for (const std::string& p : { f.timer, f.service, Svc::rulesDir(env) + "/task-" + name + ".json" })
+    for (const std::string& p : { files.timer, files.service, Svc::rulesDir(env) + "/task-" + name + ".json" })
     {
         if (p.empty())
         {
             continue;
         }
 
-        if (OpOutcome o = Svc::removeFile(env, "ScheduledTaskRemove", p); !o.ok || o.crash)
+        if (OpOutcome outcome = Svc::removeFile(env, "ScheduledTaskRemove", p); !outcome.ok || outcome.crash)
         {
-            return o;
+            return outcome;
         }
     }
 
@@ -978,13 +980,13 @@ void replayService(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, boo
     }
 
     const bool user = e.meta == "user";
-    const OpOutcome r = env.os == "linux" && Svc::validName(e.target)
-                            ? Svc::runNative(env, "Uninstall", e.target,
-                                             { systemctl({ "disable", "--now", e.target }, user) }, {}, false)
-                            : serviceControl(env, e.target, user, false);
-    if (!r.ok)
+    const OpOutcome outcome = env.os == "linux" && Svc::validName(e.target)
+                                  ? Svc::runNative(env, "Uninstall", e.target,
+                                                   { systemctl({ "disable", "--now", e.target }, user) }, {}, false)
+                                  : serviceControl(env, e.target, user, false);
+    if (!outcome.ok)
     {
-        warnings.push_back("could not stop service " + e.target + ": " + r.error);
+        warnings.push_back("could not stop service " + e.target + ": " + outcome.error);
     }
 }
 
@@ -996,10 +998,10 @@ void replayFirewall(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bo
     }
 
     const Commands off = SystemRules::firewallRemove(env.os, ruleFromJson(Svc::parseObject(e.meta)));
-    const OpOutcome r = Svc::runNative(env, "Uninstall", e.target, off, {}, false);
-    if (!r.ok)
+    const OpOutcome outcome = Svc::runNative(env, "Uninstall", e.target, off, {}, false);
+    if (!outcome.ok)
     {
-        warnings.push_back("could not remove firewall rule " + e.target + ": " + r.error);
+        warnings.push_back("could not remove firewall rule " + e.target + ": " + outcome.error);
     }
 }
 
@@ -1010,15 +1012,15 @@ void replayTask(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool&)
         return;
     }
 
-    const Json m = Svc::parseObject(e.meta);
-    TaskFiles f;
-    f.service = m["file"].asString();
+    const Json object = Svc::parseObject(e.meta);
+    TaskFiles files;
+    files.service = object["file"].asString();
 
-    const OpOutcome r =
-        Svc::runNative(env, "Uninstall", e.target, taskDeactivate(env.os, e.target, m["user"].asBool(), f), {}, false);
-    if (!r.ok)
+    const OpOutcome outcome = Svc::runNative(
+        env, "Uninstall", e.target, taskDeactivate(env.os, e.target, object["user"].asBool(), files), {}, false);
+    if (!outcome.ok)
     {
-        warnings.push_back("could not deactivate task " + e.target + ": " + r.error);
+        warnings.push_back("could not deactivate task " + e.target + ": " + outcome.error);
     }
 }
 

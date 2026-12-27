@@ -10,9 +10,9 @@ using namespace platinum;
 ScrollBar::ScrollBar(WindowPtr window, ControlHandle inside, std::function<void()> moved)
     : m_moved(std::move(moved))
 {
-    const Rect r = { 0, 0, 100, kWidth };
+    const Rect rect = { 0, 0, 100, kWidth };
     const unsigned char none[] = { 0 };
-    m_bar = platinum::control(window, r, none, 0, 0, kLiveScrollBar, long(this));
+    m_bar = platinum::control(window, rect, none, 0, 0, kLiveScrollBar, long(this));
     EmbedControl(m_bar, inside);
 }
 

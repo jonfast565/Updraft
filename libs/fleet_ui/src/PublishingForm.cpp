@@ -58,9 +58,14 @@ void PublishingForm::setServer(const QString& address)
 
 void PublishingForm::fill()
 {
-    const Destination d = m_publishing ? m_publishing->destination() : Destination{};
-    m_kind = d.kind;
-    m_texts = { q(d.folder), q(d.path), q(d.repo), q(d.branch), q(d.api) };
+    const Destination destination = m_publishing ? m_publishing->destination() : Destination{};
+    m_kind = destination.kind;
+
+    m_texts =
+    {
+        q(destination.folder), q(destination.path), q(destination.repo), q(destination.branch), q(destination.api)
+    };
+
     m_touched.clear();
     m_edited = false;
     emit changed();
@@ -108,57 +113,57 @@ void PublishingForm::say(const QString& text, Tone tone)
 
 Destination PublishingForm::entered() const
 {
-    Destination d;
-    d.kind = m_kind;
-    d.server = m_server.toStdString();
-    d.folder = folder().toStdString();
-    d.path = path().trimmed().toStdString();
-    d.repo = repo().trimmed().toStdString();
-    d.branch = branch().trimmed().toStdString();
-    d.api = api().trimmed().toStdString();
+    Destination destination;
+    destination.kind = m_kind;
+    destination.server = m_server.toStdString();
+    destination.folder = folder().toStdString();
+    destination.path = path().trimmed().toStdString();
+    destination.repo = repo().trimmed().toStdString();
+    destination.branch = branch().trimmed().toStdString();
+    destination.api = api().trimmed().toStdString();
 
-    while (d.api.ends_with('/'))
+    while (destination.api.ends_with('/'))
     {
-        d.api.pop_back();
+        destination.api.pop_back();
     }
 
-    return d;
+    return destination;
 }
 
 // The publisher's own check, with the other fields filled in well: so it can only be about this one.
 QString PublishingForm::problemOf(Field field) const
 {
     const Destination mine = entered();
-    Destination d;
-    d.kind = field == FolderField ? Kind::Folder : Kind::GitHub;
-    d.repo = "acme/policy";
+    Destination destination;
+    destination.kind = field == FolderField ? Kind::Folder : Kind::GitHub;
+    destination.repo = "acme/policy";
 
     if (field == FolderField)
     {
-        d.folder = mine.folder;
+        destination.folder = mine.folder;
     }
 
     if (field == PathField)
     {
-        d.path = mine.path;
+        destination.path = mine.path;
     }
 
     if (field == RepoField)
     {
-        d.repo = mine.repo;
+        destination.repo = mine.repo;
     }
 
     if (field == BranchField)
     {
-        d.branch = mine.branch;
+        destination.branch = mine.branch;
     }
 
     if (field == ApiField)
     {
-        d.api = mine.api;
+        destination.api = mine.api;
     }
 
-    return q(d.problem());
+    return q(destination.problem());
 }
 
 QStringList PublishingForm::problems() const
@@ -175,8 +180,8 @@ QStringList PublishingForm::problems() const
 
 QString PublishingForm::tokenProblem(const QString& token) const
 {
-    const QString t = token.trimmed();
-    return t.isEmpty() || KeyRing::isToken(t.toStdString()) ? QString() : tr("That isn't a token.");
+    const QString trimmed = token.trimmed();
+    return trimmed.isEmpty() || KeyRing::isToken(trimmed.toStdString()) ? QString() : tr("That isn't a token.");
 }
 
 QString PublishingForm::tokenHint() const
@@ -208,9 +213,9 @@ QString PublishingForm::now() const
 
 void PublishingForm::chooseFolder()
 {
-    if (const QString f = m_pick(folder()); !f.isEmpty())
+    if (const QString pick = m_pick(folder()); !pick.isEmpty())
     {
-        setFolder(f);
+        setFolder(pick);
     }
 }
 
@@ -221,20 +226,21 @@ void PublishingForm::save(const QString& token)
         return;
     }
 
-    const Destination d = entered();
+    const Destination destination = entered();
 
     const std::string secret = token.trimmed().toStdString();
     std::string why;
-    if (d.kind == Kind::GitHub && !secret.empty() && !KeyRing::shared().saveGithubToken(d.api, secret, &why))
+    if (destination.kind == Kind::GitHub && !secret.empty() &&
+        !KeyRing::shared().saveGithubToken(destination.api, secret, &why))
     {
         return say(q(why), Tone::Danger);
     }
 
     emit wiped();
     m_edited = false;
-    m_publishing->setDestination(d);
+    m_publishing->setDestination(destination);
 
-    if (d.kind == Kind::None)
+    if (destination.kind == Kind::None)
     {
         return say(tr("Saved. You publish approved policies yourself."), Tone::Success);
     }

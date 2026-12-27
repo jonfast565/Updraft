@@ -99,17 +99,17 @@ public:
     template <typename T>
     static T takeFirst(std::vector<T>& list)
     {
-        T v = std::move(list.front());
+        T moved = std::move(list.front());
         list.erase(list.begin());
-        return v;
+        return moved;
     }
 
     template <typename T>
     static T takeLast(std::vector<T>& list)
     {
-        T v = std::move(list.back());
+        T moved = std::move(list.back());
         list.pop_back();
-        return v;
+        return moved;
     }
 
     template <typename T>

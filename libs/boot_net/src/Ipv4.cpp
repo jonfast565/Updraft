@@ -27,8 +27,8 @@ std::optional<std::uint32_t> Ipv4::parse(std::string_view dotted)
         const std::string_view digits = dotted.substr(0, end);
         unsigned value = 0;
 
-        const auto r = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-        if (r.ptr != digits.data() + digits.size() || value > 255 || (digits.size() > 1 && digits[0] == '0'))
+        const auto result = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        if (result.ptr != digits.data() + digits.size() || value > 255 || (digits.size() > 1 && digits[0] == '0'))
         {
             return std::nullopt;
         }

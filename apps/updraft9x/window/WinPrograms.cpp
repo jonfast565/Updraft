@@ -70,11 +70,11 @@ std::string WinPrograms::called(const std::string& file)
 
 Program WinPrograms::made(std::string id, std::string name, std::string window)
 {
-    Program p;
-    p.id = std::move(id);
-    p.name = std::move(name);
-    p.window = std::move(window);
-    return p;
+    Program program;
+    program.id = std::move(id);
+    program.name = std::move(name);
+    program.window = std::move(window);
+    return program;
 }
 
 std::vector<WinPrograms::Window> WinPrograms::windows()
@@ -114,9 +114,9 @@ bool WinPrograms::mine(HANDLE process)
 
 bool WinPrograms::sixteenBit(const std::string& file)
 {
-    std::FILE* f = std::fopen(file.c_str(), "rb");
+    std::FILE* otherFile = std::fopen(file.c_str(), "rb");
 
-    if (!f)
+    if (!otherFile)
     {
         return true; // unknown: it is only asked
     }
@@ -124,11 +124,11 @@ bool WinPrograms::sixteenBit(const std::string& file)
     char dos[64] = "";
     char kind[2] = "";
     std::uint32_t at = 0;
-    const bool read = std::fread(dos, 1, sizeof dos, f) == sizeof dos;
+    const bool read = std::fread(dos, 1, sizeof dos, otherFile) == sizeof dos;
     std::memcpy(&at, dos + 60, sizeof at);
-    const bool pe = read && std::fseek(f, long(at), SEEK_SET) == 0 && std::fread(kind, 1, 2, f) == 2 &&
+    const bool pe = read && std::fseek(otherFile, long(at), SEEK_SET) == 0 && std::fread(kind, 1, 2, otherFile) == 2 &&
                     kind[0] == 'P' && kind[1] == 'E';
-    std::fclose(f);
+    std::fclose(otherFile);
     return !pe;
 }
 
@@ -197,18 +197,18 @@ bool WinPrograms::fromProcesses(std::vector<Program>* out)
 
         const auto title = titles.find(e.th32ProcessID);
         const bool asks = title != titles.end();
-        Program p = made(id(e.th32ProcessID, base(e.szExeFile), process), called(e.szExeFile),
-                         asks ? title->second : "(in the background)");
-        p.bytes = memoryOf(process);
-        p.asks = asks;
-        p.force = NtSystem::version() > 0 || !sixteenBit(e.szExeFile);
+        Program program = made(id(e.th32ProcessID, base(e.szExeFile), process), called(e.szExeFile),
+                               asks ? title->second : "(in the background)");
+        program.bytes = memoryOf(process);
+        program.asks = asks;
+        program.force = NtSystem::version() > 0 || !sixteenBit(e.szExeFile);
 
-        if (!asks && !p.force)
+        if (!asks && !program.force)
         {
-            p.fixed = "It has no window to close, and this Windows cannot force it.";
+            program.fixed = "It has no window to close, and this Windows cannot force it.";
         }
 
-        out->push_back(std::move(p));
+        out->push_back(std::move(program));
     }
 
     CloseHandle(all);
@@ -258,10 +258,10 @@ std::vector<Program> WinPrograms::fromWindows()
             continue;
         }
 
-        Program p = made(id(w.process, "", process), w.title);
-        p.bytes = memoryOf(process);
-        p.force = true;
-        out.push_back(std::move(p));
+        Program program = made(id(w.process, "", process), w.title);
+        program.bytes = memoryOf(process);
+        program.force = true;
+        out.push_back(std::move(program));
     }
 
     return out;

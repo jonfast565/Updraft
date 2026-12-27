@@ -35,15 +35,15 @@ std::string Machine::text(const wchar_t* key, const wchar_t* name)
 
 LSTATUS Machine::keyStatus(const wchar_t* key)
 {
-    HKEY h = nullptr;
-    const LSTATUS r = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &h);
+    HKEY otherKey = nullptr;
+    const LSTATUS status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &otherKey);
 
-    if (r == ERROR_SUCCESS)
+    if (status == ERROR_SUCCESS)
     {
-        RegCloseKey(h);
+        RegCloseKey(otherKey);
     }
 
-    return r;
+    return status;
 }
 
 #endif

@@ -9,35 +9,35 @@ namespace updraft::agent
 
 uds::Files::Rights Access::wanted(Readers who, const base::Json& now)
 {
-    uds::Files::Rights r = of(now);
+    uds::Files::Rights rights = of(now);
 
     if (kWindows)
     {
         if (who != Readers::AsItIs)
         {
-            r.label = who == Readers::Admins ? kAdmins : kEveryone;
+            rights.label = who == Readers::Admins ? kAdmins : kEveryone;
         }
 
-        return r;
+        return rights;
     }
 
-    if (r.mode < 0)
+    if (rights.mode < 0)
     {
-        r.mode = 0644;
+        rights.mode = 0644;
     }
 
     if (who == Readers::Everyone)
     {
-        r.mode |= 0444;
+        rights.mode |= 0444;
     }
 
     if (who == Readers::Admins)
     {
-        r.mode = 0600;
-        r.owner = r.group = uds::Files::guarded() ? 0 : -1;
+        rights.mode = 0600;
+        rights.owner = rights.group = uds::Files::guarded() ? 0 : -1;
     }
 
-    return r;
+    return rights;
 }
 
 bool Access::fits(Readers who, const base::Json& now)

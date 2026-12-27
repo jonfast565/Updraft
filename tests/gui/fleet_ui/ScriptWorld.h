@@ -53,9 +53,9 @@ struct ScriptWorld
 
     static FleetServer::Options options()
     {
-        FleetServer::Options o;
-        o.adminToken = "admin";
-        return o;
+        FleetServer::Options currentOptions;
+        currentOptions.adminToken = "admin";
+        return currentOptions;
     }
 
     explicit ScriptWorld(const FleetServer::Options& o = options(), bool saveKey = true)
@@ -122,9 +122,9 @@ struct ScriptWorld
     {
         Json list = Json::Array{};
         list.push(entry);
-        const auto a =
+        const auto result =
             Fetch::run("POST", base().toStdString() + "/v1/report", "", Json().set("reports", std::move(list)).dump());
-        REQUIRE_MESSAGE((*Json::parse(a.body))["accepted"].asInt() == 1, a.body);
+        REQUIRE_MESSAGE((*Json::parse(result.body))["accepted"].asInt() == 1, result.body);
     }
 
     void machine(const std::string& id, const std::string& platform, const std::string& label,
@@ -178,32 +178,32 @@ struct ScriptWorld
 
     fleet::Command command(fleet::CommandAction action, const std::string& machine)
     {
-        fleet::Command c;
-        c.serial = ++serial;
-        c.id = "cmd-" + std::to_string(serial);
-        c.issued = base::Time::now() - std::chrono::minutes(1);
-        c.expires = base::Time::now() + std::chrono::hours(1);
-        c.action = action;
-        c.account = me.who.id();
+        fleet::Command currentCommand;
+        currentCommand.serial = ++serial;
+        currentCommand.id = "cmd-" + std::to_string(serial);
+        currentCommand.issued = base::Time::now() - std::chrono::minutes(1);
+        currentCommand.expires = base::Time::now() + std::chrono::hours(1);
+        currentCommand.action = action;
+        currentCommand.account = me.who.id();
 
         if (machine.empty())
         {
-            c.allMachines = true;
+            currentCommand.allMachines = true;
         }
         else
         {
-            c.machines = { machine };
+            currentCommand.machines = { machine };
         }
 
-        return c;
+        return currentCommand;
     }
 
     fleet::Command script(const std::string& interpreter, const std::string& body, const std::string& machine = kMac)
     {
-        fleet::Command c = command(fleet::CommandAction::RunScript, machine);
-        c.script.interpreter = interpreter;
-        c.script.body = body;
-        return c;
+        fleet::Command currentCommand = command(fleet::CommandAction::RunScript, machine);
+        currentCommand.script.interpreter = interpreter;
+        currentCommand.script.body = body;
+        return currentCommand;
     }
 
     // Reaches the server without this console having signed it.
@@ -225,9 +225,9 @@ struct ScriptWorld
             ran(c);
         }
 
-        const auto a =
+        const auto result =
             Fetch::run("POST", base().toStdString() + "/admin/commands", "admin", Operators::sign(c, me.who));
-        REQUIRE_MESSAGE(a.status == 200, a.body);
+        REQUIRE_MESSAGE(result.status == 200, result.body);
         return c.id;
     }
 
@@ -287,9 +287,9 @@ struct ScriptWorld
 
     static void type(QQuickWindow* in, const QString& field, const QString& text)
     {
-        QQuickItem* f = QuickLook::item(in, field);
-        REQUIRE_MESSAGE(f, qPrintable(field));
-        f->forceActiveFocus();
+        QQuickItem* item = QuickLook::item(in, field);
+        REQUIRE_MESSAGE(item, qPrintable(field));
+        item->forceActiveFocus();
         QTest::keyClick(in, Qt::Key_A, Qt::ControlModifier);
 
         for (const QChar c : text)

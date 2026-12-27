@@ -39,28 +39,29 @@ RolloutPlansConsole::RolloutPlansConsole(RolloutPlansWorld& world)
 
 rollout::Plan RolloutPlansConsole::version(const RolloutPlansWorld& world, const std::vector<std::string>& rings)
 {
-    rollout::Plan p = plans.fresh();
-    p.name = "acme-app 2.1.0 (stable)";
-    p.version = rollout::VersionChange{ "acme-app", "2.1.0", "stable", world.policyFile() };
-    p.rings.clear();
+    rollout::Plan plan = plans.fresh();
+    plan.name = "acme-app 2.1.0 (stable)";
+    plan.version = rollout::VersionChange{ "acme-app", "2.1.0", "stable", world.policyFile() };
+    plan.rings.clear();
 
     for (const std::string& r : rings)
     {
-        p.rings.push_back(*rollout::PlanCodec::ringFromText(r));
+        plan.rings.push_back(*rollout::PlanCodec::ringFromText(r));
     }
 
-    REQUIRE(plans.save(p));
+    REQUIRE(plans.save(plan));
     UPDRAFT_TRY(judged() && status().contains("Not started"), 10000);
-    return p;
+    return plan;
 }
 
 void RolloutPlansConsole::approve(const QString& key, const QString& reason)
 {
     UPDRAFT_TRY(judged(), 10000);
     said.clear();
-    const RolloutView& v = *plans.view(desk.chosen());
-    const auto verdict = *v.verdict();
-    const auto machines = publish::RingApproval::propose(v.plan, *v.seen, plans.inventory(), std::nullopt).machines;
+    const RolloutView& view = *plans.view(desk.chosen());
+    const auto verdict = *view.verdict();
+    const auto machines =
+        publish::RingApproval::propose(view.plan, *view.seen, plans.inventory(), std::nullopt).machines;
     plans.approveRing(desk.chosen(),
     {
         keys::KeyRef::file(key.toStdString()), reason, verdict.phaseName(), verdict.failures(), machines

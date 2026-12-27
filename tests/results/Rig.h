@@ -66,7 +66,7 @@ public:
 
     std::string onlyCommand() const // the newest one the server has
     {
-        const auto a = test::Fetch::run("GET", url() + "/admin/commands", "admin");
-        return (*base::Json::parse(a.body))["commands"][0]["id"].asString();
+        const auto result = test::Fetch::run("GET", url() + "/admin/commands", "admin");
+        return (*base::Json::parse(result.body))["commands"][0]["id"].asString();
     }
 };

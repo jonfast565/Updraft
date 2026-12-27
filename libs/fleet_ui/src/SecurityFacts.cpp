@@ -210,33 +210,34 @@ QString SecurityFacts::describe(const QString& fact, const QJsonObject& facts)
         }
     };
 
-    const QJsonValue v = facts.value(fact);
+    const QJsonValue value = facts.value(fact);
 
-    if (v.isUndefined())
+    if (value.isUndefined())
     {
         return QStringLiteral("Not reported");
     }
 
-    if (v.isDouble() && v.toDouble() >= 0)
+    if (value.isDouble() && value.toDouble() >= 0)
     {
         if (fact == u"os.last_boot")
         {
-            return ageText(std::min(v.toDouble(), 1e12));
+            return ageText(std::min(value.toDouble(), 1e12));
         }
 
         if (fact == u"os.updates_pending")
         {
-            return v.toDouble() < 1 ? QStringLiteral("None waiting")
-                                    : QStringLiteral("%1 waiting").arg(QLocale().toString(v.toDouble(), 'f', 0));
+            return value.toDouble() < 1
+                       ? QStringLiteral("None waiting")
+                       : QStringLiteral("%1 waiting").arg(QLocale().toString(value.toDouble(), 'f', 0));
         }
     }
 
     if (fact == u"os.updates_waiting" || fact == u"os.updates_held")
     {
-        return namesText(v.toString());
+        return namesText(value.toString());
     }
 
-    const auto it = words.constFind(v.toString());
+    const auto it = words.constFind(value.toString());
     return it == words.constEnd() ? unknownText(facts.value(fact + QStringLiteral(".reason")).toString()) : *it;
 }
 

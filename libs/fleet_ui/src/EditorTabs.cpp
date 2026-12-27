@@ -21,9 +21,9 @@ QString EditorTabs::patterns()
     {
         for (const std::string& e : d.extensions)
         {
-            if (const QString p = QStringLiteral("*.") + QString::fromStdString(e); !out.contains(p))
+            if (const QString text = QStringLiteral("*.") + QString::fromStdString(e); !out.contains(text))
             {
-                out << p;
+                out << text;
             }
         }
     }
@@ -47,24 +47,24 @@ EditorTabs::EditorTabs(ConsoleCore* core, const QString& draftsDir, QObject* par
 
 ScriptEditorDesk* EditorTabs::make()
 {
-    auto* d = new ScriptEditorDesk(m_core, m_draftsDir);
-    ScriptSource* s = d->source();
-    auto taken = [this, d](const QString& path)
+    auto* scriptEditorDesk = new ScriptEditorDesk(m_core, m_draftsDir);
+    ScriptSource* source = scriptEditorDesk->source();
+    auto taken = [this, scriptEditorDesk](const QString& path)
     {
-        return isOpen(path, d);
+        return isOpen(path, scriptEditorDesk);
     };
 
-    s->setTaken(std::move(taken));
-    connect(s, &ScriptSource::changed, this, &EditorTabs::renamed);
-    connect(s, &ScriptSource::recentChanged, this, &EditorTabs::recentChanged);
-    auto onFreed = [this, d]
+    source->setTaken(std::move(taken));
+    connect(source, &ScriptSource::changed, this, &EditorTabs::renamed);
+    connect(source, &ScriptSource::recentChanged, this, &EditorTabs::recentChanged);
+    auto onFreed = [this, scriptEditorDesk]
     {
-        free(d);
+        free(scriptEditorDesk);
     };
 
-    connect(s, &ScriptSource::freed, this, std::move(onFreed));
-    add(d);
-    return d;
+    connect(source, &ScriptSource::freed, this, std::move(onFreed));
+    add(scriptEditorDesk);
+    return scriptEditorDesk;
 }
 
 ScriptEditorDesk* EditorTabs::room()
@@ -74,8 +74,8 @@ ScriptEditorDesk* EditorTabs::room()
 
 code_edit::OpenDocuments::About EditorTabs::about(const QObject* desk) const
 {
-    const ScriptSource* s = static_cast<const ScriptEditorDesk*>(desk)->source();
-    return { s->title(), QDir::toNativeSeparators(s->path()), s->modified() };
+    const ScriptSource* source = static_cast<const ScriptEditorDesk*>(desk)->source();
+    return { source->title(), QDir::toNativeSeparators(source->path()), source->modified() };
 }
 
 bool EditorTabs::settled(QObject* desk)
@@ -85,9 +85,10 @@ bool EditorTabs::settled(QObject* desk)
 
 bool EditorTabs::blank(const QObject* desk) const
 {
-    const auto* d = static_cast<const ScriptEditorDesk*>(desk);
-    const ScriptSource* s = d->source();
-    return s->path().isEmpty() && s->origin().isEmpty() && !s->modified() && s->body().isEmpty() && !d->ran();
+    const auto* currentDesk = static_cast<const ScriptEditorDesk*>(desk);
+    const ScriptSource* source = currentDesk->source();
+    return source->path().isEmpty() && source->origin().isEmpty() && !source->modified() && source->body().isEmpty() &&
+           !currentDesk->ran();
 }
 
 QVariantList EditorTabs::recent() const
@@ -151,22 +152,23 @@ void EditorTabs::openText(const ScriptDesk::Text& text, const QStringList& machi
     emit shown(); // the window is made before its text is put into it
 
     ScriptEditorDesk* was = desk();
-    ScriptEditorDesk* d = room();
+    ScriptEditorDesk* scriptEditorDesk = room();
 
-    if (const QString why = d->source()->openText(text.interpreter, text.body, text.origin); !why.isEmpty())
+    if (const QString why = scriptEditorDesk->source()->openText(text.interpreter, text.body, text.origin);
+        !why.isEmpty())
     {
-        if (d != was)
+        if (scriptEditorDesk != was)
         {
-            drop(d);
+            drop(scriptEditorDesk);
             choose(int(desks().indexOf(was)));
         }
 
         return was->say(why, Tone::Danger);
     }
 
-    d->setLimits(text.limits);
-    d->dismiss();
-    d->choose(machines);
+    scriptEditorDesk->setLimits(text.limits);
+    scriptEditorDesk->dismiss();
+    scriptEditorDesk->choose(machines);
 }
 
 void EditorTabs::startNew()
@@ -184,8 +186,8 @@ void EditorTabs::startFrom(int which)
         return;
     }
 
-    const fleet::ScriptTemplate& t = all[std::size_t(which)];
-    room()->source()->newScript(QString::fromStdString(t.interpreter), t.body);
+    const fleet::ScriptTemplate& one = all[std::size_t(which)];
+    room()->source()->newScript(QString::fromStdString(one.interpreter), one.body);
 }
 
 void EditorTabs::open()
@@ -207,17 +209,17 @@ void EditorTabs::openFile(const QString& path)
     }
 
     ScriptEditorDesk* was = desk();
-    ScriptEditorDesk* d = here ? was : room();
-    const QString why = d->source()->openFile(path, was->source()->interpreter());
+    ScriptEditorDesk* scriptEditorDesk = here ? was : room();
+    const QString why = scriptEditorDesk->source()->openFile(path, was->source()->interpreter());
 
     if (why.isEmpty())
     {
-        return d->dismiss();
+        return scriptEditorDesk->dismiss();
     }
 
-    if (d != was)
+    if (scriptEditorDesk != was)
     {
-        drop(d);
+        drop(scriptEditorDesk);
         choose(int(desks().indexOf(was)));
     }
 

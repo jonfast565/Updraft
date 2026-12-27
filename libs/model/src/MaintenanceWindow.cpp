@@ -22,9 +22,9 @@ bool MaintenanceWindow::contains(TimePoint t) const
         return true;
     }
 
-    const LocalDateTime l = LocalTime::fromUtc(t);
-    const int m = l.minuteOfDay();
-    const int day = l.weekday();
+    const LocalDateTime time = LocalTime::fromUtc(t);
+    const int minute = time.minuteOfDay();
+    const int day = time.weekday();
     const int prevDay = day == 1 ? 7 : day - 1;
     auto dayOk = [&](int d)
     {
@@ -33,16 +33,16 @@ bool MaintenanceWindow::contains(TimePoint t) const
 
     if (startMinute < endMinute)
     {
-        return m >= startMinute && m < endMinute && dayOk(day);
+        return minute >= startMinute && minute < endMinute && dayOk(day);
     }
 
     // crosses midnight: [start, 24:00) belongs to today's window, [00:00, end) to yesterday's
-    if (m >= startMinute)
+    if (minute >= startMinute)
     {
         return dayOk(day);
     }
 
-    if (m < endMinute)
+    if (minute < endMinute)
     {
         return dayOk(prevDay);
     }
@@ -100,8 +100,8 @@ std::optional<MaintenanceWindow> MaintenanceWindow::fromJson(const base::Json& o
         return MaintenanceWindow{};
     }
 
-    MaintenanceWindow w;
-    w.enabled = true;
+    MaintenanceWindow window;
+    window.enabled = true;
     const auto start = Clock::parseHhMm(o["start"].asString());
     const auto end = Clock::parseHhMm(o["end"].asString());
 
@@ -111,8 +111,8 @@ std::optional<MaintenanceWindow> MaintenanceWindow::fromJson(const base::Json& o
         return std::nullopt;
     }
 
-    w.startMinute = *start;
-    w.endMinute = *end;
+    window.startMinute = *start;
+    window.endMinute = *end;
 
     for (const base::Json& d : o["days"].array())
     {
@@ -124,10 +124,10 @@ std::optional<MaintenanceWindow> MaintenanceWindow::fromJson(const base::Json& o
             return std::nullopt;
         }
 
-        w.days.insert(n);
+        window.days.insert(n);
     }
 
-    return w;
+    return window;
 }
 
 } // namespace updraft

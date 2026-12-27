@@ -35,58 +35,61 @@ class TstSealedQuick
 public:
     void whoCanReadIt()
     {
-        Ran r;
-        const QString right = r.w.dir.filePath("signing.key");
-        const QString other = r.w.dir.filePath("other.key");
-        const QString none = r.w.dir.filePath("no.key");
+        Ran result;
+        const QString right = result.w.dir.filePath("signing.key");
+        const QString other = result.w.dir.filePath("other.key");
+        const QString none = result.w.dir.filePath("no.key");
         saved({});
 
         {
-            Colleague c(r);
-            c.closed();
-            REQUIRE(c.page()->sealNote().contains("Only whoever approved the script"));
-            ScriptWorld::look(c.made->window(), "sealed-0-output");
+            Colleague colleague(result);
+            colleague.closed();
+            REQUIRE(colleague.page()->sealNote().contains("Only whoever approved the script"));
+            ScriptWorld::look(colleague.made->window(), "sealed-0-output");
             // not a key at all: it says why
-            REQUIRE(c.give(c.made->window(), "openKey", none).contains("isn't a base64 Ed25519 secret key"));
-            c.closed();
+            REQUIRE(colleague.give(colleague.made->window(), "openKey", none)
+                        .contains("isn't a base64 Ed25519 secret key"));
+            colleague.closed();
             // someone else's key: every place says that it does not help
-            UPDRAFT_COMPARE(c.give(c.made->window(), "openKey", other), QString());
-            UPDRAFT_TRY(c.settled() && c.board()->sealNote().contains("no key given here opens it"), 20000);
-            c.closed();
-            REQUIRE(c.page()->sealNote().contains("No key given here opens it"));
-            UPDRAFT_TRY(QuickLook::text(c.made->window(), "outputSeal").contains("No key given here opens it"), 5000);
-            ScriptWorld::look(c.results(), "sealed-1-wrong-key");
+            UPDRAFT_COMPARE(colleague.give(colleague.made->window(), "openKey", other), QString());
+            UPDRAFT_TRY(colleague.settled() && colleague.board()->sealNote().contains("no key given here opens it"),
+                        20000);
+            colleague.closed();
+            REQUIRE(colleague.page()->sealNote().contains("No key given here opens it"));
+            UPDRAFT_TRY(QuickLook::text(colleague.made->window(), "outputSeal").contains("No key given here opens it"),
+                        5000);
+            ScriptWorld::look(colleague.results(), "sealed-1-wrong-key");
             // the right one, from the results: all of it opens
-            UPDRAFT_COMPARE(c.give(c.results(), "resultsOpenKey", right), QString());
-            c.opened();
-            UPDRAFT_TRY(c.page()->feed()->sealNote().contains("Opened with your key"),
+            UPDRAFT_COMPARE(colleague.give(colleague.results(), "resultsOpenKey", right), QString());
+            colleague.opened();
+            UPDRAFT_TRY(colleague.page()->feed()->sealNote().contains("Opened with your key"),
                         10000); // the vouch counts here too: the machine wrote it
-            ScriptWorld::look(c.made->window(), "sealed-2-opened");
+            ScriptWorld::look(colleague.made->window(), "sealed-2-opened");
         }
 
         {
             // and from the page
-            Colleague c(r);
-            c.closed();
-            c.page()->setTab(ScriptsDesk::Script);
-            UPDRAFT_TRY(QuickLook::item(c.made->window(), "openScriptKey"), 5000);
-            UPDRAFT_COMPARE(c.give(c.made->window(), "openScriptKey", right), QString());
-            c.opened();
+            Colleague colleague(result);
+            colleague.closed();
+            colleague.page()->setTab(ScriptsDesk::Script);
+            UPDRAFT_TRY(QuickLook::item(colleague.made->window(), "openScriptKey"), 5000);
+            UPDRAFT_COMPARE(colleague.give(colleague.made->window(), "openScriptKey", right), QString());
+            colleague.opened();
         }
 
-        saved({ r.f.keys.secretKey, base::Crypto::generateKeyPair().secretKey }); // retired: a newer one signs now
+        saved({ result.f.keys.secretKey, base::Crypto::generateKeyPair().secretKey }); // retired: a newer one signs now
 
         {
-            const Colleague c(r);
-            c.opened();
-            UPDRAFT_COMPARE(c.said, QStringList());
+            const Colleague colleague(result);
+            colleague.opened();
+            UPDRAFT_COMPARE(colleague.said, QStringList());
         }
 
         saved({ base::Crypto::generateKeyPair().secretKey }); // a saved key that is not the one
 
         {
-            const Colleague c(r);
-            c.closed();
+            const Colleague colleague(result);
+            colleague.closed();
         }
 
         keys::KeyRing::use(

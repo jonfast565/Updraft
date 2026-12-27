@@ -196,15 +196,15 @@ PostureFact rebootPending()
 // From Windows Update's own last check. PowerShell asks, because its API cannot be given a time limit in this process.
 static void addWaitingUpdates(std::map<std::string, PostureFact>* facts, const PostureCollector::Cancelled& cancelled)
 {
-    base::Process::Options o;
-    o.timeoutMs = 60000;
-    o.maxOutput = 64 * 1024;
-    o.cancelled = cancelled;
-    o.discardStderr = true;
-    o.mergeStderr = false;
-    const PostureCollector::Exec exec = [&o](const std::string& program, const std::vector<std::string>& args)
+    base::Process::Options options;
+    options.timeoutMs = 60000;
+    options.maxOutput = 64 * 1024;
+    options.cancelled = cancelled;
+    options.discardStderr = true;
+    options.mergeStderr = false;
+    const PostureCollector::Exec exec = [&options](const std::string& program, const std::vector<std::string>& args)
     {
-        return base::Process::run(program, args, o);
+        return base::Process::run(program, args, options);
     };
 
     PostureFact kbs = PostureFact::unknown("failed");
@@ -231,9 +231,9 @@ static PostureFact updatesPaused()
 Posture PostureCollector::windows(const Cancelled& cancelled)
 {
     const ComApartment com;
-    Posture p;
+    Posture posture;
 
-    p.facts =
+    posture.facts =
     {
         {
             "security.disk_encryption",
@@ -257,9 +257,9 @@ Posture PostureCollector::windows(const Cancelled& cancelled)
         }
     };
 
-    addWaitingUpdates(&p.facts, cancelled);
-    p.bootedAt = base::Time::now() - std::chrono::milliseconds(GetTickCount64());
-    return p;
+    addWaitingUpdates(&posture.facts, cancelled);
+    posture.bootedAt = base::Time::now() - std::chrono::milliseconds(GetTickCount64());
+    return posture;
 }
 
 #endif

@@ -21,9 +21,9 @@ void JobFollower::onEvent(const std::string& name, const base::Json& e)
     {
         std::string stage = e["detail"].asString();
 
-        if (const std::string& t = e["item"].asString(); !t.empty())
+        if (const std::string& item = e["item"].asString(); !item.empty())
         {
-            stage += " · " + t;
+            stage += " · " + item;
         }
 
         m_bar.update(e["progress"].asNumber(), stage);
@@ -63,6 +63,7 @@ bool JobFollower::ours(const base::Json& e) const
         return e["job"].asInt() == m_job;
     }
 
-    const std::string& v = m_params["version"].asString();
-    return e["product"].asString() == m_params["product"].asString() && (v.empty() || e["version"].asString() == v);
+    const std::string& version = m_params["version"].asString();
+    return e["product"].asString() == m_params["product"].asString() &&
+           (version.empty() || e["version"].asString() == version);
 }

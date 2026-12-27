@@ -58,8 +58,8 @@ public:
 
             const auto sink = [&](std::string_view part)
             {
-                const auto e = tar.feed(part.data(), std::int64_t(part.size()));
-                return e ? fail(e->message) : m_why.empty();
+                const auto feed = tar.feed(part.data(), std::int64_t(part.size()));
+                return feed ? fail(feed->message) : m_why.empty();
             };
 
             const auto broken = gz.feed(bytes, sink);
@@ -80,9 +80,9 @@ public:
             return "The package is not whole";
         }
 
-        if (const auto e = tar.finish())
+        if (const auto result = tar.finish())
         {
-            return e->message;
+            return result->message;
         }
 
         return program();

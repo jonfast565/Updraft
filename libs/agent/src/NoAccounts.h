@@ -26,9 +26,9 @@ class NoAccounts : public AccountSystem
 public:
     AccountReport read() override
     {
-        AccountReport r;
-        r.reason = "unsupported";
-        return r;
+        AccountReport report;
+        report.reason = "unsupported";
+        return report;
     }
 
     std::string apply(const Change&) override { return "unsupported"; }

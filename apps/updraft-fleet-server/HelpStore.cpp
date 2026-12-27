@@ -11,19 +11,19 @@ using State = HelpState::State;
 
 Json HelpStore::Item::toJson() const
 {
-    Json o = Json()
-                 .set("number", number)
-                 .set("machine", machine)
-                 .set("received", received)
-                 .set("state", HelpState::name(state))
-                 .set("request", request.toJson());
+    Json json = Json()
+                    .set("number", number)
+                    .set("machine", machine)
+                    .set("received", received)
+                    .set("state", HelpState::name(state))
+                    .set("request", request.toJson());
 
     if (!by.empty())
     {
-        o.set("by", by).set("changed", changed);
+        json.set("by", by).set("changed", changed);
     }
 
-    return o;
+    return json;
 }
 
 bool HelpStore::createTables() const
@@ -37,14 +37,14 @@ bool HelpStore::createTables() const
 bool HelpStore::store(const Json& entry, const std::string& now) const
 {
     const std::string& machine = entry["machine"].asString();
-    const auto r = HelpRequest::read(entry["request"]);
+    const auto request = HelpRequest::read(entry["request"]);
 
-    if (!FleetFields::machineId(machine) || !r)
+    if (!FleetFields::machineId(machine) || !request)
     {
         return false;
     }
 
-    if (m_db.queryRow("SELECT id FROM help_requests WHERE machine = ? AND request = ?", { machine, r->id }))
+    if (m_db.queryRow("SELECT id FROM help_requests WHERE machine = ? AND request = ?", { machine, request->id }))
     {
         return true;
     }
@@ -60,7 +60,7 @@ bool HelpStore::store(const Json& entry, const std::string& now) const
 
     return m_db.execute(
         "INSERT INTO help_requests(machine, request, received, body, state, who, changed) VALUES (?,?,?,?,'sent','',?)",
-        { machine, r->id, now, r->toJson().dump(), now });
+        { machine, request->id, now, request->toJson().dump(), now });
 }
 
 std::vector<HelpStore::Item> HelpStore::read(const std::string& where, const updraft::db::Params& with,
@@ -74,12 +74,12 @@ std::vector<HelpStore::Item> HelpStore::read(const std::string& where, const upd
     for (const auto& q : rows.value_or(updraft::db::Rows{}))
     {
         const auto body = Json::parse(q.text(3));
-        auto r = body ? HelpRequest::read(*body) : std::nullopt;
-        if (r)
+        auto request = body ? HelpRequest::read(*body) : std::nullopt;
+        if (request)
         {
             out.push_back(
             {
-                q.integer(0), q.text(1), q.text(2), q.text(5), q.text(6), std::move(*r),
+                q.integer(0), q.text(1), q.text(2), q.text(5), q.text(6), std::move(*request),
                 HelpState::stateOf(q.text(4)).value_or(State::Sent)
             });
         }
@@ -101,17 +101,17 @@ std::vector<HelpStore::Item> HelpStore::waiting() const
 HelpStore::Moved HelpStore::move(std::int64_t number, State to, const std::string& by, const std::string& now,
                                  std::string* machine) const
 {
-    const auto r = m_db.queryRow("SELECT machine, state, who FROM help_requests WHERE id = ?", { number });
+    const auto row = m_db.queryRow("SELECT machine, state, who FROM help_requests WHERE id = ?", { number });
 
-    if (!r)
+    if (!row)
     {
         return Moved::Unknown;
     }
 
-    *machine = r->text(0);
+    *machine = row->text(0);
 
-    const auto from = HelpState::stateOf(r->text(1)).value_or(State::Sent);
-    if (to == State::Sent || from == State::Closed || (from == to && r->text(2) == by))
+    const auto from = HelpState::stateOf(row->text(1)).value_or(State::Sent);
+    if (to == State::Sent || from == State::Closed || (from == to && row->text(2) == by))
     {
         return Moved::Already;
     }

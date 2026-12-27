@@ -91,14 +91,14 @@ bool HelpRequest::validId(std::string_view id)
 
 HelpRequest::Problem HelpRequest::problemLine(const std::string& at, const std::string& text)
 {
-    std::string s = Text::sanitizeUtf8(text);
+    std::string clean = Text::sanitizeUtf8(text);
     const auto matches = [](char c)
     {
         return control(c, false);
     };
 
-    std::replace_if(s.begin(), s.end(), matches, ' ');
-    return { at, Text::leftUtf16(s, kProblemText) };
+    std::replace_if(clean.begin(), clean.end(), matches, ' ');
+    return { at, Text::leftUtf16(clean, kProblemText) };
 }
 
 std::string HelpRequest::problem() const
@@ -145,16 +145,16 @@ std::string HelpRequest::problem() const
 
 Json HelpRequest::toJson() const
 {
-    Json o = Json().set("id", id).set("at", at).set("subject", subject).set("note", note);
+    Json json = Json().set("id", id).set("at", at).set("subject", subject).set("note", note);
 
     if (forRights())
     {
-        o.set("rights", Json().set("account", account).set("minutes", minutes));
+        json.set("rights", Json().set("account", account).set("minutes", minutes));
     }
 
     if (problems.empty())
     {
-        return o;
+        return json;
     }
 
     Json list
@@ -167,7 +167,7 @@ Json HelpRequest::toJson() const
         list.push(Json().set("at", p.at).set("text", p.text));
     }
 
-    return o.set("problems", std::move(list));
+    return json.set("problems", std::move(list));
 }
 
 std::optional<HelpRequest> HelpRequest::read(const Json& j)
@@ -180,7 +180,7 @@ std::optional<HelpRequest> HelpRequest::read(const Json& j)
         }
     }
 
-    HelpRequest r
+    HelpRequest request
     {
         j["id"].asString(),
         j["at"].asString(),
@@ -205,10 +205,10 @@ std::optional<HelpRequest> HelpRequest::read(const Json& j)
             return std::nullopt;
         }
 
-        r.problems.push_back({ p["at"].asString(), p["text"].asString() });
+        request.problems.push_back({ p["at"].asString(), p["text"].asString() });
     }
 
-    return r.problem().empty() ? std::optional(std::move(r)) : std::nullopt;
+    return request.problem().empty() ? std::optional(std::move(request)) : std::nullopt;
 }
 
 } // namespace updraft

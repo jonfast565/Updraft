@@ -43,14 +43,14 @@ void ResultsDesk::openRollout(const QString& id)
 
 bool ResultsDesk::targets(const QJsonObject& command, const QJsonObject& machine)
 {
-    const QJsonObject t = command.value(u"targets").toObject();
+    const QJsonObject value = command.value(u"targets").toObject();
 
-    if (t.value(u"all").toBool() || t.value(u"machines").toArray().contains(machine.value(u"id")))
+    if (value.value(u"all").toBool() || value.value(u"machines").toArray().contains(machine.value(u"id")))
     {
         return true;
     }
 
-    const QJsonArray groups = t.value(u"host_groups").toArray();
+    const QJsonArray groups = value.value(u"host_groups").toArray();
     for (const QJsonValue& g : machine.value(u"host_groups").toArray())
     {
         if (groups.contains(g))
@@ -68,9 +68,9 @@ QList<ResultsDesk::Shared> ResultsDesk::shared(const QStringList& machines) cons
 
     for (const QString& id : machines)
     {
-        if (const QJsonObject m = m_client->machine(id); !m.isEmpty())
+        if (const QJsonObject machine = m_client->machine(id); !machine.isEmpty())
         {
-            chosen << m;
+            chosen << machine;
         }
     }
 
@@ -78,11 +78,11 @@ QList<ResultsDesk::Shared> ResultsDesk::shared(const QStringList& machines) cons
 
     for (const QJsonValue& v : m_client->commands())
     {
-        const QJsonObject c = v.toObject();
+        const QJsonObject object = v.toObject();
 
-        const auto matches = [&c](const QJsonObject& m)
+        const auto matches = [&object](const QJsonObject& m)
         {
-            return targets(c, m);
+            return targets(object, m);
         };
 
         if (chosen.isEmpty() || !std::ranges::all_of(chosen, matches))
@@ -90,12 +90,11 @@ QList<ResultsDesk::Shared> ResultsDesk::shared(const QStringList& machines) cons
             continue;
         }
 
-        const QDateTime at = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
+        const QDateTime at = QDateTime::fromString(object.value(u"received").toString(), Qt::ISODate).toLocalTime();
         out << Shared
         {
-            c.value(u"id").toString(),
-            (m_names ? m_names->describe(c) : SentCommand::describe(c)) +
-                QStringLiteral(", ") +
+            object.value(u"id").toString(),
+            (m_names ? m_names->describe(object) : SentCommand::describe(object)) + QStringLiteral(", ") +
                 QLocale().toString(at, QLocale::ShortFormat)
         };
     }
@@ -177,22 +176,22 @@ void ResultsDesk::lookForComplete()
 
     for (const QJsonValue& v : m_client->commands())
     {
-        const QJsonObject c = v.toObject();
-        const QString id = c.value(u"id").toString();
+        const QJsonObject object = v.toObject();
+        const QString id = object.value(u"id").toString();
 
-        if (c.value(u"expired").toBool() && !m_waiting.contains(id))
+        if (object.value(u"expired").toBool() && !m_waiting.contains(id))
         {
             continue;
         }
 
-        const int n = targeted(c);
+        const int n = targeted(object);
 
         if (n < 2)
         {
             continue;
         }
 
-        if (!looksComplete(c, n))
+        if (!looksComplete(object, n))
         {
             m_waiting.insert(id);
         }
@@ -206,7 +205,7 @@ void ResultsDesk::lookForComplete()
 // The list says it may be over; the outcomes themselves decide, and give the figures. The output is not asked for.
 void ResultsDesk::count(const QString& command)
 {
-    auto c = std::make_shared<results::Collector>(
+    auto otherCollector = std::make_shared<results::Collector>(
         ResultsWatcher::requests(m_client),
         results::Collector::Request
         {
@@ -214,8 +213,8 @@ void ResultsDesk::count(const QString& command)
             std::nullopt,
             false
         });
-    m_counting.insert(command, c);
-    c->onRound = [this, command, collector = c.get()]
+    m_counting.insert(command, otherCollector);
+    otherCollector->onRound = [this, command, collector = otherCollector.get()]
     {
         const bool over = collector->problem().empty() && collector->report().complete();
         if (over)
@@ -233,18 +232,18 @@ void ResultsDesk::count(const QString& command)
                                   Qt::QueuedConnection); // not from its own call
     };
 
-    c->poll();
+    otherCollector->poll();
 }
 
 notify::Notification ResultsDesk::notice(const QString& command, const results::Report& r)
 {
-    const results::Summary s = r.summary();
-    const bool good = s.count(results::Row::State::Succeeded) == s.machines;
+    const results::Summary summary = r.summary();
+    const bool good = summary.count(results::Row::State::Succeeded) == summary.machines;
     return
     {
         FleetEvents::kResults, QStringLiteral("done:%1").arg(command),
-        QStringLiteral("%1: finished on %2 machines").arg(QString::fromStdString(r.title)).arg(s.machines),
-        QString::fromStdString(s.outcomes()), good ? notify::Severity::Info : notify::Severity::Warning,
+        QStringLiteral("%1: finished on %2 machines").arg(QString::fromStdString(r.title)).arg(summary.machines),
+        QString::fromStdString(summary.outcomes()), good ? notify::Severity::Info : notify::Severity::Warning,
         QStringLiteral("results:%1").arg(command)
     };
 }

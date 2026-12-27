@@ -20,17 +20,18 @@ public:
     void overflowSummaryComesFirst()
     {
         MemoryPrefs prefs;
-        Gate g(prefs);
-        g.addCategory({ "a", "A", "", true });
+        Gate gate(prefs);
+        gate.addCategory({ "a", "A", "", true });
 
         for (int i = 0; i < Gate::kMaxPerMinute; ++i)
         {
-            UPDRAFT_COMPARE(g.admit({ "a", std::to_string(i), "t", "", Severity::Info, "" }, kT0 + seconds(i)).size(),
-                            size_t(1));
+            UPDRAFT_COMPARE(
+                gate.admit({ "a", std::to_string(i), "t", "", Severity::Info, "" }, kT0 + seconds(i)).size(),
+                size_t(1));
         }
 
-        REQUIRE(g.admit({ "a", "x", "t", "", Severity::Info, "page:x" }, kT0 + seconds(10)).empty());
-        const auto out = g.admit({ "a", "y", "t", "", Severity::Info, "" }, kT0 + seconds(70));
+        REQUIRE(gate.admit({ "a", "x", "t", "", Severity::Info, "page:x" }, kT0 + seconds(10)).empty());
+        const auto out = gate.admit({ "a", "y", "t", "", Severity::Info, "" }, kT0 + seconds(70));
         UPDRAFT_COMPARE(out.size(), size_t(2));
         UPDRAFT_COMPARE(out[0].title, std::string("1 more notifications"));
         UPDRAFT_COMPARE(out[0].action, std::string("page:x"));

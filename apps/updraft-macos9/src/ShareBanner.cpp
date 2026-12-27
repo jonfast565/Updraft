@@ -157,11 +157,11 @@ void ShareBanner::click(const EventRecord& e)
 
 Rect ShareBanner::button(bool onScreen) const
 {
-    Rect r = kEnd;
+    Rect rect = kEnd;
 
     if (!onScreen)
     {
-        return r;
+        return rect;
     }
 
     const PortKept kept;
@@ -174,8 +174,8 @@ Rect ShareBanner::button(bool onScreen) const
     };
 
     LocalToGlobal(&corner);
-    OffsetRect(&r, corner.h, corner.v);
-    return r;
+    OffsetRect(&rect, corner.h, corner.v);
+    return rect;
 }
 
 bool ShareBanner::covered() const
@@ -259,8 +259,8 @@ void ShareBanner::paint(bool window) const
 
 void ShareBanner::lines() const
 {
-    const std::string& c = m_banner.code;
-    const std::string code = c.size() == 6 ? c.substr(0, 3) + " " + c.substr(3) : c;
+    const std::string& text = m_banner.code;
+    const std::string code = text.size() == 6 ? text.substr(0, 3) + " " + text.substr(3) : text;
     Ink::text(m_banner.who + " can " + m_banner.what, 10, 17, kEnd.left - 20, false);
     Ink::text("Code " + code + "     " + std::to_string(m_banner.minutes) + " min left", 10, 33, kEnd.left - 20, false);
 }

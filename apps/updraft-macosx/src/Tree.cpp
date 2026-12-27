@@ -19,22 +19,22 @@ using Kind = legacy::Payload::Kind;
 
 bool Tree::exists(const std::string& path)
 {
-    struct stat s;
-    return lstat(path.c_str(), &s) == 0;
+    struct stat info;
+    return lstat(path.c_str(), &info) == 0;
 }
 
 bool Tree::remove(const std::string& path)
 {
     Walk walk(path);
-    while (const FTSENT* e = walk.next())
+    while (const FTSENT* next = walk.next())
     {
-        if (e->fts_info == FTS_DP)
+        if (next->fts_info == FTS_DP)
         {
-            rmdir(e->fts_accpath);
+            rmdir(next->fts_accpath);
         }
-        else if (e->fts_info != FTS_D)
+        else if (next->fts_info != FTS_D)
         {
-            unlink(e->fts_accpath);
+            unlink(next->fts_accpath);
         }
     }
 
@@ -51,24 +51,24 @@ bool Tree::tidy(const std::string& path)
 {
     constexpr gid_t kAdmin = 80;
     Walk walk(path);
-    while (const FTSENT* e = walk.next())
+    while (const FTSENT* next = walk.next())
     {
-        if (e->fts_info == FTS_DP)
+        if (next->fts_info == FTS_DP)
         {
             continue;
         }
 
-        if (e->fts_info != FTS_D && e->fts_info != FTS_F && e->fts_info != FTS_SL)
+        if (next->fts_info != FTS_D && next->fts_info != FTS_F && next->fts_info != FTS_SL)
         {
             return false; // a device, or unreadable
         }
 
-        if (geteuid() == 0 && lchown(e->fts_accpath, 0, kAdmin) != 0)
+        if (geteuid() == 0 && lchown(next->fts_accpath, 0, kAdmin) != 0)
         {
             return false;
         }
 
-        if (e->fts_info != FTS_SL && chmod(e->fts_accpath, (e->fts_statp->st_mode & 0755) | 0600) != 0)
+        if (next->fts_info != FTS_SL && chmod(next->fts_accpath, (next->fts_statp->st_mode & 0755) | 0600) != 0)
         {
             return false;
         }
@@ -80,38 +80,38 @@ bool Tree::tidy(const std::string& path)
 std::vector<std::string> Tree::names(const std::string& folder)
 {
     std::vector<std::string> out;
-    DIR* d = opendir(folder.c_str());
+    DIR* otherFolder = opendir(folder.c_str());
 
-    if (!d)
+    if (!otherFolder)
     {
         return out;
     }
 
-    while (const dirent* e = readdir(d))
+    while (const dirent* otherDirent = readdir(otherFolder))
     {
-        if (e->d_name[0] != '.')
+        if (otherDirent->d_name[0] != '.')
         {
-            out.push_back(e->d_name); // hidden ones neither
+            out.push_back(otherDirent->d_name); // hidden ones neither
         }
     }
 
-    closedir(d);
+    closedir(otherFolder);
     std::sort(out.begin(), out.end());
     return out;
 }
 
 Kind Tree::kindOf(const std::string& path, bool lookInside)
 {
-    struct stat s;
+    struct stat otherInfo;
 
-    if (lstat(path.c_str(), &s) != 0)
+    if (lstat(path.c_str(), &otherInfo) != 0)
     {
         return Kind::Other;
     }
 
     const std::string extension = legacy::Paths::extension(path.substr(path.rfind('/') + 1));
 
-    if (S_ISREG(s.st_mode) && extension != ".pkg")
+    if (S_ISREG(otherInfo.st_mode) && extension != ".pkg")
     {
         char info[32] = {};
         return getxattr(path.c_str(), "com.apple.FinderInfo", info, sizeof info, 0, 0) == ssize_t(sizeof info) &&
@@ -120,7 +120,7 @@ Kind Tree::kindOf(const std::string& path, bool lookInside)
                    : Kind::Other;
     }
 
-    if (!S_ISDIR(s.st_mode) && !S_ISREG(s.st_mode))
+    if (!S_ISDIR(otherInfo.st_mode) && !S_ISREG(otherInfo.st_mode))
     {
         return Kind::Other; // the usual link to /Applications
     }
@@ -165,8 +165,8 @@ std::vector<legacy::Payload::Item> Tree::list(const std::string& folder)
 std::string Tree::identity(const std::string& path)
 {
     char info[32] = {};
-    struct stat s;
-    if (lstat(path.c_str(), &s) == 0 && S_ISREG(s.st_mode))
+    struct stat otherInfo;
+    if (lstat(path.c_str(), &otherInfo) == 0 && S_ISREG(otherInfo.st_mode))
     {
         return getxattr(path.c_str(), "com.apple.FinderInfo", info, sizeof info, 0, 0) == ssize_t(sizeof info)
                    ? std::string(info, 8)

@@ -7,8 +7,8 @@ namespace updraft::test
 
 std::string& Skip::skipReason()
 {
-    static std::string s;
-    return s;
+    static std::string text;
+    return text;
 }
 
 bool& Skip::skipMarked()

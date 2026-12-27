@@ -54,9 +54,9 @@ std::string Report::nameOf(const Json& m)
 {
     for (const char* key : { "label", "hostname" })
     {
-        if (const std::string& v = m[key].asString(); !v.empty())
+        if (const std::string& one = m[key].asString(); !one.empty())
         {
-            return v;
+            return one;
         }
     }
 
@@ -138,9 +138,9 @@ private:
 
             for (const char* key : { "subject", "file", "hosts", "product" })
             {
-                if (const std::string& v = c[key].asString(); !v.empty())
+                if (const std::string& one = c[key].asString(); !one.empty())
                 {
-                    out.set("subject", v);
+                    out.set("subject", one);
                     break;
                 }
             }
@@ -154,16 +154,16 @@ private:
     void push(const std::string& id, const Json& answer)
     {
         const Json meta = about(id, answer);
-        Push p;
-        p.id = id;
-        p.removed = marked(answer["removed"]);
-        p.known = answer.isObject() && !p.removed;
-        p.action = meta["action"].asString();
-        p.subject = meta["subject"].asString();
-        p.version = meta["version"].asString();
-        p.sent = meta["sent"].asString();
-        p.expires = meta["expires"].asString();
-        p.expired = meta["expired"].asBool(false);
+        Push currentPush;
+        currentPush.id = id;
+        currentPush.removed = marked(answer["removed"]);
+        currentPush.known = answer.isObject() && !currentPush.removed;
+        currentPush.action = meta["action"].asString();
+        currentPush.subject = meta["subject"].asString();
+        currentPush.version = meta["version"].asString();
+        currentPush.sent = meta["sent"].asString();
+        currentPush.expires = meta["expires"].asString();
+        currentPush.expired = meta["expired"].asBool(false);
         std::map<std::string, const Json*> results;
 
         for (const Json& r : answer["machines"].array())
@@ -185,10 +185,10 @@ private:
         for (const std::string& m : ids)
         {
             const auto it = results.find(m);
-            m_out.rows.push_back(row(p, m, it == results.end() ? none : *it->second, p.removed));
+            m_out.rows.push_back(row(currentPush, m, it == results.end() ? none : *it->second, currentPush.removed));
         }
 
-        m_out.pushes.push_back(std::move(p));
+        m_out.pushes.push_back(std::move(currentPush));
     }
 
     std::set<std::string> targets(const Json& t) const
@@ -221,16 +221,16 @@ private:
     Row row(const Push& p, const std::string& id, const Json& r, bool removed) const
     {
         Row out;
-        const Json& m = machine(id);
-        const std::string& presence = m["presence"].asString();
+        const Json& json = machine(id);
+        const std::string& presence = json["presence"].asString();
         out.command = p.id;
         out.action = p.action;
         out.machine = id;
-        out.name = m.isObject() ? nameOf(m) : "Machine " + id.substr(0, 8);
+        out.name = json.isObject() ? nameOf(json) : "Machine " + id.substr(0, 8);
         out.offline = presence != "Online" && presence != "Stale";
         out.code = r["code"].asString();
 
-        for (const Json& pr : m["products"].array())
+        for (const Json& pr : json["products"].array())
         {
             if (pr["product"].asString() == p.subject)
             {
@@ -410,9 +410,9 @@ private:
 
         o->stored = std::max<std::int64_t>(0, r["output_bytes"].asInt(0));
 
-        if (const auto n = r["bytes"].integer(); n && *n >= 0)
+        if (const auto bytes = r["bytes"].integer(); bytes && *bytes >= 0)
         {
-            o->printed = *n;
+            o->printed = *bytes;
         }
 
         if (!r["final"].asBool(false))
@@ -420,9 +420,9 @@ private:
             return;
         }
 
-        if (const auto e = r["exit_code"].integer())
+        if (const auto exitCode = r["exit_code"].integer())
         {
-            o->exitCode = int(*e);
+            o->exitCode = int(*exitCode);
         }
 
         o->timedOut = r["timed_out"].asBool(false);
@@ -498,13 +498,16 @@ private:
             return;
         }
 
-        const rollout::Verdict v = rollout::Judge::evaluate(plan, *seen);
+        const rollout::Verdict verdict = rollout::Judge::evaluate(plan, *seen);
 
-        for (int i = 0; i <= v.current; ++i)
+        for (int i = 0; i <= verdict.current; ++i)
         {
-            const rollout::RingState& s = v.rings[std::size_t(i)];
+            const rollout::RingState& state = verdict.rings[std::size_t(i)];
             m_out.rings.push_back(
-                { plan.ringName(i), s.healthy, s.failed, s.refused, s.waiting, s.waitingEstimate, s.waitingKnown });
+            {
+                plan.ringName(i), state.healthy, state.failed, state.refused, state.waiting, state.waitingEstimate,
+                state.waitingKnown
+            });
         }
 
         std::map<std::string, Row*> rows;
@@ -529,17 +532,17 @@ private:
 
         m_out.finishedPlan = plan.finished.has_value();
 
-        for (int i = 0; plan.version && i <= v.current; ++i)
+        for (int i = 0; plan.version && i <= verdict.current; ++i)
         {
             // whom the judge waits for and no row stands for
-            RingCount& c = m_out.rings[std::size_t(i)];
+            RingCount& count = m_out.rings[std::size_t(i)];
             auto matches = [i](const Row& r)
             {
                 return r.ring == i && r.state == State::Unconfirmed;
             };
 
             const auto named = std::ranges::count_if(m_out.rows, std::move(matches));
-            c.unnamed = std::max(0, c.waiting - int(named));
+            count.unnamed = std::max(0, count.waiting - int(named));
         }
     }
 
@@ -586,28 +589,28 @@ private:
     // An install the signed policy caused: there is no command, only what the machine reported.
     Row policyRow(const rollout::Plan& plan, const rollout::Answer& a) const
     {
-        Push p;
-        p.action = "install";
-        p.subject = plan.version->product;
-        p.version = plan.version->version;
-        Row r = row(p, a.machine, Json(), false);
-        r.code = a.detail;
-        r.state = State::Unconfirmed;
-        r.settled = false;
-        r.reason = "waiting: " + a.detail;
-        r.text = Row::Text::LogsOff; // until the machine's list of installs says it has a log
+        Push currentPush;
+        currentPush.action = "install";
+        currentPush.subject = plan.version->product;
+        currentPush.version = plan.version->version;
+        Row currentRow = row(currentPush, a.machine, Json(), false);
+        currentRow.code = a.detail;
+        currentRow.state = State::Unconfirmed;
+        currentRow.settled = false;
+        currentRow.reason = "waiting: " + a.detail;
+        currentRow.text = Row::Text::LogsOff; // until the machine's list of installs says it has a log
 
         if (a.outcome == rollout::Answer::Outcome::Healthy)
         {
-            r.reason.clear();
+            currentRow.reason.clear();
         }
         else if (a.outcome == rollout::Answer::Outcome::Failed)
         {
-            r.reason = a.detail;
+            currentRow.reason = a.detail;
         }
 
-        judge(a, &r);
-        return r;
+        judge(a, &currentRow);
+        return currentRow;
     }
 
     const Sources& m_s;
@@ -622,7 +625,7 @@ Report Report::read(const Sources& s)
 
 Summary Report::summary(int ring) const
 {
-    Summary s;
+    Summary summary;
     std::vector<std::pair<std::int64_t, std::string>> times;
 
     for (const Row& r : rows)
@@ -632,13 +635,13 @@ Summary Report::summary(int ring) const
             continue;
         }
 
-        ++s.machines;
-        s.finished += r.settled;
-        ++s.states[r.state];
+        ++summary.machines;
+        summary.finished += r.settled;
+        ++summary.states[r.state];
 
         if (r.ran() && r.exitCode)
         {
-            ++s.exitCodes[*r.exitCode];
+            ++summary.exitCodes[*r.exitCode];
         }
 
         if (r.seconds)
@@ -648,7 +651,7 @@ Summary Report::summary(int ring) const
 
         if (!r.failedChecks.empty())
         {
-            s.failedChecks.push_back(r.name + ": " + Text::join(r.failedChecks, ", "));
+            summary.failedChecks.push_back(r.name + ": " + Text::join(r.failedChecks, ", "));
         }
     }
 
@@ -659,33 +662,34 @@ Summary Report::summary(int ring) const
             continue;
         }
 
-        s.unnamed += rings[i].unnamed;
-        s.unnamedEstimate = s.unnamedEstimate || (rings[i].waitingEstimate && rings[i].unnamed > 0);
-        s.unnamedUnknown = s.unnamedUnknown || !rings[i].waitingKnown;
+        summary.unnamed += rings[i].unnamed;
+        summary.unnamedEstimate = summary.unnamedEstimate || (rings[i].waitingEstimate && rings[i].unnamed > 0);
+        summary.unnamedUnknown = summary.unnamedUnknown || !rings[i].waitingKnown;
     }
 
     if (times.empty())
     {
-        return s;
+        return summary;
     }
 
     std::ranges::sort(times);
-    s.typicalSeconds = times[(times.size() - 1) / 2].first;
-    s.slowestSeconds = times.back().first;
-    s.slowest = times.back().second;
-    return s;
+    summary.typicalSeconds = times[(times.size() - 1) / 2].first;
+    summary.slowestSeconds = times.back().first;
+    summary.slowest = times.back().second;
+    return summary;
 }
 
 int Report::exitCode(int ring) const
 {
-    const Summary s = summary(ring);
+    const Summary currentSummary = summary(ring);
 
-    if (s.count(State::Failed) > 0)
+    if (currentSummary.count(State::Failed) > 0)
     {
         return kFailed;
     }
 
-    return s.complete() && s.count(State::Succeeded) == s.machines ? 0 : kNoAnswer;
+    return currentSummary.complete() && currentSummary.count(State::Succeeded) == currentSummary.machines ? 0
+                                                                                                          : kNoAnswer;
 }
 
 } // namespace updraft::results

@@ -66,12 +66,12 @@ SessionState LinuxSession::ask()
     };
 
     const std::string id = env("XDG_SESSION_ID"); // absent for an app systemd started: "auto" is the user's own session
-    base::Process::Options o;
-    o.timeoutMs = 3000;
-    o.maxOutput = 4096;
-    const auto r = base::Process::run(
-        "loginctl", { "show-session", id.empty() ? "auto" : id, "-p", "Active", "-p", "LockedHint" }, o);
-    return r.ok() ? judge(parse(r.output), env("XDG_CURRENT_DESKTOP")) : SessionState::Unknown;
+    base::Process::Options options;
+    options.timeoutMs = 3000;
+    options.maxOutput = 4096;
+    const auto result = base::Process::run(
+        "loginctl", { "show-session", id.empty() ? "auto" : id, "-p", "Active", "-p", "LockedHint" }, options);
+    return result.ok() ? judge(parse(result.output), env("XDG_CURRENT_DESKTOP")) : SessionState::Unknown;
 }
 
 // Asking takes a few milliseconds, too long for every picture: the first question is answered on the spot, and the
@@ -117,9 +117,9 @@ void LinuxSession::watch()
         }
 
         lock.unlock();
-        const SessionState s = ask();
+        const SessionState state = ask();
         lock.lock();
-        m_state = s;
+        m_state = state;
     }
 
     m_watching = false;

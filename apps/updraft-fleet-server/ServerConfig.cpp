@@ -100,14 +100,14 @@ const std::map<std::string, Setter>& setters()
                 }
 
                 std::string why;
-                const auto p = updraft::http::TrustedProxies::parse(names, &why);
+                const auto proxies = updraft::http::TrustedProxies::parse(names, &why);
 
-                if (p)
+                if (proxies)
                 {
-                    o->http.proxies = *p;
+                    o->http.proxies = *proxies;
                 }
 
-                return v.isArray() && p;
+                return v.isArray() && proxies;
             }
         },
         {
@@ -118,14 +118,14 @@ const std::map<std::string, Setter>& setters()
 
                 for (const Json& n : v.array())
                 {
-                    const auto t = updraft::live::Transports::fromName(n.asString());
+                    const auto name = updraft::live::Transports::fromName(n.asString());
 
-                    if (!t)
+                    if (!name)
                     {
                         return false;
                     }
 
-                    offers.push_back(*t);
+                    offers.push_back(*name);
                 }
 
                 o->live.offers = std::move(offers);
@@ -318,14 +318,14 @@ bool ServerConfig::housekeeping(const std::string& key, const Json& v, const std
 
 bool ServerConfig::sso(const Json& v, FleetServer::Options* o, std::string* why)
 {
-    updraft::accounts::SsoConfig c;
+    updraft::accounts::SsoConfig config;
 
-    if (!updraft::accounts::SsoConfig::parse(v, &c, why))
+    if (!updraft::accounts::SsoConfig::parse(v, &config, why))
     {
         return false;
     }
 
-    o->accounts.sso = c;
+    o->accounts.sso = config;
     return true;
 }
 
@@ -342,21 +342,21 @@ bool ServerConfig::fail(std::string* why, const std::string& msg)
 bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetServer::Options* o, std::string* why)
 {
     std::string err;
-    const auto j = Json::parse(text, &err);
+    const auto otherParsed = Json::parse(text, &err);
 
-    if (!j)
+    if (!otherParsed)
     {
         return fail(why, "not JSON: " + err);
     }
 
-    if (!j->isObject())
+    if (!otherParsed->isObject())
     {
         return fail(why, "the config must be a JSON object");
     }
 
     FleetServer::Options parsed = *o;
 
-    for (const auto& [key, value] : j->object())
+    for (const auto& [key, value] : otherParsed->object())
     {
         if (key == "sso")
         {
@@ -384,9 +384,9 @@ bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetS
             continue;
         }
 
-        const auto s = setters().find(key);
+        const auto found = setters().find(key);
 
-        if (s == setters().end())
+        if (found == setters().end())
         {
             if (key.find('-') != std::string::npos ||
                 !HousekeepingOptions::known(updraft::base::Text::replaceAll(key, "_", "-")))
@@ -402,7 +402,7 @@ bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetS
             continue;
         }
 
-        if (!s->second(value, dir, &parsed))
+        if (!found->second(value, dir, &parsed))
         {
             return fail(why, "'" + key + "' has the wrong type or value");
         }
@@ -466,11 +466,11 @@ bool ServerConfig::createIfMissing(const std::string& file, std::string* why)
         return true;
     }
 
-    Json c;
-    c.set("bind", "127.0.0.1").set("port", 8444).set("data", "fleet.sqlite");
-    c.set("admin_token", freshToken());
+    Json json;
+    json.set("bind", "127.0.0.1").set("port", 8444).set("data", "fleet.sqlite");
+    json.set("admin_token", freshToken());
 
-    if (!Fs::writeFileAtomic(file, c.dump(2) + "\n", &err))
+    if (!Fs::writeFileAtomic(file, json.dump(2) + "\n", &err))
     {
         return fail(why, "cannot write " + file + ": " + err);
     }

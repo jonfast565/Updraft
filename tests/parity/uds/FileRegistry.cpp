@@ -21,23 +21,23 @@ namespace reference
 
 bool FileRegistry::get(const QString& key, const QString& name, RegValue* out)
 {
-    const auto k = m_tree.constFind(key.toLower());
+    const auto constFind = m_tree.constFind(key.toLower());
 
-    if (k == m_tree.cend())
+    if (constFind == m_tree.cend())
     {
         return false;
     }
 
-    const auto v = k->constFind(name.toLower());
+    const auto otherConstFind = constFind->constFind(name.toLower());
 
-    if (v == k->cend())
+    if (otherConstFind == constFind->cend())
     {
         return false;
     }
 
     if (out)
     {
-        *out = *v;
+        *out = *otherConstFind;
     }
 
     return true;
@@ -45,10 +45,10 @@ bool FileRegistry::get(const QString& key, const QString& name, RegValue* out)
 
 bool FileRegistry::removeValue(const QString& key, const QString& name, QString* err)
 {
-    const auto k = m_tree.find(key.toLower());
-    if (k != m_tree.end())
+    const auto found = m_tree.find(key.toLower());
+    if (found != m_tree.end())
     {
-        k->remove(name.toLower());
+        found->remove(name.toLower());
     }
 
     return save(err);
@@ -56,10 +56,10 @@ bool FileRegistry::removeValue(const QString& key, const QString& name, QString*
 
 bool FileRegistry::keyExists(const QString& key)
 {
-    const QString p = key.toLower();
+    const QString lower = key.toLower();
     for (auto it = m_tree.cbegin(); it != m_tree.cend(); ++it)
     {
-        if (it.key() == p || it.key().startsWith(p + u'\\'))
+        if (it.key() == lower || it.key().startsWith(lower + u'\\'))
         {
             return true;
         }
@@ -72,10 +72,10 @@ FileRegistry::RegTree FileRegistry::snapshot(const QString& key)
 {
     RegTree out;
 
-    const QString p = key.toLower();
+    const QString lower = key.toLower();
     for (auto it = m_tree.cbegin(); it != m_tree.cend(); ++it)
     {
-        if (it.key() == p || it.key().startsWith(p + u'\\'))
+        if (it.key() == lower || it.key().startsWith(lower + u'\\'))
         {
             out.insert(it.key(), it.value());
         }
@@ -86,10 +86,10 @@ FileRegistry::RegTree FileRegistry::snapshot(const QString& key)
 
 bool FileRegistry::removeTree(const QString& key, QString* err)
 {
-    const QString p = key.toLower();
+    const QString lower = key.toLower();
     for (auto it = m_tree.begin(); it != m_tree.end();)
     {
-        if (it.key() == p || it.key().startsWith(p + u'\\'))
+        if (it.key() == lower || it.key().startsWith(lower + u'\\'))
         {
             it = m_tree.erase(it);
         }
@@ -104,31 +104,31 @@ bool FileRegistry::removeTree(const QString& key, QString* err)
 
 bool FileRegistry::removeKeyIfEmpty(const QString& key)
 {
-    const QString p = key.toLower();
+    const QString lower = key.toLower();
 
     for (auto it = m_tree.cbegin(); it != m_tree.cend(); ++it)
     {
-        if (it.key().startsWith(p + u'\\') || (it.key() == p && !it->isEmpty()))
+        if (it.key().startsWith(lower + u'\\') || (it.key() == lower && !it->isEmpty()))
         {
             return false;
         }
     }
 
-    m_tree.remove(p);
+    m_tree.remove(lower);
     return save(nullptr);
 }
 
 void FileRegistry::load()
 {
-    QFile f(m_path);
+    QFile file(m_path);
 
-    if (!f.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly))
     {
         return;
     }
 
-    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-    for (auto k = o.begin(); k != o.end(); ++k)
+    const QJsonObject document = QJsonDocument::fromJson(file.readAll()).object();
+    for (auto k = document.begin(); k != document.end(); ++k)
     {
         const QJsonObject vals = k->toObject();
 
@@ -146,7 +146,7 @@ void FileRegistry::load()
 
 bool FileRegistry::save(QString* err)
 {
-    QJsonObject o;
+    QJsonObject object;
 
     for (auto k = m_tree.cbegin(); k != m_tree.cend(); ++k)
     {
@@ -167,29 +167,29 @@ bool FileRegistry::save(QString* err)
             };
         }
 
-        o[k.key()] = vals;
+        object[k.key()] = vals;
     }
 
     QDir().mkpath(QFileInfo(m_path).absolutePath());
-    QSaveFile f(m_path);
+    QSaveFile file(m_path);
 
-    if (!f.open(QIODevice::WriteOnly))
+    if (!file.open(QIODevice::WriteOnly))
     {
         if (err)
         {
-            *err = f.errorString();
+            *err = file.errorString();
         }
 
         return false;
     }
 
-    f.write(QJsonDocument(o).toJson());
+    file.write(QJsonDocument(object).toJson());
 
-    if (!f.commit())
+    if (!file.commit())
     {
         if (err)
         {
-            *err = f.errorString();
+            *err = file.errorString();
         }
 
         return false;

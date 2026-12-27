@@ -53,9 +53,9 @@ bool BundlePack::matches(std::string_view p, std::string_view s)
 // A name every system can unpack, short enough for the archive.
 std::string BundlePack::safeName(std::string_view fileName)
 {
-    std::string n = base::Text::sanitizeUtf8(fileName);
+    std::string clean = base::Text::sanitizeUtf8(fileName);
 
-    for (char& c : n)
+    for (char& c : clean)
     {
         if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f ||
             std::string_view("\\/:*?\"<>|").find(c) != std::string_view::npos)
@@ -64,19 +64,19 @@ std::string BundlePack::safeName(std::string_view fileName)
         }
     }
 
-    if (n.size() <= 80)
+    if (clean.size() <= 80)
     {
-        return n;
+        return clean;
     }
 
-    std::size_t from = n.size() - 80; // the end says more: a date, .log
+    std::size_t from = clean.size() - 80; // the end says more: a date, .log
 
-    while (from < n.size() && (static_cast<unsigned char>(n[from]) & 0xC0) == 0x80)
+    while (from < clean.size() && (static_cast<unsigned char>(clean[from]) & 0xC0) == 0x80)
     {
         ++from;
     }
 
-    return n.substr(from);
+    return clean.substr(from);
 }
 
 std::string BundlePack::list(const std::vector<Entry>& entries, const std::string& command, const std::string& machine,

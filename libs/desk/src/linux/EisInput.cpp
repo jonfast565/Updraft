@@ -89,9 +89,9 @@ struct EisInput::Impl
     {
         while (on && !lost)
         {
-            pollfd p{ ei_get_fd(context), POLLIN, 0 };
-            ::poll(&p, 1, 50);
-            const std::lock_guard l(lock);
+            pollfd otherPoll{ ei_get_fd(context), POLLIN, 0 };
+            ::poll(&otherPoll, 1, 50);
+            const std::lock_guard guard(lock);
             ei_dispatch(context);
 
             while (ei_event* e = ei_get_event(context))
@@ -190,37 +190,37 @@ EisInput::~EisInput() = default;
 
 std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
 {
-    auto d = std::make_unique<Impl>();
-    d->context = ei_new_sender(nullptr);
+    auto impl = std::make_unique<Impl>();
+    impl->context = ei_new_sender(nullptr);
 
-    if (!d->context)
+    if (!impl->context)
     {
         *err = "libei does not start";
         return nullptr;
     }
 
-    ei_configure_name(d->context, "Updraft");
+    ei_configure_name(impl->context, "Updraft");
 
-    if (ei_setup_backend_fd(d->context, fd.release()) != 0)
+    if (ei_setup_backend_fd(impl->context, fd.release()) != 0)
     {
         *err = "the desktop's input connection does not work";
         return nullptr;
     }
 
-    d->thread = std::thread(
-        [p = d.get()]
+    impl->thread = std::thread(
+        [p = impl.get()]
         {
             p->run();
         });
 
-    for (int i = 0; i < 100 && !d->lost; ++i)
+    for (int i = 0; i < 100 && !impl->lost; ++i)
     {
         {
-            const std::lock_guard l(d->lock);
+            const std::lock_guard guard(impl->lock);
 
-            if (d->ready())
+            if (impl->ready())
             {
-                return std::unique_ptr<EisInput>(new EisInput(std::move(d)));
+                return std::unique_ptr<EisInput>(new EisInput(std::move(impl)));
             }
         }
 
@@ -234,7 +234,7 @@ std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
 // The device's region with the stream's mapping id is the same screen; without ids, the one at the same place.
 bool EisInput::move(const PortalStream& s, double x, double y, std::string* err)
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
 
     if (!d->pointer)
     {
@@ -277,7 +277,7 @@ bool EisInput::move(const PortalStream& s, double x, double y, std::string* err)
 
 bool EisInput::button(int code, bool down, std::string* err)
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
 
     if (!d->buttons)
     {
@@ -291,13 +291,13 @@ bool EisInput::button(int code, bool down, std::string* err)
 
 bool EisInput::key(int code, bool down, std::string* err)
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
     return d->keyboard ? d->press(code, down) : Impl::missing(err);
 }
 
 bool EisInput::scroll(int right, int down, std::string* err)
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
 
     if (!d->wheel)
     {
@@ -311,7 +311,7 @@ bool EisInput::scroll(int right, int down, std::string* err)
 
 bool EisInput::type(const std::string& utf8, std::string* err)
 {
-    const std::lock_guard l(d->lock);
+    const std::lock_guard guard(d->lock);
 
     if (!d->keyboard)
     {
@@ -330,15 +330,15 @@ bool EisInput::type(const std::string& utf8, std::string* err)
             c = 0x10000 + ((c - 0xD800) << 10) + (units[++i] - 0xDC00);
         }
 
-        Layout::Stroke s;
+        Layout::Stroke stroke;
 
-        if (!d->layout.find(c, &s))
+        if (!d->layout.find(c, &stroke))
         {
             *err = "the keyboard layout here has no key for a character of this text";
             return false;
         }
 
-        strokes.push_back(s);
+        strokes.push_back(stroke);
     }
 
     for (const Layout::Stroke& s : strokes)

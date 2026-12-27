@@ -33,23 +33,24 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto c = fleet::CommandCodec::decode(mutate(rng, seed), &why);
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, seed), &why);
 
-            if (!c)
+            if (!decoded)
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
-            if (c->action != fleet::CommandAction::Manage)
+            if (decoded->action != fleet::CommandAction::Manage)
             {
                 continue;
             }
 
-            REQUIRE((c->machines.size() == 1 && !c->allMachines));
-            REQUIRE((fleet::SessionGrant::validSession(c->manage.session) &&
-                     fleet::SessionGrant::validRelay(c->manage.relay)));
-            REQUIRE((c->manage.minutes >= 1 && c->manage.minutes <= 480 && c->manage.viewerKey.size() == 32));
+            REQUIRE((decoded->machines.size() == 1 && !decoded->allMachines));
+            REQUIRE((fleet::SessionGrant::validSession(decoded->manage.session) &&
+                     fleet::SessionGrant::validRelay(decoded->manage.relay)));
+            REQUIRE((decoded->manage.minutes >= 1 && decoded->manage.minutes <= 480 &&
+                     decoded->manage.viewerKey.size() == 32));
         }
     }
 
@@ -166,9 +167,9 @@ public:
             for (int i = 0; i < kTextIters / 4; ++i)
             {
                 const std::string changed = mutate(rng, bytes);
-                if (const auto r = Wire::decode(changed))
+                if (const auto wire = Wire::decode(changed))
                 {
-                    REQUIRE(Wire::encode(*r) == changed);
+                    REQUIRE(Wire::encode(*wire) == changed);
                 }
             }
         }
@@ -214,19 +215,19 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const auto e = agent::SystemdMachine::entry(mutate(rng, journal)))
+            if (const auto entry = agent::SystemdMachine::entry(mutate(rng, journal)))
             {
-                Limits::tidy(e->line);
+                Limits::tidy(entry->line);
             }
 
-            if (const auto e = agent::LaunchdMachine::entry(mutate(rng, mac)))
+            if (const auto entry = agent::LaunchdMachine::entry(mutate(rng, mac)))
             {
-                Limits::tidy(e->line);
+                Limits::tidy(entry->line);
             }
 
-            if (const auto p = manage::ProcessTable::fromStat(mutate(rng, stat), 100, 4096))
+            if (const auto otherStat = manage::ProcessTable::fromStat(mutate(rng, stat), 100, 4096))
             {
-                REQUIRE(p->pid != 0);
+                REQUIRE(otherStat->pid != 0);
             }
         }
     }
@@ -237,9 +238,9 @@ public:
         test::Random rng(0x3A64);
         for (int i = 0; i < kTextIters; ++i)
         {
-            const std::string s =
+            const std::string cut =
                 Limits::cut(mutate(rng, "gr\xc3\xbc\xc3\x9f dich \xf0\x9f\x99\x82 und \xe2\x82\xac"), 12);
-            REQUIRE((s.size() <= 12 && Limits::cut(s, 12) == s));
+            REQUIRE((cut.size() <= 12 && Limits::cut(cut, 12) == cut));
         }
     }
 };

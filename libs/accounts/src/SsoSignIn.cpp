@@ -65,10 +65,10 @@ std::string SsoSignIn::checkStart(const Json& body, Way way) const
         return redirect == config().pageRedirect() ? std::string() : "that is not this server's page";
     }
 
-    const auto u = base::Url::parse(redirect);
-    const std::string here = u ? "http://127.0.0.1:" + std::to_string(u->port()) : std::string();
+    const auto url = base::Url::parse(redirect);
+    const std::string here = url ? "http://127.0.0.1:" + std::to_string(url->port()) : std::string();
 
-    const bool local = u && u->port() >= 1024 && u->port() <= 65535 && redirect.starts_with(here + "/callback") &&
+    const bool local = url && url->port() >= 1024 && url->port() <= 65535 && redirect.starts_with(here + "/callback") &&
                        redirect.find_first_of("?#") == std::string::npos;
     if (!local)
     {
@@ -81,7 +81,7 @@ std::string SsoSignIn::checkStart(const Json& body, Way way) const
     }
 
     const auto& ports = config().redirectPorts;
-    return ports.empty() || std::ranges::find(ports, u->port()) != ports.end()
+    return ports.empty() || std::ranges::find(ports, url->port()) != ports.end()
                ? std::string()
                : "that redirect port is not one the owner allows";
 }
@@ -102,7 +102,7 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done, Way wa
 
     const std::string state = base::Base64Url::encode(base::Crypto::randomBytes(32));
 
-    const Pending p
+    const Pending pending
     {
         base::Base64Url::encode(base::Crypto::randomBytes(32)),
         attempt.body["challenge"].asString(),
@@ -113,10 +113,11 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done, Way wa
         0
     };
 
-    auto body = [this, state, p, done, way]
+    auto body = [this, state, pending, done, way]
     {
         std::string why;
-        const auto url = m_provider.authorizeUrl({ state, p.nonce, p.challenge, p.redirect, way == Way::Page }, &why);
+        const auto url = m_provider.authorizeUrl(
+            { state, pending.nonce, pending.challenge, pending.redirect, way == Way::Page }, &why);
         const auto startSignIn = [&]
         {
             if (!url)
@@ -125,7 +126,7 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done, Way wa
                     { Outcome::Unavailable, config().name + " sign-in is not available: " + why + ".", {}, {} });
             }
 
-            m_pending.keep(AccountStore::hashOf(state), p, m_now());
+            m_pending.keep(AccountStore::hashOf(state), pending, m_now());
             done({ Outcome::Ok, {}, *url, state });
         };
 
@@ -170,18 +171,18 @@ void SsoSignIn::verify(Attempt attempt, Done done)
                             "PKCE verifier made for another server"));
     }
 
-    const Pending p = *waiting;
+    const Pending pending = *waiting;
     m_pending.erase(key); // once, whatever comes of it
 
-    auto body = [this, p, code, verifier, done]
+    auto body = [this, pending, code, verifier, done]
     {
-        const auto tokens = m_provider.redeem(code, verifier, p.redirect, p.nonce);
+        const auto tokens = m_provider.redeem(code, verifier, pending.redirect, pending.nonce);
         bool in = false;
         const auto admitPerson = [&]
         {
-            const Result r = admit(tokens);
-            in = r.outcome == Outcome::Ok;
-            done(r);
+            const Result result = admit(tokens);
+            in = result.outcome == Outcome::Ok;
+            done(result);
         };
 
         m_exclusive(admitPerson);
@@ -192,7 +193,7 @@ void SsoSignIn::verify(Attempt attempt, Done done)
         }
     };
 
-    const bool taken = m_queue.post({ attempt.network, p.site }, std::move(body));
+    const bool taken = m_queue.post({ attempt.network, pending.site }, std::move(body));
     if (!taken)
     {
         done(busy());
@@ -230,58 +231,58 @@ SignInMethod::Result SsoSignIn::admit(const OidcProvider::Tokens& t)
     }
 
     const std::string& subject = t.claims["sub"].asString();
-    Result r = provision(subject, t.claims, *decision.role);
-    r.ownSecondFactor = true;
-    r.amr = SsoConfig::amrOf(t.claims);
-    r.refresh = t.refresh;
-    return r;
+    Result result = provision(subject, t.claims, *decision.role);
+    result.ownSecondFactor = true;
+    result.amr = SsoConfig::amrOf(t.claims);
+    result.refresh = t.refresh;
+    return result;
 }
 
 SignInMethod::Result SsoSignIn::provision(const std::string& subject, const Json& claims, Role role)
 {
-    auto a = m_store.byIdentity(config().issuer, subject);
+    auto found = m_store.byIdentity(config().issuer, subject);
 
-    if (a && !a->enabled)
+    if (found && !found->enabled)
     {
         return
         {
-            .outcome = Outcome::Refused, .message = "This account is disabled.", .subject = a->name,
+            .outcome = Outcome::Refused, .message = "This account is disabled.", .subject = found->name,
             .detail = "account is disabled"
         };
     }
 
-    if (a)
+    if (found)
     {
         const std::string why =
-            a->rolePinned || a->role == role ? std::string() : m_admin.setRoleFromProvider(a->id, role);
+            found->rolePinned || found->role == role ? std::string() : m_admin.setRoleFromProvider(found->id, role);
         if (!why.empty())
         {
             return
             {
                 .outcome = Outcome::Refused, .message = "Your role could not be updated: " + why + ".",
-                .subject = a->name, .detail = "role not updated"
+                .subject = found->name, .detail = "role not updated"
             };
         }
 
-        return { .outcome = Outcome::Ok, .account = a->id, .subject = a->name };
+        return { .outcome = Outcome::Ok, .account = found->id, .subject = found->name };
     }
 
-    Account n;
-    n.id = AccountStore::newId();
-    n.name = freeName(claims);
-    n.displayName = claims["name"].asString();
+    Account account;
+    account.id = AccountStore::newId();
+    account.name = freeName(claims);
+    account.displayName = claims["name"].asString();
 
-    if (!AccountRules::checkDisplayName(n.displayName).empty())
+    if (!AccountRules::checkDisplayName(account.displayName).empty())
     {
-        n.displayName.clear();
+        account.displayName.clear();
     }
 
-    n.role = role;
-    n.issuer = config().issuer;
-    n.subject = subject;
-    n.created = m_now();
+    account.role = role;
+    account.issuer = config().issuer;
+    account.subject = subject;
+    account.created = m_now();
 
-    if (!m_store.add(n))
+    if (!m_store.add(account))
     {
         return
         {
@@ -290,8 +291,9 @@ SignInMethod::Result SsoSignIn::provision(const std::string& subject, const Json
         };
     }
 
-    m_admin.record("account-created", { "company sign-in", "" }, n.name, std::string("role ") + Roles::name(role));
-    return { .outcome = Outcome::Ok, .account = n.id, .subject = n.name };
+    m_admin.record("account-created", { "company sign-in", "" }, account.name,
+                   std::string("role ") + Roles::name(role));
+    return { .outcome = Outcome::Ok, .account = account.id, .subject = account.name };
 }
 
 // A readable user name that nobody has: a label only. The number keeps a newcomer from taking the look of someone else.
@@ -313,10 +315,10 @@ std::string SsoSignIn::freeName(const Json& claims) const
 
     for (;;)
     {
-        const std::string n = base + "-" + base::Crypto::toHex(base::Crypto::randomBytes(4));
-        if (!m_store.byName(n))
+        const std::string text = base + "-" + base::Crypto::toHex(base::Crypto::randomBytes(4));
+        if (!m_store.byName(text))
         {
-            return n;
+            return text;
         }
     }
 }
@@ -325,22 +327,22 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
 {
     auto body = [this, s, a, refreshToken = std::move(refreshToken), done]() mutable
     {
-        const auto t = m_provider.renew(refreshToken, a.subject);
+        const auto renewed = m_provider.renew(refreshToken, a.subject);
         bool ended = false;
         const auto renewSession = [&]
         {
-            if (t.kind == Kind::Unavailable)
+            if (renewed.kind == Kind::Unavailable)
             {
                 return done(
                 {
                     .outcome = Outcome::Unavailable,
-                    .message = config().name + " cannot be asked right now: " + t.why + ".", .account = a.id,
-                    .subject = a.name, .detail = t.why, .refresh = t.refresh
+                    .message = config().name + " cannot be asked right now: " + renewed.why + ".", .account = a.id,
+                    .subject = a.name, .detail = renewed.why, .refresh = renewed.refresh
                 });
             }
 
-            const auto decision =
-                t.kind == Kind::Ok ? config().decide(t.claims) : SsoConfig::Decision{ std::nullopt, t.why };
+            const auto decision = renewed.kind == Kind::Ok ? config().decide(renewed.claims)
+                                                           : SsoConfig::Decision{ std::nullopt, renewed.why };
             const auto now = m_store.byId(a.id);
             std::string why = decision.why;
 
@@ -350,8 +352,9 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
             }
 
             // a renewed token often does not say how the person signed in: then what the first one said still counts
-            const bool second = decision.role && (SsoConfig::saysHow(t.claims) ? config().provesSecondFactor(t.claims)
-                                                                               : config().provesSecondFactor(s.amr));
+            const bool second =
+                decision.role && (SsoConfig::saysHow(renewed.claims) ? config().provesSecondFactor(renewed.claims)
+                                                                     : config().provesSecondFactor(s.amr));
             if (decision.role && why.empty() && config().requireSecondFactor && !second)
             {
                 why = "no second factor from the provider";
@@ -378,7 +381,8 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
             done(
             {
                 .outcome = Outcome::Ok, .account = a.id, .subject = a.name,
-                .amr = SsoConfig::saysHow(t.claims) ? SsoConfig::amrOf(t.claims) : s.amr, .refresh = t.refresh
+                .amr = SsoConfig::saysHow(renewed.claims) ? SsoConfig::amrOf(renewed.claims) : s.amr,
+                .refresh = renewed.refresh
             });
         };
 
@@ -386,7 +390,7 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
 
         if (ended)
         {
-            m_provider.revoke(t.refresh.empty() ? refreshToken : t.refresh);
+            m_provider.revoke(renewed.refresh.empty() ? refreshToken : renewed.refresh);
         }
 
         base::Secret::wipe(refreshToken);

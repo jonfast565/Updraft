@@ -29,14 +29,14 @@ std::string Names::whole() const
 
     for (const mbedtls_x509_name* n = first(); n; n = n->next)
     {
-        const std::string k = key(*n);
+        const std::string text = key(*n);
 
-        if (k.empty())
+        if (text.empty())
         {
             return {};
         }
 
-        all = k + "=" + quoted(value(*n)) + (all.empty() ? "" : ", ") + all;
+        all = text + "=" + quoted(value(*n)) + (all.empty() ? "" : ", ") + all;
     }
 
     return all;
@@ -51,8 +51,8 @@ std::string Names::key(const mbedtls_x509_name& n)
         return {};
     }
 
-    const std::string k = found;
-    return k == "ST" ? "S" : k == "emailAddress" ? "E" : k;
+    const std::string text = found;
+    return text == "ST" ? "S" : text == "emailAddress" ? "E" : text;
 }
 
 std::string Names::quoted(const std::string& v)

@@ -23,15 +23,15 @@ using Action = Resolution::Action;
 // Policy parsing with the Qt types these tests are written in.
 static std::optional<Policy> P(const std::string& json, std::string* why = nullptr)
 {
-    std::string w;
-    auto p = Policy::fromJson(std::string_view(json.c_str(), size_t(json.size())), &w);
+    std::string text;
+    auto policy = Policy::fromJson(std::string_view(json.c_str(), size_t(json.size())), &text);
 
     if (why)
     {
-        *why = w;
+        *why = text;
     }
 
-    return p;
+    return policy;
 }
 
 static std::string S(const std::string& s)
@@ -79,23 +79,23 @@ static ResolveContext ctx(const std::string& installed = {}, const std::string& 
                           const std::string& platform = "linux-x64", const std::string& machine = "m1",
                           const std::vector<std::string>& groups = {})
 {
-    ResolveContext c;
-    c.product = "acme-app";
-    c.channel = S(channel);
-    c.platform = S(platform);
-    c.machineId = S(machine);
+    ResolveContext context;
+    context.product = "acme-app";
+    context.channel = S(channel);
+    context.platform = S(platform);
+    context.machineId = S(machine);
 
     for (const std::string& g : groups)
     {
-        c.hostGroups.push_back(S(g));
+        context.hostGroups.push_back(S(g));
     }
 
     if (!installed.empty())
     {
-        c.installed = base::Version::parse(S(installed));
+        context.installed = base::Version::parse(S(installed));
     }
 
-    return c;
+    return context;
 }
 
 class TstPolicy
@@ -103,9 +103,9 @@ class TstPolicy
 public:
     void parse()
     {
-        const Policy p = policy();
-        UPDRAFT_COMPARE(p.serial, std::int64_t(42));
-        const auto& pp = p.products.at("acme-app");
+        const Policy currentPolicy = policy();
+        UPDRAFT_COMPARE(currentPolicy.serial, std::int64_t(42));
+        const auto& pp = currentPolicy.products.at("acme-app");
         UPDRAFT_COMPARE(pp.channels.size(), size_t(5));
         REQUIRE(pp.isRecalled(V("1.4.0")));
         UPDRAFT_COMPARE(pp.channels.begin()->second.forceAfterHours, -1); // not set: never forced
@@ -120,10 +120,10 @@ public:
         const auto p = P(
             R"({"serial":1,"format":2,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"2026-12-20T02:00:00Z","predownload":true,"next":"2.1.0"}},"schedules":{"host-group:lab":{"days":["sat"],"at":"03:00"}}}}})");
         REQUIRE(p);
-        const ChannelTarget& t = p->products.at("a").channels.at("s");
-        UPDRAFT_COMPARE(*t.installAt, *base::Time::parseIso("2026-12-20T02:00:00Z"));
-        REQUIRE(t.predownload);
-        UPDRAFT_COMPARE(t.next->toString(), std::string("2.1.0"));
+        const ChannelTarget& target = p->products.at("a").channels.at("s");
+        UPDRAFT_COMPARE(*target.installAt, *base::Time::parseIso("2026-12-20T02:00:00Z"));
+        REQUIRE(target.predownload);
+        UPDRAFT_COMPARE(target.next->toString(), std::string("2.1.0"));
         REQUIRE(p->products.at("a").schedules.at("host-group:lab").slot.enabled);
         // a policy written for a newer agent is refused, not half-understood
         std::string why;
@@ -141,31 +141,31 @@ public:
     void installScheduleAllowsAndFindsTheNextMoment()
     {
         using updraft::base::TimePoint;
-        const auto S = [](const ::updraft::test::DateTime& t)
+        const auto one = [](const ::updraft::test::DateTime& t)
         {
             return ::updraft::test::DateTime::toStd(t);
         };
 
-        const auto J = [](const ::updraft::base::Json& o)
+        const auto currentOne = [](const ::updraft::base::Json& o)
         {
             return o;
         };
 
         auto at = [&](int d, int h, int m)
         {
-            return S(::updraft::test::DateTime(::updraft::test::Date(2026, 12, d), ::updraft::test::Time(h, m),
-                                               ::updraft::test::DateTime::UTC));
+            return one(::updraft::test::DateTime(::updraft::test::Date(2026, 12, d), ::updraft::test::Time(h, m),
+                                                 ::updraft::test::DateTime::UTC));
         };
 
         auto local = [&](int d, int h, int m)
         {
-            return S(::updraft::test::DateTime(::updraft::test::Date(2026, 12, d), ::updraft::test::Time(h, m)));
+            return one(::updraft::test::DateTime(::updraft::test::Date(2026, 12, d), ::updraft::test::Time(h, m)));
         };
 
         std::string why;
         // absolute: not before; local time without an offset, a real instant with one
         const auto abs = InstallSchedule::fromJson(
-            J(::updraft::test::JsonOps::object({ { "install_at", "2026-12-20T02:00:00Z" } })), &why);
+            currentOne(::updraft::test::JsonOps::object({ { "install_at", "2026-12-20T02:00:00Z" } })), &why);
         REQUIRE_MESSAGE(abs, why.c_str());
         REQUIRE(!abs->allows(at(19, 23, 59)));
         REQUIRE(abs->allows(at(20, 2, 0)));
@@ -178,7 +178,7 @@ public:
         REQUIRE(!InstallSchedule::parseTime("20 December"));
         // weekly slot: Saturday 03:00 for 90 minutes (2026-12-19 is a Saturday)
         const auto slot = InstallSchedule::fromJson(
-            J(::updraft::test::JsonOps::object(
+            currentOne(::updraft::test::JsonOps::object(
             {
                 { "days", ::updraft::test::JsonOps::array({ "sat" }) },
                 { "at", "03:00" },
@@ -193,7 +193,7 @@ public:
         UPDRAFT_COMPARE(slot->nextAllowed(local(14, 9, 0)), local(19, 3, 0));
         // both given: both must hold
         const auto both = InstallSchedule::fromJson(
-            J(::updraft::test::JsonOps::object(
+            currentOne(::updraft::test::JsonOps::object(
             {
                 { "install_at", "2026-12-26T00:00" },
                 { "days", ::updraft::test::JsonOps::array({ "sat" }) },
@@ -201,12 +201,13 @@ public:
             })),
             &why);
         UPDRAFT_COMPARE(both->nextAllowed(local(14, 9, 0)), local(26, 3, 0));
-        REQUIRE(!InstallSchedule::fromJson(J(::updraft::test::JsonOps::object()), &why));
+        REQUIRE(!InstallSchedule::fromJson(currentOne(::updraft::test::JsonOps::object()), &why));
         REQUIRE(!InstallSchedule::fromJson(
-            J(::updraft::test::JsonOps::object({ { "at", "03:00" }, { "duration_minutes", 0 } })), &why));
-        REQUIRE(!InstallSchedule::fromJson(J(::updraft::test::JsonOps::object({ { "install_at", "soon" } })), &why));
+            currentOne(::updraft::test::JsonOps::object({ { "at", "03:00" }, { "duration_minutes", 0 } })), &why));
+        REQUIRE(!InstallSchedule::fromJson(currentOne(::updraft::test::JsonOps::object({ { "install_at", "soon" } })),
+                                           &why));
         REQUIRE(!InstallSchedule::fromJson(
-            J(::updraft::test::JsonOps::object(
+            currentOne(::updraft::test::JsonOps::object(
                 { { "days", ::updraft::test::JsonOps::array({ "someday" }) }, { "at", "03:00" } })),
             &why));
         REQUIRE_MESSAGE(
@@ -293,13 +294,14 @@ public:
         UPDRAFT_FETCH(ResolveContext, c);
         UPDRAFT_FETCH(int, action);
         UPDRAFT_FETCH(std::string, target);
-        const Resolution r = policy().resolve(c);
-        REQUIRE_MESSAGE(int(r.action) == action,
-                        (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("action %1, reason: %2"),
-                                                                                   std::to_string(int(r.action))),
-                                                      r.reason))
-                            .c_str());
-        UPDRAFT_COMPARE(r.target ? r.target->toString() : std::string(), target);
+        const Resolution resolution = policy().resolve(c);
+        REQUIRE_MESSAGE(
+            int(resolution.action) == action,
+            (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("action %1, reason: %2"),
+                                                                       std::to_string(int(resolution.action))),
+                                          resolution.reason))
+                .c_str());
+        UPDRAFT_COMPARE(resolution.target ? resolution.target->toString() : std::string(), target);
     }
 
     void rolloutBucketIsStableAndSpread()
@@ -313,9 +315,9 @@ public:
 
         for (int i = 0; i < 5000; ++i)
         {
-            const int b = Rollout::bucket(std::to_string(i), "app", "1.0.0");
-            REQUIRE((b >= 0 && b < 100));
-            ++counts[b / 10];
+            const int bucket = Rollout::bucket(std::to_string(i), "app", "1.0.0");
+            REQUIRE((bucket >= 0 && bucket < 100));
+            ++counts[bucket / 10];
         }
 
         for (int c : counts)
@@ -329,18 +331,18 @@ public:
         // 30% rollout: exactly the machines with bucket < 30 get the new version.
         const std::string json = R"({"serial":1,"products":{"p":{"channels":{"stable":
             {"version":"2.0.0","rollout_pct":30,"previous":"1.0.0"}}}}})";
-        const Policy p = *P(json);
+        const Policy policy = *P(json);
         int upgraded = 0;
 
         for (int i = 0; i < 1000; ++i)
         {
-            ResolveContext c;
-            c.product = "p";
-            c.machineId = std::to_string(i);
-            c.installed = V("1.0.0");
-            const auto r = p.resolve(c);
-            const bool inBucket = Rollout::bucket(c.machineId, "p", "2.0.0") < 30;
-            UPDRAFT_COMPARE(r.action == Action::Upgrade, inBucket);
+            ResolveContext context;
+            context.product = "p";
+            context.machineId = std::to_string(i);
+            context.installed = V("1.0.0");
+            const auto resolved = policy.resolve(context);
+            const bool inBucket = Rollout::bucket(context.machineId, "p", "2.0.0") < 30;
+            UPDRAFT_COMPARE(resolved.action == Action::Upgrade, inBucket);
             upgraded += inBucket;
         }
 
@@ -353,16 +355,16 @@ public:
         // every machine above the channel version must come down, regardless of bucket.
         const std::string json = R"({"serial":2,"products":{"p":{"channels":{"stable":
             {"version":"1.4.2","rollout_pct":25,"previous":"1.4.1"}}}}})";
-        const Policy p = *P(json);
+        const Policy policy = *P(json);
         for (int i = 0; i < 1000; ++i)
         {
-            ResolveContext c;
-            c.product = "p";
-            c.machineId = std::to_string(i);
-            c.installed = V("1.5.0");
-            const auto r = p.resolve(c);
-            UPDRAFT_COMPARE(int(r.action), int(Action::Downgrade));
-            UPDRAFT_COMPARE(r.target->toString(), std::string("1.4.2"));
+            ResolveContext context;
+            context.product = "p";
+            context.machineId = std::to_string(i);
+            context.installed = V("1.5.0");
+            const auto resolved = policy.resolve(context);
+            UPDRAFT_COMPARE(int(resolved.action), int(Action::Downgrade));
+            UPDRAFT_COMPARE(resolved.target->toString(), std::string("1.4.2"));
         }
     }
 
@@ -460,13 +462,13 @@ public:
             return t->waitsUntil(day);
         };
 
-        PolicyTarget t;
-        REQUIRE(wait("m1", {}, &t) == day + std::chrono::hours(24));
-        REQUIRE((t.forceAfterHours == 48 && t.floor == day + std::chrono::hours(24)));
-        REQUIRE(!t.waitsUntil(day + std::chrono::hours(24)));
-        REQUIRE(wait("m1", { "lab" }, &t) == day + std::chrono::hours(72));
-        REQUIRE(!wait("m2", {}, &t));
-        REQUIRE((t.forceAfterHours == -1 && !t.floor));
+        PolicyTarget target;
+        REQUIRE(wait("m1", {}, &target) == day + std::chrono::hours(24));
+        REQUIRE((target.forceAfterHours == 48 && target.floor == day + std::chrono::hours(24)));
+        REQUIRE(!target.waitsUntil(day + std::chrono::hours(24)));
+        REQUIRE(wait("m1", { "lab" }, &target) == day + std::chrono::hours(72));
+        REQUIRE(!wait("m2", {}, &target));
+        REQUIRE((target.forceAfterHours == -1 && !target.floor));
     }
 };
 

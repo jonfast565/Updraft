@@ -40,12 +40,12 @@ constexpr const char* kOs = "macos";
 Script script(const std::string& interpreter, const std::string& body, std::vector<ScriptCheck> checks = {},
               int timeoutSec = 60)
 {
-    Script s;
-    s.interpreter = interpreter;
-    s.body = body;
-    s.timeoutSec = timeoutSec;
-    s.checks = std::move(checks);
-    return s;
+    Script script;
+    script.interpreter = interpreter;
+    script.body = body;
+    script.timeoutSec = timeoutSec;
+    script.checks = std::move(checks);
+    return script;
 }
 
 Script sh(const std::string& body, std::vector<ScriptCheck> checks = {}, int timeoutSec = 60)
@@ -80,19 +80,19 @@ Script nativeCmd(const std::string& posix, const std::string& cmd, std::vector<S
 ScriptRunnerRun run(const Script& s, std::size_t maxOutput = 1024 * 1024, std::size_t chunkBytes = 16 * 1024,
                     int flushMs = 2000)
 {
-    ScriptRunnerRun r;
-    ScriptRunner::Options o;
-    o.os = kOs;
-    o.maxOutput = maxOutput;
-    o.chunkBytes = chunkBytes;
-    o.flushMs = flushMs;
-    o.onChunk = [&r](ScriptChunk c)
+    ScriptRunnerRun scriptRunnerRun;
+    ScriptRunner::Options options;
+    options.os = kOs;
+    options.maxOutput = maxOutput;
+    options.chunkBytes = chunkBytes;
+    options.flushMs = flushMs;
+    options.onChunk = [&scriptRunnerRun](ScriptChunk c)
     {
-        r.chunks.push_back(std::move(c));
+        scriptRunnerRun.chunks.push_back(std::move(c));
     };
 
-    r.result = ScriptRunner::run(s, o);
-    return r;
+    scriptRunnerRun.result = ScriptRunner::run(s, options);
+    return scriptRunnerRun;
 }
 
 }
@@ -102,7 +102,7 @@ class TstScriptRunner
 public:
     void bothStreamsArriveInOrderAndWhole()
     {
-        const ScriptRunnerRun r =
+        const ScriptRunnerRun result =
             run(native("echo one\necho two >&2\nprintf 'x%.0s' $(seq 1 40000)\necho\necho three\nexit 0\n",
                        "[Console]::Out.Write(\"one`n\"); [Console]::Error.Write(\"two`n\")\n"
                        "[Console]::Out.Write(('x' * 40000) + \"`n\"); [Console]::Out.Write(\"three`n\")\nexit 0\n",
@@ -110,45 +110,45 @@ public:
                            { "ok", ScriptCheck::Kind::ExitCode, "0", {} },
                            { "said", ScriptCheck::Kind::OutputContains, "three", {} }
                        }));
-        REQUIRE(r.result.started);
-        UPDRAFT_COMPARE(r.result.exitCode, 0);
-        UPDRAFT_COMPARE(r.result.outcome(), std::string("applied"));
-        UPDRAFT_COMPARE(r.all("err"), std::string("two\n"));
-        const std::string out = r.all("out");
+        REQUIRE(result.result.started);
+        UPDRAFT_COMPARE(result.result.exitCode, 0);
+        UPDRAFT_COMPARE(result.result.outcome(), std::string("applied"));
+        UPDRAFT_COMPARE(result.all("err"), std::string("two\n"));
+        const std::string out = result.all("out");
         REQUIRE(out.rfind("one\n", 0) == 0);
         REQUIRE(out.size() == 4 + 40000 + 1 + 6); // the whole output, not its tail
         REQUIRE(base::Text::contains(out, "three\n"));
-        UPDRAFT_COMPARE(r.result.bytes, std::int64_t(4 + 4 + 40000 + 1 + 6));
-        REQUIRE(!r.result.truncated);
+        UPDRAFT_COMPARE(result.result.bytes, std::int64_t(4 + 4 + 40000 + 1 + 6));
+        REQUIRE(!result.result.truncated);
 
-        for (std::size_t i = 0; i < r.chunks.size(); ++i)
+        for (std::size_t i = 0; i < result.chunks.size(); ++i)
         {
-            UPDRAFT_COMPARE(r.chunks[i].seq, std::int64_t(i + 1));
-            REQUIRE(r.chunks[i].data.size() <= 16 * 1024);
+            UPDRAFT_COMPARE(result.chunks[i].seq, std::int64_t(i + 1));
+            REQUIRE(result.chunks[i].data.size() <= 16 * 1024);
         }
 
-        REQUIRE(r.chunks.size() >= 3); // 40 KB splits into several chunks
-        UPDRAFT_COMPARE(r.result.checks.size(), std::size_t(2));
-        REQUIRE(r.result.checksPass());
+        REQUIRE(result.chunks.size() >= 3); // 40 KB splits into several chunks
+        UPDRAFT_COMPARE(result.result.checks.size(), std::size_t(2));
+        REQUIRE(result.result.checksPass());
     }
 
     void quietOutputIsFlushedWhileTheScriptRuns()
     {
         std::vector<std::chrono::steady_clock::time_point> when;
-        ScriptRunner::Options o;
-        o.os = kOs;
-        o.flushMs = 200;
-        o.onChunk = [&when](ScriptChunk)
+        ScriptRunner::Options options;
+        options.os = kOs;
+        options.flushMs = 200;
+        options.onChunk = [&when](ScriptChunk)
         {
             when.push_back(std::chrono::steady_clock::now());
         };
 
         const auto start = std::chrono::steady_clock::now();
-        const ScriptResult r =
+        const ScriptResult result =
             ScriptRunner::run(nativeCmd("echo first\nsleep 2\necho second\n",
                                         "@echo off\r\necho first\r\nping -n 3 127.0.0.1 >nul\r\necho second\r\n"),
-                              o);
-        UPDRAFT_COMPARE(r.exitCode, 0);
+                              options);
+        UPDRAFT_COMPARE(result.exitCode, 0);
         REQUIRE(when.size() == 2);
         // the first line went out long before the script ended
         REQUIRE(when[0] - start < std::chrono::milliseconds(1500));
@@ -157,29 +157,29 @@ public:
 
     void outputPastTheCapIsCountedNotSent()
     {
-        const ScriptRunnerRun r =
+        const ScriptRunnerRun result =
             run(native("printf 'y%.0s' $(seq 1 5000)\n", "[Console]::Out.Write('y' * 5000)\n"), 1000, 256);
-        UPDRAFT_COMPARE(r.all("out").size(), std::size_t(1000));
-        UPDRAFT_COMPARE(r.result.bytes, std::int64_t(5000));
-        REQUIRE(r.result.truncated);
-        UPDRAFT_COMPARE(r.result.outcome(), std::string("applied")); // truncation is reported, not a failure
+        UPDRAFT_COMPARE(result.all("out").size(), std::size_t(1000));
+        UPDRAFT_COMPARE(result.result.bytes, std::int64_t(5000));
+        REQUIRE(result.result.truncated);
+        UPDRAFT_COMPARE(result.result.outcome(), std::string("applied")); // truncation is reported, not a failure
     }
 
     void aSplitCharacterIsNeverCutInHalf()
     {
         // 3-byte characters across 16-byte chunks
-        const ScriptRunnerRun r = run(
+        const ScriptRunnerRun result = run(
             native(
                 "printf '€€€€€€€€€€€€€€€€€€€€'\n",
                 "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false\n[Console]::Out.Write('€' * 20)\n"),
             1024 * 1024, 16);
 
-        for (const ScriptChunk& c : r.chunks)
+        for (const ScriptChunk& c : result.chunks)
         {
             UPDRAFT_COMPARE(base::Text::sanitizeUtf8(c.data), c.data);
         }
 
-        UPDRAFT_COMPARE(r.all("out"), std::string("€€€€€€€€€€€€€€€€€€€€"));
+        UPDRAFT_COMPARE(result.all("out"), std::string("€€€€€€€€€€€€€€€€€€€€"));
     }
 
     void failuresHaveShortCodes()
@@ -215,9 +215,9 @@ public:
         UPDRAFT_COMPARE(c.result.checks[2].pass, true);
         UPDRAFT_COMPARE(c.result.checks[3].pass, false);
         // a script that never finished does not meet an exit-code check
-        const ScriptRunnerRun t =
+        const ScriptRunnerRun result =
             run(nativeCmd(sleep10, sleep10Cmd, { { "ok", ScriptCheck::Kind::ExitCode, "-1", {} } }, 1));
-        UPDRAFT_COMPARE(t.result.checks[0].pass, false);
+        UPDRAFT_COMPARE(result.result.checks[0].pass, false);
     }
 
     void theEnvironmentIsScrubbedAndTheFolderPrivate()
@@ -266,21 +266,21 @@ public:
 
     void argumentsArriveAsWordsWithoutAShell()
     {
-        Script s = native("for a in \"$@\"; do echo \"[$a]\"; done\n",
-                          "foreach ($a in $args) { [Console]::Out.Write(\"[$a]`n\") }\n");
-        s.args = { "two words", "$(touch /tmp/updraft-pwned)", ";rm -rf /" };
-        const ScriptRunnerRun r = run(s);
-        UPDRAFT_COMPARE(r.all("out"), std::string("[two words]\n[$(touch /tmp/updraft-pwned)]\n[;rm -rf /]\n"));
+        Script script = native("for a in \"$@\"; do echo \"[$a]\"; done\n",
+                               "foreach ($a in $args) { [Console]::Out.Write(\"[$a]`n\") }\n");
+        script.args = { "two words", "$(touch /tmp/updraft-pwned)", ";rm -rf /" };
+        const ScriptRunnerRun result = run(script);
+        UPDRAFT_COMPARE(result.all("out"), std::string("[two words]\n[$(touch /tmp/updraft-pwned)]\n[;rm -rf /]\n"));
         REQUIRE(!base::Fs::existsAny("/tmp/updraft-pwned"));
     }
 
     void anInterpreterNotInstalledDoesNotStart()
     {
-        Script s = sh("x");
+        Script script = sh("x");
 #ifndef _WIN32
-        s.interpreter = "powershell"; // Windows: sh is the one not installed
+        script.interpreter = "powershell"; // Windows: sh is the one not installed
 #endif
-        const ScriptRunnerRun r = run(s);
+        const ScriptRunnerRun r = run(script);
         REQUIRE(!r.result.started);
         UPDRAFT_COMPARE(r.result.code(), std::string("start"));
         UPDRAFT_COMPARE(r.result.outcome(), std::string("failed"));
@@ -289,13 +289,13 @@ public:
     void cancellingStopsTheScript()
     {
         std::atomic<bool> cancel{ true };
-        ScriptRunner::Options o;
-        o.os = kOs;
-        o.cancel = &cancel;
+        ScriptRunner::Options options;
+        options.os = kOs;
+        options.cancel = &cancel;
         const auto start = std::chrono::steady_clock::now();
-        const ScriptResult r = ScriptRunner::run(native("sleep 30\n", "Start-Sleep 30\n"), o);
+        const ScriptResult result = ScriptRunner::run(native("sleep 30\n", "Start-Sleep 30\n"), options);
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
-        UPDRAFT_COMPARE(r.code(), std::string("cancelled"));
+        UPDRAFT_COMPARE(result.code(), std::string("cancelled"));
     }
 
     // A paused script makes no progress and its time limit stands still; resumed, it finishes as if never paused.
@@ -309,16 +309,16 @@ public:
         std::atomic<bool> pause{ false };
         std::vector<bool> changes;
         std::vector<ScriptChunk> chunks;
-        ScriptRunner::Options o;
-        o.os = kOs;
-        o.flushMs = 50;
-        o.pause = &pause;
-        o.onPaused = [&](bool p)
+        ScriptRunner::Options options;
+        options.os = kOs;
+        options.flushMs = 50;
+        options.pause = &pause;
+        options.onPaused = [&](bool p)
         {
             changes.push_back(p);
         };
 
-        o.onChunk = [&](ScriptChunk c)
+        options.onChunk = [&](ScriptChunk c)
         {
             chunks.push_back(std::move(c));
         };
@@ -341,7 +341,7 @@ public:
         const ScriptResult r = ScriptRunner::run(
             nativeCmd("i=0; while [ $i -lt 4 ]; do echo tick; sleep 0.5; i=$((i+1)); done\n",
                       "@echo off\r\nfor /L %%i in (1,1,2) do (echo tick & ping -n 2 127.0.0.1 >nul)\r\n", {}, 3),
-            o);
+            options);
         pauser.join();
         UPDRAFT_COMPARE(r.code(), std::string());
         UPDRAFT_COMPARE(r.outcome(), std::string("applied"));
@@ -359,44 +359,44 @@ public:
     // Stop, pause and resume reach the target with the command they name; a refusal is the command's answer.
     void theExecutorPassesJobControlOn()
     {
-        fleet::Command c;
-        c.action = fleet::CommandAction::Job;
-        c.job = { fleet::JobControl::Op::Pause, "cmd-1" };
-        ScriptRunnerFakeTarget t;
-        t.job = { "not-pausable", false };
-        auto r = CommandExecutor(t).run(c);
-        UPDRAFT_COMPARE(r.outcome, std::string("refused"));
-        UPDRAFT_COMPARE(r.code, std::string("not-pausable"));
-        UPDRAFT_COMPARE(t.asked.command, std::string("cmd-1"));
-        t.job = { "", true };
-        r = CommandExecutor(t).run(c);
-        UPDRAFT_COMPARE(r.outcome, std::string("applied"));
-        UPDRAFT_COMPARE(r.code, std::string("pending"));
-        t.job = {};
-        UPDRAFT_COMPARE(CommandExecutor(t).run(c).code, std::string());
+        fleet::Command command;
+        command.action = fleet::CommandAction::Job;
+        command.job = { fleet::JobControl::Op::Pause, "cmd-1" };
+        ScriptRunnerFakeTarget target;
+        target.job = { "not-pausable", false };
+        auto result = CommandExecutor(target).run(command);
+        UPDRAFT_COMPARE(result.outcome, std::string("refused"));
+        UPDRAFT_COMPARE(result.code, std::string("not-pausable"));
+        UPDRAFT_COMPARE(target.asked.command, std::string("cmd-1"));
+        target.job = { "", true };
+        result = CommandExecutor(target).run(command);
+        UPDRAFT_COMPARE(result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(result.code, std::string("pending"));
+        target.job = {};
+        UPDRAFT_COMPARE(CommandExecutor(target).run(command).code, std::string());
     }
 
     void theExecutorRefusesWhatTheOwnerHasNotAllowed()
     {
-        fleet::Command c;
-        c.action = fleet::CommandAction::RunScript;
-        c.script = sh("true\n");
-        ScriptRunnerFakeTarget t;
+        fleet::Command command;
+        command.action = fleet::CommandAction::RunScript;
+        command.script = sh("true\n");
+        ScriptRunnerFakeTarget target;
 
         for (const char* why : { "scripts-off", "interpreter", "busy" })
         {
-            t.refusal = why;
-            const auto r = CommandExecutor(t).run(c);
-            UPDRAFT_COMPARE(r.outcome, std::string("refused"));
-            UPDRAFT_COMPARE(r.code, std::string(why));
-            REQUIRE(!t.started);
+            target.refusal = why;
+            const auto result = CommandExecutor(target).run(command);
+            UPDRAFT_COMPARE(result.outcome, std::string("refused"));
+            UPDRAFT_COMPARE(result.code, std::string(why));
+            REQUIRE(!target.started);
         }
 
-        t.refusal.clear();
-        const auto r = CommandExecutor(t).run(c);
-        UPDRAFT_COMPARE(r.outcome, std::string("applied"));
-        UPDRAFT_COMPARE(r.code, std::string("started"));
-        REQUIRE(t.started);
+        target.refusal.clear();
+        const auto result = CommandExecutor(target).run(command);
+        UPDRAFT_COMPARE(result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(result.code, std::string("started"));
+        REQUIRE(target.started);
     }
 
     void anInstallLogStreamsBetweenItsStartAndEndRecords()

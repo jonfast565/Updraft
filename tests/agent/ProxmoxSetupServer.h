@@ -58,11 +58,11 @@ struct ProxmoxSetupServer
 
     static base::Process::Outcome said(std::string text, int code = 0)
     {
-        base::Process::Outcome r;
-        r.started = true;
-        r.exitCode = code;
-        (code ? r.errorOutput : r.output) = std::move(text);
-        return r;
+        base::Process::Outcome outcome;
+        outcome.started = true;
+        outcome.exitCode = code;
+        (code ? outcome.errorOutput : outcome.output) = std::move(text);
+        return outcome;
     }
 
     static std::string json(const std::set<std::string>& all, const char* key);

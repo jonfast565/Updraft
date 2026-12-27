@@ -26,15 +26,15 @@ int main(int argc, char** argv)
             continue;
         }
 
-        FILE* f = fopen(argv[i] + 6, "a");
+        FILE* file = fopen(argv[i] + 6, "a");
 
-        if (!f)
+        if (!file)
         {
             return 90;
         }
 
-        fprintf(f, "installed by testsetup, %d arguments\n", argc - 1);
-        fclose(f);
+        fprintf(file, "installed by testsetup, %d arguments\n", argc - 1);
+        fclose(file);
     }
 
     return code;

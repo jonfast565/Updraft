@@ -33,8 +33,8 @@ std::string CurlHttpClient::tlsBackend()
 {
     std::call_once(g_curlInit, &initCurl);
     const char* v = curl_version_info(CURLVERSION_NOW)->ssl_version;
-    const std::string s = v ? v : "";
-    return s.substr(0, s.find_first_of(" /"));
+    const std::string text = v ? v : "";
+    return text.substr(0, text.find_first_of(" /"));
 }
 
 CurlHttpClient::Engine::Engine(Reactor& l)
@@ -145,19 +145,19 @@ void CurlHttpClient::Engine::pauseCont(CURL* easy)
 
 int CurlHttpClient::Engine::onSocket(CURL*, curl_socket_t s, int what, void* self, void*)
 {
-    auto* e = static_cast<Engine*>(self);
-    const auto it = e->m_sockets.find(s);
+    auto* engine = static_cast<Engine*>(self);
+    const auto it = engine->m_sockets.find(s);
 
     if (what == CURL_POLL_REMOVE)
     {
-        if (it != e->m_sockets.end())
+        if (it != engine->m_sockets.end())
         {
-            e->loop.unwatch(it->second);
+            engine->loop.unwatch(it->second);
         }
 
-        if (it != e->m_sockets.end())
+        if (it != engine->m_sockets.end())
         {
-            e->m_sockets.erase(it);
+            engine->m_sockets.erase(it);
         }
 
         return 0;
@@ -165,44 +165,45 @@ int CurlHttpClient::Engine::onSocket(CURL*, curl_socket_t s, int what, void* sel
 
     const int events = ((what & CURL_POLL_IN) ? Reactor::Read : 0) | ((what & CURL_POLL_OUT) ? Reactor::Write : 0);
 
-    if (it != e->m_sockets.end())
+    if (it != engine->m_sockets.end())
     {
-        e->loop.modify(it->second, events);
+        engine->loop.modify(it->second, events);
         return 0;
     }
 
-    auto callback = [e, s](int ready)
+    auto callback = [engine, s](int ready)
     {
-        e->act(s, ((ready & Reactor::Read) ? CURL_CSELECT_IN : 0) | ((ready & Reactor::Write) ? CURL_CSELECT_OUT : 0));
+        engine->act(s, ((ready & Reactor::Read) ? CURL_CSELECT_IN : 0) |
+                           ((ready & Reactor::Write) ? CURL_CSELECT_OUT : 0));
     };
 
-    e->m_sockets[s] = e->loop.watch(int(s), events, std::move(callback));
+    engine->m_sockets[s] = engine->loop.watch(int(s), events, std::move(callback));
     return 0;
 }
 
 int CurlHttpClient::Engine::onTimer(CURLM*, long ms, void* self)
 {
-    auto* e = static_cast<Engine*>(self);
+    auto* engine = static_cast<Engine*>(self);
 
-    if (e->m_timer)
+    if (engine->m_timer)
     {
-        e->loop.cancel(e->m_timer);
+        engine->loop.cancel(engine->m_timer);
     }
 
-    e->m_timer = 0;
+    engine->m_timer = 0;
 
     if (ms < 0)
     {
         return 0;
     }
 
-    auto callback = [e]
+    auto callback = [engine]
     {
-        e->m_timer = 0;
-        e->act(CURL_SOCKET_TIMEOUT, 0);
+        engine->m_timer = 0;
+        engine->act(CURL_SOCKET_TIMEOUT, 0);
     };
 
-    e->m_timer = e->loop.after(std::chrono::milliseconds(ms), std::move(callback));
+    engine->m_timer = engine->loop.after(std::chrono::milliseconds(ms), std::move(callback));
     return 0;
 }
 

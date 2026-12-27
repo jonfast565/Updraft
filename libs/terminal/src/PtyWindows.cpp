@@ -56,17 +56,18 @@ std::optional<Shell> Shell::find(const std::string& configured, std::string* why
         return std::nullopt;
     }
 
-    Shell s;
-    s.program = *it;
+    Shell shell;
+    shell.program = *it;
 
-    if (base::Text::lower(s.program).ends_with("powershell.exe") || base::Text::lower(s.program).ends_with("pwsh.exe"))
+    if (base::Text::lower(shell.program).ends_with("powershell.exe") ||
+        base::Text::lower(shell.program).ends_with("pwsh.exe"))
     {
-        s.args = { "-NoLogo" };
+        shell.args = { "-NoLogo" };
     }
 
-    s.account = accountName();
-    s.home = env.value("USERPROFILE");
-    return s;
+    shell.account = accountName();
+    shell.home = env.value("USERPROFILE");
+    return shell;
 }
 
 base::Environment Shell::environment(base::Environment clean) const

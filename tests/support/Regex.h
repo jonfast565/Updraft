@@ -53,14 +53,14 @@ public:
 
     RegexMatch match(const std::string& subject) const
     {
-        std::smatch m;
+        std::smatch currentMatch;
 
-        if (!m_valid || !std::regex_search(subject, m, m_re))
+        if (!m_valid || !std::regex_search(subject, currentMatch, m_re))
         {
             return {};
         }
 
-        return RegexMatch(m, subject);
+        return RegexMatch(currentMatch, subject);
     }
 
     // Every match, left to right (QRegularExpression::globalMatch).

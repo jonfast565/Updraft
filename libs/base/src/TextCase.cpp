@@ -90,18 +90,18 @@ std::string normalized(std::string_view utf8, utf8proc_option_t form)
 {
     const std::string valid = Text::sanitizeUtf8(utf8);
     utf8proc_uint8_t* out = nullptr;
-    const utf8proc_ssize_t n =
+    const utf8proc_ssize_t result =
         utf8proc_map(reinterpret_cast<const utf8proc_uint8_t*>(valid.data()), utf8proc_ssize_t(valid.size()), &out,
                      utf8proc_option_t(UTF8PROC_STABLE | form));
 
-    if (n < 0)
+    if (result < 0)
     {
         return valid; // only on out-of-memory: valid UTF-8 always maps
     }
 
-    std::string r(reinterpret_cast<const char*>(out), std::size_t(n));
+    std::string text(reinterpret_cast<const char*>(out), std::size_t(result));
     std::free(out);
-    return r;
+    return text;
 }
 
 }
@@ -123,17 +123,17 @@ bool Text::equalsIgnoreCase(std::string_view a, std::string_view b)
         return true;
     }
 
-    const std::u32string x = codePoints(a);
-    const std::u32string y = codePoints(b);
+    const std::u32string text = codePoints(a);
+    const std::u32string currentCodePoints = codePoints(b);
 
-    if (x.size() != y.size())
+    if (text.size() != currentCodePoints.size())
     {
         return false;
     }
 
-    for (std::size_t i = 0; i < x.size(); ++i)
+    for (std::size_t i = 0; i < text.size(); ++i)
     {
-        if (x[i] != y[i] && CaseMap::fold(x[i]) != CaseMap::fold(y[i]))
+        if (text[i] != currentCodePoints[i] && CaseMap::fold(text[i]) != CaseMap::fold(currentCodePoints[i]))
         {
             return false;
         }

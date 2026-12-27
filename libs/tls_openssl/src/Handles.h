@@ -43,16 +43,16 @@ public:
     // The oldest queued OpenSSL error as text (the queue is then cleared), or `fallback`.
     static std::string lastError(const char* fallback)
     {
-        const unsigned long e = ERR_get_error();
+        const unsigned long result = ERR_get_error();
         ERR_clear_error();
 
-        if (!e)
+        if (!result)
         {
             return fallback;
         }
 
         char buf[256];
-        ERR_error_string_n(e, buf, sizeof buf);
+        ERR_error_string_n(result, buf, sizeof buf);
         return buf;
     }
 };

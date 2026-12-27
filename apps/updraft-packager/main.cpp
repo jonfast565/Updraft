@@ -23,11 +23,11 @@ int main(int argc, char** argv)
     QGuiApplication::setDesktopFileName("updraft-packager"); // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::packagerIcon());
-    QCommandLineParser p;
-    p.addHelpOption();
-    p.addVersionOption();
-    p.addPositionalArgument("file", "File or folder to package", "[file]");
-    p.process(app);
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument("file", "File or folder to package", "[file]");
+    parser.process(app);
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     keys::KeyRing::useSystem();
@@ -37,7 +37,7 @@ int main(int argc, char** argv)
     QObject::connect(&window, &packager_ui::PackagerWindow::quitRequested, &app, &QApplication::quit);
     window.show();
 
-    if (const QStringList files = p.positionalArguments(); !files.isEmpty())
+    if (const QStringList files = parser.positionalArguments(); !files.isEmpty())
     {
         window.desk()->open(QFileInfo(files.first()).absoluteFilePath());
     }

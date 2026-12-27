@@ -100,16 +100,16 @@ bool Server::admits(const Peer& peer) const
 
 void Server::adopt(std::intptr_t handle)
 {
-    auto c = std::make_unique<Conn>();
-    c->handle = handle;
-    c->peer = m_peerOf(handle); // looked up once, when the peer connects
+    auto connection = std::make_unique<Conn>();
+    connection->handle = handle;
+    connection->peer = m_peerOf(handle); // looked up once, when the peer connects
 
-    if (!admits(c->peer))
+    if (!admits(connection->peer))
     {
         return hangUp(handle);
     }
 
-    m_conns.emplace(m_nextId++, std::move(c));
+    m_conns.emplace(m_nextId++, std::move(connection));
 #ifndef _WIN32
     const ConnId id = m_nextId - 1;
     auto callback = [this, id](int ready)
@@ -131,15 +131,15 @@ void Server::adopt(std::intptr_t handle)
 
 void Server::onInput(ConnId id, const std::string& bytes)
 {
-    Conn* c = find(id);
+    Conn* connection = find(id);
 
-    if (!c)
+    if (!connection)
     {
         return;
     }
 
     std::vector<std::string> lines;
-    const bool fits = c->lines.feed(bytes, &lines);
+    const bool fits = connection->lines.feed(bytes, &lines);
 
     for (const std::string& l : lines)
     {
@@ -168,28 +168,28 @@ void Server::dispatch(ConnId id, const std::string& line)
 
     const Peer peer = find(id)->peer; // copied: the handler may drop this connection
     const std::string denied = m_authorize ? m_authorize(req->method, peer) : std::string();
-    const Reply r = denied.empty() ? m_handler(req->method, req->params, peer) : Reply::fail(denied);
+    const Reply reply = denied.empty() ? m_handler(req->method, req->params, peer) : Reply::fail(denied);
     if (find(id))
     {
-        send(id, Protocol::response(req->id, r));
+        send(id, Protocol::response(req->id, reply));
     }
 }
 
 void Server::send(ConnId id, const std::string& bytes)
 {
-    Conn* c = find(id);
+    Conn* connection = find(id);
 
-    if (!c)
+    if (!connection)
     {
         return;
     }
 
-    if (c->out.size() + bytes.size() > kMaxQueued)
+    if (connection->out.size() + bytes.size() > kMaxQueued)
     {
         return drop(id); // it stopped reading
     }
 
-    c->out += bytes;
+    connection->out += bytes;
     flush(id);
 }
 
@@ -247,11 +247,11 @@ HANDLE pipeInstance(const std::string& path, bool allowGroup, bool first)
 
     SECURITY_ATTRIBUTES sa{ sizeof sa, sd, FALSE };
     const DWORD open = PIPE_ACCESS_DUPLEX | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0);
-    HANDLE h = CreateNamedPipeA(path.c_str(), open,
-                                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                                PIPE_UNLIMITED_INSTANCES, kPipeBuffer, kPipeBuffer, 0, &sa);
+    HANDLE handle = CreateNamedPipeA(path.c_str(), open,
+                                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                     PIPE_UNLIMITED_INSTANCES, kPipeBuffer, kPipeBuffer, 0, &sa);
     LocalFree(sd);
-    return h;
+    return handle;
 }
 
 } // namespace
@@ -259,9 +259,9 @@ HANDLE pipeInstance(const std::string& path, bool allowGroup, bool first)
 bool Server::openListener(const std::string& name, bool allowGroup, std::string* err)
 {
     m_path = "\\\\.\\pipe\\" + name;
-    HANDLE h = pipeInstance(m_path, allowGroup, true);
+    HANDLE handle = pipeInstance(m_path, allowGroup, true);
 
-    if (h == INVALID_HANDLE_VALUE)
+    if (handle == INVALID_HANDLE_VALUE)
     {
         if (err)
         {
@@ -271,7 +271,7 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
         return false;
     }
 
-    m_listener = std::intptr_t(h);
+    m_listener = std::intptr_t(handle);
     m_allowGroup = allowGroup; // for the next instances
     const auto callback = [this]
     {
@@ -359,9 +359,9 @@ void Server::acceptPending()
 
 void Server::readFrom(ConnId id)
 {
-    Conn* c = find(id);
+    Conn* connection = find(id);
 
-    if (!c)
+    if (!connection)
     {
         return;
     }
@@ -371,9 +371,9 @@ void Server::readFrom(ConnId id)
     for (;;)
     {
         DWORD n = 0;
-        if (ReadFile(HANDLE(c->handle), buf, sizeof buf, &n, nullptr) && n > 0)
+        if (ReadFile(HANDLE(connection->handle), buf, sizeof buf, &n, nullptr) && n > 0)
         {
-            if (!std::exchange(c->proven, true) && !Peer::stillWrites(c->handle, c->peer))
+            if (!std::exchange(connection->proven, true) && !Peer::stillWrites(connection->handle, connection->peer))
             {
                 return drop(id);
             }
@@ -388,14 +388,14 @@ void Server::readFrom(ConnId id)
             continue; // only a read that failed says why
         }
 
-        const DWORD e = GetLastError();
+        const DWORD lastError = GetLastError();
 
         if (!got.empty())
         {
             onInput(id, got);
         }
 
-        if (e != ERROR_NO_DATA && find(id))
+        if (lastError != ERROR_NO_DATA && find(id))
         {
             drop(id);
         }
@@ -406,13 +406,13 @@ void Server::readFrom(ConnId id)
 
 void Server::flush(ConnId id)
 {
-    Conn* c = find(id);
-    while (c && !c->out.empty())
+    Conn* connection = find(id);
+    while (connection && !connection->out.empty())
     {
         DWORD n = 0;
 
-        const DWORD piece = DWORD(std::min<std::size_t>(c->out.size(), kPipeBuffer));
-        if (!WriteFile(HANDLE(c->handle), c->out.data(), piece, &n, nullptr))
+        const DWORD piece = DWORD(std::min<std::size_t>(connection->out.size(), kPipeBuffer));
+        if (!WriteFile(HANDLE(connection->handle), connection->out.data(), piece, &n, nullptr))
         {
             return drop(id);
         }
@@ -422,21 +422,21 @@ void Server::flush(ConnId id)
             return; // the pipe is full: next poll
         }
 
-        c->out.erase(0, n);
+        connection->out.erase(0, n);
     }
 }
 
 void Server::drop(ConnId id)
 {
-    Conn* c = find(id);
+    Conn* connection = find(id);
 
-    if (!c)
+    if (!connection)
     {
         return;
     }
 
-    DisconnectNamedPipe(HANDLE(c->handle));
-    CloseHandle(HANDLE(c->handle));
+    DisconnectNamedPipe(HANDLE(connection->handle));
+    CloseHandle(HANDLE(connection->handle));
     m_conns.erase(id);
 
     if (m_gone)
@@ -650,9 +650,9 @@ void Server::acceptPending()
 
 void Server::readFrom(ConnId id)
 {
-    Conn* c = find(id);
+    Conn* connection = find(id);
 
-    if (!c)
+    if (!connection)
     {
         return;
     }
@@ -663,7 +663,7 @@ void Server::readFrom(ConnId id)
 
     for (;;)
     {
-        const ssize_t n = ::recv(int(c->handle), buf, sizeof buf, 0);
+        const ssize_t n = ::recv(int(connection->handle), buf, sizeof buf, 0);
 
         if (n > 0)
         {
@@ -699,20 +699,20 @@ void Server::readFrom(ConnId id)
 
 void Server::flush(ConnId id)
 {
-    Conn* c = find(id);
+    Conn* connection = find(id);
 
-    if (!c)
+    if (!connection)
     {
         return;
     }
 
-    while (!c->out.empty())
+    while (!connection->out.empty())
     {
-        const ssize_t n = ::send(int(c->handle), c->out.data(), c->out.size(), kSendFlags);
+        const ssize_t n = ::send(int(connection->handle), connection->out.data(), connection->out.size(), kSendFlags);
 
         if (n > 0)
         {
-            c->out.erase(0, std::size_t(n));
+            connection->out.erase(0, std::size_t(n));
             continue;
         }
 
@@ -729,20 +729,20 @@ void Server::flush(ConnId id)
         return drop(id);
     }
 
-    m_reactor.modify(c->watch, io::Reactor::Read | (c->out.empty() ? 0 : io::Reactor::Write));
+    m_reactor.modify(connection->watch, io::Reactor::Read | (connection->out.empty() ? 0 : io::Reactor::Write));
 }
 
 void Server::drop(ConnId id)
 {
-    Conn* c = find(id);
+    Conn* connection = find(id);
 
-    if (!c)
+    if (!connection)
     {
         return;
     }
 
-    m_reactor.unwatch(c->watch);
-    ::close(int(c->handle));
+    m_reactor.unwatch(connection->watch);
+    ::close(int(connection->handle));
     m_conns.erase(id);
 
     if (m_gone)

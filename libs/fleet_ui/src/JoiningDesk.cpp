@@ -316,7 +316,7 @@ QString JoiningDesk::name() const
 QVariantList JoiningDesk::warnings() const
 {
     QVariantList out;
-    const Machine* m = machine();
+    const Machine* currentMachine = machine();
     const auto say = [&](const QString& text, Tone tone)
     {
         if (text.isEmpty())
@@ -337,13 +337,13 @@ QVariantList JoiningDesk::warnings() const
         };
     };
 
-    if (!m)
+    if (!currentMachine)
     {
         return out;
     }
 
-    say(JoinDesk::otherKey(*m), Tone::Danger);
-    say(q(m->note), Tone::Warning);
+    say(JoinDesk::otherKey(*currentMachine), Tone::Danger);
+    say(q(currentMachine->note), Tone::Warning);
     return out;
 }
 
@@ -370,24 +370,24 @@ QVariantList JoiningDesk::facts() const
         };
     };
 
-    if (const Machine* m = machine())
+    if (const Machine* currentMachine = machine())
     {
-        fact(tr("Joined"), JoinDesk::day(m->enrolled));
+        fact(tr("Joined"), JoinDesk::day(currentMachine->enrolled));
         fact(tr("Machine"), id());
         return out;
     }
 
-    const QJsonObject c = code();
+    const QJsonObject object = code();
 
-    if (c.isEmpty())
+    if (object.isEmpty())
     {
         return out;
     }
 
-    fact(tr("Used"), tr("%1 of %2").arg(c.value(u"used").toInt()).arg(c.value(u"uses").toInt()));
-    fact(tr("Until"), JoinDesk::day(c.value(u"until").toString().toStdString()));
-    fact(tr("Made by"), c.value(u"who").toString());
-    const QString only = c.value(u"machine").toString();
+    fact(tr("Used"), tr("%1 of %2").arg(object.value(u"used").toInt()).arg(object.value(u"uses").toInt()));
+    fact(tr("Until"), JoinDesk::day(object.value(u"until").toString().toStdString()));
+    fact(tr("Made by"), object.value(u"who").toString());
+    const QString only = object.value(u"machine").toString();
     fact(tr("Only for"), only.isEmpty() ? QString() : desk()->nameOf(only));
     return out;
 }
@@ -413,8 +413,8 @@ QString JoiningDesk::whyNotAgain() const
 
 JoiningDesk::Asked JoiningDesk::askedNow(const QString& id) const
 {
-    const Machine* m = desk()->find(id);
-    return m && desk()->canVouch(*m) ? Asked{ id, m->key, desk()->reported(id) } : Asked{};
+    const Machine* machine = desk()->find(id);
+    return machine && desk()->canVouch(*machine) ? Asked{ id, machine->key, desk()->reported(id) } : Asked{};
 }
 
 bool JoiningDesk::stands(const Asked& was) const
@@ -554,9 +554,10 @@ QStringList JoiningDesk::renamedOnes() const
 
 QString JoiningDesk::nameLine(const QString& id) const
 {
-    const Machine* m = desk()->find(id);
-    return m && desk()->renamed(*m) && !m->name.empty() ? tr("“%1”, until now “%2”").arg(desk()->nameOf(id), q(m->name))
-                                                        : QStringLiteral("“%1”").arg(desk()->nameOf(id));
+    const Machine* machine = desk()->find(id);
+    return machine && desk()->renamed(*machine) && !machine->name.empty()
+               ? tr("“%1”, until now “%2”").arg(desk()->nameOf(id), q(machine->name))
+               : QStringLiteral("“%1”").arg(desk()->nameOf(id));
 }
 
 void JoiningDesk::vouchAll()

@@ -194,22 +194,22 @@ void ReviewDesk::approve()
     }
 
     const auto key = keys::ApprovalKey::load(m_key.key());
-    const CommandReview::Approval a =
+    const CommandReview::Approval approval =
         key.ok() ? m_review->approve(key.key, base::Time::now()) : CommandReview::Approval{ {}, key.error };
 
-    if (a.body.empty())
+    if (approval.body.empty())
     {
         m_key.offerOther(); // perhaps it gave the first signature
     }
 
-    m_problem = a.body.empty() ? QString::fromStdString(a.error) : m_key.accepted();
+    m_problem = approval.body.empty() ? QString::fromStdString(approval.error) : m_key.accepted();
 
     if (!m_problem.isEmpty())
     {
         return emit changed();
     }
 
-    decide({ PendingWatcher::Decision::Approve, QByteArray::fromStdString(a.body) });
+    decide({ PendingWatcher::Decision::Approve, QByteArray::fromStdString(approval.body) });
 }
 
 void ReviewDesk::deny()

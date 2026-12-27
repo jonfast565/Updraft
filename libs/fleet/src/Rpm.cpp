@@ -13,21 +13,21 @@ int Rpm::compare(std::string_view a, std::string_view b)
         skipSeparators(&a);
         skipSeparators(&b);
 
-        if (const auto c = marker(&a, &b, '~', 1))
+        if (const auto currentMarker = marker(&a, &b, '~', 1))
         {
-            if (*c)
+            if (*currentMarker)
             {
-                return *c;
+                return *currentMarker;
             }
 
             continue;
         }
 
-        if (const auto c = marker(&a, &b, '^', -1))
+        if (const auto currentMarker = marker(&a, &b, '^', -1))
         {
-            if (*c)
+            if (*currentMarker)
             {
-                return *c;
+                return *currentMarker;
             }
 
             continue;
@@ -62,9 +62,9 @@ std::string_view Rpm::word(std::string_view* s)
         ++n;
     }
 
-    const std::string_view w = s->substr(0, n);
+    const std::string_view part = s->substr(0, n);
     s->remove_prefix(n);
-    return w;
+    return part;
 }
 
 std::optional<int> Rpm::marker(std::string_view* a, std::string_view* b, char m, int otherEnds)

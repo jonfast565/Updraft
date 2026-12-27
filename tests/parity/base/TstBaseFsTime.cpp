@@ -57,7 +57,7 @@ public:
 
     void cleanAndAbsolutePathsMatchQt()
     {
-        QRandomGenerator r(17);
+        QRandomGenerator generator(17);
         int compared = 0;
 
         static const char* bits[] =
@@ -68,24 +68,24 @@ public:
 
         for (int i = 0; i < 40000; ++i)
         {
-            std::string s;
+            std::string text;
 
-            for (int n = r.bounded(7); n >= 0; --n)
+            for (int n = generator.bounded(7); n >= 0; --n)
             {
-                s += bits[r.bounded(int(std::size(bits)))];
+                text += bits[generator.bounded(int(std::size(bits)))];
             }
 
-            if (r.bounded(8) == 0)
+            if (generator.bounded(8) == 0)
             {
-                s.clear();
+                text.clear();
             }
 
             // Where Qt's result is itself clean they agree; Qt sometimes was not ("/.///x" gave "//x", "..//a" stayed,
             // "../" kept its '/')
-            const QString qt = QDir::cleanPath(QString::fromStdString(s));
-            const std::string mine = Fs::cleanPath(s);
+            const QString qt = QDir::cleanPath(QString::fromStdString(text));
+            const std::string mine = Fs::cleanPath(text);
             // the input as both read it: on Windows a backslash is a separator too
-            std::string slashed = s;
+            std::string slashed = text;
 #ifdef Q_OS_WIN
             std::ranges::replace(slashed, '\\', '/');
 #endif
@@ -116,8 +116,9 @@ public:
             // checked for being clean
             if (clean(qt) && slashed.find("//") == std::string::npos && !windowsColon(slashed) && ++compared)
             {
-                REQUIRE_MESSAGE(QString::fromStdString(mine) == qt, qPrintable(QString::fromStdString(s) + " -> " + qt +
-                                                                               " vs " + QString::fromStdString(mine)));
+                REQUIRE_MESSAGE(
+                    QString::fromStdString(mine) == qt,
+                    qPrintable(QString::fromStdString(text) + " -> " + qt + " vs " + QString::fromStdString(mine)));
             }
 
             REQUIRE_MESSAGE((clean(QString::fromStdString(mine)) || mine == "."), mine.c_str());
@@ -125,11 +126,11 @@ public:
 
             // Qt left some of its absolute paths uncleaned ("/x/../" gave "//", "a/" kept the '/'); these are always
             // clean. A leading ':' was a Qt resource path.
-            const QString qtAbs = QDir::cleanPath(QFileInfo(QString::fromStdString(s)).absoluteFilePath());
-            if (!s.empty() && s[0] != ':' && clean(qtAbs) && slashed.find("//") == std::string::npos &&
-                !windowsDropsDots(s) && !windowsColon(slashed))
+            const QString qtAbs = QDir::cleanPath(QFileInfo(QString::fromStdString(text)).absoluteFilePath());
+            if (!text.empty() && text[0] != ':' && clean(qtAbs) && slashed.find("//") == std::string::npos &&
+                !windowsDropsDots(text) && !windowsColon(slashed))
             {
-                UPDRAFT_COMPARE(QString::fromStdString(Fs::absolutePath(s)), qtAbs);
+                UPDRAFT_COMPARE(QString::fromStdString(Fs::absolutePath(text)), qtAbs);
             }
         }
 

@@ -58,11 +58,11 @@ public:
 
     Permissions permissions() override
     {
-        Permissions p;
+        Permissions currentPermissions;
 #ifdef UPDRAFT_DESK_XI
-        p.localInput = m_tells;
+        currentPermissions.localInput = m_tells;
 #endif
-        return p;
+        return currentPermissions;
     }
 
     SessionState sessionState() override { return m_session.state(); }

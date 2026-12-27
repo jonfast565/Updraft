@@ -90,12 +90,12 @@ void OutputChunker::flush()
         n = whole;
     }
 
-    ScriptChunk c{ ++m_seq, m_stream, base::Text::sanitizeUtf8(std::string_view(m_pending).substr(0, n)) };
+    ScriptChunk chunk{ ++m_seq, m_stream, base::Text::sanitizeUtf8(std::string_view(m_pending).substr(0, n)) };
     m_pending.erase(0, n);
 
     if (m_o.onChunk)
     {
-        m_o.onChunk(std::move(c));
+        m_o.onChunk(std::move(chunk));
     }
 }
 

@@ -33,9 +33,9 @@ legacy::RunResult MacScript::run(const std::string& text, int timeoutSeconds, co
 
     // AppleScript's lines end with a return
     const std::string source = base::Text::replaceAll(base::Text::replaceAll(text, "\r\n", "\r"), "\n", "\r");
-    AEDesc d;
+    AEDesc desc;
 
-    if (AECreateDesc(typeChar, source.data(), long(source.size()), &d) != noErr)
+    if (AECreateDesc(typeChar, source.data(), long(source.size()), &desc) != noErr)
     {
         result.error = "Not enough memory";
         return result;
@@ -43,8 +43,8 @@ legacy::RunResult MacScript::run(const std::string& text, int timeoutSeconds, co
 
     ScriptId script = 0;
     ScriptId value = 0;
-    const long compiled = as.compile(as.instance(), &d, 0, &script);
-    AEDisposeDesc(&d);
+    const long compiled = as.compile(as.instance(), &desc, 0, &script);
+    AEDisposeDesc(&desc);
 
     if (compiled != noErr)
     {

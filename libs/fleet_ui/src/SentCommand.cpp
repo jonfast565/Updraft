@@ -19,8 +19,8 @@ double SentCommand::failureRate(const QJsonObject& c, int* answers)
 bool SentCommand::tripped(const QJsonObject& c)
 {
     int n = 0;
-    const double r = failureRate(c, &n);
-    return n >= kMinAnswers && r >= kFailureThreshold;
+    const double currentFailureRate = failureRate(c, &n);
+    return n >= kMinAnswers && currentFailureRate >= kFailureThreshold;
 }
 
 QString SentCommand::describe(const QJsonObject& c)

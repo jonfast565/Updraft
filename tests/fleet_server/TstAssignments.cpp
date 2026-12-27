@@ -27,15 +27,15 @@ class TstAssignments
     static Json json(const std::string& text)
     {
         std::string why;
-        const auto j = Json::parse(text, &why);
-        REQUIRE_MESSAGE(j, (why + text));
-        return *j;
+        const auto parsed = Json::parse(text, &why);
+        REQUIRE_MESSAGE(parsed, (why + text));
+        return *parsed;
     }
 
     static std::string id(int n)
     {
-        std::string s = std::to_string(n);
-        return std::string(32 - s.size(), 'a') + s;
+        std::string text = std::to_string(n);
+        return std::string(32 - text.size(), 'a') + text;
     }
 
     struct Bench : test::ApprovalBench
@@ -118,11 +118,11 @@ class TstAssignments
             for (const Json& one : files.array())
             {
                 std::string why;
-                const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), now(), machine,
-                                                  Time::now(), &why);
-                REQUIRE_MESSAGE((f && f->part == SettingsSchema::Part::Software), why);
-                kept[machine] = f->settings;
-                serials[machine] = f->serial;
+                const auto opened = SettingsFile::open(one["file"].asString(), one["signature"].asString(), now(),
+                                                       machine, Time::now(), &why);
+                REQUIRE_MESSAGE((opened && opened->part == SettingsSchema::Part::Software), why);
+                kept[machine] = opened->settings;
+                serials[machine] = opened->serial;
             }
 
             return kept[machine];
@@ -155,9 +155,9 @@ class TstAssignments
 
         std::string made(const std::string& body, int reach = 100)
         {
-            const auto a = make(body, reach);
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-            return "/admin/assignments/" + std::to_string(a.body["id"].asInt());
+            const auto currentMade = make(body, reach);
+            REQUIRE_MESSAGE(currentMade.status == 200, currentMade.text);
+            return "/admin/assignments/" + std::to_string(currentMade.body["id"].asInt());
         }
 
         AccountsServer::Answer tags(const std::string& machine, const std::string& list, const std::string& who = {})
@@ -184,9 +184,9 @@ public:
         std::string why;
         const std::string full =
             R"({"except":{"machines":["aaaaaaaa"]},"groups":["lab"],"smart":["full"],"tags":["role.kiosk"]})";
-        const auto s = MachineSelector::parse(json(full), &why);
-        REQUIRE_MESSAGE(s, why);
-        UPDRAFT_COMPARE(s->toJson().dump(), json(full).dump());
+        const auto parsed = MachineSelector::parse(json(full), &why);
+        REQUIRE_MESSAGE(parsed, why);
+        UPDRAFT_COMPARE(parsed->toJson().dump(), json(full).dump());
         REQUIRE((MachineSelector::parse(json(R"({"all":true})"), &why) &&
                  MachineSelector::parse(json(R"({"all":true,"except":{"tags":["x"]}})"), &why)));
 
@@ -260,150 +260,153 @@ public:
     // Sent once: to the machines of that moment, until it is there.
     void onceIsForThoseOfNow()
     {
-        Bench b;
+        Bench bench;
 
         for (int i = 1; i <= 3; ++i)
         {
-            b.report(id(i), { { i < 3 ? "lab" : "desk" }, {} });
+            bench.report(id(i), { { i < 3 ? "lab" : "desk" }, {} });
         }
 
-        const auto preview = b.post("/admin/assignments/preview", json(R"({"target":{"groups":["lab"]}})"));
+        const auto preview = bench.post("/admin/assignments/preview", json(R"({"target":{"groups":["lab"]}})"));
         REQUIRE_MESSAGE((preview.body["machines"].size() == 2 && preview.body["undetermined"].asInt() == 0),
                         preview.text);
-        UPDRAFT_COMPARE(b.make(R"({"packages":["fix"],"target":{"groups":["lab"]}})", 1).status,
+        UPDRAFT_COMPARE(bench.make(R"({"packages":["fix"],"target":{"groups":["lab"]}})", 1).status,
                         409); // more than was shown
-        const std::string at = b.made(R"({"packages":["fix","tool"],"target":{"groups":["lab"]}})", 2);
-        REQUIRE((b.assigned(id(1), { { "lab" }, {} }) == Ids{ "fix", "tool" } &&
-                 b.assigned(id(3), { { "desk" }, {} }).empty()));
-        b.report(id(4), { { "lab" }, {} }); // it came later
-        b.minute();
-        REQUIRE(b.assigned(id(4), { { "lab" }, {} }).empty());
+        const std::string at = bench.made(R"({"packages":["fix","tool"],"target":{"groups":["lab"]}})", 2);
+        REQUIRE((bench.assigned(id(1), { { "lab" }, {} }) == Ids{ "fix", "tool" } &&
+                 bench.assigned(id(3), { { "desk" }, {} }).empty()));
+        bench.report(id(4), { { "lab" }, {} }); // it came later
+        bench.minute();
+        REQUIRE(bench.assigned(id(4), { { "lab" }, {} }).empty());
 
-        const std::int64_t first = b.number(id(1), "fix");
-        b.report(id(1), { { "lab" }, { "fix" }, Json().set("tool", Json().set("number", first).set("why", "failed")) });
-        Json one = b.get(at).body;
+        const std::int64_t first = bench.number(id(1), "fix");
+        bench.report(id(1),
+                     { { "lab" }, { "fix" }, Json().set("tool", Json().set("number", first).set("why", "failed")) });
+        Json one = bench.get(at).body;
         REQUIRE_MESSAGE((one["has"].asInt() == 0 && one["missing"].asInt() == 2 && one["rows"].size() == 4),
                         one.dump());
         UPDRAFT_COMPARE(one["rows"][1]["why"].asString(), std::string("failed"));
-        UPDRAFT_COMPARE(b.post(at + "/retry", Json(Json::Object{})).body["machines"].asInt(), std::int64_t(2));
-        UPDRAFT_COMPARE(b.get(at).body["rows"][1]["why"].asString(), std::string()); // that was about the time before
-        b.assigned(id(1), { { "lab" }, { "fix" } });
-        REQUIRE(b.number(id(1), "tool") > first);
-        b.minute();
-        REQUIRE(b.assigned(id(1), { { "lab" }, { "fix" } }) == Ids{ "fix", "tool" });
-        b.report(id(1), { { "lab" }, { "fix", "tool" } });
-        REQUIRE(b.minute());
-        REQUIRE(b.assigned(id(1), { { "lab" }, { "fix", "tool" } }).empty()); // there: nothing more to say
-        UPDRAFT_COMPARE(b.get(at).body["has"].asInt(), std::int64_t(1));
+        UPDRAFT_COMPARE(bench.post(at + "/retry", Json(Json::Object{})).body["machines"].asInt(), std::int64_t(2));
+        UPDRAFT_COMPARE(bench.get(at).body["rows"][1]["why"].asString(),
+                        std::string()); // that was about the time before
+        bench.assigned(id(1), { { "lab" }, { "fix" } });
+        REQUIRE(bench.number(id(1), "tool") > first);
+        bench.minute();
+        REQUIRE(bench.assigned(id(1), { { "lab" }, { "fix" } }) == Ids{ "fix", "tool" });
+        bench.report(id(1), { { "lab" }, { "fix", "tool" } });
+        REQUIRE(bench.minute());
+        REQUIRE(bench.assigned(id(1), { { "lab" }, { "fix", "tool" } }).empty()); // there: nothing more to say
+        UPDRAFT_COMPARE(bench.get(at).body["has"].asInt(), std::int64_t(1));
         // somebody at the other one took it off again: that is accepted
-        b.report(id(2), { { "lab" }, {} });
-        const Json removed = Json().set("number", b.number(id(2), "fix")).set("why", "removed");
-        b.report(id(2), { { "lab" }, {}, Json().set("fix", removed).set("tool", removed) });
-        REQUIRE(b.minute());
-        REQUIRE(b.assigned(id(2), { { "lab" }, {} }).empty());
-        UPDRAFT_COMPARE(b.get(at).body["rows"][2]["why"].asString(), std::string("removed"));
-        b.clock += std::chrono::hours(24 * 31);
-        REQUIRE(b.minute());
-        UPDRAFT_COMPARE(b.get("/admin/assignments").body["assignments"].size(), std::size_t(0));
+        bench.report(id(2), { { "lab" }, {} });
+        const Json removed = Json().set("number", bench.number(id(2), "fix")).set("why", "removed");
+        bench.report(id(2), { { "lab" }, {}, Json().set("fix", removed).set("tool", removed) });
+        REQUIRE(bench.minute());
+        REQUIRE(bench.assigned(id(2), { { "lab" }, {} }).empty());
+        UPDRAFT_COMPARE(bench.get(at).body["rows"][2]["why"].asString(), std::string("removed"));
+        bench.clock += std::chrono::hours(24 * 31);
+        REQUIRE(bench.minute());
+        UPDRAFT_COMPARE(bench.get("/admin/assignments").body["assignments"].size(), std::size_t(0));
     }
 
     // A standing one goes on: machines that match later get it, those that no longer do are let go.
     void standingFollowsTheFleet()
     {
-        Bench b;
+        Bench bench;
 
         for (int i = 1; i <= 2; ++i)
         {
-            b.report(id(i));
+            bench.report(id(i));
         }
 
-        REQUIRE(b.tags(id(1), R"(["kiosk"])").status == 200);
-        REQUIRE(b.groups(R"([{"id":"full","name":"Full","where":"disk.free < 10 GB"}])").status == 200);
+        REQUIRE(bench.tags(id(1), R"(["kiosk"])").status == 200);
+        REQUIRE(bench.groups(R"([{"id":"full","name":"Full","where":"disk.free < 10 GB"}])").status == 200);
         const std::string at =
-            b.made(R"({"packages":["fix"],"target":{"tags":["kiosk"]},"standing":true,"required":true})");
-        const std::string low = b.made(R"({"collection":"kit","target":{"smart":["full"]},"standing":true})", 0);
-        REQUIRE((b.assigned(id(1)) == Ids{ "fix!" } && b.assigned(id(2)).empty()));
-        REQUIRE(b.tags(id(2), R"(["kiosk"])").status == 200);
-        REQUIRE(b.assigned(id(2)) == Ids{ "fix!" }); // at once, without waiting for the minute
-        b.report(id(2), { {}, { "fix" }, Json::Object{}, 5 });
-        b.minute();
-        REQUIRE(b.assigned(id(2), { {}, { "fix" }, Json::Object{}, 5 }) ==
-                Ids{ "fix!", "tool" });                          // one is required by the other
-        b.report(id(5), { {}, {}, Json::Object{}, 100, false }); // it doesn't say what it has
-        REQUIRE(b.tags(id(5), R"(["kiosk"])").status == 200);
-        UPDRAFT_COMPARE(b.get(at).body["unknown"].asInt(), std::int64_t(1));
+            bench.made(R"({"packages":["fix"],"target":{"tags":["kiosk"]},"standing":true,"required":true})");
+        const std::string low = bench.made(R"({"collection":"kit","target":{"smart":["full"]},"standing":true})", 0);
+        REQUIRE((bench.assigned(id(1)) == Ids{ "fix!" } && bench.assigned(id(2)).empty()));
+        REQUIRE(bench.tags(id(2), R"(["kiosk"])").status == 200);
+        REQUIRE(bench.assigned(id(2)) == Ids{ "fix!" }); // at once, without waiting for the minute
+        bench.report(id(2), { {}, { "fix" }, Json::Object{}, 5 });
+        bench.minute();
+        REQUIRE(bench.assigned(id(2), { {}, { "fix" }, Json::Object{}, 5 }) ==
+                Ids{ "fix!", "tool" });                              // one is required by the other
+        bench.report(id(5), { {}, {}, Json::Object{}, 100, false }); // it doesn't say what it has
+        REQUIRE(bench.tags(id(5), R"(["kiosk"])").status == 200);
+        UPDRAFT_COMPARE(bench.get(at).body["unknown"].asInt(), std::int64_t(1));
         // what a machine doesn't tell is no reason to let it go
-        b.report(id(2), { {}, { "fix" }, Json::Object{}, -1 });
-        b.minute();
-        REQUIRE(b.assigned(id(2), { {}, { "fix" }, Json::Object{}, -1 }) == Ids{ "fix!", "tool" });
-        b.report(id(2), { {}, { "fix" }, Json::Object{}, 5 });
+        bench.report(id(2), { {}, { "fix" }, Json::Object{}, -1 });
+        bench.minute();
+        REQUIRE(bench.assigned(id(2), { {}, { "fix" }, Json::Object{}, -1 }) == Ids{ "fix!", "tool" });
+        bench.report(id(2), { {}, { "fix" }, Json::Object{}, 5 });
         // the collection gains one
-        b.software.catalog.collections[0].packages = { "fix", "other", "tool" };
-        b.publish();
-        REQUIRE(b.minute());
-        REQUIRE(b.assigned(id(2), { {}, { "fix" }, Json::Object{}, 5 }) == Ids{ "fix!", "other", "tool" });
+        bench.software.catalog.collections[0].packages = { "fix", "other", "tool" };
+        bench.publish();
+        REQUIRE(bench.minute());
+        REQUIRE(bench.assigned(id(2), { {}, { "fix" }, Json::Object{}, 5 }) == Ids{ "fix!", "other", "tool" });
         // no longer one of them
-        REQUIRE(b.tags(id(2), "[]").status == 200);
-        REQUIRE(b.assigned(id(2), { {}, { "fix" }, Json::Object{}, 5 }) == Ids{ "fix", "other", "tool" });
-        REQUIRE(b.s->call("DELETE", low, b.admin).status == 200);
-        REQUIRE(b.assigned(id(2), { {}, { "fix" } }).empty());
+        REQUIRE(bench.tags(id(2), "[]").status == 200);
+        REQUIRE(bench.assigned(id(2), { {}, { "fix" }, Json::Object{}, 5 }) == Ids{ "fix", "other", "tool" });
+        REQUIRE(bench.s->call("DELETE", low, bench.admin).status == 200);
+        REQUIRE(bench.assigned(id(2), { {}, { "fix" } }).empty());
 
         for (const char* event : { "software-assigned", "assignment-grew", "assignment-ended" })
         {
-            REQUIRE_MESSAGE(b.recorded(event, "machines") + b.recorded(event, "packages") > 0, event);
+            REQUIRE_MESSAGE(bench.recorded(event, "machines") + bench.recorded(event, "packages") > 0, event);
         }
     }
 
     // Many at once is more often a mistake than a wish.
     void itAsksBeforeItReachesMany()
     {
-        Bench b;
+        Bench bench;
 
         for (int i = 1; i <= 10; ++i)
         {
-            b.report(id(i));
+            bench.report(id(i));
         }
 
-        const std::string at = b.made(R"({"packages":["fix"],"target":{"groups":["lab"]},"standing":true})", 0);
+        const std::string at = bench.made(R"({"packages":["fix"],"target":{"groups":["lab"]},"standing":true})", 0);
 
         for (int i = 1; i <= 3; ++i)
         {
-            b.report(id(i), { { "lab" }, {} });
+            bench.report(id(i), { { "lab" }, {} });
         }
 
-        REQUIRE(b.minute());
-        UPDRAFT_COMPARE(b.get(at).body["machines"].asInt(), std::int64_t(3));
-        b.report(id(4), { { "lab" }, {} });
-        REQUIRE(b.minute());
-        Json one = b.get(at).body;
+        REQUIRE(bench.minute());
+        UPDRAFT_COMPARE(bench.get(at).body["machines"].asInt(), std::int64_t(3));
+        bench.report(id(4), { { "lab" }, {} });
+        REQUIRE(bench.minute());
+        Json one = bench.get(at).body;
         REQUIRE_MESSAGE((one["machines"].asInt() == 3 && one["asks"].asInt() == 1),
                         one.dump()); // the fourth on one day
-        REQUIRE(b.assigned(id(4), { { "lab" }, {} }).empty());
-        REQUIRE(!b.minute());
+        REQUIRE(bench.assigned(id(4), { { "lab" }, {} }).empty());
+        REQUIRE(!bench.minute());
 
         for (int i = 5; i <= 6; ++i)
         {
-            b.report(id(i), { { "lab" }, {} });
+            bench.report(id(i), { { "lab" }, {} });
         }
 
-        b.minute();
-        UPDRAFT_COMPARE(b.post(at + "/confirm", Json().set("reach", 1)).status, 409); // it was one when somebody looked
-        UPDRAFT_COMPARE(b.post(at + "/confirm", Json(Json::Object{})).status, 409);
-        UPDRAFT_COMPARE(b.post(at + "/confirm", Json().set("reach", 3)).body["machines"].asInt(), std::int64_t(3));
-        one = b.get(at).body;
+        bench.minute();
+        UPDRAFT_COMPARE(bench.post(at + "/confirm", Json().set("reach", 1)).status,
+                        409); // it was one when somebody looked
+        UPDRAFT_COMPARE(bench.post(at + "/confirm", Json(Json::Object{})).status, 409);
+        UPDRAFT_COMPARE(bench.post(at + "/confirm", Json().set("reach", 3)).body["machines"].asInt(), std::int64_t(3));
+        one = bench.get(at).body;
         REQUIRE_MESSAGE((one["machines"].asInt() == 6 && !one.contains("asks")), one.dump());
-        REQUIRE(b.assigned(id(4), { { "lab" }, {} }) == Ids{ "fix" });
-        b.report(id(7), { { "lab" }, {} });
-        b.clock += std::chrono::hours(25);
-        REQUIRE(b.minute()); // another day
-        UPDRAFT_COMPARE(b.get(at).body["machines"].asInt(), std::int64_t(7));
-        REQUIRE(b.recorded("assignment-asks", "machines"));
+        REQUIRE(bench.assigned(id(4), { { "lab" }, {} }) == Ids{ "fix" });
+        bench.report(id(7), { { "lab" }, {} });
+        bench.clock += std::chrono::hours(25);
+        REQUIRE(bench.minute()); // another day
+        UPDRAFT_COMPARE(bench.get(at).body["machines"].asInt(), std::int64_t(7));
+        REQUIRE(bench.recorded("assignment-asks", "machines"));
     }
 
     void whatIsRefused()
     {
-        Bench b;
-        b.report(id(1));
+        Bench bench;
+        bench.report(id(1));
 
         for (const char* bad :
              {
@@ -414,23 +417,24 @@ public:
                  R"({"packages":[7],"target":{"all":true}})"
              })
         {
-            REQUIRE_MESSAGE(b.make(bad).status == 400, bad);
+            REQUIRE_MESSAGE(bench.make(bad).status == 400, bad);
         }
 
-        UPDRAFT_COMPARE(b.make(R"({"packages":["fix"],"target":{"groups":["nobody"]}})").status, 409);
-        UPDRAFT_COMPARE(b.post("/admin/assignments", json(R"({"packages":["fix"],"target":{"all":true}})")).status,
+        UPDRAFT_COMPARE(bench.make(R"({"packages":["fix"],"target":{"groups":["nobody"]}})").status, 409);
+        UPDRAFT_COMPARE(bench.post("/admin/assignments", json(R"({"packages":["fix"],"target":{"all":true}})")).status,
                         409); // without saying how many
 
         for (const char* path : { "/admin/assignments/9", "/admin/assignments/x" })
         {
-            UPDRAFT_COMPARE(b.get(path).status, 404);
+            UPDRAFT_COMPARE(bench.get(path).status, 404);
         }
 
-        UPDRAFT_COMPARE(b.post("/admin/assignments/9/retry", Json(Json::Object{})).status, 404);
+        UPDRAFT_COMPARE(bench.post("/admin/assignments/9/retry", Json(Json::Object{})).status, 404);
         // not around it, as a setting
         UPDRAFT_COMPARE(
-            b.s->call("PUT", "/admin/machine-settings", b.admin,
-                      json(R"({"scope":"fleet","name":"","set":{"assigned":{"fix":{"number":1,"required":true}}}})"))
+            bench.s
+                ->call("PUT", "/admin/machine-settings", bench.admin,
+                       json(R"({"scope":"fleet","name":"","set":{"assigned":{"fix":{"number":1,"required":true}}}})"))
                 .status,
             400);
         // a machine's report can't bring in anything odd
@@ -444,7 +448,7 @@ public:
                                  .set("packages", Json::Array{})
                                  .set("missing", missing);
             return TestMachines::report(
-                       b.s->server(), id(1),
+                       bench.s->server(), id(1),
                        Json().set("reports", Json(Json::Array{ one })).set("machine", id(1)))["accepted"]
                 .asInt();
         };
@@ -464,68 +468,72 @@ public:
     // The server signs what follows, so nobody else may cause it; not by what decides about it either.
     void whoMaySayIt()
     {
-        Bench b;
-        b.report(id(1));
-        const std::string olga = b.s->token("olga");
-        const std::string vera = b.s->token("vera");
-        const std::string adam = b.s->token("adam");
-        const std::string shared = b.s->options().adminToken;
+        Bench bench;
+        bench.report(id(1));
+        const std::string olga = bench.s->token("olga");
+        const std::string vera = bench.s->token("vera");
+        const std::string adam = bench.s->token("adam");
+        const std::string shared = bench.s->options().adminToken;
         const char* full =
             R"([{"id":"full","name":"Full","where":"disk.free < 10 GB and tag.spare.set == true"},{"id":"idle","name":"Idle","where":"disk.free < 1 GB"}])";
-        REQUIRE(b.groups(full, olga).status == 200);
-        REQUIRE(b.tags(id(1), R"(["kiosk"])", olga).status == 200);
+        REQUIRE(bench.groups(full, olga).status == 200);
+        REQUIRE(bench.tags(id(1), R"(["kiosk"])", olga).status == 200);
         const std::string at =
-            b.made(R"({"packages":["fix"],"target":{"tags":["kiosk"],"smart":["full"]},"standing":true})");
+            bench.made(R"({"packages":["fix"],"target":{"tags":["kiosk"],"smart":["full"]},"standing":true})");
 
         for (const std::string& who : { olga, vera, shared })
         {
-            UPDRAFT_COMPARE(b.make(R"({"packages":["fix"],"target":{"all":true}})", 100, who).status, 403);
-            UPDRAFT_COMPARE(b.s->call("DELETE", at, who).status, 403);
+            UPDRAFT_COMPARE(bench.make(R"({"packages":["fix"],"target":{"all":true}})", 100, who).status, 403);
+            UPDRAFT_COMPARE(bench.s->call("DELETE", at, who).status, 403);
 
             for (const char* what : { "/confirm", "/retry" })
             {
-                UPDRAFT_COMPARE(b.s->call("POST", at + what, who, Json().set("reach", 9)).status, 403);
+                UPDRAFT_COMPARE(bench.s->call("POST", at + what, who, Json().set("reach", 9)).status, 403);
             }
 
-            UPDRAFT_COMPARE(b.s->call("GET", at, who).status, 200);
+            UPDRAFT_COMPARE(bench.s->call("GET", at, who).status, 200);
         }
 
         for (const std::string& who : { olga, shared })
         {
             for (const char* list : { "[]", R"(["kiosk","spare"])" })
             {
-                const auto a = b.tags(id(1), list, who);
-                REQUIRE_MESSAGE((a.status == 403 && Text::contains(a.text, "decides which software")), a.text);
+                const auto tags = bench.tags(id(1), list, who);
+                REQUIRE_MESSAGE((tags.status == 403 && Text::contains(tags.text, "decides which software")), tags.text);
             }
 
-            REQUIRE(b.tags(id(1), R"(["kiosk","free"])", who).status == 200); // any other tag as ever
-            UPDRAFT_COMPARE(b.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", who).status,
+            REQUIRE(bench.tags(id(1), R"(["kiosk","free"])", who).status == 200); // any other tag as ever
+            UPDRAFT_COMPARE(bench.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", who).status,
                             403);
         }
 
-        REQUIRE(b.groups(R"([{"id":"full","name":"Quite full","where":"disk.free < 10 GB and tag.spare.set == true"}])",
-                         olga)
-                    .status == 200);
-        UPDRAFT_COMPARE(b.groups("[]").status, 409);                   // it is in use
-        const auto bare = b.tags(id(1), R"(["kiosk","spare"])", adam); // an admin with a password alone
+        REQUIRE(
+            bench
+                .groups(R"([{"id":"full","name":"Quite full","where":"disk.free < 10 GB and tag.spare.set == true"}])",
+                        olga)
+                .status == 200);
+        UPDRAFT_COMPARE(bench.groups("[]").status, 409);                   // it is in use
+        const auto bare = bench.tags(id(1), R"(["kiosk","spare"])", adam); // an admin with a password alone
         REQUIRE_MESSAGE((bare.status == 403 && bare.body["set_up"].asBool()), bare.text);
-        REQUIRE(
-            b.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", adam).body["set_up"].asBool());
-        b.s->enrol(adam);
-        b.s->answersCodes = false;
-        b.s->clock += 3600; // and one who showed the code too long ago
-        REQUIRE(b.tags(id(1), R"(["kiosk","spare"])", adam).body["confirm"].asBool());
-        REQUIRE(
-            b.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", adam).body["confirm"].asBool());
-        b.s->answersCodes = true;
-        REQUIRE(b.tags(id(1), R"(["kiosk","spare"])", adam).status == 200);
-        REQUIRE(b.s->call("DELETE", at, adam).status == 200);
-        REQUIRE(b.tags(id(1), "[]", olga).status == 200);
+        REQUIRE(bench.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", adam)
+                    .body["set_up"]
+                    .asBool());
+        bench.s->enrol(adam);
+        bench.s->answersCodes = false;
+        bench.s->clock += 3600; // and one who showed the code too long ago
+        REQUIRE(bench.tags(id(1), R"(["kiosk","spare"])", adam).body["confirm"].asBool());
+        REQUIRE(bench.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", adam)
+                    .body["confirm"]
+                    .asBool());
+        bench.s->answersCodes = true;
+        REQUIRE(bench.tags(id(1), R"(["kiosk","spare"])", adam).status == 200);
+        REQUIRE(bench.s->call("DELETE", at, adam).status == 200);
+        REQUIRE(bench.tags(id(1), "[]", olga).status == 200);
     }
 
     void requestsAreAnswered()
     {
-        Bench b;
+        Bench bench;
         const auto ask = [&](const std::string& machine, const char* package)
         {
             const Json one = Json()
@@ -533,16 +541,16 @@ public:
                                  .set("machine", machine)
                                  .set("package", package)
                                  .set("note", "please");
-            TestMachines::report(b.s->server(), machine,
+            TestMachines::report(bench.s->server(), machine,
                                  Json().set("reports", Json(Json::Array{ one })).set("machine", machine));
         };
 
         const auto requests = [&]
         {
-            return b.get("/admin/software-requests").body["requests"];
+            return bench.get("/admin/software-requests").body["requests"];
         };
 
-        b.report(id(1));
+        bench.report(id(1));
 
         for (const char* p : { "fix", "tool", "other" })
         {
@@ -551,42 +559,43 @@ public:
 
         const auto answer = [&](std::int64_t which, bool yes, const std::string& who = {})
         {
-            return b.s
-                ->call("POST", "/admin/software-requests/" + std::to_string(which), who.empty() ? b.admin : who,
+            return bench.s
+                ->call("POST", "/admin/software-requests/" + std::to_string(which), who.empty() ? bench.admin : who,
                        Json().set("approve", yes))
                 .status;
         };
 
         const Json all = requests();
         REQUIRE(all.size() == 3);
-        UPDRAFT_COMPARE(answer(all[0]["id"].asInt(), true, b.s->token("olga")), 403);
+        UPDRAFT_COMPARE(answer(all[0]["id"].asInt(), true, bench.s->token("olga")), 403);
         UPDRAFT_COMPARE(answer(all[0]["id"].asInt(), true), 200);
         UPDRAFT_COMPARE(answer(all[1]["id"].asInt(), false), 200);
         UPDRAFT_COMPARE(answer(all[1]["id"].asInt(), true), 404); // somebody was faster
-        REQUIRE(b.assigned(id(1)) == Ids{ "fix" });
-        UPDRAFT_COMPARE(b.kept[id(1)]["declined"].dump(), std::string(R"(["tool"])"));
+        REQUIRE(bench.assigned(id(1)) == Ids{ "fix" });
+        UPDRAFT_COMPARE(bench.kept[id(1)]["declined"].dump(), std::string(R"(["tool"])"));
         ask(id(1), "tool"); // once more: the answer no longer counts
-        REQUIRE(b.report(id(1))["declined"].isNull());
-        b.report(id(1), { {}, { "other", "fix" } });
-        REQUIRE(b.minute()); // it got there another way
+        REQUIRE(bench.report(id(1))["declined"].isNull());
+        bench.report(id(1), { {}, { "other", "fix" } });
+        REQUIRE(bench.minute()); // it got there another way
         UPDRAFT_COMPARE(requests().size(), std::size_t(1));
-        REQUIRE((b.recorded("software-request-approved", "fix") && b.recorded("software-request-declined", "tool")));
+        REQUIRE((bench.recorded("software-request-approved", "fix") &&
+                 bench.recorded("software-request-declined", "tool")));
         UPDRAFT_COMPARE(answer(requests()[0]["id"].asInt(), false), 200);
-        b.clock += std::chrono::hours(24 * 31);
-        REQUIRE(b.minute());
-        REQUIRE(b.report(id(1))["declined"].isNull());
+        bench.clock += std::chrono::hours(24 * 31);
+        REQUIRE(bench.minute());
+        REQUIRE(bench.report(id(1))["declined"].isNull());
     }
 
     // Where the server may sign nothing, a person does it for it.
     void aServerThatApprovesNothing()
     {
-        Bench b(false);
-        const std::string alex = b.fleet.person("sue", { "software" });
-        b.publishFleet();
-        b.report(id(1));
-        b.made(R"({"packages":["fix"],"target":{"all":true},"standing":true})");
-        REQUIRE(b.assigned(id(1)).empty());
-        const Json files = b.get("/admin/machine-settings/waiting").body["files"];
+        Bench bench(false);
+        const std::string alex = bench.fleet.person("sue", { "software" });
+        bench.publishFleet();
+        bench.report(id(1));
+        bench.made(R"({"packages":["fix"],"target":{"all":true},"standing":true})");
+        REQUIRE(bench.assigned(id(1)).empty());
+        const Json files = bench.get("/admin/machine-settings/waiting").body["files"];
         REQUIRE(files.size() == 1);
         std::string why;
         const auto shown = keys::MachineDesk::waiting(Json().set("files", files), &why);
@@ -602,39 +611,39 @@ public:
         UPDRAFT_COMPARE(keys::MachineDesk::rest(emptied).back(),
                         "Nothing at all is listed for: " + id(1).substr(0, 8) + ".");
         const std::string text = files[0]["file"].asString();
-        const auto sent =
-            b.post("/admin/machine-settings/signed",
-                   Json().set("files", Json(Json::Array
-                   {
-                       Json()
-                           .set("file", text)
-                           .set("signature", Signatures::file(DocumentKind::Settings,
-                                                              text, alex))
-                   })));
+        const auto sent = bench.post(
+            "/admin/machine-settings/signed",
+            Json().set("files", Json(Json::Array
+            {
+                Json()
+                    .set("file", text)
+                    .set("signature", Signatures::file(DocumentKind::Settings, text, alex))
+            })));
         REQUIRE_MESSAGE(sent.status == 200, sent.text);
-        REQUIRE(b.assigned(id(1)) == Ids{ "fix" });
+        REQUIRE(bench.assigned(id(1)) == Ids{ "fix" });
     }
 
     void fromTheCommandLine()
     {
-        Bench b;
+        Bench bench;
 
         for (int i = 1; i <= 2; ++i)
         {
-            b.report(id(i), { { "lab" }, {} });
+            bench.report(id(i), { { "lab" }, {} });
         }
 
         std::string said;
         const auto run = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(), { "--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin) });
-            test::Process p;
-            p.setProcessChannelMode(test::Process::MergedChannels);
-            p.start(UPDRAFTCTL_EXE, args);
-            REQUIRE(p.waitForFinished(60000));
-            said = p.readAll();
-            return p.exitCode();
+            args.insert(args.end(),
+                        { "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin) });
+            test::Process process;
+            process.setProcessChannelMode(test::Process::MergedChannels);
+            process.start(UPDRAFTCTL_EXE, args);
+            REQUIRE(process.waitForFinished(60000));
+            said = process.readAll();
+            return process.exitCode();
         };
 
         const auto good = [&](const std::vector<std::string>& args, const std::string& part)
@@ -678,53 +687,56 @@ public:
                              .set("machine", id(1))
                              .set("package", "other")
                              .set("note", "for the\ndrawings");
-        TestMachines::report(b.s->server(), id(1),
+        TestMachines::report(bench.s->server(), id(1),
                              Json().set("reports", Json(Json::Array{ one })).set("machine", id(1)));
         good({ "requests" }, "for the drawings");
         good({ "requests", "approve", "1" }, "to be installed");
-        REQUIRE(b.assigned(id(1), { { "lab" }, {} }) == Ids{ "fix", "other", "tool" });
+        REQUIRE(bench.assigned(id(1), { { "lab" }, {} }) == Ids{ "fix", "other", "tool" });
         TestMachines::report(
-            b.s->server(), id(2),
+            bench.s->server(), id(2),
             Json().set("reports", Json(Json::Array{ Json(one).set("machine", id(2)) })).set("machine", id(2)));
         good({ "requests" }, "for the drawings");
         good(
-            { "requests", "deny", std::to_string(b.get("/admin/software-requests").body["requests"][0]["id"].asInt()) },
-            "");
+        {
+            "requests", "deny", std::to_string(bench.get("/admin/software-requests").body["requests"][0]["id"].asInt())
+        },
+             "");
         good({ "requests" }, "nobody asked");
-        const auto got = b.assigned(id(2), { { "lab" }, {} });
+        const auto got = bench.assigned(id(2), { { "lab" }, {} });
         REQUIRE(std::ranges::find(got, "other") == got.end());
     }
 
     // A real agent hears of it over its open line, and says what became of it.
     void aRealAgent()
     {
-        Bench b;
-        const auto policy = b.change(Bench::promote("1.0.0"));
+        Bench bench;
+        const auto policy = bench.change(Bench::promote("1.0.0"));
         REQUIRE_MESSAGE(policy.status == 200, policy.text);
-        const std::string dir = b.dir.path() + "/m";
-        TestMachines::letIn(b.s->server(), dir);
+        const std::string dir = bench.dir.path() + "/m";
+        TestMachines::letIn(bench.s->server(), dir);
         const Json config =
             Json()
                 .set("scope", "user")
-                .set("source", Json()
-                                   .set("kind", "https")
-                                   .set("url", (b.updates.starts_with('/') ? "file://" : "file:///") + b.updates + "/"))
+                .set("source",
+                     Json()
+                         .set("kind", "https")
+                         .set("url", (bench.updates.starts_with('/') ? "file://" : "file:///") + bench.updates + "/"))
                 .set("products", Json::Array{})
                 .set("state_dir", dir)
-                .set("root_certificate", base::Crypto::toBase64(b.fleet.root.front().der()))
+                .set("root_certificate", base::Crypto::toBase64(bench.fleet.root.front().der()))
                 .set("machine_id", "m")
                 .set("ipc_name", dir + "/s")
                 .set("startup_delay_ms", 0)
                 .set("report", Json()
-                                   .set("url", b.s->base() + "/v1/report")
+                                   .set("url", bench.s->base() + "/v1/report")
                                    .set("live", true)
                                    .set("commands", true)
                                    .set("software", true));
         REQUIRE(Fs::writeFileAtomic(dir + "/agent.json", config.dump(), Fs::Access::Private));
-        test::Process p;
-        p.setProcessChannelMode(test::Process::MergedChannels);
-        p.start(UPDRAFTD_EXE, { "--config", dir + "/agent.json" });
-        REQUIRE(p.waitForStarted());
+        test::Process process;
+        process.setProcessChannelMode(test::Process::MergedChannels);
+        process.start(UPDRAFTD_EXE, { "--config", dir + "/agent.json" });
+        REQUIRE(process.waitForStarted());
         const auto until = [](const std::function<bool()>& f)
         {
             for (int i = 0; i < 600; ++i)
@@ -742,14 +754,14 @@ public:
 
         const auto stop = [&]
         {
-            p.kill();
-            p.waitForFinished(5000);
-            return p.readAll();
+            process.kill();
+            process.waitForFinished(5000);
+            return process.readAll();
         };
 
         const auto done = [&]
         {
-            return b.get("/admin/machines").body["machines"][0]["software"].isObject();
+            return bench.get("/admin/machines").body["machines"][0]["software"].isObject();
         };
 
         if (!until(done))
@@ -757,15 +769,15 @@ public:
             FAIL("it never told what it has: " << stop());
         }
 
-        const std::string at = b.made(R"({"packages":["fix"],"target":{"all":true}})");
+        const std::string at = bench.made(R"({"packages":["fix"],"target":{"all":true}})");
         const auto hasNoVersion = [&]
         {
-            return b.get(at).body["rows"][0]["why"].asString() == "no-version";
+            return bench.get(at).body["rows"][0]["why"].asString() == "no-version";
         };
 
         const bool said = until(hasNoVersion);
         const std::string log = stop();
-        REQUIRE_MESSAGE(said, (b.get(at).text + log));
+        REQUIRE_MESSAGE(said, (bench.get(at).text + log));
     }
 };
 

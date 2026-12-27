@@ -130,8 +130,8 @@ bool Wire::ready(short what) const
     for (;;)
     {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(m_until - Clock::now()).count();
-        pollfd p{ m_fd, what, 0 };
-        const int n = left > 0 ? ::poll(&p, 1, int(left)) : 0;
+        pollfd otherPoll{ m_fd, what, 0 };
+        const int n = left > 0 ? ::poll(&otherPoll, 1, int(left)) : 0;
         if (n >= 0 || errno != EINTR)
         {
             return n > 0;

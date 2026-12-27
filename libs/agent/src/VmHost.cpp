@@ -17,9 +17,9 @@ using base::Text;
 
 std::string VmHost::lastLine(const std::string& text)
 {
-    const std::string t = Text::trimmed(text);
-    const std::size_t nl = t.find_last_of('\n');
-    return nl == std::string::npos ? t : t.substr(nl + 1);
+    const std::string trimmed = Text::trimmed(text);
+    const std::size_t nl = trimmed.find_last_of('\n');
+    return nl == std::string::npos ? trimmed : trimmed.substr(nl + 1);
 }
 
 VmSource VmHost::source(const std::string& id)
@@ -43,24 +43,24 @@ VmHost::Exec VmHost::processExec(int timeoutMs, std::function<bool()> leave, boo
     return [timeoutMs, leave = std::move(leave), variables = std::move(variables)](const std::string& program,
                                                                                    const std::vector<std::string>& args)
     {
-        base::Process::Options o;
-        o.timeoutMs = timeoutMs;
-        o.mergeStderr = false;
-        o.captureStderr = true;
-        o.leave = leave;
+        base::Process::Options options;
+        options.timeoutMs = timeoutMs;
+        options.mergeStderr = false;
+        options.captureStderr = true;
+        options.leave = leave;
 
         if (!variables.empty())
         {
-            o.environment = base::Environment::system();
+            options.environment = base::Environment::system();
         }
 
         for (const auto& [name, value] : variables)
         {
-            o.environment->insert(name, value);
+            options.environment->insert(name, value);
         }
 
-        o.stopAtExit = true; // vmrun start leaves the VM's process holding its pipes
-        return base::Process::run(program, args, o);
+        options.stopAtExit = true; // vmrun start leaves the VM's process holding its pipes
+        return base::Process::run(program, args, options);
     };
 }
 

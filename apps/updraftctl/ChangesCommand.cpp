@@ -38,8 +38,8 @@ int ChangesCommand::bad(const std::string& why)
 
 int ChangesCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet changes", "What changed on machines, the newest first");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet changes", "What changed on machines, the newest first");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -52,72 +52,72 @@ int ChangesCommand::run(const std::vector<std::string>& args)
         .add({ "json", "", "Print JSON", "" });
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
     std::int64_t limit = 0;
     std::int64_t before = 0;
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    if (p.isSet("csv") && p.isSet("json"))
+    if (line.isSet("csv") && line.isSet("json"))
     {
         return bad("--csv or --json, not both");
     }
 
-    if (!updraft::base::Text::toInt64(p.value("limit"), &limit) || limit < 1 || limit > kMost)
+    if (!updraft::base::Text::toInt64(line.value("limit"), &limit) || limit < 1 || limit > kMost)
     {
         return bad("--limit must be a number from 1 to " + std::to_string(kMost));
     }
 
-    const std::string server = p.value("server");
-    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = line.value("server");
+    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
     const std::string machine =
-        p.isSet("machine") ? "&machine=" + updraft::base::Url::percentEncode(p.value("machine")) : std::string();
+        line.isSet("machine") ? "&machine=" + updraft::base::Url::percentEncode(line.value("machine")) : std::string();
     Json all = Json::Array{};
 
     for (bool more = true; more && std::int64_t(all.size()) < limit;)
     {
-        const auto r = FleetCommand::call(
+        const auto answer = FleetCommand::call(
             server, token, "GET",
             "/admin/changes?limit=" + std::to_string(std::min(kPage, limit - std::int64_t(all.size()))) +
                 (before > 0 ? "&before=" + std::to_string(before) : std::string()) + machine,
             {}, &why);
 
-        if (!r)
+        if (!answer)
         {
             std::cerr << "error: " << why << "\n";
             return kFail;
         }
 
-        for (const Json& c : (*r)["changes"].array())
+        for (const Json& c : (*answer)["changes"].array())
         {
             all.push(c);
             before = c["id"].asInt();
         }
 
-        more = (*r)["more"].asBool() && (*r)["changes"].size() > 0;
+        more = (*answer)["more"].asBool() && (*answer)["changes"].size() > 0;
     }
 
-    if (p.isSet("csv"))
+    if (line.isSet("csv"))
     {
         std::cout << updraft::results::FleetCsv::changes(all);
         return kOk;
     }
 
-    if (p.isSet("json"))
+    if (line.isSet("json"))
     {
         std::cout << Json().set("changes", all).dump() << "\n";
         return kOk;

@@ -41,8 +41,8 @@ public:
 
     std::string answered(const std::string& header) const override
     {
-        const auto v = m_answer[header];
-        return { v.data(), v.size() };
+        const auto one = m_answer[header];
+        return { one.data(), one.size() };
     }
 
 private:
@@ -144,9 +144,9 @@ private:
                 return over("disconnected");
             }
 
-            std::string m = beast::buffers_to_string(m_buffer.data());
+            std::string result = beast::buffers_to_string(m_buffer.data());
             m_buffer.consume(m_buffer.size());
-            received(std::move(m));
+            received(std::move(result));
             read();
         };
 

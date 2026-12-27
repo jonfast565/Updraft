@@ -34,9 +34,9 @@ std::optional<State> StateFile::load(std::string* why) const
         std::string error;
 
         const auto bytes = Files::read(m_host, path(name), State::kMaxBytes, &error);
-        if (auto s = bytes ? State::fromJson(*bytes, &error) : std::nullopt)
+        if (auto state = bytes ? State::fromJson(*bytes, &error) : std::nullopt)
         {
-            return s;
+            return state;
         }
 
         damage = path(name) + ": " + error;

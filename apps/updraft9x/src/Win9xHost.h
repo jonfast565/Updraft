@@ -79,8 +79,8 @@ public:
 
     std::string systemName() const override
     {
-        const DWORD v = GetVersion();
-        return windowsName(int(v & 0xff), int(v >> 8 & 0xff), !(v & 0x80000000), systemVersion());
+        const DWORD version = GetVersion();
+        return windowsName(int(version & 0xff), int(version >> 8 & 0xff), !(version & 0x80000000), systemVersion());
     }
 
     std::vector<Listed> list(const std::string& folder) override;

@@ -29,9 +29,9 @@ private:
     // Windows spelling regardless of the host running the (sandboxed) script: backslashes, no trailing separator.
     static std::string winPath(const std::string& p)
     {
-        std::string s = base::Fs::cleanPath(Strings::normalizePath(p));
-        std::replace(s.begin(), s.end(), '/', '\\');
-        return s;
+        std::string clean = base::Fs::cleanPath(Strings::normalizePath(p));
+        std::replace(clean.begin(), clean.end(), '/', '\\');
+        return clean;
     }
 
     // The non-empty ';'-separated entries of a Path value, read as valid UTF-8.

@@ -60,44 +60,44 @@ class TstUdsRun
 
     Program compile(const std::string& src, std::vector<std::string>* msgs = nullptr)
     {
-        CompileOptions o;
-        o.target = *Target::parse(hostTarget());
-        o.payloadDir = payload;
-        const auto r = compileSource("t.uds", src, o);
+        CompileOptions options;
+        options.target = *Target::parse(hostTarget());
+        options.payloadDir = payload;
+        const auto compiled = compileSource("t.uds", src, options);
 
         if (msgs)
         {
-            for (const auto& d : r.diagnostics)
+            for (const auto& d : compiled.diagnostics)
             {
                 ::updraft::test::ListOps::append(*msgs, { d.toString() });
             }
         }
 
-        if (!r.ok())
+        if (!compiled.ok())
         {
-            std::vector<std::string> l;
+            std::vector<std::string> list;
 
-            for (const auto& d : r.diagnostics)
+            for (const auto& d : compiled.diagnostics)
             {
-                ::updraft::test::ListOps::append(l, { d.toString() });
+                ::updraft::test::ListOps::append(list, { d.toString() });
             }
 
-            FAIL(("script did not compile:\n" + ::updraft::base::Text::join(l, std::string(1, '\n'))).c_str());
+            FAIL(("script did not compile:\n" + ::updraft::base::Text::join(list, std::string(1, '\n'))).c_str());
             return Program{};
         }
 
-        return *r.program;
+        return *compiled.program;
     }
 
     // Sandboxed options; INSTDIR lives in the sandbox as well.
     RunOptions options(const std::string& sandbox)
     {
-        RunOptions o;
-        o.system = SystemContext::sandbox(sandbox);
-        o.payloadDir = payload;
-        o.instDir = sandbox + "/app";
-        o.backupDir = sandbox + "/backup";
-        return o;
+        RunOptions runOptions;
+        runOptions.system = SystemContext::sandbox(sandbox);
+        runOptions.payloadDir = payload;
+        runOptions.instDir = sandbox + "/app";
+        runOptions.backupDir = sandbox + "/backup";
+        return runOptions;
     }
 
     static const char* kScript;
@@ -142,14 +142,14 @@ public:
                 updraft::test::writeFile(sb + "/sys/prereqs.json", machine);
             }
 
-            RunOptions o = options(sb);
+            RunOptions runOptions = options(sb);
             UdsRunRecordingHost local;
-            o.host = h ? h : &local;
-            return Interpreter::run(compile(script(reqs)), o);
+            runOptions.host = h ? h : &local;
+            return Interpreter::run(compile(script(reqs)), runOptions);
         };
 
         // met: os, disk, runtime (registry-free names come from prereqs.json in a sandbox), command, check
-        RunResult r = run(
+        RunResult result = run(
             "met",
             ::updraft::base::Text::replaceAll(
                 ::updraft::base::Text::qtArg(
@@ -159,18 +159,18 @@ public:
                     os == "macos" ? "macos" : os),
                 "\"amiga\"", "\"linux\""),
             R"({"os":{"version":"14.2"},"free_bytes":5000000,"memory_bytes":4100000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 8.0.4 [/x]\nMicrosoft.NETCore.App 9.0.1 [/x]"}})");
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         REQUIRE(::updraft::test::FileInfo(root + "/req-met/app/d").isDir());
 
         // unmet: every message at once, and nothing ran
-        r = run(
+        result = run(
             "unmet",
             ::updraft::base::Text::qtArg(
                 std::string(
                     "Requires os \"%1>=99\"\nRequires diskspace 10GB\nRequires memory 8GB\nRequires runtime dotnet \"10.0\"\nRequires command \"python3>=3.12\"\nRequires check No"),
                 os),
             R"({"os":{"version":"14.2"},"free_bytes":5000000,"memory_bytes":4100000000,"commands":{"python3 --version":"Python 3.11.2","dotnet --list-runtimes":"Microsoft.NETCore.App 9.0.1 [/x]"}})");
-        REQUIRE(!r.ok);
+        REQUIRE(!result.ok);
 
         for (const char* needle :
              {
@@ -179,23 +179,24 @@ public:
                  "Close the other app first."
              })
         {
-            REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, std::string_view(needle)), (r.error).c_str());
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(result.error, std::string_view(needle)),
+                            (result.error).c_str());
         }
 
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/req-unmet/app/d"));
-        UPDRAFT_COMPARE(r.journalRows, 0);
+        UPDRAFT_COMPARE(result.journalRows, 0);
 
         // a bundled installer runs only when needed; it is journaled as irreversible
         const std::string vc =
             "Requires runtime vcredist-x64 \"14.38\" /installer \"prereq/vc_redist.exe\" /args \"/install /quiet /norestart\"";
         UdsRunRecordingHost h1;
-        r = run("inst", vc, "{}", &h1);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        result = run("inst", vc, "{}", &h1);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         REQUIRE(::updraft::base::Text::contains(::updraft::base::Text::join(h1.lines, std::string(1, '\n')),
                                                 "would run prereq/vc_redist.exe /install /quiet /norestart"));
         UdsRunRecordingHost h2;
-        r = run("inst", vc, {}, &h2); // same machine again: already there
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        result = run("inst", vc, {}, &h2); // same machine again: already there
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         REQUIRE(
             !::updraft::base::Text::contains(::updraft::base::Text::join(h2.lines, std::string(1, '\n')), "would run"));
         REQUIRE(::updraft::base::Text::contains(::updraft::base::Text::join(h2.lines, std::string(1, '\n')),
@@ -205,21 +206,22 @@ public:
         REQUIRE(updraft::test::writeFile(
             root + "/req-reg/sys/registry.json",
             R"({"hklm\\software\\microsoft\\visualstudio\\14.0\\vc\\runtimes\\x64":{"installed":{"t":"dword","v":"1"},"version":{"t":"sz","v":"v14.40.33810.00"}}})"));
-        r = run("reg", "Requires runtime vcredist-x64 \"14.38\"", {});
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        result = run("reg", "Requires runtime vcredist-x64 \"14.38\"", {});
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
 
         // a failing installer stops the run before any op; 3010 means "done, restart needed"
-        r = run("fail", vc, R"({"installer_exit":{"vcredist-x64":1603}})");
-        REQUIRE(!r.ok);
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, "failed (exit code 1603)"), (r.error).c_str());
+        result = run("fail", vc, R"({"installer_exit":{"vcredist-x64":1603}})");
+        REQUIRE(!result.ok);
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(result.error, "failed (exit code 1603)"),
+                        (result.error).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/req-fail/app/d"));
-        r = run("reboot", vc, R"({"installer_exit":{"vcredist-x64":3010}})");
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        REQUIRE(r.rebootRequired);
+        result = run("reboot", vc, R"({"installer_exit":{"vcredist-x64":3010}})");
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
+        REQUIRE(result.rebootRequired);
 
         // checkRequirements: the same answers without running anything
-        RunOptions o = options(root + "/req-unmet");
-        const auto st = Interpreter::checkRequirements(compile(script(vc + "\nRequires diskspace 10GB")), o);
+        RunOptions runOptions = options(root + "/req-unmet");
+        const auto st = Interpreter::checkRequirements(compile(script(vc + "\nRequires diskspace 10GB")), runOptions);
         UPDRAFT_COMPARE(st.size(), 2);
         REQUIRE((!st[0].met && st[0].willInstall));
         REQUIRE((!st[1].met && !st[1].willInstall));
@@ -237,7 +239,7 @@ public:
             void trace(const TraceEvent& e) override { ::updraft::test::ListOps::append(events, { e }); }
         } host;
 
-        const Program p = compile(R"(Name "T"
+        const Program program = compile(R"(Name "T"
 Version 1.0.0
 InstallDir "$TEMP/t"
 Var A
@@ -250,10 +252,10 @@ Section "s"
   Rename "$INSTDIR/missing" "$INSTDIR/x"
 SectionEnd
 )");
-        RunOptions o = options(root + "/trace");
-        o.host = &host;
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE((!r.ok && r.rolledBack));
+        RunOptions runOptions = options(root + "/trace");
+        runOptions.host = &host;
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE((!result.ok && result.rolledBack));
         std::vector<std::string> seen;
 
         for (const TraceEvent& e : host.events)
@@ -283,21 +285,21 @@ SectionEnd
         host.on = false;
         RunOptions o2 = options(root + "/trace2");
         o2.host = &host;
-        Interpreter::run(p, o2);
+        Interpreter::run(program, o2);
         REQUIRE(host.events.empty());
     }
 
     void lockedFileIsMovedAsideAndRemovedAfterRestart()
     {
         const std::string sb = root + "/locked1";
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         const std::string target = sb + "/app/README.txt";
         REQUIRE(updraft::test::writeFile(target, "old running binary"));
-        RunOptions o = options(sb);
-        o.fault.busyPaths.push_back(target);
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        REQUIRE(r.rebootRequired);
+        RunOptions runOptions = options(sb);
+        runOptions.fault.busyPaths.push_back(target);
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
+        REQUIRE(result.rebootRequired);
         REQUIRE(::updraft::test::FileInfo(target + ".updraft-old-1").exists()); // old copy parked, still "locked"
         UPDRAFT_COMPARE(::updraft::test::File(target + ".updraft-old-1").size(), std::int64_t(18));
         UPDRAFT_COMPARE(::updraft::test::File(target).size(),
@@ -307,10 +309,10 @@ SectionEnd
             return w.find("after a restart") != std::string::npos;
         };
 
-        UPDRAFT_COMPARE(int(std::ranges::count_if(r.warnings, matches)), 1);
+        UPDRAFT_COMPARE(int(std::ranges::count_if(result.warnings, matches)), 1);
         std::vector<std::string> kinds;
 
-        for (const auto& e : r.installLog)
+        for (const auto& e : result.installLog)
         {
             if (e.kind == "pending_delete")
             {
@@ -321,16 +323,16 @@ SectionEnd
         UPDRAFT_COMPARE(kinds, std::vector<std::string>{ target + ".updraft-old-1" });
 
         // uninstall while still locked: the leftover stays (needs a restart) and the run reports it
-        RunOptions u = options(sb);
-        u.fault.busyPaths = { target, (target + ".updraft-old-1") };
-        const RunResult un = Interpreter::uninstall(p, r.installLog, u);
+        RunOptions currentOptions = options(sb);
+        currentOptions.fault.busyPaths = { target, (target + ".updraft-old-1") };
+        const RunResult un = Interpreter::uninstall(program, result.installLog, currentOptions);
         REQUIRE_MESSAGE(un.ok, (un.error).c_str());
         REQUIRE(un.rebootRequired);
         REQUIRE(::updraft::test::FileInfo(target + ".updraft-old-1").exists());
         REQUIRE(!::updraft::test::FileInfo(target).exists());
 
         // once nothing holds it, the pending delete is swept
-        const RunResult un2 = Interpreter::uninstall(p, r.installLog, options(sb));
+        const RunResult un2 = Interpreter::uninstall(program, result.installLog, options(sb));
         REQUIRE_MESSAGE(un2.ok, (un2.error).c_str());
         REQUIRE(!::updraft::test::FileInfo(target + ".updraft-old-1").exists());
     }
@@ -338,26 +340,26 @@ SectionEnd
     void failureAfterALockedSwapRestoresTheOriginalAndLeavesNoLeftovers()
     {
         const std::string sb = root + "/locked2";
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         const std::string target = sb + "/app/README.txt";
         REQUIRE(updraft::test::writeFile(target, "old running binary"));
         const auto before = snapshot(sb);
-        const RunResult dry = Interpreter::run(p,
+        const RunResult dry = Interpreter::run(program,
                                                [&]
                                                {
-                                                   auto o = options(root + "/locked2-dry");
-                                                   return o;
+                                                   auto currentOptions = options(root + "/locked2-dry");
+                                                   return currentOptions;
                                                }());
         REQUIRE(dry.ok);
 
         for (int k = 0; k < dry.opsExecuted; ++k)
         {
-            RunOptions o = options(sb);
-            o.fault.busyPaths.push_back(target);
-            o.fault.failAtOp = k;
-            const RunResult r = Interpreter::run(p, o);
-            REQUIRE_MESSAGE(!r.ok, (std::to_string(k)).c_str());
-            REQUIRE_MESSAGE(r.rolledBack, (std::to_string(k)).c_str());
+            RunOptions runOptions = options(sb);
+            runOptions.fault.busyPaths.push_back(target);
+            runOptions.fault.failAtOp = k;
+            const RunResult result = Interpreter::run(program, runOptions);
+            REQUIRE_MESSAGE(!result.ok, (std::to_string(k)).c_str());
+            REQUIRE_MESSAGE(result.rolledBack, (std::to_string(k)).c_str());
             UPDRAFT_COMPARE(snapshot(sb), before); // original content back, no *.updraft-old-* left
         }
     }
@@ -365,12 +367,12 @@ SectionEnd
     void installsFilesWithModesAndLog()
     {
         const std::string sb = root + "/s1";
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         UdsRunRecordingHost host;
-        RunOptions o = options(sb);
-        o.host = &host;
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        RunOptions runOptions = options(sb);
+        runOptions.host = &host;
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
 #ifndef _WIN32
         REQUIRE(::updraft::test::FileInfo(sb + "/app/bin/app").isExecutable());
 #endif
@@ -378,10 +380,10 @@ SectionEnd
         REQUIRE(::updraft::test::FileInfo(sb + "/app/empty/sub").isDir());
         REQUIRE(!::updraft::test::Dir(sb + "/backup").exists()); // pruned after commit
         REQUIRE((std::ranges::find(host.lines, "Section: Core") != host.lines.end()));
-        REQUIRE(!r.installLog.empty());
+        REQUIRE(!result.installLog.empty());
         std::set<std::string> files;
 
-        for (const auto& e : r.installLog)
+        for (const auto& e : result.installLog)
         {
             if (e.kind == "file")
             {
@@ -404,9 +406,9 @@ SectionEnd
     void textOps()
     {
         const std::string sb = root + "/s2";
-        const Program p = compile(kScript);
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const Program program = compile(kScript);
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         ::updraft::test::File f(sb + "/app/config.ini");
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         const std::string ini = std::string(f.readAll());
@@ -414,10 +416,10 @@ SectionEnd
         REQUIRE(::updraft::base::Text::contains(ini, "[extra]\nflag=on\n"));
         ::updraft::test::File j(sb + "/app/settings.json");
         REQUIRE(j.open(::updraft::test::File::ReadOnly));
-        const auto o = ::updraft::test::JsonOps::parse(j.readAll());
-        UPDRAFT_COMPARE(int(o["server"]["port"].asInt()), 8080);
-        UPDRAFT_COMPARE(o["server"]["hosts"][1].asString(), std::string("b"));
-        UPDRAFT_COMPARE(o["name"].asString(), std::string("Test App"));
+        const auto ops = ::updraft::test::JsonOps::parse(j.readAll());
+        UPDRAFT_COMPARE(int(ops["server"]["port"].asInt()), 8080);
+        UPDRAFT_COMPARE(ops["server"]["hosts"][1].asString(), std::string("b"));
+        UPDRAFT_COMPARE(ops["name"].asString(), std::string("Test App"));
         ::updraft::test::File h(sb + "/app/hello.txt");
         REQUIRE(h.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(std::string(h.readAll()), std::string("hello line1\nline2 sum=7 got=1.2.3"));
@@ -427,7 +429,7 @@ SectionEnd
     {
         const std::string sb = root + "/s3";
         REQUIRE(updraft::test::writeFile(sb + "/app/c.ini", "; comment\r\n[a]\r\nk1=1\r\n\r\n[b]\r\nk2=2\r\n"));
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -441,8 +443,8 @@ Section "s"
   FileWrite "$INSTDIR/out.txt" "$1"
 SectionEnd
 )");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         ::updraft::test::File f(sb + "/app/c.ini");
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(std::string(f.readAll()), std::string("; comment\r\n[a]\r\nk1=one\r\nk3=3\r\n\r\n[b]\r\n"));
@@ -454,7 +456,7 @@ SectionEnd
     void controlFlowAndCallbacks()
     {
         const std::string sb = root + "/s4";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "2.0.0"
@@ -501,11 +503,11 @@ Section "s"
   present:
 SectionEnd
 )");
-        RunOptions o = options(sb);
-        o.mode = "upgrade";
-        o.prevVersion = "1.0.0";
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        RunOptions runOptions = options(sb);
+        runOptions.mode = "upgrade";
+        runOptions.prevVersion = "1.0.0";
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         ::updraft::test::File f(sb + "/app/order.txt");
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(std::string(f.readAll()),
@@ -514,7 +516,7 @@ SectionEnd
 
     void sectionSelection()
     {
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -531,26 +533,26 @@ SectionEnd
 )");
         auto dirs = [&](const std::string& sb, const std::function<void(RunOptions&)>& cfg) -> std::vector<std::string>
         {
-            RunOptions o = options(sb);
-            cfg(o);
+            RunOptions runOptions = options(sb);
+            cfg(runOptions);
 
-            const RunResult r = Interpreter::run(p, o);
-            if (!r.ok)
+            const RunResult result = Interpreter::run(program, runOptions);
+            if (!result.ok)
             {
-                return std::vector<std::string>{ "ERR " + r.error };
+                return std::vector<std::string>{ "ERR " + result.error };
             }
 
-            std::vector<std::string> l;
+            std::vector<std::string> list;
 
             for (const char* d : { "core", "default", "extra" })
             {
                 if (::updraft::test::Dir(sb + "/app/" + d).exists())
                 {
-                    ::updraft::test::ListOps::append(l, { d });
+                    ::updraft::test::ListOps::append(list, { d });
                 }
             }
 
-            return l;
+            return list;
         };
 
         const auto changeNothing = [](RunOptions&) {};
@@ -573,7 +575,7 @@ SectionEnd
 
     void messageBoxHeadlessUsesDefaultAndHostCanAnswer()
     {
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -590,15 +592,15 @@ SectionEnd
 )");
         auto result = [&](const std::string& sb, const std::string& answer)
         {
-            UdsRunRecordingHost h;
-            h.boxAnswer = answer;
-            RunOptions o = options(sb);
-            o.host = &h;
+            UdsRunRecordingHost host;
+            host.boxAnswer = answer;
+            RunOptions runOptions = options(sb);
+            runOptions.host = &host;
 
-            const RunResult r = Interpreter::run(p, o);
-            if (!r.ok)
+            const RunResult runResult = Interpreter::run(program, runOptions);
+            if (!runResult.ok)
             {
-                return "ERR " + r.error;
+                return "ERR " + runResult.error;
             }
 
             ::updraft::test::File f(sb + "/app/r.txt");
@@ -618,7 +620,7 @@ SectionEnd
     void abortRollsBackAndRunsFailedCallback()
     {
         const std::string sb = root + "/s5";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -631,23 +633,23 @@ Section "s"
   Abort "nope"
 SectionEnd
 )");
-        UdsRunRecordingHost h;
-        RunOptions o = options(sb);
-        o.host = &h;
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE(!r.ok);
-        REQUIRE(r.rolledBack);
-        REQUIRE(::updraft::base::Text::contains(r.error, "nope"));
-        UPDRAFT_COMPARE(r.errorLine, 11);
+        UdsRunRecordingHost host;
+        RunOptions runOptions = options(sb);
+        runOptions.host = &host;
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE(!result.ok);
+        REQUIRE(result.rolledBack);
+        REQUIRE(::updraft::base::Text::contains(result.error, "nope"));
+        UPDRAFT_COMPARE(result.errorLine, 11);
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app")); // directories created by the run are gone too
-        REQUIRE((std::ranges::find(h.lines, "FAILED-CALLBACK") != h.lines.end()));
-        REQUIRE(r.installLog.empty());
+        REQUIRE((std::ranges::find(host.lines, "FAILED-CALLBACK") != host.lines.end()));
+        REQUIRE(result.installLog.empty());
     }
 
     void nofailContinuesAndSetsLastError()
     {
         const std::string sb = root + "/s6";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -659,10 +661,10 @@ Section "s"
   FileWrite "$INSTDIR/e.txt" "[$LASTERROR]"
 SectionEnd
 )");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        UPDRAFT_COMPARE(r.warnings.size(), 1);
-        REQUIRE(::updraft::base::Text::contains(r.warnings[0], "is a directory"));
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
+        UPDRAFT_COMPARE(result.warnings.size(), 1);
+        REQUIRE(::updraft::base::Text::contains(result.warnings[0], "is a directory"));
         ::updraft::test::File f(sb + "/app/e.txt");
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(std::string(f.readAll()), std::string("[1]"));
@@ -671,7 +673,7 @@ SectionEnd
     void quitKeepsWhatWasInstalled()
     {
         const std::string sb = root + "/s7";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -685,8 +687,8 @@ Section "s"
   FileWrite "$INSTDIR/b.txt" "x"
 SectionEnd
 )");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE((r.ok && r.quit));
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE((result.ok && result.quit));
         REQUIRE(::updraft::test::FileInfo::exists(sb + "/app/a.txt"));
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/b.txt"));
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/success.txt"));
@@ -695,35 +697,35 @@ SectionEnd
     void cancelRollsBack()
     {
         const std::string sb = root + "/s8";
-        const Program p = compile(kScript);
-        UdsRunRecordingHost h;
-        h.cancelAfter = 6;
-        RunOptions o = options(sb);
-        o.host = &h;
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE((!r.ok && r.cancelled && r.rolledBack));
+        const Program program = compile(kScript);
+        UdsRunRecordingHost host;
+        host.cancelAfter = 6;
+        RunOptions runOptions = options(sb);
+        runOptions.host = &host;
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE((!result.ok && result.cancelled && result.rolledBack));
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app"));
     }
 
     void dryRunTouchesNothing()
     {
         const std::string sb = root + "/s9";
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(sb + "/app"), "exists before the run");
-        UdsRunRecordingHost h;
-        RunOptions o = options(sb);
-        o.dryRun = true;
-        o.host = &h;
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        UdsRunRecordingHost host;
+        RunOptions runOptions = options(sb);
+        runOptions.dryRun = true;
+        runOptions.host = &host;
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(sb + "/app"),
                         (::updraft::base::Text::join(::updraft::test::MapOps::keys(snapshot(sb)), ",") + "\n" +
-                         ::updraft::base::Text::join(h.lines, "\n"))
+                         ::updraft::base::Text::join(host.lines, "\n"))
                             .c_str());
-        REQUIRE(r.installLog.empty());
+        REQUIRE(result.installLog.empty());
         bool saw = false;
 
-        for (const std::string& l : h.lines)
+        for (const std::string& l : host.lines)
         {
             saw |= l.starts_with("[dry-run] File");
         }
@@ -733,7 +735,7 @@ SectionEnd
 
     void stepLimitStopsInfiniteLoops()
     {
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -743,67 +745,68 @@ Section "s"
   Goto loop
 SectionEnd
 )");
-        RunOptions o = options(root + "/loop");
-        o.maxSteps = 10000;
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE(!r.ok);
-        REQUIRE(::updraft::base::Text::contains(r.error, "step limit"));
+        RunOptions runOptions = options(root + "/loop");
+        runOptions.maxSteps = 10000;
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE(!result.ok);
+        REQUIRE(::updraft::base::Text::contains(result.error, "step limit"));
     }
 
     void refusesScriptForAnotherOs()
     {
-        CompileOptions c;
-        c.target = *Target::parse(hostTarget().starts_with("linux") ? "windows-x64" : "linux-x64");
-        const auto r = compileSource(
-            "t.uds", "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSectionEnd\n", c);
-        RunOptions o = options(root + "/foreign");
-        const RunResult run = Interpreter::run(*r.program, o);
+        CompileOptions compileOptions;
+        compileOptions.target = *Target::parse(hostTarget().starts_with("linux") ? "windows-x64" : "linux-x64");
+        const auto compiled = compileSource(
+            "t.uds", "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSectionEnd\n",
+            compileOptions);
+        RunOptions runOptions = options(root + "/foreign");
+        const RunResult run = Interpreter::run(*compiled.program, runOptions);
         REQUIRE(!run.ok);
         REQUIRE(::updraft::base::Text::contains(run.error, "cannot run on"));
-        o.allowForeignTarget = true;
-        REQUIRE(Interpreter::run(*r.program, o).ok);
+        runOptions.allowForeignTarget = true;
+        REQUIRE(Interpreter::run(*compiled.program, runOptions).ok);
     }
 
     void fileOpRefusesTamperedPayload()
     {
         const std::string sb = root + "/s10";
-        const Program p = compile(
+        const Program program = compile(
             "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"README.txt\"\nSectionEnd\n");
         // the payload file changes after compilation
         const std::string copy = root + "/payload2";
         ::updraft::test::Dir().mkpath(copy);
         REQUIRE(updraft::test::writeFile(copy + "/README.txt", "TAMPERED\n"));
-        RunOptions o = options(sb);
-        o.payloadDir = copy;
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE(!r.ok);
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, "checksum"), (r.error).c_str());
+        RunOptions runOptions = options(sb);
+        runOptions.payloadDir = copy;
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE(!result.ok);
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(result.error, "checksum"), (result.error).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/README.txt"));
     }
 
     void fileOpRefusesSourceOutsidePayload()
     {
-        Program p = compile(
+        Program program = compile(
             "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"README.txt\"\nSectionEnd\n");
-        auto entries = p.sections[0].code[0].data;
-        auto e = entries[0];
-        e.set("src", "../outside.txt");
-        ::updraft::test::JsonOps::setAt(entries, 0, e);
-        p.sections[0].code[0].data = entries;
-        const RunResult r = Interpreter::run(p, options(root + "/s11"));
-        REQUIRE(!r.ok);
-        REQUIRE(::updraft::base::Text::contains(r.error, "not a relative payload path"));
+        auto entries = program.sections[0].code[0].data;
+        auto entry = entries[0];
+        entry.set("src", "../outside.txt");
+        ::updraft::test::JsonOps::setAt(entries, 0, entry);
+        program.sections[0].code[0].data = entries;
+        const RunResult result = Interpreter::run(program, options(root + "/s11"));
+        REQUIRE(!result.ok);
+        REQUIRE(::updraft::base::Text::contains(result.error, "not a relative payload path"));
 #ifndef _WIN32
         // a symlink inside the payload pointing outside is refused as well
         const std::string evil = root + "/payload3";
         ::updraft::test::Dir().mkpath(evil);
         REQUIRE(updraft::test::writeFile(root + "/secret.txt", "secret"));
         REQUIRE(::updraft::test::File::link(root + "/secret.txt", evil + "/README.txt"));
-        RunOptions o = options(root + "/s12");
-        o.payloadDir = evil;
-        const Program q = compile(
+        RunOptions runOptions = options(root + "/s12");
+        runOptions.payloadDir = evil;
+        const Program compiled = compile(
             "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"README.txt\"\nSectionEnd\n");
-        const RunResult r2 = Interpreter::run(q, o);
+        const RunResult r2 = Interpreter::run(compiled, runOptions);
         REQUIRE(!r2.ok);
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/s12/app/README.txt"));
 #endif
@@ -813,7 +816,7 @@ SectionEnd
     {
         const std::string sb = root + "/s13";
         const std::string cm = std::string(CMAKE_COMMAND_PATH);
-        const Program p = compile(::updraft::base::Text::qtArg(std::string(R"(
+        const Program program = compile(::updraft::base::Text::qtArg(std::string(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -827,11 +830,11 @@ Section "s"
   ExecWait '"%1" -E false'
 SectionEnd
 )"),
-                                                               cm));
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE(!r.ok); // last ExecWait has no result var and fails
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.error, "exited with code"), (r.error).c_str());
-        REQUIRE(r.rollback.irreversible.size() >= 1);                   // Exec ops are reported, not pretended-undone
+                                                                     cm));
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE(!result.ok); // last ExecWait has no result var and fails
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(result.error, "exited with code"), (result.error).c_str());
+        REQUIRE(result.rollback.irreversible.size() >= 1);              // Exec ops are reported, not pretended-undone
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/x.txt")); // but the file write was undone
     }
 
@@ -841,7 +844,7 @@ SectionEnd
         UPDRAFT_SKIP("POSIX env backends");
 #endif
         const std::string sb = root + "/s14";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "acme"
 Name "t"
 Version "1.0.0"
@@ -853,10 +856,10 @@ Section "s"
   EnvPathAppend user "$INSTDIR/bin"
 SectionEnd
 )");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        const std::string f = sb + "/home/.config/updraft/profile.d/acme.sh";
-        ::updraft::test::File fh(f);
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
+        const std::string otherText = sb + "/home/.config/updraft/profile.d/acme.sh";
+        ::updraft::test::File fh(otherText);
         REQUIRE(fh.open(::updraft::test::File::ReadOnly));
         const std::string text = std::string(fh.readAll());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(text, "export ACME_HOME='" + sb + "/app'"), (text).c_str());
@@ -866,7 +869,7 @@ SectionEnd
         // the generated file is valid shell and produces the right PATH
 #ifndef _WIN32
         ::updraft::test::Process sh;
-        sh.start("/bin/sh", { "-c", ". '" + f + "'; echo \"$ACME_HOME|$PATH\"" });
+        sh.start("/bin/sh", { "-c", ". '" + otherText + "'; echo \"$ACME_HOME|$PATH\"" });
         REQUIRE(sh.waitForFinished(5000));
         const std::string out = ::updraft::base::Text::trimmed(std::string(sh.readAllStandardOutput()));
         REQUIRE_MESSAGE(out.starts_with(sb + "/app|" + sb + "/app/first:"), (out).c_str());
@@ -880,7 +883,7 @@ SectionEnd
         UPDRAFT_SKIP("POSIX env backends");
 #endif
         const std::string sb = root + "/s15";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "acme"
 Name "t"
 Version "1.0.0"
@@ -892,8 +895,8 @@ Section "s"
   ${EndIf}
 SectionEnd
 )");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
 
         if (hostTarget().starts_with("macos"))
         {
@@ -907,9 +910,9 @@ SectionEnd
         }
 
         // macOS: system EnvSet is unsupported and fails cleanly
-        const Program q = compile(
+        const Program compiled = compile(
             "Product \"acme\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nEnvSet system FOO bar\nEnvSet bogus FOO bar\nSectionEnd\n");
-        const RunResult r2 = Interpreter::run(q, options(root + "/s15b"));
+        const RunResult r2 = Interpreter::run(compiled, options(root + "/s15b"));
 
         if (hostTarget().starts_with("macos"))
         {
@@ -923,7 +926,7 @@ SectionEnd
 
     void failAtEveryOpRestoresTheSandbox()
     {
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         const std::string base = root + "/rb";
         auto seed = [&](const std::string& sb)
         {
@@ -944,7 +947,7 @@ SectionEnd
         const std::string ref = base + "/ref";
         seed(ref);
         RunOptions o0 = options(ref);
-        const RunResult clean = Interpreter::run(p, o0);
+        const RunResult clean = Interpreter::run(program, o0);
         REQUIRE_MESSAGE(clean.ok, (clean.error).c_str());
         const int ops = clean.opsExecuted;
         REQUIRE(ops > 15);
@@ -956,19 +959,19 @@ SectionEnd
             const std::string sb = base + ::updraft::base::Text::qtArg(std::string("/k%1"), std::to_string(k));
             seed(sb);
             const auto before = snapshot(sb);
-            RunOptions o = options(sb);
-            o.fault.failAtOp = k;
-            const RunResult r = Interpreter::run(p, o);
+            RunOptions runOptions = options(sb);
+            runOptions.fault.failAtOp = k;
+            const RunResult result = Interpreter::run(program, runOptions);
             REQUIRE_MESSAGE(
-                !r.ok,
+                !result.ok,
                 (::updraft::base::Text::qtArg(std::string("failAtOp %1 did not fail"), std::to_string(k))).c_str());
             REQUIRE_MESSAGE(
-                r.rolledBack,
+                result.rolledBack,
                 (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("op %1: %2"), std::to_string(k)),
-                                              ::updraft::base::Text::join(r.rollback.warnings, "; ")))
+                                              ::updraft::base::Text::join(result.rollback.warnings, "; ")))
                     .c_str());
-            REQUIRE_MESSAGE(r.rollback.warnings.empty(),
-                            (::updraft::base::Text::join(r.rollback.warnings, "; ")).c_str());
+            REQUIRE_MESSAGE(result.rollback.warnings.empty(),
+                            (::updraft::base::Text::join(result.rollback.warnings, "; ")).c_str());
 
             const auto after = snapshot(sb);
             if (before != after)
@@ -998,7 +1001,7 @@ SectionEnd
                          .c_str());
             }
 
-            REQUIRE(r.installLog.empty());
+            REQUIRE(result.installLog.empty());
             ++checked;
             ::updraft::test::Dir(sb).removeRecursively();
         }
@@ -1011,7 +1014,7 @@ SectionEnd
 
     void crashThenRecoverFromTheDatabase()
     {
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         const std::string base = root + "/cr";
         auto seed = [&](const std::string& sb)
         {
@@ -1028,7 +1031,7 @@ SectionEnd
 
         const std::string ref = base + "/ref";
         seed(ref);
-        const RunResult clean = Interpreter::run(p, options(ref));
+        const RunResult clean = Interpreter::run(program, options(ref));
         REQUIRE(clean.ok);
         REQUIRE(clean.journalRows > clean.opsExecuted / 2);
 
@@ -1062,30 +1065,30 @@ SectionEnd
                     job = db.createJob("t", "install", "", "1.0.0");
                     REQUIRE(job > 0);
                     StateJournalSink sink(&db, job);
-                    RunOptions o = options(sb);
-                    o.journalSink = &sink;
-                    o.backupDir = Journal::backupDirFor(stateDir, job);
-                    o.autoRollback = false;
+                    RunOptions runOptions = options(sb);
+                    runOptions.journalSink = &sink;
+                    runOptions.backupDir = Journal::backupDirFor(stateDir, job);
+                    runOptions.autoRollback = false;
 
                     if (mode == AtRow)
                     {
-                        o.fault.crashAtRow = k;
+                        runOptions.fault.crashAtRow = k;
                     }
                     else
                     {
-                        o.fault.crashAtOp = k;
-                        o.fault.crashBeforeExecute = mode == BeforeOp;
+                        runOptions.fault.crashAtOp = k;
+                        runOptions.fault.crashBeforeExecute = mode == BeforeOp;
                     }
 
-                    const RunResult r = Interpreter::run(p, o);
+                    const RunResult result = Interpreter::run(program, runOptions);
                     REQUIRE_MESSAGE(
-                        r.crashed,
+                        result.crashed,
                         (::updraft::base::Text::qtArg(
                              ::updraft::base::Text::qtArg(
                                  ::updraft::base::Text::qtArg(std::string("mode %1 point %2 did not crash: %3"),
                                                               std::to_string(int(mode))),
                                  std::to_string(k)),
-                             r.error))
+                             result.error))
                             .c_str());
                     db.close(); // the process "dies": nothing but files remain
                 }
@@ -1142,7 +1145,7 @@ SectionEnd
     {
         const std::string sb = root + "/lost";
         REQUIRE(updraft::test::writeFile(sb + "/app/data.txt", "ORIGINAL"));
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -1156,13 +1159,13 @@ SectionEnd
         REQUIRE(db.open((sb + "-state.db")));
         const int job = db.createJob("t", "install", "", "1.0.0");
         StateJournalSink sink(&db, job);
-        RunOptions o = options(sb);
-        o.journalSink = &sink;
-        o.backupDir = Journal::backupDirFor((sb + "-state"), job);
-        o.autoRollback = false;
-        REQUIRE(!Interpreter::run(p, o).ok);
-        ::updraft::test::Dir(o.backupDir).removeRecursively(); // e.g. the disk lost them
-        const RollbackReport rep = recoverJob(&db, job, o.backupDir);
+        RunOptions runOptions = options(sb);
+        runOptions.journalSink = &sink;
+        runOptions.backupDir = Journal::backupDirFor((sb + "-state"), job);
+        runOptions.autoRollback = false;
+        REQUIRE(!Interpreter::run(program, runOptions).ok);
+        ::updraft::test::Dir(runOptions.backupDir).removeRecursively(); // e.g. the disk lost them
+        const RollbackReport rep = recoverJob(&db, job, runOptions.backupDir);
         REQUIRE(!rep.ok);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(::updraft::base::Text::join(rep.warnings, " "), "missing"),
                         (::updraft::base::Text::join(rep.warnings, "; ")).c_str());
@@ -1170,35 +1173,35 @@ SectionEnd
 
     void persistentJournalRequiresADurableBackupDir()
     {
-        const Program p =
+        const Program program =
             compile("Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSectionEnd\n");
         StateDb db;
         REQUIRE(db.open((root + "/dur-state.db")));
         StateJournalSink sink(&db, db.createJob("t", "install", "", "1.0.0"));
-        RunOptions o = options(root + "/dur");
-        o.journalSink = &sink;
-        o.backupDir.clear();
-        const RunResult r = Interpreter::run(p, o);
-        REQUIRE(!r.ok);
-        REQUIRE(::updraft::base::Text::contains(r.error, "backupDir"));
+        RunOptions runOptions = options(root + "/dur");
+        runOptions.journalSink = &sink;
+        runOptions.backupDir.clear();
+        const RunResult result = Interpreter::run(program, runOptions);
+        REQUIRE(!result.ok);
+        REQUIRE(::updraft::base::Text::contains(result.error, "backupDir"));
     }
 
     void fileNamesContainingDoubleDotsAreFine()
     {
         const std::string pl = root + "/payload-dots";
         REQUIRE(updraft::test::writeFile(pl + "/v1..2.txt", "dots"));
-        CompileOptions c;
-        c.target = *Target::parse(hostTarget());
-        c.payloadDir = pl;
+        CompileOptions compileOptions;
+        compileOptions.target = *Target::parse(hostTarget());
+        compileOptions.payloadDir = pl;
         const auto cr = compileSource(
             "t.uds",
             "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nFile \"v1..2.txt\"\nSectionEnd\n",
-            c);
+            compileOptions);
         REQUIRE(cr.ok());
-        RunOptions o = options(root + "/dots");
-        o.payloadDir = pl;
-        const RunResult r = Interpreter::run(*cr.program, o);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        RunOptions runOptions = options(root + "/dots");
+        runOptions.payloadDir = pl;
+        const RunResult result = Interpreter::run(*cr.program, runOptions);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         REQUIRE(::updraft::test::FileInfo::exists(root + "/dots/app/v1..2.txt"));
     }
 
@@ -1209,51 +1212,51 @@ SectionEnd
         std::string mib(1 << 20, 'x');
         REQUIRE(updraft::test::writeFile(pl + "/data/a.bin", ::updraft::test::TextOps::repeated(mib, 6)));
         REQUIRE(updraft::test::writeFile(pl + "/data/b.bin", ::updraft::test::TextOps::repeated(mib, 2)));
-        CompileOptions c;
-        c.target = *Target::parse(hostTarget());
-        c.payloadDir = pl;
+        CompileOptions compileOptions;
+        compileOptions.target = *Target::parse(hostTarget());
+        compileOptions.payloadDir = pl;
         const auto cr = compileSource(
             "t.uds",
             "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/x\"\nSection \"s\"\nSetOutPath \"$INSTDIR\"\nFile /r \"data\"\nSectionEnd\n",
-            c);
+            compileOptions);
         REQUIRE(cr.ok());
-        RunOptions o = options(root + "/big");
-        o.payloadDir = pl;
-        UdsRunRecordingHost h;
-        o.host = &h;
-        const RunResult r = Interpreter::run(*cr.program, o);
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        REQUIRE(!h.steps.empty());
+        RunOptions runOptions = options(root + "/big");
+        runOptions.payloadDir = pl;
+        UdsRunRecordingHost host;
+        runOptions.host = &host;
+        const RunResult result = Interpreter::run(*cr.program, runOptions);
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
+        REQUIRE(!host.steps.empty());
         const std::int64_t total = 8 << 20;
 
-        for (int i = 0; i < std::ssize(h.steps); ++i)
+        for (int i = 0; i < std::ssize(host.steps); ++i)
         {
-            UPDRAFT_COMPARE(h.steps[i].total, total);
+            UPDRAFT_COMPARE(host.steps[i].total, total);
 
             if (i)
             {
-                REQUIRE(h.steps[i].done >= h.steps[i - 1].done);
+                REQUIRE(host.steps[i].done >= host.steps[i - 1].done);
             }
         }
 
-        UPDRAFT_COMPARE(h.steps.back().done, total); // always ends at 100%
-        REQUIRE(!h.steps.back().item.empty());
+        UPDRAFT_COMPARE(host.steps.back().done, total); // always ends at 100%
+        REQUIRE(!host.steps.back().item.empty());
     }
 
     void uninstallRestoresTheSandboxAndKeepsUserFiles()
     {
         const std::string sb = root + "/un1";
         ::updraft::test::Dir().mkpath(sb + "/home");
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         const auto pristine = snapshot(sb);
-        const RunResult inst = Interpreter::run(p, options(sb));
+        const RunResult inst = Interpreter::run(program, options(sb));
         REQUIRE_MESSAGE(inst.ok, (inst.error).c_str());
         REQUIRE(snapshot(sb) != pristine);
 
         // a file the user added to a directory we created must survive
         REQUIRE(updraft::test::writeFile(sb + "/app/bin/lib/user-notes.txt", "keep me"));
 
-        const RunResult un = Interpreter::uninstall(p, inst.installLog, options(sb));
+        const RunResult un = Interpreter::uninstall(program, inst.installLog, options(sb));
         REQUIRE_MESSAGE(un.installLog.empty(), "an uninstall result must not carry an install log");
         REQUIRE_MESSAGE(un.ok, (un.error).c_str());
         REQUIRE(::updraft::test::FileInfo::exists(sb + "/app/bin/lib/user-notes.txt"));
@@ -1271,7 +1274,7 @@ SectionEnd
 
         // without the stray file everything is gone again
         ::updraft::test::File::remove(sb + "/app/bin/lib/user-notes.txt");
-        const RunResult un2 = Interpreter::uninstall(p, inst.installLog, options(sb));
+        const RunResult un2 = Interpreter::uninstall(program, inst.installLog, options(sb));
         REQUIRE_MESSAGE(un2.ok, (un2.error).c_str());
         UPDRAFT_COMPARE(snapshot(sb), pristine);
     }
@@ -1279,7 +1282,7 @@ SectionEnd
     void uninstallRunsCallbacksAndUnwindsOnFailure()
     {
         const std::string sb = root + "/un2";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -1292,10 +1295,10 @@ Section "s"
   FileWrite "$INSTDIR/a.txt" "a"
 SectionEnd
 )");
-        const RunResult inst = Interpreter::run(p, options(sb));
+        const RunResult inst = Interpreter::run(program, options(sb));
         REQUIRE(inst.ok);
         const auto before = snapshot(sb);
-        const RunResult un = Interpreter::uninstall(p, inst.installLog, options(sb));
+        const RunResult un = Interpreter::uninstall(program, inst.installLog, options(sb));
         REQUIRE(!un.ok);
         REQUIRE(un.rolledBack);
         UPDRAFT_COMPARE(snapshot(sb), before); // the script's own marker file was rolled back as well
@@ -1304,10 +1307,10 @@ SectionEnd
     void uninstallFailureAtEveryStepRestoresState()
     {
         const std::string base = root + "/un3";
-        const Program p = compile(kScript);
+        const Program program = compile(kScript);
         const std::string ref = base + "/ref";
         ::updraft::test::Dir().mkpath(ref + "/home");
-        const RunResult inst = Interpreter::run(p, options(ref));
+        const RunResult inst = Interpreter::run(program, options(ref));
         REQUIRE(inst.ok);
         const int n = int(inst.installLog.size());
         REQUIRE(n > 5);
@@ -1316,12 +1319,12 @@ SectionEnd
         {
             const std::string sb = base + ::updraft::base::Text::qtArg(std::string("/k%1"), std::to_string(k));
             ::updraft::test::Dir().mkpath(sb + "/home");
-            const RunResult i2 = Interpreter::run(p, options(sb));
+            const RunResult i2 = Interpreter::run(program, options(sb));
             REQUIRE(i2.ok);
             const auto before = snapshot(sb);
-            RunOptions o = options(sb);
-            o.fault.failAtOp = k;
-            const RunResult un = Interpreter::uninstall(p, i2.installLog, o);
+            RunOptions runOptions = options(sb);
+            runOptions.fault.failAtOp = k;
+            const RunResult un = Interpreter::uninstall(program, i2.installLog, runOptions);
             REQUIRE_MESSAGE(!un.ok, (::updraft::base::Text::qtArg(std::string("k=%1"), std::to_string(k))).c_str());
             UPDRAFT_COMPARE(snapshot(sb), before);
             ::updraft::test::Dir(sb).removeRecursively();
@@ -1334,7 +1337,7 @@ SectionEnd
         UPDRAFT_SKIP("POSIX ops");
 #endif
         const std::string sb = root + "/ops1";
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -1352,8 +1355,8 @@ Section "s"
   RMDir /r "$INSTDIR/tree"
 SectionEnd
 )");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/app/a.txt"));
         UPDRAFT_COMPARE(int(::updraft::test::FileInfo(sb + "/app/sub/b.txt").permissions() & 0x7077),
                         int(::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner));
@@ -1364,7 +1367,7 @@ SectionEnd
         UPDRAFT_COMPARE(::updraft::test::File::symLinkTarget(sb + "/app/link"), sb + "/app/sub/b.txt");
 
         // the install log forgot things that no longer exist
-        for (const auto& e : r.installLog)
+        for (const auto& e : result.installLog)
         {
             REQUIRE_MESSAGE(updraft::uds::Files::existsAny(e.target), (e.kind + " " + e.target).c_str());
         }
@@ -1373,11 +1376,11 @@ SectionEnd
     void dangerousRmdirRefused()
     {
         const std::string sb = root + "/ops2";
-        const Program p = compile(
+        const Program program = compile(
             "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"/unused\"\nSection \"s\"\nRMDir /r \"/\"\nSectionEnd\n");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE(!r.ok);
-        REQUIRE(::updraft::base::Text::contains(r.error, "refusing"));
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE(!result.ok);
+        REQUIRE(::updraft::base::Text::contains(result.error, "refusing"));
     }
 
     void fileReplaceAndJsonErrors()
@@ -1385,7 +1388,7 @@ SectionEnd
         const std::string sb = root + "/ops3";
         REQUIRE(updraft::test::writeFile(sb + "/app/t.txt", "a-b-a"));
         REQUIRE(updraft::test::writeFile(sb + "/app/bad.json", "{oops"));
-        const Program p = compile(R"(
+        const Program program = compile(R"(
 Product "t"
 Name "t"
 Version "1.0.0"
@@ -1397,9 +1400,9 @@ Section "s"
   JsonSet "$INSTDIR/bad.json" "x" "1"
 SectionEnd
 )");
-        const RunResult r = Interpreter::run(p, options(sb));
-        REQUIRE(!r.ok);
-        REQUIRE(::updraft::base::Text::contains(r.error, "not valid JSON"));
+        const RunResult result = Interpreter::run(program, options(sb));
+        REQUIRE(!result.ok);
+        REQUIRE(::updraft::base::Text::contains(result.error, "not valid JSON"));
         ::updraft::test::File f(sb + "/app/t.txt");
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(std::string(f.readAll()), std::string("a-b-a")); // rolled back

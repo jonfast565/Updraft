@@ -30,29 +30,29 @@ int number(const Json& c, const char* name, std::int64_t otherwise)
 
 PolicyEditor::ChannelOptions options(const Json& c)
 {
-    PolicyEditor::ChannelOptions o;
+    PolicyEditor::ChannelOptions channelOptions;
 
     if (c.contains("install_at"))
     {
-        o.installAt = text(c, "install_at");
+        channelOptions.installAt = text(c, "install_at");
     }
 
     if (c.contains("predownload"))
     {
-        o.predownload = c["predownload"].asBool();
+        channelOptions.predownload = c["predownload"].asBool();
     }
 
     if (c.contains("next"))
     {
-        o.next = text(c, "next");
+        channelOptions.next = text(c, "next");
     }
 
     if (c.contains("force_after_hours"))
     {
-        o.forceAfterHours = number(c, "force_after_hours", 0);
+        channelOptions.forceAfterHours = number(c, "force_after_hours", 0);
     }
 
-    return o;
+    return channelOptions;
 }
 
 const PolicyChangesField kProduct
@@ -402,10 +402,10 @@ std::string PolicyChanges::describe() const
 
     for (const Json& c : m_list)
     {
-        if (const auto s = StepBack::parse(text(c, "document"), nullptr))
+        if (const auto back = StepBack::parse(text(c, "document"), nullptr))
         {
-            all.push_back("step-back " + s->product + " " + s->from + " -> " + s->to + " (until " +
-                          base::Time::toIso(s->until) + ")");
+            all.push_back("step-back " + back->product + " " + back->from + " -> " + back->to + " (until " +
+                          base::Time::toIso(back->until) + ")");
             continue;
         }
 

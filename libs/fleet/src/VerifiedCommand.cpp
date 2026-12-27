@@ -15,8 +15,8 @@ base::Json VerifiedCommand::refusal(const std::string& machine, std::string_view
         return {};
     }
 
-    base::Json r;
-    r.set("type", "command_result")
+    base::Json json;
+    json.set("type", "command_result")
         .set("machine", machine)
         .set("outcome", "refused")
         .set("code", code)
@@ -26,11 +26,11 @@ base::Json VerifiedCommand::refusal(const std::string& machine, std::string_view
     const auto env = CommandEnvelope::parse(envelope);
     if (!refusedId.empty())
     {
-        r.set("command", refusedId);
+        json.set("command", refusedId);
     }
     else if (env)
     {
-        r.set("payload_sha256", Crypto::sha256Hex(env->payload));
+        json.set("payload_sha256", Crypto::sha256Hex(env->payload));
     }
 
     base::Json keys = base::Json::Array{};
@@ -42,10 +42,10 @@ base::Json VerifiedCommand::refusal(const std::string& machine, std::string_view
 
     if (keys.size() > 0)
     {
-        r.set("signers", std::move(keys));
+        json.set("signers", std::move(keys));
     }
 
-    return r;
+    return json;
 }
 
 } // namespace updraft::fleet

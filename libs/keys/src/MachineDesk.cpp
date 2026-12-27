@@ -119,18 +119,18 @@ Json MachineDesk::settingsFile(const Certificate& root, const std::string& serve
         report.set("live", true);
     }
 
-    Json o = Json()
-                 .set("root_certificate", root.text())
-                 .set("source", std::move(source))
-                 .set("report", std::move(report))
-                 .set("products", Json(Json::Array{}));
+    Json json = Json()
+                    .set("root_certificate", root.text())
+                    .set("source", std::move(source))
+                    .set("report", std::move(report))
+                    .set("products", Json(Json::Array{}));
 
     if (!code.empty())
     {
-        o.set("enrol_code", code);
+        json.set("enrol_code", code);
     }
 
-    return o;
+    return json;
 }
 
 std::vector<EnrolledMachine> MachineDesk::read(const Json& list)
@@ -142,9 +142,9 @@ std::vector<EnrolledMachine> MachineDesk::read(const Json& list)
 
     for (const Json& one : list["machines"].array())
     {
-        if (auto m = EnrolledMachine::read(one, trust, roots, keys))
+        if (auto machine = EnrolledMachine::read(one, trust, roots, keys))
         {
-            all.push_back(std::move(*m));
+            all.push_back(std::move(*machine));
         }
     }
 
@@ -167,14 +167,14 @@ std::optional<std::vector<MachineDesk::Waiting>> MachineDesk::waiting(const Json
     for (const Json& one : answer["files"].array())
     {
         const std::string& text = one["file"].asString();
-        auto f = SettingsFile::parse(text, why);
+        auto parsed = SettingsFile::parse(text, why);
 
-        if (!f)
+        if (!parsed)
         {
             return std::nullopt;
         }
 
-        all.push_back({ std::move(*f), text, one["before"] });
+        all.push_back({ std::move(*parsed), text, one["before"] });
     }
 
     return all;

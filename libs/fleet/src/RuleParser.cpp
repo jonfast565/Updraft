@@ -174,10 +174,10 @@ std::string RuleParser::valueText(const Json& v)
     }
 
     // integral values print with all their digits (1e15 as 1000000000000000), others in their shortest form
-    const double d = v.asNumber();
-    if (d == std::floor(d) && std::fabs(d) < 9.2e18)
+    const double number = v.asNumber();
+    if (number == std::floor(number) && std::fabs(number) < 9.2e18)
     {
-        return std::to_string(static_cast<long long>(d));
+        return std::to_string(static_cast<long long>(number));
     }
 
     return v.dump();
@@ -185,11 +185,11 @@ std::string RuleParser::valueText(const Json& v)
 
 std::optional<Condition> RuleParser::conditionFromJson(const Json& o, std::string* why)
 {
-    Condition c;
-    c.fact = o["fact"].asString();
+    Condition condition;
+    condition.fact = o["fact"].asString();
     const auto op = opFromName(o["op"].asString());
 
-    if (!ComplianceRuleField::fact(c.fact))
+    if (!ComplianceRuleField::fact(condition.fact))
     {
         fail(why, "invalid fact key");
         return std::nullopt;
@@ -201,11 +201,11 @@ std::optional<Condition> RuleParser::conditionFromJson(const Json& o, std::strin
         return std::nullopt;
     }
 
-    c.op = *op;
+    condition.op = *op;
 
-    if (c.op == RuleOp::Present || c.op == RuleOp::Absent)
+    if (condition.op == RuleOp::Present || condition.op == RuleOp::Absent)
     {
-        return c;
+        return condition;
     }
 
     if (!validValue(o["value"]))
@@ -214,41 +214,42 @@ std::optional<Condition> RuleParser::conditionFromJson(const Json& o, std::strin
         return std::nullopt;
     }
 
-    c.value = o["value"];
+    condition.value = o["value"];
 
-    if (isVersionOp(c.op) && !base::Version::parse(valueText(c.value)))
+    if (isVersionOp(condition.op) && !base::Version::parse(valueText(condition.value)))
     {
         fail(why, "version operators need a semantic version value");
         return std::nullopt;
     }
 
-    if (isPackageOp(c.op) && !(c.value.isString() && PackageVersion::validAnywhere(c.value.asString())))
+    if (isPackageOp(condition.op) &&
+        !(condition.value.isString() && PackageVersion::validAnywhere(condition.value.asString())))
     {
         fail(why, "package operators need a package version in text");
         return std::nullopt;
     }
 
-    const bool textOp = c.op == RuleOp::Contains || c.op == RuleOp::StartsWith;
-    if (textOp && (!c.value.isString() || c.value.asString().empty()))
+    const bool textOp = condition.op == RuleOp::Contains || condition.op == RuleOp::StartsWith;
+    if (textOp && (!condition.value.isString() || condition.value.asString().empty()))
     {
         fail(why, "text operators need a non-empty text value");
         return std::nullopt;
     }
 
-    return c;
+    return condition;
 }
 
 Json RuleParser::conditionToJson(const Condition& c)
 {
-    Json o;
-    o.set("fact", c.fact).set("op", opName(c.op));
+    Json json;
+    json.set("fact", c.fact).set("op", opName(c.op));
 
     if (c.op != RuleOp::Present && c.op != RuleOp::Absent)
     {
-        o.set("value", c.value);
+        json.set("value", c.value);
     }
 
-    return o;
+    return json;
 }
 
 bool RuleParser::validExpr(const Json& node, int depth, int* leaves, std::string* why)
@@ -302,13 +303,13 @@ bool RuleParser::validExpr(const Json& node, int depth, int* leaves, std::string
 
 std::optional<ComplianceRule> RuleParser::fromJson(const Json& o, std::string* why)
 {
-    ComplianceRule r;
-    r.id = o["id"].asString();
-    r.title = o["title"].asString();
-    r.hostGroup = o["host_group"].asString();
-    const std::size_t titleLength = base::Text::utf16Length(r.title);
+    ComplianceRule rule;
+    rule.id = o["id"].asString();
+    rule.title = o["title"].asString();
+    rule.hostGroup = o["host_group"].asString();
+    const std::size_t titleLength = base::Text::utf16Length(rule.title);
 
-    if (!ComplianceRuleField::name(r.id, 40, true))
+    if (!ComplianceRuleField::name(rule.id, 40, true))
     {
         fail(why, "rule id must be 1-40 of a-z 0-9 . _ -");
         return std::nullopt;
@@ -320,7 +321,7 @@ std::optional<ComplianceRule> RuleParser::fromJson(const Json& o, std::string* w
         return std::nullopt;
     }
 
-    if (!r.hostGroup.empty() && !ComplianceRuleField::name(r.hostGroup, 40, false))
+    if (!rule.hostGroup.empty() && !ComplianceRuleField::name(rule.hostGroup, 40, false))
     {
         fail(why, "invalid host group");
         return std::nullopt;
@@ -328,9 +329,9 @@ std::optional<ComplianceRule> RuleParser::fromJson(const Json& o, std::string* w
 
     if (o.contains("fix"))
     {
-        r.fix = fixFromJson(o["fix"], why);
+        rule.fix = fixFromJson(o["fix"], why);
 
-        if (!r.fix)
+        if (!rule.fix)
         {
             return std::nullopt;
         }
@@ -338,9 +339,9 @@ std::optional<ComplianceRule> RuleParser::fromJson(const Json& o, std::string* w
 
     if (o.contains("notice"))
     {
-        r.notice = o["notice"].asString();
+        rule.notice = o["notice"].asString();
 
-        if (!o["notice"].isString() || !FleetAdvice::validText(*r.notice))
+        if (!o["notice"].isString() || !FleetAdvice::validText(*rule.notice))
         {
             fail(why, "the advice must be one line of at most 200 characters");
             return std::nullopt;
@@ -355,63 +356,63 @@ std::optional<ComplianceRule> RuleParser::fromJson(const Json& o, std::string* w
             return std::nullopt;
         }
 
-        r.expr = o["expr"];
-        return r;
+        rule.expr = o["expr"];
+        return rule;
     }
 
-    const auto c = conditionFromJson(o, why);
+    const auto condition = conditionFromJson(o, why);
 
-    if (!c)
+    if (!condition)
     {
         return std::nullopt;
     }
 
-    static_cast<Condition&>(r) = *c;
-    return r;
+    static_cast<Condition&>(rule) = *condition;
+    return rule;
 }
 
 Json RuleParser::toJson(const ComplianceRule& r)
 {
-    Json o;
+    Json json;
 
     if (r.hasExpr())
     {
-        o.set("expr", r.expr);
+        json.set("expr", r.expr);
     }
     else
     {
-        o = conditionToJson(r);
+        json = conditionToJson(r);
     }
 
-    o.set("id", r.id).set("title", r.title);
+    json.set("id", r.id).set("title", r.title);
 
     if (!r.hostGroup.empty())
     {
-        o.set("host_group", r.hostGroup);
+        json.set("host_group", r.hostGroup);
     }
 
     if (r.notice)
     {
-        o.set("notice", *r.notice);
+        json.set("notice", *r.notice);
     }
 
     if (r.fix && r.fix->packages)
     {
-        o.set("fix", Json().set("packages", Packages::toJson(*r.fix->packages)));
+        json.set("fix", Json().set("packages", Packages::toJson(*r.fix->packages)));
     }
     else if (r.fix)
     {
-        o.set("fix", Json().set("interpreter", r.fix->interpreter).set("script", r.fix->script));
+        json.set("fix", Json().set("interpreter", r.fix->interpreter).set("script", r.fix->script));
     }
 
-    return o;
+    return json;
 }
 
 std::optional<RuleFix> RuleParser::fixFromJson(const Json& o, std::string* why)
 {
     if (o.isObject() && o.contains("packages"))
     {
-        RuleFix f;
+        RuleFix fix;
 
         if (o.size() != 1)
         {
@@ -420,7 +421,7 @@ std::optional<RuleFix> RuleParser::fixFromJson(const Json& o, std::string* why)
         }
 
         std::string reason;
-        if (!Packages::read(o["packages"], &f.packages.emplace(), &reason))
+        if (!Packages::read(o["packages"], &fix.packages.emplace(), &reason))
         {
             if (why)
             {
@@ -431,13 +432,13 @@ std::optional<RuleFix> RuleParser::fixFromJson(const Json& o, std::string* why)
         }
 
         // its end date would pass while the rule stays
-        if (f.packages->op == Packages::Op::HoldUpdates)
+        if (fix.packages->op == Packages::Op::HoldUpdates)
         {
             fail(why, "holding updates back cannot be a fix");
             return std::nullopt;
         }
 
-        return f;
+        return fix;
     }
 
     if (!o.isObject() || !o["interpreter"].isString() || !o["script"].isString())
@@ -446,31 +447,31 @@ std::optional<RuleFix> RuleParser::fixFromJson(const Json& o, std::string* why)
         return std::nullopt;
     }
 
-    RuleFix f
+    RuleFix fix
     {
         o["interpreter"].asString(),
         o["script"].asString()
     };
 
-    if (!ScriptLanguages::find(f.interpreter))
+    if (!ScriptLanguages::find(fix.interpreter))
     {
         fail(why, "unknown script language in the fix");
         return std::nullopt;
     }
 
-    if (f.script.empty() || f.script.size() > RuleFix::kMaxBody)
+    if (fix.script.empty() || fix.script.size() > RuleFix::kMaxBody)
     {
         fail(why, "a fix script must be 1 byte to 16 KiB");
         return std::nullopt;
     }
 
-    if (f.script.find('\0') != std::string::npos)
+    if (fix.script.find('\0') != std::string::npos)
     {
         fail(why, "a fix script must be text");
         return std::nullopt;
     }
 
-    return f;
+    return fix;
 }
 
 Json RuleParser::withoutScripts(const Json& rules)

@@ -79,8 +79,8 @@ void ScriptSource::attach(code_edit::ScriptDocument* document)
 
 ScriptSource::Eol ScriptSource::usualEol(const QString& interpreter)
 {
-    const auto* d = ScriptLanguages::find(interpreter.toStdString());
-    return d ? d->eol : Eol::Lf;
+    const auto* found = ScriptLanguages::find(interpreter.toStdString());
+    return found ? found->eol : Eol::Lf;
 }
 
 void ScriptSource::put(const Content& c)
@@ -108,14 +108,14 @@ void ScriptSource::newScript(const QString& interpreter, const std::string& body
 
 QString ScriptSource::openFile(const QString& path, const QString& otherwise)
 {
-    QFile f(path);
+    QFile file(path);
 
-    if (!f.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly))
     {
-        return tr("Can't open %1: %2.").arg(path, f.errorString());
+        return tr("Can't open %1: %2.").arg(path, file.errorString());
     }
 
-    const QByteArray bytes = f.read(ScriptText::kMaxOpen + 1);
+    const QByteArray bytes = file.read(ScriptText::kMaxOpen + 1);
     const auto detected =
         ScriptLanguages::detect(path.toStdString(), std::string_view(bytes.constData(), std::size_t(bytes.size())));
     const QString language = detected.id.empty() ? otherwise : q(detected.id);
@@ -157,8 +157,8 @@ QString ScriptSource::openFile(const QString& path, const QString& otherwise)
 
 bool ScriptSource::outdated() const
 {
-    QFile f(m_path);
-    return !modified() && f.open(QIODevice::ReadOnly) && f.read(ScriptText::kMaxOpen + 1) != fileBytes();
+    QFile file(m_path);
+    return !modified() && file.open(QIODevice::ReadOnly) && file.read(ScriptText::kMaxOpen + 1) != fileBytes();
 }
 
 QString ScriptSource::openText(const QString& interpreter, const QByteArray& body, const QString& origin)
@@ -224,8 +224,8 @@ QString ScriptSource::position() const
         return {};
     }
 
-    const QTextCursor c = m_document->cursor();
-    return tr("Line %1, column %2").arg(c.blockNumber() + 1).arg(c.positionInBlock() + 1);
+    const QTextCursor cursor = m_document->cursor();
+    return tr("Line %1, column %2").arg(cursor.blockNumber() + 1).arg(cursor.positionInBlock() + 1);
 }
 
 QStringList ScriptSource::languages()
@@ -334,8 +334,8 @@ bool ScriptSource::save()
 
 bool ScriptSource::saveAs()
 {
-    const auto* d = ScriptLanguages::find(m_interpreter.toStdString());
-    const QString path = m_askSave(m_path.isEmpty() ? QStringLiteral("script.") + q(d->extensions[0]) : m_path);
+    const auto* found = ScriptLanguages::find(m_interpreter.toStdString());
+    const QString path = m_askSave(m_path.isEmpty() ? QStringLiteral("script.") + q(found->extensions[0]) : m_path);
     return !path.isEmpty() && saveTo(path);
 }
 
@@ -347,11 +347,11 @@ bool ScriptSource::saveTo(const QString& path)
         return false;
     }
 
-    QSaveFile f(path);
+    QSaveFile file(path);
     const QByteArray bytes = fileBytes();
-    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
     {
-        tell(tr("Couldn't save %1: %2.").arg(path, f.errorString()));
+        tell(tr("Couldn't save %1: %2.").arg(path, file.errorString()));
         return false;
     }
 

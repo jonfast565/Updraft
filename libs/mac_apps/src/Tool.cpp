@@ -23,24 +23,24 @@ Process::Outcome Tool::ask(const std::string& program, const std::vector<std::st
 std::string Tool::run(const std::string& program, const std::vector<std::string>& args, const std::string& failed,
                       const Process::Options& limits)
 {
-    const Process::Outcome r = ask(program, args, limits);
+    const Process::Outcome outcome = ask(program, args, limits);
 
-    if (r.cancelled)
+    if (outcome.cancelled)
     {
         return "cancelled; nothing was changed";
     }
 
-    if (r.timedOut)
+    if (outcome.timedOut)
     {
         return failed + ": it took more than " + std::to_string(limits.timeoutMs / 60000) + " minutes";
     }
 
-    if (r.ok())
+    if (outcome.ok())
     {
         return {};
     }
 
-    const std::string said = Text::trimmedUnicode(Text::sanitizeUtf8(r.started ? r.output : r.error));
+    const std::string said = Text::trimmedUnicode(Text::sanitizeUtf8(outcome.started ? outcome.output : outcome.error));
     return failed + (said.empty() ? std::string() : " (" + Text::rightUtf16(said, 200) + ")");
 }
 

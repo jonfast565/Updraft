@@ -21,9 +21,9 @@ struct Trust
 {
     static const Trust* get()
     {
-        static Trust t;
-        static const bool there = UPDRAFT_NT_SIGNERS && NtSystem::version() >= 5 && t.load();
-        return there ? &t : nullptr;
+        static Trust trust;
+        static const bool there = UPDRAFT_NT_SIGNERS && NtSystem::version() >= 5 && trust.load();
+        return there ? &trust : nullptr;
     }
 
     decltype(::WinVerifyTrust)* verify = nullptr;

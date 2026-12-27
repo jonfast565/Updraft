@@ -91,9 +91,9 @@ void HelpBoard::fetch()
 
 QString HelpBoard::nameOf(const std::string& machine) const
 {
-    const QJsonObject m = m_core->machineById(q(machine));
-    const QString label = m[u"label"].toString();
-    const QString host = m[u"hostname"].toString();
+    const QJsonObject object = m_core->machineById(q(machine));
+    const QString label = object[u"label"].toString();
+    const QString host = object[u"hostname"].toString();
     return !label.isEmpty() ? label : !host.isEmpty() ? host : q(machine).left(12);
 }
 
@@ -101,12 +101,12 @@ QString HelpBoard::subjectOf(const Json& request)
 {
     const std::string text = HelpRequest::subjectText(request["subject"].asString());
 
-    const Json& r = request["rights"];
-    if (r.isObject())
+    const Json& rights = request["rights"];
+    if (rights.isObject())
     {
         return tr("%1 wants to be administrator for %2")
-            .arg(q(ApproverLabel::revealed(r["account"].asString())),
-                 q(fleet::AccountChange::howLong(int(r["minutes"].asInt()))));
+            .arg(q(ApproverLabel::revealed(rights["account"].asString())),
+                 q(fleet::AccountChange::howLong(int(rights["minutes"].asInt()))));
     }
 
     return QCoreApplication::translate("HelpBoard", text.c_str());
@@ -280,7 +280,7 @@ QString HelpBoard::whyNotThere(std::initializer_list<const char*> settings) cons
             return said.first;
         }
 
-        if (const Json& v = all["settings"][path]["value"]; v.isBool() && !v.asBool())
+        if (const Json& value = all["settings"][path]["value"]; value.isBool() && !value.asBool())
         {
             return said.second;
         }

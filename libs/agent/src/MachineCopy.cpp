@@ -141,8 +141,8 @@ std::string MachineCopy::hardware()
 
 Json MachineCopy::read(const std::string& stateDir)
 {
-    const Json o = Json::parse(Fs::readFile(stateDir + kFile, 4096).value_or("")).value_or(Json());
-    return o["format"].integer() == 1 ? o : Json();
+    const Json parsed = Json::parse(Fs::readFile(stateDir + kFile, 4096).value_or("")).value_or(Json());
+    return parsed["format"].integer() == 1 ? parsed : Json();
 }
 
 bool MachineCopy::write(const std::string& stateDir, const Json& record)

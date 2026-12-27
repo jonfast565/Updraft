@@ -27,9 +27,9 @@ public:
             return QStringLiteral("This server is too old for that.");
         }
 
-        QString m = message.isEmpty() ? QStringLiteral("The server refused it (%1).").arg(status) : message;
-        m[0] = m[0].toUpper();
-        return m.endsWith(u'.') ? m : m + u'.';
+        QString currentText = message.isEmpty() ? QStringLiteral("The server refused it (%1).").arg(status) : message;
+        currentText[0] = currentText[0].toUpper();
+        return currentText.endsWith(u'.') ? currentText : currentText + u'.';
     }
 };
 

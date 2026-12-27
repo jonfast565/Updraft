@@ -91,9 +91,10 @@ S McpTools::target()
         });
     };
 
-    S t = part("Which machines: {\"all\": true}, or those in any of these lists, and never those in `except`.");
-    t.add("all", S::flag("All machines")).add("except", part("Never these"));
-    return t.needed();
+    S currentPart =
+        part("Which machines: {\"all\": true}, or those in any of these lists, and never those in `except`.");
+    currentPart.add("all", S::flag("All machines")).add("except", part("Never these"));
+    return currentPart.needed();
 }
 
 S McpTools::packageNames()
@@ -157,7 +158,7 @@ std::vector<Param> McpTools::now(std::vector<Param> own)
 Entry McpTools::entry(ToolEffect kind, const char* name, const char* title, const char* about, std::string_view method,
                       std::string_view pattern, std::vector<Param> params, const char* list, McpTools::Run run)
 {
-    Entry e
+    Entry entry
     {
         Tool
         {
@@ -172,39 +173,39 @@ Entry McpTools::entry(ToolEffect kind, const char* name, const char* title, cons
         run
     };
 
-    e.tool.reads = kind == ToolEffect::Reads;
-    e.tool.destroys = kind == ToolEffect::Destroys;
-    e.tool.repeatable = kind == ToolEffect::Again;
+    entry.tool.reads = kind == ToolEffect::Reads;
+    entry.tool.destroys = kind == ToolEffect::Destroys;
+    entry.tool.repeatable = kind == ToolEffect::Again;
 
-    for (const Param& p : e.params)
+    for (const Param& p : entry.params)
     {
-        e.tool.takes.add(p.name, p.schema);
+        entry.tool.takes.add(p.name, p.schema);
     }
 
-    if (e.list.empty())
+    if (entry.list.empty())
     {
-        return e;
+        return entry;
     }
 
-    e.tool.takes.add("limit", S::whole("How many entries at most (50 when not said).", 1, McpTools::kLongestPage));
-    e.tool.takes.add("offset", S::whole("Skip so many: `next_offset` of the last answer.", 0, 1'000'000));
-    e.tool.takes.add("fields",
-                     S::list("Only these members of each entry, to keep the answer short.", S::text("", 60), 60));
-    return e;
+    entry.tool.takes.add("limit", S::whole("How many entries at most (50 when not said).", 1, McpTools::kLongestPage));
+    entry.tool.takes.add("offset", S::whole("Skip so many: `next_offset` of the last answer.", 0, 1'000'000));
+    entry.tool.takes.add("fields",
+                         S::list("Only these members of each entry, to keep the answer short.", S::text("", 60), 60));
+    return entry;
 }
 
 McpTools::Outcome McpTools::Reply::outcome() const
 {
     if (status == 200)
     {
-        Outcome o
+        Outcome outcome
         {
             body,
             {}
         };
 
-        o.value.erase("ok");
-        return o;
+        outcome.value.erase("ok");
+        return outcome;
     }
 
     const std::string& said = body["message"].asString();
@@ -215,9 +216,9 @@ std::vector<McpTools::Entry> McpTools::made()
 {
     using K = ToolEffect;
     using E = McpEdits;
-    std::vector<Entry> t;
+    std::vector<Entry> entries;
 
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "list_machines", "Machines",
         "The machines of the fleet: name, system, presence, products, tags, problems. With `where`, those a condition in the rule language holds for (get_rule_language).",
         "GET", "/admin/machines",
@@ -227,62 +228,65 @@ std::vector<McpTools::Entry> McpTools::made()
             query("facts", S::flag("Also every reported fact. Large: use `fields` or a small `limit`."))
         },
         "machines"));
-    t.push_back(entry(K::Reads, "get_machine", "One machine",
-                      "Everything one machine reports: facts, software, findings against the rules, tags and notes.",
-                      "GET", "/admin/machines/*", { machine() }));
-    t.push_back(
+    entries.push_back(
+        entry(K::Reads, "get_machine", "One machine",
+              "Everything one machine reports: facts, software, findings against the rules, tags and notes.", "GET",
+              "/admin/machines/*", { machine() }));
+    entries.push_back(
         entry(K::Reads, "get_machine_history", "A machine's history", "How one measured value of a machine developed.",
               "GET", "/admin/machines/*",
               { machine(), query("metric", S::text("A numeric fact, such as disk.free_gb", 100).needed(), "history") },
               "points"));
-    t.push_back(entry(K::Reads, "list_machine_changes", "What changed on machines",
-                      "Changes the machines reported: software, hardware, accounts, settings. The newest first.", "GET",
-                      "/admin/changes",
-                      {
-                          query("machine", S::text("Only this machine's (its id)", 200)),
-                          query("before", S::whole("Only changes older than this number", 1, INT64_C(1) << 53)),
-                          query("limit", S::whole("How many at most", 1, 1000))
-                      }));
-    t.push_back(entry(K::Reads, "list_installs", "Installation logs",
-                      "The installations a machine did, and which have a log.", "GET", "/admin/machines/*/installs",
-                      { machine() }, "installs"));
-    t.push_back(entry(K::Reads, "get_install_log", "One installation log",
-                      "What an installation wrote, in pieces of base64: go on with `after` while `more` is true.",
-                      "GET", "/admin/machines/*/installs/*/output",
-                      { machine(), path("log", "The log's id (from list_installs)."), after() }));
-    t.push_back(entry(K::Reads, "get_wake_plan", "Wake plan",
-                      "Which machines could wake these sleeping ones over the network, with hardware addresses.", "GET",
-                      "/admin/wake", { query("machines", names("Machine ids").needed()) }));
-    t.push_back(entry(K::Again, "set_machine_about", "Tag or describe a machine",
-                      "Sets one machine's tags or its note. Give `tags` to replace all of them, or `add` and `remove`.",
-                      "PUT", "/admin/machines/*/about",
-                      {
-                          machine(), body("tags", names("All its tags from now on", 200)),
-                          body("add", names("Tags to add", 200)), body("remove", names("Tags to take away", 200)),
-                          body("note", S::text("A note of at most 500 characters", 2000))
-                      }));
-    t.push_back(entry(K::Again, "tag_machines", "Tag machines", "Adds tags to several machines, or takes them away.",
-                      "POST", "/admin/tags",
-                      {
-                          body("machines", names("Machine ids").needed()), body("add", names("Tags to add", 200)),
-                          body("remove", names("Tags to take away", 200))
-                      }));
-    t.push_back(entry(K::Destroys, "forget_machine", "Forget a machine",
-                      "Removes a machine that is offline, with its history, tags and exceptions. This can't be undone.",
-                      "DELETE", "/admin/machines/*", { machine() }));
-    t.push_back(
+    entries.push_back(entry(K::Reads, "list_machine_changes", "What changed on machines",
+                            "Changes the machines reported: software, hardware, accounts, settings. The newest first.",
+                            "GET", "/admin/changes",
+                            {
+                                query("machine", S::text("Only this machine's (its id)", 200)),
+                                query("before", S::whole("Only changes older than this number", 1, INT64_C(1) << 53)),
+                                query("limit", S::whole("How many at most", 1, 1000))
+                            }));
+    entries.push_back(entry(K::Reads, "list_installs", "Installation logs",
+                            "The installations a machine did, and which have a log.", "GET",
+                            "/admin/machines/*/installs", { machine() }, "installs"));
+    entries.push_back(entry(K::Reads, "get_install_log", "One installation log",
+                            "What an installation wrote, in pieces of base64: go on with `after` while `more` is true.",
+                            "GET", "/admin/machines/*/installs/*/output",
+                            { machine(), path("log", "The log's id (from list_installs)."), after() }));
+    entries.push_back(entry(K::Reads, "get_wake_plan", "Wake plan",
+                            "Which machines could wake these sleeping ones over the network, with hardware addresses.",
+                            "GET", "/admin/wake", { query("machines", names("Machine ids").needed()) }));
+    entries.push_back(
+        entry(K::Again, "set_machine_about", "Tag or describe a machine",
+              "Sets one machine's tags or its note. Give `tags` to replace all of them, or `add` and `remove`.", "PUT",
+              "/admin/machines/*/about",
+              {
+                  machine(), body("tags", names("All its tags from now on", 200)),
+                  body("add", names("Tags to add", 200)), body("remove", names("Tags to take away", 200)),
+                  body("note", S::text("A note of at most 500 characters", 2000))
+              }));
+    entries.push_back(entry(K::Again, "tag_machines", "Tag machines",
+                            "Adds tags to several machines, or takes them away.", "POST", "/admin/tags",
+                            {
+                                body("machines", names("Machine ids").needed()), body("add", names("Tags to add", 200)),
+                                body("remove", names("Tags to take away", 200))
+                            }));
+    entries.push_back(
+        entry(K::Destroys, "forget_machine", "Forget a machine",
+              "Removes a machine that is offline, with its history, tags and exceptions. This can't be undone.",
+              "DELETE", "/admin/machines/*", { machine() }));
+    entries.push_back(
         entry(K::Destroys, "set_machine_access", "Shut a machine out",
               "Whether a machine may talk to this server: open, shut, or again (it has to join again with a new key).",
               "POST", "/admin/machines/*/access",
               { machine(), body("access", S::choice("What it may", { "open", "shut", "again" }).needed()) }));
-    t.push_back(entry(K::Reads, "get_enrolment", "Joining machines",
-                      "Codes machines can join with (never their secrets), and the machines that joined.", "GET",
-                      "/admin/enrolment"));
-    t.push_back(entry(K::Destroys, "remove_enrolment_code", "End a joining code",
-                      "No machine can join with this code any more.", "DELETE", "/admin/enrolment/codes/*",
-                      { path("code", "The code's id (from get_enrolment).") }));
+    entries.push_back(entry(K::Reads, "get_enrolment", "Joining machines",
+                            "Codes machines can join with (never their secrets), and the machines that joined.", "GET",
+                            "/admin/enrolment"));
+    entries.push_back(entry(K::Destroys, "remove_enrolment_code", "End a joining code",
+                            "No machine can join with this code any more.", "DELETE", "/admin/enrolment/codes/*",
+                            { path("code", "The code's id (from get_enrolment).") }));
 
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "get_fleet_summary", "Fleet summary",
         "How the products are spread: versions, failures and machines that are behind.", "GET", "/admin/fleet",
         {
@@ -290,17 +294,17 @@ std::vector<McpTools::Entry> McpTools::made()
             query("stale_days", S::whole("A machine is stale after so many days without a word (7)", 0, 3650))
         },
         "products"));
-    t.push_back(entry(K::Reads, "get_audit_log", "The server's record",
-                      "Who did what on this server, the oldest first. Without `after`: the last entries.", "GET",
-                      "/admin/audit",
-                      {
-                          query("after", S::whole("Only entries after this number", 0, INT64_C(1) << 53)),
-                          query("limit", S::whole("How many at most (100)", 1, 500))
-                      }));
-    t.push_back(entry(K::Reads, "list_help_requests", "Help requests",
-                      "People at the machines who asked for help, with what they wrote.", "GET", "/admin/help",
-                      { query("closed", S::flag("Also those that are settled")) }, "requests"));
-    t.push_back(
+    entries.push_back(entry(K::Reads, "get_audit_log", "The server's record",
+                            "Who did what on this server, the oldest first. Without `after`: the last entries.", "GET",
+                            "/admin/audit",
+                            {
+                                query("after", S::whole("Only entries after this number", 0, INT64_C(1) << 53)),
+                                query("limit", S::whole("How many at most (100)", 1, 500))
+                            }));
+    entries.push_back(entry(K::Reads, "list_help_requests", "Help requests",
+                            "People at the machines who asked for help, with what they wrote.", "GET", "/admin/help",
+                            { query("closed", S::flag("Also those that are settled")) }, "requests"));
+    entries.push_back(
         entry(K::Again, "answer_help_request", "Take or close a help request",
               "Says that somebody looks after a help request, or that it is settled. The person who asked sees it.",
               "POST", "/admin/help/*",
@@ -309,22 +313,22 @@ std::vector<McpTools::Entry> McpTools::made()
                   body("state", S::choice("What it is now", { "taken", "closed" }).needed())
               }));
 
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "get_compliance", "Compliance",
         "Each rule with how many machines pass, fail, are excepted or unknown, and the failing ones with evidence.",
         "GET", "/admin/compliance", {}, "rules"));
-    t.push_back(entry(K::Reads, "get_compliance_history", "Compliance over time",
-                      "How many machines passed and failed over time.", "GET", "/admin/compliance/history",
-                      { query("rule", S::text("Only this rule (its id)", 40)) }));
-    t.push_back(
+    entries.push_back(entry(K::Reads, "get_compliance_history", "Compliance over time",
+                            "How many machines passed and failed over time.", "GET", "/admin/compliance/history",
+                            { query("rule", S::text("Only this rule (its id)", 40)) }));
+    entries.push_back(
         entry(K::Reads, "list_rules", "Rules",
               "The compliance rules as they are stored. A rule's fix has its script only for a key that reads scripts.",
               "GET", "/admin/rules", {}, "rules", E::listRules));
-    t.push_back(
+    entries.push_back(
         entry(K::Reads, "get_rule_language", "Rule language",
               "How conditions and rules are written: objects, fields, types and operators. Read it before writing one.",
               "", "", {}, "", E::ruleLanguage));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Destroys, "set_rule", "Add or change a rule",
         "Adds one compliance rule, or replaces the one with the same id. The others stay. Machines are judged by it at once.",
         "PUT", "/admin/rules",
@@ -347,31 +351,31 @@ std::vector<McpTools::Entry> McpTools::made()
                     .orNull())
         },
         "", E::setRule));
-    t.push_back(entry(K::Destroys, "remove_rule", "Remove a rule", "Removes one compliance rule, with its exceptions.",
-                      "PUT", "/admin/rules",
-                      { body("id", S::text("The rule's id", 40).needed()), revision("list_rules") }, "",
-                      E::removeRule));
-    t.push_back(entry(K::Reads, "list_exceptions", "Exceptions",
-                      "Machines that are let off a rule for a time, with the reason.", "GET", "/admin/exceptions", {},
-                      "exceptions"));
-    t.push_back(
+    entries.push_back(entry(K::Destroys, "remove_rule", "Remove a rule",
+                            "Removes one compliance rule, with its exceptions.", "PUT", "/admin/rules",
+                            { body("id", S::text("The rule's id", 40).needed()), revision("list_rules") }, "",
+                            E::removeRule));
+    entries.push_back(entry(K::Reads, "list_exceptions", "Exceptions",
+                            "Machines that are let off a rule for a time, with the reason.", "GET", "/admin/exceptions",
+                            {}, "exceptions"));
+    entries.push_back(
         entry(K::Again, "make_exception", "Let a machine off a rule", "One machine need not meet one rule until a day.",
               "PUT", "/admin/exceptions/*/*",
               {
                   path("rule", "The rule's id."), machine(), body("reason", S::text("Why, on one line", 1000).needed()),
                   body("until", S::text("The last day, such as 2027-03-01; a year at most", 10).needed())
               }));
-    t.push_back(entry(K::Destroys, "end_exception", "End an exception", "The rule counts for that machine again.",
-                      "DELETE", "/admin/exceptions/*/*", { path("rule", "The rule's id."), machine() }));
+    entries.push_back(entry(K::Destroys, "end_exception", "End an exception", "The rule counts for that machine again.",
+                            "DELETE", "/admin/exceptions/*/*", { path("rule", "The rule's id."), machine() }));
 
-    t.push_back(entry(K::Reads, "list_alerts", "Alerts",
-                      "Alerts that are open now, the newest first, and what is silenced.", "GET", "/admin/alerts", {},
-                      "alerts"));
-    t.push_back(entry(
+    entries.push_back(entry(K::Reads, "list_alerts", "Alerts",
+                            "Alerts that are open now, the newest first, and what is silenced.", "GET", "/admin/alerts",
+                            {}, "alerts"));
+    entries.push_back(entry(
         K::Again, "acknowledge_alerts", "Acknowledge alerts", "Says that somebody has seen these alerts.", "POST",
         "/admin/alerts/acknowledge",
         { body("alerts", S::list("Their numbers (from list_alerts)", S::whole("", 1, INT64_C(1) << 53)).needed()) }));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Again, "silence_alerts", "Silence alerts",
         "No alerts for a machine, or for a tag, until a time. An empty `until` ends that.", "POST",
         "/admin/alerts/silence",
@@ -381,10 +385,11 @@ std::vector<McpTools::Entry> McpTools::made()
             body("until", S::text("A time such as 2027-03-01T08:00:00Z, at most 90 days ahead; \"\" ends the silence", 40)
                               .needed())
         }));
-    t.push_back(entry(K::Reads, "get_alert_settings", "Alert settings",
-                      "When there is an alert, and who is told how. Never the mail password or the webhook's secret.",
-                      "GET", "/admin/alerts/settings"));
-    t.push_back(entry(
+    entries.push_back(
+        entry(K::Reads, "get_alert_settings", "Alert settings",
+              "When there is an alert, and who is told how. Never the mail password or the webhook's secret.", "GET",
+              "/admin/alerts/settings"));
+    entries.push_back(entry(
         K::Again, "set_alert_limits", "Change when there is an alert",
         "Changes what causes an alert and the quiet hours. What is left out stays. Who is told, and through which mail server or webhook, only a person changes.",
         "PUT", "/admin/alerts/settings",
@@ -414,10 +419,11 @@ std::vector<McpTools::Entry> McpTools::made()
         },
         "", E::setAlertLimits));
 
-    t.push_back(entry(K::Reads, "list_categories", "Categories",
-                      "What machines are sorted by (role, site, ...), with the values and how many machines have each.",
-                      "GET", "/admin/machine-categories"));
-    t.push_back(entry(
+    entries.push_back(
+        entry(K::Reads, "list_categories", "Categories",
+              "What machines are sorted by (role, site, ...), with the values and how many machines have each.", "GET",
+              "/admin/machine-categories"));
+    entries.push_back(entry(
         K::Destroys, "set_category", "Add or change a category",
         "Adds a category or replaces the one with the same id, with all its values. A value that machines still have can't be left out.",
         "PUT", "/admin/machine-categories",
@@ -432,10 +438,11 @@ std::vector<McpTools::Entry> McpTools::made()
             revision("list_categories")
         },
         "", E::setCategory));
-    t.push_back(entry(K::Destroys, "remove_category", "Remove a category",
-                      "Removes a category no machine has a value of.", "PUT", "/admin/machine-categories",
-                      { body("id", S::text("", 60).needed()), revision("list_categories") }, "", E::removeCategory));
-    t.push_back(
+    entries.push_back(entry(K::Destroys, "remove_category", "Remove a category",
+                            "Removes a category no machine has a value of.", "PUT", "/admin/machine-categories",
+                            { body("id", S::text("", 60).needed()), revision("list_categories") }, "",
+                            E::removeCategory));
+    entries.push_back(
         entry(K::Again, "set_machine_categories", "Sort machines",
               "Gives machines values of categories. That can change their settings and which software they get.",
               "POST", "/admin/machine-categories/values",
@@ -443,10 +450,10 @@ std::vector<McpTools::Entry> McpTools::made()
                   body("machines", names("Machine ids").needed()),
                   body("set", S::open("{\"<category id>\": \"<value id>\"}, \"\" = not set").needed())
               }));
-    t.push_back(entry(K::Reads, "list_smart_groups", "Smart groups",
-                      "Groups of machines that a condition decides about.", "GET", "/admin/smart-groups", {},
-                      "groups"));
-    t.push_back(entry(
+    entries.push_back(entry(K::Reads, "list_smart_groups", "Smart groups",
+                            "Groups of machines that a condition decides about.", "GET", "/admin/smart-groups", {},
+                            "groups"));
+    entries.push_back(entry(
         K::Destroys, "set_smart_group", "Add or change a smart group",
         "Adds a smart group or replaces the one with the same id. One that an assignment uses decides who gets software.",
         "PUT", "/admin/smart-groups",
@@ -456,50 +463,51 @@ std::vector<McpTools::Entry> McpTools::made()
             body("where", S::text("A condition in the rule language", 2000).needed()), revision("list_smart_groups")
         },
         "", E::setSmartGroup));
-    t.push_back(entry(K::Destroys, "remove_smart_group", "Remove a smart group",
-                      "Removes a smart group that no assignment uses.", "PUT", "/admin/smart-groups",
-                      { body("id", S::text("", 60).needed()), revision("list_smart_groups") }, "",
-                      E::removeSmartGroup));
+    entries.push_back(entry(K::Destroys, "remove_smart_group", "Remove a smart group",
+                            "Removes a smart group that no assignment uses.", "PUT", "/admin/smart-groups",
+                            { body("id", S::text("", 60).needed()), revision("list_smart_groups") }, "",
+                            E::removeSmartGroup));
 
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "list_commands", "Commands",
         "Commands that were approved and sent to machines, the newest first, with how they went. `automatic`: no person approved it.",
         "GET", "/admin/commands", {}, "commands"));
-    t.push_back(entry(K::Reads, "get_command_results", "Results of a command",
-                      "What became of a command on each machine: outcome, exit code, checks.", "GET",
-                      "/admin/commands/*/machines", { command() }, "machines"));
-    t.push_back(entry(K::Reads, "get_command_runs", "Runs of a scheduled script", "The runs of a script that repeats.",
-                      "GET", "/admin/commands/*/runs",
-                      { command(), query("machine", S::text("Only on this machine (its id)", 200)) }, "runs"));
-    t.push_back(entry(
+    entries.push_back(entry(K::Reads, "get_command_results", "Results of a command",
+                            "What became of a command on each machine: outcome, exit code, checks.", "GET",
+                            "/admin/commands/*/machines", { command() }, "machines"));
+    entries.push_back(entry(K::Reads, "get_command_runs", "Runs of a scheduled script",
+                            "The runs of a script that repeats.", "GET", "/admin/commands/*/runs",
+                            { command(), query("machine", S::text("Only on this machine (its id)", 200)) }, "runs"));
+    entries.push_back(entry(
         K::Reads, "list_schedules", "Schedules",
         "Scripts that run by themselves: when, on how many machines, and how the latest run of each went. Those that still run, or with `ended` the others.",
         "GET", "/admin/schedules", { query("ended", S::choice("1: those that have ended", { "1" })) }, "schedules"));
-    t.push_back(entry(K::Reads, "get_command_script", "A command's script",
-                      "The script a command ran. An encrypted one stays `sealed`: only who approved it can open it.",
-                      "GET", "/admin/commands/*/script", { command() }));
-    t.push_back(entry(
+    entries.push_back(
+        entry(K::Reads, "get_command_script", "A command's script",
+              "The script a command ran. An encrypted one stays `sealed`: only who approved it can open it.", "GET",
+              "/admin/commands/*/script", { command() }));
+    entries.push_back(entry(
         K::Reads, "get_command_output", "A command's output",
         "What a script wrote on one machine, in pieces of base64: go on with `after` while `more` is true. What is encrypted can be opened only by who approved the command.",
         "GET", "/admin/commands/*/output",
         { command(), query("machine", S::text("The machine's id", 200).needed()), after() }));
-    t.push_back(entry(K::Reads, "get_command_envelope", "An approved command",
-                      "A command as it was approved, with its approvals.", "GET", "/admin/commands/*/envelope",
-                      { command() }));
-    t.push_back(entry(K::Reads, "list_jobs", "Scripts still running",
-                      "Scripts and jobs that run on machines, or did lately.", "GET", "/admin/jobs",
-                      { query("machine", S::text("Only on this machine (its id)", 200)) }, "jobs"));
-    t.push_back(entry(K::Reads, "list_pending_commands", "Commands waiting for a second approval",
-                      "Commands that one person approved and that need another one.", "GET", "/admin/pending", {},
-                      "pending"));
-    t.push_back(entry(K::Destroys, "decline_pending_command", "Deny a waiting command",
-                      "Takes away a command that waits for a second approval. It is not sent.", "POST",
-                      "/admin/pending/*/decline", { path("command", "Its id (from list_pending_commands).") }));
+    entries.push_back(entry(K::Reads, "get_command_envelope", "An approved command",
+                            "A command as it was approved, with its approvals.", "GET", "/admin/commands/*/envelope",
+                            { command() }));
+    entries.push_back(entry(K::Reads, "list_jobs", "Scripts still running",
+                            "Scripts and jobs that run on machines, or did lately.", "GET", "/admin/jobs",
+                            { query("machine", S::text("Only on this machine (its id)", 200)) }, "jobs"));
+    entries.push_back(entry(K::Reads, "list_pending_commands", "Commands waiting for a second approval",
+                            "Commands that one person approved and that need another one.", "GET", "/admin/pending", {},
+                            "pending"));
+    entries.push_back(entry(K::Destroys, "decline_pending_command", "Deny a waiting command",
+                            "Takes away a command that waits for a second approval. It is not sent.", "POST",
+                            "/admin/pending/*/decline", { path("command", "Its id (from list_pending_commands).") }));
     // drafts: a person looks at each, signs it with a key of their own and sends it
 
     const std::string_view post = "POST";
     const std::string_view drafts = "/admin/drafts";
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Changes, "draft_script", "Draft a script",
         "Proposes a script for machines. A person reads it, approves it and sends it, or denies it. What it prints can be read only by that person; you see how it ended.",
         post, drafts,
@@ -512,7 +520,7 @@ std::vector<McpTools::Entry> McpTools::made()
                       "To repeat it: {\"name\", \"kind\": \"daily\", \"at\": \"03:00\", \"window_minutes\", \"until\": a time in UTC}, or in words: {\"name\", \"kind\": \"rule\", \"rule\": \"the last business day at 18:00\" or \"every other Friday at 9am and 5pm\", \"from\": \"2027-01-01\" (what every other counts from), \"window_minutes\", \"until\"}. The answer says what is wrong with it."))
             })),
         "", E::draftOf<McpToolsScript>));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Changes, "draft_install", "Draft an installation",
         "Proposes to install one version of a product on machines.", post, drafts,
         draft(
@@ -523,27 +531,27 @@ std::vector<McpTools::Entry> McpTools::made()
             body("accept_license", S::text("The name of a licence the person accepts for these machines", 120))
         }),
         "", E::draftOf<Install>));
-    t.push_back(entry(K::Changes, "draft_rollback", "Draft a rollback",
-                      "Proposes to go back to the version before, for one product.", post, drafts,
-                      draft({ body("product", S::text("The product", 100).needed()) }), "", E::draftOf<Rollback>));
-    t.push_back(entry(K::Changes, "draft_uninstall", "Draft a removal", "Proposes to remove a product from machines.",
-                      post, drafts, draft({ body("product", S::text("The product", 100).needed()) }), "",
-                      E::draftOf<Uninstall>));
-    t.push_back(entry(K::Changes, "draft_packages", "Draft a change of system packages",
-                      "Proposes to install, remove or update packages of the operating system.", post, drafts,
-                      draft(
-                      {
-                          body("op", S::choice("What to do",
-                          {
-                              "install", "remove", "refresh", "upgrade", "system-update", "hold-updates",
-                              "release-updates"
-                          })
-                                         .needed()),
-                          body("packages", packageNames()),
-                          body("until", S::text("For hold-updates: the last day, 2027-01-31", 10))
-                      }),
-                      "", E::draftOf<Packages>));
-    t.push_back(entry(
+    entries.push_back(entry(
+        K::Changes, "draft_rollback", "Draft a rollback", "Proposes to go back to the version before, for one product.",
+        post, drafts, draft({ body("product", S::text("The product", 100).needed()) }), "", E::draftOf<Rollback>));
+    entries.push_back(
+        entry(K::Changes, "draft_uninstall", "Draft a removal", "Proposes to remove a product from machines.", post,
+              drafts, draft({ body("product", S::text("The product", 100).needed()) }), "", E::draftOf<Uninstall>));
+    entries.push_back(
+        entry(K::Changes, "draft_packages", "Draft a change of system packages",
+              "Proposes to install, remove or update packages of the operating system.", post, drafts,
+              draft(
+              {
+                  body("op", S::choice("What to do",
+                  {
+                      "install", "remove", "refresh", "upgrade", "system-update", "hold-updates", "release-updates"
+                  })
+                                 .needed()),
+                  body("packages", packageNames()),
+                  body("until", S::text("For hold-updates: the last day, 2027-01-31", 10))
+              }),
+              "", E::draftOf<Packages>));
+    entries.push_back(entry(
         K::Changes, "draft_vm", "Draft an action on virtual machines",
         "Proposes to start, stop or snapshot virtual machines that a machine hosts. People make, revert and delete them in the console.",
         post, drafts,
@@ -554,59 +562,62 @@ std::vector<McpTools::Entry> McpTools::made()
             body("snapshot", S::text("For snapshot: its name", 100))
         }),
         "", E::draftOf<Vm>));
-    t.push_back(entry(K::Changes, "draft_message", "Draft a message",
-                      "Proposes a message for the people who sit at machines.", post, drafts,
-                      draft(
-                      {
-                          body("title", S::text("", 200).needed()), body("text", S::text("", 4000).needed()),
-                          body("urgent", S::flag("It comes to the front"))
-                      }),
-                      "", E::draftOf<Message>));
-    t.push_back(entry(K::Changes, "draft_fetch", "Draft a download",
-                      "Proposes that machines download a file, checked by its SHA-256.", post, drafts,
-                      draft(
-                      {
-                          body("name", S::text("The file's name there", 255).needed()),
-                          body("url", S::text("https", 2048).needed()),
-                          body("sha256", S::text("64 lower-case hex digits", 64).needed()),
-                          body("size", S::whole("In bytes", 1, INT64_C(1) << 36).needed())
-                      }),
-                      "", E::draftOf<Fetch>));
-    t.push_back(
+    entries.push_back(entry(K::Changes, "draft_message", "Draft a message",
+                            "Proposes a message for the people who sit at machines.", post, drafts,
+                            draft(
+                            {
+                                body("title", S::text("", 200).needed()), body("text", S::text("", 4000).needed()),
+                                body("urgent", S::flag("It comes to the front"))
+                            }),
+                            "", E::draftOf<Message>));
+    entries.push_back(entry(K::Changes, "draft_fetch", "Draft a download",
+                            "Proposes that machines download a file, checked by its SHA-256.", post, drafts,
+                            draft(
+                            {
+                                body("name", S::text("The file's name there", 255).needed()),
+                                body("url", S::text("https", 2048).needed()),
+                                body("sha256", S::text("64 lower-case hex digits", 64).needed()),
+                                body("size", S::whole("In bytes", 1, INT64_C(1) << 36).needed())
+                            }),
+                            "", E::draftOf<Fetch>));
+    entries.push_back(
         entry(K::Changes, "draft_action", "Draft a simple action",
               "Proposes one of: look for updates now, pause or resume updates, restart.", post, drafts,
               draft({ body("what", S::choice("Which", { "check-now", "pause", "resume", "restart" }).needed()) }), "",
               E::draftOf<Plain>));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "get_draft", "What became of a draft",
         "Whether a draft waits, was sent (with the command's id, for get_command_results), was denied (state declined), or is too old.",
         "GET", "/admin/drafts/*", { path("draft", "Its id.") }));
-    t.push_back(entry(K::Reads, "list_drafts", "Drafts that wait",
-                      "Commands that were proposed and that nobody has decided yet.", "GET", drafts, {}, "drafts"));
+    entries.push_back(entry(K::Reads, "list_drafts", "Drafts that wait",
+                            "Commands that were proposed and that nobody has decided yet.", "GET", drafts, {},
+                            "drafts"));
     // commands without a person: signed here by automation, on the machines it was granted for
 
     const std::string_view run = "/admin/automation/run";
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "get_automation", "Automation",
         "Whether commands can run without a person approving them: which actions and machines, how many in an hour, and whether somebody stopped it.",
         "GET", "/admin/automation"));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Destroys, "run_script", "Run a script now",
         "Runs a script on machines at once, with nobody looking first. Only with the machines and actions that get_automation lists; for anything else use draft_script.",
         post, run, now(scriptParams()), "", E::runOf<McpToolsScript>));
-    t.push_back(entry(K::Destroys, "run_install", "Install now",
-                      "Installs one version of a product on machines at once, with nobody looking first.", post, run,
-                      now(
-                      {
-                          body("product", S::text("The product", 100).needed()),
-                          body("version", S::text("Such as 2.1.0", 60).needed()),
-                          body("override_window", S::flag("Also outside the maintenance window"))
-                      }),
-                      "", E::runOf<Install>));
-    t.push_back(entry(K::Destroys, "run_rollback", "Roll back now",
-                      "Goes back to the version before of one product at once, with nobody looking first.", post, run,
-                      now({ body("product", S::text("The product", 100).needed()) }), "", E::runOf<Rollback>));
-    t.push_back(entry(
+    entries.push_back(entry(K::Destroys, "run_install", "Install now",
+                            "Installs one version of a product on machines at once, with nobody looking first.", post,
+                            run,
+                            now(
+                            {
+                                body("product", S::text("The product", 100).needed()),
+                                body("version", S::text("Such as 2.1.0", 60).needed()),
+                                body("override_window", S::flag("Also outside the maintenance window"))
+                            }),
+                            "", E::runOf<Install>));
+    entries.push_back(entry(K::Destroys, "run_rollback", "Roll back now",
+                            "Goes back to the version before of one product at once, with nobody looking first.", post,
+                            run, now({ body("product", S::text("The product", 100).needed()) }), "",
+                            E::runOf<Rollback>));
+    entries.push_back(entry(
         K::Destroys, "run_packages", "Change system packages now",
         "Installs, removes or updates packages of the operating system at once, with nobody looking first.", post, run,
         now(
@@ -616,34 +627,34 @@ std::vector<McpTools::Entry> McpTools::made()
             body("packages", packageNames())
         }),
         "", E::runOf<Packages>));
-    t.push_back(entry(K::Destroys, "run_action", "Do a simple action now",
-                      "One of: look for updates now, restart. At once, with nobody looking first.", post, run,
-                      now({ body("what", S::choice("Which", { "check-now", "restart" }).needed()) }), "",
-                      E::runOf<Plain>));
-    t.push_back(entry(K::Changes, "control_automatic_command", "Stop, pause or resume an automatic command",
-                      "For the work of a command that a run_ tool started, wherever it runs.", post, run,
-                      {
-                          body("command", S::text("The id that the run_ tool told", 100).needed()),
-                          body("op", S::choice("What to do", { "stop", "pause", "resume" }).needed()),
-                          body("reason", S::text("Why", 1000).needed())
-                      },
-                      "", E::control));
-    t.push_back(entry(
+    entries.push_back(entry(K::Destroys, "run_action", "Do a simple action now",
+                            "One of: look for updates now, restart. At once, with nobody looking first.", post, run,
+                            now({ body("what", S::choice("Which", { "check-now", "restart" }).needed()) }), "",
+                            E::runOf<Plain>));
+    entries.push_back(entry(K::Changes, "control_automatic_command", "Stop, pause or resume an automatic command",
+                            "For the work of a command that a run_ tool started, wherever it runs.", post, run,
+                            {
+                                body("command", S::text("The id that the run_ tool told", 100).needed()),
+                                body("op", S::choice("What to do", { "stop", "pause", "resume" }).needed()),
+                                body("reason", S::text("Why", 1000).needed())
+                            },
+                            "", E::control));
+    entries.push_back(entry(
         K::Reads, "get_automatic_output", "Output of an automatic script",
         "What a script that run_script started wrote on one machine, in pieces of base64: go on with `after` while `more` is true or `final` is false. `sealed` says whether it is whole and from the machine.",
         "GET", "/admin/automation/runs/*/output",
         { command(), query("machine", S::text("The machine's id", 200).needed()), after() }));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Again, "stop_automation", "Stop automation",
         "Approves no more commands without a person, and takes back those that no machine has fetched yet. Only an admin turns it on again, in the console.",
         post, "/admin/automation/stop"));
     // versions, software and settings: the changes are signed by the server
 
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "get_policy", "Versions and rollouts",
         "The approved policy: which version each channel gets, rollouts, pins, recalls, schedules. `base` is needed to change it.",
         "", "", {}, "", E::policy));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Destroys, "change_policy", "Change versions and rollouts",
         "Changes the policy, which the server approves. Machines follow it by themselves, all machines of the channel or group. Each change is {\"do\": ...} with: promote (product, channel, version, rollout? 0-100), rollout (product, channel, rollout), "
         "options (product, channel, install_at?, predownload?, next?, force_after_hours?), recall (product, version, to?: nobody gets it any more; machines that have it go back only once a person approves that), unrecall (product, version), pin (product, who \"machine:<id>\" or \"host-group:<name>\", version), unpin (product, who), "
@@ -654,7 +665,7 @@ std::vector<McpTools::Entry> McpTools::made()
             body("changes", S::list("Done in this order, all or none", S::open(""), 100).needed())
         },
         "", E::changePolicy));
-    t.push_back(
+    entries.push_back(
         entry(K::Reads, "get_rollout", "How a rollout goes",
               "How a version, or some commands, went on the machines. Give `product` and `version`, or `commands`.",
               "GET", "/admin/rollout",
@@ -663,16 +674,18 @@ std::vector<McpTools::Entry> McpTools::made()
                   query("after", S::whole("Only reports since this time (Unix seconds)", 0, INT64_C(1) << 53)),
                   query("commands", names("Ids of commands", 100))
               }));
-    t.push_back(entry(K::Reads, "list_releases", "Releases", "The releases in the update folder, and which are in use.",
-                      "GET", "/admin/releases", {}, "releases"));
-    t.push_back(entry(K::Destroys, "remove_release", "Remove a release",
-                      "Deletes a release that no channel names. This can't be undone.", "DELETE", "/admin/releases/*/*",
-                      { path("product", "The product."), path("tag", "The release's tag (from list_releases).") }));
-    t.push_back(entry(
+    entries.push_back(entry(K::Reads, "list_releases", "Releases",
+                            "The releases in the update folder, and which are in use.", "GET", "/admin/releases", {},
+                            "releases"));
+    entries.push_back(
+        entry(K::Destroys, "remove_release", "Remove a release",
+              "Deletes a release that no channel names. This can't be undone.", "DELETE", "/admin/releases/*/*",
+              { path("product", "The product."), path("tag", "The release's tag (from list_releases).") }));
+    entries.push_back(entry(
         K::Reads, "get_catalog", "Software catalogue",
         "The approved catalogue: which software machines may get, by packages, categories and collections. `base` is needed to change it.",
         "", "", {}, "", E::catalog));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Destroys, "change_catalog", "Change the catalogue",
         "Changes the catalogue, which the server approves. Each change is {\"do\": ...} with: describe (package, fields: only texts and pictures), remove (package), category (id, name, parent?), remove-category (id), "
         "collection (id, name, summary?, packages), remove-collection (id), expire (days), resign (approves it once more). New software needs a grant that a person approves.",
@@ -682,16 +695,17 @@ std::vector<McpTools::Entry> McpTools::made()
             body("changes", S::list("Done in this order, all or none", S::open(""), 100).needed())
         },
         "", E::changeCatalog));
-    t.push_back(entry(K::Reads, "list_assignments", "Assigned software",
-                      "Which software is put on which machines, and on how many it is.", "GET", "/admin/assignments",
-                      {}, "assignments"));
-    t.push_back(entry(K::Reads, "get_assignment", "One assignment",
-                      "One assignment with every machine and why software is missing there.", "GET",
-                      "/admin/assignments/*", { path("assignment", "Its number (from list_assignments).") }, "rows"));
-    t.push_back(entry(K::Reads, "preview_assignment", "Which machines a target reaches",
-                      "The machines a target reaches now. Use it before make_assignment.", "POST",
-                      "/admin/assignments/preview", { body("target", target()) }));
-    t.push_back(entry(
+    entries.push_back(entry(K::Reads, "list_assignments", "Assigned software",
+                            "Which software is put on which machines, and on how many it is.", "GET",
+                            "/admin/assignments", {}, "assignments"));
+    entries.push_back(entry(K::Reads, "get_assignment", "One assignment",
+                            "One assignment with every machine and why software is missing there.", "GET",
+                            "/admin/assignments/*", { path("assignment", "Its number (from list_assignments).") },
+                            "rows"));
+    entries.push_back(entry(K::Reads, "preview_assignment", "Which machines a target reaches",
+                            "The machines a target reaches now. Use it before make_assignment.", "POST",
+                            "/admin/assignments/preview", { body("target", target()) }));
+    entries.push_back(entry(
         K::Changes, "make_assignment", "Assign software",
         "Puts software of the catalogue on machines, which install it by themselves. Show the person how many machines preview_assignment found before you do this.",
         "POST", "/admin/assignments",
@@ -705,7 +719,7 @@ std::vector<McpTools::Entry> McpTools::made()
                           1'000'000)
                      .needed())
         }));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Changes, "confirm_assignment", "Let an assignment reach more",
         "A standing assignment newly matches many machines (`asks`) and waits: yes, those too.", "POST",
         "/admin/assignments/*/confirm",
@@ -714,41 +728,42 @@ std::vector<McpTools::Entry> McpTools::made()
             body("reach", S::whole("`asks` of the assignment. If it would be more by now, it is refused.", 0, 1'000'000)
                               .needed())
         }));
-    t.push_back(entry(K::Changes, "retry_assignment", "Try an assignment again",
-                      "Machines where the software is missing try again.", "POST", "/admin/assignments/*/retry",
-                      { path("assignment", "Its number.") }));
-    t.push_back(entry(K::Destroys, "end_assignment", "End an assignment",
-                      "Ends an assignment. What is installed stays.", "DELETE", "/admin/assignments/*",
-                      { path("assignment", "Its number.") }));
-    t.push_back(entry(K::Reads, "list_software_requests", "Software requests",
-                      "Software that people at the machines asked for, with what they wrote.", "GET",
-                      "/admin/software-requests", {}, "requests"));
-    t.push_back(entry(K::Changes, "answer_software_request", "Answer a software request",
-                      "Approves a request, and the software is installed there, or denies it.", "POST",
-                      "/admin/software-requests/*",
-                      {
-                          path("request", "Its number (from list_software_requests)."),
-                          body("approve", S::flag("Yes or no").needed())
-                      }));
-    t.push_back(
+    entries.push_back(entry(K::Changes, "retry_assignment", "Try an assignment again",
+                            "Machines where the software is missing try again.", "POST", "/admin/assignments/*/retry",
+                            { path("assignment", "Its number.") }));
+    entries.push_back(entry(K::Destroys, "end_assignment", "End an assignment",
+                            "Ends an assignment. What is installed stays.", "DELETE", "/admin/assignments/*",
+                            { path("assignment", "Its number.") }));
+    entries.push_back(entry(K::Reads, "list_software_requests", "Software requests",
+                            "Software that people at the machines asked for, with what they wrote.", "GET",
+                            "/admin/software-requests", {}, "requests"));
+    entries.push_back(entry(K::Changes, "answer_software_request", "Answer a software request",
+                            "Approves a request, and the software is installed there, or denies it.", "POST",
+                            "/admin/software-requests/*",
+                            {
+                                path("request", "Its number (from list_software_requests)."),
+                                body("approve", S::flag("Yes or no").needed())
+                            }));
+    entries.push_back(
         entry(K::Reads, "list_settings", "Settings of machines",
               "What the fleet sets on all machines, by category, by group and on single ones. Later layers win.", "GET",
               "/admin/machine-settings", {}, "layers"));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "get_machine_settings", "One machine's settings",
         "What is set on one machine, where it comes from, and what it said about it; for those of the operating system also how each stands (system).",
         "GET", "/admin/machine-settings/machines/*", { machine() }));
-    t.push_back(entry(
+    entries.push_back(entry(
         K::Reads, "list_system_settings", "How the operating system's settings stand",
         "For each machine that keeps them (system.apply): firewall, screen lock, updates, services, files and values, whether each is in place, and why not.",
         "GET", "/admin/machine-settings/states", {}, "machines"));
-    t.push_back(entry(K::Reads, "list_waiting_settings", "Settings waiting for a person",
-                      "Protected settings that count only once a person has approved them in the console.", "GET",
-                      "/admin/machine-settings/waiting", {}, "files"));
-    t.push_back(entry(K::Reads, "get_settings_reference", "Which settings there are",
-                      "Every setting the fleet can set, its type, its limits, and whether a person has to approve it.",
-                      "", "", {}, "", E::settingsReference));
-    t.push_back(entry(
+    entries.push_back(entry(K::Reads, "list_waiting_settings", "Settings waiting for a person",
+                            "Protected settings that count only once a person has approved them in the console.", "GET",
+                            "/admin/machine-settings/waiting", {}, "files"));
+    entries.push_back(
+        entry(K::Reads, "get_settings_reference", "Which settings there are",
+              "Every setting the fleet can set, its type, its limits, and whether a person has to approve it.", "", "",
+              {}, "", E::settingsReference));
+    entries.push_back(entry(
         K::Destroys, "change_machine_settings", "Change settings of machines",
         "Changes settings for all machines (scope fleet, name \"\"), a category's value, a host group or one machine. The server approves everyday ones and machines take them at once; protected ones wait for a person.",
         "PUT", "/admin/machine-settings",
@@ -760,19 +775,19 @@ std::vector<McpTools::Entry> McpTools::made()
             body("set", S::open("{\"<setting>\": value}, null = no longer set here (get_settings_reference)").needed())
         },
         "", E::changeSettings));
-    t.push_back(entry(K::Destroys, "order_settings_groups", "Order the groups of settings",
-                      "Which group's settings win: the last one does.", "PUT", "/admin/machine-settings",
-                      { body("order", names("All groups that have settings, in order", 1000).needed()) }));
+    entries.push_back(entry(K::Destroys, "order_settings_groups", "Order the groups of settings",
+                            "Which group's settings win: the last one does.", "PUT", "/admin/machine-settings",
+                            { body("order", names("All groups that have settings, in order", 1000).needed()) }));
 
-    t.push_back(entry(K::Reads, "get_trust", "Trust file",
-                      "The approved file that says whose approval counts for what.", "GET", "/admin/trust"));
-    t.push_back(entry(K::Reads, "get_server_approver", "The server's approvals",
-                      "Whether this server can approve, as whom, and until when.", "GET", "/admin/signer"));
-    t.push_back(
+    entries.push_back(entry(K::Reads, "get_trust", "Trust file",
+                            "The approved file that says whose approval counts for what.", "GET", "/admin/trust"));
+    entries.push_back(entry(K::Reads, "get_server_approver", "The server's approvals",
+                            "Whether this server can approve, as whom, and until when.", "GET", "/admin/signer"));
+    entries.push_back(
         entry(K::Reads, "list_approval_requests", "Requests for certificates",
               "Who waits for a certificate or for a change of the trust file. A person with the root answers them.",
               "GET", "/admin/requests"));
-    return t;
+    return entries;
 }
 
 const std::vector<McpTools::Entry>& McpTools::all()
@@ -1085,16 +1100,16 @@ const updraft::accounts::Endpoint* McpTools::endpoint(const Entry& e)
 
 McpTools::Request McpTools::plain(std::string_view method, std::string_view path, const Json& body)
 {
-    Request r;
-    r.method = method;
-    r.path = path;
+    Request request;
+    request.method = method;
+    request.path = path;
 
     if (!body.isNull())
     {
-        r.body = body.dump();
+        request.body = body.dump();
     }
 
-    return r;
+    return request;
 }
 
 // One segment and nothing else, so an argument can't lead to another endpoint.
@@ -1117,20 +1132,20 @@ std::optional<McpTools::Request> McpTools::request(const Entry& e, const Json& a
 
     for (const Param& p : e.params)
     {
-        const Json& v = arguments[p.name];
+        const Json& argument = arguments[p.name];
         const std::string& as = p.as.empty() ? p.name : p.as;
 
         if (p.place == Place::Path)
         {
-            if (!pathPart(v.asString()))
+            if (!pathPart(argument.asString()))
             {
                 *why = p.name + " is not valid";
                 return std::nullopt;
             }
 
             at = path.find('*', at);
-            path.replace(at, 1, v.asString());
-            at += v.asString().size();
+            path.replace(at, 1, argument.asString());
+            at += argument.asString().size();
             continue;
         }
 
@@ -1141,28 +1156,28 @@ std::optional<McpTools::Request> McpTools::request(const Entry& e, const Json& a
 
         if (p.place == Place::Body)
         {
-            sent.set(as, v);
+            sent.set(as, argument);
             continue;
         }
 
         std::vector<std::string> words;
 
-        for (const Json& one : v.array())
+        for (const Json& one : argument.array())
         {
             words.push_back(one.asString());
         }
 
-        const std::string text = v.isArray()    ? Text::join(words, ",")
-                                 : v.isBool()   ? (v.asBool() ? "1" : "")
-                                 : v.isNumber() ? std::to_string(v.asInt())
-                                                : v.asString();
+        const std::string text = argument.isArray()    ? Text::join(words, ",")
+                                 : argument.isBool()   ? (argument.asBool() ? "1" : "")
+                                 : argument.isNumber() ? std::to_string(argument.asInt())
+                                                       : argument.asString();
         if (!text.empty())
         {
             query += (query.empty() ? "" : "&") + as + "=" + Url::percentEncode(text);
         }
     }
 
-    Request r = plain(e.method, path, e.method == "GET" || e.method == "DELETE" ? Json() : sent);
-    r.query = updraft::http::Query::parse(query);
-    return r;
+    Request request = plain(e.method, path, e.method == "GET" || e.method == "DELETE" ? Json() : sent);
+    request.query = updraft::http::Query::parse(query);
+    return request;
 }

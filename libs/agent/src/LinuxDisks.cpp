@@ -70,7 +70,7 @@ DiskReport::Disk LinuxDisks::judged(const std::string& name) const
 {
     const std::string vendor = line(name + "/device/vendor");
     const std::string model = line(name + "/device/model");
-    DiskReport::Disk d
+    DiskReport::Disk disk
     {
         name,
         model.empty()
@@ -81,9 +81,9 @@ DiskReport::Disk LinuxDisks::judged(const std::string& name) const
         {}
     };
 
-    if (name.starts_with("vd") || name.starts_with("xvd") || DiskCollector::isVirtual(d.model))
+    if (name.starts_with("vd") || name.starts_with("xvd") || DiskCollector::isVirtual(disk.model))
     {
-        return unknown(d, "virtual");
+        return unknown(disk, "virtual");
     }
 
     for (const char* tool : { "/usr/sbin/smartctl", "/sbin/smartctl", "/usr/local/sbin/smartctl" })
@@ -93,18 +93,18 @@ DiskReport::Disk LinuxDisks::judged(const std::string& name) const
             continue;
         }
 
-        const Outcome o = m_exec(tool, { "-j", "-i", "-H", "-n", "standby", "/dev/" + name });
+        const Outcome outcome = m_exec(tool, { "-j", "-i", "-H", "-n", "standby", "/dev/" + name });
 
-        if (const std::string why = silent(o); !why.empty())
+        if (const std::string why = silent(outcome); !why.empty())
         {
-            return unknown(d, why);
+            return unknown(disk, why);
         }
 
-        DiskCollector::smart(o.exitCode, o.output, &d);
-        return d;
+        DiskCollector::smart(outcome.exitCode, outcome.output, &disk);
+        return disk;
     }
 
-    return unknown(d, "no-tool");
+    return unknown(disk, "no-tool");
 }
 
 } // namespace updraft::agent

@@ -60,41 +60,41 @@ ssl_ctx_st* OpenSsl::serverContext(const std::string& certFile, const std::strin
 bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& keyFile, std::string* err, KeyType type)
 {
     Handles::Key key(type == KeyType::Ec ? EVP_EC_gen("P-256") : EVP_RSA_gen(2048));
-    Handles::Cert x(X509_new());
+    Handles::Cert cert(X509_new());
 
-    if (!key || !x)
+    if (!key || !cert)
     {
         *err = Handles::lastError("cannot make a key");
         return false;
     }
 
-    X509_set_version(x.get(), 2);
-    ASN1_INTEGER_set(X509_get_serialNumber(x.get()), 1);
-    X509_gmtime_adj(X509_getm_notBefore(x.get()), -3600);
-    X509_gmtime_adj(X509_getm_notAfter(x.get()), 30L * 24 * 3600);
-    X509_set_pubkey(x.get(), key.get());
-    X509_NAME* name = X509_get_subject_name(x.get());
+    X509_set_version(cert.get(), 2);
+    ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1);
+    X509_gmtime_adj(X509_getm_notBefore(cert.get()), -3600);
+    X509_gmtime_adj(X509_getm_notAfter(cert.get()), 30L * 24 * 3600);
+    X509_set_pubkey(cert.get(), key.get());
+    X509_NAME* name = X509_get_subject_name(cert.get());
     X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("localhost"), -1, -1,
                                0);
-    X509_set_issuer_name(x.get(), name);
+    X509_set_issuer_name(cert.get(), name);
     X509V3_CTX v3;
     X509V3_set_ctx_nodb(&v3);
-    X509V3_set_ctx(&v3, x.get(), x.get(), nullptr, nullptr, 0);
+    X509V3_set_ctx(&v3, cert.get(), cert.get(), nullptr, nullptr, 0);
 
     Handles::Ext san(X509V3_EXT_conf_nid(nullptr, &v3, NID_subject_alt_name, "DNS:localhost,IP:127.0.0.1"));
     Handles::Ext use(X509V3_EXT_conf_nid(nullptr, &v3, NID_ext_key_usage,
                                          "serverAuth")); // macOS trusts no server certificate without it
-    if (!san || !use || !X509_add_ext(x.get(), san.get(), -1) || !X509_add_ext(x.get(), use.get(), -1) ||
-        !X509_sign(x.get(), key.get(), EVP_sha256()))
+    if (!san || !use || !X509_add_ext(cert.get(), san.get(), -1) || !X509_add_ext(cert.get(), use.get(), -1) ||
+        !X509_sign(cert.get(), key.get(), EVP_sha256()))
     {
         *err = Handles::lastError("cannot sign the certificate");
         return false;
     }
 
-    Handles::Bio c(BIO_new_file(certFile.c_str(), "w"));
-    Handles::Bio k(BIO_new_file(keyFile.c_str(), "w"));
-    if (!c || !k || !PEM_write_bio_X509(c.get(), x.get()) ||
-        !PEM_write_bio_PrivateKey(k.get(), key.get(), nullptr, nullptr, 0, nullptr, nullptr))
+    Handles::Bio bio(BIO_new_file(certFile.c_str(), "w"));
+    Handles::Bio currentBio(BIO_new_file(keyFile.c_str(), "w"));
+    if (!bio || !currentBio || !PEM_write_bio_X509(bio.get(), cert.get()) ||
+        !PEM_write_bio_PrivateKey(currentBio.get(), key.get(), nullptr, nullptr, 0, nullptr, nullptr))
     {
         *err = Handles::lastError("cannot write the certificate or key");
         return false;

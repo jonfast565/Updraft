@@ -97,15 +97,15 @@ void NearbyServer::start(std::vector<std::string> cached)
 
 void NearbyServer::listen()
 {
-    http::HttpServer::Options o;
-    o.bindAddress = m_config.bind;
-    o.port = m_config.port;
+    http::HttpServer::Options options;
+    options.bindAddress = m_config.bind;
+    options.port = m_config.port;
     const auto onRequest = [this](const ResponderPtr& r, const Request& q)
     {
         handle(r, q);
     };
 
-    auto server = std::make_unique<http::HttpServer>(o, onRequest);
+    auto server = std::make_unique<http::HttpServer>(options, onRequest);
     const std::string where = m_config.bind + " port " + std::to_string(m_config.port);
 
     std::string why;
@@ -126,7 +126,7 @@ void NearbyServer::listen()
 
 void NearbyServer::offer(const std::string& sha256, const std::string& path)
 {
-    const std::lock_guard g(m_mutex);
+    const std::lock_guard guard(m_mutex);
     const auto matches = [&](const auto& e)
     {
         return e.second == path;
@@ -139,7 +139,7 @@ void NearbyServer::offer(const std::string& sha256, const std::string& path)
 
 void NearbyServer::believe(const TrustFile& fleet)
 {
-    const std::lock_guard g(m_mutex);
+    const std::lock_guard guard(m_mutex);
     m_fleet = std::make_shared<const TrustFile>(fleet);
 }
 
@@ -147,7 +147,7 @@ std::string NearbyServer::refusal(const Request& q) const
 {
     const auto fleet = [this]
     {
-        const std::lock_guard g(m_mutex);
+        const std::lock_guard guard(m_mutex);
         return m_fleet;
     }();
     return fleet ? NearbyPass::problem(q.header("authorization"), q.path, *fleet, base::Time::now())
@@ -156,7 +156,7 @@ std::string NearbyServer::refusal(const Request& q) const
 
 std::string NearbyServer::fileFor(const std::string& sha256) const
 {
-    const std::lock_guard g(m_mutex);
+    const std::lock_guard guard(m_mutex);
     const auto it = m_offers.find(sha256);
     return it == m_offers.end() ? std::string() : it->second;
 }

@@ -34,9 +34,9 @@ public:
     {
         UPDRAFT_FETCH(std::string, in);
         UPDRAFT_FETCH(std::string, out);
-        const auto v = ::updraft::base::Version::parse(in);
-        REQUIRE(v);
-        UPDRAFT_COMPARE(v->toString(), out);
+        const auto version = ::updraft::base::Version::parse(in);
+        REQUIRE(version);
+        UPDRAFT_COMPARE(version->toString(), out);
     }
 
     void parseInvalid_data()
@@ -66,10 +66,10 @@ public:
 
         for (int i = 0; i + 1 < std::ssize(ordered); ++i)
         {
-            const auto a = *::updraft::base::Version::parse(ordered[i]);
-            const auto b = *::updraft::base::Version::parse(ordered[i + 1]);
-            REQUIRE_MESSAGE(a < b, (ordered[i] + " < " + ordered[i + 1]).c_str());
-            REQUIRE(b > a);
+            const auto version = *::updraft::base::Version::parse(ordered[i]);
+            const auto parsedVersion = *::updraft::base::Version::parse(ordered[i + 1]);
+            REQUIRE_MESSAGE(version < parsedVersion, (ordered[i] + " < " + ordered[i + 1]).c_str());
+            REQUIRE(parsedVersion > version);
         }
     }
 
@@ -109,9 +109,9 @@ public:
         UPDRAFT_FETCH(std::string, range);
         UPDRAFT_FETCH(std::string, version);
         UPDRAFT_FETCH(bool, inside);
-        const auto r = ::updraft::base::VersionRange::parse(range);
-        REQUIRE(r);
-        UPDRAFT_COMPARE(r->contains(*::updraft::base::Version::parse(version)), inside);
+        const auto parsedRange = ::updraft::base::VersionRange::parse(range);
+        REQUIRE(parsedRange);
+        UPDRAFT_COMPARE(parsedRange->contains(*::updraft::base::Version::parse(version)), inside);
     }
 
     void rangeInvalid() { REQUIRE(!::updraft::base::VersionRange::parse(std::string(">=1.x"))); }

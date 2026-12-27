@@ -13,9 +13,9 @@ namespace updraft::fleet
 
 bool Command::unusuallyLong() const
 {
-    if (const SessionGrant* g = sessionGrant())
+    if (const SessionGrant* grant = sessionGrant())
     {
-        return g->minutes > SessionGrant::kUsualMinutes;
+        return grant->minutes > SessionGrant::kUsualMinutes;
     }
 
     return action == CommandAction::LocalAccount && localAccount.op == AccountChange::Op::Admin &&

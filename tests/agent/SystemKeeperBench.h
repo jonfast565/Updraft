@@ -29,9 +29,9 @@ struct SystemKeeperBench
     static base::Json json(const std::string& text)
     {
         std::string why;
-        const auto o = base::Json::parse(text, &why);
-        REQUIRE_MESSAGE(o, why);
-        return *o;
+        const auto parsed = base::Json::parse(text, &why);
+        REQUIRE_MESSAGE(parsed, why);
+        return *parsed;
     }
 
     test::TempDir dir;

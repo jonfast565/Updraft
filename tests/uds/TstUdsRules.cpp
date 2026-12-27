@@ -47,29 +47,30 @@ class TstUdsRules
     {
         explicit Run(const std::string& body, const std::string& answer)
         {
-            CompileOptions c;
-            c.target = *Target::parse(kHere);
-            const auto r = compileSource(
+            CompileOptions options;
+            options.target = *Target::parse(kHere);
+            const auto compiled = compileSource(
                 "t.uds",
                 "Product \"t\"\nName \"t\"\nVersion \"1.0.0\"\nInstallDir \"$APPDIR/t\"\nVar ANSWER\nVar OTHER\nSection \"s\"\n" +
                     body + "\nSectionEnd\n",
-                c);
-            const std::string why = r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString();
-            REQUIRE_MESSAGE(r.ok(), why.c_str());
+                options);
+            const std::string why =
+                compiled.diagnostics.empty() ? std::string() : compiled.diagnostics.front().toString();
+            REQUIRE_MESSAGE(compiled.ok(), why.c_str());
             REQUIRE(dir.isValid());
             root = std::filesystem::canonical(dir.path()).string();
-            RunOptions o;
-            o.system = SystemContext::sandbox(root);
-            o.instDir = root + "/app";
-            o.backupDir = root + "/backup";
-            o.presetVars["ANSWER"] = answer;
+            RunOptions runOptions;
+            runOptions.system = SystemContext::sandbox(root);
+            runOptions.instDir = root + "/app";
+            runOptions.backupDir = root + "/backup";
+            runOptions.presetVars["ANSWER"] = answer;
 
             for (const char* f : { "/victim/a.txt", "/data/mine/b.txt", "/data/other/c.txt", "/app/d.txt" })
             {
                 REQUIRE(test::writeFile(root + f, f));
             }
 
-            result = Interpreter::run(*r.program, o);
+            result = Interpreter::run(*compiled.program, runOptions);
         }
 
         bool there(const std::string& p) const { return base::Fs::existsAny(root + p); }
@@ -126,8 +127,8 @@ public:
     {
         const auto problem = [](const std::string& raw, const std::string& v)
         {
-            const auto l = from({ { "V", v } });
-            return Strings::batchProblem(raw, *Strings::interpolateCommand(raw, l, nullptr), l);
+            const auto one = from({ { "V", v } });
+            return Strings::batchProblem(raw, *Strings::interpolateCommand(raw, one, nullptr), one);
         };
 
         for (const char* p :
@@ -204,8 +205,8 @@ public:
         for (const std::string op : { "RMDir /r", "Delete" })
         {
             const std::string file = op == "Delete" ? "/a.txt" : "";
-            Run r(op + " \"$ANSWER" + file + "\"", "$TEMP/../victim");
-            REQUIRE((!r.result.ok && r.there("/victim/a.txt")));
+            Run run(op + " \"$ANSWER" + file + "\"", "$TEMP/../victim");
+            REQUIRE((!run.result.ok && run.there("/victim/a.txt")));
             Run copied("StrCpy $OTHER \"$ANSWER\"\n" + op + " \"$OTHER" + file + "\"", "$TEMP/../victim");
             REQUIRE((!copied.result.ok && copied.there("/victim/a.txt")));
         }
@@ -239,9 +240,9 @@ public:
         REQUIRE_MESSAGE(r.result.ok, r.result.error.c_str());
         UPDRAFT_COMPARE(std::string(test::readAll(r.root + "/app/n")).substr(0, 12), std::string("[a b\" c] end"));
         // /words: the variable holds a command line, and the script says so
-        Run w("StrCpy $OTHER '/bin/echo one two'\nExecCapture $OTHER $0 /words\nFileWrite \"$INSTDIR/n\" \"$0\"", "");
-        REQUIRE_MESSAGE(w.result.ok, w.result.error.c_str());
-        UPDRAFT_COMPARE(std::string(test::readAll(w.root + "/app/n")).substr(0, 7), std::string("one two"));
+        Run run("StrCpy $OTHER '/bin/echo one two'\nExecCapture $OTHER $0 /words\nFileWrite \"$INSTDIR/n\" \"$0\"", "");
+        REQUIRE_MESSAGE(run.result.ok, run.result.error.c_str());
+        UPDRAFT_COMPARE(std::string(test::readAll(run.root + "/app/n")).substr(0, 7), std::string("one two"));
 #endif
     }
 };

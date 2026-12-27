@@ -39,15 +39,15 @@ public:
 
     void splitterRefusesOverlongLines()
     {
-        ipc::LineSplitter s;
+        ipc::LineSplitter splitter;
         std::vector<std::string> lines;
-        REQUIRE(s.feed("a\nb", &lines));
+        REQUIRE(splitter.feed("a\nb", &lines));
         UPDRAFT_COMPARE(lines, (std::vector<std::string>{ "a" }));
-        REQUIRE(s.feed("c\n\n", &lines));
+        REQUIRE(splitter.feed("c\n\n", &lines));
         UPDRAFT_COMPARE(lines, (std::vector<std::string>{ "a", "bc", "" }));
-        REQUIRE(!s.feed(std::string(ipc::kMaxLine + 1, 'x'), &lines));
-        ipc::LineSplitter t;
-        REQUIRE(!t.feed(std::string(ipc::kMaxLine + 1, 'x') + "\n", &lines));
+        REQUIRE(!splitter.feed(std::string(ipc::kMaxLine + 1, 'x'), &lines));
+        ipc::LineSplitter lineSplitter;
+        REQUIRE(!lineSplitter.feed(std::string(ipc::kMaxLine + 1, 'x') + "\n", &lines));
     }
 };
 

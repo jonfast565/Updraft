@@ -38,8 +38,8 @@ public:
     {
         static const bool once = []
         {
-            WSADATA d;
-            return WSAStartup(MAKEWORD(2, 2), &d) == 0;
+            WSADATA data;
+            return WSAStartup(MAKEWORD(2, 2), &data) == 0;
         }();
         (void)once;
     }
@@ -77,8 +77,8 @@ public:
 
     static int poll(Fd fd, short events, int ms)
     {
-        pollfd p{ fd, events, 0 };
-        return ::poll(&p, 1, ms) > 0 ? p.revents : 0;
+        pollfd currentPoll{ fd, events, 0 };
+        return ::poll(&currentPoll, 1, ms) > 0 ? currentPoll.revents : 0;
     }
 
     static long send(Fd fd, const char* p, std::size_t n)
@@ -139,10 +139,10 @@ public:
     // Closes with a reset instead of a FIN, as QAbstractSocket::abort does for a peer that is mid-exchange.
     static void reset(Fd fd)
     {
-        linger l{};
-        l.l_onoff = 1;
-        l.l_linger = 0;
-        setsockopt(fd, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&l), sizeof l);
+        linger otherLinger{};
+        otherLinger.l_onoff = 1;
+        otherLinger.l_linger = 0;
+        setsockopt(fd, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&otherLinger), sizeof otherLinger);
         close(fd);
     }
 };

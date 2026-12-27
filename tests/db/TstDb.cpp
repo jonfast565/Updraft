@@ -160,14 +160,14 @@ public:
 
     void migrations()
     {
-        const Migrator m(
+        const Migrator migrator(
             { { "CREATE TABLE a (id $ID, v TEXT)" }, { "CREATE INDEX idx_a ON a(v)" }, { "CREATE TABLE b (id $ID)" } });
         auto db = sqlite();
         std::string err;
-        REQUIRE_MESSAGE(m.migrate(*db, 2, &err), err.c_str());
-        UPDRAFT_COMPARE(m.currentVersion(*db), 2);
-        REQUIRE(m.migrate(*db, m.latestVersion(), &err));
-        UPDRAFT_COMPARE(m.currentVersion(*db), 3);
+        REQUIRE_MESSAGE(migrator.migrate(*db, 2, &err), err.c_str());
+        UPDRAFT_COMPARE(migrator.currentVersion(*db), 2);
+        REQUIRE(migrator.migrate(*db, migrator.latestVersion(), &err));
+        UPDRAFT_COMPARE(migrator.currentVersion(*db), 3);
         REQUIRE(db->execute("INSERT INTO b DEFAULT VALUES"));
 
         const Migrator older({ { "CREATE TABLE a (id $ID, v TEXT)" } }); // this build knows only v1
@@ -177,11 +177,11 @@ public:
 
     void failedStepRollsBack()
     {
-        const Migrator m({ { "CREATE TABLE a (id $ID)", "NOT SQL" } });
+        const Migrator migrator({ { "CREATE TABLE a (id $ID)", "NOT SQL" } });
         auto db = sqlite();
         std::string err;
-        REQUIRE(!m.migrate(*db, 1, &err));
-        UPDRAFT_COMPARE(m.currentVersion(*db), 0);
+        REQUIRE(!migrator.migrate(*db, 1, &err));
+        UPDRAFT_COMPARE(migrator.currentVersion(*db), 0);
         REQUIRE(!db->execute("INSERT INTO a DEFAULT VALUES")); // the table was rolled back too
     }
 };

@@ -48,7 +48,7 @@ public:
 
     std::vector<std::string> told()
     {
-        const std::lock_guard l(world.lock);
+        const std::lock_guard guard(world.lock);
         return world.told;
     }
 

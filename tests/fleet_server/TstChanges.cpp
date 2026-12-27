@@ -38,25 +38,26 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
-            b.state(R"({"product":"acme","installed":"1.0.0"},{"product":"later","installed":""})",
-                    R"(,"label":"Lobby")");
-            REQUIRE(b.changes().empty()); // where its history begins
-            b.state(R"({"product":"acme","installed":"1.0.0"},{"product":"later","installed":""})",
-                    R"(,"label":"Lobby")");
-            REQUIRE(b.changes().empty());
-            b.state(R"({"product":"acme","installed":"1.1.0"},{"product":"later","installed":"3.0.0"})",
-                    R"(,"label":"Front desk")");
-            expect(b, Lines({ "product.acme: 1.0.0 > 1.1.0", "product.later:  > 3.0.0", "label: Lobby > Front desk" }));
-            b.state(R"({"product":"acme","installed":""})", R"(,"label":"Front desk")");
-            UPDRAFT_COMPARE(b.changes().size(), std::size_t(5));
-            UPDRAFT_COMPARE(b.changes()[3], std::string("product.acme: 1.1.0 > "));
-            UPDRAFT_COMPARE(b.changes()[4], std::string("product.later: 3.0.0 > "));
+            ChangesBench bench(url);
+            bench.state(R"({"product":"acme","installed":"1.0.0"},{"product":"later","installed":""})",
+                        R"(,"label":"Lobby")");
+            REQUIRE(bench.changes().empty()); // where its history begins
+            bench.state(R"({"product":"acme","installed":"1.0.0"},{"product":"later","installed":""})",
+                        R"(,"label":"Lobby")");
+            REQUIRE(bench.changes().empty());
+            bench.state(R"({"product":"acme","installed":"1.1.0"},{"product":"later","installed":"3.0.0"})",
+                        R"(,"label":"Front desk")");
+            expect(bench,
+                   Lines({ "product.acme: 1.0.0 > 1.1.0", "product.later:  > 3.0.0", "label: Lobby > Front desk" }));
+            bench.state(R"({"product":"acme","installed":""})", R"(,"label":"Front desk")");
+            UPDRAFT_COMPARE(bench.changes().size(), std::size_t(5));
+            UPDRAFT_COMPARE(bench.changes()[3], std::string("product.acme: 1.1.0 > "));
+            UPDRAFT_COMPARE(bench.changes()[4], std::string("product.later: 3.0.0 > "));
             // it says no name any more: what it was called goes, the rest stays
-            b.state("", "");
-            UPDRAFT_COMPARE(b.changes().size(), std::size_t(4));
-            b.state("", R"(,"label":"Lab")");
-            UPDRAFT_COMPARE(b.changes().size(), std::size_t(4));
+            bench.state("", "");
+            UPDRAFT_COMPARE(bench.changes().size(), std::size_t(4));
+            bench.state("", R"(,"label":"Lab")");
+            UPDRAFT_COMPARE(bench.changes().size(), std::size_t(4));
         }
     }
 
@@ -64,22 +65,22 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
+            ChangesBench bench(url);
             const auto system = [&](const std::string& at, const std::string& states, const std::string& events = "")
             {
-                b.send(*Json::parse(R"({"type":"system","machine":")" + Store::kMachine + R"(","report":{"at":")" + at +
-                                    R"(","states":{)" + states + R"(},"events":[)" + events + "]}}"));
+                bench.send(*Json::parse(R"({"type":"system","machine":")" + Store::kMachine + R"(","report":{"at":")" +
+                                        at + R"(","states":{)" + states + R"(},"events":[)" + events + "]}}"));
             };
 
             const std::string good = R"("firewall":{"state":"in-place"})";
             const std::string back = R"({"id":"firewall","what":"put-back"})";
             system("1", good);
-            REQUIRE(b.changes().empty());
+            REQUIRE(bench.changes().empty());
             system("2", good, back);
             system("2", good, back);                                         // the same report once more
             system("3", R"("firewall":{"state":"unknown","why":"failed"})"); // nobody knows: no change
             system("4", R"("firewall":{"state":"failed","why":"failed"},"file:motd":{"state":"in-place"})");
-            expect(b, Lines(
+            expect(bench, Lines(
             {
                 "kept.firewall:  > put-back", "kept.file:motd:  > in-place", "kept.firewall: in-place > failed"
             }));
@@ -88,8 +89,8 @@ public:
                             std::string("Changed by something else, and put back"));
             UPDRAFT_COMPARE(ChangeWords::text("kept.firewall", "in-place", "failed"),
                             std::string("In place to Could not be set"));
-            b.send(Json().set("type", "system").set("machine", Store::kMachine));
-            REQUIRE(b.changes().empty());
+            bench.send(Json().set("type", "system").set("machine", Store::kMachine));
+            REQUIRE(bench.changes().empty());
         }
     }
 
@@ -97,10 +98,10 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
+            ChangesBench bench(url);
             const auto computer = [&](const std::string& c)
             {
-                b.state("", R"(,"computer":)" + c);
+                bench.state("", R"(,"computer":)" + c);
             };
 
             computer(
@@ -108,16 +109,16 @@ public:
             computer(
                 // no model and no address: it doesn't know them
                 R"({"maker":"Dell","serial":"A1","system":"Debian 13","user":"lee","addresses":[]})");
-            expect(b, Lines({ "computer.system: Debian 12 > Debian 13" }));
+            expect(bench, Lines({ "computer.system: Debian 12 > Debian 13" }));
             computer(
                 R"({"maker":"Dell","model":"OptiPlex 7010","serial":"A1","system":"Debian 13","addresses":["10.0.0.8","10.0.0.9"]})");
-            expect(b, Lines(
+            expect(bench, Lines(
             {
                 "computer.system: Debian 12 > Debian 13", "address.10.0.0.9:  > 10.0.0.9",
                 "address.10.0.0.7: 10.0.0.7 > "
             }));
-            b.state(""); // report.details is off
-            REQUIRE(b.changes().empty());
+            bench.state(""); // report.details is off
+            REQUIRE(bench.changes().empty());
         }
     }
 
@@ -125,23 +126,23 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
-            b.facts(
+            ChangesBench bench(url);
+            bench.facts(
                 R"({"os.version":"macOS 27.1","disk.free_gb":100,"cpu.percent":3,"memory.total_gb":15.5,"agent.uptime_s":5,"security.firewall":"on","security.sip":"unknown","security.sip.reason":"timeout","package.curl.state":"absent"})");
-            b.facts(
+            bench.facts(
                 R"({"os.version":"macOS 27.2","disk.free_gb":50,"cpu.percent":90,"memory.total_gb":15.6,"agent.uptime_s":9,"security.firewall":"unknown","security.firewall.reason":"failed","security.sip":"on","package.curl.state":"installed","package.curl.version":"8.1"})");
-            expect(b, Lines({ "os.version: macOS 27.1 > macOS 27.2", "package.curl:  > 8.1" }));
-            b.facts(
+            expect(bench, Lines({ "os.version: macOS 27.1 > macOS 27.2", "package.curl:  > 8.1" }));
+            bench.facts(
                 R"({"os.version":"macOS 27.2","memory.total_gb":32,"security.firewall":"off","security.sip":"on","package.curl.state":"unknown"})");
-            UPDRAFT_COMPARE(b.changes().size(), std::size_t(4));
-            UPDRAFT_COMPARE(b.changes()[2], std::string("memory.total_gb: 15.5 GB > 32.0 GB"));
-            UPDRAFT_COMPARE(b.changes()[3],
+            UPDRAFT_COMPARE(bench.changes().size(), std::size_t(4));
+            UPDRAFT_COMPARE(bench.changes()[2], std::string("memory.total_gb: 15.5 GB > 32.0 GB"));
+            UPDRAFT_COMPARE(bench.changes()[3],
                             std::string("security.firewall: on > off")); // what was unknown in between is not lost
-            b.state("", R"-(,"computer":{"system":"macOS 27.2 (26B1)"})-");
-            b.state("", R"-(,"computer":{"system":"macOS 27.3 (26C1)"})-");
-            UPDRAFT_COMPARE(b.changes().size(), std::size_t(4)); // the system counts once, as the facts say it
-            b.facts(R"({"os.version":"macOS 27.2","package.curl.state":"absent"})"); // report.posture is off
-            expect(b, Lines(
+            bench.state("", R"-(,"computer":{"system":"macOS 27.2 (26B1)"})-");
+            bench.state("", R"-(,"computer":{"system":"macOS 27.3 (26C1)"})-");
+            UPDRAFT_COMPARE(bench.changes().size(), std::size_t(4)); // the system counts once, as the facts say it
+            bench.facts(R"({"os.version":"macOS 27.2","package.curl.state":"absent"})"); // report.posture is off
+            expect(bench, Lines(
             {
                 "os.version: macOS 27.1 > macOS 27.2", "package.curl:  > 8.1", "memory.total_gb: 15.5 GB > 32.0 GB",
                 "package.curl: 8.1 > "
@@ -153,22 +154,22 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
-            const std::string a = R"("model":"SSD A","size_gb":500,"health":"good"})";
-            const std::string c = R"("model":"Disk C","size_gb":4000,"health":)";
-            b.disks(R"({"name":"sda",)" + a + R"(,{"name":"sdb",)" + c + R"("good"})");
-            b.disks(R"({"name":"sdb",)" + a + R"(,{"name":"sda",)" + c +
-                    R"("unknown","reason":"asleep"})"); // other letters after a restart
-            REQUIRE(b.changes().empty());
-            b.disks("");
-            b.disks(R"({"name":"sda",)" + a + R"(,{"name":"sdb",)" + c + R"("good"})");
-            b.disks(R"({"name":"sda",)" + a + R"(,{"name":"sdb",)" + c + R"("failing"})");
-            b.disks(
+            ChangesBench bench(url);
+            const std::string text = R"("model":"SSD A","size_gb":500,"health":"good"})";
+            const std::string otherText = R"("model":"Disk C","size_gb":4000,"health":)";
+            bench.disks(R"({"name":"sda",)" + text + R"(,{"name":"sdb",)" + otherText + R"("good"})");
+            bench.disks(R"({"name":"sdb",)" + text + R"(,{"name":"sda",)" + otherText +
+                        R"("unknown","reason":"asleep"})"); // other letters after a restart
+            REQUIRE(bench.changes().empty());
+            bench.disks("");
+            bench.disks(R"({"name":"sda",)" + text + R"(,{"name":"sdb",)" + otherText + R"("good"})");
+            bench.disks(R"({"name":"sda",)" + text + R"(,{"name":"sdb",)" + otherText + R"("failing"})");
+            bench.disks(
                 // nothing could be read: nothing is gone
                 R"({"name":"sda","size_gb":0,"health":"unknown","reason":"timeout"})");
-            b.disks(R"({"name":"sda",)" + a);
-            expect(b, Lines({ "disk.Disk C, 4000 GB: good > failing", "disk.Disk C, 4000 GB: failing > " }));
-            b.disks("");
+            bench.disks(R"({"name":"sda",)" + text);
+            expect(bench, Lines({ "disk.Disk C, 4000 GB: good > failing", "disk.Disk C, 4000 GB: failing > " }));
+            bench.disks("");
         }
     }
 
@@ -176,33 +177,33 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
+            ChangesBench bench(url);
             const auto say = [&](const std::string& list, const std::string& rest = {})
             {
-                const auto j = Json::parse(R"({"accounts":[)" + list + "]" + rest + "}");
-                REQUIRE(j);
-                b.send(Json().set("type", "accounts").set("machine", Store::kMachine).set("report", *j));
+                const auto parsed = Json::parse(R"({"accounts":[)" + list + "]" + rest + "}");
+                REQUIRE(parsed);
+                bench.send(Json().set("type", "accounts").set("machine", Store::kMachine).set("report", *parsed));
             };
 
             const std::string anna = R"({"name":"anna","enabled":"yes","admin":"yes"})";
             const std::string bob = R"({"name":"bob","enabled":"yes","admin":)";
-            b.state("");
+            bench.state("");
             say(anna + "," + bob + R"("no"})");
             say(anna + "," + bob + R"("yes"})");
             say(anna + "," + bob + R"("unknown"})"); // neither gone nor new
             say("", R"(,"reason":"permission")");
             say(anna + "," + bob + R"("no"})");
-            expect(b, Lines({ "admin.bob:  > yes", "admin.bob: yes > " }));
+            expect(bench, Lines({ "admin.bob:  > yes", "admin.bob: yes > " }));
             const auto machine = [&]
             {
-                return s_machine(b);
+                return s_machine(bench);
             };
 
             UPDRAFT_COMPARE(machine()["facts"]["accounts.admins"].asNumber(), 1.0);
             UPDRAFT_COMPARE(machine()["accounts"]["accounts"].size(), std::size_t(2));
-            b.send(Json().set("type", "accounts").set("machine", Store::kMachine)); // switched off: it is all gone
+            bench.send(Json().set("type", "accounts").set("machine", Store::kMachine)); // switched off: it is all gone
             REQUIRE(machine()["accounts"].isNull());
-            REQUIRE(b.changes().empty());
+            REQUIRE(bench.changes().empty());
         }
     }
 
@@ -212,10 +213,10 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
+            ChangesBench bench(url);
             const auto software = [&](const std::string& version)
             {
-                b.send(*Json::parse(
+                bench.send(*Json::parse(
                     R"({"type":"software","machine":")" + Store::kMachine +
                     R"(","catalog":1,"manager":"apt","packages":[{"id":"editor","kind":"system","version":")" +
                     version + R"(","by":"person"}]})"));
@@ -223,10 +224,10 @@ public:
 
             software("1");
             software("2");
-            expect(b, Lines({ "software.editor: 1 > 2" }));
-            b.facts(R"({"os.version":"Debian 12","package.nano.state":"installed","package.nano.version":"2"})");
+            expect(bench, Lines({ "software.editor: 1 > 2" }));
+            bench.facts(R"({"os.version":"Debian 12","package.nano.state":"installed","package.nano.version":"2"})");
             software("3");
-            expect(b, Lines({ "software.editor: 1 > 2" })); // the facts say it, once
+            expect(bench, Lines({ "software.editor: 1 > 2" })); // the facts say it, once
         }
     }
 
@@ -234,30 +235,31 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            ChangesBench b(url);
-            db::Transaction tx(*b.s.db);
+            ChangesBench bench(url);
+            db::Transaction tx(*bench.s.db);
 
             for (int i = 0; i < int(MachineChanges::kMostPerMachine) + 50; ++i)
             {
-                b.state(R"({"product":"acme","installed":"1.0.)" + std::to_string(i) + R"("})", {}, i < 100 ? 401 : 3);
+                bench.state(R"({"product":"acme","installed":"1.0.)" + std::to_string(i) + R"("})", {},
+                            i < 100 ? 401 : 3);
             }
 
             tx.commit();
             const auto count = [&]
             {
-                return b.s.db->queryRow("SELECT COUNT(*) FROM machine_changes")->integer(0);
+                return bench.s.db->queryRow("SELECT COUNT(*) FROM machine_changes")->integer(0);
             };
 
             UPDRAFT_COMPARE(count(), MachineChanges::kMostPerMachine);
-            REQUIRE(b.s.retention->policy().removesAnything());
+            REQUIRE(bench.s.retention->policy().removesAnything());
 
-            while (b.s.retention->step(b.s.now))
+            while (bench.s.retention->step(bench.s.now))
             {
             }
 
-            UPDRAFT_COMPARE(b.s.retention->counts().changes, std::int64_t(50));
+            UPDRAFT_COMPARE(bench.s.retention->counts().changes, std::int64_t(50));
             UPDRAFT_COMPARE(count(), MachineChanges::kMostPerMachine - 50);
-            REQUIRE(ForgottenMachines(*b.s.db).forget(Store::kMachine, b.s.now));
+            REQUIRE(ForgottenMachines(*bench.s.db).forget(Store::kMachine, bench.s.now));
             UPDRAFT_COMPARE(count(), std::int64_t(0));
         }
     }
@@ -281,24 +283,25 @@ public:
     void overTheApiAndTheCommandLine()
     {
         test::TempDir dir;
-        test::AccountsServer s(dir.filePath("fleet.sqlite"));
-        s.start();
-        s.add("vera", accounts::Role::Viewer);
-        const std::string vera = s.token("vera");
+        test::AccountsServer server(dir.filePath("fleet.sqlite"));
+        server.start();
+        server.add("vera", accounts::Role::Viewer);
+        const std::string vera = server.token("vera");
         const auto report = [&](const std::string& machine, const std::string& version)
         {
-            Json p = Json::Array{ Json().set("product", "acme").set("installed", version) };
-            UPDRAFT_COMPARE(s.call("POST", "/v1/report", "",
-                                   Json().set("reports", Json::Array
-                                   {
-                                       Json()
-                                           .set("type", "state")
-                                           .set("machine", machine)
-                                           .set("platform", "x")
-                                           .set("agent", "1.0.0")
-                                           .set("label", "=Lobby")
-                                           .set("products", std::move(p))
-                                   }))
+            Json array = Json::Array{ Json().set("product", "acme").set("installed", version) };
+            UPDRAFT_COMPARE(server
+                                .call("POST", "/v1/report", "",
+                                      Json().set("reports", Json::Array
+                                      {
+                                          Json()
+                                              .set("type", "state")
+                                              .set("machine", machine)
+                                              .set("platform", "x")
+                                              .set("agent", "1.0.0")
+                                              .set("label", "=Lobby")
+                                              .set("products", std::move(array))
+                                      }))
                                 .status,
                             200);
         };
@@ -309,33 +312,36 @@ public:
             report(Store::kOther, v);
         }
 
-        const auto all = s.call("GET", "/admin/changes", vera).body;
+        const auto all = server.call("GET", "/admin/changes", vera).body;
         UPDRAFT_COMPARE(all["changes"].size(), std::size_t(4));
         UPDRAFT_COMPARE(all["kept_days"].asInt(), std::int64_t(400));
-        const auto page = s.call("GET", "/admin/changes?limit=1&machine=" + Store::kMachine, vera).body;
+        const auto page = server.call("GET", "/admin/changes?limit=1&machine=" + Store::kMachine, vera).body;
         REQUIRE((page["changes"].size() == 1 && page["more"].asBool() &&
                  page["changes"][0]["after"].asString() == "1.2.0"));
-        const auto rest = s.call("GET",
-                                 "/admin/changes?machine=" + Store::kMachine +
-                                     "&before=" + std::to_string(page["changes"][0]["id"].asInt()),
-                                 vera)
+        const auto rest = server
+                              .call("GET",
+                                    "/admin/changes?machine=" + Store::kMachine +
+                                        "&before=" + std::to_string(page["changes"][0]["id"].asInt()),
+                                    vera)
                               .body;
         REQUIRE((rest["changes"].size() == 1 && !rest["more"].asBool() &&
                  rest["changes"][0]["before"].asString() == "1.0.0"));
 
         for (const char* bad : { "?limit=0", "?limit=1001", "?before=x", "?machine=%27" })
         {
-            UPDRAFT_COMPARE(s.call("GET", std::string("/admin/changes") + bad, vera).status, 400);
+            UPDRAFT_COMPARE(server.call("GET", std::string("/admin/changes") + bad, vera).status, 400);
         }
 
         const auto ctl = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(),
-                        { "fleet", "changes", "--server", s.base(), "--token-file", ::updraft::test::tokenFile(vera) });
-            test::Process p;
-            p.start(UPDRAFTCTL_EXE, args);
-            REQUIRE(p.waitForFinished(60000));
-            return std::pair(p.exitCode(), p.readAllStandardOutput() + p.readAllStandardError());
+            {
+                "fleet", "changes", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(vera)
+            });
+            test::Process process;
+            process.start(UPDRAFTCTL_EXE, args);
+            REQUIRE(process.waitForFinished(60000));
+            return std::pair(process.exitCode(), process.readAllStandardOutput() + process.readAllStandardError());
         };
 
         REQUIRE(Text::contains(ctl({ "--machine", Store::kMachine }).second, "=Lobby  acme: 1.1.0 to 1.2.0"));

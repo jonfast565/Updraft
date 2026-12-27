@@ -9,10 +9,10 @@ namespace updraft::fleet
 
 ScriptTemplate ScriptTemplate::make(const char* interpreter, const char* name, const char* body)
 {
-    const ScriptLanguageDef* d = ScriptLanguages::find(interpreter);
+    const ScriptLanguageDef* def = ScriptLanguages::find(interpreter);
     std::string text = body + 1; // each starts on its own line in the table
 
-    if (d->eol == ScriptLanguageDef::Eol::Crlf)
+    if (def->eol == ScriptLanguageDef::Eol::Crlf)
     {
         text = base::Text::replaceAll(text, "\n", "\r\n");
     }

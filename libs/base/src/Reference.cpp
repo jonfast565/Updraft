@@ -43,11 +43,11 @@ Reference Reference::split(std::string_view r)
         r = r.substr(0, hash);
     }
 
-    if (const auto q = r.find('?'); q != std::string_view::npos)
+    if (const auto found = r.find('?'); found != std::string_view::npos)
     {
         ref.hasQuery = true;
-        ref.query = r.substr(q + 1);
-        r = r.substr(0, q);
+        ref.query = r.substr(found + 1);
+        r = r.substr(0, found);
     }
 
     ref.path = r;

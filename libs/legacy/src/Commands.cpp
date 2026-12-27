@@ -84,12 +84,12 @@ void Commands::take(const Json& envelopes)
             return saved = m_save(&why);
         };
 
-        auto v = fleet::CommandDoor::admit(
+        auto admit = fleet::CommandDoor::admit(
             bytes, m_trust,
             { m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedByTwo, m_config.automation },
             &mine.used, &mine.usedByTwo, save);
 
-        if (!v.command)
+        if (!admit.command)
         {
             mine.open = open;
 
@@ -98,15 +98,15 @@ void Commands::take(const Json& envelopes)
                 return; // it comes again, and before the ones after it
             }
 
-            if (const auto r = m_door.refusal(v, m_machine, bytes, m_host.now()))
+            if (const auto refusal = m_door.refusal(admit, m_machine, bytes, m_host.now()))
             {
-                m_state.report(r->dump());
+                m_state.report(refusal->dump());
             }
 
             continue;
         }
 
-        m_waiting.push_back({ std::move(*v.command), std::move(v.approvedBy) });
+        m_waiting.push_back({ std::move(*admit.command), std::move(admit.approvedBy) });
     }
 }
 
@@ -149,19 +149,19 @@ void Commands::run(const Updates& updates)
     {
         m_seq = 0;
         Json result;
-        const Outcome o = obey(w, updates, &result);
+        const Outcome outcome = obey(w, updates, &result);
 
-        if (o.outcome.empty())
+        if (outcome.outcome.empty())
         {
             // this client is being replaced: the next one tells
             m_state.commands.replacing = w.command.id;
-            m_state.commands.replacingWith = o.code;
+            m_state.commands.replacingWith = outcome.code;
             std::string why;
             m_save(&why);
             continue;
         }
 
-        finish(w, o, std::move(result));
+        finish(w, outcome, std::move(result));
     }
 }
 
@@ -222,9 +222,9 @@ Commands::Outcome Commands::obey(Waiting& w, const Updates& updates, Json* resul
     case CommandAction::Desktop:
     {
         std::string said;
-        const Outcome o = updates.desktop(w.command, w.by, &said);
+        const Outcome outcome = updates.desktop(w.command, w.by, &said);
         put(w, "out", said + "\n");
-        return o;
+        return outcome;
     }
     default:
         return { "refused", kOldSystem };
@@ -306,20 +306,20 @@ std::string Commands::printed(const std::string& file, std::int64_t* bytes) cons
 
 Commands::Outcome Commands::script(const Waiting& w, Json* result)
 {
-    const fleet::Script& s = w.command.script;
+    const fleet::Script& script = w.command.script;
     std::string file;
     std::string why;
 
-    if (const std::string no = scriptRefusal(s, &file); !no.empty())
+    if (const std::string no = scriptRefusal(script, &file); !no.empty())
     {
         return { "refused", no };
     }
 
     const std::string work = m_host.paths().join(m_folder, "work");
     const std::string said = m_host.paths().join(work, "output.txt");
-    const std::string bytes = fileBytes(s.interpreter, s.body);
+    const std::string bytes = fileBytes(script.interpreter, script.body);
     m_host.working("Running a script by " + w.by.describe());
-    RunResult r;
+    RunResult runResult;
     m_host.remove(said);
     m_host.remove(file);
 
@@ -327,13 +327,13 @@ Commands::Outcome Commands::script(const Waiting& w, Json* result)
         Files::writePrivate(m_host, file, bytes, &why) &&
         Files::matches(m_host, file, std::int64_t(bytes.size()), Crypto::sha256Hex(bytes)))
     {
-        r = m_host.run(
+        runResult = m_host.run(
         {
             file,
             work,
             InstallerSpec::Type::Custom,
-            s.args,
-            s.timeoutSec,
+            script.args,
+            script.timeoutSec,
             std::int64_t(bytes.size()),
             false,
             {},
@@ -346,12 +346,12 @@ Commands::Outcome Commands::script(const Waiting& w, Json* result)
     const bool cut =
         std::size_t(count) > std::size_t(std::min(m_config.scripts.maxOutputKib, SealedOutput::kMaxKib)) * 1024;
 
-    if (!r.error.empty())
+    if (!runResult.error.empty())
     {
-        text += Charset::toUtf8(r.error, m_host.charset()) + "\n";
+        text += Charset::toUtf8(runResult.error, m_host.charset()) + "\n";
     }
 
-    if (r.end != RunResult::End::TimedOut)
+    if (runResult.end != RunResult::End::TimedOut)
     {
         m_host.remove(file);
     }
@@ -363,42 +363,47 @@ Commands::Outcome Commands::script(const Waiting& w, Json* result)
         put(w, "out", std::string_view(text).substr(at, SealedOutput::kChunkBytes));
     }
 
-    const bool ended = r.end == RunResult::End::Exited;
+    const bool ended = runResult.end == RunResult::End::Exited;
     Json checks = Json::Array{};
     bool pass = true;
 
-    for (const ScriptCheck& c : s.checks)
+    for (const ScriptCheck& c : script.checks)
     {
         const auto exists = [this](const std::string& path)
         {
             return Files::exists(m_host, path);
         };
 
-        const bool holds = c.holds(ended, r.exitCode, text, exists).value_or(false);
+        const bool holds = c.holds(ended, runResult.exitCode, text, exists).value_or(false);
         checks.push(Json().set("name", c.name).set("pass", holds));
         pass = pass && holds;
     }
 
-    const std::string code = r.end == RunResult::End::TimedOut ? "timeout"
-                             : !ended                          ? "start"
-                             : r.exitCode != 0                 ? "exit"
-                             : pass                            ? ""
-                                                               : "check";
+    const std::string code = runResult.end == RunResult::End::TimedOut ? "timeout"
+                             : !ended                                  ? "start"
+                             : runResult.exitCode != 0                 ? "exit"
+                             : pass                                    ? ""
+                                                                       : "check";
 
-    const Outcome o
+    const Outcome outcome
     {
         code.empty() ? "applied" : "failed",
         code
     };
 
     put(w, SealedOutput::kEnd,
-        Json().set("outcome", o.outcome).set("code", code).set("exit_code", r.exitCode).set("bytes", count).dump());
-    result->set("exit_code", r.exitCode)
-        .set("timed_out", r.end == RunResult::End::TimedOut)
+        Json()
+            .set("outcome", outcome.outcome)
+            .set("code", code)
+            .set("exit_code", runResult.exitCode)
+            .set("bytes", count)
+            .dump());
+    result->set("exit_code", runResult.exitCode)
+        .set("timed_out", runResult.end == RunResult::End::TimedOut)
         .set("bytes", count)
         .set("truncated", cut)
         .set("checks", std::move(checks));
-    return o;
+    return outcome;
 }
 
 bool Commands::keepTasks()
@@ -535,10 +540,10 @@ void Commands::runTask(const fleet::ScheduledTask& task)
 
     m_seq = 0;
     Json result;
-    const Outcome o = !m_config.report.commands    ? Outcome{ "refused", "commands-off" }
-                      : standing == Standing::Wait ? Outcome{ "refused", "certificate-ended" }
-                                                   : script(run, &result);
-    finish(run, o, std::move(result));
+    const Outcome outcome = !m_config.report.commands    ? Outcome{ "refused", "commands-off" }
+                            : standing == Standing::Wait ? Outcome{ "refused", "certificate-ended" }
+                                                         : script(run, &result);
+    finish(run, outcome, std::move(result));
 }
 
 Commands::Outcome Commands::message(const Waiting& w)
@@ -610,8 +615,8 @@ Commands::Outcome Commands::collect(const Waiting& w)
     const std::string& key = m_state.member.key;
     const auto sign = [&key](std::string_view text)
     {
-        const auto s = Signature::make(DocumentKind::Output, text, key);
-        return s ? s->signature : std::string();
+        const auto signature = Signature::make(DocumentKind::Output, text, key);
+        return signature ? signature->signature : std::string();
     };
 
     const std::string sealed =
@@ -649,8 +654,8 @@ void Commands::put(const Waiting& w, std::string_view stream, std::string_view t
     const std::string& key = m_state.member.key;
     const auto sign = [&key](std::string_view t)
     {
-        const auto s = Signature::make(DocumentKind::Output, t, key);
-        return s ? s->signature : std::string();
+        const auto signature = Signature::make(DocumentKind::Output, t, key);
+        return signature ? signature->signature : std::string();
     };
 
     const std::string sealed = SealedOutput::seal({ w.command.id, m_machine, ++m_seq }, stream, text, w.by.keys(), sign,

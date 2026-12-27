@@ -24,9 +24,9 @@ const std::string kAll =
 Macro parsed(const std::string& json)
 {
     std::string why;
-    const auto m = Macro::parse(json, &why);
-    REQUIRE_MESSAGE(m, why);
-    return *m;
+    const auto macro = Macro::parse(json, &why);
+    REQUIRE_MESSAGE(macro, why);
+    return *macro;
 }
 
 std::string text(const Macro& m)
@@ -42,25 +42,25 @@ public:
     // What was not edited comes out as it went in, to the last digit.
     void everyStepComesBack()
     {
-        Form f;
-        f.load(parsed(kAll));
-        UPDRAFT_COMPARE(f.whyNot(), QString());
-        UPDRAFT_COMPARE(text(*f.macro()), text(parsed(kAll)));
+        Form form;
+        form.load(parsed(kAll));
+        UPDRAFT_COMPARE(form.whyNot(), QString());
+        UPDRAFT_COMPARE(text(*form.macro()), text(parsed(kAll)));
 
-        for (int i = 0; i < f.steps()->count(); ++i)
+        for (int i = 0; i < form.steps()->count(); ++i)
         {
-            f.choose(i);
+            form.choose(i);
         }
 
-        UPDRAFT_COMPARE(text(*f.macro()), text(parsed(kAll)));
-        UPDRAFT_COMPARE(f.cell(0, "words"), QString("12.35 %, 42 % in 200 ms"));
-        UPDRAFT_COMPARE(f.cell(3, "words"), QString("Ctrl+Shift+P"));
-        REQUIRE(f.length().startsWith("9 steps, "));
+        UPDRAFT_COMPARE(text(*form.macro()), text(parsed(kAll)));
+        UPDRAFT_COMPARE(form.cell(0, "words"), QString("12.35 %, 42 % in 200 ms"));
+        UPDRAFT_COMPARE(form.cell(3, "words"), QString("Ctrl+Shift+P"));
+        REQUIRE(form.length().startsWith("9 steps, "));
     }
 
     void eachKindHasOnlyItsOwnFields()
     {
-        Form f;
+        Form form;
 
         const QList<QStringList> want
         {
@@ -94,116 +94,116 @@ public:
 
         for (int kind = MacroForm::Move; kind <= MacroForm::Drag; ++kind)
         {
-            f.add(kind);
-            UPDRAFT_COMPARE(f.kind(), kind);
-            UPDRAFT_COMPARE(f.fields(), want[kind]);
+            form.add(kind);
+            UPDRAFT_COMPARE(form.kind(), kind);
+            UPDRAFT_COMPARE(form.fields(), want[kind]);
         }
 
-        UPDRAFT_COMPARE(f.steps()->count(), 9);
+        UPDRAFT_COMPARE(form.steps()->count(), 9);
     }
 
     void aFieldSaysWhatIsWrongAsItIsEdited()
     {
-        Form f;
-        UPDRAFT_COMPARE(f.whyNot(), QString("Add a step, or record some."));
-        f.add(MacroForm::Move);
-        UPDRAFT_COMPARE(f.whyNot(), QString("Give the macro a name."));
-        f.setName("Open");
-        UPDRAFT_COMPARE(f.whyNot(), QString());
+        Form form;
+        UPDRAFT_COMPARE(form.whyNot(), QString("Add a step, or record some."));
+        form.add(MacroForm::Move);
+        UPDRAFT_COMPARE(form.whyNot(), QString("Give the macro a name."));
+        form.setName("Open");
+        UPDRAFT_COMPARE(form.whyNot(), QString());
 
         for (const char* bad : { "", "x", "101", "-1", "nan" })
         {
-            f.setNumber("x", bad);
-            UPDRAFT_COMPARE(f.problemOf("x"), QString("0 to 100."));
-            REQUIRE((!f.macro() && !f.cell(0, "problem").isEmpty()));
-            UPDRAFT_COMPARE(f.whyNot(), QString("Step 1 is not right yet."));
+            form.setNumber("x", bad);
+            UPDRAFT_COMPARE(form.problemOf("x"), QString("0 to 100."));
+            REQUIRE((!form.macro() && !form.cell(0, "problem").isEmpty()));
+            UPDRAFT_COMPARE(form.whyNot(), QString("Step 1 is not right yet."));
         }
 
-        f.setNumber("x", "12."); // on the way to 12.5: left as it was typed
-        UPDRAFT_COMPARE(f.numbers()->rows()[0].value("text").toString(), QString("12."));
-        f.setNumber("x", "12,5");
-        UPDRAFT_COMPARE(f.macro()->steps[0].x, 0.125);
-        f.setNumber("ms", "60001");
-        UPDRAFT_COMPARE(f.problemOf("ms"), QString("0 to 60000."));
-        f.setNumber("ms", "1.5");
-        REQUIRE(!f.problemOf("ms").isEmpty());
-        f.setNumber("ms", "60000");
-        UPDRAFT_COMPARE(f.whyNot(), QString());
-        f.setDisplay("16");
-        REQUIRE((!f.displayProblem().isEmpty() && !f.macro()));
-        f.setDisplay("0");
-        f.setRepeat("11"); // each field is right, but all of it takes too long
-        REQUIRE((f.repeatProblem().isEmpty() && !f.whyNot().isEmpty() && !f.macro()));
-        f.setRepeat("1");
-        f.setName(QString(81, 'x'));
-        REQUIRE((!f.nameProblem().isEmpty() && !f.macro()));
+        form.setNumber("x", "12."); // on the way to 12.5: left as it was typed
+        UPDRAFT_COMPARE(form.numbers()->rows()[0].value("text").toString(), QString("12."));
+        form.setNumber("x", "12,5");
+        UPDRAFT_COMPARE(form.macro()->steps[0].x, 0.125);
+        form.setNumber("ms", "60001");
+        UPDRAFT_COMPARE(form.problemOf("ms"), QString("0 to 60000."));
+        form.setNumber("ms", "1.5");
+        REQUIRE(!form.problemOf("ms").isEmpty());
+        form.setNumber("ms", "60000");
+        UPDRAFT_COMPARE(form.whyNot(), QString());
+        form.setDisplay("16");
+        REQUIRE((!form.displayProblem().isEmpty() && !form.macro()));
+        form.setDisplay("0");
+        form.setRepeat("11"); // each field is right, but all of it takes too long
+        REQUIRE((form.repeatProblem().isEmpty() && !form.whyNot().isEmpty() && !form.macro()));
+        form.setRepeat("1");
+        form.setName(QString(81, 'x'));
+        REQUIRE((!form.nameProblem().isEmpty() && !form.macro()));
     }
 
     void keysAndText()
     {
-        Form f;
-        f.setName("Keys");
-        f.add(MacroForm::Key);
-        UPDRAFT_COMPARE(f.keyProblem(), QString("Choose a key."));
-        f.setKey(int(MacroForm::keys().indexOf("S")));
-        f.toggleModifier(0);
-        UPDRAFT_COMPARE(f.keyText(), QString("Ctrl+S"));
-        UPDRAFT_COMPARE(f.held(), QList<int>{ 0 });
-        f.record("ctrl+shift+p");
-        UPDRAFT_COMPARE(f.keyText(), QString("Ctrl+Shift+P"));
-        UPDRAFT_COMPARE(f.whyNot(), QString());
-        f.add(MacroForm::Text);
-        REQUIRE(!f.textProblem().isEmpty());
-        f.setText("licence");
-        REQUIRE((f.textProblem().isEmpty() && f.macro()));
-        f.setText(QString(2001, 'x'));
-        REQUIRE((!f.textProblem().isEmpty() && !f.macro()));
-        f.remove();
-        f.add(MacroForm::Press);
-        f.record("ctrl+shift"); // a key by itself, whatever else was down
-        UPDRAFT_COMPARE(f.keyText(), QString("Shift"));
-        REQUIRE_MESSAGE(f.cell(1, "problem").contains("never released"), qPrintable(f.cell(1, "problem")));
-        REQUIRE(f.whyNot().startsWith("Step 2: "));
-        f.add(MacroForm::Release);
-        f.record("shift");
-        UPDRAFT_COMPARE(f.whyNot(), QString());
-        f.move(-1); // let go before it is pressed
-        REQUIRE(!f.whyNot().isEmpty());
+        Form form;
+        form.setName("Keys");
+        form.add(MacroForm::Key);
+        UPDRAFT_COMPARE(form.keyProblem(), QString("Choose a key."));
+        form.setKey(int(MacroForm::keys().indexOf("S")));
+        form.toggleModifier(0);
+        UPDRAFT_COMPARE(form.keyText(), QString("Ctrl+S"));
+        UPDRAFT_COMPARE(form.held(), QList<int>{ 0 });
+        form.record("ctrl+shift+p");
+        UPDRAFT_COMPARE(form.keyText(), QString("Ctrl+Shift+P"));
+        UPDRAFT_COMPARE(form.whyNot(), QString());
+        form.add(MacroForm::Text);
+        REQUIRE(!form.textProblem().isEmpty());
+        form.setText("licence");
+        REQUIRE((form.textProblem().isEmpty() && form.macro()));
+        form.setText(QString(2001, 'x'));
+        REQUIRE((!form.textProblem().isEmpty() && !form.macro()));
+        form.remove();
+        form.add(MacroForm::Press);
+        form.record("ctrl+shift"); // a key by itself, whatever else was down
+        UPDRAFT_COMPARE(form.keyText(), QString("Shift"));
+        REQUIRE_MESSAGE(form.cell(1, "problem").contains("never released"), qPrintable(form.cell(1, "problem")));
+        REQUIRE(form.whyNot().startsWith("Step 2: "));
+        form.add(MacroForm::Release);
+        form.record("shift");
+        UPDRAFT_COMPARE(form.whyNot(), QString());
+        form.move(-1); // let go before it is pressed
+        REQUIRE(!form.whyNot().isEmpty());
     }
 
     void theListIsPutInOrder()
     {
-        Form f;
-        f.load(parsed(R"({"name":"m","steps":[{"wait":1},{"wait":2},{"wait":3}]})"));
+        Form form;
+        form.load(parsed(R"({"name":"m","steps":[{"wait":1},{"wait":2},{"wait":3}]})"));
         const auto order = [&]
         {
             QString out;
 
-            for (int i = 0; i < f.steps()->count(); ++i)
+            for (int i = 0; i < form.steps()->count(); ++i)
             {
-                out += f.cell(i, "words").at(0);
+                out += form.cell(i, "words").at(0);
             }
 
             return out;
         };
 
-        f.choose(2);
-        REQUIRE((f.last() && !f.first()));
-        f.move(-1);
-        f.move(-1);
-        f.move(-1); // no further
+        form.choose(2);
+        REQUIRE((form.last() && !form.first()));
+        form.move(-1);
+        form.move(-1);
+        form.move(-1); // no further
         UPDRAFT_COMPARE(order(), QString("312"));
-        REQUIRE(f.first());
-        f.add(MacroForm::Wait); // after the chosen one, and chosen
+        REQUIRE(form.first());
+        form.add(MacroForm::Wait); // after the chosen one, and chosen
         UPDRAFT_COMPARE(order(), QString("3512"));
-        f.remove();
+        form.remove();
         UPDRAFT_COMPARE(order(), QString("312"));
-        UPDRAFT_COMPARE(f.chosen(), f.cell(1, "key"));
-        f.remove();
-        f.remove();
-        f.remove();
-        f.remove();
-        REQUIRE((f.steps()->count() == 0 && f.kind() == -1));
+        UPDRAFT_COMPARE(form.chosen(), form.cell(1, "key"));
+        form.remove();
+        form.remove();
+        form.remove();
+        form.remove();
+        REQUIRE((form.steps()->count() == 0 && form.kind() == -1));
     }
 
     void filesComeInAndGoOut()
@@ -213,7 +213,7 @@ public:
         const QString bad = dir.filePath("bad.json");
         QString next = good;
         QString offered;
-        Form f;
+        Form form;
         const auto pick = [&](bool save, const QString& name)
         {
             if (save)
@@ -224,33 +224,34 @@ public:
             return next;
         };
 
-        f.setPick(pick);
-        f.load(parsed(kAll));
-        f.save();
+        form.setPick(pick);
+        form.load(parsed(kAll));
+        form.save();
         UPDRAFT_COMPARE(offered, QString("Everything.json"));
-        Form g;
+        Form otherForm;
         const auto pickNext = [&](bool, const QString&)
         {
             return next;
         };
 
-        g.setPick(pickNext);
-        g.open();
-        UPDRAFT_COMPARE(text(*g.macro()), text(parsed(kAll)));
+        otherForm.setPick(pickNext);
+        otherForm.open();
+        UPDRAFT_COMPARE(text(*otherForm.macro()), text(parsed(kAll)));
         REQUIRE(base::Fs::writeFileAtomic(bad.toStdString(), R"({"name":"m","steps":[{"wait":-1}]})"));
         next = bad;
-        g.open();
-        REQUIRE_MESSAGE(g.problem().startsWith("That file can't be used: step 1: "), qPrintable(g.problem()));
-        UPDRAFT_COMPARE(text(*g.macro()), text(parsed(kAll))); // what was there stays
+        otherForm.open();
+        REQUIRE_MESSAGE(otherForm.problem().startsWith("That file can't be used: step 1: "),
+                        qPrintable(otherForm.problem()));
+        UPDRAFT_COMPARE(text(*otherForm.macro()), text(parsed(kAll))); // what was there stays
         next.clear();
-        g.open();
-        UPDRAFT_COMPARE(g.steps()->count(), 9);
+        otherForm.open();
+        UPDRAFT_COMPARE(otherForm.steps()->count(), 9);
     }
 
     void aCombinationIsHeardByPressingIt()
     {
-        QQuickWindow w;
-        fleet_ui::KeyRecorder rec(w.contentItem());
+        QQuickWindow window;
+        fleet_ui::KeyRecorder rec(window.contentItem());
         QStringList heard;
         const auto onHeard = [&](const QString& c)
         {
@@ -258,19 +259,19 @@ public:
         };
 
         QObject::connect(&rec, &fleet_ui::KeyRecorder::heard, onHeard);
-        w.show();
-        w.requestActivate();
-        UPDRAFT_TRY(w.isActive(), 5000);
-        QTest::keyClick(&w, Qt::Key_A);
+        window.show();
+        window.requestActivate();
+        UPDRAFT_TRY(window.isActive(), 5000);
+        QTest::keyClick(&window, Qt::Key_A);
         REQUIRE(heard.isEmpty());
         rec.setListening(true);
-        QTest::keyPress(&w, Qt::Key_Shift, Qt::ShiftModifier);
-        QTest::keyClick(&w, Qt::Key_P, Qt::ShiftModifier);
+        QTest::keyPress(&window, Qt::Key_Shift, Qt::ShiftModifier);
+        QTest::keyClick(&window, Qt::Key_P, Qt::ShiftModifier);
         UPDRAFT_COMPARE(heard, QStringList{ "shift+p" });
         REQUIRE(!rec.listening());
         rec.setListening(true);
-        QTest::keyPress(&w, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyRelease(&w, Qt::Key_Alt);
+        QTest::keyPress(&window, Qt::Key_Alt, Qt::AltModifier);
+        QTest::keyRelease(&window, Qt::Key_Alt);
         UPDRAFT_COMPARE(heard.last(), QString("alt"));
 
         for (const QString& c : heard)

@@ -23,12 +23,12 @@ namespace
 
 base::Process::Outcome answer(std::string out, int code = 0, std::string err = {})
 {
-    base::Process::Outcome o;
-    o.started = true;
-    o.exitCode = code;
-    o.output = std::move(out);
-    o.errorOutput = std::move(err);
-    return o;
+    base::Process::Outcome outcome;
+    outcome.started = true;
+    outcome.exitCode = code;
+    outcome.output = std::move(out);
+    outcome.errorOutput = std::move(err);
+    return outcome;
 }
 
 std::string info(const std::string& more = {}, const std::string& file = "/i/d.qcow2",
@@ -42,17 +42,17 @@ std::string info(const std::string& more = {}, const std::string& file = "/i/d.q
 
 VmCreate request(const std::string& dir)
 {
-    VmCreate c;
-    c.entry.name = "lab01";
-    c.entry.mac = "52:54:00:12:34:56";
-    c.entry.network = "lab";
-    c.entry.boot = "disk";
-    c.entry.spec = fleet::VmSpec{};
-    c.dir = dir;
-    c.disk = dir + "/lab01-disk";
-    c.network = { "nat", "shared", "user", "Lab", "shared", "nat", "vmbr0" };
-    REQUIRE(Fs::writeFileAtomic(c.disk, "the disk"));
-    return c;
+    VmCreate order;
+    order.entry.name = "lab01";
+    order.entry.mac = "52:54:00:12:34:56";
+    order.entry.network = "lab";
+    order.entry.boot = "disk";
+    order.entry.spec = fleet::VmSpec{};
+    order.dir = dir;
+    order.disk = dir + "/lab01-disk";
+    order.network = { "nat", "shared", "user", "Lab", "shared", "nat", "vmbr0" };
+    REQUIRE(Fs::writeFileAtomic(order.disk, "the disk"));
+    return order;
 }
 
 }
@@ -149,9 +149,10 @@ public:
         UPDRAFT_COMPARE(image.write("/i/e.qcow2", "qcow2", target, "vmdk", 20).code,
                         std::string("image-file")); // qemu-img speaks of another
         failing = "convert";
-        const auto p = image.write(file, "qcow2", target, "vmdk", 20);
-        UPDRAFT_COMPARE(p.code, std::string("tool"));
-        REQUIRE_MESSAGE((!Text::contains(p.detail, dir.path()) && !Text::contains(p.detail, "/i/")), p.detail);
+        const auto written = image.write(file, "qcow2", target, "vmdk", 20);
+        UPDRAFT_COMPARE(written.code, std::string("tool"));
+        REQUIRE_MESSAGE((!Text::contains(written.detail, dir.path()) && !Text::contains(written.detail, "/i/")),
+                        written.detail);
         REQUIRE(!Fs::existsAny(target));
         const auto runNothing = [](const std::string&, const std::vector<std::string>&)
         {
@@ -184,8 +185,8 @@ public:
         const auto make = [&](std::vector<std::string> a)
         {
             a.insert(a.begin(), { "create", "-q", "-f" });
-            const auto o = exec(tool, a);
-            REQUIRE_MESSAGE(o.ok(), (o.output + o.errorOutput));
+            const auto result = exec(tool, a);
+            REQUIRE_MESSAGE(result.ok(), (result.output + result.errorOutput));
         };
 
         make({ "raw", at("a.raw"), "8M" });
@@ -197,8 +198,8 @@ public:
 
             for (const std::string to : { "qcow2", "vmdk", "vdi" })
             {
-                const auto p = image.write(at("a." + format), format, at("out." + to), to, 1);
-                REQUIRE_MESSAGE(p.code.empty(), (format + " to " + to + ": " + p.detail));
+                const auto written = image.write(at("a." + format), format, at("out." + to), to, 1);
+                REQUIRE_MESSAGE(written.code.empty(), (format + " to " + to + ": " + written.detail));
                 REQUIRE(Text::contains(exec(tool, { "info", "--output=json", at("out." + to) }).output,
                                        "\"virtual-size\": 1073741824"));
             }
@@ -211,9 +212,9 @@ public:
 
         for (const std::string name : { "backed.qcow2", "outside.qcow2", "flat.vmdk", "child.vmdk" })
         {
-            const auto p = image.write(at(name), DiskImage::formatOf(name), at("out.x"), "qcow2", 1);
-            REQUIRE_MESSAGE((p.code == "image-file" && Text::contains(p.detail, "another file")),
-                            (name + ": " + p.detail));
+            const auto written = image.write(at(name), DiskImage::formatOf(name), at("out.x"), "qcow2", 1);
+            REQUIRE_MESSAGE((written.code == "image-file" && Text::contains(written.detail, "another file")),
+                            (name + ": " + written.detail));
         }
 
         UPDRAFT_COMPARE(image.write(at("a.raw"), "qcow2", at("out.x"), "qcow2", 1).code, std::string("image-file"));
@@ -234,7 +235,7 @@ public:
         for (const std::string which : { "fusion", "libvirt", "virtualbox" })
         {
             test::TempDir dir;
-            const VmCreate c = request(dir.path());
+            const VmCreate order = request(dir.path());
             std::vector<std::vector<std::string>> calls;
             const VmHost::Exec exec = [&](const std::string&, const std::vector<std::string>& a)
             {
@@ -268,7 +269,7 @@ public:
                 host = std::make_unique<VirtualBoxHost>("/v/VBoxManage", exec, exec, runNothing);
             }
 
-            (void)host->create(c);
+            (void)host->create(order);
             REQUIRE_MESSAGE(!done(calls, which == "virtualbox" ? "createmedium"
                                          : which == "fusion"   ? "Disk"
                                                                : "create"),
@@ -290,10 +291,10 @@ public:
         }
 
         test::TempDir dir;
-        VmCreate c = request(dir.path());
-        UPDRAFT_COMPARE(UtmHost::createValues(c).back(), c.disk);
-        c.disk.clear();
-        c.image = "/i/w.vhdx";
+        VmCreate order = request(dir.path());
+        UPDRAFT_COMPARE(UtmHost::createValues(order).back(), order.disk);
+        order.disk.clear();
+        order.image = "/i/w.vhdx";
         std::map<std::string, std::string> sent;
         const auto run = [&](const std::string&, const HyperVHost::Values& v)
         {
@@ -302,7 +303,7 @@ public:
         };
 
         HyperVHost hyperv(run);
-        (void)hyperv.create(c);
+        (void)hyperv.create(order);
         UPDRAFT_COMPARE(Fs::path(sent["IMAGE"]).filename().string(), std::string("w.vhdx"));
         REQUIRE((hyperv.diskFormat().empty() && Text::contains(HyperVHost::kCreate, "$image.ParentPath")));
     }

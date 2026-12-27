@@ -34,11 +34,11 @@ Publishing::Publishing(QObject* parent)
 void Publishing::setSettings(QSettings* settings)
 {
     m_settings = settings;
-    const auto o = base::Json::parse(settings->value(kSetting).toString().toStdString());
-    const auto d = o ? Destination::fromJson(*o) : std::nullopt;
-    m_to = d.value_or(Destination{});
+    const auto parsed = base::Json::parse(settings->value(kSetting).toString().toStdString());
+    const auto destination = parsed ? Destination::fromJson(*parsed) : std::nullopt;
+    m_to = destination.value_or(Destination{});
     m_to.server = m_server.toStdString();
-    m_chosen = d.has_value();
+    m_chosen = destination.has_value();
     emit changed();
 }
 

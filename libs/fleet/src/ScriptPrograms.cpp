@@ -90,17 +90,18 @@ std::vector<std::string> ScriptLanguages::folders(const Def& def, const std::str
 
 std::string ScriptLanguages::locate(std::string_view id, const std::string& os)
 {
-    const Def* d = find(id);
+    const Def* definition = find(id);
 
-    if (!d || !d->runsOn(os))
+    if (!definition || !definition->runsOn(os))
     {
         return {};
     }
 
     const bool windows = os == "windows";
     const std::string exe =
-        windows ? (d->windowsProgram.empty() ? d->program : d->windowsProgram) + ".exe" : d->program;
-    for (const std::string& dir : folders(*d, os))
+        windows ? (definition->windowsProgram.empty() ? definition->program : definition->windowsProgram) + ".exe"
+                : definition->program;
+    for (const std::string& dir : folders(*definition, os))
     {
         if (dir.empty())
         {
@@ -128,8 +129,8 @@ std::vector<std::string> ScriptLanguages::commandLine(std::string_view id, const
     }
 
     std::vector<std::string> line{ program };
-    const Def* d = find(id);
-    line.insert(line.end(), d->before.begin(), d->before.end());
+    const Def* definition = find(id);
+    line.insert(line.end(), definition->before.begin(), definition->before.end());
     line.push_back(file);
     return line;
 }

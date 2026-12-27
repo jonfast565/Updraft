@@ -10,14 +10,14 @@ using base::Json;
 
 AssignedRecord AssignedRecord::parse(std::string_view text)
 {
-    AssignedRecord r;
+    AssignedRecord record;
 
-    const Json o = Json::parse(text).value_or(Json());
-    for (const auto& [package, e] : o.object())
+    const Json parsed = Json::parse(text).value_or(Json());
+    for (const auto& [package, e] : parsed.object())
     {
         if (const auto number = e["number"].integer(); number && Grant::validId(package))
         {
-            r.m_entries[package] =
+            record.m_entries[package] =
             {
                 *number, int(e["tries"].asInt()), e["done"].asBool(),
                 base::Time::parseIso(e["last"].asString()).value_or(base::TimePoint{})
@@ -25,7 +25,7 @@ AssignedRecord AssignedRecord::parse(std::string_view text)
         }
     }
 
-    return r;
+    return record;
 }
 
 std::string AssignedRecord::dump() const
@@ -35,18 +35,18 @@ std::string AssignedRecord::dump() const
         return {};
     }
 
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     for (const auto& [package, e] : m_entries)
     {
-        o.set(package, Json()
-                           .set("number", e.number)
-                           .set("tries", e.tries)
-                           .set("done", e.done)
-                           .set("last", base::Time::toIso(e.last)));
+        object.set(package, Json()
+                                .set("number", e.number)
+                                .set("tries", e.tries)
+                                .set("done", e.done)
+                                .set("last", base::Time::toIso(e.last)));
     }
 
-    return o.dump();
+    return object.dump();
 }
 
 void AssignedRecord::keepOnly(const AssignedSoftware::Items& items)
@@ -67,17 +67,17 @@ AssignedRecord::Entry AssignedRecord::of(const std::string& package, const Item&
 
 bool AssignedRecord::due(const std::string& package, const Item& item, base::TimePoint now) const
 {
-    const Entry e = of(package, item);
-    const bool rests = e.tries > 0 && now >= e.last && now - e.last < kApart;
+    const Entry entry = of(package, item);
+    const bool rests = entry.tries > 0 && now >= entry.last && now - entry.last < kApart;
     return !rests && why(package, item).empty();
 }
 
 void AssignedRecord::trying(const std::string& package, const Item& item, base::TimePoint now)
 {
-    Entry e = of(package, item);
-    ++e.tries;
-    e.last = now;
-    m_entries[package] = e;
+    Entry entry = of(package, item);
+    ++entry.tries;
+    entry.last = now;
+    m_entries[package] = entry;
 }
 
 void AssignedRecord::here(const std::string& package, const Item& item)
@@ -87,14 +87,14 @@ void AssignedRecord::here(const std::string& package, const Item& item)
 
 std::string AssignedRecord::why(const std::string& package, const Item& item) const
 {
-    const Entry e = of(package, item);
+    const Entry entry = of(package, item);
 
-    if (e.done && !item.required)
+    if (entry.done && !item.required)
     {
         return "removed";
     }
 
-    return e.tries >= kTries ? "failed" : "";
+    return entry.tries >= kTries ? "failed" : "";
 }
 
 } // namespace updraft

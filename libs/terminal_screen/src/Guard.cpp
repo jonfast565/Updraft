@@ -181,11 +181,11 @@ bool Guard::bounded(std::string* parameters)
     std::size_t i = 0;
     std::size_t values = 1;
     std::size_t digits = 0;
-    const std::string& p = *parameters;
+    const std::string& text = *parameters;
 
-    for (; i < p.size() && p[i] >= '<' && p[i] <= '?'; ++i)
+    for (; i < text.size() && text[i] >= '<' && text[i] <= '?'; ++i)
     {
-        out += p[i];
+        out += text[i];
     }
 
     if (i > 1)
@@ -193,11 +193,11 @@ bool Guard::bounded(std::string* parameters)
         return false;
     }
 
-    for (; i < p.size() && (digit(p[i]) || p[i] == ';' || p[i] == ':'); ++i)
+    for (; i < text.size() && (digit(text[i]) || text[i] == ';' || text[i] == ':'); ++i)
     {
-        digits = digit(p[i]) ? digits + 1 : 0;
+        digits = digit(text[i]) ? digits + 1 : 0;
 
-        if (!digit(p[i]) && ++values > kMaxValues)
+        if (!digit(text[i]) && ++values > kMaxValues)
         {
             return false;
         }
@@ -208,11 +208,11 @@ bool Guard::bounded(std::string* parameters)
         }
         else
         {
-            out += p[i];
+            out += text[i];
         }
     }
 
-    const std::string rest = p.substr(i);
+    const std::string rest = text.substr(i);
 
     const auto matches = [](char c)
     {
@@ -230,8 +230,8 @@ bool Guard::bounded(std::string* parameters)
 
 void Guard::finishControl(char final)
 {
-    std::string p = std::move(m_sequence);
-    const bool good = !m_tooLong && bounded(&p);
+    std::string moved = std::move(m_sequence);
+    const bool good = !m_tooLong && bounded(&moved);
     begin(In::Text);
 
     if (!good)
@@ -241,16 +241,16 @@ void Guard::finishControl(char final)
 
     if (final != 'b')
     {
-        m_out += std::string{ kEscape, '[' } + p + final;
+        m_out += std::string{ kEscape, '[' } + moved + final;
         return;
     }
 
-    if (!std::ranges::all_of(p, digit))
+    if (!std::ranges::all_of(moved, digit))
     {
         return;
     }
 
-    const int times = std::min(m_last.empty() ? 0 : std::max(1, p.empty() ? 1 : std::stoi(p)), m_cols);
+    const int times = std::min(m_last.empty() ? 0 : std::max(1, moved.empty() ? 1 : std::stoi(moved)), m_cols);
     for (int i = 0; i < times; ++i)
     {
         m_out += m_last;
@@ -287,15 +287,15 @@ void Guard::string(char c)
 
 void Guard::finishString()
 {
-    const std::string s = m_in == In::Command ? std::move(m_sequence) : std::string();
+    const std::string text = m_in == In::Command ? std::move(m_sequence) : std::string();
     begin(In::Text);
 
-    if (s.size() < 2 || s[1] != ';' || (s[0] != '0' && s[0] != '2'))
+    if (text.size() < 2 || text[1] != ';' || (text[0] != '0' && text[0] != '2'))
     {
         return;
     }
 
-    m_title = s.substr(2);
+    m_title = text.substr(2);
     m_hasTitle = true;
 }
 

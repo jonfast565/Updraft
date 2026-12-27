@@ -117,14 +117,14 @@ RuleForm::RuleForm(QObject* parent)
 
 QString RuleForm::said(const std::string& why)
 {
-    QString s = QString::fromStdString(why);
+    QString text = QString::fromStdString(why);
 
-    if (!s.isEmpty())
+    if (!text.isEmpty())
     {
-        s = s.at(0).toUpper() + s.mid(1) + (s.endsWith(u'.') ? QString() : QStringLiteral("."));
+        text = text.at(0).toUpper() + text.mid(1) + (text.endsWith(u'.') ? QString() : QStringLiteral("."));
     }
 
-    return s;
+    return text;
 }
 
 QString RuleForm::idFrom(const QString& title)
@@ -327,13 +327,13 @@ std::optional<fleet::ResolvedField> RuleForm::field() const
 // Only the operators the fact takes, and its answers where they are known. An operator that came with the rule stays.
 void RuleForm::offerValues()
 {
-    const auto f = field();
+    const auto currentField = field();
     m_ops.clear();
 
     for (const auto& o : kOps)
     {
-        if (!f || o.op == RuleOp::Present || o.op == RuleOp::Absent ||
-            !RuleSchema::opText(f->field->type, o.op).empty() || (existing() && o.op == m_op))
+        if (!currentField || o.op == RuleOp::Present || o.op == RuleOp::Absent ||
+            !RuleSchema::opText(currentField->field->type, o.op).empty() || (existing() && o.op == m_op))
         {
             m_ops << o.op;
         }
@@ -346,14 +346,14 @@ void RuleForm::offerValues()
 
     m_values.clear();
 
-    if (f && f->field->type == FieldType::Bool)
+    if (currentField && currentField->field->type == FieldType::Bool)
     {
         m_values = QStringList{ QStringLiteral("true"), QStringLiteral("false") };
     }
 
-    if (f)
+    if (currentField)
     {
-        for (const std::string& c : f->field->choices)
+        for (const std::string& c : currentField->field->choices)
         {
             m_values << QString::fromStdString(c);
         }
@@ -378,20 +378,20 @@ void RuleForm::offerValues()
 
 bool RuleForm::fixedValues() const
 {
-    const auto f = field();
-    return f && (f->field->type == FieldType::Bool || !f->field->choices.empty());
+    const auto currentField = field();
+    return currentField && (currentField->field->type == FieldType::Bool || !currentField->field->choices.empty());
 }
 
 QString RuleForm::unit() const
 {
-    const auto f = field();
-    return f ? QString::fromStdString(f->field->baseUnit) : QString();
+    const auto currentField = field();
+    return currentField ? QString::fromStdString(currentField->field->baseUnit) : QString();
 }
 
 QString RuleForm::factAbout() const
 {
-    const auto f = field();
-    return f ? QString::fromStdString(f->field->description) : QString();
+    const auto currentField = field();
+    return currentField ? QString::fromStdString(currentField->field->description) : QString();
 }
 
 QStringList RuleForm::ops() const
@@ -550,8 +550,8 @@ QString RuleForm::valueProblem() const
         return {};
     }
 
-    const auto f = field();
-    const auto type = f ? f->field->type : FieldType::Text;
+    const auto currentField = field();
+    const auto type = currentField ? currentField->field->type : FieldType::Text;
     bool number = false;
     m_value.trimmed().toDouble(&number);
 
@@ -695,32 +695,33 @@ void RuleForm::judgeText()
         return;
     }
 
-    const auto r = fleet::RuleLanguage::parse(m_text.toStdString());
+    const auto parsed = fleet::RuleLanguage::parse(m_text.toStdString());
 
-    if (!r.ok())
+    if (!parsed.ok())
     {
-        const auto& e = r.errors.front();
-        m_textProblem = tr("Line %1, column %2: %3").arg(e.line).arg(e.column).arg(QString::fromStdString(e.message));
+        const auto& error = parsed.errors.front();
+        m_textProblem =
+            tr("Line %1, column %2: %3").arg(error.line).arg(error.column).arg(QString::fromStdString(error.message));
 
-        if (r.errors.size() > 1)
+        if (parsed.errors.size() > 1)
         {
-            m_textProblem += tr(" (and %1 more)").arg(r.errors.size() - 1);
+            m_textProblem += tr(" (and %1 more)").arg(parsed.errors.size() - 1);
         }
 
         return;
     }
 
-    if (r.rules.empty())
+    if (parsed.rules.empty())
     {
         return void(m_textProblem = tr("Write one rule: rule <id> \"name\": <condition>"));
     }
 
-    if (r.rules.size() != 1)
+    if (parsed.rules.size() != 1)
     {
-        return void(m_textProblem = tr("This editor takes one rule; found %1.").arg(r.rules.size()));
+        return void(m_textProblem = tr("This editor takes one rule; found %1.").arg(parsed.rules.size()));
     }
 
-    const QString id = QString::fromStdString(r.rules.front().id);
+    const QString id = QString::fromStdString(parsed.rules.front().id);
 
     if (existing() && id != m_locked)
     {
@@ -732,7 +733,7 @@ void RuleForm::judgeText()
         return void(m_textProblem = tr("There is already a rule with that id."));
     }
 
-    m_asText = QtJson::toQt(RuleParser::toJson(r.rules.front())).toObject();
+    m_asText = QtJson::toQt(RuleParser::toJson(parsed.rules.front())).toObject();
 }
 
 QStringList RuleForm::fixes() const
@@ -828,7 +829,7 @@ QJsonObject RuleForm::fixObject() const
 
     if (const auto op = fixOp())
     {
-        fleet::Packages p
+        fleet::Packages packages
         {
             *op,
             {}
@@ -836,10 +837,10 @@ QJsonObject RuleForm::fixObject() const
 
         if (fixTakesNames())
         {
-            p.packages = PushPlanner::packageRefs(m_packages.chosen().join(u' '));
+            packages.packages = PushPlanner::packageRefs(m_packages.chosen().join(u' '));
         }
 
-        return { { "packages", QtJson::toQt(fleet::Packages::toJson(p)) } };
+        return { { "packages", QtJson::toQt(fleet::Packages::toJson(packages)) } };
     }
 
     if (m_script.trimmed().isEmpty())
@@ -934,7 +935,7 @@ std::optional<QJsonObject> RuleForm::rule(QString* why) const
         return std::nullopt;
     };
 
-    QJsonObject o;
+    QJsonObject object;
 
     if (m_written == Text)
     {
@@ -948,53 +949,53 @@ std::optional<QJsonObject> RuleForm::rule(QString* why) const
             return no(tr("Write the rule."));
         }
 
-        o = m_asText;
+        object = m_asText;
     }
     else
     {
-        if (const QString p = fieldsProblem(); !p.isEmpty())
+        if (const QString text = fieldsProblem(); !text.isEmpty())
         {
-            return no(p);
+            return no(text);
         }
 
-        o = fields();
+        object = fields();
     }
 
-    if (const QString p = adviceProblem(); !p.isEmpty())
+    if (const QString text = adviceProblem(); !text.isEmpty())
     {
-        return no(p);
+        return no(text);
     }
 
     if (m_shown)
     {
-        o.insert(u"notice", m_advice.trimmed());
+        object.insert(u"notice", m_advice.trimmed());
     }
 
     if (const QJsonObject fix = fixObject(); !fix.isEmpty())
     {
-        o.insert(u"fix", fix);
+        object.insert(u"fix", fix);
     }
 
     std::string reason;
-    if (!RuleParser::fromJson(QtJson::fromQt(o), &reason))
+    if (!RuleParser::fromJson(QtJson::fromQt(object), &reason))
     {
         return no(tr("The fix: %1").arg(said(reason)));
     }
 
-    return o;
+    return object;
 }
 
 void RuleForm::save()
 {
     QString why;
-    const auto r = rule(&why);
+    const auto currentRule = rule(&why);
 
-    if (!r || !m_save)
+    if (!currentRule || !m_save)
     {
         return;
     }
 
-    m_refused = m_save(*r);
+    m_refused = m_save(*currentRule);
 
     if (!m_refused.isEmpty())
     {
@@ -1007,7 +1008,7 @@ void RuleForm::save()
 QJsonObject RuleForm::compose(const QString& id, const QString& title, const QString& fact, const QString& op,
                               const QString& value, const QString& group)
 {
-    QJsonObject o
+    QJsonObject object
     {
         {
             "id",
@@ -1029,30 +1030,30 @@ QJsonObject RuleForm::compose(const QString& id, const QString& title, const QSt
 
     if (op != u"present" && op != u"absent")
     {
-        const QString t = value.trimmed();
+        const QString trimmed = value.trimmed();
         bool num = false;
-        const double d = t.toDouble(&num);
+        const double d = trimmed.toDouble(&num);
         const bool version = op.startsWith(u"version_") || op.startsWith(u"package_");
-        if (!version && (t == u"true" || t == u"false"))
+        if (!version && (trimmed == u"true" || trimmed == u"false"))
         {
-            o["value"] = t == u"true";
+            object["value"] = trimmed == u"true";
         }
         else if (!version && num)
         {
-            o["value"] = d;
+            object["value"] = d;
         }
         else
         {
-            o["value"] = t;
+            object["value"] = trimmed;
         }
     }
 
     if (!group.isEmpty())
     {
-        o["host_group"] = group;
+        object["host_group"] = group;
     }
 
-    return o;
+    return object;
 }
 
 } // namespace updraft::fleet_ui

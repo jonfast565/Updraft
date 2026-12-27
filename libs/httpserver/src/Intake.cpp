@@ -54,10 +54,10 @@ void Intake::feed(const char* data, std::size_t size)
         m_whole = end == std::string::npos ? 0 : end + 4;
     }
 
-    Request r;
+    Request request;
 
     std::size_t body = 0;
-    switch (BeastRequest::parse(m_buf, m_opt.maxRequest, &r, nullptr, &body))
+    switch (BeastRequest::parse(m_buf, m_opt.maxRequest, &request, nullptr, &body))
     {
     case RequestParser::State::Incomplete:
         m_whole += m_whole > 0 ? body : 0;
@@ -72,10 +72,11 @@ void Intake::feed(const char* data, std::size_t size)
 
     m_done = true;
     m_buf.clear();
-    r.peer = m_peer;
-    r.client = m_opt.proxies.client(m_peer, r.header("x-forwarded-for"));
-    r.openBefore = m_opt.proxies.contains(m_peer) && base::Text::lower(r.header("x-forwarded-proto")) == "http";
-    m_handler(m_responder, r);
+    request.peer = m_peer;
+    request.client = m_opt.proxies.client(m_peer, request.header("x-forwarded-for"));
+    request.openBefore =
+        m_opt.proxies.contains(m_peer) && base::Text::lower(request.header("x-forwarded-proto")) == "http";
+    m_handler(m_responder, request);
 }
 
 } // namespace updraft::http

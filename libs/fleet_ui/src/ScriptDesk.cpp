@@ -24,9 +24,9 @@ ScriptDesk::ScriptDesk(QtFleetClient* client, Console console, const QString& dr
 
 void ScriptDesk::open(const QStringList& machines)
 {
-    if (Editor* e = m_editor ? m_editor() : nullptr)
+    if (Editor* editor = m_editor ? m_editor() : nullptr)
     {
-        e->show(machines);
+        editor->show(machines);
     }
 }
 
@@ -37,9 +37,9 @@ void ScriptDesk::openText(const Text& text, const QStringList& machines)
         return;
     }
 
-    if (Editor* e = m_editor ? m_editor() : nullptr)
+    if (Editor* editor = m_editor ? m_editor() : nullptr)
     {
-        e->openText(text, machines);
+        editor->openText(text, machines);
     }
 }
 
@@ -71,9 +71,9 @@ qint64 ScriptDesk::nextFloor() const
 
 void ScriptDesk::say(const From& from, const QString& text, Tone tone)
 {
-    if (const auto s = from.lock())
+    if (const auto held = from.lock())
     {
-        s->say(text, tone);
+        held->say(text, tone);
     }
     else
     {
@@ -95,9 +95,9 @@ void ScriptDesk::run(Seat& seat, bool again)
     }
 
     QString why;
-    auto r = seat.request(&why);
+    auto answer = seat.request(&why);
 
-    if (!r)
+    if (!answer)
     {
         m_console.notice(why, Tone::Danger);
         seat.say(why, Tone::Danger);
@@ -106,11 +106,11 @@ void ScriptDesk::run(Seat& seat, bool again)
 
     if (again)
     {
-        r->target = *seat.m_target;
+        answer->target = *seat.m_target;
     }
 
-    const auto trial =
-        PushPlanner::buildScript(r->script, r->target, QDateTime::currentDateTimeUtc(), nextFloor(), r->validMinutes);
+    const auto trial = PushPlanner::buildScript(answer->script, answer->target, QDateTime::currentDateTimeUtc(),
+                                                nextFloor(), answer->validMinutes);
     if (!trial.command)
     {
         why = QString::fromStdString(trial.error);
@@ -119,13 +119,13 @@ void ScriptDesk::run(Seat& seat, bool again)
         return;
     }
 
-    if (again && atOnce(seat, *r))
+    if (again && atOnce(seat, *answer))
     {
-        send(seat.m_self, *r, m_console.lastKey(), seat.m_to);
+        send(seat.m_self, *answer, m_console.lastKey(), seat.m_to);
         return;
     }
 
-    ask(seat.m_self, *r);
+    ask(seat.m_self, *answer);
 }
 
 void ScriptDesk::offer(const ScriptRunRequest& r)
@@ -139,15 +139,15 @@ void ScriptDesk::offer(const ScriptRunRequest& r)
 bool ScriptDesk::againAsks(const Seat& seat) const
 {
     QString why;
-    auto r = seat.m_target ? seat.request(&why) : std::nullopt;
+    auto answer = seat.m_target ? seat.request(&why) : std::nullopt;
 
-    if (!r)
+    if (!answer)
     {
         return true;
     }
 
-    r->target = *seat.m_target;
-    return !atOnce(seat, *r);
+    answer->target = *seat.m_target;
+    return !atOnce(seat, *answer);
 }
 
 void ScriptDesk::ask(const From& from, const ScriptRunRequest& r)
@@ -164,7 +164,7 @@ void ScriptDesk::ask(const From& from, const ScriptRunRequest& r)
         return;
     }
 
-    const Question q
+    const Question question
     {
         r,
         ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter)),
@@ -180,7 +180,7 @@ void ScriptDesk::ask(const From& from, const ScriptRunRequest& r)
         }
     };
 
-    m_askRun(q, std::move(onRunAnswered));
+    m_askRun(question, std::move(onRunAnswered));
 }
 
 void ScriptDesk::answered(const From& from, const ScriptRunRequest& r, const Confirmation& c)
@@ -256,30 +256,30 @@ void ScriptDesk::sent(const From& from, const ScriptRunRequest& r, const QString
         m_console.named(command, r.name);
     }
 
-    const auto s = from.lock();
+    const auto held = from.lock();
 
-    if (!s)
+    if (!held)
     {
         return;
     }
 
-    s->m_command = command;
-    s->m_runs.sent(command, r);
-    s->m_target = r.target;
-    s->m_to = to;
+    held->m_command = command;
+    held->m_runs.sent(command, r);
+    held->m_target = r.target;
+    held->m_to = to;
     const ScriptReach reach =
         ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter));
     const QString where = reach.machines() == 1 ? (reach.run + reach.offline + reach.cannot).first()
                                                 : QStringLiteral("%1 machines").arg(reach.machines());
-    s->sent(command, where);
+    held->sent(command, where);
 }
 
 void ScriptDesk::stageThis(Seat& seat)
 {
     QString why;
-    if (const auto r = seat.request(&why))
+    if (const auto answer = seat.request(&why))
     {
-        stage(seat.m_self, *r);
+        stage(seat.m_self, *answer);
     }
     else
     {
@@ -294,22 +294,22 @@ void ScriptDesk::stage(const From& from, const ScriptRunRequest& r)
         return;
     }
 
-    rollout::Plan p;
-    p.id = rollout::Plan::newId();
-    p.created = base::Time::now();
-    p.server = rollout::Plan::canonicalServer(m_client->server().toString().toStdString());
+    rollout::Plan plan;
+    plan.id = rollout::Plan::newId();
+    plan.created = base::Time::now();
+    plan.server = rollout::Plan::canonicalServer(m_client->server().toString().toStdString());
 
     for (const char* ring : { "5%", "25%", "everyone" })
     {
-        p.rings.push_back(*rollout::PlanCodec::ringFromText(ring));
+        plan.rings.push_back(*rollout::PlanCodec::ringFromText(ring));
     }
 
-    rollout::CommandChange c;
-    c.command.action = fleet::CommandAction::RunScript;
-    c.command.script = r.script;
-    c.validForMinutes = r.validMinutes;
-    p.command = std::move(c);
-    p.name = r.name.isEmpty() ? p.change() : r.name.left(100).toStdString();
+    rollout::CommandChange change;
+    change.command.action = fleet::CommandAction::RunScript;
+    change.command.script = r.script;
+    change.validForMinutes = r.validMinutes;
+    plan.command = std::move(change);
+    plan.name = r.name.isEmpty() ? plan.change() : r.name.left(100).toStdString();
     auto arch = [this, self = QPointer(this), from]
     {
         if (self)
@@ -319,7 +319,7 @@ void ScriptDesk::stage(const From& from, const ScriptRunRequest& r)
         }
     };
 
-    m_console.stage(p, std::move(arch));
+    m_console.stage(plan, std::move(arch));
 }
 
 void ScriptDesk::stop(const Seat& seat, bool everywhere, const QString& machine)
@@ -329,27 +329,27 @@ void ScriptDesk::stop(const Seat& seat, bool everywhere, const QString& machine)
         return;
     }
 
-    fleet::CommandTarget t;
+    fleet::CommandTarget target;
 
     if (everywhere && seat.m_target)
     {
-        t = *seat.m_target;
+        target = *seat.m_target;
     }
     else if (!machine.isEmpty())
     {
-        t.machines = { machine.toStdString() };
+        target.machines = { machine.toStdString() };
     }
 
-    const auto built = fleet::CommandBuilder::buildJob({ fleet::JobControl::Op::Stop, seat.m_command.toStdString() }, t,
-                                                       base::Time::now(), nextFloor(), 60);
+    const auto built = fleet::CommandBuilder::buildJob({ fleet::JobControl::Op::Stop, seat.m_command.toStdString() },
+                                                       target, base::Time::now(), nextFloor(), 60);
 
     if (built.command)
     {
         m_serial = built.command->serial;
     }
 
-    const QJsonObject m = m_client->machine(machine);
-    const QString name = m.isEmpty() ? machine.left(12) : MachinesModel::displayName(m);
+    const QJsonObject object = m_client->machine(machine);
+    const QString name = object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
     m_console.control(
         built, everywhere ? QStringLiteral("Stop the script (%1) on every machine it was sent to.").arg(seat.m_command)
                           : QStringLiteral("Stop the script (%1) on %2.").arg(seat.m_command, name));

@@ -20,15 +20,15 @@ bool NtWeb::there()
 std::unique_ptr<legacy::Stream> NtWeb::fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& own,
                                              int patience, legacy::Host::Answer* answer, std::string* why)
 {
-    const WinHttp* w = WinHttp::get();
+    const WinHttp* http = WinHttp::get();
 
-    if (!w)
+    if (!http)
     {
         *why = "this Windows cannot fetch that";
         return nullptr;
     }
 
-    auto request = std::make_unique<Request>(*w, file, own, patience);
+    auto request = std::make_unique<Request>(*http, file, own, patience);
 
     if (!request->ask(why))
     {

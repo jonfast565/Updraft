@@ -146,12 +146,12 @@ void ManageList::show()
     words.setCaseSensitivity(Qt::CaseInsensitive);
     const auto isBefore = [&](const Row* a, const Row* b)
     {
-        const QVariant x = a->sorted.value(m_sort);
-        const QVariant y = b->sorted.value(m_sort);
+        const QVariant value = a->sorted.value(m_sort);
+        const QVariant object = b->sorted.value(m_sort);
         const bool number = m_columns.value(m_sort).number;
-        const int order = !number                       ? words.compare(x.toString(), y.toString())
-                          : x.toDouble() < y.toDouble() ? -1
-                                                        : x.toDouble() > y.toDouble();
+        const int order = !number                                ? words.compare(value.toString(), object.toString())
+                          : value.toDouble() < object.toDouble() ? -1
+                                                                 : value.toDouble() > object.toDouble();
         return order != 0 ? (m_down ? order > 0 : order < 0) : words.compare(a->cells.value(0), b->cells.value(0)) < 0;
     };
 

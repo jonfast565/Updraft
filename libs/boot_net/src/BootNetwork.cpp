@@ -21,14 +21,14 @@ std::string BootNetwork::baseUrl() const
 
 bool BootNetwork::read(const Json& o, const std::string& prefix, BootNetwork* out, std::string* why)
 {
-    BootNetwork n;
+    BootNetwork network;
 
-    if (!Reader(o, prefix, &n, why).read())
+    if (!Reader(o, prefix, &network, why).read())
     {
         return false;
     }
 
-    *out = std::move(n);
+    *out = std::move(network);
     return true;
 }
 
@@ -43,7 +43,7 @@ std::vector<std::string> BootNetwork::keys()
 
 Json BootNetwork::toJson() const
 {
-    Json o = Json::Object();
+    Json object = Json::Object();
     Json pins = Json::Object();
     const auto hasDhcp = [this](const DhcpName& d)
     {
@@ -51,7 +51,7 @@ Json BootNetwork::toJson() const
     };
 
     const auto mode = std::find_if(std::begin(Reader::kDhcp), std::end(Reader::kDhcp), hasDhcp);
-    o.set("dhcp", mode->name)
+    object.set("dhcp", mode->name)
         .set("interface", interfaceName)
         .set("address", address)
         .set("serve_as", serveAs)
@@ -66,10 +66,12 @@ Json BootNetwork::toJson() const
             servers.push(d);
         }
 
-        o.set("dhcp_range", Json::Array{ rangeFirst, rangeLast }).set("router", router).set("dns", std::move(servers));
+        object.set("dhcp_range", Json::Array{ rangeFirst, rangeLast })
+            .set("router", router)
+            .set("dns", std::move(servers));
     }
 
-    o.set("lease_minutes", leaseMinutes).set("http_port", httpPort);
+    object.set("lease_minutes", leaseMinutes).set("http_port", httpPort);
 
     for (const auto& [key, file] :
          { std::pair{ "bios", &ipxeBios }, std::pair{ "efi", &ipxeEfi }, std::pair{ "arm64", &ipxeArm64 } })
@@ -83,7 +85,7 @@ Json BootNetwork::toJson() const
         pins.set(key, pin.set("name", file->name).set("sha256", file->sha256));
     }
 
-    return o.set("ipxe", std::move(pins));
+    return object.set("ipxe", std::move(pins));
 }
 
 } // namespace updraft::boot_net

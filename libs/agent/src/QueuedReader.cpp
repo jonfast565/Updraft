@@ -13,25 +13,26 @@ std::optional<QueuedFetch> QueuedReader::read(const base::Json& o)
         return std::nullopt;
     }
 
-    QueuedFetch q;
-    q.command = o["command"].asString();
-    q.fetch.name = o["name"].asString();
-    q.fetch.url = o["url"].asString();
-    q.fetch.sha256 = o["sha256"].asString();
-    q.fetch.size = o["size"].integer().value_or(0);
-    q.seq = o["seq"].integer().value_or(0);
+    QueuedFetch fetch;
+    fetch.command = o["command"].asString();
+    fetch.fetch.name = o["name"].asString();
+    fetch.fetch.url = o["url"].asString();
+    fetch.fetch.sha256 = o["sha256"].asString();
+    fetch.fetch.size = o["size"].integer().value_or(0);
+    fetch.seq = o["seq"].integer().value_or(0);
 
-    if (q.command.empty() || !fleet::Fetch::validName(q.fetch.name) || !fleet::Fetch::validUrl(q.fetch.url))
+    if (fetch.command.empty() || !fleet::Fetch::validName(fetch.fetch.name) || !fleet::Fetch::validUrl(fetch.fetch.url))
     {
         return std::nullopt;
     }
 
-    if (!hexHash(q.fetch.sha256) || q.fetch.size <= 0 || q.fetch.size > fleet::Fetch::kMaxSize || q.seq < 0)
+    if (!hexHash(fetch.fetch.sha256) || fetch.fetch.size <= 0 || fetch.fetch.size > fleet::Fetch::kMaxSize ||
+        fetch.seq < 0)
     {
         return std::nullopt;
     }
 
-    return q;
+    return fetch;
 }
 
 } // namespace updraft::agent

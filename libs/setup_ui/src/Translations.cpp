@@ -23,11 +23,11 @@ bool Translations::install(const QString& language)
     QString lang = (language.isEmpty() ? QLocale::system().name() : language).toLower().replace(u'-', u'_');
     for (;;)
     {
-        auto t = std::make_unique<QTranslator>();
-        if (t->load(QStringLiteral(":/updraft/i18n/setup_ui_%1.qm").arg(lang)))
+        auto translator = std::make_unique<QTranslator>();
+        if (translator->load(QStringLiteral(":/updraft/i18n/setup_ui_%1.qm").arg(lang)))
         {
-            QCoreApplication::installTranslator(t.get());
-            current = std::move(t);
+            QCoreApplication::installTranslator(translator.get());
+            current = std::move(translator);
             return true;
         }
 

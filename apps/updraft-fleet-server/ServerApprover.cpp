@@ -137,7 +137,7 @@ struct ServerApprover::Paper
 
 const ServerApprover::Paper& ServerApprover::Paper::policy()
 {
-    static const Paper p
+    static const Paper paper
     {
         DocumentKind::Policy,
         Right::kPolicy,
@@ -164,11 +164,11 @@ const ServerApprover::Paper& ServerApprover::Paper::policy()
                 return std::nullopt;
             }
 
-            Made m;
+            Made made;
             const auto changes = PolicyChanges::parse(list, why);
 
             if (!changes || !(*why = changes->unproven(trust, now)).empty() ||
-                !(*why = changes->apply(&*editor, &m.warnings)).empty())
+                !(*why = changes->apply(&*editor, &made.warnings)).empty())
             {
                 return std::nullopt;
             }
@@ -180,20 +180,20 @@ const ServerApprover::Paper& ServerApprover::Paper::policy()
                 return std::nullopt;
             }
 
-            m.json = done->json;
-            m.signature = done->signature;
-            m.serial = done->serial;
-            m.changes = changes->describe();
-            return m;
+            made.json = done->json;
+            made.signature = done->signature;
+            made.serial = done->serial;
+            made.changes = changes->describe();
+            return made;
         }
     };
 
-    return p;
+    return paper;
 }
 
 const ServerApprover::Paper& ServerApprover::Paper::catalog()
 {
-    static const Paper p
+    static const Paper paper
     {
         DocumentKind::Catalog,
         Right::kSoftware,
@@ -239,7 +239,7 @@ const ServerApprover::Paper& ServerApprover::Paper::catalog()
         }
     };
 
-    return p;
+    return paper;
 }
 
 void ServerApprover::tick(TimePoint now)
@@ -344,14 +344,14 @@ ServerApprover::Answer ServerApprover::replace(const std::string& newId, TimePoi
         return { 409, Json().set("message", "This server has no approver (--approve-as).") };
     }
 
-    Answer a = m_key.replace(newId, now);
+    Answer answer = m_key.replace(newId, now);
 
-    if (a.status == 200)
+    if (answer.status == 200)
     {
-        a.body.set("signer", state(now));
+        answer.body.set("signer", state(now));
     }
 
-    return a;
+    return answer;
 }
 
 std::optional<updraft::certs::Certificate> ServerApprover::own(TimePoint now) const
@@ -436,8 +436,8 @@ std::optional<std::string> ServerApprover::approveSettings(const updraft::Settin
 
 std::string ServerApprover::presentKey(TimePoint now) const
 {
-    const auto c = own(now);
-    return c ? c->key() : std::string();
+    const auto currentOwn = own(now);
+    return currentOwn ? currentOwn->key() : std::string();
 }
 
 std::string ServerApprover::agree(const std::string& mine, const std::string& theirs) const

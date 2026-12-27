@@ -90,23 +90,23 @@ public:
 
     void offlineClientReportsFailuresInsteadOfCrashing()
     {
-        AgentClient c(test::TestLoop::loop(), { "updraft-no-such-socket" });
-        c.setRetry(std::chrono::milliseconds(50));
+        AgentClient client(test::TestLoop::loop(), { "updraft-no-such-socket" });
+        client.setRetry(std::chrono::milliseconds(50));
         int failed = 0;
-        AgentClient::Listener l;
-        l.requestFailed = [&](const std::string&, const std::string&)
+        AgentClient::Listener listener;
+        listener.requestFailed = [&](const std::string&, const std::string&)
         {
             ++failed;
         };
 
-        c.setListener(l);
-        c.start();
-        c.checkNow();
+        client.setListener(listener);
+        client.start();
+        client.checkNow();
         UPDRAFT_COMPARE(failed, 1);
-        REQUIRE(!c.connected());
-        UPDRAFT_COMPARE(c.trayState(), TrayState::Offline);
+        REQUIRE(!client.connected());
+        UPDRAFT_COMPARE(client.trayState(), TrayState::Offline);
         test::Wait::wait(200); // retries must not crash or connect
-        REQUIRE(!c.connected());
+        REQUIRE(!client.connected());
     }
 
     // Against a server on the same loop: the client connects, fills its caches, follows events, and reconnects after
@@ -161,52 +161,53 @@ public:
         };
 
         listen();
-        AgentClient c(test::TestLoop::loop(), { name });
-        c.setRetry(std::chrono::milliseconds(50));
+        AgentClient client(test::TestLoop::loop(), { name });
+        client.setRetry(std::chrono::milliseconds(50));
         int connections = 0;
         int finished = 0;
         int products = 0;
         std::vector<std::string> failures;
-        AgentClient::Listener l;
-        l.connectionChanged = [&](bool on)
+        AgentClient::Listener listener;
+        listener.connectionChanged = [&](bool on)
         {
             connections += on ? 1 : -1;
         };
 
-        l.productsChanged = [&]
+        listener.productsChanged = [&]
         {
             ++products;
         };
 
-        l.jobFinished = [&](const Json& r)
+        listener.jobFinished = [&](const Json& r)
         {
             finished += r["ok"].asBool();
         };
 
-        l.requestFailed = [&](const std::string& m, const std::string& e)
+        listener.requestFailed = [&](const std::string& m, const std::string& e)
         {
             failures.push_back(m + ": " + e);
         };
 
-        c.setListener(l);
-        c.start();
-        UPDRAFT_TRY(c.connected() && c.jobs().size() == 1 && c.history().size() == 1 && products == 1, 5000);
-        UPDRAFT_COMPARE(c.trayState(), TrayState::UpdateAvailable);
-        c.cancel(7);
-        c.checkNow(); // not handled by this server: reported
+        client.setListener(listener);
+        client.start();
+        UPDRAFT_TRY(client.connected() && client.jobs().size() == 1 && client.history().size() == 1 && products == 1,
+                    5000);
+        UPDRAFT_COMPARE(client.trayState(), TrayState::UpdateAvailable);
+        client.cancel(7);
+        client.checkNow(); // not handled by this server: reported
         UPDRAFT_TRY(lastJob == 7 && failures.size() == 1, 5000);
         UPDRAFT_COMPARE(failures[0], std::string("checkNow: unknown method"));
 
         server->broadcast("jobProgress", parse(R"({"job":2,"progress":0.5,"elapsed":1.0})"));
-        UPDRAFT_TRY(c.progress()["job"].asInt() == 2, 5000);
+        UPDRAFT_TRY(client.progress()["job"].asInt() == 2, 5000);
         test::Wait::wait(30);
-        REQUIRE(c.progressNow()["elapsed"].asNumber() > 1.0); // moved on by the time since it came
+        REQUIRE(client.progressNow()["elapsed"].asNumber() > 1.0); // moved on by the time since it came
         server->broadcast("jobFinished", parse(R"({"job":2,"ok":true})"));
-        UPDRAFT_TRY(finished == 1 && c.progress().size() == 0, 5000);
+        UPDRAFT_TRY(finished == 1 && client.progress().size() == 0, 5000);
 
         // a longer history stays longer when an event has it read again
         UPDRAFT_COMPARE(asked, 200);
-        c.loadHistory(1000);
+        client.loadHistory(1000);
         UPDRAFT_TRY(asked == 1000, 5000);
         asked = 0;
         server->broadcast("log", Json::Object());
@@ -214,13 +215,13 @@ public:
 
         const int before = products;
         server.reset();
-        UPDRAFT_TRY(!c.connected() && connections == 0, 5000);
-        REQUIRE(
-            (c.products().size() == 0 && c.jobs().size() == 0 && c.history().size() == 0)); // nothing old stays on show
-        UPDRAFT_COMPARE(products, before + 1);                                              // and the views hear of it
-        UPDRAFT_COMPARE(c.trayState(), TrayState::Offline);
+        UPDRAFT_TRY(!client.connected() && connections == 0, 5000);
+        REQUIRE((client.products().size() == 0 && client.jobs().size() == 0 &&
+                 client.history().size() == 0)); // nothing old stays on show
+        UPDRAFT_COMPARE(products, before + 1);   // and the views hear of it
+        UPDRAFT_COMPARE(client.trayState(), TrayState::Offline);
         listen();
-        UPDRAFT_TRY(c.connected() && connections == 1, 5000);
+        UPDRAFT_TRY(client.connected() && connections == 1, 5000);
     }
 
     // A listener may destroy the client from inside a callback.
@@ -234,16 +235,16 @@ public:
 
         ipc::Server server(test::TestLoop::loop(), handler);
         REQUIRE(server.listen(name, false, nullptr));
-        auto c = std::make_unique<AgentClient>(test::TestLoop::loop(), std::vector<std::string>{ name });
-        AgentClient::Listener l;
-        l.connectionChanged = [&](bool)
+        auto client = std::make_unique<AgentClient>(test::TestLoop::loop(), std::vector<std::string>{ name });
+        AgentClient::Listener listener;
+        listener.connectionChanged = [&](bool)
         {
-            c.reset();
+            client.reset();
         };
 
-        c->setListener(l);
-        c->start();
-        REQUIRE(!c);
+        client->setListener(listener);
+        client->start();
+        REQUIRE(!client);
         test::Wait::wait(50); // nothing it had set up runs afterwards
     }
 };

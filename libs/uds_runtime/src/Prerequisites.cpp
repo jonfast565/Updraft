@@ -69,11 +69,11 @@ std::string osVersion(const Machine& m)
 {
     if (sandboxed(m))
     {
-        const Json f = fake(m);
-        const std::string v = f["os"]["version"].asString();
-        if (!v.empty())
+        const Json json = fake(m);
+        const std::string version = json["os"]["version"].asString();
+        if (!version.empty())
         {
-            return v;
+            return version;
         }
     }
 
@@ -94,14 +94,14 @@ std::string commandOutput(const Machine& m, const std::string& cmd)
 std::string registryValue(const Machine& m, const std::string& key, const std::string& name)
 {
     const auto reg = Registry::open(m.env.sys.sysRoot, nullptr);
-    RegValue v;
+    RegValue value;
 
-    if (!reg || !reg->get(key, name, &v))
+    if (!reg || !reg->get(key, name, &value))
     {
         return {};
     }
 
-    return v.data;
+    return value.data;
 }
 
 // Installed version of a runtime ("" = none). Known names have built-in detection; others use /detect.
@@ -112,11 +112,11 @@ std::string runtimeVersion(const Machine& m, const Req& r)
 
     if (sandboxed(m))
     {
-        const Json f = fake(m);
-        const Json& v = f["runtimes"][name];
-        if (v.isString())
+        const Json json = fake(m);
+        const Json& runtime = json["runtimes"][name];
+        if (runtime.isString())
         {
-            return v.asString();
+            return runtime.asString();
         }
     }
 
@@ -154,11 +154,11 @@ std::int64_t freeBytes(Machine& m, const std::string& dir)
 {
     if (sandboxed(m))
     {
-        const Json f = fake(m);
-        const Json& v = f["free_bytes"];
-        if (v.isNumber())
+        const Json json = fake(m);
+        const Json& currentFreeBytes = json["free_bytes"];
+        if (currentFreeBytes.isNumber())
         {
-            return std::int64_t(v.asNumber());
+            return std::int64_t(currentFreeBytes.asNumber());
         }
     }
 
@@ -221,10 +221,10 @@ std::int64_t memoryBytes(const Machine& m)
 {
     if (sandboxed(m))
     {
-        const Json f = fake(m);
-        if (const Json& v = f["memory_bytes"]; v.isNumber())
+        const Json currentFake = fake(m);
+        if (const Json& json = currentFake["memory_bytes"]; json.isNumber())
         {
-            return std::int64_t(v.asNumber());
+            return std::int64_t(json.asNumber());
         }
     }
 
@@ -293,8 +293,8 @@ void evaluateCheck(Machine& m, const Req& r, Status& st)
 {
     st.what = r.arg(0);
     // read-only (the compiler enforces it); run in dry-run mode so even a stray op changes nothing
-    const Flow f = m.runCallback(r.arg(0));
-    st.met = f == Flow::Next;
+    const Flow flow = m.runCallback(r.arg(0));
+    st.met = flow == Flow::Next;
     st.found = st.met ? "ok" : "refused";
 
     if (!st.met)
@@ -337,7 +337,7 @@ Status evaluate(Machine& m, const RequirementIR& ir)
         },
     };
 
-    const Req r
+    const Req req
     {
         ir
     };
@@ -347,7 +347,7 @@ Status evaluate(Machine& m, const RequirementIR& ir)
 
     if (const auto it = checks.find(ir.kind); it != checks.end())
     {
-        it->second(m, r, st);
+        it->second(m, req, st);
     }
 
     return st;
@@ -365,17 +365,17 @@ std::string installerFile(const Machine& m, const std::string& installer)
 // Sandbox: nothing runs; prereqs.json says how it went, and a success makes the runtime "installed".
 int fakeInstall(Machine& m, const Req& r)
 {
-    Json f = fake(m);
+    Json json = fake(m);
     const std::string name = r.arg(0);
-    const int code = int(f["installer_exit"][name].asNumber(0));
+    const int code = int(json["installer_exit"][name].asNumber(0));
     detail(m, "[sandbox] would run " + r.ir.installer + " " + r.ir.installerArgs);
 
     if (code == 0 || code == 3010 || code == 1641)
     {
-        Json rt = f["runtimes"].isObject() ? f["runtimes"] : Json(Json::Object{});
+        Json rt = json["runtimes"].isObject() ? json["runtimes"] : Json(Json::Object{});
         rt.set(name, r.arg(1, "1.0"));
-        f.set("runtimes", rt);
-        saveFake(m, f);
+        json.set("runtimes", rt);
+        saveFake(m, json);
     }
 
     return code;
@@ -384,15 +384,15 @@ int fakeInstall(Machine& m, const Req& r)
 bool realInstall(Machine& m, const Req& r, const std::string& file, int* code, std::string* err)
 {
     const std::string name = r.arg(0);
-    base::Process::Options o;
-    o.discardOutput = true;
-    o.timeoutMs = 30 * 60 * 1000;
-    o.cancelled = [&m]
+    base::Process::Options options;
+    options.discardOutput = true;
+    options.timeoutMs = 30 * 60 * 1000;
+    options.cancelled = [&m]
     {
         return m.host.cancelled();
     };
 
-    const auto run = base::Process::run(file, base::Process::splitCommand(r.ir.installerArgs), o);
+    const auto run = base::Process::run(file, base::Process::splitCommand(r.ir.installerArgs), options);
 
     if (!run.started)
     {
@@ -425,12 +425,12 @@ bool realInstall(Machine& m, const Req& r, const std::string& file, int* code, s
 // Runs a bundled prerequisite installer. Exit 0 = done; 3010/1641 = done, restart needed.
 bool runInstaller(Machine& m, const RequirementIR& ir, std::string* err)
 {
-    const Req r
+    const Req req
     {
         ir
     };
 
-    const std::string name = r.arg(0);
+    const std::string name = req.arg(0);
     const std::string file = installerFile(m, ir.installer);
 
     if (file.empty())
@@ -449,9 +449,9 @@ bool runInstaller(Machine& m, const RequirementIR& ir, std::string* err)
 
     if (sandboxed(m))
     {
-        code = fakeInstall(m, r);
+        code = fakeInstall(m, req);
     }
-    else if (!realInstall(m, r, file, &code, err))
+    else if (!realInstall(m, req, file, &code, err))
     {
         return false;
     }
@@ -501,20 +501,20 @@ Flow ensureRequirements(Machine& m)
 
     for (const RequirementIR& r : m.prog.requirements)
     {
-        Status s = evaluate(m, r);
+        Status status = evaluate(m, r);
         at.file = r.file;
         at.line = r.line;
 
-        if (s.met)
+        if (status.met)
         {
-            detail(m, "Requirement: " + s.what + " (" + s.found + ")");
+            detail(m, "Requirement: " + status.what + " (" + status.found + ")");
             continue;
         }
 
-        if (s.willInstall && !m.opt.dryRun)
+        if (status.willInstall && !m.opt.dryRun)
         {
-            m.host.prerequisite(s.what);
-            detail(m, "Installing prerequisite " + s.what);
+            m.host.prerequisite(status.what);
+            detail(m, "Installing prerequisite " + status.what);
 
             std::string err;
             if (!runInstaller(m, r, &err))
@@ -523,23 +523,23 @@ Flow ensureRequirements(Machine& m)
                 return Flow::Fail;
             }
 
-            s = evaluate(m, r);
+            status = evaluate(m, r);
 
-            if (s.met)
+            if (status.met)
             {
-                detail(m, "Requirement: " + s.what + " (" + s.found + ")");
+                detail(m, "Requirement: " + status.what + " (" + status.found + ")");
                 continue;
             }
 
-            s.message = s.what + " is still missing after running its installer.";
+            status.message = status.what + " is still missing after running its installer.";
         }
-        else if (s.willInstall)
+        else if (status.willInstall)
         {
-            detail(m, "[dry-run] would install prerequisite " + s.what);
+            detail(m, "[dry-run] would install prerequisite " + status.what);
             continue;
         }
 
-        missing.push_back(s.message);
+        missing.push_back(status.message);
     }
 
     if (missing.empty())

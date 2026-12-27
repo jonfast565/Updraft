@@ -99,17 +99,19 @@ std::string AlertSender::deliver(const Job& j)
 
     const auto most =
         j.waitedFor ? std::min<std::chrono::milliseconds>(m_opt.timeout, std::chrono::seconds(12)) : m_opt.timeout;
-    const auto& m = j.to.mail;
+    const auto& otherMail = j.to.mail;
     using Security = mail::Smtp::Security;
-    const Security how = m.security == "tls"    ? Security::Tls
-                         : m.security == "none" ? Security::None
-                                                : Security::StartTls;
+    const Security how = otherMail.security == "tls"    ? Security::Tls
+                         : otherMail.security == "none" ? Security::None
+                                                        : Security::StartTls;
     const auto body = [this]
     {
         return stopping();
     };
 
-    return mail::Smtp::send({ m.server, m.port, how, m.user, m.password, m_opt.caFile, most }, j.mail, body);
+    return mail::Smtp::send(
+        { otherMail.server, otherMail.port, how, otherMail.user, otherMail.password, m_opt.caFile, most }, j.mail,
+        body);
 }
 
 std::string AlertSender::post(const Job& j)
@@ -117,7 +119,7 @@ std::string AlertSender::post(const Job& j)
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
 
-    if (const auto u = base::Url::parse(j.to.webhook.url); u && u->scheme() == "http")
+    if (const auto url = base::Url::parse(j.to.webhook.url); url && url->scheme() == "http")
     {
         const auto resolver = [](const std::string&)
         {
@@ -133,24 +135,24 @@ std::string AlertSender::post(const Job& j)
     }
 
     std::string why = "stopped";
-    Webhook::Options o;
-    o.url = j.to.webhook.url;
-    o.secret = j.to.webhook.secret;
-    o.attempts = 1;
-    o.timeout = std::min<std::chrono::milliseconds>(m_opt.timeout, o.timeout);
-    o.dropped = [&](const std::string& reason)
+    Webhook::Options options;
+    options.url = j.to.webhook.url;
+    options.secret = j.to.webhook.secret;
+    options.attempts = 1;
+    options.timeout = std::min<std::chrono::milliseconds>(m_opt.timeout, options.timeout);
+    options.dropped = [&](const std::string& reason)
     {
         why = reason;
         loop.stop();
     };
 
-    o.delivered = [&]
+    options.delivered = [&]
     {
         why.clear();
         loop.stop();
     };
 
-    Webhook hook(loop, http, std::move(o));
+    Webhook hook(loop, http, std::move(options));
     io::Timer look(loop); // whether the server ends
     const auto check = [&]
     {

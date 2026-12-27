@@ -7,41 +7,41 @@ namespace updraft::setup_ui
 
 QString FinishPage::happened() const
 {
-    const uds::RunResult& r = m_run->result();
+    const uds::RunResult& result = m_run->result();
 
-    if (r.ok)
+    if (result.ok)
     {
         return QObject::tr("The operation completed successfully.");
     }
 
-    if (r.cancelled && r.rolledBack)
+    if (result.cancelled && result.rolledBack)
     {
         return QObject::tr("The operation was cancelled and changes were rolled back.");
     }
 
-    if (r.cancelled)
+    if (result.cancelled)
     {
         return QObject::tr("The operation was cancelled. Some changes may remain.");
     }
 
     return QObject::tr("The operation failed: %1\n%2")
-        .arg(SetupWords::q(r.error),
-             r.rolledBack ? QObject::tr("All changes were rolled back.") : QObject::tr("Some changes may remain."));
+        .arg(SetupWords::q(result.error), result.rolledBack ? QObject::tr("All changes were rolled back.")
+                                                            : QObject::tr("Some changes may remain."));
 }
 
 QString FinishPage::text() const
 {
-    const uds::RunResult& r = m_run->result();
+    const uds::RunResult& result = m_run->result();
     QStringList all{ happened() };
 
-    if (r.rebootRequired)
+    if (result.rebootRequired)
     {
         all << QObject::tr("Restart your computer to finish removing files that were in use.");
     }
 
-    if (!r.warnings.empty())
+    if (!result.warnings.empty())
     {
-        all << SetupWords::q(base::Text::join(r.warnings, "\n"));
+        all << SetupWords::q(base::Text::join(result.warnings, "\n"));
     }
 
     if (offersDefaultApps())

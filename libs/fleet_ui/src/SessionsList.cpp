@@ -82,18 +82,18 @@ void SessionsList::show(const QJsonArray& sessions)
 
     for (const QJsonValue& v : sessions)
     {
-        const QJsonObject s = v.toObject();
-        const bool mine = s.value(u"current").toBool();
-        const QString client = s.value(u"client").toString();
+        const QJsonObject object = v.toObject();
+        const bool mine = object.value(u"current").toBool();
+        const QString client = object.value(u"client").toString();
         const QString name = client.isEmpty() ? tr("Unknown program") : client;
 
         QStringList line
         {
-            tr("From %1").arg(s.value(u"address").toString()), tr("used %1").arg(ago(s.value(u"last_used"))),
-            tr("signed in %1").arg(ago(s.value(u"created")))
+            tr("From %1").arg(object.value(u"address").toString()), tr("used %1").arg(ago(object.value(u"last_used"))),
+            tr("signed in %1").arg(ago(object.value(u"created")))
         };
 
-        if (s.value(u"method").toString() == u"sso")
+        if (object.value(u"method").toString() == u"sso")
         {
             line << tr("company sign-in");
         }
@@ -102,7 +102,7 @@ void SessionsList::show(const QJsonArray& sessions)
         {
             {
                 "key",
-                s.value(u"id").toString()
+                object.value(u"id").toString()
             },
             {
                 "text",

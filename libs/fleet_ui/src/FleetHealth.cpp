@@ -15,9 +15,9 @@ int FleetHealth::compliantMachines(const QJsonArray& machines)
 
     for (const QJsonValue& v : machines)
     {
-        const QJsonObject c = v.toObject().value(u"compliance").toObject();
-        if (c.value(u"rate").toDouble(-1) >= 0 && c.value(u"fail").toInt() == 0 && c.value(u"unknown").toInt() == 0 &&
-            c.value(u"excepted").toInt() == 0)
+        const QJsonObject object = v.toObject().value(u"compliance").toObject();
+        if (object.value(u"rate").toDouble(-1) >= 0 && object.value(u"fail").toInt() == 0 &&
+            object.value(u"unknown").toInt() == 0 && object.value(u"excepted").toInt() == 0)
         {
             ++n;
         }
@@ -32,16 +32,16 @@ QList<FleetHealth::Attention> FleetHealth::attention(const QJsonArray& machines,
 
     for (const QJsonValue& v : machines)
     {
-        const QJsonObject m = v.toObject();
-        const QString presence = m.value(u"presence").toString();
-        const QJsonObject c = m.value(u"compliance").toObject();
+        const QJsonObject object = v.toObject();
+        const QString presence = object.value(u"presence").toString();
+        const QJsonObject value = object.value(u"compliance").toObject();
         const QString since =
-            MachinesModel::relativeTime(QDateTime::fromString(m.value(u"last_seen").toString(), Qt::ISODate), now);
+            MachinesModel::relativeTime(QDateTime::fromString(object.value(u"last_seen").toString(), Qt::ISODate), now);
 
-        Attention a
+        Attention attention
         {
-            m.value(u"id").toString(),
-            MachinesModel::displayName(m),
+            object.value(u"id").toString(),
+            MachinesModel::displayName(object),
             presence,
             {},
             0
@@ -49,28 +49,28 @@ QList<FleetHealth::Attention> FleetHealth::attention(const QJsonArray& machines,
 
         if (presence == u"Offline")
         {
-            a.severity = 4;
-            a.reason = QStringLiteral("Offline, last seen %1").arg(since.toLower());
+            attention.severity = 4;
+            attention.reason = QStringLiteral("Offline, last seen %1").arg(since.toLower());
         }
         else if (presence == u"Stale")
         {
-            a.severity = 3;
-            a.reason = QStringLiteral("No report since %1").arg(since.toLower());
+            attention.severity = 3;
+            attention.reason = QStringLiteral("No report since %1").arg(since.toLower());
         }
-        else if (c.value(u"fail").toInt() > 0)
+        else if (value.value(u"fail").toInt() > 0)
         {
-            a.severity = 2;
-            a.reason = QStringLiteral("%1 compliance rule(s) failing").arg(c.value(u"fail").toInt());
+            attention.severity = 2;
+            attention.reason = QStringLiteral("%1 compliance rule(s) failing").arg(value.value(u"fail").toInt());
         }
-        else if (c.value(u"unknown").toInt() > 0)
+        else if (value.value(u"unknown").toInt() > 0)
         {
-            a.severity = 1;
-            a.reason = QStringLiteral("%1 compliance rule(s) unknown").arg(c.value(u"unknown").toInt());
+            attention.severity = 1;
+            attention.reason = QStringLiteral("%1 compliance rule(s) unknown").arg(value.value(u"unknown").toInt());
         }
 
-        if (a.severity > 0)
+        if (attention.severity > 0)
         {
-            out << a;
+            out << attention;
         }
     }
 

@@ -37,29 +37,29 @@ BundleReader::Bundle BundleReader::open(std::string_view base64, std::string_vie
         return no("The files did not arrive whole.");
     }
 
-    const auto o = SealedFiles::open(command, machine, *sealed, mySecret);
+    const auto files = SealedFiles::open(command, machine, *sealed, mySecret);
 
-    if (!o)
+    if (!files)
     {
         return no(
             "This key does not open the files (it takes a key that approved the command), or they did not arrive whole.");
     }
 
-    if (!machineKeys.empty() && !o->from(machineKeys))
+    if (!machineKeys.empty() && !files->from(machineKeys))
     {
         return no("These files are not from that machine: its key did not sign them.");
     }
 
-    Bundle b = read(o->archive, command, machine);
-    b.unchecked = machineKeys.empty();
-    return b;
+    Bundle bundle = read(files->archive, command, machine);
+    bundle.unchecked = machineKeys.empty();
+    return bundle;
 }
 
 BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string_view command, std::string_view machine)
 {
-    Bundle b;
+    Bundle bundle;
 
-    if (std::string why = unpack(compressed, &b.tar); !why.empty())
+    if (std::string why = unpack(compressed, &bundle.tar); !why.empty())
     {
         return no(std::move(why));
     }
@@ -68,8 +68,8 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
     std::string bad;
     bool first = true;
     bool inList = false;
-    pkg::TarReader::Handler h;
-    h.onEntry = [&](const pkg::TarEntry& e)
+    pkg::TarReader::Handler handler;
+    handler.onEntry = [&](const pkg::TarEntry& e)
     {
         inList = first && e.path == BundlePack::kList;
 
@@ -80,14 +80,14 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
 
         if (!first)
         {
-            b.files.push_back(e.path);
+            bundle.files.push_back(e.path);
         }
 
         first = false;
         return bad.empty();
     };
 
-    h.onData = [&](const char* d, std::int64_t n)
+    handler.onData = [&](const char* d, std::int64_t n)
     {
         if (inList)
         {
@@ -97,13 +97,13 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
         return true;
     };
 
-    h.onEntryEnd = []
+    handler.onEntryEnd = []
     {
         return true;
     };
 
-    pkg::TarReader reader(std::move(h));
-    const auto err = reader.feed(b.tar.data(), std::int64_t(b.tar.size()));
+    pkg::TarReader reader(std::move(handler));
+    const auto err = reader.feed(bundle.tar.data(), std::int64_t(bundle.tar.size()));
 
     if (!bad.empty())
     {
@@ -115,26 +115,26 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
         return no("The archive is damaged.");
     }
 
-    if (std::string why = checkList(list, command, machine, b.files); !why.empty())
+    if (std::string why = checkList(list, command, machine, bundle.files); !why.empty())
     {
         return no(std::move(why));
     }
 
-    return b;
+    return bundle;
 }
 
 std::string BundleReader::content(const Bundle& b, const std::string& path)
 {
     std::string out;
     bool wanted = false;
-    pkg::TarReader::Handler h;
-    h.onEntry = [&](const pkg::TarEntry& e)
+    pkg::TarReader::Handler handler;
+    handler.onEntry = [&](const pkg::TarEntry& e)
     {
         wanted = e.path == path;
         return true;
     };
 
-    h.onData = [&](const char* d, std::int64_t n)
+    handler.onData = [&](const char* d, std::int64_t n)
     {
         if (wanted)
         {
@@ -144,12 +144,12 @@ std::string BundleReader::content(const Bundle& b, const std::string& path)
         return true;
     };
 
-    h.onEntryEnd = []
+    handler.onEntryEnd = []
     {
         return true;
     };
 
-    pkg::TarReader reader(std::move(h));
+    pkg::TarReader reader(std::move(handler));
     return reader.feed(b.tar.data(), std::int64_t(b.tar.size())) || reader.finish() ? std::string() : out;
 }
 
@@ -202,21 +202,21 @@ bool BundleReader::plainPath(const std::string& p)
 std::string BundleReader::checkList(const std::string& json, std::string_view command, std::string_view machine,
                                     const std::vector<std::string>& files)
 {
-    const auto o = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!o || !o->isObject() || (*o)["v"].asInt() != 1)
+    if (!parsed || !parsed->isObject() || (*parsed)["v"].asInt() != 1)
     {
         return "The archive has no list of its files.";
     }
 
-    if ((*o)["command"].asString() != command || (*o)["machine"].asString() != machine)
+    if ((*parsed)["command"].asString() != command || (*parsed)["machine"].asString() != machine)
     {
         return "These files belong to another command or machine.";
     }
 
     std::vector<std::string> listed;
 
-    for (const Json& e : (*o)["entries"].array())
+    for (const Json& e : (*parsed)["entries"].array())
     {
         for (const Json& f : e["files"].array())
         {

@@ -20,72 +20,72 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            const Fleet f(url);
+            const Fleet fleet(url);
             const auto ask = [&]
             {
-                return f.machines->machines(f.now);
+                return fleet.machines->machines(fleet.now);
             };
 
-            const Json all = *Json::parse(f.timed("machines", ask));
+            const Json all = *Json::parse(fleet.timed("machines", ask));
             CHECK(all["machines"].size() == std::size_t(Fleet::kMachines));
             const auto listCommands = [&]
             {
-                return f.queue->list(f.now);
+                return fleet.queue->list(fleet.now);
             };
 
-            const Json commands = *Json::parse(f.timed("commands", listCommands));
+            const Json commands = *Json::parse(fleet.timed("commands", listCommands));
             const auto listCompliance = [&]
             {
-                return f.machines->compliance(f.now);
+                return fleet.machines->compliance(fleet.now);
             };
 
-            f.timed("compliance", listCompliance);
+            fleet.timed("compliance", listCompliance);
             const auto listJobs = [&]
             {
-                return f.queue->jobs({});
+                return fleet.queue->jobs({});
             };
 
-            f.timed("jobs", listJobs);
+            fleet.timed("jobs", listJobs);
             const auto listJobsOfOne = [&]
             {
-                return f.queue->jobs(Fleet::id(300));
+                return fleet.queue->jobs(Fleet::id(300));
             };
 
-            f.timed("jobs-of-one", listJobsOfOne);
+            fleet.timed("jobs-of-one", listJobsOfOne);
             const auto buildSummary = [&]
             {
-                return FleetSummary(*f.db).build({}, f.now);
+                return FleetSummary(*fleet.db).build({}, fleet.now);
             };
 
-            f.timed("fleet", buildSummary);
+            fleet.timed("fleet", buildSummary);
             const auto listKnown = [&]
             {
-                Json o = Json::Array{};
+                Json array = Json::Array{};
 
-                for (const auto& id : f.machines->known())
+                for (const auto& id : fleet.machines->known())
                 {
-                    o.push(id);
+                    array.push(id);
                 }
 
-                return o;
+                return array;
             };
 
-            f.timed("known", listKnown);
-            countsHold(f, commands);
+            fleet.timed("known", listKnown);
+            countsHold(fleet, commands);
 
             for (const int n : { 0, 11, 95, 300, 999 })
             {
                 const auto readMachine = [&]
                 {
-                    return f.machines->machine(Fleet::id(n), f.now);
+                    return fleet.machines->machine(Fleet::id(n), fleet.now);
                 };
 
-                const Json one = *Json::parse(f.timed(("machine-" + std::to_string(n)).c_str(), readMachine));
+                const Json one = *Json::parse(fleet.timed(("machine-" + std::to_string(n)).c_str(), readMachine));
                 CHECK(one["compliance"] == all["machines"].array()[std::size_t(n)]["compliance"]);
                 CHECK(one["products"] == all["machines"].array()[std::size_t(n)]["products"]);
             }
 
-            CHECK(f.machines->machine("nobody", f.now).isNull());
+            CHECK(fleet.machines->machine("nobody", fleet.now).isNull());
         }
     }
 
@@ -93,8 +93,8 @@ public:
     // tables say.
     void aLookAtTheAlertsIsShort()
     {
-        const Fleet f("sqlite::memory:");
-        AlertStore store(*f.db);
+        const Fleet otherFleet("sqlite::memory:");
+        AlertStore store(*otherFleet.db);
         fleet::AlertSettings set;
         set.contact = { true, 30, "" };
 
@@ -103,15 +103,15 @@ public:
             set.rules.push_back({ "rule-" + std::to_string(r), 0 });
         }
 
-        REQUIRE(store.save(set, "alice", f.now));
+        REQUIRE(store.save(set, "alice", otherFleet.now));
         const auto neverConnected = [](const std::string&)
         {
             return false;
         };
 
         const auto ignoreChange = [] {};
-        AlertDesk desk(*f.db, *f.machines, *f.audit, { neverConnected, ignoreChange, {} });
-        REQUIRE(desk.open(f.now));
+        AlertDesk desk(*otherFleet.db, *otherFleet.machines, *otherFleet.audit, { neverConnected, ignoreChange, {} });
+        REQUIRE(desk.open(otherFleet.now));
         const auto timed = [&](const char* name, base::TimePoint at)
         {
             const auto from = std::chrono::steady_clock::now();
@@ -127,10 +127,10 @@ public:
             return ms;
         };
 
-        timed("alerts-first", f.now + std::chrono::minutes(1));
+        timed("alerts-first", otherFleet.now + std::chrono::minutes(1));
         std::size_t failing = 0;
 
-        for (const auto& [machine, findings] : f.machines->findings({}, f.now))
+        for (const auto& [machine, findings] : otherFleet.machines->findings({}, otherFleet.now))
         {
             for (const auto& one : findings)
             {
@@ -143,8 +143,8 @@ public:
 
         for (int i = 2; i < 6; ++i)
         {
-            desk.heard(Fleet::id(i), f.now);
-            most = std::max(most, timed("alerts-quiet", f.now + std::chrono::minutes(i)));
+            desk.heard(Fleet::id(i), otherFleet.now);
+            most = std::max(most, timed("alerts-quiet", otherFleet.now + std::chrono::minutes(i)));
         }
 
         CHECK_MESSAGE(most < 1000, most);

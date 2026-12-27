@@ -232,10 +232,10 @@ void RightsForm::setPlace(int at)
 // One that takes another's place gets that one's rights, kind and name.
 QString RightsForm::takes() const
 {
-    const Account* a = replaced();
-    return a ? tr("It gets the rights of %1: %2.")
-                   .arg(q(a->name()), a->may.empty() ? tr("nothing") : FleetTrust::mayText(*a))
-             : QString();
+    const Account* account = replaced();
+    return account ? tr("It gets the rights of %1: %2.")
+                         .arg(q(account->name()), account->may.empty() ? tr("nothing") : FleetTrust::mayText(*account))
+                   : QString();
 }
 
 std::vector<std::string> RightsForm::sorted(std::vector<std::string> a)
@@ -365,15 +365,15 @@ QString RightsForm::whyNot() const
 // A right this version does not know has no box, and stays as it is.
 void RightsForm::toggle(const QString& right)
 {
-    const std::string r = right.toStdString();
-    const auto it = std::ranges::find(m_may, r);
+    const std::string text = right.toStdString();
+    const auto it = std::ranges::find(m_may, text);
     if (it != m_may.end())
     {
         m_may.erase(it);
     }
     else
     {
-        m_may.push_back(r);
+        m_may.push_back(text);
     }
 
     show();

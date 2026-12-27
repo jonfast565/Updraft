@@ -15,8 +15,8 @@ using base::XmlElement;
 
 std::string PackageFacts::attribute(const XmlElement& e, const char* name)
 {
-    const std::string* v = e.attribute(name);
-    return v ? base::Text::trimmedUnicode(*v) : std::string();
+    const std::string* attribute = e.attribute(name);
+    return attribute ? base::Text::trimmedUnicode(*attribute) : std::string();
 }
 
 PackageFacts PackageFacts::read(const std::string& pkg)
@@ -44,20 +44,20 @@ PackageFacts PackageFacts::read(const std::string& pkg)
 
 PackageFacts PackageFacts::parse(std::string_view distribution, std::string_view packageInfo)
 {
-    PackageFacts f;
+    PackageFacts facts;
     XmlElement root;
     std::string why;
 
     if (!packageInfo.empty() && base::Xml::read(packageInfo, &root, &why) && root.name == "pkg-info")
     {
-        f.version = attribute(root, "version");
+        facts.version = attribute(root, "version");
     }
 
     root = {};
 
     if (distribution.empty() || !base::Xml::read(distribution, &root, &why))
     {
-        return f;
+        return facts;
     }
 
     std::string ofPart;
@@ -66,12 +66,12 @@ PackageFacts PackageFacts::parse(std::string_view distribution, std::string_view
     {
         if (e.name == "title")
         {
-            f.name = base::Text::trimmedUnicode(e.text);
+            facts.name = base::Text::trimmedUnicode(e.text);
         }
 
-        if (e.name == "product" && f.version.empty())
+        if (e.name == "product" && facts.version.empty())
         {
-            f.version = attribute(e, "version");
+            facts.version = attribute(e, "version");
         }
 
         if (e.name == "pkg-ref" && ofPart.empty())
@@ -80,12 +80,12 @@ PackageFacts PackageFacts::parse(std::string_view distribution, std::string_view
         }
     }
 
-    if (f.version.empty() && ofPart != "0")
+    if (facts.version.empty() && ofPart != "0")
     {
-        f.version = ofPart;
+        facts.version = ofPart;
     }
 
-    return f;
+    return facts;
 }
 
 } // namespace updraft::packager

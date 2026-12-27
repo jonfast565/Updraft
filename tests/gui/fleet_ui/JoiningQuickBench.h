@@ -124,8 +124,8 @@ struct JoiningQuickBench : test::ApprovalBench
 
     QString standing(const std::string& id) const
     {
-        const auto* m = core.joinDesk()->find(q(id));
-        return m ? core.joinDesk()->standing(*m) : QString();
+        const auto* found = core.joinDesk()->find(q(id));
+        return found ? core.joinDesk()->standing(*found) : QString();
     }
 
     void choose(const std::string& id) const
@@ -136,8 +136,8 @@ struct JoiningQuickBench : test::ApprovalBench
 
     static QVariant cell(RowsModel* rows, const QString& key, const QString& role)
     {
-        const int r = rows->rowOf(key);
-        return r < 0 ? QVariant() : rows->rows()[r].value(role);
+        const int row = rows->rowOf(key);
+        return row < 0 ? QVariant() : rows->rows()[row].value(role);
     }
 
     QString setting(const char* path, const char* role) const

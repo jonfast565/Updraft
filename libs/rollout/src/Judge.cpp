@@ -56,28 +56,28 @@ void Judge::tally(const Observation& o, Verdict* v)
             continue;
         }
 
-        RingState& s = v->rings[std::size_t(a.ring)];
-        s.healthy += a.outcome == Answer::Outcome::Healthy;
-        s.failed += a.outcome == Answer::Outcome::Failed;
-        s.refused += a.outcome == Answer::Outcome::Refused;
-        s.waiting += a.outcome == Answer::Outcome::Waiting;
+        RingState& state = v->rings[std::size_t(a.ring)];
+        state.healthy += a.outcome == Answer::Outcome::Healthy;
+        state.failed += a.outcome == Answer::Outcome::Failed;
+        state.refused += a.outcome == Answer::Outcome::Refused;
+        state.waiting += a.outcome == Answer::Outcome::Waiting;
     }
 
     for (int i = 0; i <= v->current; ++i)
     {
-        RingState& s = v->rings[std::size_t(i)];
+        RingState& state = v->rings[std::size_t(i)];
         const int reach = std::size_t(i) < o.reach.size() ? o.reach[std::size_t(i)] : -1;
-        s.waitingKnown = reach >= 0;
-        s.waitingEstimate = reach >= 0 && i == v->current && o.reachEstimate;
-        s.waiting = std::max(s.waiting, reach - s.healthy - s.failed - s.refused);
-        s.state = State::Passed;
+        state.waitingKnown = reach >= 0;
+        state.waitingEstimate = reach >= 0 && i == v->current && o.reachEstimate;
+        state.waiting = std::max(state.waiting, reach - state.healthy - state.failed - state.refused);
+        state.state = State::Passed;
     }
 }
 
 // The failures an override accepted no longer count against that ring, but one more makes the whole rate count again.
 bool Judge::tripped(const Plan& p, int ring, const RingState& s)
 {
-    const GuardRail& g = p.rings[std::size_t(ring)].guard;
+    const GuardRail& rail = p.rings[std::size_t(ring)].guard;
     int accepted = 0;
 
     for (const ApprovedRing& r : p.approvedRings)
@@ -88,12 +88,12 @@ bool Judge::tripped(const Plan& p, int ring, const RingState& s)
         }
     }
 
-    if (s.answers() < g.minResults || s.failed <= accepted)
+    if (s.answers() < rail.minResults || s.failed <= accepted)
     {
         return false;
     }
 
-    return std::int64_t(s.failed) * 100 > std::int64_t(g.maxFailurePercent) * s.answers();
+    return std::int64_t(s.failed) * 100 > std::int64_t(rail.maxFailurePercent) * s.answers();
 }
 
 std::string Judge::haltText(const Plan& p, int ring, const RingState& s)
@@ -131,21 +131,21 @@ std::optional<base::TimePoint> Judge::judgedSince(const Plan& p, int ring, const
 
 std::string Judge::waitingText(const Plan& p, const Verdict& v)
 {
-    const RingState& s = v.rings[std::size_t(v.current)];
-    const ApprovedRing& r = p.approvedRings[std::size_t(v.current)];
+    const RingState& state = v.rings[std::size_t(v.current)];
+    const ApprovedRing& ring = p.approvedRings[std::size_t(v.current)];
     const int need = p.rings[std::size_t(v.current)].guard.minResults;
     const std::string name = p.ringName(v.current);
 
-    if (p.command && r.sends.empty())
+    if (p.command && ring.sends.empty())
     {
         return name + " added no machines, so there is nothing to judge it by.";
     }
 
-    std::string text = name + " has " + std::to_string(s.answers()) + " of the " + std::to_string(need) +
+    std::string text = name + " has " + std::to_string(state.answers()) + " of the " + std::to_string(need) +
                        " results it needs before it is judged.";
 
-    const int most = s.answers() + s.waiting;
-    if (s.waitingKnown && !s.waitingEstimate && most < need)
+    const int most = state.answers() + state.waiting;
+    if (state.waitingKnown && !state.waitingEstimate && most < need)
     {
         text += " Only " + std::to_string(most) + " of its machines can still answer.";
     }
@@ -155,12 +155,12 @@ std::string Judge::waitingText(const Plan& p, const Verdict& v)
 
 void Judge::judgeCurrent(const Plan& p, const Observation& o, Verdict* v)
 {
-    RingState& s = v->rings[std::size_t(v->current)];
+    RingState& state = v->rings[std::size_t(v->current)];
     const auto since = judgedSince(p, v->current, o);
 
     if (!since)
     {
-        s.state = State::Waiting;
+        state.state = State::Waiting;
         v->phase = Phase::Waiting;
         v->reason = waitingText(p, *v);
         return;
@@ -171,8 +171,8 @@ void Judge::judgeCurrent(const Plan& p, const Observation& o, Verdict* v)
     const seconds healthy = std::max(seconds(0), std::chrono::duration_cast<seconds>(o.now - *since));
     if (healthy < soak)
     {
-        s.state = State::Soaking;
-        s.left = v->left = soak - healthy;
+        state.state = State::Soaking;
+        state.left = v->left = soak - healthy;
         v->phase = Phase::Soaking;
         v->reason = p.ringName(v->current) + " is within its guard rail and must stay so for another " +
                     duration(v->left) + ".";
@@ -187,36 +187,37 @@ void Judge::judgeCurrent(const Plan& p, const Observation& o, Verdict* v)
 
 Verdict Judge::evaluate(const Plan& p, const Observation& o)
 {
-    Verdict v;
-    v.rings.resize(p.rings.size());
-    v.current = int(p.approvedRings.size()) - 1;
-    v.next = p.approvedRings.size() < p.rings.size() ? v.current + 1 : -1;
+    Verdict verdict;
+    verdict.rings.resize(p.rings.size());
+    verdict.current = int(p.approvedRings.size()) - 1;
+    verdict.next = p.approvedRings.size() < p.rings.size() ? verdict.current + 1 : -1;
 
-    if (v.next >= 0)
+    if (verdict.next >= 0)
     {
-        v.rings[std::size_t(v.next)].state = State::Next;
+        verdict.rings[std::size_t(verdict.next)].state = State::Next;
     }
 
-    if (v.current < 0)
+    if (verdict.current < 0)
     {
-        v.reason = "Nothing is approved yet. " + p.ringName(0) + " can be approved.";
-        return v;
+        verdict.reason = "Nothing is approved yet. " + p.ringName(0) + " can be approved.";
+        return verdict;
     }
 
-    tally(o, &v);
+    tally(o, &verdict);
 
     if (p.finished)
     {
-        v.phase = Phase::Done;
-        v.reason = "Every ring was approved and stayed within its guard rail. A finished rollout is no longer watched.";
-        return v;
+        verdict.phase = Phase::Done;
+        verdict.reason =
+            "Every ring was approved and stayed within its guard rail. A finished rollout is no longer watched.";
+        return verdict;
     }
 
     int bad = p.halt ? p.halt->ring : -1;
 
-    for (int i = 0; bad < 0 && i <= v.current; ++i)
+    for (int i = 0; bad < 0 && i <= verdict.current; ++i)
     {
-        if (tripped(p, i, v.rings[std::size_t(i)]))
+        if (tripped(p, i, verdict.rings[std::size_t(i)]))
         {
             bad = i;
         }
@@ -224,16 +225,16 @@ Verdict Judge::evaluate(const Plan& p, const Observation& o)
 
     if (bad < 0)
     {
-        judgeCurrent(p, o, &v);
-        return v;
+        judgeCurrent(p, o, &verdict);
+        return verdict;
     }
 
-    v.phase = Phase::Halted;
-    v.haltedRing = bad;
-    v.newHalt = !p.halt;
-    v.rings[std::size_t(bad)].state = State::Halted;
-    v.reason = p.halt ? p.halt->reason : haltText(p, bad, v.rings[std::size_t(bad)]);
-    return v;
+    verdict.phase = Phase::Halted;
+    verdict.haltedRing = bad;
+    verdict.newHalt = !p.halt;
+    verdict.rings[std::size_t(bad)].state = State::Halted;
+    verdict.reason = p.halt ? p.halt->reason : haltText(p, bad, verdict.rings[std::size_t(bad)]);
+    return verdict;
 }
 
 // A command is written into the plan before it is sent, so a crash in between can never send it twice. Here it becomes
@@ -354,22 +355,22 @@ bool Judge::forgetRing(Plan* p, std::int64_t policySerial, base::TimePoint now)
 bool Judge::record(Plan* p, const Observation& o)
 {
     bool changed = settleSends(p, o);
-    const Verdict v = evaluate(*p, o);
+    const Verdict verdict = evaluate(*p, o);
 
-    if (v.newHalt)
+    if (verdict.newHalt)
     {
-        p->halt = Halt{ o.now, v.haltedRing, v.reason };
-        p->note(o.now, "Halted. " + v.reason);
+        p->halt = Halt{ o.now, verdict.haltedRing, verdict.reason };
+        p->note(o.now, "Halted. " + verdict.reason);
         return true;
     }
 
-    if (v.phase != Phase::Done || p->finished)
+    if (verdict.phase != Phase::Done || p->finished)
     {
         return changed;
     }
 
     p->finished = o.now;
-    p->note(o.now, "Finished. " + v.reason);
+    p->note(o.now, "Finished. " + verdict.reason);
     return true;
 }
 

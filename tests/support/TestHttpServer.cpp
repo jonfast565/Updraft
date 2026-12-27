@@ -183,14 +183,14 @@ void TestHttpServer::onAccept()
             return;
         }
 
-        std::shared_ptr<Connection> c(new Connection(*this, fd));
-        auto callback = [c](int events)
+        std::shared_ptr<Connection> connection(new Connection(*this, fd));
+        auto callback = [connection](int events)
         {
-            c->onEvents(events);
+            connection->onEvents(events);
         };
 
-        c->m_watch = m_loop.watch(fd, io::Reactor::Read, std::move(callback));
-        m_connections[fd] = c;
+        connection->m_watch = m_loop.watch(fd, io::Reactor::Read, std::move(callback));
+        m_connections[fd] = connection;
     }
 }
 
@@ -371,8 +371,8 @@ void TestHttpServer::Connection::after(std::chrono::milliseconds delay, std::fun
     m_server.m_loop.after(delay,
                           [self, fn = std::move(fn), &mutex = m_server.m_mutex]
                           {
-                              const auto c = self.lock();
-                              if (!c || !c->isOpen())
+                              const auto held = self.lock();
+                              if (!held || !held->isOpen())
                               {
                                   return;
                               }

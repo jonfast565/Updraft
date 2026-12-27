@@ -23,16 +23,16 @@ public:
     static TestFleet fleet(const std::vector<const Operator*>& people, const std::vector<std::string>& needsTwo = {},
                            base::TimePoint now = base::Time::now(), std::chrono::hours lasts = 90 * TestFleet::kDay)
     {
-        TestFleet f(now);
-        f.lasts = lasts;
+        TestFleet testFleet(now);
+        testFleet.lasts = lasts;
 
         for (const Operator* p : people)
         {
-            f.enter(p->id(), Account::Kind::Person, p->rights(), p->label, p->pair);
+            testFleet.enter(p->id(), Account::Kind::Person, p->rights(), p->label, p->pair);
         }
 
-        f.file.twoPersonActions = needsTwo;
-        return f;
+        testFleet.file.twoPersonActions = needsTwo;
+        return testFleet;
     }
 
     static Trust trust(const std::vector<const Operator*>& people, const std::vector<std::string>& needsTwo = {},
@@ -63,38 +63,38 @@ public:
 
     static std::string envelopeOf(const std::string& payload, const std::vector<const Operator*>& by)
     {
-        fleet::CommandEnvelope e;
-        e.payload = payload;
+        fleet::CommandEnvelope commandEnvelope;
+        commandEnvelope.payload = payload;
 
         for (const Operator* o : by)
         {
-            e.signatures.push_back(*fleet::CommandSigner::signPayload(payload, o->pair.secretKey));
+            commandEnvelope.signatures.push_back(*fleet::CommandSigner::signPayload(payload, o->pair.secretKey));
         }
 
-        return e.dump();
+        return commandEnvelope.dump();
     }
 
     // With the signature at `i` alone: what stripping amounts to.
     static std::string stripped(const std::string& envelope, std::size_t i = 0)
     {
-        auto e = *fleet::CommandEnvelope::parse(envelope);
-        e.signatures = { e.signatures[i] };
-        return e.dump();
+        auto parsedEnvelope = *fleet::CommandEnvelope::parse(envelope);
+        parsedEnvelope.signatures = { parsedEnvelope.signatures[i] };
+        return parsedEnvelope.dump();
     }
 
     static fleet::Command script(std::int64_t serial, const std::string& machine, const std::string& body = "echo hi\n",
                                  const std::string& interpreter = "sh")
     {
-        fleet::Command c;
-        c.id = "cmd-" + std::to_string(serial);
-        c.serial = serial;
-        c.issued = base::Time::now() - std::chrono::seconds(30);
-        c.expires = c.issued + std::chrono::hours(1);
-        c.action = fleet::CommandAction::RunScript;
-        c.script.interpreter = interpreter;
-        c.script.body = body;
-        c.machines = { machine };
-        return c;
+        fleet::Command command;
+        command.id = "cmd-" + std::to_string(serial);
+        command.serial = serial;
+        command.issued = base::Time::now() - std::chrono::seconds(30);
+        command.expires = command.issued + std::chrono::hours(1);
+        command.action = fleet::CommandAction::RunScript;
+        command.script.interpreter = interpreter;
+        command.script.body = body;
+        command.machines = { machine };
+        return command;
     }
 };
 

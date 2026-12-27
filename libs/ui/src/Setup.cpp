@@ -38,9 +38,9 @@ QString Setup::program()
 
     for (const QString& dir : places)
     {
-        if (const QFileInfo f(dir + u'/' + name); f.isFile() && f.isExecutable())
+        if (const QFileInfo info(dir + u'/' + name); info.isFile() && info.isExecutable())
         {
-            return f.canonicalFilePath();
+            return info.canonicalFilePath();
         }
     }
 

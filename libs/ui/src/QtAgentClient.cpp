@@ -9,14 +9,14 @@ using client::TrayText;
 
 std::vector<std::string> QtAgentClient::names(const QStringList& l)
 {
-    std::vector<std::string> v;
+    std::vector<std::string> list;
 
     for (const QString& s : l)
     {
-        v.push_back(s.toStdString());
+        list.push_back(s.toStdString());
     }
 
-    return v;
+    return list;
 }
 
 QJsonObject QtAgentClient::object(const base::Json& j)
@@ -41,83 +41,83 @@ QtAgentClient::~QtAgentClient() = default;
 
 client::AgentClient::Listener QtAgentClient::listener()
 {
-    client::AgentClient::Listener l;
-    l.connectionChanged = [this](bool on)
+    client::AgentClient::Listener listener;
+    listener.connectionChanged = [this](bool on)
     {
         emit connectionChanged(on);
     };
 
-    l.statusChanged = [this]
+    listener.statusChanged = [this]
     {
         emit statusChanged();
     };
 
-    l.computerChanged = [this]
+    listener.computerChanged = [this]
     {
         emit computerChanged();
     };
 
-    l.productsChanged = [this]
+    listener.productsChanged = [this]
     {
         emit productsChanged();
     };
 
-    l.progressChanged = [this]
+    listener.progressChanged = [this]
     {
         emit progressChanged();
     };
 
-    l.historyChanged = [this]
+    listener.historyChanged = [this]
     {
         emit historyChanged();
     };
 
-    l.jobsChanged = [this]
+    listener.jobsChanged = [this]
     {
         emit jobsChanged();
     };
 
-    l.workChanged = [this]
+    listener.workChanged = [this]
     {
         emit workChanged();
     };
 
-    l.schedulesChanged = [this]
+    listener.schedulesChanged = [this]
     {
         emit schedulesChanged();
     };
 
-    l.workAnswered = [this](const std::string& op, const std::string& e, bool pending)
+    listener.workAnswered = [this](const std::string& op, const std::string& e, bool pending)
     {
         emit workAnswered(QString::fromStdString(op), QString::fromStdString(e), pending);
     };
 
-    l.jobFinished = [this](const base::Json& r)
+    listener.jobFinished = [this](const base::Json& r)
     {
         emit jobFinished(object(r));
     };
 
-    l.updateReady = [this](const base::Json& r)
+    listener.updateReady = [this](const base::Json& r)
     {
         emit updateReady(object(r));
     };
 
-    l.sessionNotice = [this](const std::string& kind, const std::string& t)
+    listener.sessionNotice = [this](const std::string& kind, const std::string& t)
     {
         emit sessionNotice(QString::fromStdString(kind), QString::fromStdString(t));
     };
 
-    l.approvalNeeded = [this](const base::Json& r)
+    listener.approvalNeeded = [this](const base::Json& r)
     {
         emit approvalNeeded(object(r));
     };
 
-    l.requestFailed = [this](const std::string& m, const std::string& e)
+    listener.requestFailed = [this](const std::string& m, const std::string& e)
     {
         emit requestFailed(QString::fromStdString(m), QString::fromStdString(e));
     };
 
-    return l;
+    return listener;
 }
 
 QJsonObject QtAgentClient::status() const

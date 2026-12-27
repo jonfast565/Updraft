@@ -45,9 +45,9 @@ private:
 
     void facts(std::istringstream&)
     {
-        const Permissions p = m_desk->permissions();
-        say(true, m_desk->backend() + " | view: " + (p.view.empty() ? "yes" : p.view) +
-                      " | control: " + (p.control.empty() ? "yes" : p.control) +
+        const Permissions permissions = m_desk->permissions();
+        say(true, m_desk->backend() + " | view: " + (permissions.view.empty() ? "yes" : permissions.view) +
+                      " | control: " + (permissions.control.empty() ? "yes" : permissions.control) +
                       " | session: " + SessionStates::name(m_desk->sessionState()));
     }
 
@@ -116,7 +116,7 @@ private:
 
     void ended(std::istringstream&)
     {
-        const std::lock_guard l(m_lock);
+        const std::lock_guard guard(m_lock);
         say(true, std::to_string(m_ends) + " " + m_why);
         m_ends = 0;
         m_why.clear();

@@ -70,8 +70,8 @@ void RuleDocument::typed(int position, int, int added)
         return;
     }
 
-    const QChar c = m_doc->characterAt(position);
-    if (!c.isLetterOrNumber() && c != u'.')
+    const QChar character = m_doc->characterAt(position);
+    if (!character.isLetterOrNumber() && character != u'.')
     {
         return dismiss();
     }
@@ -111,20 +111,20 @@ void RuleDocument::choose(int i)
 
 bool RuleDocument::key(int key, int modifiers)
 {
-    const auto m = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
+    const auto keyboardModifiers = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
 
     if (!m_doc)
     {
         return false;
     }
 
-    if (key == Qt::Key_Space && (m & (Qt::ControlModifier | Qt::MetaModifier)))
+    if (key == Qt::Key_Space && (keyboardModifiers & (Qt::ControlModifier | Qt::MetaModifier)))
     {
         offer(QtText::fromStd(completion(cursor()).items));
         return true;
     }
 
-    if (m_words.isEmpty() || (m & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier)))
+    if (m_words.isEmpty() || (keyboardModifiers & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier)))
     {
         return false;
     }
@@ -161,10 +161,10 @@ void RuleDocument::take(const QString& word)
         return;
     }
 
-    QTextCursor c(m_doc);
-    c.setPosition(at - typed);
-    c.setPosition(at, QTextCursor::KeepAnchor);
-    c.insertText(word);
+    QTextCursor textCursor(m_doc);
+    textCursor.setPosition(at - typed);
+    textCursor.setPosition(at, QTextCursor::KeepAnchor);
+    textCursor.insertText(word);
     dismiss();
 }
 

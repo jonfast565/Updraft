@@ -39,15 +39,15 @@ public:
         m_stop = false;
         auto work = [this, s]
         {
-            base::Process::Options o;
-            o.timeoutMs = 120000;
-            o.discardOutput = true;
-            o.cancelled = [this]
+            base::Process::Options options;
+            options.timeoutMs = 120000;
+            options.discardOutput = true;
+            options.cancelled = [this]
             {
                 return m_stop.load();
             };
 
-            base::Process::run(s.program, { "--config", s.config }, o);
+            base::Process::run(s.program, { "--config", s.config }, options);
         };
 
         m_thread = std::thread(std::move(work));
@@ -79,15 +79,15 @@ public:
 
     static int freePort()
     {
-        const int s = ::socket(AF_INET, SOCK_STREAM, 0);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        socklen_t n = sizeof a;
-        const bool ok = ::bind(s, reinterpret_cast<sockaddr*>(&a), n) == 0 &&
-                        ::getsockname(s, reinterpret_cast<sockaddr*>(&a), &n) == 0;
-        ::close(s);
-        return ok ? ntohs(a.sin_port) : 0;
+        const int result = ::socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t n = sizeof address;
+        const bool ok = ::bind(result, reinterpret_cast<sockaddr*>(&address), n) == 0 &&
+                        ::getsockname(result, reinterpret_cast<sockaddr*>(&address), &n) == 0;
+        ::close(result);
+        return ok ? ntohs(address.sin_port) : 0;
     }
 
 private:

@@ -142,7 +142,8 @@ void ApprovalsDesk::fail(const QString& why, const Then& then)
 // What waits is read again first: the list on the screen may be old.
 void ApprovalsDesk::change(const std::string& rootSecret, Edit edit, const QString& done, Then then)
 {
-    auto changeLoaded = [this, self = QPointer(this), rootSecret, edit = std::move(edit), done, then = std::move(then)](bool ok)
+    auto changeLoaded =
+        [this, self = QPointer(this), rootSecret, edit = std::move(edit), done, then = std::move(then)](bool ok)
     {
         if (!self)
         {
@@ -336,15 +337,15 @@ void ApprovalsDesk::resumeAutomation()
 
 void ApprovalsDesk::publishAnswer(const QByteArray& answer)
 {
-    const auto o = Json::parse(answer.toStdString());
+    const auto parsed = Json::parse(answer.toStdString());
 
-    if (!o || !(*o)["file"].isString())
+    if (!parsed || !(*parsed)["file"].isString())
     {
         return fail(QStringLiteral("That is not the answer from the computer with the root."), {});
     }
 
-    send("POST", QStringLiteral("/admin/trust"), *o, QStringLiteral("Published."),
-         [this, self = QPointer(this), o = *o](bool ok)
+    send("POST", QStringLiteral("/admin/trust"), *parsed, QStringLiteral("Published."),
+         [this, self = QPointer(this), parsed = *parsed](bool ok)
          {
              if (!self)
              {
@@ -352,8 +353,8 @@ void ApprovalsDesk::publishAnswer(const QByteArray& answer)
              }
 
              std::string why;
-             if (ok && KnownFleet::shared().take(o["file"].asString(), o["signature"].asString(), &why,
-                                                 o["roots"].asString()) == Trust::Taken::Changed)
+             if (ok && KnownFleet::shared().take(parsed["file"].asString(), parsed["signature"].asString(), &why,
+                                                 parsed["roots"].asString()) == Trust::Taken::Changed)
              {
                  emit trustTaken();
              }

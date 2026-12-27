@@ -32,23 +32,23 @@ std::optional<TrustEditor> TrustEditor::open(Issuer root, std::string_view json,
         return std::nullopt;
     }
 
-    TrustEditor e(std::move(root));
+    TrustEditor editor(std::move(root));
 
     if (json.empty() && sig.empty())
     {
-        return e;
+        return editor;
     }
 
-    const Certificate& c = e.m_root.certificate();
-    Trust published(c.key(), Certificate::checkedBy(c));
+    const Certificate& certificate = editor.m_root.certificate();
+    Trust published(certificate.key(), Certificate::checkedBy(certificate));
 
     if (published.take(json, sig, why) != Trust::Taken::Changed)
     {
         return std::nullopt;
     }
 
-    e.m_file = *published.file();
-    return e;
+    editor.m_file = *published.file();
+    return editor;
 }
 
 Account* TrustEditor::find(const std::string& id)
@@ -82,14 +82,14 @@ std::string TrustEditor::certify(Account* a, const Request& request, Issuer::Val
     // Only a fleet server vouches for machines: a build or activation service has no reason to.
     const bool server = service && !a->allows(Right::kRelease) && !a->allows(Right::kActivation);
     std::string why;
-    const auto c = m_root.issue(request, { Certificate::kindFor(a->kind), v, server }, &why);
+    const auto issued = m_root.issue(request, { Certificate::kindFor(a->kind), v, server }, &why);
 
-    if (!c)
+    if (!issued)
     {
         return why;
     }
 
-    a->certificates.push_back(c->forTrustFile());
+    a->certificates.push_back(issued->forTrustFile());
     return {};
 }
 
@@ -105,26 +105,26 @@ std::string TrustEditor::add(const Request& request, const Entry& who, Issuer::V
         return "the root's own key approves the trust file and nothing else";
     }
 
-    Account a;
-    a.id = request.name();
-    a.label = who.label;
-    a.kind = who.kind;
-    a.may = who.may;
-    a.machines = who.machines;
-    a.allMachines = who.machines.empty();
+    Account account;
+    account.id = request.name();
+    account.label = who.label;
+    account.kind = who.kind;
+    account.may = who.may;
+    account.machines = who.machines;
+    account.allMachines = who.machines.empty();
 
-    if (!Account::validId(a.id))
+    if (!Account::validId(account.id))
     {
         return "an account's id has 1 to 64 lower-case letters, digits, '-', '_' and '.', and starts with a letter or digit";
     }
 
-    if (std::string bad = certify(&a, request, v); !bad.empty())
+    if (std::string bad = certify(&account, request, v); !bad.empty())
     {
         return bad;
     }
 
     TrustFile next = m_file;
-    next.accounts.push_back(std::move(a));
+    next.accounts.push_back(std::move(account));
     return change(std::move(next));
 }
 
@@ -137,21 +137,21 @@ std::string TrustEditor::renew(const Request& request, Issuer::Validity v)
         return "there is no account " + request.name();
     }
 
-    Account a = *there;
+    Account account = *there;
     const auto matches = [&](const AccountCertificate& c)
     {
         return c.until <= v.from;
     };
 
-    std::erase_if(a.certificates,
+    std::erase_if(account.certificates,
                   matches); // ended: counts nowhere any more
 
-    if (a.certificates.size() >= Account::kMaxCertificates)
+    if (account.certificates.size() >= Account::kMaxCertificates)
     {
-        return a.id + " has two certificates already: drop the older one first";
+        return account.id + " has two certificates already: drop the older one first";
     }
 
-    if (std::string bad = certify(&a, request, v); !bad.empty())
+    if (std::string bad = certify(&account, request, v); !bad.empty())
     {
         return bad;
     }
@@ -159,10 +159,10 @@ std::string TrustEditor::renew(const Request& request, Issuer::Validity v)
     TrustFile next = m_file;
     const auto hasId = [&](const Account& x)
     {
-        return x.id == a.id;
+        return x.id == account.id;
     };
 
-    *std::ranges::find_if(next.accounts, hasId) = a;
+    *std::ranges::find_if(next.accounts, hasId) = account;
     return change(std::move(next));
 }
 
@@ -178,15 +178,15 @@ std::string TrustEditor::renew(const Renewal& renewal, Issuer::Validity v)
     const TrustFile before = m_file;
 
     const std::string present = by->fingerprint();
-    Account* a = find(renewal.account());
-    if (a->certificates.size() > 1)
+    Account* account = find(renewal.account());
+    if (account->certificates.size() > 1)
     {
         const auto matches = [&](const AccountCertificate& c)
         {
             return c.fingerprint() != present;
         };
 
-        std::erase_if(a->certificates, matches);
+        std::erase_if(account->certificates, matches);
     }
 
     const std::string bad = renew(renewal.request(), v);
@@ -213,13 +213,13 @@ std::string TrustEditor::replace(const std::string& id, const Request& request, 
         return "ask for the new certificate under another id: the old one ends for good";
     }
 
-    const Account a = *there;
+    const Account account = *there;
     const TrustFile before = m_file;
     std::string bad = revoke(id);
 
     if (bad.empty())
     {
-        bad = add(request, { a.kind, a.label, a.may, a.machines }, v);
+        bad = add(request, { account.kind, account.label, account.may, account.machines }, v);
     }
 
     if (!bad.empty())
@@ -232,9 +232,9 @@ std::string TrustEditor::replace(const std::string& id, const Request& request, 
 
 std::string TrustEditor::drop(const std::string& id, const std::string& fingerprint)
 {
-    Account* a = find(id);
+    Account* account = find(id);
 
-    if (!a)
+    if (!account)
     {
         return "there is no account " + id;
     }
@@ -244,19 +244,19 @@ std::string TrustEditor::drop(const std::string& id, const std::string& fingerpr
         return x.fingerprint() == fingerprint;
     };
 
-    const auto c = std::ranges::find_if(a->certificates, hasFingerprint);
+    const auto found = std::ranges::find_if(account->certificates, hasFingerprint);
 
-    if (c == a->certificates.end())
+    if (found == account->certificates.end())
     {
         return id + " has no certificate with that key";
     }
 
-    if (a->certificates.size() == 1)
+    if (account->certificates.size() == 1)
     {
         return "that is the only certificate of " + id + ": revoke the account instead";
     }
 
-    a->certificates.erase(c);
+    account->certificates.erase(found);
     return {};
 }
 
@@ -381,10 +381,10 @@ int TrustEditor::keepReleasesOf(const std::string& id, const std::vector<Manifes
         return 0;
     }
 
-    const Account a = *there; // keep() puts another file in the place of this one
+    const Account account = *there; // keep() puts another file in the place of this one
     for (const Manifest& m : releases)
     {
-        if (approvedBy(a, m) && !keep(m.kind, base::Crypto::sha256Hex(m.json)).empty())
+        if (approvedBy(account, m) && !keep(m.kind, base::Crypto::sha256Hex(m.json)).empty())
         {
             break;
         }
@@ -397,10 +397,10 @@ int TrustEditor::forgetReleasesOf(const std::string& id, const std::vector<Manif
 {
     int gone = 0;
 
-    const Account* a = m_file.find(id);
+    const Account* account = m_file.find(id);
     for (const Manifest& m : releases)
     {
-        if (a && approvedBy(*a, m))
+        if (account && approvedBy(*account, m))
         {
             gone += int(std::erase(m.kind == DocumentKind::Grant ? m_file.keptGrants : m_file.keptReleases,
                                    base::Crypto::sha256Hex(m.json)));
@@ -412,10 +412,10 @@ int TrustEditor::forgetReleasesOf(const std::string& id, const std::vector<Manif
 
 std::string TrustEditor::changeRoot(Issuer next, RootChain* chain)
 {
-    TrustFile f = m_file;
+    TrustFile file = m_file;
     std::string why;
 
-    for (Account& a : f.accounts)
+    for (Account& a : file.accounts)
     {
         for (AccountCertificate& c : a.certificates)
         {
@@ -436,7 +436,7 @@ std::string TrustEditor::changeRoot(Issuer next, RootChain* chain)
         return why;
     }
 
-    m_file = std::move(f);
+    m_file = std::move(file);
     m_root = std::move(next);
     return {};
 }
@@ -456,8 +456,8 @@ std::optional<TrustEditor::Signed> TrustEditor::finish(base::TimePoint now, std:
     out.signature = m_root.approveTrust(out.json);
 
     // What is handed out is what a machine takes.
-    const Certificate& c = m_root.certificate();
-    Trust machine(c.key(), Certificate::checkedBy(c));
+    const Certificate& certificate = m_root.certificate();
+    Trust machine(certificate.key(), Certificate::checkedBy(certificate));
     if (machine.take(out.json, out.signature, why) != Trust::Taken::Changed)
     {
         return std::nullopt;

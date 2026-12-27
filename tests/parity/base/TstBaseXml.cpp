@@ -22,69 +22,69 @@ namespace
 // Reads a document with Qt's parser, an independent check of what pugixml wrote.
 bool readWithQt(const std::string& doc, XmlElement* out, QString* why)
 {
-    QXmlStreamReader r(QByteArray::fromStdString(doc));
+    QXmlStreamReader reader(QByteArray::fromStdString(doc));
 
     std::vector<XmlElement> stack;
-    while (!r.atEnd())
+    while (!reader.atEnd())
     {
-        r.readNext();
+        reader.readNext();
 
-        if (r.isStartElement())
+        if (reader.isStartElement())
         {
-            XmlElement e
+            XmlElement element
             {
-                r.qualifiedName().toString().toStdString(),
+                reader.qualifiedName().toString().toStdString(),
                 {},
                 {},
                 {}
             };
 
-            for (const QXmlStreamAttribute& a : r.attributes())
+            for (const QXmlStreamAttribute& a : reader.attributes())
             {
-                e.attributes.emplace_back(a.qualifiedName().toString().toStdString(),
-                                          a.value().toString().toStdString());
+                element.attributes.emplace_back(a.qualifiedName().toString().toStdString(),
+                                                a.value().toString().toStdString());
             }
 
-            for (const QXmlStreamNamespaceDeclaration& n : r.namespaceDeclarations())
+            for (const QXmlStreamNamespaceDeclaration& n : reader.namespaceDeclarations())
             {
-                e.attributes.emplace_back(n.prefix().isEmpty() ? "xmlns"
-                                                               : "xmlns:" + n.prefix().toString().toStdString(),
-                                          n.namespaceUri().toString().toStdString());
+                element.attributes.emplace_back(n.prefix().isEmpty() ? "xmlns"
+                                                                     : "xmlns:" + n.prefix().toString().toStdString(),
+                                                n.namespaceUri().toString().toStdString());
             }
 
-            stack.push_back(std::move(e));
+            stack.push_back(std::move(element));
         }
-        else if (r.isCharacters() && !stack.empty() && !r.isWhitespace())
+        else if (reader.isCharacters() && !stack.empty() && !reader.isWhitespace())
         {
-            stack.back().text += r.text().toString().toStdString();
+            stack.back().text += reader.text().toString().toStdString();
         }
-        else if (r.isCharacters() && !stack.empty() && r.isWhitespace())
+        else if (reader.isCharacters() && !stack.empty() && reader.isWhitespace())
         {
-            stack.back().text += r.text().toString().toStdString(); // trimmed below once we know it held children
+            stack.back().text += reader.text().toString().toStdString(); // trimmed below once we know it held children
         }
-        else if (r.isEndElement())
+        else if (reader.isEndElement())
         {
-            XmlElement e = std::move(stack.back());
+            XmlElement element = std::move(stack.back());
             stack.pop_back();
 
-            if (!e.children.empty())
+            if (!element.children.empty())
             {
-                e.text.clear(); // indentation between children
+                element.text.clear(); // indentation between children
             }
 
             if (stack.empty())
             {
-                *out = std::move(e);
+                *out = std::move(element);
             }
             else
             {
-                stack.back().children.push_back(std::move(e));
+                stack.back().children.push_back(std::move(element));
             }
         }
     }
 
-    *why = r.errorString();
-    return !r.hasError();
+    *why = reader.errorString();
+    return !reader.hasError();
 }
 
 bool same(const XmlElement& a, const XmlElement& b)
@@ -112,10 +112,10 @@ class TstBaseXml : public QObject
 public:
     void writtenTreesReadBackTheSame()
     {
-        Gen g(2026);
+        Gen gen(2026);
         for (int round = 0; round < 5000; ++round)
         {
-            const XmlElement root = g.tree(3);
+            const XmlElement root = gen.tree(3);
             std::string error;
             const std::string doc = Xml::write(root, &error);
             REQUIRE_MESSAGE(!doc.empty(), error.c_str());
@@ -136,7 +136,7 @@ public:
 
     void plistsAreWhatLaunchdReads()
     {
-        const Plist p(
+        const Plist plist(
             Plist::Dict
             {
                 { "Label", "com.acme.a & b <x>" },
@@ -147,7 +147,7 @@ public:
                 { "Nested", Plist::Dict{ { "Hour", Plist::integer(-3) }, { "Empty", Plist::Array{} } } }
             });
         std::string error;
-        const std::string xml = p.toXml(&error);
+        const std::string xml = plist.toXml(&error);
         REQUIRE_MESSAGE(!xml.empty(), error.c_str());
         REQUIRE(
             xml.find(
@@ -164,10 +164,10 @@ public:
         // the program that reads them agrees, and sees the values we put in
         QTemporaryDir dir;
         const QString file = dir.filePath("t.plist");
-        QFile f(file);
-        REQUIRE(f.open(QIODevice::WriteOnly));
-        f.write(QByteArray::fromStdString(xml));
-        f.close();
+        QFile otherFile(file);
+        REQUIRE(otherFile.open(QIODevice::WriteOnly));
+        otherFile.write(QByteArray::fromStdString(xml));
+        otherFile.close();
         QProcess lint;
         lint.start("/usr/bin/plutil", { "-lint", file });
         REQUIRE(lint.waitForFinished());

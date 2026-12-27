@@ -24,34 +24,36 @@ Portal::~Portal()
 
 std::uint32_t Portal::property(const char* interface, const char* name)
 {
-    const auto r = m_bus->call(kBus, kPath, "org.freedesktop.DBus.Properties", "Get",
-                               { std::string(interface), std::string(name) }, 5000);
-    return r.ok ? std::uint32_t(std::clamp<std::int64_t>(r.message.args[std::size_t(0)].asInt(0), 0, 0xFFFFFFFFLL)) : 0;
+    const auto answer = m_bus->call(kBus, kPath, "org.freedesktop.DBus.Properties", "Get",
+                                    { std::string(interface), std::string(name) }, 5000);
+    return answer.ok
+               ? std::uint32_t(std::clamp<std::int64_t>(answer.message.args[std::size_t(0)].asInt(0), 0, 0xFFFFFFFFLL))
+               : 0;
 }
 
 PortalFacts Portal::facts()
 {
-    PortalFacts f;
-    f.castVersion = property(kCast, "version");
+    PortalFacts facts;
+    facts.castVersion = property(kCast, "version");
 
-    if (f.castVersion)
+    if (facts.castVersion)
     {
-        f.sources = property(kCast, "AvailableSourceTypes");
+        facts.sources = property(kCast, "AvailableSourceTypes");
     }
 
-    if (f.castVersion >= 2)
+    if (facts.castVersion >= 2)
     {
-        f.cursors = property(kCast, "AvailableCursorModes");
+        facts.cursors = property(kCast, "AvailableCursorModes");
     }
 
-    f.remoteVersion = property(kRemote, "version");
+    facts.remoteVersion = property(kRemote, "version");
 
-    if (f.remoteVersion)
+    if (facts.remoteVersion)
     {
-        f.devices = property(kRemote, "AvailableDeviceTypes");
+        facts.devices = property(kRemote, "AvailableDeviceTypes");
     }
 
-    return f;
+    return facts;
 }
 
 Portal::Outcome Portal::request(const char* interface, const char* method, BusArgs args, BusArg::Options options,
@@ -71,15 +73,15 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
 
     options.push_back({ "handle_token", token });
     args.push_back(options);
-    const auto r = m_bus->call(kBus, kPath, interface, method, args);
+    const auto answer = m_bus->call(kBus, kPath, interface, method, args);
 
-    if (!r.ok)
+    if (!answer.ok)
     {
-        *err = r.error;
+        *err = answer.error;
         return Outcome::Failed;
     }
 
-    if (const std::string& given = r.message.args[std::size_t(0)].asString(); !given.empty())
+    if (const std::string& given = answer.message.args[std::size_t(0)].asString(); !given.empty())
     {
         path = given; // portals before 0.9 chose it
     }
@@ -148,14 +150,14 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
 
     Json results;
     const char* owner = control ? kRemote : kCast;
-    Outcome o = request(
+    Outcome outcome = request(
         owner, "CreateSession", {},
         { { "session_handle_token", std::string("updraft") + base::Crypto::toHex(base::Crypto::randomBytes(4)) } },
         &results, err, 10000);
 
-    if (o != Outcome::Ok)
+    if (outcome != Outcome::Ok)
     {
-        return o;
+        return outcome;
     }
 
     const std::string handle = results["session_handle"].asString();
@@ -204,42 +206,42 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
     if (control)
     {
         devices.push_back({ "types", std::uint32_t(PortalFacts::Keyboard | PortalFacts::Pointer) });
-        o = request(kRemote, "SelectDevices", { session }, devices, &results, err, 10000);
+        outcome = request(kRemote, "SelectDevices", { session }, devices, &results, err, 10000);
     }
 
-    if (o == Outcome::Ok)
+    if (outcome == Outcome::Ok)
     {
-        o = request(kCast, "SelectSources", { session }, sources, &results, err, 10000);
+        outcome = request(kCast, "SelectSources", { session }, sources, &results, err, 10000);
     }
 
-    if (o == Outcome::Ok)
+    if (outcome == Outcome::Ok)
     {
-        o = request(owner, "Start", { session, std::string() }, {}, &results, err, timeoutMs);
+        outcome = request(owner, "Start", { session, std::string() }, {}, &results, err, timeoutMs);
     }
 
-    if (o != Outcome::Ok)
+    if (outcome != Outcome::Ok)
     {
         close();
-        return o;
+        return outcome;
     }
 
-    const auto g = PortalGrant::read(results, err);
+    const auto readGrant = PortalGrant::read(results, err);
 
-    if (!g)
+    if (!readGrant)
     {
         close();
         return Outcome::Failed;
     }
 
     constexpr std::uint32_t kBoth = PortalFacts::Keyboard | PortalFacts::Pointer;
-    if (control && (g->devices & kBoth) != kBoth)
+    if (control && (readGrant->devices & kBoth) != kBoth)
     {
         close();
         *err = "control was not allowed in the desktop's own dialog";
         return Outcome::NoControl;
     }
 
-    *grant = *g;
+    *grant = *readGrant;
     return Outcome::Ok;
 }
 
@@ -262,13 +264,13 @@ void Portal::onSignal(const std::string& path, const std::string& member, const 
 
         if (member == "Response")
         {
-            Response r;
-            r.code = std::uint32_t(args[std::size_t(0)].asInt(2));
-            r.results = args[std::size_t(1)];
+            Response response;
+            response.code = std::uint32_t(args[std::size_t(0)].asInt(2));
+            response.results = args[std::size_t(1)];
 
             if (m_responses.size() < 32)
             {
-                m_responses[path] = std::move(r);
+                m_responses[path] = std::move(response);
             }
         }
         else if (member == "Closed" && !m_session.empty() && path == m_session)
@@ -309,27 +311,28 @@ bool Portal::portalLeft(const std::string& member, const Json& args)
 
 Fd Portal::openPipeWire(std::string* err)
 {
-    auto r = m_bus->call(kBus, kPath, kCast, "OpenPipeWireRemote",
-    {
-        BusArg::Path
+    auto answer =
+        m_bus->call(kBus, kPath, kCast, "OpenPipeWireRemote",
         {
-        session()
-        },
-        BusArg::Options{}
-    });
+            BusArg::Path
+            {
+            session()
+            },
+            BusArg::Options{}
+        });
 
-    if (r.ok && !r.message.fds.empty())
+    if (answer.ok && !answer.message.fds.empty())
     {
-        return std::move(r.message.fds.front());
+        return std::move(answer.message.fds.front());
     }
 
-    *err = r.ok ? "the portal gave no video connection" : r.error;
+    *err = answer.ok ? "the portal gave no video connection" : answer.error;
     return {};
 }
 
 Fd Portal::connectToEis(std::string* err)
 {
-    auto r = m_bus->call(kBus, kPath, kRemote, "ConnectToEIS",
+    auto answer = m_bus->call(kBus, kPath, kRemote, "ConnectToEIS",
     {
         BusArg::Path
         {
@@ -338,12 +341,12 @@ Fd Portal::connectToEis(std::string* err)
         BusArg::Options{}
     });
 
-    if (r.ok && !r.message.fds.empty())
+    if (answer.ok && !answer.message.fds.empty())
     {
-        return std::move(r.message.fds.front());
+        return std::move(answer.message.fds.front());
     }
 
-    *err = r.ok ? "the portal gave no input connection" : r.error;
+    *err = answer.ok ? "the portal gave no input connection" : answer.error;
     return {};
 }
 

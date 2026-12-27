@@ -86,29 +86,29 @@ SystemPart::Seen LinuxUpdates::look(const SystemItem&)
         }
     };
 
-    const How h = how();
+    const How currentHow = how();
 
-    if (h == How::None)
+    if (currentHow == How::None)
     {
         return { { Is::Impossible, "not-here" }, {} };
     }
 
-    if (!m_host.has(needs.at(h).first))
+    if (!m_host.has(needs.at(currentHow).first))
     {
-        return { { Is::Impossible, std::string("needs-package: ") + needs.at(h).second }, {} };
+        return { { Is::Impossible, std::string("needs-package: ") + needs.at(currentHow).second }, {} };
     }
 
     std::string why;
-    const Json now = h == How::Apt    ? read({ kApt }, Timers::apt(), &why)
-                     : h == How::Dnf5 ? read({ kDnf }, { "dnf5-automatic.timer" }, &why)
-                                      : read({}, { "dnf-automatic-install.timer" }, &why);
+    const Json now = currentHow == How::Apt    ? read({ kApt }, Timers::apt(), &why)
+                     : currentHow == How::Dnf5 ? read({ kDnf }, { "dnf5-automatic.timer" }, &why)
+                                               : read({}, { "dnf-automatic-install.timer" }, &why);
 
     if (!why.empty())
     {
         return { { Is::Unknown, why }, {} };
     }
 
-    return { { on(h) ? Is::InPlace : Is::Differs, "" }, now };
+    return { { on(currentHow) ? Is::InPlace : Is::Differs, "" }, now };
 }
 
 SystemPart::Done LinuxUpdates::apply(const SystemItem&, const Json& now)

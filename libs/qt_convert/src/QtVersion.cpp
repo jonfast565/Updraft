@@ -17,14 +17,14 @@ QtVersion::QtVersion(int major, int minor, int patch, QStringList pre, QString b
 
 std::optional<QtVersion> QtVersion::parse(QStringView text)
 {
-    const auto v = base::Version::parse(text.toString().toStdString());
+    const auto version = base::Version::parse(text.toString().toStdString());
 
-    if (!v)
+    if (!version)
     {
         return std::nullopt;
     }
 
-    return QtVersion(*v);
+    return QtVersion(*version);
 }
 
 QStringList QtVersion::preRelease() const

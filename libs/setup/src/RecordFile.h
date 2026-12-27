@@ -55,8 +55,8 @@ public:
     static std::string canonical(const std::string& path)
     {
         std::error_code ec;
-        const fs::path p = fs::canonical(base::Fs::path(path), ec);
-        return ec ? std::string() : base::Fs::utf8(p);
+        const fs::path text = fs::canonical(base::Fs::path(path), ec);
+        return ec ? std::string() : base::Fs::utf8(text);
     }
 
     // A file that must not exist yet ("x": O_EXCL, so a link planted under the name is not followed).
@@ -88,9 +88,9 @@ public:
 
     static std::string digest(std::string_view text)
     {
-        base::Sha256 h;
-        h.add(text);
-        return base::Crypto::toHex(h.finish());
+        base::Sha256 hash;
+        hash.add(text);
+        return base::Crypto::toHex(hash.finish());
     }
 
     static base::Json readJson(const std::string& path)

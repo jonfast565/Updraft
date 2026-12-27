@@ -130,28 +130,28 @@ public:
             REQUIRE_MESSAGE(!SettingsSchema::validLock(lock), lock);
         }
 
-        Json s = json(R"({"report":{"wake":{"network":"a"}}})");
-        SettingsSchema::set(&s, "report.wake.network", Json());
-        UPDRAFT_COMPARE(s.dump(), std::string("{}")); // no empty shells
+        Json currentJson = json(R"({"report":{"wake":{"network":"a"}}})");
+        SettingsSchema::set(&currentJson, "report.wake.network", Json());
+        UPDRAFT_COMPARE(currentJson.dump(), std::string("{}")); // no empty shells
     }
 
     // Who may sign what: never the server for anything protected, and nobody for another machine.
     void whoseSignatureCounts()
     {
-        TestFleet f;
-        const std::string server = f.service("server", { "settings" });
-        const std::string alex = f.person("alex", { "protected-settings" });
-        const std::string sam = f.person("sam", { "release" });
-        const std::string local = f.service("branch", { "settings" });
-        f.account("branch").allMachines = false;
-        f.account("branch").machines = { kOther };
+        TestFleet fleet;
+        const std::string server = fleet.service("server", { "settings" });
+        const std::string alex = fleet.person("alex", { "protected-settings" });
+        const std::string sam = fleet.person("sam", { "release" });
+        const std::string local = fleet.service("branch", { "settings" });
+        fleet.account("branch").allMachines = false;
+        fleet.account("branch").machines = { kOther };
         const Json shell = json(R"({"terminal":{"shell":"/bin/sh"}})");
         const Json on = json(R"({"terminal":{"enabled":true}})");
         const auto opened = [&](const SettingsFile& s, const std::string& key, const std::string& machine = kMachine)
         {
             const std::string text = s.dump();
             std::string why;
-            return SettingsFile::open(text, Signatures::file(DocumentKind::Settings, text, key), f.trust(), machine,
+            return SettingsFile::open(text, Signatures::file(DocumentKind::Settings, text, key), fleet.trust(), machine,
                                       Time::now(), &why)
                        ? std::string()
                        : why;
@@ -166,27 +166,27 @@ public:
         REQUIRE(!opened(file(1, on), server, kOther).empty()); // another machine's
         const std::string text = file(1, on).dump();
         std::string why;
-        REQUIRE(!SettingsFile::open(text, Signatures::file(DocumentKind::Policy, text, server), f.trust(), kMachine,
+        REQUIRE(!SettingsFile::open(text, Signatures::file(DocumentKind::Policy, text, server), fleet.trust(), kMachine,
                                     Time::now(), &why)); // a signature for something else
-        REQUIRE(!SettingsFile::open(text + " ", Signatures::file(DocumentKind::Settings, text, server), f.trust(),
+        REQUIRE(!SettingsFile::open(text + " ", Signatures::file(DocumentKind::Settings, text, server), fleet.trust(),
                                     kMachine, Time::now(), &why));
-        f.account("server").may = { "policy" };
+        fleet.account("server").may = { "policy" };
         REQUIRE(!opened(file(1, on), server).empty());
     }
 
     // An answer of the server: what is taken, what is refused, and what only its sender could have wanted.
     void anAnswerIsTaken()
     {
-        TestFleet f;
-        const std::string server = f.service("server", { "settings", "software" });
-        const std::string alex = f.person("alex", { "protected-settings" });
+        TestFleet fleet;
+        const std::string server = fleet.service("server", { "settings", "software" });
+        const std::string alex = fleet.person("alex", { "protected-settings" });
         const auto approvedBy = [](const SettingsFile& s, const std::string& key)
         {
             const std::string text = s.dump();
             return Json().set("file", text).set("signature", Signatures::file(DocumentKind::Settings, text, key));
         };
 
-        SettingsKeeper k;
+        SettingsKeeper keeper;
         std::string bad;
         const auto take = [&](Json::Array files)
         {
@@ -196,38 +196,38 @@ public:
                 return bad.empty() || !Text::contains(with.over(Json(Json::Object{})).dump(), bad);
             };
 
-            return k.take(Json(std::move(files)), f.trust(), kMachine, Time::now(), now);
+            return keeper.take(Json(std::move(files)), fleet.trust(), kMachine, Time::now(), now);
         };
 
         const Json on = approvedBy(file(1, json(R"({"terminal":{"enabled":true}})")), server);
         REQUIRE(!take({}).restart);
         bad = "/bin/none";
-        const auto t =
+        const auto taken =
             take({ on, approvedBy(file(4, json(R"({"terminal":{"shell":"/bin/none"}})"), Part::Protected), alex) });
-        REQUIRE((t.restart && t.trouble.size() == 1)); // one is good, whatever the other is
-        UPDRAFT_COMPARE(k.serial(Part::Everyday), std::int64_t(1));
-        UPDRAFT_COMPARE(k.serial(Part::Protected), std::int64_t(0));
-        UPDRAFT_COMPARE(k.seen({})["refused"]["protected"]["why"].asString(), std::string("no such shell"));
-        const std::string before = k.dump();
-        REQUIRE((!take({ on }).restart && k.dump() == before)); // the same again
+        REQUIRE((taken.restart && taken.trouble.size() == 1)); // one is good, whatever the other is
+        UPDRAFT_COMPARE(keeper.serial(Part::Everyday), std::int64_t(1));
+        UPDRAFT_COMPARE(keeper.serial(Part::Protected), std::int64_t(0));
+        UPDRAFT_COMPARE(keeper.seen({})["refused"]["protected"]["why"].asString(), std::string("no such shell"));
+        const std::string before = keeper.dump();
+        REQUIRE((!take({ on }).restart && keeper.dump() == before)); // the same again
         REQUIRE(take({ approvedBy(file(9, json(R"({"terminal":{"enabled":false}})")), alex) }).trouble.size() ==
                 1); // alex may sign the other part
         const Json newer = approvedBy(file(9, json(R"({"terminal":{"enabled":false}})")), server);
         REQUIRE(take({ newer, newer, newer, newer }).trouble.size() == 1); // more than there are parts
-        UPDRAFT_COMPARE(k.dump(), before);
+        UPDRAFT_COMPARE(keeper.dump(), before);
         bad = "assigned";
         REQUIRE(!take({ approvedBy(file(2, json(R"({"assigned":{}})"), Part::Software), server) })
                      .restart); // counts at once
-        UPDRAFT_COMPARE(k.serial(Part::Software), std::int64_t(2));
+        UPDRAFT_COMPARE(keeper.serial(Part::Software), std::int64_t(2));
     }
 
     void theFileIsReadBack()
     {
         std::string why;
-        const auto f = SettingsFile::parse(file(7, json(R"({"scripts":{"enabled":true}})")).dump(), &why);
-        REQUIRE_MESSAGE(f, why);
-        UPDRAFT_COMPARE(f->serial, std::int64_t(7));
-        UPDRAFT_COMPARE(f->settings.dump(), std::string(R"({"scripts":{"enabled":true}})"));
+        const auto parsed = SettingsFile::parse(file(7, json(R"({"scripts":{"enabled":true}})")).dump(), &why);
+        REQUIRE_MESSAGE(parsed, why);
+        UPDRAFT_COMPARE(parsed->serial, std::int64_t(7));
+        UPDRAFT_COMPARE(parsed->settings.dump(), std::string(R"({"scripts":{"enabled":true}})"));
 
         for (
             const char* bad :
@@ -257,44 +257,44 @@ public:
             return Json().set("check_interval_minutes", minutes);
         };
 
-        SettingsKeeper k;
-        UPDRAFT_COMPARE(interval(k), std::int64_t(240));
-        REQUIRE(k.offer(file(1, every(10))));
-        REQUIRE(!k.offer(file(1, every(11)))); // each serial once
-        REQUIRE(k.onTrial());
-        k = SettingsKeeper::parse(k.dump()); // it restarts with them
-        REQUIRE((!k.started() && interval(k) == 10));
-        k.reached();
-        REQUIRE(!k.onTrial());
-        REQUIRE(!k.undo("late")); // they have proven good
+        SettingsKeeper keeper;
+        UPDRAFT_COMPARE(interval(keeper), std::int64_t(240));
+        REQUIRE(keeper.offer(file(1, every(10))));
+        REQUIRE(!keeper.offer(file(1, every(11)))); // each serial once
+        REQUIRE(keeper.onTrial());
+        keeper = SettingsKeeper::parse(keeper.dump()); // it restarts with them
+        REQUIRE((!keeper.started() && interval(keeper) == 10));
+        keeper.reached();
+        REQUIRE(!keeper.onTrial());
+        REQUIRE(!keeper.undo("late")); // they have proven good
 
-        REQUIRE(k.offer(file(2, every(20))));
-        REQUIRE(
-            k.offer(file(1, json(R"({"terminal":{"shell":"/bin/sh"}})"), Part::Protected))); // both on trial together
+        REQUIRE(keeper.offer(file(2, every(20))));
+        REQUIRE(keeper.offer(
+            file(1, json(R"({"terminal":{"shell":"/bin/sh"}})"), Part::Protected))); // both on trial together
 
         for (int i = 0; i < SettingsKeeper::kStarts; ++i)
         {
-            k = SettingsKeeper::parse(k.dump());
-            REQUIRE(!k.started());
+            keeper = SettingsKeeper::parse(keeper.dump());
+            REQUIRE(!keeper.started());
         }
 
-        k = SettingsKeeper::parse(k.dump());
-        REQUIRE(k.started()); // it never got through
-        UPDRAFT_COMPARE(interval(k), std::int64_t(10));
-        UPDRAFT_COMPARE(k.serial(Part::Protected), std::int64_t(0));
-        UPDRAFT_COMPARE(k.seen({})["refused"].size(), std::size_t(2)); // each part is remembered by itself
-        REQUIRE(!k.seen({})["refused"]["everyday"]["final"].asBool());
+        keeper = SettingsKeeper::parse(keeper.dump());
+        REQUIRE(keeper.started()); // it never got through
+        UPDRAFT_COMPARE(interval(keeper), std::int64_t(10));
+        UPDRAFT_COMPARE(keeper.serial(Part::Protected), std::int64_t(0));
+        UPDRAFT_COMPARE(keeper.seen({})["refused"].size(), std::size_t(2)); // each part is remembered by itself
+        REQUIRE(!keeper.seen({})["refused"]["everyday"]["final"].asBool());
 
-        REQUIRE(k.offer(file(2, every(20)))); // perhaps the network was gone: once more
-        REQUIRE(k.undo("again"));
-        REQUIRE(!k.offer(file(2, every(20)))); // twice is enough
-        REQUIRE(k.seen({})["refused"]["everyday"]["final"].asBool());
-        REQUIRE(k.offer(file(3, every(30)))); // the next ones get their chance
-        k.reached();
-        UPDRAFT_COMPARE(interval(k), std::int64_t(30));
+        REQUIRE(keeper.offer(file(2, every(20)))); // perhaps the network was gone: once more
+        REQUIRE(keeper.undo("again"));
+        REQUIRE(!keeper.offer(file(2, every(20)))); // twice is enough
+        REQUIRE(keeper.seen({})["refused"]["everyday"]["final"].asBool());
+        REQUIRE(keeper.offer(file(3, every(30)))); // the next ones get their chance
+        keeper.reached();
+        UPDRAFT_COMPARE(interval(keeper), std::int64_t(30));
 
-        k.refuse(file(4, every(5)), "no");
-        const Json seen = SettingsKeeper::parse(k.dump()).seen({ "scripts" });
+        keeper.refuse(file(4, every(5)), "no");
+        const Json seen = SettingsKeeper::parse(keeper.dump()).seen({ "scripts" });
         UPDRAFT_COMPARE(seen["everyday"].asInt(), std::int64_t(3));
         UPDRAFT_COMPARE(seen["refused"]["everyday"]["serial"].asInt(), std::int64_t(4));
         UPDRAFT_COMPARE(seen["locks"][0].asString(), std::string("scripts"));
@@ -325,33 +325,34 @@ public:
             REQUIRE_MESSAGE(!SettingsSchema::problem(json(bad), Part::Software).empty(), bad);
         }
 
-        TestFleet f;
-        const std::string sets = f.service("sets", { "settings" });
-        const std::string puts = f.service("puts", { "software" });
+        TestFleet fleet;
+        const std::string sets = fleet.service("sets", { "settings" });
+        const std::string puts = fleet.service("puts", { "software" });
         const std::string text = file(1, what, Part::Software).dump();
         const auto opens = [&](const std::string& key)
         {
-            return SettingsFile::open(text, Signatures::file(DocumentKind::Settings, text, key), f.trust(), kMachine,
-                                      Time::now(), &why)
+            return SettingsFile::open(text, Signatures::file(DocumentKind::Settings, text, key), fleet.trust(),
+                                      kMachine, Time::now(), &why)
                 .has_value();
         };
 
         REQUIRE((opens(puts) && !opens(sets)));
 
         const Json own = json(R"({"check_interval_minutes":240})");
-        SettingsKeeper k;
-        REQUIRE(k.offer(file(1, json(R"({"check_interval_minutes":10})"))));
-        REQUIRE(k.offer(file(5, what, Part::Software)));
-        REQUIRE(!k.offer(file(5, what, Part::Software)));
-        k = SettingsKeeper::parse(k.dump());
-        REQUIRE(k.undo("late")); // the other settings go back: this stays
-        UPDRAFT_COMPARE(k.over(own).dump(), own.dump());
-        const auto items = k.assigned({});
+        SettingsKeeper keeper;
+        REQUIRE(keeper.offer(file(1, json(R"({"check_interval_minutes":10})"))));
+        REQUIRE(keeper.offer(file(5, what, Part::Software)));
+        REQUIRE(!keeper.offer(file(5, what, Part::Software)));
+        keeper = SettingsKeeper::parse(keeper.dump());
+        REQUIRE(keeper.undo("late")); // the other settings go back: this stays
+        UPDRAFT_COMPARE(keeper.over(own).dump(), own.dump());
+        const auto items = keeper.assigned({});
         REQUIRE((items.size() == 2 && items.at("fix") == AssignedSoftware::Item{ 7, true } &&
                  items.at("tool") == AssignedSoftware::Item{ 8, false }));
-        REQUIRE((k.assigned({ "assigned" }).empty() && k.assigned({ "*" }).empty())); // the machine's owner may say no
-        REQUIRE(k.denied() == std::vector<std::string>{ "cow" });
-        UPDRAFT_COMPARE(k.seen({})["software"].asInt(), std::int64_t(5));
+        REQUIRE((keeper.assigned({ "assigned" }).empty() &&
+                 keeper.assigned({ "*" }).empty())); // the machine's owner may say no
+        REQUIRE(keeper.denied() == std::vector<std::string>{ "cow" });
+        UPDRAFT_COMPARE(keeper.seen({})["software"].asInt(), std::int64_t(5));
     }
 
     void triesAreCounted()
@@ -375,28 +376,28 @@ public:
         };
 
         auto now = std::chrono::floor<std::chrono::seconds>(Time::now());
-        AssignedRecord r;
-        UPDRAFT_COMPARE(r.dump(), std::string());
+        AssignedRecord record;
+        UPDRAFT_COMPARE(record.dump(), std::string());
 
         for (int i = 0; i < AssignedRecord::kTries; ++i)
         {
-            REQUIRE(r.due("fix", once, now));
-            r.trying("fix", once, now);
-            r = AssignedRecord::parse(r.dump());
-            REQUIRE(!r.due("fix", once, now + std::chrono::minutes(1)));
+            REQUIRE(record.due("fix", once, now));
+            record.trying("fix", once, now);
+            record = AssignedRecord::parse(record.dump());
+            REQUIRE(!record.due("fix", once, now + std::chrono::minutes(1)));
             now += AssignedRecord::kApart;
         }
 
-        UPDRAFT_COMPARE(r.why("fix", once), std::string("failed"));
-        REQUIRE((!r.due("fix", once, now) && r.due("fix", again, now))); // asked for once more
-        r.here("fix", again);
-        UPDRAFT_COMPARE(r.why("fix", again), std::string("removed"));      // it was here, and somebody took it off
-        REQUIRE((!r.due("fix", again, now) && r.due("fix", always, now))); // one that has to stay comes back
-        r.trying("fix", again,
-                 now + std::chrono::hours(48)); // a clock that was wrong and set back doesn't stop it for days
-        REQUIRE(r.due("tool", once, now));
-        r.keepOnly({ { "tool", once } });
-        UPDRAFT_COMPARE(r.dump(), std::string());
+        UPDRAFT_COMPARE(record.why("fix", once), std::string("failed"));
+        REQUIRE((!record.due("fix", once, now) && record.due("fix", again, now))); // asked for once more
+        record.here("fix", again);
+        UPDRAFT_COMPARE(record.why("fix", again), std::string("removed")); // it was here, and somebody took it off
+        REQUIRE((!record.due("fix", again, now) && record.due("fix", always, now))); // one that has to stay comes back
+        record.trying("fix", again,
+                      now + std::chrono::hours(48)); // a clock that was wrong and set back doesn't stop it for days
+        REQUIRE(record.due("tool", once, now));
+        record.keepOnly({ { "tool", once } });
+        UPDRAFT_COMPARE(record.dump(), std::string());
 
         for (const char* junk : { "junk", "[]", R"({"fix":7})", R"({"fix":{"number":"x"}})" })
         {

@@ -97,24 +97,24 @@ int TartHost::diskGb(int gib)
 std::vector<std::string> TartHost::runArgs(const std::string& name, const std::string& network,
                                            const std::string& bootDisk)
 {
-    std::vector<std::string> a{ "run", name, "--no-graphics", "--no-audio", "--no-clipboard" };
+    std::vector<std::string> list{ "run", name, "--no-graphics", "--no-audio", "--no-clipboard" };
 
     if (network == "host")
     {
-        a.push_back("--net-host");
+        list.push_back("--net-host");
     }
 
     if (network.starts_with("bridged:"))
     {
-        a.push_back("--net-bridged=" + network.substr(8));
+        list.push_back("--net-bridged=" + network.substr(8));
     }
 
     if (!bootDisk.empty())
     {
-        a.push_back("--disk=" + bootDisk + ":ro");
+        list.push_back("--disk=" + bootDisk + ":ro");
     }
 
-    return a;
+    return list;
 }
 
 std::string TartHost::folder(const std::string& name) const
@@ -151,12 +151,12 @@ std::string TartHost::failed(const std::string& what, const base::Process::Outco
 
 std::optional<std::vector<TartHost::Machine>> TartHost::list(std::string* why)
 {
-    const auto o = m_exec(m_tart, { "list", "--source", "local", "--format", "json" });
-    const auto doc = o.ok() ? Json::parse(o.output) : std::nullopt;
+    const auto result = m_exec(m_tart, { "list", "--source", "local", "--format", "json" });
+    const auto doc = result.ok() ? Json::parse(result.output) : std::nullopt;
 
     if (!doc || !doc->isArray())
     {
-        *why = o.ok() ? "tart list: its answer could not be read" : failed("tart list", o);
+        *why = result.ok() ? "tart list: its answer could not be read" : failed("tart list", result);
         return std::nullopt;
     }
 
@@ -172,8 +172,8 @@ std::optional<std::vector<TartHost::Machine>> TartHost::list(std::string* why)
 
 std::optional<TartHost::Machine> TartHost::get(const std::string& name)
 {
-    const auto o = m_exec(m_tart, { "get", name, "--format", "json" });
-    const auto doc = o.ok() ? Json::parse(o.output) : std::nullopt;
+    const auto result = m_exec(m_tart, { "get", name, "--format", "json" });
+    const auto doc = result.ok() ? Json::parse(result.output) : std::nullopt;
 
     if (!doc || !doc->isObject())
     {
@@ -250,14 +250,14 @@ VmCreated TartHost::create(const VmCreate& c)
 
     // Commands name a template (fleet::Vms); an empty VM is for the test with a real Tart.
     // Tart makes a VM aside and moves it to its place, so one that failed leaves none.
-    const auto o = c.entry.spec ? m_exec(m_tart,
+    const auto result = c.entry.spec ? m_exec(m_tart,
     {
         "create", name, "--linux", "--disk-size", std::to_string(diskGb(c.entry.spec->diskGib))
     })
-                                : m_exec(m_tart, { "clone", sourceName(c), name });
-    if (!o.ok())
+                                     : m_exec(m_tart, { "clone", sourceName(c), name });
+    if (!result.ok())
     {
-        return { {}, {}, "tool", failed(c.entry.spec ? "tart create" : "tart clone", o) };
+        return { {}, {}, "tool", failed(c.entry.spec ? "tart create" : "tart clone", result) };
     }
 
     const std::string mark = base::Crypto::toHex(base::Crypto::randomBytes(16));
@@ -280,22 +280,24 @@ VmCreated TartHost::create(const VmCreate& c)
 
 std::string TartHost::configure(const VmCreate& c, const std::string& name)
 {
-    std::vector<std::string> a{ "set", name, "--mac", c.entry.mac };
+    std::vector<std::string> list{ "set", name, "--mac", c.entry.mac };
 
     if (c.entry.spec)
     {
-        a.insert(a.end(),
-                 { "--cpu", std::to_string(c.entry.spec->cpus), "--memory", std::to_string(c.entry.spec->memoryMib) });
+        list.insert(list.end(),
+        {
+            "--cpu", std::to_string(c.entry.spec->cpus), "--memory", std::to_string(c.entry.spec->memoryMib)
+        });
     }
     else if (base::Platform::currentArch() == base::Arch::Arm64)
     {
-        a.push_back("--random-serial"); // a cloned Mac is a machine of its own
+        list.push_back("--random-serial"); // a cloned Mac is a machine of its own
     }
 
-    const auto o = m_exec(m_tart, a);
-    if (!o.ok())
+    const auto result = m_exec(m_tart, list);
+    if (!result.ok())
     {
-        return failed("tart set", o);
+        return failed("tart set", result);
     }
 
     if (!c.bootDisk.empty())
@@ -318,18 +320,18 @@ std::string TartHost::configure(const VmCreate& c, const std::string& name)
 
 std::optional<TartHost::Settings> TartHost::settingsFrom(const std::string& json)
 {
-    const auto o = Json::parse(json);
+    const auto parsed = Json::parse(json);
 
-    if (!o || !o->isObject() || !validNetwork((*o)["network"].asString()))
+    if (!parsed || !parsed->isObject() || !validNetwork((*parsed)["network"].asString()))
     {
         return std::nullopt;
     }
 
     return Settings
     {
-        (*o)["network"].asString(),
-        (*o)["mac"].asString(),
-        (*o)["boot_disk"].asBool(false)
+        (*parsed)["network"].asString(),
+        (*parsed)["mac"].asString(),
+        (*parsed)["boot_disk"].asBool(false)
     };
 }
 
@@ -347,22 +349,22 @@ std::string TartHost::start(const std::string& id)
         return {};
     }
 
-    const auto s = settingsFrom(Fs::readFile(VmFolder::file(folder(name), kSettings), 1 << 16).value_or(""));
+    const auto settings = settingsFrom(Fs::readFile(VmFolder::file(folder(name), kSettings), 1 << 16).value_or(""));
 
-    if (!s)
+    if (!settings)
     {
         return "the VM's network settings could not be read";
     }
 
     const std::string log = VmFolder::file(folder(name), kLog);
 
-    const std::string boot = s->bootDisk ? VmFolder::file(folder(name), kBootImage) : std::string();
-    if (const std::string why = m_launch(m_tart, runArgs(name, s->network, boot), log); !why.empty())
+    const std::string boot = settings->bootDisk ? VmFolder::file(folder(name), kBootImage) : std::string();
+    if (const std::string why = m_launch(m_tart, runArgs(name, settings->network, boot), log); !why.empty())
     {
         return withoutPaths("tart run: " + why);
     }
 
-    return waitUntilRunning(name, *s, log);
+    return waitUntilRunning(name, *settings, log);
 }
 
 // Tart calls a VM running once it holds the VM's lock, a moment before the VM really starts, which can still fail
@@ -411,8 +413,8 @@ std::string TartHost::stop(const std::string& id)
         return kNotOurs;
     }
 
-    const auto o = m_exec(m_tart, { "stop", name });
-    return o.ok() ? std::string() : failed("tart stop", o);
+    const auto result = m_exec(m_tart, { "stop", name });
+    return result.ok() ? std::string() : failed("tart stop", result);
 }
 
 // `tart suspend` ends a VM that was not started for it, losing what it was doing; one that was has no source of random
@@ -446,8 +448,8 @@ std::string TartHost::remove(const std::string& id)
         }
     }
 
-    const auto o = m_exec(m_tart, { "delete", name }); // its folder goes with it
-    return o.ok() ? std::string() : failed("tart delete", o);
+    const auto result = m_exec(m_tart, { "delete", name }); // its folder goes with it
+    return result.ok() ? std::string() : failed("tart delete", result);
 }
 
 // Tart counts in units of 1000^3 bytes. Its copy shares the disk's blocks until one of the two changes them, so what
@@ -460,8 +462,8 @@ VmSource TartHost::source(const std::string& id)
 
 VmSource TartHost::sizeOf(const std::string& name)
 {
-    const auto o = m_exec(m_tart, { "get", name, "--format", "json" });
-    const auto doc = o.ok() ? Json::parse(o.output) : std::nullopt;
+    const auto result = m_exec(m_tart, { "get", name, "--format", "json" });
+    const auto doc = result.ok() ? Json::parse(result.output) : std::nullopt;
 
     if (!doc)
     {

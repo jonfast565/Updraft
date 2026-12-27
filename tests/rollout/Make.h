@@ -41,32 +41,32 @@ public:
 
     static Plan base(std::vector<Ring> rings)
     {
-        Plan p;
-        p.id = "rollout-0123456789abcdef";
-        p.name = "A rollout";
-        p.server = "http://127.0.0.1:1";
-        p.created = kT0;
-        p.rings = std::move(rings);
-        return p;
+        Plan plan;
+        plan.id = "rollout-0123456789abcdef";
+        plan.name = "A rollout";
+        plan.server = "http://127.0.0.1:1";
+        plan.created = kT0;
+        plan.rings = std::move(rings);
+        return plan;
     }
 
     static Plan version(std::vector<Ring> rings = { ring(5), ring(25), ring(100) })
     {
-        Plan p = base(std::move(rings));
-        p.version = VersionChange{ "acme-app", "2.1.0", "stable", "/srv/channels.json" };
-        return p;
+        Plan plan = base(std::move(rings));
+        plan.version = VersionChange{ "acme-app", "2.1.0", "stable", "/srv/channels.json" };
+        return plan;
     }
 
     static Plan script(std::vector<Ring> rings = { ring(5), ring(25), ring(100) })
     {
-        Plan p = base(std::move(rings));
-        CommandChange c;
-        c.command.action = fleet::CommandAction::RunScript;
-        c.command.script.interpreter = "sh";
-        c.command.script.body = "echo \"hi\"\n";
-        c.command.script.args = { "a b" };
+        Plan plan = base(std::move(rings));
+        CommandChange change;
+        change.command.action = fleet::CommandAction::RunScript;
+        change.command.script.interpreter = "sh";
+        change.command.script.body = "echo \"hi\"\n";
+        change.command.script.args = { "a b" };
 
-        c.command.script.checks =
+        change.command.script.checks =
         {
             {
                 "ok",
@@ -76,17 +76,17 @@ public:
             }
         };
 
-        p.command = std::move(c);
-        return p;
+        plan.command = std::move(change);
+        return plan;
     }
 
     static ApprovedRing record(base::TimePoint at, std::int64_t mark = 0)
     {
-        ApprovedRing r;
-        r.at = at;
-        r.mark = mark;
-        r.policySerial = mark + 1;
-        return r;
+        ApprovedRing approvedRing;
+        approvedRing.at = at;
+        approvedRing.mark = mark;
+        approvedRing.policySerial = mark + 1;
+        return approvedRing;
     }
 
     static std::string id(int n)
@@ -106,12 +106,12 @@ public:
     static Inventory::Machine machine(const std::string& id, std::vector<std::string> groups = {},
                                       const std::string& installed = "2.0.0", bool offline = false)
     {
-        Inventory::Machine m;
-        m.id = id;
-        m.offline = offline;
-        m.groups = std::move(groups);
-        m.products["acme-app"] = { installed, "stable" };
-        return m;
+        Inventory::Machine currentMachine;
+        currentMachine.id = id;
+        currentMachine.offline = offline;
+        currentMachine.groups = std::move(groups);
+        currentMachine.products["acme-app"] = { installed, "stable" };
+        return currentMachine;
     }
 
     static Inventory fleet(int n)

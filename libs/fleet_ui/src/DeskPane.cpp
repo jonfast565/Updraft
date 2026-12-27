@@ -86,8 +86,10 @@ void DeskPane::setPointerApart(bool apart)
 
 void DeskPane::setPointerLook(const std::shared_ptr<const desk::Pointer::Look>& look)
 {
-    const desk::Image& i = *look->image;
-    m_theirs.image = QImage(i.pixels(), i.width(), i.height(), i.stride(), QImage::Format_ARGB32_Premultiplied).copy();
+    const desk::Image& image = *look->image;
+    m_theirs.image =
+        QImage(image.pixels(), image.width(), image.height(), image.stride(), QImage::Format_ARGB32_Premultiplied)
+            .copy();
     m_theirs.hot = { look->hotX, look->hotY };
     makeCursor();
     emit changed();
@@ -118,9 +120,10 @@ void DeskPane::makeCursor()
     {
         const double scale = pointerScale();
         const QSize size = (QSizeF(m_theirs.image.size()) * scale * m_ratio).toSize().expandedTo({ 1, 1 });
-        QPixmap p = QPixmap::fromImage(m_theirs.image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-        p.setDevicePixelRatio(m_ratio);
-        m_cursor = QCursor(p, int(m_theirs.hot.x() * scale), int(m_theirs.hot.y() * scale));
+        QPixmap pixmap =
+            QPixmap::fromImage(m_theirs.image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+        pixmap.setDevicePixelRatio(m_ratio);
+        m_cursor = QCursor(pixmap, int(m_theirs.hot.x() * scale), int(m_theirs.hot.y() * scale));
     }
 
     if (m_shows == Shows::Theirs)
@@ -147,7 +150,8 @@ void DeskPane::setPicture(const desk::ImagePtr& image)
         delete static_cast<desk::ImagePtr*>(p);
     };
 
-    m_image = QImage(image->pixels(), image->width(), image->height(), image->stride(), QImage::Format_RGB32, dropImage, keep);
+    m_image = QImage(image->pixels(), image->width(), image->height(), image->stride(), QImage::Format_RGB32, dropImage,
+                     keep);
 
     if (before != m_image.size())
     {
@@ -212,14 +216,14 @@ QRectF DeskPane::pictureRect() const
         return {};
     }
 
-    QSizeF s = actualSize();
+    QSizeF sizeF = actualSize();
 
     if (m_fit)
     {
-        s.scale(m_size, Qt::KeepAspectRatio);
+        sizeF.scale(m_size, Qt::KeepAspectRatio);
     }
 
-    return { QPointF((m_size.width() - s.width()) / 2, (m_size.height() - s.height()) / 2), s };
+    return { QPointF((m_size.width() - sizeF.width()) / 2, (m_size.height() - sizeF.height()) / 2), sizeF };
 }
 
 void DeskPane::paint(QPainter& p, bool focused, const QColor& ring)
@@ -239,9 +243,9 @@ void DeskPane::paint(QPainter& p, bool focused, const QColor& ring)
 
     if (drawsPointer())
     {
-        const QRectF r = pictureRect();
+        const QRectF rectF = pictureRect();
         const double scale = pointerScale();
-        const QPointF at(r.x() + m_theirs.at.x() * r.width(), r.y() + m_theirs.at.y() * r.height());
+        const QPointF at(rectF.x() + m_theirs.at.x() * rectF.width(), rectF.y() + m_theirs.at.y() * rectF.height());
         p.drawImage(QRectF(at - QPointF(m_theirs.hot) * scale, QSizeF(m_theirs.image.size()) * scale), m_theirs.image);
     }
 
@@ -257,16 +261,17 @@ void DeskPane::paint(QPainter& p, bool focused, const QColor& ring)
 
 void DeskPane::moveTo(QPointF at)
 {
-    const QRectF r = pictureRect();
+    const QRectF rectF = pictureRect();
 
-    if (r.isEmpty() || !m_control)
+    if (rectF.isEmpty() || !m_control)
     {
         return;
     }
 
     m_theirs.at =
     {
-        std::clamp((at.x() - r.x()) / r.width(), 0.0, 1.0), std::clamp((at.y() - r.y()) / r.height(), 0.0, 1.0)
+        std::clamp((at.x() - rectF.x()) / rectF.width(), 0.0, 1.0),
+        std::clamp((at.y() - rectF.y()) / rectF.height(), 0.0, 1.0)
     };
 
     m_theirs.strayed = false;

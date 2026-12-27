@@ -33,8 +33,8 @@ public:
 private:
     static std::wstring target(const std::string& name)
     {
-        const std::u16string u = base::Text::toUtf16("Updraft Fleet: " + name);
-        return std::wstring(u.begin(), u.end());
+        const std::u16string wide = base::Text::toUtf16("Updraft Fleet: " + name);
+        return std::wstring(wide.begin(), wide.end());
     }
 };
 

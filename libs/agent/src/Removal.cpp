@@ -41,8 +41,8 @@ bool Removal::isApplication(const Json& record)
 
 Json Removal::recordOf(const StateDb& db, const std::string& product)
 {
-    const auto j = Json::parse(db.setting(Removal::vendorKey(product)));
-    return j && j->isObject() ? *j : Json();
+    const auto parsed = Json::parse(db.setting(Removal::vendorKey(product)));
+    return parsed && parsed->isObject() ? *parsed : Json();
 }
 
 std::string Removal::refusal(const StateDb& db, const std::string& product)
@@ -65,13 +65,13 @@ std::string Removal::refusal(const StateDb& db, const std::string& product)
 
 Removal::Result Removal::run(const Work& w, const Host& host)
 {
-    Result r;
+    Result result;
     StateDb db;
 
     if (!db.open(w.database))
     {
-        r.error = "cannot open the state database: " + db.lastError();
-        return r;
+        result.error = "cannot open the state database: " + db.lastError();
+        return result;
     }
 
     const Json record = recordOf(db, w.product);
@@ -99,7 +99,7 @@ bool Removal::forget(StateDb& db, const Work& w, Result* r)
 // The journal stays until the database says that the product is gone: up to then a stop anywhere puts all of it back.
 Removal::Result Removal::package(const Work& w, StateDb& db, const Host& host)
 {
-    Result r;
+    Result result;
     setup::SetupOptions so;
     so.silent = true;
     so.systemOverride = w.config.system;
@@ -108,9 +108,9 @@ Removal::Result Removal::package(const Work& w, StateDb& db, const Host& host)
     setup::SetupSession session(so);
 
     if (!session.loadRecorded(db.setting("dir." + w.product), db.setting(scriptKey(w.product)),
-                              InstallLogs::read(db, w.product, w.version), &r.error))
+                              InstallLogs::read(db, w.product, w.version), &result.error))
     {
-        return r;
+        return result;
     }
 
     const std::string backup = uds::Journal::backupDirFor(w.config.stateDir, w.job);
@@ -120,35 +120,35 @@ Removal::Result Removal::package(const Work& w, StateDb& db, const Host& host)
     session.setCommitOnSuccess(false);
     ScriptHost sh(host, w.cancel);
     uds::RunResult run = session.uninstall(&sh);
-    r.rolledBack = run.rolledBack;
-    r.error = run.cancelled ? "cancelled" : run.error;
+    result.rolledBack = run.rolledBack;
+    result.error = run.cancelled ? "cancelled" : run.error;
 
     if (!run.ok)
     {
-        return r;
+        return result;
     }
 
-    if (!forget(db, w, &r))
+    if (!forget(db, w, &result))
     {
-        r.rolledBack = uds::recoverJob(&db, w.job, backup).ok;
-        return r;
+        result.rolledBack = uds::recoverJob(&db, w.job, backup).ok;
+        return result;
     }
 
     session.finishUninstall(&sh, &run);
     Fs::removeTree(backup);
-    r.warnings = run.warnings;
-    return r;
+    result.warnings = run.warnings;
+    return result;
 }
 
 // Nothing of the vendor's work can be taken back.
 Removal::Result Removal::vendor(const Work& w, StateDb& db, const Json& record, const Host& host)
 {
-    Result r;
-    const auto spec = InstallerSpec::fromJson(record["installer"], &r.error);
+    Result result;
+    const auto spec = InstallerSpec::fromJson(record["installer"], &result.error);
 
     if (!spec)
     {
-        return r;
+        return result;
     }
 
     ExternalInstaller::Host eh;
@@ -157,33 +157,33 @@ Removal::Result Removal::vendor(const Work& w, StateDb& db, const Json& record, 
     const std::string file = record["file"].asString();
     const ExternalResult er = ExternalInstaller::uninstall(*spec, file, record["sha256"].asString(),
                                                            std::int64_t(record["size"].asNumber()), w.os, eh);
-    r.error = er.error;
+    result.error = er.error;
 
-    if (er.ok && forget(db, w, &r) && er.rebootRequired)
+    if (er.ok && forget(db, w, &result) && er.rebootRequired)
     {
-        r.warnings.push_back("the uninstaller asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
+        result.warnings.push_back("the uninstaller asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
     }
 
-    return r;
+    return result;
 }
 
 Removal::Result Removal::application(const Work& w, StateDb& db, const Json& record, const Host& host)
 {
-    Result r;
+    Result result;
     const AppImage::Placed app = placed(record, w.config.stateDir, w.product);
     const ExternalResult er = app.away();
-    r.error = er.error;
-    r.rolledBack = !er.ok;
+    result.error = er.error;
+    result.rolledBack = !er.ok;
 
     if (!er.ok)
     {
-        return r;
+        return result;
     }
 
-    if (!forget(db, w, &r))
+    if (!forget(db, w, &result))
     {
-        r.rolledBack = app.back();
-        return r;
+        result.rolledBack = app.back();
+        return result;
     }
 
     if (host.line)
@@ -192,43 +192,44 @@ Removal::Result Removal::application(const Work& w, StateDb& db, const Json& rec
     }
 
     app.gone();
-    return r;
+    return result;
 }
 
 Removal::Result Removal::recover(StateDb& db, const JobRecord& job, const std::string& stateDir)
 {
-    Result r;
+    Result result;
 
     const Json record = recordOf(db, job.product);
     if (record.isObject() && record.size() > 0)
     {
         if (!isApplication(record))
         {
-            r.error = "interrupted by a restart; how far the vendor's uninstaller came is not known";
-            return r;
+            result.error = "interrupted by a restart; how far the vendor's uninstaller came is not known";
+            return result;
         }
 
         const AppImage::Placed app = placed(record, stateDir, job.product);
-        r.rolledBack = Fs::existsAny(app.application) || app.back();
-        r.error = r.rolledBack ? "interrupted by a restart; nothing was removed"
-                               : "interrupted by a restart; the application is in " + app.area;
-        return r;
+        result.rolledBack = Fs::existsAny(app.application) || app.back();
+        result.error = result.rolledBack ? "interrupted by a restart; nothing was removed"
+                                         : "interrupted by a restart; the application is in " + app.area;
+        return result;
     }
 
     const std::string backup = uds::Journal::backupDirFor(stateDir, job.id);
     const uds::RollbackReport report = uds::recoverJob(&db, job.id, backup);
-    r.rolledBack = report.ok;
-    r.warnings = report.warnings;
-    r.error = report.ok ? "interrupted by a restart; everything was put back" : base::Text::join(report.warnings, "; ");
+    result.rolledBack = report.ok;
+    result.warnings = report.warnings;
+    result.error =
+        report.ok ? "interrupted by a restart; everything was put back" : base::Text::join(report.warnings, "; ");
 
     if (!report.ok)
     {
-        return r;
+        return result;
     }
 
     db.clearJournal(job.id);
     Fs::removeTree(backup);
-    return r;
+    return result;
 }
 
 } // namespace updraft::agent

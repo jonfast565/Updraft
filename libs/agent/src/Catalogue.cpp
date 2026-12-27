@@ -108,17 +108,17 @@ std::string Catalogue::take(const std::string& json, const std::string& sigFile,
 
 std::int64_t Catalogue::serial() const
 {
-    const Catalog* c = current();
-    return c ? c->serial : -1;
+    const Catalog* catalog = current();
+    return catalog ? catalog->serial : -1;
 }
 
 std::set<std::string> Catalogue::icons() const
 {
     std::set<std::string> all;
 
-    if (const Catalog* c = current())
+    if (const Catalog* catalog = current())
     {
-        for (const Catalog::Package& p : c->packages)
+        for (const Catalog::Package& p : catalog->packages)
         {
             if (!p.icon.empty())
             {

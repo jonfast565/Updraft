@@ -23,8 +23,8 @@ void AuditExport::start()
     {
         m_http = std::make_unique<io::CurlHttpClient>(m_loop);
 
-        const auto u = base::Url::parse(m_opt.webhookUrl);
-        if (u && u->scheme() == "http")
+        const auto url = base::Url::parse(m_opt.webhookUrl);
+        if (url && url->scheme() == "http")
         {
             const auto resolver = [](const std::string&)
             {
@@ -34,15 +34,15 @@ void AuditExport::start()
             m_http->setProxyResolver(resolver); // this machine: never through a proxy
         }
 
-        Webhook::Options w = m_opt.webhook;
-        w.url = m_opt.webhookUrl;
-        w.secret = m_opt.webhookSecret;
-        w.dropped = [this](const std::string& why)
+        Webhook::Options options = m_opt.webhook;
+        options.url = m_opt.webhookUrl;
+        options.secret = m_opt.webhookSecret;
+        options.dropped = [this](const std::string& why)
         {
             lost(why);
         };
 
-        m_webhook = std::make_unique<Webhook>(m_loop, *m_http, std::move(w));
+        m_webhook = std::make_unique<Webhook>(m_loop, *m_http, std::move(options));
     }
 
     if (m_opt.syslog && !m_opt.syslogWrite)

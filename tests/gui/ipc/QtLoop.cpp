@@ -13,10 +13,10 @@ namespace updraft::test::ipc_cases
 
 void QtLoop::runUntil(const std::function<bool()>& done, int ms)
 {
-    QElapsedTimer t;
-    t.start();
+    QElapsedTimer timer;
+    timer.start();
 
-    while (!done() && t.elapsed() < ms)
+    while (!done() && timer.elapsed() < ms)
     {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
     }

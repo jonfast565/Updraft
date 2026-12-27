@@ -37,33 +37,33 @@ Qemu::Qemu()
 
 VmCreate Qemu::request(const std::string& name) const
 {
-    VmCreate c;
-    c.entry.name = name;
-    c.entry.hypervisor = "qemu";
-    c.entry.mac = "52:54:00:12:34:56";
-    c.entry.spec = fleet::VmSpec{};
-    c.dir = dir.path();
-    c.network.qemu = "user";
-    return c;
+    VmCreate order;
+    order.entry.name = name;
+    order.entry.hypervisor = "qemu";
+    order.entry.mac = "52:54:00:12:34:56";
+    order.entry.spec = fleet::VmSpec{};
+    order.dir = dir.path();
+    order.network.qemu = "user";
+    return order;
 }
 
 base::Process::Outcome Qemu::copy(const std::vector<std::string>& a)
 {
     copies.push_back(a);
-    base::Process::Outcome o;
-    o.started = true;
-    o.exitCode = failing == a[0] ? 1 : 0;
+    base::Process::Outcome outcome;
+    outcome.started = true;
+    outcome.exitCode = failing == a[0] ? 1 : 0;
 
     if (failing == a[0])
     {
-        o.errorOutput = dir.path() + "/lab01/disk.qcow2: broke\n";
+        outcome.errorOutput = dir.path() + "/lab01/disk.qcow2: broke\n";
     }
     else
     {
         REQUIRE(base::Fs::writeFileAtomic(a[0] == "create" ? a[4] : a.back(), "disk"));
     }
 
-    return o;
+    return outcome;
 }
 
 std::string Qemu::launch(const std::string& p, const std::vector<std::string>& a, const std::string& log)

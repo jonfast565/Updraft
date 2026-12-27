@@ -81,24 +81,24 @@ short MacPrograms::askToQuit(ProcessSerialNumber process)
     AEDesc to = {};
     AppleEvent quit = {};
     AppleEvent answer = {};
-    OSErr e = AECreateDesc(typeProcessSerialNumber, &process, sizeof process, &to);
+    OSErr error = AECreateDesc(typeProcessSerialNumber, &process, sizeof process, &to);
 
-    if (e != noErr)
+    if (error != noErr)
     {
-        return e;
+        return error;
     }
 
-    e = AECreateAppleEvent(kCoreEventClass, kAEQuitApplication, &to, kOwnNumber, 0, &quit);
+    error = AECreateAppleEvent(kCoreEventClass, kAEQuitApplication, &to, kOwnNumber, 0, &quit);
     AEDisposeDesc(&to);
 
-    if (e != noErr)
+    if (error != noErr)
     {
-        return e;
+        return error;
     }
 
-    e = AESend(&quit, &answer, kAENoReply | kMayAskToSave, 0, -1, nullptr, nullptr);
+    error = AESend(&quit, &answer, kAENoReply | kMayAskToSave, 0, -1, nullptr, nullptr);
     AEDisposeDesc(&quit);
-    return e;
+    return error;
 }
 
 std::string MacPrograms::end(const Program& program, bool)
@@ -111,8 +111,8 @@ std::string MacPrograms::end(const Program& program, bool)
             continue;
         }
 
-        const short e = askToQuit(process);
-        return e == noErr ? "" : "Mac OS could not ask it (error " + std::to_string(e) + ").";
+        const short answer = askToQuit(process);
+        return answer == noErr ? "" : "Mac OS could not ask it (error " + std::to_string(answer) + ").";
     }
 
     return "It has quit already.";

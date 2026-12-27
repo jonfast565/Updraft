@@ -37,67 +37,67 @@ class TstDeskTrust
 public:
     void onlyTheSystemCanSayNotToAsk()
     {
-        const Rig r;
+        const Rig rig;
         std::string why;
-        const auto system = DeskOffer::read(r.offer(), true, r.now, &why);
+        const auto system = DeskOffer::read(rig.offer(), true, rig.now, &why);
         REQUIRE_MESSAGE(system, why);
         REQUIRE((system->trust == DeskTrust::System && !system->ask));
         UPDRAFT_COMPARE(system->minutes, 20); // never longer than the command says
-        const auto mine = DeskOffer::read(r.offer(), false, r.now, &why);
+        const auto mine = DeskOffer::read(rig.offer(), false, rig.now, &why);
         REQUIRE((mine && mine->trust == DeskTrust::OwnAccount && mine->ask)); // whatever it says
     }
 
     void onlyTheApprovedCommandCounts()
     {
-        Rig r;
+        Rig rig;
         std::string why;
         const auto refused = [&](const Json& o, bool system = true)
         {
             why.clear();
-            return !DeskOffer::read(o, system, r.now, &why) && !why.empty();
+            return !DeskOffer::read(o, system, rig.now, &why) && !why.empty();
         };
 
-        REQUIRE(refused(Json(r.offer()).set("command", ""))); // the reviewer's proof: loose fields and no command
+        REQUIRE(refused(Json(rig.offer()).set("command", ""))); // the reviewer's proof: loose fields and no command
         const auto other = test::Operator::everything();
-        REQUIRE(refused(Json(r.offer()).set("trust", Rig::accounts({ &other }))));
-        REQUIRE(refused(Json(r.offer()).set("machine", std::string(32, 'b'))));
-        REQUIRE(refused(Json(r.offer()).set("id", "cmd-other")));
+        REQUIRE(refused(Json(rig.offer()).set("trust", Rig::accounts({ &other }))));
+        REQUIRE(refused(Json(rig.offer()).set("machine", std::string(32, 'b'))));
+        REQUIRE(refused(Json(rig.offer()).set("id", "cmd-other")));
         // words beside the command change nothing
         const Rig view(DesktopGrant::Scope::View);
-        const auto o = DeskOffer::read(
+        const auto content = DeskOffer::read(
             view.offer().set("scope", "control").set("relay", "wss://evil.example").set("operator", "Boss"), true,
             view.now, &why);
-        REQUIRE_MESSAGE(o, why);
-        REQUIRE(!o->control());
-        UPDRAFT_COMPARE(o->command.desktop.relay, std::string("wss://fleet.example.com:8445"));
-        r.now += std::chrono::minutes(16);
-        REQUIRE(refused(r.offer())); // expired
+        REQUIRE_MESSAGE(content, why);
+        REQUIRE(!content->control());
+        UPDRAFT_COMPARE(content->command.desktop.relay, std::string("wss://fleet.example.com:8445"));
+        rig.now += std::chrono::minutes(16);
+        REQUIRE(refused(rig.offer())); // expired
     }
 
     // What the account may do holds here too, and its label is the name that is shown.
     void theNameComesFromTheAccount()
     {
-        const Rig r;
+        const Rig rig;
         std::string why;
-        const auto system = DeskOffer::read(r.offer(), true, r.now, &why);
+        const auto system = DeskOffer::read(rig.offer(), true, rig.now, &why);
         REQUIRE_MESSAGE(system, why);
         UPDRAFT_COMPARE(system->signer, std::string("Alex from IT"));
-        const auto mine = DeskOffer::read(r.offer(), false, r.now, &why);
+        const auto mine = DeskOffer::read(rig.offer(), false, rig.now, &why);
         REQUIRE_MESSAGE(mine, why);
         REQUIRE((system->sure() && !mine->sure())); // any program could have written that account
         const auto refused = [&](const Json& o)
         {
             why.clear();
-            return !DeskOffer::read(o, true, r.now, &why) && !why.empty();
+            return !DeskOffer::read(o, true, rig.now, &why) && !why.empty();
         };
 
-        test::Operator scripts = r.alex;
+        test::Operator scripts = rig.alex;
         scripts.actions = { "run-script" };
-        REQUIRE(refused(r.offer().set("trust", Rig::accounts({ &scripts })))); // the same key, but not for this
+        REQUIRE(refused(rig.offer().set("trust", Rig::accounts({ &scripts })))); // the same key, but not for this
 
         for (const Json& broken : { Json(1), Json(Json::Object{}), Json() })
         {
-            REQUIRE(refused(r.offer().set("trust", broken)));
+            REQUIRE(refused(rig.offer().set("trust", broken)));
         }
     }
 

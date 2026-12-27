@@ -50,14 +50,14 @@ void Shop::assign(const std::string& assigned, const std::string& denied)
         said += m;
     };
 
-    CentralSettings s(cfg, log);
+    CentralSettings settings(cfg, log);
     const updraft::base::Json file =
         updraft::base::Json()
             .set("file", text)
             .set("signature", Signatures::file(DocumentKind::Settings, text, f.keys.secretKey));
-    CHECK_FALSE(s.take(updraft::base::Json(updraft::base::Json::Array{ file }), trust, machine,
-                       updraft::base::Time::now())); // it counts at once: no restart
-    REQUIRE_MESSAGE(s.serial(updraft::SettingsSchema::Part::Software) == serial, said);
+    CHECK_FALSE(settings.take(updraft::base::Json(updraft::base::Json::Array{ file }), trust, machine,
+                              updraft::base::Time::now())); // it counts at once: no restart
+    REQUIRE_MESSAGE(settings.serial(updraft::SettingsSchema::Part::Software) == serial, said);
 }
 
 TestEngine& Shop::start()

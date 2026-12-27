@@ -57,8 +57,8 @@ void Fetch::await_suspend(std::coroutine_handle<> h)
         return true;
     };
 
-    Scheduler* s = &m_s;
-    hs.onDone = [st, s, cap](const base::Error* e)
+    Scheduler* scheduler = &m_s;
+    hs.onDone = [st, scheduler, cap](const base::Error* e)
     {
         st->finished = true;
 
@@ -80,7 +80,7 @@ void Fetch::await_suspend(std::coroutine_handle<> h)
             }
         };
 
-        s->post(std::move(path));
+        scheduler->post(std::move(path));
     };
 
     m_call = m_client.send(m_request, std::move(hs));

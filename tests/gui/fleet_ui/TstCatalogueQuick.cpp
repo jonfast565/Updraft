@@ -18,17 +18,17 @@ namespace
 
 std::string png()
 {
-    pictures::Picture p(64, 64);
+    pictures::Picture picture(64, 64);
 
     for (int y = 0; y < 64; ++y)
     {
         for (int x = 0; x < 64; ++x)
         {
-            p.set(x, y, 220, std::uint8_t(x * 4), 60, 255);
+            picture.set(x, y, 220, std::uint8_t(x * 4), 60, 255);
         }
     }
 
-    return p.toPng();
+    return picture.toPng();
 }
 
 }
@@ -39,73 +39,73 @@ public:
     // What a new package needs: a product, and the key of somebody who may grant it. The server signs the rest.
     void aPackageIsOffered()
     {
-        World w;
-        w.go();
-        UPDRAFT_COMPARE(int(w.catalog()->shelf()->state()), int(SoftwareShelf::Empty));
-        w.look("catalogue-00-empty");
-        w.click("offerPackage");
-        PackageForm* f = w.catalog()->form();
-        UPDRAFT_TRY(QuickLook::item(w.w(), "idField"), 5000);
-        UPDRAFT_COMPARE(f->ids(), (QStringList{ "notes", "viewer" })); // what the machines have
-        UPDRAFT_COMPARE(f->whyNot(), QString("Say which product it is."));
-        REQUIRE(!f->problems().contains("name")); // it may be left empty: the product's name is taken
-        REQUIRE(!QuickLook::item(w.w(), "removePicture"));
-        w.type("idField", "no spaces");
-        REQUIRE(f->problems().contains("id"));
-        w.type("idField", "notes");
-        UPDRAFT_COMPARE(f->values().value("name").toString(), QString("notes")); // until it gets one of its own
-        w.type("name", "Notes");
-        w.type("homepage", "notes");
-        REQUIRE(f->problems().contains("homepage"));
-        UPDRAFT_COMPARE(f->whyNot(), QString("Something above is not right."));
-        w.look("catalogue-01-wrong");
-        w.type("homepage", "https://example.com/notes");
-        w.type("tags", "office, Editor!");
-        REQUIRE(f->problems().contains("tags"));
-        w.type("tags", "office, editor");
-        w.type("summary", "Writes things down");
-        w.type("publisher", "Acme");
-        REQUIRE(Fs::writeFileAtomic(w.path("notes.png"), png()));
-        f->takePicture(QString::fromStdString(w.path("notes.png")));
-        UPDRAFT_COMPARE(f->pictureProblem(), QString());
-        REQUIRE(!f->picture().isNull());
-        REQUIRE(QuickLook::item(w.w(), "removePicture"));
-        f->setCategory(int(f->categories().indexOf("Productivity"))); // a new catalogue starts with some
-        w.look("catalogue-02-about");
-        f->setPage(PackageForm::Who);
-        w.look("catalogue-03-who");
-        f->setPage(PackageForm::Source);
-        f->set("vendor", true);
-        f->set("hosts", "dl.example.com\nBad Host");
-        REQUIRE(f->problems().contains("hosts"));
-        w.look("catalogue-04-may-run");
-        f->set("vendor", false);
-        UPDRAFT_COMPARE(f->whyNot(), QString());
-        UPDRAFT_COMPARE(f->verb(), QString("Approve…"));
-        f->save();
-        w.approve();
-        UPDRAFT_TRY_MESSAGE(w.store()->catalog().find("notes"), qPrintable(f->refused()), 10000);
-        const auto& p = w.package("notes");
-        UPDRAFT_COMPARE(p.name, std::string("Notes"));
-        UPDRAFT_COMPARE(p.tags, (std::vector<std::string>{ "office", "editor" }));
-        REQUIRE((!p.icon.empty() && !p.iconPlain.empty()));
-        UPDRAFT_TRY(!QuickLook::item(w.w(), "idField"), 5000); // it is closed, and the package is chosen
-        UPDRAFT_COMPARE(w.catalog()->chosen(), QString("notes"));
-        UPDRAFT_COMPARE(w.catalog()->standing(), QString("No version yet"));
-        REQUIRE(!w.catalog()->whyNotSend().isEmpty());
-        UPDRAFT_TRY(!w.catalog()->picture().isNull(), 5000); // read back from where it was published
-        w.look("catalogue-05-chosen");
+        World world;
+        world.go();
+        UPDRAFT_COMPARE(int(world.catalog()->shelf()->state()), int(SoftwareShelf::Empty));
+        world.look("catalogue-00-empty");
+        world.click("offerPackage");
+        PackageForm* form = world.catalog()->form();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "idField"), 5000);
+        UPDRAFT_COMPARE(form->ids(), (QStringList{ "notes", "viewer" })); // what the machines have
+        UPDRAFT_COMPARE(form->whyNot(), QString("Say which product it is."));
+        REQUIRE(!form->problems().contains("name")); // it may be left empty: the product's name is taken
+        REQUIRE(!QuickLook::item(world.w(), "removePicture"));
+        world.type("idField", "no spaces");
+        REQUIRE(form->problems().contains("id"));
+        world.type("idField", "notes");
+        UPDRAFT_COMPARE(form->values().value("name").toString(), QString("notes")); // until it gets one of its own
+        world.type("name", "Notes");
+        world.type("homepage", "notes");
+        REQUIRE(form->problems().contains("homepage"));
+        UPDRAFT_COMPARE(form->whyNot(), QString("Something above is not right."));
+        world.look("catalogue-01-wrong");
+        world.type("homepage", "https://example.com/notes");
+        world.type("tags", "office, Editor!");
+        REQUIRE(form->problems().contains("tags"));
+        world.type("tags", "office, editor");
+        world.type("summary", "Writes things down");
+        world.type("publisher", "Acme");
+        REQUIRE(Fs::writeFileAtomic(world.path("notes.png"), png()));
+        form->takePicture(QString::fromStdString(world.path("notes.png")));
+        UPDRAFT_COMPARE(form->pictureProblem(), QString());
+        REQUIRE(!form->picture().isNull());
+        REQUIRE(QuickLook::item(world.w(), "removePicture"));
+        form->setCategory(int(form->categories().indexOf("Productivity"))); // a new catalogue starts with some
+        world.look("catalogue-02-about");
+        form->setPage(PackageForm::Who);
+        world.look("catalogue-03-who");
+        form->setPage(PackageForm::Source);
+        form->set("vendor", true);
+        form->set("hosts", "dl.example.com\nBad Host");
+        REQUIRE(form->problems().contains("hosts"));
+        world.look("catalogue-04-may-run");
+        form->set("vendor", false);
+        UPDRAFT_COMPARE(form->whyNot(), QString());
+        UPDRAFT_COMPARE(form->verb(), QString("Approve…"));
+        form->save();
+        world.approve();
+        UPDRAFT_TRY_MESSAGE(world.store()->catalog().find("notes"), qPrintable(form->refused()), 10000);
+        const auto& package = world.package("notes");
+        UPDRAFT_COMPARE(package.name, std::string("Notes"));
+        UPDRAFT_COMPARE(package.tags, (std::vector<std::string>{ "office", "editor" }));
+        REQUIRE((!package.icon.empty() && !package.iconPlain.empty()));
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "idField"), 5000); // it is closed, and the package is chosen
+        UPDRAFT_COMPARE(world.catalog()->chosen(), QString("notes"));
+        UPDRAFT_COMPARE(world.catalog()->standing(), QString("No version yet"));
+        REQUIRE(!world.catalog()->whyNotSend().isEmpty());
+        UPDRAFT_TRY(!world.catalog()->picture().isNull(), 5000); // read back from where it was published
+        world.look("catalogue-05-chosen");
     }
 
     // Its pages are of different heights: the tabs stay under the pointer, and a sheet opens in the middle.
     void theTabsStayWhereTheyAre()
     {
-        World w;
-        w.go();
-        w.click("offerPackage");
+        World world;
+        world.go();
+        world.click("offerPackage");
         const auto item = [&](const char* name)
         {
-            return QuickLook::item(w.w(), name);
+            return QuickLook::item(world.w(), name);
         };
 
         const auto tabs = [&]
@@ -116,7 +116,7 @@ public:
         UPDRAFT_TRY(item("idField"), 5000);
         const auto foot = [&]
         {
-            return w.w()->height() - item("yes")->mapToScene({ 0, item("yes")->height() }).y();
+            return world.w()->height() - item("yes")->mapToScene({ 0, item("yes")->height() }).y();
         };
 
         UPDRAFT_TRY_MESSAGE(std::abs(tabs() - foot()) < 60,
@@ -124,10 +124,10 @@ public:
         QTest::qWait(400); // it is open
         const double at = tabs();
         const double below = foot();
-        w.catalog()->form()->setPage(PackageForm::Source);
+        world.catalog()->form()->setPage(PackageForm::Source);
         UPDRAFT_TRY(foot() > below + 40, 5000);
         UPDRAFT_COMPARE(tabs(), at);
-        w.catalog()->form()->setPage(PackageForm::About);
+        world.catalog()->form()->setPage(PackageForm::About);
         UPDRAFT_TRY(std::abs(foot() - below) < 1, 5000);
         UPDRAFT_COMPARE(tabs(), at);
     }
@@ -135,188 +135,188 @@ public:
     // Text is changed by whoever is signed in as an admin with a second factor; the grant stays the one that is there.
     void textNeedsNoKey()
     {
-        World w;
-        w.go();
-        w.offer("notes", { { "name", "Notes" }, { "summary", "Old" } });
-        const std::string grant = w.package("notes").grant;
-        PackageForm* f = w.catalog()->form();
-        w.catalog()->shelf()->select("notes");
-        w.click("editPackage");
-        UPDRAFT_COMPARE(f->whyNot(), QString("Nothing is different yet."));
-        f->set("summary", "New");
-        f->set("approval", true);
-        UPDRAFT_COMPARE(f->verb(), QString("Save"));
-        f->save();
-        UPDRAFT_TRY(w.store()->catalog().find("notes")->summary == "New" &&
-                        w.store()->catalog().find("notes")->approval,
+        World world;
+        world.go();
+        world.offer("notes", { { "name", "Notes" }, { "summary", "Old" } });
+        const std::string grant = world.package("notes").grant;
+        PackageForm* form = world.catalog()->form();
+        world.catalog()->shelf()->select("notes");
+        world.click("editPackage");
+        UPDRAFT_COMPARE(form->whyNot(), QString("Nothing is different yet."));
+        form->set("summary", "New");
+        form->set("approval", true);
+        UPDRAFT_COMPARE(form->verb(), QString("Save"));
+        form->save();
+        UPDRAFT_TRY(world.store()->catalog().find("notes")->summary == "New" &&
+                        world.store()->catalog().find("notes")->approval,
                     10000);
-        UPDRAFT_COMPARE(w.package("notes").grant, grant);
-        UPDRAFT_TRY(!f->grants(), 1000);
+        UPDRAFT_COMPARE(world.package("notes").grant, grant);
+        UPDRAFT_TRY(!form->grants(), 1000);
 
-        w.catalog()->withdraw(); // this is a grant again
-        w.approve();
-        UPDRAFT_TRY(w.catalog()->withdrawn(), 10000);
-        UPDRAFT_COMPARE(w.catalog()->whyNotSend(), QString("It is withdrawn."));
-        w.look("catalogue-06-withdrawn");
-        w.catalog()->edit();
-        REQUIRE(f->grants()); // offering it again needs a new one
-        f->close();
-        w.catalog()->remove();
-        UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
-        w.desk()->sure()->yes();
-        UPDRAFT_TRY(!w.store()->catalog().find("notes"), 10000);
+        world.catalog()->withdraw(); // this is a grant again
+        world.approve();
+        UPDRAFT_TRY(world.catalog()->withdrawn(), 10000);
+        UPDRAFT_COMPARE(world.catalog()->whyNotSend(), QString("It is withdrawn."));
+        world.look("catalogue-06-withdrawn");
+        world.catalog()->edit();
+        REQUIRE(form->grants()); // offering it again needs a new one
+        form->close();
+        world.catalog()->remove();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
+        world.desk()->sure()->yes();
+        UPDRAFT_TRY(!world.store()->catalog().find("notes"), 10000);
     }
 
     // It has no version here: the machine's package manager knows that. One command carries one name.
     void aSystemPackageIsSentByItsName()
     {
-        World w;
-        w.go();
+        World world;
+        world.go();
         const auto offer = [&](const char* id, std::initializer_list<const char*> managers, const char* last)
         {
-            PackageForm* f = w.catalog()->form();
-            w.catalog()->offer(id);
-            f->setKind(PackageForm::System);
+            PackageForm* form = world.catalog()->form();
+            world.catalog()->offer(id);
+            form->setKind(PackageForm::System);
 
             for (const char* m : managers)
             {
-                f->set(m, id);
+                form->set(m, id);
             }
 
-            f->set("brew", last);
-            f->save();
-            w.approve();
-            UPDRAFT_TRY_MESSAGE(w.store()->catalog().find(id), qPrintable(f->refused()), 10000);
-            w.catalog()->shelf()->select(id);
+            form->set("brew", last);
+            form->save();
+            world.approve();
+            UPDRAFT_TRY_MESSAGE(world.store()->catalog().find(id), qPrintable(form->refused()), 10000);
+            world.catalog()->shelf()->select(id);
         };
 
         offer("tree", { "apt", "pkgman" }, "tree");
-        UPDRAFT_COMPARE(w.catalog()->whyNotSend(), QString());
-        w.catalog()->send();
-        UPDRAFT_COMPARE(w.desk()->sending()->action(), QString("packages"));
-        auto* p = w.desk()->sending()->formOf<PackagesForm>();
-        UPDRAFT_COMPARE(p->names()->chosen(), QStringList{ "tree" });
-        w.desk()->sending()->close();
+        UPDRAFT_COMPARE(world.catalog()->whyNotSend(), QString());
+        world.catalog()->send();
+        UPDRAFT_COMPARE(world.desk()->sending()->action(), QString("packages"));
+        auto* form = world.desk()->sending()->formOf<PackagesForm>();
+        UPDRAFT_COMPARE(form->names()->chosen(), QStringList{ "tree" });
+        world.desk()->sending()->close();
         offer("fd", { "apt" }, "fd-find");
-        UPDRAFT_COMPARE(w.catalog()->whyNotSend(),
+        UPDRAFT_COMPARE(world.catalog()->whyNotSend(),
                         QString("Package managers call it different names. Assign it instead."));
     }
 
     // The package that the fleet uses but nobody offers yet.
     void whatIsInstalledCanBeOffered()
     {
-        World w;
-        w.go();
-        w.software()->setView(SoftwareDesk::Installed);
-        w.click("row-viewer");
-        REQUIRE(!w.software()->offered());
-        w.look("catalogue-07-installed");
-        w.click("offerProduct");
-        UPDRAFT_COMPARE(w.catalog()->form()->values().value("id").toString(), QString("viewer"));
-        w.catalog()->form()->set("name", "The viewer");
-        w.catalog()->form()->save();
-        w.approve();
-        UPDRAFT_TRY(w.software()->offered(), 10000);
-        UPDRAFT_COMPARE(w.software()->view(), int(SoftwareDesk::Catalogue));
-        w.software()->setView(SoftwareDesk::Installed);
-        UPDRAFT_COMPARE(w.software()->name(), QString("The viewer")); // by its name from now on
+        World world;
+        world.go();
+        world.software()->setView(SoftwareDesk::Installed);
+        world.click("row-viewer");
+        REQUIRE(!world.software()->offered());
+        world.look("catalogue-07-installed");
+        world.click("offerProduct");
+        UPDRAFT_COMPARE(world.catalog()->form()->values().value("id").toString(), QString("viewer"));
+        world.catalog()->form()->set("name", "The viewer");
+        world.catalog()->form()->save();
+        world.approve();
+        UPDRAFT_TRY(world.software()->offered(), 10000);
+        UPDRAFT_COMPARE(world.software()->view(), int(SoftwareDesk::Catalogue));
+        world.software()->setView(SoftwareDesk::Installed);
+        UPDRAFT_COMPARE(world.software()->name(), QString("The viewer")); // by its name from now on
     }
 
     void bothViewsAndTheFilters()
     {
-        World w;
-        w.go();
-        w.offer("notes", { { "name", "Notes" }, { "publisher", "Acme" }, { "tags", "office" } });
-        w.offer("atlas", { { "name", "Atlas" }, { "publisher", "Maps Ltd" }, { "approval", true } });
-        w.catalog()->close();
-        SoftwareShelf* shelf = w.catalog()->shelf();
+        World world;
+        world.go();
+        world.offer("notes", { { "name", "Notes" }, { "publisher", "Acme" }, { "tags", "office" } });
+        world.offer("atlas", { { "name", "Atlas" }, { "publisher", "Maps Ltd" }, { "approval", true } });
+        world.catalog()->close();
+        SoftwareShelf* shelf = world.catalog()->shelf();
         UPDRAFT_TRY_COMPARE(shelf->rowCount(), 2, 5000);
-        w.look("catalogue-08-icons");
-        w.click("asList");
+        world.look("catalogue-08-icons");
+        world.click("asList");
         UPDRAFT_COMPARE(shelf->rowCount(), 2);
-        REQUIRE((QuickLook::item(w.w(), "package:notes") && QuickLook::item(w.w(), "package:atlas")));
-        w.look("catalogue-09-list");
+        REQUIRE((QuickLook::item(world.w(), "package:notes") && QuickLook::item(world.w(), "package:atlas")));
+        world.look("catalogue-09-list");
         shelf->setSearch("office"); // a tag is found too
         UPDRAFT_COMPARE(shelf->rowCount(), 1);
         shelf->clearFilters();
         shelf->setPublisher(int(shelf->publishers().indexOf("Maps Ltd")));
         UPDRAFT_COMPARE(shelf->rowCount(), 1);
         UPDRAFT_COMPARE(shelf->keyAt(0), QString("atlas"));
-        w.w()->resize(800, 480);
-        w.click("package:atlas");
-        w.look("catalogue-10-smallest");
-        w.catalog()->edit();
-        UPDRAFT_TRY(QuickLook::item(w.w(), "idField"), 5000);
-        w.look("catalogue-11-smallest-sheet");
+        world.w()->resize(800, 480);
+        world.click("package:atlas");
+        world.look("catalogue-10-smallest");
+        world.catalog()->edit();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "idField"), 5000);
+        world.look("catalogue-11-smallest-sheet");
     }
 
     void whoMayNotIsTold()
     {
-        World w;
-        w.go("oscar");
-        REQUIRE(!QuickLook::enabled(w.w(), "offerPackage"));
-        REQUIRE(!w.catalog()->whyNot().isEmpty());
-        w.desk()->signOut();
-        UPDRAFT_TRY(QuickLook::item(w.w(), "state"), 5000);
-        REQUIRE((QuickLook::item(w.w(), "addSoftware") && QuickLook::enabled(w.w(), "openIde")));
-        UPDRAFT_COMPARE(w.desk()->signInWords(), QString("Sign in to see your software."));
-        w.look("catalogue-12-signed-out");
-        w.software()->setView(SoftwareDesk::Categories);
-        REQUIRE((QuickLook::item(w.w(), "state") && !QuickLook::item(w.w(), "sorting") &&
-                 !QuickLook::item(w.w(), "newSorting")));
+        World world;
+        world.go("oscar");
+        REQUIRE(!QuickLook::enabled(world.w(), "offerPackage"));
+        REQUIRE(!world.catalog()->whyNot().isEmpty());
+        world.desk()->signOut();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "state"), 5000);
+        REQUIRE((QuickLook::item(world.w(), "addSoftware") && QuickLook::enabled(world.w(), "openIde")));
+        UPDRAFT_COMPARE(world.desk()->signInWords(), QString("Sign in to see your software."));
+        world.look("catalogue-12-signed-out");
+        world.software()->setView(SoftwareDesk::Categories);
+        REQUIRE((QuickLook::item(world.w(), "state") && !QuickLook::item(world.w(), "sorting") &&
+                 !QuickLook::item(world.w(), "newSorting")));
     }
 
     // With a folder instead of a server that signs, a person's key signs all of it.
     void withoutAServerThatApproves()
     {
-        World w;
-        w.publishing.setDestination({}); // chosen by a person: the server's own signing does not change it
-        w.enterTwice("alice");
-        REQUIRE(!w.publishing.byServer());
-        UPDRAFT_COMPARE(int(w.store()->state()), int(CatalogStore::Nowhere));
-        w.look("catalogue-13-nowhere");
-        REQUIRE_MESSAGE(w.catalog()->emptyText().endsWith("in Settings, Publishing."),
-                        qPrintable(w.catalog()->emptyText()));
-        w.click("emptyAction"); // and it leads there
-        UPDRAFT_COMPARE(w.desk()->place(), int(ConsoleDesk::Settings));
-        UPDRAFT_COMPARE(w.desk()->settings()->chosen(), QString("publishing"));
-        w.desk()->setPlace(ConsoleDesk::Software);
+        World world;
+        world.publishing.setDestination({}); // chosen by a person: the server's own signing does not change it
+        world.enterTwice("alice");
+        REQUIRE(!world.publishing.byServer());
+        UPDRAFT_COMPARE(int(world.store()->state()), int(CatalogStore::Nowhere));
+        world.look("catalogue-13-nowhere");
+        REQUIRE_MESSAGE(world.catalog()->emptyText().endsWith("in Settings, Publishing."),
+                        qPrintable(world.catalog()->emptyText()));
+        world.click("emptyAction"); // and it leads there
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Settings));
+        UPDRAFT_COMPARE(world.desk()->settings()->chosen(), QString("publishing"));
+        world.desk()->setPlace(ConsoleDesk::Software);
         publish::Destination to;
         to.kind = publish::Destination::Kind::Folder;
-        to.folder = w.path("site");
+        to.folder = world.path("site");
         to.path = "channels.json";
         REQUIRE(Fs::makeDirs(to.folder));
-        w.publishing.setDestination(to);
-        UPDRAFT_TRY_COMPARE(int(w.store()->state()), int(CatalogStore::Ready), 10000);
-        w.offer("notes", { { "name", "Notes" } });
-        const auto json = Fs::readFile(w.path("site/catalog.json"), 1 << 20);
-        const auto sig = Fs::readFile(w.path("site/catalog.json.sig"), 1 << 20);
+        world.publishing.setDestination(to);
+        UPDRAFT_TRY_COMPARE(int(world.store()->state()), int(CatalogStore::Ready), 10000);
+        world.offer("notes", { { "name", "Notes" } });
+        const auto json = Fs::readFile(world.path("site/catalog.json"), 1 << 20);
+        const auto sig = Fs::readFile(world.path("site/catalog.json.sig"), 1 << 20);
         REQUIRE((json && sig));
         UPDRAFT_COMPARE(
-            w.fleet.trust().vouched(DocumentKind::Catalog, Right::kSoftware, *json, *sig, base::Time::now()),
+            world.fleet.trust().vouched(DocumentKind::Catalog, Right::kSoftware, *json, *sig, base::Time::now()),
             std::string());
-        w.catalog()->form()->begin("notes", true);
-        w.catalog()->form()->set("summary", "Text");
-        UPDRAFT_COMPARE(w.catalog()->form()->verb(), QString("Approve…")); // here text needs a key as well
+        world.catalog()->form()->begin("notes", true);
+        world.catalog()->form()->set("summary", "Text");
+        UPDRAFT_COMPARE(world.catalog()->form()->verb(), QString("Approve…")); // here text needs a key as well
         // somebody else publishes meanwhile: theirs is not written over
-        REQUIRE(Fs::writeFileAtomic(w.path("site/catalog.json"), *json + "\n"));
-        w.catalog()->form()->save();
-        w.approve();
-        UPDRAFT_TRY(!w.catalog()->form()->refused().isEmpty(), 10000);
-        UPDRAFT_COMPARE(*Fs::readFile(w.path("site/catalog.json"), 1 << 20), *json + "\n");
-        UPDRAFT_TRY(!w.store()->doubt().isEmpty(), 10000); // what is there now has no signature that fits
-        w.catalog()->form()->close();
+        REQUIRE(Fs::writeFileAtomic(world.path("site/catalog.json"), *json + "\n"));
+        world.catalog()->form()->save();
+        world.approve();
+        UPDRAFT_TRY(!world.catalog()->form()->refused().isEmpty(), 10000);
+        UPDRAFT_COMPARE(*Fs::readFile(world.path("site/catalog.json"), 1 << 20), *json + "\n");
+        UPDRAFT_TRY(!world.store()->doubt().isEmpty(), 10000); // what is there now has no signature that fits
+        world.catalog()->form()->close();
     }
 
     // A newer console is named on the overview, but only on the word of a policy that machines would take.
     void aNewerConsoleIsNamed()
     {
-        World w;
-        w.publishing.setDestination({});
-        w.enterTwice("alice");
+        World world;
+        world.publishing.setDestination({});
+        world.enterTwice("alice");
         publish::Destination to;
         to.kind = publish::Destination::Kind::Folder;
-        to.folder = w.path("site");
+        to.folder = world.path("site");
         to.path = "channels.json";
         const auto write = [&](const std::string& version, bool approved)
         {
@@ -325,139 +325,139 @@ public:
             REQUIRE((publish::PolicyFile
             {
                 json, Signatures::file(DocumentKind::Policy, json,
-                                       approved ? w.alex : base::Crypto::generateKeyPair().secretKey)
+                                       approved ? world.alex : base::Crypto::generateKeyPair().secretKey)
             }
                          .write(to.folder + "/channels.json", nullptr)));
-            w.store()->load();
+            world.store()->load();
         };
 
         REQUIRE(Fs::makeDirs(to.folder));
         write("99.0.0", false);
-        w.publishing.setDestination(to);
-        UPDRAFT_TRY_COMPARE(w.store()->versionOf("updraft-fleet"), QString("99.0.0"), 10000);
-        UPDRAFT_COMPARE(w.desk()->overview()->news(), QString());
+        world.publishing.setDestination(to);
+        UPDRAFT_TRY_COMPARE(world.store()->versionOf("updraft-fleet"), QString("99.0.0"), 10000);
+        UPDRAFT_COMPARE(world.desk()->overview()->news(), QString());
         write("99.1.0", true);
-        UPDRAFT_TRY_COMPARE(w.desk()->overview()->news(), QString("Updraft Fleet 99.1.0 is available."), 10000);
-        w.desk()->setPlace(ConsoleDesk::Overview);
-        REQUIRE(QuickLook::item(w.w(), "newerConsole"));
-        w.look("overview-newer-console");
+        UPDRAFT_TRY_COMPARE(world.desk()->overview()->news(), QString("Updraft Fleet 99.1.0 is available."), 10000);
+        world.desk()->setPlace(ConsoleDesk::Overview);
+        REQUIRE(QuickLook::item(world.w(), "newerConsole"));
+        world.look("overview-newer-console");
         write(OverviewModel::ownVersion().toStdString(), true);
-        UPDRAFT_TRY_COMPARE(w.desk()->overview()->news(), QString(), 10000);
+        UPDRAFT_TRY_COMPARE(world.desk()->overview()->news(), QString(), 10000);
     }
 
     void softwareIsSorted()
     {
-        World w;
-        w.go();
-        w.offer("notes", { { "name", "Notes" } });
-        w.software()->setView(SoftwareDesk::Categories);
-        SortingForm* f = w.sorting()->form();
-        w.click("newSorting");
-        w.click("newSoftwareCategory");
-        UPDRAFT_TRY(QuickLook::item(w.w(), "sortingTitle"), 5000);
-        UPDRAFT_COMPARE(f->whyNot(), QString("Give it a name."));
-        w.type("sortingTitle", "Office work");
-        w.look("categories-01-new");
-        w.click("yes");
-        UPDRAFT_TRY(w.store()->catalog().category("office-work"), 10000);
-        UPDRAFT_TRY(!QuickLook::item(w.w(), "sortingTitle"), 5000);
-        UPDRAFT_TRY_COMPARE(w.sorting()->name(), QString("Office work"), 5000);
-        f->begin(SortingForm::Software);
-        f->setName("office WORK");
-        UPDRAFT_COMPARE(f->nameProblem(), QString("There is one with this name."));
-        f->setName("Text");
-        f->setParentAt(int(f->parents().indexOf("Office work")));
-        f->save();
-        UPDRAFT_TRY(w.store()->catalog().category("text") &&
-                        w.store()->catalog().category("text")->parent == "office-work",
+        World world;
+        world.go();
+        world.offer("notes", { { "name", "Notes" } });
+        world.software()->setView(SoftwareDesk::Categories);
+        SortingForm* form = world.sorting()->form();
+        world.click("newSorting");
+        world.click("newSoftwareCategory");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "sortingTitle"), 5000);
+        UPDRAFT_COMPARE(form->whyNot(), QString("Give it a name."));
+        world.type("sortingTitle", "Office work");
+        world.look("categories-01-new");
+        world.click("yes");
+        UPDRAFT_TRY(world.store()->catalog().category("office-work"), 10000);
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "sortingTitle"), 5000);
+        UPDRAFT_TRY_COMPARE(world.sorting()->name(), QString("Office work"), 5000);
+        form->begin(SortingForm::Software);
+        form->setName("office WORK");
+        UPDRAFT_COMPARE(form->nameProblem(), QString("There is one with this name."));
+        form->setName("Text");
+        form->setParentAt(int(form->parents().indexOf("Office work")));
+        form->save();
+        UPDRAFT_TRY(world.store()->catalog().category("text") &&
+                        world.store()->catalog().category("text")->parent == "office-work",
                     10000);
-        w.sorting()->choose("software:office-work");
-        UPDRAFT_COMPARE(w.sorting()->whyNotRemove(), QString("It has categories under it."));
+        world.sorting()->choose("software:office-work");
+        UPDRAFT_COMPARE(world.sorting()->whyNotRemove(), QString("It has categories under it."));
 
-        f->begin(SortingForm::Collection);
-        f->setName("New here");
-        f->packages()->toggle("notes");
-        f->save();
-        UPDRAFT_TRY(w.sorting()->list()->rowOf("collection:new-here") >= 0, 10000);
-        UPDRAFT_TRY_COMPARE(w.sorting()->holds()->count(), 1, 5000);
-        w.click("held-notes"); // goes there
-        UPDRAFT_COMPARE(w.software()->view(), int(SoftwareDesk::Catalogue));
-        UPDRAFT_COMPARE(w.catalog()->chosen(), QString("notes"));
-        w.software()->setView(SoftwareDesk::Categories);
-        w.sorting()->remove();
-        UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
-        w.desk()->sure()->yes();
-        UPDRAFT_TRY(w.store()->catalog().collections.empty(), 10000);
-        REQUIRE(w.store()->catalog().find("notes"));
+        form->begin(SortingForm::Collection);
+        form->setName("New here");
+        form->packages()->toggle("notes");
+        form->save();
+        UPDRAFT_TRY(world.sorting()->list()->rowOf("collection:new-here") >= 0, 10000);
+        UPDRAFT_TRY_COMPARE(world.sorting()->holds()->count(), 1, 5000);
+        world.click("held-notes"); // goes there
+        UPDRAFT_COMPARE(world.software()->view(), int(SoftwareDesk::Catalogue));
+        UPDRAFT_COMPARE(world.catalog()->chosen(), QString("notes"));
+        world.software()->setView(SoftwareDesk::Categories);
+        world.sorting()->remove();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
+        world.desk()->sure()->yes();
+        UPDRAFT_TRY(world.store()->catalog().collections.empty(), 10000);
+        REQUIRE(world.store()->catalog().find("notes"));
     }
 
     void machinesAreSorted()
     {
-        World w;
-        w.go();
-        w.software()->setView(SoftwareDesk::Categories);
-        FleetSorting* all = w.core.sorting();
-        UPDRAFT_TRY(all->known() && w.sorting()->list()->rowOf("machines:role") >= 0,
+        World world;
+        world.go();
+        world.software()->setView(SoftwareDesk::Categories);
+        FleetSorting* all = world.core.sorting();
+        UPDRAFT_TRY(all->known() && world.sorting()->list()->rowOf("machines:role") >= 0,
                     10000); // the server starts with four
-        const auto tagged = w.s.call("PUT", "/admin/machines/0000000000000010/about", w.client.token(),
-                                     Json().set("tags", Json(Json::Array{ Json("role.kiosk") })));
+        const auto tagged = world.s.call("PUT", "/admin/machines/0000000000000010/about", world.client.token(),
+                                         Json().set("tags", Json(Json::Array{ Json("role.kiosk") })));
         REQUIRE_MESSAGE(tagged.status == 200, tagged.text);
         all->load();
         UPDRAFT_TRY_COMPARE(all->loose().value("role.kiosk"), 1, 10000);
-        w.sorting()->choose("machines:role");
-        UPDRAFT_COMPARE(w.sorting()->nothing(), QString("It has no values yet."));
-        w.click("editSorting");
-        SortingForm* f = w.sorting()->form();
-        UPDRAFT_COMPARE(int(f->loose().size()), 1);
-        w.click("loose:kiosk"); // the tag becomes the value
-        REQUIRE(f->loose().isEmpty());
-        w.type("newValue", "Front desk");
-        w.click("addValue");
-        REQUIRE(!f->addValue("front DESK"));
-        f->renameValue("kiosk", "Kiosk");
-        w.look("categories-02-values");
-        w.click("yes");
+        world.sorting()->choose("machines:role");
+        UPDRAFT_COMPARE(world.sorting()->nothing(), QString("It has no values yet."));
+        world.click("editSorting");
+        SortingForm* form = world.sorting()->form();
+        UPDRAFT_COMPARE(int(form->loose().size()), 1);
+        world.click("loose:kiosk"); // the tag becomes the value
+        REQUIRE(form->loose().isEmpty());
+        world.type("newValue", "Front desk");
+        world.click("addValue");
+        REQUIRE(!form->addValue("front DESK"));
+        form->renameValue("kiosk", "Kiosk");
+        world.look("categories-02-values");
+        world.click("yes");
         UPDRAFT_TRY(all->isValue("role.kiosk") && all->isValue("role.front-desk"), 10000);
-        UPDRAFT_TRY_COMPARE(w.sorting()->holds()->count(), 3, 5000); // and those without one
-        UPDRAFT_TRY_COMPARE(w.sorting()->whyNotRemove(), QString("1 machine has a value of it."), 5000);
-        w.look("categories-03-role");
-        f->begin(SortingForm::Machines, "role");
-        f->removeValue("kiosk"); // it is used
-        UPDRAFT_COMPARE(f->values()->count(), 2);
-        w.click("no");
-        REQUIRE((!w.sorting()->canUp() && w.sorting()->canDown()));
-        w.sorting()->move(1);
+        UPDRAFT_TRY_COMPARE(world.sorting()->holds()->count(), 3, 5000); // and those without one
+        UPDRAFT_TRY_COMPARE(world.sorting()->whyNotRemove(), QString("1 machine has a value of it."), 5000);
+        world.look("categories-03-role");
+        form->begin(SortingForm::Machines, "role");
+        form->removeValue("kiosk"); // it is used
+        UPDRAFT_COMPARE(form->values()->count(), 2);
+        world.click("no");
+        REQUIRE((!world.sorting()->canUp() && world.sorting()->canDown()));
+        world.sorting()->move(1);
         UPDRAFT_TRY(all->categories().all().at(1).id == "role", 10000);
-        w.click("held-role.kiosk");
-        UPDRAFT_COMPARE(w.desk()->place(), int(ConsoleDesk::Machines));
-        UPDRAFT_TRY_COMPARE(w.desk()->machines()->list()->rowCount(), 1, 10000);
+        world.click("held-role.kiosk");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+        UPDRAFT_TRY_COMPARE(world.desk()->machines()->list()->rowCount(), 1, 10000);
     }
 
     void smartGroupsAreMade()
     {
-        World w;
-        w.go("oscar"); // an operator may: nothing is signed for them
-        w.software()->setView(SoftwareDesk::Categories);
-        UPDRAFT_TRY(w.core.sorting()->known(), 10000);
-        REQUIRE(!w.sorting()->whyNotNew(SortingForm::Machines).isEmpty());
-        w.click("newSorting");
-        w.look("categories-04-menu");
-        w.click("newSmartGroup");
-        UPDRAFT_TRY(QuickLook::item(w.w(), "sortingTitle"), 5000);
-        w.type("sortingTitle", "Low on space");
-        SortingForm* f = w.sorting()->form();
-        UPDRAFT_COMPARE(f->whyNot(), QString("Say which machines are in it."));
-        w.type("ruleText", "disk.free <");
-        REQUIRE(!f->whereProblem().isEmpty());
-        w.type("ruleText", "disk.free < 10 GB");
-        UPDRAFT_COMPARE(f->whereProblem(), QString());
-        w.look("categories-05-smart");
-        f->save();
-        UPDRAFT_TRY(w.core.sorting()->groups().find("low-on-space"), 10000);
-        UPDRAFT_TRY_COMPARE(w.sorting()->where(), QString("disk.free < 10 GB"), 5000);
-        w.look("categories-06-group");
-        w.click("showGroup");
-        UPDRAFT_COMPARE(w.desk()->machines()->smartGroup(), QString("low-on-space"));
+        World world;
+        world.go("oscar"); // an operator may: nothing is signed for them
+        world.software()->setView(SoftwareDesk::Categories);
+        UPDRAFT_TRY(world.core.sorting()->known(), 10000);
+        REQUIRE(!world.sorting()->whyNotNew(SortingForm::Machines).isEmpty());
+        world.click("newSorting");
+        world.look("categories-04-menu");
+        world.click("newSmartGroup");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "sortingTitle"), 5000);
+        world.type("sortingTitle", "Low on space");
+        SortingForm* form = world.sorting()->form();
+        UPDRAFT_COMPARE(form->whyNot(), QString("Say which machines are in it."));
+        world.type("ruleText", "disk.free <");
+        REQUIRE(!form->whereProblem().isEmpty());
+        world.type("ruleText", "disk.free < 10 GB");
+        UPDRAFT_COMPARE(form->whereProblem(), QString());
+        world.look("categories-05-smart");
+        form->save();
+        UPDRAFT_TRY(world.core.sorting()->groups().find("low-on-space"), 10000);
+        UPDRAFT_TRY_COMPARE(world.sorting()->where(), QString("disk.free < 10 GB"), 5000);
+        world.look("categories-06-group");
+        world.click("showGroup");
+        UPDRAFT_COMPARE(world.desk()->machines()->smartGroup(), QString("low-on-space"));
     }
 };
 

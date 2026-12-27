@@ -31,7 +31,7 @@ constexpr double kGib = 1024.0 * 1024 * 1024;
 // MSFT_PhysicalDisk: 0 healthy, 1 warning, 2 unhealthy, 5 unknown. A warning is what the disk says before it fails.
 DiskReport::Disk diskOf(IWbemClassObject& row)
 {
-    DiskReport::Disk d
+    DiskReport::Disk disk
     {
         "disk" + Field(row, L"DeviceId").text(),
         Field(row, L"FriendlyName").text(),
@@ -44,34 +44,34 @@ DiskReport::Disk diskOf(IWbemClassObject& row)
     constexpr int kFileBacked = 15;
     const int bus = int(Field(row, L"BusType").number().value_or(0));
     const int health = int(Field(row, L"HealthStatus").number().value_or(5));
-    if (bus == kVirtual || bus == kFileBacked || DiskCollector::isVirtual(d.model))
+    if (bus == kVirtual || bus == kFileBacked || DiskCollector::isVirtual(disk.model))
     {
-        d.reason = "virtual";
+        disk.reason = "virtual";
     }
     else if (health == 0)
     {
-        d =
+        disk =
         {
-            d.name,
-            d.model,
-            d.sizeGb,
+            disk.name,
+            disk.model,
+            disk.sizeGb,
             Health::Good,
             {}
         };
     }
     else if (health == 1 || health == 2)
     {
-        d =
+        disk =
         {
-            d.name,
-            d.model,
-            d.sizeGb,
+            disk.name,
+            disk.model,
+            disk.sizeGb,
             Health::Failing,
             {}
         };
     }
 
-    return d;
+    return disk;
 }
 
 #endif

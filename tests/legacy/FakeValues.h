@@ -24,8 +24,8 @@ public:
 
     std::optional<legacy::RegValue> read(const std::string& k, const std::string& n) const override
     {
-        const auto i = all.find(k + "|" + n);
-        return i == all.end() ? std::nullopt : std::optional(i->second);
+        const auto found = all.find(k + "|" + n);
+        return found == all.end() ? std::nullopt : std::optional(found->second);
     }
 
     bool write(const std::string& k, const std::string& n, const legacy::RegValue& v) override

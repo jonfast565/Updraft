@@ -86,7 +86,7 @@ std::optional<std::vector<DraftsCommand::Draft>> DraftsCommand::waiting(std::str
             return ApproverLabel::revealed(o[name].asString());
         };
 
-        Draft d
+        Draft draft
         {
             text("id"),
             text("by"),
@@ -97,9 +97,9 @@ std::optional<std::vector<DraftsCommand::Draft>> DraftsCommand::waiting(std::str
         };
 
         std::string problem;
-        d.command = CommandDraft::open(o["payload"].asString(), &problem);
-        d.problem = ApproverLabel::revealed(problem);
-        out.push_back(std::move(d));
+        draft.command = CommandDraft::open(o["payload"].asString(), &problem);
+        draft.problem = ApproverLabel::revealed(problem);
+        out.push_back(std::move(draft));
     }
 
     return out;
@@ -209,30 +209,30 @@ int DraftsCommand::list() const
 int DraftsCommand::show(const std::string& id) const
 {
     std::string why;
-    const auto d = find(id, &why);
+    const auto found = find(id, &why);
 
-    if (!d)
+    if (!found)
     {
         return fail(why);
     }
 
-    print(*d);
+    print(*found);
     return kOk;
 }
 
 int DraftsCommand::approve(const std::string& id) const
 {
     std::string why;
-    const auto d = find(id, &why);
+    const auto found = find(id, &why);
 
-    if (!d)
+    if (!found)
     {
         return fail(why);
     }
 
-    if (!d->command)
+    if (!found->command)
     {
-        return fail("it can't be approved: " + d->problem);
+        return fail("it can't be approved: " + found->problem);
     }
 
     const auto key = updraft::keys::ApprovalKey::find(m_p.value("key"));
@@ -250,15 +250,16 @@ int DraftsCommand::approve(const std::string& id) const
     }
 
     const bool needsTwo = m_p.isSet("two-people");
-    const bool script = d->command->action == CommandAction::RunScript;
+    const bool script = found->command->action == CommandAction::RunScript;
 
-    if (why = SecondApproval::pushProblem(*trust, d->command->action, key.key, needsTwo, d->command->unusuallyLong());
+    if (why = SecondApproval::pushProblem(*trust, found->command->action, key.key, needsTwo,
+                                          found->command->unusuallyLong());
         !why.empty())
     {
         return fail(why);
     }
 
-    print(*d);
+    print(*found);
 
     // The server could show one draft and hand out another the next time, so nobody says yes before they have read this
     // one.
@@ -282,7 +283,8 @@ int DraftsCommand::approve(const std::string& id) const
         CommandBuilder::highestSerial((*sent)["commands"], account, CommandVerifier::highestAllowedSerial(Time::now())),
         SecondApproval::highestWaitingSerial(*pending, account));
     auto built = CommandBuilder::again(
-        *d->command, { d->command->allMachines, d->command->hostGroups, d->command->machines }, Time::now(), last);
+        *found->command, { found->command->allMachines, found->command->hostGroups, found->command->machines },
+        Time::now(), last);
 
     if (built.command)
     {
@@ -303,7 +305,7 @@ int DraftsCommand::approve(const std::string& id) const
             return fail(why);
         }
 
-        if (!sealed->agreed({ d->command->allMachines, d->command->hostGroups, d->command->machines },
+        if (!sealed->agreed({ found->command->allMachines, found->command->hostGroups, found->command->machines },
                             m_p.isSet("leave-out")))
         {
             std::cout << "not approved; it still waits\n";
@@ -379,9 +381,9 @@ int DraftsCommand::deny(const std::string& id) const
 
 int DraftsCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet drafts",
-                  "Commands that an AI client proposed and that wait for a person's approval");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet drafts",
+                     "Commands that an AI client proposed and that wait for a person's approval");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -398,30 +400,30 @@ int DraftsCommand::run(const std::vector<std::string>& args)
         .add({ "yes", "", "deny: do not ask", "" })
         .add({ "json", "", "list: print the server's answer", "" })
         .positionals(0, 2, "list|show|approve|deny");
-    TrustOption::add(&p);
+    TrustOption::add(&line);
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return bad(why);
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         return bad("--server is needed");
     }
 
-    const auto& words = p.positional();
+    const auto& words = line.positional();
     const std::string verb = words.empty() ? "list" : words[0];
-    const DraftsCommand command(p);
+    const DraftsCommand command(line);
 
     if (verb == "list" && words.size() < 2)
     {
@@ -438,7 +440,7 @@ int DraftsCommand::run(const std::vector<std::string>& args)
         return command.show(words[1]);
     }
 
-    if (verb == "approve" && p.isSet("yes"))
+    if (verb == "approve" && line.isSet("yes"))
     {
         return bad("--yes is for deny: nobody has approved what a draft says before you read it here");
     }

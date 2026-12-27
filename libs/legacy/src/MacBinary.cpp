@@ -51,25 +51,25 @@ std::optional<MacBinary> MacBinary::parse(std::string_view h, std::int64_t fileS
         return fail("Not a MacBinary file");
     }
 
-    MacBinary m;
-    m.type = big(h, 65, 4);
-    m.creator = big(h, 69, 4);
-    m.hasIcons = h[73] & 0x20;
-    m.dataSize = big(h, 83, 4);
-    m.resourceSize = big(h, 87, 4);
+    MacBinary binary;
+    binary.type = big(h, 65, 4);
+    binary.creator = big(h, 69, 4);
+    binary.hasIcons = h[73] & 0x20;
+    binary.dataSize = big(h, 83, 4);
+    binary.resourceSize = big(h, 87, 4);
     const std::int64_t dataAt = std::int64_t(kHeader) + padded(big(h, 120, 2));
-    const std::int64_t resourceAt = dataAt + padded(m.dataSize);
+    const std::int64_t resourceAt = dataAt + padded(binary.dataSize);
 
     // the last part's padding may be missing
-    if (dataAt + m.dataSize > fileSize || (m.resourceSize > 0 && resourceAt + m.resourceSize > fileSize) ||
-        resourceAt > INT32_MAX)
+    if (dataAt + binary.dataSize > fileSize ||
+        (binary.resourceSize > 0 && resourceAt + binary.resourceSize > fileSize) || resourceAt > INT32_MAX)
     {
         return fail("The MacBinary file is cut off");
     }
 
-    m.dataAt = std::uint32_t(dataAt);
-    m.resourceAt = std::uint32_t(resourceAt);
-    return m;
+    binary.dataAt = std::uint32_t(dataAt);
+    binary.resourceAt = std::uint32_t(resourceAt);
+    return binary;
 }
 
 } // namespace updraft::legacy

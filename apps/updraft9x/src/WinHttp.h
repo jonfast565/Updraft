@@ -21,9 +21,9 @@ class WinHttp
 public:
     static const WinHttp* get()
     {
-        static WinHttp w;
-        static const bool there = UPDRAFT_NT_WEB && w.load();
-        return there ? &w : nullptr;
+        static WinHttp http;
+        static const bool there = UPDRAFT_NT_WEB && http.load();
+        return there ? &http : nullptr;
     }
 
     decltype(::WinHttpOpen)* open = nullptr;

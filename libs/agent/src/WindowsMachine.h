@@ -35,8 +35,8 @@ class WindowsMachine : public ManagedSystem
 {
     static std::wstring wide(const std::string& s)
     {
-        const std::u16string u = base::Text::toUtf16(s);
-        return { u.begin(), u.end() };
+        const std::u16string text = base::Text::toUtf16(s);
+        return { text.begin(), text.end() };
     }
 
 public:
@@ -55,9 +55,10 @@ protected:
     std::string forbid(const std::string& name) override
     {
         const ServiceHandle all(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-        const ServiceHandle s(all ? OpenServiceW(all.get(), wide(name).c_str(), SERVICE_CHANGE_CONFIG) : nullptr);
-        const bool ok = s && ChangeServiceConfigW(s.get(), SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
-                                                  nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        const ServiceHandle handle(all ? OpenServiceW(all.get(), wide(name).c_str(), SERVICE_CHANGE_CONFIG) : nullptr);
+        const bool ok =
+            handle && ChangeServiceConfigW(handle.get(), SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
+                                           nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
         return ok ? "" : code(GetLastError());
     }
 

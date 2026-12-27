@@ -31,33 +31,33 @@ bool InstallSchedule::allows(TimePoint now) const
 
 TimePoint InstallSchedule::nextAllowed(TimePoint now) const
 {
-    TimePoint t = now;
+    TimePoint time = now;
 
-    for (int i = 0; i < 4 && !allows(t); ++i)
+    for (int i = 0; i < 4 && !allows(time); ++i)
     {
-        if (notBefore && t < *notBefore)
+        if (notBefore && time < *notBefore)
         {
-            t = *notBefore;
+            time = *notBefore;
         }
 
         if (slot.enabled)
         {
-            t = slot.nextStart(t);
+            time = slot.nextStart(time);
         }
     }
 
-    return t;
+    return time;
 }
 
 std::optional<InstallSchedule> InstallSchedule::fromJson(const base::Json& o, std::string* error)
 {
-    InstallSchedule s;
+    InstallSchedule schedule;
 
     if (o.contains("install_at"))
     {
-        s.notBefore = parseTime(o["install_at"].asString());
+        schedule.notBefore = parseTime(o["install_at"].asString());
 
-        if (!s.notBefore)
+        if (!schedule.notBefore)
         {
             ScheduleRefusal::fail(error,
                                   "install_at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z");
@@ -83,16 +83,16 @@ std::optional<InstallSchedule> InstallSchedule::fromJson(const base::Json& o, st
             return std::nullopt;
         }
 
-        base::Json w;
-        w.set("start", Clock::hhMm(*at)).set("end", Clock::hhMm((*at + minutes) % 1440));
+        base::Json json;
+        json.set("start", Clock::hhMm(*at)).set("end", Clock::hhMm((*at + minutes) % 1440));
 
         if (o.contains("days"))
         {
-            w.set("days", o["days"]);
+            json.set("days", o["days"]);
         }
 
         std::string why;
-        const auto win = MaintenanceWindow::fromJson(w, &why);
+        const auto win = MaintenanceWindow::fromJson(json, &why);
 
         if (!win)
         {
@@ -106,16 +106,16 @@ std::optional<InstallSchedule> InstallSchedule::fromJson(const base::Json& o, st
             return std::nullopt;
         }
 
-        s.slot = *win;
+        schedule.slot = *win;
     }
 
-    if (s.empty())
+    if (schedule.empty())
     {
         ScheduleRefusal::fail(error, "a schedule needs install_at or at");
         return std::nullopt;
     }
 
-    return s;
+    return schedule;
 }
 
 } // namespace updraft

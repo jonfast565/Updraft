@@ -145,18 +145,18 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
 
 bool TarWriter::beginFile(const std::string& path, qint64 size, int mode, std::string* err)
 {
-    TarEntry e;
-    e.path = path;
-    e.mode = mode;
-    e.size = size;
+    TarEntry entry;
+    entry.path = path;
+    entry.mode = mode;
+    entry.size = size;
 
     if (size == 0)
     {
-        e.size = -1;
-        return addEntry(e, err);
+        entry.size = -1;
+        return addEntry(entry, err);
     }
 
-    return addEntry(e, err);
+    return addEntry(entry, err);
 }
 
 bool TarWriter::writeData(const char* data, qint64 size)

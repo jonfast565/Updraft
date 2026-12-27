@@ -15,57 +15,58 @@ class TstScriptPad
 public:
     void wordsAreOfferedWhileTyping()
     {
-        Editor e;
-        e.type("al");
-        REQUIRE(e.doc->words().isEmpty()); // only where it is asked for
-        e.doc->setText({});
-        e.doc->setSuggests(true);
-        e.type("a");
-        REQUIRE(e.doc->words().isEmpty());
-        e.type("l");
-        UPDRAFT_COMPARE(e.doc->words(), QStringList({ "alpha", "alps" }));
-        UPDRAFT_COMPARE(e.doc->choice(), -1);
-        QuickLook::snapBoth(e.window.get(), "pad-words");
-        e.key(Qt::Key_Return); // nothing is picked: a new line
-        UPDRAFT_COMPARE(e.text(), QString("al\n"));
-        REQUIRE(e.doc->words().isEmpty());
-        e.type("al");
-        e.key(Qt::Key_Tab); // the first
-        UPDRAFT_COMPARE(e.text(), QString("al\nalpha"));
-        e.type(" al");
-        e.key(Qt::Key_Down);
-        e.key(Qt::Key_Down);
-        e.key(Qt::Key_Return);
-        UPDRAFT_COMPARE(e.text(), QString("al\nalpha alps"));
-        e.type(" be");
-        e.key(Qt::Key_Escape);
-        REQUIRE(e.doc->words().isEmpty());
-        e.type(" $");
-        UPDRAFT_COMPARE(e.doc->words().size(), 3); // a sign that starts something
+        Editor editor;
+        editor.type("al");
+        REQUIRE(editor.doc->words().isEmpty()); // only where it is asked for
+        editor.doc->setText({});
+        editor.doc->setSuggests(true);
+        editor.type("a");
+        REQUIRE(editor.doc->words().isEmpty());
+        editor.type("l");
+        UPDRAFT_COMPARE(editor.doc->words(), QStringList({ "alpha", "alps" }));
+        UPDRAFT_COMPARE(editor.doc->choice(), -1);
+        QuickLook::snapBoth(editor.window.get(), "pad-words");
+        editor.key(Qt::Key_Return); // nothing is picked: a new line
+        UPDRAFT_COMPARE(editor.text(), QString("al\n"));
+        REQUIRE(editor.doc->words().isEmpty());
+        editor.type("al");
+        editor.key(Qt::Key_Tab); // the first
+        UPDRAFT_COMPARE(editor.text(), QString("al\nalpha"));
+        editor.type(" al");
+        editor.key(Qt::Key_Down);
+        editor.key(Qt::Key_Down);
+        editor.key(Qt::Key_Return);
+        UPDRAFT_COMPARE(editor.text(), QString("al\nalpha alps"));
+        editor.type(" be");
+        editor.key(Qt::Key_Escape);
+        REQUIRE(editor.doc->words().isEmpty());
+        editor.type(" $");
+        UPDRAFT_COMPARE(editor.doc->words().size(), 3); // a sign that starts something
     }
 
     void problemsAreWhereTheyAre()
     {
-        Editor e("one 'two three' four\n  five six  \n");
-        e.doc->setProblems({ { 1, 5, "a", true }, { 2, 0, "b", false }, { 1, 5, "c", true }, { 9, 1, "gone", true } });
-        UPDRAFT_COMPARE(e.doc->marks().size(), 3);
-        UPDRAFT_COMPARE(e.doc->marks()[0].where.selectedText(), QString("'two three'"));
-        UPDRAFT_COMPARE(e.doc->marks()[1].where.selectedText(), QString("five six"));
-        UPDRAFT_COMPARE(e.doc->problemAt(6), QString("a\nc"));
-        UPDRAFT_COMPARE(e.doc->problemAt(1), QString());
-        e.type("xx "); // they stay with their text
-        UPDRAFT_COMPARE(e.doc->problemAt(9), QString("a\nc"));
+        Editor editor("one 'two three' four\n  five six  \n");
+        editor.doc->setProblems(
+            { { 1, 5, "a", true }, { 2, 0, "b", false }, { 1, 5, "c", true }, { 9, 1, "gone", true } });
+        UPDRAFT_COMPARE(editor.doc->marks().size(), 3);
+        UPDRAFT_COMPARE(editor.doc->marks()[0].where.selectedText(), QString("'two three'"));
+        UPDRAFT_COMPARE(editor.doc->marks()[1].where.selectedText(), QString("five six"));
+        UPDRAFT_COMPARE(editor.doc->problemAt(6), QString("a\nc"));
+        UPDRAFT_COMPARE(editor.doc->problemAt(1), QString());
+        editor.type("xx "); // they stay with their text
+        UPDRAFT_COMPARE(editor.doc->problemAt(9), QString("a\nc"));
         const QRectF at = [&]
         {
             QRectF r;
-            QMetaObject::invokeMethod(e.area, "positionToRectangle", qReturnArg(r), 9);
+            QMetaObject::invokeMethod(editor.area, "positionToRectangle", qReturnArg(r), 9);
             return r;
         }();
-        QTest::mouseMove(e.window.get(), e.area->mapToScene(at.center()).toPoint());
-        UPDRAFT_TRY(QuickLook::item(e.window.get(), "script")->isVisible() &&
-                        e.window->findChild<QObject*>("problemTip")->property("visible").toBool(),
+        QTest::mouseMove(editor.window.get(), editor.area->mapToScene(at.center()).toPoint());
+        UPDRAFT_TRY(QuickLook::item(editor.window.get(), "script")->isVisible() &&
+                        editor.window->findChild<QObject*>("problemTip")->property("visible").toBool(),
                     3000);
-        QuickLook::snapBoth(e.window.get(), "pad-problems");
+        QuickLook::snapBoth(editor.window.get(), "pad-problems");
     }
 };
 

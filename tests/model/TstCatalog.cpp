@@ -26,26 +26,26 @@ public:
 
         Catalog::Package package(const std::string& id, const std::string& secret, std::int64_t number = 1) const
         {
-            Catalog::Package p;
-            p.id = id;
-            p.name = "The " + id;
-            Grant g;
-            g.package = id;
-            g.number = number;
-            g.issued = f.start;
-            g.kind = Grant::Kind::Release;
-            p.grant = g.dump();
-            p.grantSignatures = Signatures::file(DocumentKind::Grant, p.grant, secret);
-            return p;
+            Catalog::Package currentPackage;
+            currentPackage.id = id;
+            currentPackage.name = "The " + id;
+            Grant grant;
+            grant.package = id;
+            grant.number = number;
+            grant.issued = f.start;
+            grant.kind = Grant::Kind::Release;
+            currentPackage.grant = grant.dump();
+            currentPackage.grantSignatures = Signatures::file(DocumentKind::Grant, currentPackage.grant, secret);
+            return currentPackage;
         }
 
         Catalog catalog(std::vector<Catalog::Package> packages) const
         {
-            Catalog c;
-            c.serial = 1;
-            c.issued = f.start;
+            Catalog currentCatalog;
+            currentCatalog.serial = 1;
+            currentCatalog.issued = f.start;
 
-            c.categories =
+            currentCatalog.categories =
             {
                 {
                     "browsers",
@@ -59,17 +59,17 @@ public:
                 }
             };
 
-            c.packages = std::move(packages);
-            return c;
+            currentCatalog.packages = std::move(packages);
+            return currentCatalog;
         }
     };
 
     static std::string grantProblem(const std::string& rest)
     {
         std::string why;
-        const auto g = Grant::parse(
+        const auto grant = Grant::parse(
             R"({"format":1,"package":"app","number":2,"issued":"2026-12-24T00:00:00Z",)" + rest + "}", &why);
-        CHECK((g || !why.empty()));
+        CHECK((grant || !why.empty()));
         return why;
     }
 
@@ -107,7 +107,7 @@ public:
 
         std::string why;
 
-        const Grant g
+        const Grant grant
         {
             "app",
             7,
@@ -120,107 +120,107 @@ public:
             }
         };
 
-        const auto same = Grant::parse(g.dump(), &why);
+        const auto same = Grant::parse(grant.dump(), &why);
         REQUIRE_MESSAGE(same, why);
-        CHECK(
-            (same->dump() == g.dump() && same->systemName("apt") == "firefox-esr" && same->systemName("brew").empty()));
+        CHECK((same->dump() == grant.dump() && same->systemName("apt") == "firefox-esr" &&
+               same->systemName("brew").empty()));
     }
 
     void whoLetItIn()
     {
-        World w;
-        const Trust t = w.f.trust();
+        World world;
+        const Trust trust = world.f.trust();
         const auto now = base::Time::now();
         std::string why;
-        CHECK(Catalog::grantOf(w.package("app", w.pat), t, "aa", now, &why));
+        CHECK(Catalog::grantOf(world.package("app", world.pat), trust, "aa", now, &why));
         // the server signs the catalogue, and can never let anything in itself
-        CHECK(!Catalog::grantOf(w.package("app", w.server), t, "aa", now, &why));
+        CHECK(!Catalog::grantOf(world.package("app", world.server), trust, "aa", now, &why));
         CHECK_EQ(why, "server may not approve this: it needs the right 'grant'");
-        auto moved = w.package("app", w.pat);
+        auto moved = world.package("app", world.pat);
         moved.id = "other"; // a grant for one package put on another
-        CHECK(!Catalog::grantOf(moved, t, "aa", now, &why));
+        CHECK(!Catalog::grantOf(moved, trust, "aa", now, &why));
         CHECK_EQ(why, "its grant is for app");
-        CHECK_EQ(w.catalog({ moved }).problem(), "other: its grant is for app");
-        auto changed = w.package("app", w.pat);
-        changed.grant =
-            Grant
+        CHECK_EQ(world.catalog({ moved }).problem(), "other: its grant is for app");
+        auto changed = world.package("app", world.pat);
+        changed.grant = Grant
+        {
+            "app",
+            2,
+            world.f.start,
+            Grant::Kind::Release,
+            {},
+            Grant::Vendor
             {
-                "app",
-                2,
-                w.f.start,
-                Grant::Kind::Release,
-                {},
-                Grant::Vendor
-                {
                 { "evil.example" },
                 {}
-                },
-                {}
-            }.dump();
-        CHECK(!Catalog::grantOf(changed, t, "aa", now, &why));
+            },
+            {}
+        }.dump();
+        CHECK(!Catalog::grantOf(changed, trust, "aa", now, &why));
         // signed as something else by the same person
-        auto other = w.package("app", w.pat);
-        other.grantSignatures = Signatures::file(DocumentKind::Release, other.grant, w.pat);
-        CHECK(!Catalog::grantOf(other, t, "aa", now, &why));
+        auto other = world.package("app", world.pat);
+        other.grantSignatures = Signatures::file(DocumentKind::Release, other.grant, world.pat);
+        CHECK(!Catalog::grantOf(other, trust, "aa", now, &why));
     }
 
     void aPersonForSomeMachines()
     {
-        World w;
-        w.f.account("pat").allMachines = false;
-        w.f.account("pat").machines = { "aabb" };
-        const Trust t = w.f.trust();
+        World world;
+        world.f.account("pat").allMachines = false;
+        world.f.account("pat").machines = { "aabb" };
+        const Trust trust = world.f.trust();
         std::string why;
-        const auto p = w.package("app", w.pat);
-        CHECK(Catalog::grantOf(p, t, "aabb", base::Time::now(), &why));
-        CHECK(!Catalog::grantOf(p, t, "ccdd", base::Time::now(), &why));
+        const auto package = world.package("app", world.pat);
+        CHECK(Catalog::grantOf(package, trust, "aabb", base::Time::now(), &why));
+        CHECK(!Catalog::grantOf(package, trust, "ccdd", base::Time::now(), &why));
         CHECK_EQ(why, "Pat from IT may not approve for this machine");
-        CHECK(Catalog::grantOf(p, t, "", base::Time::now(), &why)); // whoever publishes it
+        CHECK(Catalog::grantOf(package, trust, "", base::Time::now(), &why)); // whoever publishes it
     }
 
     // What was let in stays in when the certificate that signed it is renewed, and nothing else that was signed with
     // it.
     void aGrantOutlivesItsCertificate()
     {
-        World w;
-        const auto p = w.package("app", w.pat);
-        const auto late = w.package("late", w.pat);
+        World world;
+        const auto package = world.package("app", world.pat);
+        const auto late = world.package("late", world.pat);
         std::string why;
-        auto editor = certs::TrustEditor::open(*certs::Issuer::with(w.f.root.front(), w.f.rootPair.secretKey, &why),
-                                               w.f.json(), w.f.sig(), &why);
+        auto editor =
+            certs::TrustEditor::open(*certs::Issuer::with(world.f.root.front(), world.f.rootPair.secretKey, &why),
+                                     world.f.json(), world.f.sig(), &why);
         REQUIRE_MESSAGE(editor, why);
-        certs::RenewalRound r;
-        r.addGrants(w.catalog({ p }).dump());
-        r.addGrants("no catalogue");
-        const auto carried = certs::RenewalRound::parse(r.toJson(), &why);
+        certs::RenewalRound round;
+        round.addGrants(world.catalog({ package }).dump());
+        round.addGrants("no catalogue");
+        const auto carried = certs::RenewalRound::parse(round.toJson(), &why);
         REQUIRE_MESSAGE(carried, why);
         UPDRAFT_COMPARE(carried->releases.size(), std::size_t(1));
         CHECK_EQ(editor->keepReleasesOf("server", carried->releases), 0);
         CHECK_EQ(editor->keepReleasesOf("pat", carried->releases), 1);
         CHECK((editor->file().keptGrants.size() == 1 && editor->file().keptReleases.empty()));
-        w.f.file = editor->file();
+        world.f.file = editor->file();
         const auto hasId = [](const Account& a)
         {
             return a.id == "pat";
         };
 
-        std::erase_if(w.f.file.accounts, hasId);
-        const Trust t = w.f.trust();
+        std::erase_if(world.f.file.accounts, hasId);
+        const Trust trust = world.f.trust();
         const auto now = base::Time::now();
-        CHECK(Catalog::grantOf(p, t, "aa", now, &why));
-        CHECK(Catalog::grantOf(p, t, "", now, &why));
-        CHECK(!Catalog::grantOf(late, t, "aa", now, &why));
+        CHECK(Catalog::grantOf(package, trust, "aa", now, &why));
+        CHECK(Catalog::grantOf(package, trust, "", now, &why));
+        CHECK(!Catalog::grantOf(late, trust, "aa", now, &why));
         // the same words are no release: each list is for one kind
-        CHECK_NE(t.verifyRelease(p.grant, p.grantSignatures, "aa", now), "");
+        CHECK_NE(trust.verifyRelease(package.grant, package.grantSignatures, "aa", now), "");
         CHECK_EQ(editor->forgetReleasesOf("pat", carried->releases), 1);
     }
 
     static std::string problemAfter(const std::function<void(Catalog&)>& change)
     {
-        World w;
-        Catalog c = w.catalog({ w.package("app", w.pat), w.package("tool", w.pat) });
-        change(c);
-        return c.problem();
+        World world;
+        Catalog catalog = world.catalog({ world.package("app", world.pat), world.package("tool", world.pat) });
+        change(catalog);
+        return catalog.problem();
     }
 
     void whatIsRefusedAsAWhole()
@@ -305,12 +305,12 @@ public:
 
         CHECK_EQ(
             problemAfter(breakGrant), "app: its grant: " +
-                                   []
-                                   {
-                                       std::string why;
-                                       Signatures::read(Json(Json::Array{}), &why);
-                                       return why;
-                                   }());
+                                          []
+                                          {
+                                              std::string why;
+                                              Signatures::read(Json(Json::Array{}), &why);
+                                              return why;
+                                          }());
         const auto setLongDescription = [](Catalog& c)
         {
             c.packages[0].description.assign(8001, 'x');
@@ -332,12 +332,12 @@ public:
 
     void whoItIsFor()
     {
-        Catalog::Package p;
-        CHECK((p.isFor({}) && p.runsOn("linux-amd64")));
-        p.audience = { "lab", "it" };
-        p.platforms = { "macos-arm64" };
-        CHECK((p.isFor({ "sales", "it" }) && !p.isFor({ "sales" }) && !p.isFor({}) && p.runsOn("macos-arm64") &&
-               !p.runsOn("linux-amd64")));
+        Catalog::Package package;
+        CHECK((package.isFor({}) && package.runsOn("linux-amd64")));
+        package.audience = { "lab", "it" };
+        package.platforms = { "macos-arm64" };
+        CHECK((package.isFor({ "sales", "it" }) && !package.isFor({ "sales" }) && !package.isFor({}) &&
+               package.runsOn("macos-arm64") && !package.runsOn("linux-amd64")));
         CHECK_EQ(Catalog::beside("a/b/channels.json"), "a/b/catalog.json");
         CHECK_EQ(Catalog::beside("channels.json"), "catalog.json");
     }
@@ -345,24 +345,24 @@ public:
     // One reason for each thing that stands in the way, the most lasting one first.
     void whatAMachineIsOffered()
     {
-        Catalog::Package p;
-        p.id = "app";
+        Catalog::Package package;
+        package.id = "app";
         const auto facts = [&]
         {
-            SoftwareOffer::Facts f;
-            f.package = &p;
-            f.grant = Grant{};
-            f.platform = "linux-amd64";
-            f.target.clear();
-            f.requests = true;
-            return f;
+            SoftwareOffer::Facts currentFacts;
+            currentFacts.package = &package;
+            currentFacts.grant = Grant{};
+            currentFacts.platform = "linux-amd64";
+            currentFacts.target.clear();
+            currentFacts.requests = true;
+            return currentFacts;
         };
 
         const auto install = [&](const std::function<void(SoftwareOffer::Facts&)>& change)
         {
-            auto f = facts();
-            change(f);
-            return SoftwareOffer(f).install();
+            auto currentFacts = facts();
+            change(currentFacts);
+            return SoftwareOffer(currentFacts).install();
         };
 
         const auto product = [](auto&) {};
@@ -431,7 +431,7 @@ public:
         };
 
         CHECK_EQ(install(turnVendorsOff), "vendor-off");
-        p.approval = true;
+        package.approval = true;
         const auto changeNothing = [](auto&) {};
         CHECK_EQ(install(changeNothing), "approval");
         const auto setChosen = [](auto& f)
@@ -442,21 +442,21 @@ public:
         CHECK_EQ(install(setChosen), "");
         CHECK_EQ(SoftwareOffer(facts()).request(), "");
         CHECK_EQ(SoftwareOffer(facts()).state(), "available");
-        p.listed = p.removable = false;
+        package.listed = package.removable = false;
         const auto changeNothingHere = [](auto&) {};
         CHECK_EQ(install(changeNothingHere), "not-offered");
 
-        auto f = facts();
-        CHECK_EQ(SoftwareOffer(f).remove(true), "not-installed");
-        f.installed = "1.0";
-        CHECK_EQ(SoftwareOffer(f).remove(true), "not-offered"); // nobody here chose it
-        f.chosen = true;
-        CHECK_EQ(SoftwareOffer(f).remove(true), "not-removable");
-        CHECK_EQ(SoftwareOffer(f).remove(false), ""); // the fleet may
-        f.removal = "by-hand";
-        CHECK_EQ(SoftwareOffer(f).remove(false), "by-hand");
-        f.managed = true;
-        CHECK_EQ(SoftwareOffer(f).remove(false), "managed");
+        auto currentFacts = facts();
+        CHECK_EQ(SoftwareOffer(currentFacts).remove(true), "not-installed");
+        currentFacts.installed = "1.0";
+        CHECK_EQ(SoftwareOffer(currentFacts).remove(true), "not-offered"); // nobody here chose it
+        currentFacts.chosen = true;
+        CHECK_EQ(SoftwareOffer(currentFacts).remove(true), "not-removable");
+        CHECK_EQ(SoftwareOffer(currentFacts).remove(false), ""); // the fleet may
+        currentFacts.removal = "by-hand";
+        CHECK_EQ(SoftwareOffer(currentFacts).remove(false), "by-hand");
+        currentFacts.managed = true;
+        CHECK_EQ(SoftwareOffer(currentFacts).remove(false), "managed");
 
         for (const char* why :
         {
@@ -484,21 +484,21 @@ public:
 
     void anOlderGrantDoesNotComeBack()
     {
-        GrantNumbers n;
-        Grant g;
-        g.package = "app";
-        g.number = 3;
+        GrantNumbers numbers;
+        Grant grant;
+        grant.package = "app";
+        grant.number = 3;
         bool news = false;
-        CHECK((n.take(g, &news) && news));
+        CHECK((numbers.take(grant, &news) && news));
         news = false;
-        CHECK((n.take(g, &news) && !news));
-        g.number = 2;
-        CHECK(!n.take(g, &news));
+        CHECK((numbers.take(grant, &news) && !news));
+        grant.number = 2;
+        CHECK(!numbers.take(grant, &news));
         GrantNumbers again;
-        CHECK((again.restore(n.toJson()) && !again.take(g, &news)));
+        CHECK((again.restore(numbers.toJson()) && !again.take(grant, &news)));
         CHECK(!again.restore("damaged"));
-        CHECK(!again.take(g, &news)); // what was known stays
-        CHECK((again.restore("") && again.take(g, &news)));
+        CHECK(!again.take(grant, &news)); // what was known stays
+        CHECK((again.restore("") && again.take(grant, &news)));
     }
 };
 

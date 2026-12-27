@@ -90,24 +90,24 @@ bool MacSystem::atTop(const char* name, short* volume, long* id, short disk)
         return false;
     }
 
-    FSSpec s;
+    FSSpec spec;
     Str255 text;
     MacFile::pstring(name, text);
 
-    if (const OSErr e = Hfs::spec(*volume, MacFolders::kTopFolder, text, &s); e == fnfErr)
+    if (const OSErr error = Hfs::spec(*volume, MacFolders::kTopFolder, text, &spec); error == fnfErr)
     {
-        return Hfs::makeFolder(s, id) == noErr;
+        return Hfs::makeFolder(spec, id) == noErr;
     }
-    else if (e != noErr)
+    else if (error != noErr)
     {
         return false;
     }
 
     CInfoPBRec pb;
     std::memset(&pb, 0, sizeof pb);
-    pb.dirInfo.ioNamePtr = s.name;
-    pb.dirInfo.ioVRefNum = s.vRefNum;
-    pb.dirInfo.ioDrDirID = s.parID;
+    pb.dirInfo.ioNamePtr = spec.name;
+    pb.dirInfo.ioVRefNum = spec.vRefNum;
+    pb.dirInfo.ioDrDirID = spec.parID;
 
     if (PBGetCatInfoSync(&pb) != noErr || !(pb.hFileInfo.ioFlAttrib & 0x10))
     {

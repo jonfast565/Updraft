@@ -41,11 +41,11 @@ std::int64_t FileFetcher::nowSec()
 
 ScriptRunner::Options FileFetcher::chunkOptions(const Options& options, std::function<void(ScriptChunk)> onChunk)
 {
-    ScriptRunner::Options o;
-    o.maxOutput = options.maxOutput;
-    o.lastSeq = options.lastSeq;
-    o.onChunk = std::move(onChunk);
-    return o;
+    ScriptRunner::Options otherOptions;
+    otherOptions.maxOutput = options.maxOutput;
+    otherOptions.lastSeq = options.lastSeq;
+    otherOptions.onChunk = std::move(onChunk);
+    return otherOptions;
 }
 
 FileFetcher::FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, AgentConfig::Downloads config, Options options,
@@ -65,13 +65,13 @@ FileFetcher::FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, AgentCo
                                   })),
       m_chunks(m_chunkOptions)
 {
-    DownloadManager::Options o = m_downloads.options();
-    o.maxBytesPerSec = options.maxBytesPerSec;
-    o.maxConcurrent = 1;
-    o.retryMismatch =
+    DownloadManager::Options otherOptions = m_downloads.options();
+    otherOptions.maxBytesPerSec = options.maxBytesPerSec;
+    otherOptions.maxConcurrent = 1;
+    otherOptions.retryMismatch =
         false; // the signed hash is wrong or the host serves another file: fetching it again will not help
-    o.progressIntervalMs = 1000;
-    m_downloads.setOptions(o);
+    otherOptions.progressIntervalMs = 1000;
+    m_downloads.setOptions(otherOptions);
     DownloadManager::Events ev;
     ev.progress = [this](const DownloadProgress& p)
     {
@@ -180,7 +180,7 @@ void FileFetcher::checkExisting()
         const bool same = matches(path, f);
         auto reportExisting = [this, alive, same]
         {
-            if (const auto a = alive.lock(); a && *a)
+            if (const auto held = alive.lock(); held && *held)
             {
                 onExisting(same);
             }

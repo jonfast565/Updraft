@@ -95,9 +95,9 @@ Json HelpKeeper::showProblems()
 
 std::string HelpKeeper::ask(const Json& p, const ipc::Peer& peer)
 {
-    HelpRequest r;
-    r.subject = p["subject"].asString();
-    r.note = base::Text::trimmed(p["note"].asString());
+    HelpRequest request;
+    request.subject = p["subject"].asString();
+    request.note = base::Text::trimmed(p["note"].asString());
 
     if (const std::string& token = p["token"].asString(); !token.empty())
     {
@@ -113,21 +113,21 @@ std::string HelpKeeper::ask(const Json& p, const ipc::Peer& peer)
             return "problems-gone"; // nothing goes that was not shown
         }
 
-        r.problems = it->second;
+        request.problems = it->second;
     }
 
-    return send(std::move(r), peer);
+    return send(std::move(request), peer);
 }
 
 std::string HelpKeeper::askForRights(const std::string& name, std::int64_t minutes, const std::string& reason,
                                      const ipc::Peer& peer)
 {
-    HelpRequest r;
-    r.subject = HelpRequest::kRights;
-    r.note = base::Text::trimmed(reason);
-    r.account = name;
-    r.minutes = minutes;
-    return send(std::move(r), peer);
+    HelpRequest request;
+    request.subject = HelpRequest::kRights;
+    request.note = base::Text::trimmed(reason);
+    request.account = name;
+    request.minutes = minutes;
+    return send(std::move(request), peer);
 }
 
 std::string HelpKeeper::send(HelpRequest r, const ipc::Peer& peer)
@@ -179,15 +179,15 @@ void HelpKeeper::answered(const Json& answer)
             return one.request.id == s.id;
         };
 
-        const auto a = std::ranges::find_if(m_all, matches);
+        const auto found = std::ranges::find_if(m_all, matches);
 
-        if (a == m_all.end() || a->state == HelpState::name(s.state))
+        if (found == m_all.end() || found->state == HelpState::name(s.state))
         {
             continue;
         }
 
-        a->state = HelpState::name(s.state);
-        a->changed = s.at;
+        found->state = HelpState::name(s.state);
+        found->changed = s.at;
         news = true;
     }
 
@@ -221,9 +221,10 @@ void HelpKeeper::read(const std::string& saved)
 
     for (const Json& j : all->array())
     {
-        if (auto r = HelpRequest::read(j["request"]))
+        if (auto request = HelpRequest::read(j["request"]))
         {
-            m_all.push_back({ std::move(*r), j["who"].asString(), j["state"].asString(), j["changed"].asString() });
+            m_all.push_back(
+                { std::move(*request), j["who"].asString(), j["state"].asString(), j["changed"].asString() });
         }
     }
 }

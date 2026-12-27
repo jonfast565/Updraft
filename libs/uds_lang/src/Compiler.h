@@ -197,10 +197,10 @@ private:
 
     static Instr instr(const char* name, int target = -1)
     {
-        Instr i;
-        i.op = name;
-        i.target = target;
-        return i;
+        Instr currentInstr;
+        currentInstr.op = name;
+        currentInstr.target = target;
+        return currentInstr;
     }
 
     // pre-scan: function names and Var declarations

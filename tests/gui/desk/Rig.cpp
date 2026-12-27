@@ -32,16 +32,16 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
     }
 
     me.saveKey();
-    FleetServer::Options o;
-    o.adminToken = "admin-token";
+    FleetServer::Options options;
+    options.adminToken = "admin-token";
 
     if (relay)
     {
-        o.desk.port = 0;
+        options.desk.port = 0;
     }
 
-    me.serve(dir.filePath("updates"), &o);
-    server = std::make_unique<FleetServer>(o);
+    me.serve(dir.filePath("updates"), &options);
+    server = std::make_unique<FleetServer>(options);
     std::string err;
     REQUIRE_MESSAGE(server->start(&err), err);
     test::TestMachines::of(*server);
@@ -52,13 +52,13 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
                                R"(","state_dir":")" + dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
                                R"(","report":{"url":")" + url + R"(/v1/report","commands":true},"desktop":)" +
                                desktopSettings + "}";
-    auto a = agent::AgentConfig::fromJson(config, &err);
-    REQUIRE_MESSAGE(a, err);
-    a->startupDelayMs = 1000000;
-    test::TestMachines::letIn(*server, a->stateDir);
-    a->allowForeignTarget = true;
-    net = std::make_unique<test::TestNetwork>(*a);
-    agent = std::make_unique<agent::AgentService>(*a, agent::ServiceIo
+    auto readConfig = agent::AgentConfig::fromJson(config, &err);
+    REQUIRE_MESSAGE(readConfig, err);
+    readConfig->startupDelayMs = 1000000;
+    test::TestMachines::letIn(*server, readConfig->stateDir);
+    readConfig->allowForeignTarget = true;
+    net = std::make_unique<test::TestNetwork>(*readConfig);
+    agent = std::make_unique<agent::AgentService>(*readConfig, agent::ServiceIo
     {
         net->reactor(),
         net->http(),
@@ -66,26 +66,26 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
     });
     REQUIRE_MESSAGE(agent->start(&err), err);
 
-    ui::DeskController::Options t;
-    t.helloMs = 200;
-    t.lookAgainMs = 100;
-    t.serverLookup = [system](std::intptr_t h)
+    ui::DeskController::Options otherOptions;
+    otherOptions.helloMs = 200;
+    otherOptions.lookAgainMs = 100;
+    otherOptions.serverLookup = [system](std::intptr_t h)
     {
-        ipc::Peer p = ipc::Peer::server(h);
-        p.sameUser = p.sameUser || p.admin; // what an administrator starts on Windows belongs to the group
-        p.admin = system;
-        return p;
+        ipc::Peer peer = ipc::Peer::server(h);
+        peer.sameUser = peer.sameUser || peer.admin; // what an administrator starts on Windows belongs to the group
+        peer.admin = system;
+        return peer;
     };
 
     if (system)
     {
-        t.systemCheck = [](const std::string&, const ipc::Peer& p)
+        otherOptions.systemCheck = [](const std::string&, const ipc::Peer& p)
         {
             return p.admin;
         }; // as if it had the machine-wide name
     }
 
-    t.desktop = [this]() -> std::unique_ptr<desk::Desktop>
+    otherOptions.desktop = [this]() -> std::unique_ptr<desk::Desktop>
     {
         desktop = &screen;
 
@@ -97,7 +97,8 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
         return std::make_unique<Borrowed>(screen);
     };
 
-    tray = std::make_unique<ui::DeskController>(QStringList{ QString::fromStdString(dir.filePath("a")) }, &notifier, t);
+    tray = std::make_unique<ui::DeskController>(QStringList{ QString::fromStdString(dir.filePath("a")) }, &notifier,
+                                                otherOptions);
     tray->start();
 
     c = std::make_unique<test::SessionConsole>(

@@ -67,9 +67,9 @@ SettingsDialog::SettingsDialog(HINSTANCE program, const std::string& folder)
 
 void SettingsDialog::open(HWND owner, HINSTANCE program, const std::string& folder)
 {
-    SettingsDialog d(program, folder);
+    SettingsDialog dialog(program, folder);
     DialogBoxParamA(program, MAKEINTRESOURCEA(IDD_SETTINGS), owner, &SettingsDialog::received,
-                    reinterpret_cast<LPARAM>(&d));
+                    reinterpret_cast<LPARAM>(&dialog));
 }
 
 INT_PTR CALLBACK SettingsDialog::received(HWND window, UINT message, WPARAM w, LPARAM l)
@@ -248,23 +248,23 @@ void SettingsDialog::press(Do what)
 
 void SettingsDialog::openOrTick()
 {
-    const auto f = m_book.field();
+    const auto field = m_book.field();
 
-    if (f.control == Control::Check && f.can)
+    if (field.control == Control::Check && field.can)
     {
-        return m_book.check(!f.on), showAll();
+        return m_book.check(!field.on), showAll();
     }
 
-    if (f.control == Control::Nothing)
+    if (field.control == Control::Nothing)
     {
         press(Do::Open);
     }
     else
     {
         SendMessageA(m_window, WM_NEXTDLGCTL,
-                     WPARAM(item(f.control == Control::Choice ? IDC_CHOICE
-                                 : f.secret                   ? IDC_SECRET
-                                                              : IDC_TYPED)),
+                     WPARAM(item(field.control == Control::Choice ? IDC_CHOICE
+                                 : field.secret                   ? IDC_SECRET
+                                                                  : IDC_TYPED)),
                      TRUE);
     }
 }
@@ -342,14 +342,14 @@ void SettingsDialog::join()
     }
 
     const std::string file = ClientProcess::read(path);
-    const auto j = m_book.joining(file);
+    const auto joining = m_book.joining(file);
 
-    if (!j.problem.empty())
+    if (!joining.problem.empty())
     {
-        return void(MessageBoxA(m_window, j.problem.c_str(), "Join a Fleet", MB_OK | MB_ICONINFORMATION));
+        return void(MessageBoxA(m_window, joining.problem.c_str(), "Join a Fleet", MB_OK | MB_ICONINFORMATION));
     }
 
-    if (askFirst("Join a Fleet", j.question, "Join"))
+    if (askFirst("Join a Fleet", joining.question, "Join"))
     {
         start("join", file);
     }
@@ -365,15 +365,15 @@ std::string SettingsDialog::give(const std::string& text) const
         CloseHandle(made); // opening it to write keeps its permissions
     }
 
-    std::FILE* f = std::fopen(path.c_str(), "wb");
+    std::FILE* file = std::fopen(path.c_str(), "wb");
 
-    if (!f)
+    if (!file)
     {
         return "Cannot write " + path;
     }
 
-    const bool all = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    if (std::fclose(f) == 0 && all)
+    const bool all = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    if (std::fclose(file) == 0 && all)
     {
         return {};
     }
@@ -518,7 +518,7 @@ void SettingsDialog::showLines()
 
 void SettingsDialog::showField()
 {
-    const Book::Field f = m_book.field();
+    const Book::Field field = m_book.field();
     const HWND focus = GetFocus();
 
     const struct
@@ -527,30 +527,30 @@ void SettingsDialog::showField()
         bool there;
     } fields[] =
     {
-        { IDC_CHECK, f.control == Control::Check },
-        { IDC_CHOICE, f.control == Control::Choice },
-        { IDC_TYPED, f.control == Control::Text && !f.secret },
-        { IDC_SECRET, f.control == Control::Text && f.secret }
+        { IDC_CHECK, field.control == Control::Check },
+        { IDC_CHOICE, field.control == Control::Choice },
+        { IDC_TYPED, field.control == Control::Text && !field.secret },
+        { IDC_SECRET, field.control == Control::Text && field.secret }
     };
 
     for (const auto& [id, there] : fields)
     {
-        if (focus == item(id) && (!there || !f.can))
+        if (focus == item(id) && (!there || !field.can))
         {
             SetFocus(item(IDC_SETTINGS));
         }
 
         show(id, there);
-        EnableWindow(item(id), f.can);
+        EnableWindow(item(id), field.can);
     }
 
-    text(IDC_LABEL, f.label);
-    show(IDC_LABEL, !f.label.empty()); // an empty one would still paint over what is in its place
-    send(IDC_CHECK, BM_SETCHECK, f.on ? BST_CHECKED : BST_UNCHECKED);
+    text(IDC_LABEL, field.label);
+    show(IDC_LABEL, !field.label.empty()); // an empty one would still paint over what is in its place
+    send(IDC_CHECK, BM_SETCHECK, field.on ? BST_CHECKED : BST_UNCHECKED);
 
-    if (f.choices != m_choices)
+    if (field.choices != m_choices)
     {
-        m_choices = f.choices;
+        m_choices = field.choices;
         send(IDC_CHOICE, CB_RESETCONTENT);
 
         for (const std::string& c : m_choices)
@@ -559,9 +559,9 @@ void SettingsDialog::showField()
         }
     }
 
-    send(IDC_CHOICE, CB_SETCURSEL, WPARAM(f.choice));
-    text(IDC_TYPED, f.secret ? "" : f.text);
-    text(IDC_SECRET, f.secret ? f.text : "");
+    send(IDC_CHOICE, CB_SETCURSEL, WPARAM(field.choice));
+    text(IDC_TYPED, field.secret ? "" : field.text);
+    text(IDC_SECRET, field.secret ? field.text : "");
 }
 
 void SettingsDialog::button(int id, const Book::Button* b) const

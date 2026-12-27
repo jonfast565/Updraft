@@ -118,14 +118,14 @@ McpEdits::Outcome McpEdits::listRules(const Json&, const Work& w)
 {
     const auto all = w.look(McpTools::plain("GET", kRules.path));
     const auto shown = w.ask(McpTools::plain("GET", kRules.path));
-    Outcome o = shown.outcome();
+    Outcome outcome = shown.outcome();
 
-    if (o.failure.empty())
+    if (outcome.failure.empty())
     {
-        o.value.set("revision", revisionOf(kRules, all.body));
+        outcome.value.set("revision", revisionOf(kRules, all.body));
     }
 
-    return o;
+    return outcome;
 }
 
 McpEdits::Outcome McpEdits::setRule(const Json& a, const Work& w)
@@ -464,14 +464,14 @@ McpEdits::Outcome McpEdits::settingsReference(const Json&, const Work&)
             continue;
         }
 
-        Json o = Json()
-                     .set("setting", e.path)
-                     .set("type", kTypes[int(e.type)])
-                     .set("signed_by", e.part == SettingsSchema::Part::Protected ? "a person" : "the server");
+        Json json = Json()
+                        .set("setting", e.path)
+                        .set("type", kTypes[int(e.type)])
+                        .set("signed_by", e.part == SettingsSchema::Part::Protected ? "a person" : "the server");
 
         if (e.most != 0)
         {
-            o.set("least", e.least).set("most", e.most);
+            json.set("least", e.least).set("most", e.most);
         }
 
         Json choices = Json::Array{};
@@ -483,10 +483,10 @@ McpEdits::Outcome McpEdits::settingsReference(const Json&, const Work&)
 
         if (choices.size() > 0)
         {
-            o.set("choices", std::move(choices));
+            json.set("choices", std::move(choices));
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     return { Json().set("settings", std::move(list)), {} };

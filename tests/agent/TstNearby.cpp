@@ -41,11 +41,11 @@ class TstNearby
     // A second machine at the same site: a state folder and a home of its own.
     static AgentConfig machine(const Fixture& f, const std::string& name)
     {
-        AgentConfig c = f.config();
-        c.stateDir = f.root + "/state-" + name;
-        c.machineId = name;
-        c.system.home = f.root + "/home-" + name;
-        return c;
+        AgentConfig config = f.config();
+        config.stateDir = f.root + "/state-" + name;
+        config.machineId = name;
+        config.system.home = f.root + "/home-" + name;
+        return config;
     }
 
     static std::size_t downloads(const Fixture& f, const std::string& version)
@@ -59,10 +59,10 @@ class TstNearby
 
         for (const auto& e : std::filesystem::directory_iterator(dir))
         {
-            if (const std::string n = e.path().filename().string();
-                n.find("nearby") != std::string::npos || n.ends_with(".part"))
+            if (const std::string filename = e.path().filename().string();
+                filename.find("nearby") != std::string::npos || filename.ends_with(".part"))
             {
-                out.push_back(n);
+                out.push_back(filename);
             }
         }
 
@@ -74,18 +74,18 @@ public:
     {
         const auto read = [](const std::string& json, std::string* why)
         {
-            NearbyConfig c;
-            const bool ok = NearbyConfig::read(*Json::parse(json), &c, why);
-            return ok ? std::optional(c) : std::nullopt;
+            NearbyConfig config;
+            const bool ok = NearbyConfig::read(*Json::parse(json), &config, why);
+            return ok ? std::optional(config) : std::nullopt;
         };
 
         std::string why;
-        const auto c = read(
+        const auto content = read(
             R"({"serve":{"enabled":true,"bind":"10.0.0.5"},"from":["http://10.0.0.5:8071/","http://10.0.0.5:8071","https://cache.example"]})",
             &why);
-        REQUIRE_MESSAGE(c, why.c_str());
-        UPDRAFT_COMPARE(c->port, std::uint16_t(8071));
-        UPDRAFT_COMPARE(c->from, (std::vector<std::string>{ "http://10.0.0.5:8071", "https://cache.example" }));
+        REQUIRE_MESSAGE(content, why.c_str());
+        UPDRAFT_COMPARE(content->port, std::uint16_t(8071));
+        UPDRAFT_COMPARE(content->from, (std::vector<std::string>{ "http://10.0.0.5:8071", "https://cache.example" }));
         REQUIRE(!read("{}", &why)->serve);
         REQUIRE(read(R"({"serve":{"enabled":true,"bind":"fd00::5","port":9000}})", &why));
 
@@ -129,15 +129,15 @@ public:
     void onlyOneMachineAtTheSiteDownloads()
     {
         Site site;
-        Fixture& f = site.f;
-        REQUIRE(f.init());
+        Fixture& fixture = site.f;
+        REQUIRE(fixture.init());
         std::string why;
         const auto v1 =
-            f.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", std::string(700'000, 'b') } }, &why);
+            fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", std::string(700'000, 'b') } }, &why);
         REQUIRE_MESSAGE(!v1.pkg.empty(), why.c_str());
-        f.publish("1.0.0", v1);
-        f.setPolicy(1, "1.0.0");
-        AgentConfig ca = machine(f, "a");
+        fixture.publish("1.0.0", v1);
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig ca = machine(fixture, "a");
         ca.nearby.serve = true;
         ca.nearby.bind = "127.0.0.1";
         ca.nearby.port = 0;
@@ -145,12 +145,12 @@ public:
 
         std::uint16_t port = 0;
         {
-            TestEngine a(ca);
-            REQUIRE_MESSAGE(a.start(&why), why.c_str());
-            REQUIRE(runUntilIdle(a));
-            UPDRAFT_COMPARE(f.installed(a.db()), std::string("1.0.0"));
-            UPDRAFT_COMPARE(downloads(f, "1.0.0"), std::size_t(1));
-            port = a.nearbyServer()->port();
+            TestEngine engine(ca);
+            REQUIRE_MESSAGE(engine.start(&why), why.c_str());
+            REQUIRE(runUntilIdle(engine));
+            UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+            UPDRAFT_COMPARE(downloads(fixture, "1.0.0"), std::size_t(1));
+            port = engine.nearbyServer()->port();
             REQUIRE(port != 0);
             const std::string base = "http://127.0.0.1:" + std::to_string(port);
             const auto got = site.ask("GET", base, "/package/" + v1.sha);
@@ -171,23 +171,23 @@ public:
             UPDRAFT_COMPARE(site.ask("GET", base, "/package/../updraft.db").status,
                             403); // curl asks for /updraft.db, which is not what was signed
             UPDRAFT_COMPARE(site.ask("POST", base, "/package/" + v1.sha, "x").status, 405);
-            UPDRAFT_TRY_COMPARE(a.nearbyServer()->transfers(), 0, 5000); // every answer gave its place back
+            UPDRAFT_TRY_COMPARE(engine.nearbyServer()->transfers(), 0, 5000); // every answer gave its place back
         }
 
         // The sharing machine restarted: what is in its cache is offered again. The other one takes it from there.
-        TestEngine a(ca);
-        REQUIRE_MESSAGE(a.start(&why), why.c_str());
-        const std::string base = "http://127.0.0.1:" + std::to_string(a.nearbyServer()->port());
+        TestEngine engine(ca);
+        REQUIRE_MESSAGE(engine.start(&why), why.c_str());
+        const std::string base = "http://127.0.0.1:" + std::to_string(engine.nearbyServer()->port());
         UPDRAFT_TRY(site.ask("HEAD", base, "/package/" + v1.sha).status == 200, 10000);
-        AgentConfig cb = machine(f, "b");
+        AgentConfig cb = machine(fixture, "b");
         cb.nearby.from = { base };
         site.joined(cb);
-        TestEngine b(cb);
-        REQUIRE_MESSAGE(b.start(&why), why.c_str());
-        REQUIRE(runUntilIdle(b));
-        UPDRAFT_COMPARE(f.installed(b.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(downloads(f, "1.0.0"), std::size_t(1)); // still only the first machine's
-        REQUIRE_MESSAGE(Text::contains(said(b), "package downloaded from " + base), said(b).c_str());
+        TestEngine testEngine(cb);
+        REQUIRE_MESSAGE(testEngine.start(&why), why.c_str());
+        REQUIRE(runUntilIdle(testEngine));
+        UPDRAFT_COMPARE(fixture.installed(testEngine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(downloads(fixture, "1.0.0"), std::size_t(1)); // still only the first machine's
+        REQUIRE_MESSAGE(Text::contains(said(testEngine), "package downloaded from " + base), said(testEngine).c_str());
         UPDRAFT_COMPARE(leftovers(cb.stateDir + "/cache"), std::vector<std::string>{});
         // pruned from the cache: gone from here
         ::updraft::test::Dir(ca.stateDir + "/cache").removeRecursively();
@@ -197,28 +197,33 @@ public:
     void aBadPeerNeitherChangesNorStopsAnUpdate()
     {
         Site site;
-        Fixture& f = site.f;
-        REQUIRE(f.init());
+        Fixture& fixture = site.f;
+        REQUIRE(fixture.init());
         std::string why;
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
         REQUIRE_MESSAGE(!v1.pkg.empty(), why.c_str());
-        f.publish("1.0.0", v1);
-        f.setPolicy(1, "1.0.0");
+        fixture.publish("1.0.0", v1);
+        fixture.setPolicy(1, "1.0.0");
         Peer target(Peer::Mode::Good, v1.pkg); // where the redirecting one points
         Peer missing(Peer::Mode::Missing);
         Peer wrong(Peer::Mode::WrongBytes, v1.pkg);
         Peer longer(Peer::Mode::TooLong, v1.pkg);
         Peer away(Peer::Mode::Redirect, {}, target.url());
         Peer silent(Peer::Mode::Silent, v1.pkg);
-        AgentConfig c = machine(f, "c");
-        c.nearby.from = { "http://127.0.0.1:1", missing.url(), wrong.url(), longer.url(), away.url(), silent.url() };
-        site.joined(c);
-        TestEngine e(c);
-        REQUIRE_MESSAGE(e.start(&why), why.c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(readAll(f.root + "/home-c/acme/bin/app.txt"), std::string("one"));
-        UPDRAFT_COMPARE(downloads(f, "1.0.0"), std::size_t(1));
+        AgentConfig config = machine(fixture, "c");
+
+        config.nearby.from =
+        {
+            "http://127.0.0.1:1", missing.url(), wrong.url(), longer.url(), away.url(), silent.url()
+        };
+
+        site.joined(config);
+        TestEngine engine(config);
+        REQUIRE_MESSAGE(engine.start(&why), why.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(readAll(fixture.root + "/home-c/acme/bin/app.txt"), std::string("one"));
+        UPDRAFT_COMPARE(downloads(fixture, "1.0.0"), std::size_t(1));
         UPDRAFT_COMPARE(target.asked().size(), std::size_t(0)); // a redirect is not followed
 
         for (Peer* p : { &missing, &wrong, &longer, &away, &silent })
@@ -235,8 +240,8 @@ public:
             REQUIRE(asked[0].header("authorization").starts_with("Updraft-Nearby ")); // no token of anything else
         }
 
-        REQUIRE_MESSAGE(Text::contains(said(e), "not from a machine nearby"), said(e).c_str());
-        UPDRAFT_COMPARE(leftovers(c.stateDir + "/cache"), std::vector<std::string>{});
+        REQUIRE_MESSAGE(Text::contains(said(engine), "not from a machine nearby"), said(engine).c_str());
+        UPDRAFT_COMPARE(leftovers(config.stateDir + "/cache"), std::vector<std::string>{});
     }
 
     void aMangledPass()
@@ -259,8 +264,8 @@ public:
     void strangersGetNothing()
     {
         Site site;
-        Fixture& f = site.f;
-        auto& fleet = f.fleet;
+        Fixture& fixture = site.f;
+        auto& fleet = fixture.fleet;
         const auto now = base::Time::now();
         const std::string path = "/package/" + std::string(64, 'a');
         const std::string id(32, 'd');
@@ -334,32 +339,32 @@ public:
 
         // over the network: nothing for who does not say, and nothing before the machine knows its fleet
         ::updraft::test::TestLoop::install();
-        NearbyConfig c;
-        c.serve = true;
-        c.bind = "127.0.0.1";
-        c.port = 0;
+        NearbyConfig config;
+        config.serve = true;
+        config.bind = "127.0.0.1";
+        config.port = 0;
         const auto log = [](const std::string&, const std::string&) {};
-        NearbyServer s(::updraft::test::TestLoop::loop(), c, log);
-        s.start({});
-        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        NearbyServer server(::updraft::test::TestLoop::loop(), config, log);
+        server.start({});
+        const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         UPDRAFT_COMPARE(site.ask("GET", base, path).status, 403);
-        s.believe(fleet.file);
+        server.believe(fleet.file);
         UPDRAFT_COMPARE(site.ask("GET", base, path).status, 404); // let in; there is no such package
         UPDRAFT_COMPARE(Site::raw("GET", base, path, {}).status, 403);
         // without a certificate nobody nearby is asked
-        REQUIRE(f.init());
-        AgentConfig alone = machine(f, "alone");
+        REQUIRE(fixture.init());
+        AgentConfig alone = machine(fixture, "alone");
         std::string why;
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
         Peer peer(Peer::Mode::Missing);
         alone.nearby.from = { peer.url() };
-        TestEngine e(alone);
-        REQUIRE_MESSAGE(e.start(&why), why);
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        TestEngine engine(alone);
+        REQUIRE_MESSAGE(engine.start(&why), why);
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
         UPDRAFT_COMPARE(peer.asked().size(), std::size_t(0));
-        REQUIRE(Text::contains(said(e), "no certificate of its fleet server"));
+        REQUIRE(Text::contains(said(engine), "no certificate of its fleet server"));
     }
 
     void aCrawlingPeerIsLeftAndNoProxyIsAsked()
@@ -440,21 +445,21 @@ public:
         const std::string vendor = dir.filePath("vendor-1.0-x.upkg");
         REQUIRE(writeFile(vendor, "MZ a vendor's setup program"));
         ::updraft::test::TestLoop::install();
-        NearbyConfig c;
-        c.serve = true;
-        c.bind = "127.0.0.1";
-        c.port = 0;
+        NearbyConfig config;
+        config.serve = true;
+        config.bind = "127.0.0.1";
+        config.port = 0;
         std::vector<std::string> lines;
         const auto log = [&](const std::string&, const std::string& l)
         {
             lines.push_back(l);
         };
 
-        NearbyServer s(::updraft::test::TestLoop::loop(), c, log);
+        NearbyServer server(::updraft::test::TestLoop::loop(), config, log);
         Site site;
-        s.believe(site.f.fleet.file);
-        s.start({ vendor });
-        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        server.believe(site.f.fleet.file);
+        server.start({ vendor });
+        const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const auto done = []
         {
             return false;
@@ -464,13 +469,13 @@ public:
         UPDRAFT_COMPARE(
             site.ask("GET", base, "/package/" + base::Crypto::sha256Hex("MZ a vendor's setup program")).status, 404);
         // an address this machine does not have is said once
-        c.bind = "192.0.2.77";
+        config.bind = "192.0.2.77";
         const auto keepLine = [&](const std::string&, const std::string& l)
         {
             lines.push_back(l);
         };
 
-        NearbyServer off(::updraft::test::TestLoop::loop(), c, keepLine);
+        NearbyServer off(::updraft::test::TestLoop::loop(), config, keepLine);
         off.start({});
         UPDRAFT_COMPARE(off.port(), std::uint16_t(0));
         REQUIRE_MESSAGE(Text::contains(lines.back(), "cannot serve packages on 192.0.2.77"), lines.back().c_str());

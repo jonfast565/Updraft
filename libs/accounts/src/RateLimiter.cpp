@@ -62,36 +62,38 @@ RateLimiter::Bucket& RateLimiter::refilled(const std::string& key, const Rule& r
         }).first;
     }
 
-    Bucket& b = it->second;
-    b.left = std::min(rule.burst, b.left + double((now - b.at).count()) / double(milliseconds(rule.refill).count()));
-    b.at = now;
-    return b;
+    Bucket& bucket = it->second;
+    bucket.left = std::min(rule.burst,
+                           bucket.left + double((now - bucket.at).count()) / double(milliseconds(rule.refill).count()));
+    bucket.at = now;
+    return bucket;
 }
 
 bool RateLimiter::take(const std::string& key, const Rule& rule)
 {
-    Bucket& b = refilled(key, rule);
+    Bucket& bucket = refilled(key, rule);
 
-    if (b.left < 1)
+    if (bucket.left < 1)
     {
         return false;
     }
 
-    b.left -= 1;
+    bucket.left -= 1;
     return true;
 }
 
 void RateLimiter::giveBack(const std::string& key, const Rule& rule)
 {
-    Bucket& b = refilled(key, rule);
-    b.left = std::min(rule.burst, b.left + 1);
+    Bucket& bucket = refilled(key, rule);
+    bucket.left = std::min(rule.burst, bucket.left + 1);
 }
 
 std::chrono::seconds RateLimiter::wait(const std::string& key, const Rule& rule)
 {
-    const Bucket& b = refilled(key, rule);
-    return b.left >= 1 ? std::chrono::seconds(0)
-                       : std::chrono::seconds(std::int64_t(std::ceil((1 - b.left) * double(rule.refill.count()))));
+    const Bucket& bucket = refilled(key, rule);
+    return bucket.left >= 1
+               ? std::chrono::seconds(0)
+               : std::chrono::seconds(std::int64_t(std::ceil((1 - bucket.left) * double(rule.refill.count()))));
 }
 
 } // namespace updraft::accounts

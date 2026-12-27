@@ -87,8 +87,8 @@ void ManageLog::setTime(int index)
 
 void ManageLog::setSource(const QString& source)
 {
-    const std::string s = manage::Limits::cut(source.trimmed().toStdString(), manage::Limits::kName);
-    if (std::exchange(m_filter.source, s) != s)
+    const std::string cut = manage::Limits::cut(source.trimmed().toStdString(), manage::Limits::kName);
+    if (std::exchange(m_filter.source, cut) != cut)
     {
         again();
     }
@@ -96,8 +96,8 @@ void ManageLog::setSource(const QString& source)
 
 void ManageLog::setText(const QString& text)
 {
-    const std::string s = manage::Limits::cut(text.toStdString(), manage::Limits::kName);
-    if (std::exchange(m_filter.text, s) != s)
+    const std::string cut = manage::Limits::cut(text.toStdString(), manage::Limits::kName);
+    if (std::exchange(m_filter.text, cut) != cut)
     {
         again();
     }
@@ -242,9 +242,9 @@ void ManageLog::searched(const manage::Messages::Progress& p)
 
 QString ManageLog::backTo() const
 {
-    const QDateTime t = QDateTime::fromMSecsSinceEpoch(qint64(m_reached));
-    return t.date() == QDate::currentDate() ? t.toString(QStringLiteral("HH:mm"))
-                                            : t.toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+    const QDateTime time = QDateTime::fromMSecsSinceEpoch(qint64(m_reached));
+    return time.date() == QDate::currentDate() ? time.toString(QStringLiteral("HH:mm"))
+                                               : time.toString(QStringLiteral("yyyy-MM-dd HH:mm"));
 }
 
 QString ManageLog::nothing() const

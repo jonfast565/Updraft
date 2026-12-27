@@ -43,9 +43,9 @@ std::optional<std::uint32_t> MacTcp::address(const std::string& server, int pati
 std::unique_ptr<legacy::Stream> MacTcp::connect(const std::string& server, int port, int patience, const Idle& idle,
                                                 std::string* why)
 {
-    auto s = std::make_unique<Socket>(patience, idle);
+    auto socket = std::make_unique<Socket>(patience, idle);
 
-    if (!s->open(why))
+    if (!socket->open(why))
     {
         return nullptr;
     }
@@ -58,9 +58,9 @@ std::unique_ptr<legacy::Stream> MacTcp::connect(const std::string& server, int p
         return nullptr;
     }
 
-    if (s->connect(*to, port))
+    if (socket->connect(*to, port))
     {
-        return s;
+        return socket;
     }
 
     *why = "nobody answers on port " + std::to_string(port);

@@ -70,24 +70,24 @@ struct OldBench : ApprovalBench
 
     std::string code()
     {
-        const auto c = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), sam);
-        const auto a =
+        const auto currentCode = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), sam);
+        const auto answer =
             post("/admin/enrolment/codes", Json()
-                                               .set("hash", c.hash())
+                                               .set("hash", currentCode.hash())
                                                .set("uses", 1)
                                                .set("until", Time::toIso(Time::now() + std::chrono::hours(24)))
                                                .set("old", true));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
-        return c.text();
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
+        return currentCode.text();
     }
 
     Json machines() { return s->call("GET", "/admin/enrolment", admin).body["machines"]; }
 
     certs::EnrolledMachine machine()
     {
-        const auto m = certs::EnrolledMachine::read(machines()[0], now(), fleet.root, { sam });
-        REQUIRE(m);
-        return *m;
+        const auto readMachine = certs::EnrolledMachine::read(machines()[0], now(), fleet.root, { sam });
+        REQUIRE(readMachine);
+        return *readMachine;
     }
 
     Json settings(const std::string& id)
@@ -97,16 +97,16 @@ struct OldBench : ApprovalBench
 
     void set(const Json& what)
     {
-        const auto a = s->call("PUT", "/admin/machine-settings", admin,
-                               Json().set("scope", "fleet").set("name", "").set("set", what));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
+        const auto answer = s->call("PUT", "/admin/machine-settings", admin,
+                                    Json().set("scope", "fleet").set("name", "").set("set", what));
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 
     std::int64_t assign(const char* body)
     {
-        const auto a = post("/admin/assignments", Json::parse(body)->set("reach", 1));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
-        return a.body["id"].asInt();
+        const auto answer = post("/admin/assignments", Json::parse(body)->set("reach", 1));
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
+        return answer.body["id"].asInt();
     }
 
     void sign() // what waits for a person
@@ -122,8 +122,8 @@ struct OldBench : ApprovalBench
         }
 
         REQUIRE(files.size() > 0);
-        const auto a = post("/admin/machine-settings/signed", Json().set("files", files));
-        REQUIRE_MESSAGE(a.status == 200, a.text);
+        const auto answer = post("/admin/machine-settings/signed", Json().set("files", files));
+        REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 };
 

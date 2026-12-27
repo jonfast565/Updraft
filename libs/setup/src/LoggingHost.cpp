@@ -26,53 +26,53 @@ std::string LoggingHost::stepLine(int index, int count, const std::string& detai
 
 std::vector<std::string> LoggingHost::resultLines(const uds::RunResult& r, bool uninstall)
 {
-    std::vector<std::string> l;
+    std::vector<std::string> list;
 
     for (const std::string& w : r.warnings)
     {
-        l.push_back("Warning: " + w);
+        list.push_back("Warning: " + w);
     }
 
     if (r.ok)
     {
-        l.push_back(std::string(uninstall ? "Removal" : "Installation") + " completed (" +
-                    std::to_string(r.opsExecuted) + " operations).");
+        list.push_back(std::string(uninstall ? "Removal" : "Installation") + " completed (" +
+                       std::to_string(r.opsExecuted) + " operations).");
 
         if (r.rebootRequired)
         {
-            l.push_back("A restart is needed to finish replacing files that were in use.");
+            list.push_back("A restart is needed to finish replacing files that were in use.");
         }
 
         for (const std::string& f : r.followUps)
         {
             if (f.starts_with("default-apps "))
             {
-                l.push_back("To open its files by default, choose it in Settings > Default apps (" +
-                            f.substr(f.find(' ') + 1) + ").");
+                list.push_back("To open its files by default, choose it in Settings > Default apps (" +
+                               f.substr(f.find(' ') + 1) + ").");
             }
         }
 
-        return l;
+        return list;
     }
 
-    l.push_back(r.cancelled ? std::string("Cancelled.") : "Error: " + r.error);
+    list.push_back(r.cancelled ? std::string("Cancelled.") : "Error: " + r.error);
 
     if (r.rolledBack || r.rollback.entriesUndone > 0)
     {
-        l.push_back("Rolled back: " + std::to_string(r.rollback.entriesUndone) + " change(s) undone.");
+        list.push_back("Rolled back: " + std::to_string(r.rollback.entriesUndone) + " change(s) undone.");
 
         for (const std::string& w : r.rollback.warnings)
         {
-            l.push_back("Rollback warning: " + w);
+            list.push_back("Rollback warning: " + w);
         }
 
         for (const std::string& i : r.rollback.irreversible)
         {
-            l.push_back("Could not be undone: " + i);
+            list.push_back("Could not be undone: " + i);
         }
     }
 
-    return l;
+    return list;
 }
 
 void LoggingHost::write(const std::string& line)
@@ -82,18 +82,18 @@ void LoggingHost::write(const std::string& line)
         return;
     }
 
-    std::ofstream f(Fs::path(m_log), std::ios::app);
+    std::ofstream out(Fs::path(m_log), std::ios::app);
 
-    if (!f)
+    if (!out)
     {
         return;
     }
 
-    const base::LocalDateTime t = base::LocalTime::fromUtc(base::Time::now());
+    const base::LocalDateTime time = base::LocalTime::fromUtc(base::Time::now());
     char stamp[32];
-    std::snprintf(stamp, sizeof stamp, "%04d-%02d-%02dT%02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute,
-                  t.second);
-    f << stamp << ' ' << (m_redact ? m_redact(line) : line) << '\n';
+    std::snprintf(stamp, sizeof stamp, "%04d-%02d-%02dT%02d:%02d:%02d", time.year, time.month, time.day, time.hour,
+                  time.minute, time.second);
+    out << stamp << ' ' << (m_redact ? m_redact(line) : line) << '\n';
 }
 
 void LoggingHost::detail(const std::string& line)
@@ -108,9 +108,9 @@ void LoggingHost::detail(const std::string& line)
 
 void LoggingHost::progress(int i, int n, const std::string& d)
 {
-    if (const std::string l = stepLine(i, n, d); !l.empty())
+    if (const std::string text = stepLine(i, n, d); !text.empty())
     {
-        write(l);
+        write(text);
     }
 
     if (m_inner)

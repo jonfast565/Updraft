@@ -14,7 +14,7 @@ std::string SetupQuestion::ask(const std::string& type, const std::string& text,
     const auto pending = std::make_shared<std::promise<std::string>>();
     auto answer = pending->get_future();
     auto askQuestion = [this, pending, t = QString::fromStdString(type), words = QString::fromStdString(text),
-               sd = QString::fromStdString(standard)]
+                        sd = QString::fromStdString(standard)]
     {
         show(t, words, sd, pending);
     };

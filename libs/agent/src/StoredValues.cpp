@@ -143,24 +143,25 @@ std::optional<base::TimePoint> StoredValues::time(std::string_view s)
 
 std::string StoredValues::localTimeText(base::TimePoint t)
 {
-    const base::LocalDateTime l = base::LocalTime::fromUtc(t);
+    const base::LocalDateTime time = base::LocalTime::fromUtc(t);
     char buf[32];
-    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d", l.year, l.month, l.day, l.hour, l.minute, l.second);
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d", time.year, time.month, time.day, time.hour,
+                  time.minute, time.second);
     return buf;
 }
 
 base::TimePoint StoredValues::addLocalYears(base::TimePoint t, int years)
 {
-    base::LocalDateTime l = base::LocalTime::fromUtc(t);
-    l.year += years;
+    base::LocalDateTime time = base::LocalTime::fromUtc(t);
+    time.year += years;
 
     // 29 February into a year without one: the last day of February, as Qt does
-    if (l.month == 2 && l.day == 29 && !year(l.year).is_leap())
+    if (time.month == 2 && time.day == 29 && !year(time.year).is_leap())
     {
-        l.day = 28;
+        time.day = 28;
     }
 
-    return base::LocalTime::toUtc(l) + (t - floor<seconds>(t));
+    return base::LocalTime::toUtc(time) + (t - floor<seconds>(t));
 }
 
 std::optional<std::int64_t> StoredValues::serial(std::string_view s)

@@ -59,14 +59,14 @@ std::string B(bool b)
 
 std::string W(const MaintenanceWindow& w)
 {
-    std::string d;
+    std::string text;
 
     for (int x : w.days)
     {
-        d += std::to_string(x);
+        text += std::to_string(x);
     }
 
-    return w.enabled ? std::to_string(w.startMinute) + "-" + std::to_string(w.endMinute) + "/" + d : "off";
+    return w.enabled ? std::to_string(w.startMinute) + "-" + std::to_string(w.endMinute) + "/" + text : "off";
 }
 
 std::string Sch(const InstallSchedule& s)
@@ -84,54 +84,54 @@ std::string Def(const std::string& v, const std::string& def)
 
 std::string dump(const AgentConfig& c)
 {
-    std::ostringstream o;
-    o << "scope=" << (c.scope == Scope::User ? "user" : "system") << "\n";
-    o << "stateDir=" << Def(S(c.stateDir), base::AppPaths::stateDir(c.scope)) << "\n";
-    o << "policyRepo=" << c.policyRepo.toString() << " path=" << S(c.policyPath) << " ref=" << S(c.policyRef) << "\n";
-    o << "root=" << (c.rootCertificate.empty() ? "none" : "given")
-      << " machineId=" << Def(S(c.machineId), base::Platform::machineId()) << "\n";
-    o << "hostGroups=" << L(c.hostGroups) << " platform=" << Def(S(c.platform), base::Platform::currentPlatformId())
-      << "\n";
-    o << "source=" << S(c.source.kind) << " " << S(c.source.url) << " auth=" << S(c.source.authorization) << "\n";
-    o << "report=" << S(c.report.url) << " state=" << B(c.report.state) << " telemetry=" << B(c.report.telemetry)
-      << " identify=" << B(c.report.identify) << " commands=" << B(c.report.commands) << " label=" << S(c.report.label)
-      << "\n";
-    o << "external=" << B(c.externalInstallers.enabled) << " " << B(c.externalInstallers.withoutGrant)
-      << " packages=" << B(c.osPackages.enabled) << " " << B(c.osPackages.remove) << " portal=" << B(c.portal.enabled)
-      << "\n";
-    o << "keep=" << c.keepPackages << " undo=" << c.undoWindowHours << " interval=" << c.checkIntervalMinutes
-      << " jitter=" << c.jitterPercent << " startup=" << c.startupDelayMs << " metered=" << B(c.deferOnMetered)
-      << " maxBps=" << c.maxBytesPerSec << "\n";
-    o << "window=" << W(c.maintenanceWindow) << " schedule=" << Sch(c.installSchedule) << " mode=" << S(c.installMode)
-      << "\n";
-    o << "proxy="
-      << (c.proxy ? std::to_string(int(c.proxy->type)) + " " + c.proxy->host + ":" + std::to_string(c.proxy->port) +
-                        " " + c.proxy->user + ":" + c.proxy->password
-                  : "-")
-      << "\n";
-    o << "ipc=" << Def(S(c.ipcName), base::AppPaths::ipcSocketName(c.scope)) << " github=" << c.github.apiBase
-      << " token=" << c.github.token << "\n";
-    o << "swap=" << S(c.swapHelper) << " restart=" << L(c.selfRestartCommand) << " stop=" << L(c.selfStopCommand)
-      << " pid=" << c.selfAgentPid << "\n";
+    std::ostringstream out;
+    out << "scope=" << (c.scope == Scope::User ? "user" : "system") << "\n";
+    out << "stateDir=" << Def(S(c.stateDir), base::AppPaths::stateDir(c.scope)) << "\n";
+    out << "policyRepo=" << c.policyRepo.toString() << " path=" << S(c.policyPath) << " ref=" << S(c.policyRef) << "\n";
+    out << "root=" << (c.rootCertificate.empty() ? "none" : "given")
+        << " machineId=" << Def(S(c.machineId), base::Platform::machineId()) << "\n";
+    out << "hostGroups=" << L(c.hostGroups) << " platform=" << Def(S(c.platform), base::Platform::currentPlatformId())
+        << "\n";
+    out << "source=" << S(c.source.kind) << " " << S(c.source.url) << " auth=" << S(c.source.authorization) << "\n";
+    out << "report=" << S(c.report.url) << " state=" << B(c.report.state) << " telemetry=" << B(c.report.telemetry)
+        << " identify=" << B(c.report.identify) << " commands=" << B(c.report.commands)
+        << " label=" << S(c.report.label) << "\n";
+    out << "external=" << B(c.externalInstallers.enabled) << " " << B(c.externalInstallers.withoutGrant)
+        << " packages=" << B(c.osPackages.enabled) << " " << B(c.osPackages.remove) << " portal=" << B(c.portal.enabled)
+        << "\n";
+    out << "keep=" << c.keepPackages << " undo=" << c.undoWindowHours << " interval=" << c.checkIntervalMinutes
+        << " jitter=" << c.jitterPercent << " startup=" << c.startupDelayMs << " metered=" << B(c.deferOnMetered)
+        << " maxBps=" << c.maxBytesPerSec << "\n";
+    out << "window=" << W(c.maintenanceWindow) << " schedule=" << Sch(c.installSchedule) << " mode=" << S(c.installMode)
+        << "\n";
+    out << "proxy="
+        << (c.proxy ? std::to_string(int(c.proxy->type)) + " " + c.proxy->host + ":" + std::to_string(c.proxy->port) +
+                          " " + c.proxy->user + ":" + c.proxy->password
+                    : "-")
+        << "\n";
+    out << "ipc=" << Def(S(c.ipcName), base::AppPaths::ipcSocketName(c.scope)) << " github=" << c.github.apiBase
+        << " token=" << c.github.token << "\n";
+    out << "swap=" << S(c.swapHelper) << " restart=" << L(c.selfRestartCommand) << " stop=" << L(c.selfStopCommand)
+        << " pid=" << c.selfAgentPid << "\n";
 
     for (const ProductConfig& p : c.products)
     {
-        o << "product " << S(p.name) << " repo=" << p.repo.toString() << " channel=" << S(p.channel)
-          << " dir=" << S(p.installDir) << " tag=" << S(p.tagPrefix) << " health=" << L(p.healthCheck)
-          << " healthMs=" << p.healthCheckTimeoutMs << " mode=" << S(p.installMode)
-          << " schedule=" << Sch(p.installSchedule) << " self=" << B(p.self) << " confirm=" << p.selfConfirmMs
-          << " swapTimeout=" << p.selfSwapTimeoutMs << "\n";
+        out << "product " << S(p.name) << " repo=" << p.repo.toString() << " channel=" << S(p.channel)
+            << " dir=" << S(p.installDir) << " tag=" << S(p.tagPrefix) << " health=" << L(p.healthCheck)
+            << " healthMs=" << p.healthCheckTimeoutMs << " mode=" << S(p.installMode)
+            << " schedule=" << Sch(p.installSchedule) << " self=" << B(p.self) << " confirm=" << p.selfConfirmMs
+            << " swapTimeout=" << p.selfSwapTimeoutMs << "\n";
     }
 
-    return o.str();
+    return out.str();
 }
 
 const std::vector<std::pair<const char*, std::string>>& corpus()
 {
     // The base keys a case sets itself are left out of the base (the Qt parser read the last of two the same).
-    const auto c = [](const std::string& extra)
+    const auto one = [](const std::string& extra)
     {
-        std::string b;
+        std::string text;
 
         const std::vector<std::string> base =
         {
@@ -144,18 +144,18 @@ const std::vector<std::pair<const char*, std::string>>& corpus()
             const std::string key = kv.substr(0, kv.find(':') + 1);
             if (extra.find(key) == std::string::npos)
             {
-                b += (b.empty() ? "" : ",") + kv;
+                text += (text.empty() ? "" : ",") + kv;
             }
         }
 
-        return "{" + b + (extra.empty() ? "" : "," + extra) + "}";
+        return "{" + text + (extra.empty() ? "" : "," + extra) + "}";
     };
 
     static const std::vector<std::pair<const char*, std::string>> cases =
     {
         {
             "minimal",
-            c("")
+            one("")
         },
         {
             "defaults",
@@ -167,11 +167,11 @@ const std::vector<std::pair<const char*, std::string>>& corpus()
         },
         {
             "badScope",
-            c(R"("scope":"other")")
+            one(R"("scope":"other")")
         },
         {
             "scopeNotString",
-            c(R"("scope":3)")
+            one(R"("scope":3)")
         },
         {
             "notJson",
@@ -191,7 +191,7 @@ const std::vector<std::pair<const char*, std::string>>& corpus()
         },
         {
             "keyNotString",
-            c(R"("root_certificate":5)")
+            one(R"("root_certificate":5)")
         },
         {
             "badRepo",
@@ -199,163 +199,163 @@ const std::vector<std::pair<const char*, std::string>>& corpus()
         },
         {
             "emptyStateDir",
-            c(R"("state_dir":"")")
+            one(R"("state_dir":"")")
         },
         {
             "stateDirNumber",
-            c(R"("state_dir":5)")
+            one(R"("state_dir":5)")
         },
         {
             "numbers",
-            c(R"("keep_packages":0,"undo_window_hours":-3,"check_interval_minutes":0,"jitter_percent":90)")
+            one(R"("keep_packages":0,"undo_window_hours":-3,"check_interval_minutes":0,"jitter_percent":90)")
         },
         {
             "numbersFraction",
-            c(R"("keep_packages":2.5,"check_interval_minutes":1e10,"jitter_percent":"7","undo_window_hours":true)")
+            one(R"("keep_packages":2.5,"check_interval_minutes":1e10,"jitter_percent":"7","undo_window_hours":true)")
         },
         {
             "numbersNegJitter",
-            c(R"("jitter_percent":-5,"keep_packages":7)")
+            one(R"("jitter_percent":-5,"keep_packages":7)")
         },
         {
             "maxBps",
-            c(R"("max_bytes_per_sec":1048576.7)")
+            one(R"("max_bytes_per_sec":1048576.7)")
         },
         {
             "maxBpsNegative",
-            c(R"("max_bytes_per_sec":-5)")
+            one(R"("max_bytes_per_sec":-5)")
         },
         {
             "maxBpsString",
-            c(R"("max_bytes_per_sec":"5")")
+            one(R"("max_bytes_per_sec":"5")")
         },
         {
             "metered",
-            c(R"("defer_on_metered":false)")
+            one(R"("defer_on_metered":false)")
         },
         {
             "meteredNumber",
-            c(R"("defer_on_metered":0)")
+            one(R"("defer_on_metered":0)")
         },
         {
             "hostGroups",
-            c(R"("host_groups":["a","b",3,""])")
+            one(R"("host_groups":["a","b",3,""])")
         },
         {
             "hostGroupsNotArray",
-            c(R"("host_groups":"a")")
+            one(R"("host_groups":"a")")
         },
         {
             "modes",
-            c(R"("install_mode":"ask")")
+            one(R"("install_mode":"ask")")
         },
         {
             "badMode",
-            c(R"("install_mode":"later")")
+            one(R"("install_mode":"later")")
         },
         {
             "modeNumber",
-            c(R"("install_mode":1)")
+            one(R"("install_mode":1)")
         },
         {
             "window",
-            c(R"("maintenance_window":{"start":"02:00","end":"05:00","days":["mon","sun"]})")
+            one(R"("maintenance_window":{"start":"02:00","end":"05:00","days":["mon","sun"]})")
         },
         {
             "badWindow",
-            c(R"("maintenance_window":{"start":"25:00","end":"05:00"})")
+            one(R"("maintenance_window":{"start":"25:00","end":"05:00"})")
         },
         {
             "schedule",
-            c(R"("install_schedule":{"days":["sat"],"at":"03:00","duration_minutes":60})")
+            one(R"("install_schedule":{"days":["sat"],"at":"03:00","duration_minutes":60})")
         },
         {
             "badSchedule",
-            c(R"("install_schedule":{"at":"x"})")
+            one(R"("install_schedule":{"at":"x"})")
         },
         {
             "proxy",
-            c(R"("proxy":"http://u:p%40w@proxy.example:3128")")
+            one(R"("proxy":"http://u:p%40w@proxy.example:3128")")
         },
         {
             "proxySocks",
-            c(R"("proxy":"socks5://10.0.0.1:1080")")
+            one(R"("proxy":"socks5://10.0.0.1:1080")")
         },
         {
             "badProxy",
-            c(R"("proxy":"ftp://x")")
+            one(R"("proxy":"ftp://x")")
         },
         {
             "githubApi",
-            c(R"("github_api":"https://GHE.Example.com/api/v3","github_token":"t0k")")
+            one(R"("github_api":"https://GHE.Example.com/api/v3","github_token":"t0k")")
         },
         {
             "githubApiLocal",
-            c(R"("github_api":"http://127.0.0.1:8080/")")
+            one(R"("github_api":"http://127.0.0.1:8080/")")
         },
         {
             "githubApiHttp",
-            c(R"("github_api":"http://ghe.example.com")")
+            one(R"("github_api":"http://ghe.example.com")")
         },
         {
             "githubApiBad",
-            c(R"("github_api":"not a url")")
+            one(R"("github_api":"not a url")")
         },
         {
             "swap",
-            c(R"("swap_helper":"/x/updraft-swap","self_restart_command":["launchctl","kickstart"],"self_stop_command":["a",1])")
+            one(R"("swap_helper":"/x/updraft-swap","self_restart_command":["launchctl","kickstart"],"self_stop_command":["a",1])")
         },
         {
             "sourceHttps",
-            c(R"("source":{"kind":"https","url":"HTTPS://Updates.Example.COM/base/","authorization":"Bearer x"})")
+            one(R"("source":{"kind":"https","url":"HTTPS://Updates.Example.COM/base/","authorization":"Bearer x"})")
         },
         {
             "sourceFile",
-            c(R"("source":{"kind":"https","url":"file:///srv/mirror"})")
+            one(R"("source":{"kind":"https","url":"file:///srv/mirror"})")
         },
         {
             "sourceLocal",
-            c(R"("source":{"kind":"https","url":"http://localhost:8080/x"})")
+            one(R"("source":{"kind":"https","url":"http://localhost:8080/x"})")
         },
         {
             "sourceHttp",
-            c(R"("source":{"kind":"https","url":"http://updates.example.com/x"})")
+            one(R"("source":{"kind":"https","url":"http://updates.example.com/x"})")
         },
         {
             "sourceUserinfo",
-            c(R"("source":{"kind":"https","url":"https://u:p@updates.example.com/"})")
+            one(R"("source":{"kind":"https","url":"https://u:p@updates.example.com/"})")
         },
         {
             "sourceQuery",
-            c(R"("source":{"kind":"https","url":"https://updates.example.com/?q=1"})")
+            one(R"("source":{"kind":"https","url":"https://updates.example.com/?q=1"})")
         },
         {
             "sourceFragment",
-            c(R"("source":{"kind":"https","url":"https://updates.example.com/#f"})")
+            one(R"("source":{"kind":"https","url":"https://updates.example.com/#f"})")
         },
         {
             "sourceRelative",
-            c(R"("source":{"kind":"https","url":"/srv/mirror"})")
+            one(R"("source":{"kind":"https","url":"/srv/mirror"})")
         },
         {
             "sourceEmptyUrl",
-            c(R"("source":{"kind":"https"})")
+            one(R"("source":{"kind":"https"})")
         },
         {
             "sourceAuthNewline",
-            c(R"("source":{"kind":"https","url":"https://u.example.com","authorization":"a\nb"})")
+            one(R"("source":{"kind":"https","url":"https://u.example.com","authorization":"a\nb"})")
         },
         {
             "sourceBadKind",
-            c(R"("source":{"kind":"ftp"})")
+            one(R"("source":{"kind":"ftp"})")
         },
         {
             "sourceGithub",
-            c(R"("source":{"kind":"github","url":"https://ignored.example.com"})")
+            one(R"("source":{"kind":"github","url":"https://ignored.example.com"})")
         },
         {
             "sourceNotObject",
-            c(R"("source":"https://x")")
+            one(R"("source":"https://x")")
         },
         {
             "sourceHttpsNoRepo",
@@ -364,83 +364,83 @@ const std::vector<std::pair<const char*, std::string>>& corpus()
         },
         {
             "report",
-            c(R"("report":{"url":"https://fleet.example.com/r","token":"tok","state":false,"telemetry":true,"identify":true,"commands":true,"label":"Desk 1"})")
+            one(R"("report":{"url":"https://fleet.example.com/r","token":"tok","state":false,"telemetry":true,"identify":true,"commands":true,"label":"Desk 1"})")
         },
         {
             "reportLocal",
-            c(R"("report":{"url":"http://127.0.0.1:9000/r"})")
+            one(R"("report":{"url":"http://127.0.0.1:9000/r"})")
         },
         {
             "reportHttp",
-            c(R"("report":{"url":"http://fleet.example.com/r"})")
+            one(R"("report":{"url":"http://fleet.example.com/r"})")
         },
         {
             "reportUserinfo",
-            c(R"("report":{"url":"https://a:b@fleet.example.com/r"})")
+            one(R"("report":{"url":"https://a:b@fleet.example.com/r"})")
         },
         {
             "reportEmpty",
-            c(R"("report":{})")
+            one(R"("report":{})")
         },
         {
             "reportQuery",
-            c(R"("report":{"url":"https://fleet.example.com/r?x=1"})")
+            one(R"("report":{"url":"https://fleet.example.com/r?x=1"})")
         },
         {
             "reportLabelLong",
-            c(R"("report":{"url":"https://f.example.com","label":"0123456789012345678901234567890123456789012345678901234567890"})")
+            one(R"("report":{"url":"https://f.example.com","label":"0123456789012345678901234567890123456789012345678901234567890"})")
         },
         {
             "reportLabel60",
-            c(R"("report":{"url":"https://f.example.com","label":"012345678901234567890123456789012345678901234567890123456789"})")
+            one(R"("report":{"url":"https://f.example.com","label":"012345678901234567890123456789012345678901234567890123456789"})")
         },
         {
             "reportLabelEmoji",
-            c(R"("report":{"url":"https://f.example.com","label":"0123456789012345678901234567890123456789012345678901234567😀"})")
+            one(R"("report":{"url":"https://f.example.com","label":"0123456789012345678901234567890123456789012345678901234567😀"})")
         },
         {
             "reportLabelNewline",
-            c(R"("report":{"url":"https://f.example.com","label":"a\nb"})")
+            one(R"("report":{"url":"https://f.example.com","label":"a\nb"})")
         },
         {
             "reportBoolsAsNumbers",
-            c(R"("report":{"url":"https://f.example.com","state":0,"telemetry":1})")
+            one(R"("report":{"url":"https://f.example.com","state":0,"telemetry":1})")
         },
         {
             "software",
-            c(R"("external_installers":{"enabled":false,"without_grant":true},"os_packages":{"remove":false},"portal":{"enabled":false})")
+            one(R"("external_installers":{"enabled":false,"without_grant":true},"os_packages":{"remove":false},"portal":{"enabled":false})")
         },
         {
             "products",
-            c(R"("products":[{"name":"app","repo":"acme/app","channel":"beta","install_dir":"/opt/app","tag_prefix":"","health_check":["/bin/true","x"],"health_check_timeout_ms":5000,"install_mode":"download-only","install_schedule":{"at":"04:00"},"self":true,"self_confirm_ms":100,"self_swap_timeout_ms":200}])")
+            one(R"("products":[{"name":"app","repo":"acme/app","channel":"beta","install_dir":"/opt/app","tag_prefix":"","health_check":["/bin/true","x"],"health_check_timeout_ms":5000,"install_mode":"download-only","install_schedule":{"at":"04:00"},"self":true,"self_confirm_ms":100,"self_swap_timeout_ms":200}])")
         },
         {
             "productDefaults",
-            c(R"("products":[{"name":"app","repo":"acme/app"}])")
+            one(R"("products":[{"name":"app","repo":"acme/app"}])")
         },
         {
             "productSelfTimeouts",
-            c(R"("products":[{"name":"app","repo":"acme/app","self_confirm_ms":0,"self_swap_timeout_ms":99999999}])")
+            one(R"("products":[{"name":"app","repo":"acme/app","self_confirm_ms":0,"self_swap_timeout_ms":99999999}])")
         },
         {
             "productNoName",
-            c(R"("products":[{"repo":"acme/app"}])")
+            one(R"("products":[{"repo":"acme/app"}])")
         },
         {
             "productBadRepo",
-            c(R"("products":[{"name":"app","repo":"acme"}])")
+            one(R"("products":[{"name":"app","repo":"acme"}])")
         },
         {
             "productNotObject",
-            c(R"("products":["app"])")
+            one(R"("products":["app"])")
         },
         {
             "productBadMode",
-            c(R"("products":[{"name":"app","repo":"acme/app","install_mode":"x"}])")
+            one(R"("products":[{"name":"app","repo":"acme/app","install_mode":"x"}])")
         },
         {
             "productBadSchedule",
-            c(R"("products":[{"name":"app","repo":"acme/app","install_schedule":{"days":["xyz"]}}])")
+            one(R"("products":[{"name":"app","repo":"acme/app","install_schedule":{"days":["xyz"]}}])")
         },
         {
             "productStaticBadName",
@@ -449,35 +449,35 @@ const std::vector<std::pair<const char*, std::string>>& corpus()
         },
         {
             "productHealthTimeoutFraction",
-            c(R"("products":[{"name":"app","repo":"acme/app","health_check_timeout_ms":1.5}])")
+            one(R"("products":[{"name":"app","repo":"acme/app","health_check_timeout_ms":1.5}])")
         },
         {
             "duplicateKey",
-            c(R"("keep_packages":2,"keep_packages":5)")
+            one(R"("keep_packages":2,"keep_packages":5)")
         },
         {
             "labelEmoji61",
-            c(R"("report":{"url":"https://f.example.com","label":"01234567890123456789012345678901234567890123456789012345678😀"})")
+            one(R"("report":{"url":"https://f.example.com","label":"01234567890123456789012345678901234567890123456789012345678😀"})")
         },
         {
             "urlSpace",
-            c(R"("source":{"kind":"https","url":"https://u.example.com/a b"})")
+            one(R"("source":{"kind":"https","url":"https://u.example.com/a b"})")
         },
         {
             "urlPort",
-            c(R"("source":{"kind":"https","url":"https://u.example.com:443/a"})")
+            one(R"("source":{"kind":"https","url":"https://u.example.com:443/a"})")
         },
         {
             "unknownKeys",
-            c(R"("whatever":[1,2,{"x":null}])")
+            one(R"("whatever":[1,2,{"x":null}])")
         },
         {
             "nullValues",
-            c(R"("policy_path":null,"policy_ref":null,"channel":null)")
+            one(R"("policy_path":null,"policy_ref":null,"channel":null)")
         },
         {
             "policyPathRef",
-            c(R"("policy_path":"p/c.json","policy_ref":"release")")
+            one(R"("policy_path":"p/c.json","policy_ref":"release")")
         },
     };
 
@@ -624,23 +624,23 @@ public:
         };
 
         std::string err;
-        auto c = read("", &err);
-        REQUIRE(c);
-        REQUIRE((c->osPackages.enabled && c->osPackages.remove && !c->osPackages.upgrade &&
-                 c->externalInstallers.enabled && c->portal.enabled));
-        REQUIRE((!c->report.software && !c->report.requests));
-        REQUIRE(!c->guestTools.autoInstall);
-        c = read(R"(,"os_packages":{"remove":false,"timeout_minutes":5},"guest_tools":{"auto":true})", &err);
-        REQUIRE_MESSAGE(c, err);
-        REQUIRE(!c->osPackages.remove);
+        auto content = read("", &err);
+        REQUIRE(content);
+        REQUIRE((content->osPackages.enabled && content->osPackages.remove && !content->osPackages.upgrade &&
+                 content->externalInstallers.enabled && content->portal.enabled));
+        REQUIRE((!content->report.software && !content->report.requests));
+        REQUIRE(!content->guestTools.autoInstall);
+        content = read(R"(,"os_packages":{"remove":false,"timeout_minutes":5},"guest_tools":{"auto":true})", &err);
+        REQUIRE_MESSAGE(content, err);
+        REQUIRE(!content->osPackages.remove);
         REQUIRE(read(R"(,"os_packages":{"enabled":true,"upgrade":true})", &err)->osPackages.upgrade);
-        REQUIRE(!c->osUpdates.enabled); // package updates are no yes to the system's own
+        REQUIRE(!content->osUpdates.enabled); // package updates are no yes to the system's own
         const auto up = read(R"(,"os_updates":{"enabled":true,"timeout_minutes":30})", &err);
         REQUIRE_MESSAGE(up, err);
         REQUIRE((up->osUpdates.enabled && up->osUpdates.timeoutMinutes == 30));
-        UPDRAFT_COMPARE(c->osPackages.manager, std::string("auto"));
-        UPDRAFT_COMPARE(c->osPackages.timeoutMinutes, 5);
-        REQUIRE(c->guestTools.autoInstall);
+        UPDRAFT_COMPARE(content->osPackages.manager, std::string("auto"));
+        UPDRAFT_COMPARE(content->osPackages.timeoutMinutes, 5);
+        REQUIRE(content->guestTools.autoInstall);
 
         const std::vector<std::pair<std::string, std::string>> bad =
         {
@@ -666,15 +666,15 @@ public:
 
         // a package product: kept apart from the release products, and only while the owner has packages on
         const std::string gateOn = R"(,"os_packages":{"enabled":true})";
-        c = read(
+        content = read(
             gateOn +
                 R"(,"products":[{"name":"vm-tools","package":{"name":"open-vm-tools"},"health_check":["/usr/bin/vmware-toolbox-cmd","-v"]}])",
             &err);
-        REQUIRE_MESSAGE(c, err);
-        REQUIRE(c->products.empty());
-        UPDRAFT_COMPARE(c->packageProducts.size(), std::size_t(1));
-        UPDRAFT_COMPARE(c->packageProducts[0].package, std::string("open-vm-tools"));
-        UPDRAFT_COMPARE(c->packageProducts[0].healthCheck.size(), std::size_t(2));
+        REQUIRE_MESSAGE(content, err);
+        REQUIRE(content->products.empty());
+        UPDRAFT_COMPARE(content->packageProducts.size(), std::size_t(1));
+        UPDRAFT_COMPARE(content->packageProducts[0].package, std::string("open-vm-tools"));
+        UPDRAFT_COMPARE(content->packageProducts[0].healthCheck.size(), std::size_t(2));
 
         const std::vector<std::pair<std::string, std::string>> badProducts =
         {

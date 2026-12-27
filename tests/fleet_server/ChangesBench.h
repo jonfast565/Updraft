@@ -22,21 +22,21 @@ struct ChangesBench
 
     void state(const std::string& products, const std::string& rest = {}, int days = 0) const
     {
-        const auto j = base::Json::parse(R"({"type":"state","machine":")" + test::Store::kMachine +
-                                         R"(","platform":"linux-x86_64","agent":"1.0.0","products":[)" + products +
-                                         "]" + rest + "}");
-        REQUIRE(j);
-        send(*j, days);
+        const auto parsed = base::Json::parse(R"({"type":"state","machine":")" + test::Store::kMachine +
+                                              R"(","platform":"linux-x86_64","agent":"1.0.0","products":[)" + products +
+                                              "]" + rest + "}");
+        REQUIRE(parsed);
+        send(*parsed, days);
     }
 
     void facts(const std::string& facts) const;
 
     void disks(const std::string& list) const
     {
-        const auto j =
+        const auto optional =
             list.empty() ? std::optional(base::Json()) : base::Json::parse(R"({"volumes":[],"disks":[)" + list + "]}");
-        REQUIRE(j);
-        send(base::Json().set("type", "disks").set("machine", test::Store::kMachine).set("report", *j));
+        REQUIRE(optional);
+        send(base::Json().set("type", "disks").set("machine", test::Store::kMachine).set("report", *optional));
     }
 
     // "item: before > after" of each, the oldest first; what was asked for is written down once

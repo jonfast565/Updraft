@@ -74,9 +74,9 @@ private:
     VABufferID m_coded = VA_INVALID_ID;
     VAImage m_image = []
     {
-        VAImage i{};
-        i.image_id = VA_INVALID_ID;
-        return i;
+        VAImage image{};
+        image.image_id = VA_INVALID_ID;
+        return image;
     }();
     int m_turn = 0;
     std::uint32_t m_number = 0;

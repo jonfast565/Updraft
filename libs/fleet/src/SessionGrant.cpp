@@ -89,8 +89,8 @@ bool SessionGrant::readCommon(const Json& o, const std::string& name, std::strin
 
 Json SessionGrant::commonJson(const SessionGrant& g)
 {
-    Json o;
-    return o.set("session", g.session)
+    Json json;
+    return json.set("session", g.session)
         .set("minutes", g.minutes)
         .set("key", Crypto::toBase64(g.viewerKey))
         .set("relay", g.relay);

@@ -37,9 +37,9 @@ struct Bench
 
     packager::Finding look(const std::string& path)
     {
-        auto f = packager::Recognizer().look(path, &why);
-        REQUIRE_MESSAGE(f, path << ": " << why);
-        return *f;
+        auto currentLook = packager::Recognizer().look(path, &why);
+        REQUIRE_MESSAGE(currentLook, path << ": " << why);
+        return *currentLook;
     }
 
     std::string refusal(const std::string& path)

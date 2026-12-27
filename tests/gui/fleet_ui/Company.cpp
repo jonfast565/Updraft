@@ -11,13 +11,13 @@ using namespace updraft;
 
 accounts::SsoConfig Company::config()
 {
-    accounts::SsoConfig c;
-    c.name = "Example Corp";
-    c.issuer = idp.issuer();
-    c.clientId = "updraft";
-    c.allowLoopbackHttp = true;
+    accounts::SsoConfig config;
+    config.name = "Example Corp";
+    config.issuer = idp.issuer();
+    config.clientId = "updraft";
+    config.allowLoopbackHttp = true;
 
-    c.groupRoles =
+    config.groupRoles =
     {
         {
             "staff",
@@ -25,5 +25,5 @@ accounts::SsoConfig Company::config()
         }
     };
 
-    return c;
+    return config;
 }

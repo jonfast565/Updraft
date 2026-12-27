@@ -45,9 +45,9 @@ struct CommandRig
     static updraft::fleet::Command jobCommand(std::int64_t serial, const std::string& machine,
                                               updraft::fleet::JobControl::Op op, const std::string& target)
     {
-        auto c = approvedFor(serial, machine, updraft::fleet::CommandAction::Job);
-        c.job = { op, target };
-        return c;
+        auto approved = approvedFor(serial, machine, updraft::fleet::CommandAction::Job);
+        approved.job = { op, target };
+        return approved;
     }
 
     FleetServer server{ serverOptions() };

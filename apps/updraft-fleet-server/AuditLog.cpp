@@ -37,14 +37,14 @@ bool AuditLog::createTables(std::string* err) const
 void AuditLog::add(const std::string& event, const std::string& outcome, const std::string& subject, Json detail,
                    TimePoint now)
 {
-    AuditEntry e;
-    e.ts = Time::toIso(now);
-    e.event = event;
-    e.outcome = outcome;
-    e.subject = AuditEntry::clean(subject, 64);
-    e.detail = std::move(detail);
+    AuditEntry entry;
+    entry.ts = Time::toIso(now);
+    entry.event = event;
+    entry.outcome = outcome;
+    entry.subject = AuditEntry::clean(subject, 64);
+    entry.detail = std::move(detail);
     const auto id = m_db.insert("INSERT INTO server_audit(ts, event, outcome, subject, detail) VALUES (?,?,?,?,?)",
-                                { e.ts, e.event, e.outcome, e.subject, e.detail.dump() });
+                                { entry.ts, entry.event, entry.outcome, entry.subject, entry.detail.dump() });
 
     if (!id)
     {
@@ -52,11 +52,11 @@ void AuditLog::add(const std::string& event, const std::string& outcome, const s
         return;
     }
 
-    e.id = *id;
+    entry.id = *id;
 
     if (m_sink && event != "export-failed")
     {
-        m_sink(e); // exporting a failed export would only fail again
+        m_sink(entry); // exporting a failed export would only fail again
     }
 }
 
@@ -123,23 +123,23 @@ Json AuditLog::shortList(const std::vector<std::string>& names)
 void AuditLog::command(const std::string& event, std::string_view envelope, const std::string& secondKey, TimePoint now)
 {
     const auto env = updraft::fleet::CommandEnvelope::parse(envelope);
-    const auto c = env ? CommandCodec::decode(env->payload) : std::nullopt;
+    const auto decoded = env ? CommandCodec::decode(env->payload) : std::nullopt;
 
-    if (!c)
+    if (!decoded)
     {
         return; // the queue took it, so it decodes
     }
 
     Json targets;
     Json detail;
-    targets.set("all", c->allMachines)
-        .set("host_groups", shortList(c->hostGroups))
-        .set("machines", shortList(c->machines))
-        .set("machine_count", std::int64_t(c->machines.size()))
-        .set("group_count", std::int64_t(c->hostGroups.size()));
-    detail.set("action", CommandCodec::actionName(c->action))
-        .set("serial", c->serial)
-        .set("expires", Time::toIso(c->expires))
+    targets.set("all", decoded->allMachines)
+        .set("host_groups", shortList(decoded->hostGroups))
+        .set("machines", shortList(decoded->machines))
+        .set("machine_count", std::int64_t(decoded->machines.size()))
+        .set("group_count", std::int64_t(decoded->hostGroups.size()));
+    detail.set("action", CommandCodec::actionName(decoded->action))
+        .set("serial", decoded->serial)
+        .set("expires", Time::toIso(decoded->expires))
         .set("targets", std::move(targets));
     Json keys = Json::Array{};
 
@@ -153,19 +153,21 @@ void AuditLog::command(const std::string& event, std::string_view envelope, cons
         keys.push(secondKey); // PendingCommands checked it
     }
 
-    detail.set("account", c->account).set("keys", std::move(keys)).set("verified", m_trust.approversOf(*env, now).ok());
+    detail.set("account", decoded->account)
+        .set("keys", std::move(keys))
+        .set("verified", m_trust.approversOf(*env, now).ok());
 
-    if (!c->product.empty())
+    if (!decoded->product.empty())
     {
-        detail.set("product", AuditEntry::clean(c->product, 100));
+        detail.set("product", AuditEntry::clean(decoded->product, 100));
     }
 
-    if (!c->version.empty())
+    if (!decoded->version.empty())
     {
-        detail.set("version", AuditEntry::clean(c->version, 64));
+        detail.set("version", AuditEntry::clean(decoded->version, 64));
     }
 
-    add(event, "ok", c->id, byWhom(std::move(detail)), now);
+    add(event, "ok", decoded->id, byWhom(std::move(detail)), now);
 }
 
 void AuditLog::rulesChanged(const Json& before, const Json& after, TimePoint now)
@@ -331,20 +333,20 @@ std::string AuditLog::routeOf(const std::string& path)
 void AuditLog::refused(Refusal group, const std::string& event, Json detail, TimePoint now)
 {
     flush(now);
-    Window& w = m_windows[group];
+    Window& window = m_windows[group];
 
-    if (w.listed == 0)
+    if (window.listed == 0)
     {
-        w.start = now;
+        window.start = now;
     }
 
-    if (w.listed >= kRefusalsPerWindow)
+    if (window.listed >= kRefusalsPerWindow)
     {
-        ++w.unlisted;
+        ++window.unlisted;
         return;
     }
 
-    ++w.listed;
+    ++window.listed;
     add(event, "refused", {}, std::move(detail), now);
 }
 
@@ -352,8 +354,8 @@ void AuditLog::flush(TimePoint now, bool closing)
 {
     for (const Refusal group : { Refusal::Machine, Refusal::AdminToken, Refusal::Admin, Refusal::SignIn })
     {
-        const Window& w = m_windows[group];
-        if (closing || now < w.start || now - w.start >= kRefusalWindow)
+        const Window& window = m_windows[group];
+        if (closing || now < window.start || now - window.start >= kRefusalWindow)
         {
             close(group, now);
         }
@@ -423,27 +425,27 @@ std::optional<AuditPage> AuditLog::page(const AuditQuery& q) const
         std::ranges::reverse(*rows);
     }
 
-    AuditPage p;
-    p.more = std::int64_t(rows->size()) > q.limit;
+    AuditPage page;
+    page.more = std::int64_t(rows->size()) > q.limit;
 
-    if (p.more)
+    if (page.more)
     {
         rows->pop_back();
     }
 
     for (const updraft::db::Row& r : *rows)
     {
-        AuditEntry e;
-        e.id = r.integer(0);
-        e.ts = r.text(1);
-        e.event = r.text(2);
-        e.outcome = r.text(3);
-        e.subject = r.text(4);
-        e.detail = Json::parse(r.text(5)).value_or(Json(Json::Object{}));
-        p.entries.push_back(std::move(e));
+        AuditEntry entry;
+        entry.id = r.integer(0);
+        entry.ts = r.text(1);
+        entry.event = r.text(2);
+        entry.outcome = r.text(3);
+        entry.subject = r.text(4);
+        entry.detail = Json::parse(r.text(5)).value_or(Json(Json::Object{}));
+        page.entries.push_back(std::move(entry));
     }
 
-    p.first = first->integer(0);
-    p.next = p.entries.empty() ? q.after.value_or(0) : p.entries.back().id;
-    return p;
+    page.first = first->integer(0);
+    page.next = page.entries.empty() ? q.after.value_or(0) : page.entries.back().id;
+    return page;
 }

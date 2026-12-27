@@ -49,18 +49,18 @@ public:
             { "proc/412/comm", "vmtoolsd\n" },
             { "proc/cpuinfo", "processor : 0\n" }
         });
-        auto f = GuestProbe::fromRoot(fusion->path());
-        UPDRAFT_COMPARE(f.hypervisor, std::string("vmware"));
-        UPDRAFT_COMPARE(f.guestTools, std::string("running"));
+        auto root = GuestProbe::fromRoot(fusion->path());
+        UPDRAFT_COMPARE(root.hypervisor, std::string("vmware"));
+        UPDRAFT_COMPARE(root.guestTools, std::string("running"));
         const auto utm = tree(
         {
             { "sys/class/dmi/id/sys_vendor", "QEMU\n" },
             { "sys/class/dmi/id/product_name", "QEMU Virtual Machine\n" },
             { "proc/1/comm", "systemd\n" }
         });
-        f = GuestProbe::fromRoot(utm->path());
-        UPDRAFT_COMPARE(f.hypervisor, std::string("qemu"));
-        UPDRAFT_COMPARE(f.guestTools, std::string("absent"));
+        root = GuestProbe::fromRoot(utm->path());
+        UPDRAFT_COMPARE(root.hypervisor, std::string("qemu"));
+        UPDRAFT_COMPARE(root.guestTools, std::string("absent"));
         // a physical x86 machine: no hypervisor flag
         const auto metal = tree(
         {
@@ -68,9 +68,9 @@ public:
             { "proc/cpuinfo", flags },
             { "proc/1/comm", "init\n" }
         });
-        f = GuestProbe::fromRoot(metal->path());
-        UPDRAFT_COMPARE(f.hypervisor, std::string("none"));
-        UPDRAFT_COMPARE(f.guestTools, std::string("absent"));
+        root = GuestProbe::fromRoot(metal->path());
+        UPDRAFT_COMPARE(root.hypervisor, std::string("none"));
+        UPDRAFT_COMPARE(root.guestTools, std::string("absent"));
         // a hypervisor it does not know, and an arm64 machine whose DMI says nothing: unknown, never none
         const auto other = tree(
             { { "sys/class/dmi/id/sys_vendor", "innotek GmbH\n" }, { "proc/cpuinfo", "flags : fpu hypervisor\n" } });
@@ -88,9 +88,9 @@ public:
             { "proc/cpuinfo", "Features : fp\n" },
             { "proc/9/comm", "VBoxService\n" }
         });
-        f = GuestProbe::fromRoot(vbox->path());
-        UPDRAFT_COMPARE(f.hypervisor, std::string("virtualbox"));
-        UPDRAFT_COMPARE(f.guestTools, std::string("running"));
+        root = GuestProbe::fromRoot(vbox->path());
+        UPDRAFT_COMPARE(root.hypervisor, std::string("virtualbox"));
+        UPDRAFT_COMPARE(root.guestTools, std::string("running"));
         const auto intel = tree({ { pci + "1.0/vendor", "0x8086\n" }, { "proc/cpuinfo", "Features : fp\n" } });
         UPDRAFT_COMPARE(GuestProbe::fromRoot(intel->path()).hypervisor, std::string("unknown"));
         const auto both = tree({ { "sys/class/dmi/id/sys_vendor", "QEMU\n" }, { pci + "4.0/vendor", "0x80ee\n" } });
@@ -174,15 +174,15 @@ public:
     void loadFactsFromProcText()
     {
         using base::SystemStats;
-        const auto a = SystemStats::parseProcStat("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n");
-        REQUIRE(a.valid);
-        UPDRAFT_COMPARE(a.total, std::uint64_t(1000));
-        UPDRAFT_COMPARE(a.busy, std::uint64_t(150)); // idle and iowait are not busy
-        const auto b = SystemStats::parseProcStat("cpu  200 0 100 900 50 0 0 0\n");
-        UPDRAFT_COMPARE(SystemStats::cpuPercent(a, b), 60.0); // 150 busy of 250 more ticks
-        UPDRAFT_COMPARE(SystemStats::cpuPercent(b, a), -1.0); // time does not run backwards
-        UPDRAFT_COMPARE(SystemStats::cpuPercent(a, a), -1.0);
-        UPDRAFT_COMPARE(SystemStats::cpuPercent({}, b), -1.0);
+        const auto procStat = SystemStats::parseProcStat("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n");
+        REQUIRE(procStat.valid);
+        UPDRAFT_COMPARE(procStat.total, std::uint64_t(1000));
+        UPDRAFT_COMPARE(procStat.busy, std::uint64_t(150)); // idle and iowait are not busy
+        const auto otherProcStat = SystemStats::parseProcStat("cpu  200 0 100 900 50 0 0 0\n");
+        UPDRAFT_COMPARE(SystemStats::cpuPercent(procStat, otherProcStat), 60.0); // 150 busy of 250 more ticks
+        UPDRAFT_COMPARE(SystemStats::cpuPercent(otherProcStat, procStat), -1.0); // time does not run backwards
+        UPDRAFT_COMPARE(SystemStats::cpuPercent(procStat, procStat), -1.0);
+        UPDRAFT_COMPARE(SystemStats::cpuPercent({}, otherProcStat), -1.0);
         REQUIRE(!SystemStats::parseProcStat("intr 1 2 3").valid);
         REQUIRE(!SystemStats::parseProcStat("cpu 1 2 x 4").valid);
         REQUIRE(!SystemStats::parseProcStat("").valid);
@@ -433,25 +433,25 @@ public:
 
     void commandsUseTheTargetsOperations()
     {
-        TelemetryFakeTarget t;
-        fleet::Command c;
-        c.action = fleet::CommandAction::Install;
-        c.product = "other";
-        c.version = "2.0.0";
-        UPDRAFT_COMPARE(CommandExecutor(t).run(c).code, std::string("no-product"));
-        c.product = "app";
-        t.deferral = "outside the maintenance window";
-        UPDRAFT_COMPARE(CommandExecutor(t).run(c).code, std::string("held"));
-        c.overrideWindow = true;
-        c.acceptLicense = "EULA";
-        UPDRAFT_COMPARE(CommandExecutor(t).run(c).outcome, std::string("applied"));
-        t.ok = false;
-        c.action = fleet::CommandAction::Rollback;
-        const auto r = CommandExecutor(t).run(c);
-        UPDRAFT_COMPARE(r.outcome + " " + r.code, std::string("failed rollback"));
-        c.action = fleet::CommandAction::Pause;
-        CommandExecutor(t).run(c);
-        UPDRAFT_COMPARE(t.calls, (std::vector<std::string>
+        TelemetryFakeTarget target;
+        fleet::Command command;
+        command.action = fleet::CommandAction::Install;
+        command.product = "other";
+        command.version = "2.0.0";
+        UPDRAFT_COMPARE(CommandExecutor(target).run(command).code, std::string("no-product"));
+        command.product = "app";
+        target.deferral = "outside the maintenance window";
+        UPDRAFT_COMPARE(CommandExecutor(target).run(command).code, std::string("held"));
+        command.overrideWindow = true;
+        command.acceptLicense = "EULA";
+        UPDRAFT_COMPARE(CommandExecutor(target).run(command).outcome, std::string("applied"));
+        target.ok = false;
+        command.action = fleet::CommandAction::Rollback;
+        const auto result = CommandExecutor(target).run(command);
+        UPDRAFT_COMPARE(result.outcome + " " + result.code, std::string("failed rollback"));
+        command.action = fleet::CommandAction::Pause;
+        CommandExecutor(target).run(command);
+        UPDRAFT_COMPARE(target.calls, (std::vector<std::string>
         {
             "licence app EULA", "install app 2.0.0", "rollback app 2.0.0", "pause"
         }));

@@ -90,9 +90,9 @@ public:
 
     void registryIsCaseInsensitiveAndExtensible()
     {
-        OpRegistry r = OpRegistry::builtin();
-        REQUIRE(r.find("DetailPrint"));
-        REQUIRE(!r.find("RegWriteFoo"));
+        OpRegistry registry = OpRegistry::builtin();
+        REQUIRE(registry.find("DetailPrint"));
+        REQUIRE(!registry.find("RegWriteFoo"));
         const auto addOperation = [](OpRegistry& reg)
         {
             const auto cap = [](OpEnv&, const OpArgs&)
@@ -103,13 +103,13 @@ public:
             reg.add("RegWriteFoo", cap);
         };
 
-        r.addModule(addOperation);
-        REQUIRE(r.find("regwritefoo"));
+        registry.addModule(addOperation);
+        REQUIRE(registry.find("regwritefoo"));
         REQUIRE(!OpRegistry::shared().find("RegWriteFoo")); // extending a copy leaves the shared default untouched
 
         {
-            const auto n = r.names();
-            REQUIRE(std::ranges::find(n, "detailprint") != n.end());
+            const auto names = registry.names();
+            REQUIRE(std::ranges::find(names, "detailprint") != names.end());
         }
     }
 

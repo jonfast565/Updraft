@@ -16,16 +16,16 @@ bool SystemRecord::damaged(std::string_view text)
         return false;
     }
 
-    const Json o = Json::parse(text).value_or(Json());
-    return !o["entries"].isObject() || parse(text).all().size() != o["entries"].size();
+    const Json parsed = Json::parse(text).value_or(Json());
+    return !parsed["entries"].isObject() || parse(text).all().size() != parsed["entries"].size();
 }
 
 SystemRecord SystemRecord::parse(std::string_view text)
 {
-    SystemRecord r;
+    SystemRecord record;
 
-    const Json o = Json::parse(text).value_or(Json());
-    for (const auto& [id, e] : o["entries"].object())
+    const Json parsed = Json::parse(text).value_or(Json());
+    for (const auto& [id, e] : parsed["entries"].object())
     {
         if (!e.isObject() || id.empty() || id.size() > SystemItems::kMostId)
         {
@@ -49,10 +49,10 @@ SystemRecord SystemRecord::parse(std::string_view text)
             one.changedBack.push_back(t.asInt());
         }
 
-        r.m_entries[id] = std::move(one);
+        record.m_entries[id] = std::move(one);
     }
 
-    return r;
+    return record;
 }
 
 std::string SystemRecord::dump() const
@@ -102,17 +102,17 @@ const SystemRecord::Entry* SystemRecord::find(const std::string& id) const
 SystemRecord::Entry& SystemRecord::begin(const SystemItem& item, const Json& before, std::int64_t now)
 {
     const auto [it, fresh] = m_entries.try_emplace(item.id());
-    Entry& e = it->second;
+    Entry& entry = it->second;
 
     if (fresh)
     {
-        e.before = before;
+        entry.before = before;
     }
 
-    e.wanted = item.wanted();
-    e.set = false;
-    e.tried = now;
-    return e;
+    entry.wanted = item.wanted();
+    entry.set = false;
+    entry.tried = now;
+    return entry;
 }
 
 void SystemRecord::rename(const std::string& from, const std::string& to)
@@ -130,9 +130,9 @@ void SystemRecord::rename(const std::string& from, const std::string& to)
 
 bool SystemRecord::mayPutBack(const std::string& id, std::int64_t now)
 {
-    Entry* e = find(id);
+    Entry* entry = find(id);
 
-    if (!e)
+    if (!entry)
     {
         return true;
     }
@@ -142,15 +142,15 @@ bool SystemRecord::mayPutBack(const std::string& id, std::int64_t now)
         return t > now || now - t >= kDay;
     };
 
-    std::erase_if(e->changedBack,
+    std::erase_if(entry->changedBack,
                   std::move(matches)); // a clock that was set back must not block it for ever
 
-    if (int(e->changedBack.size()) >= kFights && now >= e->tried && now - e->tried < kDay)
+    if (int(entry->changedBack.size()) >= kFights && now >= entry->tried && now - entry->tried < kDay)
     {
         return false;
     }
 
-    e->changedBack.push_back(now);
+    entry->changedBack.push_back(now);
     return true;
 }
 

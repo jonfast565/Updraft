@@ -28,14 +28,14 @@ namespace
 
 std::string text(const Json& page)
 {
-    std::string s;
+    std::string currentText;
 
     for (const Json& c : page["chunks"].array())
     {
-        s += c["data"].asString();
+        currentText += c["data"].asString();
     }
 
-    return s;
+    return currentText;
 }
 
 }
@@ -45,81 +45,81 @@ class TstCommandOutput
 public:
     void chunksAreKeptOnceInOrderAndPaged()
     {
-        Relay r;
-        REQUIRE(r.init());
-        REQUIRE(r.chunk(2, "err", "two "));
-        REQUIRE(r.chunk(1, "out", "one "));
-        REQUIRE(r.chunk(2, "err", "again")); // a retried chunk: the first copy stays
-        REQUIRE(r.chunk(3, "out", "three"));
-        const Json all = r.page(0);
+        Relay relay;
+        REQUIRE(relay.init());
+        REQUIRE(relay.chunk(2, "err", "two "));
+        REQUIRE(relay.chunk(1, "out", "one "));
+        REQUIRE(relay.chunk(2, "err", "again")); // a retried chunk: the first copy stays
+        REQUIRE(relay.chunk(3, "out", "three"));
+        const Json all = relay.page(0);
         UPDRAFT_COMPARE(text(all), std::string("one two three"));
         UPDRAFT_COMPARE(all["chunks"][1]["stream"].asString(), std::string("err"));
         UPDRAFT_COMPARE(all["next"].asInt(), std::int64_t(3));
         REQUIRE(!all["final"].asBool());
-        UPDRAFT_COMPARE(text(r.page(1)), std::string("two three"));
-        UPDRAFT_COMPARE(r.page(3)["chunks"].size(), std::size_t(0));
-        UPDRAFT_COMPARE(r.page(3)["next"].asInt(),
+        UPDRAFT_COMPARE(text(relay.page(1)), std::string("two three"));
+        UPDRAFT_COMPARE(relay.page(3)["chunks"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(relay.page(3)["next"].asInt(),
                         std::int64_t(3)); // nothing new: the caller asks again from the same place
-        REQUIRE(!r.q->output("cmd-none", Relay::kMachine, 0));
+        REQUIRE(!relay.q->output("cmd-none", Relay::kMachine, 0));
     }
 
     void malformedChunksAreRefused()
     {
-        Relay r;
-        REQUIRE(r.init());
-        REQUIRE(!r.chunk(0, "out", "x"));
-        REQUIRE(!r.chunk(1, "both", "x"));
-        REQUIRE(!r.chunk(1, "out", std::string(CommandQueue::kMaxChunk + 1, 'x')));
-        Json o;
-        o.set("type", "command_output")
+        Relay relay;
+        REQUIRE(relay.init());
+        REQUIRE(!relay.chunk(0, "out", "x"));
+        REQUIRE(!relay.chunk(1, "both", "x"));
+        REQUIRE(!relay.chunk(1, "out", std::string(CommandQueue::kMaxChunk + 1, 'x')));
+        Json json;
+        json.set("type", "command_output")
             .set("machine", "NOT-HEX")
-            .set("command", r.id)
+            .set("command", relay.id)
             .set("seq", 1)
             .set("stream", "out")
             .set("data", "x");
-        REQUIRE(!r.q->storeOutput(o, "now"));
-        UPDRAFT_COMPARE(r.page(0)["chunks"].size(), std::size_t(0));
+        REQUIRE(!relay.q->storeOutput(json, "now"));
+        UPDRAFT_COMPARE(relay.page(0)["chunks"].size(), std::size_t(0));
     }
 
     void outputPastTheCapIsDropped()
     {
-        Relay r;
-        REQUIRE(r.init());
+        Relay relay;
+        REQUIRE(relay.init());
         const std::string big(CommandQueue::kMaxChunk, 'z');
         std::int64_t seq = 0;
 
         for (std::int64_t kept = 0; kept + std::int64_t(big.size()) <= CommandQueue::kMaxOutput;
              kept += std::int64_t(big.size()))
         {
-            REQUIRE(r.chunk(++seq, "out", big));
+            REQUIRE(relay.chunk(++seq, "out", big));
         }
 
-        REQUIRE(r.chunk(++seq, "out", big)); // taken (no error for the agent), not kept
-        const auto sum = r.db->scalar("SELECT SUM(size) FROM command_output");
+        REQUIRE(relay.chunk(++seq, "out", big)); // taken (no error for the agent), not kept
+        const auto sum = relay.db->scalar("SELECT SUM(size) FROM command_output");
         REQUIRE(std::get<std::int64_t>(*sum) <= CommandQueue::kMaxOutput);
-        UPDRAFT_COMPARE(r.page(0)["chunks"].size(), std::size_t(CommandQueue::kMaxChunksPerPage));
-        REQUIRE(r.page(0)["more"].asBool());
+        UPDRAFT_COMPARE(relay.page(0)["chunks"].size(), std::size_t(CommandQueue::kMaxChunksPerPage));
+        REQUIRE(relay.page(0)["more"].asBool());
     }
 
     void theFinalResultCarriesChecksAndIsNotReplaced()
     {
-        Relay r;
-        REQUIRE(r.init());
+        Relay relay;
+        REQUIRE(relay.init());
         Json started;
         started.set("type", "command_result")
             .set("machine", Relay::kMachine)
-            .set("command", r.id)
+            .set("command", relay.id)
             .set("outcome", "applied")
             .set("code", "started");
-        REQUIRE(r.q->storeResult(started, "t1"));
-        UPDRAFT_COMPARE(r.q->list(base::Time::now())["commands"][0]["running"].asInt(), std::int64_t(1));
+        REQUIRE(relay.q->storeResult(started, "t1"));
+        UPDRAFT_COMPARE(relay.q->list(base::Time::now())["commands"][0]["running"].asInt(), std::int64_t(1));
         Json checks = Json::Array{};
         checks.push(Json().set("name", "ok").set("pass", true));
         checks.push(Json().set("name", "file").set("pass", false));
         Json fin;
         fin.set("type", "command_result")
             .set("machine", Relay::kMachine)
-            .set("command", r.id)
+            .set("command", relay.id)
             .set("outcome", "failed")
             .set("code", "check")
             .set("final", true)
@@ -128,53 +128,53 @@ public:
             .set("bytes", 12)
             .set("truncated", true)
             .set("checks", checks);
-        REQUIRE(r.q->storeResult(fin, "t2"));
-        REQUIRE(r.q->storeResult(started, "t3")); // late retry of the first result
-        const Json m = (*r.q->machines(r.id))["machines"][0];
-        UPDRAFT_COMPARE(m["outcome"].asString(), std::string("failed"));
-        UPDRAFT_COMPARE(m["code"].asString(), std::string("check"));
-        REQUIRE(m["final"].asBool());
-        UPDRAFT_COMPARE(m["exit_code"].asInt(), std::int64_t(0));
-        UPDRAFT_COMPARE(m["bytes"].asInt(), std::int64_t(12));
-        REQUIRE(m["truncated"].asBool());
-        UPDRAFT_COMPARE(m["checks"].size(), std::size_t(2));
-        REQUIRE(!m["checks"][1]["pass"].asBool());
-        REQUIRE(r.page(0)["final"].asBool());
-        REQUIRE(r.page(0)["truncated"].asBool());
-        const Json counts = r.q->list(base::Time::now())["commands"][0];
+        REQUIRE(relay.q->storeResult(fin, "t2"));
+        REQUIRE(relay.q->storeResult(started, "t3")); // late retry of the first result
+        const Json machines = (*relay.q->machines(relay.id))["machines"][0];
+        UPDRAFT_COMPARE(machines["outcome"].asString(), std::string("failed"));
+        UPDRAFT_COMPARE(machines["code"].asString(), std::string("check"));
+        REQUIRE(machines["final"].asBool());
+        UPDRAFT_COMPARE(machines["exit_code"].asInt(), std::int64_t(0));
+        UPDRAFT_COMPARE(machines["bytes"].asInt(), std::int64_t(12));
+        REQUIRE(machines["truncated"].asBool());
+        UPDRAFT_COMPARE(machines["checks"].size(), std::size_t(2));
+        REQUIRE(!machines["checks"][1]["pass"].asBool());
+        REQUIRE(relay.page(0)["final"].asBool());
+        REQUIRE(relay.page(0)["truncated"].asBool());
+        const Json counts = relay.q->list(base::Time::now())["commands"][0];
         UPDRAFT_COMPARE(counts["running"].asInt(), std::int64_t(0));
         UPDRAFT_COMPARE(counts["failed"].asInt(), std::int64_t(1));
     }
 
     void reportsRouteOutputToTheQueue()
     {
-        Relay r;
-        REQUIRE(r.init());
-        MachineStore machines(*r.db);
+        Relay relay;
+        REQUIRE(relay.init());
+        MachineStore machines(*relay.db);
         std::string err;
         REQUIRE(machines.createTables(&err));
-        ReportStore store(*r.db, machines, *r.q);
+        ReportStore store(*relay.db, machines, *relay.q);
         REQUIRE(store.createTables(&err));
         Json reports = Json::Array{};
         reports.push(Json()
                          .set("type", "command_output")
                          .set("machine", Relay::kMachine)
-                         .set("command", r.id)
+                         .set("command", relay.id)
                          .set("seq", 1)
                          .set("stream", "out")
                          .set("data", "hello\n"));
         UPDRAFT_COMPARE(store.store(reports, base::Time::now()), 1);
-        UPDRAFT_COMPARE(text(r.page(0)), std::string("hello\n"));
+        UPDRAFT_COMPARE(text(relay.page(0)), std::string("hello\n"));
     }
 
     void installLogsAreListedPagedAndEndOnce()
     {
-        Relay r;
-        REQUIRE(r.init());
+        Relay relay;
+        REQUIRE(relay.init());
         const auto log = [&](const std::string& id, const std::string& state, const std::string& at)
         {
-            Json o;
-            o.set("type", "install_log")
+            Json json;
+            json.set("type", "install_log")
                 .set("machine", Relay::kMachine)
                 .set("log", id)
                 .set("product", "acme")
@@ -184,37 +184,37 @@ public:
 
             if (state != "running")
             {
-                o.set("bytes", 9).set("truncated", false);
+                json.set("bytes", 9).set("truncated", false);
             }
 
-            return r.q->storeInstallLog(o, at);
+            return relay.q->storeInstallLog(json, at);
         };
 
         REQUIRE(log("job-00000000000000a1", "running", "2026-12-20T10:00:00Z"));
         REQUIRE(log("job-00000000000000b2", "running", "2026-12-20T11:00:00Z"));
-        Json c;
-        c.set("type", "command_output")
+        Json json;
+        json.set("type", "command_output")
             .set("machine", Relay::kMachine)
             .set("command", "job-00000000000000a1")
             .set("seq", 1)
             .set("stream", "out")
             .set("data", "unpacking\n");
-        REQUIRE(r.q->storeOutput(c, "t"));
-        const Json list = r.q->installs(Relay::kMachine);
+        REQUIRE(relay.q->storeOutput(json, "t"));
+        const Json list = relay.q->installs(Relay::kMachine);
         UPDRAFT_COMPARE(list["installs"].size(), std::size_t(2));
         UPDRAFT_COMPARE(list["installs"][0]["log"].asString(), std::string("job-00000000000000b2")); // newest first
         UPDRAFT_COMPARE(list["installs"][1]["output_bytes"].asInt(), std::int64_t(10));
-        const auto page = r.q->installOutput(Relay::kMachine, "job-00000000000000a1", 0);
+        const auto page = relay.q->installOutput(Relay::kMachine, "job-00000000000000a1", 0);
         REQUIRE(page);
         UPDRAFT_COMPARE(text(*page), std::string("unpacking\n"));
         REQUIRE(!(*page)["final"].asBool());
         REQUIRE(log("job-00000000000000a1", "failed", "2026-12-20T10:05:00Z"));
         REQUIRE(log("job-00000000000000a1", "running", "2026-12-20T10:06:00Z")); // a late start does not reopen it
-        REQUIRE((*r.q->installOutput(Relay::kMachine, "job-00000000000000a1", 0))["final"].asBool());
-        UPDRAFT_COMPARE(r.q->installs(Relay::kMachine)["installs"][1]["state"].asString(), std::string("failed"));
-        REQUIRE(!r.q->installOutput(Relay::kMachine, "job-none", 0));
-        REQUIRE(!r.q->installOutput("ffffffffffffffff", "job-00000000000000a1",
-                                    0)); // another machine's log is not this one's
+        REQUIRE((*relay.q->installOutput(Relay::kMachine, "job-00000000000000a1", 0))["final"].asBool());
+        UPDRAFT_COMPARE(relay.q->installs(Relay::kMachine)["installs"][1]["state"].asString(), std::string("failed"));
+        REQUIRE(!relay.q->installOutput(Relay::kMachine, "job-none", 0));
+        REQUIRE(!relay.q->installOutput("ffffffffffffffff", "job-00000000000000a1",
+                                        0)); // another machine's log is not this one's
         Json bad;
         bad.set("type", "install_log")
             .set("machine", Relay::kMachine)
@@ -223,29 +223,29 @@ public:
             .set("version", "1")
             .set("kind", "update")
             .set("state", "maybe");
-        REQUIRE(!r.q->storeInstallLog(bad, "t"));
+        REQUIRE(!relay.q->storeInstallLog(bad, "t"));
     }
 
     // An install that streams no log (install_logs off, a refusal) must still end the command's output, or --follow
     // waits forever.
     void aResultWithNothingToFollowEndsTheOutput()
     {
-        Relay r;
-        REQUIRE(r.init());
+        Relay relay;
+        REQUIRE(relay.init());
         Json res;
         res.set("type", "command_result")
             .set("machine", Relay::kMachine)
-            .set("command", r.id)
+            .set("command", relay.id)
             .set("outcome", "applied")
             .set("code", "");
-        REQUIRE(r.q->storeResult(res, "t1"));
-        REQUIRE(!r.page(0)["final"].asBool());
+        REQUIRE(relay.q->storeResult(res, "t1"));
+        REQUIRE(!relay.page(0)["final"].asBool());
         res.set("final", true);
-        REQUIRE(r.q->storeResult(res, "t2"));
-        REQUIRE(r.page(0)["final"].asBool());
-        const Json m = (*r.q->machines(r.id))["machines"][0];
-        REQUIRE(m["final"].asBool());
-        REQUIRE(m["exit_code"].isNull()); // not a script: no exit code to show
+        REQUIRE(relay.q->storeResult(res, "t2"));
+        REQUIRE(relay.page(0)["final"].asBool());
+        const Json machines = (*relay.q->machines(relay.id))["machines"][0];
+        REQUIRE(machines["final"].asBool());
+        REQUIRE(machines["exit_code"].isNull()); // not a script: no exit code to show
 
         Relay refused;
         REQUIRE(refused.init());
@@ -268,106 +268,107 @@ public:
             .set("state", "held")
             .set("bytes", 0)
             .set("truncated", false);
-        REQUIRE(r.q->storeInstallLog(held, "t3"));
-        REQUIRE((*r.q->installOutput(Relay::kMachine, "job-00000000000000c3", 0))["final"].asBool());
+        REQUIRE(relay.q->storeInstallLog(held, "t3"));
+        REQUIRE((*relay.q->installOutput(Relay::kMachine, "job-00000000000000c3", 0))["final"].asBool());
     }
 
     void anInstallPushedByACommandEndsItsOutput()
     {
-        Relay r;
-        REQUIRE(r.init());
+        Relay relay;
+        REQUIRE(relay.init());
         Json started;
         started.set("type", "command_result")
             .set("machine", Relay::kMachine)
-            .set("command", r.id)
+            .set("command", relay.id)
             .set("outcome", "applied")
             .set("code", "");
-        REQUIRE(r.q->storeResult(started, "t1"));
+        REQUIRE(relay.q->storeResult(started, "t1"));
         Json log;
         log.set("type", "install_log")
             .set("machine", Relay::kMachine)
-            .set("log", r.id)
+            .set("log", relay.id)
             .set("product", "acme")
             .set("version", "2.0.0")
             .set("kind", "update")
             .set("state", "running");
-        REQUIRE(r.q->storeInstallLog(log, "t1"));
-        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("running"));
-        REQUIRE(!r.page(0)["final"].asBool());
+        REQUIRE(relay.q->storeInstallLog(log, "t1"));
+        UPDRAFT_COMPARE((*relay.q->machines(relay.id))["machines"][0]["install"].asString(), std::string("running"));
+        REQUIRE(!relay.page(0)["final"].asBool());
         log.set("state", "succeeded").set("bytes", 0).set("truncated", true);
-        REQUIRE(r.q->storeInstallLog(log, "t2"));
-        REQUIRE(r.page(0)["final"].asBool());
-        REQUIRE(r.page(0)["truncated"].asBool());
-        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("succeeded"));
+        REQUIRE(relay.q->storeInstallLog(log, "t2"));
+        REQUIRE(relay.page(0)["final"].asBool());
+        REQUIRE(relay.page(0)["truncated"].asBool());
+        UPDRAFT_COMPARE((*relay.q->machines(relay.id))["machines"][0]["install"].asString(), std::string("succeeded"));
     }
 
     // A paused install (or script) is still under way: not final, counted as running, and it goes on to its real end.
     void pausedWorkIsStillUnderWay()
     {
-        Relay r;
-        REQUIRE(r.init());
+        Relay relay;
+        REQUIRE(relay.init());
         Json started;
         started.set("type", "command_result")
             .set("machine", Relay::kMachine)
-            .set("command", r.id)
+            .set("command", relay.id)
             .set("outcome", "applied")
             .set("code", "");
-        REQUIRE(r.q->storeResult(started, "t0"));
+        REQUIRE(relay.q->storeResult(started, "t0"));
         Json log;
         log.set("type", "install_log")
             .set("machine", Relay::kMachine)
-            .set("log", r.id)
+            .set("log", relay.id)
             .set("product", "acme")
             .set("version", "2.0.0")
             .set("kind", "update")
             .set("state", "running");
-        REQUIRE(r.q->storeInstallLog(log, "t1"));
+        REQUIRE(relay.q->storeInstallLog(log, "t1"));
         log.set("state", "paused");
-        REQUIRE(r.q->storeInstallLog(log, "t2"));
-        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("paused"));
-        REQUIRE(!r.page(0)["final"].asBool());
+        REQUIRE(relay.q->storeInstallLog(log, "t2"));
+        UPDRAFT_COMPARE((*relay.q->machines(relay.id))["machines"][0]["install"].asString(), std::string("paused"));
+        REQUIRE(!relay.page(0)["final"].asBool());
         log.set("state", "running");
-        REQUIRE(r.q->storeInstallLog(log, "t3")); // resumed
-        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("running"));
+        REQUIRE(relay.q->storeInstallLog(log, "t3")); // resumed
+        UPDRAFT_COMPARE((*relay.q->machines(relay.id))["machines"][0]["install"].asString(), std::string("running"));
         log.set("state", "rolledback").set("bytes", 0).set("truncated", false);
-        REQUIRE(r.q->storeInstallLog(log, "t4")); // stopped: rolled back, and that is the end
+        REQUIRE(relay.q->storeInstallLog(log, "t4")); // stopped: rolled back, and that is the end
         log.set("state", "paused");
-        REQUIRE(r.q->storeInstallLog(log, "t5")); // a late pause does not reopen it
-        UPDRAFT_COMPARE((*r.q->machines(r.id))["machines"][0]["install"].asString(), std::string("rolledback"));
-        REQUIRE(r.page(0)["final"].asBool());
+        REQUIRE(relay.q->storeInstallLog(log, "t5")); // a late pause does not reopen it
+        UPDRAFT_COMPARE((*relay.q->machines(relay.id))["machines"][0]["install"].asString(), std::string("rolledback"));
+        REQUIRE(relay.page(0)["final"].asBool());
 
-        Relay s;
-        REQUIRE(s.init());
+        Relay otherRelay;
+        REQUIRE(otherRelay.init());
         Json res;
         res.set("type", "command_result")
             .set("machine", Relay::kMachine)
-            .set("command", s.id)
+            .set("command", otherRelay.id)
             .set("outcome", "applied")
             .set("code", "paused");
-        REQUIRE(s.q->storeResult(res, "t1"));
-        UPDRAFT_COMPARE(s.q->list(base::Time::now())["commands"][0]["running"].asInt(), std::int64_t(1));
-        REQUIRE(!s.page(0)["final"].asBool());
+        REQUIRE(otherRelay.q->storeResult(res, "t1"));
+        UPDRAFT_COMPARE(otherRelay.q->list(base::Time::now())["commands"][0]["running"].asInt(), std::int64_t(1));
+        REQUIRE(!otherRelay.page(0)["final"].asBool());
         res.set("outcome", "failed").set("code", "cancelled").set("final", true);
-        REQUIRE(s.q->storeResult(res, "t2"));
+        REQUIRE(otherRelay.q->storeResult(res, "t2"));
         res.set("outcome", "applied").set("code", "paused").set("final", false);
-        REQUIRE(s.q->storeResult(res, "t3"));
-        UPDRAFT_COMPARE((*s.q->machines(s.id))["machines"][0]["code"].asString(), std::string("cancelled"));
-        UPDRAFT_COMPARE(s.q->list(base::Time::now())["commands"][0]["failed"].asInt(), std::int64_t(1));
+        REQUIRE(otherRelay.q->storeResult(res, "t3"));
+        UPDRAFT_COMPARE((*otherRelay.q->machines(otherRelay.id))["machines"][0]["code"].asString(),
+                        std::string("cancelled"));
+        UPDRAFT_COMPARE(otherRelay.q->list(base::Time::now())["commands"][0]["failed"].asInt(), std::int64_t(1));
     }
 
     // What the machines reported for each signed command, and the script as the server keeps it: it can't read it.
     void jobsListWhatMachinesReportedAndTheScriptStaysClosed()
     {
-        Relay r;
-        REQUIRE(r.init());
-        const std::string install = r.add(fleet::CommandAction::Install, 2, "acme", "2.0.0");
-        const std::string pause = r.add(fleet::CommandAction::Pause, 3);
+        Relay relay;
+        REQUIRE(relay.init());
+        const std::string install = relay.add(fleet::CommandAction::Install, 2, "acme", "2.0.0");
+        const std::string pause = relay.add(fleet::CommandAction::Pause, 3);
         Json checks = Json::Array{};
         checks.push(Json().set("name", "ok").set("pass", true));
         Json fin;
         fin.set("type", "command_result")
             .set("machine", Relay::kMachine)
-            .set("command", r.id)
+            .set("command", relay.id)
             .set("outcome", "failed")
             .set("code", "exit")
             .set("final", true)
@@ -376,12 +377,12 @@ public:
             .set("bytes", 3)
             .set("truncated", false)
             .set("checks", checks);
-        REQUIRE(r.q->storeResult(fin, "2026-12-20T10:00:05Z"));
-        REQUIRE(r.chunk(1, "out", "hi\n"));
-        REQUIRE(r.result(install, "applied", false, "2026-12-20T10:00:09Z"));
-        REQUIRE(r.result(pause, "applied", true, "2026-12-20T10:00:10Z")); // pause is not a job
+        REQUIRE(relay.q->storeResult(fin, "2026-12-20T10:00:05Z"));
+        REQUIRE(relay.chunk(1, "out", "hi\n"));
+        REQUIRE(relay.result(install, "applied", false, "2026-12-20T10:00:09Z"));
+        REQUIRE(relay.result(pause, "applied", true, "2026-12-20T10:00:10Z")); // pause is not a job
 
-        const Json all = r.q->jobs("");
+        const Json all = relay.q->jobs("");
         UPDRAFT_COMPARE(all["jobs"].size(), std::size_t(2));
         // newest first
         const Json& install0 = all["jobs"][0];
@@ -390,7 +391,7 @@ public:
         UPDRAFT_COMPARE(install0["subject"].asString(), std::string("acme"));
         UPDRAFT_COMPARE(install0["version"].asString(), std::string("2.0.0"));
         REQUIRE(install0["interpreter"].isNull());
-        UPDRAFT_COMPARE(script["command"].asString(), r.id);
+        UPDRAFT_COMPARE(script["command"].asString(), relay.id);
         UPDRAFT_COMPARE(script["machine"].asString(), Relay::kMachine);
         REQUIRE(script["interpreter"].isNull()); // only its readers know
         UPDRAFT_COMPARE(script["outcome"].asString(), std::string("failed"));
@@ -398,19 +399,19 @@ public:
         UPDRAFT_COMPARE(script["checks"].size(), std::size_t(1));
         UPDRAFT_COMPARE(script["output_bytes"].asInt(), std::int64_t(3));
         UPDRAFT_COMPARE(script["updated"].asString(), std::string("2026-12-20T10:00:05Z"));
-        UPDRAFT_COMPARE(r.q->jobs(Relay::kMachine)["jobs"].size(), std::size_t(2));
-        UPDRAFT_COMPARE(r.q->jobs("ffffffffffffffff")["jobs"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(relay.q->jobs(Relay::kMachine)["jobs"].size(), std::size_t(2));
+        UPDRAFT_COMPARE(relay.q->jobs("ffffffffffffffff")["jobs"].size(), std::size_t(0));
 
-        const Json text = *r.q->script(r.id);
+        const Json text = *relay.q->script(relay.id);
         REQUIRE((text["script"].isNull() && !text["account"].asString().empty()));
         REQUIRE(SealedLetter::readers(base::Crypto::fromBase64Up(text["sealed"].asString(), 100000).value_or("")) == 2);
-        REQUIRE(!base::Text::contains(all.dump() + text.dump() + r.q->list(base::Time::now()).dump(), "echo hi"));
+        REQUIRE(!base::Text::contains(all.dump() + text.dump() + relay.q->list(base::Time::now()).dump(), "echo hi"));
         std::string none;
         const std::string clear =
             test::Operators::sign(test::Operators::script(9, Relay::kMachine), test::Operator("", {}));
-        REQUIRE(base::Text::contains(r.q->enqueue(clear, base::Time::now(), &none), "encrypted for its machines"));
-        REQUIRE((*r.q->script(install))["script"].isNull()); // an install has no script text
-        REQUIRE(!r.q->script("cmd-none"));
+        REQUIRE(base::Text::contains(relay.q->enqueue(clear, base::Time::now(), &none), "encrypted for its machines"));
+        REQUIRE((*relay.q->script(install))["script"].isNull()); // an install has no script text
+        REQUIRE(!relay.q->script("cmd-none"));
     }
 };
 

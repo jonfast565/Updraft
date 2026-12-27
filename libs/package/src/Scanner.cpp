@@ -217,15 +217,15 @@ bool Scanner::onData(const char* d, std::int64_t n)
 
 bool Scanner::onEntryEnd()
 {
-    const Target t = m_target;
+    const Target target = m_target;
     m_target = Target::None;
 
-    if (t == Target::PackageJson)
+    if (target == Target::PackageJson)
     {
         return readPackageJson();
     }
 
-    if (t != Target::PayloadFile)
+    if (target != Target::PayloadFile)
     {
         return true;
     }
@@ -242,14 +242,14 @@ bool Scanner::onEntryEnd()
 
 bool Scanner::readPackageJson()
 {
-    const auto o = base::Json::parse(m_pkgJson);
+    const auto parsed = base::Json::parse(m_pkgJson);
 
-    if (!o || !o->isObject() || o->size() == 0)
+    if (!parsed || !parsed->isObject() || parsed->size() == 0)
     {
         return fail("package.json is not valid JSON");
     }
 
-    const std::int64_t fv = (*o)["format_version"].integer().value_or(0);
+    const std::int64_t fv = (*parsed)["format_version"].integer().value_or(0);
 
     if (fv < 1)
     {
@@ -262,7 +262,11 @@ bool Scanner::readPackageJson()
     }
 
     PackageInfo& info = m_res.listing.info;
-    info = { int(fv), (*o)["product"].asString(), (*o)["version"].asString(), (*o)["platform"].asString() };
+
+    info =
+    {
+        int(fv), (*parsed)["product"].asString(), (*parsed)["version"].asString(), (*parsed)["platform"].asString()
+    };
 
     if (info.product.empty() || info.version.empty() || info.platform.empty())
     {
@@ -295,7 +299,7 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
     };
 
     TarReader tar({ onEntryBegin, onEntryData, onEntryFinished });
-    ZstdDecompressor z;
+    ZstdDecompressor decompressor;
     GzipDecompressor gz;
     std::optional<bool> gzip; // told by the first bytes
 
@@ -334,7 +338,7 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
             return te ? fail(te->message) : true;
         };
 
-        const auto zerr = *gzip ? gz.feed(bytes, unpacked) : z.feed(bytes, unpacked);
+        const auto zerr = *gzip ? gz.feed(bytes, unpacked) : decompressor.feed(bytes, unpacked);
 
         if (!m_failure.empty())
         {
@@ -347,7 +351,7 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
         }
     }
 
-    if (gzip.value_or(false) ? !gz.finished() : z.midFrame() || !z.finished())
+    if (gzip.value_or(false) ? !gz.finished() : decompressor.midFrame() || !decompressor.finished())
     {
         return parseErr("package is truncated");
     }

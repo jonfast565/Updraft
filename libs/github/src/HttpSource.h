@@ -20,9 +20,10 @@ public:
 
     std::string describe() const override
     {
-        const auto u = base::Url::parse(m_base);
-        return u ? u->scheme() + "://" + u->host() + (u->port() > 0 ? ":" + std::to_string(u->port()) : "") + u->path()
-                 : m_base;
+        const auto url = base::Url::parse(m_base);
+        return url ? url->scheme() + "://" + url->host() + (url->port() > 0 ? ":" + std::to_string(url->port()) : "") +
+                         url->path()
+                   : m_base;
     }
 
     io::HttpRequest downloadRequest(const std::string& url) const override;
@@ -36,9 +37,9 @@ public:
 private:
     bool sameOrigin(const std::string& url) const
     {
-        const auto a = base::Url::parse(url);
-        const auto b = base::Url::parse(m_base);
-        return a && b && base::Url::sameOrigin(*a, *b);
+        const auto parsedUrl = base::Url::parse(url);
+        const auto url = base::Url::parse(m_base);
+        return parsedUrl && url && base::Url::sameOrigin(*parsedUrl, *url);
     }
 
     // The index is unsigned: it names files, it never supplies a URL.

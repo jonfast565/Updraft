@@ -100,12 +100,13 @@ void Mac9Screen::hide()
 
 void Mac9Screen::idle(int milliseconds)
 {
-    EventRecord e;
+    EventRecord event;
     MacInput::alive();
 
-    if (WaitNextEvent(everyEvent, &e, std::max(1, milliseconds * 60 / 1000), nullptr) && !m_banner.takes(e) && onEvent)
+    if (WaitNextEvent(everyEvent, &event, std::max(1, milliseconds * 60 / 1000), nullptr) && !m_banner.takes(event) &&
+        onEvent)
     {
-        onEvent(e);
+        onEvent(event);
     }
 
     MacInput::alive();
@@ -182,12 +183,12 @@ legacy::Screen::Shape Mac9Screen::shape()
     constexpr unsigned kOfADevice = 0x8000; // then the place in the table is the number
     for (int i = 0; i <= colors.ctSize; ++i)
     {
-        const ColorSpec& c = colors.ctTable[i];
-        const std::size_t number = colors.ctFlags & kOfADevice ? std::size_t(i) : std::size_t(c.value & 0xFF);
+        const ColorSpec& spec = colors.ctTable[i];
+        const std::size_t number = colors.ctFlags & kOfADevice ? std::size_t(i) : std::size_t(spec.value & 0xFF);
         if (number < m_shape.palette.size())
         {
             m_shape.palette[number] =
-                std::uint32_t(c.rgb.red >> 8) << 16 | std::uint32_t(c.rgb.green >> 8) << 8 | c.rgb.blue >> 8;
+                std::uint32_t(spec.rgb.red >> 8) << 16 | std::uint32_t(spec.rgb.green >> 8) << 8 | spec.rgb.blue >> 8;
         }
     }
 

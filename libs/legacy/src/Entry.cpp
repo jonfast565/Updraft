@@ -27,11 +27,11 @@ std::optional<Proxy> Entry::read(std::string s)
         s.pop_back();
     }
 
-    Proxy p;
+    Proxy proxy;
     const std::size_t colon = s.find(':');
-    p.server = base::Text::lower(s.substr(0, colon));
+    proxy.server = base::Text::lower(s.substr(0, colon));
 
-    if (colon != std::string::npos && !number(s.substr(colon + 1), &p.port))
+    if (colon != std::string::npos && !number(s.substr(colon + 1), &proxy.port))
     {
         return std::nullopt;
     }
@@ -41,12 +41,12 @@ std::optional<Proxy> Entry::read(std::string s)
         return std::isalnum(c) || c == '-' || c == '.' || c == '_';
     };
 
-    if (p.server.empty() || !std::all_of(p.server.begin(), p.server.end(), plain))
+    if (proxy.server.empty() || !std::all_of(proxy.server.begin(), proxy.server.end(), plain))
     {
         return std::nullopt;
     }
 
-    return p;
+    return proxy;
 }
 
 std::vector<std::string> Entry::list(std::string_view all)

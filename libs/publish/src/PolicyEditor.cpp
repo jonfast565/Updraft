@@ -18,11 +18,11 @@ using Obj = Json::Object;
 
 PolicyEditor PolicyEditor::empty()
 {
-    PolicyEditor e;
-    e.m_root.set("serial", 0);
-    e.m_root.set("products", Obj());
-    e.m_root.set("valid_days", kDefaultValidDays);
-    return e;
+    PolicyEditor editor;
+    editor.m_root.set("serial", 0);
+    editor.m_root.set("products", Obj());
+    editor.m_root.set("valid_days", kDefaultValidDays);
+    return editor;
 }
 
 base::Result<PolicyEditor> PolicyEditor::parse(std::string_view json)
@@ -53,15 +53,15 @@ base::Result<PolicyEditor> PolicyEditor::parse(std::string_view json)
         };
     }
 
-    PolicyEditor e;
-    e.m_root = std::move(*doc);
+    PolicyEditor editor;
+    editor.m_root = std::move(*doc);
 
-    if (!e.m_root.contains("products"))
+    if (!editor.m_root.contains("products"))
     {
-        e.m_root.set("products", Obj());
+        editor.m_root.set("products", Obj());
     }
 
-    return e;
+    return editor;
 }
 
 void PolicyEditor::setProduct(const std::string& name, Obj p)
@@ -81,9 +81,9 @@ std::string PolicyEditor::promote(const std::string& prod, const std::string& ch
         return "product and channel are required";
     }
 
-    if (const std::string e = Doc::badVersion(version); !e.empty())
+    if (const std::string badVersion = Doc::badVersion(version); !badVersion.empty())
     {
-        return e;
+        return badVersion;
     }
 
     if (pct < 0 || pct > 100)
@@ -91,54 +91,54 @@ std::string PolicyEditor::promote(const std::string& prod, const std::string& ch
         return "rollout must be 0..100";
     }
 
-    Obj p = product(prod);
-    const std::string v = Doc::canon(version);
+    Obj object = product(prod);
+    const std::string canon = Doc::canon(version);
 
-    if (Doc::has(Json(p)["recalled"], v))
+    if (Doc::has(Json(object)["recalled"], canon))
     {
         return version + " is recalled: un-recall it first";
     }
 
-    Obj c = Doc::channel(p, channel);
-    const std::string old = Json(c)["version"].asString();
-    const bool moved = !old.empty() && Doc::canon(old) != v;
+    Obj otherObject = Doc::channel(object, channel);
+    const std::string old = Json(otherObject)["version"].asString();
+    const bool moved = !old.empty() && Doc::canon(old) != canon;
 
     if (moved)
     {
-        c.erase("install_at"); // a schedule belonged to the version it was set for, not to the next one
+        otherObject.erase("install_at"); // a schedule belonged to the version it was set for, not to the next one
     }
 
-    if (Json(c)["next"].asString() == v)
+    if (Json(otherObject)["next"].asString() == canon)
     {
-        c.erase("next");
+        otherObject.erase("next");
     }
 
     if (moved)
     {
-        c["previous"] = old; // the thing to fall back to
+        otherObject["previous"] = old; // the thing to fall back to
     }
     else if (old.empty())
     {
-        c.erase("previous");
+        otherObject.erase("previous");
     }
 
-    if (Json(c)["previous"].asString() == v)
+    if (Json(otherObject)["previous"].asString() == canon)
     {
-        c.erase("previous");
+        otherObject.erase("previous");
     }
 
-    c["version"] = v;
-    c["rollout_pct"] = pct;
+    otherObject["version"] = canon;
+    otherObject["rollout_pct"] = pct;
 
-    if (pct < 100 && !c.contains("previous"))
+    if (pct < 100 && !otherObject.contains("previous"))
     {
         m_warnings.push_back(
             "rollout " + std::to_string(pct) +
             "% with no previous version: machines outside the rollout will stay on whatever they have");
     }
 
-    Doc::setChannel(p, channel, std::move(c));
-    setProduct(prod, std::move(p));
+    Doc::setChannel(object, channel, std::move(otherObject));
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -146,35 +146,35 @@ std::string PolicyEditor::setChannelOptions(const std::string& prod, const std::
                                             const ChannelOptions& o)
 {
     m_warnings.clear();
-    Obj p = product(prod);
+    Obj object = product(prod);
 
-    if (!Doc::hasChannel(p, channel))
+    if (!Doc::hasChannel(object, channel))
     {
         return prod + " has no channel '" + channel + "'";
     }
 
-    Obj c = Doc::channel(p, channel);
+    Obj otherObject = Doc::channel(object, channel);
 
     if (o.installAt && o.installAt->empty())
     {
-        c.erase("install_at");
+        otherObject.erase("install_at");
     }
 
     if (o.installAt && !o.installAt->empty())
     {
-        const auto t = InstallSchedule::parseTime(*o.installAt);
+        const auto time = InstallSchedule::parseTime(*o.installAt);
 
-        if (!t)
+        if (!time)
         {
             return "install-at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z";
         }
 
-        if (*t < base::Time::now())
+        if (*time < base::Time::now())
         {
             m_warnings.push_back("install-at is in the past: machines will install as soon as they have downloaded it");
         }
 
-        c["install_at"] = *o.installAt;
+        otherObject["install_at"] = *o.installAt;
 
         static const std::regex offset("(Z|[+-][0-9]{2}:?[0-9]{2})$");
         if (!std::regex_search(*o.installAt, offset))
@@ -186,32 +186,32 @@ std::string PolicyEditor::setChannelOptions(const std::string& prod, const std::
 
     if (o.predownload && *o.predownload)
     {
-        c["predownload"] = true;
+        otherObject["predownload"] = true;
     }
 
     if (o.predownload && !*o.predownload)
     {
-        c.erase("predownload");
+        otherObject.erase("predownload");
     }
 
     if (o.next && o.next->empty())
     {
-        c.erase("next");
+        otherObject.erase("next");
     }
 
     if (o.next && !o.next->empty())
     {
-        if (const std::string e = Doc::badVersion(*o.next); !e.empty())
+        if (const std::string badVersion = Doc::badVersion(*o.next); !badVersion.empty())
         {
-            return e;
+            return badVersion;
         }
 
-        if (Doc::has(Json(p)["recalled"], Doc::canon(*o.next)))
+        if (Doc::has(Json(object)["recalled"], Doc::canon(*o.next)))
         {
             return *o.next + " is recalled";
         }
 
-        c["next"] = Doc::canon(*o.next);
+        otherObject["next"] = Doc::canon(*o.next);
     }
 
     if (o.forceAfterHours && *o.forceAfterHours > 24 * 365)
@@ -221,15 +221,15 @@ std::string PolicyEditor::setChannelOptions(const std::string& prod, const std::
 
     if (o.forceAfterHours && *o.forceAfterHours < 0)
     {
-        c.erase("force_after_hours");
+        otherObject.erase("force_after_hours");
     }
     else if (o.forceAfterHours)
     {
-        c["force_after_hours"] = *o.forceAfterHours;
+        otherObject["force_after_hours"] = *o.forceAfterHours;
     }
 
-    Doc::setChannel(p, channel, std::move(c));
-    setProduct(prod, std::move(p));
+    Doc::setChannel(object, channel, std::move(otherObject));
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -242,9 +242,9 @@ std::string PolicyEditor::setSchedule(const std::string& prod, const std::string
         return "a schedule needs a host group";
     }
 
-    Obj p = product(prod);
+    Obj object = product(prod);
 
-    if (p.empty())
+    if (object.empty())
     {
         return "unknown product '" + prod + "'";
     }
@@ -255,26 +255,26 @@ std::string PolicyEditor::setSchedule(const std::string& prod, const std::string
         return why;
     }
 
-    Obj all = Json(p)["schedules"].object();
+    Obj all = Json(object)["schedules"].object();
     all["host-group:" + group] = schedule;
-    p["schedules"] = Json(std::move(all));
-    setProduct(prod, std::move(p));
+    object["schedules"] = Json(std::move(all));
+    setProduct(prod, std::move(object));
     return {};
 }
 
 std::string PolicyEditor::clearSchedule(const std::string& prod, const std::string& group)
 {
     m_warnings.clear();
-    Obj p = product(prod);
-    Obj all = Json(p)["schedules"].object();
+    Obj object = product(prod);
+    Obj all = Json(object)["schedules"].object();
 
     if (!all.erase("host-group:" + group))
     {
         return "no schedule for host group '" + group + "'";
     }
 
-    Doc::put(p, "schedules", std::move(all));
-    setProduct(prod, std::move(p));
+    Doc::put(object, "schedules", std::move(all));
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -287,17 +287,17 @@ std::string PolicyEditor::setRollout(const std::string& prod, const std::string&
         return "rollout must be 0..100";
     }
 
-    Obj p = product(prod);
+    Obj object = product(prod);
 
-    if (!Doc::hasChannel(p, channel))
+    if (!Doc::hasChannel(object, channel))
     {
         return prod + " has no channel '" + channel + "'";
     }
 
-    Obj c = Doc::channel(p, channel);
-    c["rollout_pct"] = pct;
-    Doc::setChannel(p, channel, std::move(c));
-    setProduct(prod, std::move(p));
+    Obj otherObject = Doc::channel(object, channel);
+    otherObject["rollout_pct"] = pct;
+    Doc::setChannel(object, channel, std::move(otherObject));
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -305,78 +305,78 @@ std::string PolicyEditor::recall(const std::string& prod, const std::string& ver
 {
     m_warnings.clear();
 
-    if (const std::string e = Doc::badVersion(version); !e.empty())
+    if (const std::string badVersion = Doc::badVersion(version); !badVersion.empty())
     {
-        return e;
+        return badVersion;
     }
 
     if (!fallbackTo.empty())
     {
-        if (const std::string e = Doc::badVersion(fallbackTo); !e.empty())
+        if (const std::string badVersion = Doc::badVersion(fallbackTo); !badVersion.empty())
         {
-            return e;
+            return badVersion;
         }
     }
 
-    Obj p = product(prod);
+    Obj otherObject = product(prod);
 
-    if (p.empty())
+    if (otherObject.empty())
     {
         return "unknown product '" + prod + "'";
     }
 
-    const std::string v = Doc::canon(version);
-    Json recalled = Json(p)["recalled"].isArray() ? Json(p)["recalled"] : Json(Json::Array());
+    const std::string canon = Doc::canon(version);
+    Json recalled = Json(otherObject)["recalled"].isArray() ? Json(otherObject)["recalled"] : Json(Json::Array());
 
-    if (Doc::has(recalled, v))
+    if (Doc::has(recalled, canon))
     {
-        return v + " is already recalled";
+        return canon + " is already recalled";
     }
 
-    recalled.push(v);
-    Obj channels = Json(p)["channels"].object();
+    recalled.push(canon);
+    Obj channels = Json(otherObject)["channels"].object();
 
     const Json before(channels); // a local: iterating a temporary's members would dangle
     for (const auto& [name, value] : before.object())
     {
-        Obj c = value.object();
+        Obj object = value.object();
 
-        if (Json(c)["version"].asString() != v)
+        if (Json(object)["version"].asString() != canon)
         {
             continue;
         }
 
-        const std::string to = fallbackTo.empty() ? Json(c)["previous"].asString() : Doc::canon(fallbackTo);
+        const std::string to = fallbackTo.empty() ? Json(object)["previous"].asString() : Doc::canon(fallbackTo);
 
         if (to.empty())
         {
-            return "channel '" + name + "' targets " + v + " and has no previous version: pass a fallback version";
+            return "channel '" + name + "' targets " + canon + " and has no previous version: pass a fallback version";
         }
 
-        if (to == v || Doc::has(recalled, to))
+        if (to == canon || Doc::has(recalled, to))
         {
             return "fallback " + to + " for channel '" + name + "' is itself recalled";
         }
 
-        c["version"] = to;
-        c["rollout_pct"] = 100;
-        c.erase("previous");
-        channels[name] = Json(std::move(c));
+        object["version"] = to;
+        object["rollout_pct"] = 100;
+        object.erase("previous");
+        channels[name] = Json(std::move(object));
         m_warnings.push_back("channel '" + name + "' now targets " + to);
     }
 
-    const Json pins = Json(p)["pins"];
+    const Json pins = Json(otherObject)["pins"];
     for (const auto& [key, value] : pins.object())
     {
-        if (value.asString() == v)
+        if (value.asString() == canon)
         {
             m_warnings.push_back("pin " + key + " still targets the recalled version (it will be ignored by agents)");
         }
     }
 
-    p["channels"] = Json(std::move(channels));
-    p["recalled"] = std::move(recalled);
-    setProduct(prod, std::move(p));
+    otherObject["channels"] = Json(std::move(channels));
+    otherObject["recalled"] = std::move(recalled);
+    setProduct(prod, std::move(otherObject));
     return {};
 }
 
@@ -384,16 +384,16 @@ std::string PolicyEditor::unrecall(const std::string& prod, const std::string& v
 {
     m_warnings.clear();
 
-    if (const std::string e = Doc::badVersion(version); !e.empty())
+    if (const std::string badVersion = Doc::badVersion(version); !badVersion.empty())
     {
-        return e;
+        return badVersion;
     }
 
-    Obj p = product(prod);
+    Obj object = product(prod);
     Json out = Json::Array();
     bool found = false;
 
-    const Json recalled = Json(p)["recalled"];
+    const Json recalled = Json(object)["recalled"];
     for (const Json& v : recalled.array())
     {
         if (v.asString() == Doc::canon(version))
@@ -411,8 +411,8 @@ std::string PolicyEditor::unrecall(const std::string& prod, const std::string& v
         return version + " is not recalled";
     }
 
-    p["recalled"] = std::move(out);
-    setProduct(prod, std::move(p));
+    object["recalled"] = std::move(out);
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -430,43 +430,43 @@ std::string PolicyEditor::pin(const std::string& prod, const std::string& key, c
         return "pin key is missing its id";
     }
 
-    if (const std::string e = Doc::badVersion(version); !e.empty())
+    if (const std::string badVersion = Doc::badVersion(version); !badVersion.empty())
     {
-        return e;
+        return badVersion;
     }
 
-    Obj p = product(prod);
+    Obj object = product(prod);
 
-    if (p.empty())
+    if (object.empty())
     {
         return "unknown product '" + prod + "'";
     }
 
-    if (Doc::has(Json(p)["recalled"], Doc::canon(version)))
+    if (Doc::has(Json(object)["recalled"], Doc::canon(version)))
     {
         return version + " is recalled: pinning to it would be ignored";
     }
 
-    Obj pins = Json(p)["pins"].object();
+    Obj pins = Json(object)["pins"].object();
     pins[key] = Doc::canon(version);
-    p["pins"] = Json(std::move(pins));
-    setProduct(prod, std::move(p));
+    object["pins"] = Json(std::move(pins));
+    setProduct(prod, std::move(object));
     return {};
 }
 
 std::string PolicyEditor::unpin(const std::string& prod, const std::string& key)
 {
     m_warnings.clear();
-    Obj p = product(prod);
-    Obj pins = Json(p)["pins"].object();
+    Obj object = product(prod);
+    Obj pins = Json(object)["pins"].object();
 
     if (!pins.erase(key))
     {
         return "no pin '" + key + "'";
     }
 
-    Doc::put(p, "pins", std::move(pins));
-    setProduct(prod, std::move(p));
+    Doc::put(object, "pins", std::move(pins));
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -475,24 +475,24 @@ std::string PolicyEditor::setPlatformOverride(const std::string& prod, const std
 {
     m_warnings.clear();
 
-    if (const std::string e = Doc::badVersion(version); !e.empty())
+    if (const std::string badVersion = Doc::badVersion(version); !badVersion.empty())
     {
-        return e;
+        return badVersion;
     }
 
-    Obj p = product(prod);
+    Obj object = product(prod);
 
-    if (p.empty())
+    if (object.empty())
     {
         return "unknown product '" + prod + "'";
     }
 
-    Obj all = Json(p)["platform_overrides"].object();
+    Obj all = Json(object)["platform_overrides"].object();
     Obj per = Json(all)[platform].object();
     per[channel] = Doc::canon(version);
     all[platform] = Json(std::move(per));
-    p["platform_overrides"] = Json(std::move(all));
-    setProduct(prod, std::move(p));
+    object["platform_overrides"] = Json(std::move(all));
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -500,8 +500,8 @@ std::string PolicyEditor::clearPlatformOverride(const std::string& prod, const s
                                                 const std::string& channel)
 {
     m_warnings.clear();
-    Obj p = product(prod);
-    Obj all = Json(p)["platform_overrides"].object();
+    Obj object = product(prod);
+    Obj all = Json(object)["platform_overrides"].object();
     Obj per = Json(all)[platform].object();
 
     if (!per.erase(channel))
@@ -510,8 +510,8 @@ std::string PolicyEditor::clearPlatformOverride(const std::string& prod, const s
     }
 
     Doc::put(all, platform, std::move(per));
-    Doc::put(p, "platform_overrides", std::move(all));
-    setProduct(prod, std::move(p));
+    Doc::put(object, "platform_overrides", std::move(all));
+    setProduct(prod, std::move(object));
     return {};
 }
 
@@ -559,7 +559,7 @@ void PolicyEditor::dropEnded(base::TimePoint now)
 
     for (const Json& o : m_root["step_backs"].array())
     {
-        if (const auto s = StepBack::parse(o["document"].asString(), nullptr); s && now < s->until)
+        if (const auto back = StepBack::parse(o["document"].asString(), nullptr); back && now < back->until)
         {
             good.push(o);
         }
@@ -602,9 +602,9 @@ std::string PolicyEditor::setValidity(int days)
 bool PolicyEditor::renewalDue(std::string_view json, base::TimePoint now)
 {
     constexpr std::chrono::hours kMonth{ 30 * 24 };
-    const Json o = Json::parse(json).value_or(Json());
-    const auto until = base::Time::parseIso(o["expires"].asString());
-    const auto days = o["valid_days"].integer();
+    const Json parsed = Json::parse(json).value_or(Json());
+    const auto until = base::Time::parseIso(parsed["expires"].asString());
+    const auto days = parsed["valid_days"].integer();
 
     if (!until)
     {

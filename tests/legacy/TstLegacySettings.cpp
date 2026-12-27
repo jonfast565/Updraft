@@ -47,10 +47,10 @@ class TstLegacySettings
 
         int run(const std::vector<std::string>& args)
         {
-            Cli c(m, u.state());
-            const int code = c.run(args);
-            why = c.error();
-            ini = c.view().ini();
+            Cli cli(m, u.state());
+            const int code = cli.run(args);
+            why = cli.error();
+            ini = cli.view().ini();
             book.read(read(OwnFile::kShown));
             return code;
         }
@@ -70,12 +70,12 @@ class TstLegacySettings
         void fleet(const Json& made)
         {
             legacy::StateFile file(m, u.state());
-            auto s = file.load(&why);
-            REQUIRE(s);
-            SettingsKeeper k;
-            k.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, made });
-            s->settings = k.dump();
-            REQUIRE(file.save(*s, &why));
+            auto loaded = file.load(&why);
+            REQUIRE(loaded);
+            SettingsKeeper keeper;
+            keeper.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, made });
+            loaded->settings = keeper.dump();
+            REQUIRE(file.save(*loaded, &why));
         }
 
         bool choose(const std::string& name)
@@ -121,93 +121,96 @@ class TstLegacySettings
 public:
     void theWindowSeesWhatTheClientShows()
     {
-        Computer c;
-        c.settings.set("proxy", "http://kim:hidden-word@proxy.example.org:8080");
-        c.put();
-        REQUIRE(c.run({ "check" }) == Cli::Ok);
-        const std::string shown = c.read(OwnFile::kShown);
-        REQUIRE((!Text::contains(shown, "hidden-word") && !Text::contains(c.ini, "hidden-word")));
-        REQUIRE((c.book.lines().size() > 25 && c.book.views().size() > 8));
+        Computer computer;
+        computer.settings.set("proxy", "http://kim:hidden-word@proxy.example.org:8080");
+        computer.put();
+        REQUIRE(computer.run({ "check" }) == Cli::Ok);
+        const std::string shown = computer.read(OwnFile::kShown);
+        REQUIRE((!Text::contains(shown, "hidden-word") && !Text::contains(computer.ini, "hidden-word")));
+        REQUIRE((computer.book.lines().size() > 25 && computer.book.views().size() > 8));
 
-        for (int i = 0; i < int(c.book.lines().size()); ++i)
+        for (int i = 0; i < int(computer.book.lines().size()); ++i)
         {
             // each opens, and is left as it was
-            c.book.choose(i);
-            const auto l = c.line();
-            REQUIRE_MESSAGE((!l.value.empty() && !l.from.empty() && !Text::contains(l.name, ": :")), l.name);
-            REQUIRE((c.book.buttons().size() <= SettingsBook::kMostButtons &&
-                     c.book.foot().size() <= SettingsBook::kMostButtons));
+            computer.book.choose(i);
+            const auto line = computer.line();
+            REQUIRE_MESSAGE((!line.value.empty() && !line.from.empty() && !Text::contains(line.name, ": :")),
+                            line.name);
+            REQUIRE((computer.book.buttons().size() <= SettingsBook::kMostButtons &&
+                     computer.book.foot().size() <= SettingsBook::kMostButtons));
 
-            if (!c.offers(Do::Open))
+            if (!computer.offers(Do::Open))
             {
                 continue;
             }
 
-            REQUIRE(c.book.field().control == Control::Nothing);
-            c.book.press(Do::Open);
-            REQUIRE(!c.book.first());
-            c.book.press(Do::Cancel);
-            REQUIRE((c.book.first() && c.book.chosen() == i && c.book.waiting() == 0));
+            REQUIRE(computer.book.field().control == Control::Nothing);
+            computer.book.press(Do::Open);
+            REQUIRE(!computer.book.first());
+            computer.book.press(Do::Cancel);
+            REQUIRE((computer.book.first() && computer.book.chosen() == i && computer.book.waiting() == 0));
         }
 
-        REQUIRE(c.choose("Fleet: Root certificate"));
-        REQUIRE((c.book.buttons().empty() && Text::contains(c.book.about(), "Fingerprint: ")));
-        c.settings.set("self_service", *Json::parse(R"({"services":["Spooler"]})")); // not on this system
-        c.put();
-        REQUIRE(c.run({ "check" }) == Cli::Failed);
-        c.book.setView(3);
-        REQUIRE((c.book.lines().empty() && c.book.wrong() && Text::contains(c.book.about(), "self_service.services")));
+        REQUIRE(computer.choose("Fleet: Root certificate"));
+        REQUIRE((computer.book.buttons().empty() && Text::contains(computer.book.about(), "Fingerprint: ")));
+        computer.settings.set("self_service", *Json::parse(R"({"services":["Spooler"]})")); // not on this system
+        computer.put();
+        REQUIRE(computer.run({ "check" }) == Cli::Failed);
+        computer.book.setView(3);
+        REQUIRE((computer.book.lines().empty() && computer.book.wrong() &&
+                 Text::contains(computer.book.about(), "self_service.services")));
     }
 
     void changesAreSavedTogether()
     {
-        Computer c;
-        c.put();
-        c.run({ "check" });
-        REQUIRE((c.choose("Updates: Install") && c.book.field().control == Control::Choice &&
-                 c.book.field().choices == std::vector<std::string>{ "By itself", "Ask first" }));
-        c.book.pick(0);
-        REQUIRE((c.line().from == "Not saved" && c.line().value == "By itself"));
-        REQUIRE((c.choose("Scripts: Allowed") && c.book.field().control == Control::Check));
-        c.book.check(true);
-        REQUIRE(c.choose("Scripts: Interpreters"));
-        c.book.press(Do::Open);
-        REQUIRE(!c.book.lines().empty());
-        c.book.check(true);
-        c.book.press(Do::Done);
-        REQUIRE((c.book.first() && c.book.waiting() == 3));
-        REQUIRE(c.choose("Where updates come from: Address"));
-        const std::string source = c.book.field().text;
-        c.book.type("nonsense");
-        REQUIRE((c.book.wrong() && !c.offers(Do::Save) && c.book.waiting() == 3));
-        c.book.type("gopher://10.0.0.2/1/updates");
-        REQUIRE((!c.book.wrong() && c.book.waiting() == 4));
-        c.book.type(source);
-        REQUIRE((c.book.waiting() == 3 && c.offers(Do::Save)));
-        REQUIRE(c.own()["scripts"].isNull());
-        REQUIRE_MESSAGE(c.save() == Cli::Ok, c.why);
-        REQUIRE((c.own()["install_mode"] == Json("auto") && c.own()["scripts"]["enabled"] == Json(true) &&
-                 c.own()["scripts"]["interpreters"].size() == 1));
-        REQUIRE((c.book.waiting() == 0 && c.book.about() == "Saved."));
-        REQUIRE((c.choose("Scripts: Allowed") && c.line().from == "This computer" && c.line().value == "On"));
-        REQUIRE(c.m.runs.size() == 1); // and it works with them at once
+        Computer computer;
+        computer.put();
+        computer.run({ "check" });
+        REQUIRE((computer.choose("Updates: Install") && computer.book.field().control == Control::Choice &&
+                 computer.book.field().choices == std::vector<std::string>{ "By itself", "Ask first" }));
+        computer.book.pick(0);
+        REQUIRE((computer.line().from == "Not saved" && computer.line().value == "By itself"));
+        REQUIRE((computer.choose("Scripts: Allowed") && computer.book.field().control == Control::Check));
+        computer.book.check(true);
+        REQUIRE(computer.choose("Scripts: Interpreters"));
+        computer.book.press(Do::Open);
+        REQUIRE(!computer.book.lines().empty());
+        computer.book.check(true);
+        computer.book.press(Do::Done);
+        REQUIRE((computer.book.first() && computer.book.waiting() == 3));
+        REQUIRE(computer.choose("Where updates come from: Address"));
+        const std::string source = computer.book.field().text;
+        computer.book.type("nonsense");
+        REQUIRE((computer.book.wrong() && !computer.offers(Do::Save) && computer.book.waiting() == 3));
+        computer.book.type("gopher://10.0.0.2/1/updates");
+        REQUIRE((!computer.book.wrong() && computer.book.waiting() == 4));
+        computer.book.type(source);
+        REQUIRE((computer.book.waiting() == 3 && computer.offers(Do::Save)));
+        REQUIRE(computer.own()["scripts"].isNull());
+        REQUIRE_MESSAGE(computer.save() == Cli::Ok, computer.why);
+        REQUIRE((computer.own()["install_mode"] == Json("auto") && computer.own()["scripts"]["enabled"] == Json(true) &&
+                 computer.own()["scripts"]["interpreters"].size() == 1));
+        REQUIRE((computer.book.waiting() == 0 && computer.book.about() == "Saved."));
+        REQUIRE((computer.choose("Scripts: Allowed") && computer.line().from == "This computer" &&
+                 computer.line().value == "On"));
+        REQUIRE(computer.m.runs.size() == 1); // and it works with them at once
     }
 
     // What the window offers or lets one type is what the client takes.
     void whatCanBeChosenIsTaken()
     {
-        Computer c;
-        c.settings.set("report", Json().set("url", "http://192.0.2.1:8446"));
-        c.put();
-        c.run({ "status" });
-        const Json rows = Json::parse(c.read(OwnFile::kShown)).value_or(Json())["settings"]["rows"];
+        Computer computer;
+        computer.settings.set("report", Json().set("url", "http://192.0.2.1:8446"));
+        computer.put();
+        computer.run({ "status" });
+        const Json rows = Json::parse(computer.read(OwnFile::kShown)).value_or(Json())["settings"]["rows"];
         std::string refused;
         const auto tries = [&](const std::string& path, const Json& v)
         {
-            Json with = c.settings;
+            Json with = computer.settings;
             SettingsSchema::set(&with, path, v);
 
-            if (std::string why; !legacy::CentralSettings::alone(with, c.m, &why))
+            if (std::string why; !legacy::CentralSettings::alone(with, computer.m, &why))
             {
                 refused += path + " " + v.dump() + ": " + why + "\n";
             }
@@ -216,10 +219,10 @@ public:
         for (const Json& r : rows.array())
         {
             const std::string path = r["path"].asString();
-            const auto& e = *settings::LocalSettings::any(path);
+            const auto& any = *settings::LocalSettings::any(path);
 
-            const settings::SettingEditor editor(e, {}, settings::SettingsFor::OldClients);
-            if (e.type == SettingsSchema::Type::Choice)
+            const settings::SettingEditor editor(any, {}, settings::SettingsFor::OldClients);
+            if (any.type == SettingsSchema::Type::Choice)
             {
                 for (const std::string& o : editor.options())
                 {
@@ -227,7 +230,7 @@ public:
                 }
             }
 
-            if (e.type == SettingsSchema::Type::Flag)
+            if (any.type == SettingsSchema::Type::Flag)
             {
                 for (const bool on : { true, false })
                 {
@@ -237,18 +240,18 @@ public:
 
             if (path == "scripts.interpreters")
             {
-                for (const std::string& one : settings::SettingCheck::known(e))
+                for (const std::string& one : settings::SettingCheck::known(any))
                 {
                     tries(path, Json(Json::Array{}).push(one));
                 }
             }
 
-            if (e.type != SettingsSchema::Type::Number)
+            if (any.type != SettingsSchema::Type::Number)
             {
                 continue;
             }
 
-            for (const std::int64_t n : { e.least, e.most })
+            for (const std::int64_t n : { any.least, any.most })
             {
                 tries(path, n);
             }
@@ -259,128 +262,132 @@ public:
 
     void listsWithPartsOpenInPlace()
     {
-        Computer c;
-        c.put();
-        c.run({ "check" });
-        REQUIRE((c.choose("Updates: Products") || c.choose("Products: Products") ||
-                 c.choose("Where updates come from: Products")));
-        c.book.press(Do::Open);
-        REQUIRE((c.book.lines().size() == 1 && c.book.lines()[0].name == "fix"));
-        c.book.press(Do::Add);
-        REQUIRE((c.line().name == "Name" && c.book.field().control == Control::Text));
-        c.book.press(Do::Done);
-        REQUIRE((c.book.lines().size() == 2 && !c.offers(Do::Done) && c.offers(Do::Cancel))); // it has no name yet
-        c.book.press(Do::Open);
-        c.book.type("word");
-        REQUIRE(c.choose("Check afterwards"));
-        c.book.press(Do::Open);
+        Computer computer;
+        computer.put();
+        computer.run({ "check" });
+        REQUIRE((computer.choose("Updates: Products") || computer.choose("Products: Products") ||
+                 computer.choose("Where updates come from: Products")));
+        computer.book.press(Do::Open);
+        REQUIRE((computer.book.lines().size() == 1 && computer.book.lines()[0].name == "fix"));
+        computer.book.press(Do::Add);
+        REQUIRE((computer.line().name == "Name" && computer.book.field().control == Control::Text));
+        computer.book.press(Do::Done);
+        REQUIRE((computer.book.lines().size() == 2 && !computer.offers(Do::Done) &&
+                 computer.offers(Do::Cancel))); // it has no name yet
+        computer.book.press(Do::Open);
+        computer.book.type("word");
+        REQUIRE(computer.choose("Check afterwards"));
+        computer.book.press(Do::Open);
 
         for (const char* one : { "/bin/check", "-x", "-x" })
         {
-            c.book.type(one);
-            c.book.press(Do::Add);
+            computer.book.type(one);
+            computer.book.press(Do::Add);
         }
 
-        c.book.press(Do::Done);
-        REQUIRE((c.line().name == "Check afterwards" && c.line().value == "/bin/check, -x, -x"));
-        c.book.press(Do::Done);
-        c.book.press(Do::Done);
-        REQUIRE_MESSAGE(c.book.waiting() == 1, c.book.about());
-        REQUIRE_MESSAGE(c.save() == Cli::Ok, c.why);
-        REQUIRE((c.own()["products"][1]["name"] == Json("word") && c.own()["products"][1]["health_check"].size() == 3));
+        computer.book.press(Do::Done);
+        REQUIRE((computer.line().name == "Check afterwards" && computer.line().value == "/bin/check, -x, -x"));
+        computer.book.press(Do::Done);
+        computer.book.press(Do::Done);
+        REQUIRE_MESSAGE(computer.book.waiting() == 1, computer.book.about());
+        REQUIRE_MESSAGE(computer.save() == Cli::Ok, computer.why);
+        REQUIRE((computer.own()["products"][1]["name"] == Json("word") &&
+                 computer.own()["products"][1]["health_check"].size() == 3));
     }
 
     // A password that was typed and deleted again is the one from before, not its first letter.
     void aPasswordIsNeverShown()
     {
-        Computer c;
-        c.settings.set("proxy", "http://kim:hidden-word@proxy.example.org:8080");
-        c.put();
-        c.run({ "check" });
-        REQUIRE(c.choose("Network: Proxy"));
-        c.book.press(Do::Open);
-        REQUIRE(
-            (c.choose("Password") && c.line().value == "Set" && c.book.field().secret && c.book.field().text.empty()));
+        Computer computer;
+        computer.settings.set("proxy", "http://kim:hidden-word@proxy.example.org:8080");
+        computer.put();
+        computer.run({ "check" });
+        REQUIRE(computer.choose("Network: Proxy"));
+        computer.book.press(Do::Open);
+        REQUIRE((computer.choose("Password") && computer.line().value == "Set" && computer.book.field().secret &&
+                 computer.book.field().text.empty()));
 
         for (const char* typed : { "n", "ne", "n", "" })
         {
-            c.book.type(typed);
+            computer.book.type(typed);
         }
 
-        REQUIRE(c.choose("Port"));
-        c.book.type("3128");
-        c.book.press(Do::Done);
-        REQUIRE(!Text::contains(c.book.changes(), "hidden-word"));
-        REQUIRE_MESSAGE(c.save() == Cli::Ok, c.why);
-        REQUIRE(c.own()["proxy"] == Json("http://kim:hidden-word@proxy.example.org:3128"));
+        REQUIRE(computer.choose("Port"));
+        computer.book.type("3128");
+        computer.book.press(Do::Done);
+        REQUIRE(!Text::contains(computer.book.changes(), "hidden-word"));
+        REQUIRE_MESSAGE(computer.save() == Cli::Ok, computer.why);
+        REQUIRE(computer.own()["proxy"] == Json("http://kim:hidden-word@proxy.example.org:3128"));
     }
 
     void theFleetsValueIsKeptAndGivenBack()
     {
-        Computer c;
-        c.m.onConnect = [](const std::string&, int, std::string* w)
+        Computer computer;
+        computer.m.onConnect = [](const std::string&, int, std::string* w)
         {
             *w = "no network";
             return nullptr;
         };
 
-        c.settings.set("report", Json().set("url", "http://192.0.2.1:8446"));
-        c.put();
-        c.run({ "check" });
-        c.fleet(*Json::parse(R"({"undo_window_hours":5,"terminal":{"enabled":true}})")); // no terminal here
-        c.run({ "check" });
-        c.book.setView(2);
-        REQUIRE((c.book.lines().size() == 1 && c.line().value == "5" && !c.book.field().can &&
-                 Text::contains(c.book.about(), "Set by the fleet.")));
-        c.book.press(Do::Keep);
-        REQUIRE((c.book.lines().empty() && c.book.about() == "The fleet has set nothing here."));
-        c.book.setView(3);
-        REQUIRE((c.book.lines().size() == 1 && c.line().value == "5"));
-        c.book.type("9");
-        REQUIRE_MESSAGE(c.save() == Cli::Ok, c.why);
-        REQUIRE((c.own()["undo_window_hours"] == Json(9) && c.own()["locks"][0] == Json("undo_window_hours")));
-        REQUIRE((c.book.lines().size() == 1 && c.line().from == "Kept here"));
-        c.book.press(Do::GiveBack);
-        REQUIRE_MESSAGE(c.save() == Cli::Ok, c.why);
-        REQUIRE(c.own()["locks"].size() == 0);
-        c.book.setView(2);
-        REQUIRE((c.book.lines().size() == 1 && c.line().value == "5"));
+        computer.settings.set("report", Json().set("url", "http://192.0.2.1:8446"));
+        computer.put();
+        computer.run({ "check" });
+        computer.fleet(*Json::parse(R"({"undo_window_hours":5,"terminal":{"enabled":true}})")); // no terminal here
+        computer.run({ "check" });
+        computer.book.setView(2);
+        REQUIRE((computer.book.lines().size() == 1 && computer.line().value == "5" && !computer.book.field().can &&
+                 Text::contains(computer.book.about(), "Set by the fleet.")));
+        computer.book.press(Do::Keep);
+        REQUIRE((computer.book.lines().empty() && computer.book.about() == "The fleet has set nothing here."));
+        computer.book.setView(3);
+        REQUIRE((computer.book.lines().size() == 1 && computer.line().value == "5"));
+        computer.book.type("9");
+        REQUIRE_MESSAGE(computer.save() == Cli::Ok, computer.why);
+        REQUIRE((computer.own()["undo_window_hours"] == Json(9) &&
+                 computer.own()["locks"][0] == Json("undo_window_hours")));
+        REQUIRE((computer.book.lines().size() == 1 && computer.line().from == "Kept here"));
+        computer.book.press(Do::GiveBack);
+        REQUIRE_MESSAGE(computer.save() == Cli::Ok, computer.why);
+        REQUIRE(computer.own()["locks"].size() == 0);
+        computer.book.setView(2);
+        REQUIRE((computer.book.lines().size() == 1 && computer.line().value == "5"));
     }
 
     void onlyWhatTheWindowMadeIsTaken()
     {
-        Computer c;
-        c.put();
-        c.run({ "check" });
-        const std::string before = c.read("config.jsn");
-        REQUIRE(c.choose("Scripts: Allowed"));
-        c.book.check(true);
-        const std::string changes = c.book.changes();
-        c.u.put(c.file("x"), changes + " ");
-        REQUIRE((c.run({ "settings", c.file("x"), Crypto::sha256Hex(changes) }) == Cli::NotSaved &&
-                 Text::contains(c.why, "not the ones")));
-        REQUIRE(c.run({ "settings", c.file("none"), Crypto::sha256Hex(changes) }) == Cli::NotSaved);
-        REQUIRE(c.read("config.jsn") == before);
-        REQUIRE_MESSAGE(c.hand("settings", changes) == Cli::Ok, c.why);
-        REQUIRE((c.hand("settings", changes) == Cli::NotSaved &&
-                 Text::contains(c.book.about(), "meanwhile"))); // made on older ones
-        c.book.onlyLooks("Only an administrator can change settings.");
-        REQUIRE((c.choose("Scripts: Allowed") && !c.book.field().can && !c.offers(Do::Save) && !c.offers(Do::Join)));
-        c.book.check(false);
-        REQUIRE(c.book.waiting() == 0);
+        Computer computer;
+        computer.put();
+        computer.run({ "check" });
+        const std::string before = computer.read("config.jsn");
+        REQUIRE(computer.choose("Scripts: Allowed"));
+        computer.book.check(true);
+        const std::string changes = computer.book.changes();
+        computer.u.put(computer.file("x"), changes + " ");
+        REQUIRE((computer.run({ "settings", computer.file("x"), Crypto::sha256Hex(changes) }) == Cli::NotSaved &&
+                 Text::contains(computer.why, "not the ones")));
+        REQUIRE(computer.run({ "settings", computer.file("none"), Crypto::sha256Hex(changes) }) == Cli::NotSaved);
+        REQUIRE(computer.read("config.jsn") == before);
+        REQUIRE_MESSAGE(computer.hand("settings", changes) == Cli::Ok, computer.why);
+        REQUIRE((computer.hand("settings", changes) == Cli::NotSaved &&
+                 Text::contains(computer.book.about(), "meanwhile"))); // made on older ones
+        computer.book.onlyLooks("Only an administrator can change settings.");
+        REQUIRE((computer.choose("Scripts: Allowed") && !computer.book.field().can && !computer.offers(Do::Save) &&
+                 !computer.offers(Do::Join)));
+        computer.book.check(false);
+        REQUIRE(computer.book.waiting() == 0);
     }
 
     void aComputerJoinsAnotherFleet()
     {
-        Computer c;
-        c.settings.set("undo_window_hours", 7);
-        c.put();
-        c.run({ "check" });
-        c.fleet(*Json::parse(R"({"install_mode":"auto"})"));
-        const auto version = [&c]
+        Computer computer;
+        computer.settings.set("undo_window_hours", 7);
+        computer.put();
+        computer.run({ "check" });
+        computer.fleet(*Json::parse(R"({"install_mode":"auto"})"));
+        const auto version = [&computer]
         {
             std::string why;
-            return legacy::StateFile(c.m, c.u.state()).load(&why);
+            return legacy::StateFile(computer.m, computer.u.state()).load(&why);
         };
 
         REQUIRE(!version()->trust.empty());
@@ -391,28 +398,29 @@ public:
         file.set("enrol_code", code)
             .set("undo_window_hours", 1)
             .set("report", Json().set("url", "http://192.0.2.1:8446").set("commands", true));
-        REQUIRE(!c.book.joining("nonsense").problem.empty());
+        REQUIRE(!computer.book.joining("nonsense").problem.empty());
         REQUIRE(Text::contains(
-            c.book.joining(Json(file).set("report", Json().set("url", "https://f.example.org")).dump()).problem,
+            computer.book.joining(Json(file).set("report", Json().set("url", "https://f.example.org")).dump()).problem,
             "Old system"));
-        const auto j = c.book.joining(file.dump());
-        REQUIRE((j.problem.empty() &&
-                 Text::contains(j.question, Crypto::sha256Hex(other.fleet.root.front().der()).substr(0, 4) + " ")));
-        c.m.onConnect = [](const std::string&, int, std::string* w)
+        const auto joining = computer.book.joining(file.dump());
+        REQUIRE(
+            (joining.problem.empty() &&
+             Text::contains(joining.question, Crypto::sha256Hex(other.fleet.root.front().der()).substr(0, 4) + " ")));
+        computer.m.onConnect = [](const std::string&, int, std::string* w)
         {
             *w = "no network";
             return nullptr;
         };
 
-        REQUIRE(c.hand("join", file.dump()) != Cli::NotSaved);
-        REQUIRE(c.book.about() == "Saved."); // though nobody answers there
-        const Json now = c.own();
+        REQUIRE(computer.hand("join", file.dump()) != Cli::NotSaved);
+        REQUIRE(computer.book.about() == "Saved."); // though nobody answers there
+        const Json now = computer.own();
         REQUIRE((now["root_certificate"] == file["root_certificate"] && now["enrol_code"] == Json(code) &&
                  now["source"] == file["source"]));
         REQUIRE((now["undo_window_hours"] == Json(7) &&
                  now["report"]["url"] == Json("http://192.0.2.1:8446"))); // its own stays
         REQUIRE((version()->settings.empty() && !version()->member.joined()));
-        REQUIRE((!Text::contains(c.read(OwnFile::kShown), code) && !Text::contains(c.ini, code)));
+        REQUIRE((!Text::contains(computer.read(OwnFile::kShown), code) && !Text::contains(computer.ini, code)));
     }
 };
 

@@ -73,8 +73,8 @@ double ms(Clock::duration d)
 Pacer::Quality Pacer::quality() const
 {
     static_assert(std::size(kSteps) == kLastStep + 1);
-    const Step& s = kSteps[m_level];
-    return { s.bitrate, s.scale, std::min(s.fps, m_maxFps) };
+    const Step& step = kSteps[m_level];
+    return { step.bitrate, step.scale, std::min(step.fps, m_maxFps) };
 }
 
 // Frames keep to a schedule, not to a gap: one that came late does not push back those after it, so jitter in the

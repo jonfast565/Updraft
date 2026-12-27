@@ -166,17 +166,17 @@ std::pair<int, std::string> ctlWith(const std::vector<std::string>& args, const 
 updraft::fleet::Command installCommand(std::int64_t serial, const std::string& version, const std::string& machine,
                                        const std::string& id = {})
 {
-    updraft::fleet::Command c;
-    c.id = (id.empty() ? ::updraft::base::Text::qtArg(std::string("cmd-%1"), std::to_string(serial)) : id);
-    c.serial = serial;
-    c.issued = updraft::base::Time::now() - std::chrono::seconds(30);
-    c.expires = c.issued + std::chrono::hours(1);
-    c.action = updraft::fleet::CommandAction::Install;
-    c.product = "acme-app";
-    c.version = version;
-    c.overrideWindow = true;
-    c.machines = { machine };
-    return c;
+    updraft::fleet::Command command;
+    command.id = (id.empty() ? ::updraft::base::Text::qtArg(std::string("cmd-%1"), std::to_string(serial)) : id);
+    command.serial = serial;
+    command.issued = updraft::base::Time::now() - std::chrono::seconds(30);
+    command.expires = command.issued + std::chrono::hours(1);
+    command.action = updraft::fleet::CommandAction::Install;
+    command.product = "acme-app";
+    command.version = version;
+    command.overrideWindow = true;
+    command.machines = { machine };
+    return command;
 }
 
 // The engine's entry for a command's work ({} when it has none): kind and state.
@@ -232,12 +232,12 @@ public:
         UPDRAFT_COMPARE(InstallGate::decide(in).reason, std::string());
         in.chosen.reset();
         in.window = &closed;
-        const auto w = InstallGate::decide(in); // the window is in local time: check against its own answer
-        UPDRAFT_COMPARE(w.reason, closed.contains(now) ? std::string() : std::string("window"));
+        const auto decide = InstallGate::decide(in); // the window is in local time: check against its own answer
+        UPDRAFT_COMPARE(decide.reason, closed.contains(now) ? std::string() : std::string("window"));
 
-        if (!w.reason.empty())
+        if (!decide.reason.empty())
         {
-            REQUIRE(w.until == closed.nextStart(now));
+            REQUIRE(decide.until == closed.nextStart(now));
         }
     }
 
@@ -248,24 +248,24 @@ public:
         std::string err;
         const auto db = updraft::db::Database::open("sqlite://:memory:", &err);
         REQUIRE_MESSAGE(db, err.c_str());
-        CommandQueue q(*db);
-        REQUIRE(q.createTables(&err));
+        CommandQueue queue(*db);
+        REQUIRE(queue.createTables(&err));
         const auto somebody = ::updraft::test::Operator::everything();
-        auto c = installCommand(7, "2.0.0", "00112233aabbccdd");
-        c.hostGroups = { "lab" };
+        auto result = installCommand(7, "2.0.0", "00112233aabbccdd");
+        result.hostGroups = { "lab" };
         const auto now = updraft::base::Time::parseIso("2026-03-29T01:30:00.250Z").value();
-        c.issued = now;
-        c.expires = now + std::chrono::hours(1);
+        result.issued = now;
+        result.expires = now + std::chrono::hours(1);
         std::string id;
-        UPDRAFT_COMPARE(q.enqueue(::updraft::test::Operators::sign(c, somebody), now, &id), std::string());
+        UPDRAFT_COMPARE(queue.enqueue(::updraft::test::Operators::sign(result, somebody), now, &id), std::string());
         const auto row = db->queryRow("SELECT received, expires, targets FROM commands");
         UPDRAFT_COMPARE(row->text(0), std::string("2026-03-29T01:30:00Z"));
         UPDRAFT_COMPARE(row->text(1), std::string("2026-03-29T02:30:00Z"));
         UPDRAFT_COMPARE(row->text(2),
                         std::string(R"({"all":false,"host_groups":["lab"],"machines":["00112233aabbccdd"]})"));
-        UPDRAFT_COMPARE(q.deliverable("00112233aabbccdd", {}, {}, now).size(), std::size_t(1));
-        UPDRAFT_COMPARE(q.deliverable("00112233aabbccdd", {}, {}, c.expires).size(), std::size_t(0));
-        UPDRAFT_COMPARE(q.deliverable("ffffffffffffffff", { "lab" }, {}, now).size(), std::size_t(1));
+        UPDRAFT_COMPARE(queue.deliverable("00112233aabbccdd", {}, {}, now).size(), std::size_t(1));
+        UPDRAFT_COMPARE(queue.deliverable("00112233aabbccdd", {}, {}, result.expires).size(), std::size_t(0));
+        UPDRAFT_COMPARE(queue.deliverable("ffffffffffffffff", { "lab" }, {}, now).size(), std::size_t(1));
     }
 
     // The std machine store writes the telemetry row the Qt one did (facts sorted, compact) and keeps its limits.
@@ -277,8 +277,8 @@ public:
         REQUIRE(db->execute(
             "CREATE TABLE machine_state (machine TEXT, product TEXT, received TEXT, platform TEXT, agent TEXT, host_groups TEXT, "
             "installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT)"));
-        MachineStore m(*db);
-        REQUIRE(m.createTables(&err));
+        MachineStore store(*db);
+        REQUIRE(store.createTables(&err));
         const ::updraft::base::Json facts = ::updraft::test::JsonOps::object(
             { { "z.n", 86400 }, { "disk.free_gb", 41.5 }, { "os.version", "macOS 27.2" }, { "ok", true } });
         const ::updraft::base::Json entry =
@@ -292,7 +292,7 @@ public:
                 { "label", "Desk" },
                 { "facts", facts }
             });
-        REQUIRE(m.storeTelemetry(entry, "2026-03-29T01:30:00Z"));
+        REQUIRE(store.storeTelemetry(entry, "2026-03-29T01:30:00Z"));
         const auto row = db->queryRow("SELECT platform, host_groups, facts FROM machine_telemetry");
         UPDRAFT_COMPARE(row->text(0), std::string(40, 'p'));
         UPDRAFT_COMPARE(row->text(1), std::string("lab,eu"));
@@ -302,14 +302,15 @@ public:
 
         ::updraft::base::Json bad = entry;
         bad.set("facts", ::updraft::test::JsonOps::object({ { "bad key", 1 } }));
-        REQUIRE(!m.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
+        REQUIRE(!store.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
         bad.set("facts", ::updraft::test::JsonOps::object());
         bad.set("label", "two\nlines");
-        REQUIRE(!m.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
-        const auto one = m.machine("00112233aabbccdd", updraft::base::Time::parseIso("2026-03-29T01:31:00Z").value());
+        REQUIRE(!store.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
+        const auto one =
+            store.machine("00112233aabbccdd", updraft::base::Time::parseIso("2026-03-29T01:31:00Z").value());
         UPDRAFT_COMPARE(one["label"].asString(), std::string("Desk"));
         UPDRAFT_COMPARE(one["facts"]["agent.version"].asString(), std::string("1.2.0"));
-        REQUIRE(m.machine("ffffffffffffffff", updraft::base::Time::now()).isNull());
+        REQUIRE(store.machine("ffffffffffffffff", updraft::base::Time::now()).isNull());
     }
 
     // Install reports and state snapshots land in the rows the Qt server wrote; a bad entry is skipped, not fatal.
@@ -380,12 +381,12 @@ public:
             });
         const auto now = updraft::base::Time::parseIso("2026-03-29T01:30:00.250Z").value();
         UPDRAFT_COMPARE(reports.store(entries, now), 2);
-        const auto r = db->queryRow("SELECT received, channel, automatic, rollback, error_code FROM reports");
-        UPDRAFT_COMPARE(r->text(0), std::string("2026-03-29T01:30:00Z"));
-        UPDRAFT_COMPARE(r->text(1), std::string(40, 'c'));
-        UPDRAFT_COMPARE(r->integer(2), std::int64_t(1));
-        UPDRAFT_COMPARE(r->integer(3), std::int64_t(0));
-        UPDRAFT_COMPARE(r->text(4), std::string("verify"));
+        const auto row = db->queryRow("SELECT received, channel, automatic, rollback, error_code FROM reports");
+        UPDRAFT_COMPARE(row->text(0), std::string("2026-03-29T01:30:00Z"));
+        UPDRAFT_COMPARE(row->text(1), std::string(40, 'c'));
+        UPDRAFT_COMPARE(row->integer(2), std::int64_t(1));
+        UPDRAFT_COMPARE(row->integer(3), std::int64_t(0));
+        UPDRAFT_COMPARE(row->text(4), std::string("verify"));
         const auto st =
             db->queryRow("SELECT host_groups, installed, ready, ready_reason, install_at FROM machine_state");
         UPDRAFT_COMPARE(st->text(0), std::string("lab"));
@@ -398,18 +399,18 @@ public:
     {
         using namespace std::chrono;
         const updraft::base::TimePoint now = updraft::base::TimePoint(hours(500000));
-        updraft::PolicyTarget t;
-        REQUIRE(t.nextAllowed(now) == now);
+        updraft::PolicyTarget target;
+        REQUIRE(target.nextAllowed(now) == now);
         updraft::InstallGate::Inputs in;
         in.now = now;
         in.automatic = true;
-        in.publisherNext = t.nextAllowed(now);
+        in.publisherNext = target.nextAllowed(now);
         UPDRAFT_COMPARE(updraft::InstallGate::decide(in).reason, std::string());
-        updraft::InstallSchedule s;
-        s.notBefore = now + hours(3);
-        t.publisher.push_back(s);
-        REQUIRE(t.nextAllowed(now) == now + hours(3));
-        REQUIRE(t.nextAllowed(now + hours(4)) == now + hours(4));
+        updraft::InstallSchedule schedule;
+        schedule.notBefore = now + hours(3);
+        target.publisher.push_back(schedule);
+        REQUIRE(target.nextAllowed(now) == now + hours(3));
+        REQUIRE(target.nextAllowed(now + hours(4)) == now + hours(4));
     }
 
     void holdRuleMerges()
@@ -505,20 +506,21 @@ public:
 
         for (const Case& c : cases)
         {
-            const auto m = HoldRule::merge(c.oldV, c.oldR, c.newV, c.newR);
+            const auto merge = HoldRule::merge(c.oldV, c.oldR, c.newV, c.newR);
             const std::string what = std::string(c.oldV) + '/' + c.oldR + " -> " + c.newV + '/' + c.newR;
-            REQUIRE_MESSAGE((m.keepOld == c.keepOld && m.keepSince == c.keepSince && m.keepApproval == c.keepApproval),
-                            what.c_str());
+            REQUIRE_MESSAGE(
+                (merge.keepOld == c.keepOld && merge.keepSince == c.keepSince && merge.keepApproval == c.keepApproval),
+                what.c_str());
         }
     }
 
     void serverChecksTokensAndInput()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), (err).c_str());
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), (err).c_str());
         const ::updraft::test::Url base(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
         const std::string batch = "{\"reports\":[" + kGoodReport + "," + kBadMachine + "," + kBadOutcome + "]}";
         UPDRAFT_COMPARE(Http::request("POST", base.resolved(::updraft::test::Url("/v1/report")), "none", batch).status,
                         401);
@@ -548,11 +550,11 @@ public:
 
     void summaryCountsVersionsFailuresAndQuietMachines()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
+        REQUIRE(FleetServerTest::start(server, &err));
         const ::updraft::test::Url base(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
         auto rep = [](const char* machine, const char* from, const char* version, const char* outcome,
                       const char* code = "", const char* kind = "update", const char* channel = "stable")
         {
@@ -583,25 +585,26 @@ public:
                         .asInt() == 1);
         }
 
-        const ::updraft::base::Json p = productSummary(
+        const ::updraft::base::Json json = productSummary(
             Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet?stale_days=7")), "admin").body);
-        UPDRAFT_COMPARE(int(p["machines"].asInt()), 3);
-        UPDRAFT_COMPARE(p["versions"],
+        UPDRAFT_COMPARE(int(json["machines"].asInt()), 3);
+        UPDRAFT_COMPARE(json["versions"],
                         (::updraft::test::JsonOps::array(
                             {
                                 ::updraft::test::JsonOps::object({ { "version", "1.0.0" }, { "machines", 1 } }),
                                 ::updraft::test::JsonOps::object({ { "version", "2.0.0" }, { "machines", 2 } })
                             })));
-        UPDRAFT_COMPARE(p["failures"], (::updraft::test::JsonOps::array(
-        {
-            ::updraft::test::JsonOps::object(
-            { { "version", "2.0.0" }, { "error_code", "health" }, { "count", 1 } })
-        })));
-        UPDRAFT_COMPARE(int(p["rollbacks"].asInt()), 1);
-        UPDRAFT_COMPARE(p["newest"]["version"].asString(), std::string("2.0.0"));
-        UPDRAFT_COMPARE(int(p["newest"]["attempts"].asInt()), 3);
-        UPDRAFT_COMPARE(int(p["newest"]["failed"].asInt()), 1);
-        REQUIRE((p["stale"].size() == 0));
+        UPDRAFT_COMPARE(json["failures"],
+                        (::updraft::test::JsonOps::array(
+                        {
+                            ::updraft::test::JsonOps::object(
+                            { { "version", "2.0.0" }, { "error_code", "health" }, { "count", 1 } })
+                        })));
+        UPDRAFT_COMPARE(int(json["rollbacks"].asInt()), 1);
+        UPDRAFT_COMPARE(json["newest"]["version"].asString(), std::string("2.0.0"));
+        UPDRAFT_COMPARE(int(json["newest"]["attempts"].asInt()), 3);
+        UPDRAFT_COMPARE(int(json["newest"]["failed"].asInt()), 1);
+        REQUIRE((json["stale"].size() == 0));
         // channel filter, and "not seen for 0 days" lists every machine
         const ::updraft::base::Json beta = productSummary(
             Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet?channel=beta&stale_days=-1")),
@@ -615,61 +618,63 @@ public:
     // carries a path, a user name, a host name or an error message
     void agentReportsEveryJob()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        FleetServer s(CommandRig::serverOptions());
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        FleetServer server(CommandRig::serverOptions());
         std::string why;
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
-        const auto v2 = f.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
-        f.publish("1.0.0", v1);
-        f.publish("2.0.0", v2);
-        AgentConfig cfg = f.config({ CMAKE_COMMAND_PATH, "-E", "true" });
+        REQUIRE(FleetServerTest::start(server, &err));
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
+        fixture.publish("1.0.0", v1);
+        fixture.publish("2.0.0", v2);
+        AgentConfig cfg = fixture.config({ CMAKE_COMMAND_PATH, "-E", "true" });
         cfg.report.url =
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(server.port()));
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.state = false; // these tests are about job reports
 
         {
-            TestEngine a(cfg);
-            REQUIRE_MESSAGE(a.start(&engineErr), engineErr.c_str());
-            f.setPolicy(1, "1.0.0");
-            REQUIRE(runUntilIdle(a));
-            UPDRAFT_TRY_COMPARE(FleetServerTest::count(s), 1, 10000);
-            UPDRAFT_TRY_COMPARE(int(a.status()["reportsQueued"].asInt()), 0, 5000); // once it has read the answer
+            TestEngine engine(cfg);
+            REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+            fixture.setPolicy(1, "1.0.0");
+            REQUIRE(runUntilIdle(engine));
+            UPDRAFT_TRY_COMPARE(FleetServerTest::count(server), 1, 10000);
+            UPDRAFT_TRY_COMPARE(int(engine.status()["reportsQueued"].asInt()), 0, 5000); // once it has read the answer
         }
 
         cfg.products[0].healthCheck = { CMAKE_COMMAND_PATH, "-E", "false" };
-        TestEngine b(cfg);
-        REQUIRE_MESSAGE(b.start(&engineErr), engineErr.c_str());
-        f.setPolicy(2, "2.0.0");
-        REQUIRE(runUntilIdle(b));
-        UPDRAFT_TRY(!b.busy(), 30000);
-        UPDRAFT_COMPARE(f.installed(b.db()), std::string("1.0.0"));
-        UPDRAFT_TRY(b.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        fixture.setPolicy(2, "2.0.0");
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_TRY(!engine.busy(), 30000);
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_TRY(engine.db().pendingReportCount() == 0 && FleetServerTest::count(server) > 0, 10000);
 
-        const ::updraft::base::Json p =
-            productSummary(Http::request("GET",
-                                         ::updraft::test::Url(::updraft::base::Text::qtArg(
-                                             std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port()))),
-                                         "admin")
-                               .body);
-        UPDRAFT_COMPARE(int(p["machines"].asInt()), 1);
-        UPDRAFT_COMPARE(p["versions"], (::updraft::test::JsonOps::array(
+        const ::updraft::base::Json json = productSummary(
+            Http::request("GET",
+                          ::updraft::test::Url(::updraft::base::Text::qtArg(
+                              std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(server.port()))),
+                          "admin")
+                .body);
+        UPDRAFT_COMPARE(int(json["machines"].asInt()), 1);
+        UPDRAFT_COMPARE(json["versions"], (::updraft::test::JsonOps::array(
         {
             ::updraft::test::JsonOps::object(
             { { "version", "1.0.0" }, { "machines", 1 } })
         })));
-        UPDRAFT_COMPARE(p["failures"], (::updraft::test::JsonOps::array(
-        {
-            ::updraft::test::JsonOps::object(
-            { { "version", "2.0.0" }, { "error_code", "health" }, { "count", 1 } })
-        })));
-        UPDRAFT_COMPARE(int(p["rollbacks"].asInt()), 1);
+        UPDRAFT_COMPARE(json["failures"],
+                        (::updraft::test::JsonOps::array(
+                        {
+                            ::updraft::test::JsonOps::object(
+                            { { "version", "2.0.0" }, { "error_code", "health" }, { "count", 1 } })
+                        })));
+        UPDRAFT_COMPARE(int(json["rollbacks"].asInt()), 1);
 
-        const std::string all = FleetServerTest::bodies(s);
-        REQUIRE_MESSAGE((!mentions(all, f.root) && !mentions(all, ::updraft::test::Dir::homePath())), all.c_str());
+        const std::string all = FleetServerTest::bodies(server);
+        REQUIRE_MESSAGE((!mentions(all, fixture.root) && !mentions(all, ::updraft::test::Dir::homePath())),
+                        all.c_str());
         REQUIRE_MESSAGE((!::updraft::base::Text::contains(all, ::updraft::test::Env::get("USER")) ||
                          ::updraft::test::Env::get("USER").empty()),
                         all.c_str());
@@ -683,79 +688,80 @@ public:
     // downloaded, installing Saturday 02:00" before anything has installed.
     void machineStateReachesTheFleetView()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
         std::string why;
-        REQUIRE(FleetServerTest::start(s, &err));
-        Fixture f;
-        REQUIRE(f.init());
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.publish("2.0.0", f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        REQUIRE(FleetServerTest::start(server, &err));
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.report.url =
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(server.port()));
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.hostGroups = { "lab" };
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
         };
 
-        e.setClock(clock);
-        REQUIRE(runUntilIdle(e));
+        engine.setClock(clock);
+        REQUIRE(runUntilIdle(engine));
         // 2.0.0 is published for Saturday 03:00
-        f.channelExtra = R"(,"install_at":"2026-12-19T03:00")";
-        f.policyFormat = 2;
-        f.setPolicy(2, "2.0.0", "1.0.0");
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY(e.db().pendingReportCount() == 0, 10000);
+        fixture.channelExtra = R"(,"install_at":"2026-12-19T03:00")";
+        fixture.policyFormat = 2;
+        fixture.setPolicy(2, "2.0.0", "1.0.0");
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_TRY(engine.db().pendingReportCount() == 0, 10000);
 
-        const ::updraft::base::Json p =
-            productSummary(Http::request("GET",
-                                         ::updraft::test::Url(::updraft::base::Text::qtArg(
-                                             std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port()))),
-                                         "admin")
-                               .body);
-        UPDRAFT_COMPARE(int(p["machines"].asInt()), 1);
-        UPDRAFT_COMPARE(p["versions"], (::updraft::test::JsonOps::array(
+        const ::updraft::base::Json json = productSummary(
+            Http::request("GET",
+                          ::updraft::test::Url(::updraft::base::Text::qtArg(
+                              std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(server.port()))),
+                          "admin")
+                .body);
+        UPDRAFT_COMPARE(int(json["machines"].asInt()), 1);
+        UPDRAFT_COMPARE(json["versions"], (::updraft::test::JsonOps::array(
         {
             ::updraft::test::JsonOps::object(
             { { "version", "1.0.0" }, { "machines", 1 } })
         })));
-        UPDRAFT_COMPARE(p["ready"], (::updraft::test::JsonOps::array(
-        {
-            ::updraft::test::JsonOps::object(
-            { { "version", "2.0.0" }, { "reason", "scheduled" }, { "machines", 1 } })
-        })));
-        const ::updraft::base::Json sched = p["scheduled"];
+        UPDRAFT_COMPARE(json["ready"],
+                        (::updraft::test::JsonOps::array(
+                        {
+                            ::updraft::test::JsonOps::object(
+                            { { "version", "2.0.0" }, { "reason", "scheduled" }, { "machines", 1 } })
+                        })));
+        const ::updraft::base::Json sched = json["scheduled"];
         UPDRAFT_COMPARE(sched.size(), 1);
         UPDRAFT_COMPARE(::updraft::test::DateTime::fromString(sched[0]["install_at"].asString(),
                                                               ::updraft::test::DateTime::ISODate),
                         ::updraft::test::DateTime(::updraft::test::Date(2026, 12, 19), ::updraft::test::Time(3, 0)));
 
         // nothing changed: asking again sends nothing
-        const int bodies = FleetServerTest::count(s);
-        REQUIRE(runUntilIdle(e));
+        const int bodies = FleetServerTest::count(server);
+        REQUIRE(runUntilIdle(engine));
         ::updraft::test::Wait::wait(300);
-        UPDRAFT_COMPARE(FleetServerTest::count(s), bodies);
+        UPDRAFT_COMPARE(FleetServerTest::count(server), bodies);
         // it installs when its time comes: the snapshot follows and the "ready" row goes away
         now = ::updraft::test::DateTime(::updraft::test::Date(2026, 12, 19), ::updraft::test::Time(3, 5));
-        e.reevaluate();
-        UPDRAFT_TRY(!e.busy() && f.installed(e.db()) == "2.0.0", 30000);
-        UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
-        const ::updraft::test::Url fleetUrl(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port())));
+        engine.reevaluate();
+        UPDRAFT_TRY(!engine.busy() && fixture.installed(engine.db()) == "2.0.0", 30000);
+        UPDRAFT_TRY(engine.db().pendingReportCount() == 0 && FleetServerTest::count(server) > 0, 10000);
+        const ::updraft::test::Url fleetUrl(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/fleet"),
+                                                                         std::to_string(server.port())));
         UPDRAFT_TRY(!productSummary(Http::request("GET", fleetUrl, "admin").body).contains("ready"), 5000);
-        const ::updraft::base::Json after =
-            productSummary(Http::request("GET",
-                                         ::updraft::test::Url(::updraft::base::Text::qtArg(
-                                             std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(s.port()))),
-                                         "admin")
-                               .body);
+        const ::updraft::base::Json after = productSummary(
+            Http::request("GET",
+                          ::updraft::test::Url(::updraft::base::Text::qtArg(
+                              std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(server.port()))),
+                          "admin")
+                .body);
         UPDRAFT_COMPARE(after["versions"], (::updraft::test::JsonOps::array(
         {
             ::updraft::test::JsonOps::object(
@@ -763,30 +769,31 @@ public:
         })));
 
         // what the snapshot carries: no paths, names or the machine id itself
-        const std::string all = FleetServerTest::bodies(s);
+        const std::string all = FleetServerTest::bodies(server);
         REQUIRE((::updraft::base::Text::contains(all, "\"type\":\"state\"") &&
                  ::updraft::base::Text::contains(all, "\"host_groups\":[\"lab\"]")));
-        REQUIRE_MESSAGE((!mentions(all, f.root) && !mentions(all, ::updraft::test::Dir::homePath()) &&
+        REQUIRE_MESSAGE((!mentions(all, fixture.root) && !mentions(all, ::updraft::test::Dir::homePath()) &&
                          !::updraft::base::Text::contains(all, "machine-1")),
                         all.c_str());
 
         // the CLI prints it
-        const auto r = ctl(
-        {
-            "fleet", "status", "--server",
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())),
-            "--token-file", ::updraft::test::tokenFile("admin")
-        });
-        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
+        const auto result =
+            ctl(
+            {
+                "fleet", "status", "--server",
+                ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())),
+                "--token-file", ::updraft::test::tokenFile("admin")
+            });
+        REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
     }
 
     void theServerRefusesMalformedSnapshots()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
+        REQUIRE(FleetServerTest::start(server, &err));
         const ::updraft::test::Url url(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(server.port())));
         auto post = [&](const std::string& state)
         {
             return int(Http::request("POST", url, {}, "{\"reports\":[" + state + "]}").body["accepted"].asInt());
@@ -800,7 +807,7 @@ public:
                         1); // its last one was removed
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef"})"), 0);
         const ::updraft::test::Url admin(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/"), std::to_string(server.port())));
         const auto machines =
             Http::request("GET", admin.resolved(::updraft::test::Url("machines")), "admin", {}).body["machines"];
         UPDRAFT_COMPARE(machines.size(), std::size_t(1)); // still there, with nothing on it
@@ -836,11 +843,11 @@ public:
     // What was chosen from the catalogue, and what people ask for.
     void softwareReports()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
+        REQUIRE(FleetServerTest::start(server, &err));
         const ::updraft::test::Url root(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/"), std::to_string(server.port())));
         const auto post = [&](const std::string& rest)
         {
             return int(Http::request("POST", root.resolved(::updraft::test::Url("v1/report")), {},
@@ -899,8 +906,8 @@ public:
     // Offline: reports wait in the state database, oldest first, at most 100; nothing is queued when reporting is off.
     void reportsWaitWhileTheServerIsDown()
     {
-        Fixture f;
-        REQUIRE(f.init());
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
         std::string err;
         std::uint16_t port = 0;
@@ -911,29 +918,29 @@ public:
             port = probe.port();
         } // closed again: nothing listens on `port` now
 
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
-        f.publish("1.0.0", v1);
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        fixture.publish("1.0.0", v1);
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.report.url =
             ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(port));
         cfg.report.state = false; // these tests are about job reports
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));                                                       // install
-        REQUIRE_MESSAGE(e.install("acme-app", "1.0.0", &engineErr), engineErr.c_str()); // repair: a second report
-        UPDRAFT_TRY(!e.busy(), 30000);
-        UPDRAFT_TRY_COMPARE(e.db().pendingReportCount(), 2, 5000);
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));                                                       // install
+        REQUIRE_MESSAGE(engine.install("acme-app", "1.0.0", &engineErr), engineErr.c_str()); // repair: a second report
+        UPDRAFT_TRY(!engine.busy(), 30000);
+        UPDRAFT_TRY_COMPARE(engine.db().pendingReportCount(), 2, 5000);
         ::updraft::test::Wait::wait(200);
-        UPDRAFT_COMPARE(int(e.status()["reportsQueued"].asInt()), 2);
+        UPDRAFT_COMPARE(int(engine.status()["reportsQueued"].asInt()), 2);
 
-        FleetServer s(CommandRig::serverOptions(port));
-        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), (err).c_str());
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
-        REQUIRE(runUntilIdle(e)); // the next check sends what waited
-        UPDRAFT_TRY_COMPARE(e.db().pendingReportCount(), 0, 10000);
-        UPDRAFT_COMPARE(FleetServerTest::count(s), 1);
-        const ::updraft::base::Json sent = ::updraft::test::JsonOps::parse(s.receivedBodies().front())["reports"];
+        FleetServer server(CommandRig::serverOptions(port));
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), (err).c_str());
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
+        REQUIRE(runUntilIdle(engine)); // the next check sends what waited
+        UPDRAFT_TRY_COMPARE(engine.db().pendingReportCount(), 0, 10000);
+        UPDRAFT_COMPARE(FleetServerTest::count(server), 1);
+        const ::updraft::base::Json sent = ::updraft::test::JsonOps::parse(server.receivedBodies().front())["reports"];
         UPDRAFT_COMPARE(sent.size(), 2);
         REQUIRE(sent[0]["automatic"].asBool());  // oldest first: the policy's install ...
         REQUIRE(!sent[1]["automatic"].asBool()); // ... then the manual one
@@ -941,22 +948,22 @@ public:
         // the cap
         for (int i = 0; i < 105; ++i)
         {
-            REQUIRE(e.db().queueReport("{\"n\":" + std::to_string(i) + "}", 100));
+            REQUIRE(engine.db().queueReport("{\"n\":" + std::to_string(i) + "}", 100));
         }
 
-        UPDRAFT_COMPARE(e.db().pendingReportCount(), 100);
-        UPDRAFT_COMPARE(e.db().pendingReports(1).at(0).second,
+        UPDRAFT_COMPARE(engine.db().pendingReportCount(), 100);
+        UPDRAFT_COMPARE(engine.db().pendingReports(1).at(0).second,
                         std::string("{\"n\":5}")); // the five oldest were dropped
     }
 
     // The console API: telemetry in, machines / detail / history / rules / compliance out; bad input changes nothing.
     void consoleApiStoresTelemetryAndEvaluatesRules()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
+        REQUIRE(FleetServerTest::start(server, &err));
         const ::updraft::test::Url base(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
         auto get = [&](const std::string& path, const std::string& token = "admin")
         {
             return Http::request("GET", base.resolved(::updraft::test::Url(path)), token);
@@ -965,13 +972,13 @@ public:
         auto send = [&](const std::string& method, const std::string& path, const std::string& body)
         {
             // as Qt's client sent it: no content type given, so a form's
-            const auto a = updraft::test::Fetch::run(method == "PUT" ? "PUT" : "POST",
-                                                     base.resolved(::updraft::test::Url(path)).toString(), "admin",
-                                                     body, "application/x-www-form-urlencoded");
+            const auto result = updraft::test::Fetch::run(method == "PUT" ? "PUT" : "POST",
+                                                          base.resolved(::updraft::test::Url(path)).toString(), "admin",
+                                                          body, "application/x-www-form-urlencoded");
             return Http
             {
-                a.status,
-                ::updraft::test::JsonOps::parse(a.body)
+                result.status,
+                ::updraft::test::JsonOps::parse(result.body)
             };
         };
 
@@ -1018,11 +1025,12 @@ public:
 
         const ::updraft::base::Json machines = get("/admin/machines").body["machines"];
         UPDRAFT_COMPARE(machines.size(), 1);
-        const ::updraft::base::Json m = machines[0];
-        UPDRAFT_COMPARE(m["label"].asString(), std::string("Build Mac"));
-        UPDRAFT_COMPARE(m["presence"].asString(), std::string("Online"));
-        UPDRAFT_COMPARE(int(m["compliance"]["pass"].asInt()), 0); // agent 0.1.0 is not >= 1.0.0, and disk 4.5 < 10
-        UPDRAFT_COMPARE(int(m["compliance"]["fail"].asInt()), 2);
+        const ::updraft::base::Json machine = machines[0];
+        UPDRAFT_COMPARE(machine["label"].asString(), std::string("Build Mac"));
+        UPDRAFT_COMPARE(machine["presence"].asString(), std::string("Online"));
+        UPDRAFT_COMPARE(int(machine["compliance"]["pass"].asInt()),
+                        0); // agent 0.1.0 is not >= 1.0.0, and disk 4.5 < 10
+        UPDRAFT_COMPARE(int(machine["compliance"]["fail"].asInt()), 2);
 
         const ::updraft::base::Json detail = get("/admin/machines/0123456789abcdef0123456789abcdef").body;
         UPDRAFT_COMPARE(detail["facts"]["disk.free_gb"].asNumber(), 4.5);
@@ -1064,41 +1072,41 @@ public:
     // Telemetry is opt-in, and the host name and label only go out with identify.
     void agentSendsTelemetryOnlyWhenOptedIn()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
         std::string why;
-        REQUIRE(FleetServerTest::start(s, &err));
-        Fixture f;
-        REQUIRE(f.init());
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        REQUIRE(FleetServerTest::start(server, &err));
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.report.url =
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(server.port()));
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.label = "Front desk";
 
         {
             // off by default: no telemetry entry
-            TestEngine e(cfg);
-            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-            REQUIRE(runUntilIdle(e));
-            UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0, 10000);
-            REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(s), "telemetry"));
+            TestEngine engine(cfg);
+            REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+            REQUIRE(runUntilIdle(engine));
+            UPDRAFT_TRY(engine.db().pendingReportCount() == 0 && FleetServerTest::count(server) > 0, 10000);
+            REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(server), "telemetry"));
         }
 
-        s.clearReceivedBodies();
+        server.clearReceivedBodies();
         cfg.report.telemetry = true;
 
         {
             // on, anonymous
-            TestEngine e(cfg);
-            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-            REQUIRE(runUntilIdle(e));
-            UPDRAFT_TRY(e.db().pendingReportCount() == 0 &&
-                            ::updraft::base::Text::contains(FleetServerTest::bodies(s), "telemetry"),
+            TestEngine engine(cfg);
+            REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+            REQUIRE(runUntilIdle(engine));
+            UPDRAFT_TRY(engine.db().pendingReportCount() == 0 &&
+                            ::updraft::base::Text::contains(FleetServerTest::bodies(server), "telemetry"),
                         10000);
-            const std::string all = FleetServerTest::bodies(s);
+            const std::string all = FleetServerTest::bodies(server);
             REQUIRE_MESSAGE((::updraft::base::Text::contains(all, "disk.free_gb") &&
                              ::updraft::base::Text::contains(all, "agent.version")),
                             all.c_str());
@@ -1112,78 +1120,79 @@ public:
             }
         }
 
-        s.clearReceivedBodies();
+        server.clearReceivedBodies();
         cfg.report.identify = true;
-        cfg.stateDir = (f.root + "/state2"); // a fresh agent, so the once-per-interval throttle does not hold it back
+        cfg.stateDir =
+            (fixture.root + "/state2"); // a fresh agent, so the once-per-interval throttle does not hold it back
         ::updraft::test::Dir().mkpath(cfg.stateDir);
         REQUIRE(writeFile(cfg.stateDir + "/machine.json",
-                          ::updraft::test::readAll(f.config().stateDir + "/machine.json"))); // the same machine
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY(e.db().pendingReportCount() == 0 &&
-                        ::updraft::base::Text::contains(FleetServerTest::bodies(s), "hostname"),
+                          ::updraft::test::readAll(fixture.config().stateDir + "/machine.json"))); // the same machine
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_TRY(engine.db().pendingReportCount() == 0 &&
+                        ::updraft::base::Text::contains(FleetServerTest::bodies(server), "hostname"),
                     10000);
-        REQUIRE(::updraft::base::Text::contains(FleetServerTest::bodies(s), "Front desk"));
-        REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(s),
+        REQUIRE(::updraft::base::Text::contains(FleetServerTest::bodies(server), "Front desk"));
+        REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(server),
                                                  "\"computer\"")); // its own switch (report.details)
-        s.clearReceivedBodies();
+        server.clearReceivedBodies();
         cfg.report.details = true;
-        cfg.stateDir = f.root + "/state3";
+        cfg.stateDir = fixture.root + "/state3";
         ::updraft::test::Dir().mkpath(cfg.stateDir);
-        REQUIRE(
-            writeFile(cfg.stateDir + "/machine.json", ::updraft::test::readAll(f.config().stateDir + "/machine.json")));
+        REQUIRE(writeFile(cfg.stateDir + "/machine.json",
+                          ::updraft::test::readAll(fixture.config().stateDir + "/machine.json")));
         TestEngine told(cfg);
         REQUIRE_MESSAGE(told.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(told));
-        UPDRAFT_TRY(::updraft::base::Text::contains(FleetServerTest::bodies(s), "\"computer\""), 10000);
+        UPDRAFT_TRY(::updraft::base::Text::contains(FleetServerTest::bodies(server), "\"computer\""), 10000);
     }
 
     // Posture has its own opt-in: never collected without it, sent alone without telemetry, and in the same entry with
     // it.
     void agentSendsPostureOnlyWhenOptedIn()
     {
-        Fixture f;
-        REQUIRE(f.init());
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
 
         for (const bool telemetry : { false, true })
         {
             for (const bool posture : { false, true })
             {
-                FleetServer s(CommandRig::serverOptions());
+                FleetServer server(CommandRig::serverOptions());
                 std::string err;
-                REQUIRE(FleetServerTest::start(s, &err));
-                AgentConfig cfg = f.config();
-                cfg.stateDir = f.root + "/posture" + std::to_string(int(telemetry)) +
+                REQUIRE(FleetServerTest::start(server, &err));
+                AgentConfig cfg = fixture.config();
+                cfg.stateDir = fixture.root + "/posture" + std::to_string(int(telemetry)) +
                                std::to_string(int(posture)); // fresh: not held back by the last one
                 ::updraft::test::Dir().mkpath(cfg.stateDir);
-                cfg.report.url = "http://127.0.0.1:" + std::to_string(s.port()) + "/v1/report";
-                ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+                cfg.report.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report";
+                ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
                 cfg.report.telemetry = telemetry;
                 cfg.report.posture = posture;
                 std::atomic<int> collected{ 0 };
-                TestEngine e(cfg);
+                TestEngine engine(cfg);
                 const auto collect = [&](const PostureCollector::Cancelled&)
                 {
                     ++collected;
-                    Posture p;
-                    p.facts["security.firewall"] = PostureFact::unknown("permission");
-                    p.bootedAt = ::updraft::base::Time::now() - std::chrono::hours(1);
-                    return p;
+                    Posture otherPosture;
+                    otherPosture.facts["security.firewall"] = PostureFact::unknown("permission");
+                    otherPosture.bootedAt = ::updraft::base::Time::now() - std::chrono::hours(1);
+                    return otherPosture;
                 };
 
-                e.setPostureCollector(collect);
-                REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-                REQUIRE(runUntilIdle(e));
+                engine.setPostureCollector(collect);
+                REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+                REQUIRE(runUntilIdle(engine));
                 const auto sent = [&](const char* what)
                 {
-                    return ::updraft::base::Text::contains(FleetServerTest::bodies(s), what);
+                    return ::updraft::base::Text::contains(FleetServerTest::bodies(server), what);
                 };
 
-                UPDRAFT_TRY(e.db().pendingReportCount() == 0 && FleetServerTest::count(s) > 0 &&
+                UPDRAFT_TRY(engine.db().pendingReportCount() == 0 && FleetServerTest::count(server) > 0 &&
                                 (sent("\"telemetry\"") || !(telemetry || posture)),
                             10000);
                 UPDRAFT_COMPARE(collected.load(), posture ? 1 : 0);
@@ -1198,41 +1207,41 @@ public:
     // Disks have an opt-in of their own, and turned off again the server is told to forget them, once.
     void agentSendsDisksOnlyWhenOptedIn()
     {
-        Fixture f;
-        REQUIRE(f.init());
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        FleetServer s(CommandRig::serverOptions());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
-        AgentConfig cfg = f.config();
-        cfg.report.url = "http://127.0.0.1:" + std::to_string(s.port()) + "/v1/report";
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+        REQUIRE(FleetServerTest::start(server, &err));
+        AgentConfig cfg = fixture.config();
+        cfg.report.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report";
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.telemetry = true;
         std::atomic<int> collected{ 0 };
         const auto sent = [&](const char* what)
         {
-            return ::updraft::base::Text::contains(FleetServerTest::bodies(s), what);
+            return ::updraft::base::Text::contains(FleetServerTest::bodies(server), what);
         };
 
         const auto run = [&](bool disks, const char* until)
         {
-            s.clearReceivedBodies();
+            server.clearReceivedBodies();
             cfg.report.disks = disks;
-            TestEngine e(cfg);
+            TestEngine engine(cfg);
             const auto collect = [&](const DiskCollector::Cancelled&)
             {
                 ++collected;
-                DiskReport r;
-                r.add("/srv/secret name", false, 100, 40);
-                return r;
+                DiskReport report;
+                report.add("/srv/secret name", false, 100, 40);
+                return report;
             };
 
-            e.setDiskCollector(collect);
-            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-            REQUIRE(runUntilIdle(e));
-            UPDRAFT_TRY(e.db().pendingReportCount() == 0 && (!until || sent(until)), 10000);
+            engine.setDiskCollector(collect);
+            REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+            REQUIRE(runUntilIdle(engine));
+            UPDRAFT_TRY(engine.db().pendingReportCount() == 0 && (!until || sent(until)), 10000);
         };
 
         run(false, nullptr);
@@ -1258,14 +1267,14 @@ public:
 
             AccountReport read() override
             {
-                AccountReport r;
+                AccountReport report;
 
                 for (const char* n : { "anna", "bob" })
                 {
-                    r.add({ n, locked == n ? Is::No : Is::Yes, Is::Yes, {}, AccountReport::Fixed::No });
+                    report.add({ n, locked == n ? Is::No : Is::Yes, Is::Yes, {}, AccountReport::Fixed::No });
                 }
 
-                return r;
+                return report;
             }
 
             std::string apply(const Change& c) override
@@ -1277,56 +1286,58 @@ public:
             std::string& locked;
         };
 
-        Fixture f;
-        REQUIRE(f.init());
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
         std::string locked;
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        FleetServer s(CommandRig::serverOptions());
-        REQUIRE_MESSAGE(FleetServerTest::start(s, &why), why);
-        AgentConfig cfg = f.config();
-        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        FleetServer server(CommandRig::serverOptions());
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &why), why);
+        AgentConfig cfg = fixture.config();
+        const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         cfg.report.url = base + "/v1/report";
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.commands = true;
         const std::string me = CommandRig::machineHashOf(cfg);
         const auto send = [&](std::int64_t serial, const char* name)
         {
-            auto c = CommandRig::approvedFor(serial, me, fleet::CommandAction::LocalAccount);
-            c.localAccount = { fleet::AccountChange::Op::Lock, name };
+            auto approved = CommandRig::approvedFor(serial, me, fleet::CommandAction::LocalAccount);
+            approved.localAccount = { fleet::AccountChange::Op::Lock, name };
             UPDRAFT_COMPARE(
-                Http::request("POST", ::updraft::test::Url(base + "/admin/commands"), "admin", f.sign(c)).status, 200);
+                Http::request("POST", ::updraft::test::Url(base + "/admin/commands"), "admin", fixture.sign(approved))
+                    .status,
+                200);
         };
 
         const auto run = [&](bool allowed, bool told, const char* until)
         {
-            s.clearReceivedBodies();
+            server.clearReceivedBodies();
             cfg.accountsEnabled = allowed;
             cfg.report.accounts = told;
-            TestEngine e(cfg);
+            TestEngine engine(cfg);
             const auto make = [&](const auto&)
             {
                 return std::make_unique<Fake>(locked);
             };
 
-            e.setAccountSystem(make);
-            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+            engine.setAccountSystem(make);
+            REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
             const auto done = [&]
             {
-                e.checkNow();
+                engine.checkNow();
                 ::updraft::test::Wait::wait(100);
-                return ::updraft::base::Text::contains(FleetServerTest::bodies(s), until);
+                return ::updraft::base::Text::contains(FleetServerTest::bodies(server), until);
             };
 
             const bool came = ::updraft::test::Wait::waitFor(done, 15000);
-            REQUIRE_MESSAGE(came, FleetServerTest::bodies(s));
+            REQUIRE_MESSAGE(came, FleetServerTest::bodies(server));
         };
 
         send(1, "anna");
         run(false, false, "accounts-off");
         REQUIRE(locked.empty());
-        REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(s), "anna")); // nor is any account named
+        REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(server), "anna")); // nor is any account named
         send(2, "anna");
         run(true, true, "\"enabled\":\"no\"");
         UPDRAFT_COMPARE(locked, std::string("anna"));
@@ -1340,14 +1351,14 @@ public:
     // longer than a day.
     void desktopCommandsHoldAPlaceOnlyOnceQueued()
     {
-        FleetServer::Options o = CommandRig::serverOptions();
-        o.desk.on = true;
-        FleetServer s(o);
+        FleetServer::Options options = CommandRig::serverOptions();
+        options.desk.on = true;
+        FleetServer server(options);
         std::string err;
-        REQUIRE_MESSAGE(FleetServerTest::start(s, &err), err);
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), err);
         const auto somebody = ::updraft::test::Operator::everything();
         const ::updraft::test::Url base(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
         const auto post = [&](const fleet::Command& c)
         {
             return Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin",
@@ -1357,60 +1368,60 @@ public:
 
         const auto make = [&](int minutes)
         {
-            fleet::DesktopGrant g;
-            g.session = fleet::DesktopGrant::newSession();
-            g.viewerKey = ::updraft::base::Crypto::randomBytes(32);
-            g.relay = "wss://fleet.example.com:8445";
-            const auto b =
-                fleet::CommandBuilder::buildDesktop(g, std::string(32, 'a'), ::updraft::base::Time::now(), 0, minutes);
-            REQUIRE_MESSAGE(b.command, b.error);
-            return *b.command;
+            fleet::DesktopGrant grant;
+            grant.session = fleet::DesktopGrant::newSession();
+            grant.viewerKey = ::updraft::base::Crypto::randomBytes(32);
+            grant.relay = "wss://fleet.example.com:8445";
+            const auto desktop = fleet::CommandBuilder::buildDesktop(grant, std::string(32, 'a'),
+                                                                     ::updraft::base::Time::now(), 0, minutes);
+            REQUIRE_MESSAGE(desktop.command, desktop.error);
+            return *desktop.command;
         };
 
         const fleet::Command first = make(15);
         UPDRAFT_COMPARE(post(first), 200);
-        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(1));
+        UPDRAFT_COMPARE(server.desk().sessions(), std::size_t(1));
 
         for (int i = 0; i < 40; ++i)
         {
             // the same serial again: not queued, so no place either
-            fleet::Command c = make(15);
-            c.serial = first.serial;
-            UPDRAFT_COMPARE(post(c), 400);
+            fleet::Command command = make(15);
+            command.serial = first.serial;
+            UPDRAFT_COMPARE(post(command), 400);
         }
 
-        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(1));
+        UPDRAFT_COMPARE(server.desk().sessions(), std::size_t(1));
         UPDRAFT_COMPARE(post(first), 400); // sent twice: the live one keeps its place
-        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(1));
+        UPDRAFT_COMPARE(server.desk().sessions(), std::size_t(1));
         fleet::Command far = make(48 * 60);
         far.serial = first.serial + 1;
         UPDRAFT_COMPARE(post(far), 400);
         fleet::Command second = make(15);
         second.serial = first.serial + 2;
         UPDRAFT_COMPARE(post(second), 200);
-        UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(2));
+        UPDRAFT_COMPARE(server.desk().sessions(), std::size_t(2));
     }
 
     void approvedCommandsReachTheAgentAndOnlyValidOnesRun()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
         std::string why;
-        REQUIRE(FleetServerTest::start(s, &err));
-        Fixture f;
-        REQUIRE(f.init());
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.publish("2.0.0", f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
-        f.publish("3.0.0", f.makePackage("3.0.0", { { "app.txt", "three" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        REQUIRE(FleetServerTest::start(server, &err));
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+        fixture.publish("3.0.0", fixture.makePackage("3.0.0", { { "app.txt", "three" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.report.url =
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(server.port()));
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = true;
         const ::updraft::test::Url base(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
         auto post = [&](const std::string& envelope)
         {
             return Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", envelope);
@@ -1418,10 +1429,10 @@ public:
 
         const std::string me = CommandRig::machineHashOf(cfg);
 
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
 
         // the server takes only well-formed envelopes
         UPDRAFT_COMPARE(post("not json").status, 400);
@@ -1433,19 +1444,19 @@ public:
         auto expired = installCommand(3, "3.0.0", me);
         expired.issued = updraft::base::Time::now() - std::chrono::hours(48);
         expired.expires = expired.issued + std::chrono::minutes(1);
-        UPDRAFT_COMPARE(post(f.sign(installCommand(1, "3.0.0", "0000000000000000"))).status, 200);
+        UPDRAFT_COMPARE(post(fixture.sign(installCommand(1, "3.0.0", "0000000000000000"))).status, 200);
         UPDRAFT_COMPARE(post(::updraft::test::Operators::sign(installCommand(2, "3.0.0", me), other)).status, 200);
-        UPDRAFT_COMPARE(post(f.sign(expired)).status, 400); // the relay drops an already expired one
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(f.lastSerial(e.db()), std::int64_t(0)); // none of those counted
+        UPDRAFT_COMPARE(post(fixture.sign(expired)).status, 400); // the relay drops an already expired one
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(fixture.lastSerial(engine.db()), std::int64_t(0)); // none of those counted
 
         // the genuine one installs, and its result reaches the server
-        UPDRAFT_COMPARE(post(f.sign(installCommand(10, "2.0.0", me))).status, 200);
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("2.0.0"), 30000);
-        UPDRAFT_TRY(!e.busy(), 30000);
-        UPDRAFT_COMPARE(f.lastSerial(e.db()), std::int64_t(10));
+        UPDRAFT_COMPARE(post(fixture.sign(installCommand(10, "2.0.0", me))).status, 200);
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_TRY_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"), 30000);
+        UPDRAFT_TRY(!engine.busy(), 30000);
+        UPDRAFT_COMPARE(fixture.lastSerial(engine.db()), std::int64_t(10));
         ::updraft::base::Json cmds =
             Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body;
         UPDRAFT_TRY((cmds = Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body,
@@ -1464,19 +1475,19 @@ public:
                     10000);
 
         // replay: the same serial again, and an older one, are ignored even though they are validly signed
-        UPDRAFT_COMPARE(post(f.sign(installCommand(10, "3.0.0", me, "cmd-replay"))).status,
+        UPDRAFT_COMPARE(post(fixture.sign(installCommand(10, "3.0.0", me, "cmd-replay"))).status,
                         400); // duplicate serial at the relay
-        UPDRAFT_COMPARE(post(f.sign(installCommand(5, "3.0.0", me))).status, 200);
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.lastSerial(e.db()), std::int64_t(10)); // serial 5 never ran
+        UPDRAFT_COMPARE(post(fixture.sign(installCommand(5, "3.0.0", me))).status, 200);
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.lastSerial(engine.db()), std::int64_t(10)); // serial 5 never ran
 
-        for (const ::updraft::base::Json& h : e.history(50))
+        for (const ::updraft::base::Json& h : engine.history(50))
         {
             REQUIRE(h["version"].asString() != "3.0.0");
         }
 
         // a fast push does not outlive the signed policy: the next check puts the machine back to what the policy says
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
     }
 
     // Signed job commands, relayed and verified like any other, pause, resume and stop a script the fleet started; the
@@ -1506,16 +1517,16 @@ public:
             0
         }; // the engine's clock, moved on by hand for the pause's time limit (outlives the engine)
 
-        TestEngine e(r.cfg);
+        TestEngine engine(r.cfg);
         const auto clock = [&hoursAhead]
         {
             return updraft::base::Time::now() + std::chrono::hours(hoursAhead.load());
         };
 
-        e.setClock(clock);
-        e.setPauseCheckEvery(std::chrono::milliseconds(50));
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
+        engine.setClock(clock);
+        engine.setPauseCheckEvery(std::chrono::milliseconds(50));
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
         using Op = updraft::fleet::JobControl::Op;
 
         auto run = CommandRig::approvedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
@@ -1526,19 +1537,19 @@ public:
         REQUIRE(!script.empty());
         const auto done = [&]
         {
-            return workFor(e, script)["state"].asString() == "running";
+            return workFor(engine, script)["state"].asString() == "running";
         };
 
-        REQUIRE(r.until(e, done));
+        REQUIRE(r.until(engine, done));
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
 
         const std::string pause = r.job(Op::Pause, script);
         const auto isScriptPaused = [&]
         {
-            return workFor(e, script)["state"].asString() == "paused";
+            return workFor(engine, script)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, isScriptPaused));
+        REQUIRE(r.until(engine, isScriptPaused));
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("paused"), 10000);
         REQUIRE(!r.result(script)["final"].asBool());
         UPDRAFT_TRY_COMPARE(r.result(pause)["outcome"].asString(), std::string("applied"), 10000);
@@ -1548,34 +1559,35 @@ public:
             return r.result(again)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, isAgainRefused));
+        REQUIRE(r.until(engine, isAgainRefused));
         UPDRAFT_COMPARE(r.result(again)["code"].asString(), std::string("already-paused"));
 
         r.job(Op::Resume, script);
         const auto isScriptRunning = [&]
         {
-            return workFor(e, script)["state"].asString() == "running";
+            return workFor(engine, script)["state"].asString() == "running";
         };
 
-        REQUIRE(r.until(e, isScriptRunning));
+        REQUIRE(r.until(engine, isScriptRunning));
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
 
         // a pause lasts no longer than the command that asked for it (an hour here): then the script goes on by itself
         r.job(Op::Pause, script);
         const auto isPausedAgain = [&]
         {
-            return workFor(e, script)["state"].asString() == "paused";
+            return workFor(engine, script)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, isPausedAgain));
+        REQUIRE(r.until(engine, isPausedAgain));
         ::updraft::test::Wait::wait(300);
-        UPDRAFT_COMPARE(workFor(e, script)["state"].asString(), std::string("paused")); // the limit is not reached yet
+        UPDRAFT_COMPARE(workFor(engine, script)["state"].asString(),
+                        std::string("paused")); // the limit is not reached yet
         hoursAhead = 2;
-        UPDRAFT_TRY_COMPARE(workFor(e, script)["state"].asString(), std::string("running"), 5000);
+        UPDRAFT_TRY_COMPARE(workFor(engine, script)["state"].asString(), std::string("running"), 5000);
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
         const auto isInHistory = [&]
         {
-            for (const ::updraft::base::Json& h : e.history(50))
+            for (const ::updraft::base::Json& h : engine.history(50))
             {
                 if (::updraft::base::Text::contains(h["message"].asString(), "reached its time limit"))
                 {
@@ -1586,15 +1598,15 @@ public:
             return false;
         };
 
-        REQUIRE(r.until(e, isInHistory));
+        REQUIRE(r.until(engine, isInHistory));
 
         r.job(Op::Stop, script);
         const auto isScriptGone = [&]
         {
-            return workFor(e, script).isNull();
+            return workFor(engine, script).isNull();
         };
 
-        REQUIRE(r.until(e, isScriptGone));
+        REQUIRE(r.until(engine, isScriptGone));
         UPDRAFT_TRY(r.result(script)["final"].asBool(), 10000);
         UPDRAFT_COMPARE(r.result(script)["outcome"].asString(), std::string("failed"));
         UPDRAFT_COMPARE(r.result(script)["code"].asString(), std::string("cancelled"));
@@ -1604,7 +1616,7 @@ public:
             return r.result(late)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, isLateRefused));
+        REQUIRE(r.until(engine, isLateRefused));
         UPDRAFT_COMPARE(r.result(late)["code"].asString(), std::string("no-job"));
     }
 
@@ -1612,65 +1624,65 @@ public:
     // checked; a second fetch, stopped, ends cancelled.
     void approvedJobCommandsPauseResumeAndStopAFetch()
     {
-        CommandRig r;
-        REQUIRE(r.init());
+        CommandRig rig;
+        REQUIRE(rig.init());
         ::updraft::test::TempDir served, downloads;
         const std::string image = std::string(400 * 1024, 'x') + "end of image";
         REQUIRE(::updraft::base::Fs::writeFileAtomic(served.filePath("os.iso"), image));
         ::updraft::test::StaticHost host(served.path());
         REQUIRE(host.start());
         host.stallAfter = 128 * 1024; // the first answer sends part of the file, then stalls
-        r.cfg.downloads.enabled = true;
-        r.cfg.downloads.dir = downloads.path();
-        r.cfg.downloads.hosts = { "127.0.0.1" };
-        TestEngine e(r.cfg);
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
+        rig.cfg.downloads.enabled = true;
+        rig.cfg.downloads.dir = downloads.path();
+        rig.cfg.downloads.hosts = { "127.0.0.1" };
+        TestEngine engine(rig.cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
         using Op = updraft::fleet::JobControl::Op;
         const auto fetchOf = [&](const std::string& name)
         {
-            auto c = CommandRig::approvedFor(0, r.me, updraft::fleet::CommandAction::Fetch);
+            auto approved = CommandRig::approvedFor(0, rig.me, updraft::fleet::CommandAction::Fetch);
 
-            c.fetch =
+            approved.fetch =
             {
                 name, host.baseUrl().toString() + "os.iso", ::updraft::base::Crypto::sha256Hex(image),
                 std::int64_t(image.size())
             };
 
-            return c;
+            return approved;
         };
 
-        const std::string fetch = r.send(fetchOf("os.iso"));
+        const std::string fetch = rig.send(fetchOf("os.iso"));
         const std::string part = downloads.filePath("os.iso.part");
         const auto done = [&]
         {
-            return workFor(e, fetch)["state"].asString() == "running" && !host.requests().empty();
+            return workFor(engine, fetch)["state"].asString() == "running" && !host.requests().empty();
         };
 
-        REQUIRE(r.until(e, done));
+        REQUIRE(rig.until(engine, done));
         ::updraft::test::Wait::wait(500); // the first 128 KiB arrive, then the link goes quiet
-        const std::string pauseId = r.job(Op::Pause, fetch);
+        const std::string pauseId = rig.job(Op::Pause, fetch);
         const auto isFetchPaused = [&]
         {
-            return workFor(e, fetch)["state"].asString() == "paused";
+            return workFor(engine, fetch)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, isFetchPaused));
-        UPDRAFT_TRY_COMPARE(r.result(fetch)["code"].asString(), std::string("paused"), 10000);
+        REQUIRE(rig.until(engine, isFetchPaused));
+        UPDRAFT_TRY_COMPARE(rig.result(fetch)["code"].asString(), std::string("paused"), 10000);
         host.stallAfter = 0;
         ::updraft::test::Wait::wait(300);
         REQUIRE(!::updraft::test::File::exists(downloads.filePath("os.iso"))); // paused: nothing finished
         const std::int64_t fetched = ::updraft::test::FileInfo(part).size();   // the part kept
         REQUIRE(fetched > 0);
-        r.job(Op::Resume, fetch);
+        rig.job(Op::Resume, fetch);
         const auto isFetchGone = [&]
         {
-            return workFor(e, fetch).isNull();
+            return workFor(engine, fetch).isNull();
         };
 
-        REQUIRE(r.until(e, isFetchGone));
-        UPDRAFT_TRY(r.result(fetch)["final"].asBool(), 10000);
-        UPDRAFT_COMPARE(r.result(fetch)["outcome"].asString(), std::string("applied"));
+        REQUIRE(rig.until(engine, isFetchGone));
+        UPDRAFT_TRY(rig.result(fetch)["final"].asBool(), 10000);
+        UPDRAFT_COMPARE(rig.result(fetch)["outcome"].asString(), std::string("applied"));
         UPDRAFT_COMPARE(::updraft::base::Fs::readFile(downloads.filePath("os.iso"), 1 << 20).value_or(""), image);
         const auto gets = host.requests();
         REQUIRE(gets.size() >= 2);
@@ -1679,24 +1691,24 @@ public:
                         "bytes=" + std::to_string(fetched) + "-"); // from where it stopped
 
         host.stallAfter = 64 * 1024;
-        const std::string second = r.send(fetchOf("again.iso"));
+        const std::string second = rig.send(fetchOf("again.iso"));
         const auto isSecondRunning = [&]
         {
-            return workFor(e, second)["state"].asString() == "running";
+            return workFor(engine, second)["state"].asString() == "running";
         };
 
-        REQUIRE(r.until(e, isSecondRunning));
-        r.job(Op::Stop, second);
+        REQUIRE(rig.until(engine, isSecondRunning));
+        rig.job(Op::Stop, second);
         const auto isSecondGone = [&]
         {
-            return workFor(e, second).isNull();
+            return workFor(engine, second).isNull();
         };
 
-        REQUIRE(r.until(e, isSecondGone));
+        REQUIRE(rig.until(engine, isSecondGone));
         host.stallAfter = 0;
-        UPDRAFT_TRY(r.result(second)["final"].asBool(), 10000);
-        UPDRAFT_COMPARE(r.result(second)["outcome"].asString(), std::string("failed"));
-        UPDRAFT_COMPARE(r.result(second)["code"].asString(), std::string("cancelled"));
+        UPDRAFT_TRY(rig.result(second)["final"].asBool(), 10000);
+        UPDRAFT_COMPARE(rig.result(second)["outcome"].asString(), std::string("failed"));
+        UPDRAFT_COMPARE(rig.result(second)["code"].asString(), std::string("cancelled"));
         REQUIRE(!::updraft::test::File::exists(downloads.filePath("again.iso")));
     }
 
@@ -1704,84 +1716,84 @@ public:
     // is passed over; resumed, it says queued again; stopped, it is removed and ends cancelled.
     void aQueuedInstallReportsPausedAndQueuedAgain()
     {
-        CommandRig r;
-        REQUIRE(r.init());
+        CommandRig rig;
+        REQUIRE(rig.init());
         std::string why;
-        r.f.sectionExtra =
+        rig.f.sectionExtra =
             "  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n";
-        r.f.publish("2.0.0", r.f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
-        r.f.sectionExtra.clear();
-        r.f.publish("3.0.0", r.f.makePackage("3.0.0", { { "app.txt", "three" } }, &why));
-        r.cfg.report.installLogs = true;
-        TestEngine e(r.cfg);
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
-        REQUIRE(e.install("acme-app", "2.0.0", &engineErr)); // takes a few seconds
+        rig.f.publish("2.0.0", rig.f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+        rig.f.sectionExtra.clear();
+        rig.f.publish("3.0.0", rig.f.makePackage("3.0.0", { { "app.txt", "three" } }, &why));
+        rig.cfg.report.installLogs = true;
+        TestEngine engine(rig.cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
+        REQUIRE(engine.install("acme-app", "2.0.0", &engineErr)); // takes a few seconds
         using Op = updraft::fleet::JobControl::Op;
 
-        const std::string install = r.send(installCommand(0, "3.0.0", r.me));
+        const std::string install = rig.send(installCommand(0, "3.0.0", rig.me));
         const auto done = [&]
         {
-            return workFor(e, install)["state"].asString() == "queued";
+            return workFor(engine, install)["state"].asString() == "queued";
         };
 
-        REQUIRE(r.until(e, done));
-        r.job(Op::Pause, install);
+        REQUIRE(rig.until(engine, done));
+        rig.job(Op::Pause, install);
         const auto isInstallPaused = [&]
         {
-            return workFor(e, install)["state"].asString() == "paused";
+            return workFor(engine, install)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, isInstallPaused));
-        UPDRAFT_TRY_COMPARE(r.result(install)["code"].asString(), std::string("paused"), 10000);
-        REQUIRE(!r.result(install)["final"].asBool());
-        r.job(Op::Resume, install);
+        REQUIRE(rig.until(engine, isInstallPaused));
+        UPDRAFT_TRY_COMPARE(rig.result(install)["code"].asString(), std::string("paused"), 10000);
+        REQUIRE(!rig.result(install)["final"].asBool());
+        rig.job(Op::Resume, install);
         const auto isInstallQueued = [&]
         {
-            return workFor(e, install)["state"].asString() == "queued";
+            return workFor(engine, install)["state"].asString() == "queued";
         };
 
-        REQUIRE(r.until(e, isInstallQueued));
-        UPDRAFT_TRY_COMPARE(r.result(install)["code"].asString(), std::string("queued"), 10000);
-        r.job(Op::Stop, install);
+        REQUIRE(rig.until(engine, isInstallQueued));
+        UPDRAFT_TRY_COMPARE(rig.result(install)["code"].asString(), std::string("queued"), 10000);
+        rig.job(Op::Stop, install);
         const auto isInstallGone = [&]
         {
-            return workFor(e, install).isNull();
+            return workFor(engine, install).isNull();
         };
 
-        REQUIRE(r.until(e, isInstallGone));
-        UPDRAFT_TRY(r.result(install)["final"].asBool(), 10000);
-        UPDRAFT_COMPARE(r.result(install)["code"].asString(), std::string("cancelled"));
-        UPDRAFT_TRY(!e.busy(), 30000);
-        UPDRAFT_COMPARE(readAll(r.f.instDir() + "/bin/app.txt"), std::string("two")); // 3.0.0 never ran
+        REQUIRE(rig.until(engine, isInstallGone));
+        UPDRAFT_TRY(rig.result(install)["final"].asBool(), 10000);
+        UPDRAFT_COMPARE(rig.result(install)["code"].asString(), std::string("cancelled"));
+        UPDRAFT_TRY(!engine.busy(), 30000);
+        UPDRAFT_COMPARE(readAll(rig.f.instDir() + "/bin/app.txt"), std::string("two")); // 3.0.0 never ran
     }
 
     // What a signed command wanted, and that it was refused, is written down whatever log.level says.
     void aRefusedCommandIsAlwaysWrittenDown()
     {
-        CommandRig r;
-        REQUIRE(r.init());
-        r.cfg.log.level = AgentConfig{}.log.level;
-        TestEngine e(r.cfg);
+        CommandRig rig;
+        REQUIRE(rig.init());
+        rig.cfg.log.level = AgentConfig{}.log.level;
+        TestEngine engine(rig.cfg);
         std::string err;
-        REQUIRE_MESSAGE(e.start(&err), err);
-        REQUIRE(runUntilIdle(e));
-        auto run = CommandRig::approvedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
+        REQUIRE_MESSAGE(engine.start(&err), err);
+        REQUIRE(runUntilIdle(engine));
+        auto run = CommandRig::approvedFor(0, rig.me, updraft::fleet::CommandAction::RunScript);
         run.script.interpreter = "sh";
         run.script.body = "true\n";
-        const std::string script = r.send(run);
-        auto c = CommandRig::approvedFor(0, r.me, updraft::fleet::CommandAction::Install);
-        c.product = "never-heard";
-        c.version = "1.0.0";
-        const std::string in = r.send(c);
+        const std::string script = rig.send(run);
+        auto approved = CommandRig::approvedFor(0, rig.me, updraft::fleet::CommandAction::Install);
+        approved.product = "never-heard";
+        approved.version = "1.0.0";
+        const std::string in = rig.send(approved);
         const auto done = [&]
         {
-            return r.result(script)["outcome"].asString() == "refused" &&
-                   r.result(in)["outcome"].asString() == "refused";
+            return rig.result(script)["outcome"].asString() == "refused" &&
+                   rig.result(in)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, done));
-        const std::string all = e.history(100).dump();
+        REQUIRE(rig.until(engine, done));
+        const std::string all = engine.history(100).dump();
         REQUIRE_MESSAGE((::updraft::base::Text::contains(all, script + " (run-script) approved by Pat: refused") &&
                          ::updraft::base::Text::contains(all, in)),
                         all);
@@ -1793,111 +1805,111 @@ public:
     // again is a command, too.
     void aSignedInstallRightAfterPublishing()
     {
-        CommandRig r;
-        REQUIRE(r.init());
-        r.cfg.products.clear();
-        TestEngine e(r.cfg);
+        CommandRig rig;
+        REQUIRE(rig.init());
+        rig.cfg.products.clear();
+        TestEngine engine(rig.cfg);
         std::string err;
-        REQUIRE_MESSAGE(e.start(&err), err);
-        REQUIRE(runUntilIdle(e));
+        REQUIRE_MESSAGE(engine.start(&err), err);
+        REQUIRE(runUntilIdle(engine));
         const auto change = [](auto& p)
         {
             p.approval = true;
         };
 
-        r.f.offer("acme-app", Fixture::release(),
-                  change); // signed by somebody who may: that is the approval
-        auto c = CommandRig::approvedFor(0, r.me, updraft::fleet::CommandAction::Install);
-        c.product = "acme-app";
-        c.version = "1.0.0";
-        const std::string in = r.send(c);
+        rig.f.offer("acme-app", Fixture::release(),
+                    change); // signed by somebody who may: that is the approval
+        auto approved = CommandRig::approvedFor(0, rig.me, updraft::fleet::CommandAction::Install);
+        approved.product = "acme-app";
+        approved.version = "1.0.0";
+        const std::string in = rig.send(approved);
         REQUIRE(!in.empty());
         const auto done = [&]
         {
-            return r.f.installed(e.db()) == "1.0.0" && !e.busy();
+            return rig.f.installed(engine.db()) == "1.0.0" && !engine.busy();
         };
 
-        REQUIRE(r.until(e, done));
-        REQUIRE(e.chosen().find("acme-app"));
-        CHECK(e.chosen().find("acme-app")->by == Chosen::By::Fleet);
+        REQUIRE(rig.until(engine, done));
+        REQUIRE(engine.chosen().find("acme-app"));
+        CHECK(engine.chosen().find("acme-app")->by == Chosen::By::Fleet);
         const auto isInstalled = [&]
         {
-            return r.result(in)["outcome"].asString() == "applied";
+            return rig.result(in)["outcome"].asString() == "applied";
         };
 
-        REQUIRE(r.until(e, isInstalled));
+        REQUIRE(rig.until(engine, isInstalled));
 
-        c.product = "never-heard";
-        const std::string unknown = r.send(c);
+        approved.product = "never-heard";
+        const std::string unknown = rig.send(approved);
         const auto isUnknownRefused = [&]
         {
-            return r.result(unknown)["outcome"].asString() == "refused";
+            return rig.result(unknown)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, isUnknownRefused));
-        CHECK_EQ(r.result(unknown)["code"].asString(), "no-product");
+        REQUIRE(rig.until(engine, isUnknownRefused));
+        CHECK_EQ(rig.result(unknown)["code"].asString(), "no-product");
 
-        c.action = updraft::fleet::CommandAction::Uninstall;
-        c.product = "acme-app";
-        c.version.clear();
-        const std::string out = r.send(c);
+        approved.action = updraft::fleet::CommandAction::Uninstall;
+        approved.product = "acme-app";
+        approved.version.clear();
+        const std::string out = rig.send(approved);
         REQUIRE(!out.empty());
         const auto isRemoved = [&]
         {
-            return !e.db().product("acme-app") && !e.busy();
+            return !engine.db().product("acme-app") && !engine.busy();
         };
 
-        REQUIRE(r.until(e, isRemoved));
-        CHECK(!::updraft::test::FileInfo::exists(r.f.instDir()));
+        REQUIRE(rig.until(engine, isRemoved));
+        CHECK(!::updraft::test::FileInfo::exists(rig.f.instDir()));
         const auto hasRemovalResult = [&]
         {
-            return !r.result(out).isNull();
+            return !rig.result(out).isNull();
         };
 
-        REQUIRE(r.until(e, hasRemovalResult));
-        const std::string again = r.send(c);
+        REQUIRE(rig.until(engine, hasRemovalResult));
+        const std::string again = rig.send(approved);
         const auto isAgainRefused = [&]
         {
-            return r.result(again)["outcome"].asString() == "refused";
+            return rig.result(again)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, isAgainRefused));
-        CHECK_EQ(r.result(again)["code"].asString(), "not-installed");
+        REQUIRE(rig.until(engine, isAgainRefused));
+        CHECK_EQ(rig.result(again)["code"].asString(), "not-installed");
     }
 
     void anUnreadableSerialRefusesCommands()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
         std::string why;
-        REQUIRE(FleetServerTest::start(s, &err));
-        Fixture f;
-        REQUIRE(f.init());
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.publish("2.0.0", f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        REQUIRE(FleetServerTest::start(server, &err));
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.report.url =
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(server.port()));
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = true;
         const ::updraft::test::Url base(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
-        TestEngine e(cfg);
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
-        REQUIRE(e.db().setSetting("command.serials", "12x"));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
+        TestEngine engine(cfg);
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
+        REQUIRE(engine.db().setSetting("command.serials", "12x"));
         UPDRAFT_COMPARE(Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin",
-                                      f.sign(installCommand(10, "2.0.0", CommandRig::machineHashOf(cfg))))
+                                      fixture.sign(installCommand(10, "2.0.0", CommandRig::machineHashOf(cfg))))
                             .status,
                         200);
-        e.checkNow();
-        REQUIRE(runUntilIdle(e));
+        engine.checkNow();
+        REQUIRE(runUntilIdle(engine));
         UPDRAFT_TRY(
             [&]
             {
-                for (const ::updraft::base::Json& h : e.history(50))
+                for (const ::updraft::base::Json& h : engine.history(50))
                 {
                     if (::updraft::base::Text::contains(h["message"].asString(), "command serial"))
                     {
@@ -1908,80 +1920,80 @@ public:
                 return false;
             }(),
             15000);
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(e.db().setting("command.serials"), std::string("12x"));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(engine.db().setting("command.serials"), std::string("12x"));
     }
 
     void commandsAreIgnoredWhenTheAgentDidNotOptIn()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
         std::string why;
-        REQUIRE(FleetServerTest::start(s, &err));
-        Fixture f;
-        REQUIRE(f.init());
-        f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-        f.publish("2.0.0", f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
-        f.setPolicy(1, "1.0.0");
-        AgentConfig cfg = f.config();
+        REQUIRE(FleetServerTest::start(server, &err));
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+        fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+        fixture.setPolicy(1, "1.0.0");
+        AgentConfig cfg = fixture.config();
         cfg.report.url =
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(server.port()));
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         const ::updraft::test::Url base(
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
         UPDRAFT_COMPARE(Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin",
-                                      f.sign(installCommand(1, "2.0.0", CommandRig::machineHashOf(cfg))))
+                                      fixture.sign(installCommand(1, "2.0.0", CommandRig::machineHashOf(cfg))))
                             .status,
                         200);
-        TestEngine e(cfg); // report.commands is off
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        TestEngine engine(cfg); // report.commands is off
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
     }
 
     void nothingIsQueuedWhenReportingIsOff()
     {
-        Fixture f;
-        REQUIRE(f.init());
+        Fixture fixture;
+        REQUIRE(fixture.init());
         std::string why;
         std::string err;
-        const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
-        f.publish("1.0.0", v1);
-        f.setPolicy(1, "1.0.0");
-        TestEngine e(f.config());
-        REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
-        REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(e.db().pendingReportCount(), 0);
-        REQUIRE(!e.status().contains("reportsQueued"));
+        const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+        fixture.publish("1.0.0", v1);
+        fixture.setPolicy(1, "1.0.0");
+        TestEngine engine(fixture.config());
+        REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(engine.db().pendingReportCount(), 0);
+        REQUIRE(!engine.status().contains("reportsQueued"));
     }
 
     // updraftctl: each packages operation, from push and from a staged rollout, and only one at a time.
     void packagesFromTheCommandLine()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
-        FleetServer s(CommandRig::serverOptions());
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        REQUIRE(writeFile(fixture.root + "/pub.key", ::updraft::base::Crypto::toBase64(fixture.keys.secretKey)));
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
-        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        REQUIRE(FleetServerTest::start(server, &err));
+        const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const auto run = [&](std::vector<std::string> a, const std::vector<std::string>& more)
         {
             a.insert(a.end(), more.begin(), more.end());
-            return ctl(a, &f);
+            return ctl(a, &fixture);
         };
 
         const std::vector<std::string> push
         {
             "fleet", "push", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"), "--key",
-            f.root + "/pub.key", "--all", "--action", "packages"
+            fixture.root + "/pub.key", "--all", "--action", "packages"
         };
 
         const std::vector<std::string> create
         {
             "fleet", "rollout", "create", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"),
-            "--dir", f.root + "/plans"
+            "--dir", fixture.root + "/plans"
         };
 
         const std::vector<std::pair<std::vector<std::string>, std::string>> ways =
@@ -2034,8 +2046,8 @@ public:
 
         for (const auto& [options, subject] : ways)
         {
-            auto r = run(push, options);
-            REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
+            auto result = run(push, options);
+            REQUIRE_MESSAGE(result.first == 0, result.second.c_str());
             const auto queued =
                 Http::request("GET", ::updraft::test::Url(base + "/admin/commands"), "admin").body["commands"];
             bool found = false;
@@ -2046,8 +2058,8 @@ public:
             }
 
             REQUIRE_MESSAGE(found, subject);
-            r = run(create, options);
-            REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
+            result = run(create, options);
+            REQUIRE_MESSAGE(result.first == 0, result.second.c_str());
         }
 
         for (const auto& bad :
@@ -2072,13 +2084,13 @@ public:
     // back until it is taken.
     void snapshotsFromTheCommandLine()
     {
-        Fixture f;
-        REQUIRE(f.init());
-        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
-        FleetServer s(CommandRig::serverOptions());
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        REQUIRE(writeFile(fixture.root + "/pub.key", ::updraft::base::Crypto::toBase64(fixture.keys.secretKey)));
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
-        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        REQUIRE(FleetServerTest::start(server, &err));
+        const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const std::string host(32, 'a');
         const auto queued = [&]
         {
@@ -2087,14 +2099,14 @@ public:
 
         const auto push = [&](std::vector<std::string> more)
         {
-            std::vector<std::string> a
+            std::vector<std::string> list
             {
                 "fleet", "push", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"), "--key",
-                f.root + "/pub.key"
+                fixture.root + "/pub.key"
             };
 
-            a.insert(a.end(), more.begin(), more.end());
-            return a;
+            list.insert(list.end(), more.begin(), more.end());
+            return list;
         };
 
         const auto has = [](const std::pair<int, std::string>& r, const std::string& part)
@@ -2113,41 +2125,42 @@ public:
             return a;
         };
 
-        auto r = ctl(push(revert), &f); // no terminal to ask at: a no
-        UPDRAFT_COMPARE(r.first, 2);
-        has(r, "Everything that happened in lab01 since the snapshot before-2 was taken is lost for good");
-        has(r, "not confirmed: nothing was approved or sent");
-        UPDRAFT_COMPARE(ctl(push(with(revert, { "--confirm", "before-3" })), &f).first, 2);
-        UPDRAFT_COMPARE(ctl(push(with(revert, { "--dry-run" })), &f).first, 2); // a printed command can be sent too
-        const std::string file = f.root + "/revert.json";
+        auto result = ctl(push(revert), &fixture); // no terminal to ask at: a no
+        UPDRAFT_COMPARE(result.first, 2);
+        has(result, "Everything that happened in lab01 since the snapshot before-2 was taken is lost for good");
+        has(result, "not confirmed: nothing was approved or sent");
+        UPDRAFT_COMPARE(ctl(push(with(revert, { "--confirm", "before-3" })), &fixture).first, 2);
+        UPDRAFT_COMPARE(ctl(push(with(revert, { "--dry-run" })), &fixture).first,
+                        2); // a printed command can be sent too
+        const std::string file = fixture.root + "/revert.json";
         writeFile(file, R"({"vms":[{"op":"revert","name":"lab01","snapshot":"before-2"}]})");
-        UPDRAFT_COMPARE(ctl(push({ "--machine", host, "--action", "vm", "--vms", file }), &f).first, 2);
-        has(ctl(push({ "--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01" }), &f),
+        UPDRAFT_COMPARE(ctl(push({ "--machine", host, "--action", "vm", "--vms", file }), &fixture).first, 2);
+        has(ctl(push({ "--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01" }), &fixture),
             "--snapshot NAME goes with");
         has(ctl(push({ "--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01", "--snapshot", "A b" }),
-                &f),
+                &fixture),
             ".snapshot must be");
         has(ctl(push(
         {
             "--all", "--action", "install", "--product", "app", "--version", "2.0.0", "--snapshot-first", "s1",
             "--snapshot-vm", "lab01"
         }),
-                &f),
+                &fixture),
             "--vm-host ID");
         has(ctl(push(
                     { "--machine", host, "--action", "check-now", "--snapshot-first", "s1", "--snapshot-vm", "lab01" }),
-                &f),
+                &fixture),
             "changes something");
         has(ctl(push(
         {
             "--machine", host, "--action", "install", "--product", "app", "--version", "x", "--snapshot-first", "s1",
             "--snapshot-vm", "lab01"
         }),
-                &f),
+                &fixture),
             "Enter a version");
         UPDRAFT_COMPARE(queued().size(), std::size_t(0));
-        r = ctl(push(with(revert, { "--confirm", "before-2" })), &f);
-        REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
+        result = ctl(push(with(revert, { "--confirm", "before-2" })), &fixture);
+        REQUIRE_MESSAGE(result.first == 0, result.second.c_str());
         UPDRAFT_COMPARE(queued()[std::size_t(0)]["subject"].asString(), std::string("revert lab01 to before-2"));
         const auto until = ::updraft::base::Time::parseIso(queued()[std::size_t(0)]["expires"].asString());
         REQUIRE((until && *until < ::updraft::base::Time::now() + std::chrono::minutes(61))); // not a day later
@@ -2158,10 +2171,10 @@ public:
             "lab", "--dry-run"
         };
 
-        r = ctl(push(with(copy, { "--as", "lab02", "--as", "lab03" })), &f);
-        REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
-        const auto printed = ::updraft::base::Json::parse(r.second.substr(r.second.find('{')));
-        REQUIRE_MESSAGE(printed, r.second);
+        result = ctl(push(with(copy, { "--as", "lab02", "--as", "lab03" })), &fixture);
+        REQUIRE_MESSAGE(result.first == 0, result.second.c_str());
+        const auto printed = ::updraft::base::Json::parse(result.second.substr(result.second.find('{')));
+        REQUIRE_MESSAGE(printed, result.second);
 
         const std::string command =
             ::updraft::base::Crypto::fromBase64Up((*printed)["payload"].asString(), 1 << 16).value_or("");
@@ -2170,8 +2183,8 @@ public:
             REQUIRE_MESSAGE(::updraft::base::Text::contains(command, part), command);
         }
 
-        has(ctl(push(copy), &f), "--op copy needs");
-        has(ctl(push(with(copy, { "--as", "lab01" })), &f), "is the new VM itself");
+        has(ctl(push(copy), &fixture), "--op copy needs");
+        has(ctl(push(with(copy, { "--as", "lab01" })), &fixture), "is the new VM itself");
 
         // the agents' side: each new command answered once, as `answers` says for its action
         std::map<std::string, std::string> answers;
@@ -2218,10 +2231,10 @@ public:
             }
         };
 
-        r = ctlWith(push(install), f, agent);
-        UPDRAFT_COMPARE(r.first, 1);
-        has(r, "the push was not sent");
-        has(r, "snapshots work on VMware Fusion and libvirt only");
+        result = ctlWith(push(install), fixture, agent);
+        UPDRAFT_COMPARE(result.first, 1);
+        has(result, "the push was not sent");
+        has(result, "snapshots work on VMware Fusion and libvirt only");
         UPDRAFT_COMPARE(order, (std::vector<std::string>{ "vm" }));
         order.clear();
 
@@ -2237,23 +2250,23 @@ public:
             }
         };
 
-        r = ctlWith(push(install), f, agent);
-        UPDRAFT_COMPARE(r.first, 1);
+        result = ctlWith(push(install), fixture, agent);
+        UPDRAFT_COMPARE(result.first, 1);
         UPDRAFT_COMPARE(order, (std::vector<std::string>{ "vm", "install" }));
-        has(r, "the push did not succeed. Next step, to go back to the snapshot:");
-        has(r, " --machine '" + host + "' --action vm --op revert --vm lab01 --snapshot s1");
-        REQUIRE(!::updraft::base::Text::contains(r.second, "--token")); // the token is not printed
+        has(result, "the push did not succeed. Next step, to go back to the snapshot:");
+        has(result, " --machine '" + host + "' --action vm --op revert --vm lab01 --snapshot s1");
+        REQUIRE(!::updraft::base::Text::contains(result.second, "--token")); // the token is not printed
         // accepted, and a result nobody has: neither is called a failure
         answers["install"] = R"("outcome":"applied","code":"","final":true)";
-        r = ctlWith(push(install), f, agent);
-        UPDRAFT_COMPARE(r.first, 0);
-        has(r, "if it turns out badly, go back");
+        result = ctlWith(push(install), fixture, agent);
+        UPDRAFT_COMPARE(result.first, 0);
+        has(result, "if it turns out badly, go back");
         std::vector<std::string> everyone = install;
         everyone.erase(everyone.begin(), everyone.begin() + 2);
         everyone.push_back("--all");
-        r = ctlWith(push(everyone), f, agent);
-        UPDRAFT_COMPARE(r.first, 0);
-        has(r, "the result of the push is not known yet: look at it first");
+        result = ctlWith(push(everyone), fixture, agent);
+        UPDRAFT_COMPARE(result.first, 0);
+        has(result, "the result of the push is not known yet: look at it first");
         agent(); // that one is not waited for, so it may still be open here
         answers["install"] = R"("outcome":"applied","code":"","final":false)";
         const auto held = [&]
@@ -2275,10 +2288,10 @@ public:
         };
 
         UPDRAFT_COMPARE(order.size(), std::size_t(6));
-        r = ctlWith(push(install), f, held);
-        UPDRAFT_COMPARE(r.first, 1);
-        has(r, "is not known: updraftctl fleet output --command");
-        REQUIRE_MESSAGE(!::updraft::base::Text::contains(r.second, "did not succeed"), r.second.c_str());
+        result = ctlWith(push(install), fixture, held);
+        UPDRAFT_COMPARE(result.first, 1);
+        has(result, "is not known: updraftctl fleet output --command");
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(result.second, "did not succeed"), result.second.c_str());
         const auto now = queued();
         UPDRAFT_COMPARE(now.size(), std::size_t(10)); // and nothing went back by itself
         UPDRAFT_COMPARE(now[std::size_t(1)]["subject"].asString(), std::string("snapshot lab01 as s1"));
@@ -2287,11 +2300,11 @@ public:
 
     void fleetStatusAndRolloutWarning()
     {
-        FleetServer s(CommandRig::serverOptions());
+        FleetServer server(CommandRig::serverOptions());
         std::string err;
-        REQUIRE(FleetServerTest::start(s, &err));
+        REQUIRE(FleetServerTest::start(server, &err));
         const std::string base =
-            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port()));
+            ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port()));
 
         for (int i = 0; i < 10; ++i)
         {
@@ -2310,40 +2323,43 @@ public:
                 std::int64_t(1));
         }
 
-        auto r = ctl({ "fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("admin") });
-        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.second, "acme-app: 10 machine(s)"), (r.second).c_str());
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "2.0.0 ×8") &&
-                         ::updraft::base::Text::contains(r.second, "1.0.0 ×2")),
-                        (r.second).c_str());
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "newest 2.0.0: 10 attempt(s), 2 failed (20%)") &&
-                         ::updraft::base::Text::contains(r.second, "consider pausing")),
-                        (r.second).c_str());
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.second, "2.0.0 download ×2"), (r.second).c_str());
-        r = ctl({ "fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("nope") });
-        REQUIRE((r.first != 0 && ::updraft::base::Text::contains(r.second, "refused the token")));
+        auto result = ctl({ "fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("admin") });
+        REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(result.second, "acme-app: 10 machine(s)"),
+                        (result.second).c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(result.second, "2.0.0 ×8") &&
+                         ::updraft::base::Text::contains(result.second, "1.0.0 ×2")),
+                        (result.second).c_str());
+        REQUIRE_MESSAGE(
+            (::updraft::base::Text::contains(result.second, "newest 2.0.0: 10 attempt(s), 2 failed (20%)") &&
+             ::updraft::base::Text::contains(result.second, "consider pausing")),
+            (result.second).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(result.second, "2.0.0 download ×2"), (result.second).c_str());
+        result = ctl({ "fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("nope") });
+        REQUIRE((result.first != 0 && ::updraft::base::Text::contains(result.second, "refused the token")));
 
         // policy rollout checks the fleet first and warns (it still writes the policy: the publisher decides)
-        Fixture f;
-        REQUIRE(f.init());
-        REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
-        const std::string policy = f.root + "/channels.json";
-        r = ctl(
+        Fixture fixture;
+        REQUIRE(fixture.init());
+        REQUIRE(writeFile(fixture.root + "/pub.key", ::updraft::base::Crypto::toBase64(fixture.keys.secretKey)));
+        const std::string policy = fixture.root + "/channels.json";
+        result = ctl(
         {
-            "policy", "promote", "acme-app", "2.0.0", "--file", policy, "--rollout", "10", "--key", f.root + "/pub.key"
+            "policy", "promote", "acme-app", "2.0.0", "--file", policy, "--rollout", "10", "--key",
+            fixture.root + "/pub.key"
         },
-                &f);
-        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
-        r = ctl(
+                     &fixture);
+        REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
+        result = ctl(
         {
-            "policy", "rollout", "acme-app", "50", "--file", policy, "--key", f.root + "/pub.key", "--fleet-server",
-            base, "--fleet-token-file", ::updraft::test::tokenFile("admin")
+            "policy", "rollout", "acme-app", "50", "--file", policy, "--key", fixture.root + "/pub.key",
+            "--fleet-server", base, "--fleet-token-file", ::updraft::test::tokenFile("admin")
         },
-                &f);
-        REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "warning: acme-app newest 2.0.0") &&
-                         ::updraft::base::Text::contains(r.second, "20%")),
-                        (r.second).c_str());
+                     &fixture);
+        REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(result.second, "warning: acme-app newest 2.0.0") &&
+                         ::updraft::base::Text::contains(result.second, "20%")),
+                        (result.second).c_str());
         REQUIRE((::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\": 50") ||
                  ::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\":50")));
     }

@@ -67,19 +67,19 @@ public:
 private:
     void walk(const std::filesystem::path& dir, const std::vector<std::string>& names, int filters, int flags)
     {
-        std::error_code e;
-        for (const auto& d : std::filesystem::directory_iterator(dir, e))
+        std::error_code error;
+        for (const auto& d : std::filesystem::directory_iterator(dir, error))
         {
             const std::string name = Path::text(d.path().filename());
             const bool hidden = !name.empty() && name[0] == '.';
-            const bool isDir = d.is_directory(e);
+            const bool isDir = d.is_directory(error);
 
             if (wanted(d, name, hidden, isDir, names, filters))
             {
                 m_all.push_back(Path::text(d.path()));
             }
 
-            const bool follow = !d.is_symlink(e) || (flags & FollowSymlinks);
+            const bool follow = !d.is_symlink(error) || (flags & FollowSymlinks);
             if (isDir && follow && (flags & Subdirectories) && (!hidden || (filters & Dir::Hidden)))
             {
                 walk(d.path(), names, filters, flags);
@@ -95,14 +95,14 @@ private:
             return matches(name, names);
         }
 
-        std::error_code e;
+        std::error_code error;
 
         if (hidden && !(filters & Dir::Hidden))
         {
             return false;
         }
 
-        const bool isFile = d.is_regular_file(e);
+        const bool isFile = d.is_regular_file(error);
         if (isDir ? !(filters & Dir::Dirs) : isFile ? !(filters & Dir::Files) : !(filters & Dir::System))
         {
             return false;

@@ -13,19 +13,19 @@ using base::Text;
 
 Json SettingsKeeper::toJson(const Set& s)
 {
-    Json o = Json::Object{};
+    Json object = Json::Object{};
 
     for (const auto& [part, held] : s)
     {
-        o.set(SettingsSchema::partName(part), Json().set("serial", held.serial).set("settings", held.settings));
+        object.set(SettingsSchema::partName(part), Json().set("serial", held.serial).set("settings", held.settings));
     }
 
-    return o;
+    return object;
 }
 
 SettingsKeeper::Set SettingsKeeper::fromJson(const Json& o)
 {
-    Set s;
+    Set set;
 
     for (const Part p : SettingsSchema::parts())
     {
@@ -33,31 +33,31 @@ SettingsKeeper::Set SettingsKeeper::fromJson(const Json& o)
         const auto serial = one["serial"].integer();
         if (serial && SettingsSchema::problem(one["settings"], p).empty())
         {
-            s[p] = { *serial, one["settings"] };
+            set[p] = { *serial, one["settings"] };
         }
     }
 
-    return s;
+    return set;
 }
 
 SettingsKeeper SettingsKeeper::parse(std::string_view text)
 {
-    SettingsKeeper k;
-    const Json o = Json::parse(text).value_or(Json());
-    k.m_now = fromJson(o["now"]);
-    k.m_before = fromJson(o["before"]);
-    k.m_trial = o["trial"].asBool();
-    k.m_starts = int(o["starts"].asInt());
+    SettingsKeeper keeper;
+    const Json parsed = Json::parse(text).value_or(Json());
+    keeper.m_now = fromJson(parsed["now"]);
+    keeper.m_before = fromJson(parsed["before"]);
+    keeper.m_trial = parsed["trial"].asBool();
+    keeper.m_starts = int(parsed["starts"].asInt());
 
     for (const Part p : SettingsSchema::parts())
     {
-        if (const Json& r = o["refused"][SettingsSchema::partName(p)]; r.isObject())
+        if (const Json& one = parsed["refused"][SettingsSchema::partName(p)]; one.isObject())
         {
-            k.m_refused[p] = { r["serial"].asInt(), r["why"].asString(), int(r["tries"].asInt()) };
+            keeper.m_refused[p] = { one["serial"].asInt(), one["why"].asString(), int(one["tries"].asInt()) };
         }
     }
 
-    return k;
+    return keeper;
 }
 
 std::string SettingsKeeper::dump() const
@@ -194,7 +194,7 @@ void SettingsKeeper::refuse(const SettingsFile& f, const std::string& why)
 SettingsKeeper::Taken SettingsKeeper::take(const Json& files, const Trust& trust, std::string_view machine,
                                            base::TimePoint now, const Works& works)
 {
-    Taken t;
+    Taken taken;
 
     if (files.size() > SettingsSchema::parts().size())
     {
@@ -204,36 +204,36 @@ SettingsKeeper::Taken SettingsKeeper::take(const Json& files, const Trust& trust
     for (const Json& one : files.array())
     {
         std::string why;
-        const auto f =
+        const auto opened =
             SettingsFile::open(one["file"].asString(), one["signature"].asString(), trust, machine, now, &why);
 
-        if (!f)
+        if (!opened)
         {
-            t.trouble.push_back("ignored settings from the fleet server: " + why);
+            taken.trouble.push_back("ignored settings from the fleet server: " + why);
             continue;
         } // whose they are is unknown: nothing to refuse
 
         SettingsKeeper with = *this;
 
-        if (!with.offer(*f))
+        if (!with.offer(*opened))
         {
             continue;
         }
 
-        const bool software = f->part == Part::Software; // it counts at once, and is nothing of the settings file
+        const bool software = opened->part == Part::Software; // it counts at once, and is nothing of the settings file
 
         if (!software && !works(with, &why))
         {
-            t.trouble.push_back("the fleet's settings can't be used here: " + why);
-            refuse(*f, why);
+            taken.trouble.push_back("the fleet's settings can't be used here: " + why);
+            refuse(*opened, why);
             continue;
         }
 
         *this = std::move(with);
-        t.restart = t.restart || !software;
+        taken.restart = taken.restart || !software;
     }
 
-    return t;
+    return taken;
 }
 
 bool SettingsKeeper::started()
@@ -279,8 +279,8 @@ bool SettingsKeeper::undo(const std::string& why)
             continue;
         }
 
-        Refused& r = m_refused[part];
-        r = { held.serial, Text::leftUtf16(why, 200), r.serial == held.serial ? r.tries + 1 : 1 };
+        Refused& refused = m_refused[part];
+        refused = { held.serial, Text::leftUtf16(why, 200), refused.serial == held.serial ? refused.tries + 1 : 1 };
     }
 
     m_now = std::exchange(m_before, {});
@@ -297,14 +297,14 @@ std::int64_t SettingsKeeper::serial(Part part) const
 
 Json SettingsKeeper::seen(const std::vector<std::string>& locks) const
 {
-    Json o = Json()
-                 .set("everyday", serial(Part::Everyday))
-                 .set("protected", serial(Part::Protected))
-                 .set("software", serial(Part::Software));
+    Json json = Json()
+                    .set("everyday", serial(Part::Everyday))
+                    .set("protected", serial(Part::Protected))
+                    .set("software", serial(Part::Software));
 
     if (m_trial)
     {
-        o.set("trial", true);
+        json.set("trial", true);
     }
 
     Json refused = Json::Object{};
@@ -317,7 +317,7 @@ Json SettingsKeeper::seen(const std::vector<std::string>& locks) const
 
     if (refused.size() > 0)
     {
-        o.set("refused", refused);
+        json.set("refused", refused);
     }
 
     if (!locks.empty())
@@ -329,10 +329,10 @@ Json SettingsKeeper::seen(const std::vector<std::string>& locks) const
             list.push(l);
         }
 
-        o.set("locks", list);
+        json.set("locks", list);
     }
 
-    return o;
+    return json;
 }
 
 } // namespace updraft

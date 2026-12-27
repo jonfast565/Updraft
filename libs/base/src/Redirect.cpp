@@ -7,12 +7,12 @@ namespace updraft::base
 
 Redirect::Decision Redirect::check(std::string_view origin, std::string_view from, std::string_view location)
 {
-    Decision d;
+    Decision decision;
 
     if (location.empty())
     {
-        d.reason = "redirect without Location";
-        return d;
+        decision.reason = "redirect without Location";
+        return decision;
     }
 
     const auto fromUrl = Url::parse(from);
@@ -20,21 +20,21 @@ Redirect::Decision Redirect::check(std::string_view origin, std::string_view fro
 
     if (!target || target->host().empty() || (target->scheme() != "http" && target->scheme() != "https"))
     {
-        d.reason = "refusing redirect to " + std::string(location);
-        return d;
+        decision.reason = "refusing redirect to " + std::string(location);
+        return decision;
     }
 
     if (fromUrl->scheme() == "https" && target->scheme() != "https")
     {
-        d.reason = "refusing https -> http downgrade";
-        return d;
+        decision.reason = "refusing https -> http downgrade";
+        return decision;
     }
 
     const auto originUrl = Url::parse(origin);
-    d.allowed = true;
-    d.target = target->toString();
-    d.stripAuth = !originUrl || !Url::sameOrigin(*originUrl, *target);
-    return d;
+    decision.allowed = true;
+    decision.target = target->toString();
+    decision.stripAuth = !originUrl || !Url::sameOrigin(*originUrl, *target);
+    return decision;
 }
 
 } // namespace updraft::base

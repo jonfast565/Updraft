@@ -109,7 +109,7 @@ int main(int argc, char** argv)
     };
 
     SetupSession session(opt);
-    std::string e;
+    std::string text;
     // Preparing a large package (copy, hash, unpack) takes a while before anything else can be shown.
     std::unique_ptr<base::ConsoleProgress> prepBar;
 
@@ -149,28 +149,28 @@ int main(int argc, char** argv)
             return fail("--uninstall needs the installation directory", Usage);
         }
 
-        if (!session.loadInstalled(opt.uninstallDir, &e))
+        if (!session.loadInstalled(opt.uninstallDir, &text))
         {
-            return fail(e, Failed);
+            return fail(text, Failed);
         }
     }
     else if (modify || repair)
     {
         if (!session.loadForMaintenance(modify ? opt.modifyDir : opt.repairDir,
                                         modify ? SetupSession::Maintenance::Modify : SetupSession::Maintenance::Repair,
-                                        &e))
+                                        &text))
         {
             prepBar.reset();
-            return fail(e, Failed);
+            return fail(text, Failed);
         }
     }
-    else if (!session.load(&e))
+    else if (!session.load(&text))
     {
         prepBar.reset();
 #ifndef UPDRAFT_SETUP_CLI_ONLY
         preparing.reset();
 #endif
-        return fail(e, Failed);
+        return fail(text, Failed);
     }
 
     if (prepBar)
@@ -216,31 +216,31 @@ int main(int argc, char** argv)
                        : repair      ? "Repairing"
                                      : "Installing",
                        opt.verbose, redactLine);
-        const uds::RunResult r = opt.uninstall ? session.uninstall(&host) : session.install(&host);
+        const uds::RunResult result = opt.uninstall ? session.uninstall(&host) : session.install(&host);
 
-        if (r.ok)
+        if (result.ok)
         {
             bar.finish();
         }
 
         if (opt.verbose)
         {
-            for (const std::string& l : LoggingHost::resultLines(r, opt.uninstall))
+            for (const std::string& l : LoggingHost::resultLines(result, opt.uninstall))
             {
                 err << session.redact(l) << '\n';
             }
         }
 
-        for (const std::string& w : r.warnings)
+        for (const std::string& w : result.warnings)
         {
             err << "warning: " << session.redact(w) << '\n';
         }
 
-        if (!r.ok)
+        if (!result.ok)
         {
-            err << "updraft-setup: " << (r.cancelled ? std::string("cancelled") : session.redact(r.error))
-                << (r.rolledBack ? " (rolled back)" : "") << '\n';
-            return r.cancelled                    ? Cancelled
+            err << "updraft-setup: " << (result.cancelled ? std::string("cancelled") : session.redact(result.error))
+                << (result.rolledBack ? " (rolled back)" : "") << '\n';
+            return result.cancelled               ? Cancelled
                    : session.activationFailed()   ? ActivationFailed
                    : session.requirementsFailed() ? RequirementsNotMet
                                                   : Failed;

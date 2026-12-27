@@ -95,27 +95,28 @@ Program compileFor(const std::string& bundleId, const std::string& product)
         std::string("Product \"%1\"\nName \"%1\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
                     "  RegisterFileAssoc \".%2\" \"$INSTDIR/Test.app\" /bundleid %3 /default\nSectionEnd\n"),
         { product, kExt, bundleId });
-    CompileOptions o;
-    o.target = *Target::parse("macos-arm64");
-    const auto r = compileSource("native.uds", src, o);
+    CompileOptions options;
+    options.target = *Target::parse("macos-arm64");
+    const auto compiled = compileSource("native.uds", src, options);
 
-    if (!r.ok())
+    if (!compiled.ok())
     {
-        ::updraft::test::Log::warning() << (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString());
+        ::updraft::test::Log::warning() << (compiled.diagnostics.empty() ? std::string()
+                                                                         : compiled.diagnostics.front().toString());
         return {};
     }
 
-    return *r.program;
+    return *compiled.program;
 }
 
 RunOptions hostOptions(const std::string& instDir, const std::string& work)
 {
-    RunOptions o;
-    o.system = SystemContext::host(); // the real system: no sandbox
-    o.instDir = std::string(instDir);
-    o.backupDir = std::string(work + "/backup");
-    o.allowForeignTarget = true; // an x64 Mac runs the arm64-targeted script just as well here
-    return o;
+    RunOptions options;
+    options.system = SystemContext::host(); // the real system: no sandbox
+    options.instDir = std::string(instDir);
+    options.backupDir = std::string(work + "/backup");
+    options.allowForeignTarget = true; // an x64 Mac runs the arm64-targeted script just as well here
+    return options;
 }
 
 }
@@ -154,18 +155,18 @@ public:
         REQUIRE(makeApp(dirB + "/Test.app", idB));
         ::updraft::test::ListOps::append(m_apps, { dirA + "/Test.app", dirB + "/Test.app" });
 
-        const Program a = compileFor(idA, "nativea");
-        const Program b = compileFor(idB, "nativeb");
-        const RunResult ra = Interpreter::run(a, hostOptions(dirA, m_dir.filePath("wa")));
+        const Program program = compileFor(idA, "nativea");
+        const Program compiled = compileFor(idB, "nativeb");
+        const RunResult ra = Interpreter::run(program, hostOptions(dirA, m_dir.filePath("wa")));
         REQUIRE_MESSAGE(ra.ok, ra.error.c_str());
         UPDRAFT_TRY_COMPARE(currentHandler(), idA, kConfirmMs);
 
-        const RunResult rb = Interpreter::run(b, hostOptions(dirB, m_dir.filePath("wb")));
+        const RunResult rb = Interpreter::run(compiled, hostOptions(dirB, m_dir.filePath("wb")));
         REQUIRE_MESSAGE(rb.ok, rb.error.c_str());
         UPDRAFT_TRY_COMPARE(currentHandler(), idB, kConfirmMs);
 
         // removing B gives the type back to A, the handler before it
-        const RunResult ub = Interpreter::uninstall(b, rb.installLog, hostOptions(dirB, m_dir.filePath("wb2")));
+        const RunResult ub = Interpreter::uninstall(compiled, rb.installLog, hostOptions(dirB, m_dir.filePath("wb2")));
         REQUIRE_MESSAGE(ub.ok, ub.error.c_str());
 
         for (const std::string& w : ub.warnings)
@@ -174,7 +175,7 @@ public:
         }
 
         UPDRAFT_TRY_COMPARE(currentHandler(), idA, kConfirmMs);
-        const RunResult ua = Interpreter::uninstall(a, ra.installLog, hostOptions(dirA, m_dir.filePath("wa2")));
+        const RunResult ua = Interpreter::uninstall(program, ra.installLog, hostOptions(dirA, m_dir.filePath("wa2")));
         REQUIRE_MESSAGE(ua.ok, ua.error.c_str());
     }
 

@@ -109,8 +109,8 @@ void MachinesModel::forget()
 // All a search looks at but the time since the last report, which passes by itself.
 QString MachinesModel::searched(int row) const
 {
-    const QJsonObject m = machineAt(row);
-    QString& text = m_texts[m.value(u"id").toString()];
+    const QJsonObject machine = machineAt(row);
+    QString& text = m_texts[machine.value(u"id").toString()];
 
     if (!text.isEmpty())
     {
@@ -121,10 +121,11 @@ QString MachinesModel::searched(int row) const
 
     for (const int c : { Name, Status, Platform, Groups, Tags, Software, Compliance })
     {
-        all << display(m, c);
+        all << display(machine, c);
     }
 
-    all << ui_style::ComputerWords::searched(m.value(u"computer").toObject()) << m.value(u"note").toString();
+    all << ui_style::ComputerWords::searched(machine.value(u"computer").toObject())
+        << machine.value(u"note").toString();
     return text = all.join(u'\n').toLower();
 }
 
@@ -132,9 +133,9 @@ QString MachinesModel::displayName(const QJsonObject& m)
 {
     for (const char* key : { "label", "hostname" })
     {
-        if (const QString v = m.value(QLatin1String(key)).toString(); !v.isEmpty())
+        if (const QString text = m.value(QLatin1String(key)).toString(); !text.isEmpty())
         {
-            return v;
+            return text;
         }
     }
 
@@ -148,24 +149,24 @@ QString MachinesModel::relativeTime(const QDateTime& when, const QDateTime& now)
         return QStringLiteral("Never");
     }
 
-    const qint64 s = when.secsTo(now);
+    const qint64 secs = when.secsTo(now);
 
-    if (s < 45)
+    if (secs < 45)
     {
         return QStringLiteral("Just now");
     }
 
-    if (s < 3600)
+    if (secs < 3600)
     {
-        return QStringLiteral("%1 min ago").arg(qMax<qint64>(1, s / 60));
+        return QStringLiteral("%1 min ago").arg(qMax<qint64>(1, secs / 60));
     }
 
-    if (s < 86400)
+    if (secs < 86400)
     {
-        return QStringLiteral("%1 h ago").arg(s / 3600);
+        return QStringLiteral("%1 h ago").arg(secs / 3600);
     }
 
-    return QStringLiteral("%1 d ago").arg(s / 86400);
+    return QStringLiteral("%1 d ago").arg(secs / 86400);
 }
 
 QString MachinesModel::seenAt(const QJsonObject& m)
@@ -180,10 +181,10 @@ QString MachinesModel::softwareText(const QJsonObject& m)
 
     for (const QJsonValue& p : m.value(u"products").toArray())
     {
-        const QJsonObject o = p.toObject();
-        const QString v = o.value(u"installed").toString();
-        parts << (v.isEmpty() ? o.value(u"product").toString()
-                              : QStringLiteral("%1 %2").arg(o.value(u"product").toString(), v));
+        const QJsonObject object = p.toObject();
+        const QString value = object.value(u"installed").toString();
+        parts << (value.isEmpty() ? object.value(u"product").toString()
+                                  : QStringLiteral("%1 %2").arg(object.value(u"product").toString(), value));
     }
 
     return parts.isEmpty() ? QStringLiteral("None reported") : parts.join(QStringLiteral(", "));
@@ -191,20 +192,20 @@ QString MachinesModel::softwareText(const QJsonObject& m)
 
 QString MachinesModel::complianceText(const QJsonObject& m)
 {
-    const QJsonObject c = m.value(u"compliance").toObject();
-    const double rate = c.value(u"rate").toDouble(-1);
+    const QJsonObject object = m.value(u"compliance").toObject();
+    const double rate = object.value(u"rate").toDouble(-1);
 
     if (rate < 0)
     {
         return QStringLiteral("No rules");
     }
 
-    if (c.value(u"fail").toInt() == 0 && c.value(u"unknown").toInt() > 0)
+    if (object.value(u"fail").toInt() == 0 && object.value(u"unknown").toInt() > 0)
     {
         return QStringLiteral("Unknown");
     }
 
-    if (c.value(u"fail").toInt() == 0 && c.value(u"excepted").toInt() > 0)
+    if (object.value(u"fail").toInt() == 0 && object.value(u"excepted").toInt() > 0)
     {
         return QStringLiteral("Excepted");
     }
@@ -234,24 +235,24 @@ Tone MachinesModel::presenceTone(const QString& p)
 
 Tone MachinesModel::complianceTone(const QJsonObject& m)
 {
-    const QJsonObject c = m.value(u"compliance").toObject();
+    const QJsonObject object = m.value(u"compliance").toObject();
 
-    if (c.value(u"rate").toDouble(-1) < 0)
+    if (object.value(u"rate").toDouble(-1) < 0)
     {
         return Tone::None;
     }
 
-    if (c.value(u"fail").toInt() > 0)
+    if (object.value(u"fail").toInt() > 0)
     {
         return Tone::Danger;
     }
 
-    if (c.value(u"unknown").toInt() > 0)
+    if (object.value(u"unknown").toInt() > 0)
     {
         return Tone::Warning;
     }
 
-    return c.value(u"excepted").toInt() > 0 ? Tone::Neutral : Tone::Success; // allowed is not compliant
+    return object.value(u"excepted").toInt() > 0 ? Tone::Neutral : Tone::Success; // allowed is not compliant
 }
 
 QString MachinesModel::display(const QJsonObject& m, int column) const
@@ -266,19 +267,19 @@ QString MachinesModel::display(const QJsonObject& m, int column) const
         return m.value(u"platform").toString();
     case Groups:
     {
-        QStringList g;
+        QStringList texts;
 
         for (const QJsonValue& v : m.value(u"host_groups").toArray())
         {
-            g << v.toString();
+            texts << v.toString();
         }
 
-        return g.join(QStringLiteral(", "));
+        return texts.join(QStringLiteral(", "));
     }
     case Tags:
     {
-        const QStringList t = m.value(u"tags").toVariant().toStringList();
-        return (m_tagNames ? m_tagNames(t) : t).join(QStringLiteral(", "));
+        const QStringList texts = m.value(u"tags").toVariant().toStringList();
+        return (m_tagNames ? m_tagNames(texts) : texts).join(QStringLiteral(", "));
     }
     case Software:
         return softwareText(m);
@@ -309,79 +310,79 @@ QVariant MachinesModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    const QJsonObject m = m_rows[index.row()].toObject();
+    const QJsonObject one = m_rows[index.row()].toObject();
     switch (role)
     {
     case Qt::DisplayRole:
-        return display(m, index.column());
+        return display(one, index.column());
     case Qt::ToolTipRole:
         if (index.column() == LastSeen)
         {
-            return m.value(u"last_seen").toString();
+            return one.value(u"last_seen").toString();
         }
 
         if (index.column() == Name)
         {
-            return m.value(u"id").toString();
+            return one.value(u"id").toString();
         }
 
-        if (index.column() == Tags && !m.value(u"note").toString().isEmpty())
+        if (index.column() == Tags && !one.value(u"note").toString().isEmpty())
         {
-            return m.value(u"note").toString().toHtmlEscaped();
+            return one.value(u"note").toString().toHtmlEscaped();
         }
 
         return {};
     case IdRole:
-        return m.value(u"id").toString();
+        return one.value(u"id").toString();
     case PresenceRole:
-        return m.value(u"presence").toString();
+        return one.value(u"presence").toString();
     case GroupsRole:
-        return m.value(u"host_groups").toVariant();
+        return one.value(u"host_groups").toVariant();
     case TagsRole:
-        return m.value(u"tags").toVariant();
+        return one.value(u"tags").toVariant();
     case ComputerRole:
-        return ui_style::ComputerWords::searched(m.value(u"computer").toObject());
+        return ui_style::ComputerWords::searched(one.value(u"computer").toObject());
     case NoteRole:
-        return m.value(u"note").toString();
+        return one.value(u"note").toString();
     case NameText:
-        return display(m, Name);
+        return display(one, Name);
     case StatusTone:
-        return int(presenceTone(m.value(u"presence").toString()));
+        return int(presenceTone(one.value(u"presence").toString()));
     case GroupsText:
-        return display(m, Groups);
+        return display(one, Groups);
     case TagsText:
-        return display(m, Tags);
+        return display(one, Tags);
     case SoftwareText:
-        return softwareText(m);
+        return softwareText(one);
     case LastSeenText:
-        return display(m, LastSeen);
+        return display(one, LastSeen);
     case SeenAtText:
-        return seenAt(m);
+        return seenAt(one);
     case ComplianceText:
-        return complianceText(m);
+        return complianceText(one);
     case ComplianceTone:
-        return int(complianceTone(m));
+        return int(complianceTone(one));
     case SortRole:
         if (index.column() == LastSeen)
         {
-            return m.value(u"last_seen").toString();
+            return one.value(u"last_seen").toString();
         }
 
         if (index.column() == Compliance)
         {
-            return m.value(u"compliance").toObject().value(u"rate").toDouble(-1);
+            return one.value(u"compliance").toObject().value(u"rate").toDouble(-1);
         }
 
-        return display(m, index.column()).toLower();
+        return display(one, index.column()).toLower();
     case ToneRole:
         if (index.column() == Status)
         {
-            return int(presenceTone(m.value(u"presence").toString()));
+            return int(presenceTone(one.value(u"presence").toString()));
         }
 
         if (index.column() == Compliance)
         {
-            return int(complianceTone(m));
+            return int(complianceTone(one));
         }
 
         return int(Tone::None);

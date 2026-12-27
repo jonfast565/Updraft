@@ -79,16 +79,16 @@ private:
 
     bool messages()
     {
-        const base::Json& o = m_o["messages"];
-        return o.isNull() ||
-               (known(o, "messages", { "enabled" }) && flag(o["enabled"], "messages.enabled", &m_c.messages));
+        const base::Json& json = m_o["messages"];
+        return json.isNull() ||
+               (known(json, "messages", { "enabled" }) && flag(json["enabled"], "messages.enabled", &m_c.messages));
     }
 
     bool automation()
     {
-        const base::Json& o = m_o["automation"];
-        return o.isNull() ||
-               (known(o, "automation", { "enabled" }) && flag(o["enabled"], "automation.enabled", &m_c.automation));
+        const base::Json& json = m_o["automation"];
+        return json.isNull() || (known(json, "automation", { "enabled" }) &&
+                                 flag(json["enabled"], "automation.enabled", &m_c.automation));
     }
 
     bool system();

@@ -143,7 +143,7 @@ void SoftwareIcons::makeRoom() const
     {
         std::error_code gone;
 
-        const Kept k
+        const Kept kept
         {
             it->last_write_time(gone),
             it->file_size(gone),
@@ -155,8 +155,8 @@ void SoftwareIcons::makeRoom() const
             continue;
         }
 
-        sum += k.bytes;
-        all.push_back(k);
+        sum += kept.bytes;
+        all.push_back(kept);
     }
 
     if (sum <= kMost)

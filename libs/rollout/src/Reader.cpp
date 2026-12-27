@@ -95,14 +95,14 @@ bool Reader::text(const base::Json& o, const char* key, std::size_t max, std::st
 
 bool Reader::time(const base::Json& o, const char* key, base::TimePoint* out)
 {
-    const auto t = base::Time::parseIso(o[key].asString());
+    const auto iso = base::Time::parseIso(o[key].asString());
 
-    if (!t)
+    if (!iso)
     {
         return fail(std::string(key) + ": expected a time like 2026-12-20T10:00:00Z");
     }
 
-    *out = *t;
+    *out = *iso;
     return true;
 }
 
@@ -132,25 +132,25 @@ bool Reader::change(const base::Json& o, Plan* p)
 
     if (type == "version")
     {
-        VersionChange v;
+        VersionChange change;
 
         if (!keys(o, "change", { "type", "product", "version", "channel", "policy_file" }))
         {
             return false;
         }
 
-        if (!text(o, "product", 100, &v.product) || !text(o, "version", 100, &v.version) ||
-            !text(o, "channel", 40, &v.channel))
+        if (!text(o, "product", 100, &change.product) || !text(o, "version", 100, &change.version) ||
+            !text(o, "channel", 40, &change.channel))
         {
             return false;
         }
 
-        if (!text(o, "policy_file", 4096, &v.policyFile))
+        if (!text(o, "policy_file", 4096, &change.policyFile))
         {
             return false;
         }
 
-        p->version = std::move(v);
+        p->version = std::move(change);
         return true;
     }
 
@@ -164,14 +164,14 @@ bool Reader::change(const base::Json& o, Plan* p)
         return false;
     }
 
-    CommandChange c;
+    CommandChange change;
 
-    if (!whole(o, "valid_for_minutes", 1, 30 * 24 * 60, &c.validForMinutes) || !command(o, &c.command))
+    if (!whole(o, "valid_for_minutes", 1, 30 * 24 * 60, &change.validForMinutes) || !command(o, &change.command))
     {
         return false;
     }
 
-    p->command = std::move(c);
+    p->command = std::move(change);
     return true;
 }
 
@@ -202,16 +202,16 @@ bool Reader::command(const base::Json& o, fleet::Command* out)
     }
 
     std::string bad;
-    const auto c = fleet::CommandCodec::decode(wire.dump(), &bad);
+    const auto decoded = fleet::CommandCodec::decode(wire.dump(), &bad);
 
-    if (!c)
+    if (!decoded)
     {
         return fail("change: " + bad);
     }
 
-    out->action = c->action;
-    out->script = c->script;
-    out->packages = c->packages;
+    out->action = decoded->action;
+    out->script = decoded->script;
+    out->packages = decoded->packages;
     return true;
 }
 
@@ -224,31 +224,31 @@ bool Reader::rings(const base::Json& v, Plan* p)
 
     for (const base::Json& o : v.array())
     {
-        Ring r;
+        Ring ring;
 
         if (!keys(o, "ring", { "percent", "host_groups", "soak_minutes", "max_failure_percent", "min_results" }))
         {
             return false;
         }
 
-        if (o.contains("percent") && !whole(o, "percent", 1, 100, &r.target.percent))
+        if (o.contains("percent") && !whole(o, "percent", 1, 100, &ring.target.percent))
         {
             return false;
         }
 
-        if (o.contains("host_groups") && !names(o["host_groups"], "host_groups", 20, &r.target.groups))
+        if (o.contains("host_groups") && !names(o["host_groups"], "host_groups", 20, &ring.target.groups))
         {
             return false;
         }
 
-        if (!whole(o, "soak_minutes", 0, Plan::kMaxSoakMinutes, &r.soakMinutes) ||
-            !whole(o, "max_failure_percent", 0, 99, &r.guard.maxFailurePercent) ||
-            !whole(o, "min_results", 1, 100000, &r.guard.minResults))
+        if (!whole(o, "soak_minutes", 0, Plan::kMaxSoakMinutes, &ring.soakMinutes) ||
+            !whole(o, "max_failure_percent", 0, 99, &ring.guard.maxFailurePercent) ||
+            !whole(o, "min_results", 1, 100000, &ring.guard.minResults))
         {
             return false;
         }
 
-        p->rings.push_back(std::move(r));
+        p->rings.push_back(std::move(ring));
     }
 
     return true;
@@ -266,25 +266,25 @@ bool Reader::approvedRings(const base::Json& v, Plan* p)
 
     for (std::size_t i = 0; i < v.size(); ++i)
     {
-        ApprovedRing r;
-        const base::Json& o = v[i];
+        ApprovedRing ring;
+        const base::Json& one = v[i];
 
-        if (!keys(o, "signed", { "at", "mark", "policy_serial", "sends", "override" }) || !time(o, "at", &r.at))
+        if (!keys(one, "signed", { "at", "mark", "policy_serial", "sends", "override" }) || !time(one, "at", &ring.at))
         {
             return false;
         }
 
-        if (p->version ? !versionRecord(o, *p, &r) : !commandRecord(o, &r, &machines, &commands))
+        if (p->version ? !versionRecord(one, *p, &ring) : !commandRecord(one, &ring, &machines, &commands))
         {
             return false;
         }
 
-        if (o.contains("override") && !overrideRecord(o["override"], i, &r))
+        if (one.contains("override") && !overrideRecord(one["override"], i, &ring))
         {
             return false;
         }
 
-        p->approvedRings.push_back(std::move(r));
+        p->approvedRings.push_back(std::move(ring));
     }
 
     return commands.size() <= std::size_t(Plan::kMaxSends) || fail("signed: too many commands");
@@ -321,26 +321,26 @@ bool Reader::commandRecord(const base::Json& o, ApprovedRing* r, std::set<std::s
 
     for (const base::Json& so : o["sends"].array())
     {
-        Send s;
+        Send send;
 
-        if (!keys(so, "sends", { "command", "machines", "confirmed" }) || !text(so, "command", 64, &s.command))
+        if (!keys(so, "sends", { "command", "machines", "confirmed" }) || !text(so, "command", 64, &send.command))
         {
             return false;
         }
 
-        if (!names(so["machines"], "machines", 1000, &s.machines) || !so["confirmed"].isBool())
+        if (!names(so["machines"], "machines", 1000, &send.machines) || !so["confirmed"].isBool())
         {
             return fail("sends: confirmed must be true or false");
         }
 
-        s.confirmed = so["confirmed"].asBool();
+        send.confirmed = so["confirmed"].asBool();
 
-        if (!plain(s.command) || !commands->insert(s.command).second)
+        if (!plain(send.command) || !commands->insert(send.command).second)
         {
             return fail("sends: invalid or repeated command id");
         }
 
-        for (const std::string& m : s.machines)
+        for (const std::string& m : send.machines)
         {
             if (!plain(m) || !machines->insert(m).second)
             {
@@ -348,7 +348,7 @@ bool Reader::commandRecord(const base::Json& o, ApprovedRing* r, std::set<std::s
             }
         }
 
-        r->sends.push_back(std::move(s));
+        r->sends.push_back(std::move(send));
     }
 
     return true;
@@ -374,14 +374,14 @@ bool Reader::overrideRecord(const base::Json& o, std::size_t ring, ApprovedRing*
         return fail("override: phase must be halted, waiting or soaking");
     }
 
-    const base::Json& a = o["accepted_failures"];
+    const base::Json& acceptedFailures = o["accepted_failures"];
 
-    if (!a.isArray() || a.size() != ring)
+    if (!acceptedFailures.isArray() || acceptedFailures.size() != ring)
     {
         return fail("override: accepted_failures needs one number per earlier ring");
     }
 
-    for (const base::Json& n : a.array())
+    for (const base::Json& n : acceptedFailures.array())
     {
         const auto count = n.integer();
 
@@ -404,20 +404,21 @@ bool Reader::halt(const base::Json& o, Plan* p)
         return true;
     }
 
-    Halt h;
+    Halt halt;
 
-    if (!keys(o, "halt", { "at", "ring", "reason" }) || !time(o, "at", &h.at) || !text(o, "reason", 2000, &h.reason))
+    if (!keys(o, "halt", { "at", "ring", "reason" }) || !time(o, "at", &halt.at) ||
+        !text(o, "reason", 2000, &halt.reason))
     {
         return false;
     }
 
-    if (!whole(o, "ring", 1, Plan::kMaxRings, &h.ring) || h.ring > int(p->approvedRings.size()))
+    if (!whole(o, "ring", 1, Plan::kMaxRings, &halt.ring) || halt.ring > int(p->approvedRings.size()))
     {
         return fail("halt: that ring was never approved");
     }
 
-    --h.ring; // counted from 1 in the file, as people do
-    p->halt = std::move(h);
+    --halt.ring; // counted from 1 in the file, as people do
+    p->halt = std::move(halt);
     return true;
 }
 
@@ -428,9 +429,9 @@ bool Reader::finished(const base::Json& o, Plan* p)
         return true;
     }
 
-    base::TimePoint t;
+    base::TimePoint timePoint;
 
-    if (!time(o, "finished", &t))
+    if (!time(o, "finished", &timePoint))
     {
         return false;
     }
@@ -440,7 +441,7 @@ bool Reader::finished(const base::Json& o, Plan* p)
         return fail("finished: rings are still open");
     }
 
-    p->finished = t;
+    p->finished = timePoint;
     return true;
 }
 
@@ -453,14 +454,14 @@ bool Reader::events(const base::Json& v, Plan* p)
 
     for (const base::Json& o : v.array())
     {
-        Event e;
+        Event event;
 
-        if (!keys(o, "events", { "at", "text" }) || !time(o, "at", &e.at) || !text(o, "text", 4000, &e.text))
+        if (!keys(o, "events", { "at", "text" }) || !time(o, "at", &event.at) || !text(o, "text", 4000, &event.text))
         {
             return false;
         }
 
-        p->events.push_back(std::move(e));
+        p->events.push_back(std::move(event));
     }
 
     return true;

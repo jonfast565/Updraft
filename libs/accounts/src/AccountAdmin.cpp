@@ -99,21 +99,21 @@ std::string AccountAdmin::edit(const std::string& id, const By& by, const std::s
     std::string name;
     const auto changeAccount = [&]() -> std::string
     {
-        auto a = m_store.byId(id);
+        auto found = m_store.byId(id);
 
-        if (!a)
+        if (!found)
         {
             return "there is no such account";
         }
 
-        name = a->name;
+        name = found->name;
 
-        if (std::string refused = change(*a); !refused.empty())
+        if (std::string refused = change(*found); !refused.empty())
         {
             return refused;
         }
 
-        if (!m_store.save(*a))
+        if (!m_store.save(*found))
         {
             return "the database did not take the change";
         }
@@ -146,29 +146,29 @@ std::string AccountAdmin::endAll(const std::string& id, const std::string& keep)
 
 std::string AccountAdmin::create(const NewAccount& n, const By& by, std::string* id)
 {
-    Account a;
-    a.id = AccountStore::newId();
-    a.name = AccountRules::userName(n.name);
-    a.displayName = base::Text::trimmedUnicode(n.displayName);
-    a.role = n.role;
-    a.rolePinned = true;
-    a.password = n.passwordHash;
-    a.mustChange = n.mustChange;
-    a.created = m_now();
+    Account account;
+    account.id = AccountStore::newId();
+    account.name = AccountRules::userName(n.name);
+    account.displayName = base::Text::trimmedUnicode(n.displayName);
+    account.role = n.role;
+    account.rolePinned = true;
+    account.password = n.passwordHash;
+    account.mustChange = n.mustChange;
+    account.created = m_now();
 
-    if (a.name.empty())
+    if (account.name.empty())
     {
         return "a user name is 1 to 64 of the letters a-z, digits and . _ - @ +, starting with a letter or digit";
     }
 
-    if (std::string why = AccountRules::checkDisplayName(a.displayName); !why.empty())
+    if (std::string why = AccountRules::checkDisplayName(account.displayName); !why.empty())
     {
         return why;
     }
 
     const auto change = [&]() -> std::string
     {
-        return m_store.add(a) ? std::string() : "that user name is taken";
+        return m_store.add(account) ? std::string() : "that user name is taken";
     };
 
     const std::string why = guarded(change);
@@ -179,10 +179,10 @@ std::string AccountAdmin::create(const NewAccount& n, const By& by, std::string*
 
     if (id)
     {
-        *id = a.id;
+        *id = account.id;
     }
 
-    record("account-created", by, a.name, std::string("role ") + Roles::name(a.role));
+    record("account-created", by, account.name, std::string("role ") + Roles::name(account.role));
     return {};
 }
 
@@ -465,8 +465,9 @@ std::vector<std::string> AccountAdmin::freshRecoveryCodes()
 
     for (int i = 0; i < 10; ++i)
     {
-        const std::string c = base::Text::lower(base::Base32::encode(base::Crypto::randomBytes(10)));
-        out.push_back(c.substr(0, 4) + "-" + c.substr(4, 4) + "-" + c.substr(8, 4) + "-" + c.substr(12, 4));
+        const std::string lower = base::Text::lower(base::Base32::encode(base::Crypto::randomBytes(10)));
+        out.push_back(lower.substr(0, 4) + "-" + lower.substr(4, 4) + "-" + lower.substr(8, 4) + "-" +
+                      lower.substr(12, 4));
     }
 
     return out;

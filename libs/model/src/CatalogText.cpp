@@ -7,14 +7,14 @@ namespace updraft
 
 base::Json CatalogText::texts(const std::vector<std::string>& all)
 {
-    base::Json a = base::Json::Array{};
+    base::Json array = base::Json::Array{};
 
     for (const std::string& s : all)
     {
-        a.push(s);
+        array.push(s);
     }
 
-    return a;
+    return array;
 }
 
 } // namespace updraft

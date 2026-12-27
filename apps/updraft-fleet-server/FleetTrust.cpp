@@ -87,9 +87,9 @@ std::vector<Certificate> FleetTrust::roots()
     for (const updraft::RootChain::Step* s : chain->after(m_root->key()))
     {
         // up to the one it moved to, whose signatures were checked then
-        if (auto c = Certificate::parse(s->certificate, nullptr))
+        if (auto certificate = Certificate::parse(s->certificate, nullptr))
         {
-            all.push_back(std::move(*c));
+            all.push_back(std::move(*certificate));
         }
 
         if (s->certificate == moved)
@@ -103,12 +103,12 @@ std::vector<Certificate> FleetTrust::roots()
 
 Trust::Verdict FleetTrust::approversOf(const updraft::fleet::CommandEnvelope& e, updraft::base::TimePoint when)
 {
-    auto v = now().approversOf(updraft::DocumentKind::Command, e.payload, e.signatures, when);
+    auto approvers = now().approversOf(updraft::DocumentKind::Command, e.payload, e.signatures, when);
 
-    if (v.ok() && v.approvers.size() != e.signatures.size())
+    if (approvers.ok() && approvers.approvers.size() != e.signatures.size())
     {
-        v.error = "one of its signatures is not genuine, or two are one account's";
+        approvers.error = "one of its signatures is not genuine, or two are one account's";
     }
 
-    return v;
+    return approvers;
 }

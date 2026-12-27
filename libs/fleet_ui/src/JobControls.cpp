@@ -180,8 +180,8 @@ QList<QJsonObject> JobControls::fit(Op op, const QList<QJsonObject>& jobs)
 
     for (const QJsonObject& j : jobs)
     {
-        const Allowed a = of(j);
-        if (op == Op::Stop ? a.stop : op == Op::Pause ? a.pause : a.resume)
+        const Allowed allowed = of(j);
+        if (op == Op::Stop ? allowed.stop : op == Op::Pause ? allowed.pause : allowed.resume)
         {
             out << j;
         }
@@ -200,12 +200,12 @@ QString JobControls::describe(const QJsonObject& job)
         return subject.isEmpty() ? QStringLiteral("Script") : subject; // the name of its schedule
     }
 
-    QJsonObject c = job; // the rollouts list names the subject by action
-    c.insert(QStringLiteral("file"), subject);
-    c.insert(QStringLiteral("hosts"), subject);
-    c.insert(QStringLiteral("product"),
-             action == u"install" || action == u"rollback" || action == u"uninstall" ? subject : QString());
-    return SentCommand::describe(c);
+    QJsonObject object = job; // the rollouts list names the subject by action
+    object.insert(QStringLiteral("file"), subject);
+    object.insert(QStringLiteral("hosts"), subject);
+    object.insert(QStringLiteral("product"),
+                  action == u"install" || action == u"rollback" || action == u"uninstall" ? subject : QString());
+    return SentCommand::describe(object);
 }
 
 } // namespace updraft::fleet_ui

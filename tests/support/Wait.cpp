@@ -9,8 +9,8 @@ namespace updraft::test
 
 Wait::Pump& Wait::pumpFn()
 {
-    static Wait::Pump p = [](std::chrono::milliseconds) {}; // no event loop: waiting only lets time pass
-    return p;
+    static Wait::Pump pump = [](std::chrono::milliseconds) {}; // no event loop: waiting only lets time pass
+    return pump;
 }
 
 void Wait::setPump(Pump pump)

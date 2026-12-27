@@ -68,35 +68,35 @@ bool QtServer::makeServer(std::string* err)
 
 void QtServer::acceptAll()
 {
-    while (QTcpSocket* s = m_server->nextPendingConnection())
+    while (QTcpSocket* socket = m_server->nextPendingConnection())
     {
         auto intake = std::make_shared<Intake>(
-            m_opt, m_handler, std::make_shared<Responder>(std::make_shared<QtConnection>(SocketRef::track(s))),
-            peerOf(s->peerAddress()));
-        QObject::connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
-        auto onReadyRead = [s, intake]
+            m_opt, m_handler, std::make_shared<Responder>(std::make_shared<QtConnection>(SocketRef::track(socket))),
+            peerOf(socket->peerAddress()));
+        QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        auto onReadyRead = [socket, intake]
         {
-            const QByteArray chunk = s->readAll();
+            const QByteArray chunk = socket->readAll();
             intake->feed(chunk.constData(), std::size_t(chunk.size()));
         };
 
-        QObject::connect(s, &QTcpSocket::readyRead, s, std::move(onReadyRead));
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, std::move(onReadyRead));
     }
 }
 
 std::optional<QSslConfiguration> QtServer::tlsConfig(std::string* err) const
 {
-    QFile c(QString::fromStdString(m_opt.tlsCert));
-    QFile k(QString::fromStdString(m_opt.tlsKey));
+    QFile file(QString::fromStdString(m_opt.tlsCert));
+    QFile currentFile(QString::fromStdString(m_opt.tlsKey));
 
-    if (!c.open(QIODevice::ReadOnly) || !k.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly) || !currentFile.open(QIODevice::ReadOnly))
     {
         *err = "cannot read the TLS certificate or key";
         return std::nullopt;
     }
 
     QSslConfiguration conf = QSslConfiguration::defaultConfiguration();
-    const auto chain = QSslCertificate::fromData(c.readAll(), QSsl::Pem);
+    const auto chain = QSslCertificate::fromData(file.readAll(), QSsl::Pem);
 
     if (chain.isEmpty())
     {
@@ -105,7 +105,7 @@ std::optional<QSslConfiguration> QtServer::tlsConfig(std::string* err) const
     }
 
     conf.setLocalCertificateChain(chain);
-    const QByteArray keyPem = k.readAll();
+    const QByteArray keyPem = currentFile.readAll();
     QSslKey key(keyPem, QSsl::Rsa, QSsl::Pem);
 
     if (key.isNull())

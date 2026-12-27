@@ -60,7 +60,7 @@ std::string Url::percentDecode(std::string_view text)
 
 std::optional<Url> Url::parse(std::string_view text)
 {
-    Url u;
+    Url url;
     const auto colon = text.find(':');
 
     if (colon == std::string_view::npos || colon == 0 || !Chars::alpha(text[0]))
@@ -76,7 +76,7 @@ std::optional<Url> Url::parse(std::string_view text)
         }
     }
 
-    u.m_scheme = Chars::lower(text.substr(0, colon));
+    url.m_scheme = Chars::lower(text.substr(0, colon));
     std::string_view rest = text.substr(colon + 1);
 
     if (const auto hash = rest.find('#'); hash != std::string_view::npos)
@@ -86,26 +86,26 @@ std::optional<Url> Url::parse(std::string_view text)
             return std::nullopt;
         }
 
-        u.m_hasFragment = true;
-        u.m_fragment = std::string(rest.substr(hash + 1));
+        url.m_hasFragment = true;
+        url.m_fragment = std::string(rest.substr(hash + 1));
         rest = rest.substr(0, hash);
     }
 
-    if (const auto q = rest.find('?'); q != std::string_view::npos)
+    if (const auto found = rest.find('?'); found != std::string_view::npos)
     {
-        if (!Chars::valid(rest.substr(q + 1), ":@/?"))
+        if (!Chars::valid(rest.substr(found + 1), ":@/?"))
         {
             return std::nullopt;
         }
 
-        u.m_hasQuery = true;
-        u.m_query = std::string(rest.substr(q + 1));
-        rest = rest.substr(0, q);
+        url.m_hasQuery = true;
+        url.m_query = std::string(rest.substr(found + 1));
+        rest = rest.substr(0, found);
     }
 
     if (rest.substr(0, 2) == "//")
     {
-        u.m_hasAuthority = true;
+        url.m_hasAuthority = true;
         rest = rest.substr(2);
         const auto slash = rest.find('/');
         std::string_view authority = rest.substr(0, slash);
@@ -118,11 +118,11 @@ std::optional<Url> Url::parse(std::string_view text)
                 return std::nullopt;
             }
 
-            u.m_userInfo = std::string(authority.substr(0, at));
+            url.m_userInfo = std::string(authority.substr(0, at));
 
-            if (u.m_userInfo.empty())
+            if (url.m_userInfo.empty())
             {
-                u.m_userInfo = "@"; // "https://@host" still names (empty) credentials
+                url.m_userInfo = "@"; // "https://@host" still names (empty) credentials
             }
 
             authority = authority.substr(at + 1);
@@ -170,16 +170,16 @@ std::optional<Url> Url::parse(std::string_view text)
         if (!authority.empty())
         {
             // ":port"
-            const std::string_view p = authority.substr(1);
+            const std::string_view part = authority.substr(1);
 
-            if (p.empty() || p.size() > 5)
+            if (part.empty() || part.size() > 5)
             {
                 return std::nullopt;
             }
 
             int port = 0;
 
-            for (char c : p)
+            for (char c : part)
             {
                 if (!Chars::digit(c))
                 {
@@ -194,10 +194,10 @@ std::optional<Url> Url::parse(std::string_view text)
                 return std::nullopt;
             }
 
-            u.m_port = port;
+            url.m_port = port;
         }
 
-        u.m_host = Chars::lower(host);
+        url.m_host = Chars::lower(host);
     }
 
     if (!Chars::valid(rest, ":@/"))
@@ -205,51 +205,51 @@ std::optional<Url> Url::parse(std::string_view text)
         return std::nullopt;
     }
 
-    u.m_path = std::string(rest);
-    return u;
+    url.m_path = std::string(rest);
+    return url;
 }
 
 std::string Url::authority() const
 {
-    std::string a;
+    std::string text;
 
     if (!m_userInfo.empty())
     {
-        a += m_userInfo == "@" ? "@" : m_userInfo + "@";
+        text += m_userInfo == "@" ? "@" : m_userInfo + "@";
     }
 
-    a += m_host;
+    text += m_host;
 
     if (m_port >= 0)
     {
-        a += ":" + std::to_string(m_port);
+        text += ":" + std::to_string(m_port);
     }
 
-    return a;
+    return text;
 }
 
 std::string Url::toString() const
 {
-    std::string s = m_scheme + ":";
+    std::string text = m_scheme + ":";
 
     if (m_hasAuthority)
     {
-        s += "//" + authority();
+        text += "//" + authority();
     }
 
-    s += m_path;
+    text += m_path;
 
     if (m_hasQuery)
     {
-        s += "?" + m_query;
+        text += "?" + m_query;
     }
 
     if (m_hasFragment)
     {
-        s += "#" + m_fragment;
+        text += "#" + m_fragment;
     }
 
-    return s;
+    return text;
 }
 
 int Url::effectivePort() const
@@ -269,8 +269,9 @@ int Url::effectivePort() const
 
 std::string Url::forCommand(std::string_view text)
 {
-    const auto u = parse(text);
-    if (!u || (u->scheme() != "https" && u->scheme() != "http") || u->host().empty() || !u->userInfo().empty())
+    const auto parsed = parse(text);
+    if (!parsed || (parsed->scheme() != "https" && parsed->scheme() != "http") || parsed->host().empty() ||
+        !parsed->userInfo().empty())
     {
         return {};
     }

@@ -84,7 +84,7 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json& o, std::string*
     };
 
     const std::string maxArgs = std::to_string(kMaxArgs);
-    InstallerSpec s;
+    InstallerSpec spec;
     const auto type = typeFromName(o["type"].asString());
 
     if (!type)
@@ -92,9 +92,9 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json& o, std::string*
         return bad("unknown type '" + o["type"].asString() + "'");
     }
 
-    s.type = *type;
+    spec.type = *type;
 
-    if (s.type == Type::Dmg) // no program runs
+    if (spec.type == Type::Dmg) // no program runs
     {
         for (const char* key : { "args", "success_codes", "reboot_codes", "root", "uninstall", "attended" })
         {
@@ -127,34 +127,34 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json& o, std::string*
                 return bad("unknown placeholder in '" + arg + "' (only {file} and {root})");
             }
 
-            s.args.push_back(arg);
+            spec.args.push_back(arg);
         }
     }
 
-    const bool fileNeeded = s.type == Type::Msi || s.type == Type::Pkg; // these run a system tool on the file
-    if (fileNeeded && !s.args.empty() && !Text::contains(Text::join(s.args, " "), "{file}"))
+    const bool fileNeeded = spec.type == Type::Msi || spec.type == Type::Pkg; // these run a system tool on the file
+    if (fileNeeded && !spec.args.empty() && !Text::contains(Text::join(spec.args, " "), "{file}"))
     {
-        return bad(typeName(s.type) + " arguments must contain {file}");
+        return bad(typeName(spec.type) + " arguments must contain {file}");
     }
 
-    if (!Check::readCodes(o, "success_codes", &s.successCodes) || s.successCodes.empty())
+    if (!Check::readCodes(o, "success_codes", &spec.successCodes) || spec.successCodes.empty())
     {
         return bad("success_codes must be a list of exit codes");
     }
 
-    if (!Check::readCodes(o, "reboot_codes", &s.rebootCodes))
+    if (!Check::readCodes(o, "reboot_codes", &spec.rebootCodes))
     {
         return bad("reboot_codes must be a list of exit codes");
     }
 
-    if (s.type == Type::Msi && !o.contains("reboot_codes"))
+    if (spec.type == Type::Msi && !o.contains("reboot_codes"))
     {
-        s.rebootCodes = { 3010, 1641 };
+        spec.rebootCodes = { 3010, 1641 };
     }
 
-    for (int c : s.rebootCodes)
+    for (int c : spec.rebootCodes)
     {
-        if (std::find(s.successCodes.begin(), s.successCodes.end(), c) != s.successCodes.end())
+        if (std::find(spec.successCodes.begin(), spec.successCodes.end(), c) != spec.successCodes.end())
         {
             return bad("exit code " + std::to_string(c) + " cannot be both success and reboot");
         }
@@ -162,14 +162,14 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json& o, std::string*
 
     if (o.contains("timeout_min"))
     {
-        const auto t = o["timeout_min"].integer();
+        const auto timeoutMin = o["timeout_min"].integer();
 
-        if (!t || *t < 1 || *t > kMaxTimeoutMinutes)
+        if (!timeoutMin || *timeoutMin < 1 || *timeoutMin > kMaxTimeoutMinutes)
         {
             return bad("timeout_min must be 1-" + std::to_string(kMaxTimeoutMinutes));
         }
 
-        s.timeoutMinutes = int(*t);
+        spec.timeoutMinutes = int(*timeoutMin);
     }
 
     if (o.contains("attended"))
@@ -179,14 +179,14 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json& o, std::string*
             return bad("attended must be true or false");
         }
 
-        s.attended = o["attended"].asBool();
+        spec.attended = o["attended"].asBool();
     }
 
     if (o.contains("root"))
     {
-        s.root = o["root"].asString();
+        spec.root = o["root"].asString();
 
-        if (!o["root"].isString() || !Check::plainPath(s.root))
+        if (!o["root"].isString() || !Check::plainPath(spec.root))
         {
             return bad("root must be a path without '..'");
         }
@@ -199,54 +199,56 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json& o, std::string*
             return bad("uninstall must be an object");
         }
 
-        const Json& g = o["uninstall"];
-        Uninstall u;
-        u.program = g["program"].asString();
+        const Json& uninstall = o["uninstall"];
+        Uninstall otherUninstall;
+        otherUninstall.program = uninstall["program"].asString();
 
-        if (g.contains("program") &&
-            (!g["program"].isString() || !Check::plainPath(u.program) || !Check::placeholdersKnown(u.program)))
+        if (uninstall.contains("program") &&
+            (!uninstall["program"].isString() || !Check::plainPath(otherUninstall.program) ||
+             !Check::placeholdersKnown(otherUninstall.program)))
         {
             return bad("uninstall program must be a path without '..'");
         }
 
-        if (g.contains("args"))
+        if (uninstall.contains("args"))
         {
-            if (!g["args"].isArray() || g["args"].size() > size_t(kMaxArgs))
+            if (!uninstall["args"].isArray() || uninstall["args"].size() > size_t(kMaxArgs))
             {
                 return bad("uninstall args must be a list of at most " + maxArgs + " strings");
             }
 
-            if (!Check::readArgs(g["args"], &u.args))
+            if (!Check::readArgs(uninstall["args"], &otherUninstall.args))
             {
                 return bad("uninstall arguments must be plain strings (placeholders {file} and {root} only)");
             }
         }
 
-        if (s.type == Type::Msi && !u.program.empty())
+        if (spec.type == Type::Msi && !otherUninstall.program.empty())
         {
             return bad("an msi is removed with msiexec; uninstall takes no program");
         }
 
-        if (s.type == Type::Msi && !u.args.empty() && !Text::contains(Text::join(u.args, " "), "{file}"))
+        if (spec.type == Type::Msi && !otherUninstall.args.empty() &&
+            !Text::contains(Text::join(otherUninstall.args, " "), "{file}"))
         {
             return bad("msi uninstall arguments must contain {file}");
         }
 
-        if (s.type != Type::Msi && u.program.empty())
+        if (spec.type != Type::Msi && otherUninstall.program.empty())
         {
             return bad("uninstall needs the vendor's uninstaller program");
         }
 
-        s.uninstall = u;
+        spec.uninstall = otherUninstall;
     }
 
     if (o.contains("signer"))
     {
-        const Json& g = o["signer"];
+        const Json& signer = o["signer"];
         Signer sg
         {
-            g["subject"].asString(),
-            g["team_id"].asString()
+            signer["subject"].asString(),
+            signer["team_id"].asString()
         };
 
         if (sg.subject.empty() && sg.teamId.empty())
@@ -259,130 +261,130 @@ std::optional<InstallerSpec> InstallerSpec::fromJson(const Json& o, std::string*
             return bad("signer is too long");
         }
 
-        s.signer = sg;
+        spec.signer = sg;
     }
 
     if (o.contains("license"))
     {
-        const Json& g = o["license"];
-        License l
+        const Json& license = o["license"];
+        License otherLicense
         {
-            g["name"].asString(),
-            g["text_url"].asString(),
-            Text::lower(g["sha256"].asString())
+            license["name"].asString(),
+            license["text_url"].asString(),
+            Text::lower(license["sha256"].asString())
         };
 
-        if (l.name.empty() || Check::len(l.name) > 120)
+        if (otherLicense.name.empty() || Check::len(otherLicense.name) > 120)
         {
             return bad("license needs a name of up to 120 characters");
         }
 
-        if (!l.textUrl.empty() && !Check::pinnedUrl(l.textUrl))
+        if (!otherLicense.textUrl.empty() && !Check::pinnedUrl(otherLicense.textUrl))
         {
             return bad("license text_url must be an https address");
         }
 
-        if (!l.sha256.empty() && !Check::sha256Hex(l.sha256))
+        if (!otherLicense.sha256.empty() && !Check::sha256Hex(otherLicense.sha256))
         {
             return bad("license sha256 is not a SHA-256");
         }
 
-        s.license = l;
+        spec.license = otherLicense;
     }
 
-    if (s.type == Type::Custom && s.args.empty() && o.contains("args"))
+    if (spec.type == Type::Custom && spec.args.empty() && o.contains("args"))
     {
         return bad("custom installers take their arguments from args");
     }
 
-    return s;
+    return spec;
 }
 
 Json InstallerSpec::toJson() const
 {
-    Json o;
-    o.set("type", typeName(type)).set("timeout_min", timeoutMinutes);
+    Json otherJson;
+    otherJson.set("type", typeName(type)).set("timeout_min", timeoutMinutes);
 
     if (!args.empty())
     {
-        o.set("args", Check::strings(args));
+        otherJson.set("args", Check::strings(args));
     }
 
     const auto codes = [](const std::vector<int>& l)
     {
-        Json a = Json::Array{};
+        Json array = Json::Array{};
 
         for (int c : l)
         {
-            a.push(c);
+            array.push(c);
         }
 
-        return a;
+        return array;
     };
 
     if (type != Type::Dmg)
     {
-        o.set("success_codes", codes(successCodes));
+        otherJson.set("success_codes", codes(successCodes));
     }
 
     if (!rebootCodes.empty() || type == Type::Msi)
     {
-        o.set("reboot_codes", codes(rebootCodes));
+        otherJson.set("reboot_codes", codes(rebootCodes));
     }
 
     if (!root.empty())
     {
-        o.set("root", root);
+        otherJson.set("root", root);
     }
 
     if (attended)
     {
-        o.set("attended", true);
+        otherJson.set("attended", true);
     }
 
     if (uninstall)
     {
-        Json u = Json::Object{};
+        Json object = Json::Object{};
 
         if (!uninstall->program.empty())
         {
-            u.set("program", uninstall->program);
+            object.set("program", uninstall->program);
         }
 
         if (!uninstall->args.empty())
         {
-            u.set("args", Check::strings(uninstall->args));
+            object.set("args", Check::strings(uninstall->args));
         }
 
-        o.set("uninstall", u);
+        otherJson.set("uninstall", object);
     }
 
     if (signer)
     {
-        Json g;
-        g.set("subject", signer->subject).set("team_id", signer->teamId);
-        o.set("signer", g);
+        Json json;
+        json.set("subject", signer->subject).set("team_id", signer->teamId);
+        otherJson.set("signer", json);
     }
 
     if (license)
     {
-        Json l;
-        l.set("name", license->name);
+        Json json;
+        json.set("name", license->name);
 
         if (!license->textUrl.empty())
         {
-            l.set("text_url", license->textUrl);
+            json.set("text_url", license->textUrl);
         }
 
         if (!license->sha256.empty())
         {
-            l.set("sha256", license->sha256);
+            json.set("sha256", license->sha256);
         }
 
-        o.set("license", l);
+        otherJson.set("license", json);
     }
 
-    return o;
+    return otherJson;
 }
 
 } // namespace updraft

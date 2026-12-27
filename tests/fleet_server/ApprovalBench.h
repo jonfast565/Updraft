@@ -109,10 +109,10 @@ struct ApprovalBench
     certs::RenewalRound round()
     {
         std::string why;
-        const auto a = s->call("GET", "/admin/requests", admin);
-        auto r = certs::RenewalRound::parse(a.body, &why);
-        REQUIRE_MESSAGE(r, (why + a.text));
-        return *r;
+        const auto answer = s->call("GET", "/admin/requests", admin);
+        auto parsedRound = certs::RenewalRound::parse(answer.body, &why);
+        REQUIRE_MESSAGE(parsedRound, (why + answer.text));
+        return *parsedRound;
     }
 
     certs::Issuer root() const
@@ -130,14 +130,14 @@ struct ApprovalBench
     // Where the root is: what waits is looked at, changed by `f`, and goes back.
     AccountsServer::Answer atTheRoot(const std::function<void(const certs::RenewalRound&, certs::TrustEditor&)>& f)
     {
-        const certs::RenewalRound r = round();
+        const certs::RenewalRound renewalRound = round();
         std::string why;
-        auto e = r.edit(root(), certs::Certificate::trustIn(fleet.root.front()), &why);
-        REQUIRE_MESSAGE(e, why);
-        f(r, *e);
-        const auto next = e->finish(base::Time::now(), &why);
+        auto edited = renewalRound.edit(root(), certs::Certificate::trustIn(fleet.root.front()), &why);
+        REQUIRE_MESSAGE(edited, why);
+        f(renewalRound, *edited);
+        const auto next = edited->finish(base::Time::now(), &why);
         REQUIRE_MESSAGE(next, why);
-        return post("/admin/trust", r.answer(*next, r.roots));
+        return post("/admin/trust", renewalRound.answer(*next, renewalRound.roots));
     }
 
     void admit(int lasts = 90)
@@ -151,8 +151,8 @@ struct ApprovalBench
                             std::string());
         };
 
-        const auto a = atTheRoot(approveRequest);
-        REQUIRE_MESSAGE(a.status == 200, a.text);
+        const auto one = atTheRoot(approveRequest);
+        REQUIRE_MESSAGE(one.status == 200, one.text);
     }
 
     publish::PolicyFile policy() const
@@ -166,8 +166,8 @@ struct ApprovalBench
 
     std::string base() const
     {
-        const auto p = policy();
-        return p.json.empty() ? std::string() : base::Crypto::sha256Hex(p.json);
+        const auto currentPolicy = policy();
+        return currentPolicy.json.empty() ? std::string() : base::Crypto::sha256Hex(currentPolicy.json);
     }
 
     static base::Json promote(const std::string& version)
@@ -185,24 +185,24 @@ struct ApprovalBench
 
     Trust now() const // what a machine of this fleet trusts
     {
-        Trust t = certs::Certificate::trustIn(fleet.root.front());
+        Trust trust = certs::Certificate::trustIn(fleet.root.front());
         std::string why;
-        t.take(*base::Fs::readFile(updates + "/trust.json", 1 << 20),
-               *base::Fs::readFile(updates + "/trust.json.sig", 1 << 20), &why,
-               base::Fs::readFile(updates + "/roots.json", 1 << 20).value_or(""));
-        return t;
+        trust.take(*base::Fs::readFile(updates + "/trust.json", 1 << 20),
+                   *base::Fs::readFile(updates + "/trust.json.sig", 1 << 20), &why,
+                   base::Fs::readFile(updates + "/roots.json", 1 << 20).value_or(""));
+        return trust;
     }
 
     // What a machine set up with the first root makes of the published policy.
     std::string machineSays() const
     {
-        Trust t = certs::Certificate::trustIn(fleet.root.front());
+        Trust trust = certs::Certificate::trustIn(fleet.root.front());
         std::string why;
         const auto roots = base::Fs::readFile(updates + "/roots.json", 1 << 20);
-        t.take(*base::Fs::readFile(updates + "/trust.json", 1 << 20),
-               *base::Fs::readFile(updates + "/trust.json.sig", 1 << 20), &why, roots.value_or(""));
-        const auto p = policy();
-        return t.verifyPolicy(p.json, p.signature, std::string(32, 'a'), base::Time::now());
+        trust.take(*base::Fs::readFile(updates + "/trust.json", 1 << 20),
+                   *base::Fs::readFile(updates + "/trust.json.sig", 1 << 20), &why, roots.value_or(""));
+        const auto currentPolicy = policy();
+        return trust.verifyPolicy(currentPolicy.json, currentPolicy.signature, std::string(32, 'a'), base::Time::now());
     }
 
     bool recorded(const std::string& event, const std::string& part)

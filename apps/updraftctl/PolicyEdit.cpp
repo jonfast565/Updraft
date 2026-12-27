@@ -25,15 +25,15 @@ using namespace updraft;
 
 std::optional<std::string> PolicyEdit::secretKey(const base::CommandLine& p)
 {
-    const auto r = keys::ApprovalKey::find(p.value("key"));
+    const auto found = keys::ApprovalKey::find(p.value("key"));
 
-    if (!r.ok())
+    if (!found.ok())
     {
-        std::cerr << "error: " << r.error << "\n";
+        std::cerr << "error: " << found.error << "\n";
         return std::nullopt;
     }
 
-    return r.key;
+    return found.key;
 }
 
 int PolicyEdit::run()
@@ -155,24 +155,24 @@ base::Result<std::string> PolicyEdit::current() const
         req.method = "GET";
         req.url = server + "/updates/channels.json";
         req.timeoutMs = 30000;
-        const HttpSync::Reply r = HttpSync::run(std::move(req));
+        const HttpSync::Reply reply = HttpSync::run(std::move(req));
 
-        if (r.status == 404)
+        if (reply.status == 404)
         {
             return std::string();
         }
 
-        if (r.status != 200 || !r.error.empty())
+        if (reply.status != 200 || !reply.error.empty())
         {
             return base::Error
             {
                 base::Error::Kind::Io,
                 "the fleet server hands out no policy" +
-                    (r.error.empty() ? std::string() : ": " + r.error)
+                    (reply.error.empty() ? std::string() : ": " + reply.error)
             };
         }
 
-        return r.body;
+        return reply.body;
     }
 
     if (m_remote)
@@ -195,9 +195,9 @@ base::Result<std::string> PolicyEdit::current() const
         return std::string(); // the first promotion creates the file
     }
 
-    const auto b = read(file);
+    const auto content = read(file);
 
-    if (!b)
+    if (!content)
     {
         return base::Error
         {
@@ -206,7 +206,7 @@ base::Result<std::string> PolicyEdit::current() const
         };
     }
 
-    return *b;
+    return *content;
 }
 
 TrustOption::Fetch PolicyEdit::published() const
@@ -262,18 +262,18 @@ void PolicyEdit::warnFromFleet() const
     }
 
     std::string why;
-    const auto s = FleetCommand::summary(
+    const auto summary = FleetCommand::summary(
         m_p.value("fleet-server"), FleetCommand::tokenFor(m_p.value("fleet-server"), m_p.value("fleet-token-file")),
         m_args[0], m_channel, 7, &why);
 
-    if (!s)
+    if (!summary)
     {
         std::cerr << "warning: could not check the fleet: " << why << "\n";
         return;
     }
 
     const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
-    for (const base::Json& pv : (*s)["products"].array())
+    for (const base::Json& pv : (*summary)["products"].array())
     {
         bool above = false;
         const std::string line = FleetCommand::newestVersionLine(pv, maxRate, &above);
@@ -291,68 +291,68 @@ void PolicyEdit::warnFromFleet() const
 
 std::string PolicyEdit::promote(PolicyChanges* c) const
 {
-    base::Json p = change("promote").set("channel", m_channel).set("version", arg(1));
-    base::Json o = change("options").set("channel", m_channel);
+    base::Json json = change("promote").set("channel", m_channel).set("version", arg(1));
+    base::Json otherJson = change("options").set("channel", m_channel);
 
     if (m_p.isSet("rollout"))
     {
-        p.set("rollout", number("rollout"));
+        json.set("rollout", number("rollout"));
     }
 
     if (m_p.isSet("install-at"))
     {
-        o.set("install_at", m_p.value("install-at"));
+        otherJson.set("install_at", m_p.value("install-at"));
     }
 
     if (m_p.isSet("predownload"))
     {
-        o.set("predownload", m_p.value("predownload") != "off");
+        otherJson.set("predownload", m_p.value("predownload") != "off");
     }
 
     if (m_p.isSet("force-after"))
     {
-        o.set("force_after_hours", number("force-after"));
+        otherJson.set("force_after_hours", number("force-after"));
     }
 
-    const std::string missing = add(c, need(2), p);
-    return missing.empty() && o.size() > 3 ? add(c, {}, o) : missing;
+    const std::string missing = add(c, need(2), json);
+    return missing.empty() && otherJson.size() > 3 ? add(c, {}, otherJson) : missing;
 }
 
 std::string PolicyEdit::schedule(PolicyChanges* c) const
 {
-    base::Json s = base::Json::Object();
+    base::Json object = base::Json::Object();
 
     if (m_p.isSet("install-at"))
     {
-        s.set("install_at", m_p.value("install-at"));
+        object.set("install_at", m_p.value("install-at"));
     }
 
     if (m_p.isSet("at"))
     {
-        s.set("at", m_p.value("at"));
+        object.set("at", m_p.value("at"));
     }
 
     if (m_p.isSet("days"))
     {
-        base::Json d = base::Json::Array();
+        base::Json array = base::Json::Array();
 
         for (const std::string& x : base::Text::split(m_p.value("days"), ','))
         {
             if (!x.empty())
             {
-                d.push(x);
+                array.push(x);
             }
         }
 
-        s.set("days", std::move(d));
+        object.set("days", std::move(array));
     }
 
     if (m_p.isSet("duration"))
     {
-        s.set("duration_minutes", number("duration"));
+        object.set("duration_minutes", number("duration"));
     }
 
-    return add(c, needOption(1, "group"), change("schedule").set("group", m_p.value("group")).set("schedule", s));
+    return add(c, needOption(1, "group"), change("schedule").set("group", m_p.value("group")).set("schedule", object));
 }
 
 std::string PolicyEdit::expire(PolicyChanges* c) const
@@ -361,9 +361,9 @@ std::string PolicyEdit::expire(PolicyChanges* c) const
     const bool good = arg(0) == "never" ||
                       (base::Text::toInt64(arg(0), &days) && days >= 1 && days <= publish::PolicyEditor::kMaxValidDays);
 
-    if (std::string m = need(1); !m.empty())
+    if (std::string text = need(1); !text.empty())
     {
-        return m;
+        return text;
     }
 
     if (!good)
@@ -566,9 +566,9 @@ std::string PolicyEdit::stays(const std::vector<std::string>& all, const std::st
 
 std::string PolicyEdit::stepBack(PolicyChanges* c) const
 {
-    if (std::string m = need(3); !m.empty())
+    if (std::string text = need(3); !text.empty())
     {
-        return m;
+        return text;
     }
 
     std::int64_t days = StepBack::kMaxDays;
@@ -592,15 +592,15 @@ int PolicyEdit::ask(const std::string& madeFor, const PolicyChanges& changes) co
     const base::Json body = base::Json()
                                 .set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor))
                                 .set("changes", changes.toJson());
-    const auto r = FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("fleet-token-file")), "POST",
-                                      "/admin/policy", body.dump(), &why);
+    const auto answer = FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("fleet-token-file")),
+                                           "POST", "/admin/policy", body.dump(), &why);
 
-    if (!r)
+    if (!answer)
     {
         return ReleaseUpload::fail(why);
     }
 
-    std::cout << "policy serial " << (*r)["serial"].asInt() << " approved and published by " << server << "\n";
+    std::cout << "policy serial " << (*answer)["serial"].asInt() << " approved and published by " << server << "\n";
     return GitHub::kOk;
 }
 
@@ -620,9 +620,9 @@ int PolicyEdit::save(publish::PolicyEditor& editor) const
         return ReleaseUpload::fail("machines would refuse a policy approved with this key: " + why);
     }
 
-    const auto s = editor.finish(*key, &why);
+    const auto result = editor.finish(*key, &why);
 
-    if (!s)
+    if (!result)
     {
         return ReleaseUpload::fail(why);
     }
@@ -631,18 +631,20 @@ int PolicyEdit::save(publish::PolicyEditor& editor) const
     {
         const std::string file = m_p.value("file");
 
-        if (!ReleaseUpload::write(file, s->json, &why) || !ReleaseUpload::write(file + ".sig", s->signature, &why))
+        if (!ReleaseUpload::write(file, result->json, &why) ||
+            !ReleaseUpload::write(file + ".sig", result->signature, &why))
         {
             return ReleaseUpload::fail(why);
         }
 
-        std::cout << "policy serial " << s->serial << " written to " << file << " (+ .sig)" << until(*s) << "\n";
+        std::cout << "policy serial " << result->serial << " written to " << file << " (+ .sig)" << until(*result)
+                  << "\n";
         return GitHub::kOk;
     }
 
     if (!m_p.isSet("push"))
     {
-        std::cout << s->json << "\n# not pushed: add --push to publish serial " << s->serial << "\n";
+        std::cout << result->json << "\n# not pushed: add --push to publish serial " << result->serial << "\n";
         return GitHub::kOk;
     }
 
@@ -650,13 +652,14 @@ int PolicyEdit::save(publish::PolicyEditor& editor) const
 
     const std::string commit = m_p.isSet("message")
                                    ? m_p.value("message")
-                                   : "policy: " + m_action + " (serial " + std::to_string(s->serial) + ")";
-    if (const std::string bad = gh.policies(m_path, m_ref).publish({ s->json, s->signature }, *m_trust, commit).why;
+                                   : "policy: " + m_action + " (serial " + std::to_string(result->serial) + ")";
+    if (const std::string bad =
+            gh.policies(m_path, m_ref).publish({ result->json, result->signature }, *m_trust, commit).why;
         !bad.empty())
     {
         return ReleaseUpload::fail(bad + "\nre-run to try again");
     }
 
-    std::cout << "policy serial " << s->serial << " pushed to " << gh.repo().toString() << until(*s) << "\n";
+    std::cout << "policy serial " << result->serial << " pushed to " << gh.repo().toString() << until(*result) << "\n";
     return GitHub::kOk;
 }

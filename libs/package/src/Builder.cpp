@@ -18,16 +18,16 @@ using base::Fs;
 
 std::optional<base::Error> Builder::blob(const std::string& name, std::string_view data)
 {
-    TarEntry e;
-    e.path = name;
-    e.data = std::string(data);
+    TarEntry entry;
+    entry.path = name;
+    entry.data = std::string(data);
 
     if (data.empty())
     {
-        e.size = -1;
+        entry.size = -1;
     }
 
-    return add(e);
+    return add(entry);
 }
 
 std::optional<base::Error> Builder::add(const TarEntry& e)

@@ -22,8 +22,8 @@ public:
     static bool key(std::string_view publicKey, DocumentKind kind, std::string_view document, std::string_view sigFile)
     {
         std::string why;
-        const auto s = Signatures::parse(sigFile, &why);
-        return s && s->list.size() == 1 && s->list.front().verify(kind, document, publicKey);
+        const auto signatures = Signatures::parse(sigFile, &why);
+        return signatures && signatures->list.size() == 1 && signatures->list.front().verify(kind, document, publicKey);
     }
 };
 

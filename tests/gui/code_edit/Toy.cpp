@@ -15,7 +15,7 @@ Toy::Completions Toy::complete(const QString& script, int position) const
 
     const QString typed = script.mid(from, position - from);
 
-    Completions c
+    Completions completions
     {
         int(typed.size()),
         {}
@@ -25,9 +25,9 @@ Toy::Completions Toy::complete(const QString& script, int position) const
     {
         if (QString(w).startsWith(typed))
         {
-            c.words << w;
+            completions.words << w;
         }
     }
 
-    return c;
+    return completions;
 }

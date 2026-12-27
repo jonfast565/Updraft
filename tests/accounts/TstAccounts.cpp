@@ -152,14 +152,14 @@ public:
 
         const std::string all = []
         {
-            std::string s;
+            std::string text;
 
             for (int i = 0; i < 256; ++i)
             {
-                s += char(i);
+                text += char(i);
             }
 
-            return s;
+            return text;
         }();
         for (std::size_t n = 0; n < 64; ++n)
         {
@@ -191,14 +191,14 @@ public:
         REQUIRE(!Secret::equal("abc", "abd"));
         REQUIRE(!Secret::equal("abc", "ab"));
         const PasswordHash::Cost cheap = PasswordHash::cheapest();
-        const std::string h = PasswordHash::make("a password", cheap);
-        REQUIRE(h.starts_with("$argon2id$"));
-        REQUIRE(PasswordHash::matches(h, "a password"));
-        REQUIRE(!PasswordHash::matches(h, "another"));
+        const std::string hash = PasswordHash::make("a password", cheap);
+        REQUIRE(hash.starts_with("$argon2id$"));
+        REQUIRE(PasswordHash::matches(hash, "a password"));
+        REQUIRE(!PasswordHash::matches(hash, "another"));
         REQUIRE(!PasswordHash::matches("", ""));
         REQUIRE(!PasswordHash::matches("$argon2id$junk", ""));
-        REQUIRE(!PasswordHash::outdated(h, cheap));
-        REQUIRE(PasswordHash::outdated(h, { cheap.operations + 1, cheap.memoryBytes }));
+        REQUIRE(!PasswordHash::outdated(hash, cheap));
+        REQUIRE(PasswordHash::outdated(hash, { cheap.operations + 1, cheap.memoryBytes }));
     }
 
     void namesAndPasswords()
@@ -254,7 +254,7 @@ public:
             return now;
         };
 
-        RateLimiter l(clock, 100);
+        RateLimiter limiter(clock, 100);
 
         const RateLimiter::Rule rule
         {
@@ -264,24 +264,24 @@ public:
 
         for (int i = 0; i < 3; ++i)
         {
-            REQUIRE(l.take("a", rule));
+            REQUIRE(limiter.take("a", rule));
         }
 
-        REQUIRE(!l.take("a", rule));
-        REQUIRE(l.wait("a", rule) == 10s);
+        REQUIRE(!limiter.take("a", rule));
+        REQUIRE(limiter.wait("a", rule) == 10s);
         now += 10s;
-        REQUIRE(l.take("a", rule));
-        REQUIRE(!l.take("a", rule));
-        l.giveBack("a", rule);
-        REQUIRE(l.take("a", rule));
+        REQUIRE(limiter.take("a", rule));
+        REQUIRE(!limiter.take("a", rule));
+        limiter.giveBack("a", rule);
+        REQUIRE(limiter.take("a", rule));
 
         for (int i = 0; i < 5000; ++i)
         {
-            l.take("flood" + std::to_string(i), rule); // a flood of names neither grows it nor clears "a"
+            limiter.take("flood" + std::to_string(i), rule); // a flood of names neither grows it nor clears "a"
         }
 
-        REQUIRE(l.size() <= 100);
-        REQUIRE(!l.take("a", rule));
+        REQUIRE(limiter.size() <= 100);
+        REQUIRE(!limiter.take("a", rule));
     }
 
     void guessingIsSlowAndTheOwnerStillGetsIn()
@@ -292,18 +292,18 @@ public:
             return now;
         };
 
-        SignInGuard g(clock);
+        SignInGuard guard(clock);
         // one address: soon refused, and for every name
         int through = 0;
 
         for (int i = 0; i < 1000; ++i)
         {
-            through += g.password({ "owner", "203.0.113.1", {} }).allowed;
+            through += guard.password({ "owner", "203.0.113.1", {} }).allowed;
         }
 
         UPDRAFT_COMPARE(through, 20);
-        REQUIRE(!g.password({ "other", "203.0.113.1", {} }).allowed);
-        REQUIRE(g.password({ "owner", "198.51.100.7", {} }).allowed); // the owner elsewhere
+        REQUIRE(!guard.password({ "other", "203.0.113.1", {} }).allowed);
+        REQUIRE(guard.password({ "owner", "198.51.100.7", {} }).allowed); // the owner elsewhere
         // a crowd: the account's allowance runs out, each address then has three of its own
         through = 0;
 
@@ -311,32 +311,33 @@ public:
         {
             for (int i = 0; i < 20; ++i)
             {
-                through += g.password({ "owner", "crowd" + std::to_string(a), {} }).allowed;
+                through += guard.password({ "owner", "crowd" + std::to_string(a), {} }).allowed;
             }
         }
 
         REQUIRE(through <= 30 + 20 * 3);
-        REQUIRE(g.password({ "owner", "192.0.2.9", {} }).allowed); // the owner, from an address that did not take part
+        REQUIRE(
+            guard.password({ "owner", "192.0.2.9", {} }).allowed); // the owner, from an address that did not take part
         // the owner behind the attacker's own address, on a device that signed in before
-        REQUIRE(!g.password({ "owner", "203.0.113.1", {} }).allowed);
-        REQUIRE(g.password({ "owner", "203.0.113.1", "device" }).allowed);
+        REQUIRE(!guard.password({ "owner", "203.0.113.1", {} }).allowed);
+        REQUIRE(guard.password({ "owner", "203.0.113.1", "device" }).allowed);
         // six-digit codes have a tighter allowance of their own
         through = 0;
 
         for (int i = 0; i < 100; ++i)
         {
-            through += g.code({ "id", "203.0.113.1", {} }).allowed;
+            through += guard.code({ "id", "203.0.113.1", {} }).allowed;
         }
 
         UPDRAFT_COMPARE(through, 10);
-        REQUIRE(g.code({ "id", "203.0.113.1", "device" }).allowed);
+        REQUIRE(guard.code({ "id", "203.0.113.1", "device" }).allowed);
         // a very large crowd, or one customer's /48 with a new /64 each time, gets no further than a fixed number an
         // hour
         through = 0;
 
         for (int a = 0; a < 5000; ++a)
         {
-            through += g.password({ "boss", "big" + std::to_string(a), {} }).allowed;
+            through += guard.password({ "boss", "big" + std::to_string(a), {} }).allowed;
         }
 
         REQUIRE_MESSAGE(through <= 130, through);
@@ -345,16 +346,16 @@ public:
         for (int a = 0; a < 5000; ++a)
         {
             through +=
-                g.password({ "name" + std::to_string(a), "2001:db8:1:" + std::to_string(a), {}, "2001:db8:1::/48" })
+                guard.password({ "name" + std::to_string(a), "2001:db8:1:" + std::to_string(a), {}, "2001:db8:1::/48" })
                     .allowed;
         }
 
         REQUIRE_MESSAGE(through <= 60, through);
-        REQUIRE(g.password({ "boss", "big1", "the boss's device", "2001:db8:1::/48" })
+        REQUIRE(guard.password({ "boss", "big1", "the boss's device", "2001:db8:1::/48" })
                     .allowed); // a known device is outside all of that
         now += 24h;            // nothing is for good
-        REQUIRE(g.password({ "owner", "203.0.113.1", {} }).allowed);
-        REQUIRE(g.code({ "id", "203.0.113.1", {} }).allowed);
+        REQUIRE(guard.password({ "owner", "203.0.113.1", {} }).allowed);
+        REQUIRE(guard.code({ "id", "203.0.113.1", {} }).allowed);
     }
 
     void theQueueTurnsAwayWhatItCannotHold()
@@ -363,27 +364,27 @@ public:
         std::atomic<int> ran{ 0 };
 
         {
-            std::unique_lock l(hold);
-            WorkQueue q({ .threads = 1, .queued = 3, .perKey = 2 });
+            std::unique_lock uniqueLock(hold);
+            WorkQueue queue({ .threads = 1, .queued = 3, .perKey = 2 });
             const auto job = [&]
             {
-                std::lock_guard g(hold);
+                std::lock_guard guard(hold);
                 ++ran;
             };
 
-            REQUIRE(q.post({ "a" }, job));
-            REQUIRE(q.post({ "a" }, job));
-            REQUIRE(!q.post({ "a" }, job)); // one address, two at most
-            REQUIRE(q.post({ "b" }, job));
+            REQUIRE(queue.post({ "a" }, job));
+            REQUIRE(queue.post({ "a" }, job));
+            REQUIRE(!queue.post({ "a" }, job)); // one address, two at most
+            REQUIRE(queue.post({ "b" }, job));
             int more = 0;
 
             for (int i = 0; i < 10; ++i)
             {
-                more += q.post({ "c" + std::to_string(i) }, job);
+                more += queue.post({ "c" + std::to_string(i) }, job);
             }
 
             REQUIRE(more <= 1);
-            l.unlock();
+            uniqueLock.unlock();
             UPDRAFT_TRY(ran == 3 + more, 5000);
         }
 
@@ -394,13 +395,13 @@ public:
     {
         std::mutex hold;
         std::vector<std::string> order;
-        std::unique_lock l(hold);
-        WorkQueue q({ .threads = 1, .queued = 8, .perKey = 4, .perSite = 3, .reserved = 3 });
+        std::unique_lock uniqueLock(hold);
+        WorkQueue queue({ .threads = 1, .queued = 8, .perKey = 4, .perSite = 3, .reserved = 3 });
         const auto job = [&](const std::string& who)
         {
             return [&, who]
             {
-                std::lock_guard g(hold);
+                std::lock_guard guard(hold);
                 order.push_back(who);
             };
         };
@@ -410,23 +411,23 @@ public:
 
         for (int i = 0; i < 10; ++i)
         {
-            site += q.post({ "net" + std::to_string(i), "site" }, job("site"));
+            site += queue.post({ "net" + std::to_string(i), "site" }, job("site"));
         }
 
         UPDRAFT_COMPARE(site, 3); // a new /64 each time is still one site
 
         for (int i = 0; i < 20; ++i)
         {
-            strangers += q.post({ "other" + std::to_string(i) }, job("stranger"));
+            strangers += queue.post({ "other" + std::to_string(i) }, job("stranger"));
         }
 
         REQUIRE(site + strangers <= 6); // one may be running
-        REQUIRE(q.post({ "owner's device", {}, true }, job("owner")));
-        l.unlock();
+        REQUIRE(queue.post({ "owner's device", {}, true }, job("owner")));
+        uniqueLock.unlock();
         UPDRAFT_TRY(
             [&]
             {
-                std::lock_guard g(hold);
+                std::lock_guard guard(hold);
                 return int(order.size()) == site + strangers + 1;
             }(),
             5000);
@@ -478,13 +479,13 @@ public:
         REQUIRE(mapped.loopback);
         UPDRAFT_COMPARE(mapped.address, std::string("127.0.0.1"));
         REQUIRE(Peer::v6({ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 }).loopback);
-        const Peer a = Peer::v6({ 0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 9 });
-        const Peer b = Peer::v6({ 0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0xff, 0, 0, 0, 0, 0, 0, 1 });
-        REQUIRE(!a.loopback);
-        UPDRAFT_COMPARE(a.network, std::string("2001:0db8:0001:0002::/64"));
-        UPDRAFT_COMPARE(a.site, std::string("2001:0db8:0001::/48"));
+        const Peer peer = Peer::v6({ 0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 9 });
+        const Peer otherPeer = Peer::v6({ 0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0xff, 0, 0, 0, 0, 0, 0, 1 });
+        REQUIRE(!peer.loopback);
+        UPDRAFT_COMPARE(peer.network, std::string("2001:0db8:0001:0002::/64"));
+        UPDRAFT_COMPARE(peer.site, std::string("2001:0db8:0001::/48"));
         UPDRAFT_COMPARE(Peer::v4({ 192, 0, 2, 1 }).site, std::string("192.0.2.1"));
-        UPDRAFT_COMPARE(a.network, b.network); // one customer, one allowance
+        UPDRAFT_COMPARE(peer.network, otherPeer.network); // one customer, one allowance
     }
 
     void theTableNamesEachEndpointOnce()
@@ -645,7 +646,7 @@ public:
         // sessions
         const std::string token = AccountStore::newToken();
 
-        Session s
+        Session session
         {
             .account = first,
             .method = "password",
@@ -654,7 +655,7 @@ public:
             .expires = 5'000'000'000
         };
 
-        const std::string sid = store.addSession(s, token);
+        const std::string sid = store.addSession(session, token);
         UPDRAFT_COMPARE(store.sessionByToken(token)->id, sid);
         UPDRAFT_COMPARE(store.sessionByToken(token)->expires, std::int64_t(5'000'000'000));
         REQUIRE(!store.sessionByToken(sid));
@@ -683,9 +684,9 @@ public:
     void changesNeverLeaveTheServerWithoutAnAdmin()
     {
         std::string err;
-        const auto d = db::Database::open("sqlite::memory:", &err);
-        REQUIRE(d);
-        adminRulesOn(*d);
+        const auto database = db::Database::open("sqlite::memory:", &err);
+        REQUIRE(database);
+        adminRulesOn(*database);
     }
 
     // UPDRAFT_TEST_PG_URL: an empty PostgreSQL database for the suite to use.
@@ -703,16 +704,16 @@ public:
 
         db::PostgresDriver::install();
         std::string err;
-        const auto d = db::Database::open(url, &err);
-        REQUIRE_MESSAGE(d, err.c_str());
+        const auto database = db::Database::open(url, &err);
+        REQUIRE_MESSAGE(database, err.c_str());
 
         for (const char* t :
              { "auth_settings", "auth_accounts", "auth_sessions", "auth_recovery_codes", "auth_devices" })
         {
-            d->execute(std::string("DROP TABLE IF EXISTS ") + t);
+            database->execute(std::string("DROP TABLE IF EXISTS ") + t);
         }
 
-        adminRulesOn(*d);
+        adminRulesOn(*database);
 #endif
     }
 };

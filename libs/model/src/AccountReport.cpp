@@ -123,19 +123,19 @@ Json AccountReport::toJson() const
 
     for (const Account& a : accounts)
     {
-        Json o = Json().set("name", a.name).set("enabled", isName(a.enabled)).set("admin", isName(a.admin));
+        Json json = Json().set("name", a.name).set("enabled", isName(a.enabled)).set("admin", isName(a.admin));
 
         if (!a.last.empty())
         {
-            o.set("last", a.last);
+            json.set("last", a.last);
         }
 
         if (a.fixed != Fixed::No)
         {
-            o.set("fixed", a.fixed == Fixed::Own ? "own" : "system");
+            json.set("fixed", a.fixed == Fixed::Own ? "own" : "system");
         }
 
-        list.push(std::move(o));
+        list.push(std::move(json));
     }
 
     Json out = Json().set("accounts", std::move(list));
@@ -168,23 +168,23 @@ std::optional<AccountReport> AccountReport::read(const Json& j)
         return std::nullopt;
     }
 
-    AccountReport r;
+    AccountReport report;
 
     for (const Json& one : j["accounts"].array())
     {
-        Account a;
+        Account account;
 
-        if (!readAccount(one, &a) || r.find(a.name))
+        if (!readAccount(one, &account) || report.find(account.name))
         {
             return std::nullopt;
         }
 
-        r.add(std::move(a));
+        report.add(std::move(account));
     }
 
-    r.whole = !more.asBool(false);
-    r.reason = reason.asString();
-    return r;
+    report.whole = !more.asBool(false);
+    report.reason = reason.asString();
+    return report;
 }
 
 std::map<std::string, Json> AccountReport::facts() const

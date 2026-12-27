@@ -203,12 +203,13 @@ const std::optional<SchedulesDesk::Read>& SchedulesDesk::timesOf(const QJsonObje
     std::optional<Read> out;
 
     const auto issued = base::Time::parseIso(schedule.value(u"issued").toString().toStdString());
-    Read r;
+    Read read;
     std::string why;
-    if (issued && TaskSchedule::read(QtJson::fromQt(schedule.value(u"schedule").toObject()), *issued, &r.times, &why))
+    if (issued &&
+        TaskSchedule::read(QtJson::fromQt(schedule.value(u"schedule").toObject()), *issued, &read.times, &why))
     {
-        r.issued = *issued;
-        out = std::move(r);
+        read.issued = *issued;
+        out = std::move(read);
     }
 
     return *m_times.insert(id, std::move(out));
@@ -496,13 +497,13 @@ void SchedulesDesk::rebuildChosen()
 
 QString SchedulesDesk::nameOf(const QString& machine) const
 {
-    const QJsonObject m = m_core->machineById(machine);
-    return m.isEmpty() ? machine.left(12) : MachinesModel::displayName(m);
+    const QJsonObject object = m_core->machineById(machine);
+    return object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
 }
 
 void SchedulesDesk::putFacts()
 {
-    const QJsonObject s = one();
+    const QJsonObject object = one();
     QList<QVariantMap> facts;
     const auto fact = [&facts](const char* key, const QString& name, const QString& value)
     {
@@ -528,18 +529,18 @@ void SchedulesDesk::putFacts()
         };
     };
 
-    if (!s.isEmpty())
+    if (!object.isEmpty())
     {
-        fact("times", tr("Runs"), wordsOf(s));
+        fact("times", tr("Runs"), wordsOf(object));
 
-        if (const QString next = nextOf(s); !next.isEmpty())
+        if (const QString next = nextOf(object); !next.isEmpty())
         {
             fact("next", tr("Next run"), tr("%1, by each machine's clock").arg(next));
         }
 
-        fact("last", tr("Last run"), shortly(s.value(u"last_run").toString()));
+        fact("last", tr("Last run"), shortly(object.value(u"last_run").toString()));
 
-        const auto& read = timesOf(s);
+        const auto& read = timesOf(object);
         if (read && read->times.kind != TaskSchedule::Kind::Once)
         {
             const auto day = base::LocalTime::addDays(base::LocalTime::fromUtc(read->times.until),
@@ -547,9 +548,9 @@ void SchedulesDesk::putFacts()
             fact("until", tr("Last day"), QLocale().toString(QDate(day.year, day.month, day.day), tr("MMM d, yyyy")));
         }
 
-        fact("for", tr("For"), CommandsDesk::whom(s, m_core->client()->machines()));
+        fact("for", tr("For"), CommandsDesk::whom(object, m_core->client()->machines()));
         const auto& trust = m_core->fleetTrust()->trust().file();
-        const Account* by = trust ? trust->find(s.value(u"account").toString().toStdString()) : nullptr;
+        const Account* by = trust ? trust->find(object.value(u"account").toString().toStdString()) : nullptr;
         fact("by", tr("Approved by"), by ? QString::fromStdString(by->name()) : QString());
     }
 
@@ -606,14 +607,14 @@ void SchedulesDesk::putRuns()
 
     for (const QJsonValue& v : m_runRows)
     {
-        const QJsonObject r = v.toObject();
-        const QString machine = r.value(u"machine").toString();
-        const QString began = r.value(u"started").toString();
+        const QJsonObject object = v.toObject();
+        const QString machine = object.value(u"machine").toString();
+        const QString began = object.value(u"started").toString();
         rows << QVariantMap
         {
             {
                 "key",
-                r.value(u"command").toString() + u'@' + machine
+                object.value(u"command").toString() + u'@' + machine
             },
             {
                 "text",
@@ -621,15 +622,15 @@ void SchedulesDesk::putRuns()
             },
             {
                 "line",
-                ResultText::outcome(r)
+                ResultText::outcome(object)
             },
             {
                 "tone",
-                int(CommandOutput::toneOf(r))
+                int(CommandOutput::toneOf(object))
             },
             {
                 "when",
-                shortly(began.isEmpty() ? r.value(u"received").toString() : began)
+                shortly(began.isEmpty() ? object.value(u"received").toString() : began)
             }
         };
     }
@@ -641,9 +642,9 @@ void SchedulesDesk::putRuns()
         m_run = rows.isEmpty() ? QString() : rows.first().value(QStringLiteral("key")).toString();
     }
 
-    const QJsonObject r = runOf(m_run);
-    m_feed.show(r.value(u"command").toString(), r.value(u"machine").toString());
-    m_feed.setJob(r);
+    const QJsonObject result = runOf(m_run);
+    m_feed.show(result.value(u"command").toString(), result.value(u"machine").toString());
+    m_feed.setJob(result);
 }
 
 QJsonObject SchedulesDesk::runOf(const QString& key) const
@@ -683,15 +684,15 @@ void SchedulesDesk::putMachines()
 
     for (const QJsonValue& v : m_machineRows)
     {
-        const QJsonObject m = v.toObject();
-        const QString id = m.value(u"machine").toString();
-        const QString code = m.value(u"code").toString();
+        const QJsonObject object = v.toObject();
+        const QString id = object.value(u"machine").toString();
+        const QString code = object.value(u"code").toString();
         there.insert(id);
 
-        const Tone tone = code == u"task-paused"                         ? Tone::Warning
-                          : code == u"scheduled"                         ? Tone::Success
-                          : m.value(u"outcome").toString() == u"applied" ? Tone::Neutral
-                                                                         : Tone::Danger;
+        const Tone tone = code == u"task-paused"                              ? Tone::Warning
+                          : code == u"scheduled"                              ? Tone::Success
+                          : object.value(u"outcome").toString() == u"applied" ? Tone::Neutral
+                                                                              : Tone::Danger;
         rows << QVariantMap
         {
             {
@@ -704,7 +705,7 @@ void SchedulesDesk::putMachines()
             },
             {
                 "line",
-                ResultText::outcome(m)
+                ResultText::outcome(object)
             },
             {
                 "tone",
@@ -760,17 +761,17 @@ QList<QJsonObject> SchedulesDesk::jobs() const
 
     for (const QJsonValue& v : m_machineRows)
     {
-        QJsonObject m = v.toObject();
+        QJsonObject object = v.toObject();
 
-        if (!m_marked.isEmpty() && !m_marked.contains(m.value(u"machine").toString()))
+        if (!m_marked.isEmpty() && !m_marked.contains(object.value(u"machine").toString()))
         {
             continue;
         }
 
-        m.insert(QStringLiteral("command"), m_chosen);
-        m.insert(QStringLiteral("action"), QStringLiteral("run-script"));
-        m.insert(QStringLiteral("subject"), title());
-        out << m;
+        object.insert(QStringLiteral("command"), m_chosen);
+        object.insert(QStringLiteral("action"), QStringLiteral("run-script"));
+        object.insert(QStringLiteral("subject"), title());
+        out << object;
     }
 
     return out;
@@ -789,8 +790,8 @@ QVariantList SchedulesDesk::acts() const
     const auto all = jobs();
     for (const Op op : kOps)
     {
-        const auto n = JobControls::fit(op, all).size();
-        const bool asks = op == Op::Stop || n > 1;
+        const auto size = JobControls::fit(op, all).size();
+        const bool asks = op == Op::Stop || size > 1;
         const QString why = !whyNot().isEmpty() ? whyNot()
                             : op == Op::Resume  ? tr("It is paused on none of them.")
                             : op == Op::Pause   ? tr("It is active on none of them.")
@@ -804,12 +805,12 @@ QVariantList SchedulesDesk::acts() const
             {
                 "text",
                 JobControls::opText(op) +
-                    (all.size() > 1 && n > 0 ? tr(" on %1").arg(n) : QString()) +
+                    (all.size() > 1 && size > 0 ? tr(" on %1").arg(size) : QString()) +
                     (asks ? QStringLiteral("…") : QString())
             },
             {
                 "on",
-                n > 0 && whyNot().isEmpty()
+                size > 0 && whyNot().isEmpty()
             },
             {
                 "why",
@@ -823,9 +824,9 @@ QVariantList SchedulesDesk::acts() const
 
 QString SchedulesDesk::note() const
 {
-    const QJsonObject s = one();
+    const QJsonObject object = one();
 
-    if (s.isEmpty())
+    if (object.isEmpty())
     {
         return {};
     }
@@ -835,11 +836,11 @@ QString SchedulesDesk::note() const
         return whyNot();
     }
 
-    const int silent = count(s, "silent");
+    const int silent = count(object, "silent");
 
-    if (s.value(u"open").toBool())
+    if (object.value(u"open").toBool())
     {
-        const QString until = shortly(s.value(u"expires").toString());
+        const QString until = shortly(object.value(u"expires").toString());
         return silent == 1 ? tr("1 machine hasn't answered. It can still take it until %1, and only then be stopped.")
                                  .arg(until)
                : silent > 1
@@ -851,7 +852,7 @@ QString SchedulesDesk::note() const
 
     if (silent == 0)
     {
-        return s.value(u"active").toBool() ? QString() : tr("It runs nowhere any more.");
+        return object.value(u"active").toBool() ? QString() : tr("It runs nowhere any more.");
     }
 
     return silent == 1 ? tr("1 machine never answered: it doesn't run there.")

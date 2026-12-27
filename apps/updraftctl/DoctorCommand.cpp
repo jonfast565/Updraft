@@ -43,8 +43,8 @@ bool DoctorCommand::has(const Json& list, const std::string& text)
 
 int DoctorCommand::run(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl fleet doctor", "Why a machine does not answer");
-    p.add({ "server", "url", "Fleet server base URL", "" })
+    CommandLine line("updraftctl fleet doctor", "Why a machine does not answer");
+    line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
                 "token-file", "file",
@@ -54,27 +54,27 @@ int DoctorCommand::run(const std::vector<std::string>& args)
         .positionals(1, 1, "MACHINE");
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n" << kText;
         return kUsage;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << kText << "\n" << p.helpText();
+        std::cout << kText << "\n" << line.helpText();
         return kOk;
     }
 
-    FleetProfile::fill(&p);
+    FleetProfile::fill(&line);
 
-    if (!p.isSet("server"))
+    if (!line.isSet("server"))
     {
         std::cerr << "error: --server is needed\n" << kText;
         return kUsage;
     }
 
-    return DoctorCommand(p).look();
+    return DoctorCommand(line).look();
 }
 
 std::optional<Json> DoctorCommand::get(const std::string& path, std::string* why) const
@@ -180,9 +180,9 @@ void DoctorCommand::presence()
 
 void DoctorCommand::trust()
 {
-    const Json& t = m_machine["trust"];
+    const Json& trust = m_machine["trust"];
 
-    if (!t.isObject())
+    if (!trust.isObject())
     {
         return fine("has not said which trust file it has (report.state is off)");
     }
@@ -190,26 +190,26 @@ void DoctorCommand::trust()
     const auto& fleet = updraft::keys::KnownFleet::shared();
 
     const auto root = fleet.root();
-    if (root && t["root"].asString() != KeyFingerprint::of(root->key()))
+    if (root && trust["root"].asString() != KeyFingerprint::of(root->key()))
     {
         return wrong(
             "it was set up with another root certificate",
             "It belongs to another fleet, or its root_certificate in agent.json is wrong. It ignores what you approve.");
     }
 
-    if (t["problem"].asString() == "damaged")
+    if (trust["problem"].asString() == "damaged")
     {
         return wrong("its trust file is damaged", "Install the agent again.");
     }
 
-    if (t["problem"].asString() == "refused")
+    if (trust["problem"].asString() == "refused")
     {
         return wrong(
             "it refused the published trust file",
             "Is trust.json beside the policy approved by your root, with a higher serial than before? updraftctl verify trust.json");
     }
 
-    const std::int64_t has = t["serial"].asInt();
+    const std::int64_t has = trust["serial"].asInt();
     const std::int64_t newest = fleet.trust().serial();
 
     if (has == 0)
@@ -290,14 +290,14 @@ void DoctorCommand::answer(const Json& command)
     std::string why;
     const std::string id = command["id"].asString();
     const std::string what = command["action"].asString() + " " + id;
-    const auto r = get("/admin/commands/" + id + "/machines", &why);
+    const auto answer = get("/admin/commands/" + id + "/machines", &why);
 
-    if (!r)
+    if (!answer)
     {
         return;
     }
 
-    for (const Json& m : (*r)["machines"].array())
+    for (const Json& m : (*answer)["machines"].array())
     {
         if (m["machine"].asString() != m_id)
         {

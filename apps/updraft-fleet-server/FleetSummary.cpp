@@ -52,27 +52,27 @@ void FleetSummary::addReports(Products& products, const Filter& f) const
 
 void FleetSummary::addReport(Product& p, const updraft::db::Row& q)
 {
-    Machine& m = p.machines[q.text(1)];
+    Machine& machine = p.machines[q.text(1)];
     const std::string version = q.text(2);
     const std::string outcome = q.text(5);
     const std::string kind = q.text(8);
 
-    if (m.version.empty())
+    if (machine.version.empty())
     {
-        m.version = q.text(3); // what it had before its first report
+        machine.version = q.text(3); // what it had before its first report
     }
 
     if (outcome == "succeeded")
     {
-        m.version = version;
+        machine.version = version;
     }
 
     if (!q.text(4).empty())
     {
-        m.channel = q.text(4);
+        machine.channel = q.text(4);
     }
 
-    m.lastSeen = q.text(9);
+    machine.lastSeen = q.text(9);
     p.outcomes[outcome]++;
     const bool failed = outcome == "failed" || outcome == "rolledback";
 
@@ -102,12 +102,12 @@ void FleetSummary::addReport(Product& p, const updraft::db::Row& q)
         return;
     }
 
-    auto& a = p.attempts[version];
-    a.first++;
+    auto& attempt = p.attempts[version];
+    attempt.first++;
 
     if (failed)
     {
-        a.second++;
+        attempt.second++;
     }
 }
 
@@ -122,27 +122,27 @@ void FleetSummary::addSnapshots(Products& products, const Filter& f) const
         filter);
     for (const updraft::db::Row& q : rows.value_or(updraft::db::Rows{}))
     {
-        Product& p = products[q.text(0)];
-        Machine& m = p.machines[q.text(1)];
+        Product& product = products[q.text(0)];
+        Machine& machine = product.machines[q.text(1)];
 
         if (!q.text(2).empty())
         {
-            m.version = q.text(2);
+            machine.version = q.text(2);
         }
 
         if (!q.text(3).empty())
         {
-            m.channel = q.text(3);
+            machine.channel = q.text(3);
         }
 
-        if (m.lastSeen.empty() || q.text(7) > m.lastSeen)
+        if (machine.lastSeen.empty() || q.text(7) > machine.lastSeen)
         {
-            m.lastSeen = q.text(7);
+            machine.lastSeen = q.text(7);
         }
 
         if (!q.text(4).empty())
         {
-            p.ready.push_back({ q.text(4), q.text(5), q.text(6), q.text(1) });
+            product.ready.push_back({ q.text(4), q.text(5), q.text(6), q.text(1) });
         }
     }
 }
@@ -168,14 +168,14 @@ int FleetSummary::machinesJson(const Product& p, const Filter& f, TimePoint stal
             continue; // an unreadable time counts as stale, as it did with Qt
         }
 
-        Json s;
-        stale->push(std::move(s.set("last_seen", m.lastSeen).set("machine", id).set("version", m.version)));
+        Json json;
+        stale->push(std::move(json.set("last_seen", m.lastSeen).set("machine", id).set("version", m.version)));
     }
 
     for (const auto& [v, n] : counts)
     {
-        Json o;
-        versions->push(std::move(o.set("machines", n).set("version", v)));
+        Json json;
+        versions->push(std::move(json.set("machines", n).set("version", v)));
     }
 
     return count;
@@ -190,8 +190,8 @@ Json FleetSummary::failuresJson(const Product& p)
 
     for (const auto& [key, n] : p.failures)
     {
-        Json o;
-        fa.push(std::move(o.set("count", n)
+        Json json;
+        fa.push(std::move(json.set("count", n)
                               .set("error_code", key.second.empty() ? "unknown" : key.second)
                               .set("version", key.first)));
     }
@@ -249,8 +249,8 @@ void FleetSummary::addReady(Json& product, const Product& p, const Filter& f)
 
     for (const Ready& r : p.ready)
     {
-        const auto m = p.machines.find(r.machine);
-        if (!f.channel.empty() && (m == p.machines.end() || m->second.channel != f.channel))
+        const auto found = p.machines.find(r.machine);
+        if (!f.channel.empty() && (found == p.machines.end() || found->second.channel != f.channel))
         {
             continue;
         }
@@ -275,14 +275,14 @@ void FleetSummary::addReady(Json& product, const Product& p, const Filter& f)
 
     for (const auto& [key, n] : ready)
     {
-        Json o;
-        ra.push(std::move(o.set("machines", n).set("reason", key.second).set("version", key.first)));
+        Json json;
+        ra.push(std::move(json.set("machines", n).set("reason", key.second).set("version", key.first)));
     }
 
     for (const auto& [at, n] : scheduled)
     {
-        Json o;
-        sa.push(std::move(o.set("install_at", at).set("machines", n)));
+        Json json;
+        sa.push(std::move(json.set("install_at", at).set("machines", n)));
     }
 
     if (!ready.empty())
@@ -304,9 +304,9 @@ void FleetSummary::addNewest(Json& product, const Product& p)
 
     for (const auto& [key, a] : p.attempts)
     {
-        if (const auto v = Version::parse(key); v && (!newest || *newest < *v))
+        if (const auto version = Version::parse(key); version && (!newest || *newest < *version))
         {
-            newest = v;
+            newest = version;
             counts = a;
         }
     }
@@ -316,10 +316,10 @@ void FleetSummary::addNewest(Json& product, const Product& p)
         return;
     }
 
-    Json o;
-    o.set("attempts", counts.first)
+    Json json;
+    json.set("attempts", counts.first)
         .set("failed", counts.second)
         .set("failure_rate", counts.first ? double(counts.second) / counts.first : 0.0)
         .set("version", newest->toString());
-    product.set("newest", std::move(o));
+    product.set("newest", std::move(json));
 }

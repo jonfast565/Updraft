@@ -54,9 +54,9 @@ int judge(X509_STORE_CTX* ctx, void* hostName)
 
     for (int i = 0; ok && i < sk_X509_num(more); ++i)
     {
-        if (X509* c = sk_X509_value(more, i); c != X509_STORE_CTX_get0_cert(ctx))
+        if (X509* result = sk_X509_value(more, i); result != X509_STORE_CTX_get0_cert(ctx))
         {
-            ok = append(chain.get(), c);
+            ok = append(chain.get(), result);
         }
     }
 
@@ -110,15 +110,15 @@ bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
     for (PCCERT_CONTEXT c = nullptr; (c = CertEnumCertificatesInStore(roots, c)) != nullptr;)
     {
         const unsigned char* der = c->pbCertEncoded;
-        X509* x = d2i_X509(nullptr, &der, long(c->cbCertEncoded));
+        X509* result = d2i_X509(nullptr, &der, long(c->cbCertEncoded));
 
-        if (!x)
+        if (!result)
         {
             continue;
         }
 
-        X509_STORE_add_cert(store, x);
-        X509_free(x);
+        X509_STORE_add_cert(store, result);
+        X509_free(result);
     }
 
     CertCloseStore(roots, 0);
@@ -131,20 +131,20 @@ bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
 #if !(defined(__APPLE__)) && !(defined(_WIN32))
 bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
 {
-    boost::system::error_code e;
+    boost::system::error_code error;
 
     const std::string roots = base::Platform::rootCertificates();
     if (roots.empty())
     {
-        ctx.set_default_verify_paths(e);
+        ctx.set_default_verify_paths(error);
     }
     else
     {
-        ctx.add_certificate_authority(boost::asio::buffer(roots), e);
+        ctx.add_certificate_authority(boost::asio::buffer(roots), error);
     }
 
     ctx.set_verify_callback(boost::asio::ssl::host_name_verification(host));
-    return !e;
+    return !error;
 }
 
 #endif

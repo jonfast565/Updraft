@@ -8,12 +8,12 @@ using namespace updraft;
 
 SystemItem TablePart::service(const std::string& name, bool running)
 {
-    SystemItem i;
-    i.kind = Kind::Service;
-    i.name = "x";
-    i.service = name;
-    i.running = running;
-    return i;
+    SystemItem item;
+    item.kind = Kind::Service;
+    item.name = "x";
+    item.service = name;
+    item.running = running;
+    return item;
 }
 
 TablePart::Seen TablePart::look(const SystemItem& i)

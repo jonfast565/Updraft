@@ -215,23 +215,23 @@ std::string Process::windowsCommandLine(const std::vector<std::string>& args)
 
     for (std::size_t i = 0; i < args.size(); ++i)
     {
-        const std::string& a = args[i];
+        const std::string& one = args[i];
 
         if (i > 0)
         {
             line += ' ';
         }
 
-        if (!a.empty() && a.find_first_of(" \t\n\v\"") == std::string::npos)
+        if (!one.empty() && one.find_first_of(" \t\n\v\"") == std::string::npos)
         {
-            line += a;
+            line += one;
             continue;
         }
 
-        std::string q = "\"";
+        std::string text = "\"";
         std::size_t slashes = 0;
 
-        for (const char ch : a)
+        for (const char ch : one)
         {
             if (ch == '\\')
             {
@@ -239,13 +239,13 @@ std::string Process::windowsCommandLine(const std::vector<std::string>& args)
                 continue;
             }
 
-            q.append(ch == '"' ? slashes * 2 + 1 : slashes, '\\');
+            text.append(ch == '"' ? slashes * 2 + 1 : slashes, '\\');
             slashes = 0;
-            q += ch;
+            text += ch;
         }
 
-        q.append(slashes * 2, '\\'); // before the closing quote, backslashes must be doubled
-        line += q + "\"";
+        text.append(slashes * 2, '\\'); // before the closing quote, backslashes must be doubled
+        line += text + "\"";
     }
 
     return line;
@@ -257,17 +257,17 @@ std::vector<std::string> Process::arguments(int argc, char** argv)
     (void)argc;
     (void)argv;
     int n = 0;
-    LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &n);
+    LPWSTR* argvW = CommandLineToArgvW(GetCommandLineW(), &n);
     std::vector<std::string> out;
 
-    for (int i = 1; w && i < n; ++i)
+    for (int i = 1; argvW && i < n; ++i)
     {
-        out.push_back(Text::fromWide(w[i]));
+        out.push_back(Text::fromWide(argvW[i]));
     }
 
-    if (w)
+    if (argvW)
     {
-        LocalFree(w);
+        LocalFree(argvW);
     }
 
     return out;

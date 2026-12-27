@@ -72,10 +72,10 @@ public:
     static std::unique_ptr<legacy::Stream> to(const std::string& server, int port, std::string* why,
                                               std::string* tap = nullptr, std::function<bool()> goesOn = {})
     {
-        auto s = std::make_unique<SocketStream>(tap, std::move(goesOn));
-        if (s->open(server, port))
+        auto stream = std::make_unique<SocketStream>(tap, std::move(goesOn));
+        if (stream->open(server, port))
         {
-            return s;
+            return stream;
         }
 
         *why = "nobody answers";

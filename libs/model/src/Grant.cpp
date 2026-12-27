@@ -45,11 +45,12 @@ std::string Grant::systemName(std::string_view manager) const
 
 std::string Grant::dump() const
 {
-    Json o = Json().set("format", 1).set("package", package).set("number", number).set("issued", Time::toIso(issued));
+    Json json =
+        Json().set("format", 1).set("package", package).set("number", number).set("issued", Time::toIso(issued));
 
     if (kind == Kind::Withdrawn)
     {
-        return o.set("withdrawn", true).dump();
+        return json.set("withdrawn", true).dump();
     }
 
     Json what = Json::Object{};
@@ -61,36 +62,36 @@ std::string Grant::dump() const
             what.set(manager, name);
         }
 
-        return o.set("system", std::move(what)).dump();
+        return json.set("system", std::move(what)).dump();
     }
 
     CatalogText::put(&what, "repo", repo);
 
     if (vendor)
     {
-        Json v = Json::Object{};
-        CatalogText::put(&v, "hosts", vendor->hosts);
-        CatalogText::put(&v, "licenses", vendor->licenses);
-        what.set("vendor", std::move(v));
+        Json object = Json::Object{};
+        CatalogText::put(&object, "hosts", vendor->hosts);
+        CatalogText::put(&object, "licenses", vendor->licenses);
+        what.set("vendor", std::move(object));
     }
 
-    return o.set("release", std::move(what)).dump();
+    return json.set("release", std::move(what)).dump();
 }
 
 std::optional<Grant> Grant::parse(std::string_view json, std::string* why)
 {
-    Grant g;
-    CatalogReader r;
+    Grant grant;
+    CatalogReader reader;
 
-    const auto o = json.size() <= kMaxBytes ? Json::parse(json, &r.bad) : std::nullopt;
-    if (o && r.grant(*o, &g))
+    const auto o = json.size() <= kMaxBytes ? Json::parse(json, &reader.bad) : std::nullopt;
+    if (o && reader.grant(*o, &grant))
     {
-        return g;
+        return grant;
     }
 
     if (why)
     {
-        *why = r.bad.empty() ? "it is too large" : r.bad;
+        *why = reader.bad.empty() ? "it is too large" : reader.bad;
     }
 
     return std::nullopt;

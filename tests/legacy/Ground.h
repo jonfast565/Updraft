@@ -24,11 +24,11 @@ public:
     Kind kind(const std::string& p) const override
     {
         std::error_code ec;
-        const auto s = std::filesystem::symlink_status(p, ec);
-        return std::filesystem::is_symlink(s)     ? Kind::Link
-               : std::filesystem::is_directory(s) ? Kind::Folder
-               : std::filesystem::exists(s)       ? Kind::File
-                                                  : Kind::None;
+        const auto result = std::filesystem::symlink_status(p, ec);
+        return std::filesystem::is_symlink(result)     ? Kind::Link
+               : std::filesystem::is_directory(result) ? Kind::Folder
+               : std::filesystem::exists(result)       ? Kind::File
+                                                       : Kind::None;
     }
 
     bool removeFolder(const std::string&) override { return false; }

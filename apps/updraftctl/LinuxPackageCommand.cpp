@@ -23,9 +23,9 @@ using namespace updraft;
 
 int LinuxPackageCommand::run(const std::vector<std::string>& args)
 {
-    base::CommandLine p("updraftctl " + m_kind, m_rpm ? "An RPM package around the setup program"
-                                                      : "A Debian package around the setup program");
-    p.add({ "output", "file", "Output file", "", { "o" } })
+    base::CommandLine line("updraftctl " + m_kind, m_rpm ? "An RPM package around the setup program"
+                                                         : "A Debian package around the setup program");
+    line.add({ "output", "file", "Output file", "", { "o" } })
         .add({ "stub", "file", "The Linux updraft-setup program for the target architecture (required)", "" })
         .add(
         {
@@ -46,25 +46,25 @@ int LinuxPackageCommand::run(const std::vector<std::string>& args)
         .positionals(0, 64, "FILE.upkg");
     std::string why;
 
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         return usage("error: " + why + "\n");
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
-        std::cout << p.helpText();
+        std::cout << line.helpText();
         return kOk;
     }
 
-    if (p.positional().size() != 1 || !p.isSet("output") || !p.isSet("stub"))
+    if (line.positional().size() != 1 || !line.isSet("output") || !line.isSet("stub"))
     {
         return usage(
             "usage: updraftctl " + m_kind +
             " FILE.upkg -o OUT --stub updraft-setup [--arch A] [--set N=V]... [--sections a,b] [--agent-config F]\n");
     }
 
-    const std::string pkgPath = p.positional()[0];
+    const std::string pkgPath = line.positional()[0];
     const auto facts = scriptFacts(pkgPath);
 
     if (!facts)
@@ -72,15 +72,15 @@ int LinuxPackageCommand::run(const std::vector<std::string>& args)
         return kFail;
     }
 
-    nativepkg::Spec s;
+    nativepkg::Spec spec;
 
-    if (const int code = fill(p, *facts, pkgPath, &s); code != kOk)
+    if (const int code = fill(line, *facts, pkgPath, &spec); code != kOk)
     {
         return code;
     }
 
     const std::string bytes =
-        m_rpm ? nativepkg::LinuxPackage::buildRpm(s, &why) : nativepkg::LinuxPackage::buildDeb(s, &why);
+        m_rpm ? nativepkg::LinuxPackage::buildRpm(spec, &why) : nativepkg::LinuxPackage::buildDeb(spec, &why);
 
     if (bytes.empty())
     {
@@ -89,15 +89,15 @@ int LinuxPackageCommand::run(const std::vector<std::string>& args)
 
     std::error_code ec;
     const std::string outPath =
-        base::Fs::utf8(std::filesystem::absolute(base::Fs::path(p.value("output")), ec).lexically_normal());
+        base::Fs::utf8(std::filesystem::absolute(base::Fs::path(line.value("output")), ec).lexically_normal());
 
     if (!base::Fs::writeFileAtomic(outPath, bytes, base::Fs::Access::KeepOrShared, &why))
     {
         return fail("cannot write " + outPath);
     }
 
-    std::cout << "wrote " << outPath << " (" << nativepkg::LinuxPackage::debianName(s.product) << " "
-              << nativepkg::LinuxPackage::nativeVersion(s.version) << ", " << s.arch << ")\n";
+    std::cout << "wrote " << outPath << " (" << nativepkg::LinuxPackage::debianName(spec.product) << " "
+              << nativepkg::LinuxPackage::nativeVersion(spec.version) << ", " << spec.arch << ")\n";
     return kOk;
 }
 
@@ -206,14 +206,14 @@ int LinuxPackageCommand::readInputs(const base::CommandLine& p, const std::strin
 {
     const auto read = [](const std::string& path, std::string* d)
     {
-        auto b = base::Fs::readFile(path, kMaxInput);
+        auto content = base::Fs::readFile(path, kMaxInput);
 
-        if (!b)
+        if (!content)
         {
             return false;
         }
 
-        *d = std::move(*b);
+        *d = std::move(*content);
         return true;
     };
 

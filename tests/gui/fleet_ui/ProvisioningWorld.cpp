@@ -33,12 +33,12 @@ ProvisioningWorld::ProvisioningWorld()
 VmListForm* ProvisioningWorld::vms()
 {
     desk.begin({ fleet::CommandAction::Vm, {}, {}, std::nullopt, {} });
-    auto* f = desk.formOf<VmListForm>();
-    f->set("op", "start");
-    UPDRAFT_TRY(!f->offers().value("name").toStringList().isEmpty(),
+    auto* form = desk.formOf<VmListForm>();
+    form->set("op", "start");
+    UPDRAFT_TRY(!form->offers().value("name").toStringList().isEmpty(),
                 10000); // what the machines report comes a moment later
-    f->set("op", "create");
-    return f;
+    form->set("op", "create");
+    return form;
 }
 
 fleet::Command ProvisioningWorld::sent()
@@ -60,9 +60,9 @@ fleet::Command ProvisioningWorld::sent()
 
     UPDRAFT_TRY(arrived(), 10000);
     const base::Json& envelope = reply["commands"].array().back();
-    const auto v =
+    const auto verified =
         fleet::CommandVerifier::verify(envelope.isString() ? envelope.asString() : envelope.dump(), alex.fleet.trust(),
                                        { kHost.toStdString(), {}, base::Time::now(), {} });
-    REQUIRE(v.command);
-    return *v.command;
+    REQUIRE(verified.command);
+    return *verified.command;
 }

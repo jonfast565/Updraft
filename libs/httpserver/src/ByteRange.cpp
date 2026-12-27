@@ -32,17 +32,19 @@ ByteRange::Kind ByteRange::parse(std::string_view header, std::uint64_t size, By
 
     std::uint64_t first = 0;
     std::uint64_t last = 0;
-    const auto a = header.substr(0, dash);
-    const auto b = header.substr(dash + 1);
+    const auto part = header.substr(0, dash);
+    const auto otherPart = header.substr(dash + 1);
 
-    if (std::from_chars(a.data(), a.data() + a.size(), first).ptr != a.data() + a.size())
+    if (std::from_chars(part.data(), part.data() + part.size(), first).ptr != part.data() + part.size())
     {
         return Kind::Whole;
     }
 
-    const bool open = b.empty();
+    const bool open = otherPart.empty();
 
-    if (!open && (std::from_chars(b.data(), b.data() + b.size(), last).ptr != b.data() + b.size() || last < first))
+    if (!open && (std::from_chars(otherPart.data(), otherPart.data() + otherPart.size(), last).ptr !=
+                      otherPart.data() + otherPart.size() ||
+                  last < first))
     {
         return Kind::Whole;
     }

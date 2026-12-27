@@ -7,16 +7,16 @@ namespace updraft::agent
 
 PendingRelease PendingRelease::parse(std::string_view stored)
 {
-    PendingRelease p;
+    PendingRelease release;
     base::Json::ParseOptions opt;
     opt.refuseDuplicateKeys = false; // as QJsonDocument read it: the last one wins
 
-    if (auto j = base::Json::parse(stored, nullptr, opt); j && j->isObject())
+    if (auto parsed = base::Json::parse(stored, nullptr, opt); parsed && parsed->isObject())
     {
-        p.m_o = std::move(*j);
+        release.m_o = std::move(*parsed);
     }
 
-    return p;
+    return release;
 }
 
 PendingRelease PendingRelease::load(const StateDb& db, const std::string& product)

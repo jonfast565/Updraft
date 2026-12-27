@@ -42,9 +42,10 @@ bool ScriptOption::read(const base::CommandLine& p, Script* s, std::string* why)
 
     for (const std::string& spec : p.values("check"))
     {
-        const std::size_t a = spec.find(':');
-        const std::size_t b = a == std::string::npos ? a : spec.find(':', a + 1);
-        const auto kind = b == std::string::npos ? std::nullopt : Script::kindFromName(spec.substr(a + 1, b - a - 1));
+        const std::size_t found = spec.find(':');
+        const std::size_t b = found == std::string::npos ? found : spec.find(':', found + 1);
+        const auto kind =
+            b == std::string::npos ? std::nullopt : Script::kindFromName(spec.substr(found + 1, b - found - 1));
 
         if (!kind)
         {
@@ -52,7 +53,7 @@ bool ScriptOption::read(const base::CommandLine& p, Script* s, std::string* why)
             return false;
         }
 
-        s->checks.push_back({ spec.substr(0, a), *kind, spec.substr(b + 1), {} });
+        s->checks.push_back({ spec.substr(0, found), *kind, spec.substr(b + 1), {} });
     }
 
     if (s->body.size() != body->size())
@@ -78,18 +79,18 @@ bool ScriptOption::interpreter(const base::CommandLine& p, Script* s, std::strin
         return true;
     }
 
-    const auto d = ScriptLanguages::detect(p.value("script"), s->body);
+    const auto languages = ScriptLanguages::detect(p.value("script"), s->body);
 
-    if (d.by == By::UnknownShebang || d.by == By::UnknownExtension)
+    if (languages.by == By::UnknownShebang || languages.by == By::UnknownExtension)
     {
-        *why = "can't tell the script's language: " + d.reason() + ". Say it with --interpreter (" +
+        *why = "can't tell the script's language: " + languages.reason() + ". Say it with --interpreter (" +
                base::Text::join(ScriptLanguages::ids(), ", ") + ")";
         return false;
     }
 
-    s->interpreter = d.id.empty() ? "sh" : d.id;
+    s->interpreter = languages.id.empty() ? "sh" : languages.id;
     std::cerr << "running it as " << ScriptLanguages::displayName(s->interpreter) << " (" << s->interpreter
-              << "): " << d.reason() << "\n";
+              << "): " << languages.reason() << "\n";
     return true;
 }
 

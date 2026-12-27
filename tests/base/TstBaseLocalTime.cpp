@@ -27,8 +27,9 @@ public:
     {
         const LocalDateTime gap{ 2026, 3, 29, 2, 30, 0 };
         REQUIRE(!LocalTime::exists(gap));
-        const TimePoint t = LocalTime::toUtc(gap);
-        REQUIRE((t >= LocalTime::toUtc({ 2026, 3, 29, 3, 0, 0 }) && t <= LocalTime::toUtc({ 2026, 3, 29, 3, 30, 0 })));
+        const TimePoint time = LocalTime::toUtc(gap);
+        REQUIRE((time >= LocalTime::toUtc({ 2026, 3, 29, 3, 0, 0 }) &&
+                 time <= LocalTime::toUtc({ 2026, 3, 29, 3, 30, 0 })));
     }
 
     void repeatedHourIsTheFirst()

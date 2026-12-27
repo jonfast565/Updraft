@@ -29,14 +29,14 @@ const char* const kValueBits[] =
 
 std::string build(QRandomGenerator& r, const char* const* bits, int n, int maxParts)
 {
-    std::string s;
+    std::string text;
 
     for (int i = r.bounded(maxParts); i >= 0; --i)
     {
-        s += bits[r.bounded(n)];
+        text += bits[r.bounded(n)];
     }
 
-    return s;
+    return text;
 }
 
 }
@@ -46,13 +46,13 @@ class TstBaseRegex : public QObject
 public:
     void matchesAsQtDid()
     {
-        QRandomGenerator r(31);
+        QRandomGenerator generator(31);
         int valid = 0;
         int matched = 0;
 
         for (int i = 0; i < 30000; ++i)
         {
-            const std::string pattern = build(r, kPatternBits, int(std::size(kPatternBits)), 4);
+            const std::string pattern = build(generator, kPatternBits, int(std::size(kPatternBits)), 4);
             const QRegularExpression qt(QRegularExpression::anchoredPattern(QString::fromStdString(pattern)));
             const auto mine = Regex::compile(pattern);
 
@@ -78,10 +78,10 @@ public:
 
             for (int k = 0; k < 8; ++k)
             {
-                const std::string value = build(r, kValueBits, int(std::size(kValueBits)), 3);
-                const bool q = qt.match(QString::fromStdString(value)).hasMatch();
-                REQUIRE_MESSAGE(mine->matchesWhole(value) == q, (pattern + "  ~  " + value).c_str());
-                matched += q;
+                const std::string value = build(generator, kValueBits, int(std::size(kValueBits)), 3);
+                const bool hasMatch = qt.match(QString::fromStdString(value)).hasMatch();
+                REQUIRE_MESSAGE(mine->matchesWhole(value) == hasMatch, (pattern + "  ~  " + value).c_str());
+                matched += hasMatch;
             }
         }
 
@@ -140,30 +140,31 @@ public:
             "k", "K", "\xe2\x84\xaa", "s", "S", "\xc5\xbf", " ", "$", "\n", "\xc3\x9f", "SS", "x"
         };
 
-        QRandomGenerator r(31);
+        QRandomGenerator generator(31);
         int matched = 0;
 
         for (int n = 0; n < 60000; ++n)
         {
-            const std::string p = build(r, pat, int(std::size(pat)), 5);
-            const std::string v = build(r, name, int(std::size(name)), 5);
+            const std::string built = build(generator, pat, int(std::size(pat)), 5);
+            const std::string text = build(generator, name, int(std::size(name)), 5);
             const bool ci = n % 2;
 
 #ifdef Q_OS_WIN
             // Qt on Windows reads a backslash in a wildcard or a name as a path separator; ours escapes the next
             // character everywhere and matches names as text
-            if (p.find('\\') != std::string::npos || v.find('\\') != std::string::npos)
+            if (built.find('\\') != std::string::npos || text.find('\\') != std::string::npos)
             {
                 continue;
             }
 #endif
 
-            const QRegularExpression q = QRegularExpression::fromWildcard(QString::fromStdString(p),
+            const QRegularExpression q = QRegularExpression::fromWildcard(QString::fromStdString(built),
                                                                           ci ? Qt::CaseInsensitive : Qt::CaseSensitive);
-            const bool want = q.isValid() && q.match(QString::fromStdString(v)).hasMatch();
-            const auto mine = Regex::fromWildcard(p, ci);
-            const bool have = mine && mine->matchesWhole(v);
-            REQUIRE_MESSAGE(want == have, qPrintable(QString::fromStdString(p + "  ~  " + v) + (ci ? " (ci)" : "")));
+            const bool want = q.isValid() && q.match(QString::fromStdString(text)).hasMatch();
+            const auto mine = Regex::fromWildcard(built, ci);
+            const bool have = mine && mine->matchesWhole(text);
+            REQUIRE_MESSAGE(want == have,
+                            qPrintable(QString::fromStdString(built + "  ~  " + text) + (ci ? " (ci)" : "")));
             UPDRAFT_COMPARE(bool(mine), q.isValid());
             matched += want;
         }

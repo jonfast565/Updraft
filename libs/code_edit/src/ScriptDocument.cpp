@@ -110,14 +110,14 @@ QTextCursor ScriptDocument::cursor() const
         return {};
     }
 
-    QTextCursor c(m_doc);
+    QTextCursor cursor(m_doc);
     const int start = m_area->property("selectionStart").toInt();
     const int end = m_area->property("selectionEnd").toInt();
     const int at = m_area->property("cursorPosition").toInt();
     const int last = std::max(0, m_doc->characterCount() - 1); // none at all while another text comes in
-    c.setPosition(std::clamp(at == end ? start : end, 0, last));
-    c.setPosition(std::clamp(at, 0, last), QTextCursor::KeepAnchor);
-    return c;
+    cursor.setPosition(std::clamp(at == end ? start : end, 0, last));
+    cursor.setPosition(std::clamp(at, 0, last), QTextCursor::KeepAnchor);
+    return cursor;
 }
 
 void ScriptDocument::setCursor(const QTextCursor& c)
@@ -192,8 +192,8 @@ bool ScriptDocument::choosing(int key)
 
 bool ScriptDocument::key(int key, int modifiers)
 {
-    const auto m = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
-    const bool command = m & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier);
+    const auto keyboardModifiers = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
+    const bool command = keyboardModifiers & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier);
 
     if (!m_doc)
     {
@@ -210,11 +210,11 @@ bool ScriptDocument::key(int key, int modifiers)
 
     if (key == Qt::Key_F6)
     {
-        emit leave(!m.testFlag(Qt::ShiftModifier));
+        emit leave(!keyboardModifiers.testFlag(Qt::ShiftModifier));
         return true;
     }
 
-    if (key == Qt::Key_Space && (m & (Qt::ControlModifier | Qt::MetaModifier)))
+    if (key == Qt::Key_Space && (keyboardModifiers & (Qt::ControlModifier | Qt::MetaModifier)))
     {
         complete();
         return true;
@@ -231,11 +231,11 @@ bool ScriptDocument::key(int key, int modifiers)
         return false;
     }
 
-    QTextCursor c = cursor();
+    QTextCursor textCursor = cursor();
 
     if (key == Qt::Key_Tab)
     {
-        ScriptEditing::tab(c, m_indent);
+        ScriptEditing::tab(textCursor, m_indent);
         return true;
     }
 
@@ -245,7 +245,7 @@ bool ScriptDocument::key(int key, int modifiers)
     }
 
     ScriptEditing::newLine(
-        c); // also with Shift, which would put in a line separator that no interpreter takes for a new line
+        textCursor); // also with Shift, which would put in a line separator that no interpreter takes for a new line
     return true;
 }
 
@@ -340,8 +340,8 @@ void ScriptDocument::setChoice(int i)
 
 void ScriptDocument::take(const QString& word)
 {
-    QTextCursor c = cursor();
-    c.clearSelection();
+    QTextCursor textCursor = cursor();
+    textCursor.clearSelection();
     const int typed = completions().length;
     dismiss();
 
@@ -350,8 +350,8 @@ void ScriptDocument::take(const QString& word)
         return;
     }
 
-    c.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, typed);
-    c.insertText(word);
+    textCursor.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, typed);
+    textCursor.insertText(word);
 }
 
 // From the column to the end of that word, quoted or not; without a column the line without its indent.
@@ -397,16 +397,16 @@ void ScriptDocument::setProblems(const QList<Problem>& problems)
             to = std::min(to, end + (quoted ? 1 : 0));
         }
 
-        Mark m
+        Mark mark
         {
             QTextCursor(block),
             p.text,
             p.error
         };
 
-        m.where.setPosition(block.position() + int(from));
-        m.where.setPosition(block.position() + int(to), QTextCursor::KeepAnchor);
-        m_marks << m;
+        mark.where.setPosition(block.position() + int(from));
+        mark.where.setPosition(block.position() + int(to), QTextCursor::KeepAnchor);
+        m_marks << mark;
     }
 
     emit problemsChanged();
@@ -453,11 +453,12 @@ QString ScriptDocument::find(const QString& what, bool backwards, bool matchCase
 
 QString ScriptDocument::replaceOne(const QString& what, const QString& with, bool matchCase)
 {
-    QTextCursor c = cursor();
-    if (!what.isEmpty() && c.selectedText().compare(what, matchCase ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
+    QTextCursor textCursor = cursor();
+    if (!what.isEmpty() &&
+        textCursor.selectedText().compare(what, matchCase ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
     {
-        c.insertText(with);
-        setCursor(c);
+        textCursor.insertText(with);
+        setCursor(textCursor);
     }
 
     return find(what, false, matchCase, false);

@@ -34,8 +34,8 @@ namespace
 
 std::string idOf(int n)
 {
-    std::string s = std::to_string(n);
-    return std::string(16 - s.size(), '0') + s;
+    std::string text = std::to_string(n);
+    return std::string(16 - text.size(), '0') + text;
 }
 
 HelpRequest request(int n, const std::string& note = "It beeps")
@@ -92,33 +92,33 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            Store s(url);
-            const HelpStore help(*s.db);
+            Store store(url);
+            const HelpStore help(*store.db);
             REQUIRE(help.createTables());
             const auto report = [&](const Json& e, base::TimePoint at)
             {
-                return s.reports->store(Json(Json::Array{ e }), at);
+                return store.reports->store(Json(Json::Array{ e }), at);
             };
 
             for (int i = 1; i <= 5; ++i)
             {
-                UPDRAFT_COMPARE(report(entry(Store::kMachine, request(i)), s.now), 1);
+                UPDRAFT_COMPARE(report(entry(Store::kMachine, request(i)), store.now), 1);
             }
 
-            UPDRAFT_COMPARE(report(entry(Store::kMachine, request(5)), s.now),
+            UPDRAFT_COMPARE(report(entry(Store::kMachine, request(5)), store.now),
                             1); // its answer was lost: taken, not doubled
             UPDRAFT_COMPARE(help.list(true).size(), std::size_t(5));
-            UPDRAFT_COMPARE(report(entry(Store::kMachine, request(6)), s.now), 0); // the sixth of a day
-            UPDRAFT_COMPARE(report(entry(Store::kOther, request(6)), s.now), 1);   // of another machine
-            UPDRAFT_COMPARE(report(entry(Store::kMachine, request(6)), s.now + std::chrono::hours(25)), 1);
+            UPDRAFT_COMPARE(report(entry(Store::kMachine, request(6)), store.now), 0); // the sixth of a day
+            UPDRAFT_COMPARE(report(entry(Store::kOther, request(6)), store.now), 1);   // of another machine
+            UPDRAFT_COMPARE(report(entry(Store::kMachine, request(6)), store.now + std::chrono::hours(25)), 1);
             HelpRequest bad = request(7);
             bad.subject = "nonsense";
-            UPDRAFT_COMPARE(report(entry(Store::kOther, bad), s.now), 0);
-            UPDRAFT_COMPARE(report(entry(Store::kOther, request(7, std::string(1001, 'x'))), s.now), 0);
-            UPDRAFT_COMPARE(report(entry("not a machine", request(7)), s.now), 0);
+            UPDRAFT_COMPARE(report(entry(Store::kOther, bad), store.now), 0);
+            UPDRAFT_COMPARE(report(entry(Store::kOther, request(7, std::string(1001, 'x'))), store.now), 0);
+            UPDRAFT_COMPARE(report(entry("not a machine", request(7)), store.now), 0);
 
             std::string machine;
-            const std::string now = Time::toIso(s.now);
+            const std::string now = Time::toIso(store.now);
             const std::int64_t first = help.list(true).back().number;
             REQUIRE(help.move(first, HelpState::State::Taken, "oscar", now, &machine) == HelpStore::Moved::Done);
             UPDRAFT_COMPARE(machine, Store::kMachine);
@@ -144,22 +144,23 @@ public:
         {
             RetentionPolicy ten;
             ten.helpDays = 10;
-            Store s(url, ten);
-            REQUIRE(HelpStore(*s.db).createTables());
+            Store store(url, ten);
+            REQUIRE(HelpStore(*store.db).createTables());
             const auto at = [&](int n, int days)
             {
                 UPDRAFT_COMPARE(
-                    s.reports->store(Json(Json::Array{ entry(Store::kMachine, request(n)) }), s.daysAgo(days)), 1);
+                    store.reports->store(Json(Json::Array{ entry(Store::kMachine, request(n)) }), store.daysAgo(days)),
+                    1);
             };
 
             at(1, 30);
             at(2, 3);
 
-            while (s.retention->step(s.now))
+            while (store.retention->step(store.now))
             {
             }
 
-            const auto left = HelpStore(*s.db).list(true);
+            const auto left = HelpStore(*store.db).list(true);
             REQUIRE((left.size() == 1 && left[0].request.id == idOf(2)));
         }
     }
@@ -168,53 +169,54 @@ public:
     void theApi()
     {
         test::TempDir dir;
-        test::AccountsServer s(dir.filePath("fleet.sqlite"));
-        s.start();
-        s.add("alice", accounts::Role::Admin);
-        s.add("oscar", accounts::Role::Operator);
-        s.add("vera", accounts::Role::Viewer);
-        const std::string oscar = s.token("oscar");
-        const std::string vera = s.token("vera");
+        test::AccountsServer server(dir.filePath("fleet.sqlite"));
+        server.start();
+        server.add("alice", accounts::Role::Admin);
+        server.add("oscar", accounts::Role::Operator);
+        server.add("vera", accounts::Role::Viewer);
+        const std::string oscar = server.token("oscar");
+        const std::string vera = server.token("vera");
         const auto report = [&](const std::string& seen, Json reports)
         {
-            return s.call("POST", "/v1/report", "",
-                          Json()
-                              .set("machine", Store::kMachine)
-                              .set("host_groups", Json::Array{})
-                              .set("help_seen", seen)
-                              .set("reports", std::move(reports)));
+            return server.call("POST", "/v1/report", "",
+                               Json()
+                                   .set("machine", Store::kMachine)
+                                   .set("host_groups", Json::Array{})
+                                   .set("help_seen", seen)
+                                   .set("reports", std::move(reports)));
         };
 
-        HelpRequest r = request(1, "Paper jam\n\x1b[31mred");
-        r.problems = { HelpRequest::problemLine("2026-12-21T11:00:00Z", "Acme: could not install") };
-        REQUIRE(!r.problem().empty()); // a control character is refused, not cleaned
-        r.note = "Paper jam\nsecond line";
-        REQUIRE_MESSAGE(r.problem().empty(), r.problem());
-        const auto sent = report("", Json::Array{ entry(Store::kMachine, r) });
+        HelpRequest answer = request(1, "Paper jam\n\x1b[31mred");
+        answer.problems = { HelpRequest::problemLine("2026-12-21T11:00:00Z", "Acme: could not install") };
+        REQUIRE(!answer.problem().empty()); // a control character is refused, not cleaned
+        answer.note = "Paper jam\nsecond line";
+        REQUIRE_MESSAGE(answer.problem().empty(), answer.problem());
+        const auto sent = report("", Json::Array{ entry(Store::kMachine, answer) });
         REQUIRE_MESSAGE((sent.status == 200 && sent.body["accepted"].asInt() == 1), sent.text);
         UPDRAFT_COMPARE(sent.body["help"][0]["state"].asString(), std::string("sent"));
         UPDRAFT_COMPARE(report("", Json::Array{ entry(Store::kOther, request(2)) }).body["accepted"].asInt(),
                         std::int64_t(0)); // for another machine
 
-        const auto all = s.call("GET", "/admin/help", vera);
+        const auto all = server.call("GET", "/admin/help", vera);
         REQUIRE_MESSAGE((all.status == 200 && all.body["requests"].size() == 1), all.text);
         const Json& one = all.body["requests"][0];
-        UPDRAFT_COMPARE(one["request"]["note"].asString(), r.note);
+        UPDRAFT_COMPARE(one["request"]["note"].asString(), answer.note);
         UPDRAFT_COMPARE(one["request"]["problems"][0]["text"].asString(), std::string("Acme: could not install"));
         const std::string path = "/admin/help/" + std::to_string(one["number"].asInt());
-        UPDRAFT_COMPARE(s.call("GET", "/admin/help", "").status, 401);
-        UPDRAFT_COMPARE(s.call("POST", path, vera, Json().set("state", "taken")).status, 403);
+        UPDRAFT_COMPARE(server.call("GET", "/admin/help", "").status, 401);
+        UPDRAFT_COMPARE(server.call("POST", path, vera, Json().set("state", "taken")).status, 403);
 
         for (const char* bad : { "sent", "", "open" })
         {
-            UPDRAFT_COMPARE(s.call("POST", path, oscar, Json().set("state", bad)).status, 400);
+            UPDRAFT_COMPARE(server.call("POST", path, oscar, Json().set("state", bad)).status, 400);
         }
 
-        UPDRAFT_COMPARE(s.call("POST", "/admin/help/x", oscar, Json().set("state", "taken")).status, 400);
-        UPDRAFT_COMPARE(s.call("POST", "/admin/help/999", oscar, Json().set("state", "taken")).status, 404);
-        UPDRAFT_COMPARE(s.call("POST", path, oscar, Json().set("state", "taken")).status, 200);
-        UPDRAFT_COMPARE(s.call("POST", path, oscar, Json().set("state", "taken")).status, 409);
-        UPDRAFT_COMPARE(s.call("GET", "/admin/help", vera).body["requests"][0]["by"].asString(), std::string("oscar"));
+        UPDRAFT_COMPARE(server.call("POST", "/admin/help/x", oscar, Json().set("state", "taken")).status, 400);
+        UPDRAFT_COMPARE(server.call("POST", "/admin/help/999", oscar, Json().set("state", "taken")).status, 404);
+        UPDRAFT_COMPARE(server.call("POST", path, oscar, Json().set("state", "taken")).status, 200);
+        UPDRAFT_COMPARE(server.call("POST", path, oscar, Json().set("state", "taken")).status, 409);
+        UPDRAFT_COMPARE(server.call("GET", "/admin/help", vera).body["requests"][0]["by"].asString(),
+                        std::string("oscar"));
         UPDRAFT_COMPARE(report("", Json::Array{}).body["help"][0]["state"].asString(), std::string("taken"));
         REQUIRE(
             !Text::contains(report("", Json::Array{}).body["help"].dump(), "oscar")); // the machine hears that, not who
@@ -222,11 +224,13 @@ public:
         const auto ctl = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(),
-                        { "fleet", "help", "--server", s.base(), "--token-file", ::updraft::test::tokenFile(oscar) });
-            test::Process p;
-            p.start(UPDRAFTCTL_EXE, args);
-            REQUIRE(p.waitForFinished(60000));
-            return std::pair(p.exitCode(), p.readAllStandardOutput() + p.readAllStandardError());
+            {
+                "fleet", "help", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(oscar)
+            });
+            test::Process process;
+            process.start(UPDRAFTCTL_EXE, args);
+            REQUIRE(process.waitForFinished(60000));
+            return std::pair(process.exitCode(), process.readAllStandardOutput() + process.readAllStandardError());
         };
 
         const auto listed = ctl({});
@@ -239,7 +243,7 @@ public:
         UPDRAFT_COMPARE(ctl({ "--close", std::to_string(one["number"].asInt()) }).second, std::string("closed\n"));
         UPDRAFT_COMPARE(ctl({}).second, std::string("nobody asks for help\n"));
         REQUIRE(Text::contains(ctl({ "--closed" }).second, "closed by oscar"));
-        const std::string audit = s.call("GET", "/admin/audit", s.token("alice")).text;
+        const std::string audit = server.call("GET", "/admin/audit", server.token("alice")).text;
         REQUIRE((Text::contains(audit, "help-taken") && Text::contains(audit, "help-closed") &&
                  !Text::contains(audit, "Paper jam")));
     }
@@ -248,26 +252,26 @@ public:
     {
         test::TempDir dir;
         test::MailSink sink;
-        test::AccountsServer s(dir.filePath("fleet.sqlite"));
-        s.start();
-        s.add("alice", accounts::Role::Admin);
-        s.add("oscar", accounts::Role::Operator);
-        const std::string alice = s.token("alice");
-        const std::string oscar = s.token("oscar");
+        test::AccountsServer server(dir.filePath("fleet.sqlite"));
+        server.start();
+        server.add("alice", accounts::Role::Admin);
+        server.add("oscar", accounts::Role::Operator);
+        const std::string alice = server.token("alice");
+        const std::string oscar = server.token("oscar");
         const auto look = [&](int minutes)
         {
             const auto tickAlerts = [&]
             {
-                s.server().alerts().tick(Time::now() + std::chrono::minutes(minutes));
+                server.server().alerts().tick(Time::now() + std::chrono::minutes(minutes));
             };
 
-            s.server().exclusively(tickAlerts);
+            server.server().exclusively(tickAlerts);
             test::Wait::wait(150);
         };
 
         const auto post = [&](Json e)
         {
-            return s.call("POST", "/v1/report", "", Json().set("reports", Json::Array{ std::move(e) }))
+            return server.call("POST", "/v1/report", "", Json().set("reports", Json::Array{ std::move(e) }))
                 .body["accepted"]
                 .asInt();
         };
@@ -282,7 +286,7 @@ public:
                         std::int64_t(1));
         UPDRAFT_COMPARE(post(entry(Store::kMachine, request(1, "SECRET-NOTE"))), std::int64_t(1));
         look(1);
-        UPDRAFT_COMPARE(s.call("GET", "/admin/alerts", oscar).body["alerts"].size(),
+        UPDRAFT_COMPARE(server.call("GET", "/admin/alerts", oscar).body["alerts"].size(),
                         std::size_t(0)); // nobody asked to be told
         fleet::AlertSettings want;
         want.help = true;
@@ -302,9 +306,9 @@ public:
             }
         };
 
-        const auto saved = s.call("PUT", "/admin/alerts/settings", alice, want.toJson(true));
+        const auto saved = server.call("PUT", "/admin/alerts/settings", alice, want.toJson(true));
         REQUIRE_MESSAGE(saved.status == 200, saved.text);
-        REQUIRE(s.call("GET", "/admin/alerts/settings", alice).body["settings"]["help"].asBool());
+        REQUIRE(server.call("GET", "/admin/alerts/settings", alice).body["settings"]["help"].asBool());
         UPDRAFT_COMPARE(post(entry(Store::kMachine, request(2, "SECRET-NOTE"))), std::int64_t(1));
 
         for (int i = 2; i < 5; ++i)
@@ -317,21 +321,23 @@ public:
         REQUIRE_MESSAGE((Text::contains(text, "Front desk") && Text::contains(text, "Asks for help") &&
                          !Text::contains(text, "SECRET")),
                         text);
-        const std::size_t open = s.call("GET", "/admin/alerts", oscar).body["alerts"].size();
+        const std::size_t open = server.call("GET", "/admin/alerts", oscar).body["alerts"].size();
         REQUIRE(open > 0);
-        const Json asked = s.call("GET", "/admin/help", oscar).body["requests"];
+        const Json asked = server.call("GET", "/admin/help", oscar).body["requests"];
         UPDRAFT_COMPARE(asked.size(), std::size_t(2));
 
         for (const Json& r : asked.array())
         {
-            UPDRAFT_COMPARE(s.call("POST", "/admin/help/" + std::to_string(r["number"].asInt()), oscar,
-                                   Json().set("state", "taken"))
+            UPDRAFT_COMPARE(server
+                                .call("POST", "/admin/help/" + std::to_string(r["number"].asInt()), oscar,
+                                      Json().set("state", "taken"))
                                 .status,
                             200);
         }
 
         look(20);
-        UPDRAFT_COMPARE(s.call("GET", "/admin/alerts", oscar).body["alerts"].size(), std::size_t(0)); // somebody has it
+        UPDRAFT_COMPARE(server.call("GET", "/admin/alerts", oscar).body["alerts"].size(),
+                        std::size_t(0)); // somebody has it
         look(40);
         UPDRAFT_COMPARE(sink.mails().size(), std::size_t(1)); // and that is no news
     }
@@ -342,18 +348,18 @@ public:
     {
         for (const std::string& url : Store::urls())
         {
-            Store s(url);
-            const AdminTermStore store(*s.db);
-            REQUIRE((store.createTables() && MachineChanges(*s.db).createTables()));
+            Store currentStore(url);
+            const AdminTermStore store(*currentStore.db);
+            REQUIRE((store.createTables() && MachineChanges(*currentStore.db).createTables()));
             const auto report = [&](const std::vector<AdminTerm>& all, base::TimePoint at)
             {
-                return s.reports->store(Json(Json::Array{ terms(Store::kMachine, all) }), at);
+                return currentStore.reports->store(Json(Json::Array{ terms(Store::kMachine, all) }), at);
             };
 
             const auto history = [&]
             {
                 bool more = false;
-                return MachineChanges(*s.db).list(Store::kMachine, 0, 50, &more);
+                return MachineChanges(*currentStore.db).list(Store::kMachine, 0, 50, &more);
             };
 
             const auto kinds = [&](base::TimePoint at)
@@ -369,16 +375,17 @@ public:
             };
 
             AdminTerm one = term(1);
-            UPDRAFT_COMPARE(report({ one }, s.now), 1);
+            UPDRAFT_COMPARE(report({ one }, currentStore.now), 1);
             UPDRAFT_COMPARE(history()[0]["after"].asString(),
                             std::string("for 1 hour, allowed beforehand: a printer")); // the first of all is news, too
-            UPDRAFT_COMPARE(report({ one }, s.now), 1);
+            UPDRAFT_COMPARE(report({ one }, currentStore.now), 1);
             UPDRAFT_COMPARE(history().size(), std::size_t(1));
-            UPDRAFT_COMPARE(kinds(s.now + std::chrono::hours(5)), std::string("rights ")); // as long as it runs
+            UPDRAFT_COMPARE(kinds(currentStore.now + std::chrono::hours(5)),
+                            std::string("rights ")); // as long as it runs
             one.state = AdminTerm::State::Kept;
             one.trouble = "last-admin";
-            UPDRAFT_COMPARE(report({ one }, s.now + std::chrono::hours(1)), 1);
-            UPDRAFT_COMPARE(kinds(s.now + std::chrono::hours(5)), std::string("rights kept "));
+            UPDRAFT_COMPARE(report({ one }, currentStore.now + std::chrono::hours(1)), 1);
+            UPDRAFT_COMPARE(kinds(currentStore.now + std::chrono::hours(5)), std::string("rights kept "));
             one.state = AdminTerm::State::Ended;
             one.trouble.clear();
             one.ended = "2026-12-21T13:30:00Z";
@@ -388,7 +395,7 @@ public:
             two.id = idOf(2);
             two.account = "bob";
             two.added.clear();
-            const auto later = s.now + std::chrono::hours(2);
+            const auto later = currentStore.now + std::chrono::hours(2);
             UPDRAFT_COMPARE(report({ one, two }, later), 1);
             UPDRAFT_COMPARE(kinds(later), std::string("added rights "));
             UPDRAFT_COMPARE(kinds(later + std::chrono::hours(2)), std::string("added "));
@@ -410,15 +417,15 @@ public:
     // Who asks for rights is the machine's word, and what is asked for has to make sense.
     void askingForRights()
     {
-        HelpRequest r = request(1);
-        r.subject = HelpRequest::kRights;
-        UPDRAFT_COMPARE(r.problem(), std::string("rights"));
-        r.account = "anna";
-        r.minutes = 60;
-        UPDRAFT_COMPARE(r.problem(), std::string());
-        REQUIRE(HelpRequest::read(r.toJson()) == r);
-        r.minutes = 0;
-        REQUIRE(!HelpRequest::read(r.toJson()));
+        HelpRequest answer = request(1);
+        answer.subject = HelpRequest::kRights;
+        UPDRAFT_COMPARE(answer.problem(), std::string("rights"));
+        answer.account = "anna";
+        answer.minutes = 60;
+        UPDRAFT_COMPARE(answer.problem(), std::string());
+        REQUIRE(HelpRequest::read(answer.toJson()) == answer);
+        answer.minutes = 0;
+        REQUIRE(!HelpRequest::read(answer.toJson()));
         HelpRequest other = request(2);
         other.account = "anna";
         UPDRAFT_COMPARE(other.problem(), std::string("rights"));

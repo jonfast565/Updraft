@@ -32,8 +32,8 @@ bool ScriptReader::read(const base::Json& o, Command* c, std::string* why)
         return refuse(why, "script belongs to run-script");
     }
 
-    const base::Json& s = o["script"];
-    return s.contains("sealed") ? sealed(s, &c->sealedScript, why) : parts(s, &c->script, why);
+    const base::Json& script = o["script"];
+    return script.contains("sealed") ? sealed(script, &c->sealedScript, why) : parts(script, &c->script, why);
 }
 
 bool ScriptReader::sealed(const base::Json& s, std::string* out, std::string* why)
@@ -142,43 +142,43 @@ bool ScriptReader::timeout(const base::Json& s, Script* out, std::string* why)
         return true;
     }
 
-    const auto t = s["timeout_sec"].integer();
+    const auto timeoutSec = s["timeout_sec"].integer();
 
-    if (!t || *t < 1 || *t > Script::kMaxTimeoutSec)
+    if (!timeoutSec || *timeoutSec < 1 || *timeoutSec > Script::kMaxTimeoutSec)
     {
         return refuse(why, "script.timeout_sec must be 1 to 14400");
     }
 
-    out->timeoutSec = int(*t);
+    out->timeoutSec = int(*timeoutSec);
     return true;
 }
 
 bool ScriptReader::checks(const base::Json& s, Script* out, std::string* why)
 {
-    const base::Json& v = s["checks"];
+    const base::Json& checks = s["checks"];
 
-    if (v.isNull())
+    if (checks.isNull())
     {
         return true;
     }
 
-    if (!v.isArray() || v.size() > Script::kMaxChecks)
+    if (!checks.isArray() || checks.size() > Script::kMaxChecks)
     {
         return refuse(why, "script.checks must be a list of at most 16");
     }
 
-    for (const base::Json& e : v.array())
+    for (const base::Json& e : checks.array())
     {
-        ScriptCheck k;
+        ScriptCheck scriptCheck;
 
-        if (!check(e, &k, why))
+        if (!check(e, &scriptCheck, why))
         {
             return false;
         }
 
         const auto hasName = [&](const ScriptCheck& x)
         {
-            return x.name == k.name;
+            return x.name == scriptCheck.name;
         };
 
         const bool dup = std::any_of(out->checks.begin(), out->checks.end(), hasName);
@@ -187,7 +187,7 @@ bool ScriptReader::checks(const base::Json& s, Script* out, std::string* why)
             return refuse(why, "duplicate check name");
         }
 
-        out->checks.push_back(std::move(k));
+        out->checks.push_back(std::move(scriptCheck));
     }
 
     return true;

@@ -19,15 +19,15 @@ IdToken::Result IdToken::verify(std::string_view token, const KeySet& keys, cons
         return refuse("the ID token is too long");
     }
 
-    const std::size_t a = token.find('.');
-    const std::size_t b = a == std::string_view::npos ? a : token.find('.', a + 1);
+    const std::size_t found = token.find('.');
+    const std::size_t b = found == std::string_view::npos ? found : token.find('.', found + 1);
 
     if (b == std::string_view::npos || token.find('.', b + 1) != std::string_view::npos)
     {
         return refuse("not a signed ID token");
     }
 
-    const auto head = Base64Url::decode(token.substr(0, a), 4096);
+    const auto head = Base64Url::decode(token.substr(0, found), 4096);
     const auto signature = Base64Url::decode(token.substr(b + 1), 1024);
     const auto header = head ? Json::parse(*head, nullptr, JwtJson::kShallow) : std::nullopt;
 
@@ -71,7 +71,7 @@ IdToken::Result IdToken::verify(std::string_view token, const KeySet& keys, cons
         return refuse("the ID token's signature is wrong");
     }
 
-    const auto body = Base64Url::decode(token.substr(a + 1, b - a - 1), kMaxBytes);
+    const auto body = Base64Url::decode(token.substr(found + 1, b - found - 1), kMaxBytes);
     auto claims = body ? Json::parse(*body, nullptr, JwtJson::kShallow) : std::nullopt;
 
     if (!claims || !claims->isObject())

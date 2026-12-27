@@ -40,9 +40,9 @@ private:
 
     static Part value()
     {
-        Part p = Make::text("value", "Value");
-        p.kind = Part::Block;
-        return p;
+        Part part = Make::text("value", "Value");
+        part.kind = Part::Block;
+        return part;
     }
 
     static Part typed();

@@ -20,17 +20,17 @@ namespace fs = std::filesystem;
 bool FileJournalSink::writeLine(const Json& o)
 {
     {
-        std::ofstream f(Fs::path(m_path), std::ios::binary | std::ios::app);
+        std::ofstream out(Fs::path(m_path), std::ios::binary | std::ios::app);
 
-        if (!f)
+        if (!out)
         {
             return false;
         }
 
-        f << o.dump() << '\n';
-        f.flush();
+        out << o.dump() << '\n';
+        out.flush();
 
-        if (!f)
+        if (!out)
         {
             return false;
         }
@@ -63,30 +63,30 @@ std::vector<uds::JournalEntry> FileJournalSink::load() const
     std::string line;
     while (std::getline(f, line))
     {
-        const auto o = Json::parse(Text::trimmed(line)); // a torn last line (crash mid-write) does not parse
+        const auto parsed = Json::parse(Text::trimmed(line)); // a torn last line (crash mid-write) does not parse
 
-        if (!o || !o->isObject())
+        if (!parsed || !parsed->isObject())
         {
             continue;
         }
 
-        const std::string& t = (*o)["t"].asString();
-        const int seq = int((*o)["seq"].asNumber());
-        if (t == "e")
+        const std::string& text = (*parsed)["t"].asString();
+        const int seq = int((*parsed)["seq"].asNumber());
+        if (text == "e")
         {
             out.push_back(
             {
-                0, seq, (*o)["op"].asString(), (*o)["args"].asString(), (*o)["undo"].asString(),
-                (*o)["status"].asString()
+                0, seq, (*parsed)["op"].asString(), (*parsed)["args"].asString(), (*parsed)["undo"].asString(),
+                (*parsed)["status"].asString()
             });
         }
-        else if (t == "s")
+        else if (text == "s")
         {
             for (uds::JournalEntry& e : out)
             {
                 if (e.seq == seq)
                 {
-                    e.status = (*o)["status"].asString();
+                    e.status = (*parsed)["status"].asString();
                 }
             }
         }

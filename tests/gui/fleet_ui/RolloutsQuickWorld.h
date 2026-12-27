@@ -58,12 +58,12 @@ struct RolloutsQuickWorld
             REQUIRE((base::Fs::writeFileAtomic(path("root.pem"), fleet.root.front().pem()) &&
                      base::Fs::writeFileAtomic(path("updates/trust.json"), fleet.json()) &&
                      base::Fs::writeFileAtomic(path("updates/trust.json.sig"), fleet.sig())));
-            FleetServer::Options o;
-            o.adminToken = "admin";
-            o.rootFile = path("root.pem");
-            o.updates.folder = path("updates");
-            o.automation = { "bot", path("automation") };
-            return o;
+            FleetServer::Options options;
+            options.adminToken = "admin";
+            options.rootFile = path("root.pem");
+            options.updates.folder = path("updates");
+            options.automation = { "bot", path("automation") };
+            return options;
         }()
     };
     QtFleetClient client;

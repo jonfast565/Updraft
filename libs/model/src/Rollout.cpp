@@ -12,10 +12,10 @@ int Rollout::bucket(std::string_view machineId, std::string_view product, std::s
 {
     std::string key;
     key.append(machineId).append(1, ':').append(product).append(1, ':').append(version);
-    const std::string h = base::Crypto::sha256(key);
+    const std::string hash = base::Crypto::sha256(key);
     const auto byte = [&](int i)
     {
-        return std::uint32_t(static_cast<unsigned char>(h[size_t(i)]));
+        return std::uint32_t(static_cast<unsigned char>(hash[size_t(i)]));
     };
 
     const std::uint32_t v = (byte(0) << 24) | (byte(1) << 16) | (byte(2) << 8) | byte(3);

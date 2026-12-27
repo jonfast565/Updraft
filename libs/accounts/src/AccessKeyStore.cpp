@@ -24,7 +24,7 @@ bool AccessKeyStore::createTables() const
 
 AccessKey AccessKeyStore::read(const db::Row& r)
 {
-    AccessKey k
+    AccessKey key
     {
         r.text(0),
         r.text(1),
@@ -35,9 +35,9 @@ AccessKey AccessKeyStore::read(const db::Row& r)
         r.integer(6)
     };
 
-    k.scopes =
+    key.scopes =
         AccessKey::scopesFrom(r.text(3)).value_or(std::set<KeyScope>()); // one this build does not know opens nothing
-    return k;
+    return key;
 }
 
 std::string AccessKeyStore::add(AccessKey k, const std::string& secret) const
@@ -59,9 +59,9 @@ std::optional<AccessKey> AccessKeyStore::bySecret(const std::string& secret) con
         return std::nullopt;
     }
 
-    const auto r = m_db.queryRow("SELECT " + kCols + " FROM auth_access_keys WHERE secret_hash = ?",
-                                 { AccountStore::hashOf(secret) });
-    return r ? std::optional(read(*r)) : std::nullopt;
+    const auto row = m_db.queryRow("SELECT " + kCols + " FROM auth_access_keys WHERE secret_hash = ?",
+                                   { AccountStore::hashOf(secret) });
+    return row ? std::optional(read(*row)) : std::nullopt;
 }
 
 std::vector<AccessKey> AccessKeyStore::of(const std::string& account) const
@@ -83,8 +83,8 @@ std::vector<AccessKey> AccessKeyStore::of(const std::string& account) const
 
 std::optional<AccessKey> AccessKeyStore::byId(const std::string& id) const
 {
-    const auto r = m_db.queryRow("SELECT " + kCols + " FROM auth_access_keys WHERE id = ?", { id });
-    return r ? std::optional(read(*r)) : std::nullopt;
+    const auto row = m_db.queryRow("SELECT " + kCols + " FROM auth_access_keys WHERE id = ?", { id });
+    return row ? std::optional(read(*row)) : std::nullopt;
 }
 
 void AccessKeyStore::used(const std::string& id, std::int64_t now) const

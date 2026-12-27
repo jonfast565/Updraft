@@ -32,14 +32,14 @@ std::vector<std::string> EnvSnippet::strings(const Json& a)
 
 Json EnvSnippet::array(const std::vector<std::string>& v)
 {
-    Json::Array a;
+    Json::Array object;
 
     for (const std::string& s : v)
     {
-        a.emplace_back(s);
+        object.emplace_back(s);
     }
 
-    return Json(std::move(a));
+    return Json(std::move(object));
 }
 
 std::string EnvSnippet::pathLine(const std::string& dir, bool first)
@@ -63,7 +63,7 @@ void EnvSnippet::removePath(const std::string& dir)
 
 EnvSnippet EnvSnippet::fromShell(std::string_view text)
 {
-    EnvSnippet m;
+    EnvSnippet snippet;
 
     for (const std::string& line : Text::split(text, '\n'))
     {
@@ -72,9 +72,9 @@ EnvSnippet EnvSnippet::fromShell(std::string_view text)
             continue;
         }
 
-        Json::ParseOptions o;
-        o.refuseDuplicateKeys = false;
-        const auto model = Json::parse(std::string_view(line).substr(kModelPrefix.size()), nullptr, o);
+        Json::ParseOptions options;
+        options.refuseDuplicateKeys = false;
+        const auto model = Json::parse(std::string_view(line).substr(kModelPrefix.size()), nullptr, options);
 
         if (!model || !model->isObject())
         {
@@ -83,15 +83,15 @@ EnvSnippet EnvSnippet::fromShell(std::string_view text)
 
         for (const auto& [k, v] : (*model)["vars"].object())
         {
-            m.vars[k] = v.asString();
+            snippet.vars[k] = v.asString();
         }
 
-        m.append = strings((*model)["append"]);
-        m.prepend = strings((*model)["prepend"]);
+        snippet.append = strings((*model)["append"]);
+        snippet.prepend = strings((*model)["prepend"]);
         break;
     }
 
-    return m;
+    return snippet;
 }
 
 std::string EnvSnippet::toShell(const std::string& id) const
@@ -104,45 +104,45 @@ std::string EnvSnippet::toShell(const std::string& id) const
     }
 
     const Json model = Json().set("vars", varsJson).set("append", array(append)).set("prepend", array(prepend));
-    std::string s = "# Managed by Updraft for '" + id + "'. Edits are overwritten.\n";
-    s += std::string(kModelPrefix) + model.dump() + "\n";
+    std::string text = "# Managed by Updraft for '" + id + "'. Edits are overwritten.\n";
+    text += std::string(kModelPrefix) + model.dump() + "\n";
 
     for (const auto& [k, v] : vars)
     {
-        s += "export " + k + "=" + Text::shellQuote(v) + "\n";
+        text += "export " + k + "=" + Text::shellQuote(v) + "\n";
     }
 
     for (const std::string& d : prepend)
     {
-        s += pathLine(d, true);
+        text += pathLine(d, true);
     }
 
     for (const std::string& d : append)
     {
-        s += pathLine(d, false);
+        text += pathLine(d, false);
     }
 
     if (!append.empty() || !prepend.empty())
     {
-        s += "export PATH; unset __updraft_d\n";
+        text += "export PATH; unset __updraft_d\n";
     }
 
-    return s;
+    return text;
 }
 
 EnvSnippet EnvSnippet::fromPathsD(std::string_view text)
 {
-    EnvSnippet m;
+    EnvSnippet snippet;
 
     for (const std::string& line : Text::split(text, '\n'))
     {
         if (!line.empty())
         {
-            m.append.push_back(Text::trimmedUnicode(line));
+            snippet.append.push_back(Text::trimmedUnicode(line));
         }
     }
 
-    return m;
+    return snippet;
 }
 
 std::string EnvSnippet::toPathsD() const

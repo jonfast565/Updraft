@@ -84,21 +84,22 @@ void ComplianceDesk::show()
 {
     QList<QVariantMap> rows;
 
-    const QString s = m_search.trimmed();
+    const QString trimmed = m_search.trimmed();
     for (const QJsonValue& v : m_results)
     {
-        const QJsonObject r = v.toObject();
-        const QString id = r.value(u"id").toString();
-        const QString title = r.value(u"title").toString();
+        const QJsonObject object = v.toObject();
+        const QString id = object.value(u"id").toString();
+        const QString title = object.value(u"title").toString();
 
-        if (!s.isEmpty() && !title.contains(s, Qt::CaseInsensitive) && !id.contains(s, Qt::CaseInsensitive))
+        if (!trimmed.isEmpty() && !title.contains(trimmed, Qt::CaseInsensitive) &&
+            !id.contains(trimmed, Qt::CaseInsensitive))
         {
             continue;
         }
 
-        const int fail = r.value(u"fail").toInt();
-        const int unknown = r.value(u"unknown").toInt();
-        const int excepted = r.value(u"excepted").toInt();
+        const int fail = object.value(u"fail").toInt();
+        const int unknown = object.value(u"unknown").toInt();
+        const int excepted = object.value(u"excepted").toInt();
         QStringList line;
 
         if (fail > 0)
@@ -116,7 +117,7 @@ void ComplianceDesk::show()
             line << tr("%1 excepted").arg(excepted);
         }
 
-        const bool any = ComplianceFigures::passRate(r) >= 0;
+        const bool any = ComplianceFigures::passRate(object) >= 0;
         rows << QVariantMap
         {
             {
@@ -139,7 +140,7 @@ void ComplianceDesk::show()
             },
             {
                 "rate",
-                ComplianceFigures::rateText(r)
+                ComplianceFigures::rateText(object)
             }
         };
     }
@@ -163,9 +164,9 @@ void ComplianceDesk::showMachines()
 
         for (const QJsonValue& v : machines)
         {
-            const QJsonObject o = v.toObject();
-            const QString id = o.value(u"machine").toString();
-            const QString label = o.value(u"label").toString();
+            const QJsonObject object = v.toObject();
+            const QString id = object.value(u"machine").toString();
+            const QString label = object.value(u"label").toString();
             there << id;
 
             QVariantMap row
@@ -184,7 +185,7 @@ void ComplianceDesk::showMachines()
                 }
             };
 
-            row.insert(more(o));
+            row.insert(more(object));
             rows << row;
         }
 
@@ -192,13 +193,13 @@ void ComplianceDesk::showMachines()
         into->put(rows);
     };
 
-    const QJsonObject r = result();
+    const QJsonObject object = result();
     const auto all = [](const QJsonObject& o)
     {
         return QVariantMap{ { "line", o.value(u"evidence").toString() }, { "end", QString() } };
     };
 
-    fill(&m_failing, r.value(u"failing").toArray(), &m_tickedFailing, all);
+    fill(&m_failing, object.value(u"failing").toArray(), &m_tickedFailing, all);
     const auto showExcepted = [](const QJsonObject& o)
     {
         const QString by = o.value(u"by").toString();
@@ -217,7 +218,7 @@ void ComplianceDesk::showMachines()
         };
     };
 
-    fill(&m_excepted, r.value(u"excepted_machines").toArray(), &m_tickedExcepted, showExcepted);
+    fill(&m_excepted, object.value(u"excepted_machines").toArray(), &m_tickedExcepted, showExcepted);
     emit changed();
 }
 
@@ -343,25 +344,25 @@ QString ComplianceDesk::condition() const
 
 QString ComplianceDesk::counts() const
 {
-    const QJsonObject r = result();
+    const QJsonObject object = result();
 
-    if (r.isEmpty())
+    if (object.isEmpty())
     {
         return {};
     }
 
-    if (ComplianceFigures::passRate(r) < 0)
+    if (ComplianceFigures::passRate(object) < 0)
     {
         return tr("No machine to check yet");
     }
 
     QStringList out
     {
-        tr("%1 pass (%2)").arg(r.value(u"pass").toInt()).arg(ComplianceFigures::rateText(r)),
-        tr("%1 failing").arg(r.value(u"fail").toInt()), tr("%1 unknown").arg(r.value(u"unknown").toInt())
+        tr("%1 pass (%2)").arg(object.value(u"pass").toInt()).arg(ComplianceFigures::rateText(object)),
+        tr("%1 failing").arg(object.value(u"fail").toInt()), tr("%1 unknown").arg(object.value(u"unknown").toInt())
     };
 
-    if (const int excepted = r.value(u"excepted").toInt())
+    if (const int excepted = object.value(u"excepted").toInt())
     {
         out << tr("%1 excepted").arg(excepted);
     }
@@ -580,19 +581,19 @@ void ComplianceDesk::loadHistory()
 
                                       for (const QJsonValue& v : days)
                                       {
-                                          const QJsonObject d = v.toObject();
-                                          const QString day = d.value(u"day").toString();
+                                          const QJsonObject object = v.toObject();
+                                          const QString day = object.value(u"day").toString();
                                           rows.prepend(
                                           {
                                               { "key", day },
                                               { "name", day },
                                               {
                                                   "value", tr("%1: %2 pass, %3 fail, %4 unknown, %5 excepted")
-                                                               .arg(ComplianceFigures::rateText(d))
-                                                               .arg(d.value(u"pass").toInt())
-                                                               .arg(d.value(u"fail").toInt())
-                                                               .arg(d.value(u"unknown").toInt())
-                                                               .arg(d.value(u"excepted").toInt())
+                                                               .arg(ComplianceFigures::rateText(object))
+                                                               .arg(object.value(u"pass").toInt())
+                                                               .arg(object.value(u"fail").toInt())
+                                                               .arg(object.value(u"unknown").toInt())
+                                                               .arg(object.value(u"excepted").toInt())
                                               }
                                           });
                                       }
@@ -656,14 +657,14 @@ void ComplianceDesk::edit()
         return;
     }
 
-    const QJsonObject r = rule();
+    const QJsonObject object = rule();
 
-    if (r.isEmpty())
+    if (object.isEmpty())
     {
         return m_core->showNotice(tr("That rule no longer exists."), Tone::Danger);
     }
 
-    openForm(r);
+    openForm(object);
 }
 
 void ComplianceDesk::remove()
@@ -721,17 +722,17 @@ std::optional<QJsonArray> ComplianceDesk::readRules(const QByteArray& file, QStr
     }
     else
     {
-        const auto r = fleet::RuleLanguage::parse(file.toStdString());
+        const auto parsed = fleet::RuleLanguage::parse(file.toStdString());
 
-        if (!r.ok())
+        if (!parsed.ok())
         {
             return no(tr("Line %1, column %2: %3")
-                          .arg(r.errors.front().line)
-                          .arg(r.errors.front().column)
-                          .arg(QString::fromStdString(r.errors.front().message)));
+                          .arg(parsed.errors.front().line)
+                          .arg(parsed.errors.front().column)
+                          .arg(QString::fromStdString(parsed.errors.front().message)));
         }
 
-        for (const auto& rule : r.rules)
+        for (const auto& rule : parsed.rules)
         {
             out << QtJson::toQt(RuleParser::toJson(rule));
         }
@@ -808,20 +809,20 @@ void ComplianceDesk::importRules()
         return;
     }
 
-    QFile f(path);
+    QFile file(path);
 
-    if (!f.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly))
     {
-        return m_core->showNotice(tr("That file can't be read: %1").arg(f.errorString()), Tone::Danger);
+        return m_core->showNotice(tr("That file can't be read: %1").arg(file.errorString()), Tone::Danger);
     }
 
-    if (f.size() > kMaxImport)
+    if (file.size() > kMaxImport)
     {
         return m_core->showNotice(tr("That file is too large for rules."), Tone::Danger);
     }
 
     QString why;
-    const auto rules = readRules(f.readAll(), &why);
+    const auto rules = readRules(file.readAll(), &why);
 
     if (!rules)
     {

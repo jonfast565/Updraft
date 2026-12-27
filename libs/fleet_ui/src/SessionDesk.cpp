@@ -247,12 +247,12 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
     }
 
     const sealed::Handshake::KeyPair keys = sealed::Handshake::KeyPair::make();
-    fleet::SessionGrant g;
-    g.session = fleet::SessionGrant::newSession();
-    g.minutes = m_minutes.toInt();
-    g.viewerKey = keys.publicKey;
-    g.relay = relay;
-    const auto built = command(g, m_core->lastSerial());
+    fleet::SessionGrant grant;
+    grant.session = fleet::SessionGrant::newSession();
+    grant.minutes = m_minutes.toInt();
+    grant.viewerKey = keys.publicKey;
+    grant.relay = relay;
+    const auto built = command(grant, m_core->lastSerial());
 
     if (!built.command)
     {
@@ -260,7 +260,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
     }
 
     m_command = QString::fromStdString(built.command->id);
-    auto done = [this, self = QPointer(this), g, keys, knownKey, turn = m_turn](bool ok, const QString& message)
+    auto done = [this, self = QPointer(this), grant, keys, knownKey, turn = m_turn](bool ok, const QString& message)
     {
         if (!self || turn != m_turn)
         {
@@ -272,8 +272,8 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
             return fail(message);
         }
 
-        const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());
-        auto onTicket = [this, self, g, keys, knownKey, turn](int status, const QJsonObject& o)
+        const QByteArray body = QByteArray::fromStdString(base::Json().set("session", grant.session).dump());
+        auto onTicket = [this, self, grant, keys, knownKey, turn](int status, const QJsonObject& o)
         {
             if (!self || turn != m_turn)
             {
@@ -287,7 +287,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
                 return fail(tr("The fleet server gave no access to its relay. It may need an update."));
             }
 
-            join(g, keys, knownKey, ticket.toStdString());
+            join(grant, keys, knownKey, ticket.toStdString());
         };
 
         m_core->client()->request("POST", QStringLiteral("/admin/desk/ticket"), body, std::move(onTicket));
@@ -345,9 +345,9 @@ void SessionDesk::pollCommand()
             return;
         }
 
-        const QJsonObject r = o.value(u"machines").toArray().at(0).toObject();
-        const QString outcome = r.value(u"outcome").toString();
-        const QString code = r.value(u"code").toString();
+        const QJsonObject value = o.value(u"machines").toArray().at(0).toObject();
+        const QString outcome = value.value(u"outcome").toString();
+        const QString code = value.value(u"code").toString();
         if (outcome == u"applied" && code == u"started")
         {
             requested();

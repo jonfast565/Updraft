@@ -47,17 +47,17 @@ bool OldClients::start(const std::string& bind, int port, const updraft::http::T
         return false;
     }
 
-    HttpServer::Options o;
-    o.bindAddress = bind;
-    o.port = std::uint16_t(port);
-    o.maxRequest = SealedPost::kMaxBytes;
-    o.proxies = proxies;
+    HttpServer::Options options;
+    options.bindAddress = bind;
+    options.port = std::uint16_t(port);
+    options.maxRequest = SealedPost::kMaxBytes;
+    options.proxies = proxies;
     const auto onRequest = [this](const auto& s, const auto& r)
     {
         serve(s, r);
     };
 
-    m_http = std::make_unique<HttpServer>(o, onRequest);
+    m_http = std::make_unique<HttpServer>(options, onRequest);
     return m_http->start(err);
 }
 
@@ -102,15 +102,15 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
 {
     std::string why;
     std::string answerKey;
-    const auto e = SealedPost::parse(r.body, &why);
+    const auto post = SealedPost::parse(r.body, &why);
 
-    if (!e)
+    if (!post)
     {
         return s->sendJson(400, note("malformed", why.c_str()));
     }
 
     const std::lock_guard lock(m_lock);
-    const auto in = SealedPost::open(*e, m_approver.agree(e->to, e->from), &answerKey);
+    const auto in = SealedPost::open(*post, m_approver.agree(post->to, post->from), &answerKey);
 
     if (!in)
     {
@@ -130,18 +130,18 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
 
     if (in->path == "/v1/enrol")
     {
-        const auto k =
+        const auto key =
             MachineKey::parse(HttpServer::parseObject(in->body).value_or(Json())["statement"].asString(), &why);
-        own = k && k->key() == e->from;
+        own = key && key->key() == post->from;
     }
     else if (in->path == "/v1/report" || in->path == "/v1/renew" || updraft::desk_relay::RelayPath::parse(in->path))
     {
-        const auto p = MachineProof::parse(in->authorization);
-        own = p && p->by(e->from, { inner.method, inner.path, inner.body }, m_machines.realm());
+        const auto proof = MachineProof::parse(in->authorization);
+        own = proof && proof->by(post->from, { inner.method, inner.path, inner.body }, m_machines.realm());
 
         if (own)
         {
-            machine = p->machine;
+            machine = proof->machine;
         }
     }
 
@@ -150,12 +150,12 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
         return share(s, inner, answerKey);
     }
 
-    const Answer a =
+    const Answer answer =
         own ? m_handle(inner)
             : Answer{ 401, note("wrong-key", "the request is not signed with the key it was sealed with") };
     // Not for joining, which may be sent again by anybody who recorded it.
-    const std::string run = a.status == 200 && !machine.empty() ? m_machines.offerRun(machine) : std::string();
-    seal(s, a.status, a.body, run, answerKey);
+    const std::string run = answer.status == 200 && !machine.empty() ? m_machines.offerRun(machine) : std::string();
+    seal(s, answer.status, answer.body, run, answerKey);
 }
 
 // Under the lock, but the answer may come later without it. It offers no new run: these come several a second, and the

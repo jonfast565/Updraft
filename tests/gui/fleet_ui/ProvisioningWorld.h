@@ -34,10 +34,10 @@ struct ProvisioningWorld
     {
         [this]
         {
-            FleetServer::Options o;
-            o.adminToken = "admin";
-            alex.serve(dir.path().toStdString(), &o);
-            return o;
+            FleetServer::Options options;
+            options.adminToken = "admin";
+            alex.serve(dir.path().toStdString(), &options);
+            return options;
         }()
     };
     QtFleetClient client;
@@ -64,17 +64,17 @@ struct ProvisioningWorld
 
     QString file(const QString& name, const QByteArray& text) const
     {
-        QFile f(dir.filePath(name));
-        REQUIRE(f.open(QIODevice::WriteOnly));
-        f.write(text);
-        return f.fileName();
+        QFile currentFile(dir.filePath(name));
+        REQUIRE(currentFile.open(QIODevice::WriteOnly));
+        currentFile.write(text);
+        return currentFile.fileName();
     }
 
     static std::string content(const QString& path)
     {
-        QFile f(path);
-        REQUIRE(f.open(QIODevice::ReadOnly));
-        return f.readAll().toStdString();
+        QFile file(path);
+        REQUIRE(file.open(QIODevice::ReadOnly));
+        return file.readAll().toStdString();
     }
 
     BootProfilesForm* netboot()

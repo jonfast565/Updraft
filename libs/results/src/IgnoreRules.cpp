@@ -117,29 +117,29 @@ std::vector<std::string> IgnoreRules::parse(std::string_view list)
 
 std::string IgnoreRules::apply(std::string_view line, const Row& row) const
 {
-    std::string s(line);
+    std::string text(line);
 
     if (names)
     {
-        replaceWord(&s, row.name);
-        replaceWord(&s, row.name.substr(0, row.name.find('.')));
-        replaceWord(&s, row.machine);
+        replaceWord(&text, row.name);
+        replaceWord(&text, row.name.substr(0, row.name.find('.')));
+        replaceWord(&text, row.machine);
     }
 
     for (const std::string& v : values)
     {
-        replaceAfter(&s, v);
+        replaceAfter(&text, v);
     }
 
     if (blanks)
     {
-        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back())))
+        while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())))
         {
-            s.pop_back();
+            text.pop_back();
         }
     }
 
-    return s;
+    return text;
 }
 
 } // namespace updraft::results

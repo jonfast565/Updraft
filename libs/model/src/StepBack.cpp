@@ -15,8 +15,8 @@ namespace
 
 std::optional<base::TimePoint> time(const Json& v)
 {
-    const auto t = v.isString() ? Time::parseIso(v.asString()) : std::nullopt;
-    return t && Time::toIso(*t) == v.asString() ? t : std::nullopt;
+    const auto iso = v.isString() ? Time::parseIso(v.asString()) : std::nullopt;
+    return iso && Time::toIso(*iso) == v.asString() ? iso : std::nullopt;
 }
 
 }
@@ -62,10 +62,10 @@ std::optional<StepBack> StepBack::parse(std::string_view json, std::string* why)
         return fail("it is of a kind this version does not know");
     }
 
-    StepBack s;
-    s.product = (*o)["product"].asString();
+    StepBack back;
+    back.product = (*o)["product"].asString();
 
-    if (s.product.empty() || s.product.size() > 200)
+    if (back.product.empty() || back.product.size() > 200)
     {
         return fail("product is not valid");
     }
@@ -75,8 +75,8 @@ std::optional<StepBack> StepBack::parse(std::string_view json, std::string* why)
         return fail("from and to must be two versions");
     }
 
-    s.from = (*o)["from"].asString();
-    s.to = (*o)["to"].asString();
+    back.from = (*o)["from"].asString();
+    back.to = (*o)["to"].asString();
     const auto issued = time((*o)["issued"]);
     const auto until = time((*o)["until"]);
 
@@ -85,9 +85,9 @@ std::optional<StepBack> StepBack::parse(std::string_view json, std::string* why)
         return fail("it must end within 90 days");
     }
 
-    s.issued = *issued;
-    s.until = *until;
-    return s;
+    back.issued = *issued;
+    back.until = *until;
+    return back;
 }
 
 std::optional<CarriedStepBack> StepBack::sign(StepBack what, std::string_view secretKey, std::string* why)

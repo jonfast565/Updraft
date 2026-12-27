@@ -238,16 +238,16 @@ std::optional<std::string> Fs::readPrefix(const std::string& path, std::size_t n
         return std::nullopt;
     }
 
-    std::string s(n, '\0');
-    in.read(s.data(), static_cast<std::streamsize>(n));
+    std::string text(n, '\0');
+    in.read(text.data(), static_cast<std::streamsize>(n));
 
     if (in.bad())
     {
         return std::nullopt;
     }
 
-    s.resize(static_cast<std::size_t>(in.gcount()));
-    return s;
+    text.resize(static_cast<std::size_t>(in.gcount()));
+    return text;
 #endif
 }
 
@@ -303,14 +303,14 @@ bool Fs::makeDirs(const std::string& dir, std::string* err)
 bool Fs::remove(const std::string& path)
 {
     std::error_code ec;
-    const fs::path p = Fs::path(path);
+    const fs::path text = Fs::path(path);
 
-    if (fs::is_directory(fs::symlink_status(p, ec)))
+    if (fs::is_directory(fs::symlink_status(text, ec)))
     {
         return false;
     }
 
-    fs::remove(p, ec);
+    fs::remove(text, ec);
     return !existsAny(path);
 }
 
@@ -325,33 +325,33 @@ bool Fs::removeTree(const std::string& path)
 std::filesystem::path Fs::existingParent(const std::string& dir)
 {
     std::error_code ec;
-    fs::path d = Fs::path(dir);
+    fs::path path = Fs::path(dir);
 
-    while (!d.empty() && !fs::exists(d, ec))
+    while (!path.empty() && !fs::exists(path, ec))
     {
-        const fs::path up = d.parent_path();
+        const fs::path up = path.parent_path();
 
-        if (up == d)
+        if (up == path)
         {
             break;
         }
 
-        d = up;
+        path = up;
     }
 
-    if (d.empty())
+    if (path.empty())
     {
-        d = fs::current_path(ec).root_path();
+        path = fs::current_path(ec).root_path();
     }
 
-    return d;
+    return path;
 }
 
 std::int64_t Fs::freeBytes(const std::string& dir)
 {
     std::error_code ec;
-    const fs::space_info s = fs::space(existingParent(dir), ec);
-    return ec ? -1 : std::int64_t(s.available);
+    const fs::space_info space = fs::space(existingParent(dir), ec);
+    return ec ? -1 : std::int64_t(space.available);
 }
 
 std::string Fs::cleanPath(std::string_view in)
@@ -361,11 +361,11 @@ std::string Fs::cleanPath(std::string_view in)
         return {};
     }
 
-    std::string p(in);
+    std::string text(in);
 #ifdef _WIN32
-    std::replace(p.begin(), p.end(), '\\', '/');
+    std::replace(text.begin(), text.end(), '\\', '/');
     const bool unc =
-        p.size() > 2 && p[0] == '/' && p[1] == '/' && p[2] != '/'; // "//server..."; a bare "//" is the root
+        text.size() > 2 && text[0] == '/' && text[1] == '/' && text[2] != '/'; // "//server..."; a bare "//" is the root
 #else
     const bool unc = false;
 #endif
@@ -378,18 +378,18 @@ std::string Fs::cleanPath(std::string_view in)
         root = "//";
         i = 2;
     }
-    else if (p[0] == '/')
+    else if (text[0] == '/')
     {
         root = "/";
         i = 1;
     }
 #ifdef _WIN32
-    else if (p.size() > 1 && p[1] == ':' && std::isalpha(static_cast<unsigned char>(p[0])))
+    else if (text.size() > 1 && text[1] == ':' && std::isalpha(static_cast<unsigned char>(text[0])))
     {
-        root = p.substr(0, 2);
+        root = text.substr(0, 2);
         i = 2;
 
-        if (p.size() > 2 && p[2] == '/')
+        if (text.size() > 2 && text[2] == '/')
         {
             root += '/';
             i = 3;
@@ -399,10 +399,10 @@ std::string Fs::cleanPath(std::string_view in)
 
     std::vector<std::string> parts;
 
-    while (i <= p.size())
+    while (i <= text.size())
     {
-        const std::size_t slash = std::min(p.find('/', i), p.size());
-        const std::string seg = p.substr(i, slash - i);
+        const std::size_t slash = std::min(text.find('/', i), text.size());
+        const std::string seg = text.substr(i, slash - i);
         i = slash + 1;
 
         if (seg.empty() || seg == ".")

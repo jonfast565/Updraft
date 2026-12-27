@@ -16,8 +16,8 @@ std::optional<int> Written::minuteOf(std::string_view s)
     }
 
     const int h = two(s, 0);
-    const int m = two(s, 3);
-    return h < 0 || h > 23 || m < 0 || m > 59 ? std::nullopt : std::optional(h * 60 + m);
+    const int currentTwo = two(s, 3);
+    return h < 0 || h > 23 || currentTwo < 0 || currentTwo > 59 ? std::nullopt : std::optional(h * 60 + currentTwo);
 }
 
 std::optional<base::LocalDateTime> Written::date(std::string_view s)
@@ -27,8 +27,8 @@ std::optional<base::LocalDateTime> Written::date(std::string_view s)
         return std::nullopt;
     }
 
-    const auto t = base::Time::parseIso(std::string(s) + ":00Z"); // for impossible dates
-    if (!t || base::Time::toIso(*t).substr(0, 16) != s)
+    const auto iso = base::Time::parseIso(std::string(s) + ":00Z"); // for impossible dates
+    if (!iso || base::Time::toIso(*iso).substr(0, 16) != s)
     {
         return std::nullopt;
     }

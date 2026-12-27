@@ -46,31 +46,32 @@ namespace
 std::string get(std::uint16_t port, const std::string& path, const std::string& method = "GET",
                 const std::string& content = {})
 {
-    test::TcpSocket s;
-    s.connectToHost(std::string("127.0.0.1"), port);
+    test::TcpSocket socket;
+    socket.connectToHost(std::string("127.0.0.1"), port);
 
-    if (!s.waitForConnected(5000))
+    if (!socket.waitForConnected(5000))
     {
         return {};
     }
 
-    s.write(method + " " + path + " HTTP/1.1\r\nHost: x\r\n" +
-            (content.empty() ? "" : "Content-Length: " + std::to_string(content.size()) + "\r\n") + "\r\n" + content);
+    socket.write(method + " " + path + " HTTP/1.1\r\nHost: x\r\n" +
+                 (content.empty() ? "" : "Content-Length: " + std::to_string(content.size()) + "\r\n") + "\r\n" +
+                 content);
     std::string answer;
-    test::ElapsedTimer t;
-    t.start();
+    test::ElapsedTimer timer;
+    timer.start();
 
-    while (s.state() == test::TcpSocket::ConnectedState && t.elapsed() < 10000)
+    while (socket.state() == test::TcpSocket::ConnectedState && timer.elapsed() < 10000)
     {
         test::Wait::pump(std::chrono::milliseconds(10));
 
-        if (s.waitForReadyRead(10))
+        if (socket.waitForReadyRead(10))
         {
-            answer += s.readAll();
+            answer += socket.readAll();
         }
     }
 
-    return answer + s.readAll();
+    return answer + socket.readAll();
 }
 
 int status(const std::string& a)
@@ -132,10 +133,11 @@ public:
     {
         const auto read = [](const std::string& json, std::string* why)
         {
-            NetbootConfig c;
-            const auto o = base::Json::parse(json);
-            REQUIRE(o);
-            return NetbootConfig::read(*o, "/var/lib/updraft", &c, why) ? std::optional(c) : std::nullopt;
+            NetbootConfig config;
+            const auto parsed = base::Json::parse(json);
+            REQUIRE(parsed);
+            return NetbootConfig::read(*parsed, "/var/lib/updraft", &config, why) ? std::optional(config)
+                                                                                  : std::nullopt;
         };
 
         std::string why;
@@ -143,13 +145,13 @@ public:
             R"({"enabled":true,"interface":"bridge100","address":"10.20.0.1","dhcp_range":["10.20.0.100","10.20.0.199"],
                                      "ipxe":{"bios":{"name":"undionly.kpxe","sha256":")" +
             std::string(64, 'a') + R"("}}})";
-        const auto c = read(good, &why);
-        REQUIRE_MESSAGE(c, why);
-        UPDRAFT_COMPARE(c->router, std::string("10.20.0.1")); // the host routes the lab network out
-        UPDRAFT_COMPARE(c->dns, std::vector<std::string>{ "10.20.0.1" });
-        UPDRAFT_COMPARE(c->serveAs, std::string("10.20.0.1"));
-        UPDRAFT_COMPARE(c->workDir, std::string("/var/lib/updraft-netboot")); // beside the private state folder
-        REQUIRE(read(R"({"enabled":false,"interface":""})", &why));           // off: nothing else is read
+        const auto content = read(good, &why);
+        REQUIRE_MESSAGE(content, why);
+        UPDRAFT_COMPARE(content->router, std::string("10.20.0.1")); // the host routes the lab network out
+        UPDRAFT_COMPARE(content->dns, std::vector<std::string>{ "10.20.0.1" });
+        UPDRAFT_COMPARE(content->serveAs, std::string("10.20.0.1"));
+        UPDRAFT_COMPARE(content->workDir, std::string("/var/lib/updraft-netboot")); // beside the private state folder
+        REQUIRE(read(R"({"enabled":false,"interface":""})", &why));                 // off: nothing else is read
 
         const std::vector<std::pair<std::string, std::string>> bad =
         {
@@ -209,15 +211,15 @@ public:
 
         for (const auto& [override_, expect] : bad)
         {
-            auto o = *base::Json::parse(good);
+            auto parsed = *base::Json::parse(good);
 
             const auto patch = *base::Json::parse("{" + override_ + "}");
             for (const auto& [k, v] : patch.object())
             {
-                o.set(k, v);
+                parsed.set(k, v);
             }
 
-            REQUIRE(!read(o.dump(), &why));
+            REQUIRE(!read(parsed.dump(), &why));
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
         }
 
@@ -243,16 +245,17 @@ public:
 
     void writesDnsmasqAndIpxeFiles()
     {
-        NetbootConfig c;
-        c.enabled = true;
-        c.interfaceName = "bridge100";
-        c.address = c.serveAs = c.router = "10.20.0.1";
-        c.rangeFirst = "10.20.0.100";
-        c.rangeLast = "10.20.0.199";
-        c.dns = { "10.20.0.1", "1.1.1.1" };
-        c.ipxeBios = { "undionly.kpxe", std::string(64, 'a') };
-        c.ipxeEfi = { "ipxe.efi", std::string(64, 'b') };
-        const std::string conf = boot_net::DnsmasqConfig::text(c, { "/s/hosts", "/s/tftp", "/s/leases", "/s/pid" });
+        NetbootConfig config;
+        config.enabled = true;
+        config.interfaceName = "bridge100";
+        config.address = config.serveAs = config.router = "10.20.0.1";
+        config.rangeFirst = "10.20.0.100";
+        config.rangeLast = "10.20.0.199";
+        config.dns = { "10.20.0.1", "1.1.1.1" };
+        config.ipxeBios = { "undionly.kpxe", std::string(64, 'a') };
+        config.ipxeEfi = { "ipxe.efi", std::string(64, 'b') };
+        const std::string conf =
+            boot_net::DnsmasqConfig::text(config, { "/s/hosts", "/s/tftp", "/s/leases", "/s/pid" });
 
         for (const char* want :
              {
@@ -276,13 +279,14 @@ public:
         {
             test::TempDir dir;
             base::Fs::writeFileAtomic(dir.filePath("dnsmasq.conf"), conf);
-            const auto r = base::Process::run(dnsmasq, { "--test", "--conf-file=" + dir.filePath("dnsmasq.conf") });
-            REQUIRE_MESSAGE(r.ok(), r.output);
+            const auto result =
+                base::Process::run(dnsmasq, { "--test", "--conf-file=" + dir.filePath("dnsmasq.conf") });
+            REQUIRE_MESSAGE(result.ok(), result.output);
         }
 
         UPDRAFT_COMPARE(boot_net::DnsmasqConfig::hosts({ { "52:54:00:aa:bb:cc", "web01" } }),
                         std::string("52:54:00:aa:bb:cc,web01\n"));
-        REQUIRE(BootFiles::chainScript(c).find("chain http://10.20.0.1:8069/boot/${netX/mac:hexhyp}.ipxe") !=
+        REQUIRE(BootFiles::chainScript(config).find("chain http://10.20.0.1:8069/boot/${netX/mac:hexhyp}.ipxe") !=
                 std::string::npos);
         UPDRAFT_COMPARE(BootFiles::macFromHyphens("52-54-00-AA-BB-CC"), std::string("52:54:00:aa:bb:cc"));
         UPDRAFT_COMPARE(BootFiles::macFromHyphens("52-54-00-aa-bb"), std::string());
@@ -301,63 +305,63 @@ public:
     // Only a verified, unexpired, unfinished profile installs; everything else boots locally. Each kind gets its args.
     void bootScriptsInstallOnceThenBootLocally()
     {
-        NetbootConfig c = NetbootRig::lab();
-        c.httpPort = 8069;
+        NetbootConfig config = NetbootRig::lab();
+        config.httpPort = 8069;
         NetbootRig rig;
-        fleet::Netboot n = rig.two();
-        n.profiles[1].kind = BootProfile::Kind::Ubuntu;
-        n.profiles[1].iso = { "live.iso", std::string(64, 'c') };
-        n.profiles[1].cmdline = "console=ttyS0";
+        fleet::Netboot netboot = rig.two();
+        netboot.profiles[1].kind = BootProfile::Kind::Ubuntu;
+        netboot.profiles[1].iso = { "live.iso", std::string(64, 'c') };
+        netboot.profiles[1].cmdline = "console=ttyS0";
         const auto now = base::Time::now();
-        NetbootPlan plan = NetbootPlan::make("cmd-1", now + std::chrono::hours(1), n);
+        NetbootPlan plan = NetbootPlan::make("cmd-1", now + std::chrono::hours(1), netboot);
         const std::string local = BootFiles::localBootScript();
-        UPDRAFT_COMPARE(BootFiles::bootScript(c, &plan, "52:54:00:00:00:01", now), local); // files not checked yet
+        UPDRAFT_COMPARE(BootFiles::bootScript(config, &plan, "52:54:00:00:00:01", now), local); // files not checked yet
         plan.verified = true;
-        const std::string debian = BootFiles::bootScript(c, &plan, "52:54:00:00:00:01", now);
+        const std::string debian = BootFiles::bootScript(config, &plan, "52:54:00:00:00:01", now);
         REQUIRE(
             debian.find(
                 "kernel http://10.0.2.2:8069/f/vmlinuz initrd=initrd.gz auto=true priority=critical url=http://10.0.2.2:8069/c/" +
                 plan.tokens[0] + "/preseed.cfg hostname=web01") != std::string::npos);
         REQUIRE(debian.find("initrd http://10.0.2.2:8069/f/initrd.gz\nboot\n") != std::string::npos);
-        const std::string ubuntu = BootFiles::bootScript(c, &plan, "52:54:00:00:00:02", now);
+        const std::string ubuntu = BootFiles::bootScript(config, &plan, "52:54:00:00:00:02", now);
         REQUIRE(
             ubuntu.find(
                 "url=http://10.0.2.2:8069/f/live.iso cloud-config-url=/dev/null autoinstall ds=nocloud-net;s=http://10.0.2.2:8069/c/" +
                 plan.tokens[1] + "/ console=ttyS0") != std::string::npos);
-        UPDRAFT_COMPARE(BootFiles::bootScript(c, &plan, "52:54:00:00:00:99", now), local); // not listed
-        UPDRAFT_COMPARE(BootFiles::bootScript(c, &plan, "52:54:00:00:00:01", now + std::chrono::hours(2)),
+        UPDRAFT_COMPARE(BootFiles::bootScript(config, &plan, "52:54:00:00:00:99", now), local); // not listed
+        UPDRAFT_COMPARE(BootFiles::bootScript(config, &plan, "52:54:00:00:00:01", now + std::chrono::hours(2)),
                         local); // expired
         plan.steps[0] = NetbootPlan::Step::Done;
-        UPDRAFT_COMPARE(BootFiles::bootScript(c, &plan, "52:54:00:00:00:01", now), local);
+        UPDRAFT_COMPARE(BootFiles::bootScript(config, &plan, "52:54:00:00:00:01", now), local);
         REQUIRE(local.find("iseq ${platform} efi && exit ||") != std::string::npos);
         REQUIRE(local.find("sanboot --no-describe --drive 0x80") != std::string::npos);
-        BootProfile rhel = n.profiles[0];
+        BootProfile rhel = netboot.profiles[0];
         rhel.kind = BootProfile::Kind::Rhel;
         rhel.cmdline = "inst.repo=https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/";
-        UPDRAFT_COMPARE(BootFiles::kernelArgs(c, rhel, "t"),
+        UPDRAFT_COMPARE(BootFiles::kernelArgs(config, rhel, "t"),
                         std::string("ip=dhcp inst.ks=http://10.0.2.2:8069/c/t/ks.cfg ") + rhel.cmdline);
         // answer files
-        const auto pre = BootFiles::answerFile(c, n.profiles[0], plan.tokens[0], "preseed.cfg");
+        const auto pre = BootFiles::answerFile(config, netboot.profiles[0], plan.tokens[0], "preseed.cfg");
         REQUIRE(pre);
         REQUIRE(pre->find("get_hostname string web01\n") != std::string::npos);
         REQUIRE(pre->find("wget -q -O- http://10.0.2.2:8069/done/" + plan.tokens[0]) != std::string::npos);
-        REQUIRE(!BootFiles::answerFile(c, n.profiles[0], plan.tokens[0], "ks.cfg"));
-        REQUIRE(!BootFiles::answerFile(c, n.profiles[0], plan.tokens[0], "../hosts"));
-        const auto meta = BootFiles::answerFile(c, n.profiles[1], plan.tokens[1], "meta-data");
+        REQUIRE(!BootFiles::answerFile(config, netboot.profiles[0], plan.tokens[0], "ks.cfg"));
+        REQUIRE(!BootFiles::answerFile(config, netboot.profiles[0], plan.tokens[0], "../hosts"));
+        const auto meta = BootFiles::answerFile(config, netboot.profiles[1], plan.tokens[1], "meta-data");
         REQUIRE(meta);
         REQUIRE(meta->find("local-hostname: web02\n") != std::string::npos);
-        REQUIRE(BootFiles::answerFile(c, n.profiles[1], plan.tokens[1], "user-data"));
+        REQUIRE(BootFiles::answerFile(config, netboot.profiles[1], plan.tokens[1], "user-data"));
 
         // every placeholder a person is offered is filled in ({{disk}} by WinPE)
         for (const auto kind : fleet::Netboot::kinds())
         {
-            BootProfile b = n.profiles[0];
-            b.kind = kind;
-            b.config.clear();
+            BootProfile profile = netboot.profiles[0];
+            profile.kind = kind;
+            profile.config.clear();
 
             for (const auto& p : fleet::BootPlaceholders::of(kind))
             {
-                b.config += p.name == "disk" ? std::string() : "[{{" + p.name + "}}]";
+                profile.config += p.name == "disk" ? std::string() : "[{{" + p.name + "}}]";
             }
 
             std::optional<std::string> filled;
@@ -366,7 +370,7 @@ public:
             {
                 if (!filled)
                 {
-                    filled = BootFiles::answerFile(c, b, plan.tokens[0], name);
+                    filled = BootFiles::answerFile(config, profile, plan.tokens[0], name);
                 }
             }
 
@@ -392,11 +396,11 @@ public:
     {
         NetbootRig rig;
         SERVES_HERE(rig);
-        BootServer& s = rig.make();
-        REQUIRE_MESSAGE(s.start().empty(), s.problemDetail());
-        const auto port = s.port();
+        BootServer& server = rig.make();
+        REQUIRE_MESSAGE(server.start().empty(), server.problemDetail());
+        const auto port = server.port();
         UPDRAFT_COMPARE(status(get(port, "/f/vmlinuz")), 404); // nothing listed yet
-        s.setPlan("cmd-7", base::Time::now() + std::chrono::hours(1), rig.two());
+        server.setPlan("cmd-7", base::Time::now() + std::chrono::hours(1), rig.two());
         REQUIRE(rig.verified());
         REQUIRE(base::Text::contains(get(port, "/pxe.ipxe"),
                                      "/boot/${netX/mac:hexhyp}.ipxe ||\nexit 1\n")); // or UEFI stops at its boot menu
@@ -446,11 +450,11 @@ public:
     {
         NetbootRig rig;
         SERVES_HERE(rig);
-        BootServer& s = rig.make();
-        REQUIRE(s.start().empty());
-        fleet::Netboot n = rig.two();
-        n.profiles[1].initrd.sha256 = std::string(64, 'f');
-        s.setPlan("cmd-8", base::Time::now() + std::chrono::hours(1), n);
+        BootServer& server = rig.make();
+        REQUIRE(server.start().empty());
+        fleet::Netboot netboot = rig.two();
+        netboot.profiles[1].initrd.sha256 = std::string(64, 'f');
+        server.setPlan("cmd-8", base::Time::now() + std::chrono::hours(1), netboot);
         const auto done = [&]
         {
             return rig.outcome.has_value();
@@ -459,11 +463,11 @@ public:
         REQUIRE(test::Wait::waitFor(done, 10000));
         UPDRAFT_COMPARE(*rig.outcome, std::string("failed"));
         UPDRAFT_COMPARE(*rig.code, std::string("file"));
-        UPDRAFT_COMPARE(body(get(s.port(), "/boot/52-54-00-00-00-01.ipxe")), BootFiles::localBootScript());
+        UPDRAFT_COMPARE(body(get(server.port(), "/boot/52-54-00-00-00-01.ipxe")), BootFiles::localBootScript());
         fleet::Netboot missing = rig.two();
         missing.profiles[0].kernel.name = "absent-kernel";
-        UPDRAFT_COMPARE(s.refusal(missing), std::string("file"));
-        UPDRAFT_COMPARE(s.refusal(rig.two()), std::string());
+        UPDRAFT_COMPARE(server.refusal(missing), std::string("file"));
+        UPDRAFT_COMPARE(server.refusal(rig.two()), std::string());
     }
 
     // Unknown is never pass: machines that never called back fail the command when it expires.
@@ -471,11 +475,11 @@ public:
     {
         NetbootRig rig;
         SERVES_HERE(rig);
-        BootServer& s = rig.make();
-        REQUIRE(s.start().empty());
-        s.setPlan("cmd-9", base::Time::now() + std::chrono::milliseconds(1500), rig.two());
+        BootServer& server = rig.make();
+        REQUIRE(server.start().empty());
+        server.setPlan("cmd-9", base::Time::now() + std::chrono::milliseconds(1500), rig.two());
         REQUIRE(rig.verified());
-        REQUIRE(status(get(s.port(), "/done/" + rig.token(0))) == 200);
+        REQUIRE(status(get(server.port(), "/done/" + rig.token(0))) == 200);
         const std::string tokenOfWeb02 = rig.token(1);
         const auto done = [&]
         {
@@ -486,18 +490,18 @@ public:
         UPDRAFT_COMPARE(*rig.outcome, std::string("failed"));
         UPDRAFT_COMPARE(*rig.code, std::string("timeout"));
         REQUIRE(rig.output().find("web02: no word from its installer") != std::string::npos);
-        UPDRAFT_COMPARE(status(get(s.port(), "/done/" + tokenOfWeb02)), 404); // too late
+        UPDRAFT_COMPARE(status(get(server.port(), "/done/" + tokenOfWeb02)), 404); // too late
     }
 
     void aNewCommandReplacesTheOldOneAndAnEmptyOneClears()
     {
         NetbootRig rig;
         SERVES_HERE(rig);
-        BootServer& s = rig.make();
-        REQUIRE(s.start().empty());
-        s.setPlan("cmd-10", base::Time::now() + std::chrono::hours(1), rig.two());
+        BootServer& server = rig.make();
+        REQUIRE(server.start().empty());
+        server.setPlan("cmd-10", base::Time::now() + std::chrono::hours(1), rig.two());
         REQUIRE(rig.verified());
-        s.setPlan("cmd-11", base::Time::now() + std::chrono::hours(1), {});
+        server.setPlan("cmd-11", base::Time::now() + std::chrono::hours(1), {});
         const auto done = [&]
         {
             return rig.outcome.has_value();
@@ -507,7 +511,7 @@ public:
         UPDRAFT_COMPARE(*rig.code, std::string("")); // the empty one, applied: it cleared the set
         REQUIRE(rig.output().find("replaced by command cmd-11") != std::string::npos);
         REQUIRE(rig.output().find("boot profiles cleared") != std::string::npos);
-        REQUIRE(!s.plan());
+        REQUIRE(!server.plan());
     }
 
     // After a restart the saved plan is served again, done machines stay done, and the output goes on numbering.
@@ -550,16 +554,16 @@ public:
     {
         NetbootRig rig;
         SERVES_HERE(rig);
-        NetbootConfig c = NetbootRig::lab();
-        c.dhcp = NetbootConfig::Dhcp::Dnsmasq;
-        BootServer& s = rig.make(c);
-        BootServer::Options o; // runDnsmasq on, user scope
-        o.scope = base::AppPaths::Scope::User;
-        o.downloadsDir = rig.downloads.path();
-        BootServer real(test::TestLoop::loop(), c, o, {});
+        NetbootConfig config = NetbootRig::lab();
+        config.dhcp = NetbootConfig::Dhcp::Dnsmasq;
+        BootServer& server = rig.make(config);
+        BootServer::Options options; // runDnsmasq on, user scope
+        options.scope = base::AppPaths::Scope::User;
+        options.downloadsDir = rig.downloads.path();
+        BootServer real(test::TestLoop::loop(), config, options, {});
         UPDRAFT_COMPARE(real.start(), std::string("needs-system"));
         UPDRAFT_COMPARE(real.refusal(rig.two()), std::string("needs-system"));
-        (void)s;
+        (void)server;
         NetbootConfig elsewhere = NetbootRig::lab();
         elsewhere.address = "10.99.99.1";
         UPDRAFT_COMPARE(rig.make(elsewhere).start(), std::string("interface"));
@@ -576,10 +580,10 @@ public:
     {
         NetbootRig rig;
         SERVES_HERE(rig);
-        NetbootConfig c = NetbootRig::lab();
-        c.dhcp = NetbootConfig::Dhcp::Dnsmasq; // the rig never starts dnsmasq itself
-        BootServer& s = rig.make(c);
-        REQUIRE(s.start().empty());
+        NetbootConfig config = NetbootRig::lab();
+        config.dhcp = NetbootConfig::Dhcp::Dnsmasq; // the rig never starts dnsmasq itself
+        BootServer& server = rig.make(config);
+        REQUIRE(server.start().empty());
         namespace fs = std::filesystem;
         const std::string dir = rig.state.filePath("netboot");
         const auto mode = [](const std::string& p)
@@ -591,7 +595,7 @@ public:
         UPDRAFT_COMPARE(mode(dir + "/tftp"), 0755);
         UPDRAFT_COMPARE(mode(dir + "/hosts"), 0644);
         UPDRAFT_COMPARE(mode(dir + "/dnsmasq.conf"), 0644);
-        s.setPlan("cmd-13", base::Time::now() + std::chrono::hours(1), rig.two());
+        server.setPlan("cmd-13", base::Time::now() + std::chrono::hours(1), rig.two());
         UPDRAFT_COMPARE(*base::Fs::readFile(dir + "/hosts", 4096),
                         std::string("52:54:00:00:00:01,web01\n52:54:00:00:00:02,web02\n"));
         UPDRAFT_COMPARE(mode(dir + "/hosts"), 0644);
@@ -603,20 +607,20 @@ public:
     {
         NetbootRig rig;
         SERVES_HERE(rig);
-        NetbootConfig c = NetbootRig::lab();
-        c.dhcp = NetbootConfig::Dhcp::Dnsmasq;
-        BootServer::Options o;
-        o.scope = base::AppPaths::Scope::User;
-        o.downloadsDir = rig.downloads.path();
+        NetbootConfig config = NetbootRig::lab();
+        config.dhcp = NetbootConfig::Dhcp::Dnsmasq;
+        BootServer::Options options;
+        options.scope = base::AppPaths::Scope::User;
+        options.downloadsDir = rig.downloads.path();
         std::optional<std::string> code;
-        BootServer::Host h;
-        h.result = [&](const std::string&, const std::string&, const std::string& c_, const std::string&)
+        BootServer::Host host;
+        host.result = [&](const std::string&, const std::string&, const std::string& c_, const std::string&)
         {
             code = c_;
         };
 
-        c.workDir = rig.state.filePath("a");
-        BootServer never(test::TestLoop::loop(), c, o, h);
+        config.workDir = rig.state.filePath("a");
+        BootServer never(test::TestLoop::loop(), config, options, host);
         UPDRAFT_COMPARE(never.start(), std::string("needs-system"));
         never.resume(NetbootPlan::make("cmd-14", base::Time::now() + std::chrono::hours(1), rig.two()));
         UPDRAFT_COMPARE(code.value_or("none"), std::string("needs-system"));
@@ -625,7 +629,7 @@ public:
         later.address = "10.99.99.1";
         later.workDir = rig.state.filePath("b");
         code.reset();
-        BootServer waiting(test::TestLoop::loop(), later, o, h);
+        BootServer waiting(test::TestLoop::loop(), later, options, host);
         UPDRAFT_COMPARE(waiting.start(), std::string("interface"));
         waiting.resume(NetbootPlan::make("cmd-15", base::Time::now() + std::chrono::milliseconds(1500), rig.two()));
         REQUIRE(waiting.plan()); // kept while the server may still start
@@ -641,13 +645,14 @@ public:
     // arm64 UEFI clients (client arch 11) get the arm64 iPXE, and plain BIOS clients never do.
     void arm64ClientsGetTheirOwnIpxe()
     {
-        NetbootConfig c = NetbootRig::lab();
-        c.dhcp = NetbootConfig::Dhcp::Dnsmasq;
-        c.rangeFirst = "10.0.2.100";
-        c.rangeLast = "10.0.2.199";
-        c.ipxeBios = { "undionly.kpxe", std::string(64, 'a') };
-        c.ipxeArm64 = { "ipxe-arm64.efi", std::string(64, 'b') };
-        const std::string conf = boot_net::DnsmasqConfig::text(c, { "/s/hosts", "/s/tftp", "/s/leases", "/s/pid" });
+        NetbootConfig config = NetbootRig::lab();
+        config.dhcp = NetbootConfig::Dhcp::Dnsmasq;
+        config.rangeFirst = "10.0.2.100";
+        config.rangeLast = "10.0.2.199";
+        config.ipxeBios = { "undionly.kpxe", std::string(64, 'a') };
+        config.ipxeArm64 = { "ipxe-arm64.efi", std::string(64, 'b') };
+        const std::string conf =
+            boot_net::DnsmasqConfig::text(config, { "/s/hosts", "/s/tftp", "/s/leases", "/s/pid" });
         REQUIRE(conf.find("dhcp-match=set:arm64,option:client-arch,11\n") != std::string::npos);
         REQUIRE(conf.find("dhcp-boot=tag:!ipxe,tag:arm64,ipxe-arm64.efi\n") != std::string::npos);
         REQUIRE(conf.find("dhcp-boot=tag:!ipxe,tag:!efi64,tag:!arm64,undionly.kpxe\n") != std::string::npos);
@@ -662,25 +667,25 @@ public:
         SERVES_HERE(rig);
         const std::string pkg = "!<arch>\n" + std::string(50000, 'd');
         base::Fs::writeFileAtomic(rig.downloads.filePath("updraft-agent.deb"), pkg);
-        NetbootConfig c = NetbootRig::lab();
-        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT
-                                           R"(","report":{"url":"http://fleet:8457/v1/report"}})");
-        BootServer& s = rig.make(c);
-        REQUIRE(s.start().empty());
-        fleet::Netboot n = rig.two();
-        BootProfile& vm = n.profiles[0];
+        NetbootConfig lab = NetbootRig::lab();
+        lab.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT
+                                             R"(","report":{"url":"http://fleet:8457/v1/report"}})");
+        BootServer& server = rig.make(lab);
+        REQUIRE(server.start().empty());
+        fleet::Netboot netboot = rig.two();
+        BootProfile& vm = netboot.profiles[0];
         vm.hypervisor = BootProfile::Hypervisor::Vmware;
         vm.guestTools = true;
         vm.agent = { "updraft-agent.deb", NetbootRig::sha(pkg) };
         vm.config =
             "d-i pkgsel/include string curl {{guest_tools}}\nd-i preseed/late_command string in-target sh -c '{{agent_install}}'\n";
-        n.profiles[1].config = "tools:[{{guest_tools}}] agent:[{{agent_install}}]";
-        UPDRAFT_COMPARE(s.refusal(n), std::string());
-        s.setPlan("cmd-20", base::Time::now() + std::chrono::hours(1), n);
+        netboot.profiles[1].config = "tools:[{{guest_tools}}] agent:[{{agent_install}}]";
+        UPDRAFT_COMPARE(server.refusal(netboot), std::string());
+        server.setPlan("cmd-20", base::Time::now() + std::chrono::hours(1), netboot);
         REQUIRE(rig.verified());
-        const std::uint16_t port = s.port();
-        const std::string t = rig.token(0);
-        const std::string base = "/c/" + t + "/";
+        const std::uint16_t port = server.port();
+        const std::string token = rig.token(0);
+        const std::string base = "/c/" + token + "/";
         const std::string preseed = body(get(port, base + "preseed.cfg"));
         REQUIRE(preseed.find("pkgsel/include string curl open-vm-tools\n") != std::string::npos);
         REQUIRE_MESSAGE(preseed.find("curl -fsS -o /tmp/updraft-agent.json http://10.0.2.2:0" + base + "agent.json") !=
@@ -712,12 +717,12 @@ public:
         REQUIRE(rig.output().find("web01: installing the Updraft agent") != std::string::npos);
         // without the owner's agent_config a profile with an agent is refused
         NetbootRig bare;
-        BootServer& b = bare.make();
-        REQUIRE(b.start().empty());
+        BootServer& bootServer = bare.make();
+        REQUIRE(bootServer.start().empty());
         fleet::Netboot withAgent = bare.two();
         withAgent.profiles[0].agent = { "updraft-agent.deb", NetbootRig::sha(pkg) };
         base::Fs::writeFileAtomic(bare.downloads.filePath("updraft-agent.deb"), pkg);
-        UPDRAFT_COMPARE(b.refusal(withAgent), std::string("agent-config"));
+        UPDRAFT_COMPARE(bootServer.refusal(withAgent), std::string("agent-config"));
     }
 
     // Proxmox VE: its installer asks at one fixed address and is known by its MAC; the machine network-boots once, and
@@ -728,21 +733,21 @@ public:
         SERVES_HERE(rig);
         base::Fs::writeFileAtomic(rig.downloads.filePath("pve.iso"), "iso bytes");
         base::Fs::writeFileAtomic(rig.downloads.filePath("a.deb"), "deb bytes");
-        NetbootConfig c = NetbootRig::lab();
-        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"("})");
-        BootServer& s = rig.make(c);
-        REQUIRE(s.start().empty());
-        fleet::Netboot n = rig.two();
-        BootProfile& p = n.profiles[0];
-        p.kind = BootProfile::Kind::Proxmox;
-        p.iso = { "pve.iso", NetbootRig::sha("iso bytes") };
-        p.agent = { "a.deb", NetbootRig::sha("deb bytes") };
-        p.config = "fqdn = \"{{hostname}}.lab\"\nurl = \"{{first_boot_url}}\"\n";
-        s.setPlan("cmd-30", base::Time::now() + std::chrono::hours(1), n);
+        NetbootConfig config = NetbootRig::lab();
+        config.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"("})");
+        BootServer& server = rig.make(config);
+        REQUIRE(server.start().empty());
+        fleet::Netboot netboot = rig.two();
+        BootProfile& profile = netboot.profiles[0];
+        profile.kind = BootProfile::Kind::Proxmox;
+        profile.iso = { "pve.iso", NetbootRig::sha("iso bytes") };
+        profile.agent = { "a.deb", NetbootRig::sha("deb bytes") };
+        profile.config = "fqdn = \"{{hostname}}.lab\"\nurl = \"{{first_boot_url}}\"\n";
+        server.setPlan("cmd-30", base::Time::now() + std::chrono::hours(1), netboot);
         const std::string mine =
             R"({"network_interfaces":[{"link":"a","mac":"52:54:00:00:00:99"},{"link":"b","mac":"52:54:00:00:00:01"}]})";
         REQUIRE(rig.verified());
-        const std::uint16_t port = s.port();
+        const std::uint16_t port = server.port();
         const std::string at = "http://10.0.2.2:0/c/" + rig.token(0);
         const std::string script = body(get(port, "/boot/52-54-00-00-00-01.ipxe"));
         REQUIRE_MESSAGE(
@@ -777,7 +782,7 @@ public:
         const std::string saved = rig.saved;
         rig.server.reset();
         rig.lines.clear();
-        BootServer& again = rig.make(c);
+        BootServer& again = rig.make(config);
         REQUIRE(again.start().empty());
         again.resume(*NetbootPlan::fromJson(*base::Json::parse(saved))); // and stays so when the boot server restarts
         REQUIRE(rig.verified());
@@ -792,9 +797,9 @@ public:
                                     5000)); // web02
         UPDRAFT_COMPARE(status(get(again.port(), "/done/" + rig.token(0), "POST")), 200);
         UPDRAFT_COMPARE(status(get(again.port(), "/proxmox", "POST", mine)), 404);
-        p.agent = {};
+        profile.agent = {};
         UPDRAFT_COMPARE(
-            BootFiles::proxmoxFirstBoot(c, p, "T"),
+            BootFiles::proxmoxFirstBoot(config, profile, "T"),
             std::string(
                 "#!/bin/sh\nset -e\nexport DEBIAN_FRONTEND=noninteractive\ncurl -fsS -X POST http://10.0.2.2:0/done/T\n"));
     }
@@ -803,17 +808,17 @@ public:
     void proxyLeavesAddressesToTheRouter()
     {
         const std::string pin = R"({"name":"x","sha256":")" + std::string(64, 'a') + R"("})";
-        const auto o = base::Json::parse(
+        const auto parsed = base::Json::parse(
             R"({"enabled":true,"dhcp":"proxy","interface":"en0","address":"192.168.1.77","ipxe":{"bios":)" + pin +
             R"(,"efi":)" + pin + "}}");
-        REQUIRE(o);
-        NetbootConfig c;
+        REQUIRE(parsed);
+        NetbootConfig config;
         std::string why;
-        REQUIRE_MESSAGE(NetbootConfig::read(*o, "/var/lib/updraft", &c, &why), why);
-        REQUIRE(c.runsDnsmasq());
+        REQUIRE_MESSAGE(NetbootConfig::read(*parsed, "/var/lib/updraft", &config, &why), why);
+        REQUIRE(config.runsDnsmasq());
         test::TempDir dir;
         const std::string conf = boot_net::DnsmasqConfig::text(
-            c, { dir.filePath("hosts"), dir.path(), dir.filePath("leases"), dir.filePath("pid") });
+            config, { dir.filePath("hosts"), dir.path(), dir.filePath("leases"), dir.filePath("pid") });
         REQUIRE_MESSAGE(base::Text::contains(conf, "dhcp-range=192.168.1.0,proxy,255.255.255.0\n"), conf);
         REQUIRE(base::Text::contains(conf, "dhcp-leasefile=" + dir.filePath("leases") +
                                                "\n")); // else root opens the one dnsmasq was built with
@@ -841,7 +846,7 @@ public:
 
         REQUIRE(!NetbootConfig::read(
             *base::Json::parse(R"({"enabled":true,"dhcp":"proxy","interface":"en0","address":"192.168.1.77"})"), "/s",
-            &c, &why)); // no iPXE file
+            &config, &why)); // no iPXE file
     }
 
     // dnsmasq that keeps stopping is given up, and tried again later; HTTP goes on all the while.
@@ -855,19 +860,19 @@ public:
                                                        "' ] && exec sleep 60\nsleep 1.5\nexit 3\n"));
         REQUIRE(test::File::setPermissions(program, test::Perm::permissionsFromMode(0755)));
         REQUIRE(base::Fs::writeFileAtomic(dir.filePath("ipxe.efi"), "loader"));
-        NetbootConfig c;
-        c.enabled = true;
-        c.interfaceName = base::Fs::existsAny("/sys/class/net/lo") ? "lo" : "lo0";
-        c.address = c.serveAs = "127.0.0.1";
-        c.httpPort = 0;
-        c.dnsmasq = program;
-        c.workDir = dir.filePath("work");
-        c.ipxeEfi = { "ipxe.efi", base::Crypto::sha256Hex("loader") };
-        BootServer::Options o;
-        o.downloadsDir = dir.path();
-        o.dnsmasqPause = std::chrono::milliseconds(20);
-        o.retry = std::chrono::milliseconds(200);
-        BootServer server(test::TestLoop::loop(), c, o, {});
+        NetbootConfig config;
+        config.enabled = true;
+        config.interfaceName = base::Fs::existsAny("/sys/class/net/lo") ? "lo" : "lo0";
+        config.address = config.serveAs = "127.0.0.1";
+        config.httpPort = 0;
+        config.dnsmasq = program;
+        config.workDir = dir.filePath("work");
+        config.ipxeEfi = { "ipxe.efi", base::Crypto::sha256Hex("loader") };
+        BootServer::Options options;
+        options.downloadsDir = dir.path();
+        options.dnsmasqPause = std::chrono::milliseconds(20);
+        options.retry = std::chrono::milliseconds(200);
+        BootServer server(test::TestLoop::loop(), config, options, {});
         UPDRAFT_COMPARE(server.start(), std::string());
         const auto port = server.port();
         const auto done = [&]
@@ -893,23 +898,24 @@ public:
         const std::string pin = R"({"name":"wimboot.arm64","sha256":")" + std::string(64, 'a') + R"("})";
         const auto read = [&](const std::string& windows, std::string* why)
         {
-            const auto o = base::Json::parse(
+            const auto parsed = base::Json::parse(
                 R"({"enabled":true,"dhcp":"none","interface":"bridge102","address":"192.168.64.1","windows":)" +
                 windows + "}");
-            REQUIRE(o);
-            NetbootConfig c;
-            return NetbootConfig::read(*o, "/var/lib/updraft", &c, why) ? std::optional(c) : std::nullopt;
+            REQUIRE(parsed);
+            NetbootConfig config;
+            return NetbootConfig::read(*parsed, "/var/lib/updraft", &config, why) ? std::optional(config)
+                                                                                  : std::nullopt;
         };
 
         std::string why;
-        const auto c = read(
+        const auto content = read(
             R"({"wimboot_arm64":)" + pin +
                 R"(,"share":"\\\\192.168.64.1\\win","share_port":4450,"share_user":"lab","share_password":"s3cret-1"})",
             &why);
-        REQUIRE_MESSAGE(c, why);
-        UPDRAFT_COMPARE(c->windows.share, std::string("\\\\192.168.64.1\\win"));
-        UPDRAFT_COMPARE(c->windows.sharePort, 4450);
-        REQUIRE(c->windows.configured());
+        REQUIRE_MESSAGE(content, why);
+        UPDRAFT_COMPARE(content->windows.share, std::string("\\\\192.168.64.1\\win"));
+        UPDRAFT_COMPARE(content->windows.sharePort, 4450);
+        REQUIRE(content->windows.configured());
 
         const std::vector<std::pair<std::string, std::string>> bad =
         {
@@ -956,12 +962,12 @@ public:
     // down.
     void windowsMsiAgentInstallsThroughMsiexec()
     {
-        NetbootConfig c = NetbootRig::lab();
-        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"("})");
-        BootProfile p;
-        p.kind = BootProfile::Kind::Windows;
-        p.agent = fleet::FileRef{ "UpdraftAgent-0.1.0-windows-arm64.msi", std::string(64, 'a') };
-        const std::string line = BootFiles::agentInstall(c, p, "TOK");
+        NetbootConfig config = NetbootRig::lab();
+        config.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"("})");
+        BootProfile profile;
+        profile.kind = BootProfile::Kind::Windows;
+        profile.agent = fleet::FileRef{ "UpdraftAgent-0.1.0-windows-arm64.msi", std::string(64, 'a') };
+        const std::string line = BootFiles::agentInstall(config, profile, "TOK");
         REQUIRE_MESSAGE(base::Text::contains(line, "/c/TOK/agent.msi && msiexec /i "), line);
         REQUIRE_MESSAGE(base::Text::contains(line, " /qn "), line);
         REQUIRE_MESSAGE(base::Text::contains(line, "CONFIG=\"%TEMP%\\updraft-agent.json\""), line);
@@ -1021,61 +1027,61 @@ public:
             return fleet::FileRef{ name, NetbootRig::sha(files[name]) };
         };
 
-        NetbootConfig c = NetbootRig::lab();
-        c.agentConfig =
+        NetbootConfig lab = NetbootRig::lab();
+        lab.agentConfig =
             *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT
                                R"(","state_dir":"/var/lib/updraft","report":{"url":"https://fleet/v1/report"}})");
-        BootProfile p;
-        p.mac = "52:54:00:00:00:09";
-        p.hostname = "win01";
-        p.kind = BootProfile::Kind::Windows;
-        p.arch = BootProfile::Arch::Arm64;
-        p.hypervisor = BootProfile::Hypervisor::Qemu;
-        p.guestTools = true;
-        p.bcd = ref("w-bcd");
-        p.bootSdi = ref("w-boot.sdi");
-        p.bootWim = ref("w-boot.wim");
-        p.drivers = { ref("netkvm.inf"), ref("netkvm.sys") };
-        p.tools = ref("tools.zip");
-        p.agent = ref("updraft-agent.zip");
-        p.config =
+        BootProfile profile;
+        profile.mac = "52:54:00:00:00:09";
+        profile.hostname = "win01";
+        profile.kind = BootProfile::Kind::Windows;
+        profile.arch = BootProfile::Arch::Arm64;
+        profile.hypervisor = BootProfile::Hypervisor::Qemu;
+        profile.guestTools = true;
+        profile.bcd = ref("w-bcd");
+        profile.bootSdi = ref("w-boot.sdi");
+        profile.bootWim = ref("w-boot.wim");
+        profile.drivers = { ref("netkvm.inf"), ref("netkvm.sys") };
+        profile.tools = ref("tools.zip");
+        profile.agent = ref("updraft-agent.zip");
+        profile.config =
             "<unattend><!-- x --><DiskID>{{disk}}</DiskID><CommandLine>{{guest_tools}}</CommandLine>"
             "<CommandLine>{{agent_install}}</CommandLine><CommandLine>curl.exe -X POST {{done_url}}</CommandLine></unattend>";
-        fleet::Netboot n;
-        n.profiles = { p };
+        fleet::Netboot netboot;
+        netboot.profiles = { profile };
 
         {
             // without the owner's Windows source nothing is served
-            BootServer& bare = rig.make(c);
+            BootServer& bare = rig.make(lab);
             REQUIRE(bare.start().empty());
-            UPDRAFT_COMPARE(bare.refusal(n), std::string("windows-source"));
+            UPDRAFT_COMPARE(bare.refusal(netboot), std::string("windows-source"));
         }
 
-        c.windows.wimbootArm64 = ref("wimboot.arm64");
-        c.windows.share = "\\\\10.0.2.1\\win";
-        c.windows.sharePort = 4450;
-        c.windows.shareUser = "lab";
-        c.windows.sharePassword = "pw-1";
-        BootServer& s = rig.make(c);
-        REQUIRE(s.start().empty());
-        UPDRAFT_COMPARE(s.refusal(n), std::string());
-        s.setPlan("cmd-30", base::Time::now() + std::chrono::hours(1), n);
+        lab.windows.wimbootArm64 = ref("wimboot.arm64");
+        lab.windows.share = "\\\\10.0.2.1\\win";
+        lab.windows.sharePort = 4450;
+        lab.windows.shareUser = "lab";
+        lab.windows.sharePassword = "pw-1";
+        BootServer& server = rig.make(lab);
+        REQUIRE(server.start().empty());
+        UPDRAFT_COMPARE(server.refusal(netboot), std::string());
+        server.setPlan("cmd-30", base::Time::now() + std::chrono::hours(1), netboot);
         REQUIRE(rig.verified());
-        const std::uint16_t port = s.port();
-        const std::string t = rig.token(0);
+        const std::uint16_t port = server.port();
+        const std::string token = rig.token(0);
         const std::string at = "http://10.0.2.2:0";
         const std::string script = body(get(port, "/boot/52-54-00-00-00-09.ipxe"));
         REQUIRE_MESSAGE(base::Text::contains(script, "kernel " + at + "/f/wimboot.arm64\n"), script);
         REQUIRE(base::Text::contains(script, "initrd -n BCD " + at + "/f/w-bcd\n"));
         REQUIRE(base::Text::contains(script, "initrd -n boot.wim " + at + "/f/w-boot.wim\n"));
-        REQUIRE(base::Text::contains(script, "initrd -n updraft.cmd " + at + "/c/" + t + "/updraft.cmd\n"));
+        REQUIRE(base::Text::contains(script, "initrd -n updraft.cmd " + at + "/c/" + token + "/updraft.cmd\n"));
         REQUIRE(base::Text::contains(script, "initrd -n netkvm.sys " + at + "/f/netkvm.sys\nboot\n"));
         UPDRAFT_COMPARE(body(get(port, "/boot/52-54-00-00-00-09.ipxe")),
                         script); // booting again before WinPE has its files
         UPDRAFT_COMPARE(body(get(port, "/f/w-boot.wim")), files["w-boot.wim"]);
         UPDRAFT_COMPARE(body(get(port, "/f/wimboot.arm64")), files["wimboot.arm64"]);
         UPDRAFT_COMPARE(status(get(port, "/f/updraft-agent.zip")), 404); // only under the profile's token
-        const std::string cmd = body(get(port, "/c/" + t + "/updraft.cmd"));
+        const std::string cmd = body(get(port, "/c/" + token + "/updraft.cmd"));
         REQUIRE(base::Text::contains(cmd, "\r\n"));
         REQUIRE(!base::Text::contains(base::Text::replaceAll(cmd, "\r\n", ""), "\n"));
         REQUIRE(base::Text::contains(cmd, "drvload X:\\updraft\\drivers\\netkvm.inf\r\n"));
@@ -1085,14 +1091,14 @@ public:
         REQUIRE(base::Text::contains(cmd, "BypassTPMCheck")); // a lab VM
         REQUIRE(base::Text::contains(cmd, "S:\\sources\\setup.exe /unattend:X:\\updraft\\unattend.xml"));
         REQUIRE(!base::Text::contains(cmd, "findstr")); // not in WinPE
-        REQUIRE(base::Text::contains(body(get(port, "/c/" + t + "/winpeshl.ini")), "System32\\updraft.cmd"));
-        const std::string xml = body(get(port, "/c/" + t + "/autounattend.xml"));
+        REQUIRE(base::Text::contains(body(get(port, "/c/" + token + "/winpeshl.ini")), "System32\\updraft.cmd"));
+        const std::string xml = body(get(port, "/c/" + token + "/autounattend.xml"));
         REQUIRE_MESSAGE(base::Text::contains(xml, "<DiskID>{{disk}}</DiskID>"), xml); // WinPE fills it in
         REQUIRE(base::Text::contains(xml, "<!-- x -->"));
         REQUIRE(base::Text::contains(xml,
                                      "pnputil /add-driver &quot;%TEMP%\\updraft-tools\\*.inf&quot; /subdirs /install"));
         REQUIRE(base::Text::contains(xml, at + "/f/tools.zip &amp;&amp; "));
-        REQUIRE(base::Text::contains(xml, at + "/c/" + t + "/agent.zip &amp;&amp; tar -xf"));
+        REQUIRE(base::Text::contains(xml, at + "/c/" + token + "/agent.zip &amp;&amp; tar -xf"));
         REQUIRE(
             base::Text::contains(xml, "updraftd.exe&quot; prepare-state --state-dir")); // the folder locked down first
         REQUIRE(base::Text::contains(xml, "updraftd.exe&quot; install-service --config"));
@@ -1104,16 +1110,16 @@ public:
         }
 
         REQUIRE(!base::Text::contains(xml, "&&"));
-        REQUIRE(base::Text::contains(xml, "curl.exe -X POST " + at + "/done/" + t + "<"));
-        UPDRAFT_COMPARE(body(get(port, "/c/" + t + "/agent.zip")), files["updraft-agent.zip"]);
-        const auto config = base::Json::parse(body(get(port, "/c/" + t + "/agent.json")));
+        REQUIRE(base::Text::contains(xml, "curl.exe -X POST " + at + "/done/" + token + "<"));
+        UPDRAFT_COMPARE(body(get(port, "/c/" + token + "/agent.zip")), files["updraft-agent.zip"]);
+        const auto config = base::Json::parse(body(get(port, "/c/" + token + "/agent.json")));
         REQUIRE(config);
         UPDRAFT_COMPARE((*config)["label"].asString(), std::string("win01"));
         REQUIRE((*config)["state_dir"].isNull()); // Windows keeps its own state folder
-        UPDRAFT_COMPARE(status(get(port, "/c/" + t + "/agent.deb")), 404);
+        UPDRAFT_COMPARE(status(get(port, "/c/" + token + "/agent.deb")), 404);
         // Setup reboots several times before done: from now on the machine boots its disk
         REQUIRE(base::Text::contains(body(get(port, "/boot/52-54-00-00-00-09.ipxe")), "booting the local disk"));
-        UPDRAFT_COMPARE(status(get(port, "/done/" + t, "POST")), 200);
+        UPDRAFT_COMPARE(status(get(port, "/done/" + token, "POST")), 200);
         const auto done = [&]
         {
             return rig.outcome.has_value();
@@ -1122,15 +1128,15 @@ public:
         REQUIRE(test::Wait::waitFor(done, 10000));
         UPDRAFT_COMPARE(*rig.outcome, std::string("applied"));
         // no hypervisor: Windows 11's hardware checks are left as they are, and no tools without a .zip
-        p.hypervisor = BootProfile::Hypervisor::None;
-        p.tools = {};
-        REQUIRE(!base::Text::contains(BootFiles::winpeScript(c, p), "LabConfig"));
-        UPDRAFT_COMPARE(BootFiles::windowsGuestTools(c, p), std::string("rem no guest tools"));
-        p.hypervisor = BootProfile::Hypervisor::Vmware;
-        p.tools = ref("tools.zip");
-        REQUIRE(base::Text::contains(BootFiles::windowsGuestTools(c, p), "setup.exe\" /S /v\"/qn REBOOT=R\""));
-        c.windows.sharePort = 0;
-        REQUIRE(!base::Text::contains(BootFiles::winpeScript(c, p), "TCPPORT"));
+        profile.hypervisor = BootProfile::Hypervisor::None;
+        profile.tools = {};
+        REQUIRE(!base::Text::contains(BootFiles::winpeScript(lab, profile), "LabConfig"));
+        UPDRAFT_COMPARE(BootFiles::windowsGuestTools(lab, profile), std::string("rem no guest tools"));
+        profile.hypervisor = BootProfile::Hypervisor::Vmware;
+        profile.tools = ref("tools.zip");
+        REQUIRE(base::Text::contains(BootFiles::windowsGuestTools(lab, profile), "setup.exe\" /S /v\"/qn REBOOT=R\""));
+        lab.windows.sharePort = 0;
+        REQUIRE(!base::Text::contains(BootFiles::winpeScript(lab, profile), "TCPPORT"));
     }
 
     // The boot disk: a raw FAT volume holding iPXE as the removable-media loader and a script that chains to the
@@ -1179,11 +1185,11 @@ public:
         } off;
 
         CommandExecutor ex(off);
-        fleet::Command c;
-        c.action = fleet::CommandAction::Netboot;
-        const auto r = ex.run(c);
-        UPDRAFT_COMPARE(r.outcome, std::string("refused"));
-        UPDRAFT_COMPARE(r.code, std::string("netboot-off"));
+        fleet::Command command;
+        command.action = fleet::CommandAction::Netboot;
+        const auto result = ex.run(command);
+        UPDRAFT_COMPARE(result.outcome, std::string("refused"));
+        UPDRAFT_COMPARE(result.code, std::string("netboot-off"));
     }
 };
 

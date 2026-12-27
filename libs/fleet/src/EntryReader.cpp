@@ -113,22 +113,22 @@ bool EntryReader::create(VmEntry* out, std::string* why) const
 
 VmSpec EntryReader::spec(const base::Json& s)
 {
-    VmSpec v;
+    VmSpec spec;
 
     if (s.contains("arch"))
     {
-        v.arch = s["arch"].asString();
+        spec.arch = s["arch"].asString();
     }
 
     if (s.contains("guest"))
     {
-        v.guest = s["guest"].asString();
+        spec.guest = s["guest"].asString();
     }
 
-    number(s, "cpus", &v.cpus);
-    number(s, "memory_mib", &v.memoryMib);
-    number(s, "disk_gib", &v.diskGib);
-    return v;
+    number(s, "cpus", &spec.cpus);
+    number(s, "memory_mib", &spec.memoryMib);
+    number(s, "disk_gib", &spec.diskGib);
+    return spec;
 }
 
 void EntryReader::number(const base::Json& s, const char* key, int* out)

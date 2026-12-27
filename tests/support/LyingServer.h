@@ -102,10 +102,10 @@ private:
 
         return [change = std::move(change)](std::string& body)
         {
-            if (auto j = Json::parse(body))
+            if (auto currentParsed = Json::parse(body))
             {
-                change(*j);
-                body = j->dump();
+                change(*currentParsed);
+                body = currentParsed->dump();
             }
         };
     }
@@ -115,26 +115,27 @@ private:
         const std::string path = r.target.substr(0, r.target.find('?'));
         const std::string what = r.method + " " + path;
         ++m_asked[what];
-        Fetch::Answer a;
-        a.status = 404; // no live channel: a stream would keep everybody else waiting, and clients do without
+        Fetch::Answer currentAnswer;
+        currentAnswer.status =
+            404; // no live channel: a stream would keep everybody else waiting, and clients do without
 
         if (path.find("/live") == std::string::npos)
         {
-            a = pass(r);
+            currentAnswer = pass(r);
         }
 
         if (const auto lie = m_lies.find(what); lie != m_lies.end())
         {
-            lie->second(a.body);
+            lie->second(currentAnswer.body);
         }
 
-        c->write(TestHttpServer::statusLine(a.status ? a.status : 502) +
-                 "Content-Type: application/json\r\nContent-Length: " + std::to_string(a.body.size()) +
+        c->write(TestHttpServer::statusLine(currentAnswer.status ? currentAnswer.status : 502) +
+                 "Content-Type: application/json\r\nContent-Length: " + std::to_string(currentAnswer.body.size()) +
                  "\r\nConnection: close\r\n\r\n");
 
         if (r.method != "HEAD")
         {
-            c->write(a.body);
+            c->write(currentAnswer.body);
         }
 
         c->close();

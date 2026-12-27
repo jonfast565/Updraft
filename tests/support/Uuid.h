@@ -30,16 +30,16 @@ public:
     static Uuid createUuid()
     {
         std::random_device rd;
-        Uuid u;
+        Uuid uuid;
 
-        for (auto& b : u.m_bytes)
+        for (auto& b : uuid.m_bytes)
         {
             b = std::uint8_t(rd());
         }
 
-        u.m_bytes[6] = std::uint8_t((u.m_bytes[6] & 0x0F) | 0x40);
-        u.m_bytes[8] = std::uint8_t((u.m_bytes[8] & 0x3F) | 0x80);
-        return u;
+        uuid.m_bytes[6] = std::uint8_t((uuid.m_bytes[6] & 0x0F) | 0x40);
+        uuid.m_bytes[8] = std::uint8_t((uuid.m_bytes[8] & 0x3F) | 0x80);
+        return uuid;
     }
 
     std::string toString(int format = WithBraces) const

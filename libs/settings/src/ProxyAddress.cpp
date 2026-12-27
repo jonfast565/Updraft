@@ -18,34 +18,34 @@ base::Json ProxyAddress::parts(const std::string& address)
         return base::Json().set("kind", "none");
     }
 
-    const auto u = base::Url::parse(address);
+    const auto url = base::Url::parse(address);
 
-    if (!u || u->host().empty())
+    if (!url || url->host().empty())
     {
         return base::Json().set("kind", "http").set("host", ""); // it is wrong in the file: to be filled in again
     }
 
-    base::Json o = base::Json().set("kind", u->scheme()).set("host", u->host());
+    base::Json json = base::Json().set("kind", url->scheme()).set("host", url->host());
 
-    if (u->port() >= 0)
+    if (url->port() >= 0)
     {
-        o.set("port", u->port());
+        json.set("port", url->port());
     }
 
-    const std::string& info = u->userInfo();
+    const std::string& info = url->userInfo();
     const std::size_t colon = info.find(':');
 
     if (const std::string user = base::Url::percentDecode(info.substr(0, colon)); !user.empty())
     {
-        o.set("user", user);
+        json.set("user", user);
     }
 
     if (colon != std::string::npos)
     {
-        o.set("password", base::Url::percentDecode(info.substr(colon + 1)));
+        json.set("password", base::Url::percentDecode(info.substr(colon + 1)));
     }
 
-    return o;
+    return json;
 }
 
 std::string ProxyAddress::address(const base::Json& o)

@@ -87,16 +87,16 @@ public:
     static ::updraft::test::TestFleet makeFleet(const ::updraft::test::Operator& p)
     {
         // from before the days the suites set their clocks to, until long after today
-        auto f = ::updraft::test::Operators::fleet({ &p }, {},
-                                                   ::updraft::base::Time::parseIso("2026-12-01T00:00:00Z").value(),
-                                                   3000 * ::updraft::test::TestFleet::kDay);
+        auto fleet = ::updraft::test::Operators::fleet({ &p }, {},
+                                                       ::updraft::base::Time::parseIso("2026-12-01T00:00:00Z").value(),
+                                                       3000 * ::updraft::test::TestFleet::kDay);
 
         for (const char* right : { Right::kRelease, Right::kPolicy, Right::kSoftware, Right::kGrant })
         {
-            f.account(p.id()).may.push_back(right);
+            fleet.account(p.id()).may.push_back(right);
         }
 
-        return f;
+        return fleet;
     }
 
     // Puts the trust file where the machines look, as `fleet` says now.
@@ -208,13 +208,13 @@ SectionEnd
         const std::string plat = platform.empty() ? host() : platform;
         co.target = *uds::Target::parse(plat);
         co.payloadDir = payload;
-        const auto r = uds::compileSource("acme.uds", src, co);
+        const auto compiled = uds::compileSource("acme.uds", src, co);
 
-        if (!r.ok())
+        if (!compiled.ok())
         {
             if (why)
             {
-                *why = (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString());
+                *why = (compiled.diagnostics.empty() ? std::string() : compiled.diagnostics.front().toString());
             }
 
             return {};
@@ -224,23 +224,23 @@ SectionEnd
             root + "/acme-" + version + (platform.empty() ? std::string() : "-" + platform) + ".upkg";
 
         pkg::PackageInfo info{ 1, product, version, std::string(plat) };
-        const auto b = pkg::Package::build((out), info, r.program->dump(), {}, (payload));
-        if (!b)
+        const auto built = pkg::Package::build((out), info, compiled.program->dump(), {}, (payload));
+        if (!built)
         {
             if (why)
             {
-                *why = b.error().message;
+                *why = built.error().message;
             }
 
             return {};
         }
 
-        Published p;
-        p.pkg = readAll(out);
-        p.sha = ::updraft::base::Crypto::sha256Hex(p.pkg);
-        p.asset = ::updraft::test::TextOps::args(std::string("acme-%1-%2.upkg"), { version, plat });
-        p.path = out;
-        return p;
+        Published published;
+        published.pkg = readAll(out);
+        published.sha = ::updraft::base::Crypto::sha256Hex(published.pkg);
+        published.asset = ::updraft::test::TextOps::args(std::string("acme-%1-%2.upkg"), { version, plat });
+        published.path = out;
+        return published;
     }
 
     std::string product = "acme-app"; // what makePackage, publish and setPolicy are about
@@ -263,9 +263,9 @@ SectionEnd
         writeFile(tmp, bytes);
         std::string err;
 
-        if (std::string e; !StaticLayout::writeRelease(staticRoot, "acme-app", tag, { { name, tmp } }, &e))
+        if (std::string text; !StaticLayout::writeRelease(staticRoot, "acme-app", tag, { { name, tmp } }, &text))
         {
-            ::updraft::test::Log::fatal("mirror: %s", e.c_str());
+            ::updraft::test::Log::fatal("mirror: %s", text.c_str());
         }
 
         ::updraft::test::File::remove(tmp);
@@ -418,41 +418,41 @@ SectionEnd
 
     AgentConfig config(const std::vector<std::string>& health = {}) const
     {
-        AgentConfig c;
-        c.stateDir = state;
-        c.scope = Scope::User;
-        c.policyRepo = RepoRef::parse("acme/policy");
-        c.rootCertificate = fleet.root.front().der();
-        c.machineId = "machine-1";
-        c.platform = host();
-        c.github.apiBase = gh.baseUrl().toString();
-        c.github.token = "tok";
-        c.startupDelayMs = 3'600'000; // tests drive checks explicitly
-        c.checkIntervalMinutes = 600;
-        c.log.level = "info"; // tests read all of it
-        c.system = uds::SystemContext::sandbox((root + "/sys"));
-        c.system.home = (root + "/home");
-        ProductConfig p;
-        p.name = "acme-app";
-        p.repo = RepoRef::parse("acme/app");
+        AgentConfig config;
+        config.stateDir = state;
+        config.scope = Scope::User;
+        config.policyRepo = RepoRef::parse("acme/policy");
+        config.rootCertificate = fleet.root.front().der();
+        config.machineId = "machine-1";
+        config.platform = host();
+        config.github.apiBase = gh.baseUrl().toString();
+        config.github.token = "tok";
+        config.startupDelayMs = 3'600'000; // tests drive checks explicitly
+        config.checkIntervalMinutes = 600;
+        config.log.level = "info"; // tests read all of it
+        config.system = uds::SystemContext::sandbox((root + "/sys"));
+        config.system.home = (root + "/home");
+        ProductConfig productConfig;
+        productConfig.name = "acme-app";
+        productConfig.repo = RepoRef::parse("acme/app");
 
         for (const std::string& h : health)
         {
-            p.healthCheck.push_back(h);
+            productConfig.healthCheck.push_back(h);
         }
 
-        c.products.push_back(p);
-        c.ipcName =
+        config.products.push_back(productConfig);
+        config.ipcName =
             ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("updraft-test-%1-%2"),
                                                                       std::to_string(::updraft::test::Sys::pid())),
                                          std::to_string(reinterpret_cast<std::uintptr_t>(this) & 0xffff));
 
-        if (!ipc::ServerCheck::nameProblem(c.ipcName).empty())
+        if (!ipc::ServerCheck::nameProblem(config.ipcName).empty())
         {
-            c.ipcName = root + "/ipc"; // a bare name would be in a shared /tmp
+            config.ipcName = root + "/ipc"; // a bare name would be in a shared /tmp
         }
 
-        return c;
+        return config;
     }
 
     // What a machine with this config is called in reports.
@@ -464,8 +464,8 @@ SectionEnd
     // The last serial of the fixture's publisher that the machine accepted, 0 = none yet.
     std::int64_t lastSerial(StateDb& db) const
     {
-        const auto o = ::updraft::base::Json::parse(db.setting("command.serials"));
-        return o ? (*o)[publisher.id()].asInt(0) : 0;
+        const auto parsed = ::updraft::base::Json::parse(db.setting("command.serials"));
+        return parsed ? (*parsed)[publisher.id()].asInt(0) : 0;
     }
 
     std::string installed(StateDb& db, const std::string& of = "acme-app") const

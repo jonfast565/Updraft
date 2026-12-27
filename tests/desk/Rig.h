@@ -99,21 +99,23 @@ public:
 
     RelayLink::Options link(bool agent) const
     {
-        RelayLink::Options o;
-        o.url = url();
-        o.session = session;
-        o.transports = agent ? hostVia : viewerVia;
-        o.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
-        o.ticket = agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("admin", session);
-        return o;
+        RelayLink::Options options;
+        options.url = url();
+        options.session = session;
+        options.transports = agent ? hostVia : viewerVia;
+        options.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
+        options.ticket =
+            agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("admin", session);
+        return options;
     }
 
     HostSession::Identity identity() const
     {
-        const std::string t = fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId);
+        const std::string text = fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId);
         return
         {
-            machine.publicKey, updraft::Signature::make(updraft::DocumentKind::Session, t, machine.secretKey)->signature
+            machine.publicKey,
+            updraft::Signature::make(updraft::DocumentKind::Session, text, machine.secretKey)->signature
         };
     }
 
@@ -122,8 +124,8 @@ public:
         host.session = session;
         host.viewerKey = viewer.keys.publicKey;
         host.machineId = machineId;
-        HostSession::Events e;
-        e.live = [this]
+        HostSession::Events events;
+        events.live = [this]
         {
             const auto key = [&]
             {
@@ -133,7 +135,7 @@ public:
             set(key);
         };
 
-        e.held = [this](LocalInput s)
+        events.held = [this](LocalInput s)
         {
             const auto key = [&]
             {
@@ -143,7 +145,7 @@ public:
             set(key);
         };
 
-        e.ended = [this](const HostSession::Summary& s)
+        events.ended = [this](const HostSession::Summary& s)
         {
             const auto key = [&]
             {
@@ -154,7 +156,7 @@ public:
             set(key);
         };
 
-        h = std::make_unique<HostSession>(desktop, host, std::move(e));
+        h = std::make_unique<HostSession>(desktop, host, std::move(events));
         h->start(identity(), l ? std::move(l) : std::make_unique<RelayLink>(link(true)));
     }
 
@@ -162,8 +164,8 @@ public:
     {
         viewer.session = session;
         viewer.machineId = machineId;
-        ViewerSession::Events e;
-        e.answered = [this](const std::string& key, const std::string& c, bool k)
+        ViewerSession::Events events;
+        events.answered = [this](const std::string& key, const std::string& c, bool k)
         {
             const auto keepKey = [&]
             {
@@ -175,7 +177,7 @@ public:
             set(keepKey);
         };
 
-        e.welcome = [this](const Messages::Welcome& w)
+        events.welcome = [this](const Messages::Welcome& w)
         {
             const auto keepWelcome = [&]
             {
@@ -185,7 +187,7 @@ public:
             set(keepWelcome);
         };
 
-        e.picture = [this](const ViewerSession::Shown& s)
+        events.picture = [this](const ViewerSession::Shown& s)
         {
             if (onPicture)
             {
@@ -201,7 +203,7 @@ public:
             set(keepPicture);
         };
 
-        e.pointerLook = [this](const std::shared_ptr<const Pointer::Look>& l)
+        events.pointerLook = [this](const std::shared_ptr<const Pointer::Look>& l)
         {
             const auto keepLook = [&]
             {
@@ -211,7 +213,7 @@ public:
             set(keepLook);
         };
 
-        e.pointerAt = [this](const Messages::PointerAt& at)
+        events.pointerAt = [this](const Messages::PointerAt& at)
         {
             const auto keepPointer = [&]
             {
@@ -221,7 +223,7 @@ public:
             set(keepPointer);
         };
 
-        e.notice = [this](const std::string& c)
+        events.notice = [this](const std::string& c)
         {
             const auto keepNotice = [&]
             {
@@ -231,7 +233,7 @@ public:
             set(keepNotice);
         };
 
-        e.held = [this](LocalInput s)
+        events.held = [this](LocalInput s)
         {
             const auto keepHeld = [&]
             {
@@ -241,7 +243,7 @@ public:
             set(keepHeld);
         };
 
-        e.macro = [this](const Messages::MacroState& m)
+        events.macro = [this](const Messages::MacroState& m)
         {
             const auto keepMacro = [&]
             {
@@ -251,7 +253,7 @@ public:
             set(keepMacro);
         };
 
-        e.ended = [this](const std::string& r)
+        events.ended = [this](const std::string& r)
         {
             const auto keepEnd = [&]
             {
@@ -262,20 +264,20 @@ public:
         };
 
         v = std::make_unique<ViewerSession>(l ? std::move(l) : std::make_unique<RelayLink>(link(false)), viewer,
-                                            std::move(e));
+                                            std::move(events));
         v->start();
     }
 
     template <class F>
     bool waitFor(F f, int ms = 8000)
     {
-        std::unique_lock l(lock);
-        return m_changed.wait_for(l, std::chrono::milliseconds(ms), f);
+        std::unique_lock guard(lock);
+        return m_changed.wait_for(guard, std::chrono::milliseconds(ms), f);
     }
 
     std::string said()
     {
-        const std::lock_guard l(lock);
+        const std::lock_guard guard(lock);
         std::string all =
             "host: " + hostEnded + ", viewer: " + viewerEnded + ", pictures " + std::to_string(pictures) + ", notices";
 
@@ -298,7 +300,7 @@ private:
     void set(F f)
     {
         {
-            const std::lock_guard l(lock);
+            const std::lock_guard guard(lock);
             f();
         }
 

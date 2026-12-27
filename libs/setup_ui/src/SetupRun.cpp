@@ -25,9 +25,9 @@ public:
     {
         emit m_run.step(index, count, SetupWords::q(what));
 
-        if (const std::string l = setup::LoggingHost::stepLine(index, count, what); !l.empty())
+        if (const std::string stepLine = setup::LoggingHost::stepLine(index, count, what); !stepLine.empty())
         {
-            detail(l);
+            detail(stepLine);
         }
     }
 
@@ -109,19 +109,19 @@ void SetupRun::work()
     }
 
     RunHost host(*this);
-    const uds::RunResult r = m_mode == Mode::Uninstall ? m_session.uninstall(&host) : m_session.install(&host);
+    const uds::RunResult result = m_mode == Mode::Uninstall ? m_session.uninstall(&host) : m_session.install(&host);
 
-    for (const std::string& l : setup::LoggingHost::resultLines(r, m_mode == Mode::Uninstall))
+    for (const std::string& l : setup::LoggingHost::resultLines(result, m_mode == Mode::Uninstall))
     {
         host.detail(l);
     }
 
-    auto finishRun = [this, r]
+    auto finishRun = [this, result]
     {
-        m_result = r;
+        m_result = result;
         m_finished = true;
         emit changed();
-        emit ended(r.ok);
+        emit ended(result.ok);
     };
 
     QMetaObject::invokeMethod(this, std::move(finishRun), Qt::QueuedConnection);

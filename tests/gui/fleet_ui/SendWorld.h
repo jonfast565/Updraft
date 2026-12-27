@@ -43,16 +43,16 @@ struct SendWorld
     {
         [this]
         {
-            FleetServer::Options o;
-            o.adminToken = "admin";
-            o.rootFile =
+            FleetServer::Options options;
+            options.adminToken = "admin";
+            options.rootFile =
                 file("root.pem", QByteArray::fromStdString(fleet.root.front().pem())).toStdString();
-            o.updates.folder = dir.filePath("updates").toStdString();
+            options.updates.folder = dir.filePath("updates").toStdString();
             REQUIRE(QDir().mkpath(dir.filePath("updates")));
             file("updates/trust.json", QByteArray::fromStdString(fleet.json()));
             file("updates/trust.json.sig", QByteArray::fromStdString(fleet.sig()));
             test::ThisComputer::know(fleet);
-            return o;
+            return options;
         }()
     };
     QtFleetClient client;
@@ -82,10 +82,10 @@ struct SendWorld
 
     QString file(const QString& name, const QByteArray& text) const
     {
-        QFile f(dir.filePath(name));
-        REQUIRE(f.open(QIODevice::WriteOnly));
-        f.write(text);
-        return f.fileName();
+        QFile currentFile(dir.filePath(name));
+        REQUIRE(currentFile.open(QIODevice::WriteOnly));
+        currentFile.write(text);
+        return currentFile.fileName();
     }
 
     QString key(const test::Operator& o) const

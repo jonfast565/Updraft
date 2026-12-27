@@ -74,8 +74,8 @@ std::string NtSystem::thisUser()
 
 int NtSystem::version()
 {
-    const DWORD v = GetVersion();
-    return v & 0x80000000 ? 0 : int(v & 0xff);
+    const DWORD version = GetVersion();
+    return version & 0x80000000 ? 0 : int(version & 0xff);
 }
 
 bool NtSystem::win31()
@@ -121,10 +121,10 @@ void NtSystem::yield()
         return;
     }
 
-    MSG m;
-    while (PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE))
+    MSG message;
+    while (PeekMessageA(&message, nullptr, 0, 0, PM_REMOVE))
     {
-        DispatchMessageA(&m);
+        DispatchMessageA(&message);
     }
 }
 

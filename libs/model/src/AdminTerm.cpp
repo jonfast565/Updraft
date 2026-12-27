@@ -46,39 +46,39 @@ bool AdminTerm::validId(std::string_view id)
 
 std::string AdminTerm::line(std::string_view text)
 {
-    std::string s = Text::sanitizeUtf8(text);
+    std::string clean = Text::sanitizeUtf8(text);
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
     };
 
-    std::replace_if(s.begin(), s.end(), matches, ' ');
-    return Text::leftUtf16(Text::trimmed(s), kText);
+    std::replace_if(clean.begin(), clean.end(), matches, ' ');
+    return Text::leftUtf16(Text::trimmed(clean), kText);
 }
 
 Json AdminTerm::toJson() const
 {
-    Json o = Json()
-                 .set("id", id)
-                 .set("account", account)
-                 .set("since", since)
-                 .set("until", until)
-                 .set("minutes", minutes)
-                 .set("how", how)
-                 .set("state", name(state));
+    Json json = Json()
+                    .set("id", id)
+                    .set("account", account)
+                    .set("since", since)
+                    .set("until", until)
+                    .set("minutes", minutes)
+                    .set("how", how)
+                    .set("state", name(state));
 
     for (const auto& [key, value] :
          { std::pair{ "by", &by }, { "why", &why }, { "ended", &ended }, { "end", &end }, { "trouble", &trouble } })
     {
         if (!value->empty())
         {
-            o.set(key, *value);
+            json.set(key, *value);
         }
     }
 
     if (added.empty())
     {
-        return o;
+        return json;
     }
 
     Json names
@@ -91,7 +91,7 @@ Json AdminTerm::toJson() const
         names.push(n);
     }
 
-    return o.set("added", std::move(names));
+    return json.set("added", std::move(names));
 }
 
 std::optional<AdminTerm> AdminTerm::read(const Json& j)
@@ -119,7 +119,7 @@ std::optional<AdminTerm> AdminTerm::read(const Json& j)
         }
     }
 
-    AdminTerm t
+    AdminTerm term
     {
         j["id"].asString(),
         j["account"].asString(),
@@ -137,23 +137,23 @@ std::optional<AdminTerm> AdminTerm::read(const Json& j)
     };
 
     const std::string& state = j["state"].asString();
-    t.state = state == "kept" ? State::Kept : state == "ended" ? State::Ended : State::Running;
+    term.state = state == "kept" ? State::Kept : state == "ended" ? State::Ended : State::Running;
     const auto time = [](const std::string& s)
     {
         return s.size() <= 40 && base::Time::parseIso(s);
     };
 
-    const bool plain =
-        line(t.by) == t.by && line(t.why) == t.why && t.trouble.size() <= 40 && line(t.trouble) == t.trouble;
-    if (state != name(t.state) || !validId(t.id) || !AccountReport::validName(t.account) || !time(t.since) ||
-        !time(t.until) || t.minutes < 1 || t.minutes > kMostMinutes || (t.how != "command" && t.how != "ahead") ||
-        !plain)
+    const bool plain = line(term.by) == term.by && line(term.why) == term.why && term.trouble.size() <= 40 &&
+                       line(term.trouble) == term.trouble;
+    if (state != name(term.state) || !validId(term.id) || !AccountReport::validName(term.account) ||
+        !time(term.since) || !time(term.until) || term.minutes < 1 || term.minutes > kMostMinutes ||
+        (term.how != "command" && term.how != "ahead") || !plain)
     {
         return std::nullopt;
     }
 
-    if (!kEnds.contains(t.end) || (t.state == State::Ended) != !t.ended.empty() ||
-        (!t.ended.empty() && !time(t.ended)) || (!j["added"].isNull() && !j["added"].isArray()) ||
+    if (!kEnds.contains(term.end) || (term.state == State::Ended) != !term.ended.empty() ||
+        (!term.ended.empty() && !time(term.ended)) || (!j["added"].isNull() && !j["added"].isArray()) ||
         j["added"].size() > kMostAdded)
     {
         return std::nullopt;
@@ -166,10 +166,10 @@ std::optional<AdminTerm> AdminTerm::read(const Json& j)
             return std::nullopt;
         }
 
-        t.added.push_back(n.asString());
+        term.added.push_back(n.asString());
     }
 
-    return t;
+    return term;
 }
 
 std::optional<std::vector<AdminTerm>> AdminTerm::readAll(const Json& list)
@@ -183,14 +183,14 @@ std::optional<std::vector<AdminTerm>> AdminTerm::readAll(const Json& list)
 
     for (const Json& j : list.array())
     {
-        auto t = read(j);
+        auto content = read(j);
 
-        if (!t)
+        if (!content)
         {
             return std::nullopt;
         }
 
-        out.push_back(std::move(*t));
+        out.push_back(std::move(*content));
     }
 
     return out;

@@ -22,25 +22,26 @@ bool TaskBook::restore(std::string_view text)
         return true;
     }
 
-    const auto o = Json::parse(text);
+    const auto parsed = Json::parse(text);
 
-    if (!o || (*o)["format"].integer() != 1 || !(*o)["tasks"].isArray() || (*o)["tasks"].size() > kMost)
+    if (!parsed || (*parsed)["format"].integer() != 1 || !(*parsed)["tasks"].isArray() ||
+        (*parsed)["tasks"].size() > kMost)
     {
         return false;
     }
 
     std::vector<ScheduledTask> tasks;
 
-    for (const Json& one : (*o)["tasks"].array())
+    for (const Json& one : (*parsed)["tasks"].array())
     {
-        auto t = TaskJson::read(one);
+        auto json = TaskJson::read(one);
 
-        if (!t)
+        if (!json)
         {
             return false;
         }
 
-        tasks.push_back(std::move(*t));
+        tasks.push_back(std::move(*json));
     }
 
     m_tasks = std::move(tasks);
@@ -78,7 +79,7 @@ std::string TaskBook::add(const Command& opened, const ApprovedBy& by)
         return "too-many";
     }
 
-    ScheduledTask t
+    ScheduledTask task
     {
         opened.id,
         {},
@@ -92,10 +93,10 @@ std::string TaskBook::add(const Command& opened, const ApprovedBy& by)
 
     for (const Approver& s : by.approvers)
     {
-        t.accounts.push_back(s.account);
+        task.accounts.push_back(s.account);
     }
 
-    m_tasks.push_back(std::move(t));
+    m_tasks.push_back(std::move(task));
     return {};
 }
 
@@ -122,14 +123,14 @@ const ScheduledTask* TaskBook::find(std::string_view id) const
 
 bool TaskBook::setPaused(std::string_view id, bool paused)
 {
-    auto* t = const_cast<ScheduledTask*>(find(id));
+    auto* result = const_cast<ScheduledTask*>(find(id));
 
-    if (!t || t->paused == paused)
+    if (!result || result->paused == paused)
     {
         return false;
     }
 
-    t->paused = paused;
+    result->paused = paused;
     return true;
 }
 
@@ -156,14 +157,14 @@ const ScheduledTask* TaskBook::due(TimePoint now) const
 
 std::string TaskBook::begin(std::string_view id, TimePoint slot)
 {
-    auto* t = const_cast<ScheduledTask*>(find(id));
+    auto* result = const_cast<ScheduledTask*>(find(id));
 
-    if (!t)
+    if (!result)
     {
         return {};
     }
 
-    t->last = slot;
+    result->last = slot;
     return TaskRun::id(id, slot);
 }
 
@@ -238,10 +239,10 @@ TaskBook::Standing TaskBook::standing(const ScheduledTask& task, const Trust& tr
 
     for (const std::string& id : task.accounts)
     {
-        const Account* a = trust.file()->find(id);
+        const Account* account = trust.file()->find(id);
 
-        if (!a || a->kind == Account::Kind::Automation || !Rights::may(*a, CommandAction::RunScript) ||
-            !a->covers(machine))
+        if (!account || account->kind == Account::Kind::Automation ||
+            !Rights::may(*account, CommandAction::RunScript) || !account->covers(machine))
         {
             return Standing::Ended;
         }
@@ -251,10 +252,11 @@ TaskBook::Standing TaskBook::standing(const ScheduledTask& task, const Trust& tr
             return one.valid(now);
         };
 
-        const auto c = std::find_if(a->certificates.rbegin(), a->certificates.rend(), std::move(matches));
-        if (c != a->certificates.rend())
+        const auto found =
+            std::find_if(account->certificates.rbegin(), account->certificates.rend(), std::move(matches));
+        if (found != account->certificates.rend())
         {
-            by->approvers.push_back({ a->id, a->label, c->fingerprint(), c->key });
+            by->approvers.push_back({ account->id, account->label, found->fingerprint(), found->key });
         }
     }
 

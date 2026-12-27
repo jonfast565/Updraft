@@ -94,14 +94,14 @@ QString Notifier::groupedTitle(int count, const QString& singular, const QString
 
 QString Notifier::nameList(const QStringList& names, int maxNames)
 {
-    std::vector<std::string> v;
+    std::vector<std::string> list;
 
     for (const QString& n : names)
     {
-        v.push_back(s(n));
+        list.push_back(s(n));
     }
 
-    return q(Gate::nameList(v, maxNames));
+    return q(Gate::nameList(list, maxNames));
 }
 
 } // namespace updraft::notify

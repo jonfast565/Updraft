@@ -42,19 +42,19 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
     }
 
     std::string bad;
-    auto f = TrustFile::parse(json, &bad);
+    auto parsed = TrustFile::parse(json, &bad);
 
-    if (!f)
+    if (!parsed)
     {
         return fail("trust.json is not valid: " + bad);
     }
 
-    if (f->holder(KeyFingerprint::of(m_root)))
+    if (parsed->holder(KeyFingerprint::of(m_root)))
     {
         return fail("trust.json is not valid: the root can't be an account");
     }
 
-    for (const Account& a : f->accounts)
+    for (const Account& a : parsed->accounts)
     {
         for (const AccountCertificate& c : a.certificates)
         {
@@ -65,7 +65,7 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
         }
     }
 
-    return f;
+    return parsed;
 }
 
 bool Trust::rootSigned(std::string_view json, std::string_view sigFile) const
@@ -196,26 +196,26 @@ void Trust::restore(std::string_view saved)
         return;
     }
 
-    const auto o = Json::parse(saved);
+    const auto parsed = Json::parse(saved);
 
-    if (o && (*o)["format"].integer() == 1 && KeyFingerprint::valid((*o)["root"].asString()) &&
-        (*o)["root"].asString() != KeyFingerprint::of(m_home))
+    if (parsed && (*parsed)["format"].integer() == 1 && KeyFingerprint::valid((*parsed)["root"].asString()) &&
+        (*parsed)["root"].asString() != KeyFingerprint::of(m_home))
     {
         return;
     }
 
-    const bool moved = o && o->contains("moved_to");
+    const bool moved = parsed && parsed->contains("moved_to");
     const auto to =
-        moved ? Crypto::fromBase64Up((*o)["moved_to"].asString(), RootChain::kMaxCertificate) : std::nullopt;
+        moved ? Crypto::fromBase64Up((*parsed)["moved_to"].asString(), RootChain::kMaxCertificate) : std::nullopt;
     if (moved && (!to || !goTo(*to)))
     {
         m_problem = "the record of trusted accounts is damaged";
         return;
     }
 
-    const auto json = o ? Crypto::fromBase64Up((*o)["trust"].asString(), TrustFile::kMaxBytes) : std::nullopt;
+    const auto json = parsed ? Crypto::fromBase64Up((*parsed)["trust"].asString(), TrustFile::kMaxBytes) : std::nullopt;
     std::string why;
-    m_file = json ? read(*json, (*o)["signature"].asString(), &why) : std::nullopt;
+    m_file = json ? read(*json, (*parsed)["signature"].asString(), &why) : std::nullopt;
 
     if (!m_file)
     {
@@ -224,7 +224,7 @@ void Trust::restore(std::string_view saved)
     }
 
     m_json = *json;
-    m_sig = (*o)["signature"].asString();
+    m_sig = (*parsed)["signature"].asString();
 }
 
 std::string Trust::toJson() const
@@ -234,18 +234,18 @@ std::string Trust::toJson() const
         return {};
     }
 
-    Json o = Json()
-                 .set("format", 1)
-                 .set("root", KeyFingerprint::of(m_home))
-                 .set("trust", Crypto::toBase64(m_json))
-                 .set("signature", m_sig);
+    Json json = Json()
+                    .set("format", 1)
+                    .set("root", KeyFingerprint::of(m_home))
+                    .set("trust", Crypto::toBase64(m_json))
+                    .set("signature", m_sig);
 
     if (!m_moved.empty())
     {
-        o.set("moved_to", Crypto::toBase64(m_moved));
+        json.set("moved_to", Crypto::toBase64(m_moved));
     }
 
-    return o.dump();
+    return json.dump();
 }
 
 Trust::Taken Trust::take(std::string_view json, std::string_view sigFile, std::string* why, std::string_view roots)
@@ -319,9 +319,9 @@ Trust::Verdict Trust::nobody(const std::vector<Signature>& signatures, bool bad,
 
     for (const Signature& s : signatures)
     {
-        const Account* a = m_file->holder(s.key);
+        const Account* account = m_file->holder(s.key);
 
-        if (!a)
+        if (!account)
         {
             continue;
         }
@@ -331,14 +331,14 @@ Trust::Verdict Trust::nobody(const std::vector<Signature>& signatures, bool bad,
             return x.fingerprint() == s.key;
         };
 
-        const auto c = std::find_if(a->certificates.begin(), a->certificates.end(), hasFingerprint);
+        const auto found = std::find_if(account->certificates.begin(), account->certificates.end(), hasFingerprint);
 
-        if (now < m_file->issued || now < c->from)
+        if (now < m_file->issued || now < found->from)
         {
             return { {}, "this computer's clock is wrong: it says " + base::Time::toIso(now), "clock-wrong" };
         }
 
-        return { {}, a->name() + "'s certificate ended " + base::Time::toIso(c->until), "certificate-ended" };
+        return { {}, account->name() + "'s certificate ended " + base::Time::toIso(found->until), "certificate-ended" };
     }
 
     return { {}, "approved by a key this machine does not trust", "unknown-key" };
@@ -357,7 +357,7 @@ Trust::Verdict Trust::approversOf(DocumentKind kind, std::string_view document,
         return { {}, "no trust file yet", "no-trust-file" };
     }
 
-    Verdict v;
+    Verdict verdict;
     bool bad = false;
 
     for (const Account& a : m_file->accounts)
@@ -386,11 +386,11 @@ Trust::Verdict Trust::approversOf(DocumentKind kind, std::string_view document,
 
         if (mine)
         {
-            v.approvers.push_back(&a);
+            verdict.approvers.push_back(&a);
         }
     }
 
-    return v.approvers.empty() ? nobody(signatures, bad, now) : v;
+    return verdict.approvers.empty() ? nobody(signatures, bad, now) : verdict;
 }
 
 // What the root vouches for by its hash, now that the certificate it was signed with is gone.
@@ -432,11 +432,11 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
         return why;
     }
 
-    const Verdict v = approversOf(kind, document, signatures->list, now);
+    const Verdict verdict = approversOf(kind, document, signatures->list, now);
 
-    if (!v.ok())
+    if (!verdict.ok())
     {
-        return v.error;
+        return verdict.error;
     }
 
     const auto able = [&](const Account* a)
@@ -449,15 +449,15 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
         return able(a) && a->kind == Account::Kind::Person;
     };
 
-    auto by =
-        std::find_if(v.approvers.begin(), v.approvers.end(), person); // where both signed, it is the person's word
+    auto by = std::find_if(verdict.approvers.begin(), verdict.approvers.end(),
+                           person); // where both signed, it is the person's word
 
-    if (by == v.approvers.end())
+    if (by == verdict.approvers.end())
     {
-        by = std::find_if(v.approvers.begin(), v.approvers.end(), able);
+        by = std::find_if(verdict.approvers.begin(), verdict.approvers.end(), able);
     }
 
-    if (by != v.approvers.end())
+    if (by != verdict.approvers.end())
     {
         if (signer)
         {
@@ -467,15 +467,16 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
         return {};
     }
 
-    const Account& a = *v.approvers.front();
+    const Account& account = *verdict.approvers.front();
 
-    if (!mayBe(kind, a))
+    if (!mayBe(kind, account))
     {
-        return a.name() + " may not approve this: only a person may";
+        return account.name() + " may not approve this: only a person may";
     }
 
-    return a.name() + (a.allows(right) ? " may not approve for this machine"
-                                       : " may not approve this: it needs the right '" + std::string(right) + "'");
+    return account.name() + (account.allows(right)
+                                 ? " may not approve for this machine"
+                                 : " may not approve this: it needs the right '" + std::string(right) + "'");
 }
 
 std::string Trust::vouched(DocumentKind kind, std::string_view right, std::string_view document,
@@ -494,11 +495,11 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
         return why;
     }
 
-    const Verdict v = approversOf(kind, document, signatures->list, now);
+    const Verdict verdict = approversOf(kind, document, signatures->list, now);
 
-    if (!v.ok())
+    if (!verdict.ok())
     {
-        return v.error;
+        return verdict.error;
     }
 
     const auto matches = [&](const Account* a)
@@ -506,11 +507,12 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
         return a->allows(right) && mayBe(kind, *a);
     };
 
-    const bool able = std::any_of(v.approvers.begin(), v.approvers.end(), matches);
+    const bool able = std::any_of(verdict.approvers.begin(), verdict.approvers.end(), matches);
     return able ? std::string()
-           : !mayBe(kind, *v.approvers.front())
-               ? v.approvers.front()->name() + " may not approve this: only a person may"
-               : v.approvers.front()->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
+           : !mayBe(kind, *verdict.approvers.front())
+               ? verdict.approvers.front()->name() + " may not approve this: only a person may"
+               : verdict.approvers.front()->name() + " may not approve this: it needs the right '" +
+                     std::string(right) + "'";
 }
 
 std::string Trust::serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const
@@ -521,7 +523,7 @@ std::string Trust::serverProblem(std::string_view publicKey, std::string_view ma
     }
 
     const std::string key = KeyFingerprint::of(publicKey);
-    const Account* a = m_file->holder(key);
+    const Account* account = m_file->holder(key);
 
     static const std::vector<std::string> most = { Right::kPolicy, Right::kSettings, Right::kSoftware };
     const auto matches = [](const std::string& r)
@@ -529,23 +531,24 @@ std::string Trust::serverProblem(std::string_view publicKey, std::string_view ma
         return std::find(most.begin(), most.end(), r) != most.end();
     };
 
-    const bool server = a && a->kind == Account::Kind::Service && std::all_of(a->may.begin(), a->may.end(), matches);
+    const bool server = account && account->kind == Account::Kind::Service &&
+                        std::all_of(account->may.begin(), account->may.end(), matches);
     if (!server)
     {
         return "that server is not in the trust file";
     }
 
-    if (!a->covers(machineId))
+    if (!account->covers(machineId))
     {
-        return a->name() + " is not for this machine";
+        return account->name() + " is not for this machine";
     }
 
-    const bool valid = std::any_of(a->certificates.begin(), a->certificates.end(),
+    const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(),
                                    [&](const AccountCertificate& c)
                                    {
                                        return c.fingerprint() == key && c.valid(now);
                                    });
-    return valid ? std::string() : a->name() + "'s certificate has ended or is not valid yet";
+    return valid ? std::string() : account->name() + "'s certificate has ended or is not valid yet";
 }
 
 std::string Trust::approvalProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const
@@ -556,24 +559,24 @@ std::string Trust::approvalProblem(std::string_view right, std::string_view publ
     }
 
     const std::string key = KeyFingerprint::of(publicKey);
-    const Account* a = m_file->holder(key);
+    const Account* account = m_file->holder(key);
 
-    if (!a)
+    if (!account)
     {
         return "this key belongs to no account in the trust file";
     }
 
-    if (!a->allows(right))
+    if (!account->allows(right))
     {
-        return a->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
+        return account->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
     }
 
-    const bool valid = std::any_of(a->certificates.begin(), a->certificates.end(),
+    const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(),
                                    [&](const AccountCertificate& c)
                                    {
                                        return c.fingerprint() == key && c.valid(now);
                                    });
-    return valid ? std::string() : a->name() + "'s certificate has ended or is not valid yet";
+    return valid ? std::string() : account->name() + "'s certificate has ended or is not valid yet";
 }
 
 } // namespace updraft

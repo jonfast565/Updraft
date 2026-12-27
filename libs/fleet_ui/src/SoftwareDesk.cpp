@@ -106,8 +106,8 @@ ProductList::Product SoftwareDesk::product() const
 
 CatalogDesk::Item SoftwareDesk::one() const
 {
-    const auto* i = m_shelf.item(chosen());
-    return i ? *i : CatalogDesk::Item();
+    const auto* item = m_shelf.item(chosen());
+    return item ? *item : CatalogDesk::Item();
 }
 
 QString SoftwareDesk::lineOf(const ProductList::Product& p)
@@ -152,15 +152,15 @@ void SoftwareDesk::show()
 
         for (const auto& p : m_products)
         {
-            CatalogDesk::Item i = m_catalog.item(p.name, nullptr);
+            CatalogDesk::Item item = m_catalog.item(p.name, nullptr);
             const bool behind = p.behind > 0;
-            i.installed = true;
-            i.version = p.newest;
-            i.line = CatalogDesk::machinesText(p);
-            i.standing = behind ? SoftwareOffer::Standing::UpdateReady : SoftwareOffer::Standing::Installed;
-            i.tone = behind ? ui_style::Tone::Warning : ui_style::Tone::Neutral;
-            i.rank = int(i.standing);
-            all << i;
+            item.installed = true;
+            item.version = p.newest;
+            item.line = CatalogDesk::machinesText(p);
+            item.standing = behind ? SoftwareOffer::Standing::UpdateReady : SoftwareOffer::Standing::Installed;
+            item.tone = behind ? ui_style::Tone::Warning : ui_style::Tone::Neutral;
+            item.rank = int(item.standing);
+            all << item;
         }
 
         m_shelf.put(all);
@@ -168,8 +168,8 @@ void SoftwareDesk::show()
 
     QList<QVariantMap> versions;
 
-    const auto p = product();
-    for (const auto& v : p.versions)
+    const auto currentProduct = product();
+    for (const auto& v : currentProduct.versions)
     {
         const QString text = v.version.isEmpty() ? tr("Unknown") : v.version;
         versions << QVariantMap
@@ -188,11 +188,13 @@ void SoftwareDesk::show()
             },
             {
                 "share",
-                double(v.machines) / p.machines
+                double(v.machines) / currentProduct.machines
             },
             {
                 "note",
-                v.version == p.newest && !p.newest.isEmpty() ? tr("newest reported") : QString()
+                v.version == currentProduct.newest && !currentProduct.newest.isEmpty()
+                    ? tr("newest reported")
+                    : QString()
             }
         };
     }
@@ -203,21 +205,24 @@ void SoftwareDesk::show()
 
 QString SoftwareDesk::vendor() const
 {
-    const auto p = product();
+    const auto currentProduct = product();
 
-    if (p.vendorMachines == 0)
+    if (currentProduct.vendorMachines == 0)
     {
         return {};
     }
 
-    return p.vendorMachines == p.machines ? tr("Installed by the vendor's own installer.")
-                                          : tr("Installed by the vendor's own installer on %1.").arg(p.vendorMachines);
+    return currentProduct.vendorMachines == currentProduct.machines
+               ? tr("Installed by the vendor's own installer.")
+               : tr("Installed by the vendor's own installer on %1.").arg(currentProduct.vendorMachines);
 }
 
 QString SoftwareDesk::sendText() const
 {
-    const auto p = product();
-    return p.behind > 0 && !p.newest.isEmpty() ? tr("Send to %1 behind…").arg(p.behind) : tr("Send update…");
+    const auto currentProduct = product();
+    return currentProduct.behind > 0 && !currentProduct.newest.isEmpty()
+               ? tr("Send to %1 behind…").arg(currentProduct.behind)
+               : tr("Send update…");
 }
 
 QString SoftwareDesk::whyNot() const
@@ -227,11 +232,12 @@ QString SoftwareDesk::whyNot() const
 
 void SoftwareDesk::push()
 {
-    const auto p = product();
-    if (!p.name.isEmpty())
+    const auto currentProduct = product();
+    if (!currentProduct.name.isEmpty())
     {
-        m_core->openPush(fleet::CommandAction::Install, p.name, p.newest.isEmpty() ? QStringList() : p.late, nullptr,
-                         p.behind > 0 ? p.newest : QString());
+        m_core->openPush(fleet::CommandAction::Install, currentProduct.name,
+                         currentProduct.newest.isEmpty() ? QStringList() : currentProduct.late, nullptr,
+                         currentProduct.behind > 0 ? currentProduct.newest : QString());
     }
 }
 

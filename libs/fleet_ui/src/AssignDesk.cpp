@@ -199,14 +199,14 @@ QString AssignDesk::pathOfChosen() const
 
 QString AssignDesk::packageName(const QString& id) const
 {
-    const auto* p = m_store->catalog().find(id.toStdString());
-    return p ? q(p->name) : id;
+    const auto* found = m_store->catalog().find(id.toStdString());
+    return found ? q(found->name) : id;
 }
 
 QString AssignDesk::machineName(const QString& id) const
 {
-    const QJsonObject m = m_core->machineById(id);
-    return m.isEmpty() ? id.left(12) : MachinesModel::displayName(m);
+    const QJsonObject machine = m_core->machineById(id);
+    return machine.isEmpty() ? id.left(12) : MachinesModel::displayName(machine);
 }
 
 QString AssignDesk::nameOf(const QJsonObject& o) const
@@ -244,20 +244,21 @@ QString AssignDesk::nameOf(const QJsonObject& o) const
 
 MachineSelector AssignDesk::targetOf(const QJsonObject& a)
 {
-    const auto o =
+    const auto parsed =
         Json::parse(QJsonDocument(a.value(u"target").toObject()).toJson(QJsonDocument::Compact).toStdString());
-    return (o ? MachineSelector::parse(*o, nullptr) : std::nullopt).value_or(MachineSelector());
+    return (parsed ? MachineSelector::parse(*parsed, nullptr) : std::nullopt).value_or(MachineSelector());
 }
 
 QString AssignDesk::whoOf(const QJsonObject& a) const
 {
-    const MachineSelector s = targetOf(a);
+    const MachineSelector selector = targetOf(a);
     const auto said = [this](const MachineSelector::Part& p)
     {
         return SelectorModel::said(p, m_core->client()->machines(), *m_core->sorting());
     };
 
-    return s.except.empty() ? said(s.include) : tr("%1, but not %2").arg(said(s.include), said(s.except));
+    return selector.except.empty() ? said(selector.include)
+                                   : tr("%1, but not %2").arg(said(selector.include), said(selector.except));
 }
 
 void AssignDesk::show()
@@ -424,9 +425,9 @@ QString AssignDesk::waitingText() const
 {
     QStringList out;
 
-    if (const auto n = m_requests.size(); n > 0)
+    if (const auto size = m_requests.size(); size > 0)
     {
-        out << (n == 1 ? tr("1 request for software") : tr("%1 requests for software").arg(n));
+        out << (size == 1 ? tr("1 request for software") : tr("%1 requests for software").arg(size));
     }
 
     if (const auto n = waiting() - m_requests.size(); n > 0)
@@ -469,9 +470,9 @@ QString AssignDesk::note() const
 
 QVariantList AssignDesk::facts() const
 {
-    const QJsonObject o = one();
+    const QJsonObject object = one();
 
-    if (o.isEmpty())
+    if (object.isEmpty())
     {
         return {};
     }
@@ -499,16 +500,16 @@ QVariantList AssignDesk::facts() const
 
     if (request())
     {
-        fact(tr("Machine"), machineName(o.value(u"machine").toString()));
-        fact(tr("Asked"), day(o.value(u"at")));
+        fact(tr("Machine"), machineName(object.value(u"machine").toString()));
+        fact(tr("Asked"), day(object.value(u"at")));
         return out;
     }
 
-    if (o.contains(u"collection"))
+    if (object.contains(u"collection"))
     {
         QStringList names;
 
-        for (const QJsonValue& p : o.value(u"packages").toArray())
+        for (const QJsonValue& p : object.value(u"packages").toArray())
         {
             names << packageName(p.toString());
         }
@@ -516,11 +517,12 @@ QVariantList AssignDesk::facts() const
         fact(tr("Packages"), names.join(QStringLiteral(", ")));
     }
 
-    fact(tr("For"), whoOf(o));
-    fact(tr("When"), !o.value(u"standing").toBool() ? tr("Once, for the matches at that time")
-                                                    : tr("Also for machines that match later"));
-    fact(tr("Removing"), o.value(u"required").toBool() ? tr("Nobody at the machine can") : tr("As the catalogue says"));
-    fact(tr("Assigned"), tr("%1 by %2").arg(day(o.value(u"at")), o.value(u"by").toString()));
+    fact(tr("For"), whoOf(object));
+    fact(tr("When"), !object.value(u"standing").toBool() ? tr("Once, for the matches at that time")
+                                                         : tr("Also for machines that match later"));
+    fact(tr("Removing"),
+         object.value(u"required").toBool() ? tr("Nobody at the machine can") : tr("As the catalogue says"));
+    fact(tr("Assigned"), tr("%1 by %2").arg(day(object.value(u"at")), object.value(u"by").toString()));
     return out;
 }
 

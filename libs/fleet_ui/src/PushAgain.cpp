@@ -32,8 +32,8 @@ PushAgain::PushAgain(QtFleetClient* client, Console console, QObject* parent)
 
 bool PushAgain::repeatable(const QJsonObject& command)
 {
-    const auto a = fleet::CommandCodec::actionFromName(command.value(u"action").toString().toStdString());
-    return a && CommandBuilder::repeatable(*a);
+    const auto action = fleet::CommandCodec::actionFromName(command.value(u"action").toString().toStdString());
+    return action && CommandBuilder::repeatable(*action);
 }
 
 void PushAgain::again(const QString& command)
@@ -55,13 +55,13 @@ void PushAgain::retryFailed(const QString& command)
             return refused(status, body);
         }
 
-        results::Sources s;
-        s.commands.push_back({ command.toStdString(), QtJson::fromQt(body) });
-        s.list = QtJson::fromQt(m_client->commands());
-        s.machines = QtJson::fromQt(m_client->machines());
+        results::Sources sources;
+        sources.commands.push_back({ command.toStdString(), QtJson::fromQt(body) });
+        sources.list = QtJson::fromQt(m_client->commands());
+        sources.machines = QtJson::fromQt(m_client->machines());
         PushTarget failed;
 
-        for (const results::Row& r : results::Report::read(s).rows)
+        for (const results::Row& r : results::Report::read(sources).rows)
         {
             if (r.state == results::Row::State::Failed)
             {

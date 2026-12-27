@@ -100,20 +100,20 @@ void Joining::send(const std::string& url, const Json& body, const std::string& 
 
     m_busy = true;
     auto reply = std::make_shared<std::pair<int, std::string>>(0, std::string());
-    io::HttpClient::Handlers h;
-    h.onResponse = [reply](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [reply](const io::HttpResponse& r)
     {
         reply->first = r.status;
         return true;
     };
 
-    h.onData = [reply](std::string_view chunk)
+    handlers.onData = [reply](std::string_view chunk)
     {
         reply->second.append(chunk);
         return reply->second.size() <= kMaxAnswer;
     };
 
-    h.onDone = [this, reply, take = std::move(take), done = std::move(done)](const base::Error* e)
+    handlers.onDone = [this, reply, take = std::move(take), done = std::move(done)](const base::Error* e)
     {
         m_busy = false;
         const Json answer = Json::parse(reply->second).value_or(Json());
@@ -132,7 +132,7 @@ void Joining::send(const std::string& url, const Json& body, const std::string& 
         done({ false, answer["code"].asString(), why });
     };
 
-    m_http->send(std::move(req), std::move(h));
+    m_http->send(std::move(req), std::move(handlers));
 }
 
 } // namespace updraft::agent

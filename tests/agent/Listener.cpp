@@ -43,13 +43,13 @@ using namespace updraft::agent;
 Listener::Listener()
     : m_fd(::socket(AF_INET, SOCK_DGRAM, 0))
 {
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
-    REQUIRE(::bind(m_fd, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0);
-    socklen_t n = sizeof a;
-    REQUIRE(::getsockname(m_fd, reinterpret_cast<sockaddr*>(&a), &n) == 0);
-    m_port = ntohs(a.sin_port);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    REQUIRE(::bind(m_fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0);
+    socklen_t n = sizeof address;
+    REQUIRE(::getsockname(m_fd, reinterpret_cast<sockaddr*>(&address), &n) == 0);
+    m_port = ntohs(address.sin_port);
 #ifdef _WIN32
     u_long on = 1;
     ::ioctlsocket(m_fd, FIONBIO, &on);

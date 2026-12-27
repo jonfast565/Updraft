@@ -64,18 +64,18 @@ std::map<std::string, std::string> snapshot(const std::string& dir)
         ::updraft::test::DirIterator::Subdirectories);
     while (it.hasNext())
     {
-        const std::string p = it.next();
-        std::string text = readAll(p);
+        const std::string next = it.next();
+        std::string text = readAll(next);
 
-        if (const std::string log = p.ends_with("/.updraft/state.json")
-                                        ? readAll(p.substr(0, p.rfind('/')) + "/install-log.json")
+        if (const std::string log = next.ends_with("/.updraft/state.json")
+                                        ? readAll(next.substr(0, next.rfind('/')) + "/install-log.json")
                                         : std::string();
             !log.empty())
         {
             text = ::updraft::base::Text::replaceAll(text, ::updraft::base::Crypto::sha256Hex(log), "<THE LOG'S HASH>");
         }
 
-        m.insert_or_assign(::updraft::test::TextOps::mid(p, dir.size()),
+        m.insert_or_assign(::updraft::test::TextOps::mid(next, dir.size()),
                            ::updraft::base::Text::replaceAll(text, world, "<WORLD>"));
     }
 
@@ -128,18 +128,18 @@ SectionEnd
         uds::CompileOptions co;
         co.target = *uds::Target::parse(hostTarget());
         co.payloadDir = payload;
-        const auto r = uds::compileSource("agent.uds", src, co);
+        const auto compiled = uds::compileSource("agent.uds", src, co);
 
-        if (!r.ok())
+        if (!compiled.ok())
         {
             ::updraft::test::Log::warning()
-                << (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString());
+                << (compiled.diagnostics.empty() ? std::string() : compiled.diagnostics.front().toString());
             return {};
         }
 
         const std::string out = root + "/agent-" + version + tag + ".upkg";
 
-        if (!pkg::Package::build(out, { 1, "agent", version, std::string(hostTarget()) }, r.program->dump(), {},
+        if (!pkg::Package::build(out, { 1, "agent", version, std::string(hostTarget()) }, compiled.program->dump(), {},
                                  std::string(payload)))
         {
             return {};
@@ -159,46 +159,48 @@ SectionEnd
     // A machine with v1 installed (committed), and a swap directory planned for `pkg`.
     World world(const std::string& name, const std::string& pkg, bool healthy)
     {
-        World w;
-        w.sys = root + "/" + name + "/sys";
-        w.ctx = uds::SystemContext::sandbox(w.sys);
-        w.inst = w.ctx.home + "/agent";
-        w.swap = root + "/" + name + "/state/swap";
+        World currentWorld;
+        currentWorld.sys = root + "/" + name + "/sys";
+        currentWorld.ctx = uds::SystemContext::sandbox(currentWorld.sys);
+        currentWorld.inst = currentWorld.ctx.home + "/agent";
+        currentWorld.swap = root + "/" + name + "/state/swap";
         setup::SetupOptions so;
         so.package = v1;
-        so.instDir = w.inst;
+        so.instDir = currentWorld.inst;
         so.silent = true;
-        so.systemOverride = w.ctx;
+        so.systemOverride = currentWorld.ctx;
 
-        setup::SetupSession s(so);
+        setup::SetupSession session(so);
         std::string err;
-        if (!s.load(&err) || !s.install(nullptr).ok)
+        if (!session.load(&err) || !session.install(nullptr).ok)
         {
             ::updraft::test::Log::fatal("cannot install v1: %s", err.c_str());
         }
 
-        ::updraft::test::Dir().mkpath(w.swap);
-        SwapPlan p;
-        p.product = "agent";
-        p.package = pkg;
-        p.instDir = w.inst;
-        p.from = "1.0.0";
-        p.to = "2.0.0";
-        p.mode = "upgrade";
-        p.system = w.ctx;
-        p.confirmTimeoutMs = 1500;
-        p.waitExitMs = 2000;
-        p.restartCommand =
-            healthy ? std::vector<std::string>{ CMAKE_COMMAND_PATH, "-E", "touch", SwapDir(w.swap).confirmed() }
-                    : std::vector<std::string>{ CMAKE_COMMAND_PATH, "-E", "true" };
-        p.stopCommand = { CMAKE_COMMAND_PATH, "-E", "true" };
+        ::updraft::test::Dir().mkpath(currentWorld.swap);
+        SwapPlan plan;
+        plan.product = "agent";
+        plan.package = pkg;
+        plan.instDir = currentWorld.inst;
+        plan.from = "1.0.0";
+        plan.to = "2.0.0";
+        plan.mode = "upgrade";
+        plan.system = currentWorld.ctx;
+        plan.confirmTimeoutMs = 1500;
+        plan.waitExitMs = 2000;
+        plan.restartCommand = healthy ? std::vector<std::string>
+        {
+            CMAKE_COMMAND_PATH, "-E", "touch", SwapDir(currentWorld.swap).confirmed()
+        }
+                                      : std::vector<std::string>{ CMAKE_COMMAND_PATH, "-E", "true" };
+        plan.stopCommand = { CMAKE_COMMAND_PATH, "-E", "true" };
 
-        if (std::string planErr; !SwapDir(w.swap).writePlan(p, &planErr))
+        if (std::string planErr; !SwapDir(currentWorld.swap).writePlan(plan, &planErr))
         {
             ::updraft::test::Log::fatal("plan: %s", planErr.c_str());
         }
 
-        return w;
+        return currentWorld;
     }
 
     // relative trees of a clean v1 / v2 machine
@@ -216,16 +218,16 @@ SectionEnd
 public:
     void systemContextRoundTripsEveryField()
     {
-        uds::SystemContext c;
+        uds::SystemContext context;
         int n = 0;
 
         for (const auto& f : uds::SystemContext::fields())
         {
-            c.*f.member = "/f" + std::to_string(++n) + "/\u00e9";
+            context.*f.member = "/f" + std::to_string(++n) + "/\u00e9";
         }
 
         UPDRAFT_COMPARE(n, 13); // fields() lists every member (SystemContext.cpp asserts it)
-        REQUIRE(SwapPlan::systemFromJson(SwapPlan::systemToJson(c)) == c);
+        REQUIRE(SwapPlan::systemFromJson(SwapPlan::systemToJson(context)) == context);
     }
 
     void initTestCase()
@@ -241,54 +243,54 @@ public:
         broken = build("2.0.0", { { "app.txt", "two" } }, "  Abort \"broken build\"", "-broken");
         REQUIRE((!v1.empty() && !v2.empty() && !broken.empty()));
         // reference trees
-        const World a = world("ref-old", v1, true);
-        m_old = snapshot(a.sys);
+        const World currentWorld = world("ref-old", v1, true);
+        m_old = snapshot(currentWorld.sys);
         setup::SetupOptions so;
         so.package = v2;
-        so.instDir = a.inst;
+        so.instDir = currentWorld.inst;
         so.silent = true;
-        so.systemOverride = a.ctx;
-        setup::SetupSession s(so);
-        s.setMode("upgrade", "1.0.0");
+        so.systemOverride = currentWorld.ctx;
+        setup::SetupSession session(so);
+        session.setMode("upgrade", "1.0.0");
         std::string err;
-        REQUIRE(s.load(&err));
-        const auto r2 = s.install(nullptr);
+        REQUIRE(session.load(&err));
+        const auto r2 = session.install(nullptr);
         REQUIRE_MESSAGE(r2.ok, (r2.error).c_str());
-        m_new = snapshot(a.sys);
+        m_new = snapshot(currentWorld.sys);
         REQUIRE(m_old != m_new);
         REQUIRE(::updraft::test::MapOps::value(m_new, "/home/agent/bin/app.txt") == "two");
     }
 
     void healthyUpdateIsCommitted()
     {
-        const World w = world("healthy", v2, true);
-        const SwapState s = SwapRunner(w.swap).run();
-        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("committed"));
-        UPDRAFT_COMPARE(snapshot(w.sys), m_new);
-        REQUIRE(!s.installLog.empty());
-        UPDRAFT_COMPARE(SwapDir(w.swap).readState()->phase, Phase::Committed);
-        checkClean(w);
+        const World currentWorld = world("healthy", v2, true);
+        const SwapState state = SwapRunner(currentWorld.swap).run();
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("committed"));
+        UPDRAFT_COMPARE(snapshot(currentWorld.sys), m_new);
+        REQUIRE(!state.installLog.empty());
+        UPDRAFT_COMPARE(SwapDir(currentWorld.swap).readState()->phase, Phase::Committed);
+        checkClean(currentWorld);
     }
 
     void unconfirmedUpdateIsRolledBack()
     {
-        const World w = world("unhealthy", v2, false);
-        const SwapState s = SwapRunner(w.swap).run();
-        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("rolledBack"));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(s.error, "did not confirm"), (s.error).c_str());
-        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
-        REQUIRE(s.installLog.empty());
-        checkClean(w);
+        const World currentWorld = world("unhealthy", v2, false);
+        const SwapState state = SwapRunner(currentWorld.swap).run();
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(state.error, "did not confirm"), (state.error).c_str());
+        UPDRAFT_COMPARE(snapshot(currentWorld.sys), m_old);
+        REQUIRE(state.installLog.empty());
+        checkClean(currentWorld);
     }
 
     void failingInstallIsRolledBack()
     {
-        const World w = world("broken", broken, true);
-        const SwapState s = SwapRunner(w.swap).run();
-        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("rolledBack"));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(s.error, "broken build"), (s.error).c_str());
-        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
-        checkClean(w);
+        const World currentWorld = world("broken", broken, true);
+        const SwapState state = SwapRunner(currentWorld.swap).run();
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(state.error, "broken build"), (state.error).c_str());
+        UPDRAFT_COMPARE(snapshot(currentWorld.sys), m_old);
+        checkClean(currentWorld);
     }
 
     void packageReplacedAfterPlanningIsRefused()
@@ -296,53 +298,53 @@ public:
         const std::string pkg = root + "/swapped.upkg";
         ::updraft::test::File::remove(pkg);
         REQUIRE(::updraft::test::File::copy(v2, pkg));
-        const World w = world("swapped", pkg, true);
-        SwapPlan p = *SwapDir(w.swap).readPlan(nullptr);
+        const World currentWorld = world("swapped", pkg, true);
+        SwapPlan plan = *SwapDir(currentWorld.swap).readPlan(nullptr);
         ::updraft::test::File f(v2);
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
-        p.sha256 =
+        plan.sha256 =
             ::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(f.readAll())); // what the manifest signed
-        REQUIRE(SwapDir(w.swap).writePlan(p, nullptr));
+        REQUIRE(SwapDir(currentWorld.swap).writePlan(plan, nullptr));
         ::updraft::test::File::remove(pkg);
         REQUIRE(::updraft::test::File::copy(broken, pkg)); // replaced after the agent checked it
-        const SwapState s = SwapRunner(w.swap).run();
-        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("rolledBack"));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(s.error, "SHA-256"), (s.error).c_str());
-        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
+        const SwapState state = SwapRunner(currentWorld.swap).run();
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(state.error, "SHA-256"), (state.error).c_str());
+        UPDRAFT_COMPARE(snapshot(currentWorld.sys), m_old);
     }
 
 #ifndef _WIN32
     void untrustedSwapDirectoryIsNotFollowed()
     {
-        const World w = world("open", v2, true);
+        const World currentWorld = world("open", v2, true);
         ::updraft::test::File::setPermissions(
-            w.swap, ::updraft::test::File::Permissions(0x7777)); // anyone could have written the plan
-        const SwapState s = SwapRunner(w.swap).run();
-        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("failed"));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(s.error, "untrusted"), (s.error).c_str());
-        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
-        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(SwapDir(w.swap).state()),
+            currentWorld.swap, ::updraft::test::File::Permissions(0x7777)); // anyone could have written the plan
+        const SwapState state = SwapRunner(currentWorld.swap).run();
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("failed"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(state.error, "untrusted"), (state.error).c_str());
+        UPDRAFT_COMPARE(snapshot(currentWorld.sys), m_old);
+        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(SwapDir(currentWorld.swap).state()),
                         "nothing may be written into an untrusted directory");
-        REQUIRE(
-            !::updraft::test::FileInfo::exists(SwapDir(w.swap).confirmed())); // and no command from the plan was run
+        REQUIRE(!::updraft::test::FileInfo::exists(
+            SwapDir(currentWorld.swap).confirmed())); // and no command from the plan was run
     }
 #endif
 
     void agentThatDoesNotExitChangesNothing()
     {
-        const World w = world("stuck", v2, true);
+        const World currentWorld = world("stuck", v2, true);
         ::updraft::test::Process sleeper;
         sleeper.start(CMAKE_COMMAND_PATH, { "-E", "sleep", "10" });
         REQUIRE(sleeper.waitForStarted());
-        SwapPlan p = *SwapDir(w.swap).readPlan(nullptr);
-        p.agentPid = std::int64_t(sleeper.processId());
-        p.waitExitMs = 300;
-        REQUIRE(SwapDir(w.swap).writePlan(p, nullptr));
-        const SwapState s = SwapRunner(w.swap).run();
+        SwapPlan plan = *SwapDir(currentWorld.swap).readPlan(nullptr);
+        plan.agentPid = std::int64_t(sleeper.processId());
+        plan.waitExitMs = 300;
+        REQUIRE(SwapDir(currentWorld.swap).writePlan(plan, nullptr));
+        const SwapState state = SwapRunner(currentWorld.swap).run();
         sleeper.kill();
         sleeper.waitForFinished();
-        UPDRAFT_COMPARE(Phases::name(s.phase), std::string("failed"));
-        UPDRAFT_COMPARE(snapshot(w.sys), m_old);
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("failed"));
+        UPDRAFT_COMPARE(snapshot(currentWorld.sys), m_old);
     }
 
     void crashAtEveryPhaseResumesToOldOrNew()
@@ -408,12 +410,12 @@ public:
 
         for (const Case& c : cases)
         {
-            const World w = world(c.name, v2, c.healthy);
-            SwapRunner first(w.swap);
-            SwapFaults f;
-            f.dieAfterRecording = c.die;
-            f.installCrashAtOp = c.crashAtOp;
-            first.setFaults(f);
+            const World currentWorld = world(c.name, v2, c.healthy);
+            SwapRunner first(currentWorld.swap);
+            SwapFaults faults;
+            faults.dieAfterRecording = c.die;
+            faults.installCrashAtOp = c.crashAtOp;
+            first.setFaults(faults);
 
             const SwapState s1 = first.run();
             if (c.crashAtOp >= 0)
@@ -430,10 +432,11 @@ public:
                 UPDRAFT_COMPARE(s1.phase, *c.die);
             }
 
-            const SwapState s2 = SwapRunner(w.swap).run(); // the helper started again (by the agent, or by hand)
+            const SwapState s2 =
+                SwapRunner(currentWorld.swap).run(); // the helper started again (by the agent, or by hand)
             REQUIRE_MESSAGE(Phases::isTerminal(s2.phase), (c.name).c_str());
 
-            const auto tree = snapshot(w.sys);
+            const auto tree = snapshot(currentWorld.sys);
             if (c.expectNew)
             {
                 REQUIRE_MESSAGE(tree == m_new, (c.name + ": expected the new version").c_str());
@@ -447,7 +450,7 @@ public:
                 UPDRAFT_COMPARE(s2.phase, Phase::RolledBack);
             }
 
-            checkClean(w);
+            checkClean(currentWorld);
         }
 
         REQUIRE_MESSAGE(crashedInside >= 4, "the install crash sweep did not hit enough ops");
@@ -455,32 +458,32 @@ public:
 
     void helperBinaryResumesFromTheDirectory()
     {
-        const World w = world("binary", v2, true);
+        const World currentWorld = world("binary", v2, true);
         ::updraft::test::Process p;
-        p.start(UPDRAFT_SWAP_EXE, { "--dir", w.swap });
+        p.start(UPDRAFT_SWAP_EXE, { "--dir", currentWorld.swap });
         REQUIRE(p.waitForFinished(60000));
         REQUIRE_MESSAGE(p.exitCode() == 0, p.readAllStandardError().c_str());
-        UPDRAFT_COMPARE(snapshot(w.sys), m_new);
+        UPDRAFT_COMPARE(snapshot(currentWorld.sys), m_new);
         UPDRAFT_COMPARE(::updraft::test::Process::execute(UPDRAFT_SWAP_EXE, {}), 2); // usage
     }
 
     void fileJournalSurvivesATornLine()
     {
         const std::string path = root + "/torn.jsonl";
-        FileJournalSink s(path);
-        REQUIRE(s.append({ 0, 1, "File", "[]", "[]", "pending" }));
-        REQUIRE(s.setStatus(1, "done"));
-        REQUIRE(s.append({ 0, 2, "File", "[]", "[]", "pending" }));
+        FileJournalSink sink(path);
+        REQUIRE(sink.append({ 0, 1, "File", "[]", "[]", "pending" }));
+        REQUIRE(sink.setStatus(1, "done"));
+        REQUIRE(sink.append({ 0, 2, "File", "[]", "[]", "pending" }));
         ::updraft::test::File f(path);
         REQUIRE(f.open(::updraft::test::File::Append));
         f.write("{\"t\":\"s\",\"seq\":2,\"sta"); // crash mid-write
         f.close();
-        const auto e = s.load();
-        UPDRAFT_COMPARE(e.size(), std::size_t(2));
-        UPDRAFT_COMPARE(e[0].status, std::string("done"));
-        UPDRAFT_COMPARE(e[1].status, std::string("pending"));
-        REQUIRE(s.clear());
-        REQUIRE(s.load().empty());
+        const auto loadedSink = sink.load();
+        UPDRAFT_COMPARE(loadedSink.size(), std::size_t(2));
+        UPDRAFT_COMPARE(loadedSink[0].status, std::string("done"));
+        UPDRAFT_COMPARE(loadedSink[1].status, std::string("pending"));
+        REQUIRE(sink.clear());
+        REQUIRE(sink.load().empty());
     }
 };
 

@@ -24,16 +24,16 @@ namespace
 // The cursor is at the '|'.
 Completion at(const std::string& marked)
 {
-    std::u16string s = updraft::base::Text::toUtf16(marked);
-    const std::size_t p = s.find(u'|');
-    s.erase(p, 1);
-    return Completion::at(s, p);
+    std::u16string wide = updraft::base::Text::toUtf16(marked);
+    const std::size_t found = wide.find(u'|');
+    wide.erase(found, 1);
+    return Completion::at(wide, found);
 }
 
 bool offers(const std::string& marked, const std::string& word)
 {
-    const auto c = at(marked);
-    return std::ranges::find(c.words, word) != c.words.end();
+    const auto one = at(marked);
+    return std::ranges::find(one.words, word) != one.words.end();
 }
 
 } // namespace

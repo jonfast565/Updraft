@@ -24,10 +24,10 @@ bool validateField(const FieldIR& f, const std::string& value, std::string* norm
     if (f.kind == "check")
     {
         // only ASCII words are accepted, so ASCII lower-casing decides the same as Unicode would
-        const std::string l = Text::lower(Text::trimmedUnicode(value));
-        const bool on = l == "1" || l == "true" || l == "yes" || l == "on";
+        const std::string lower = Text::lower(Text::trimmedUnicode(value));
+        const bool on = lower == "1" || lower == "true" || lower == "yes" || lower == "on";
 
-        const bool off = l.empty() || l == "0" || l == "false" || l == "no" || l == "off";
+        const bool off = lower.empty() || lower == "0" || lower == "false" || lower == "no" || lower == "off";
         if (!on && !off)
         {
             return fail("'" + value + "' is not a yes/no value");

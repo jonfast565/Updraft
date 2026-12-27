@@ -12,18 +12,18 @@ class TstComputerDetails
 public:
     void goesThereAndBack()
     {
-        ComputerDetails d;
-        d.name = "front-desk";
-        d.serial = "C02X\nY";
-        d.user = std::string(300, 'u');
-        d.addresses = { "192.0.2.7", "nonsense" };
-        d.macs = { "aa:bb:cc:dd:ee:ff" };
-        const Json j = d.toJson();
-        const auto back = ComputerDetails::read(j);
-        REQUIRE_MESSAGE(back, j.dump());
+        ComputerDetails details;
+        details.name = "front-desk";
+        details.serial = "C02X\nY";
+        details.user = std::string(300, 'u');
+        details.addresses = { "192.0.2.7", "nonsense" };
+        details.macs = { "aa:bb:cc:dd:ee:ff" };
+        const Json json = details.toJson();
+        const auto back = ComputerDetails::read(json);
+        REQUIRE_MESSAGE(back, json.dump());
         UPDRAFT_COMPARE(back->serial, std::string("C02X Y"));
         REQUIRE(
-            (back->user.size() <= ComputerDetails::kMaxText && back->addresses.size() == 1 && !j.contains("model")));
+            (back->user.size() <= ComputerDetails::kMaxText && back->addresses.size() == 1 && !json.contains("model")));
         REQUIRE(*ComputerDetails::read(back->toJson()) == *back);
     }
 
@@ -75,11 +75,11 @@ public:
                 text[random() % text.size()] = char(random() % 256);
             }
 
-            const auto j = Json::parse(text);
-            const auto d = j ? ComputerDetails::read(*j) : std::nullopt;
-            if (d)
+            const auto parsed = Json::parse(text);
+            const auto details = parsed ? ComputerDetails::read(*parsed) : std::nullopt;
+            if (details)
             {
-                REQUIRE_MESSAGE(ComputerDetails::read(d->toJson()) == d, text);
+                REQUIRE_MESSAGE(ComputerDetails::read(details->toJson()) == details, text);
             }
         }
     }

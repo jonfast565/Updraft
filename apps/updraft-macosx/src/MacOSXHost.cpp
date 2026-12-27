@@ -74,12 +74,12 @@ ComputerDetails MacOSXHost::details() const
         return sysctlbyname(name, text, &size, nullptr, 0) == 0 ? std::string(text) : std::string();
     };
 
-    ComputerDetails d;
-    d.maker = "Apple";
-    d.model = kernel("hw.model");
-    d.processor = kernel("machdep.cpu.brand_string"); // PowerPC has none
-    d.user = person();
-    return d;
+    ComputerDetails details;
+    details.maker = "Apple";
+    details.model = kernel("hw.model");
+    details.processor = kernel("machdep.cpu.brand_string"); // PowerPC has none
+    details.user = person();
+    return details;
 }
 
 // What the kernel knows of them, so a server that is gone holds nobody up. On these systems a volume has its space to
@@ -93,20 +93,20 @@ std::vector<MacOSXHost::Volume> MacOSXHost::volumes() const
 
     for (int i = 0; i < n; ++i)
     {
-        const struct statfs& m = mounted[i];
-        const std::string type = m.f_fstypename;
-        const bool system = std::strcmp(m.f_mntonname, "/") == 0;
+        const struct statfs& one = mounted[i];
+        const std::string type = one.f_fstypename;
+        const bool system = std::strcmp(one.f_mntonname, "/") == 0;
 
         const bool stores = type == "hfs" || type == "ufs" || type == "msdos" || type == "apfs";
-        if (!stores || !(m.f_flags & MNT_LOCAL) || (!system && (m.f_flags & (MNT_RDONLY | MNT_DONTBROWSE))))
+        if (!stores || !(one.f_flags & MNT_LOCAL) || (!system && (one.f_flags & (MNT_RDONLY | MNT_DONTBROWSE))))
         {
             continue;
         }
 
         out.push_back(
         {
-            m.f_mntonname, system, double(m.f_blocks) * m.f_bsize / kGib,
-            (double(m.f_blocks) - double(m.f_bfree)) * m.f_bsize / kGib
+            one.f_mntonname, system, double(one.f_blocks) * one.f_bsize / kGib,
+            (double(one.f_blocks) - double(one.f_bfree)) * one.f_bsize / kGib
         });
     }
 
@@ -175,10 +175,10 @@ bool MacOSXHost::rename(const std::string& from, const std::string& to)
 
 bool MacOSXHost::makeFolder(const std::string& path)
 {
-    struct stat s;
-    if (stat(path.c_str(), &s) == 0)
+    struct stat info;
+    if (stat(path.c_str(), &info) == 0)
     {
-        return S_ISDIR(s.st_mode);
+        return S_ISDIR(info.st_mode);
     }
 
     const std::size_t cut = path.rfind('/');
@@ -213,12 +213,12 @@ std::vector<legacy::Host::Listed> MacOSXHost::list(const std::string& folder)
         return out;
     }
 
-    while (const dirent* e = readdir(all))
+    while (const dirent* otherDirent = readdir(all))
     {
-        struct stat s;
-        if (lstat((folder + "/" + e->d_name).c_str(), &s) == 0 && S_ISREG(s.st_mode))
+        struct stat info;
+        if (lstat((folder + "/" + otherDirent->d_name).c_str(), &info) == 0 && S_ISREG(info.st_mode))
         {
-            out.push_back({ e->d_name, std::int64_t(s.st_size), std::int64_t(s.st_mtime) });
+            out.push_back({ otherDirent->d_name, std::int64_t(info.st_size), std::int64_t(info.st_mtime) });
         }
     }
 
@@ -231,8 +231,8 @@ std::unique_ptr<legacy::Stream> MacOSXHost::openLog(const std::string& path)
 {
     const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
 
-    struct stat s;
-    if (fd >= 0 && fstat(fd, &s) == 0 && S_ISREG(s.st_mode) && s.st_nlink == 1)
+    struct stat info;
+    if (fd >= 0 && fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_nlink == 1)
     {
         return streamOf(fdopen(fd, "rb"));
     }
@@ -286,16 +286,16 @@ std::unique_ptr<legacy::Stream> MacOSXHost::secured(std::unique_ptr<legacy::Stre
     m_tls.gather = [](legacy::RandomPool& random)
     {
         char bytes[32];
-        const int f = ::open("/dev/urandom", O_RDONLY);
+        const int opened = ::open("/dev/urandom", O_RDONLY);
 
-        if (f >= 0 && ::read(f, bytes, sizeof bytes) == long(sizeof bytes))
+        if (opened >= 0 && ::read(opened, bytes, sizeof bytes) == long(sizeof bytes))
         {
             random.trust(bytes, sizeof bytes);
         }
 
-        if (f >= 0)
+        if (opened >= 0)
         {
-            ::close(f);
+            ::close(opened);
         }
     };
 
@@ -313,8 +313,8 @@ std::string MacOSXHost::programFolder()
         return {};
     }
 
-    const std::string s(real);
-    return s.substr(0, s.rfind('/'));
+    const std::string text(real);
+    return text.substr(0, text.rfind('/'));
 }
 
 std::string MacOSXHost::distrust(const std::string& folder)
@@ -326,15 +326,15 @@ std::string MacOSXHost::distrust(const std::string& folder)
 
     for (const std::string& path : { folder, folder + "/config.jsn", folder + "/updraft-client" })
     {
-        struct stat s;
+        struct stat info;
 
-        if (lstat(path.c_str(), &s) != 0)
+        if (lstat(path.c_str(), &info) != 0)
         {
             return "Cannot look at " + path;
         }
 
-        const bool plain = S_ISDIR(s.st_mode) || S_ISREG(s.st_mode);
-        if (!plain || s.st_uid != 0 || (s.st_mode & (S_IWGRP | S_IWOTH)))
+        const bool plain = S_ISDIR(info.st_mode) || S_ISREG(info.st_mode);
+        if (!plain || info.st_uid != 0 || (info.st_mode & (S_IWGRP | S_IWOTH)))
         {
             return "Others can change " + path + ": it must belong to root";
         }
@@ -464,8 +464,9 @@ RunResult MacOSXHost::runInstalled(const RunRequest& request)
     }
 
     line.insert(line.begin(), { "/bin/sh", "-c", "\"$0\" \"$@\" &" }); // goes on without us
-    const RunResult r = execute(line, request.start(), request.timeoutSeconds);
-    return r.end == RunResult::End::Exited && r.exitCode == 0 ? RunResult{ RunResult::End::Unknown, -1, {} } : r;
+    const RunResult result = execute(line, request.start(), request.timeoutSeconds);
+    return result.end == RunResult::End::Exited && result.exitCode == 0 ? RunResult{ RunResult::End::Unknown, -1, {} }
+                                                                        : result;
 }
 
 bool MacOSXHost::replaces(const std::string& extension) const
@@ -487,9 +488,9 @@ legacy::ProxySettings MacOSXHost::proxies() const
     const auto number = [all](CFStringRef key)
     {
         int n = 0;
-        const void* v = CFDictionaryGetValue(all, key);
-        return v && CFGetTypeID(v) == CFNumberGetTypeID() &&
-                       CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberIntType, &n)
+        const void* getValue = CFDictionaryGetValue(all, key);
+        return getValue && CFGetTypeID(getValue) == CFNumberGetTypeID() &&
+                       CFNumberGetValue(static_cast<CFNumberRef>(getValue), kCFNumberIntType, &n)
                    ? n
                    : 0;
     };

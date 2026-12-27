@@ -36,40 +36,41 @@ public:
     {
         if (sign && request.url.find("/v1/") != std::string::npos)
         {
-            if (const std::string a = sign(request.method, request.url, request.body, request.header("Authorization"));
-                !a.empty())
+            if (const std::string signature =
+                    sign(request.method, request.url, request.body, request.header("Authorization"));
+                !signature.empty())
             {
-                request.setHeader("Authorization", a);
+                request.setHeader("Authorization", signature);
             }
         }
 
         io::EventLoop loop;
         io::CurlHttpClient http(loop);
-        Answer a;
-        io::HttpClient::Handlers h;
-        h.onResponse = [&](const io::HttpResponse& r)
+        Answer answer;
+        io::HttpClient::Handlers handlers;
+        handlers.onResponse = [&](const io::HttpResponse& r)
         {
-            a.status = r.status;
+            answer.status = r.status;
             return true;
         };
 
-        h.onData = [&](std::string_view chunk)
+        handlers.onData = [&](std::string_view chunk)
         {
-            a.body += chunk;
+            answer.body += chunk;
             return true;
         };
 
-        h.onDone = [&](const base::Error* e)
+        handlers.onDone = [&](const base::Error* e)
         {
             if (e)
             {
-                a.status = 0;
+                answer.status = 0;
             }
 
             loop.stop();
         };
 
-        auto call = http.send(std::move(request), std::move(h));
+        auto call = http.send(std::move(request), std::move(handlers));
         const auto callback = [&]
         {
             loop.stop();
@@ -78,29 +79,29 @@ public:
         const auto timer = loop.after(std::chrono::milliseconds(timeoutMs), callback);
         loop.run();
         loop.cancel(timer);
-        return a;
+        return answer;
     }
 
     // method, URL and body, with "Authorization: Bearer <token>" when a token is given
     static Answer run(const std::string& method, const std::string& url, const std::string& token,
                       const std::string& body = {}, const std::string& contentType = "application/json")
     {
-        io::HttpRequest r;
-        r.method = method;
-        r.url = url;
-        r.body = body;
+        io::HttpRequest request;
+        request.method = method;
+        request.url = url;
+        request.body = body;
 
         if (!contentType.empty())
         {
-            r.setHeader("Content-Type", contentType);
+            request.setHeader("Content-Type", contentType);
         }
 
         if (!token.empty())
         {
-            r.setHeader("Authorization", "Bearer " + token);
+            request.setHeader("Authorization", "Bearer " + token);
         }
 
-        return run(std::move(r));
+        return run(std::move(request));
     }
 };
 

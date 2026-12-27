@@ -26,52 +26,52 @@ bool ProductParser::channels(const base::Json& o, ProductPolicy* pp)
     for (const auto& [name, co] : o.object())
     {
         const std::string at = "/" + name;
-        ChannelTarget t;
-        const auto v = Parse::version(co["version"]);
+        ChannelTarget target;
+        const auto version = Parse::version(co["version"]);
 
-        if (!v)
+        if (!version)
         {
             return fail(at, "invalid version");
         }
 
-        t.version = *v;
-        t.rolloutPct = Parse::intOr(co["rollout_pct"], 100);
+        target.version = *version;
+        target.rolloutPct = Parse::intOr(co["rollout_pct"], 100);
 
-        if (t.rolloutPct < 0 || t.rolloutPct > 100)
+        if (target.rolloutPct < 0 || target.rolloutPct > 100)
         {
             return fail(at, "rollout_pct out of range");
         }
 
-        t.forceAfterHours = Parse::intOr(co["force_after_hours"], -1);
+        target.forceAfterHours = Parse::intOr(co["force_after_hours"], -1);
 
-        if (t.forceAfterHours < -1 || t.forceAfterHours > 24 * 365)
+        if (target.forceAfterHours < -1 || target.forceAfterHours > 24 * 365)
         {
             return fail(at, "force_after_hours out of range");
         }
 
         if (co.contains("install_at"))
         {
-            t.installAt = InstallSchedule::parseTime(co["install_at"].asString());
+            target.installAt = InstallSchedule::parseTime(co["install_at"].asString());
 
-            if (!t.installAt)
+            if (!target.installAt)
             {
                 return fail(at, "install_at must be a date and time like 2026-12-20T02:00 or 2026-12-20T02:00:00Z");
             }
         }
 
-        t.predownload = co["predownload"].asBool(false);
+        target.predownload = co["predownload"].asBool(false);
 
-        if (co.contains("next") && !(t.next = Parse::version(co["next"])))
+        if (co.contains("next") && !(target.next = Parse::version(co["next"])))
         {
             return fail(at, "invalid next");
         }
 
-        if (co.contains("previous") && !(t.previous = Parse::version(co["previous"])))
+        if (co.contains("previous") && !(target.previous = Parse::version(co["previous"])))
         {
             return fail(at, "invalid previous");
         }
 
-        pp->channels.emplace(name, t);
+        pp->channels.emplace(name, target);
     }
 
     return true;
@@ -81,14 +81,14 @@ bool ProductParser::recalled(const base::Json& a, ProductPolicy* pp)
 {
     for (const base::Json& r : a.array())
     {
-        const auto v = Parse::version(r);
+        const auto version = Parse::version(r);
 
-        if (!v)
+        if (!version)
         {
             return fail("", "invalid recalled version");
         }
 
-        pp->recalled.insert(v->withoutBuild().toString());
+        pp->recalled.insert(version->withoutBuild().toString());
     }
 
     return true;
@@ -104,14 +104,14 @@ bool ProductParser::schedules(const base::Json& o, ProductPolicy* pp)
         }
 
         std::string why;
-        const auto s = InstallSchedule::fromJson(so, &why);
+        const auto schedule = InstallSchedule::fromJson(so, &why);
 
-        if (!s)
+        if (!schedule)
         {
             return fail("/" + name, why);
         }
 
-        pp->schedules.emplace(name, *s);
+        pp->schedules.emplace(name, *schedule);
     }
 
     return true;
@@ -121,14 +121,14 @@ bool ProductParser::pins(const base::Json& o, ProductPolicy* pp)
 {
     for (const auto& [name, pv] : o.object())
     {
-        const auto v = Parse::version(pv);
+        const auto version = Parse::version(pv);
 
-        if (!v)
+        if (!version)
         {
             return fail("", "invalid pin '" + name + "'");
         }
 
-        pp->pins.emplace(name, *v);
+        pp->pins.emplace(name, *version);
     }
 
     return true;
@@ -140,14 +140,14 @@ bool ProductParser::overrides(const base::Json& o, ProductPolicy* pp)
     {
         for (const auto& [channel, cv] : chans.object())
         {
-            const auto v = Parse::version(cv);
+            const auto version = Parse::version(cv);
 
-            if (!v)
+            if (!version)
             {
                 return fail("", "invalid override " + platform + "/" + channel);
             }
 
-            pp->platformOverrides[platform].emplace(channel, *v);
+            pp->platformOverrides[platform].emplace(channel, *version);
         }
     }
 

@@ -86,8 +86,8 @@ std::string mergeDefaultAssociations(const std::string& file, const std::string&
 
         const auto attr = [](const base::XmlElement& e, const char* k)
         {
-            const std::string* v = e.attribute(k);
-            return v ? Text::readUtf8(*v) : std::string();
+            const std::string* attribute = e.attribute(k);
+            return attribute ? Text::readUtf8(*attribute) : std::string();
         };
 
         for (const base::XmlElement& e : old.children)
@@ -127,16 +127,16 @@ std::string mergeDefaultAssociations(const std::string& file, const std::string&
 // The extension's own default: only taken when no other program has it (a user's or another program's choice stays).
 OpOutcome claimExtension(OpEnv& env, const std::string& classes, const std::string& ext, const std::string& progId)
 {
-    Reg c;
+    Reg reg;
 
     std::string err;
-    if (!c.open(env, &err))
+    if (!reg.open(env, &err))
     {
         return OpOutcome::fail(err);
     }
 
     RegValue cur;
-    const bool had = c.get(classes + "\\" + ext, {}, &cur) && !cur.data.empty();
+    const bool had = reg.get(classes + "\\" + ext, {}, &cur) && !cur.data.empty();
     const std::string current = Text::readUtf8(cur.data);
     if (had && !Text::equalsIgnoreCase(current, progId))
     {
@@ -157,16 +157,16 @@ OpOutcome writePolicy(OpEnv& env, const std::string& ext, const std::string& pro
     const std::string file = env.sys.programData + "/" + AssocNames::appBase(env) + "/DefaultAssociations.xml";
     const std::string polKey = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System";
     const std::string polName = "DefaultAssociationsConfiguration";
-    Reg c;
+    Reg reg;
     std::string err;
 
-    if (!c.open(env, &err))
+    if (!reg.open(env, &err))
     {
         return OpOutcome::fail(err);
     }
 
     RegValue cur;
-    if (c.get(polKey, polName, &cur) && !cur.data.empty() &&
+    if (reg.get(polKey, polName, &cur) && !cur.data.empty() &&
         !Text::equalsIgnoreCase(Text::readUtf8(cur.data), winPath(file)))
     {
         return OpOutcome::fail("a default-associations policy is already configured (" + Text::readUtf8(cur.data) +
@@ -180,10 +180,10 @@ OpOutcome writePolicy(OpEnv& env, const std::string& ext, const std::string& pro
         return OpOutcome::fail(err);
     }
 
-    OpOutcome w = JournaledFile::write(env, op, file, merged, 0644);
-    if (!w.ok || w.crash)
+    OpOutcome outcome = JournaledFile::write(env, op, file, merged, 0644);
+    if (!outcome.ok || outcome.crash)
     {
-        return w;
+        return outcome;
     }
 
     OpOutcome out;
@@ -240,9 +240,9 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
         return out;
     }
 
-    if (OpOutcome o = claimExtension(env, classes, ext, progId); !o.ok || o.crash)
+    if (OpOutcome outcome = claimExtension(env, classes, ext, progId); !outcome.ok || outcome.crash)
     {
-        return o;
+        return outcome;
     }
 
     // listed under "Open with" (after the extension's own value: undo and uninstall run backwards, so the key that
@@ -279,9 +279,9 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
 
     if (policy)
     {
-        if (OpOutcome o = writePolicy(env, ext, progId); !o.ok || o.crash)
+        if (OpOutcome outcome = writePolicy(env, ext, progId); !outcome.ok || outcome.crash)
         {
-            return o;
+            return outcome;
         }
     }
     else if (a.flag("default"))
@@ -355,18 +355,19 @@ OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, co
         return OpOutcome::fail("RegisterFileAssoc: " + why);
     }
 
-    OpOutcome r = JournaledFile::write(env, "RegisterFileAssoc", apps, desktopEntry(env, a, command, desc, mime), 0644);
+    OpOutcome outcome =
+        JournaledFile::write(env, "RegisterFileAssoc", apps, desktopEntry(env, a, command, desc, mime), 0644);
 
-    if (!r.ok || r.crash)
+    if (!outcome.ok || outcome.crash)
     {
-        return r;
+        return outcome;
     }
 
-    r = JournaledFile::write(env, "RegisterFileAssoc", mimeXml, xml, 0644);
+    outcome = JournaledFile::write(env, "RegisterFileAssoc", mimeXml, xml, 0644);
 
-    if (!r.ok || r.crash)
+    if (!outcome.ok || outcome.crash)
     {
-        return r;
+        return outcome;
     }
 
     if (a.flag("default"))
@@ -532,11 +533,11 @@ using Warnings = std::vector<std::string>;
 // mimeapps.list: put back the previous default app, unless the user has chosen another one since.
 void replayMimeDefault(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool& crash)
 {
-    const Json m = parseObject(e.meta);
+    const Json object = parseObject(e.meta);
     OpOutcome out;
 
-    if (MimeApps::setDefault(env, "Uninstall", e.target, m["mime"].asString(), m["previous"].asString(),
-                             m["ours"].asString(), nullptr, &out))
+    if (MimeApps::setDefault(env, "Uninstall", e.target, object["mime"].asString(), object["previous"].asString(),
+                             object["ours"].asString(), nullptr, &out))
     {
         return;
     }
@@ -547,17 +548,17 @@ void replayMimeDefault(OpEnv& env, const InstallLogEntry& e, Warnings& warnings,
     }
     else
     {
-        warnings.push_back("could not restore the default app for " + m["mime"].asString() + ": " + out.error);
+        warnings.push_back("could not restore the default app for " + object["mime"].asString() + ": " + out.error);
     }
 }
 
 // LaunchServices: put back the previous default app, unless another one was chosen since.
 void replayLsDefault(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool& crash)
 {
-    const Json m = parseObject(e.meta);
-    const std::string root = m["root"].asString();
-    const std::string ours = m["bundle"].asString();
-    const std::string prev = m["previous"].asString();
+    const Json object = parseObject(e.meta);
+    const std::string root = object["root"].asString();
+    const std::string ours = object["bundle"].asString();
+    const std::string prev = object["previous"].asString();
 
     if (prev.empty() || LaunchServices::defaultHandler(root, e.target) != ours)
     {

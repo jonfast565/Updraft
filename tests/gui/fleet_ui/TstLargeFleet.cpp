@@ -24,124 +24,124 @@ class TstLargeFleet : public QObject
 public:
     void whatARefreshCosts()
     {
-        LargeFleetWorld w;
+        LargeFleetWorld world;
         const auto what = [&]
         {
-            emit w.client.machinesChanged();
+            emit world.client.machinesChanged();
         };
 
-        CHECK(w.cost("machines come, nothing else", what) <= 1);
+        CHECK(world.cost("machines come, nothing else", what) <= 1);
         const auto commandsCome = [&]
         {
-            emit w.client.commandsChanged();
+            emit world.client.commandsChanged();
         };
 
-        CHECK(w.cost("commands come, nothing else", commandsCome) <= 1);
-        w.desk()->setPlace(ConsoleDesk::Machines);
-        w.rest();
+        CHECK(world.cost("commands come, nothing else", commandsCome) <= 1);
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.rest();
         const auto machinesCome = [&]
         {
-            emit w.client.machinesChanged();
+            emit world.client.machinesChanged();
         };
 
-        CHECK(w.cost("machines come, on Machines", machinesCome) <= 1);
-        w.desk()->setPlace(ConsoleDesk::Scripts);
-        w.rest();
+        CHECK(world.cost("machines come, on Machines", machinesCome) <= 1);
+        world.desk()->setPlace(ConsoleDesk::Scripts);
+        world.rest();
         const auto machinesComeOnScripts = [&]
         {
-            emit w.client.machinesChanged();
+            emit world.client.machinesChanged();
         };
 
-        CHECK(w.cost("machines come, on Scripts", machinesComeOnScripts) <= 1);
+        CHECK(world.cost("machines come, on Scripts", machinesComeOnScripts) <= 1);
         const auto refreshAll = [&]
         {
-            w.client.refresh();
-            w.rest();
+            world.client.refresh();
+            world.rest();
         };
 
-        CHECK(w.cost("all four lists, asked for", refreshAll) <= 4);
+        CHECK(world.cost("all four lists, asked for", refreshAll) <= 4);
     }
 
     void whatAPersonDoesCosts()
     {
-        LargeFleetWorld w;
-        w.desk()->setPlace(ConsoleDesk::Machines);
-        w.rest();
-        auto* m = w.machines();
+        LargeFleetWorld world;
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.rest();
+        auto* machines = world.machines();
         const auto what = [&]
         {
-            m->setSearch("h");
+            machines->setSearch("h");
         };
 
-        CHECK(w.cost("search: one letter", what) == 0);
+        CHECK(world.cost("search: one letter", what) == 0);
         const auto searchBothWords = [&]
         {
-            m->setSearch("99 Host");
+            machines->setSearch("99 Host");
         };
 
-        CHECK(w.cost("search: a name",
-                     searchBothWords) == 0); // both words, in any order
-        CHECK(m->list()->count() == 19);
+        CHECK(world.cost("search: a name",
+                         searchBothWords) == 0); // both words, in any order
+        CHECK(machines->list()->count() == 19);
         const auto clearSearch = [&]
         {
-            m->setSearch({});
+            machines->setSearch({});
         };
 
-        CHECK(w.cost("search: cleared", clearSearch) == 0);
+        CHECK(world.cost("search: cleared", clearSearch) == 0);
         const auto chooseAll = [&]
         {
-            m->list()->chooseAll();
+            machines->list()->chooseAll();
         };
 
-        CHECK(w.cost("select all", chooseAll) == 0);
-        CHECK(m->chosen() == LargeFleet::kMachines);
+        CHECK(world.cost("select all", chooseAll) == 0);
+        CHECK(machines->chosen() == LargeFleet::kMachines);
         const auto machinesComeSelected = [&]
         {
-            emit w.client.machinesChanged();
+            emit world.client.machinesChanged();
         };
 
-        CHECK(w.cost("machines come, all selected", machinesComeSelected) <= 1);
+        CHECK(world.cost("machines come, all selected", machinesComeSelected) <= 1);
         const auto chooseNone = [&]
         {
-            m->list()->clear();
+            machines->list()->clear();
         };
 
-        w.cost("select none", chooseNone);
+        world.cost("select none", chooseNone);
         const auto sortByCompliance = [&]
         {
-            m->sortBy(MachinesDesk::Compliance);
+            machines->sortBy(MachinesDesk::Compliance);
         };
 
-        CHECK(w.cost("sort", sortByCompliance) == 0);
+        CHECK(world.cost("sort", sortByCompliance) == 0);
     }
 
     // The arrows go on from the selected row, also from one that is scrolled out of view and so has no item.
     void theKeysGoOnFromTheSelectedRow()
     {
-        LargeFleetWorld w;
-        w.desk()->showCommands();
-        auto* c = w.desk()->rollouts()->commands();
+        LargeFleetWorld world;
+        world.desk()->showCommands();
+        auto* commands = world.desk()->rollouts()->commands();
         const auto row = [&]
         {
-            return c->list()->rowOf(c->chosen());
+            return commands->list()->rowOf(commands->chosen());
         };
 
-        QQuickItem* list = QuickLook::item(w.made->window(), "commands");
+        QQuickItem* list = QuickLook::item(world.made->window(), "commands");
         REQUIRE(list);
         list->forceActiveFocus(Qt::TabFocusReason);
         const auto key = [&](Qt::Key k)
         {
-            QTest::keyClick(w.made->window(), k);
+            QTest::keyClick(world.made->window(), k);
             QuickLook::settle();
             return row();
         };
 
-        c->choose(c->list()->rows()[80].value("key").toString());
+        commands->choose(commands->list()->rows()[80].value("key").toString());
         list->setProperty("contentY", 0);
         QuickLook::settle();
-        REQUIRE(!QuickLook::item(w.made->window(), "row-" + c->chosen()));
+        REQUIRE(!QuickLook::item(world.made->window(), "row-" + commands->chosen()));
         CHECK(key(Qt::Key_Down) == 81);
-        CHECK(QuickLook::item(w.made->window(), "row-" + c->chosen())); // and it is in view
+        CHECK(QuickLook::item(world.made->window(), "row-" + commands->chosen())); // and it is in view
         CHECK(key(Qt::Key_End) == LargeFleet::kCommands - 1);
         CHECK(key(Qt::Key_Down) == LargeFleet::kCommands - 1);
         const int up = key(Qt::Key_PageUp);
@@ -154,28 +154,28 @@ public:
     // again.
     void oneMachineIsNotAskedAboutAgainAndAgain()
     {
-        LargeFleetWorld w;
-        w.desk()->setPlace(ConsoleDesk::Machines);
-        w.rest();
-        auto* m = w.machines();
-        w.details = 0;
+        LargeFleetWorld world;
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.rest();
+        auto* machines = world.machines();
+        world.details = 0;
 
         for (int i = 0; i < 20; ++i)
         {
-            m->list()->step(1, false);
+            machines->list()->step(1, false);
         }
 
-        w.rest();
-        const int stepping = w.details;
-        w.details = 0;
+        world.rest();
+        const int stepping = world.details;
+        world.details = 0;
 
         for (int i = 0; i < 3; ++i)
         {
-            emit w.client.machinesChanged();
-            w.rest();
+            emit world.client.machinesChanged();
+            world.rest();
         }
 
-        const int again = w.details;
+        const int again = world.details;
 
         if (qEnvironmentVariableIsSet("UPDRAFT_TIMES"))
         {
@@ -190,36 +190,36 @@ public:
     // asking.
     void whatIsOldIsAskedForAgain()
     {
-        LargeFleetWorld w;
-        auto* m = w.machines();
-        m->find("disk.free < 10 GB", true);
-        UPDRAFT_TRY_COMPARE(m->list()->count(), 1, 10000);
-        m->list()->choose(QString::fromStdString(LargeFleet::id(3)));
-        UPDRAFT_TRY(m->detail()->known(), 10000);
-        w.down = true;
-        w.client.refresh();
-        m->again();
-        m->detail()->ask();
-        UPDRAFT_TRY((m->stale() && !m->detail()->stale().isEmpty()), 10000);
-        w.rest();
-        w.down = false;
-        w.client.refresh();
-        UPDRAFT_TRY(!m->stale(), 10000);
-        UPDRAFT_TRY(m->detail()->stale().isEmpty(), 10000);
-        UPDRAFT_COMPARE(m->found(), QString("Holds for 1 machine"));
-        UPDRAFT_COMPARE(m->chosen(), 1);
+        LargeFleetWorld world;
+        auto* machines = world.machines();
+        machines->find("disk.free < 10 GB", true);
+        UPDRAFT_TRY_COMPARE(machines->list()->count(), 1, 10000);
+        machines->list()->choose(QString::fromStdString(LargeFleet::id(3)));
+        UPDRAFT_TRY(machines->detail()->known(), 10000);
+        world.down = true;
+        world.client.refresh();
+        machines->again();
+        machines->detail()->ask();
+        UPDRAFT_TRY((machines->stale() && !machines->detail()->stale().isEmpty()), 10000);
+        world.rest();
+        world.down = false;
+        world.client.refresh();
+        UPDRAFT_TRY(!machines->stale(), 10000);
+        UPDRAFT_TRY(machines->detail()->stale().isEmpty(), 10000);
+        UPDRAFT_COMPARE(machines->found(), QString("Holds for 1 machine"));
+        UPDRAFT_COMPARE(machines->chosen(), 1);
     }
 
     // Before the first answer, and without one, the overview and the commands don't look like an empty fleet's.
     void nothingKnownIsNotAnEmptyFleet()
     {
-        LargeFleetWorld w;
+        LargeFleetWorld world;
         QtFleetClient client;
         ConsoleCore core{ &client };
         FleetWindow made{ &core };
         made.show();
-        w.down = true;
-        const QUrl url(QStringLiteral("http://127.0.0.1:%1").arg(w.server.port()));
+        world.down = true;
+        const QUrl url(QStringLiteral("http://127.0.0.1:%1").arg(world.server.port()));
         REQUIRE(client.setServer(url, "admin").isEmpty());
         core.session()->useSharedToken(url, "admin");
         auto* commands = made.desk()->rollouts()->commands();
@@ -236,108 +236,108 @@ public:
         QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::item(made.window(), "noCommands")->property("title").toString(),
                         QString("The commands can't be loaded"));
-        w.down = false;
+        world.down = false;
         client.refresh();
         UPDRAFT_TRY_COMPARE(commands->state(), int(CommandsDesk::Shown), 20000);
     }
 
     void whoGetsItCosts()
     {
-        LargeFleetWorld w;
-        TargetModel t;
-        t.setMachines(w.client.machines());
-        t.setKind(TargetModel::Chosen);
+        LargeFleetWorld world;
+        TargetModel model;
+        model.setMachines(world.client.machines());
+        model.setKind(TargetModel::Chosen);
         const auto what = [&]
         {
-            t.tickShown();
+            model.tickShown();
         };
 
-        w.cost("send: tick all", what);
-        CHECK(t.ticked() == LargeFleet::kMachines);
+        world.cost("send: tick all", what);
+        CHECK(model.ticked() == LargeFleet::kMachines);
         const auto searchLetter = [&]
         {
-            t.setSearch("h");
+            model.setSearch("h");
         };
 
-        w.cost("send: a letter", searchLetter);
+        world.cost("send: a letter", searchLetter);
         const auto machinesCome = [&]
         {
-            t.setMachines(w.client.machines());
+            model.setMachines(world.client.machines());
         };
 
-        w.cost("send: machines come", machinesCome);
+        world.cost("send: machines come", machinesCome);
         const auto untickAll = [&]
         {
-            t.tickShown();
+            model.tickShown();
         };
 
-        w.cost("send: untick all", untickAll);
-        CHECK(t.ticked() == 0);
+        world.cost("send: untick all", untickAll);
+        CHECK(model.ticked() == 0);
     }
 
     void otherRulesAreAskedAbout()
     {
-        LargeFleetWorld w;
-        w.desk()->setPlace(ConsoleDesk::Machines);
-        w.machines()->list()->step(1, false);
-        w.rest();
-        w.details = 0;
-        emit w.client.complianceChanged(); // asks for the rules
-        w.rest();
-        CHECK(w.details == 0); // the same ones
+        LargeFleetWorld world;
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.machines()->list()->step(1, false);
+        world.rest();
+        world.details = 0;
+        emit world.client.complianceChanged(); // asks for the rules
+        world.rest();
+        CHECK(world.details == 0); // the same ones
 
         {
-            const std::lock_guard l(w.server.mutex());
-            w.answers["/admin/rules"] = R"({"rules":[{"id":"disk","title":"Disk"}]})";
+            const std::lock_guard guard(world.server.mutex());
+            world.answers["/admin/rules"] = R"({"rules":[{"id":"disk","title":"Disk"}]})";
         }
 
-        emit w.client.complianceChanged(); // asks for the rules
-        UPDRAFT_TRY(w.details > 0, 10000);
+        emit world.client.complianceChanged(); // asks for the rules
+        UPDRAFT_TRY(world.details > 0, 10000);
     }
 
     // Whoever is in a named group and named as well counts once; a machine nobody knows any more still counts as one
     // that was asked.
     void howManyACommandIsFor()
     {
-        LargeFleetWorld w;
-        const auto n = [&](const char* id, const char* targets)
+        LargeFleetWorld world;
+        const auto one = [&](const char* id, const char* targets)
         {
-            return w.core.resultsDesk()->targeted(
+            return world.core.resultsDesk()->targeted(
                 { { "id", id }, { "targets", QJsonDocument::fromJson(targets).object() } });
         };
 
-        CHECK(n("a", R"({"all":true})") == LargeFleet::kMachines);
-        CHECK(n("b", R"({"host_groups":["group1"]})") == 84);
+        CHECK(one("a", R"({"all":true})") == LargeFleet::kMachines);
+        CHECK(one("b", R"({"host_groups":["group1"]})") == 84);
         CHECK(
-            n("c",
-              R"({"host_groups":["group1"],"machines":["00000000000000000000000000000002","00000000000000000000000000000001"]})") ==
+            one("c",
+                R"({"host_groups":["group1"],"machines":["00000000000000000000000000000002","00000000000000000000000000000001"]})") ==
             85);
-        CHECK(n("d", R"({"machines":["ffffffffffffffffffffffffffffffff"]})") == 1);
-        CHECK(n("e", R"({})") == 0);
+        CHECK(one("d", R"({"machines":["ffffffffffffffffffffffffffffffff"]})") == 1);
+        CHECK(one("e", R"({})") == 0);
     }
 
     // Hints while an answer is on its way bring no second question; one that took long is followed by a pause.
     void aDearAnswerIsWaitedFor()
     {
         QtFleetClient client;
-        LiveTimer t(&client);
-        t.setInterval(20);
+        LiveTimer timer(&client);
+        timer.setInterval(20);
         int ticks = 0;
         const auto onTimeout = [&]
         {
             ++ticks;
         };
 
-        QObject::connect(&t, &LiveTimer::timeout, &t, onTimeout);
-        t.start();
+        QObject::connect(&timer, &LiveTimer::timeout, &timer, onTimeout);
+        timer.start();
         UPDRAFT_TRY(ticks > 1, 5000); // without a line it goes by the interval, whatever is on its way
-        t.asked();
+        timer.asked();
         test::Wait::wait(30);
-        t.answered();
+        timer.answered();
         const int then = ticks;
         UPDRAFT_TRY(ticks > then, 5000);
-        t.stop();
-        CHECK(!t.isActive());
+        timer.stop();
+        CHECK(!timer.isActive());
     }
 
     void howLongItTakesToShow()
@@ -351,15 +351,15 @@ public:
         ConsoleCore core{ &client };
         for (const char* name : { "window made, first", "window made, again" })
         {
-            QElapsedTimer t;
-            t.start();
+            QElapsedTimer timer;
+            timer.start();
             FleetWindow made{ &core };
-            const auto built = t.elapsed();
+            const auto built = timer.elapsed();
             made.show();
             UPDRAFT_TRY(made.window()->isExposed(), 5000);
             made.window()->grabWindow();
             std::printf("%-34s %6lld ms, drawn %lld ms\n", name, static_cast<long long>(built),
-                        static_cast<long long>(t.elapsed()));
+                        static_cast<long long>(timer.elapsed()));
         }
     }
 };

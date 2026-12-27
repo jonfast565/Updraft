@@ -58,14 +58,14 @@ Compiler::Words Compiler::tokenize(const std::string& line, std::string* error)
 
 base::Json Compiler::object(std::initializer_list<std::pair<const char*, base::Json>> entries)
 {
-    base::Json::Object o;
+    base::Json::Object object;
 
     for (const auto& [k, v] : entries)
     {
-        o[k] = v;
+        object[k] = v;
     }
 
-    return base::Json(std::move(o));
+    return base::Json(std::move(object));
 }
 
 CompileResult Compiler::run()
@@ -95,32 +95,32 @@ CompileResult Compiler::run()
     }
 
     finish();
-    CompileResult r;
-    r.diagnostics = diags;
+    CompileResult result;
+    result.diagnostics = diags;
 
     if (!hasErrors(diags))
     {
-        r.program = prog;
+        result.program = prog;
     }
 
-    return r;
+    return result;
 }
 
 bool Compiler::checkString(const Line& l, const Word& t, const std::string& s)
 {
-    std::string e;
+    std::string text;
 
     const auto onVar = [&](const std::string& n)
     {
         return varKnown(n);
     };
 
-    if (Strings::validateInterpolation(s, onVar, &e))
+    if (Strings::validateInterpolation(s, onVar, &text))
     {
         return true;
     }
 
-    err(l, t, e);
+    err(l, t, text);
     return false;
 }
 
@@ -148,29 +148,29 @@ void Compiler::prescan()
 {
     for (const Line& l : lines)
     {
-        const Words t = tokenize(l.text);
+        const Words words = tokenize(l.text);
 
-        if (t.empty())
+        if (words.empty())
         {
             continue;
         }
 
-        const std::string c = T::lower(t[0].text);
-        if (c == "function" && t.size() >= 2)
+        const std::string lower = T::lower(words[0].text);
+        if (lower == "function" && words.size() >= 2)
         {
-            declareFunction(l, t[1]);
+            declareFunction(l, words[1]);
         }
-        else if (c == "langstring" && t.size() >= 2)
+        else if (lower == "langstring" && words.size() >= 2)
         {
-            declareVar(l, t[1], "invalid LangString name '%1'");
+            declareVar(l, words[1], "invalid LangString name '%1'");
         }
-        else if (c == "var")
+        else if (lower == "var")
         {
-            for (std::size_t i = 1; i < t.size(); ++i)
+            for (std::size_t i = 1; i < words.size(); ++i)
             {
-                if (!T::ieq(t[i].text, "/GLOBAL"))
+                if (!T::ieq(words[i].text, "/GLOBAL"))
                 {
-                    declareVar(l, t[i], "invalid variable name '%1'");
+                    declareVar(l, words[i], "invalid variable name '%1'");
                 }
             }
         }
@@ -191,18 +191,18 @@ void Compiler::declareFunction(const Line& l, const Word& n)
 
 void Compiler::declareVar(const Line& l, const Word& w, const char* invalid)
 {
-    const std::string u = T::upper(w.text);
-    if (!Names::upperIdent(u))
+    const std::string upper = T::upper(w.text);
+    if (!Names::upperIdent(upper))
     {
         err(l, w, T::fmt(invalid, { w.text }));
     }
-    else if (Names::builtin(u) || Names::isRegister(u))
+    else if (Names::builtin(upper) || Names::isRegister(upper))
     {
         err(l, w, T::fmt("'%1' is a built-in variable", { w.text }));
     }
     else
     {
-        addVar(u);
+        addVar(upper);
     }
 }
 
@@ -210,14 +210,14 @@ void Compiler::closeBlock(const Line* l)
 {
     if (!frames.empty())
     {
-        const Frame& f = frames.back();
+        const Frame& frame = frames.back();
         diag(lines.empty() ? Line{} : (l ? *l : lines.back()), 1,
              T::fmt("unclosed ${%1} (opened at line %2)",
              {
-                 f.kind == Frame::If      ? "If"
-                 : f.kind == Frame::While ? "While"
-                                          : "ForEach",
-                 T::num(f.line)
+                 frame.kind == Frame::If      ? "If"
+                 : frame.kind == Frame::While ? "While"
+                                              : "ForEach",
+                 T::num(frame.line)
              }));
         frames.clear();
     }
@@ -385,16 +385,16 @@ void Compiler::requiresDirective(const Line& l, const Words& t)
         }
     };
 
-    const auto h = kinds.find(r.kind);
+    const auto found = kinds.find(r.kind);
 
-    if (h == kinds.end())
+    if (found == kinds.end())
     {
         err(l, t[1],
             T::fmt("Requires: unknown kind '%1' (os, diskspace, memory, runtime, command, check)", { t[1].text }));
         return;
     }
 
-    if ((this->*h->second)(l, t, pos, &r))
+    if ((this->*found->second)(l, t, pos, &r))
     {
         prog.requirements.push_back(r);
     }
@@ -418,23 +418,23 @@ bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, st
             return false;
         }
 
-        const Word& v = t[++i];
+        const Word& word = t[++i];
 
         if (fl == "/dir" && r->kind == "diskspace")
         {
-            r->dir = v.text;
+            r->dir = word.text;
         }
         else if (fl == "/installer" && r->kind == "runtime")
         {
-            r->installer = v.text;
+            r->installer = word.text;
         }
         else if (fl == "/args" && r->kind == "runtime")
         {
-            r->installerArgs = v.text;
+            r->installerArgs = word.text;
         }
         else if (fl == "/detect" && (r->kind == "runtime" || r->kind == "command"))
         {
-            r->detect = v.text;
+            r->detect = word.text;
         }
         else
         {
@@ -442,9 +442,9 @@ bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, st
             return false;
         }
 
-        if (fl != "/dir" && fl != "/args" && Strings::hasVariables(v.text))
+        if (fl != "/dir" && fl != "/args" && Strings::hasVariables(word.text))
         {
-            err(l, v, T::fmt("Requires %1 must be literal", { fl }));
+            err(l, word, T::fmt("Requires %1 must be literal", { fl }));
             return false;
         }
     }
@@ -491,12 +491,12 @@ bool Compiler::requiredBytes(const Line& l, const std::vector<std::string>& pos,
         return false;
     }
 
-    const std::string& s = pos[0];
-    const std::size_t numberEnd = s.find_first_not_of("0123456789.");
-    const std::string number = s.substr(0, numberEnd);
+    const std::string& one = pos[0];
+    const std::size_t numberEnd = one.find_first_not_of("0123456789.");
+    const std::string number = one.substr(0, numberEnd);
     const std::size_t unitAt =
-        numberEnd == std::string::npos ? s.size() : s.find_first_not_of(" \t\n\v\f\r", numberEnd);
-    const std::string unit = T::upper(unitAt == std::string::npos ? std::string() : s.substr(unitAt));
+        numberEnd == std::string::npos ? one.size() : one.find_first_not_of(" \t\n\v\f\r", numberEnd);
+    const std::string unit = T::upper(unitAt == std::string::npos ? std::string() : one.substr(unitAt));
     const double mult = unit == "TB" ? 1e12 : unit == "GB" ? 1e9 : unit == "MB" ? 1e6 : unit == "KB" ? 1e3 : 1;
     const double bytes = std::strtod(number.c_str(), nullptr) * mult; // saturates, as the conversion did on arm64
     r->args =
@@ -705,22 +705,22 @@ bool Compiler::activationFlags(const Line& l, const Words& t, ActivationIR* a, s
             return false;
         }
 
-        const Word& v = t[++i];
+        const Word& word = t[++i];
 
-        if (Strings::hasVariables(v.text))
+        if (Strings::hasVariables(word.text))
         {
-            err(l, v, T::fmt("Activation %1 must be literal", { fl }));
+            err(l, word, T::fmt("Activation %1 must be literal", { fl }));
             return false;
         }
 
-        const FlagResult r = activationFlag(l, fl, v, a);
+        const FlagResult result = activationFlag(l, fl, word, a);
 
-        if (r == FlagResult::Unknown)
+        if (result == FlagResult::Unknown)
         {
             err(l, t[i - 1], T::fmt("unknown Activation flag '%1'", { t[i - 1].text }));
         }
 
-        if (r != FlagResult::Ok)
+        if (result != FlagResult::Ok)
         {
             return false;
         }
@@ -779,50 +779,51 @@ Compiler::FlagResult Compiler::activationFlag(const Line& l, const std::string& 
 
 bool Compiler::allowedUrl(const std::string& text)
 {
-    const auto u = base::Url::parse(text);
+    const auto url = base::Url::parse(text);
 
-    if (!u || u->host().empty())
+    if (!url || url->host().empty())
     {
         return false;
     }
 
-    const bool local = u->host() == "localhost" || u->host() == "127.0.0.1";
-    return u->scheme() == "https" || (u->scheme() == "http" && local);
+    const bool local = url->host() == "localhost" || url->host() == "127.0.0.1";
+    return url->scheme() == "https" || (url->scheme() == "http" && local);
 }
 
 bool Compiler::deactivateAuto(const Line& l, const std::string& activateUrl, ActivationIR* a)
 {
-    const auto u = base::Url::parse(activateUrl);
+    const auto url = base::Url::parse(activateUrl);
 
-    if (!u || !u->path().ends_with("/activate"))
+    if (!url || !url->path().ends_with("/activate"))
     {
         err(l, "/deactivate auto needs an activation URL ending in /activate; give the URL instead");
         return false;
     }
 
-    const std::string text = u->toString();
-    std::string tail = u->path();
+    const std::string text = url->toString();
+    std::string tail = url->path();
 
-    if (u->hasQuery())
+    if (url->hasQuery())
     {
-        tail += '?' + u->query();
+        tail += '?' + url->query();
     }
 
-    if (u->hasFragment())
+    if (url->hasFragment())
     {
-        tail += '#' + u->fragment();
+        tail += '#' + url->fragment();
     }
 
     const std::string head = text.substr(0, text.size() - tail.size());
-    a->deactivateUrl = head + u->path().substr(0, u->path().size() - 8) + "deactivate" + tail.substr(u->path().size());
+    a->deactivateUrl =
+        head + url->path().substr(0, url->path().size() - 8) + "deactivate" + tail.substr(url->path().size());
     return true;
 }
 
 void Compiler::checkActivation()
 {
-    const ActivationIR& a = prog.activation;
+    const ActivationIR& activation = prog.activation;
 
-    if (!a.enabled())
+    if (!activation.enabled())
     {
         return;
     }
@@ -834,27 +835,27 @@ void Compiler::checkActivation()
 
     for (const PageIR& p : prog.pages)
     {
-        if (p.type != "custom" || !T::ieq(p.id, a.page))
+        if (p.type != "custom" || !T::ieq(p.id, activation.page))
         {
             continue;
         }
 
         for (const FieldIR& f : p.fields)
         {
-            if (f.var != a.keyVar)
+            if (f.var != activation.keyVar)
             {
                 continue;
             }
 
             if (f.kind != "text")
             {
-                fail(T::fmt("Activation /key %1 must be a text field", { a.keyVar }));
+                fail(T::fmt("Activation /key %1 must be a text field", { activation.keyVar }));
             }
             else if (!f.showIf.empty())
             {
-                fail(T::fmt("Activation /key %1 cannot depend on /if", { a.keyVar }));
+                fail(T::fmt("Activation /key %1 cannot depend on /if", { activation.keyVar }));
             }
-            else if (T::has(a.outVars, a.keyVar))
+            else if (T::has(activation.outVars, activation.keyVar))
             {
                 fail("Activation /out cannot overwrite the key");
             }
@@ -862,11 +863,11 @@ void Compiler::checkActivation()
             return;
         }
 
-        fail(T::fmt("Activation: page '%1' has no field %2", { a.page, a.keyVar }));
+        fail(T::fmt("Activation: page '%1' has no field %2", { activation.page, activation.keyVar }));
         return;
     }
 
-    fail(T::fmt("Activation: no custom page '%1'", { a.page }));
+    fail(T::fmt("Activation: no custom page '%1'", { activation.page }));
 }
 
 void Compiler::checkValidator(const ValidatorUse& v)
@@ -901,10 +902,10 @@ void Compiler::checkValidator(const ValidatorUse& v)
     std::set<int> seen{ root };
     while (!todo.empty())
     {
-        const int f = todo.back();
+        const int last = todo.back();
         todo.pop_back();
 
-        for (const Instr& in : prog.functions[std::size_t(f)].code)
+        for (const Instr& in : prog.functions[std::size_t(last)].code)
         {
             if (in.op == "Call")
             {
@@ -993,15 +994,15 @@ bool Compiler::labelDefinition(const Line& l, const Words& toks)
         return true;
     }
 
-    const std::string n = base::Text::lower(name);
+    const std::string lower = base::Text::lower(name);
 
-    if (labels.count(n))
+    if (labels.count(lower))
     {
         err(l, toks[0], T::fmt("label '%1' defined twice", { name }));
         return true;
     }
 
-    labels[n] = ip();
+    labels[lower] = ip();
     return true;
 }
 
@@ -1012,15 +1013,15 @@ std::string Compiler::platformSuffix(std::string* cmd)
     for (const char* os : { "windows", "macos", "linux", "haiku" })
     {
         const std::string suf = std::string(".") + os;
-        const std::u16string u = base::Text::toUtf16(*cmd);
+        const std::u16string wide = base::Text::toUtf16(*cmd);
 
-        if (u.size() <= suf.size() || !T::ieq(base::Text::fromUtf16(u.substr(u.size() - suf.size())), suf))
+        if (wide.size() <= suf.size() || !T::ieq(base::Text::fromUtf16(wide.substr(wide.size() - suf.size())), suf))
         {
             continue;
         }
 
         suffixOs = os;
-        *cmd = base::Text::fromUtf16(u.substr(0, u.size() - suf.size()));
+        *cmd = base::Text::fromUtf16(wide.substr(0, wide.size() - suf.size()));
     }
 
     return suffixOs;
@@ -1113,15 +1114,15 @@ bool Compiler::controlCommand(const Line& l, const Words& toks, const std::strin
             return true;
         }
 
-        const int f = prog.functionIndex(toks[1].text);
+        const int functionIndex = prog.functionIndex(toks[1].text);
 
-        if (f < 0)
+        if (functionIndex < 0)
         {
             err(l, toks[1], T::fmt("undefined function '%1'", { toks[1].text }));
             return true;
         }
 
-        put(instr("Call", f), l);
+        put(instr("Call", functionIndex), l);
     }
     else if (lc == "return" || lc == "quit")
     {
@@ -1141,14 +1142,14 @@ bool Compiler::controlCommand(const Line& l, const Words& toks, const std::strin
             return true;
         }
 
-        Instr i = instr("Abort");
+        Instr currentInstr = instr("Abort");
 
         if (toks.size() == 2 && checkString(l, toks[1], toks[1].text))
         {
-            i.args.push_back(toks[1].text);
+            currentInstr.args.push_back(toks[1].text);
         }
 
-        put(i, l);
+        put(currentInstr, l);
     }
     else
     {
@@ -1244,9 +1245,9 @@ void Compiler::header(const Line& l, Words t, const std::string& lc, const std::
         }
     };
 
-    if (const auto h = handlers.find(lc); h != handlers.end())
+    if (const auto found = handlers.find(lc); found != handlers.end())
     {
-        (this->*h->second)(l, t, lc, suffixOs);
+        (this->*found->second)(l, t, lc, suffixOs);
         return;
     }
 
@@ -1328,15 +1329,15 @@ void Compiler::headerExecLevel(const Line& l, Words& t, const std::string&, cons
         return;
     }
 
-    const std::string v = T::lower(t[1].text);
+    const std::string lower = T::lower(t[1].text);
 
-    if (v != "admin" && v != "user")
+    if (lower != "admin" && lower != "user")
     {
         err(l, t[1], "RequestExecutionLevel must be 'admin' or 'user'");
         return;
     }
 
-    prog.execLevel = v;
+    prog.execLevel = lower;
 }
 
 void Compiler::headerWizardArt(const Line& l, Words& t, const std::string& lc, const std::string& suffixOs)
@@ -1745,8 +1746,8 @@ bool Compiler::fieldFlags(const Line& l, const Words& t, FieldIR* f, Words* pos)
         else if (fl == "/if" && hasValue)
         {
             // shown only while a checkbox above it on this page is ticked
-            const Word& v = t[++i];
-            const std::string ctl = T::upper(v.text);
+            const Word& word = t[++i];
+            const std::string ctl = T::upper(word.text);
 
             const auto hasVar = [&](const FieldIR& o)
             {
@@ -1756,7 +1757,7 @@ bool Compiler::fieldFlags(const Line& l, const Words& t, FieldIR* f, Words* pos)
             const auto it = std::find_if(curPage.fields.begin(), curPage.fields.end(), hasVar);
             if (it == curPage.fields.end() || it->kind != "check")
             {
-                err(l, v, T::fmt("/if needs a check field earlier on this page, not '%1'", { v.text }));
+                err(l, word, T::fmt("/if needs a check field earlier on this page, not '%1'", { word.text }));
                 return false;
             }
 
@@ -1764,25 +1765,25 @@ bool Compiler::fieldFlags(const Line& l, const Words& t, FieldIR* f, Words* pos)
         }
         else if ((fl == "/pattern" || fl == "/options") && hasValue)
         {
-            const Word& v = t[++i];
+            const Word& word = t[++i];
 
-            if (!checkString(l, v, v.text))
+            if (!checkString(l, word, word.text))
             {
                 return false;
             }
 
             if (fl == "/options")
             {
-                f->options = T::splitNonEmpty(v.text, '|');
+                f->options = T::splitNonEmpty(word.text, '|');
             }
-            else if (!base::Regex::compile(v.text))
+            else if (!base::Regex::compile(word.text))
             {
-                err(l, v, T::fmt("invalid regular expression '%1'", { v.text }));
+                err(l, word, T::fmt("invalid regular expression '%1'", { word.text }));
                 return false;
             }
             else
             {
-                f->pattern = v.text;
+                f->pattern = word.text;
             }
         }
         else
@@ -1814,12 +1815,12 @@ void Compiler::beginSection(const Line& l, const Words& t)
             continue;
         }
 
-        const std::string f = T::lower(t[i].text);
-        if (f == "/o")
+        const std::string lower = T::lower(t[i].text);
+        if (lower == "/o")
         {
             curSection.optional = true;
         }
-        else if (f == "/required")
+        else if (lower == "/required")
         {
             curSection.required = true;
         }
@@ -1882,28 +1883,29 @@ void Compiler::beginFunction(const Line& l, const Words& t)
         return;
     }
 
-    const std::string& n = t[1].text;
+    const std::string& text = t[1].text;
 
-    if (!Names::ascii(n, false, "_.", "_."))
+    if (!Names::ascii(text, false, "_.", "_."))
     {
-        err(l, t[1], T::fmt("invalid function name '%1'", { n }));
+        err(l, t[1], T::fmt("invalid function name '%1'", { text }));
     }
 
-    const bool undo = n.size() >= 3 && (n[0] | 0x20) == 'u' && (n[1] | 0x20) == 'n' && n[2] == '.'; // "un." in any case
-    if ((n.starts_with('.') || undo) && !T::hasIgnoreCase(ScriptWords::callbacks(), n))
+    const bool undo =
+        text.size() >= 3 && (text[0] | 0x20) == 'u' && (text[1] | 0x20) == 'n' && text[2] == '.'; // "un." in any case
+    if ((text.starts_with('.') || undo) && !T::hasIgnoreCase(ScriptWords::callbacks(), text))
     {
         // un.<section id>: runs when Modify removes that section (checked in finish(), sections may come later)
-        if (undo && n.size() > 3)
+        if (undo && text.size() > 3)
         {
-            sectionUndoFns.push_back({ n, l.file, l.line, t[1].col + l.colOffset });
+            sectionUndoFns.push_back({ text, l.file, l.line, t[1].col + l.colOffset });
         }
         else
         {
-            err(l, t[1], T::fmt("unknown callback '%1'", { n }));
+            err(l, t[1], T::fmt("unknown callback '%1'", { text }));
         }
     }
 
-    curFunction = prog.functionIndex(n);
+    curFunction = prog.functionIndex(text);
     openBlock(BlockKind::Function, l);
 }
 
@@ -1944,7 +1946,7 @@ bool Compiler::flagWord(const std::string& s, std::string* name, std::optional<s
 
 Compiler::Parsed Compiler::splitArgs(const Line& l, const Words& t, const OpSpec& spec)
 {
-    Parsed p;
+    Parsed parsed;
 
     for (std::size_t i = 1; i < t.size(); ++i)
     {
@@ -1954,39 +1956,39 @@ Compiler::Parsed Compiler::splitArgs(const Line& l, const Words& t, const OpSpec
         {
             if (name == "nofail")
             {
-                p.nofail = true;
+                parsed.nofail = true;
                 continue;
             }
 
-            if (const auto f = spec.flags.find(name); f != spec.flags.end())
+            if (const auto found = spec.flags.find(name); found != spec.flags.end())
             {
                 if (value)
                 {
-                    p.flags[name].push_back(*value);
+                    parsed.flags[name].push_back(*value);
                 }
-                else if (f->second != 1)
+                else if (found->second != 1)
                 {
-                    p.flags[name].push_back("1");
+                    parsed.flags[name].push_back("1");
                 }
                 else if (i + 1 >= t.size())
                 {
                     err(l, t[i], T::fmt("flag /%1 needs a value", { name }));
-                    p.ok = false;
+                    parsed.ok = false;
                     break;
                 }
                 else
                 {
-                    p.flags[name].push_back(t[++i].text);
+                    parsed.flags[name].push_back(t[++i].text);
                 }
 
                 continue;
             }
         }
 
-        p.pos.push_back(t[i]);
+        parsed.pos.push_back(t[i]);
     }
 
-    return p;
+    return parsed;
 }
 
 std::string Compiler::arityText(const OpSpec& spec) const
@@ -2020,14 +2022,14 @@ void Compiler::compileOp(const Line& l, const Words& toks, const std::string& lc
         return;
     }
 
-    Parsed p = splitArgs(l, toks, *spec);
+    Parsed parsed = splitArgs(l, toks, *spec);
 
-    if (!p.ok)
+    if (!parsed.ok)
     {
         return;
     }
 
-    const int n = int(p.pos.size());
+    const int n = int(parsed.pos.size());
 
     if (n < spec->minArgs || (spec->maxArgs >= 0 && n > spec->maxArgs))
     {
@@ -2035,7 +2037,7 @@ void Compiler::compileOp(const Line& l, const Words& toks, const std::string& lc
         return;
     }
 
-    if (spec->requiresSD && !p.flags.count("sd"))
+    if (spec->requiresSD && !parsed.flags.count("sd"))
     {
         err(l, toks[0], T::fmt("%1 requires /SD <default> (unattended installs cannot answer it)", { spec->name }));
         return;
@@ -2043,16 +2045,16 @@ void Compiler::compileOp(const Line& l, const Words& toks, const std::string& lc
 
     Instr in;
     in.op = spec->name;
-    in.nofail = p.nofail;
-    in.flags = p.flags;
+    in.nofail = parsed.nofail;
+    in.flags = parsed.flags;
     bool ok = true;
 
     for (int i = 0; i < n; ++i)
     {
-        ok = opArgument(l, *spec, i, p.pos[std::size_t(i)], &in) && ok;
+        ok = opArgument(l, *spec, i, parsed.pos[std::size_t(i)], &in) && ok;
     }
 
-    for (const auto& [name, values] : p.flags)
+    for (const auto& [name, values] : parsed.flags)
     {
         for (const std::string& v : values)
         {
@@ -2099,21 +2101,21 @@ bool Compiler::opArgument(const Line& l, const OpSpec& spec, int i, const Word& 
             return false;
         }
 
-        const std::string u = T::upper(t.text.substr(1));
+        const std::string upper = T::upper(t.text.substr(1));
 
-        if (!varKnown(u))
+        if (!varKnown(upper))
         {
-            err(l, t, T::fmt("undefined variable $%1", { u }));
+            err(l, t, T::fmt("undefined variable $%1", { upper }));
             return false;
         }
 
-        if (Names::readOnly(u))
+        if (Names::readOnly(upper))
         {
-            err(l, t, T::fmt("$%1 is read-only", { u }));
+            err(l, t, T::fmt("$%1 is read-only", { upper }));
             return false;
         }
 
-        in->args.push_back(u);
+        in->args.push_back(upper);
         return true;
     }
 
@@ -2164,11 +2166,11 @@ bool Compiler::validateMessageBox(const Line& l, const Word& t, const Instr& in)
 
 std::string Compiler::cleanRel(const std::string& s, bool* ok)
 {
-    const std::string p = Strings::normalizePath(s);
+    const std::string normalizePath = Strings::normalizePath(s);
 
-    const std::u16string u = base::Text::toUtf16(p);
-    *ok = !(p.empty() || p.starts_with('/') || (u.size() > 1 && u[1] == u':'));
-    for (const std::string& x : base::Text::split(p, '/'))
+    const std::u16string wide = base::Text::toUtf16(normalizePath);
+    *ok = !(normalizePath.empty() || normalizePath.starts_with('/') || (wide.size() > 1 && wide[1] == wide ':'));
+    for (const std::string& x : base::Text::split(normalizePath, '/'))
     {
         if (x == "..")
         {
@@ -2176,29 +2178,29 @@ std::string Compiler::cleanRel(const std::string& s, bool* ok)
         }
     }
 
-    return base::Fs::cleanPath(p);
+    return base::Fs::cleanPath(normalizePath);
 }
 
 void Compiler::compileFileOp(const Line& l, const Words& toks, bool dead)
 {
     const OpSpec* spec = OpTable::find("File");
-    Parsed p = splitArgs(l, toks, *spec);
+    Parsed parsed = splitArgs(l, toks, *spec);
 
-    if (!p.ok)
+    if (!parsed.ok)
     {
         return;
     }
 
-    if (p.pos.empty())
+    if (parsed.pos.empty())
     {
         err(l, toks[0], "File needs at least one source");
         return;
     }
 
     PayloadFiles::Request req;
-    req.recursive = p.flags.count("r") > 0;
+    req.recursive = parsed.flags.count("r") > 0;
 
-    for (const Word& t : p.pos)
+    for (const Word& t : parsed.pos)
     {
         if (Strings::hasVariables(t.text))
         {
@@ -2218,18 +2220,18 @@ void Compiler::compileFileOp(const Line& l, const Words& toks, bool dead)
         req.sources.push_back(rel);
     }
 
-    if (const auto x = p.flags.find("x"); x != p.flags.end())
+    if (const auto found = parsed.flags.find("x"); found != parsed.flags.end())
     {
-        for (const std::string& e : x->second)
+        for (const std::string& e : found->second)
         {
             req.excludes.push_back(Strings::normalizePath(e));
         }
     }
 
-    if (const auto o = p.flags.find("oname"); o != p.flags.end())
+    if (const auto found = parsed.flags.find("oname"); found != parsed.flags.end())
     {
         bool ok = false;
-        req.oname = cleanRel(o->second.empty() ? std::string() : o->second[0], &ok);
+        req.oname = cleanRel(found->second.empty() ? std::string() : found->second[0], &ok);
 
         if (!ok)
         {
@@ -2244,14 +2246,14 @@ void Compiler::compileFileOp(const Line& l, const Words& toks, bool dead)
     }
 
     Instr in = instr("File");
-    in.nofail = p.nofail;
+    in.nofail = parsed.nofail;
     in.args = req.sources;
     base::Json::Array entries;
 
-    std::string e;
-    if (!payloadDir.empty() && !PayloadFiles::resolve(payloadDir, req, &entries, &e))
+    std::string text;
+    if (!payloadDir.empty() && !PayloadFiles::resolve(payloadDir, req, &entries, &text))
     {
-        err(l, toks[0], e);
+        err(l, toks[0], text);
         return;
     }
 
@@ -2266,14 +2268,14 @@ std::optional<std::string> Compiler::braced(const std::string& s)
         return std::nullopt;
     }
 
-    const std::string n = s.substr(2, s.size() - 3);
+    const std::string part = s.substr(2, s.size() - 3);
 
-    if (!std::all_of(n.begin(), n.end(), T::asciiLetter))
+    if (!std::all_of(part.begin(), part.end(), T::asciiLetter))
     {
         return std::nullopt;
     }
 
-    return n;
+    return part;
 }
 
 void Compiler::handleLogic(const Line& l, const Words& toks)
@@ -2292,36 +2294,36 @@ void Compiler::handleLogic(const Line& l, const Words& toks)
         return;
     }
 
-    const std::string k = base::Text::lower(*kw);
-    if (k == "if")
+    const std::string lower = base::Text::lower(*kw);
+    if (lower == "if")
     {
         beginIf(l, toks);
     }
-    else if (k == "elseif")
+    else if (lower == "elseif")
     {
         elseIf(l, toks);
     }
-    else if (k == "else")
+    else if (lower == "else")
     {
         elseBranch(l);
     }
-    else if (k == "endif")
+    else if (lower == "endif")
     {
         endBlock(l, Frame::If);
     }
-    else if (k == "while")
+    else if (lower == "while")
     {
         beginWhile(l, toks);
     }
-    else if (k == "endwhile")
+    else if (lower == "endwhile")
     {
         endBlock(l, Frame::While);
     }
-    else if (k == "foreach")
+    else if (lower == "foreach")
     {
         beginForEach(l, toks);
     }
-    else if (k == "endforeach")
+    else if (lower == "endforeach")
     {
         endBlock(l, Frame::ForEach);
     }
@@ -2361,14 +2363,14 @@ std::optional<Cond> Compiler::parseCond(const Line& l, const Words& toks, std::s
 
         for (const Words& atom : andGroup)
         {
-            auto a = parseAtom(l, atom);
+            auto otherAtom = parseAtom(l, atom);
 
-            if (!a)
+            if (!otherAtom)
             {
                 return std::nullopt;
             }
 
-            andTerms.push_back(*a);
+            andTerms.push_back(*otherAtom);
         }
 
         orTerms.push_back(foldList("and", andTerms));
@@ -2438,25 +2440,25 @@ std::optional<Cond> Compiler::parseAtom(const Line& l, Words t)
     }
 
     const auto pred = t[0].startsQuoted ? std::nullopt : braced(t[0].text);
-    std::optional<Cond> c = pred ? predicate(l, t, *pred) : comparison(l, t);
+    std::optional<Cond> cond = pred ? predicate(l, t, *pred) : comparison(l, t);
 
-    if (!c || !neg)
+    if (!cond || !neg)
     {
-        return c;
+        return cond;
     }
 
-    if (c->constant)
+    if (cond->constant)
     {
         return Cond
         {
-            constJson(!*c->constant),
-            !*c->constant
+            constJson(!*cond->constant),
+            !*cond->constant
         };
     }
 
     return Cond
     {
-        object({ { "k", "not" }, { "c", c->json } }),
+        object({ { "k", "not" }, { "c", cond->json } }),
         std::nullopt
     };
 }
@@ -2541,7 +2543,7 @@ std::optional<Cond> Compiler::comparison(const Line& l, const Words& t)
 
     const std::string& cmp = t[1].text;
 
-    Cond c
+    Cond cond
     {
         object({ { "k", "cmp" }, { "op", cmp }, { "a", t[0].text }, { "b", t[2].text } }),
         std::nullopt
@@ -2549,34 +2551,34 @@ std::optional<Cond> Compiler::comparison(const Line& l, const Words& t)
 
     if (Strings::hasVariables(t[0].text) || Strings::hasVariables(t[2].text))
     {
-        return c;
+        return cond;
     }
 
-    const std::string a = Strings::unescapeLiteral(t[0].text).value_or(t[0].text);
-    const std::string b = Strings::unescapeLiteral(t[2].text).value_or(t[2].text);
+    const std::string unescapeLiteral = Strings::unescapeLiteral(t[0].text).value_or(t[0].text);
+    const std::string text = Strings::unescapeLiteral(t[2].text).value_or(t[2].text);
 
     if (!cmp.starts_with('V'))
     {
-        const bool r = Strings::compareValues(cmp, a, b);
+        const bool order = Strings::compareValues(cmp, unescapeLiteral, text);
         return Cond
         {
-            constJson(r),
-            r
+            constJson(order),
+            order
         };
     }
 
-    const auto r = Strings::compareVersions(cmp, a, b);
+    const auto order = Strings::compareVersions(cmp, unescapeLiteral, text);
 
-    if (!r)
+    if (!order)
     {
-        err(l, t[1], T::fmt("'%1' or '%2' is not a valid version", { a, b }));
+        err(l, t[1], T::fmt("'%1' or '%2' is not a valid version", { unescapeLiteral, text }));
         return std::nullopt;
     }
 
     return Cond
     {
-        constJson(*r),
-        *r
+        constJson(*order),
+        *order
     };
 }
 
@@ -2628,13 +2630,13 @@ void Compiler::beginIf(const Line& l, const Words& toks)
         return;
     }
 
-    const auto c = parseCond(l, toks, 1);
-    Frame f;
-    f.kind = Frame::If;
-    f.parentLive = live();
-    f.line = l.line;
-    decide(f, c, l);
-    frames.push_back(f);
+    const auto cond = parseCond(l, toks, 1);
+    Frame frame;
+    frame.kind = Frame::If;
+    frame.parentLive = live();
+    frame.line = l.line;
+    decide(frame, cond, l);
+    frames.push_back(frame);
 }
 
 void Compiler::elseIf(const Line& l, const Words& toks)
@@ -2645,11 +2647,11 @@ void Compiler::elseIf(const Line& l, const Words& toks)
         return;
     }
 
-    const auto c = parseCond(l, toks, 1);
-    Frame& f = frames.back();
-    closeBranch(f);
-    f.live = false;
-    decide(f, c, l);
+    const auto cond = parseCond(l, toks, 1);
+    Frame& frame = frames.back();
+    closeBranch(frame);
+    frame.live = false;
+    decide(frame, cond, l);
 }
 
 void Compiler::elseBranch(const Line& l)
@@ -2660,10 +2662,10 @@ void Compiler::elseBranch(const Line& l)
         return;
     }
 
-    Frame& f = frames.back();
-    closeBranch(f);
-    f.seenElse = true;
-    f.live = f.parentLive && !f.chainTaken;
+    Frame& frame = frames.back();
+    closeBranch(frame);
+    frame.seenElse = true;
+    frame.live = frame.parentLive && !frame.chainTaken;
 }
 
 void Compiler::closeBranch(Frame& f)
@@ -2689,17 +2691,17 @@ void Compiler::endBlock(const Line& l, Frame::Kind kind)
         return;
     }
 
-    const Frame f = frames.back();
+    const Frame frame = frames.back();
     frames.pop_back();
 
     if (kind == Frame::If)
     {
-        if (f.jf >= 0)
+        if (frame.jf >= 0)
         {
-            patch(f.jf, ip());
+            patch(frame.jf, ip());
         }
 
-        for (int j : f.endJumps)
+        for (int j : frame.endJumps)
         {
             patch(j, ip());
         }
@@ -2707,7 +2709,7 @@ void Compiler::endBlock(const Line& l, Frame::Kind kind)
         return;
     }
 
-    if (!f.parentLive || !f.live)
+    if (!frame.parentLive || !frame.live)
     {
         return;
     }
@@ -2715,15 +2717,15 @@ void Compiler::endBlock(const Line& l, Frame::Kind kind)
     if (kind == Frame::ForEach)
     {
         Instr inc = instr("IntOp");
-        inc.args = { f.var, "$" + f.var, "+", "1" };
+        inc.args = { frame.var, "$" + frame.var, "+", "1" };
         emit(inc, l);
     }
 
-    emit(instr("__jmp", f.loopTop), l);
+    emit(instr("__jmp", frame.loopTop), l);
 
-    if (f.jf >= 0)
+    if (frame.jf >= 0)
     {
-        patch(f.jf, ip());
+        patch(frame.jf, ip());
     }
 }
 
@@ -2734,14 +2736,14 @@ void Compiler::beginWhile(const Line& l, const Words& toks)
         return;
     }
 
-    const auto c = parseCond(l, toks, 1);
-    Frame f;
-    f.kind = Frame::While;
-    f.parentLive = live();
-    f.line = l.line;
-    f.loopTop = ip();
-    decide(f, c, l);
-    frames.push_back(f);
+    const auto cond = parseCond(l, toks, 1);
+    Frame frame;
+    frame.kind = Frame::While;
+    frame.parentLive = live();
+    frame.line = l.line;
+    frame.loopTop = ip();
+    decide(frame, cond, l);
+    frames.push_back(frame);
 }
 
 void Compiler::beginForEach(const Line& l, const Words& toks)
@@ -2751,10 +2753,10 @@ void Compiler::beginForEach(const Line& l, const Words& toks)
         return;
     }
 
-    Frame f;
-    f.kind = Frame::ForEach;
-    f.parentLive = live();
-    f.line = l.line;
+    Frame frame;
+    frame.kind = Frame::ForEach;
+    frame.parentLive = live();
+    frame.line = l.line;
     bool ok = toks.size() == 4;
 
     if (!ok)
@@ -2763,8 +2765,8 @@ void Compiler::beginForEach(const Line& l, const Words& toks)
     }
     else
     {
-        const std::string u = toks[1].text.starts_with('$') ? T::upper(toks[1].text.substr(1)) : std::string();
-        if (!toks[1].text.starts_with('$') || !varKnown(u) || Names::readOnly(u))
+        const std::string upper = toks[1].text.starts_with('$') ? T::upper(toks[1].text.substr(1)) : std::string();
+        if (!toks[1].text.starts_with('$') || !varKnown(upper) || Names::readOnly(upper))
         {
             err(l, toks[1], "first argument must be a writable variable");
             ok = false;
@@ -2774,22 +2776,22 @@ void Compiler::beginForEach(const Line& l, const Words& toks)
         ok = checkString(l, toks[3], toks[3].text) && ok;
     }
 
-    if (!ok || !f.parentLive)
+    if (!ok || !frame.parentLive)
     {
-        f.live = false;
-        frames.push_back(f);
+        frame.live = false;
+        frames.push_back(frame);
         return;
     }
 
-    f.var = T::upper(toks[1].text.substr(1));
+    frame.var = T::upper(toks[1].text.substr(1));
     Instr init = instr("StrCpy");
-    init.args = { f.var, toks[2].text };
+    init.args = { frame.var, toks[2].text };
     emit(init, l);
-    f.loopTop = ip();
-    f.jf =
-        emit(jumpIfFalse(object({ { "k", "cmp" }, { "op", "<=" }, { "a", "$" + f.var }, { "b", toks[3].text } })), l);
-    f.live = true;
-    frames.push_back(f);
+    frame.loopTop = ip();
+    frame.jf = emit(
+        jumpIfFalse(object({ { "k", "cmp" }, { "op", "<=" }, { "a", "$" + frame.var }, { "b", toks[3].text } })), l);
+    frame.live = true;
+    frames.push_back(frame);
 }
 
 bool isBuiltinVariable(const std::string& u)
@@ -2805,17 +2807,17 @@ bool isReadOnlyVariable(const std::string& u)
 CompileResult compileSource(const std::string& name, std::string_view source, const CompileOptions& given)
 {
     const CorpusTap tap(given);
-    const CompileOptions& o = tap.options();
+    const CompileOptions& options = tap.options();
     PreprocessOptions po;
-    po.defines = o.defines;
-    po.defines["OS"] = o.target.os;
-    po.defines["ARCH"] = o.target.arch;
-    po.includeRoot = o.includeRoot;
-    po.readFile = o.readFile;
-    Compiler c(o, Preprocessor::run(name, source, po));
-    CompileResult r = c.run();
-    tap.record(name, source, given, r);
-    return r;
+    po.defines = options.defines;
+    po.defines["OS"] = options.target.os;
+    po.defines["ARCH"] = options.target.arch;
+    po.includeRoot = options.includeRoot;
+    po.readFile = options.readFile;
+    Compiler compiler(options, Preprocessor::run(name, source, po));
+    CompileResult result = compiler.run();
+    tap.record(name, source, given, result);
+    return result;
 }
 
 CompileResult compileFile(const std::string& path, const CompileOptions& o)
@@ -2824,13 +2826,13 @@ CompileResult compileFile(const std::string& path, const CompileOptions& o)
 
     if (!text)
     {
-        CompileResult r;
-        Diagnostic d;
-        d.file = path;
-        d.line = 1;
-        d.message = "cannot read script (missing or larger than 4 MiB)";
-        r.diagnostics.push_back(d);
-        return r;
+        CompileResult result;
+        Diagnostic diagnostic;
+        diagnostic.file = path;
+        diagnostic.line = 1;
+        diagnostic.message = "cannot read script (missing or larger than 4 MiB)";
+        result.diagnostics.push_back(diagnostic);
+        return result;
     }
 
     const std::string absolute = base::Fs::absolutePath(path);
@@ -2876,15 +2878,15 @@ std::vector<Diagnostic> lintFile(const std::string& path, const CompileOptions& 
     std::set<std::string> seen;
     for (const char* os : { "windows", "macos", "linux", "haiku" })
     {
-        CompileOptions c = o;
+        CompileOptions options = o;
 
-        c.target = Target
+        options.target = Target
         {
             os,
             "x64"
         };
 
-        for (const Diagnostic& d : compileFile(path, c).diagnostics)
+        for (const Diagnostic& d : compileFile(path, options).diagnostics)
         {
             if (seen.insert(d.toString()).second)
             {

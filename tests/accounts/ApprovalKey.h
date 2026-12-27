@@ -53,17 +53,17 @@ public:
 
     base::Json jwk() const
     {
-        base::Json k;
-        k.set("kid", m_id).set("use", "sig");
+        base::Json json;
+        json.set("kid", m_id).set("use", "sig");
 
         if (m_kind == Kind::Rsa)
         {
-            return k.set("kty", "RSA")
+            return json.set("kty", "RSA")
                 .set("n", number(OSSL_PKEY_PARAM_RSA_N, 0))
                 .set("e", number(OSSL_PKEY_PARAM_RSA_E, 0));
         }
 
-        return k.set("kty", "EC")
+        return json.set("kty", "EC")
             .set("crv", "P-256")
             .set("x", number(OSSL_PKEY_PARAM_EC_PUB_X, 32))
             .set("y", number(OSSL_PKEY_PARAM_EC_PUB_Y, 32));

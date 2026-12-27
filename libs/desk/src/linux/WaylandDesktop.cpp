@@ -25,8 +25,8 @@ namespace updraft::desk
 bool WaylandDesktop::open(Scope scope, std::string* err)
 {
     close();
-    const Permissions p = m_facts.permissions();
-    const std::string& no = scope == Scope::Control ? p.control : p.view;
+    const Permissions permissions = m_facts.permissions();
+    const std::string& no = scope == Scope::Control ? permissions.control : permissions.view;
     m_refusal = "no-permission";
 
     if (!no.empty())
@@ -52,18 +52,18 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
     PortalGrant grant;
     const std::string token = m_tokens.load(scope);
     m_tokens.save(scope, {}); // single use; and one that is refused must not be offered again
-    Portal::Outcome o = portal->start(scope, m_facts, token, &grant, err);
+    Portal::Outcome outcome = portal->start(scope, m_facts, token, &grant, err);
 
-    if (o == Portal::Outcome::Failed && !token.empty() && !m_interrupted)
+    if (outcome == Portal::Outcome::Failed && !token.empty() && !m_interrupted)
     {
-        o = portal->start(scope, m_facts, {}, &grant, err);
+        outcome = portal->start(scope, m_facts, {}, &grant, err);
     }
 
-    m_refusal = o == Portal::Outcome::Refused     ? "declined"
-                : o == Portal::Outcome::NoControl ? "no-interaction"
-                                                  : "capture";
+    m_refusal = outcome == Portal::Outcome::Refused     ? "declined"
+                : outcome == Portal::Outcome::NoControl ? "no-interaction"
+                                                        : "capture";
 
-    if (o != Portal::Outcome::Ok)
+    if (outcome != Portal::Outcome::Ok)
     {
         close();
         return false;
@@ -358,9 +358,9 @@ bool WaylandDesktop::post(const InputEvent& e, std::string* err)
     {
     case InputEvent::Kind::Move:
     {
-        const PortalStream s = m_grant.streams[std::size_t(e.display)].forNotify(currentDesktop());
-        const auto [x, y] = s.at(e.x, e.y, m_wide, m_high);
-        return said(m_portal->move(s.node, x, y));
+        const PortalStream stream = m_grant.streams[std::size_t(e.display)].forNotify(currentDesktop());
+        const auto [x, y] = stream.at(e.x, e.y, m_wide, m_high);
+        return said(m_portal->move(stream.node, x, y));
     }
     case InputEvent::Kind::Button:
         return said(m_portal->button(buttonCode(e.button), e.down));

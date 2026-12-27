@@ -120,87 +120,87 @@ int LoginCommand::run(const std::vector<std::string>& args)
 
 int LoginCommand::run(const std::vector<std::string>& args, const World& world)
 {
-    CommandLine p("updraftctl fleet", "Signing in to a fleet server");
-    p.add({ "server", "url", "Fleet server base URL (updraftfleetd)", "" })
+    CommandLine line("updraftctl fleet", "Signing in to a fleet server");
+    line.add({ "server", "url", "Fleet server base URL (updraftfleetd)", "" })
         .add({ "user", "name", "login: your user name", "" })
         .add({ "sso", "", "login: sign in through your company, in the browser", "" })
         .add({ "json", "", "whoami: print the server's JSON", "" })
         .positionals(1, 1, "login|logout|whoami");
 
     std::string why;
-    if (!p.parse(args, &why))
+    if (!line.parse(args, &why))
     {
         world.err << "error: " << why << "\n" << kUsage;
         return 2;
     }
 
-    if (p.helpRequested())
+    if (line.helpRequested())
     {
         world.out << kUsage;
         return 0;
     }
 
-    FleetProfile::fill(&p);
-    const std::string verb = p.positional()[0];
+    FleetProfile::fill(&line);
+    const std::string verb = line.positional()[0];
 
-    if (!p.isSet("server") || !owns(verb) || (p.isSet("sso") && p.isSet("user")))
+    if (!line.isSet("server") || !owns(verb) || (line.isSet("sso") && line.isSet("user")))
     {
         world.err << kUsage;
         return 2;
     }
 
-    Client c(world, p.value("server"));
+    Client client(world, line.value("server"));
 
-    if (const std::string bad = c.signIn.setServer(c.server); !bad.empty())
+    if (const std::string bad = client.signIn.setServer(client.server); !bad.empty())
     {
-        c.fail(bad);
+        client.fail(bad);
         return 2;
     }
 
     if (verb == "logout")
     {
-        return logout(c);
+        return logout(client);
     }
 
     if (verb == "whoami")
     {
-        return whoami(c, p.isSet("json"));
+        return whoami(client, line.isSet("json"));
     }
 
-    return login(c, p.value("user"), p.isSet("sso"));
+    return login(client, line.value("user"), line.isSet("sso"));
 }
 
 int LoginCommand::login(Client& c, const std::string& user, bool sso)
 {
-    SignIn::Options o;
+    SignIn::Options options;
     const auto m_offer = [&](const SignIn::Options& x)
     {
-        o = x;
+        options = x;
         c.loop.stop();
     };
 
     c.signIn.options(m_offer);
     c.loop.run();
 
-    if (!o.reached)
+    if (!options.reached)
     {
         return c.fail("can't reach the fleet server");
     }
 
-    if (!o.accounts)
+    if (!options.accounts)
     {
         return c.fail("this server has no accounts yet (it is older); use --token-file");
     }
 
-    if (sso && o.ssoName.empty())
+    if (sso && options.ssoName.empty())
     {
         return c.fail("this server has no company sign-in");
     }
 
     if (!sso && user.empty())
     {
-        return c.fail(o.ssoName.empty() ? "say who you are with --user NAME"
-                                        : "use --user NAME, or --sso to sign in with " + o.ssoName);
+        return c.fail(options.ssoName.empty() ? "say who you are with --user NAME"
+                                              : "use --user NAME, or --sso to sign in with " + options.ssoName);
     }
 
     if (!c.world.store.persistent())
@@ -213,18 +213,19 @@ int LoginCommand::login(Client& c, const std::string& user, bool sso)
     {
         const auto open = [&](const std::string& url)
         {
-            c.world.err << "Sign in with " << o.ssoName << " in your browser. If it does not open:\n  " << url << "\n";
+            c.world.err << "Sign in with " << options.ssoName << " in your browser. If it does not open:\n  " << url
+                        << "\n";
             c.world.openBrowser(url); // the address is on screen too
             return true;
         };
 
         const auto start = [&](SignIn::Done done)
         {
-            c.signIn.sso(o, open, std::move(done));
+            c.signIn.sso(options, open, std::move(done));
         };
 
-        const auto a = c.wait(start);
-        return a.kind == Kind::SignedIn ? keep(c, a.session) : c.fail(a.message);
+        const auto result = c.wait(start);
+        return result.kind == Kind::SignedIn ? keep(c, result.session) : c.fail(result.message);
     }
 
     std::string why;
@@ -240,9 +241,9 @@ int LoginCommand::login(Client& c, const std::string& user, bool sso)
         c.signIn.password(user, *password, SavedSession::device(c.world.store, c.server, user), std::move(done));
     };
 
-    auto a = c.wait(signInWithPassword);
+    auto result = c.wait(signInWithPassword);
 
-    if (a.kind == Kind::CodeNeeded)
+    if (result.kind == Kind::CodeNeeded)
     {
         const auto code = c.world.secret("Code from your authenticator app, or a recovery code", &why);
 
@@ -253,25 +254,25 @@ int LoginCommand::login(Client& c, const std::string& user, bool sso)
 
         const auto start = [&](SignIn::Done done)
         {
-            c.signIn.code(a.challenge, *code, std::move(done));
+            c.signIn.code(result.challenge, *code, std::move(done));
         };
 
-        a = c.wait(start);
+        result = c.wait(start);
     }
 
-    if (a.kind != Kind::SignedIn)
+    if (result.kind != Kind::SignedIn)
     {
-        return c.fail(a.message);
+        return c.fail(result.message);
     }
 
-    SavedSession::keepDevice(c.world.store, c.server, user, a.device);
+    SavedSession::keepDevice(c.world.store, c.server, user, result.device);
 
-    if (a.session.owes == "password")
+    if (result.session.owes == "password")
     {
-        return choosePassword(c, a.session, *password);
+        return choosePassword(c, result.session, *password);
     }
 
-    return keep(c, a.session);
+    return keep(c, result.session);
 }
 
 // The first password came from an admin; this one is the person's own.
@@ -386,11 +387,11 @@ int LoginCommand::whoami(Client& c, bool json)
         return 0;
     }
 
-    const Session s = Session::read(answer);
-    c.world.out << s.label() << ", " << s.role << " on " << c.server
-                << (s.method == "sso" ? " (company sign-in)"
-                    : s.secondFactor  ? " (password and code)"
-                                      : " (password)")
+    const Session session = Session::read(answer);
+    c.world.out << session.label() << ", " << session.role << " on " << c.server
+                << (session.method == "sso" ? " (company sign-in)"
+                    : session.secondFactor  ? " (password and code)"
+                                            : " (password)")
                 << "\n";
     return 0;
 }

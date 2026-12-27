@@ -34,8 +34,8 @@ public:
     std::ptrdiff_t read(char* to, std::size_t max) override
     {
         long n = long(max);
-        const OSErr e = FSRead(m_ref, &n, to);
-        return e == noErr || e == eofErr ? n : -1;
+        const OSErr error = FSRead(m_ref, &n, to);
+        return error == noErr || error == eofErr ? n : -1;
     }
 
     bool write(const char* from, std::size_t count) override

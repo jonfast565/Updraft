@@ -60,34 +60,35 @@ std::string HelperSetup::nameOf(const std::string& path)
 
 HelperSetup::System HelperSetup::System::real()
 {
-    System s;
-    s.self = base::Process::executablePath();
-    s.programs = DnsmasqProgram(DnsmasqProgram::Places{}); // what root would run, also when a user asks for the status
+    System system;
+    system.self = base::Process::executablePath();
+    system.programs =
+        DnsmasqProgram(DnsmasqProgram::Places{}); // what root would run, also when a user asks for the status
 #ifndef __APPLE__
-    s.launchd = false;
+    system.launchd = false;
 #endif
-    s.agentIsSystems = Fs::existsAny(s.launchd ? "/Library/LaunchDaemons/com.updraft.agent.plist"
-                                               : "/etc/systemd/system/updraftd.service");
-    s.run = [](const std::vector<std::string>& c)
+    system.agentIsSystems = Fs::existsAny(system.launchd ? "/Library/LaunchDaemons/com.updraft.agent.plist"
+                                                         : "/etc/systemd/system/updraftd.service");
+    system.run = [](const std::vector<std::string>& c)
     {
-        base::Process::Options o;
-        o.timeoutMs = 60 * 1000;
-        return base::Process::run(c.front(), { c.begin() + 1, c.end() }, o).ok();
+        base::Process::Options options;
+        options.timeoutMs = 60 * 1000;
+        return base::Process::run(c.front(), { c.begin() + 1, c.end() }, options).ok();
     };
 
-    s.uidOf = [](const std::string& user) -> std::optional<std::int64_t>
+    system.uidOf = [](const std::string& user) -> std::optional<std::int64_t>
     {
 #ifndef _WIN32
-        if (const passwd* p = ::getpwnam(user.c_str()))
+        if (const passwd* otherPasswd = ::getpwnam(user.c_str()))
         {
-            return std::int64_t(p->pw_uid);
+            return std::int64_t(otherPasswd->pw_uid);
         }
 #endif
 
         return std::nullopt;
     };
 
-    s.readAs = [](std::int64_t uid, const std::string& path, std::string* why) -> std::optional<std::string>
+    system.readAs = [](std::int64_t uid, const std::string& path, std::string* why) -> std::optional<std::string>
     {
 #ifndef _WIN32
         const RightsOf rights(uid);
@@ -101,14 +102,14 @@ HelperSetup::System HelperSetup::System::real()
         return std::nullopt;
     };
 
-    s.ask = &base::CommandLine::confirmed;
-    s.say = [](const std::string& line)
+    system.ask = &base::CommandLine::confirmed;
+    system.say = [](const std::string& line)
     {
         std::cout << line << "\n";
     };
 
-    s.carries = &boot_net::Ipv4::onInterface;
-    return s;
+    system.carries = &boot_net::Ipv4::onInterface;
+    return system;
 }
 
 bool HelperSetup::install(const Request& request, std::string* why)
@@ -246,10 +247,10 @@ bool HelperSetup::gather(const Request& r, Plan* out, std::string* why) const
         return false;
     }
 
-    const BootNetwork& n = out->config.network;
-    if (!m_s.carries(n.interfaceName, n.address))
+    const BootNetwork& bootNetwork = out->config.network;
+    if (!m_s.carries(bootNetwork.interfaceName, bootNetwork.address))
     {
-        return fail(why, n.interfaceName + " does not carry " + n.address);
+        return fail(why, bootNetwork.interfaceName + " does not carry " + bootNetwork.address);
     }
 
     return gatherDnsmasq(r, out, why);
@@ -313,11 +314,11 @@ bool HelperSetup::gatherDnsmasq(const Request& r, Plan* out, std::string* why) c
 
 void HelperSetup::show(const Plan& p) const
 {
-    const BootNetwork& n = p.config.network;
-    const bool proxy = n.dhcp == BootNetwork::Dhcp::Proxy;
-    m_s.say("Network:  " + n.interfaceName + ", " + n.address);
+    const BootNetwork& network = p.config.network;
+    const bool proxy = network.dhcp == BootNetwork::Dhcp::Proxy;
+    m_s.say("Network:  " + network.interfaceName + ", " + network.address);
     m_s.say("DHCP:     " + (proxy ? std::string("the network's own server stays; this adds where to boot from")
-                                  : "this computer gives out " + n.rangeFirst + " to " + n.rangeLast));
+                                  : "this computer gives out " + network.rangeFirst + " to " + network.rangeLast));
     m_s.say("Account:  " + p.config.user);
 
     for (const File& f : p.files)
@@ -478,30 +479,30 @@ bool HelperSetup::uninstall(std::string* why)
 bool HelperSetup::status()
 {
     std::string why;
-    const auto c = HelperConfig::load(m_s.places, &why);
+    const auto config = HelperConfig::load(m_s.places, &why);
 
-    if (!c)
+    if (!config)
     {
         m_s.say(why);
         return false;
     }
 
     const bool up = runs();
-    const BootNetwork& n = c->network;
-    m_s.say(std::string(up ? "Runs" : "Installed, but does not run") + ": " + n.interfaceName + ", " + n.address +
-            ", for " + c->user);
+    const BootNetwork& network = config->network;
+    m_s.say(std::string(up ? "Runs" : "Installed, but does not run") + ": " + network.interfaceName + ", " +
+            network.address + ", for " + config->user);
 
-    if (!m_s.carries(n.interfaceName, n.address))
+    if (!m_s.carries(network.interfaceName, network.address))
     {
-        m_s.say("  " + n.interfaceName + " does not carry " + n.address + " now");
+        m_s.say("  " + network.interfaceName + " does not carry " + network.address + " now");
     }
 
     const std::string dnsmasq = m_s.programs.find("");
     m_s.say(dnsmasq.empty() ? "  no dnsmasq that root may run" : "  dnsmasq: " + dnsmasq);
 
-    if (const std::string w = m_s.programs.warning(""); !w.empty())
+    if (const std::string warning = m_s.programs.warning(""); !warning.empty())
     {
-        m_s.say("  " + w + ": install again to renew it");
+        m_s.say("  " + warning + ": install again to renew it");
     }
 
     const auto mine = Fs::readRegular(m_s.self, kMaxProgram);

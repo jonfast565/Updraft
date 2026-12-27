@@ -25,8 +25,8 @@ std::string UpdateNews::digest(const Json& j)
 // An end that only moved is no reason to hurry.
 UpdateNews::Edition UpdateNews::Edition::policy(const Json& file)
 {
-    Edition e;
-    e.serial = file["serial"].integer().value_or(-1);
+    Edition edition;
+    edition.serial = file["serial"].integer().value_or(-1);
     Json rest = Json::Object{};
 
     for (const auto& [key, value] : file.object())
@@ -35,7 +35,7 @@ UpdateNews::Edition UpdateNews::Edition::policy(const Json& file)
         {
             for (const auto& [name, one] : value.object())
             {
-                e.parts[name] = digest(one);
+                edition.parts[name] = digest(one);
             }
         }
         else if (key != "serial" && key != "expires" && key != "issued")
@@ -44,21 +44,21 @@ UpdateNews::Edition UpdateNews::Edition::policy(const Json& file)
         }
     }
 
-    e.rest = digest(rest);
-    return e;
+    edition.rest = digest(rest);
+    return edition;
 }
 
 UpdateNews::Edition UpdateNews::Edition::catalog(const Json& file)
 {
-    Edition e;
-    e.serial = file["serial"].integer().value_or(-1);
+    Edition edition;
+    edition.serial = file["serial"].integer().value_or(-1);
 
     for (const Json& one : file["packages"].array())
     {
-        e.parts[one["id"].asString()] = digest(one);
+        edition.parts[one["id"].asString()] = digest(one);
     }
 
-    return e;
+    return edition;
 }
 
 bool UpdateNews::Edition::concerns(const Edition& before, const std::vector<std::string>& products) const
@@ -92,20 +92,20 @@ bool UpdateNews::File::take(const std::string& bytes, Edition (*read)(const Json
     }
 
     text = now;
-    Edition e = read(Json::parse(bytes).value_or(Json()));
+    Edition edition = read(Json::parse(bytes).value_or(Json()));
 
-    if (e.serial < 0)
+    if (edition.serial < 0)
     {
         return false; // gone, or half written: what was there is still the newest that is known
     }
 
     const auto hasSerial = [&](const Edition& old)
     {
-        return old.serial == e.serial;
+        return old.serial == edition.serial;
     };
 
     std::erase_if(editions, hasSerial);
-    editions.push_back(std::move(e));
+    editions.push_back(std::move(edition));
 
     if (editions.size() > kEditions)
     {

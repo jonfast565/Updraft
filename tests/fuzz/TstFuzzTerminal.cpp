@@ -29,23 +29,24 @@ public:
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto c = fleet::CommandCodec::decode(mutate(rng, seed), &why);
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, seed), &why);
 
-            if (!c)
+            if (!decoded)
             {
                 REQUIRE(!why.empty());
                 continue;
             }
 
-            if (c->action != fleet::CommandAction::Terminal)
+            if (decoded->action != fleet::CommandAction::Terminal)
             {
                 continue;
             }
 
-            REQUIRE((c->machines.size() == 1 && !c->allMachines));
-            REQUIRE((fleet::SessionGrant::validSession(c->terminal.session) &&
-                     fleet::SessionGrant::validRelay(c->terminal.relay)));
-            REQUIRE((c->terminal.minutes >= 1 && c->terminal.minutes <= 480 && c->terminal.viewerKey.size() == 32));
+            REQUIRE((decoded->machines.size() == 1 && !decoded->allMachines));
+            REQUIRE((fleet::SessionGrant::validSession(decoded->terminal.session) &&
+                     fleet::SessionGrant::validRelay(decoded->terminal.relay)));
+            REQUIRE((decoded->terminal.minutes >= 1 && decoded->terminal.minutes <= 480 &&
+                     decoded->terminal.viewerKey.size() == 32));
         }
     }
 
@@ -117,9 +118,9 @@ public:
             for (int i = 0; i < kTextIters / 4; ++i)
             {
                 const std::string changed = mutate(rng, bytes);
-                if (const auto r = Wire::decode(changed))
+                if (const auto wire = Wire::decode(changed))
                 {
-                    REQUIRE(Wire::encode(*r) == changed);
+                    REQUIRE(Wire::encode(*wire) == changed);
                 }
             }
         }

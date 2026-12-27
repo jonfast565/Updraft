@@ -72,16 +72,16 @@ OpOutcome placeFile(OpEnv& env, const std::string& op, const std::string& src, c
 
 OpOutcome opSetOutPath(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
-    OpOutcome o = makeDirs(env, "SetOutPath", p);
+    const std::string path = env.path(a.a[0]);
+    OpOutcome outcome = makeDirs(env, "SetOutPath", path);
 
-    if (stop(o))
+    if (stop(outcome))
     {
-        return o;
+        return outcome;
     }
 
-    env.setVar("OUTDIR", p);
-    return o;
+    env.setVar("OUTDIR", path);
+    return outcome;
 }
 
 OpOutcome fileEntry(OpEnv& env, const std::string& payload, const std::string& outDir, const base::Json& e,
@@ -107,15 +107,15 @@ OpOutcome fileEntry(OpEnv& env, const std::string& payload, const std::string& o
     }
 
     const std::string dest = Fs::cleanPath(outDir + '/' + e["dest"].asString());
-    const OpOutcome o =
+    const OpOutcome outcome =
         placeFile(env, "File", src, dest, e["sha256"].asString(), Paths::jsonInt(e["mode"], -1), &meter);
 
-    if (!stop(o))
+    if (!stop(outcome))
     {
         *last = Files::fileName(dest);
     }
 
-    return o;
+    return outcome;
 }
 
 OpOutcome opFile(OpEnv& env, const base::Json::Array& entries)
@@ -147,10 +147,10 @@ OpOutcome opFile(OpEnv& env, const base::Json::Array& entries)
 
     for (const base::Json& e : entries)
     {
-        const OpOutcome o = fileEntry(env, payload, outDir, e, meter, &last);
-        if (stop(o))
+        const OpOutcome outcome = fileEntry(env, payload, outDir, e, meter, &last);
+        if (stop(outcome))
         {
-            return o;
+            return outcome;
         }
     }
 
@@ -162,14 +162,14 @@ OpOutcome opDelete(OpEnv& env, const OpArgs& a)
 {
     OpOutcome crash;
     std::string err;
-    const std::string p = env.path(a.a[0]);
+    const std::string path = env.path(a.a[0]);
 
-    if (Files::isDir(p) && !Files::isLink(p))
+    if (Files::isDir(path) && !Files::isLink(path))
     {
-        return OpOutcome::fail(p + " is a directory (use RMDir)");
+        return OpOutcome::fail(path + " is a directory (use RMDir)");
     }
 
-    if (!removePathJournaled(env, "Delete", p, &err, &crash))
+    if (!removePathJournaled(env, "Delete", path, &err, &crash))
     {
         return crash.crash || !crash.ok ? crash : OpOutcome::fail(err);
     }
@@ -198,47 +198,47 @@ OpOutcome removeEmpty(OpEnv& env, const std::string& p)
 
 OpOutcome opRMDir(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
-    const bool link = Files::isLink(p);
+    const std::string path = env.path(a.a[0]);
+    const bool link = Files::isLink(path);
 
-    if (!Files::exists(p) && !link)
+    if (!Files::exists(path) && !link)
     {
         return {};
     }
 
-    if (!Files::isDir(p) || link)
+    if (!Files::isDir(path) || link)
     {
-        return OpOutcome::fail(p + " is not a directory");
+        return OpOutcome::fail(path + " is not a directory");
     }
 
     if (!a.flag("r"))
     {
-        return removeEmpty(env, p);
+        return removeEmpty(env, path);
     }
 
-    if (Paths::isDangerousRoot(env, p))
+    if (Paths::isDangerousRoot(env, path))
     {
-        return OpOutcome::fail("refusing to recursively remove " + p);
+        return OpOutcome::fail("refusing to recursively remove " + path);
     }
 
-    const std::string backup = env.journal.newBackupPath(Files::fileName(p));
+    const std::string backup = env.journal.newBackupPath(Files::fileName(path));
 
-    if (!env.record("RMDir", { p }, Undo::List
+    if (!env.record("RMDir", { path }, Undo::List
     {
-        Undo::restoreMove(backup, p)
+        Undo::restoreMove(backup, path)
     }))
     {
         return env.abortOutcome();
     }
 
     std::string err;
-    if (!Files::moveTree(p, backup, &err))
+    if (!Files::moveTree(path, backup, &err))
     {
         return OpOutcome::fail(err);
     }
 
     env.done();
-    forgetInstalled(env, p);
+    forgetInstalled(env, path);
     return {};
 }
 
@@ -319,26 +319,26 @@ OpOutcome listTree(const std::string& src, std::vector<std::string>* dirs, std::
 
 OpOutcome copyTree(OpEnv& env, const std::string& src, const std::string& dst)
 {
-    OpOutcome o = makeDirs(env, "CopyFiles", dst);
+    OpOutcome outcome = makeDirs(env, "CopyFiles", dst);
 
-    if (stop(o))
+    if (stop(outcome))
     {
-        return o;
+        return outcome;
     }
 
     std::vector<std::string> dirs;
     std::vector<std::string> files;
 
-    if (o = listTree(src, &dirs, &files); !o.ok)
+    if (outcome = listTree(src, &dirs, &files); !outcome.ok)
     {
-        return o;
+        return outcome;
     }
 
     for (const std::string& d : dirs)
     {
-        if (o = makeDirs(env, "CopyFiles", dst + '/' + d); stop(o))
+        if (outcome = makeDirs(env, "CopyFiles", dst + '/' + d); stop(outcome))
         {
-            return o;
+            return outcome;
         }
     }
 
@@ -354,11 +354,11 @@ OpOutcome copyTree(OpEnv& env, const std::string& src, const std::string& dst)
 
     for (const std::string& f : files)
     {
-        if (o = placeFile(env, "CopyFiles", src + '/' + f, dst + '/' + f, {}, Files::modeOf(src + '/' + f) & 0777,
-                          &meter);
-            stop(o))
+        if (outcome = placeFile(env, "CopyFiles", src + '/' + f, dst + '/' + f, {}, Files::modeOf(src + '/' + f) & 0777,
+                                &meter);
+            stop(outcome))
         {
-            return o;
+            return outcome;
         }
     }
 
@@ -411,7 +411,7 @@ OpOutcome opCreateDirectory(OpEnv& env, const OpArgs& a)
 
 OpOutcome opChmod(OpEnv& env, const OpArgs& a)
 {
-    const std::string p = env.path(a.a[0]);
+    const std::string path = env.path(a.a[0]);
     std::int64_t mode = 0;
 
     if (!Text::toInt64(a.a[1], &mode, 8) || mode < 0 || mode > 07777)
@@ -419,23 +419,23 @@ OpOutcome opChmod(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail("invalid octal mode '" + a.a[1] + "'");
     }
 
-    if (!Files::exists(p))
+    if (!Files::exists(path))
     {
-        return OpOutcome::fail(p + " does not exist");
+        return OpOutcome::fail(path + " does not exist");
     }
 
-    if (!env.record("Chmod", { p, a.a[1] }, Undo::List
+    if (!env.record("Chmod", { path, a.a[1] }, Undo::List
     {
-        Undo::chmod(p, Files::modeOf(p))
+        Undo::chmod(path, Files::modeOf(path))
     }))
     {
         return env.abortOutcome();
     }
 
     // Only the permission bits: set-id and sticky bits were never applied.
-    if (!Files::setMode(p, int(mode) & 0777))
+    if (!Files::setMode(path, int(mode) & 0777))
     {
-        return OpOutcome::fail("cannot change permissions of " + p);
+        return OpOutcome::fail("cannot change permissions of " + path);
     }
 
     env.done();

@@ -42,9 +42,9 @@ public:
     Der in(int tag)
     {
         const auto inner = take(tag);
-        Der d(inner);
-        d.m_bad = m_bad;
-        return d;
+        Der bytes(inner);
+        bytes.m_bad = m_bad;
+        return bytes;
     }
 
 private:

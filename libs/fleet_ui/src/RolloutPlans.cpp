@@ -92,7 +92,7 @@ void RolloutPlans::load()
             continue;
         }
 
-        RolloutView v
+        RolloutView view
         {
             *e.plan,
             std::nullopt,
@@ -101,31 +101,31 @@ void RolloutPlans::load()
 
         for (const RolloutView& old : before)
         {
-            if (old.plan.id == v.plan.id && old.plan.revision == v.plan.revision)
+            if (old.plan.id == view.plan.id && old.plan.revision == view.plan.revision)
             {
-                v.seen = old.seen;
+                view.seen = old.seen;
             }
         }
 
         if (!m_client->connected())
         {
-            v.problem = QStringLiteral("Not connected to the fleet server, so nothing can be approved.");
+            view.problem = QStringLiteral("Not connected to the fleet server, so nothing can be approved.");
         }
-        else if (Plan::canonicalServer(m_client->server().toString().toStdString()) != v.plan.server)
+        else if (Plan::canonicalServer(m_client->server().toString().toStdString()) != view.plan.server)
         {
-            v.problem = QStringLiteral("It belongs to another fleet server: %1").arg(q(v.plan.server));
+            view.problem = QStringLiteral("It belongs to another fleet server: %1").arg(q(view.plan.server));
         }
-        else if (!v.seen)
+        else if (!view.seen)
         {
-            v.problem = QStringLiteral("Asking the fleet server…");
+            view.problem = QStringLiteral("Asking the fleet server…");
         }
 
-        if (!m_client->connected() || (!v.problem.isEmpty() && v.seen))
+        if (!m_client->connected() || (!view.problem.isEmpty() && view.seen))
         {
-            v.seen.reset();
+            view.seen.reset();
         }
 
-        m_views << v;
+        m_views << view;
     }
 }
 
@@ -445,24 +445,24 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
                          : fleet::BuiltCommand{ std::nullopt, "This console can't encrypt scripts." };
     };
 
-    publish::RingResult r = RingApproval::approve(
+    publish::RingResult result = RingApproval::approve(
         plan, o, inv, policy,
         { key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server, d.machines, seal });
 
-    if (!r.ok())
+    if (!result.ok())
     {
-        return finish(id, QStringLiteral("Nothing was approved. %1").arg(q(r.error)), Tone::Danger);
+        return finish(id, QStringLiteral("Nothing was approved. %1").arg(q(result.error)), Tone::Danger);
     }
 
     if (server)
     {
-        auto then = [this, id, r](const PolicyFile& approvedOne, const QString&) mutable
+        auto then = [this, id, result](const PolicyFile& approvedOne, const QString&) mutable
         {
-            RingApproval::completed(&r, approvedOne);
+            RingApproval::completed(&result, approvedOne);
             std::string bad;
-            const QString name = q(r.plan.ringName(int(r.plan.approvedRings.size()) - 1));
+            const QString name = q(result.plan.ringName(int(result.plan.approvedRings.size()) - 1));
 
-            if (!m_store.save(&r.plan, &bad))
+            if (!m_store.save(&result.plan, &bad))
             {
                 return finish(id,
                               QStringLiteral("%1 is published, but the plan could not be saved: %2.").arg(name, q(bad)),
@@ -472,44 +472,44 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
             finish(id,
                    QStringLiteral("%1 is approved by the fleet server and published (serial %2).")
                        .arg(name)
-                       .arg(r.plan.approvedRings.back().policySerial),
+                       .arg(result.plan.approvedRings.back().policySerial),
                    Tone::Success);
         };
 
-        return askServer(id, plan.version->policyFile, *policy, *r.changes, std::move(then));
+        return askServer(id, plan.version->policyFile, *policy, *result.changes, std::move(then));
     }
 
-    if (r.policy && !r.policy->write(plan.version->policyFile, &why))
+    if (result.policy && !result.policy->write(plan.version->policyFile, &why))
     {
         return finish(id, QStringLiteral("Couldn't write the policy file: %1.").arg(q(why)), Tone::Danger);
     }
 
-    if (!m_store.save(&r.plan, &why))
+    if (!m_store.save(&result.plan, &why))
     {
         return finish(id, QStringLiteral("The ring was approved, but the plan could not be saved: %1.").arg(q(why)),
                       Tone::Danger);
     }
 
-    const QString ring = q(r.plan.ringName(int(r.plan.approvedRings.size()) - 1));
+    const QString ring = q(result.plan.ringName(int(result.plan.approvedRings.size()) - 1));
 
-    if (r.policy && publishes(plan))
+    if (result.policy && publishes(plan))
     {
         return publish(
-            id, *r.policy,
-            QStringLiteral("%1 is approved (serial %2)").arg(ring).arg(r.plan.approvedRings.back().policySerial));
+            id, *result.policy,
+            QStringLiteral("%1 is approved (serial %2)").arg(ring).arg(result.plan.approvedRings.back().policySerial));
     }
 
-    if (r.policy)
+    if (result.policy)
     {
         return finish(
             id,
             QStringLiteral("%1 is approved, in %2 (serial %3). Publish that file and its .sig so your machines see it.")
                 .arg(ring, q(plan.version->policyFile))
-                .arg(r.plan.approvedRings.back().policySerial),
+                .arg(result.plan.approvedRings.back().policySerial),
             Tone::Success);
     }
 
-    sendNext(std::move(r.plan), std::move(r.envelopes), 0, {}, {});
+    sendNext(std::move(result.plan), std::move(result.envelopes), 0, {}, {});
 }
 
 // `before` is what it was made for: if somebody else was first, the server refuses. An answer that got lost costs
@@ -718,15 +718,15 @@ QString RolloutPlans::overtaken(const QString& id, const PolicyFile& ours, const
 
 void RolloutPlans::publishAgain(const QString& id)
 {
-    const RolloutView* v = view(id);
+    const RolloutView* rolloutView = view(id);
 
-    if (!v || !publishes(v->plan) || m_approving.contains(id))
+    if (!rolloutView || !publishes(rolloutView->plan) || m_approving.contains(id))
     {
         return;
     }
 
     std::string why;
-    const auto policy = PolicyFile::read(v->plan.version->policyFile, &why);
+    const auto policy = PolicyFile::read(rolloutView->plan.version->policyFile, &why);
 
     if (!policy)
     {
@@ -768,14 +768,14 @@ const char* const kOtherVersions =
 
 void RolloutPlans::recall(const QString& id, const keys::KeyRef& which, const std::vector<std::string>& back)
 {
-    const RolloutView* v = view(id);
+    const RolloutView* rolloutView = view(id);
 
-    if (!v || !v->plan.version || m_approving.contains(id))
+    if (!rolloutView || !rolloutView->plan.version || m_approving.contains(id))
     {
         return;
     }
 
-    if (!publishes(v->plan))
+    if (!publishes(rolloutView->plan))
     {
         return recallNow(id, which, back);
     }
@@ -802,7 +802,7 @@ void RolloutPlans::recall(const QString& id, const keys::KeyRef& which, const st
         recallNow(id, which, back);
     };
 
-    m_publishing->prepare(q(v->plan.version->policyFile), std::move(why));
+    m_publishing->prepare(q(rolloutView->plan.version->policyFile), std::move(why));
 }
 
 // The server approves the recall. That machines which have the version leave it needs the person's word beside it.
@@ -872,16 +872,16 @@ void RolloutPlans::recallByServer(const QString& id, const keys::KeyRef& which, 
 
 void RolloutPlans::recallNow(const QString& id, const keys::KeyRef& which, const std::vector<std::string>& back)
 {
-    const RolloutView* v = view(id);
+    const RolloutView* rolloutView = view(id);
 
-    if (!v || !v->plan.version)
+    if (!rolloutView || !rolloutView->plan.version)
     {
         return;
     }
 
-    Plan plan = v->plan;
+    Plan plan = rolloutView->plan;
     const rollout::VersionChange change = *plan.version;
-    const base::TimePoint now = v->seen ? v->seen->now : base::Time::now();
+    const base::TimePoint now = rolloutView->seen ? rolloutView->seen->now : base::Time::now();
     std::string why;
     std::vector<std::string> warnings;
     const auto key = keys::ApprovalKey::load(which);
@@ -928,27 +928,27 @@ void RolloutPlans::recallNow(const QString& id, const keys::KeyRef& which, const
 
 Plan RolloutPlans::fresh() const
 {
-    Plan p;
-    p.id = Plan::newId();
-    p.created = base::Time::now();
-    p.server = Plan::canonicalServer(m_client->server().toString().toStdString());
+    Plan plan;
+    plan.id = Plan::newId();
+    plan.created = base::Time::now();
+    plan.server = Plan::canonicalServer(m_client->server().toString().toStdString());
 
     for (const char* r : { "5%", "25%", "everyone" })
     {
-        p.rings.push_back(*rollout::PlanCodec::ringFromText(r));
+        plan.rings.push_back(*rollout::PlanCodec::ringFromText(r));
     }
 
     for (const auto& e : m_store.list())
     {
-        if (!e.plan || !e.plan->version || e.plan->server != p.server)
+        if (!e.plan || !e.plan->version || e.plan->server != plan.server)
         {
             continue;
         }
 
         std::error_code gone;
-        p.rings = e.plan->rings;
+        plan.rings = e.plan->rings;
 
-        p.version =
+        plan.version =
             rollout::VersionChange
         {
             {},
@@ -967,12 +967,12 @@ Plan RolloutPlans::fresh() const
 
     if (published.empty() || !std::filesystem::is_regular_file(base::Fs::path(published), gone))
     {
-        return p;
+        return plan;
     }
 
-    if (!p.version)
+    if (!plan.version)
     {
-        p.version = rollout::VersionChange
+        plan.version = rollout::VersionChange
         {
             {},
             {},
@@ -981,8 +981,8 @@ Plan RolloutPlans::fresh() const
         };
     }
 
-    p.version->policyFile = published;
-    return p;
+    plan.version->policyFile = published;
+    return plan;
 }
 
 // A rollout planned over an old copy would only be refused when its first ring is approved.
@@ -1015,11 +1015,11 @@ void RolloutPlans::askCreateFor(const QString& product, const QString& version)
 {
     auto now = [this, product, version]
     {
-        Plan p = fresh();
+        Plan plan = fresh();
 
-        if (!p.version)
+        if (!plan.version)
         {
-            p.version = rollout::VersionChange
+            plan.version = rollout::VersionChange
             {
                 {},
                 {},
@@ -1028,9 +1028,9 @@ void RolloutPlans::askCreateFor(const QString& product, const QString& version)
             };
         }
 
-        p.version->product = product.toStdString();
-        p.version->version = version.toStdString();
-        askCreateFrom(p);
+        plan.version->product = product.toStdString();
+        plan.version->version = version.toStdString();
+        askCreateFrom(plan);
     };
 
     withCurrentPolicy(std::move(now));
@@ -1080,9 +1080,9 @@ void RolloutPlans::askCreateFrom(const Plan& draft, std::function<void()> saved)
 
 void RolloutPlans::askEdit(const QString& id)
 {
-    const RolloutView* v = view(id);
+    const RolloutView* rolloutView = view(id);
 
-    if (!v || v->plan.started() || !m_ask.plan)
+    if (!rolloutView || rolloutView->plan.started() || !m_ask.plan)
     {
         return;
     }
@@ -1095,14 +1095,14 @@ void RolloutPlans::askEdit(const QString& id)
         }
     };
 
-    m_ask.plan(inventory(), v->plan, std::move(product));
+    m_ask.plan(inventory(), rolloutView->plan, std::move(product));
 }
 
 void RolloutPlans::askDelete(const QString& id)
 {
-    const RolloutView* v = view(id);
+    const RolloutView* rolloutView = view(id);
 
-    if (!v || !m_ask.sure)
+    if (!rolloutView || !m_ask.sure)
     {
         return;
     }
@@ -1120,7 +1120,7 @@ void RolloutPlans::askDelete(const QString& id)
             QStringLiteral("Delete rollout"),
             QStringLiteral(
                 "Delete the rollout “%1” and its record? Rings that were approved stay approved; no machine changes.")
-                .arg(q(v->plan.name)),
+                .arg(q(rolloutView->plan.name)),
             QStringLiteral("Delete")
         },
         std::move(path));
@@ -1146,17 +1146,19 @@ QString RolloutPlans::whom(const std::vector<std::string>& ids) const
 
 void RolloutPlans::askApprove(const QString& id)
 {
-    const RolloutView* v = view(id);
+    const RolloutView* rolloutView = view(id);
 
-    if (!v || !v->seen || !m_ask.approve)
+    if (!rolloutView || !rolloutView->seen || !m_ask.approve)
     {
         return;
     }
 
-    const Verdict verdict = Judge::evaluate(v->plan, *v->seen);
+    const Verdict verdict = Judge::evaluate(rolloutView->plan, *rolloutView->seen);
     std::string why;
-    const auto policy = v->plan.version ? PolicyFile::read(v->plan.version->policyFile, &why) : std::nullopt;
-    const publish::RingProposal proposal = RingApproval::propose(v->plan, *v->seen, inventory(), policy);
+    const auto policy =
+        rolloutView->plan.version ? PolicyFile::read(rolloutView->plan.version->policyFile, &why) : std::nullopt;
+    const publish::RingProposal proposal =
+        RingApproval::propose(rolloutView->plan, *rolloutView->seen, inventory(), policy);
 
     if (!proposal.problem.empty())
     {
@@ -1168,13 +1170,13 @@ void RolloutPlans::askApprove(const QString& id)
 
     ApprovalQuestion ask
     {
-        q(v->plan.ringName(verdict.next)),
+        q(rolloutView->plan.ringName(verdict.next)),
         q(proposal.summary),
         {},
         over ? QStringLiteral("Override and approve") : QStringLiteral("Approve this ring"),
         false,
         over,
-        byServer(v->plan)
+        byServer(rolloutView->plan)
     };
 
     if (over)
@@ -1215,16 +1217,16 @@ void RolloutPlans::askApprove(const QString& id)
 // The person approves for the versions shown here, so they come from the newest policy there is.
 void RolloutPlans::askRecall(const QString& id)
 {
-    const RolloutView* v = view(id);
+    const RolloutView* rolloutView = view(id);
 
-    if (!v || !v->plan.version || !m_ask.approve)
+    if (!rolloutView || !rolloutView->plan.version || !m_ask.approve)
     {
         return;
     }
 
-    if (!publishes(v->plan))
+    if (!publishes(rolloutView->plan))
     {
-        return askRecallOf(*v);
+        return askRecallOf(*rolloutView);
     }
 
     auto askRecall = [this, id]
@@ -1240,10 +1242,10 @@ void RolloutPlans::askRecall(const QString& id)
 
 void RolloutPlans::askRecallOf(const RolloutView& v)
 {
-    const rollout::VersionChange c = *v.plan.version;
+    const rollout::VersionChange change = *v.plan.version;
     const QString id = q(v.plan.id);
     std::string why;
-    const auto policy = PolicyFile::read(c.policyFile, &why);
+    const auto policy = PolicyFile::read(change.policyFile, &why);
 
     if (!policy)
     {
@@ -1252,14 +1254,15 @@ void RolloutPlans::askRecallOf(const RolloutView& v)
     }
 
     const std::vector<std::string> back = wayBack(*policy, v.plan);
-    const QString older =
-        q(publish::WayBack::said(policy->json, RingApproval::recallOf(*policy, v.plan), c.product, c.version));
+    const QString older = q(
+        publish::WayBack::said(policy->json, RingApproval::recallOf(*policy, v.plan), change.product, change.version));
     const bool done = !policy->json.empty() &&
                       RingApproval::recallOf(*policy, v.plan).empty(); // what is left is to let machines go back
 
     if (done && back.empty())
     {
-        emit notice(QStringLiteral("%1 %2 is recalled already.").arg(q(c.product), q(c.version)), Tone::Neutral);
+        emit notice(QStringLiteral("%1 %2 is recalled already.").arg(q(change.product), q(change.version)),
+                    Tone::Neutral);
         return;
     }
 
@@ -1267,10 +1270,10 @@ void RolloutPlans::askRecallOf(const RolloutView& v)
         done
             ? QStringLiteral(
                   "%1 %2 is recalled already. Machines on it or an older version may go back to %3, for %4 days.")
-                  .arg(q(c.product), q(c.version), older)
+                  .arg(q(change.product), q(change.version), older)
                   .arg(StepBack::kMaxDays)
             : QStringLiteral("Recalls %1 %2 in %3. %4 machines on it%6 go back to %5, and this rollout can't go on.")
-                  .arg(q(c.product), q(c.version), q(c.policyFile),
+                  .arg(q(change.product), q(change.version), q(change.policyFile),
                        publishes(v.plan) ? QStringLiteral("It is published at once:")
                                          : QStringLiteral("Once you publish the file,"),
                        back.empty() ? QStringLiteral("the version before") : older,
@@ -1286,7 +1289,7 @@ void RolloutPlans::askRecallOf(const RolloutView& v)
 
     if (byServer(v.plan) && !done)
     {
-        ask.withoutKey = QStringLiteral("Without your key, machines that have %1 keep it.").arg(q(c.version));
+        ask.withoutKey = QStringLiteral("Without your key, machines that have %1 keep it.").arg(q(change.version));
     }
 
     if (byServer(v.plan) && back.empty())

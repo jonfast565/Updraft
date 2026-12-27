@@ -73,21 +73,21 @@ QString CommandsDesk::progress(const QJsonObject& c, int targeted)
 
 QString CommandsDesk::whom(const QJsonObject& c, const QJsonArray& machines)
 {
-    const QJsonObject t = c.value(u"targets").toObject();
+    const QJsonObject object = c.value(u"targets").toObject();
 
     PushTarget to
     {
-        t.value(u"all").toBool(),
+        object.value(u"all").toBool(),
         {},
         {}
     };
 
-    for (const QJsonValue& g : t.value(u"host_groups").toArray())
+    for (const QJsonValue& g : object.value(u"host_groups").toArray())
     {
         to.groups.push_back(g.toString().toStdString());
     }
 
-    for (const QJsonValue& m : t.value(u"machines").toArray())
+    for (const QJsonValue& m : object.value(u"machines").toArray())
     {
         to.machines.push_back(m.toString().toStdString());
     }
@@ -121,13 +121,13 @@ void CommandsDesk::refresh()
 
     for (const QJsonValue& v : m_core->client()->commands())
     {
-        const QJsonObject c = v.toObject();
-        const State s = state(c);
-        const QDateTime sent = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
-        const QString text = m_core->scriptNames().describe(c);
-        const QString far = progress(c, m_core->resultsDesk()->targeted(c));
+        const QJsonObject object = v.toObject();
+        const State currentState = state(object);
+        const QDateTime sent = QDateTime::fromString(object.value(u"received").toString(), Qt::ISODate).toLocalTime();
+        const QString text = m_core->scriptNames().describe(object);
+        const QString far = progress(object, m_core->resultsDesk()->targeted(object));
 
-        if (!words.in(text + u' ' + s.text))
+        if (!words.in(text + u' ' + currentState.text))
         {
             continue;
         }
@@ -136,7 +136,7 @@ void CommandsDesk::refresh()
         {
             {
                 "key",
-                c.value(u"id").toString()
+                object.value(u"id").toString()
             },
             {
                 "text",
@@ -144,12 +144,12 @@ void CommandsDesk::refresh()
             },
             {
                 "line",
-                (c.value(u"automatic").isObject() ? tr("Automatic · ") : QString()) +
-                    (far.isEmpty() ? s.text : tr("%1, %2").arg(s.text, far))
+                (object.value(u"automatic").isObject() ? tr("Automatic · ") : QString()) +
+                    (far.isEmpty() ? currentState.text : tr("%1, %2").arg(currentState.text, far))
             },
             {
                 "tone",
-                int(s.tone)
+                int(currentState.tone)
             },
             {
                 "when",
@@ -204,12 +204,12 @@ void CommandsDesk::putFacts(const QJsonObject& c)
         const Account* by = trust ? trust->find(c.value(u"account").toString().toStdString()) : nullptr;
         fact("by", tr("Sent by"), by ? QString::fromStdString(by->name()) : QString());
 
-        if (const QJsonValue a = c.value(u"automatic"); a.isObject())
+        if (const QJsonValue value = c.value(u"automatic"); value.isObject())
         {
-            const auto shown = [&a](const char* name)
+            const auto shown = [&value](const char* name)
             {
                 return QString::fromStdString(
-                    fleet::ApproverLabel::revealed(a[QLatin1String(name)].toString().toStdString()));
+                    fleet::ApproverLabel::revealed(value[QLatin1String(name)].toString().toStdString()));
             };
 
             fact("asked", tr("Asked by"), shown("by"));
@@ -238,24 +238,24 @@ void CommandsDesk::putFacts(const QJsonObject& c)
 
 int CommandsDesk::state() const
 {
-    const QtFleetClient* c = m_core->client();
+    const QtFleetClient* client = m_core->client();
 
     if (m_list.count() > 0)
     {
         return Shown;
     }
 
-    if (!c->commands().isEmpty())
+    if (!client->commands().isEmpty())
     {
         return NoMatch;
     }
 
-    if (!c->commandsAnswer().isEmpty())
+    if (!client->commandsAnswer().isEmpty())
     {
         return Empty;
     }
 
-    return c->problem().isEmpty() ? Loading : Failed;
+    return client->problem().isEmpty() ? Loading : Failed;
 }
 
 QString CommandsDesk::emptyTitle() const
@@ -425,8 +425,8 @@ void CommandsDesk::askToRollBack()
         return;
     }
 
-    const PushTarget t = m_core->targetOf(m_chosen);
-    m_core->openPush(fleet::CommandAction::Rollback, command().value(u"product").toString(), {}, nullptr, {}, &t);
+    const PushTarget target = m_core->targetOf(m_chosen);
+    m_core->openPush(fleet::CommandAction::Rollback, command().value(u"product").toString(), {}, nullptr, {}, &target);
 }
 
 const fleet::CommandReview* CommandsDesk::pendingOne() const
@@ -503,9 +503,9 @@ void CommandsDesk::refreshWaiting()
         m_chosenWaiting = rows.isEmpty() ? QString() : rows.first().value(QStringLiteral("key")).toString();
     }
 
-    if (const auto* d = draft())
+    if (const auto* currentDraft = draft())
     {
-        putDraftFacts(*d);
+        putDraftFacts(*currentDraft);
     }
     else if (const auto* one = pendingOne())
     {
@@ -527,13 +527,13 @@ void CommandsDesk::chooseWaiting(const QString& id)
 
 QString CommandsDesk::waitingTitle() const
 {
-    if (const auto* d = draft())
+    if (const auto* currentDraft = draft())
     {
-        return d->command ? ApproverText::describe(*d->command) : tr("A draft");
+        return currentDraft->command ? ApproverText::describe(*currentDraft->command) : tr("A draft");
     }
 
-    const auto* r = pendingOne();
-    return r ? ApproverText::describe(r->command()) : QString();
+    const auto* currentPendingOne = pendingOne();
+    return currentPendingOne ? ApproverText::describe(currentPendingOne->command()) : QString();
 }
 
 QString CommandsDesk::waitingLine() const
@@ -623,34 +623,34 @@ void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& d)
 
 QString CommandsDesk::draftReason() const
 {
-    const auto* d = draft();
-    return d ? d->reason : QString();
+    const auto* currentDraft = draft();
+    return currentDraft ? currentDraft->reason : QString();
 }
 
 // It names machines by their ids; which one that is, is the server's word until somebody vouched for it.
 QString CommandsDesk::draftCaution() const
 {
-    const auto* d = draft();
+    const auto* currentDraft = draft();
 
-    if (!d || !d->command)
+    if (!currentDraft || !currentDraft->command)
     {
         return {};
     }
 
-    return m_core->joinDesk()->doubts(d->command->machines);
+    return m_core->joinDesk()->doubts(currentDraft->command->machines);
 }
 
 QVariantList CommandsDesk::draftTexts() const
 {
     QVariantList out;
-    const auto* d = draft();
+    const auto* currentDraft = draft();
 
-    if (!d || !d->command)
+    if (!currentDraft || !currentDraft->command)
     {
         return out;
     }
 
-    for (const auto& t : fleet::CommandReview::textsOf(*d->command))
+    for (const auto& t : fleet::CommandReview::textsOf(*currentDraft->command))
     {
         out << QVariantMap
         {
@@ -670,20 +670,20 @@ QVariantList CommandsDesk::draftTexts() const
 
 QString CommandsDesk::whyNotApprove() const
 {
-    const auto* d = draft();
-    return d && !d->command ? d->problem : whyNot();
+    const auto* currentDraft = draft();
+    return currentDraft && !currentDraft->command ? currentDraft->problem : whyNot();
 }
 
 void CommandsDesk::approveDraft()
 {
-    const auto* d = draft();
+    const auto* currentDraft = draft();
 
-    if (!d || !whyNotApprove().isEmpty() || !m_core->operatorOrSay())
+    if (!currentDraft || !whyNotApprove().isEmpty() || !m_core->operatorOrSay())
     {
         return;
     }
 
-    const DraftWatcher::Draft one = *d; // what was read, whatever the server lists meanwhile
+    const DraftWatcher::Draft one = *currentDraft; // what was read, whatever the server lists meanwhile
     m_core->drafts()->approving(one.id);
     m_core->pushAgain()->draft(*one.command, one.by); // which says what is not sure about the machines
 }

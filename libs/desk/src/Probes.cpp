@@ -19,14 +19,14 @@ void Probes::add(const Image& now, const Rect& t)
     {
         for (const int x : columns)
         {
-            const MoveFinderRow r = MoveFinderRow::of(now, t.y + y);
+            const MoveFinderRow row = MoveFinderRow::of(now, t.y + y);
 
-            if (found == 2 || edges(r, t.x + x) < 8)
+            if (found == 2 || edges(row, t.x + x) < 8)
             {
                 continue;
             }
 
-            put(Roll::of(r, t.x + x), { t.x + x, t.y + y });
+            put(Roll::of(row, t.x + x), { t.x + x, t.y + y });
             ++found;
             break;
         }

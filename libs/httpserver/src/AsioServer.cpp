@@ -52,7 +52,7 @@ AsioServer::AsioServer(const HttpServer::Options& o, const HttpServer::Handler& 
 AsioServer::~AsioServer()
 {
     {
-        const std::lock_guard g(m_gate->lock);
+        const std::lock_guard guard(m_gate->lock);
         m_gate->io = nullptr;
     }
 
@@ -68,9 +68,9 @@ AsioServer::~AsioServer()
     {
         while (!m_all.empty())
         {
-            const auto c = *m_all.begin();
-            c->drop();
-            m_all.erase(c);
+            const auto first = *m_all.begin();
+            first->drop();
+            m_all.erase(first);
         }
 
         m_io.stop();
@@ -84,14 +84,14 @@ bool AsioServer::start(std::string* err)
 {
     if (!m_opt.tlsCert.empty())
     {
-        SSL_CTX* c = tls::OpenSsl::serverContext(m_opt.tlsCert, m_opt.tlsKey, err);
+        SSL_CTX* serverContext = tls::OpenSsl::serverContext(m_opt.tlsCert, m_opt.tlsKey, err);
 
-        if (!c)
+        if (!serverContext)
         {
             return false;
         }
 
-        m_tls = std::make_unique<asio::ssl::context>(c); // its own from here on
+        m_tls = std::make_unique<asio::ssl::context>(serverContext); // its own from here on
     }
 
     const int fd = Socket::listenOn(m_opt.bindAddress, m_opt.port, err);
@@ -102,12 +102,12 @@ bool AsioServer::start(std::string* err)
     }
 
     m_port = Socket::localPort(fd);
-    boost::system::error_code e;
-    m_listener.assign(Socket::isV6(fd) ? tcp::v6() : tcp::v4(), tcp::acceptor::native_handle_type(fd), e);
+    boost::system::error_code error;
+    m_listener.assign(Socket::isV6(fd) ? tcp::v6() : tcp::v4(), tcp::acceptor::native_handle_type(fd), error);
 
-    if (e)
+    if (error)
     {
-        *err = "cannot listen: " + e.message();
+        *err = "cannot listen: " + error.message();
         Socket::close(fd);
         return false;
     }

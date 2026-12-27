@@ -20,14 +20,15 @@ int ResultsCommandRunner::run(int ring)
 
     m_collector.onRound = [this, wait]
     {
-        const results::Report& r = m_collector.report();
+        const results::Report& report = m_collector.report();
         const auto matches = [](const results::Push& p)
         {
             return p.expired;
         };
 
-        const bool nobody = r.rows.empty() && !r.pushes.empty() && std::ranges::all_of(r.pushes, matches);
-        if (m_collector.refused() || !wait || (m_collector.problem().empty() && (r.complete() || nobody)))
+        const bool nobody =
+            report.rows.empty() && !report.pushes.empty() && std::ranges::all_of(report.pushes, matches);
+        if (m_collector.refused() || !wait || (m_collector.problem().empty() && (report.complete() || nobody)))
         {
             m_admin.loop().stop();
             return;
@@ -89,27 +90,27 @@ void ResultsCommandRunner::say()
 
 int ResultsCommandRunner::write(int ring) const
 {
-    results::ResultFile::Options o;
-    o.format = *results::ResultFile::formatFromName(m_p.isSet("format") ? m_p.value("format") : "text");
-    o.grouped = m_p.isSet(m_groupOption);
-    o.raw = m_p.isSet("raw");
+    results::ResultFile::Options options;
+    options.format = *results::ResultFile::formatFromName(m_p.isSet("format") ? m_p.value("format") : "text");
+    options.grouped = m_p.isSet(m_groupOption);
+    options.raw = m_p.isSet("raw");
 
-    o.ignore =
+    options.ignore =
     {
         m_p.isSet("ignore-blanks"), m_p.isSet("ignore-names"), results::IgnoreRules::parse(m_p.value("ignore"))
     };
 
-    const results::Report& r = m_collector.report();
+    const results::Report& report = m_collector.report();
 
-    for (std::size_t i = 0; ring >= 0 && i < r.rows.size(); ++i)
+    for (std::size_t i = 0; ring >= 0 && i < report.rows.size(); ++i)
     {
-        if (r.rows[i].ring == ring)
+        if (report.rows[i].ring == ring)
         {
-            o.which.push_back(i);
+            options.which.push_back(i);
         }
     }
 
-    if (ring >= 0 && o.which.empty())
+    if (ring >= 0 && options.which.empty())
     {
         std::cerr << "error: that ring has no machines to show\n";
         return kFail;
@@ -122,13 +123,13 @@ int ResultsCommandRunner::write(int ring) const
             return std::fwrite(s.data(), 1, s.size(), stdout) == s.size();
         };
 
-        results::ResultFile::write(r, *m_collector.texts(), o, printText);
+        results::ResultFile::write(report, *m_collector.texts(), options, printText);
         std::fflush(stdout);
         return 0;
     }
 
     std::string why;
-    if (!results::ResultFile::save(m_p.value("out"), r, *m_collector.texts(), o, &why))
+    if (!results::ResultFile::save(m_p.value("out"), report, *m_collector.texts(), options, &why))
     {
         std::cerr << "error: --out: " << why << "\n";
         return kFail;

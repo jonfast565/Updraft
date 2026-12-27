@@ -11,9 +11,9 @@ namespace updraft::win9x
 legacy::Screen::Answer ShareQuestion::ask(const legacy::Screen::Question& question)
 {
     using Answer = legacy::Screen::Answer;
-    ShareQuestion q(question);
+    ShareQuestion shareQuestion(question);
     const INT_PTR said = DialogBoxParamA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(IDD_SHARE_ASK), nullptr,
-                                         &ShareQuestion::received, reinterpret_cast<LPARAM>(&q));
+                                         &ShareQuestion::received, reinterpret_cast<LPARAM>(&shareQuestion));
     return said == IDOK ? Answer::Allowed : said == IDABORT ? Answer::Silent : Answer::Denied;
 }
 
@@ -64,10 +64,10 @@ void ShareQuestion::setUp()
     }
 
     // Not ShowWindow: the first one does what the program was started with, and that is to hide.
-    RECT r;
-    GetWindowRect(m_window, &r);
-    SetWindowPos(m_window, HWND_TOPMOST, (GetSystemMetrics(SM_CXSCREEN) - (r.right - r.left)) / 2,
-                 (GetSystemMetrics(SM_CYSCREEN) - (r.bottom - r.top)) / 3, 0, 0, SWP_NOSIZE | SWP_SHOWWINDOW);
+    RECT rect;
+    GetWindowRect(m_window, &rect);
+    SetWindowPos(m_window, HWND_TOPMOST, (GetSystemMetrics(SM_CXSCREEN) - (rect.right - rect.left)) / 2,
+                 (GetSystemMetrics(SM_CYSCREEN) - (rect.bottom - rect.top)) / 3, 0, 0, SWP_NOSIZE | SWP_SHOWWINDOW);
     SetForegroundWindow(m_window);
 
     if (NtSystem::win31())

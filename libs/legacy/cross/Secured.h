@@ -59,9 +59,9 @@ private:
 
     static int receive(void* self, unsigned char* to, std::size_t n)
     {
-        Secured& s = *static_cast<Secured*>(self);
-        s.m_host.working({});
-        const std::ptrdiff_t got = s.m_plain->read(reinterpret_cast<char*>(to), n);
+        Secured& secured = *static_cast<Secured*>(self);
+        secured.m_host.working({});
+        const std::ptrdiff_t got = secured.m_plain->read(reinterpret_cast<char*>(to), n);
         return got < 0 ? kBroken : int(got);
     }
 

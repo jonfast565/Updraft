@@ -347,7 +347,7 @@ const std::vector<ObjectDef>& RuleSchema::objects()
 const std::vector<Unit>& RuleSchema::sizeUnits()
 {
     // factor = how many GB one of the unit is
-    static const std::vector<Unit> u =
+    static const std::vector<Unit> units =
     {
         {
             "B",
@@ -371,13 +371,13 @@ const std::vector<Unit>& RuleSchema::sizeUnits()
         }
     };
 
-    return u;
+    return units;
 }
 
 const std::vector<Unit>& RuleSchema::durationUnits()
 {
     // factor = how many seconds one of the unit is; converted to the field's base unit when used
-    static const std::vector<Unit> u =
+    static const std::vector<Unit> units =
     {
         {
             "s",
@@ -397,7 +397,7 @@ const std::vector<Unit>& RuleSchema::durationUnits()
         }
     };
 
-    return u;
+    return units;
 }
 
 std::vector<std::string> RuleSchema::keywords()
@@ -594,15 +594,15 @@ int RuleSchema::distance(const std::u16string& a, const std::u16string& word)
 
 std::string RuleSchema::nearest(std::string_view word, const std::vector<std::string>& choices)
 {
-    const std::u16string w = Text::toUtf16(word);
+    const std::u16string wide = Text::toUtf16(word);
     std::string best;
 
     int bestD = 3; // farther than 2 edits is not a typo
     for (const std::string& c : choices)
     {
-        if (const int d = distance(Text::toUtf16(c), w); d < bestD)
+        if (const int currentDistance = distance(Text::toUtf16(c), wide); currentDistance < bestD)
         {
-            bestD = d;
+            bestD = currentDistance;
             best = c;
         }
     }
@@ -612,8 +612,8 @@ std::string RuleSchema::nearest(std::string_view word, const std::vector<std::st
 
 std::string RuleSchema::suggest(std::string_view word, const std::vector<std::string>& choices)
 {
-    const std::string n = nearest(word, choices);
-    return n.empty() ? "; choices are " + Text::join(choices, ", ") : "; did you mean '" + n + "'?";
+    const std::string text = nearest(word, choices);
+    return text.empty() ? "; choices are " + Text::join(choices, ", ") : "; did you mean '" + text + "'?";
 }
 
 bool RuleSchema::startsWith(std::string_view s, std::string_view p)
@@ -628,14 +628,14 @@ bool RuleSchema::endsWith(std::string_view s, std::string_view p)
 
 std::vector<std::string> RuleSchema::unitNames(const std::vector<Unit>& units)
 {
-    std::vector<std::string> n;
+    std::vector<std::string> list;
 
     for (const Unit& u : units)
     {
-        n.push_back(u.name);
+        list.push_back(u.name);
     }
 
-    return n;
+    return list;
 }
 
 std::vector<std::string> RuleSchema::operatorsFor(FieldType t)
@@ -742,8 +742,8 @@ std::optional<ResolvedField> RuleSchema::resolve(std::string_view path, std::str
         return fail("unknown object '" + parts.front() + "'" + suggest(parts.front(), objectNames));
     }
 
-    ResolvedField r;
-    r.object = obj;
+    ResolvedField field;
+    field.object = obj;
     size_t next = 1;
 
     if (obj->keyed)
@@ -753,11 +753,11 @@ std::optional<ResolvedField> RuleSchema::resolve(std::string_view path, std::str
             return fail("'" + obj->name + "' needs a name: " + obj->name + ".<name>.<field>");
         }
 
-        r.objectKey = Text::join(std::vector<std::string>(parts.begin() + 1, parts.end() - 1),
-                                 "."); // a name may have dots: python3.11
+        field.objectKey = Text::join(std::vector<std::string>(parts.begin() + 1, parts.end() - 1),
+                                     "."); // a name may have dots: python3.11
         next = parts.size() - 1;
 
-        if (obj->name == "tag" && !MachineTags::valid(r.objectKey))
+        if (obj->name == "tag" && !MachineTags::valid(field.objectKey))
         {
             return fail(MachineTags::kTagRule);
         }
@@ -780,9 +780,9 @@ std::optional<ResolvedField> RuleSchema::resolve(std::string_view path, std::str
     {
         if (f.name == parts.back())
         {
-            r.field = &f;
-            r.factKey = obj->keyed ? Text::replaceAll(f.factKey, "%1", r.objectKey) : f.factKey;
-            return r;
+            field.field = &f;
+            field.factKey = obj->keyed ? Text::replaceAll(f.factKey, "%1", field.objectKey) : f.factKey;
+            return field;
         }
     }
 
@@ -823,20 +823,20 @@ std::string RuleSchema::pathFor(std::string_view factKey)
 bool RuleSchema::saysUnknown(std::string_view factKey, const base::Json& fact)
 {
     const std::string path = pathFor(factKey);
-    const auto r = path.empty() ? std::nullopt : resolve(path);
+    const auto nullopt = path.empty() ? std::nullopt : resolve(path);
 
-    if (!r || !r->field->mayBeUnknown)
+    if (!nullopt || !nullopt->field->mayBeUnknown)
     {
         return false;
     }
 
-    if (r->field->type != FieldType::Choice)
+    if (nullopt->field->type != FieldType::Choice)
     {
         return !fact.isNumber();
     }
 
-    const std::vector<std::string>& c = r->field->choices;
-    return !fact.isString() || std::find(c.begin(), c.end(), fact.asString()) == c.end();
+    const std::vector<std::string>& choices = nullopt->field->choices;
+    return !fact.isString() || std::find(choices.begin(), choices.end(), fact.asString()) == choices.end();
 }
 
 const Unit* RuleSchema::findUnit(FieldType t, std::string_view name)

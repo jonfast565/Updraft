@@ -31,7 +31,7 @@ std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::Comma
 std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine& p, const Server& server,
                                                       std::string* why)
 {
-    auto s = std::make_shared<SealedCommand>();
+    auto command = std::make_shared<SealedCommand>();
     auto joined = enrolled(p, server, why);
     const auto machines = joined ? FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.tokenFile),
                                                       "GET", "/admin/machines", {}, why)
@@ -42,9 +42,9 @@ std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine& p
         return nullptr;
     }
 
-    s->m_machines = (*machines)["machines"];
-    s->m_enrolled = std::move(*joined);
-    return s;
+    command->m_machines = (*machines)["machines"];
+    command->m_enrolled = std::move(*joined);
+    return command;
 }
 
 fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::string& secretKey, const Trust& trust,
@@ -55,8 +55,9 @@ fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::st
         return built;
     }
 
-    const fleet::Command& c = *built.command;
-    const Recipients to = Recipients::of(m_machines, { c.allMachines, c.hostGroups, c.machines }, m_enrolled);
+    const fleet::Command& command = *built.command;
+    const Recipients to =
+        Recipients::of(m_machines, { command.allMachines, command.hostGroups, command.machines }, m_enrolled);
     std::string why = to.problem(leaveOut);
 
     if (!why.empty() && !leaveOut && !to.ready.empty() && to.left() > 0)
@@ -79,8 +80,8 @@ fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::st
     }
 
     return ScriptSealer::seal(
-        c, to.keys(), c.needsTwo ? ScriptSealer::approvers(trust, base::Time::now()) : std::vector<std::string>(),
-        secretKey);
+        command, to.keys(),
+        command.needsTwo ? ScriptSealer::approvers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
 }
 
 bool SealedCommand::agreed(const fleet::CommandTarget& target, bool leaveOut) const

@@ -195,19 +195,19 @@ QStringList FleetSorting::labels(const QStringList& tags) const
 
 QString FleetSorting::whyNotApprove() const
 {
-    const auto& s = m_session->session();
+    const auto& session = m_session->session();
 
-    if (!s)
+    if (!session)
     {
         return {};
     }
 
-    if (!s->may("admin"))
+    if (!session->may("admin"))
     {
         return m_session->gate()->why("admin");
     }
 
-    return s->shared ? tr("Sign in with an account of your own for this.") : QString();
+    return session->shared ? tr("Sign in with an account of your own for this.") : QString();
 }
 
 void FleetSorting::send(const QByteArray& method, const char* path, const Json& body, Done done)

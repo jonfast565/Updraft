@@ -14,21 +14,21 @@ using Service = SystemAccess::Service;
 
 bool SystemSettings::possible(std::string_view path, const Host& host)
 {
-    const SystemAccess* a = host.system();
+    const SystemAccess* access = host.system();
 
-    if (!a)
+    if (!access)
     {
         return false;
     }
 
     if (path == "system.services")
     {
-        return a->services();
+        return access->services();
     }
 
     if (path == "system.registry")
     {
-        return a->registry() != nullptr;
+        return access->registry() != nullptr;
     }
 
     return path == "system.apply" || path == "system.files";
@@ -37,23 +37,23 @@ bool SystemSettings::possible(std::string_view path, const Host& host)
 SystemKeeper::Parts SystemSettings::parts(Host& host, const std::string& folder)
 {
     SystemKeeper::Parts all;
-    const SystemAccess* a = host.system();
+    const SystemAccess* access = host.system();
 
-    if (!a)
+    if (!access)
     {
         return all;
     }
 
-    all[Kind::File] = std::make_shared<FileSettings>(host, *a, folder);
+    all[Kind::File] = std::make_shared<FileSettings>(host, *access, folder);
 
-    if (a->services())
+    if (access->services())
     {
-        all[Kind::Service] = std::make_shared<ServiceSettings>(*a);
+        all[Kind::Service] = std::make_shared<ServiceSettings>(*access);
     }
 
-    if (Registry* r = a->registry())
+    if (Registry* registry = access->registry())
     {
-        all[Kind::Registry] = std::make_shared<RegistrySettings>(*r, host.charset());
+        all[Kind::Registry] = std::make_shared<RegistrySettings>(*registry, host.charset());
     }
 
     return all;

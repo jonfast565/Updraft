@@ -25,29 +25,29 @@ QByteArray bytes(const std::string& s)
 
 QNetworkRequest toQt(const HttpRequest& r)
 {
-    QNetworkRequest q(QUrl::fromEncoded(bytes(r.url)));
+    QNetworkRequest request(QUrl::fromEncoded(bytes(r.url)));
 
     for (const HttpHeader& h : r.headers)
     {
         if (!h.value.empty())
         {
-            q.setRawHeader(bytes(h.name), bytes(h.value));
+            request.setRawHeader(bytes(h.name), bytes(h.value));
         }
     }
 
-    q.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 
     if (r.timeoutMs > 0)
     {
-        q.setTransferTimeout(r.timeoutMs);
+        request.setTransferTimeout(r.timeoutMs);
     }
 
     if (!r.allowHttp2)
     {
-        q.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     }
 
-    return q;
+    return request;
 }
 
 }
@@ -71,10 +71,10 @@ std::shared_ptr<HttpCall> QtHttpClient::send(HttpRequest request, Handlers handl
     };
 
     std::erase_if(m_calls, matches);
-    const QNetworkRequest q = toQt(request);
+    const QNetworkRequest networkRequest = toQt(request);
     QNetworkReply* reply = request.method == "GET" && request.body.empty()
-                               ? m_nam->get(q)
-                               : m_nam->sendCustomRequest(q, bytes(request.method), bytes(request.body));
+                               ? m_nam->get(networkRequest)
+                               : m_nam->sendCustomRequest(networkRequest, bytes(request.method), bytes(request.body));
 
     if (request.readBufferBytes > 0)
     {

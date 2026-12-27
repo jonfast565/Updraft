@@ -21,8 +21,8 @@ const char* Shelf::name(By by)
 // The choice stays while there is something to choose it for.
 void Shelf::refill(By by, std::vector<std::string> names)
 {
-    Filter& f = m_filters[int(by)];
-    const std::string before = f.names[std::size_t(f.chosen)];
+    Filter& filter = m_filters[int(by)];
+    const std::string before = filter.names[std::size_t(filter.chosen)];
     const auto isBefore = [](const std::string& a, const std::string& b)
     {
         return Text::lower(a) < Text::lower(b);
@@ -30,18 +30,18 @@ void Shelf::refill(By by, std::vector<std::string> names)
 
     std::sort(names.begin(), names.end(), isBefore);
     names.erase(std::unique(names.begin(), names.end()), names.end());
-    f.names.resize(1);
+    filter.names.resize(1);
 
     for (std::string& n : names)
     {
         if (!n.empty())
         {
-            f.names.push_back(std::move(n));
+            filter.names.push_back(std::move(n));
         }
     }
 
-    const auto same = std::find(f.names.begin() + 1, f.names.end(), before);
-    f.chosen = f.chosen == 0 || same == f.names.end() ? 0 : int(same - f.names.begin());
+    const auto same = std::find(filter.names.begin() + 1, filter.names.end(), before);
+    filter.chosen = filter.chosen == 0 || same == filter.names.end() ? 0 : int(same - filter.names.begin());
 }
 
 void Shelf::fill(std::vector<Package> packages)
@@ -63,8 +63,8 @@ void Shelf::fill(std::vector<Package> packages)
 
 void Shelf::filter(By by, int index)
 {
-    Filter& f = m_filters[int(by)];
-    f.chosen = index >= 0 && index < int(f.names.size()) ? index : 0;
+    Filter& filter = m_filters[int(by)];
+    filter.chosen = index >= 0 && index < int(filter.names.size()) ? index : 0;
     arrange();
 }
 
@@ -186,11 +186,11 @@ int Shelf::compare(const Package& a, const Package& b, int column)
         return text(a.name, b.name);
     }
 
-    const auto x = Version::parse(a.version);
-    const auto y = Version::parse(b.version);
-    if (x && y)
+    const auto version = Version::parse(a.version);
+    const auto parsedVersion = Version::parse(b.version);
+    if (version && parsedVersion)
     {
-        return *x < *y ? -1 : *y < *x ? 1 : 0;
+        return *version < *parsedVersion ? -1 : *parsedVersion < *version ? 1 : 0;
     }
 
     return text(a.version, b.version);
@@ -210,10 +210,10 @@ void Shelf::arrange()
 
     const auto isBefore = [this](std::size_t x, std::size_t y)
     {
-        const Package& a = m_all[x];
-        const Package& b = m_all[y];
-        const int c = compare(a, b, m_column);
-        return c != 0 ? (m_descending ? c > 0 : c < 0) : compare(a, b, Name) < 0;
+        const Package& package = m_all[x];
+        const Package& one = m_all[y];
+        const int c = compare(package, one, m_column);
+        return c != 0 ? (m_descending ? c > 0 : c < 0) : compare(package, one, Name) < 0;
     };
 
     std::stable_sort(m_shown.begin(), m_shown.end(), isBefore);

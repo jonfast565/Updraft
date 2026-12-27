@@ -297,20 +297,20 @@ void MachineAbout::flip(const QString& tag)
         return x.name == tag;
     };
 
-    const auto t = std::ranges::find_if(m_tags, hasName);
+    const auto found = std::ranges::find_if(m_tags, hasName);
 
-    if (t == m_tags.end())
+    if (found == m_tags.end())
     {
         return;
     }
 
-    if (t->state == Added && t->on == 0)
+    if (found->state == Added && found->on == 0)
     {
-        m_tags.erase(t);
+        m_tags.erase(found);
     }
     else
     {
-        t->state = t->state == Kept ? Removed : Kept;
+        found->state = found->state == Kept ? Removed : Kept;
     }
 
     put();

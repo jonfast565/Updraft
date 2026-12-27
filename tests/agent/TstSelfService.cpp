@@ -30,8 +30,8 @@ class TstSelfService
 public:
     void healthIsFoundOutWhenAsked()
     {
-        Desk d;
-        d.cfg.report.disks = false;
+        Desk desk;
+        desk.cfg.report.disks = false;
         std::atomic<int> looked = 0;
         const auto disks = [&](const auto&)
         {
@@ -39,21 +39,21 @@ public:
             return Desk::twoDisks();
         };
 
-        d.start(disks);
+        desk.start(disks);
         CHECK_EQ(looked.load(), 0);
-        const Json first = d.health();
+        const Json first = desk.health();
         CHECK((first["looking"].asBool() && !first.contains("disks"))); // answered at once
-        const Json h = d.known();
-        CHECK(d.c->heard("healthChanged"));
-        CHECK_EQ(h["disks"]["disks"][0]["health"].asString(), "failing");
-        CHECK_EQ(h["disks"]["volumes"][0]["used_gb"].asNumber(), 95.0);
-        CHECK((h["memory"]["total_gb"].asNumber() > 0 && h["uptime_s"].asInt() > 0));
-        CHECK((h["cpu_percent"].asNumber() >= 0 && h["cpu_percent"].asNumber() <= 100));
-        CHECK_EQ(d.svc->engine().db().pendingReportCount(), 0); // it stays here
+        const Json known = desk.known();
+        CHECK(desk.c->heard("healthChanged"));
+        CHECK_EQ(known["disks"]["disks"][0]["health"].asString(), "failing");
+        CHECK_EQ(known["disks"]["volumes"][0]["used_gb"].asNumber(), 95.0);
+        CHECK((known["memory"]["total_gb"].asNumber() > 0 && known["uptime_s"].asInt() > 0));
+        CHECK((known["cpu_percent"].asNumber() >= 0 && known["cpu_percent"].asNumber() <= 100));
+        CHECK_EQ(desk.svc->engine().db().pendingReportCount(), 0); // it stays here
 
         for (int i = 0; i < 5; ++i)
         {
-            d.health();
+            desk.health();
         }
 
         CHECK_EQ(looked.load(), 1);
@@ -61,44 +61,44 @@ public:
 
     void whatIsOffAnswersOff()
     {
-        Desk d;
-        d.start();
+        Desk desk;
+        desk.start();
 
         for (const char* m : { "portalPackage", "portalInstall", "portalRequest", "softwareIcon" })
         {
-            CHECK_MESSAGE(d.c->callSync(m, { { "id", "x" } }).failed(), m);
+            CHECK_MESSAGE(desk.c->callSync(m, { { "id", "x" } }).failed(), m);
         }
 
-        CHECK(!d.c->callSync("portal").result["enabled"].asBool());
-        CHECK(d.c->callSync("selfService").result["health"].asBool());
-        d.cfg.selfService.health = d.cfg.selfService.programs = false;
-        d.cfg.portal.enabled = true;
-        d.start();
-        CHECK(!d.c->callSync("selfService").result["health"].asBool());
-        CHECK_EQ(d.c->callSync("health").error, "off");
-        CHECK_EQ(d.c->callSync("services").error, "off");
-        CHECK_EQ(d.c->callSync("restartService", { { "name", "cups" } }).error, "not-listed");
-        d.cfg.portal.enabled = false;
-        d.c.reset();
-        d.svc = std::make_unique<TestService>(d.cfg);
+        CHECK(!desk.c->callSync("portal").result["enabled"].asBool());
+        CHECK(desk.c->callSync("selfService").result["health"].asBool());
+        desk.cfg.selfService.health = desk.cfg.selfService.programs = false;
+        desk.cfg.portal.enabled = true;
+        desk.start();
+        CHECK(!desk.c->callSync("selfService").result["health"].asBool());
+        CHECK_EQ(desk.c->callSync("health").error, "off");
+        CHECK_EQ(desk.c->callSync("services").error, "off");
+        CHECK_EQ(desk.c->callSync("restartService", { { "name", "cups" } }).error, "not-listed");
+        desk.cfg.portal.enabled = false;
+        desk.c.reset();
+        desk.svc = std::make_unique<TestService>(desk.cfg);
         std::string why;
-        REQUIRE_MESSAGE(d.svc->start(&why), why);
-        CHECK(!d.svc->portalEndpoint()); // nothing to offer: no socket
+        REQUIRE_MESSAGE(desk.svc->start(&why), why);
+        CHECK(!desk.svc->portalEndpoint()); // nothing to offer: no socket
     }
 
     void whatTheFleetSaysIsKept()
     {
-        Desk d;
-        d.cfg.report.url = "http://127.0.0.1:9/v1/report";
-        d.start();
-        SelfService* self = d.svc->engine().selfService();
+        Desk desk;
+        desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        desk.start();
+        SelfService* self = desk.svc->engine().selfService();
         const auto say = [&](const char* json)
         {
             self->advised(Json().set("advice", *Json::parse(json)));
         };
 
         say(R"([{"title":"Disk","text":"Empty the bin."}])");
-        CHECK_EQ(d.health()["advice"]["items"][0]["text"].asString(), "Empty the bin.");
+        CHECK_EQ(desk.health()["advice"]["items"][0]["text"].asString(), "Empty the bin.");
 
         for (const char* bad : { R"([{"title":"Disk","text":"a\nb"}])", R"([{"title":""}])", R"("x")" })
         {
@@ -106,29 +106,30 @@ public:
         }
 
         self->advised(Json::Object{}); // an answer without it changes nothing
-        d.start();                     // and through a restart
-        CHECK_EQ(d.health()["advice"]["items"].size(), 1);
-        CHECK(d.health()["advice"]["at"].isString());
-        d.svc->engine().selfService()->advised(Json().set("advice", Json::Array{}));
-        CHECK_EQ(d.health()["advice"]["items"].size(), 0);
-        d.svc->engine().selfService()->advised(Json().set("advice", *Json::parse(R"([{"title":"Disk","text":""}])")));
-        d.cfg.report.url.clear();
-        d.start();
-        CHECK(d.health()["advice"].isNull()); // it left the fleet
+        desk.start();                  // and through a restart
+        CHECK_EQ(desk.health()["advice"]["items"].size(), 1);
+        CHECK(desk.health()["advice"]["at"].isString());
+        desk.svc->engine().selfService()->advised(Json().set("advice", Json::Array{}));
+        CHECK_EQ(desk.health()["advice"]["items"].size(), 0);
+        desk.svc->engine().selfService()->advised(
+            Json().set("advice", *Json::parse(R"([{"title":"Disk","text":""}])")));
+        desk.cfg.report.url.clear();
+        desk.start();
+        CHECK(desk.health()["advice"].isNull()); // it left the fleet
     }
 
     void onlyListedServicesAreRestarted()
     {
-        Services s;
-        Desk d;
-        d.machine = s.make();
-        d.cfg.selfService.services = { "cups", "gone" };
-        d.start();
-        CHECK(d.c->callSync("selfService").result["services"].asBool());
+        Services services;
+        Desk desk;
+        desk.machine = services.make();
+        desk.cfg.selfService.services = { "cups", "gone" };
+        desk.start();
+        CHECK(desk.c->callSync("selfService").result["services"].asBool());
         Json seen;
         const auto done = [&]
         {
-            seen = d.c->callSync("services").result;
+            seen = desk.c->callSync("services").result;
             return seen["known"].asBool();
         };
 
@@ -140,13 +141,13 @@ public:
 
         for (const char* no : { "ssh", "", "cups --now", "Cups" })
         {
-            CHECK_EQ(d.c->callSync("restartService", { { "name", no } }).error, "not-listed");
+            CHECK_EQ(desk.c->callSync("restartService", { { "name", no } }).error, "not-listed");
         }
 
-        CHECK(!d.c->callSync("restartService", { { "name", "cups" } }).failed());
+        CHECK(!desk.c->callSync("restartService", { { "name", "cups" } }).failed());
         const auto result = [&]
         {
-            return d.c->callSync("services").result["services"][0];
+            return desk.c->callSync("services").result["services"][0];
         };
 
         const auto hasFinished = [&]
@@ -157,11 +158,11 @@ public:
 
         CHECK(Wait::waitFor(hasFinished, 10000));
         CHECK_EQ(result()["result"].asString(), "");
-        CHECK_EQ(d.c->callSync("restartService", { { "name", "cups" } }).error, "wait");
-        CHECK(d.c->heard("servicesChanged"));
-        CHECK_EQ(s.told.size(), 1);
-        CHECK_EQ(s.told[0], "Restart cups");
-        CHECK(updraft::base::Text::contains(d.svc->engine().history(100).dump(),
+        CHECK_EQ(desk.c->callSync("restartService", { { "name", "cups" } }).error, "wait");
+        CHECK(desk.c->heard("servicesChanged"));
+        CHECK_EQ(services.told.size(), 1);
+        CHECK_EQ(services.told[0], "Restart cups");
+        CHECK(updraft::base::Text::contains(desk.svc->engine().history(100).dump(),
                                             "at this computer restarted the service cups"));
     }
 
@@ -187,24 +188,24 @@ public:
 
     static HelpKeeper::Host keeper(std::string& saved, std::vector<HelpRequest>& sent, updraft::base::TimePoint& now)
     {
-        HelpKeeper::Host h;
-        h.saved = [&]
+        HelpKeeper::Host host;
+        host.saved = [&]
         {
             return saved;
         };
 
-        h.save = [&](const std::string& s)
+        host.save = [&](const std::string& s)
         {
             saved = s;
         };
 
-        h.changed = [] {};
-        h.send = [&](const HelpRequest& r)
+        host.changed = [] {};
+        host.send = [&](const HelpRequest& r)
         {
             sent.push_back(r);
         };
 
-        h.problems = []
+        host.problems = []
         {
             return std::vector<HelpRequest::Problem>
             {
@@ -213,58 +214,59 @@ public:
             };
         };
 
-        h.record = [](const std::string&) {};
-        h.now = [&]
+        host.record = [](const std::string&) {};
+        host.now = [&]
         {
             return now;
         };
 
-        return h;
+        return host;
     }
 
     static ipc::Peer peer(const std::string& user)
     {
-        ipc::Peer p;
-        p.known = !user.empty();
-        p.user = user;
-        return p;
+        ipc::Peer currentPeer;
+        currentPeer.known = !user.empty();
+        currentPeer.user = user;
+        return currentPeer;
     }
 
     void askingForHelpThroughTheSocket()
     {
-        Desk d;
-        d.cfg.report.url = "http://127.0.0.1:9/v1/report";
-        d.start();
-        CHECK(!d.c->callSync("selfService").result["help"].asBool()); // an administrator switches it on
-        CHECK_EQ(d.c->callSync("askForHelp", { { "subject", "slow" } }).error, "off");
-        d.cfg.selfService.help = true;
-        d.start();
-        CHECK(d.c->callSync("selfService").result["help"].asBool());
-        const int before = d.svc->engine().db().pendingReportCount();
-        CHECK_EQ(d.c->callSync("askForHelp", { { "subject", "nonsense" } }).error, "subject");
-        CHECK_EQ(d.c->callSync("askForHelp", { { "subject", "other" }, { "note", "  " } }).error, "note-missing");
-        CHECK_EQ(d.c->callSync("askForHelp", { { "subject", "slow" }, { "note", std::string(1001, 'x') } }).error,
+        Desk desk;
+        desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        desk.start();
+        CHECK(!desk.c->callSync("selfService").result["help"].asBool()); // an administrator switches it on
+        CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "slow" } }).error, "off");
+        desk.cfg.selfService.help = true;
+        desk.start();
+        CHECK(desk.c->callSync("selfService").result["help"].asBool());
+        const int before = desk.svc->engine().db().pendingReportCount();
+        CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "nonsense" } }).error, "subject");
+        CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "other" }, { "note", "  " } }).error, "note-missing");
+        CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "slow" }, { "note", std::string(1001, 'x') } }).error,
                  "note");
-        CHECK_EQ(d.c->callSync("askForHelp", { { "subject", "slow" }, { "token", "made up" } }).error, "problems-gone");
-        CHECK_EQ(d.svc->engine().db().pendingReportCount(), before);
-        const auto asked = d.c->callSync("askForHelp", { { "subject", "slow" }, { "note", "Since Monday" } });
+        CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "slow" }, { "token", "made up" } }).error,
+                 "problems-gone");
+        CHECK_EQ(desk.svc->engine().db().pendingReportCount(), before);
+        const auto asked = desk.c->callSync("askForHelp", { { "subject", "slow" }, { "note", "Since Monday" } });
         CHECK_MESSAGE(!asked.failed(), asked.error);
-        CHECK_EQ(d.svc->engine().db().pendingReportCount(), before + 1);
-        const Json seen = d.c->callSync("help").result;
+        CHECK_EQ(desk.svc->engine().db().pendingReportCount(), before + 1);
+        const Json seen = desk.c->callSync("help").result;
         CHECK((seen["requests"].size() == 1 && seen["requests"][0]["state"].asString() == "waiting" &&
                seen["left"].asInt() == 4));
         const auto done = [&]
         {
-            return d.c->heard("helpChanged");
+            return desk.c->heard("helpChanged");
         };
 
         CHECK(Wait::waitFor(done, 5000));
-        CHECK(!updraft::base::Text::contains(d.svc->engine().history(100).dump(), "Since Monday"));
-        d.start();
-        CHECK_EQ(d.c->callSync("help").result["requests"].size(), 1); // through a restart
-        d.cfg.report.url.clear();                                     // and nobody to ask
-        d.start();
-        CHECK(!d.c->callSync("selfService").result["help"].asBool());
+        CHECK(!updraft::base::Text::contains(desk.svc->engine().history(100).dump(), "Since Monday"));
+        desk.start();
+        CHECK_EQ(desk.c->callSync("help").result["requests"].size(), 1); // through a restart
+        desk.cfg.report.url.clear();                                     // and nobody to ask
+        desk.start();
+        CHECK(!desk.c->callSync("selfService").result["help"].asBool());
     }
 
     void onlyOnesOwnRequestsAndFiveADay()
@@ -272,10 +274,10 @@ public:
         std::string saved;
         std::vector<HelpRequest> sent;
         auto now = *updraft::base::Time::parseIso("2026-12-25T12:00:00Z");
-        auto k = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
+        auto currentKeeper = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
         const auto call = [&](const char* m, Json p, const char* who)
         {
-            return *k->handle(m, p, peer(who));
+            return *currentKeeper->handle(m, p, peer(who));
         };
 
         const auto ask = [&](const char* who, const char* token = "")
@@ -283,7 +285,7 @@ public:
             return call("askForHelp", Json().set("subject", "slow").set("note", "n").set("token", token), who).error;
         };
 
-        CHECK(!k->handle("health", {}, peer("501")));
+        CHECK(!currentKeeper->handle("health", {}, peer("501")));
         const std::string token = call("helpProblems", {}, "501").result["token"].asString();
         CHECK_EQ(ask("501", token.c_str()), "");
         REQUIRE_EQ(sent.back().problems.size(), 1);
@@ -302,17 +304,18 @@ public:
         now += std::chrono::hours(25);
         CHECK_EQ(call("help", {}, "501").result["left"].asInt(), 5);
 
-        k->answered(Json().set(
+        currentKeeper->answered(Json().set(
             "help", Json::Array{ HelpState{ sent[0].id, HelpState::State::Taken, "2026-12-26T13:00:00Z" }.toJson() }));
-        CHECK_EQ(k->seen(), HelpState::seen(Json(Json::Array
-        {
-            HelpState{ sent[0].id, HelpState::State::Taken, "2026-12-26T13:00:00Z" }.toJson()
-        })));
-        k->answered(Json().set("help", "nonsense")); // changes nothing
-        k = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
+        CHECK_EQ(currentKeeper->seen(),
+                 HelpState::seen(Json(Json::Array
+                 {
+                     HelpState{ sent[0].id, HelpState::State::Taken, "2026-12-26T13:00:00Z" }.toJson()
+                 })));
+        currentKeeper->answered(Json().set("help", "nonsense")); // changes nothing
+        currentKeeper = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
         const Json mine = call("help", {}, "501").result["requests"];
         CHECK((mine[2]["state"].asString() == "taken" && mine[0]["state"].asString() == "waiting"));
-        k->forget();
+        currentKeeper->forget();
         CHECK((saved.empty() && count("501") == 0));
     }
 
@@ -321,17 +324,18 @@ public:
         std::string saved;
         std::vector<HelpRequest> sent;
         auto now = *updraft::base::Time::parseIso("2026-12-25T12:00:00Z");
-        HelpKeeper k(keeper(saved, sent, now));
-        CHECK_EQ(k.handle("askForHelp", Json().set("subject", "network").set("note", ""), peer(""))->error, "");
-        const Json all = k.handle("help", {}, peer(""))->result;
+        HelpKeeper helpKeeper(keeper(saved, sent, now));
+        CHECK_EQ(helpKeeper.handle("askForHelp", Json().set("subject", "network").set("note", ""), peer(""))->error,
+                 "");
+        const Json all = helpKeeper.handle("help", {}, peer(""))->result;
         CHECK((all["shared"].asBool() && all["requests"].size() == 1));
-        CHECK_EQ(k.handle("help", {}, peer("501"))->result["requests"].size(), 1);
+        CHECK_EQ(helpKeeper.handle("help", {}, peer("501"))->result["requests"].size(), 1);
     }
 
 #ifdef _WIN32
     static std::string me()
     {
-        ipc::Peer p;
+        ipc::Peer peer;
         HANDLE token = nullptr;
         alignas(TOKEN_USER) char user[256];
         DWORD size = 0;
@@ -342,25 +346,25 @@ public:
             return {};
         }
 
-        p.known = GetTokenInformation(token, TokenUser, user, sizeof user, &size) &&
-                  ConvertSidToStringSidA(reinterpret_cast<TOKEN_USER*>(user)->User.Sid, &sid);
+        peer.known = GetTokenInformation(token, TokenUser, user, sizeof user, &size) &&
+                     ConvertSidToStringSidA(reinterpret_cast<TOKEN_USER*>(user)->User.Sid, &sid);
         CloseHandle(token);
 
         if (sid)
         {
-            p.user = sid;
+            peer.user = sid;
         }
 
         LocalFree(sid);
-        return ipc::Peer::localAccount(p);
+        return ipc::Peer::localAccount(peer);
     }
 #else
     static std::string me()
     {
-        ipc::Peer p;
-        p.known = true;
-        p.uid = std::int64_t(::geteuid());
-        return ipc::Peer::localAccount(p);
+        ipc::Peer peer;
+        peer.known = true;
+        peer.uid = std::int64_t(::geteuid());
+        return ipc::Peer::localAccount(peer);
     }
 #endif
 
@@ -372,17 +376,17 @@ public:
         REQUIRE(!self.empty());
         FakeComputer pc;
         pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::No);
-        Desk d;
-        d.computer = &pc;
-        d.start();
-        CHECK(!d.c->callSync("selfService").result["rights"].asBool());
+        Desk desk;
+        desk.computer = &pc;
+        desk.start();
+        CHECK(!desk.c->callSync("selfService").result["rights"].asBool());
 
         for (const char* m : { "rights", "becomeAdmin", "endRights", "askForRights" })
         {
-            CHECK_EQ(d.c->callSync(m).error, "off");
+            CHECK_EQ(desk.c->callSync(m).error, "off");
         }
 
-        d.cfg.selfService.admin =
+        desk.cfg.selfService.admin =
         {
             {
                 self,
@@ -390,14 +394,14 @@ public:
             }
         };
 
-        d.start();
-        CHECK(!d.c->callSync("selfService").result["rights"].asBool()); // accounts.enabled is the other half
-        d.cfg.accountsEnabled = true;
-        d.cfg.report.url = "http://127.0.0.1:9/v1/report";
-        d.start();
+        desk.start();
+        CHECK(!desk.c->callSync("selfService").result["rights"].asBool()); // accounts.enabled is the other half
+        desk.cfg.accountsEnabled = true;
+        desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        desk.start();
         const auto rights = [&]
         {
-            return d.c->callSync("rights").result;
+            return desk.c->callSync("rights").result;
         };
 
         const auto done = [&]
@@ -410,14 +414,14 @@ public:
                !rights()["admin"].asBool()));
         const auto become = [&](std::int64_t minutes, const char* why)
         {
-            return d.c->callSync("becomeAdmin", { { "minutes", minutes }, { "reason", why }, { "account", "anna" } })
+            return desk.c->callSync("becomeAdmin", { { "minutes", minutes }, { "reason", why }, { "account", "anna" } })
                 .error;
         };
 
         CHECK_EQ(become(61, "a printer"), "too-long");
         CHECK_EQ(become(0, "a printer"), "too-long"); // for good is no answer to a limit
         CHECK_EQ(become(30, "  "), "reason");
-        CHECK_EQ(d.c->callSync("askForRights", { { "minutes", 60 }, { "reason", "x" } }).error, "off");
+        CHECK_EQ(desk.c->callSync("askForRights", { { "minutes", 60 }, { "reason", "x" } }).error, "off");
         CHECK(pc.did.empty());
         CHECK_EQ(become(30, "a printer"), "");
         const auto isAdmin = [&]
@@ -428,11 +432,12 @@ public:
         CHECK(Wait::waitFor(isAdmin, 10000));
         CHECK((pc.admin(self) == FakeComputer::Is::Yes &&
                pc.admin("anna") == FakeComputer::Is::No)); // whom the window names doesn't matter
-        CHECK((rights()["left_s"].asInt() > 1700 && rights()["left_s"].asInt() <= 1800 && d.c->heard("rightsChanged")));
-        CHECK(updraft::base::Text::contains(d.svc->engine().history(100).dump(), "a printer"));
+        CHECK((rights()["left_s"].asInt() > 1700 && rights()["left_s"].asInt() <= 1800 &&
+               desk.c->heard("rightsChanged")));
+        CHECK(updraft::base::Text::contains(desk.svc->engine().history(100).dump(), "a printer"));
         bool sent = false;
 
-        for (const auto& [id, body] : d.svc->engine().db().pendingReports(50))
+        for (const auto& [id, body] : desk.svc->engine().db().pendingReports(50))
         {
             sent = sent || (updraft::base::Text::contains(body, "admin_terms") &&
                             updraft::base::Text::contains(body, "\"ahead\""));
@@ -440,13 +445,13 @@ public:
 
         CHECK(sent);
 
-        d.cfg.accountsEnabled = false; // all of it off, and nobody to tell
-        d.cfg.selfService.admin.clear();
-        d.cfg.report.url.clear();
-        d.start();
-        CHECK((d.c->callSync("selfService").result["rights"].asBool() && rights()["state"].asString() == "running" &&
+        desk.cfg.accountsEnabled = false; // all of it off, and nobody to tell
+        desk.cfg.selfService.admin.clear();
+        desk.cfg.report.url.clear();
+        desk.start();
+        CHECK((desk.c->callSync("selfService").result["rights"].asBool() && rights()["state"].asString() == "running" &&
                rights()["may"].asInt() == 0));
-        CHECK_EQ(d.c->callSync("endRights").error, "");
+        CHECK_EQ(desk.c->callSync("endRights").error, "");
         const auto isNoAdmin = [&]
         {
             return pc.admin(self) == FakeComputer::Is::No;
@@ -455,11 +460,11 @@ public:
         CHECK(Wait::waitFor(isNoAdmin, 10000));
         const auto hasNoRights = [&]
         {
-            return !d.c->callSync("selfService").result["rights"].asBool();
+            return !desk.c->callSync("selfService").result["rights"].asBool();
         };
 
         CHECK(Wait::waitFor(hasNoRights, 10000));
-        CHECK_EQ(d.c->callSync("endRights").error, "off");
+        CHECK_EQ(desk.c->callSync("endRights").error, "off");
     }
 
     void askingForRightsNamesTheAccount()
@@ -467,38 +472,38 @@ public:
         const std::string self = me();
         FakeComputer pc;
         pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::No);
-        Desk d;
-        d.computer = &pc;
-        d.cfg.accountsEnabled = d.cfg.selfService.help = true;
-        d.cfg.report.url = "http://127.0.0.1:9/v1/report";
-        d.start();
+        Desk desk;
+        desk.computer = &pc;
+        desk.cfg.accountsEnabled = desk.cfg.selfService.help = true;
+        desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        desk.start();
         const auto done = [&]
         {
-            return d.c->callSync("rights").result["known"].asBool();
+            return desk.c->callSync("rights").result["known"].asBool();
         };
 
         CHECK(Wait::waitFor(done, 10000));
-        CHECK(d.c->callSync("rights").result["ask"].asBool());
-        CHECK_EQ(d.c->callSync("becomeAdmin", { { "minutes", 15 }, { "reason", "x" } }).error, "not-listed");
-        CHECK_EQ(d.c->callSync("askForHelp", { { "subject", "rights" }, { "note", "x" } }).error,
+        CHECK(desk.c->callSync("rights").result["ask"].asBool());
+        CHECK_EQ(desk.c->callSync("becomeAdmin", { { "minutes", 15 }, { "reason", "x" } }).error, "not-listed");
+        CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "rights" }, { "note", "x" } }).error,
                  "rights"); // not past the agent's word
         const auto ask = [&](std::int64_t minutes, const char* why)
         {
-            return d.c->callSync("askForRights", { { "minutes", minutes }, { "reason", why } }).error;
+            return desk.c->callSync("askForRights", { { "minutes", minutes }, { "reason", why } }).error;
         };
 
         CHECK_EQ(ask(60, " "), "note-missing");
         CHECK_EQ(ask(5, "x"), "rights");
         CHECK_EQ(ask(8 * 24 * 60, "x"), "rights");
         CHECK_EQ(ask(60, "a new printer"), "");
-        const Json one = d.c->callSync("help").result["requests"][0];
+        const Json one = desk.c->callSync("help").result["requests"][0];
         CHECK((one["rights"]["account"].asString() == self && one["rights"]["minutes"].asInt() == 60));
         CHECK(pc.did.empty());
         pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::Yes); // who has them needs none
-        d.start();
+        desk.start();
         const auto isAdmin = [&]
         {
-            return d.c->callSync("rights").result["admin"].asBool();
+            return desk.c->callSync("rights").result["admin"].asBool();
         };
 
         CHECK(Wait::waitFor(isAdmin, 10000));

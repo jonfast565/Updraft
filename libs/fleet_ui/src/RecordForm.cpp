@@ -269,16 +269,16 @@ void RecordForm::saveFile(const QString& path)
 QString RecordForm::nextName(const QString& name, const QStringList& taken)
 {
     static const QRegularExpression number(QStringLiteral("(\\d{1,8})$"));
-    const auto m = number.match(name);
+    const auto match = number.match(name);
 
     if (name.isEmpty())
     {
         return {};
     }
 
-    const QString stem = m.hasMatch() ? name.left(m.capturedStart()) : name + u'-';
-    const int width = m.hasMatch() ? int(m.capturedLength()) : 1;
-    for (int n = m.hasMatch() ? m.captured().toInt() + 1 : 2;; ++n)
+    const QString stem = match.hasMatch() ? name.left(match.capturedStart()) : name + u'-';
+    const int width = match.hasMatch() ? int(match.capturedLength()) : 1;
+    for (int n = match.hasMatch() ? match.captured().toInt() + 1 : 2;; ++n)
     {
         if (const QString next = stem + QStringLiteral("%1").arg(n, width, 10, QChar(u'0')); !taken.contains(next))
         {

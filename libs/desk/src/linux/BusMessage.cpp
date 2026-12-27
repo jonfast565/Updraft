@@ -29,18 +29,18 @@ Json arrayAt(DBusMessageIter* it, std::vector<Fd>* fds)
     const bool dict = dbus_message_iter_get_element_type(it) == DBUS_TYPE_DICT_ENTRY;
     Json out = dict ? Json(Json::Object{}) : Json(Json::Array{});
 
-    DBusMessageIter e;
-    for (dbus_message_iter_recurse(it, &e); dbus_message_iter_get_arg_type(&e) != DBUS_TYPE_INVALID;
-         dbus_message_iter_next(&e))
+    DBusMessageIter iter;
+    for (dbus_message_iter_recurse(it, &iter); dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_INVALID;
+         dbus_message_iter_next(&iter))
     {
         if (!dict)
         {
-            out.push(valueAt(&e, fds));
+            out.push(valueAt(&iter, fds));
             continue;
         }
 
         DBusMessageIter pair;
-        dbus_message_iter_recurse(&e, &pair);
+        dbus_message_iter_recurse(&iter, &pair);
         const Json key = valueAt(&pair, fds);
         dbus_message_iter_next(&pair);
 
@@ -94,11 +94,11 @@ Json valueAt(DBusMessageIter* it, std::vector<Fd>* fds)
     {
         Json out = Json::Array{};
 
-        DBusMessageIter e;
-        for (dbus_message_iter_recurse(it, &e); dbus_message_iter_get_arg_type(&e) != DBUS_TYPE_INVALID;
-             dbus_message_iter_next(&e))
+        DBusMessageIter iter;
+        for (dbus_message_iter_recurse(it, &iter); dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_INVALID;
+             dbus_message_iter_next(&iter))
         {
-            out.push(valueAt(&e, fds));
+            out.push(valueAt(&iter, fds));
         }
 
         return out;

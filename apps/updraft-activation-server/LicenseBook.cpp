@@ -17,8 +17,8 @@ using updraft::base::Time;
 
 int LicenseBook::intOr(const Json& v, int def)
 {
-    const auto n = v.integer();
-    return n && *n >= INT_MIN && *n <= INT_MAX ? int(*n) : def;
+    const auto number = v.integer();
+    return number && *number >= INT_MIN && *number <= INT_MAX ? int(*number) : def;
 }
 
 bool LicenseBook::isDate(const std::string& text)
@@ -44,10 +44,10 @@ bool LicenseBook::isDate(const std::string& text)
 
 std::string LicenseBook::today()
 {
-    const auto t = updraft::base::LocalTime::fromUtc(Time::now());
-    std::string s(10, '\0');
-    std::snprintf(s.data(), s.size() + 1, "%04d-%02d-%02d", t.year, t.month, t.day);
-    return s;
+    const auto utc = updraft::base::LocalTime::fromUtc(Time::now());
+    std::string text(10, '\0');
+    std::snprintf(text.data(), text.size() + 1, "%04d-%02d-%02d", utc.year, utc.month, utc.day);
+    return text;
 }
 
 Json LicenseBook::keyJson(const LicenseKey& k)
@@ -77,29 +77,29 @@ Json LicenseBook::keyJson(const LicenseKey& k)
 
 LicenseKey LicenseBook::keyFrom(const Json& o)
 {
-    LicenseKey k;
-    k.key = o["key"].asString();
-    k.edition = o["edition"].asString();
-    k.product = o["product"].asString();
-    k.seats = intOr(o["seats"], 1);
-    k.expires = isDate(o["expires"].asString()) ? o["expires"].asString() : std::string();
-    k.revoked = o["revoked"].asBool();
+    LicenseKey key;
+    key.key = o["key"].asString();
+    key.edition = o["edition"].asString();
+    key.product = o["product"].asString();
+    key.seats = intOr(o["seats"], 1);
+    key.expires = isDate(o["expires"].asString()) ? o["expires"].asString() : std::string();
+    key.revoked = o["revoked"].asBool();
 
     if (o["values"].isObject())
     {
-        k.values = o["values"];
+        key.values = o["values"];
     }
 
     for (const Json& a : o["activations"].array())
     {
-        k.activations.push_back(
+        key.activations.push_back(
         {
             a["machine"].asString(), a["product"].asString(), a["version"].asString(), a["platform"].asString(),
             Time::parseIso(a["when"].asString())
         });
     }
 
-    return k;
+    return key;
 }
 
 bool LicenseBook::load(const std::string& file, std::string* err)
@@ -127,10 +127,10 @@ bool LicenseBook::load(const std::string& file, std::string* err)
 
     for (const Json& v : (*root)["keys"].array())
     {
-        LicenseKey k = keyFrom(v);
-        if (!k.key.empty())
+        LicenseKey key = keyFrom(v);
+        if (!key.key.empty())
         {
-            keys[k.key] = std::move(k);
+            keys[key.key] = std::move(key);
         }
     }
 

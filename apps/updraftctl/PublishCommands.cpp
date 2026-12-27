@@ -74,8 +74,8 @@ const Option kRepo
 
 CommandLine PublishCommands::releaseOptions()
 {
-    CommandLine p("updraftctl release create", "Build, approve and publish a release");
-    p.add(kRepo)
+    CommandLine line("updraftctl release create", "Build, approve and publish a release");
+    line.add(kRepo)
         .add(kKey)
         .add(kToken)
         .add(kApi)
@@ -142,8 +142,8 @@ CommandLine PublishCommands::releaseOptions()
             "File (- = standard input) with the token for --to server:URL (default: your sign-in)", ""
         })
         .positionals(1, 64, "create PKG...");
-    TrustOption::add(&p);
-    return p;
+    TrustOption::add(&line);
+    return line;
 }
 
 // The deltas --delta-from and --delta-last ask for: built into `dir`, added to `in`, and what they save printed. An
@@ -220,8 +220,8 @@ int PublishCommands::buildDeltas(const CommandLine& p, const std::string& dir, p
 
 CommandLine PublishCommands::policyOptions()
 {
-    CommandLine p("updraftctl policy", "Edit, approve and publish channels.json");
-    p.add({ "file", "file", "Local policy file (default mode; writes FILE and FILE.sig)", "" })
+    CommandLine line("updraftctl policy", "Edit, approve and publish channels.json");
+    line.add({ "file", "file", "Local policy file (default mode; writes FILE and FILE.sig)", "" })
         .add(kRepo)
         .add(kKey)
         .add(kToken)
@@ -287,8 +287,8 @@ CommandLine PublishCommands::policyOptions()
         .positionals(
             1, 6,
             "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | step-back PRODUCT FROM TO | expire DAYS|never | renew | approve-again");
-    TrustOption::add(&p);
-    return p;
+    TrustOption::add(&line);
+    return line;
 }
 
 // Whether machines would take a release signed with this key. A build system that knows no root can still sign: the
@@ -326,39 +326,39 @@ int PublishCommands::release(const std::vector<std::string>& args)
         return GitHub::kUsage;
     }
 
-    CommandLine p = releaseOptions();
+    CommandLine line = releaseOptions();
 
     int code = GitHub::kOk;
-    if (!GitHub::parse(p, args, &code))
+    if (!GitHub::parse(line, args, &code))
     {
         return code;
     }
 
-    const auto key = PolicyEdit::secretKey(p);
+    const auto key = PolicyEdit::secretKey(line);
 
     if (!key)
     {
         return GitHub::kUsage;
     }
 
-    if (const int bad = releaseSigner(p, *key); bad != GitHub::kOk)
+    if (const int bad = releaseSigner(line, *key); bad != GitHub::kOk)
     {
         return bad;
     }
 
-    const std::vector<std::string> pos(p.positional().begin() + 1, p.positional().end());
+    const std::vector<std::string> pos(line.positional().begin() + 1, line.positional().end());
 
-    if (pos.empty() && !p.isSet("external"))
+    if (pos.empty() && !line.isSet("external"))
     {
         return ReleaseUpload::usage("give at least one package or --external SPEC.json");
     }
 
     publish::ManifestInput in;
     in.packages = pos;
-    in.product = p.value("product");
-    in.version = p.value("version");
+    in.product = line.value("product");
+    in.version = line.value("version");
     std::string why;
-    const auto externals = ExternalCommand::load(p.values("external"), &why);
+    const auto externals = ExternalCommand::load(line.values("external"), &why);
 
     if (!externals)
     {
@@ -367,26 +367,26 @@ int PublishCommands::release(const std::vector<std::string>& args)
 
     in.externals = *externals;
 
-    if (p.isSet("notes-file"))
+    if (line.isSet("notes-file"))
     {
-        const auto notes = PolicyEdit::read(p.value("notes-file"));
+        const auto notes = PolicyEdit::read(line.value("notes-file"));
 
         if (!notes)
         {
-            return ReleaseUpload::fail("cannot read " + p.value("notes-file"));
+            return ReleaseUpload::fail("cannot read " + line.value("notes-file"));
         }
 
         in.notesMarkdown = *notes;
     }
 
-    in.minAgent = p.value("min-agent");
-    in.upgradeFrom = p.value("upgrade-from");
-    in.downgradeAllowed = p.isSet("allow-downgrade") && !p.isSet("no-downgrade");
-    in.undoAllowed = !p.isSet("no-undo");
-    in.requiresReboot = p.isSet("requires-reboot");
-    in.released = p.value("released");
+    in.minAgent = line.value("min-agent");
+    in.upgradeFrom = line.value("upgrade-from");
+    in.downgradeAllowed = line.isSet("allow-downgrade") && !line.isSet("no-downgrade");
+    in.undoAllowed = !line.isSet("no-undo");
+    in.requiresReboot = line.isSet("requires-reboot");
+    in.released = line.value("released");
 
-    for (const std::string& spec : p.values("delta"))
+    for (const std::string& spec : line.values("delta"))
     {
         const std::size_t eq = spec.find('=');
 
@@ -398,14 +398,14 @@ int PublishCommands::release(const std::vector<std::string>& args)
         in.deltas.push_back({ spec.substr(0, eq), spec.substr(eq + 1) });
     }
 
-    if (p.isSet("out-dir") && (p.isSet("delta-from") || p.isSet("delta-last")))
+    if (line.isSet("out-dir") && (line.isSet("delta-from") || line.isSet("delta-last")))
     {
         return ReleaseUpload::usage(
             "--out-dir writes only the manifest: make the deltas with `updraftctl delta` and attach them with --delta");
     }
 
     const base::ScratchDir scratch; // holds built deltas until they are uploaded
-    if (const int bad = buildDeltas(p, scratch.path(), &in); bad != GitHub::kOk)
+    if (const int bad = buildDeltas(line, scratch.path(), &in); bad != GitHub::kOk)
     {
         return bad;
     }
@@ -432,14 +432,14 @@ int PublishCommands::release(const std::vector<std::string>& args)
         files.push_back(d.second);
     }
 
-    const ReleaseUpload release(p, std::move(*built), std::move(files));
+    const ReleaseUpload release(line, std::move(*built), std::move(files));
 
-    if (p.isSet("out-dir"))
+    if (line.isSet("out-dir"))
     {
         return release.toFolder();
     }
 
-    if (p.isSet("to"))
+    if (line.isSet("to"))
     {
         return release.toStaticHost(*key);
     }
@@ -449,27 +449,27 @@ int PublishCommands::release(const std::vector<std::string>& args)
 
 int PublishCommands::approvePackage(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl approve-package",
-                  "Approve a package for installers that know your fleet's root certificate");
-    TrustOption::add(&p);
-    p.add(kKey)
+    CommandLine line("updraftctl approve-package",
+                     "Approve a package for installers that know your fleet's root certificate");
+    TrustOption::add(&line);
+    line.add(kKey)
         .add({ "output", "file", "Signature file (default: PACKAGE.sig)", "", { "o" } })
         .positionals(1, 1, "PACKAGE.upkg");
 
     int code = GitHub::kOk;
-    if (!GitHub::parse(p, args, &code))
+    if (!GitHub::parse(line, args, &code))
     {
         return code;
     }
 
-    const auto key = PolicyEdit::secretKey(p);
+    const auto key = PolicyEdit::secretKey(line);
 
     if (!key)
     {
         return GitHub::kUsage;
     }
 
-    const std::string pkgPath = p.positional()[0];
+    const std::string pkgPath = line.positional()[0];
     std::int64_t size = 0;
     const auto digest = base::Sha256::file(pkgPath, &size);
 
@@ -480,7 +480,7 @@ int PublishCommands::approvePackage(const std::vector<std::string>& args)
 
     std::string why;
     TrustOption::Files trust;
-    const auto fleet = TrustOption::fleet(p, TrustOption::Fetch(), &why, &trust);
+    const auto fleet = TrustOption::fleet(line, TrustOption::Fetch(), &why, &trust);
 
     if (!fleet)
     {
@@ -498,7 +498,7 @@ int PublishCommands::approvePackage(const std::vector<std::string>& args)
         return ReleaseUpload::fail("installers would refuse this signature: " + why);
     }
 
-    const std::string outPath = p.isSet("output") ? p.value("output") : pkgPath + ".sig";
+    const std::string outPath = line.isSet("output") ? line.value("output") : pkgPath + ".sig";
 
     if (!ReleaseUpload::write(outPath, sig, &why))
     {
@@ -513,30 +513,30 @@ int PublishCommands::approvePackage(const std::vector<std::string>& args)
 
 int PublishCommands::delta(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl delta", "An upgrade shortcut from one package to the next");
-    p.add({ "output", "file", "Output .udelta file", "", { "o" } })
+    CommandLine line("updraftctl delta", "An upgrade shortcut from one package to the next");
+    line.add({ "output", "file", "Output .udelta file", "", { "o" } })
         .add({ "level", "n", "zstd level (default 19)", "" })
         .positionals(2, 2, "OLD.upkg NEW.upkg");
 
     int code = GitHub::kOk;
-    if (!GitHub::parse(p, args, &code))
+    if (!GitHub::parse(line, args, &code))
     {
         return code;
     }
 
-    if (!p.isSet("output"))
+    if (!line.isSet("output"))
     {
         return ReleaseUpload::usage("delta needs -o");
     }
 
-    const auto& pos = p.positional();
-    const std::string output = p.value("output");
+    const auto& pos = line.positional();
+    const std::string output = line.value("output");
 
-    const auto d =
-        pkg::Delta::make(pos[0], pos[1], output, p.isSet("level") ? std::atoi(p.value("level").c_str()) : 19);
-    if (!d)
+    const auto delta =
+        pkg::Delta::make(pos[0], pos[1], output, line.isSet("level") ? std::atoi(line.value("level").c_str()) : 19);
+    if (!delta)
     {
-        return ReleaseUpload::fail(d.error().message);
+        return ReleaseUpload::fail(delta.error().message);
     }
 
     std::error_code ec;
@@ -549,83 +549,84 @@ int PublishCommands::delta(const std::vector<std::string>& args)
 
 int PublishCommands::policy(const std::vector<std::string>& args)
 {
-    CommandLine p = policyOptions();
+    CommandLine line = policyOptions();
 
     int code = GitHub::kOk;
-    if (!GitHub::parse(p, args, &code))
+    if (!GitHub::parse(line, args, &code))
     {
         return code;
     }
 
-    return PolicyEdit(p).run();
+    return PolicyEdit(line).run();
 }
 
 std::string PublishCommands::readManifest(const std::string& text, std::string* said)
 {
     std::string why;
-    const auto m = Manifest::fromJson(text, &why);
+    const auto manifest = Manifest::fromJson(text, &why);
 
-    if (m)
+    if (manifest)
     {
-        *said = "manifest for " + m->product + " " + m->version.toString() + ", " +
-                std::to_string(m->artifacts.size()) + " artifact(s), signature valid";
+        *said = "manifest for " + manifest->product + " " + manifest->version.toString() + ", " +
+                std::to_string(manifest->artifacts.size()) + " artifact(s), signature valid";
     }
 
-    return m ? std::string() : why;
+    return manifest ? std::string() : why;
 }
 
 std::string PublishCommands::readPolicy(const std::string& text, std::string* said)
 {
     std::string why;
-    const auto p = Policy::fromJson(text, &why);
+    const auto policy = Policy::fromJson(text, &why);
 
-    if (!p)
+    if (!policy)
     {
         return why;
     }
 
-    *said = "policy serial " + std::to_string(p->serial) + ", " + std::to_string(p->products.size()) +
+    *said = "policy serial " + std::to_string(policy->serial) + ", " + std::to_string(policy->products.size()) +
             " product(s), signature valid";
 
-    if (!p->expires)
+    if (!policy->expires)
     {
         return {};
     }
 
-    if (p->expired(base::Time::now()))
+    if (policy->expired(base::Time::now()))
     {
-        return "it EXPIRED at " + base::Time::toIso(*p->expires);
+        return "it EXPIRED at " + base::Time::toIso(*policy->expires);
     }
 
-    *said += ", valid until " + base::Time::toIso(*p->expires);
+    *said += ", valid until " + base::Time::toIso(*policy->expires);
     return {};
 }
 
 std::string PublishCommands::readCatalog(const std::string& text, std::string* said)
 {
     std::string why;
-    const auto c = Catalog::parse(text, &why);
+    const auto catalog = Catalog::parse(text, &why);
 
-    if (!c)
+    if (!catalog)
     {
         return why;
     }
 
-    if (c->expired(base::Time::now()))
+    if (catalog->expired(base::Time::now()))
     {
-        return "it EXPIRED at " + base::Time::toIso(*c->expires);
+        return "it EXPIRED at " + base::Time::toIso(*catalog->expires);
     }
 
-    *said = "catalogue serial " + std::to_string(c->serial) + ", " + std::to_string(c->packages.size()) +
-            " package(s), signature valid" + (c->expires ? ", valid until " + base::Time::toIso(*c->expires) : "");
+    *said = "catalogue serial " + std::to_string(catalog->serial) + ", " + std::to_string(catalog->packages.size()) +
+            " package(s), signature valid" +
+            (catalog->expires ? ", valid until " + base::Time::toIso(*catalog->expires) : "");
     return {};
 }
 
 std::optional<SignedFile> PublishCommands::kindOf(const std::string& text)
 {
-    const base::Json o = base::Json::parse(text).value_or(base::Json());
+    const base::Json parsed = base::Json::parse(text).value_or(base::Json());
 
-    if (o.contains("artifacts"))
+    if (parsed.contains("artifacts"))
     {
         return SignedFile
         {
@@ -635,7 +636,7 @@ std::optional<SignedFile> PublishCommands::kindOf(const std::string& text)
         };
     }
 
-    if (o["packages"].isArray())
+    if (parsed["packages"].isArray())
     {
         return SignedFile
         {
@@ -645,7 +646,7 @@ std::optional<SignedFile> PublishCommands::kindOf(const std::string& text)
         }; // a policy's are an object
     }
 
-    if (o.contains("products"))
+    if (parsed.contains("products"))
     {
         return SignedFile
         {
@@ -660,17 +661,18 @@ std::optional<SignedFile> PublishCommands::kindOf(const std::string& text)
 
 int PublishCommands::verify(const std::vector<std::string>& args)
 {
-    CommandLine p("updraftctl verify", "Check an approved manifest, policy, catalogue or trust file as a machine does");
-    p.add({ "sig", "file", "Signature file (default: FILE.sig)", "" }).positionals(1, 1, "FILE");
-    TrustOption::add(&p);
+    CommandLine line("updraftctl verify",
+                     "Check an approved manifest, policy, catalogue or trust file as a machine does");
+    line.add({ "sig", "file", "Signature file (default: FILE.sig)", "" }).positionals(1, 1, "FILE");
+    TrustOption::add(&line);
 
     int code = GitHub::kOk;
-    if (!GitHub::parse(p, args, &code))
+    if (!GitHub::parse(line, args, &code))
     {
         return code;
     }
 
-    const std::string path = p.positional()[0];
+    const std::string path = line.positional()[0];
     const auto doc = PolicyEdit::read(path);
 
     if (!doc)
@@ -678,7 +680,8 @@ int PublishCommands::verify(const std::vector<std::string>& args)
         return ReleaseUpload::fail("cannot read " + path);
     }
 
-    const std::string sig = PolicyEdit::read(p.isSet("sig") ? p.value("sig") : path + ".sig").value_or(std::string());
+    const std::string sig =
+        PolicyEdit::read(line.isSet("sig") ? line.value("sig") : path + ".sig").value_or(std::string());
     const auto failed = [](const std::string& why)
     {
         std::cerr << "FAILED: " << why << "\n";
@@ -700,19 +703,19 @@ int PublishCommands::verify(const std::vector<std::string>& args)
             });
         };
 
-        const auto t = TrustOption::find(p, from, &why);
+        const auto found = TrustOption::find(line, from, &why);
 
-        if (!t)
+        if (!found)
         {
             return failed(why);
         }
 
-        if (t->json() != *doc)
+        if (found->json() != *doc)
         {
-            return failed("a newer trust file is known here: serial " + std::to_string(t->serial()));
+            return failed("a newer trust file is known here: serial " + std::to_string(found->serial()));
         }
 
-        std::cout << "OK: trust file serial " << t->serial() << ", " << t->file()->accounts.size()
+        std::cout << "OK: trust file serial " << found->serial() << ", " << found->file()->accounts.size()
                   << " account(s), approved by the root\n";
         return GitHub::kOk;
     }
@@ -724,7 +727,7 @@ int PublishCommands::verify(const std::vector<std::string>& args)
         return failed("it is neither a manifest, a policy, a catalogue nor a trust file");
     }
 
-    const auto trust = TrustOption::find(p, TrustOption::beside(path), &why);
+    const auto trust = TrustOption::find(line, TrustOption::beside(path), &why);
 
     if (!trust)
     {

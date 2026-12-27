@@ -12,7 +12,7 @@ namespace updraft::uds
 
 Shortcut Shortcut::of(const OpEnv& env, const OpArgs& a)
 {
-    Shortcut s
+    Shortcut shortcut
     {
         env.path(a.a[0]),
         env.path(a.a[1]),
@@ -23,17 +23,17 @@ Shortcut Shortcut::of(const OpEnv& env, const OpArgs& a)
         {}
     };
 
-    s.argv.push_back(s.target);
+    shortcut.argv.push_back(shortcut.target);
 
-    if (!base::Text::trimmedUnicode(s.args).empty())
+    if (!base::Text::trimmedUnicode(shortcut.args).empty())
     {
-        for (const std::string& w : base::Process::splitCommand(s.args))
+        for (const std::string& w : base::Process::splitCommand(shortcut.args))
         {
-            s.argv.push_back(w);
+            shortcut.argv.push_back(w);
         }
     }
 
-    return s;
+    return shortcut;
 }
 
 bool Shortcut::hasControlChars() const

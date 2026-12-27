@@ -28,26 +28,26 @@ std::string CarriedProof::make(DocumentKind kind, std::string_view text, std::st
                                base::TimePoint now)
 {
     const std::string at = Time::toIso(now);
-    const auto s = Signature::make(kind, signedText(at, text), secretKey);
+    const auto signature = Signature::make(kind, signedText(at, text), secretKey);
 
-    if (!s)
+    if (!signature)
     {
         return {};
     }
 
-    Json o = Json()
-                 .set("format", 1)
-                 .set("signed", at)
-                 .set("text", std::string(text))
-                 .set("signatures", Signatures{ { *s } }.toJson());
-    o.set("trust", files.trust).set("trust_signature", files.signature);
+    Json json = Json()
+                    .set("format", 1)
+                    .set("signed", at)
+                    .set("text", std::string(text))
+                    .set("signatures", Signatures{ { *signature } }.toJson());
+    json.set("trust", files.trust).set("trust_signature", files.signature);
 
     if (!files.roots.empty())
     {
-        o.set("roots", files.roots);
+        json.set("roots", files.roots);
     }
 
-    return o.dump() + "\n";
+    return json.dump() + "\n";
 }
 
 std::optional<CarriedProof> CarriedProof::check(DocumentKind kind, std::string_view right, std::string_view proof,
@@ -82,11 +82,11 @@ std::optional<CarriedProof> CarriedProof::check(DocumentKind kind, std::string_v
     }
 
     const std::string text = (*o)["text"].asString();
-    const Trust::Verdict v = trust.approversOf(kind, signedText(approvedAt, text), signatures->list, *at);
+    const Trust::Verdict verdict = trust.approversOf(kind, signedText(approvedAt, text), signatures->list, *at);
 
-    if (!v.ok())
+    if (!verdict.ok())
     {
-        return no(why, v.error);
+        return no(why, verdict.error);
     }
 
     const auto matches = [&](const Account* a)
@@ -94,11 +94,11 @@ std::optional<CarriedProof> CarriedProof::check(DocumentKind kind, std::string_v
         return a->allMachines && a->allows(right);
     };
 
-    const auto may = std::find_if(v.approvers.begin(), v.approvers.end(), matches);
+    const auto may = std::find_if(verdict.approvers.begin(), verdict.approvers.end(), matches);
 
-    if (may == v.approvers.end())
+    if (may == verdict.approvers.end())
     {
-        return no(why, v.approvers.front()->name() + " may not approve this for every machine");
+        return no(why, verdict.approvers.front()->name() + " may not approve this for every machine");
     }
 
     CarriedProof out;

@@ -655,18 +655,18 @@ bool EndpointTable::matches(std::string_view pattern, std::string_view path)
 {
     while (!pattern.empty() && !path.empty())
     {
-        const std::size_t p = std::min(pattern.find('/', 1), pattern.size());
-        const std::size_t q = std::min(path.find('/', 1), path.size());
+        const std::size_t least = std::min(pattern.find('/', 1), pattern.size());
+        const std::size_t otherLeast = std::min(path.find('/', 1), path.size());
 
-        const std::string_view want = pattern.substr(0, p);
-        const std::string_view got = path.substr(0, q);
+        const std::string_view want = pattern.substr(0, least);
+        const std::string_view got = path.substr(0, otherLeast);
         if (want == "/*" ? got.size() < 2 : want != got)
         {
             return false;
         }
 
-        pattern.remove_prefix(p);
-        path.remove_prefix(q);
+        pattern.remove_prefix(least);
+        path.remove_prefix(otherLeast);
     }
 
     return pattern.empty() && path.empty();
@@ -674,7 +674,7 @@ bool EndpointTable::matches(std::string_view pattern, std::string_view path)
 
 EndpointTable::Match EndpointTable::find(std::string_view method, std::string_view path)
 {
-    Match m;
+    Match match;
 
     for (const Endpoint& e : all())
     {
@@ -683,15 +683,15 @@ EndpointTable::Match EndpointTable::find(std::string_view method, std::string_vi
             continue;
         }
 
-        m.pathKnown = true;
+        match.pathKnown = true;
 
         if (e.method == method)
         {
-            m.endpoint = &e;
+            match.endpoint = &e;
         }
     }
 
-    return m;
+    return match;
 }
 
 } // namespace updraft::accounts

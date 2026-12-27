@@ -66,62 +66,64 @@ bool NetbootReader::nothingOfTheHelpers()
 
 bool NetbootReader::agent()
 {
-    const base::Json& a = m_o["agent_config"];
+    const base::Json& agentConfig = m_o["agent_config"];
 
-    if (a.isNull())
+    if (agentConfig.isNull())
     {
         return true;
     }
 
-    if (!a.isObject() || !certs::Certificate::parseRootText(a["root_certificate"].asString(), nullptr))
+    if (!agentConfig.isObject() ||
+        !certs::Certificate::parseRootText(agentConfig["root_certificate"].asString(), nullptr))
     {
         return refuse(m_why, "netboot.agent_config must be an agent config object with its root_certificate");
     }
 
-    m_c->agentConfig = a;
+    m_c->agentConfig = agentConfig;
     return true;
 }
 
 bool NetbootReader::windows()
 {
-    const base::Json& w = m_o["windows"];
+    const base::Json& windows = m_o["windows"];
 
-    if (w.isNull())
+    if (windows.isNull())
     {
         return true;
     }
 
-    WindowsSource& s = m_c->windows;
+    WindowsSource& source = m_c->windows;
 
-    if (!w.isObject() || !file(w["wimboot_arm64"], &s.wimbootArm64) || !file(w["wimboot_amd64"], &s.wimbootAmd64))
+    if (!windows.isObject() || !file(windows["wimboot_arm64"], &source.wimbootArm64) ||
+        !file(windows["wimboot_amd64"], &source.wimbootAmd64))
     {
         return refuse(
             m_why,
             "netboot.windows.wimboot_arm64 and .wimboot_amd64 must be {name, sha256} of files in the downloads folder");
     }
 
-    if (s.wimbootArm64.empty() && s.wimbootAmd64.empty())
+    if (source.wimbootArm64.empty() && source.wimbootAmd64.empty())
     {
         return refuse(m_why, "netboot.windows must pin wimboot_arm64 and/or wimboot_amd64");
     }
 
-    s.share = str(w["share"]);
-    s.shareUser = str(w["share_user"]);
-    s.sharePassword = str(w["share_password"]);
-    s.sharePort = w["share_port"].isNumber() ? int(w["share_port"].integer().value_or(-1)) : 0;
+    source.share = str(windows["share"]);
+    source.shareUser = str(windows["share_user"]);
+    source.sharePassword = str(windows["share_password"]);
+    source.sharePort = windows["share_port"].isNumber() ? int(windows["share_port"].integer().value_or(-1)) : 0;
 
-    if (!WindowsSource::validShare(s.share))
+    if (!WindowsSource::validShare(source.share))
     {
         return refuse(m_why, "netboot.windows.share must be \\\\host\\name");
     }
 
-    if (s.sharePort < 0 || s.sharePort > 65535)
+    if (source.sharePort < 0 || source.sharePort > 65535)
     {
         return refuse(m_why, "netboot.windows.share_port must be a port number");
     }
 
-    if (s.shareUser.empty() || s.sharePassword.empty() || !WindowsSource::cmdSafe(s.shareUser) ||
-        !WindowsSource::cmdSafe(s.sharePassword))
+    if (source.shareUser.empty() || source.sharePassword.empty() || !WindowsSource::cmdSafe(source.shareUser) ||
+        !WindowsSource::cmdSafe(source.sharePassword))
     {
         return refuse(
             m_why,

@@ -101,25 +101,25 @@ void ReportOutbox::flush()
     // A 2xx status means the server took the reports, even if the answer is then cut short: keep that rule, or the
     // same reports would be sent twice.
     auto reply = std::make_shared<std::pair<int, std::string>>(0, std::string());
-    io::HttpClient::Handlers h;
-    h.onResponse = [reply](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [reply](const io::HttpResponse& r)
     {
         reply->first = r.status;
         return true;
     };
 
-    h.onData = [reply](std::string_view chunk)
+    handlers.onData = [reply](std::string_view chunk)
     {
         reply->second.append(chunk);
         return true;
     };
 
-    h.onDone = [this, reply, ids](const base::Error*)
+    handlers.onDone = [this, reply, ids](const base::Error*)
     {
         onReply(reply->first, reply->second, ids);
     };
 
-    m_http->send(std::move(req), std::move(h));
+    m_http->send(std::move(req), std::move(handlers));
 }
 
 void ReportOutbox::flushFresh()

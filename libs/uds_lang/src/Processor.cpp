@@ -14,13 +14,13 @@ namespace updraft::uds
 
 const std::set<Processor::U16>& Processor::reserved()
 {
-    static const std::set<U16> s =
+    static const std::set<U16> all =
     {
         u"If", u"ElseIf", u"Else", u"EndIf", u"While", u"EndWhile", u"ForEach", u"EndForEach", u"IsWindows", u"IsMacOS",
         u"IsLinux", u"IsHaiku", u"FileExists", u"DirExists", u"Silent"
     };
 
-    return s;
+    return all;
 }
 
 void Processor::run(const std::string& name, std::string_view src)
@@ -106,10 +106,10 @@ void Processor::emitLine(const U16& text, int file, int line, int off)
         return;
     }
 
-    const U16 t = Str::trimmed(text);
-    if (!t.empty())
+    const U16 trimmed = Str::trimmed(text);
+    if (!trimmed.empty())
     {
-        res.lines.push_back({ Str::u8(t), file, line, off });
+        res.lines.push_back({ Str::u8(trimmed), file, line, off });
     }
 }
 
@@ -137,14 +137,14 @@ std::optional<std::string> Processor::loadInclude(const std::string& fromName, c
         }
 
         *resolved = path;
-        auto d = opts.readFile(path);
+        auto content = opts.readFile(path);
 
-        if (!d)
+        if (!content)
         {
             *err = "cannot read include '" + target + "'";
         }
 
-        return d;
+        return content;
     }
 
     const std::string canon = IncludePath::canonical(path);
@@ -212,9 +212,9 @@ void Processor::processText(int file, const U16& text, int depth)
 
         if (Lexer::endsWithContinuation16(stripped))
         {
-            U16 t = Str::trimmed(stripped);
-            t.pop_back();
-            pending += t + u' ';
+            U16 trimmed = Str::trimmed(stripped);
+            trimmed.pop_back();
+            pending += trimmed + u' ';
             continue;
         }
 
@@ -260,30 +260,31 @@ bool Processor::collect(const U16& t, int file, int ln)
 
 void Processor::handleLine(int file, int ln, int off, const U16& logical, int depth)
 {
-    const U16 t = Str::trimmed(logical);
+    const U16 trimmed = Str::trimmed(logical);
 
-    if (t.empty() || collect(t, file, ln))
+    if (trimmed.empty() || collect(trimmed, file, ln))
     {
         return;
     }
 
-    const U16 first = Str::lower(Str::firstWord(t));
+    const U16 first = Str::lower(Str::firstWord(trimmed));
 
     if (!active() && !isConditional(first))
     {
         return;
     }
 
-    if (t[0] != u'!')
+    if (trimmed[0] != u'!')
     {
-        emitLine(substitute(t, file, ln), file, ln, off);
+        emitLine(substitute(trimmed, file, ln), file, ln, off);
         return;
     }
 
     const bool literal = first == u"!ifdef" || first == u"!ifndef" || first == u"!undef" || first == u"!macro" ||
                          first == u"!else" || first == u"!endif";
     std::string tokErr;
-    const std::vector<Lexer::Token16> toks = Lexer::tokenize16(literal ? t : substitute(t, file, ln), &tokErr);
+    const std::vector<Lexer::Token16> toks =
+        Lexer::tokenize16(literal ? trimmed : substitute(trimmed, file, ln), &tokErr);
 
     if (!tokErr.empty())
     {
@@ -434,10 +435,10 @@ void Processor::elseLine(int file, int ln)
         return;
     }
 
-    CondFrame& f = conds.back();
-    f.seenElse = true;
-    f.active = f.parentActive && !f.taken;
-    f.taken = f.taken || f.active;
+    CondFrame& frame = conds.back();
+    frame.seenElse = true;
+    frame.active = frame.parentActive && !frame.taken;
+    frame.taken = frame.taken || frame.active;
 }
 
 void Processor::include(int file, int ln, const Toks& toks, int depth)
@@ -514,12 +515,12 @@ void Processor::insertMacro(int file, int ln, int off, const Toks& toks, int dep
         return;
     }
 
-    const Macro m = it->second; // a copy: the body may (re)define macros
+    const Macro macro = it->second; // a copy: the body may (re)define macros
 
-    if (toks.size() - 2 != m.params.size())
+    if (toks.size() - 2 != macro.params.size())
     {
         error(file, ln, 1,
-              u"macro '" + toks[1].text + u"' takes " + num(long(m.params.size())) + u" argument(s), got " +
+              u"macro '" + toks[1].text + u"' takes " + num(long(macro.params.size())) + u" argument(s), got " +
                   num(long(toks.size()) - 2));
         return;
     }
@@ -532,13 +533,13 @@ void Processor::insertMacro(int file, int ln, int off, const Toks& toks, int dep
 
     ++macroDepth;
 
-    for (const auto& bl : m.body)
+    for (const auto& bl : macro.body)
     {
         U16 text = bl.text;
 
-        for (std::size_t p = 0; p < m.params.size(); ++p)
+        for (std::size_t p = 0; p < macro.params.size(); ++p)
         {
-            text = Str::replaceAll(text, u"${" + m.params[p] + u"}", toks[2 + p].text);
+            text = Str::replaceAll(text, u"${" + macro.params[p] + u"}", toks[2 + p].text);
         }
 
         handleLine(bl.file, bl.line, off, text, depth);

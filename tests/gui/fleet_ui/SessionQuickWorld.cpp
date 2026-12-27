@@ -48,21 +48,21 @@ void SessionQuickWorld::browse(const std::string& url)
     std::string to;
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
-    io::HttpClient::Handlers h;
-    h.onResponse = [&](const io::HttpResponse& r)
+    io::HttpClient::Handlers handlers;
+    handlers.onResponse = [&](const io::HttpResponse& r)
     {
         to = r.header("Location");
         return true;
     };
 
-    h.onDone = [&](const base::Error*)
+    handlers.onDone = [&](const base::Error*)
     {
         loop.stop();
     };
 
-    io::HttpRequest r;
-    r.url = url;
-    const auto call = http.send(r, std::move(h));
+    io::HttpRequest request;
+    request.url = url;
+    const auto call = http.send(request, std::move(handlers));
     loop.run();
     test::Fetch::run("GET", to, "");
 }

@@ -22,19 +22,19 @@ struct OpOutcome
 
     static OpOutcome fail(std::string m)
     {
-        OpOutcome o;
-        o.ok = false;
-        o.error = std::move(m);
-        return o;
+        OpOutcome outcome;
+        outcome.ok = false;
+        outcome.error = std::move(m);
+        return outcome;
     }
 
     static OpOutcome fail(const char* m) { return fail(std::string(m)); }
 
     static OpOutcome jumpTo(int arg)
     {
-        OpOutcome o;
-        o.jump = arg;
-        return o;
+        OpOutcome outcome;
+        outcome.jump = arg;
+        return outcome;
     }
 };
 

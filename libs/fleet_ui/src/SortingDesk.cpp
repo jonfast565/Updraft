@@ -72,8 +72,8 @@ std::vector<std::string> SortingDesk::packagesIn(const std::string& category) co
 
     for (const auto& p : m_store->catalog().packages)
     {
-        const auto* c = m_store->catalog().category(p.category);
-        if (c && (c->id == category || c->parent == category))
+        const auto* otherCategory = m_store->catalog().category(p.category);
+        if (otherCategory && (otherCategory->id == category || otherCategory->parent == category))
         {
             out.push_back(p.id);
         }
@@ -109,10 +109,10 @@ void SortingDesk::refresh()
         };
     };
 
-    const auto& c = m_store->catalog();
+    const auto& catalog = m_store->catalog();
     if (m_store->known())
     {
-        for (const auto& top : c.categories)
+        for (const auto& top : catalog.categories)
         {
             if (!top.parent.empty())
             {
@@ -122,7 +122,7 @@ void SortingDesk::refresh()
             row(QStringLiteral("software"), top.id, tr("Software categories"), q(top.name),
                 packages(int(packagesIn(top.id).size())));
 
-            for (const auto& under : c.categories)
+            for (const auto& under : catalog.categories)
             {
                 if (under.parent == top.id)
                 {
@@ -132,7 +132,7 @@ void SortingDesk::refresh()
             }
         }
 
-        for (const auto& one : c.collections)
+        for (const auto& one : catalog.collections)
         {
             row(QStringLiteral("collection"), one.id, tr("Collections"), q(one.name),
                 packages(int(one.packages.size())));
@@ -187,7 +187,7 @@ void SortingDesk::holdPackages(const std::vector<std::string>& ids)
 
     for (const std::string& one : ids)
     {
-        if (const auto* p = m_store->catalog().find(one))
+        if (const auto* found = m_store->catalog().find(one))
         {
             rows << QVariantMap
             {
@@ -197,11 +197,11 @@ void SortingDesk::holdPackages(const std::vector<std::string>& ids)
                 },
                 {
                     "text",
-                    q(p->name)
+                    q(found->name)
                 },
                 {
                     "line",
-                    q(p->summary)
+                    q(found->summary)
                 }
             };
         }
@@ -216,7 +216,7 @@ void SortingDesk::show()
 {
     m_name = m_about = m_where = m_nothing = m_holdsTitle = QString();
     const std::string of = id().toStdString();
-    const auto& c = m_store->catalog();
+    const auto& catalog = m_store->catalog();
     const auto find = [&](const auto& all)
     {
         const auto hasId = [&](const auto& one)
@@ -228,18 +228,18 @@ void SortingDesk::show()
         return it == all.end() ? nullptr : &*it;
     };
 
-    if (const auto* one = kind() == SortingForm::Software ? c.category(of) : nullptr)
+    if (const auto* one = kind() == SortingForm::Software ? catalog.category(of) : nullptr)
     {
         m_name = q(one->name);
 
-        if (const auto* top = c.category(one->parent))
+        if (const auto* top = catalog.category(one->parent))
         {
             m_about = tr("Under %1").arg(q(top->name));
         }
 
         holdPackages(packagesIn(of));
     }
-    else if (const auto* bundle = kind() == SortingForm::Collection ? find(c.collections) : nullptr)
+    else if (const auto* bundle = kind() == SortingForm::Collection ? find(catalog.collections) : nullptr)
     {
         m_name = q(bundle->name);
         m_about = q(bundle->summary);
@@ -485,11 +485,11 @@ void SortingDesk::remove()
             return sorts ? m_core->sorting()->saveCategories(rest, done) : m_core->sorting()->saveGroups(rest, done);
         }
 
-        CatalogStore::Edit e;
-        e.changes.add(
+        CatalogStore::Edit edit;
+        edit.changes.add(
             Json().set("do", kind == SortingForm::Software ? "remove-category" : "remove-collection").set("id", of));
 
-        e.question =
+        edit.question =
         {
             tr("Remove “%1”").arg(name),
             tr("The catalogue without it."),
@@ -497,7 +497,7 @@ void SortingDesk::remove()
             tr("Approve")
         };
 
-        m_store->submit(std::move(e), done);
+        m_store->submit(std::move(edit), done);
     };
 
     const bool approves =

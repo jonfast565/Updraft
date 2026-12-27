@@ -5,17 +5,17 @@ namespace updraft::fleet
 
 base::Json SerialsJson::of(const Serials& serials)
 {
-    base::Json o
+    base::Json json
     {
         base::Json::Object{}
     };
 
     for (const auto& [account, serial] : serials)
     {
-        o.set(account, serial);
+        json.set(account, serial);
     }
 
-    return o;
+    return json;
 }
 
 std::optional<Serials> SerialsJson::read(const base::Json& o)

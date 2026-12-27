@@ -39,11 +39,11 @@ std::string PendingCommands::refusal(const CommandEnvelope& e, const updraft::fl
         return "this server can't check signatures: start it with --root and the fleet's root certificate";
     }
 
-    const auto v = m_trust.approversOf(e, now);
+    const auto approvers = m_trust.approversOf(e, now);
 
-    if (!v.ok())
+    if (!approvers.ok())
     {
-        return v.error;
+        return approvers.error;
     }
 
     const auto hasId = [&](const updraft::Account* a)
@@ -51,13 +51,13 @@ std::string PendingCommands::refusal(const CommandEnvelope& e, const updraft::fl
         return a->id == c.account;
     };
 
-    const bool own = std::ranges::any_of(v.approvers, hasId);
+    const bool own = std::ranges::any_of(approvers.approvers, hasId);
     if (!own)
     {
         return "the command names another account than the one that approved it";
     }
 
-    for (const updraft::Account* a : v.approvers)
+    for (const updraft::Account* a : approvers.approvers)
     {
         if (!updraft::fleet::Rights::may(*a, c))
         {
@@ -84,40 +84,40 @@ std::string PendingCommands::add(const Json& body, TimePoint now, std::string* i
     }
 
     std::string why;
-    const auto c = CommandCodec::decode(env->payload, &why);
+    const auto decoded = CommandCodec::decode(env->payload, &why);
 
-    if (!c)
+    if (!decoded)
     {
         return why;
     }
 
-    if (!c->needsTwo)
+    if (!decoded->needsTwo)
     {
         return "the command is not made for two approvals";
     }
 
-    if (c->inClear())
+    if (decoded->inClear())
     {
         return "a script has to be encrypted for its machines: this one could be read here";
     }
 
-    if (c->sessionGrant())
+    if (decoded->sessionGrant())
     {
-        return "a " + updraft::fleet::CommandCodec::actionName(c->action) +
+        return "a " + updraft::fleet::CommandCodec::actionName(decoded->action) +
                " session can't wait for a second approval"; // nor would it get a place at the relay
     }
 
-    if (c->expires <= now)
+    if (decoded->expires <= now)
     {
         return "command already expired";
     }
 
-    if (c->serial > updraft::fleet::CommandVerifier::highestAllowedSerial(now))
+    if (decoded->serial > updraft::fleet::CommandVerifier::highestAllowedSerial(now))
     {
         return "the command's serial is too far ahead of the clock: every machine would refuse it";
     }
 
-    if (why = refusal(*env, *c, now); !why.empty())
+    if (why = refusal(*env, *decoded, now); !why.empty())
     {
         return why;
     }
@@ -136,19 +136,22 @@ std::string PendingCommands::add(const Json& body, TimePoint now, std::string* i
     }
 
     // Its serial and id are taken in the queue too, so nothing can be in the way when the second signature comes.
-    if (m_queue.taken(*c))
+    if (m_queue.taken(*decoded))
     {
         return "a command with this id or serial already exists";
     }
 
     if (!m_db.execute(
             "INSERT INTO pending_commands(id, serial, received, expires, envelope, account) VALUES (?,?,?,?,?,?)",
-            { c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires), env->dump(), c->account }))
+            {
+                decoded->id, std::int64_t(decoded->serial), Time::toIso(now), Time::toIso(decoded->expires),
+                env->dump(), decoded->account
+            }))
     {
         return "a command with this id or serial already exists";
     }
 
-    *id = c->id;
+    *id = decoded->id;
     return {};
 }
 
@@ -180,14 +183,14 @@ std::string PendingCommands::approve(const std::string& id, const Json& body, Ti
 
     env->signatures.push_back(second);
     std::string why;
-    const auto c = CommandCodec::decode(env->payload, &why);
+    const auto decoded = CommandCodec::decode(env->payload, &why);
 
-    if (!c)
+    if (!decoded)
     {
         return why;
     }
 
-    if (why = refusal(*env, *c, now); !why.empty())
+    if (why = refusal(*env, *decoded, now); !why.empty())
     {
         return why;
     }

@@ -52,9 +52,9 @@ std::vector<MonthDays::Day> MonthDays::weekly(const Days& d, year_month m) const
 
     for (int i = 0; i < length(m); ++i)
     {
-        if (const Day x = first(m) + days(i); has(on, weekday(x)) && floor<weeks>(x - week).count() % step == 0)
+        if (const Day day = first(m) + days(i); has(on, weekday(day)) && floor<weeks>(day - week).count() % step == 0)
         {
-            out.push_back(x);
+            out.push_back(day);
         }
     }
 
@@ -67,9 +67,9 @@ std::vector<MonthDays::Day> MonthDays::daily(const Days& d, year_month m) const
 
     for (int i = 0; i < length(m); ++i)
     {
-        if (const Day x = first(m) + days(i); (x - m_start).count() % std::max(1, d.step) == 0)
+        if (const Day day = first(m) + days(i); (day - m_start).count() % std::max(1, d.step) == 0)
         {
-            out.push_back(x);
+            out.push_back(day);
         }
     }
 
@@ -111,12 +111,12 @@ std::vector<MonthDays::Day> MonthDays::counted(const Days& d, year_month m) cons
 
     for (int i = 0; i < length; ++i)
     {
-        const Day x = first(m) + days(i);
-        each[weekday(x)].push_back(x);
+        const Day day = first(m) + days(i);
+        each[weekday(day)].push_back(day);
 
-        if (weekday(x) <= 5)
+        if (weekday(day) <= 5)
         {
-            each[0].push_back(x);
+            each[0].push_back(day);
         }
     }
 

@@ -17,7 +17,7 @@ using namespace updraft::test::corpus;
 
 void UdsRuntraceRecordingHost::trace(const uds::TraceEvent& e)
 {
-    const auto q = [](const std::string& s)
+    const auto one = [](const std::string& s)
     {
         return s;
     };
@@ -26,21 +26,21 @@ void UdsRuntraceRecordingHost::trace(const uds::TraceEvent& e)
 
     for (const auto& [k, v] : e.changed)
     {
-        ::updraft::test::ListOps::append(changed, { q(k) + '=' + q(v) });
+        ::updraft::test::ListOps::append(changed, { one(k) + '=' + one(v) });
     }
 
     std::vector<std::string> vars;
 
     for (const auto& [k, v] : e.vars)
     {
-        ::updraft::test::ListOps::append(vars, { q(k) + '=' + q(v) });
+        ::updraft::test::ListOps::append(vars, { one(k) + '=' + one(v) });
     }
 
     std::vector<std::string> args;
 
     for (const std::string& a : e.args)
     {
-        ::updraft::test::ListOps::append(args, { q(a) });
+        ::updraft::test::ListOps::append(args, { one(a) });
     }
 
     ::updraft::test::ListOps::append(
@@ -50,12 +50,12 @@ void UdsRuntraceRecordingHost::trace(const uds::TraceEvent& e)
               ::updraft::test::TextOps::args(
                   std::string("T %1:%2 %3 %4 [%5] ok=%6 dry=%7 rows=%8..%9 err=%10 changed=[%11] vars=[%12]"),
                   {
-                      q(e.file), std::to_string(e.line), q(e.kind), q(e.op),
+                      one(e.file), std::to_string(e.line), one(e.kind), one(e.op),
                       ::updraft::base::Text::join(args, std::string(1, '|')), std::to_string(e.ok),
                       std::to_string(e.dryRun), std::to_string(e.journalRowsBefore), std::to_string(e.journalRowsAfter)
                   }),
               {
-                  q(e.error), ::updraft::base::Text::join(changed, std::string(1, '|')),
+                  one(e.error), ::updraft::base::Text::join(changed, std::string(1, '|')),
                   ::updraft::base::Text::join(vars, std::string(1, '|'))
               })
         });

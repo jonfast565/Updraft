@@ -24,45 +24,45 @@ Plist Plist::boolean(bool b)
 
 Plist Plist::strings(const std::vector<std::string>& items)
 {
-    Array a;
+    Array object;
 
     for (const std::string& s : items)
     {
-        a.emplace_back(s);
+        object.emplace_back(s);
     }
 
-    return a;
+    return object;
 }
 
 void Plist::appendTo(XmlElement& parent) const
 {
-    if (const auto* s = std::get_if<std::string>(&m_v))
+    if (const auto* text = std::get_if<std::string>(&m_v))
     {
-        parent.add("string", *s);
+        parent.add("string", *text);
     }
-    else if (const auto* n = std::get_if<Integer>(&m_v))
+    else if (const auto* number = std::get_if<Integer>(&m_v))
     {
-        parent.add("integer", std::to_string(n->n));
+        parent.add("integer", std::to_string(number->n));
     }
-    else if (const auto* b = std::get_if<Boolean>(&m_v))
+    else if (const auto* boolean = std::get_if<Boolean>(&m_v))
     {
-        parent.add(b->b ? "true" : "false");
+        parent.add(boolean->b ? "true" : "false");
     }
-    else if (const auto* a = std::get_if<Array>(&m_v))
+    else if (const auto* array = std::get_if<Array>(&m_v))
     {
-        XmlElement& e = parent.add("array");
-        for (const Plist& item : *a)
+        XmlElement& element = parent.add("array");
+        for (const Plist& item : *array)
         {
-            item.appendTo(e);
+            item.appendTo(element);
         }
     }
     else
     {
-        XmlElement& e = parent.add("dict");
+        XmlElement& element = parent.add("dict");
         for (const auto& [key, value] : std::get<Dict>(m_v))
         {
-            e.add("key", key);
-            value.appendTo(e);
+            element.add("key", key);
+            value.appendTo(element);
         }
     }
 }

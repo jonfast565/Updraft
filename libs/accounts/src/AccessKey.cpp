@@ -38,14 +38,14 @@ std::optional<std::set<KeyScope>> AccessKey::scopesFrom(std::string_view text)
 
     for (const std::string& word : base::Text::split(std::string(text), ' '))
     {
-        const auto s = KeyScopes::parse(word);
+        const auto scopes = KeyScopes::parse(word);
 
-        if (!s)
+        if (!scopes)
         {
             return std::nullopt;
         }
 
-        out.insert(*s);
+        out.insert(*scopes);
     }
 
     return out.contains(KeyScope::Read) ? std::optional(out) : std::nullopt;

@@ -55,7 +55,7 @@ Ran::Ran()
     REQUIRE(base::Fs::writeFileAtomic(w.path("signing.key"), base::Crypto::toBase64(f.keys.secretKey)));
     REQUIRE(base::Fs::writeFileAtomic(w.path("other.key"), base::Crypto::toBase64(w.stranger.secretKey)));
     REQUIRE(base::Fs::writeFileAtomic(w.path("no.key"), std::string("not a key\n")));
-    const fleet::Command c =
+    const fleet::Command script =
         w.script(cfg.scripts.interpreters.front(), "echo " + kSecret.toStdString() + "\n", me.toStdString());
     bool sent = false;
     const auto done = [&sent](bool ok, const QString& why)
@@ -64,11 +64,11 @@ Ran::Ran()
         sent = true;
     };
 
-    w.core.sendCommand(c, keys::KeyRef::file(w.path("signing.key")), done, { true, {} });
+    w.core.sendCommand(script, keys::KeyRef::file(w.path("signing.key")), done, { true, {} });
     UPDRAFT_TRY(sent, 10000);
-    command = QString::fromStdString(c.id);
+    command = QString::fromStdString(script.id);
     w.desk()->setPlace(ConsoleDesk::Scripts);
-    ScriptsDesk* d = w.desk()->scripts();
-    UPDRAFT_TRY(d->feed()->over() && d->feed()->text().contains(kSecret), 60000);
+    ScriptsDesk* desk = w.desk()->scripts();
+    UPDRAFT_TRY(desk->feed()->over() && desk->feed()->text().contains(kSecret), 60000);
     REQUIRE(!FleetServerTest::bodies(w.server).contains(kSecret.toUtf8())); // the server never saw it
 }

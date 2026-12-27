@@ -15,14 +15,14 @@ using Lines = std::vector<std::string>;
 
 Lines split(std::string_view s)
 {
-    Lines l = base::Text::split(s, '\n');
+    Lines lines = base::Text::split(s, '\n');
 
-    if (!l.empty() && l.back().empty())
+    if (!lines.empty() && lines.back().empty())
     {
-        l.pop_back(); // the last line's own end
+        lines.pop_back(); // the last line's own end
     }
 
-    return l;
+    return lines;
 }
 
 // The longest common subsequence of the two middles, by the usual table.
@@ -33,10 +33,10 @@ void middle(const Lines& a, std::size_t a0, std::size_t a1, const Lines& b, std:
     const std::size_t m = b1 - b0;
     if (n + m <= LineDiff::kMaxMiddle && n > 0 && m > 0)
     {
-        std::vector<std::uint16_t> t((n + 1) * (m + 1), 0);
+        std::vector<std::uint16_t> list((n + 1) * (m + 1), 0);
         const auto at = [&](std::size_t i, std::size_t j) -> std::uint16_t&
         {
-            return t[i * (m + 1) + j];
+            return list[i * (m + 1) + j];
         };
 
         for (std::size_t i = n; i-- > 0;)
@@ -88,17 +88,18 @@ void middle(const Lines& a, std::size_t a0, std::size_t a1, const Lines& b, std:
 
 std::vector<LineDiff::Line> LineDiff::between(std::string_view from, std::string_view to)
 {
-    const Lines a = split(from);
-    const Lines b = split(to);
+    const Lines lines = split(from);
+    const Lines parts = split(to);
     std::size_t head = 0;
     std::size_t tail = 0;
 
-    while (head < a.size() && head < b.size() && a[head] == b[head])
+    while (head < lines.size() && head < parts.size() && lines[head] == parts[head])
     {
         ++head;
     }
 
-    while (tail < a.size() - head && tail < b.size() - head && a[a.size() - 1 - tail] == b[b.size() - 1 - tail])
+    while (tail < lines.size() - head && tail < parts.size() - head &&
+           lines[lines.size() - 1 - tail] == parts[parts.size() - 1 - tail])
     {
         ++tail;
     }
@@ -107,14 +108,14 @@ std::vector<LineDiff::Line> LineDiff::between(std::string_view from, std::string
 
     for (std::size_t i = 0; i < head; ++i)
     {
-        out.push_back({ Kind::Same, a[i] });
+        out.push_back({ Kind::Same, lines[i] });
     }
 
-    middle(a, head, a.size() - tail, b, head, b.size() - tail, &out);
+    middle(lines, head, lines.size() - tail, parts, head, parts.size() - tail, &out);
 
-    for (std::size_t i = a.size() - tail; i < a.size(); ++i)
+    for (std::size_t i = lines.size() - tail; i < lines.size(); ++i)
     {
-        out.push_back({ Kind::Same, a[i] });
+        out.push_back({ Kind::Same, lines[i] });
     }
 
     return out;

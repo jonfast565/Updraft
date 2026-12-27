@@ -43,14 +43,14 @@ std::string Plan::change() const
         return {};
     }
 
-    const fleet::Command& c = command->command;
+    const fleet::Command& otherCommand = command->command;
 
-    if (c.action == fleet::CommandAction::RunScript)
+    if (otherCommand.action == fleet::CommandAction::RunScript)
     {
-        return "Run a " + c.script.interpreter + " script";
+        return "Run a " + otherCommand.script.interpreter + " script";
     }
 
-    return fleet::Packages::describe(c.packages);
+    return fleet::Packages::describe(otherCommand.packages);
 }
 
 std::string Plan::ringName(int i) const

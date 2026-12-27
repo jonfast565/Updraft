@@ -49,17 +49,17 @@ int main(int argc, char** argv)
 
     if (std::string(argv[1]) == "--hold")
     {
-        const auto d = Backends::make({});
+        const auto backends = Backends::make({});
 
         std::string err;
-        if (!d->open(Scope::Control, &err))
+        if (!backends->open(Scope::Control, &err))
         {
             return 3;
         }
 
         for (;;)
         {
-            d->holdLocal(true);
+            backends->holdLocal(true);
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
     }
@@ -76,15 +76,15 @@ int main(int argc, char** argv)
     // the server is started by run.sh once the nodes are there
     std::printf("NODES %s %s\n", mouse.node.c_str(), keys.node.c_str());
     std::fflush(stdout);
-    Seen s;
+    Seen seen;
 
-    for (int i = 0; i < 200 && !s.d; ++i)
+    for (int i = 0; i < 200 && !seen.d; ++i)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        s.d = XOpenDisplay(nullptr);
+        seen.d = XOpenDisplay(nullptr);
     }
 
-    if (!s.d)
+    if (!seen.d)
     {
         std::puts("no X server");
         return 2;
@@ -104,12 +104,12 @@ int main(int argc, char** argv)
     desktop->onEnded(reason);
     check(desktop->backend() == "x11" && desktop->open(Scope::Control, &err), "opens for control");
 
-    const auto before = s.pointer();
+    const auto before = seen.pointer();
     mouse.move(40, 30);
-    const auto moved = s.pointer();
+    const auto moved = seen.pointer();
     check(moved != before, "the hand moves the pointer");
     keys.key(KEY_LEFTSHIFT, true);
-    check(s.anyKey(), "a key of the hand is down");
+    check(seen.anyKey(), "a key of the hand is down");
     std::this_thread::sleep_for(std::chrono::milliseconds(700));
 
     for (int i = 0; i < 20; ++i)
@@ -120,27 +120,27 @@ int main(int argc, char** argv)
 
     check(desktop->holdLocal(true) == LocalInput::Free, "nothing is held while that key is down");
     keys.key(KEY_LEFTSHIFT, false);
-    check(until(*desktop, LocalInput::Held) == LocalInput::Held && !s.anyKey(),
+    check(until(*desktop, LocalInput::Held) == LocalInput::Held && !seen.anyKey(),
           "held once it is up, and it is up for everybody");
 
-    const auto still = s.pointer();
+    const auto still = seen.pointer();
     mouse.move(60, 60);
     keys.key(KEY_A, true);
-    check(s.pointer() == still && !s.anyKey(), "the hand moves and types nothing");
+    check(seen.pointer() == still && !seen.anyKey(), "the hand moves and types nothing");
     keys.key(KEY_A, false);
     desktop->inject(InputEvent::move(0, 0.25, 0.25), &err);
-    check(s.pointer() != still, "whoever controls it still moves the pointer");
+    check(seen.pointer() != still, "whoever controls it still moves the pointer");
     const auto last = desktop->lastLocalInput();
     mouse.move(5, 5);
-    s.pointer();
+    seen.pointer();
     check(desktop->lastLocalInput() == last, "what is held doesn't count as somebody's input");
 
     desktop->holdLocal(false);
-    const auto free = s.pointer();
+    const auto free = seen.pointer();
     mouse.move(20, 20);
-    check(s.pointer() != free, "given back when it is let go");
+    check(seen.pointer() != free, "given back when it is let go");
     keys.press(KEY_A);
-    check(!s.anyKey(), "and no key is left down");
+    check(!seen.anyKey(), "and no key is left down");
 
     check(until(*desktop, LocalInput::Held) == LocalInput::Held, "held again");
 
@@ -150,16 +150,16 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(60));
     }
 
-    const auto freed = s.pointer();
+    const auto freed = seen.pointer();
     mouse.move(-30, -20);
-    check(out == 1 && s.pointer() != freed, "Escape three times gives it back and says so once");
+    check(out == 1 && seen.pointer() != freed, "Escape three times gives it back and says so once");
 
     desktop->holdLocal(false);
     check(until(*desktop, LocalInput::Held) == LocalInput::Held, "held for the lapse");
     std::this_thread::sleep_for(std::chrono::milliseconds(5600));
-    const auto lapsed = s.pointer();
+    const auto lapsed = seen.pointer();
     mouse.move(15, 15);
-    check(s.pointer() != lapsed, "it lapses when nobody renews it");
+    check(seen.pointer() != lapsed, "it lapses when nobody renews it");
 
     // a program that is killed while it holds
     if (const pid_t child = ::fork(); child == 0)
@@ -170,14 +170,14 @@ int main(int argc, char** argv)
     else
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(2500));
-        const auto at = s.pointer();
+        const auto at = seen.pointer();
         mouse.move(25, 25);
-        check(s.pointer() == at, "another process holds it");
+        check(seen.pointer() == at, "another process holds it");
         ::kill(child, SIGKILL);
         ::waitpid(child, nullptr, 0);
-        const auto dead = s.pointer();
+        const auto dead = seen.pointer();
         mouse.move(25, 25);
-        check(s.pointer() != dead, "killed, it holds nothing");
+        check(seen.pointer() != dead, "killed, it holds nothing");
     }
 
     std::printf("%d failed\n", failed);
