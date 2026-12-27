@@ -112,6 +112,7 @@
     "tests/support/Runner.cpp": "RunnerState"
   },
   "newNames": {
+    "apps/updraft-fleet-server/McpTools.cpp:Kind": "ToolEffect",
     "tests/boot_helper/tst_boot_helper.cpp:Agent": "StandInAgent",
     "tests/agent/tst_task_runner.cpp:Runner": "TaskRunnerTrial"
   },

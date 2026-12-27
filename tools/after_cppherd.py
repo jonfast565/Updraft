@@ -1,7 +1,9 @@
 # Runs once, after the first `cppherd fix` of this repository (see before_cppherd.py): what names files that have moved.
+import json
 import os
 import re
 import sys
+import textwrap
 
 root = sys.argv[1]
 SKIP = {"build", ".git", ".claude", ".vm", "node_modules"}
@@ -19,14 +21,16 @@ def edit(path, change):
 def suites():
     """tst_key_ring.cpp is TstKeyRing.cpp now."""
     names = {}
+    kept = set()   # a main() stays where it was
     for folder, folders, files in os.walk(os.path.join(root, "tests")):
         folders[:] = [f for f in folders if f not in SKIP]
         names.update({f.lower().replace("_", ""): f for f in files if f.startswith("Tst")})
-    return names
+        kept.update(f for f in files if f.startswith("tst_"))
+    return names, kept
 
 
 def rename():
-    known = suites()
+    known, kept = suites()
     for folder, folders, files in os.walk(root):
         folders[:] = [f for f in folders if f not in SKIP]
         for file in files:
@@ -34,7 +38,7 @@ def rename():
             if not file.endswith(KINDS) or os.path.islink(path) or file in ("before_cppherd.py", "after_cppherd.py"):
                 continue
             text = open(path, errors="surrogateescape").read()
-            now = re.sub(r"\btst_\w+\.(?:cpp|mm)\b", lambda m: known.get(m[0].lower().replace("_", ""), m[0]), text)
+            now = re.sub(r"\btst_\w+\.(?:cpp|mm)\b", lambda m: m[0] if m[0] in kept else known.get(m[0].lower().replace("_", ""), m[0]), text)
             if now != text:
                 open(path, "w", errors="surrogateescape").write(now)
 
@@ -60,3 +64,27 @@ def wayland(s):
 
 
 edit("tests/desk/wayland/build.sh", wayland)
+
+
+def describe():
+    """Headers whose class has no comment: what header_descriptions.json says goes into the box."""
+    table = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "header_descriptions.json")))
+    row = re.compile(r"^// \| Description: (?:The (?:class|enum)|What belongs to) \w+ *\|\n", re.M)
+    left = []
+
+    for path, said in table.items():
+        full = os.path.join(root, path)
+        text = open(full).read() if os.path.exists(full) else ""
+        lines = textwrap.wrap(said, 83, break_long_words=False, break_on_hyphens=False)
+        rows = "".join(f"// | {'Description:' if i == 0 else '':<13}{line:<83} |\n" for i, line in enumerate(lines))
+        now, count = row.subn(lambda _: rows, text, count=1)
+
+        if count:
+            open(full, "w").write(now)
+        else:
+            left.append(path)
+
+    print(f"{len(table) - len(left)} descriptions written.", *(f"Not used: {path}" for path in left), sep="\n")
+
+
+describe()
