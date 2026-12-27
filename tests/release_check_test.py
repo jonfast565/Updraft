@@ -14,20 +14,32 @@ def program(machine):   # the head of a Windows program
     return b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0" + machine.to_bytes(2, "little") + bytes(20_000)
 
 
-def run(change=None):   # makes the files of windows-x64 without the packages, for which zstd would be needed
+def arm64ec(marked):   # a program whose header says x64; marked: its load configuration says that the code is for ARM64
+    data = bytearray(program(0x8664))
+    data[64 + 6:64 + 8] = (1).to_bytes(2, "little")             # one section
+    data[64 + 20:64 + 22] = (240).to_bytes(2, "little")
+    data[64 + 24 + 112 + 80:64 + 24 + 112 + 84] = (0x1000).to_bytes(4, "little")
+    for i, n in enumerate((0x400, 0x1000, 0x400, 0x800)):       # its size, its place in memory, the same in the file
+        data[64 + 24 + 240 + 8 + 4 * i:64 + 24 + 240 + 12 + 4 * i] = n.to_bytes(4, "little")
+    data[0x800:0x804] = (0x140).to_bytes(4, "little")
+    data[0x8C8:0x8D0] = (0x180001000 if marked else 0).to_bytes(8, "little")
+    return bytes(data)
+
+
+def run(change=None, arch="x64", machine=0x8664):   # makes the files of Windows without the packages, for which zstd would be needed
     with tempfile.TemporaryDirectory() as folder:
-        at = pathlib.Path(folder) / "windows-x64"
+        at = pathlib.Path(folder) / f"windows-{arch}"
         at.mkdir()
         (at / "commit").write_text(COMMIT)
         for n in ("UpdraftSetup", "UpdraftFleetSetup", "UpdraftFleetServerSetup"):
-            (at / f"{n}-1.2.3-windows-x64.exe").write_bytes(program(0x8664))
-        files = {"updraftd.exe": program(0x8664), "Qt6Core.dll": program(0x8664), "licences/THIRD-PARTY.txt": b"text"}
+            (at / f"{n}-1.2.3-windows-{arch}.exe").write_bytes(program(machine))
+        files = {"updraftd.exe": program(machine), "Qt6Core.dll": program(machine), "licences/THIRD-PARTY.txt": b"text"}
         if change:
             change(at, files)
-        with zipfile.ZipFile(at / "updraft-agent-1.2.3-windows-x64.zip", "w") as z:
+        with zipfile.ZipFile(at / f"updraft-agent-1.2.3-windows-{arch}.zip", "w") as z:
             for name, data in files.items():
                 z.writestr(name, data)
-        done = subprocess.run([sys.executable, str(CHECK), folder, "1.2.3", COMMIT, "windows-x64"], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, str(CHECK), folder, "1.2.3", COMMIT, f"windows-{arch}"], capture_output=True, text=True)
         return done.stdout + done.stderr
 
 
@@ -45,4 +57,6 @@ expect(run(lambda at, f: f.pop("licences/THIRD-PARTY.txt")), "has no licences of
 expect(run(lambda at, f: f.update({"updraftd.exe": program(0xAA64)})), "updraftd.exe: is no program for windows-x64")
 expect(run(lambda at, f: (at / "commit").write_text("1" * 40)), "built from another commit")
 expect(run(lambda at, f: (at / "UpdraftSetup-1.2.2-windows-x64.exe").write_bytes(b"x")), "UpdraftSetup-1.2.2-windows-x64.exe is no part of a release")
+expect(run(lambda at, f: f.update({"vcruntime140_1.dll": arm64ec(True)}), "arm64", 0xAA64), "is missing", never=("is no program",))
+expect(run(lambda at, f: f.update({"vcruntime140_1.dll": arm64ec(False)}), "arm64", 0xAA64), "vcruntime140_1.dll: is no program for windows-arm64")
 print("check.py stops what it should")

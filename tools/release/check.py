@@ -117,12 +117,28 @@ class Check:
         if platform.startswith("windows-"):
             for f, read in files.items():
                 if f.lower().endswith((".exe", ".dll")):
-                    self.windows(platform, f"{name}: {f}", read()[:4096])
+                    self.windows(platform, f"{name}: {f}", read())
+
+    @staticmethod
+    def arm64ec(data, at):
+        """Code for ARM64 that programs for x64 can call: its header says x64. Microsoft's own runtime for ARM64 has such a file."""
+        try:
+            sections, optional = struct.unpack_from("<H", data, at + 6)[0], struct.unpack_from("<H", data, at + 20)[0]
+            config = struct.unpack_from("<I", data, at + 24 + 112 + 10 * 8)[0]   # the load configuration's place in memory
+            for i in range(sections):
+                size, start, length, offset = struct.unpack_from("<IIII", data, at + 24 + optional + i * 40 + 8)
+                if config and start <= config < start + max(size, length):
+                    place = offset + config - start
+                    return struct.unpack_from("<I", data, place)[0] >= 0xD0 and struct.unpack_from("<Q", data, place + 0xC8)[0] != 0   # CHPEMetadataPointer
+        except struct.error:
+            pass
+        return False
 
     def windows(self, platform, name, head):
         at = struct.unpack_from("<I", head, 0x3C)[0] if head[:2] == b"MZ" else 0
         machine = struct.unpack_from("<H", head, at + 4)[0] if 0 < at < len(head) - 6 else 0
-        if machine != MACHINE[platform.split("-")[1]]:
+        arch = platform.split("-")[1]
+        if machine != MACHINE[arch] and not (arch == "arm64" and machine == MACHINE["x64"] and self.arm64ec(head, at)):
             self.fault(f"{name}: is no program for {platform}")
 
     def mac(self, name, root):
