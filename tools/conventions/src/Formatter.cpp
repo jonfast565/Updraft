@@ -1,7 +1,6 @@
 #include "Formatter.h"
 
 #include "Braces.h"
-#include "Spacing.h"
 #include "TokenReader.h"
 
 #include "clang/Format/Format.h"
@@ -99,7 +98,6 @@ std::string Formatter::format(const std::string &path, const std::string &text) 
         }
         now = *after;
     }
-    now = Spacing::added(now);
     compare(path, text, now);
     return now;
 }

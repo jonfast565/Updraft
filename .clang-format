@@ -8,6 +8,11 @@ BraceWrapping:
   AfterFunction: true
   SplitEmptyFunction: false
 SkipMacroDefinitionBody: true
+MaxEmptyLinesToKeep: 1
+KeepEmptyLines:
+  AtStartOfBlock: false
+  AtStartOfFile: false
+  AtEndOfFile: false
 AllowShortFunctionsOnASingleLine: Inline
 AllowShortBlocksOnASingleLine: Never
 AllowShortIfStatementsOnASingleLine: Never

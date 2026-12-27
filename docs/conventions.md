@@ -12,8 +12,8 @@
 
 ## Statements
 7. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`.
-8. An empty line before every statement with braces (`if`, `for`, `while`, `do`, `switch`, `try`), unless it is the first in its
-   block, and one between it and declarations that follow (*tool*). A comment stays with its statement.
+8. Empty lines are used sparingly: one separates the steps of a function, like a paragraph, where that helps the reader. None at the
+   start or end of a block, never two in a row (*tool*). Where a step begins is for the author to say: the tool adds none.
 9. Guard clauses first, at most two levels of nesting, functions of at most 40 lines.
 10. No `else` after `return`, `break` or `continue` (*tool*).
 11. No `?:` inside another `?:`: use guard clauses or a table.
