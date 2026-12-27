@@ -259,7 +259,8 @@ public:
         {
             computer.u.withdraw("fix");
             computer.u.offer("fix", std::move(g), change);
-            return computer.installAnswer() + (computer.fix().id.empty() ? " hidden" : "");
+            const std::string answer = computer.installAnswer(); // it starts the engine that fix() asks
+            return answer + (computer.fix().id.empty() ? " hidden" : "");
         };
 
         UPDRAFT_COMPARE(offered({}), std::string());

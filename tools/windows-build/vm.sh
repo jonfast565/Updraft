@@ -3,10 +3,11 @@
 #   vm.sh new WINDOWS.iso VIRTIO-WIN.iso   makes it and lets Windows Setup run, 20 to 30 minutes
 #   vm.sh tools                            Build Tools, Git, vcpkg and Qt, about an hour. Accepts their licences for you.
 #   vm.sh start | stop | screen FILE.png | ssh [COMMAND]
+#   vm.sh send                             only copies this checkout to C:\src
 #   vm.sh build                            builds and tests this checkout there; what it made comes to build/windows/
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-HERE="$ROOT/tools/windows-build"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="${UPDRAFT_SOURCE:-$(cd "$HERE/../.." && pwd)}"   # tools/release sends another checkout
 VM="${UPDRAFT_BUILD_VM:-$HOME/VMs/updraft-build-win}"
 PORT="${UPDRAFT_BUILD_PORT:-2299}"
 FW="${UPDRAFT_BUILD_FIRMWARE:-/Applications/UTM.app/Contents/Resources/qemu}"   # Homebrew's own crashes with Windows
@@ -44,7 +45,11 @@ new() {
   echo "Windows is there. Next: $0 tools"
 }
 
+# A build says that it uses the VM, and nobody else then stops it: several people or sessions share this one machine.
+used() { local by; by="$(cat "$VM/used-by" 2>/dev/null)" && [ "$by" != "${UPDRAFT_VM_USER:-}" ] && kill -0 "$by" 2>/dev/null; }
+
 stop() {
+  if used; then echo "A build is using the VM (process $(cat "$VM/used-by")); it isn't stopped" >&2; return 1; fi
   on "shutdown /s /t 0" 2>/dev/null || true
   for _ in $(seq 1 450); do [ -z "$(ask 'info status')" ] && return 0; sleep 2; done   # it may install updates first
   echo "Windows doesn't shut down. To switch it off: echo quit | nc -U $VM/monitor.sock" >&2; return 1
@@ -64,12 +69,13 @@ send() {
 fetch() { mkdir -p "$ROOT/build/windows"; on 'tar -cf - -C C:\out .' | tar -xf - -C "$ROOT/build/windows"; }
 
 case "${1:-}" in
-  new) [ $# = 3 ] || { sed -n '2,7p' "$0"; exit 2; }; new "$2" "$3" ;;
+  new) [ $# = 3 ] || { sed -n '2,8p' "$0"; exit 2; }; new "$2" "$3" ;;
   tools) until_up 60; on 'mkdir C:\updraft-build 2>nul & exit 0'; at="$(mktemp -d)"; sed 's/$/\r/' "$HERE/bootstrap.cmd" > "$at/bootstrap.cmd"; tar -cf - -C "$at" bootstrap.cmd | on 'tar -xf - -C C:\updraft-build'; on 'C:\updraft-build\bootstrap.cmd' ;;
   start) run; until_up 60 ;;
   stop) stop ;;
   screen) screen "$2" ;;
   ssh) shift; on "$@" ;;
-  build) until_up 60; send; status=0; on 'C:\src\tools\windows-build\build.cmd' || status=$?; fetch; exit $status ;;
-  *) sed -n '2,7p' "$0"; exit 2 ;;
+  send) until_up 60; send ;;
+  build) until_up 60; if used; then echo "A build is using the VM already" >&2; exit 1; fi; export UPDRAFT_VM_USER=$$; echo $$ > "$VM/used-by"; send; status=0; on 'C:\src\tools\windows-build\build.cmd' || status=$?; fetch; exit $status ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
 esac

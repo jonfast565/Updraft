@@ -29,6 +29,17 @@ foreach(folder IN LISTS LIBRARIES)
 endforeach()
 run("${DEPLOY}" "${app}" ${executables} ${paths} -no-codesign -verbose=1)
 
+# Qt's tool also brings plugins that nothing here uses, and what those need. The Virtual Keyboard is under the GPL, not the LGPL: it must not come along.
+file(REMOVE_RECURSE "${app}/Contents/PlugIns/platforminputcontexts" "${app}/Contents/PlugIns/imageformats/libqpdf.dylib" "${app}/Contents/Frameworks/QtPdf.framework"
+  "${app}/Contents/Frameworks/QtVirtualKeyboard.framework" "${app}/Contents/Frameworks/QtVirtualKeyboardQml.framework")
+file(GLOB_RECURSE codes "${app}/Contents/MacOS/*" "${app}/Contents/PlugIns/*.dylib" "${app}/Contents/Frameworks/*.dylib" "${app}/Contents/Frameworks/Qt*")
+foreach(code IN LISTS codes)
+  execute_process(COMMAND /usr/bin/otool -L "${code}" OUTPUT_VARIABLE needs ERROR_QUIET)
+  if(needs MATCHES "\n\t[^ \n]*(QtPdf|QtVirtualKeyboard)")
+    message(FATAL_ERROR "PackageMacApp: ${code} needs ${CMAKE_MATCH_1}, which was left out")
+  endif()
+endforeach()
+
 # Every program and library looks for others in the app and nowhere else: the build's own folders are no part of it, and would even be asked first.
 file(GLOB programs "${app}/Contents/MacOS/*")
 file(GLOB_RECURSE plugins "${app}/Contents/PlugIns/*.dylib")
@@ -68,6 +79,7 @@ if(CARRY)
   get_filename_component(name "${CARRY}" NAME)
   run(/usr/bin/ditto "${CARRY}" "${app}/Contents/Resources/${name}")
 endif()
+run(/usr/bin/ditto "${CMAKE_CURRENT_LIST_DIR}/../installer/licences" "${app}/Contents/Resources/licences")
 run(/usr/bin/codesign --force --sign "${IDENTITY}" "${app}")
 run(/usr/bin/codesign --verify --strict --deep "${app}")
 

@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Is a release complete, from one commit, and may it be passed on? Writes SHA256SUMS and downloads.md, the part of the notes about the files.
+  check.py FOLDER VERSION COMMIT PLATFORM...      (release.sh check)"""
+import hashlib
+import io
+import pathlib
+import re
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+ALL = {   # platform: (what the notes call it, {file: what it is})
+    "windows-x64": ("Windows 10 and later, x64", {
+        "UpdraftSetup-{v}-windows-x64.exe": "Agent and its window", "UpdraftFleetSetup-{v}-windows-x64.exe": "Fleet console",
+        "UpdraftFleetServerSetup-{v}-windows-x64.exe": "Fleet server", "updraft-agent-{v}-windows-x64.zip": "Agent, the files alone",
+        "updraft-{v}-windows-x64.upkg": "", "updraft-fleet-{v}-windows-x64.upkg": "", "updraft-fleet-server-{v}-windows-x64.upkg": ""}),
+    "windows-arm64": ("Windows 11, Arm", {
+        "UpdraftSetup-{v}-windows-arm64.exe": "Agent and its window", "UpdraftFleetSetup-{v}-windows-arm64.exe": "Fleet console",
+        "UpdraftFleetServerSetup-{v}-windows-arm64.exe": "Fleet server", "updraft-agent-{v}-windows-arm64.zip": "Agent, the files alone",
+        "updraft-{v}-windows-arm64.upkg": "", "updraft-fleet-{v}-windows-arm64.upkg": "", "updraft-fleet-server-{v}-windows-arm64.upkg": ""}),
+    "mac-arm64": ("macOS {macos} and later, Apple silicon", {
+        "updraft-window-{v}-macos-arm64.dmg": "Agent's window", "updraft-fleet-{v}-macos-arm64.dmg": "Fleet console, with the server",
+        "updraft-{v}-macos-arm64.upkg": "Agent"}),
+    "linux-x64": ("Debian 13 and later, x64", {
+        "updraft-agent_{v}_amd64.deb": "Agent", "updraft-{v}-linux-x64.upkg": "", "updraft-window-{v}-linux-x64.upkg": "Agent's window",
+        "updraft-fleet-{v}-linux-x64.upkg": "Fleet console, with the server", "updraft-fleet-server-{v}-linux-x64.upkg": "Fleet server"}),
+    "linux-arm64": ("Debian 13 and later, Arm", {
+        "updraft-agent_{v}_arm64.deb": "Agent", "updraft-{v}-linux-arm64.upkg": "", "updraft-window-{v}-linux-arm64.upkg": "Agent's window",
+        "updraft-fleet-{v}-linux-arm64.upkg": "Fleet console, with the server", "updraft-fleet-server-{v}-linux-arm64.upkg": "Fleet server"}),
+    "old-systems": ("Old systems", {
+        "Updraft-{v}-windows-3.1-to-me.zip": "Windows 3.1, 95, 98, Me", "Updraft-{v}-windows-nt-3.1-to-8.1.zip": "Windows NT 3.1 to 8.1",
+        "Updraft-{v}-macos-6-to-8-68k.zip": "System 6 to Mac OS 8.1, 68K", "Updraft-{v}-macos-7-to-9-powerpc.zip": "Mac OS 7.1.2 to 9, PowerPC",
+        "Updraft-{v}-macosx-intel.zip": "Mac OS X 10.9 and later, Intel",
+        "updraft-{v}-windows9x-x86.upkg": "", "updraft-{v}-windowsnt-x86.upkg": "", "updraft-{v}-macos9-ppc.upkg": "",
+        "updraft-{v}-macos9-m68k.upkg": "", "updraft-{v}-macosx-x86.upkg": ""}),
+}
+# The parts of Qt that Updraft ships are all under the LGPL. Others (Virtual Keyboard, HTTP Server, Quick 3D, Charts, ...) are GPL or commercial only,
+# and Qt's own tools put some of them into a package unasked. A new one is looked up at https://doc.qt.io/qt-6/licensing.html before it gets in here.
+QT_MAY = set("""Core Gui Network OpenGL OpenGLWidgets Widgets Svg SvgWidgets DBus Concurrent Xml PrintSupport Qml QmlModels QmlMeta QmlWorkerScript QmlCore
+    Quick QuickTemplates2 QuickLayouts QuickShapes WaylandClient WaylandEglClientHwIntegration WlShellIntegration XcbQpa EglFSDeviceIntegration""".split())
+QT_LIBRARY = re.compile(r"(?:^|/)(?:lib)?Qt6?([A-Z][A-Za-z0-9]*)(?:\.framework/|\.dll$|\.so(?:\.|$)|\.dylib$)")
+QT_NEVER = re.compile(r"virtualkeyboard|qtquick3d|qtcharts|qtlottie|qtgraphs", re.I)
+MACHINE = {"x64": 0x8664, "arm64": 0xAA64}
+
+
+class Check:
+    def __init__(self, folder, version, commit):
+        self.folder, self.version, self.commit = pathlib.Path(folder), version, commit
+        self.faults, self.macos = [], ""
+
+    def fault(self, text):
+        self.faults.append(text)
+
+    def names(self, platform):
+        return {n.format(v=self.version): what for n, what in ALL[platform][1].items()}
+
+    def platform(self, platform):
+        at = self.folder / platform
+        if not at.is_dir():
+            return self.fault(f"{platform}: not built")
+        if (at / "commit").read_text().strip() != self.commit:
+            self.fault(f"{platform}: built from another commit")
+        there = {f.name for f in at.iterdir()} - {"commit"}
+        for name in sorted(self.names(platform).keys() - there):
+            self.fault(f"{platform}: {name} is missing")
+        for name in sorted(there - self.names(platform).keys()):
+            self.fault(f"{platform}: {name} is no part of a release")
+        for name in sorted(there & self.names(platform).keys()):
+            self.file(platform, at / name)
+
+    def file(self, platform, path):
+        if path.stat().st_size < 10_000:
+            self.fault(f"{path.name}: only {path.stat().st_size} bytes")
+        elif path.suffix == ".upkg":
+            self.contents(platform, path.name, self.package(path))
+        elif path.suffix == ".zip":
+            with zipfile.ZipFile(path) as z:
+                self.contents(platform, path.name, {n: (lambda n=n: z.read(n)) for n in z.namelist()})
+        elif path.suffix == ".dmg":
+            self.image(platform, path)
+        elif path.suffix == ".exe":
+            self.windows(platform, path.name, path.open("rb").read(4096))
+
+    @staticmethod
+    def package(path):   # a .upkg is a tar, compressed with zstd
+        data = subprocess.run(["zstd", "-dcq", "--long=31", path], check=True, stdout=subprocess.PIPE).stdout
+        tar = tarfile.open(fileobj=io.BytesIO(data))
+        return {m.name: (lambda m=m: tar.extractfile(m).read()) for m in tar.getmembers() if m.isfile()}
+
+    def image(self, platform, path):
+        with tempfile.TemporaryDirectory() as at:
+            subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", at, path], check=True)
+            try:
+                root = pathlib.Path(at)
+                files = {str(f.relative_to(root)): f.read_bytes for f in root.rglob("*") if f.is_file() and not f.is_symlink()}
+                self.contents(platform, path.name, files)
+                self.mac(path.name, root)
+            finally:
+                subprocess.run(["hdiutil", "detach", "-quiet", at], check=True)
+
+    def contents(self, platform, name, files):
+        parts = set()
+        for f in files:
+            library = QT_LIBRARY.search(f)
+            if library and library.group(1) not in QT_MAY:
+                parts.add("Qt" + library.group(1))
+            elif QT_NEVER.search(f) and not library:
+                parts.add(f.rsplit("/", 1)[-1])
+        for part in sorted(parts):
+            self.fault(f"{name}: {part} is a part of Qt that may not be passed on like this, or a new one (QT_MAY in check.py)")
+        own = platform == "old-systems" and name.endswith(".upkg")   # it replaces programs beside the licences that came first
+        if not own and not any(re.search(r"licences(/THIRD-PARTY)?\.txt$", f) for f in files):
+            self.fault(f"{name}: has no licences of others in it")
+        if platform.startswith("windows-"):
+            for f, read in files.items():
+                if f.lower().endswith((".exe", ".dll")):
+                    self.windows(platform, f"{name}: {f}", read()[:4096])
+
+    def windows(self, platform, name, head):
+        at = struct.unpack_from("<I", head, 0x3C)[0] if head[:2] == b"MZ" else 0
+        machine = struct.unpack_from("<H", head, at + 4)[0] if 0 < at < len(head) - 6 else 0
+        if machine != MACHINE[platform.split("-")[1]]:
+            self.fault(f"{name}: is no program for {platform}")
+
+    def mac(self, name, root):
+        for f in root.rglob("*"):
+            if f.is_symlink() or not f.is_file() or f.open("rb").read(4) != b"\xcf\xfa\xed\xfe":
+                continue
+            said = subprocess.run(["otool", "-l", f], check=True, capture_output=True, text=True).stdout
+            for minos in re.findall(r"\bminos (\d+(?:\.\d+)?)", said):
+                self.macos = max(self.macos, minos, key=lambda v: [int(n) for n in v.split(".")] if v else [0])
+            if "/opt/homebrew" in subprocess.run(["otool", "-L", f], check=True, capture_output=True, text=True).stdout:
+                self.fault(f"{name}: {f.name} needs Homebrew")
+
+    def write(self, platforms):
+        files = sorted((f for p in platforms for f in (self.folder / p).iterdir() if f.name != "commit"), key=lambda f: f.name)
+        sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files)
+        (self.folder / "SHA256SUMS").write_text(sums)
+        text = ["## Downloads", "", "| System | | File |", "|---|---|---|"]
+        for p in ALL:
+            if p in platforms:
+                system = ALL[p][0].format(macos=self.macos.removesuffix(".0"))
+                text += [f"| {system} | {what} | `{n}` |" for n, what in self.names(p).items() if what]
+        text += ["", "The other `.upkg` files are what agents update themselves with. `SHA256SUMS` has the checksums."]
+        left = [p for p in ALL if p not in platforms]
+        if left:
+            text += ["", "Not in this release: " + "; ".join(ALL[p][0].format(macos="").replace("macOS  and later", "macOS") for p in left) + "."]
+        if "mac-arm64" in platforms and "Developer ID" not in self.team:
+            text += ["", "The Mac apps are not notarized by Apple: macOS asks before it opens them the first time (**Privacy & Security**, **Open Anyway**)."]
+        (self.folder / "downloads.md").write_text("\n".join(text) + "\n")
+        return files
+
+    team = ""   # what the Mac apps are signed with, once there is a Developer ID
+
+
+def main():
+    folder, version, commit, platforms = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+    check = Check(folder, version, commit)
+    for p in platforms:
+        check.platform(p)
+    if check.faults:
+        sys.exit("The release isn't complete:\n  " + "\n  ".join(check.faults))
+    files = check.write(platforms)
+    print(f"{version}: {len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.0f} MB, checked. SHA256SUMS is written")
+
+
+main()

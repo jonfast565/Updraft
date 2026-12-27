@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The packages for Macs with Apple silicon: agent (.upkg), window and console (.dmg). release.sh runs it.
+source "$(dirname "$0")/common.sh"
+: "${VERSION:?run release.sh}" "${COMMIT:?run release.sh}"
+B="$WORK/mac-arm64"
+QT="${UPDRAFT_QT:-$HOME/Qt/6.11.0/macos}"
+[ -d "$QT" ] || die "no Qt in $QT; UPDRAFT_QT names another folder"
+room 10
+cd "$SRC"
+# Homebrew builds its libraries for the first release of this Mac's macOS, so our programs needn't ask for a later one.
+cmake --preset mac-release -B "$B" "-DCMAKE_OSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0" "-DCMAKE_PREFIX_PATH=$QT;/opt/homebrew" "-DUPDRAFT_CODESIGN_IDENTITY=${UPDRAFT_CODESIGN_IDENTITY:-}"
+if [ -n "${TESTS:-}" ]; then
+  cmake --build "$B"
+  QT_QPA_PLATFORM=offscreen ctest --test-dir "$B" -E native -j"$(( $(sysctl -n hw.ncpu) / 2 ))" --output-on-failure
+fi
+rm -f "$B"/updraft-*.upkg "$B"/updraft-*.dmg
+cmake --build "$B" --target updraft_release_packages
+deliver mac-arm64 "$B/updraft-$VERSION-macos-arm64.upkg" "$B/updraft-window-$VERSION-macos-arm64.dmg" "$B/updraft-fleet-$VERSION-macos-arm64.dmg"

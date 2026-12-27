@@ -9,6 +9,8 @@ It is in `cmake/UpdraftVersion.cmake` and nowhere else; `tests/version_lint.cmak
 | Minor | A line of features lands on `main` |
 | Patch | Only fixes land |
 
+After that, `tools/release/release.sh` builds and releases it: [releases.md](releases.md).
+
 `UPDRAFT_BUILD_VERSION` builds the same sources under another version, to try an update: [self-update.md](self-update.md).
 
 ## Where it shows

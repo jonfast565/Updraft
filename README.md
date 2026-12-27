@@ -27,6 +27,8 @@ ctest --preset mac-debug -E native
 
 GUI tests run offscreen; `UPDRAFT_SCREENSHOTS=<dir>` saves the windows they drive as PNGs.
 
+Releases for every platform: `tools/release/release.sh` ([docs/releases.md](docs/releases.md)).
+
 ## Status
 
 M0–M7 plus agent self-update, custom wizard pages, locked-file handling, delta updates, firewall/scheduled-task ops, wizard languages, a static CLI installer stub, code-signing hooks, license activation, prerequisites, Change/Repair, macOS `.app`/`.dmg`/`.pkg`, ask-before-install, static-host update sources and fleet reports are implemented, and all 31 automatic test suites pass **on macOS only** (`ctest -E native`; the 32nd, `tst_native_mac`, is opt-in, see below). The CI workflow (Windows/Linux/macOS) is written but had
