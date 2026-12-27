@@ -428,6 +428,9 @@ void Splitter::placeHelpers(Plan &plan, const std::vector<std::size_t> &open) co
             for (std::size_t j = 0; j < plan.items.size(); ++j) {
                 const Item &user = plan.items[j];
                 const bool sameName = user.name == item.name && user.owner.empty();
+                if (item.kind == ItemKind::Using && j < i && (user.shared + user.helpers).empty()) {
+                    continue; // it stands behind, so it was not meant
+                }
                 const bool wanted = name.empty() ? std::any_of(item.words.begin(), item.words.end(),
                                                              [&](const std::string &word) {
                                                                  return isOwnType(user) && user.name == word;
@@ -466,7 +469,7 @@ void Splitter::shareOnce(Plan &plan)
         const bool toHeader = std::any_of(plan.places[i].begin(), plan.places[i].end(),
                                           [](const std::string &place) { return place.ends_with(".h"); });
         if (item.isDeclaration && item.isLocal()) {
-            plan.places[i].clear(); // members need no declaration before their use
+            plan.places[i] = placesOfBody(plan, item.name); // members need no declaration before their use
         } else if (plan.places[i].size() > 1 || toHeader) {
             shareHelper(plan, i);
         }
@@ -512,6 +515,15 @@ bool Splitter::canOwn(const Plan &plan, std::size_t at, const Item &type) const
            std::none_of(needed.begin(), needed.end(), [&](std::size_t i) { return isTable(plan.items[i]); });
 }
 
+// Whether the user's own namespace has a type of that name.
+bool Splitter::isHidden(const Plan &plan, const Item &name, const Item &user)
+{
+    return user.namespaces != name.namespaces &&
+           std::any_of(plan.items.begin(), plan.items.end(), [&](const Item &item) {
+               return isOwnType(item) && item.name == name.name && item.namespaces == user.namespaces;
+           });
+}
+
 // using base::Json; is not for everybody who includes a header: there the name is written out.
 void Splitter::spellOut(Plan &plan) const
 {
@@ -533,7 +545,11 @@ void Splitter::spellOut(Plan &plan) const
             plan.places[i].erase(place);
             for (std::size_t j = 0; j < plan.items.size(); ++j) {
                 Item &user = plan.items[j];
-                if (user.kind == ItemKind::Using || !plan.places[j].count(place)) {
+                const bool sees = item.namespaces.size() <= user.namespaces.size() &&
+                                  std::equal(item.namespaces.begin(), item.namespaces.end(), user.namespaces.begin());
+                const bool isEarlier = j < i && (user.shared + user.helpers).empty();
+                const bool isOther = isEarlier || hasMember(user, item.name) || isHidden(plan, item, user);
+                if (user.kind == ItemKind::Using || !plan.places[j].count(place) || !sees || isOther) {
                     continue;
                 }
                 if (plan.places[j].size() > 1) {
@@ -774,6 +790,14 @@ void Splitter::emit(const Plan &plan)
             if (isPlain && place.ends_with(".h")) {
                 item.text.insert(startOfCode(item.text), "inline ");
             }
+            const Draft &draft = m_drafts[place];
+            const bool twice = isOwnType(item) && std::any_of(draft.items.begin(), draft.items.end(), [&](const Item &one) {
+                return isOwnType(one) && one.name == item.name && one.conditions == item.conditions &&
+                       one.text.find('<') == std::string::npos && !one.isTemplate;
+            });
+            if (twice) {
+                fail(*plan.file, item, "would be twice in " + place + ": it needs another name");
+            }
             m_drafts[place].add(path, std::move(item));
         }
     }
@@ -798,12 +822,28 @@ bool Splitter::uses(const Item &user, const Item &helper) const
     }
     const std::string type = isOwnType(user) ? user.name : classOf(user);
     const auto members = m_members.find(type);
-    if (Words::isQualified(user.text, helper.namespaces, helper.name)) {
+    // Headers OAuthDoor::keepDevice() {...}: what stands before the class is not looked up in it.
+    if (Words::isQualified(user.text, helper.namespaces, helper.name) ||
+        (!isOwnType(user) && Words::isBefore(user.text, helper.name, type))) {
         return true;
     }
     return std::any_of(helper.also.begin(), helper.also.end(), [&](const std::string &name) {
         return user.words.count(name) && !members->second.count(name);
     });
+}
+
+// The source files a function is in that is declared before.
+std::set<std::string> Splitter::placesOfBody(const Plan &plan, const std::string &function)
+{
+    std::set<std::string> places;
+    for (std::size_t i = 0; i < plan.items.size(); ++i) {
+        const Item &item = plan.items[i];
+        if (item.kind == ItemKind::Function && item.owner.empty() && item.name == function) {
+            places.insert(plan.places[i].begin(), plan.places[i].end());
+        }
+    }
+    std::erase_if(places, [](const std::string &place) { return place.ends_with(".h"); });
+    return places;
 }
 
 bool Splitter::hasMember(const Item &user, const std::string &name) const

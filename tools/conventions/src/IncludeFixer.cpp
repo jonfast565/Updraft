@@ -74,6 +74,7 @@ void IncludeFixer::readDrafts()
         }
         file.words = Words::used(code);
         file.standard = Words::standard(code);
+        file.callsSystem = Words::callsSystem(code);
         file.hasLiterals = Words::hasLiterals(code);
         file.spaces.insert(file.words.begin(), file.words.end());
         file.hasPlatformCode = file.hasPlatformCode || code.find("#if") != std::string::npos;
@@ -88,6 +89,16 @@ void IncludeFixer::readHomes()
         }
         for (const Item &item : draft.items) {
             const std::string from = draft.origins.size() == 1 ? draft.origins[0] : "";
+            if (item.kind == ItemKind::Using && item.words.count("namespace") && !item.namespaces.empty()) {
+                std::vector<Item> &opens = m_opens[item.namespaces.back()];
+                const bool isNew = std::none_of(opens.begin(), opens.end(), [&](const Item &one) { return one.text == item.text; });
+                if (isNew) {
+                    opens.push_back(item);
+                }
+            }
+            if (item.kind == ItemKind::Using && item.words.count("namespace")) {
+                m_opened[from].insert(item.words.begin(), item.words.end());
+            }
             const bool macro = item.kind == ItemKind::Directive && item.name == "define";
             const bool isShort = item.kind == ItemKind::Using && !item.words.count("namespace");
             const bool none = item.kind == ItemKind::Forward || (item.kind == ItemKind::Using && !isShort) ||
@@ -174,7 +185,13 @@ void IncludeFixer::keepProject(const std::string &path, File &file, const std::s
             const bool sameFolder = std::filesystem::path(piece).parent_path() == std::filesystem::path(line.path).parent_path();
             want(file, {sameFolder && path == origin ? "\"" + prefix + name + "\"" : nameFor(path, piece), piece, line.conditions});
         }
-        if (!any && !file.draft->isRebuilt) {
+        // b.window()->show(): a header can be there for an answer whose type is never named.
+        const std::vector<std::string> &parts = m_parts.at(origin);
+        const bool isHidden = !path.ends_with(".h") && std::none_of(parts.begin(), parts.end(), [&](const std::string &part) {
+            return std::any_of(pieces.begin(), pieces.end(),
+                               [&](const std::string &piece) { return names(m_files.at(part), piece); });
+        });
+        if (!any && (!file.draft->isRebuilt || isHidden)) {
             // Nothing is named: a value of one of the types may be used without its name.
             for (const std::string &piece : pieces) {
                 want(file, {nameFor(path, piece), piece, line.conditions});
@@ -193,7 +210,7 @@ void IncludeFixer::keepSystem(const std::string &path, File &file, const std::st
         if (item.kind != ItemKind::Directive) {
             continue;
         }
-        const bool platform = item.conditions.empty() || file.hasPlatformCode || !path.ends_with(".h");
+        const bool platform = item.conditions.empty() || file.hasPlatformCode || file.callsSystem || !path.ends_with(".h");
         if (!isInclude(item)) {
             const bool guard = item.name == "pragma" && item.text.find("once") != std::string::npos;
             if (i < end && platform && !guard) {
@@ -269,6 +286,12 @@ bool IncludeFixer::addMissing(const std::string &path, File &file)
     const std::set<std::string> before = reachedBefore(file);
     std::set<std::string> now = reachedNow(path);
     const std::size_t count = file.wanted.size();
+    for (const std::string &header : before) { // "using namespace" in a header is for all who include it
+        const auto opened = m_opened.find(header);
+        if (opened != m_opened.end()) {
+            file.spaces.insert(opened->second.begin(), opened->second.end());
+        }
+    }
     for (const std::string &word : file.words) {
         const auto found = m_homes.find(word);
         if (found == m_homes.end()) {
@@ -290,6 +313,17 @@ bool IncludeFixer::addMissing(const std::string &path, File &file)
         if ((header[0] == '<' || header[0] == '"') && !now.count(header) && usesHeader(file, header)) {
             want(file, {header, "", {}});
         }
+    }
+    static const std::set<std::string> without = {"<cstdint>", "<climits>", "<cfloat>", "<cassert>", "<cerrno>", "<version>"};
+    const bool hasNone = std::none_of(now.begin(), now.end(), [](const std::string &one) {
+        return one[0] == '<' && !without.count(one);
+    });
+    if (hasNone && (file.standard.count("size_t") || file.standard.count("ptrdiff_t"))) {
+        want(file, {"<cstddef>", "", {}});
+    }
+    const std::string qml = "<QtQml/qqmlregistration.h>";
+    if (file.words.count("QML_ELEMENT") && file.draft->isRebuilt) {
+        want(file, {qml, "", {}});
     }
     return file.wanted.size() != count;
 }
@@ -500,6 +534,13 @@ void IncludeFixer::write(std::string &out, const std::vector<Wanted> &wanted)
     out += writer.text();
 }
 
+// agent for "using namespace updraft::agent;"
+std::string IncludeFixer::spaceOf(const Item &item)
+{
+    const std::string name = item.text.substr(0, item.text.rfind(';'));
+    return name.substr(name.find_last_of(": ") + 1);
+}
+
 // "using namespace updraft::agent;" where nothing of it is named, or "std::chrono_literals" without a 5s.
 bool IncludeFixer::isIdle(const Item &item, const File &file) const
 {
@@ -509,8 +550,7 @@ bool IncludeFixer::isIdle(const Item &item, const File &file) const
     if (isShared || item.kind != ItemKind::Using || !item.words.count("namespace") || item.text.find("using ") == std::string::npos) {
         return false;
     }
-    const std::string name = item.text.substr(0, item.text.rfind(';'));
-    const std::string space = name.substr(name.find_last_of(": ") + 1);
+    const std::string space = spaceOf(item);
     if (space.ends_with("literals")) {
         return !file.hasLiterals;
     }
@@ -561,6 +601,15 @@ std::string IncludeFixer::rebuilt(const std::string &path, const File &file) con
     for (std::size_t i = first; i < items.size(); ++i) {
         if (!isIdle(items[i], file)) {
             writer.add(items[i]);
+            continue;
+        }
+        // It may be there for the namespaces that this one opens in turn.
+        const auto opens = m_opens.find(spaceOf(items[i]));
+        for (Item inner : opens == m_opens.end() ? std::vector<Item>() : opens->second) {
+            inner.namespaces = items[i].namespaces;
+            if (!isIdle(inner, file)) {
+                writer.add(inner);
+            }
         }
     }
     return out + writer.text();

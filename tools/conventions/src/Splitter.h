@@ -43,6 +43,8 @@ private:
     static bool isInHeader(const Plan &plan, const std::string &type);
     bool placeNested(Plan &plan) const;
     void spellOut(Plan &plan) const;
+    static bool isHidden(const Plan &plan, const Item &name, const Item &user);
+    static std::set<std::string> placesOfBody(const Plan &plan, const std::string &function);
     void placeRest(Plan &plan) const;
     void shareHelpers(Plan &plan);
     void shareOnce(Plan &plan);

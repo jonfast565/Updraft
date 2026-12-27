@@ -81,6 +81,8 @@
     "libs/uds_runtime/src/Uninstall.cpp": "UninstallReplay",
     "tests/support/Runner.cpp": "RunnerState"
   },
-  "newNames": {},
+  "newNames": {
+    "tests/boot_helper/tst_boot_helper.cpp:Agent": "StandInAgent"
+  },
   "stayFree": {}
 }

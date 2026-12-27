@@ -24,9 +24,11 @@ public:
     static bool isQualified(const std::string &code, const std::vector<std::string> &spaces, const std::string &name);
     static std::string requalified(const std::string &code, const std::vector<std::string> &spaces,
                                    const std::string &name, const std::string &owner);
+    static bool isBefore(const std::string &code, const std::string &name, const std::string &type);
     // What a class declares itself: inside it these names mean its members.
     static std::set<std::string> members(const std::string &type);
     static bool hasLiterals(const std::string &code); // 5s, "text"sv
+    static bool callsSystem(const std::string &code); // ::bind(...), AF_INET
     static bool isKeyword(std::string_view word);
 };
 

@@ -179,7 +179,9 @@ void ItemParser::readObjC(std::size_t first)
             ++last;
         }
     } else {
-        item.kind = what == "implementation" ? ItemKind::Function : ItemKind::Type;
+        // "@interface Question (Private)" is no type but a part of one, and stays with its methods.
+        const bool isPart = first + 3 < m_tokens.size() && m_tokens[first + 3].is("(");
+        item.kind = what == "implementation" || isPart ? ItemKind::Function : ItemKind::Type;
         while (last + 1 < m_tokens.size() && !(m_tokens[last].is("@") && m_tokens[last + 1].is("end"))) {
             ++last;
         }
@@ -341,6 +343,7 @@ bool ItemParser::isType(Item &item, std::size_t begin, std::size_t end) const
     if (isAny(word(at), {"class", "struct"})) {
         ++at;
     }
+    const bool isOpen = item.isEnum && !m_tokens[at - 1].is("class") && !m_tokens[at - 1].is("struct");
     std::vector<std::string> names;
     for (; at < end; ++at) {
         if (m_tokens[at].is("(")) {
@@ -363,13 +366,14 @@ bool ItemParser::isType(Item &item, std::size_t begin, std::size_t end) const
         }
     }
     item.kind = m_tokens[at].is(";") ? ItemKind::Forward : ItemKind::Type;
+    for (std::size_t i = at + 1; isOpen && i < end; ++i) { // its values are names of their own
+        const bool isValue = m_tokens[i - 1].is("{") || m_tokens[i - 1].is(",") || m_tokens[i - 1].kind == TokenKind::Comment;
+        if (m_tokens[i].isWord() && isValue) {
+            item.also.emplace_back(m_tokens[i].text);
+        }
+    }
     if (names.empty()) {
         item.kind = ItemKind::Loose; // enum { kSize = 3 };
-        for (std::size_t i = at + 1; i < end; ++i) {
-            if (m_tokens[i].isWord() && (m_tokens[i - 1].is("{") || m_tokens[i - 1].is(","))) {
-                item.also.emplace_back(m_tokens[i].text);
-            }
-        }
         item.name = item.also.empty() ? std::string() : item.also.front();
         return true;
     }

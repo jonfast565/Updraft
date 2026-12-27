@@ -143,6 +143,18 @@ bool Words::isQualified(const std::string &code, const std::vector<std::string> 
     return requalified(code, spaces, name, "") != code;
 }
 
+// Whether the name stands before "type::"
+bool Words::isBefore(const std::string &code, const std::string &name, const std::string &type)
+{
+    const std::vector<Token> tokens = TokenReader::read(code);
+    for (std::size_t i = 0; i + 1 < tokens.size() && !(tokens[i].text == type && tokens[i + 1].is("::")); ++i) {
+        if (tokens[i].isWord() && tokens[i].text == name && !isMember(tokens, i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string Words::requalified(const std::string &code, const std::vector<std::string> &spaces,
                                const std::string &name, const std::string &owner)
 {
@@ -192,6 +204,20 @@ bool Words::hasLiterals(const std::string &code)
         const std::size_t last = token.text.find_last_not_of("abcdefghijklmnopqrstuvwxyz");
         const bool isHex = token.kind == TokenKind::Number && token.text.starts_with("0x");
         if (!isHex && last != std::string_view::npos && suffixes.count(token.text.substr(last + 1))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Words::callsSystem(const std::string &code)
+{
+    const std::vector<Token> tokens = TokenReader::read(code);
+    for (std::size_t i = 1; i + 1 < tokens.size(); ++i) {
+        const bool isGlobal = tokens[i].is("::") && !tokens[i - 1].isWord() && !tokens[i - 1].is(">") && tokens[i + 1].isWord();
+        const bool isSocket = tokens[i].isWord() && (tokens[i].text.starts_with("AF_") || tokens[i].text.starts_with("SOCK_") ||
+                                                     tokens[i].text.starts_with("sockaddr"));
+        if (isSocket || (isGlobal && std::islower(static_cast<unsigned char>(tokens[i + 1].text[0])))) {
             return true;
         }
     }
