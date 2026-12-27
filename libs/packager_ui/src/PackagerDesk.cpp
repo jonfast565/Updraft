@@ -427,6 +427,12 @@ void PackagerDesk::start(bool replace)
     auto makePackage = [this, order = *currentOrder]
     {
         const auto result = Maker(host()).run(order);
+
+        if (result.ok())
+        {
+            m_job.keep(); // Stop came too late: what is there is said
+        }
+
         auto finishMaking = [this, order, result]
         {
             finish(order, result);

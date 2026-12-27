@@ -68,6 +68,9 @@ private:
     std::string makeImage(const Finding& found, const Recipe& recipe, const std::string& file) const;
     static publish::ExternalInput described(const Finding& found, const Recipe& recipe, const std::string& file);
     static Made failed(std::string why);
+
+    bool stopped() const { return m_host.cancelled && m_host.cancelled(); }
+
     bool went(std::int64_t done, std::int64_t total, int* percent) const; // false: stop
 
     void step(const std::string& what) const

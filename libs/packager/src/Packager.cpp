@@ -76,7 +76,7 @@ std::string Packager::folderProblem(const std::string& folder)
 // Tells about whole percents only: a package has many small pieces.
 bool Packager::went(std::int64_t done, std::int64_t total, int* percent) const
 {
-    if (m_host.cancelled && m_host.cancelled())
+    if (stopped())
     {
         return false;
     }
@@ -141,6 +141,11 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
     const std::string unfinished = file + ".part";
     why = make(found, recipe, unfinished);
 
+    if (why.empty() && stopped())
+    {
+        why = "cancelled";
+    }
+
     if (why.empty())
     {
         fs::rename(Fs::path(unfinished), Fs::path(file), ec);
@@ -190,6 +195,11 @@ std::string Packager::makeIn(const std::string& folder, const Finding& found, co
     if (std::string why = make(found, recipe, *file); !why.empty())
     {
         return why;
+    }
+
+    if (stopped())
+    {
+        return "cancelled";
     }
 
     in->product = recipe.product;
@@ -297,7 +307,7 @@ Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, co
 
 std::string Packager::make(const Finding& found, const Recipe& recipe, const std::string& file) const
 {
-    if (m_host.cancelled && m_host.cancelled())
+    if (stopped())
     {
         return "cancelled";
     }
@@ -348,7 +358,7 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
                (script.diagnostics.empty() ? std::string("unknown") : script.diagnostics.front().toString());
     }
 
-    if (m_host.cancelled && m_host.cancelled())
+    if (stopped())
     {
         return "cancelled";
     }

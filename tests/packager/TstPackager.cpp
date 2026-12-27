@@ -498,6 +498,15 @@ public:
         UPDRAFT_COMPARE(stopped.error, std::string("cancelled"));
         UPDRAFT_COMPARE(parts.size(), std::size_t(1));
 
+        // after the last piece was compressed, but before the package is in its place
+        const auto isCompressed = [&]
+        {
+            return !parts.empty() && parts.back() == 1.0;
+        };
+
+        const auto late = Packager({ {}, isCompressed, keepPartNow }).build(finding, with(finding, "2.0.0"), bench.out);
+        UPDRAFT_COMPARE(late.error, std::string("cancelled"));
+
         for (const auto& e : fs::directory_iterator(Fs::path(bench.out)))
         {
             REQUIRE(!Text::contains(Fs::utf8(e.path().filename()), "2.0.0"));

@@ -449,8 +449,10 @@ public:
         bench.desk.stop();
         REQUIRE((bench.desk.step() == "Stopping" && !bench.desk.stoppable()));
         REQUIRE(finished.wait(20000));
-        REQUIRE((bench.desk.stage() == PackagerDesk::Filling && bench.desk.message().isEmpty()));
-        REQUIRE(QDir(bench.dir.filePath("out")).isEmpty(QDir::Files));
+        REQUIRE(bench.desk.stage() == PackagerDesk::Filling);
+        // stopped, or it was too late for that and what is there is said
+        const bool nothing = QDir(bench.dir.filePath("out")).isEmpty(QDir::Files);
+        REQUIRE_MESSAGE(bench.desk.message().isEmpty() == nothing, qPrintable(bench.desk.message()));
         bench.make(); // and it can be started again
         REQUIRE(bench.desk.message().endsWith("is ready."));
     }
@@ -528,6 +530,27 @@ public:
         go = true;
         REQUIRE(finished.wait(20000));
         UPDRAFT_COMPARE(done, 1);
+        // cancelled, but what it makes was there before it looked
+        const auto makeAnyway = [&]
+        {
+            while (!upload.cancelled())
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+
+            upload.keep();
+            const auto countKept = [&]
+            {
+                ++done;
+            };
+
+            return std::function<void()>(countKept);
+        };
+
+        REQUIRE(upload.start(makeAnyway));
+        upload.cancel();
+        REQUIRE(finished.wait(20000));
+        UPDRAFT_COMPARE(done, 2);
     }
 };
 

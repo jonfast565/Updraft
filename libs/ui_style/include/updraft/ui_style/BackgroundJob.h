@@ -45,6 +45,10 @@ public:
 
     // From here on it can't be taken back, so cancel() does nothing. False when it was cancelled before.
     bool commit();
+
+    // What `work` was to make is there, also when it was cancelled just before: what it returns runs all the same.
+    void keep() { m_state = State::Committed; }
+
     void say(const QString& step);
 
 signals:
