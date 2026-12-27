@@ -23,6 +23,7 @@ private:
     void readObjC(std::size_t first);
     void classify(Item &item, std::size_t begin, std::size_t end) const;
     void nameFunction(Item &item, std::size_t begin, std::size_t paren) const;
+    static bool isValueName(const std::string &name);
     void nameOthers(Item &item, std::size_t begin, std::size_t end) const;
     bool isType(Item &item, std::size_t begin, std::size_t end) const;
     void add(Item item, std::size_t first, std::size_t last);

@@ -41,6 +41,7 @@ private:
         std::vector<Item> forwards;
         std::map<std::string, std::size_t> order; // by origin
         bool hasPlatformCode = false;
+        bool hasLiterals = false;
     };
 
     void readDrafts();
@@ -54,9 +55,12 @@ private:
     void want(File &file, const Wanted &wanted);
     void checkCycles();
 
+    bool isIdle(const Item &item, const File &file) const;
     bool names(const File &file, const std::string &piece) const;
     bool fits(const File &file, const Home &home) const;
     bool usesHeader(const File &file, const std::string &header) const;
+    bool isNamed(const std::string &origin, const std::string &header) const;
+    bool lacksQt(const File &file, const std::string &origin) const;
     bool isBefore(const File &file, const Home &home) const;
     std::set<std::string> reachedBefore(const File &file) const;
     std::set<std::string> reachedNow(const std::string &path) const;
@@ -73,6 +77,7 @@ private:
     std::map<std::string, std::vector<Home>> m_homes;            // by name
     std::map<std::string, std::set<std::string>> m_names;        // what a header has, by its new path
     std::map<std::string, std::vector<std::string>> m_pieces;    // what a header became
+    std::map<std::string, std::vector<std::string>> m_parts;     // what any file became
     std::vector<std::string> m_problems;
 };
 

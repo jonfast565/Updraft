@@ -39,6 +39,7 @@ void Survey::print(const Project &project)
     std::map<std::string, int> counts;
     std::map<std::string, std::vector<std::string>> places;
     std::vector<std::string> shared;
+    std::map<std::string, std::set<std::string>> spread; // class -> the source files with its methods
     for (const SourceFile &file : project.files()) {
         const std::string area = file.path().substr(0, file.path().find('/'));
         ++counts[area + " files"];
@@ -49,6 +50,9 @@ void Survey::print(const Project &project)
             if (item.kind == ItemKind::Type && item.owner.empty()) {
                 places[file.folder() + "/" + item.name].push_back(file.path() + (item.isLocal() ? " (local)" : ""));
                 ++counts[area + (item.isLocal() ? " types, local" : " types")];
+            }
+            if (!item.owner.empty() && !file.isHeader() && !file.path().starts_with("tests/")) {
+                spread[file.folder() + "/" + item.owner.front()].insert(file.path());
             }
             const bool helper = item.owner.empty() && !item.isTemplate && item.name != "main" &&
                                 !item.name.starts_with("operator") &&
@@ -71,6 +75,15 @@ void Survey::print(const Project &project)
                 }
                 shared.push_back(line);
             }
+        }
+    }
+    for (const auto &[name, files] : spread) {
+        if (files.size() > 1) {
+            std::cout << "SPREAD " << name << " <-";
+            for (const std::string &one : files) {
+                std::cout << " " << one.substr(one.rfind('/') + 1);
+            }
+            std::cout << "\n";
         }
     }
     for (const auto &[what, count] : counts) {

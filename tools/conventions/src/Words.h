@@ -16,8 +16,12 @@ public:
     // `change` gets a name and what follows it, and answers with what replaces it, or with the name itself.
     using Change = std::function<std::string(std::string_view word, std::string_view next)>;
     static std::string replaced(const std::string &code, const Change &change);
+    // Not where a parameter or a variable of that name is meant. In a type that is asked for each member.
+    static std::string replacedUnlessLocal(const std::string &code, bool isType, const Change &change);
+    static bool isLocal(const std::string &code, const std::string &name);
     // What a class declares itself: inside it these names mean its members.
     static std::set<std::string> members(const std::string &type);
+    static bool hasLiterals(const std::string &code); // 5s, "text"sv
     static bool isKeyword(std::string_view word);
 };
 

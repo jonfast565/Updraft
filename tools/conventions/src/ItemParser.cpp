@@ -284,7 +284,12 @@ void ItemParser::classify(Item &item, std::size_t begin, std::size_t end) const
     if (paren != 0) {
         nameFunction(item, at, paren);
         item.kind = body ? ItemKind::Function : ItemKind::Loose;
-        item.isDeclaration = !body;
+        // const std::string kMachine(32, 'a'), kOther(32, 'b');
+        const bool isValue = !body && item.owner.empty() && isValueName(item.name);
+        item.isDeclaration = !body && !isValue;
+        if (isValue) {
+            nameOthers(item, paren, end);
+        }
         return;
     }
     for (std::size_t i = at; i < end; ++i) {
@@ -299,6 +304,12 @@ void ItemParser::classify(Item &item, std::size_t begin, std::size_t end) const
             return;
         }
     }
+}
+
+// kLikeThis: a function is never called so.
+bool ItemParser::isValueName(const std::string &name)
+{
+    return name.size() > 1 && name[0] == 'k' && std::isupper(static_cast<unsigned char>(name[1]));
 }
 
 // b and c of "int a = 1, b[2], *c;"

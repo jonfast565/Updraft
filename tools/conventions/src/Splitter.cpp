@@ -100,6 +100,16 @@ std::size_t afterTemplate(const std::string &text, std::size_t start)
     return start;
 }
 
+// Behind its comments and template <...>
+std::size_t startOfCode(const std::string &text)
+{
+    std::size_t start = text.find_first_not_of(" \n");
+    while (text.compare(start, 2, "//") == 0) {
+        start = text.find_first_not_of(" \n", text.find('\n', start));
+    }
+    return afterTemplate(text, start);
+}
+
 bool isHelper(const Item &item)
 {
     return item.owner.empty() && (item.kind == ItemKind::Function || item.kind == ItemKind::Loose) && !isAlias(item) &&
@@ -173,7 +183,7 @@ void Splitter::splitHeader(const SourceFile &file)
         }
         const std::string owner = classOf(item);
         if (std::find(types.begin(), types.end(), owner) != types.end()) {
-            plan.places[i] = {inFolder(file, owner) + ".h"};
+            plan.places[i] = {inFolder(file, lastNeeded(plan, i, owner)) + ".h"};
             continue;
         }
         for (std::size_t j = i + 1; j < plan.items.size() && plan.places[i].empty() && !item.name.empty(); ++j) {
@@ -195,6 +205,25 @@ void Splitter::splitHeader(const SourceFile &file)
     }
     placeRest(plan);
     emit(plan);
+}
+
+// Task<void> TaskPromise<void>::get() {...} stands behind Task, which itself needs TaskPromise: there it stays.
+std::string Splitter::lastNeeded(const Plan &plan, std::size_t at, const std::string &owner)
+{
+    std::string last = owner;
+    bool isBehind = false;
+    for (std::size_t i = 0; i < at; ++i) {
+        const Item &type = plan.items[i];
+        if (!isOwnType(type)) {
+            continue;
+        }
+        if (type.name == owner) {
+            isBehind = true;
+        } else if (isBehind && plan.items[at].words.count(type.name) && type.words.count(owner)) {
+            last = type.name;
+        }
+    }
+    return last;
 }
 
 // #define CASE(Cls) Suite<Cls>::run() has a home of its own when nothing after it in the header needs it.
@@ -224,6 +253,7 @@ void Splitter::splitSource(const SourceFile &file)
     plan.places.resize(plan.items.size());
     placeTypes(plan);
     placeMethods(plan);
+    placeNested(plan);
     placeHelpers(plan);
     shareHelpers(plan);
     spellOut(plan);
@@ -354,7 +384,7 @@ bool Splitter::isOpen(const Plan &plan, std::size_t at)
 }
 
 // What a helper needs, also by way of another one.
-std::vector<std::size_t> Splitter::neededBy(const Plan &plan, const Item &helper)
+std::vector<std::size_t> Splitter::neededBy(const Plan &plan, const Item &helper) const
 {
     std::vector<std::size_t> needed;
     std::vector<const Item *> users = {&helper};
@@ -362,7 +392,7 @@ std::vector<std::size_t> Splitter::neededBy(const Plan &plan, const Item &helper
     for (std::size_t at = 0; at < users.size(); ++at) {
         for (std::size_t i = 0; i < plan.items.size(); ++i) {
             const Item &item = plan.items[i];
-            if (&item != &helper && item.name != helper.name && isOpen(plan, i) && item.isUsedBy(*users[at]) &&
+            if (&item != &helper && item.name != helper.name && isOpen(plan, i) && uses(*users[at], item) &&
                 done.insert(i).second) {
                 needed.push_back(i);
                 users.push_back(&item);
@@ -402,6 +432,16 @@ void Splitter::placeHelpers(Plan &plan, const std::vector<std::size_t> &open) co
 
 void Splitter::shareHelpers(Plan &plan)
 {
+    // Which one is shared can change where others are used.
+    std::vector<std::set<std::string>> before;
+    while (before != plan.places) {
+        before = plan.places;
+        shareOnce(plan);
+    }
+}
+
+void Splitter::shareOnce(Plan &plan)
+{
     // The last one first: it may use the others, and then they follow it.
     for (std::size_t i = plan.items.size(); i-- > 0;) {
         const Item item = plan.items[i]; // a copy: a new type may move the list
@@ -426,27 +466,37 @@ void Splitter::keepAliasInside(Plan &plan, std::size_t at)
 {
     for (std::size_t i = at + 1; i < plan.items.size(); ++i) {
         Item &type = plan.items[i];
-        const bool canHold = isOwnType(type) && !type.isObjC && !type.isEnum;
+        const bool canHold = type.kind == ItemKind::Type && !plan.places[i].empty() && !type.isObjC && !type.isEnum;
         if (!canHold || !plan.items[at].isUsedBy(type) || !plan.places[i].begin()->ends_with(".h")) {
             continue;
         }
+        plan.places[at].erase(*plan.places[i].begin());
+        if (type.aliases.find(plan.items[at].text) != std::string::npos) {
+            continue;
+        }
         type.aliases = plan.items[at].text + "\n" + type.aliases;
+        type.words.insert(plan.items[at].words.begin(), plan.items[at].words.end());
         plan.places[at].erase(*plan.places[i].begin());
     }
     if (plan.places[at].empty()) {
         plan.items[at].words.clear();
     }
+    if (placeNested(plan)) {
+        placeHelpers(plan);
+    }
 }
 
 // A table of a type can't be inside the type, and so nothing can that needs the table.
-bool Splitter::canOwn(const Plan &plan, std::size_t at, const Item &type)
+bool Splitter::canOwn(const Plan &plan, std::size_t at, const Item &type) const
 {
     const Item &helper = plan.items[at];
     const auto isTable = [&](const Item &item) {
         return item.kind == ItemKind::Loose && !isAlias(item) && item.words.count(type.name) > 0;
     };
     const std::vector<std::size_t> needed = neededBy(plan, helper);
-    return !isTable(helper) &&
+    const auto members = m_members.find(type.name);
+    const bool taken = members != m_members.end() && members->second.count(helper.name) > 0;
+    return !taken && !isTable(helper) &&
            std::none_of(needed.begin(), needed.end(), [&](std::size_t i) { return isTable(plan.items[i]); });
 }
 
@@ -534,13 +584,8 @@ void Splitter::shareHelper(Plan &plan, std::size_t at)
     const std::string &place = *plan.places[home].begin();
     const bool everywhere = plan.places[at].size() > 1 || !plan.places[at].count(place);
     std::string text = helper.text;
-    if (!helper.words.count("static")) {
-        const std::size_t code = helper.text.find_first_not_of(" \n");
-        std::size_t start = code;
-        while (text.compare(start, 2, "//") == 0) {
-            start = text.find_first_not_of(" \n", text.find('\n', start));
-        }
-        start = afterTemplate(text, start);
+    if (!helper.isStatic) {
+        const std::size_t start = startOfCode(text);
         const bool isValue = helper.kind == ItemKind::Loose;
         const bool isConstant = helper.words.count("constexpr") > 0;
         text.insert(start, isValue && !isConstant ? "static inline " : "static ");
@@ -561,7 +606,7 @@ void Splitter::shareHelper(Plan &plan, std::size_t at)
     for (std::size_t i = 0; i < plan.items.size(); ++i) {
         const bool inside = i == home || plan.places[i] == plan.places[home];
         if (i != at && !inside && plan.items[i].name != helper.name && uses(plan.items[i], helper) && !isInclude(plan.items[i])) {
-            plan.items[i].text = Words::replaced(plan.items[i].text, change);
+            plan.items[i].text = Words::replacedUnlessLocal(plan.items[i].text, plan.items[i].kind == ItemKind::Type, change);
             plan.items[i].words.insert(owner);
         }
     }
@@ -573,6 +618,9 @@ void Splitter::shareHelper(Plan &plan, std::size_t at)
         plan.places[i].clear();
     }
     placeHelpers(plan, needed);
+    if (placeNested(plan)) {
+        placeHelpers(plan);
+    }
 }
 
 // What stands among the includes, such as "#define NOMINMAX", belongs to them.
@@ -637,6 +685,42 @@ void Splitter::placeRest(Plan &plan) const
     }
 }
 
+bool Splitter::isInHeader(const Plan &plan, const std::string &type)
+{
+    for (std::size_t i = 0; i < plan.items.size(); ++i) {
+        if (isOwnType(plan.items[i]) && plan.items[i].name == type && !plan.places[i].empty()) {
+            return plan.places[i].begin()->ends_with(".h");
+        }
+    }
+    return false;
+}
+
+// struct Client::Impl {...}; stays with its class, unless a type that has a header needs all of it.
+bool Splitter::placeNested(Plan &plan) const
+{
+    bool any = false;
+    for (bool again = true; again;) {
+        again = false;
+        for (std::size_t i = 0; i < plan.items.size(); ++i) {
+            const Item &item = plan.items[i];
+            if (item.kind != ItemKind::Type || item.owner.empty() || plan.places[i].empty() ||
+                plan.places[i].begin()->ends_with(".h")) {
+                continue;
+            }
+            for (std::size_t j = 0; j < plan.items.size(); ++j) {
+                const Item &user = plan.items[j];
+                const bool shown = plan.places[j].size() == 1 && plan.places[j].begin()->ends_with(".h");
+                if (shown && user.words.count(item.name) && user.words.count(item.owner.back())) {
+                    plan.places[i] = {inFolder(*plan.file, item.owner.back() + item.name) + ".h"};
+                    again = any = true;
+                    break;
+                }
+            }
+        }
+    }
+    return any;
+}
+
 void Splitter::emit(const Plan &plan)
 {
     const std::string &path = plan.file->path();
@@ -655,13 +739,21 @@ void Splitter::emit(const Plan &plan)
         m_drafts[path].text = plan.file->text();
     }
     for (std::size_t i = 0; i < plan.items.size(); ++i) {
-        for (const std::string &place : plan.places[i]) {
+        const bool isShown = plan.items[i].kind == ItemKind::Forward && isInHeader(plan, plan.items[i].name);
+        for (const std::string &place : isShown ? std::set<std::string>() : plan.places[i]) {
             Item item = plan.items[i];
             if (!(item.aliases + item.shared + item.helpers).empty()) {
                 item.text = ClassBody(item.text).with(item.aliases, item.shared, item.helpers);
             }
-            if (place != path && place.ends_with(".h")) {
+            const bool isMethod = !item.owner.empty() && isInHeader(plan, classOf(item));
+            if ((place != path && place.ends_with(".h")) || isMethod) {
                 std::erase(item.namespaces, std::string());
+            }
+            // Two source files may include it now.
+            const bool isPlain = item.kind == ItemKind::Function && !item.isStatic && !item.isTemplate &&
+                                 !item.words.count("inline") && !item.words.count("constexpr");
+            if (isPlain && place.ends_with(".h")) {
+                item.text.insert(startOfCode(item.text), "inline ");
             }
             m_drafts[place].add(path, std::move(item));
         }
@@ -677,6 +769,9 @@ void Splitter::emit(const Plan &plan)
 bool Splitter::uses(const Item &user, const Item &helper) const
 {
     if (!helper.isUsedBy(user)) {
+        return false;
+    }
+    if (user.kind == ItemKind::Function && helper.also.empty() && Words::isLocal(user.text, helper.name)) {
         return false;
     }
     const std::string type = isOwnType(user) ? user.name : classOf(user);

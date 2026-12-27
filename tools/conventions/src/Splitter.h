@@ -37,11 +37,15 @@ private:
     void placeHelpers(Plan &plan) const;
     void placeHelpers(Plan &plan, const std::vector<std::size_t> &open) const;
     static bool isOpen(const Plan &plan, std::size_t at);
-    static std::vector<std::size_t> neededBy(const Plan &plan, const Item &helper);
-    static bool canOwn(const Plan &plan, std::size_t at, const Item &type);
+    std::vector<std::size_t> neededBy(const Plan &plan, const Item &helper) const;
+    bool canOwn(const Plan &plan, std::size_t at, const Item &type) const;
+    static std::string lastNeeded(const Plan &plan, std::size_t at, const std::string &owner);
+    static bool isInHeader(const Plan &plan, const std::string &type);
+    bool placeNested(Plan &plan) const;
     void spellOut(Plan &plan) const;
     void placeRest(Plan &plan) const;
     void shareHelpers(Plan &plan);
+    void shareOnce(Plan &plan);
     void keepAliasInside(Plan &plan, std::size_t at);
     void shareHelper(Plan &plan, std::size_t at);
     void emit(const Plan &plan);

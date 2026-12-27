@@ -3,10 +3,35 @@
 #include "TokenReader.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace conventions {
 
 namespace {
+
+bool isAny(const Token &token, std::initializer_list<std::string_view> all)
+{
+    return std::find(all.begin(), all.end(), token.text) != all.end();
+}
+
+// Whether the name here is the one of a new parameter or variable.
+bool isDeclared(const std::vector<Token> &tokens, std::size_t at)
+{
+    if (at == 0 || at + 1 >= tokens.size()) {
+        return false;
+    }
+    const Token &before = tokens[at - 1];
+    if (!isAny(tokens[at + 1], {",", ")", "=", ";", "{", "[", ":", "("})) {
+        return false;
+    }
+    if (before.isWord()) {
+        return !isAny(before, {"return", "case", "else", "throw", "new", "delete", "co_return", "co_await", "co_yield",
+                               "goto", "sizeof", "typename", "do", "not", "and", "or", "in"});
+    }
+    const std::string_view name = tokens[at].text;
+    const bool isConstant = name.size() > 1 && name[0] == 'k' && std::isupper(static_cast<unsigned char>(name[1]));
+    return !isConstant && !tokens[at + 1].is("(") && isAny(before, {"*", "&", ">"});
+}
 
 bool isMember(const std::vector<Token> &tokens, std::size_t at)
 {
@@ -67,6 +92,48 @@ std::string Words::replaced(const std::string &code, const Change &change)
     return out + code.substr(done);
 }
 
+std::string Words::replacedUnlessLocal(const std::string &code, bool isType, const Change &change)
+{
+    // Which member of the type each name is in, and the names that are declared there.
+    const std::vector<Token> tokens = TokenReader::read(code);
+    std::vector<std::size_t> parts;
+    std::set<std::pair<std::size_t, std::string_view>> locals;
+    int depth = 0;
+    std::size_t part = 0;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        parts.push_back(part);
+        depth += tokens[i].is("{") ? 1 : tokens[i].is("}") ? -1 : 0;
+        if (isType && depth == 1 && isAny(tokens[i], {"{", "}", ";"})) {
+            ++part;
+        }
+        if (tokens[i].isWord() && isDeclared(tokens, i)) {
+            locals.emplace(parts.back(), tokens[i].text);
+        }
+    }
+    std::string out;
+    std::size_t done = 0;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (!tokens[i].isWord() || isMember(tokens, i) || locals.count({parts[i], tokens[i].text})) {
+            continue;
+        }
+        const std::string_view next = i + 1 < tokens.size() ? tokens[i + 1].text : std::string_view();
+        out += code.substr(done, tokens[i].begin - done) + change(tokens[i].text, next);
+        done = tokens[i].end();
+    }
+    return out + code.substr(done);
+}
+
+bool Words::isLocal(const std::string &code, const std::string &name)
+{
+    const std::vector<Token> tokens = TokenReader::read(code);
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i].isWord() && tokens[i].text == name && isDeclared(tokens, i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::set<std::string> Words::members(const std::string &type)
 {
     std::set<std::string> names;
@@ -84,6 +151,22 @@ std::set<std::string> Words::members(const std::string &type)
         }
     }
     return names;
+}
+
+bool Words::hasLiterals(const std::string &code)
+{
+    static const std::set<std::string_view> suffixes = {"h", "min", "s", "ms", "us", "ns", "d", "y", "sv", "i"};
+    for (const Token &token : TokenReader::read(code)) {
+        if (token.kind != TokenKind::Number && token.kind != TokenKind::Text) {
+            continue;
+        }
+        const std::size_t last = token.text.find_last_not_of("abcdefghijklmnopqrstuvwxyz");
+        const bool isHex = token.kind == TokenKind::Number && token.text.starts_with("0x");
+        if (!isHex && last != std::string_view::npos && suffixes.count(token.text.substr(last + 1))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Words::isKeyword(std::string_view word)
