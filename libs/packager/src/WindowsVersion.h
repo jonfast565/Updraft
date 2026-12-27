@@ -6,13 +6,15 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::packager {
+namespace updraft::packager
+{
 
-class WindowsVersion {
+class WindowsVersion
+{
 public:
     std::string name, version, company;
 
-    static WindowsVersion read(const WindowsResources &resources);
+    static WindowsVersion read(const WindowsResources& resources);
 
 private:
     void parse(std::string_view block);

@@ -22,10 +22,14 @@ the first sentence of the comment above the class; where there is none, write on
 
 ## Statements
 10. Always braces, each on a line of its own (Allman), one statement per line, 120 columns, comments included (*tool*). A comment
-   about a block is its first line, never behind the brace. No banners such as `// -----`;
-   the box on top of a header is the one exception.
+   about a block is its first line, never behind the brace. No titles between dashes such as `// ---- the list ----`;
+   `#pragma region` is fine, and the box on top of a header is the one exception. The `*` and `&` belong to the type: `int* p`.
+   A struct has a line for each of its values, with Allman braces, and so has each row of a table and each member in the list of
+   a constructor. An array of plain values stays on one line while it fits, with a space inside each brace: `{ 1, 2, 3 }`. A longer
+   one has its braces on lines of their own and its values one step (4 spaces) further in, wherever it stands: in a call, a loop,
+   a `return` or another list. C code follows all of this, too.
 11. Empty lines separate steps, like paragraphs (*tool*): one before and one after every statement with braces, none at the start or
-   end of a block, never two in a row. Variables that only this statement uses stand right above it, without an empty line between.
+   end of a block, never two in a row. One comes after a lambda that something is set to (`h.onData = [reply](...)`), too. Variables that only this statement uses stand right above it, without an empty line between.
    Elsewhere the author decides, and uses them sparingly. So a comment can go right above a statement or its variable at any time,
    without another empty line, and still begins a paragraph.
 
@@ -33,7 +37,7 @@ the first sentence of the comment above the class; where there is none, write on
    const auto all = read();
    auto count = 0;
 
-   for (const auto &one : all)
+   for (const auto& one : all)
    {
        count += one.size();
    }
@@ -47,6 +51,9 @@ the first sentence of the comment above the class; where there is none, write on
 
    return accept(count);
    ```
+   The body of a lambda is never on one line, unless it is empty: Allman braces, as everywhere.
+   A lambda that is passed to a function has a name, in a variable above the statement (*tool*): `send(url, take)`. Where the tool only
+   found `l1`, give it a better one when you work on that code.
 12. Guard clauses first, at most two levels of nesting, functions of at most 40 lines, those
    with only a brace not counted.
 13. A variable is declared where it is needed first, with its value.

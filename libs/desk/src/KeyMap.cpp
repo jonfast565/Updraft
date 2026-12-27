@@ -1,56 +1,805 @@
 #include "updraft/desk/KeyMap.h"
 
-namespace updraft::desk {
+namespace updraft::desk
+{
 
-namespace {
+namespace
+{
 
 // Usage (HID keyboard page), macOS virtual key, Windows set-1 scan code (0x100 = the E0 prefix), Linux evdev code, Haiku key code.
 // Windows reports Num Lock as 0x145 and Pause as 0x45.
-struct Row { std::uint16_t usage, mac, scan, evdev, haiku; };
-constexpr Row kRows[] = {
-    {0x04, 0, 0x1E, 30, 0x3C}, {0x05, 11, 0x30, 48, 0x50}, {0x06, 8, 0x2E, 46, 0x4E}, {0x07, 2, 0x20, 32, 0x3E},
-    {0x08, 14, 0x12, 18, 0x29}, {0x09, 3, 0x21, 33, 0x3F}, {0x0A, 5, 0x22, 34, 0x40}, {0x0B, 4, 0x23, 35, 0x41},
-    {0x0C, 34, 0x17, 23, 0x2E}, {0x0D, 38, 0x24, 36, 0x42}, {0x0E, 40, 0x25, 37, 0x43}, {0x0F, 37, 0x26, 38, 0x44},
-    {0x10, 46, 0x32, 50, 0x52}, {0x11, 45, 0x31, 49, 0x51}, {0x12, 31, 0x18, 24, 0x2F}, {0x13, 35, 0x19, 25, 0x30},
-    {0x14, 12, 0x10, 16, 0x27}, {0x15, 15, 0x13, 19, 0x2A}, {0x16, 1, 0x1F, 31, 0x3D}, {0x17, 17, 0x14, 20, 0x2B},
-    {0x18, 32, 0x16, 22, 0x2D}, {0x19, 9, 0x2F, 47, 0x4F}, {0x1A, 13, 0x11, 17, 0x28}, {0x1B, 7, 0x2D, 45, 0x4D},
-    {0x1C, 16, 0x15, 21, 0x2C}, {0x1D, 6, 0x2C, 44, 0x4C}, {0x1E, 18, 0x02, 2, 0x12}, {0x1F, 19, 0x03, 3, 0x13},
-    {0x20, 20, 0x04, 4, 0x14}, {0x21, 21, 0x05, 5, 0x15}, {0x22, 23, 0x06, 6, 0x16}, {0x23, 22, 0x07, 7, 0x17},
-    {0x24, 26, 0x08, 8, 0x18}, {0x25, 28, 0x09, 9, 0x19}, {0x26, 25, 0x0A, 10, 0x1A}, {0x27, 29, 0x0B, 11, 0x1B},
-    {0x28, 36, 0x1C, 28, 0x47}, {0x29, 53, 0x01, 1, 0x01}, {0x2A, 51, 0x0E, 14, 0x1E}, {0x2B, 48, 0x0F, 15, 0x26},
-    {0x2C, 49, 0x39, 57, 0x5E}, {0x2D, 27, 0x0C, 12, 0x1C}, {0x2E, 24, 0x0D, 13, 0x1D}, {0x2F, 33, 0x1A, 26, 0x31},
-    {0x30, 30, 0x1B, 27, 0x32}, {0x31, 42, 0x2B, 43, 0x33}, {0x33, 41, 0x27, 39, 0x45}, {0x34, 39, 0x28, 40, 0x46},
-    {0x35, 50, 0x29, 41, 0x11}, {0x36, 43, 0x33, 51, 0x53}, {0x37, 47, 0x34, 52, 0x54}, {0x38, 44, 0x35, 53, 0x55},
-    {0x39, 57, 0x3A, 58, 0x3B}, {0x3A, 122, 0x3B, 59, 0x02}, {0x3B, 120, 0x3C, 60, 0x03}, {0x3C, 99, 0x3D, 61, 0x04},
-    {0x3D, 118, 0x3E, 62, 0x05}, {0x3E, 96, 0x3F, 63, 0x06}, {0x3F, 97, 0x40, 64, 0x07}, {0x40, 98, 0x41, 65, 0x08},
-    {0x41, 100, 0x42, 66, 0x09}, {0x42, 101, 0x43, 67, 0x0A}, {0x43, 109, 0x44, 68, 0x0B}, {0x44, 103, 0x57, 87, 0x0C},
-    {0x45, 111, 0x58, 88, 0x0D}, {0x46, 105, 0x137, 99, 0x0E}, {0x47, 107, 0x46, 70, 0x0F}, {0x48, 113, 0x45, 119, 0x10},
-    {0x49, 114, 0x152, 110, 0x1F}, {0x4A, 115, 0x147, 102, 0x20}, {0x4B, 116, 0x149, 104, 0x21}, {0x4C, 117, 0x153, 111, 0x34},
-    {0x4D, 119, 0x14F, 107, 0x35}, {0x4E, 121, 0x151, 109, 0x36}, {0x4F, 124, 0x14D, 106, 0x63}, {0x50, 123, 0x14B, 105, 0x61},
-    {0x51, 125, 0x150, 108, 0x62}, {0x52, 126, 0x148, 103, 0x57}, {0x53, 71, 0x145, 69, 0x22}, {0x54, 75, 0x135, 98, 0x23},
-    {0x55, 67, 0x37, 55, 0x24}, {0x56, 78, 0x4A, 74, 0x25}, {0x57, 69, 0x4E, 78, 0x3A}, {0x58, 76, 0x11C, 96, 0x5B},
-    {0x59, 83, 0x4F, 79, 0x58}, {0x5A, 84, 0x50, 80, 0x59}, {0x5B, 85, 0x51, 81, 0x5A}, {0x5C, 86, 0x4B, 75, 0x48},
-    {0x5D, 87, 0x4C, 76, 0x49}, {0x5E, 88, 0x4D, 77, 0x4A}, {0x5F, 89, 0x47, 71, 0x37}, {0x60, 91, 0x48, 72, 0x38},
-    {0x61, 92, 0x49, 73, 0x39}, {0x62, 82, 0x52, 82, 0x64}, {0x63, 65, 0x53, 83, 0x65}, {0x64, 10, 0x56, 86, 0x69},
-    {0x65, 110, 0x15D, 127, 0x68}, {0xE0, 59, 0x1D, 29, 0x5C}, {0xE1, 56, 0x2A, 42, 0x4B}, {0xE2, 58, 0x38, 56, 0x5D},
-    {0xE3, 55, 0x15B, 125, 0x66}, {0xE4, 62, 0x11D, 97, 0x60}, {0xE5, 60, 0x36, 54, 0x56}, {0xE6, 61, 0x138, 100, 0x5F},
-    {0xE7, 54, 0x15C, 126, 0x67},
+struct Row
+{
+    std::uint16_t usage, mac, scan, evdev, haiku;
 };
 
-std::optional<std::uint16_t> find(std::uint32_t value, std::uint16_t Row::*from, std::uint16_t Row::*to)
+constexpr Row kRows[] =
 {
-    for (const Row &r : kRows) if (r.*from == value) return r.*to;
+    {
+        0x04,
+        0,
+        0x1E,
+        30,
+        0x3C
+    },
+    {
+        0x05,
+        11,
+        0x30,
+        48,
+        0x50
+    },
+    {
+        0x06,
+        8,
+        0x2E,
+        46,
+        0x4E
+    },
+    {
+        0x07,
+        2,
+        0x20,
+        32,
+        0x3E
+    },
+    {
+        0x08,
+        14,
+        0x12,
+        18,
+        0x29
+    },
+    {
+        0x09,
+        3,
+        0x21,
+        33,
+        0x3F
+    },
+    {
+        0x0A,
+        5,
+        0x22,
+        34,
+        0x40
+    },
+    {
+        0x0B,
+        4,
+        0x23,
+        35,
+        0x41
+    },
+    {
+        0x0C,
+        34,
+        0x17,
+        23,
+        0x2E
+    },
+    {
+        0x0D,
+        38,
+        0x24,
+        36,
+        0x42
+    },
+    {
+        0x0E,
+        40,
+        0x25,
+        37,
+        0x43
+    },
+    {
+        0x0F,
+        37,
+        0x26,
+        38,
+        0x44
+    },
+    {
+        0x10,
+        46,
+        0x32,
+        50,
+        0x52
+    },
+    {
+        0x11,
+        45,
+        0x31,
+        49,
+        0x51
+    },
+    {
+        0x12,
+        31,
+        0x18,
+        24,
+        0x2F
+    },
+    {
+        0x13,
+        35,
+        0x19,
+        25,
+        0x30
+    },
+    {
+        0x14,
+        12,
+        0x10,
+        16,
+        0x27
+    },
+    {
+        0x15,
+        15,
+        0x13,
+        19,
+        0x2A
+    },
+    {
+        0x16,
+        1,
+        0x1F,
+        31,
+        0x3D
+    },
+    {
+        0x17,
+        17,
+        0x14,
+        20,
+        0x2B
+    },
+    {
+        0x18,
+        32,
+        0x16,
+        22,
+        0x2D
+    },
+    {
+        0x19,
+        9,
+        0x2F,
+        47,
+        0x4F
+    },
+    {
+        0x1A,
+        13,
+        0x11,
+        17,
+        0x28
+    },
+    {
+        0x1B,
+        7,
+        0x2D,
+        45,
+        0x4D
+    },
+    {
+        0x1C,
+        16,
+        0x15,
+        21,
+        0x2C
+    },
+    {
+        0x1D,
+        6,
+        0x2C,
+        44,
+        0x4C
+    },
+    {
+        0x1E,
+        18,
+        0x02,
+        2,
+        0x12
+    },
+    {
+        0x1F,
+        19,
+        0x03,
+        3,
+        0x13
+    },
+    {
+        0x20,
+        20,
+        0x04,
+        4,
+        0x14
+    },
+    {
+        0x21,
+        21,
+        0x05,
+        5,
+        0x15
+    },
+    {
+        0x22,
+        23,
+        0x06,
+        6,
+        0x16
+    },
+    {
+        0x23,
+        22,
+        0x07,
+        7,
+        0x17
+    },
+    {
+        0x24,
+        26,
+        0x08,
+        8,
+        0x18
+    },
+    {
+        0x25,
+        28,
+        0x09,
+        9,
+        0x19
+    },
+    {
+        0x26,
+        25,
+        0x0A,
+        10,
+        0x1A
+    },
+    {
+        0x27,
+        29,
+        0x0B,
+        11,
+        0x1B
+    },
+    {
+        0x28,
+        36,
+        0x1C,
+        28,
+        0x47
+    },
+    {
+        0x29,
+        53,
+        0x01,
+        1,
+        0x01
+    },
+    {
+        0x2A,
+        51,
+        0x0E,
+        14,
+        0x1E
+    },
+    {
+        0x2B,
+        48,
+        0x0F,
+        15,
+        0x26
+    },
+    {
+        0x2C,
+        49,
+        0x39,
+        57,
+        0x5E
+    },
+    {
+        0x2D,
+        27,
+        0x0C,
+        12,
+        0x1C
+    },
+    {
+        0x2E,
+        24,
+        0x0D,
+        13,
+        0x1D
+    },
+    {
+        0x2F,
+        33,
+        0x1A,
+        26,
+        0x31
+    },
+    {
+        0x30,
+        30,
+        0x1B,
+        27,
+        0x32
+    },
+    {
+        0x31,
+        42,
+        0x2B,
+        43,
+        0x33
+    },
+    {
+        0x33,
+        41,
+        0x27,
+        39,
+        0x45
+    },
+    {
+        0x34,
+        39,
+        0x28,
+        40,
+        0x46
+    },
+    {
+        0x35,
+        50,
+        0x29,
+        41,
+        0x11
+    },
+    {
+        0x36,
+        43,
+        0x33,
+        51,
+        0x53
+    },
+    {
+        0x37,
+        47,
+        0x34,
+        52,
+        0x54
+    },
+    {
+        0x38,
+        44,
+        0x35,
+        53,
+        0x55
+    },
+    {
+        0x39,
+        57,
+        0x3A,
+        58,
+        0x3B
+    },
+    {
+        0x3A,
+        122,
+        0x3B,
+        59,
+        0x02
+    },
+    {
+        0x3B,
+        120,
+        0x3C,
+        60,
+        0x03
+    },
+    {
+        0x3C,
+        99,
+        0x3D,
+        61,
+        0x04
+    },
+    {
+        0x3D,
+        118,
+        0x3E,
+        62,
+        0x05
+    },
+    {
+        0x3E,
+        96,
+        0x3F,
+        63,
+        0x06
+    },
+    {
+        0x3F,
+        97,
+        0x40,
+        64,
+        0x07
+    },
+    {
+        0x40,
+        98,
+        0x41,
+        65,
+        0x08
+    },
+    {
+        0x41,
+        100,
+        0x42,
+        66,
+        0x09
+    },
+    {
+        0x42,
+        101,
+        0x43,
+        67,
+        0x0A
+    },
+    {
+        0x43,
+        109,
+        0x44,
+        68,
+        0x0B
+    },
+    {
+        0x44,
+        103,
+        0x57,
+        87,
+        0x0C
+    },
+    {
+        0x45,
+        111,
+        0x58,
+        88,
+        0x0D
+    },
+    {
+        0x46,
+        105,
+        0x137,
+        99,
+        0x0E
+    },
+    {
+        0x47,
+        107,
+        0x46,
+        70,
+        0x0F
+    },
+    {
+        0x48,
+        113,
+        0x45,
+        119,
+        0x10
+    },
+    {
+        0x49,
+        114,
+        0x152,
+        110,
+        0x1F
+    },
+    {
+        0x4A,
+        115,
+        0x147,
+        102,
+        0x20
+    },
+    {
+        0x4B,
+        116,
+        0x149,
+        104,
+        0x21
+    },
+    {
+        0x4C,
+        117,
+        0x153,
+        111,
+        0x34
+    },
+    {
+        0x4D,
+        119,
+        0x14F,
+        107,
+        0x35
+    },
+    {
+        0x4E,
+        121,
+        0x151,
+        109,
+        0x36
+    },
+    {
+        0x4F,
+        124,
+        0x14D,
+        106,
+        0x63
+    },
+    {
+        0x50,
+        123,
+        0x14B,
+        105,
+        0x61
+    },
+    {
+        0x51,
+        125,
+        0x150,
+        108,
+        0x62
+    },
+    {
+        0x52,
+        126,
+        0x148,
+        103,
+        0x57
+    },
+    {
+        0x53,
+        71,
+        0x145,
+        69,
+        0x22
+    },
+    {
+        0x54,
+        75,
+        0x135,
+        98,
+        0x23
+    },
+    {
+        0x55,
+        67,
+        0x37,
+        55,
+        0x24
+    },
+    {
+        0x56,
+        78,
+        0x4A,
+        74,
+        0x25
+    },
+    {
+        0x57,
+        69,
+        0x4E,
+        78,
+        0x3A
+    },
+    {
+        0x58,
+        76,
+        0x11C,
+        96,
+        0x5B
+    },
+    {
+        0x59,
+        83,
+        0x4F,
+        79,
+        0x58
+    },
+    {
+        0x5A,
+        84,
+        0x50,
+        80,
+        0x59
+    },
+    {
+        0x5B,
+        85,
+        0x51,
+        81,
+        0x5A
+    },
+    {
+        0x5C,
+        86,
+        0x4B,
+        75,
+        0x48
+    },
+    {
+        0x5D,
+        87,
+        0x4C,
+        76,
+        0x49
+    },
+    {
+        0x5E,
+        88,
+        0x4D,
+        77,
+        0x4A
+    },
+    {
+        0x5F,
+        89,
+        0x47,
+        71,
+        0x37
+    },
+    {
+        0x60,
+        91,
+        0x48,
+        72,
+        0x38
+    },
+    {
+        0x61,
+        92,
+        0x49,
+        73,
+        0x39
+    },
+    {
+        0x62,
+        82,
+        0x52,
+        82,
+        0x64
+    },
+    {
+        0x63,
+        65,
+        0x53,
+        83,
+        0x65
+    },
+    {
+        0x64,
+        10,
+        0x56,
+        86,
+        0x69
+    },
+    {
+        0x65,
+        110,
+        0x15D,
+        127,
+        0x68
+    },
+    {
+        0xE0,
+        59,
+        0x1D,
+        29,
+        0x5C
+    },
+    {
+        0xE1,
+        56,
+        0x2A,
+        42,
+        0x4B
+    },
+    {
+        0xE2,
+        58,
+        0x38,
+        56,
+        0x5D
+    },
+    {
+        0xE3,
+        55,
+        0x15B,
+        125,
+        0x66
+    },
+    {
+        0xE4,
+        62,
+        0x11D,
+        97,
+        0x60
+    },
+    {
+        0xE5,
+        60,
+        0x36,
+        54,
+        0x56
+    },
+    {
+        0xE6,
+        61,
+        0x138,
+        100,
+        0x5F
+    },
+    {
+        0xE7,
+        54,
+        0x15C,
+        126,
+        0x67
+    },
+};
+
+std::optional<std::uint16_t> find(std::uint32_t value, std::uint16_t Row::* from, std::uint16_t Row::* to)
+{
+    for (const Row& r : kRows)
+    {
+        if (r.*from == value)
+        {
+            return r.*to;
+        }
+    }
+
     return std::nullopt;
 }
 
 } // namespace
 
-std::optional<std::uint16_t> KeyMap::macKey(std::uint16_t usage) { return find(usage, &Row::usage, &Row::mac); }
-std::optional<std::uint16_t> KeyMap::windowsScan(std::uint16_t usage) { return find(usage, &Row::usage, &Row::scan); }
-std::optional<std::uint16_t> KeyMap::evdev(std::uint16_t usage) { return find(usage, &Row::usage, &Row::evdev); }
-std::optional<std::uint16_t> KeyMap::haikuKey(std::uint16_t usage) { return find(usage, &Row::usage, &Row::haiku); }
-std::optional<std::uint16_t> KeyMap::fromMac(std::uint32_t code) { return find(code, &Row::mac, &Row::usage); }
-std::optional<std::uint16_t> KeyMap::fromWindowsScan(std::uint32_t code) { return find(code, &Row::scan, &Row::usage); }
-std::optional<std::uint16_t> KeyMap::fromEvdev(std::uint32_t code) { return find(code, &Row::evdev, &Row::usage); }
+std::optional<std::uint16_t> KeyMap::macKey(std::uint16_t usage)
+{
+    return find(usage, &Row::usage, &Row::mac);
+}
+
+std::optional<std::uint16_t> KeyMap::windowsScan(std::uint16_t usage)
+{
+    return find(usage, &Row::usage, &Row::scan);
+}
+
+std::optional<std::uint16_t> KeyMap::evdev(std::uint16_t usage)
+{
+    return find(usage, &Row::usage, &Row::evdev);
+}
+
+std::optional<std::uint16_t> KeyMap::haikuKey(std::uint16_t usage)
+{
+    return find(usage, &Row::usage, &Row::haiku);
+}
+
+std::optional<std::uint16_t> KeyMap::fromMac(std::uint32_t code)
+{
+    return find(code, &Row::mac, &Row::usage);
+}
+
+std::optional<std::uint16_t> KeyMap::fromWindowsScan(std::uint32_t code)
+{
+    return find(code, &Row::scan, &Row::usage);
+}
+
+std::optional<std::uint16_t> KeyMap::fromEvdev(std::uint32_t code)
+{
+    return find(code, &Row::evdev, &Row::usage);
+}
 
 } // namespace updraft::desk

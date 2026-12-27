@@ -17,60 +17,97 @@ using namespace updraft::fleet_ui;
 using fleet_setup::NewFleet;
 using test::QuickLook;
 
-namespace {
+namespace
+{
 
 const QString kPassword = QStringLiteral("a few good words");
 
-struct World {
-    test::ThisComputer here;                                   // works for no fleet yet
+struct World
+{
+    test::ThisComputer here; // works for no fleet yet
     QTemporaryDir dir;
     std::shared_ptr<test::LastingStore> store = std::make_shared<test::LastingStore>();
     std::shared_ptr<test::ServerProcess> server = std::make_shared<test::ServerProcess>();
     secret_store::MemoryStore sessions;
     QtFleetClient client;
-    ConsoleCore core{&client};
+    ConsoleCore core{ &client };
     std::unique_ptr<FleetWindow> made;
-    QString picked;                                            // what the file dialog answers
+    QString picked; // what the file dialog answers
     int port = test::ServerProcess::freePort();
 
     World()
     {
         keys::KeyRing::use(std::make_unique<keys::KeyRing>(store, std::string()));
         core.session()->setStore(&sessions);
-        core.session()->setBrowser([](const QUrl &) { return false; });
+        core.session()->setBrowser(
+            [](const QUrl&)
+            {
+                return false;
+            });
         made = std::make_unique<FleetWindow>(&core);
-        desk()->setMake([this] { return std::make_unique<NewFleet>(NewFleet::Place{FLEET_SERVER_EXE, folder(), server, base::PasswordHash::cheapest(), port}, keys::KeyRing::shared(), keys::KnownFleet::shared()); });
-        desk()->setPick([this](const QString &, bool) { return picked; });
+        desk()->setMake(
+            [this]
+            {
+                return std::make_unique<NewFleet>(
+                    NewFleet::Place
+                    {
+                        FLEET_SERVER_EXE,
+                        folder(),
+                        server,
+                        base::PasswordHash::cheapest(),
+                        port
+                    },
+                    keys::KeyRing::shared(), keys::KnownFleet::shared());
+            });
+        desk()->setPick(
+            [this](const QString&, bool)
+            {
+                return picked;
+            });
         made->show();
         UPDRAFT_TRY(w()->isActive(), 5000);
     }
+
     std::string folder() const { return dir.filePath("fleet").toStdString(); }
-    QQuickWindow *w() const { return made->window(); }
-    NewFleetDesk *desk() const { return made->desk()->newFleet(); }
-    MyAccountDesk *me() const { return made->desk()->me(); }
-    QQuickItem *item(const char *name) const { return QuickLook::item(w(), name); }
-    void click(const char *name) const
+
+    QQuickWindow* w() const { return made->window(); }
+
+    NewFleetDesk* desk() const { return made->desk()->newFleet(); }
+
+    MyAccountDesk* me() const { return made->desk()->me(); }
+
+    QQuickItem* item(const char* name) const { return QuickLook::item(w(), name); }
+
+    void click(const char* name) const
     {
         UPDRAFT_TRY_MESSAGE(QuickLook::enabled(w(), name), name, 5000);
         test::Wait::wait(60);
         REQUIRE_MESSAGE(QuickLook::click(w(), name), name);
     }
-    void type(const char *field, const QString &text) const
+
+    void type(const char* field, const QString& text) const
     {
         UPDRAFT_TRY_MESSAGE(item(field), field, 5000);
         test::Wait::wait(60);
         item(field)->forceActiveFocus();
         QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(w(), Qt::Key_Backspace);
-        for (const QChar c : text) QTest::keyClick(w(), c.toLatin1());
+
+        for (const QChar c : text)
+        {
+            QTest::keyClick(w(), c.toLatin1());
+        }
+
         QuickLook::settle();
     }
-    void look(const char *name) const
+
+    void look(const char* name) const
     {
         test::Wait::wait(60);
         UPDRAFT_COMPARE(QuickLook::unnamed(w()), QString());
         QuickLook::snapBoth(w(), name);
     }
+
     void fillIn() const
     {
         type("fleetNameField", "Example Ltd");
@@ -79,6 +116,7 @@ struct World {
         type("firstPassword", kPassword);
         type("firstPasswordAgain", kPassword);
     }
+
     void secondFactor() const
     {
         UPDRAFT_TRY(me()->step() == MyAccountDesk::Factor && item("myPassword"), 5000);
@@ -86,17 +124,22 @@ struct World {
         click("yes");
         UPDRAFT_TRY(me()->step() == MyAccountDesk::FactorKey, 10000);
         const std::string secret = base::Base32::decode(me()->key().toStdString()).value();
-        type("myCode", QString::fromStdString(base::Totp::code(secret, base::Totp::stepAt(std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count()))));
+        type("myCode",
+             QString::fromStdString(base::Totp::code(
+                 secret,
+                 base::Totp::stepAt(
+                     std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count()))));
         click("yes");
         UPDRAFT_TRY(item("recoveryCodes"), 10000);
         click("keptCodes");
         click("goOn");
         UPDRAFT_TRY(item("whoIAm"), 5000);
-        click("putAway");                                        // closes My account
+        click("putAway"); // closes My account
     }
 };
 
-struct TstNewFleetQuick {
+struct TstNewFleetQuick
+{
     void fromNothingToAFleet()
     {
         World world;
@@ -121,7 +164,7 @@ struct TstNewFleetQuick {
         UPDRAFT_COMPARE(world.desk()->copyProblem(), QString());
         REQUIRE(base::Fs::existsAny(world.picked.toStdString()));
         world.look("new-fleet-3-copied");
-        world.click("addFactor");                                // recommended, and back here afterwards
+        world.click("addFactor"); // recommended, and back here afterwards
         world.secondFactor();
         UPDRAFT_TRY(world.item("copyRoot") && !world.item("addFactor"), 10000);
         REQUIRE(world.item("copyRoot"));
@@ -141,7 +184,7 @@ struct TstNewFleetQuick {
         REQUIRE((world.desk()->step() == NewFleetDesk::Form && !base::Fs::existsAny(world.folder())));
         REQUIRE((!keys::KeyRing::shared().approver() && !keys::KnownFleet::shared().root()));
         world.look("new-fleet-5-failed");
-        world.server->refuses.clear();                           // and it can be tried again at once
+        world.server->refuses.clear(); // and it can be tried again at once
         world.click("yes");
         UPDRAFT_TRY(world.item("copyRoot"), 30000);
     }
@@ -151,20 +194,33 @@ struct TstNewFleetQuick {
         World world;
         test::TestFleet old;
         test::ThisComputer::know(old);
-        world.desk()->setMake([&world] { return std::make_unique<NewFleet>(NewFleet::Place{FLEET_SERVER_EXE, world.folder(), world.server, base::PasswordHash::cheapest(), world.port}, keys::KeyRing::shared(), keys::KnownFleet::shared()); });
+        world.desk()->setMake(
+            [&world]
+            {
+                return std::make_unique<NewFleet>(NewFleet::Place
+                {
+                    FLEET_SERVER_EXE,
+                    world.folder(),
+                    world.server,
+                    base::PasswordHash::cheapest(),
+                    world.port
+                },
+                                                  keys::KeyRing::shared(), keys::KnownFleet::shared());
+            });
         world.click("emptySecond");
         world.fillIn();
         REQUIRE((world.item("replacesWarning") && !QuickLook::enabled(world.w(), "yes")));
         world.look("new-fleet-6-replaces");
         world.click("replaceIt");
         REQUIRE(QuickLook::enabled(world.w(), "yes"));
-        world.click("openToOthers");                             // then it takes an address and a certificate
+        world.click("openToOthers"); // then it takes an address and a certificate
         REQUIRE(!QuickLook::enabled(world.w(), "yes"));
         world.type("newHostField", "https://fleet.example.com");
         REQUIRE(!world.desk()->hostProblem().isEmpty());
         world.look("new-fleet-7-others");
     }
 };
+
 }
 
 UPDRAFT_CASE(TstNewFleetQuick, fromNothingToAFleet)

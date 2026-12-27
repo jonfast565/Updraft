@@ -10,100 +10,123 @@
 #include <mutex>
 #include <optional>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // One machine's screen without its window: asks for a session (an approved desktop command), waits for the machine and the
 // person at it, then shows and, when allowed, controls it. Macros are recorded, edited and played here, or sent.
-class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk {
+class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by SessionWindows")
-    Q_PROPERTY(updraft::fleet_ui::DeskPane *pane READ pane CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::MacroForm *macro READ macro CONSTANT FINAL)
-    Q_PROPERTY(bool control READ control WRITE setControl NOTIFY changed FINAL)     // what to ask for: to see it, or control it too
-    Q_PROPERTY(QString code READ code NOTIFY changed FINAL)                         // the banner there shows the same
+    Q_PROPERTY(updraft::fleet_ui::DeskPane* pane READ pane CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MacroForm* macro READ macro CONSTANT FINAL)
+    Q_PROPERTY(bool control READ control WRITE setControl NOTIFY changed
+                   FINAL)                                   // what to ask for: to see it, or control it too
+    Q_PROPERTY(QString code READ code NOTIFY changed FINAL) // the banner there shows the same
     Q_PROPERTY(QString stats READ stats NOTIFY statsChanged FINAL)
     Q_PROPERTY(QStringList displays READ displays NOTIFY changed FINAL)
     Q_PROPERTY(int display READ display NOTIFY changed FINAL)
-    Q_PROPERTY(bool acts READ acts NOTIFY changed FINAL)                            // what is done here is done there
-    Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)                      // Ctrl+Alt+Del can be pressed there
-    Q_PROPERTY(QString holdAct READ holdAct NOTIFY changed FINAL)                   // a button's; "" = there is nothing to say yet
+    Q_PROPERTY(bool acts READ acts NOTIFY changed FINAL)          // what is done here is done there
+    Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)    // Ctrl+Alt+Del can be pressed there
+    Q_PROPERTY(QString holdAct READ holdAct NOTIFY changed FINAL) // a button's; "" = there is nothing to say yet
     Q_PROPERTY(QString whyNotHold READ whyNotHold NOTIFY changed FINAL)
-    Q_PROPERTY(bool watched READ watched WRITE setWatched FINAL)                    // the window is there to be seen
+    Q_PROPERTY(bool watched READ watched WRITE setWatched FINAL) // the window is there to be seen
     Q_PROPERTY(bool recording READ recording NOTIFY changed FINAL)
     Q_PROPERTY(bool playing READ playing NOTIFY changed FINAL)
-    Q_PROPERTY(bool recordAsks READ recordAsks NOTIFY changed FINAL)                // a macro is there already
-    Q_PROPERTY(QString note READ note NOTIFY changed FINAL)                         // about the macro: what became of it
+    Q_PROPERTY(bool recordAsks READ recordAsks NOTIFY changed FINAL) // a macro is there already
+    Q_PROPERTY(QString note READ note NOTIFY changed FINAL)          // about the macro: what became of it
     Q_PROPERTY(QString whyNotRecord READ whyNotRecord NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotPlay READ whyNotPlay NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotSend READ whyNotSend NOTIFY changed FINAL)
 public:
-    DesktopDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings = nullptr, QObject *parent = nullptr);
+    DesktopDesk(ConsoleCore* core, const QString& machine, const QString& machineName, QSettings* settings = nullptr,
+                QObject* parent = nullptr);
     ~DesktopDesk() override;
-    static constexpr auto kLighter = "desk/lighter";             // the setting: less data, off unless somebody turned it on
-    static QString reasonText(const QString &code);             // why it did not start, or how it ended
+    static constexpr auto kLighter = "desk/lighter"; // the setting: less data, off unless somebody turned it on
+    static QString reasonText(const QString& code);  // why it did not start, or how it ended
 
-    DeskPane *pane() { return &m_pane; }
-    MacroForm *macro() { return &m_macro; }
+    DeskPane* pane() { return &m_pane; }
+
+    MacroForm* macro() { return &m_macro; }
+
     bool control() const { return m_askControl; }
+
     void setControl(bool on);
+
     QString code() const { return m_code; }
+
     QString stats() const { return m_stats; }
+
     QStringList displays() const { return m_displays; }
+
     int display() const { return m_display; }
+
     bool live() const override { return m_live; }
+
     bool acts() const { return m_live && m_canControl && verified(); }
+
     bool attends() const { return acts() && m_backend == "windows-system"; }
+
     bool recording() const { return m_recorder.has_value(); }
+
     bool playing() const { return m_playing; }
+
     bool recordAsks() const { return !m_recorder && !m_macro.empty(); }
+
     QString note() const { return m_note; }
+
     QString whyNotRecord() const;
     QString whyNotPlay() const;
     QString whyNotSend() const;
 
     bool watched() const { return m_watched; }
+
     void setWatched(bool on);
 
     Q_INVOKABLE void select(int display);
     Q_INVOKABLE void pressAttention();
-    Q_INVOKABLE void toggleHold();                             // the person's own mouse and keyboard there
+    Q_INVOKABLE void toggleHold(); // the person's own mouse and keyboard there
     QString holdAct() const;
     QString whyNotHold() const;
-    Q_INVOKABLE void record();                                 // starts, or stops
-    Q_INVOKABLE void play();                                   // the same
-    Q_INVOKABLE void send();                                   // as an approved command, to run without a session
+    Q_INVOKABLE void record(); // starts, or stops
+    Q_INVOKABLE void play();   // the same
+    Q_INVOKABLE void send();   // as an approved command, to run without a session
     Q_INVOKABLE void openMacro();
 
 signals:
     void statsChanged();
 
 protected:
-    fleet::BuiltCommand command(const fleet::SessionGrant &common, std::int64_t lastSerial) override;
-    void connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &grant, sealed::Handshake::KeyPair keys, const std::string &knownKey) override;
+    fleet::BuiltCommand command(const fleet::SessionGrant& common, std::int64_t lastSerial) override;
+    void connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant& grant,
+                   sealed::Handshake::KeyPair keys, const std::string& knownKey) override;
+
     bool connected() const override { return m_session != nullptr; }
+
     void accepted() override;
     void requested() override;
     void hangUp() override;
     void drop() override;
-    QString reason(const QString &code) const override;
-    QString howToCompare(const QString &code, const QString &print) const override;
+    QString reason(const QString& code) const override;
+    QString howToCompare(const QString& code, const QString& print) const override;
     QString liveHint(bool capturing) const override;
 
 private:
     desk::ViewerSession::Events events();
-    void onWelcome(const desk::Messages::Welcome &w);
-    void onPicture(const desk::ViewerSession::Shown &s);       // on the session's thread
+    void onWelcome(const desk::Messages::Welcome& w);
+    void onPicture(const desk::ViewerSession::Shown& s); // on the session's thread
     void showPicture();
-    void onNotice(const std::string &code);
-    void onMacro(const desk::Messages::MacroState &m);
+    void onNotice(const std::string& code);
+    void onMacro(const desk::Messages::MacroState& m);
     void showLive(bool live);
     void showStats();
-    void input(const desk::InputEvent &e);
+    void input(const desk::InputEvent& e);
     void startRecording();
     void stopRecording();
-    void replacing(std::function<void()> then);                // the macro that is there; asks when there is one
-    void say(const QString &note);
+    void replacing(std::function<void()> then); // the macro that is there; asks when there is one
+    void say(const QString& note);
 
     DeskPane m_pane;
     MacroForm m_macro;
@@ -112,14 +135,14 @@ private:
     QStringList m_displays;
     int m_display = 0;
     std::string m_backend;
-    std::optional<desk::LocalInput> m_held;                    // as the machine says; nothing until something was done there
+    std::optional<desk::LocalInput> m_held; // as the machine says; nothing until something was done there
     bool m_askControl = false, m_live = false, m_canControl = false, m_macrosAllowed = false, m_playing = false;
     bool m_lighter = false, m_welcomed = false, m_watched = true;
     std::optional<desk::MacroRecorder> m_recorder;
     std::mutex m_pictureLock;
-    desk::ImagePtr m_newest;                                   // decoded, not shown yet
+    desk::ImagePtr m_newest; // decoded, not shown yet
     desk::Codec m_codec = desk::Codec::Tiles;
-    std::unique_ptr<desk::ViewerSession> m_session;            // last: its thread uses the ones above
+    std::unique_ptr<desk::ViewerSession> m_session; // last: its thread uses the ones above
 };
 
 } // namespace updraft::fleet_ui

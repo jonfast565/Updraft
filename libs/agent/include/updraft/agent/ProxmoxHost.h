@@ -12,54 +12,83 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT ProxmoxHost : public VmHost {
+class UPDRAFT_AGENT_EXPORT ProxmoxHost : public VmHost
+{
 public:
     // `leave`: once true, a task still running is left to finish by itself (the agent is quitting).
-    ProxmoxHost(AgentConfig::Vms::Proxmox server, ProxmoxApi::Send send, std::function<bool()> leave = {}, Pause pause = &VmHost::sleep)
-        : m_server(std::move(server)), m_api(std::move(send)), m_leave(std::move(leave)), m_pause(std::move(pause)) {}
-    VmCreated create(const VmCreate &c) override;
-    std::string start(const std::string &id) override { return act(id, "start"); }
-    std::string stop(const std::string &id) override { return act(id, "stop"); }
-    std::string suspend(const std::string &id) override;
-    std::string resume(const std::string &id) override { return act(id, "start"); }
-    std::string remove(const std::string &id) override;
-    VmPower power(const std::string &id) override;
-    VmSource source(const std::string &id) override;
-    std::optional<std::vector<VmOther>> others(std::string *why) override;
+    ProxmoxHost(AgentConfig::Vms::Proxmox server, ProxmoxApi::Send send, std::function<bool()> leave = {},
+                Pause pause = &VmHost::sleep)
+        : m_server(std::move(server)),
+          m_api(std::move(send)),
+          m_leave(std::move(leave)),
+          m_pause(std::move(pause))
+    {}
+
+    VmCreated create(const VmCreate& c) override;
+
+    std::string start(const std::string& id) override { return act(id, "start"); }
+
+    std::string stop(const std::string& id) override { return act(id, "stop"); }
+
+    std::string suspend(const std::string& id) override;
+
+    std::string resume(const std::string& id) override { return act(id, "start"); }
+
+    std::string remove(const std::string& id) override;
+    VmPower power(const std::string& id) override;
+    VmSource source(const std::string& id) override;
+    std::optional<std::vector<VmOther>> others(std::string* why) override;
+
     std::string snapshotsUnsupported() const override { return "snapshots on Proxmox are not supported yet"; }
+
     std::string picturesUnsupported() const override { return "Proxmox gives no pictures to an API token"; }
 
-    struct Id { int vmid = 0; std::string uuid; };
-    static std::optional<Id> idFrom(std::string_view text);   // "105/<uuid>"
-    static std::string idText(int vmid, const std::string &uuid);
-    static std::string uuidFrom(const std::string &smbios1);  // lower case; "" when there is none
-    static std::string macFrom(const std::string &net);       // of "virtio=BC:24:11:00:00:01,bridge=vmbr0"; "" when there is none
-    static std::string netValue(const std::string &model, const std::string &mac, const std::string &network);
-    static std::string modelFrom(const std::string &net);     // the card's kind; virtio when it is not one of Proxmox's
-    static std::int64_t diskBytes(const base::Json &config);   // its largest disk; -1 = not said
-    static VmPower powerFrom(const base::Json &current);
-    static bool validNetwork(std::string_view network);       // <bridge> | <bridge>:<vlan tag>
-    static bool validImage(std::string_view volume);          // <storage>:import/<file>.qcow2, .raw or .vmdk
+    struct Id
+    {
+        int vmid = 0;
+        std::string uuid;
+    };
+
+    static std::optional<Id> idFrom(std::string_view text); // "105/<uuid>"
+    static std::string idText(int vmid, const std::string& uuid);
+    static std::string uuidFrom(const std::string& smbios1); // lower case; "" when there is none
+    static std::string
+    macFrom(const std::string& net); // of "virtio=BC:24:11:00:00:01,bridge=vmbr0"; "" when there is none
+    static std::string netValue(const std::string& model, const std::string& mac, const std::string& network);
+    static std::string modelFrom(const std::string& net);    // the card's kind; virtio when it is not one of Proxmox's
+    static std::int64_t diskBytes(const base::Json& config); // its largest disk; -1 = not said
+    static VmPower powerFrom(const base::Json& current);
+    static bool validNetwork(std::string_view network); // <bridge> | <bridge>:<vlan tag>
+    static bool validImage(std::string_view volume);    // <storage>:import/<file>.qcow2, .raw or .vmdk
 
 private:
-    struct Place { std::string path, node, error; base::Json config; };   // path: /nodes/<node>/qemu/<vmid>
-    Place find(const std::string &id) const;
-    std::string act(const std::string &id, const std::string &verb, const ProxmoxApi::Form &form = {});
-    std::string finished(const ProxmoxApi::Reply &started, const std::string &what, int minutes) const;
+    struct Place
+    {
+        std::string path, node, error;
+        base::Json config;
+    }; // path: /nodes/<node>/qemu/<vmid>
+
+    Place find(const std::string& id) const;
+    std::string act(const std::string& id, const std::string& verb, const ProxmoxApi::Form& form = {});
+    std::string finished(const ProxmoxApi::Reply& started, const std::string& what, int minutes) const;
+
     std::string nodePath() const { return "/nodes/" + m_server.node; }
-    std::string nameTaken(const std::string &name) const;
-    std::string wrongArch(const std::string &arch) const;
-    ProxmoxApi::Form specForm(const VmCreate &c, const std::string &uuid) const;
-    VmCreated fromSpec(const VmCreate &c);
-    VmCreated fromTemplate(const VmCreate &c);
+
+    std::string nameTaken(const std::string& name) const;
+    std::string wrongArch(const std::string& arch) const;
+    ProxmoxApi::Form specForm(const VmCreate& c, const std::string& uuid) const;
+    VmCreated fromSpec(const VmCreate& c);
+    VmCreated fromTemplate(const VmCreate& c);
     // Where the original is: its path, or why it cannot be copied. A copy is made on the node its original is on.
-    std::string original(const VmCreate &c, std::string *path) const;
-    static bool goesOn(const std::string &why);   // Proxmox may still be at it
-    std::string notATemplate(const std::string &path) const;
-    std::string setCard(const std::string &path, const base::Json &config, const VmCreate &c) const;   // its one network card
-    std::string freeNumber(int *vmid) const;
+    std::string original(const VmCreate& c, std::string* path) const;
+    static bool goesOn(const std::string& why); // Proxmox may still be at it
+    std::string notATemplate(const std::string& path) const;
+    std::string setCard(const std::string& path, const base::Json& config,
+                        const VmCreate& c) const; // its one network card
+    std::string freeNumber(int* vmid) const;
     AgentConfig::Vms::Proxmox m_server;
     ProxmoxApi m_api;
     std::function<bool()> m_leave;

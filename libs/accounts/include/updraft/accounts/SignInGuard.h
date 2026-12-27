@@ -6,7 +6,8 @@
 #include <utility>
 #include <vector>
 
-namespace updraft::accounts {
+namespace updraft::accounts
+{
 
 // Slows password and code guessing without giving anyone a way to lock an owner's known devices out:
 //   - the address (an IPv6 /64): 20 tries, then one every 45 s, whatever names it tries; the /48 around it, which one
@@ -17,31 +18,39 @@ namespace updraft::accounts {
 //   - a device that signed in to this account before (it holds a random token) has 10 tries of its own that nobody else
 //     can use up, also behind an address shared with the attacker.
 // A try is taken before the work and given back when it succeeds, so parallel tries count too.
-class UPDRAFT_ACCOUNTS_EXPORT SignInGuard {
+class UPDRAFT_ACCOUNTS_EXPORT SignInGuard
+{
 public:
-    struct Who {
+    struct Who
+    {
         std::string account;   // the name as typed (normalised), known or not: the answer must not tell them apart
         std::string network;   // http::Peer::network
         std::string device;    // the hash of a device token that belongs to the account, else ""
         std::string site = {}; // http::Peer::site
     };
-    class UPDRAFT_ACCOUNTS_EXPORT Ticket {
+
+    class UPDRAFT_ACCOUNTS_EXPORT Ticket
+    {
     public:
         bool allowed = false;
-        std::chrono::seconds wait{0};   // when not
+        std::chrono::seconds wait{ 0 }; // when not
 
     private:
         friend class SignInGuard;
         std::vector<std::pair<std::string, RateLimiter::Rule>> m_taken;
     };
 
-    explicit SignInGuard(RateLimiter::Clock clock = {}) : m_limits(std::move(clock)) {}
-    Ticket password(const Who &who);
-    Ticket code(const Who &who);        // a six-digit code can be guessed: 10 tries, then one every 6 minutes
-    void succeeded(const Ticket &t);
+    explicit SignInGuard(RateLimiter::Clock clock = {})
+        : m_limits(std::move(clock))
+    {}
+
+    Ticket password(const Who& who);
+    Ticket code(const Who& who); // a six-digit code can be guessed: 10 tries, then one every 6 minutes
+    void succeeded(const Ticket& t);
 
 private:
-    bool take(Ticket *t, const std::string &key, const RateLimiter::Rule &rule);   // false: everything taken is given back
+    bool take(Ticket* t, const std::string& key,
+              const RateLimiter::Rule& rule); // false: everything taken is given back
     RateLimiter m_limits;
 };
 

@@ -21,61 +21,84 @@
 //
 // A code or a refresh token that comes a second time has been copied, so its grant ends. Of a company account the provider is asked again at each
 // refresh; when it says no, the grant ends. Used under the server's lock, the workers' last steps too.
-class ClientGrants {
+class ClientGrants
+{
 public:
     using Account = updraft::accounts::Account;
     using ClientGrant = updraft::accounts::ClientGrant;
     using FormFields = updraft::base::FormFields;
     static constexpr std::int64_t kCodeLife = 60;
 
-    struct Around {
-        updraft::accounts::AccountStore &store;
-        updraft::accounts::AccountAdmin &admin;
-        std::function<updraft::accounts::SsoSignIn *()> company;       // null without one
-        std::function<bool(const Account &)> passwordAllowed;
-        std::function<std::string(const Account &)> owes;
+    struct Around
+    {
+        updraft::accounts::AccountStore& store;
+        updraft::accounts::AccountAdmin& admin;
+        std::function<updraft::accounts::SsoSignIn*()> company; // null without one
+        std::function<bool(const Account&)> passwordAllowed;
+        std::function<std::string(const Account&)> owes;
         std::function<std::int64_t()> now;
     };
+
     explicit ClientGrants(Around around);
 
-    struct Asked {
-        std::string client, name, backTo, redirect, challenge;         // as ClientGrant, and what the code is tied to
+    struct Asked
+    {
+        std::string client, name, backTo, redirect, challenge; // as ClientGrant, and what the code is tied to
         std::set<updraft::accounts::KeyScope> scopes;
-        bool refreshes = false;                                        // the program can use a refresh token
+        bool refreshes = false; // the program can use a refresh token
     };
-    struct Allowed { std::string code, problem; };
+
+    struct Allowed
+    {
+        std::string code, problem;
+    };
+
     // `s`: the sign-in it goes by, which is over with this. `provider`: the company's refresh token, "" = none.
-    Allowed allow(const Account &a, const updraft::accounts::Session &s, const std::string &provider, const Asked &asked, const std::string &address);
+    Allowed allow(const Account& a, const updraft::accounts::Session& s, const std::string& provider,
+                  const Asked& asked, const std::string& address);
 
-    struct From { std::string address, network; };
-    struct Answer { int status = 200; updraft::base::Json body; };
-    void token(const FormFields &f, const From &from, const std::string &resource, std::function<void(Answer)> done);
-    void revoke(const FormFields &f, const From &from);
-    std::optional<std::pair<ClientGrant, Account>> holder(const std::string &access) const;
+    struct From
+    {
+        std::string address, network;
+    };
 
-    const updraft::accounts::ClientGrantStore &store() const { return m_grants; }
+    struct Answer
+    {
+        int status = 200;
+        updraft::base::Json body;
+    };
+
+    void token(const FormFields& f, const From& from, const std::string& resource, std::function<void(Answer)> done);
+    void revoke(const FormFields& f, const From& from);
+    std::optional<std::pair<ClientGrant, Account>> holder(const std::string& access) const;
+
+    const updraft::accounts::ClientGrantStore& store() const { return m_grants; }
 
 private:
     using Json = updraft::base::Json;
     using Done = std::function<void(Answer)>;
-    struct Code {
+
+    struct Code
+    {
         std::string grant, client, redirect, challenge;
-        std::int64_t until = 0, confirmed = 0;                         // confirmed: how long the sign-in behind it stands; 0 = no limit
+        std::int64_t until = 0, confirmed = 0; // confirmed: how long the sign-in behind it stands; 0 = no limit
         bool refreshes = false, used = false;
     };
-    static Answer refused(const char *error, const std::string &why, int status = 400);
-    std::optional<Account> accountOf(const ClientGrant &g) const;     // who may still use it
-    void redeem(const FormFields &f, const From &from, const Done &done);
-    void refresh(const FormFields &f, const From &from, const Done &done);
-    void askCompany(const ClientGrant &g, const Account &a, const std::string &token, const From &from, const Done &done);
+
+    static Answer refused(const char* error, const std::string& why, int status = 400);
+    std::optional<Account> accountOf(const ClientGrant& g) const; // who may still use it
+    void redeem(const FormFields& f, const From& from, const Done& done);
+    void refresh(const FormFields& f, const From& from, const Done& done);
+    void askCompany(const ClientGrant& g, const Account& a, const std::string& token, const From& from,
+                    const Done& done);
     // `provider`: the company's refresh token as it is now. `confirmed`: as in Code.
-    Answer issue(ClientGrant g, const std::string &refresh, const std::string &provider, std::int64_t confirmed);
-    void end(const ClientGrant &g, const std::string &who, const std::string &why, const From &from);
-    static std::string sealed(const std::string &provider, const std::string &under, const std::string &account);
-    static std::string opened(const std::string &sealed, const std::string &under, const std::string &account);
+    Answer issue(ClientGrant g, const std::string& refresh, const std::string& provider, std::int64_t confirmed);
+    void end(const ClientGrant& g, const std::string& who, const std::string& why, const From& from);
+    static std::string sealed(const std::string& provider, const std::string& under, const std::string& account);
+    static std::string opened(const std::string& sealed, const std::string& under, const std::string& account);
 
     Around m_around;
     updraft::accounts::ClientGrantStore m_grants;
-    std::map<std::string, Code> m_codes;                               // by hash
-    std::set<std::string> m_renewing;                                  // grants whose provider is being asked
+    std::map<std::string, Code> m_codes; // by hash
+    std::set<std::string> m_renewing;    // grants whose provider is being asked
 };

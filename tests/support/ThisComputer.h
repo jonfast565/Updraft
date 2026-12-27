@@ -6,17 +6,22 @@
 #include <memory>
 #include <string>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class ThisComputer {
+class ThisComputer
+{
 public:
     ThisComputer() { forget(); }
-    explicit ThisComputer(const TestFleet &fleet) { know(fleet); }
-    ~ThisComputer() { forget(); }
-    ThisComputer(const ThisComputer &) = delete;
-    ThisComputer &operator=(const ThisComputer &) = delete;
 
-    static void know(const TestFleet &fleet)
+    explicit ThisComputer(const TestFleet& fleet) { know(fleet); }
+
+    ~ThisComputer() { forget(); }
+
+    ThisComputer(const ThisComputer&) = delete;
+    ThisComputer& operator=(const ThisComputer&) = delete;
+
+    static void know(const TestFleet& fleet)
     {
         auto known = std::make_unique<keys::KnownFleet>(std::string());
         std::string why;
@@ -24,6 +29,7 @@ public:
         REQUIRE_MESSAGE(known->take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Changed, why);
         keys::KnownFleet::use(std::move(known));
     }
+
     static void forget() { keys::KnownFleet::use(std::make_unique<keys::KnownFleet>(std::string())); }
 };
 

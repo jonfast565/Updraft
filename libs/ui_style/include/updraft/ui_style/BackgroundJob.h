@@ -8,36 +8,54 @@
 #include <functional>
 #include <thread>
 
-namespace updraft::ui_style {
+namespace updraft::ui_style
+{
 
 // One piece of slow work at a time, off the window's thread. Going away stops it and waits for that.
-class UPDRAFT_UI_STYLE_EXPORT BackgroundJob : public QObject {
+class UPDRAFT_UI_STYLE_EXPORT BackgroundJob : public QObject
+{
     Q_OBJECT
 public:
-    explicit BackgroundJob(QObject *parent = nullptr) : QObject(parent) {}
+    explicit BackgroundJob(QObject* parent = nullptr)
+        : QObject(parent)
+    {}
+
     ~BackgroundJob() override;
 
     // Runs `work` on another thread, then what it returned here, unless it was cancelled meanwhile. False while one is running.
     bool start(std::function<std::function<void()>()> work);
-    void cancel() { State was = State::Free; m_state.compare_exchange_strong(was, State::Cancelled); }
+
+    void cancel()
+    {
+        State was = State::Free;
+        m_state.compare_exchange_strong(was, State::Cancelled);
+    }
+
     bool running() const { return m_running; }
+
     // For `work` to use, from its thread.
     bool cancelled() const { return m_state == State::Cancelled; }
+
     // From here on it can't be taken back, so cancel() does nothing. False when it was cancelled before.
     bool commit();
-    void say(const QString &step);
+    void say(const QString& step);
 
 signals:
-    void step(const QString &what);
+    void step(const QString& what);
     void committed();
     void finished();
 
 private:
-    void done(const std::function<void()> &then);
+    void done(const std::function<void()>& then);
 
     std::thread m_thread;
-    enum class State { Free, Cancelled, Committed };
-    std::atomic<State> m_state{State::Free};
+    enum class State
+    {
+        Free,
+        Cancelled,
+        Committed
+    };
+    std::atomic<State> m_state{ State::Free };
     bool m_running = false;
 };
 

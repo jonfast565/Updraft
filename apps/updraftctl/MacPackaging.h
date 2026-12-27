@@ -7,9 +7,10 @@
 //   macapp PKG.upkg -o Acme.app   a signable app bundle: the wizard as its executable, the package as a resource
 //   dmg    Acme.app -o Acme.dmg   a compressed disk image with the app and an Applications link
 //   pkg    Acme.app -o Acme.pkg   an Installer package (MDM, admins) that runs the app silently after copying it
-class MacPackaging {
+class MacPackaging
+{
 public:
-    static int app(const std::vector<std::string> &args);
-    static int dmg(const std::vector<std::string> &args);
-    static int pkg(const std::vector<std::string> &args);
+    static int app(const std::vector<std::string>& args);
+    static int dmg(const std::vector<std::string>& args);
+    static int pkg(const std::vector<std::string>& args);
 };

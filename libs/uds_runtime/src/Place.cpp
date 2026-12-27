@@ -17,95 +17,162 @@
 #include <unistd.h>
 #endif
 
-namespace updraft::uds {
+namespace updraft::uds
+{
 
 using base::Fs;
 using base::Text;
 
-namespace {
-std::atomic<bool> forced{false};
+namespace
+{
+
+std::atomic<bool> forced{ false };
+
 }
 
-void Place::guardForTests(bool on) { forced = on; }
+void Place::guardForTests(bool on)
+{
+    forced = on;
+}
 
 #ifdef _WIN32
 
 bool Place::guarded()
 {
-    if (forced) return true;
-    static const bool elevated = [] {
+    if (forced)
+    {
+        return true;
+    }
+
+    static const bool elevated = []
+    {
         BYTE sid[SECURITY_MAX_SID_SIZE];
         DWORD n = sizeof sid;
         BOOL member = FALSE;
-        return CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &n) && CheckTokenMembership(nullptr, sid, &member) && member;
+        return CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &n) &&
+               CheckTokenMembership(nullptr, sid, &member) && member;
     }();
     return elevated;
 }
 
-std::string Place::refusal(const std::string &path)
+std::string Place::refusal(const std::string& path)
 {
-    if (!guarded()) return {};
+    if (!guarded())
+    {
+        return {};
+    }
+
     const std::string full = Fs::absolutePath(path);
-    for (std::size_t at = full.find('/', 3); ; at = full.find('/', at + 1)) {
+    for (std::size_t at = full.find('/', 3);; at = full.find('/', at + 1))
+    {
         const std::string part = full.substr(0, at);
         WIN32_FIND_DATAW d;
         const HANDLE h = FindFirstFileW(Fs::path(part).make_preferred().c_str(), &d);
-        if (h == INVALID_HANDLE_VALUE) return {};   // nothing there, so nothing below it either
+
+        if (h == INVALID_HANDLE_VALUE)
+        {
+            return {}; // nothing there, so nothing below it either
+        }
+
         FindClose(h);
+
         // junctions and links; a file kept in the cloud is a reparse point too, but leads nowhere else
-        const bool leads = (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(d.dwReserved0);
+        const bool leads =
+            (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(d.dwReserved0);
         const std::string in = part.substr(0, part.rfind('/') + 1);
-        if (leads && !base::TrustedPath::isTrusted(in, nullptr)) return part + " is a link in a folder that other people can change";
-        if (at == std::string::npos) return {};
+        if (leads && !base::TrustedPath::isTrusted(in, nullptr))
+        {
+            return part + " is a link in a folder that other people can change";
+        }
+
+        if (at == std::string::npos)
+        {
+            return {};
+        }
     }
 }
 
 #else
 
-namespace {
+namespace
+{
 
 constexpr int kFolder = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
 
-std::string errnoText() { return std::strerror(errno); }
+std::string errnoText()
+{
+    return std::strerror(errno);
+}
 
-std::string linkText(int folder, const char *name)
+std::string linkText(int folder, const char* name)
 {
     std::string buf(4096, '\0');
     const ssize_t n = ::readlinkat(folder, name, buf.data(), buf.size());
     return n > 0 ? buf.substr(0, std::size_t(n)) : std::string();
 }
 
-std::deque<std::string> partsOf(const std::string &path)
+std::deque<std::string> partsOf(const std::string& path)
 {
     std::deque<std::string> parts;
-    for (const std::string &p : Text::split(path, '/'))
-        if (!p.empty() && p != ".") parts.push_back(p);
+
+    for (const std::string& p : Text::split(path, '/'))
+    {
+        if (!p.empty() && p != ".")
+        {
+            parts.push_back(p);
+        }
+    }
+
     return parts;
 }
 
 } // namespace
 
-bool Place::guarded() { return forced || ::geteuid() == 0; }
-
-bool Place::rootOnly(const struct stat &st) { return st.st_uid == 0 && !(st.st_mode & (S_IWGRP | S_IWOTH)); }
-
-int Place::copiedMode(const struct stat &st) { return int(st.st_mode & (guarded() && st.st_uid != 0 ? 0777 : 07777)); }
-
-Place::Place(const std::string &path, Missing folders, LastLink last) : m_folder(AT_FDCWD), m_name(path), m_path(path)
+bool Place::guarded()
 {
-    if (guarded()) { walk(Fs::absolutePath(path), folders, last); return; }
-    if (folders == Missing::Create) {
+    return forced || ::geteuid() == 0;
+}
+
+bool Place::rootOnly(const struct stat& st)
+{
+    return st.st_uid == 0 && !(st.st_mode & (S_IWGRP | S_IWOTH));
+}
+
+int Place::copiedMode(const struct stat& st)
+{
+    return int(st.st_mode & (guarded() && st.st_uid != 0 ? 0777 : 07777));
+}
+
+Place::Place(const std::string& path, Missing folders, LastLink last)
+    : m_folder(AT_FDCWD),
+      m_name(path),
+      m_path(path)
+{
+    if (guarded())
+    {
+        walk(Fs::absolutePath(path), folders, last);
+        return;
+    }
+
+    if (folders == Missing::Create)
+    {
         const std::size_t slash = path.rfind('/');
-        if (slash != std::string::npos && slash > 0 && !Fs::makeDirs(path.substr(0, slash))) fail("cannot create directory " + path.substr(0, slash));
+        if (slash != std::string::npos && slash > 0 && !Fs::makeDirs(path.substr(0, slash)))
+        {
+            fail("cannot create directory " + path.substr(0, slash));
+        }
     }
 }
 
 Place::~Place()
 {
-    if (m_folder >= 0) ::close(m_folder);
+    if (m_folder >= 0)
+    {
+        ::close(m_folder);
+    }
 }
 
-bool Place::fail(const std::string &why)
+bool Place::fail(const std::string& why)
 {
     m_why = why;
     return false;
@@ -113,96 +180,180 @@ bool Place::fail(const std::string &why)
 
 void Place::enter(int fd)
 {
-    if (m_folder >= 0) ::close(m_folder);
+    if (m_folder >= 0)
+    {
+        ::close(m_folder);
+    }
+
     m_folder = fd;
     struct stat st{};
     m_open = ::fstat(fd, &st) != 0 || !rootOnly(st);
 }
 
 // Root's link where nobody else could have put it. In a sticky folder (/tmp) others can't replace what root owns.
-bool Place::mayFollow(const struct stat &link) const
+bool Place::mayFollow(const struct stat& link) const
 {
     struct stat in{};
-    if (link.st_uid != 0 || ::fstat(m_folder, &in) != 0 || in.st_uid != 0) return false;
+
+    if (link.st_uid != 0 || ::fstat(m_folder, &in) != 0 || in.st_uid != 0)
+    {
+        return false;
+    }
+
     return rootOnly(in) || (in.st_mode & S_ISVTX);
 }
 
-bool Place::step(const std::string &part, Missing folders)
+bool Place::step(const std::string& part, Missing folders)
 {
     int fd = ::openat(m_folder, part.c_str(), kFolder | O_NOFOLLOW);
-    if (fd < 0 && errno == ENOENT && folders == Missing::Create) {
-        if (::mkdirat(m_folder, part.c_str(), 0777) != 0 && errno != EEXIST) return fail("cannot create " + part + " for " + m_path + ": " + errnoText());
+
+    if (fd < 0 && errno == ENOENT && folders == Missing::Create)
+    {
+        if (::mkdirat(m_folder, part.c_str(), 0777) != 0 && errno != EEXIST)
+        {
+            return fail("cannot create " + part + " for " + m_path + ": " + errnoText());
+        }
+
         fd = ::openat(m_folder, part.c_str(), kFolder | O_NOFOLLOW);
     }
-    if (fd < 0) return fail(m_path + ": " + part + ": " + errnoText());
+
+    if (fd < 0)
+    {
+        return fail(m_path + ": " + part + ": " + errnoText());
+    }
+
     enter(fd);
     return true;
 }
 
-bool Place::walk(const std::string &path, Missing folders, LastLink last)
+bool Place::walk(const std::string& path, Missing folders, LastLink last)
 {
     std::deque<std::string> parts = partsOf(path);
     m_name = parts.empty() ? "." : std::string();
     const int root = ::open("/", kFolder);
-    if (root < 0) return fail("cannot open /: " + errnoText());
+
+    if (root < 0)
+    {
+        return fail("cannot open /: " + errnoText());
+    }
+
     enter(root);
+
     int links = 0;
-    while (!parts.empty()) {
+    while (!parts.empty())
+    {
         const std::string part = parts.front();
         parts.pop_front();
+
         struct stat st{};
         const bool there = ::fstatat(m_folder, part.c_str(), &st, AT_SYMLINK_NOFOLLOW) == 0;
-        if (there && S_ISLNK(st.st_mode) && (!parts.empty() || last == LastLink::Follow)) {
-            if (!mayFollow(st)) return fail(m_path + ": " + part + " is a link that somebody other than root can change; refusing to follow it");
-            if (++links > 40) return fail(m_path + " has too many links");
+        if (there && S_ISLNK(st.st_mode) && (!parts.empty() || last == LastLink::Follow))
+        {
+            if (!mayFollow(st))
+            {
+                return fail(m_path + ": " + part +
+                            " is a link that somebody other than root can change; refusing to follow it");
+            }
+
+            if (++links > 40)
+            {
+                return fail(m_path + " has too many links");
+            }
+
             const std::string to = linkText(m_folder, part.c_str());
-            if (to.empty()) return fail(m_path + ": cannot read the link " + part);
+
+            if (to.empty())
+            {
+                return fail(m_path + ": cannot read the link " + part);
+            }
+
             const std::deque<std::string> more = partsOf(to);
             parts.insert(parts.begin(), more.begin(), more.end());
-            if (to.front() == '/') enter(::open("/", kFolder));
+
+            if (to.front() == '/')
+            {
+                enter(::open("/", kFolder));
+            }
+
             continue;
         }
-        if (parts.empty() && part != "..") { m_name = part; return true; }
-        if (!step(part, folders)) return false;
+
+        if (parts.empty() && part != "..")
+        {
+            m_name = part;
+            return true;
+        }
+
+        if (!step(part, folders))
+        {
+            return false;
+        }
     }
+
     m_name = ".";
     return true;
 }
 
-bool Place::look(struct stat *st) const { return ok() && ::fstatat(m_folder, name(), st, AT_SYMLINK_NOFOLLOW) == 0; }
+bool Place::look(struct stat* st) const
+{
+    return ok() && ::fstatat(m_folder, name(), st, AT_SYMLINK_NOFOLLOW) == 0;
+}
 
 int Place::openRead() const
 {
-    if (!ok()) { errno = ELOOP; return -1; }
+    if (!ok())
+    {
+        errno = ELOOP;
+        return -1;
+    }
+
     return ::openat(m_folder, name(), O_RDONLY | O_CLOEXEC | (guarded() ? O_NOFOLLOW | O_NONBLOCK : 0));
 }
 
-int Place::openFolder(const std::string &path)
+int Place::openFolder(const std::string& path)
 {
     const Place p(path);
     return p.ok() ? ::openat(p.folder(), p.name(), kFolder | (guarded() ? O_NOFOLLOW : 0)) : -1;
 }
 
-bool Place::makeFolder(const std::string &path, std::string *why)
+bool Place::makeFolder(const std::string& path, std::string* why)
 {
     // a name below it, so that it counts as one of the folders on the way
     const Place p(path + "/.x", Missing::Create);
-    if (!p.ok() && why) *why = p.why();
+
+    if (!p.ok() && why)
+    {
+        *why = p.why();
+    }
+
     return p.ok();
 }
 
-std::vector<std::string> Place::list(const std::string &path, bool *ok)
+std::vector<std::string> Place::list(const std::string& path, bool* ok)
 {
     std::vector<std::string> names;
     const int fd = openFolder(path);
-    DIR *d = fd < 0 ? nullptr : ::fdopendir(fd);
+    DIR* d = fd < 0 ? nullptr : ::fdopendir(fd);
     *ok = d != nullptr;
-    if (!d) {
-        if (fd >= 0) ::close(fd);
+
+    if (!d)
+    {
+        if (fd >= 0)
+        {
+            ::close(fd);
+        }
+
         return names;
     }
-    while (const dirent *e = ::readdir(d))
-        if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0) names.emplace_back(e->d_name);
+
+    while (const dirent* e = ::readdir(d))
+    {
+        if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0)
+        {
+            names.emplace_back(e->d_name);
+        }
+    }
+
     ::closedir(d);
     return names;
 }

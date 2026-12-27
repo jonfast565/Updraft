@@ -22,34 +22,46 @@
 // changes them (accounts::Access::Approving), unlike tags, and /admin/tags leaves them alone. `loose` are tags that look like a value but
 // are none: whoever makes the category decides whether they are taken over. `revision` is that of the list that was changed: somebody else's
 // change is not lost. Used under the server's lock.
-class MachineSorting {
+class MachineSorting
+{
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Answer = ServerApprover::Answer;
 
-    MachineSorting(updraft::db::Database &db, AuditLog &audit) : m_db(db), m_audit(audit) {}
-    static bool createTables(updraft::db::Database &db);
-    static updraft::fleet::MachineCategories categories(updraft::db::Database &db);
-    static updraft::fleet::SmartGroups groups(updraft::db::Database &db);
+    MachineSorting(updraft::db::Database& db, AuditLog& audit)
+        : m_db(db),
+          m_audit(audit)
+    {}
 
-    static bool owns(const std::string &path);
+    static bool createTables(updraft::db::Database& db);
+    static updraft::fleet::MachineCategories categories(updraft::db::Database& db);
+    static updraft::fleet::SmartGroups groups(updraft::db::Database& db);
+
+    static bool owns(const std::string& path);
     // `known`: the machines the server has heard of. `signs`: whoever asks may cause a signature of the server; without that, a smart group that
     // decides who gets which software stays as it is (Assignments::steering).
-    Answer handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, const std::set<std::string> &known, const MayApprove &approves, TimePoint now) const;
+    Answer handle(const std::string& method, const std::string& path, const Json& body, const std::string& who,
+                  const std::set<std::string>& known, const MayApprove& approves, TimePoint now) const;
 
 private:
-    struct Kept { Json list; std::string revision; };
-    static Kept kept(updraft::db::Database &db, const std::string &name);   // null: nobody changed it yet
-    Answer save(const std::string &name, const Json &list, const Json &revision, const std::string &who, TimePoint now) const;
-    Answer showCategories() const;
-    Answer changeCategories(const Json &body, const std::string &who, TimePoint now) const;
-    Answer setValues(const Json &body, const std::string &who, const std::set<std::string> &known, TimePoint now) const;
-    Answer showGroups() const;
-    Answer changeGroups(const Json &body, const std::string &who, const MayApprove &approves, TimePoint now) const;
-    // Why the categories can't become `next` while machines are as they are, "" = they can.
-    std::string inTheWay(const updraft::fleet::MachineCategories &next) const;
+    struct Kept
+    {
+        Json list;
+        std::string revision;
+    };
 
-    updraft::db::Database &m_db;
-    AuditLog &m_audit;
+    static Kept kept(updraft::db::Database& db, const std::string& name); // null: nobody changed it yet
+    Answer save(const std::string& name, const Json& list, const Json& revision, const std::string& who,
+                TimePoint now) const;
+    Answer showCategories() const;
+    Answer changeCategories(const Json& body, const std::string& who, TimePoint now) const;
+    Answer setValues(const Json& body, const std::string& who, const std::set<std::string>& known, TimePoint now) const;
+    Answer showGroups() const;
+    Answer changeGroups(const Json& body, const std::string& who, const MayApprove& approves, TimePoint now) const;
+    // Why the categories can't become `next` while machines are as they are, "" = they can.
+    std::string inTheWay(const updraft::fleet::MachineCategories& next) const;
+
+    updraft::db::Database& m_db;
+    AuditLog& m_audit;
 };

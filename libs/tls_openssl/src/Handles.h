@@ -9,14 +9,23 @@
 #include <memory>
 #include <string>
 
-namespace updraft::tls {
+namespace updraft::tls
+{
 
 // Owning handles for the OpenSSL objects the adapter makes: freed with the right call, never by hand.
-class Handles {
+class Handles
+{
 public:
-    template<auto Free> struct Deleter {
-        template<class T> void operator()(T *p) const { Free(p); }
+    template <auto Free>
+    struct Deleter
+    {
+        template <class T>
+        void operator()(T* p) const
+        {
+            Free(p);
+        }
     };
+
     using Ctx = std::unique_ptr<SSL_CTX, Deleter<SSL_CTX_free>>;
     using Ssl = std::unique_ptr<SSL, Deleter<SSL_free>>;
     using Key = std::unique_ptr<EVP_PKEY, Deleter<EVP_PKEY_free>>;
@@ -25,11 +34,16 @@ public:
     using Ext = std::unique_ptr<X509_EXTENSION, Deleter<X509_EXTENSION_free>>;
 
     // The oldest queued OpenSSL error as text (the queue is then cleared), or `fallback`.
-    static std::string lastError(const char *fallback)
+    static std::string lastError(const char* fallback)
     {
         const unsigned long e = ERR_get_error();
         ERR_clear_error();
-        if (!e) return fallback;
+
+        if (!e)
+        {
+            return fallback;
+        }
+
         char buf[256];
         ERR_error_string_n(e, buf, sizeof buf);
         return buf;

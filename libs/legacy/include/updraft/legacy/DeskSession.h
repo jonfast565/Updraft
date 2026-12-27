@@ -12,67 +12,112 @@
 #include <functional>
 #include <string>
 
-namespace updraft::legacy {
+namespace updraft::legacy
+{
 
 // The machine's side of one session, as desk::HostSession is it for the agent: the same messages, limits and ends, but in one thread and
 // with time passed in (milliseconds of Screen::milliseconds). It does nothing by itself.
-class UPDRAFT_LEGACY_EXPORT DeskSession {
+class UPDRAFT_LEGACY_EXPORT DeskSession
+{
 public:
-    struct Options {
+    struct Options
+    {
         bool control = false;
         int maxFps = 60;
         std::uint64_t longest = 60 * 60 * 1000, joinWithin = 2 * 60 * 1000, quietRelease = 4000, quietEnd = 12000;
     };
-    struct Line {
-        std::function<void(std::string record)> send;
-        std::function<std::size_t()> waiting;      // bytes the other side did not take yet
-    };
-    DeskSession(Screen &screen, const Options &options, sealed::SecureChannel channel, std::uint64_t now, Line line)
-        : m_screen(screen), m_opt(options), m_channel(std::move(channel)), m_tiles(screen), m_line(std::move(line)), m_began(now) {}
-    ~DeskSession() { release(); }
-    DeskSession(const DeskSession &) = delete;
-    DeskSession &operator=(const DeskSession &) = delete;
 
-    void received(const std::string &record, std::uint64_t now);
-    void tick(std::uint64_t now);                  // the limits, the screen's state and the person's End; also while a request waits
+    struct Line
+    {
+        std::function<void(std::string record)> send;
+        std::function<std::size_t()> waiting; // bytes the other side did not take yet
+    };
+
+    DeskSession(Screen& screen, const Options& options, sealed::SecureChannel channel, std::uint64_t now, Line line)
+        : m_screen(screen),
+          m_opt(options),
+          m_channel(std::move(channel)),
+          m_tiles(screen),
+          m_line(std::move(line)),
+          m_began(now)
+    {}
+
+    ~DeskSession() { release(); }
+
+    DeskSession(const DeskSession&) = delete;
+    DeskSession& operator=(const DeskSession&) = delete;
+
+    void received(const std::string& record, std::uint64_t now);
+    void tick(std::uint64_t now); // the limits, the screen's state and the person's End; also while a request waits
     // Sends what changed, if the viewer has taken what was sent before. `reading`: milliseconds for looking at the screen. `most`: bytes, about.
     void draw(std::uint64_t now, int reading = kReading, std::size_t most = kPacket);
-    void end(const std::string &reason);           // the first reason stands; everything held is let go at once
-    void finish(std::uint64_t now);                // tells the viewer why
+    void end(const std::string& reason); // the first reason stands; everything held is let go at once
+    void finish(std::uint64_t now);      // tells the viewer why
 
-    static constexpr int kReading = 120;           // then input has its turn
-    static constexpr std::size_t kPacket = 32 * 1024;      // of a picture: more goes with the next
+    static constexpr int kReading = 120;              // then input has its turn
+    static constexpr std::size_t kPacket = 32 * 1024; // of a picture: more goes with the next
 
     bool over() const { return !m_reason.empty(); }
+
     bool live() const { return m_live; }
-    const std::string &reason() const { return m_reason; }
-    std::uint64_t left(std::uint64_t now) const;   // milliseconds
+
+    const std::string& reason() const { return m_reason; }
+
+    std::uint64_t left(std::uint64_t now) const; // milliseconds
     fleet::DeskEnding::Counts counts(std::uint64_t now) const;
 
 private:
     using M = desk::Messages;
-    static constexpr std::size_t kFrames = 3;                  // on their way
-    void on(const M::Ready &m);
-    void on(const desk::InputEvent &e);
-    void on(const M::Ack &m);
-    void on(const M::NeedKey &) { m_key = true; }
-    void on(const M::Select &m) { if (m.display == 0) m_welcome = true; }
-    void on(const M::Ping &m) { if (m_line.waiting() < kPacket) send(M::Pong{m.stamp}); }   // who asks without reading gets no answer
-    void on(const M::PlayMacro &) { notice("macros-off"); }
-    void on(const M::StopMacro &) {}
-    void on(const M::Hold &) { cannotHold(); }
-    void on(const M::Bye &) { end("ended-by-viewer"); }
-    template <class Other> void on(const Other &) { end("protocol"); }   // what only a machine says
+    static constexpr std::size_t kFrames = 3; // on their way
+    void on(const M::Ready& m);
+    void on(const desk::InputEvent& e);
+    void on(const M::Ack& m);
 
-    void send(const desk::Wire::Any &m) { m_line.send(m_channel.seal(desk::Wire::encode(m))); }
-    bool look();                                   // false: it is over, the screen can't be shown now
-    void cannotHold();                             // the person's own input
-    void notice(const char *code);                 // once
+    void on(const M::NeedKey&) { m_key = true; }
+
+    void on(const M::Select& m)
+    {
+        if (m.display == 0)
+        {
+            m_welcome = true;
+        }
+    }
+
+    void on(const M::Ping& m)
+    {
+        if (m_line.waiting() < kPacket)
+        {
+            send(M::Pong
+            {
+                m.stamp
+            });
+        }
+    } // who asks without reading gets no answer
+
+    void on(const M::PlayMacro&) { notice("macros-off"); }
+
+    void on(const M::StopMacro&) {}
+
+    void on(const M::Hold&) { cannotHold(); }
+
+    void on(const M::Bye&) { end("ended-by-viewer"); }
+
+    template <class Other>
+    void on(const Other&)
+    {
+        end("protocol");
+    } // what only a machine says
+
+    void send(const desk::Wire::Any& m) { m_line.send(m_channel.seal(desk::Wire::encode(m))); }
+
+    bool look();                   // false: it is over, the screen can't be shown now
+    void cannotHold();             // the person's own input
+    void notice(const char* code); // once
     void welcome(std::uint64_t now);
     void picture(std::string data, bool key, std::uint64_t now);
     void release();
 
-    Screen &m_screen;
+    Screen& m_screen;
     Options m_opt;
     sealed::SecureChannel m_channel;
     ScreenTiles m_tiles;

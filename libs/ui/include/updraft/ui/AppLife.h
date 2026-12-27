@@ -6,20 +6,24 @@
 
 #include <functional>
 
-namespace updraft::ui {
+namespace updraft::ui
+{
 
 // The app lives in the tray, so closing its window leaves it running. Without a tray nobody could find it again: then it
 // quits with its window, once nothing it is needed for is under way.
-class UPDRAFT_UI_EXPORT AppLife : public QObject {
+class UPDRAFT_UI_EXPORT AppLife : public QObject
+{
     Q_OBJECT
 public:
-    struct Facts {
-        std::function<bool()> reachable;   // a tray icon is there, or may still appear
-        std::function<bool()> needed;      // an install in this process, somebody sharing the screen
+    struct Facts
+    {
+        std::function<bool()> reachable; // a tray icon is there, or may still appear
+        std::function<bool()> needed;    // an install in this process, somebody sharing the screen
     };
-    AppLife(Facts facts, int everyMs = 2000, QObject *parent = nullptr);
+
+    AppLife(Facts facts, int everyMs = 2000, QObject* parent = nullptr);
     static bool windowOpen();
-    void check();     // after the window was closed; looks again until it is settled
+    void check(); // after the window was closed; looks again until it is settled
 
 signals:
     void quit();

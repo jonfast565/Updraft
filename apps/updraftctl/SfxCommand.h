@@ -3,7 +3,8 @@
 #include <vector>
 
 // updraftctl sfx FILE.upkg -o INSTALLER: one file, the setup stub with the package (and its signature) appended.
-class SfxCommand {
+class SfxCommand
+{
 public:
-    static int run(const std::vector<std::string> &args);
+    static int run(const std::vector<std::string>& args);
 };

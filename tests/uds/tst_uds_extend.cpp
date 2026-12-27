@@ -15,7 +15,8 @@ using namespace updraft::uds;
 
 // The runtime is open for extension: new ops, undo kinds, env backends and uninstall replayers register
 // themselves; none of these tests touch engine code.
-class TstUdsExtend {
+class TstUdsExtend
+{
 public:
     void platformUndoKinds()
     {
@@ -25,26 +26,34 @@ public:
 #ifndef _WIN32
         // os_cmd: every command runs; the failures are reported together
         Json cmds = Json::Array{};
-        cmds.push(Json(Json::Array{"/usr/bin/true"}));
-        cmds.push(Json(Json::Array{"/usr/bin/false"}));
-        cmds.push(Json(Json::Array{"/bin/sh", "-c", "touch '" + root + "/ran'"}));
+        cmds.push(Json(Json::Array{ "/usr/bin/true" }));
+        cmds.push(Json(Json::Array{ "/usr/bin/false" }));
+        cmds.push(Json(Json::Array{ "/bin/sh", "-c", "touch '" + root + "/ran'" }));
         const std::string why = Undo::apply(Json().set("k", "os_cmd").set("cmds", cmds));
         REQUIRE_MESSAGE(why.find("/usr/bin/false") != std::string::npos, why.c_str());
         REQUIRE(::updraft::test::File::exists(dir.filePath("ran")));
 #endif
         // ls_default in a sandbox: the stand-in gets the previous app back, keyed by the lower-cased extension
-        UPDRAFT_COMPARE(Undo::apply(Json().set("k", "ls_default").set("root", root).set("ext", ".ÄCME").set("bundle", "com.example.viewer")), std::string());
+        UPDRAFT_COMPARE(Undo::apply(Json()
+                                        .set("k", "ls_default")
+                                        .set("root", root)
+                                        .set("ext", ".ÄCME")
+                                        .set("bundle", "com.example.viewer")),
+                        std::string());
         const auto ls = Json::parse(updraft::test::readAll(dir.filePath("launchservices.json")));
         REQUIRE(ls);
         UPDRAFT_COMPARE((*ls)["defaults"][".äcme"].asString(), std::string("com.example.viewer"));
         // a damaged stand-in is refused and left as it is
         REQUIRE(updraft::test::writeFile(dir.filePath("launchservices.json"), "{oops"));
-        REQUIRE(!Undo::apply(Json().set("k", "ls_default").set("root", root).set("ext", ".x").set("bundle", "b")).empty());
+        REQUIRE(
+            !Undo::apply(Json().set("k", "ls_default").set("root", root).set("ext", ".x").set("bundle", "b")).empty());
         UPDRAFT_COMPARE(updraft::test::readAll(dir.filePath("launchservices.json")), std::string("{oops"));
         // service_remove in a sandbox deletes the service's registry tree
         std::string err;
-        REQUIRE(Registry::open(root, &err)->set("HKLM\\SYSTEM\\CurrentControlSet\\Services\\Acme", "Start", {"dword", "2"}, &err));
-        UPDRAFT_COMPARE(Undo::apply(Json().set("k", "service_remove").set("root", root).set("name", "Acme")), std::string());
+        REQUIRE(Registry::open(root, &err)
+                    ->set("HKLM\\SYSTEM\\CurrentControlSet\\Services\\Acme", "Start", { "dword", "2" }, &err));
+        UPDRAFT_COMPARE(Undo::apply(Json().set("k", "service_remove").set("root", root).set("name", "Acme")),
+                        std::string());
         REQUIRE(!Registry::open(root, &err)->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\Acme"));
     }
 
@@ -69,7 +78,8 @@ public:
 
     void builtinRegistryCoversEveryDeclaredOp()
     {
-        REQUIRE_MESSAGE(Interpreter::missingImplementations().empty(), (::updraft::base::Text::join(Interpreter::missingImplementations(), ",")).c_str());
+        REQUIRE_MESSAGE(Interpreter::missingImplementations().empty(),
+                        (::updraft::base::Text::join(Interpreter::missingImplementations(), ",")).c_str());
     }
 
     void registryIsCaseInsensitiveAndExtensible()
@@ -77,18 +87,35 @@ public:
         OpRegistry r = OpRegistry::builtin();
         REQUIRE(r.find("DetailPrint"));
         REQUIRE(!r.find("RegWriteFoo"));
-        r.addModule([](OpRegistry &reg) { reg.add("RegWriteFoo", [](OpEnv &, const OpArgs &) { return OpOutcome{}; }); });
+        r.addModule(
+            [](OpRegistry& reg)
+            {
+                reg.add("RegWriteFoo",
+                        [](OpEnv&, const OpArgs&)
+                        {
+                            return OpOutcome{};
+                        });
+            });
         REQUIRE(r.find("regwritefoo"));
-        REQUIRE(!OpRegistry::shared().find("RegWriteFoo"));   // extending a copy leaves the shared default untouched
-        { const auto n = r.names(); REQUIRE(std::find(n.begin(), n.end(), "detailprint") != n.end()); }
-    }
+        REQUIRE(!OpRegistry::shared().find("RegWriteFoo")); // extending a copy leaves the shared default untouched
 
+        {
+            const auto n = r.names();
+            REQUIRE(std::find(n.begin(), n.end(), "detailprint") != n.end());
+        }
+    }
 
     void undoKindsCanBeRegistered()
     {
-        UPDRAFT_COMPARE(Undo::apply(base::Json().set("k", "no_such_kind")), std::string("unknown undo action 'no_such_kind'"));
+        UPDRAFT_COMPARE(Undo::apply(base::Json().set("k", "no_such_kind")),
+                        std::string("unknown undo action 'no_such_kind'"));
         int called = 0;
-        Undo::registerKind("test_kind", [&](const base::Json &a) { ++called; return a["fail"].asBool() ? std::string("boom") : std::string(); });
+        Undo::registerKind("test_kind",
+                           [&](const base::Json& a)
+                           {
+                               ++called;
+                               return a["fail"].asBool() ? std::string("boom") : std::string();
+                           });
         UPDRAFT_COMPARE(Undo::apply(base::Json().set("k", "test_kind")), std::string());
         UPDRAFT_COMPARE(Undo::apply(base::Json().set("k", "test_kind").set("fail", true)), std::string("boom"));
         UPDRAFT_COMPARE(called, 2);
@@ -99,11 +126,26 @@ public:
         REQUIRE(makeEnvBackend("linux"));
         REQUIRE(makeEnvBackend("macos"));
         REQUIRE(!makeEnvBackend("plan9"));
-        struct Fake : EnvBackend {
-            bool changePath(OpEnv &, const std::string &, const std::string &, const std::string &, std::string *) override { return true; }
-            bool changeVar(OpEnv &, bool, const std::string &, const std::string &, const std::string &, std::string *) override { return true; }
+
+        struct Fake : EnvBackend
+        {
+            bool changePath(OpEnv&, const std::string&, const std::string&, const std::string&, std::string*) override
+            {
+                return true;
+            }
+
+            bool changeVar(OpEnv&, bool, const std::string&, const std::string&, const std::string&,
+                           std::string*) override
+            {
+                return true;
+            }
         };
-        registerEnvBackend("plan9", [] { return std::make_unique<Fake>(); });
+
+        registerEnvBackend("plan9",
+                           []
+                           {
+                               return std::make_unique<Fake>();
+                           });
         REQUIRE(makeEnvBackend("plan9"));
     }
 };

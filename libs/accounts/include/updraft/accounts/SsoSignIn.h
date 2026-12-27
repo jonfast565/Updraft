@@ -10,7 +10,8 @@
 #include <functional>
 #include <string>
 
-namespace updraft::accounts {
+namespace updraft::accounts
+{
 
 // Sign-in through a company's OpenID Connect provider: the authorization code flow with PKCE, as RFC 8252 describes for
 // native apps. The program the person uses (the console, updraftctl) makes a secret verifier and listens on loopback:
@@ -28,49 +29,76 @@ namespace updraft::accounts {
 //     browser only where the request said, and gives tokens only for that same redirect, so a code meant for this server
 //     never reaches a program that talks to another;
 //   - the verifier ends in the digest of that address, so one made for another server is refused here.
-class UPDRAFT_ACCOUNTS_EXPORT SsoSignIn : public SignInMethod {
+class UPDRAFT_ACCOUNTS_EXPORT SsoSignIn : public SignInMethod
+{
 public:
-    SsoSignIn(SsoConfig config, OidcProvider::Fetch fetch, AccountStore &store, AccountAdmin &admin, Exclusive exclusive, std::function<std::int64_t()> now,
-              RateLimiter::Clock clock);
-    const char *name() const override { return "sso"; }
-    const SsoConfig &config() const { return m_provider.config(); }
+    SsoSignIn(SsoConfig config, OidcProvider::Fetch fetch, AccountStore& store, AccountAdmin& admin,
+              Exclusive exclusive, std::function<std::int64_t()> now, RateLimiter::Clock clock);
 
-    struct Started {
+    const char* name() const override { return "sso"; }
+
+    const SsoConfig& config() const { return m_provider.config(); }
+
+    struct Started
+    {
         Outcome outcome = Outcome::Unavailable;
         std::string message, url, state;
     };
     // Page: the sign-in page of this server is the program (AI clients, /mcp). It holds the verifier, and the answer goes to SsoConfig::pageRedirect().
     // Only the server itself says so, never a request.
-    enum class Way { Program, Page };
+    enum class Way
+    {
+        Program,
+        Page
+    };
     void start(Attempt attempt, std::function<void(Started)> done, Way way = Way::Program);
-    void verify(Attempt attempt, Done done) override;   // finish
+    void verify(Attempt attempt, Done done) override; // finish
 
     // Asks the provider about a session's person again. Ok: `refresh` is the token to keep. Refused: the session ends.
-    void renew(const Session &s, const Account &a, std::string refreshToken, Done done);
-    void revoke(std::string refreshToken, const std::string &network);
+    void renew(const Session& s, const Account& a, std::string refreshToken, Done done);
+    void revoke(std::string refreshToken, const std::string& network);
+
     std::string signOutUrl() const { return m_provider.signOutUrl(); }
 
 private:
-    struct Pending {
+    struct Pending
+    {
         std::string nonce, challenge, redirect, network, site;
         std::int64_t until = 0;
         int wrong = 0;
     };
+
     static constexpr std::int64_t kPendingLife = 600;
 
-    std::string checkStart(const base::Json &body, Way way) const;
-    Result admit(const OidcProvider::Tokens &t);
-    Result provision(const std::string &subject, const base::Json &claims, Role role);
-    std::string freeName(const base::Json &claims) const;
+    std::string checkStart(const base::Json& body, Way way) const;
+    Result admit(const OidcProvider::Tokens& t);
+    Result provision(const std::string& subject, const base::Json& claims, Role role);
+    std::string freeName(const base::Json& claims) const;
 
-    AccountStore &m_store;
-    AccountAdmin &m_admin;
+    AccountStore& m_store;
+    AccountAdmin& m_admin;
     Exclusive m_exclusive;
     std::function<std::int64_t()> m_now;
     RateLimiter m_limits;
     OidcProvider m_provider;
-    Waiting<Pending> m_pending{{.perNetwork = 5, .perSite = 20, .most = 500}};   // by the hash of the state
-    WorkQueue m_queue{{.threads = 2, .queued = 32, .perKey = 4, .perSite = 8, .reserved = 8}};              // last: its workers use the rest
+    Waiting<Pending> m_pending
+    {
+        {
+            .perNetwork = 5,
+            .perSite = 20,
+            .most = 500
+        }
+    }; // by the hash of the state
+    WorkQueue m_queue
+    {
+        {
+            .threads = 2,
+            .queued = 32,
+            .perKey = 4,
+            .perSite = 8,
+            .reserved = 8
+        }
+    }; // last: its workers use the rest
 };
 
 } // namespace updraft::accounts

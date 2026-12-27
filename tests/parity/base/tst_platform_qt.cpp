@@ -11,52 +11,79 @@
 
 using updraft::base::Platform;
 
-class TstPlatform : public QObject {
+class TstPlatform : public QObject
+{
 public:
     void homeAndTempFollowQDir()
     {
         const QByteArray home = qgetenv("HOME"), tmp = qgetenv("TMPDIR");
         const bool hadTmp = qEnvironmentVariableIsSet("TMPDIR");
+
 #ifndef _WIN32
-        for (const char *h : {"/Users/a", "/home/b/", "/x//y/./z/../w", "/"}) {
+        for (const char* h : { "/Users/a", "/home/b/", "/x//y/./z/../w", "/" })
+        {
             qputenv("HOME", h);
             UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
         }
+
         qunsetenv("HOME");
         UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::homePath());
-        for (const char *t : {"/usr/share/", "/tmp", "/usr//lib/../share/", "/"}) {
+
+        for (const char* t : { "/usr/share/", "/tmp", "/usr//lib/../share/", "/" })
+        {
             qputenv("TMPDIR", t);
             UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
         }
-        qputenv("TMPDIR", "/no-such//b/../c/");   // Qt on Linux says "" for one that is not there
+
+        qputenv("TMPDIR", "/no-such//b/../c/"); // Qt on Linux says "" for one that is not there
         UPDRAFT_COMPARE(updraft::base::Platform::tempDir(), std::string("/no-such/c"));
         qunsetenv("TMPDIR");
         UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::tempPath());
 #endif
         qputenv("HOME", home);
-        if (hadTmp) qputenv("TMPDIR", tmp);
-        else qunsetenv("TMPDIR");
-        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()), QDir::fromNativeSeparators(QDir::homePath()));
+
+        if (hadTmp)
+        {
+            qputenv("TMPDIR", tmp);
+        }
+        else
+        {
+            qunsetenv("TMPDIR");
+        }
+
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::homeDir()),
+                        QDir::fromNativeSeparators(QDir::homePath()));
+
 #ifdef Q_OS_WIN
         // GetTempPath2W: a service running as SYSTEM gets its own C:\Windows\SystemTemp, where Qt (GetTempPathW) gives the
         // shared C:\Windows\Temp
         const QString mine = QString::fromStdString(updraft::base::Platform::tempDir());
-        if (!mine.endsWith("/SystemTemp", Qt::CaseInsensitive)) UPDRAFT_COMPARE(mine, QDir::fromNativeSeparators(QDir::tempPath()));
+        if (!mine.endsWith("/SystemTemp", Qt::CaseInsensitive))
+        {
+            UPDRAFT_COMPARE(mine, QDir::fromNativeSeparators(QDir::tempPath()));
+        }
 #else
-        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()), QDir::fromNativeSeparators(QDir::tempPath()));
+        UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Platform::tempDir()),
+                        QDir::fromNativeSeparators(QDir::tempPath()));
 #endif
     }
 
     void machineIdIsUnchanged()
     {
         QByteArray id = QSysInfo::machineUniqueId();
-        if (id.isEmpty()) id = QSysInfo::machineHostName().toUtf8();
-        const QString old = QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha256).toHex().left(32));
-        UPDRAFT_COMPARE(QString::fromStdString(Platform::rawMachineId()), QString::fromUtf8(QSysInfo::machineUniqueId()));
+
+        if (id.isEmpty())
+        {
+            id = QSysInfo::machineHostName().toUtf8();
+        }
+
+        const QString old =
+            QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha256).toHex().left(32));
+        UPDRAFT_COMPARE(QString::fromStdString(Platform::rawMachineId()),
+                        QString::fromUtf8(QSysInfo::machineUniqueId()));
         UPDRAFT_COMPARE(QString::fromStdString(Platform::machineId()), old);
         UPDRAFT_COMPARE(Platform::machineId().size(), size_t(32));
     }
-
 
     void localeNameIsQLocaleSystemName()
     {
@@ -66,7 +93,10 @@ public:
     void platformIdMatchesQSysInfo()
     {
         const QString a = QSysInfo::currentCpuArchitecture();
-        const QString arch = a == u"x86_64" ? "x64" : (a == u"arm64" || a == u"aarch64") ? "arm64" : a == u"i386" ? "x86" : "unknown";
+        const QString arch = a == u"x86_64"                       ? "x64"
+                             : (a == u"arm64" || a == u"aarch64") ? "arm64"
+                             : a == u"i386"                       ? "x86"
+                                                                  : "unknown";
         UPDRAFT_COMPARE(QString::fromStdString(Platform::archName(Platform::currentArch())), arch);
         UPDRAFT_COMPARE(QString::fromStdString(Platform::hostName()), QSysInfo::machineHostName());
 #if defined(Q_OS_MACOS)

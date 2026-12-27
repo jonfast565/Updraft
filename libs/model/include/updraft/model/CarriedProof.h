@@ -7,7 +7,8 @@
 #include <string>
 #include <string_view>
 
-namespace updraft {
+namespace updraft
+{
 
 // A signed text that brings along the trust file its signer is in, for whoever knows only the root certificate and has no fleet server to
 // ask: a setup program, years later perhaps, on a computer that belongs to no fleet.
@@ -16,18 +17,25 @@ namespace updraft {
 //
 // The signature is over the time, a line feed and the text. The signer has to have been allowed to sign it at that time. What was decided
 // later, such as ending an account whose key was stolen, can't be known from it.
-class UPDRAFT_MODEL_EXPORT CarriedProof {
+class UPDRAFT_MODEL_EXPORT CarriedProof
+{
 public:
-    static constexpr std::size_t kMaxBytes = 6 * 1024 * 1024;        // two trust files' worth, and what quoting adds
-    struct Files { std::string trust, signature, roots; };           // as they are published; roots: "" while there was only one root
+    static constexpr std::size_t kMaxBytes = 6 * 1024 * 1024; // two trust files' worth, and what quoting adds
 
-    std::string text, signer;                                        // the signer's account id
+    struct Files
+    {
+        std::string trust, signature, roots;
+    }; // as they are published; roots: "" while there was only one root
+
+    std::string text, signer; // the signer's account id
     base::TimePoint at{};
 
     // "" when `secretKey` is not a whole key.
-    static std::string make(DocumentKind kind, std::string_view text, std::string_view secretKey, const Files &files, base::TimePoint now = base::Time::now());
+    static std::string make(DocumentKind kind, std::string_view text, std::string_view secretKey, const Files& files,
+                            base::TimePoint now = base::Time::now());
     // Signed by an account that may do that on every machine. `rootKey`: 32 raw bytes.
-    static std::optional<CarriedProof> check(DocumentKind kind, std::string_view right, std::string_view proof, std::string_view rootKey, std::string *why);
+    static std::optional<CarriedProof> check(DocumentKind kind, std::string_view right, std::string_view proof,
+                                             std::string_view rootKey, std::string* why);
     // The text in it without checking anything, or all of it when it is no such proof: for whoever knows no root.
     static std::string textOf(std::string_view proof);
 };

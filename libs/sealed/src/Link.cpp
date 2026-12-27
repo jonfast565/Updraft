@@ -1,6 +1,7 @@
 #include "updraft/sealed/Link.h"
 
-namespace updraft::sealed {
+namespace updraft::sealed
+{
 
 // Here, so that this library has them for every link made elsewhere.
 Link::Link() = default;

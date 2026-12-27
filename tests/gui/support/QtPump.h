@@ -5,17 +5,28 @@
 
 #include <QCoreApplication>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class QtPump {
+class QtPump
+{
 public:
     static void install()
     {
-        Wait::setPump([](std::chrono::milliseconds maxTime) {
-            if (maxTime.count() > 0) QCoreApplication::processEvents(QEventLoop::AllEvents, int(maxTime.count()));
-            else QCoreApplication::processEvents(QEventLoop::AllEvents);
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        });
+        Wait::setPump(
+            [](std::chrono::milliseconds maxTime)
+            {
+                if (maxTime.count() > 0)
+                {
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, int(maxTime.count()));
+                }
+                else
+                {
+                    QCoreApplication::processEvents(QEventLoop::AllEvents);
+                }
+
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            });
     }
 };
 

@@ -31,32 +31,50 @@
 // machine hears of it in the part `software` of its signed settings (AssignedSoftware, SettingsDesk); no command is signed for it. So only an admin
 // makes one (accounts::Access::Approving), and what decides about a standing one (tags, smart groups) is theirs as well
 // (steering()). Used under the server's lock.
-class Assignments {
+class Assignments
+{
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Answer = ServerApprover::Answer;
     static constexpr std::size_t kMax = 500, kMostRows = 2000;
-    static constexpr std::size_t kFewMachines = 3;            // a standing one takes in so many a day without asking, or a fifth of the fleet
-    static constexpr int kKeptDays = 30;                      // one that was sent once is listed for so long, and an answer to a request is told
+    static constexpr std::size_t kFewMachines =
+        3; // a standing one takes in so many a day without asking, or a fifth of the fleet
+    static constexpr int kKeptDays =
+        30; // one that was sent once is listed for so long, and an answer to a request is told
 
-    Assignments(updraft::db::Database &db, const MachineStore &machines, AuditLog &audit, std::string updates) : m_db(db), m_machines(machines), m_audit(audit), m_updates(std::move(updates)) {}
-    static bool createTables(updraft::db::Database &db);
+    Assignments(updraft::db::Database& db, const MachineStore& machines, AuditLog& audit, std::string updates)
+        : m_db(db),
+          m_machines(machines),
+          m_audit(audit),
+          m_updates(std::move(updates))
+    {}
 
-    static bool owns(const std::string &path);
-    Answer handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, TimePoint now) const;
+    static bool createTables(updraft::db::Database& db);
+
+    static bool owns(const std::string& path);
+    Answer handle(const std::string& method, const std::string& path, const Json& body, const std::string& who,
+                  TimePoint now) const;
     // Machines that newly match, packages that a collection gained, requests that are settled. True: something changed.
     bool tick(TimePoint now) const;
 
     // By machine: {"assigned": {...}, "declined": [...]}, as the part `software` has it.
-    static std::map<std::string, Json> all(updraft::db::Database &db, const std::string &only = {});   // only: one machine
-    struct Steering { std::set<std::string> tags, smart; };
-    static Steering steering(updraft::db::Database &db, const updraft::fleet::SmartGroups &groups);
-    static std::string steeringRefusal(const std::string &what);
+    static std::map<std::string, Json> all(updraft::db::Database& db,
+                                           const std::string& only = {}); // only: one machine
+
+    struct Steering
+    {
+        std::set<std::string> tags, smart;
+    };
+
+    static Steering steering(updraft::db::Database& db, const updraft::fleet::SmartGroups& groups);
+    static std::string steeringRefusal(const std::string& what);
 
 private:
     using Selector = updraft::fleet::MachineSelector;
-    struct One {
+
+    struct One
+    {
         std::int64_t id = 0;
         std::string collection;
         std::vector<std::string> packages;
@@ -65,42 +83,61 @@ private:
         std::string by, at;
         std::int64_t asks = 0;
     };
-    struct Row { std::string machine, since; std::int64_t number = 0; bool automatic = false, done = false; };
-    struct Fleet {                                            // as the machines reported last
-        std::vector<Selector::Subject> machines;
-        std::map<std::string, Json> reports;                  // by machine: the entry of MachineStore::machines()
-    };
-    struct State { const char *name; std::string why; };      // has, missing, unknown
-    struct Reach { std::vector<std::string> yes; std::set<std::string> no; std::int64_t unknown = 0; };
 
-    static std::vector<One> load(updraft::db::Database &db);
+    struct Row
+    {
+        std::string machine, since;
+        std::int64_t number = 0;
+        bool automatic = false, done = false;
+    };
+
+    struct Fleet
+    { // as the machines reported last
+        std::vector<Selector::Subject> machines;
+        std::map<std::string, Json> reports; // by machine: the entry of MachineStore::machines()
+    };
+
+    struct State
+    {
+        const char* name;
+        std::string why;
+    }; // has, missing, unknown
+
+    struct Reach
+    {
+        std::vector<std::string> yes;
+        std::set<std::string> no;
+        std::int64_t unknown = 0;
+    };
+
+    static std::vector<One> load(updraft::db::Database& db);
     std::optional<One> find(std::int64_t id) const;
     std::vector<Row> rows(std::int64_t id) const;
     Fleet fleet(TimePoint now) const;
     std::optional<updraft::Catalog> catalogue() const;
-    Reach reach(const Selector &s, const Fleet &f) const;
-    static State stateOf(const std::string &package, const Json &report, const Row &r);
-    bool give(std::int64_t id, const std::vector<std::string> &machines, bool automatic, TimePoint now) const;
+    Reach reach(const Selector& s, const Fleet& f) const;
+    static State stateOf(const std::string& package, const Json& report, const Row& r);
+    bool give(std::int64_t id, const std::vector<std::string>& machines, bool automatic, TimePoint now) const;
     std::int64_t nextNumber(TimePoint now) const;
-    Json describe(const One &a, const Fleet &f, bool withRows) const;
-    std::string selectorProblem(const Selector &s) const;
+    Json describe(const One& a, const Fleet& f, bool withRows) const;
+    std::string selectorProblem(const Selector& s) const;
 
     Answer list(TimePoint now) const;
-    Answer preview(const Json &body, TimePoint now) const;
-    Answer create(const Json &body, const std::string &who, TimePoint now) const;
+    Answer preview(const Json& body, TimePoint now) const;
+    Answer create(const Json& body, const std::string& who, TimePoint now) const;
     Answer one(std::int64_t id, TimePoint now) const;
-    Answer confirm(std::int64_t id, const Json &body, TimePoint now) const;
+    Answer confirm(std::int64_t id, const Json& body, TimePoint now) const;
     Answer retry(std::int64_t id, TimePoint now) const;
     Answer end(std::int64_t id, TimePoint now) const;
-    Answer answerRequest(std::int64_t id, const Json &body, const std::string &who, TimePoint now) const;
+    Answer answerRequest(std::int64_t id, const Json& body, const std::string& who, TimePoint now) const;
 
-    bool follow(const One &a, const Fleet &f, TimePoint now) const;       // a standing one
-    bool settle(const One &a, const Fleet &f) const;                      // one that was sent once
-    bool refreshPackages(const One &a, const updraft::Catalog &c) const;
-    bool forgetSettled(const Fleet &f, TimePoint now) const;              // requests of what is installed, and old answers
+    bool follow(const One& a, const Fleet& f, TimePoint now) const; // a standing one
+    bool settle(const One& a, const Fleet& f) const;                // one that was sent once
+    bool refreshPackages(const One& a, const updraft::Catalog& c) const;
+    bool forgetSettled(const Fleet& f, TimePoint now) const; // requests of what is installed, and old answers
 
-    updraft::db::Database &m_db;
-    const MachineStore &m_machines;
-    AuditLog &m_audit;
+    updraft::db::Database& m_db;
+    const MachineStore& m_machines;
+    AuditLog& m_audit;
     std::string m_updates;
 };

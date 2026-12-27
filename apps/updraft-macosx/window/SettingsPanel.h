@@ -8,25 +8,26 @@
 #include <vector>
 
 // legacy::SettingsBook in Mac OS X's own controls: a list, and below it the check box, the pop-up menu or the line of the chosen setting.
-@interface SettingsPanel : NSObject {
-    updraft::legacy::SettingsBook *m_book;
-    updraft::macosx::ClientTask *m_client;
-    std::vector<updraft::legacy::SettingsBook::Line> *m_lines;   // that the list shows
-    NSString *m_given;              // the file with the changes, while the client has it
-    NSTimer *m_timer;
-    BOOL m_filling;                 // the controls change because the program fills them
-    NSPanel *m_panel;               // the rest belongs to the views it is in
+@interface SettingsPanel : NSObject
+{
+    updraft::legacy::SettingsBook* m_book;
+    updraft::macosx::ClientTask* m_client;
+    std::vector<updraft::legacy::SettingsBook::Line>* m_lines; // that the list shows
+    NSString* m_given;                                         // the file with the changes, while the client has it
+    NSTimer* m_timer;
+    BOOL m_filling;   // the controls change because the program fills them
+    NSPanel* m_panel; // the rest belongs to the views it is in
     NSPopUpButton *m_views, *m_choice;
     NSTextField *m_where, *m_label, *m_typed, *m_said;
-    NSSecureTextField *m_secret;
-    NSTableView *m_table;
+    NSSecureTextField* m_secret;
+    NSTableView* m_table;
     NSButton *m_check, *m_do[updraft::legacy::SettingsBook::kMostButtons], *m_join, *m_discard, *m_yes, *m_close;
 }
-- (id)initWithFolder:(const std::string &)folder;
-- (void)run;                        // until it is closed
-- (NSPanel *)panel;
-- (updraft::legacy::SettingsBook *)book;
+- (id)initWithFolder:(const std::string&)folder;
+- (void)run; // until it is closed
+- (NSPanel*)panel;
+- (updraft::legacy::SettingsBook*)book;
 - (BOOL)isSaving;
-- (void)show;                       // everything that the book says
-- (void)join:(const std::string &)file;   // that was chosen, once the person said yes
+- (void)show;                          // everything that the book says
+- (void)join:(const std::string&)file; // that was chosen, once the person said yes
 @end

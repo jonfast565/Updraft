@@ -15,49 +15,75 @@ using updraft::test::readAll;
 using updraft::test::writeFile;
 namespace fs = std::filesystem;
 
-namespace {
+namespace
+{
 
-class Guard {
+class Guard
+{
 public:
     Guard() { Files::guardForTests(true); }
+
     ~Guard() { Files::guardForTests(false); }
 };
 
 // `mine` is the folder people can write, `theirs` what the link leads to.
-struct Ground {
+struct Ground
+{
     Ground()
     {
         fs::create_directories(p("theirs/sub"));
         fs::create_directories(p("mine/app"));
-        for (const char *f : {"theirs/secret", "theirs/sub/keep", "new"}) REQUIRE(writeFile(p(f), f));
+
+        for (const char* f : { "theirs/secret", "theirs/sub/keep", "new" })
+        {
+            REQUIRE(writeFile(p(f), f));
+        }
+
         ::chmod(p("theirs/secret").c_str(), 0600);
         fs::create_symlink(p("theirs"), p("mine/door"));
         fs::create_symlink(p("theirs/secret"), p("mine/app/file"));
+
         // as real root everything here would be root's: give it to somebody
         if (::geteuid() == 0)
-            for (const auto &e : fs::recursive_directory_iterator(root())) REQUIRE(::lchown(e.path().c_str(), 1000, 1000) == 0);
-        if (::geteuid() == 0) REQUIRE(::lchown(root().c_str(), 1000, 1000) == 0);
+        {
+            for (const auto& e : fs::recursive_directory_iterator(root()))
+            {
+                REQUIRE(::lchown(e.path().c_str(), 1000, 1000) == 0);
+            }
+        }
+
+        if (::geteuid() == 0)
+        {
+            REQUIRE(::lchown(root().c_str(), 1000, 1000) == 0);
+        }
     }
+
     std::string root() const { return dir.path(); }
-    std::string p(const std::string &rel) const { return root() + "/" + rel; }
-    static int mode(const std::string &path)
+
+    std::string p(const std::string& rel) const { return root() + "/" + rel; }
+
+    static int mode(const std::string& path)
     {
         struct stat st{};
         return ::lstat(path.c_str(), &st) == 0 ? int(st.st_mode & 07777) : -1;
     }
+
     void untouched() const
     {
         UPDRAFT_COMPARE(std::string(readAll(p("theirs/secret"))), std::string("theirs/secret"));
         UPDRAFT_COMPARE(std::string(readAll(p("theirs/sub/keep"))), std::string("theirs/sub/keep"));
         UPDRAFT_COMPARE(mode(p("theirs/secret")), 0600);
-        UPDRAFT_COMPARE(std::distance(fs::directory_iterator(p("theirs")), fs::directory_iterator()), std::ptrdiff_t(2));
+        UPDRAFT_COMPARE(std::distance(fs::directory_iterator(p("theirs")), fs::directory_iterator()),
+                        std::ptrdiff_t(2));
     }
+
     updraft::test::TempDir dir;
 };
 
 } // namespace
 
-class TstUdsLinks {
+class TstUdsLinks
+{
 public:
     void nothingIsWrittenThroughAPlantedFolderLink()
     {
@@ -156,14 +182,19 @@ public:
         REQUIRE(Files::makeSymlink("d", g.p("mine/a/link"), &err));
         REQUIRE(Files::moveTree(g.p("mine/a"), g.p("mine/z"), &err));
         REQUIRE(Files::removeTree(g.p("mine/z"), &err));
-        REQUIRE(Files::makePath("/tmp"));   // a link on a Mac
+        REQUIRE(Files::makePath("/tmp")); // a link on a Mac
     }
 
     void whatSomebodyElseCanChangeIsNoRecord()
     {
         const Ground g;
         std::string text, err;
-        if (::geteuid() != 0) REQUIRE(Files::readRootOwned(g.p("new"), 1000, &text, &err));   // a person's own setup reads its own
+
+        if (::geteuid() != 0)
+        {
+            REQUIRE(Files::readRootOwned(g.p("new"), 1000, &text, &err)); // a person's own setup reads its own
+        }
+
         const Guard on;
         REQUIRE(!Files::readRootOwned(g.p("new"), 1000, &text, &err));
         REQUIRE(!Files::copyRootOwned(g.p("new"), g.p("copy"), &err));
@@ -172,7 +203,11 @@ public:
 
     void rootsRecordInSomebodysFolder()
     {
-        if (::geteuid() != 0) return;   // only root can make one
+        if (::geteuid() != 0)
+        {
+            return; // only root can make one
+        }
+
         const Ground g;
         std::string err, text;
         REQUIRE_MESSAGE(Files::makeRootOwnedDir(g.p("mine/app/.updraft"), &err), err.c_str());

@@ -1,8 +1,10 @@
 #pragma once
-// A script with a page of its own, for the tests of the IDE.
-namespace updraft::test {
 
-inline constexpr const char *kForm = R"(Product "form"
+// A script with a page of its own, for the tests of the IDE.
+namespace updraft::test
+{
+
+inline constexpr const char* kForm = R"(Product "form"
 Name "Form"
 Version "1.0.0"
 InstallDir "$APPDIR/Form"

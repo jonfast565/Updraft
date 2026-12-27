@@ -21,13 +21,15 @@
 using namespace updraft;
 using namespace updraft::agent;
 
-namespace {
+namespace
+{
 
 // A host serving one image, an agent's downloads folder and the fetcher's output and result.
-struct Rig {
+struct Rig
+{
     test::TempDir served, downloads;
     std::unique_ptr<test::StaticHost> host;
-    io::CurlHttpClient http{test::TestLoop::loop()};
+    io::CurlHttpClient http{ test::TestLoop::loop() };
     std::string image = std::string(300 * 1024, 'x') + "end of image";
     std::vector<ScriptChunk> chunks;
     std::optional<FileFetcher::Result> result;
@@ -36,18 +38,25 @@ struct Rig {
     bool start()
     {
         test::TestLoop::install();
-        if (!base::Fs::writeFileAtomic(served.filePath("os.iso"), image)) return false;
+
+        if (!base::Fs::writeFileAtomic(served.filePath("os.iso"), image))
+        {
+            return false;
+        }
+
         host = std::make_unique<test::StaticHost>(served.path());
         return host->start();
     }
+
     AgentConfig::Downloads config() const
     {
         AgentConfig::Downloads d;
         d.enabled = true;
         d.dir = downloads.path();
-        d.hosts = {"127.0.0.1"};
+        d.hosts = { "127.0.0.1" };
         return d;
     }
+
     fleet::Fetch fetch() const
     {
         fleet::Fetch f;
@@ -57,47 +66,90 @@ struct Rig {
         f.size = std::int64_t(image.size());
         return f;
     }
-    FileFetcher::Result run(const fleet::Fetch &f, std::int64_t lastSeq = 0, AgentConfig::Downloads d = {})
+
+    FileFetcher::Result run(const fleet::Fetch& f, std::int64_t lastSeq = 0, AgentConfig::Downloads d = {})
     {
-        if (!d.enabled) d = config();
+        if (!d.enabled)
+        {
+            d = config();
+        }
+
         result.reset();
         FileFetcher::Options o;
         o.lastSeq = lastSeq;
         FileFetcher::Host h;
-        h.chunk = [this](const ScriptChunk &c) { chunks.push_back(c); };
-        h.done = [this](const FileFetcher::Result &r) { result = r; };
+        h.chunk = [this](const ScriptChunk& c)
+        {
+            chunks.push_back(c);
+        };
+
+        h.done = [this](const FileFetcher::Result& r)
+        {
+            result = r;
+        };
+
         fetcher = std::make_unique<FileFetcher>(http, test::TestLoop::loop(), d, o, h);
         fetcher->start(f);
-        test::Wait::waitFor([&] { return result.has_value(); }, 15000);
-        return result.value_or(FileFetcher::Result{"timeout", "timeout", {}, 0});
+        test::Wait::waitFor(
+            [&]
+            {
+                return result.has_value();
+            },
+            15000);
+        return result.value_or(FileFetcher::Result
+        {
+            "timeout",
+            "timeout",
+            {},
+            0
+        });
     }
+
     std::string output() const
     {
         std::string s;
-        for (const ScriptChunk &c : chunks) s += c.data;
+
+        for (const ScriptChunk& c : chunks)
+        {
+            s += c.data;
+        }
+
         return s;
     }
+
     std::size_t gets() const { return host->requestsMatching("os.iso").size(); }
 };
 
-class FakeTarget : public CommandTarget {
+class FakeTarget : public CommandTarget
+{
 public:
     std::string refusal = "downloads-off";
     bool started = false;
+
     void checkNow() override {}
+
     void setPaused(bool) override {}
+
     std::string deferralReason() const override { return {}; }
+
     std::vector<std::string> productNames() const override { return {}; }
-    void acceptLicense(const std::string &, const std::string &) override {}
-    bool install(const std::string &, const std::string &) override { return false; }
-    bool rollback(const std::string &, const std::string &) override { return false; }
-    std::string fetchRefusal(const fleet::Fetch &) const override { return refusal; }
-    bool startFetch(const fleet::Command &) override { return started = true; }
-    bool fetchWaits(const std::string &) const override { return waits; }
+
+    void acceptLicense(const std::string&, const std::string&) override {}
+
+    bool install(const std::string&, const std::string&) override { return false; }
+
+    bool rollback(const std::string&, const std::string&) override { return false; }
+
+    std::string fetchRefusal(const fleet::Fetch&) const override { return refusal; }
+
+    bool startFetch(const fleet::Command&) override { return started = true; }
+
+    bool fetchWaits(const std::string&) const override { return waits; }
+
     bool waits = false;
 };
 
-QueuedFetch queued(const std::string &id, const std::string &name)
+QueuedFetch queued(const std::string& id, const std::string& name)
 {
     QueuedFetch q;
     q.command = id;
@@ -111,7 +163,8 @@ QueuedFetch queued(const std::string &id, const std::string &name)
 
 } // namespace
 
-class TstFileFetcher {
+class TstFileFetcher
+{
 public:
     void downloadsVerifiesAndSendsNoCredentials()
     {
@@ -124,7 +177,12 @@ public:
         REQUIRE(!test::File::exists(r.downloads.filePath("os.iso.part")));
         REQUIRE(base::Text::contains(r.output(), "Downloading os.iso"));
         REQUIRE(base::Text::contains(r.output(), "os.iso: verified"));
-        for (const auto &q : r.host->requests()) REQUIRE(!q.headers.contains("authorization"));
+
+        for (const auto& q : r.host->requests())
+        {
+            REQUIRE(!q.headers.contains("authorization"));
+        }
+
         UPDRAFT_COMPARE(r.chunks.front().seq, std::int64_t(1));
     }
 
@@ -148,7 +206,8 @@ public:
         const auto res = r.run(r.fetch());
         UPDRAFT_COMPARE(res.outcome, std::string("failed"));
         UPDRAFT_COMPARE(res.code, std::string("exists"));
-        UPDRAFT_COMPARE(base::Fs::readFile(r.downloads.filePath("os.iso"), 100).value_or(""), std::string("the owner's own file"));
+        UPDRAFT_COMPARE(base::Fs::readFile(r.downloads.filePath("os.iso"), 100).value_or(""),
+                        std::string("the owner's own file"));
         UPDRAFT_COMPARE(r.gets(), std::size_t(0));
     }
 
@@ -193,20 +252,43 @@ public:
         r.host->hold = true;
         FileFetcher::Options o;
         FileFetcher::Host h;
-        h.chunk = [&r](const ScriptChunk &c) { r.chunks.push_back(c); };
-        h.done = [&r](const FileFetcher::Result &res) { r.result = res; };
+        h.chunk = [&r](const ScriptChunk& c)
+        {
+            r.chunks.push_back(c);
+        };
+
+        h.done = [&r](const FileFetcher::Result& res)
+        {
+            r.result = res;
+        };
+
         r.fetcher = std::make_unique<FileFetcher>(r.http, test::TestLoop::loop(), r.config(), o, h);
         r.fetcher->start(r.fetch());
-        test::Wait::waitFor([&] { return r.gets() == 1; }, 5000);
+        test::Wait::waitFor(
+            [&]
+            {
+                return r.gets() == 1;
+            },
+            5000);
         REQUIRE(r.fetcher->pause());
         REQUIRE(r.fetcher->paused());
         REQUIRE(!r.fetcher->pause());
         r.host->hold = false;
-        test::Wait::waitFor([] { return false; }, 300);
-        REQUIRE(!r.result);   // a pause is not an end
+        test::Wait::waitFor(
+            []
+            {
+                return false;
+            },
+            300);
+        REQUIRE(!r.result); // a pause is not an end
         REQUIRE(base::Text::contains(r.output(), "paused at"));
         REQUIRE(r.fetcher->resume());
-        test::Wait::waitFor([&] { return r.result.has_value(); }, 15000);
+        test::Wait::waitFor(
+            [&]
+            {
+                return r.result.has_value();
+            },
+            15000);
         REQUIRE(r.result);
         UPDRAFT_COMPARE(r.result->outcome, std::string("applied"));
         UPDRAFT_COMPARE(base::Fs::readFile(r.downloads.filePath("os.iso"), 1 << 20).value_or(""), r.image);
@@ -218,19 +300,43 @@ public:
         REQUIRE(s.start());
         s.host->hold = true;
         s.fetcher = std::make_unique<FileFetcher>(s.http, test::TestLoop::loop(), s.config(), o,
-                                                  FileFetcher::Host{[&s](const ScriptChunk &c) { s.chunks.push_back(c); },
-                                                                    [&s](const FileFetcher::Result &res) { s.result = res; }});
+                                                  FileFetcher::Host
+                                                  {
+                                                      [&s](const ScriptChunk& c)
+                                                      {
+                                                          s.chunks.push_back(c);
+                                                      },
+                                                      [&s](const FileFetcher::Result& res)
+                                                      {
+                                                          s.result = res;
+                                                      }
+                                                  });
         s.fetcher->start(s.fetch());
-        test::Wait::waitFor([&] { return s.gets() == 1; }, 5000);
+        test::Wait::waitFor(
+            [&]
+            {
+                return s.gets() == 1;
+            },
+            5000);
         REQUIRE(s.fetcher->pause());
         s.host->hold = false;
         s.fetcher->cancel();
-        test::Wait::waitFor([&] { return s.result.has_value(); }, 5000);
+        test::Wait::waitFor(
+            [&]
+            {
+                return s.result.has_value();
+            },
+            5000);
         REQUIRE(s.result);
         UPDRAFT_COMPARE(s.result->outcome, std::string("failed"));
         UPDRAFT_COMPARE(s.result->code, std::string("cancelled"));
         REQUIRE(!test::File::exists(s.downloads.filePath("os.iso")));
-        test::Wait::waitFor([] { return false; }, 300);   // the host answers the request it held before it goes
+        test::Wait::waitFor(
+            []
+            {
+                return false;
+            },
+            300); // the host answers the request it held before it goes
     }
 
     void aResumedFetchGoesOnNumberingItsOutput()
@@ -252,9 +358,9 @@ public:
         fleet::Fetch big = f;
         big.size = std::int64_t(2) << 30;
         UPDRAFT_COMPARE(FileFetcher::refusal(d, big), std::string("size"));
-        d.hosts = {};   // no hosts named: nothing is allowed (never "any host")
+        d.hosts = {}; // no hosts named: nothing is allowed (never "any host")
         UPDRAFT_COMPARE(FileFetcher::refusal(d, f), std::string("host"));
-        d.hosts = {"mirror.example.com"};
+        d.hosts = { "mirror.example.com" };
         UPDRAFT_COMPARE(FileFetcher::refusal(d, f), std::string("host"));
         d.enabled = false;
         UPDRAFT_COMPARE(FileFetcher::refusal(d, f), std::string("downloads-off"));
@@ -266,18 +372,21 @@ public:
         fleet::Command c;
         c.action = fleet::CommandAction::Fetch;
         FakeTarget t;
-        for (const char *why : {"downloads-off", "host", "size", "busy"}) {
+
+        for (const char* why : { "downloads-off", "host", "size", "busy" })
+        {
             t.refusal = why;
             const auto res = CommandExecutor(t).run(c);
             UPDRAFT_COMPARE(res.outcome, std::string("refused"));
             UPDRAFT_COMPARE(res.code, std::string(why));
             REQUIRE(!t.started);
         }
+
         t.refusal.clear();
         const auto res = CommandExecutor(t).run(c);
         UPDRAFT_COMPARE(res.code, std::string("started"));
         REQUIRE(t.started);
-        t.waits = true;   // behind another fetch: applied, and not final until its turn comes and it ends
+        t.waits = true; // behind another fetch: applied, and not final until its turn comes and it ends
         const auto waiting = CommandExecutor(t).run(c);
         UPDRAFT_COMPARE(waiting.outcome, std::string("applied"));
         UPDRAFT_COMPARE(waiting.code, std::string("queued"));
@@ -289,7 +398,7 @@ public:
         FetchQueue q;
         REQUIRE(q.push(queued("cmd-1", "a.iso")));
         REQUIRE(q.push(queued("cmd-2", "b.iso")));
-        REQUIRE(!q.push(queued("cmd-1", "a.iso")));   // the same command twice
+        REQUIRE(!q.push(queued("cmd-1", "a.iso"))); // the same command twice
         REQUIRE(q.holds("cmd-2"));
         const FetchQueue back = FetchQueue::fromJson(q.toJson());
         UPDRAFT_COMPARE(back.size(), std::size_t(2));
@@ -297,7 +406,12 @@ public:
         UPDRAFT_COMPARE(q.next()->fetch.name, std::string("b.iso"));
         REQUIRE(!q.next());
         UPDRAFT_COMPARE(q.toJson(), std::string("[]"));
-        for (std::size_t i = 0; i < FetchQueue::kMaxWaiting; ++i) REQUIRE(q.push(queued("cmd-" + std::to_string(i), "f.iso")));
+
+        for (std::size_t i = 0; i < FetchQueue::kMaxWaiting; ++i)
+        {
+            REQUIRE(q.push(queued("cmd-" + std::to_string(i), "f.iso")));
+        }
+
         REQUIRE(q.full());
         REQUIRE(!q.push(queued("cmd-more", "g.iso")));
     }
@@ -315,7 +429,7 @@ public:
         REQUIRE(q.remove("cmd-2"));
         REQUIRE(!q.remove("cmd-2"));
         UPDRAFT_COMPARE(q.next()->command, std::string("cmd-3"));
-        REQUIRE(!q.next());   // only the held one is left
+        REQUIRE(!q.next()); // only the held one is left
         REQUIRE(q.holds("cmd-1"));
         q.hold("cmd-1", false);
         UPDRAFT_COMPARE(q.next()->command, std::string("cmd-1"));
@@ -332,7 +446,7 @@ public:
         std::vector<std::string> dropped;
         FetchQueue back = FetchQueue::fromJson(json, &dropped);
         UPDRAFT_COMPARE(back.size(), std::size_t(2));
-        UPDRAFT_COMPARE(dropped, std::vector<std::string>{"cmd-2"});
+        UPDRAFT_COMPARE(dropped, std::vector<std::string>{ "cmd-2" });
         UPDRAFT_COMPARE(back.next()->command, std::string("cmd-1"));
         UPDRAFT_COMPARE(back.next()->command, std::string("cmd-3"));
         REQUIRE(FetchQueue::fromJson("not json").empty());
@@ -341,17 +455,23 @@ public:
 
     void theDownloadsSettingsAreChecked()
     {
-        const auto cfg = [](const std::string &downloads) {
+        const auto cfg = [](const std::string& downloads)
+        {
             std::string err;
-            const auto c = AgentConfig::fromJson(R"({"policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":"/var/lib/updraft")" +
-                                                     (downloads.empty() ? std::string() : ",\"downloads\":" + downloads) + "}", &err);
+            const auto c =
+                AgentConfig::fromJson(R"({"policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT
+                                      R"(","state_dir":"/var/lib/updraft")" +
+                                          (downloads.empty() ? std::string() : ",\"downloads\":" + downloads) + "}",
+                                      &err);
             return c ? std::optional(c->downloads) : std::nullopt;
         };
+
         const auto off = cfg("");
         REQUIRE(off);
         REQUIRE(!off->enabled);
         UPDRAFT_COMPARE(off->dir, std::string("/var/lib/updraft/downloads"));
-        const auto on = cfg(R"({"enabled":true,"dir":"/srv/isos","hosts":["Mirror.Example.com","127.0.0.1"],"max_gib":20})");
+        const auto on =
+            cfg(R"({"enabled":true,"dir":"/srv/isos","hosts":["Mirror.Example.com","127.0.0.1"],"max_gib":20})");
         REQUIRE(on);
         UPDRAFT_COMPARE(on->dir, std::string("/srv/isos"));
         UPDRAFT_COMPARE(on->maxGib, 20);

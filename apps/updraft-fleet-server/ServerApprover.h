@@ -20,49 +20,61 @@
 //   POST /admin/catalog {"base", "changes"}   the same for catalog.json. What is let in there was approved by a person (updraft::Grant).
 //
 // Everything is worked out from the keys here and the published files, so it can be stopped at any point. Used under the server's lock.
-class ServerApprover {
+class ServerApprover
+{
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Options = OwnKey::Options;
     using Answer = OwnKey::Answer;
     // "" when these go together with the rest: never a folder that is handed out.
-    static std::string problem(const Options &o, const std::string &updates, const std::string &rootFile);
+    static std::string problem(const Options& o, const std::string& updates, const std::string& rootFile);
 
-    ServerApprover(FleetTrust &trust, AuditLog &audit, updraft::accounts::RateLimiter::Clock clock = {}) : m_trust(trust), m_audit(audit), m_key(trust, audit, {"signer-renewed", "signer-replaced"}), m_limits(std::move(clock)) {}
-    bool start(const Options &o, const std::string &updates, TimePoint now, std::string *err);
+    ServerApprover(FleetTrust& trust, AuditLog& audit, updraft::accounts::RateLimiter::Clock clock = {})
+        : m_trust(trust),
+          m_audit(audit),
+          m_key(trust, audit, { "signer-renewed", "signer-replaced" }),
+          m_limits(std::move(clock))
+    {}
+
+    bool start(const Options& o, const std::string& updates, TimePoint now, std::string* err);
+
     bool on() const { return m_key.on(); }
 
     // Takes the next step that is due: a request before the certificate ends, the new key once it is listed, the policy and the catalogue approved again with it.
     void tick(TimePoint now);
+
     std::string waiting() const { return m_key.waiting(); }
+
     Json state(TimePoint now) const;
-    Answer replace(const std::string &newId, TimePoint now);
+    Answer replace(const std::string& newId, TimePoint now);
     // Certificates of machines, which say whose key it is and give no right. nullopt while this server has no certificate itself.
-    std::optional<updraft::certs::Certificate> certifyMachine(const std::string &machine, const std::string &key, updraft::certs::Issuer::Validity v, TimePoint now) const;
-    std::optional<TimePoint> machinesUntil(TimePoint now) const;                 // how long one can last
-    bool issued(const updraft::certs::Certificate &c, TimePoint now) const;      // with the certificate this server has now
+    std::optional<updraft::certs::Certificate> certifyMachine(const std::string& machine, const std::string& key,
+                                                              updraft::certs::Issuer::Validity v, TimePoint now) const;
+    std::optional<TimePoint> machinesUntil(TimePoint now) const;            // how long one can last
+    bool issued(const updraft::certs::Certificate& c, TimePoint now) const; // with the certificate this server has now
     // For systems without TLS, which seal what they send for this server's key: its key now, "" without a certificate; and what it shares with a
     // machine's key, "" when `mine` is not one of its own.
     std::string presentKey(TimePoint now) const;
-    std::string agree(const std::string &mine, const std::string &theirs) const;
-    Answer changePolicy(const Json &body, const std::string &who, TimePoint now);
-    Answer changeCatalog(const Json &body, const std::string &who, TimePoint now);
+    std::string agree(const std::string& mine, const std::string& theirs) const;
+    Answer changePolicy(const Json& body, const std::string& who, TimePoint now);
+    Answer changeCatalog(const Json& body, const std::string& who, TimePoint now);
     // Settings for one machine, which SettingsDesk put together. nullopt when that needs a person's key instead.
-    std::optional<std::string> approveSettings(const updraft::SettingsFile &f, TimePoint now) const;
-    std::string settingsProblem(updraft::SettingsSchema::Part part, const std::string &machine, TimePoint now) const;   // "" = this server may
+    std::optional<std::string> approveSettings(const updraft::SettingsFile& f, TimePoint now) const;
+    std::string settingsProblem(updraft::SettingsSchema::Part part, const std::string& machine,
+                                TimePoint now) const; // "" = this server may
 
 private:
     std::optional<updraft::certs::Certificate> own(TimePoint now) const;
     struct Paper;
-    Answer change(const Paper &paper, const Json &body, const std::string &who, TimePoint now);
-    void approveAgain(const Paper &paper, TimePoint now);
+    Answer change(const Paper& paper, const Json& body, const std::string& who, TimePoint now);
+    void approveAgain(const Paper& paper, TimePoint now);
     updraft::publish::PolicyPublisher folder() const;
-    Answer refuse(int status, const std::string &why, TimePoint now);
+    Answer refuse(int status, const std::string& why, TimePoint now);
 
-    FleetTrust &m_trust;
-    AuditLog &m_audit;
-    OwnKey m_key;                                     // off = this server approves nothing
+    FleetTrust& m_trust;
+    AuditLog& m_audit;
+    OwnKey m_key; // off = this server approves nothing
     updraft::accounts::RateLimiter m_limits;
     std::string m_updates, m_problem;
 };

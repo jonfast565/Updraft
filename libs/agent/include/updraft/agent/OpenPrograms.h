@@ -5,15 +5,18 @@
 #include <string>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 // Which programs are open right now, by where their file is.
-class UPDRAFT_AGENT_EXPORT OpenPrograms {
+class UPDRAFT_AGENT_EXPORT OpenPrograms
+{
 public:
     // Whether any program in this folder is running, such as an application or one of its helpers.
-    static bool under(const std::string &folder) { return !in(folder).empty(); }
+    static bool under(const std::string& folder) { return !in(folder).empty(); }
+
     // Their process numbers. A program whose file was replaced since still counts on Linux and Windows.
-    static std::vector<std::int64_t> in(const std::string &folder);
+    static std::vector<std::int64_t> in(const std::string& folder);
 };
 
 } // namespace updraft::agent

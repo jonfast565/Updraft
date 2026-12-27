@@ -3,10 +3,12 @@
 
 #include <memory>
 
-namespace updraft::desk {
+namespace updraft::desk
+{
 
 // H.264 by the graphics card (VA-API). Its library and driver are looked for when they are needed: null without them, or when the card can't.
-class VaEncoder {
+class VaEncoder
+{
 public:
     static std::unique_ptr<Encoder> make();
 };

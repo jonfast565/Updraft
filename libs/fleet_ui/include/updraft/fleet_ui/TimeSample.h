@@ -1,10 +1,12 @@
 #pragma once
 #include <QDateTime>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // A figure and when it was so.
-struct TimeSample {
+struct TimeSample
+{
     QDateTime when;
     double value = 0;
 };

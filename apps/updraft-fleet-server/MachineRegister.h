@@ -22,53 +22,70 @@
 //   POST /admin/machines/<id>/access {"access": "open" | "shut" | "again"}            again: it may join anew with a code
 //
 // Used under the server's lock.
-class MachineRegister {
+class MachineRegister
+{
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Answer = ServerApprover::Answer;
     static constexpr int kMostUses = 10000, kMostCodes = 500;
-    static constexpr std::chrono::hours kLongestCode{366 * 24}, kLasts{90 * 24};
+    static constexpr std::chrono::hours kLongestCode{ 366 * 24 }, kLasts{ 90 * 24 };
 
-    MachineRegister(updraft::db::Database &db, ServerApprover &approver, AuditLog &audit) : m_db(db), m_approver(approver), m_audit(audit) {}
-    static bool createTables(updraft::db::Database &db);
-    bool open(std::string *err);                           // makes the tables too
+    MachineRegister(updraft::db::Database& db, ServerApprover& approver, AuditLog& audit)
+        : m_db(db),
+          m_approver(approver),
+          m_audit(audit)
+    {}
+
+    static bool createTables(updraft::db::Database& db);
+    bool open(std::string* err); // makes the tables too
 
     // Who sent this. `machine` is empty when it may not go on; then `answer` says why.
-    struct Admission { std::string machine; Answer answer; };
-    Admission admit(const updraft::http::Request &r, TimePoint now);
-    bool isOpen(const std::string &machine) const;         // still in, for a line that stays open
-    // With the answer to an old client's request that was let in: what it calls its next one (ProofLedger). "" = it could not be noted.
-    std::string offerRun(const std::string &machine);
-    const std::string &realm() const { return m_realm; }   // a name for this server's database, which every proof is made for
+    struct Admission
+    {
+        std::string machine;
+        Answer answer;
+    };
 
-    Answer enrol(const Json &body, TimePoint now);
-    Answer renew(const std::string &machine, const Json &body, TimePoint now);
+    Admission admit(const updraft::http::Request& r, TimePoint now);
+    bool isOpen(const std::string& machine) const; // still in, for a line that stays open
+    // With the answer to an old client's request that was let in: what it calls its next one (ProofLedger). "" = it could not be noted.
+    std::string offerRun(const std::string& machine);
+
+    const std::string& realm() const
+    {
+        return m_realm;
+    } // a name for this server's database, which every proof is made for
+
+    Answer enrol(const Json& body, TimePoint now);
+    Answer renew(const std::string& machine, const Json& body, TimePoint now);
     // Its certificate when a better one is due than the one it was given last; "" = keep it.
-    std::string freshCertificate(const std::string &machine, TimePoint now);
+    std::string freshCertificate(const std::string& machine, TimePoint now);
 
     Answer list(TimePoint now) const;
-    std::optional<Json> entry(const std::string &machine) const;                  // one of its machines (certs::EnrolledMachine)
-    Answer addCode(const Json &body, const std::string &who, TimePoint now);
-    Answer removeCode(const std::string &hash, TimePoint now);
-    Answer vouch(const std::string &machine, const Json &body, TimePoint now);
-    Answer access(const std::string &machine, const Json &body, TimePoint now);
-    void forget(const std::string &machine) const;
+    std::optional<Json> entry(const std::string& machine) const; // one of its machines (certs::EnrolledMachine)
+    Answer addCode(const Json& body, const std::string& who, TimePoint now);
+    Answer removeCode(const std::string& hash, TimePoint now);
+    Answer vouch(const std::string& machine, const Json& body, TimePoint now);
+    Answer access(const std::string& machine, const Json& body, TimePoint now);
+    void forget(const std::string& machine) const;
 
 private:
-    struct Row {
-        std::string machine, key, before;   // raw keys; before: the last one, until the present one was used
+    struct Row
+    {
+        std::string machine, key, before; // raw keys; before: the last one, until the present one was used
         std::string access, code, check, chain, vouch, certificate, enrolled, asked;
         ProofLedger ledger;
     };
-    static Json shown(const updraft::db::Row &q);
-    std::optional<Row> row(const std::string &machine) const;
-    bool save(const Row &r) const;
-    bool use(const std::string &hash, TimePoint now) const;
-    std::string certify(Row *r, TimePoint now);
 
-    updraft::db::Database &m_db;
-    ServerApprover &m_approver;
-    AuditLog &m_audit;
+    static Json shown(const updraft::db::Row& q);
+    std::optional<Row> row(const std::string& machine) const;
+    bool save(const Row& r) const;
+    bool use(const std::string& hash, TimePoint now) const;
+    std::string certify(Row* r, TimePoint now);
+
+    updraft::db::Database& m_db;
+    ServerApprover& m_approver;
+    AuditLog& m_audit;
     std::string m_realm;
 };

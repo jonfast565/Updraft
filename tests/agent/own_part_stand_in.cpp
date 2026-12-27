@@ -5,7 +5,7 @@
 #include <string>
 #include <thread>
 
-int main(int, char **argv)
+int main(int, char** argv)
 {
     const std::string self = argv[0];
     int ms = 0;

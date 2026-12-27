@@ -4,18 +4,20 @@
 
 #include <QSystemTrayIcon>
 
-namespace updraft::ui_style {
+namespace updraft::ui_style
+{
 
 // Delivers notifications through the system tray icon: native banners on macOS and Windows, D-Bus on Linux. Without a
 // visible tray icon there is nowhere to show them, and they are dropped (callers keep their in-window banners).
-class UPDRAFT_UI_STYLE_EXPORT TraySink : public notify::NotificationSink {
+class UPDRAFT_UI_STYLE_EXPORT TraySink : public notify::NotificationSink
+{
     Q_OBJECT
 public:
-    explicit TraySink(QSystemTrayIcon *tray, QObject *parent = nullptr);
-    void show(const notify::Notification &n) override;
+    explicit TraySink(QSystemTrayIcon* tray, QObject* parent = nullptr);
+    void show(const notify::Notification& n) override;
 
 private:
-    QSystemTrayIcon *m_tray;
+    QSystemTrayIcon* m_tray;
     QString m_lastAction;
 };
 

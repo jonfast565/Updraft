@@ -10,41 +10,77 @@
 #include <string>
 #include <vector>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class SealedScripts {
+class SealedScripts
+{
 public:
     using Machine = sealed_script::ScriptSealer::Machine;
+
     // `c` with its account set, for these machines, the one with `secret` and `people` (public keys).
-    static fleet::Command of(const fleet::Command &c, const std::vector<Machine> &machines, const std::string &secret, const std::vector<std::string> &people = {})
+    static fleet::Command of(const fleet::Command& c, const std::vector<Machine>& machines, const std::string& secret,
+                             const std::vector<std::string>& people = {})
     {
         const auto r = sealed_script::ScriptSealer::seal(c, machines, people, secret);
         REQUIRE_MESSAGE(r.command, r.error);
         return *r.command;
     }
+
     // For suites where nobody opens it: machines of the same names with keys that nobody has.
-    static fleet::Command unread(const fleet::Command &c, const std::string &secret)
+    static fleet::Command unread(const fleet::Command& c, const std::string& secret)
     {
         std::vector<Machine> all;
-        for (const std::string &m : c.machines.empty() ? std::vector<std::string>{std::string(32, 'a')} : c.machines) all.push_back({m, base::Crypto::generateKeyPair().publicKey});
+
+        for (const std::string& m : c.machines.empty() ? std::vector<std::string>{ std::string(32, 'a') } : c.machines)
+        {
+            all.push_back({ m, base::Crypto::generateKeyPair().publicKey });
+        }
+
         return of(c, all, secret);
     }
+
     // What a machine prints while such a script runs, and how it ended, as reports; `readers`: who signed it.
-    struct Ran {
+    struct Ran
+    {
         std::string command, machine, secret;
         std::vector<std::string> readers;
         std::int64_t seq = 0;
-        base::Json says(const std::string &stream, const std::string &text)
+
+        base::Json says(const std::string& stream, const std::string& text)
         {
-            const SealedOutput::Place at{command, machine, ++seq};
-            const std::string data = SealedOutput::seal(at, stream, text, readers, [this](std::string_view t) { return Signature::make(DocumentKind::Output, t, secret)->signature; }, SealedLetter::random());
+            const SealedOutput::Place at
+            {
+                command,
+                machine,
+                ++seq
+            };
+
+            const std::string data = SealedOutput::seal(
+                at, stream, text, readers,
+                [this](std::string_view t)
+                {
+                    return Signature::make(DocumentKind::Output, t, secret)->signature;
+                },
+                SealedLetter::random());
             REQUIRE(!data.empty());
-            return base::Json().set("type", "command_output").set("machine", machine).set("command", command).set("seq", seq).set("stream", SealedOutput::kStream).set("data", data);
+            return base::Json()
+                .set("type", "command_output")
+                .set("machine", machine)
+                .set("command", command)
+                .set("seq", seq)
+                .set("stream", SealedOutput::kStream)
+                .set("data", data);
         }
-        base::Json ends(const std::string &outcome) { return says(SealedOutput::kEnd, base::Json().set("outcome", outcome).dump()); }
+
+        base::Json ends(const std::string& outcome)
+        {
+            return says(SealedOutput::kEnd, base::Json().set("outcome", outcome).dump());
+        }
     };
+
     // Signed as its author would send it; a script that nobody opens.
-    static std::string sign(fleet::Command c, const Operator &by)
+    static std::string sign(fleet::Command c, const Operator& by)
     {
         c.account = by.id();
         return Operators::sign(c.action == fleet::CommandAction::RunScript ? unread(c, by.pair.secretKey) : c, by);

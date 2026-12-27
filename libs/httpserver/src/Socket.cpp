@@ -13,7 +13,8 @@
 #include <unistd.h>
 #endif
 
-namespace updraft::http {
+namespace updraft::http
+{
 
 void Socket::prepare(int fd)
 {
@@ -27,7 +28,7 @@ void Socket::prepare(int fd)
     ::fcntl(fd, F_SETFD, FD_CLOEXEC);
 #ifdef SO_NOSIGPIPE
     const int one = 1;
-    ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);   // macOS; Linux passes MSG_NOSIGNAL to send()
+    ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); // macOS; Linux passes MSG_NOSIGNAL to send()
 #endif
 #endif
 }
@@ -52,59 +53,98 @@ std::string Socket::lastError()
 
 // Windows refuses an exclusive port while a connection of the program that had it before is still closing, as after a
 // restart of the server; that is over in seconds.
-bool Socket::bindTo(int fd, const addrinfo &where)
+bool Socket::bindTo(int fd, const addrinfo& where)
 {
 #ifdef _WIN32
-    for (int tries = 0; tries < 20; ++tries) {
-        if (::bind(fd, where.ai_addr, socklen_t(where.ai_addrlen)) == 0) return true;
-        if (WSAGetLastError() != WSAEADDRINUSE) return false;
+    for (int tries = 0; tries < 20; ++tries)
+    {
+        if (::bind(fd, where.ai_addr, socklen_t(where.ai_addrlen)) == 0)
+        {
+            return true;
+        }
+
+        if (WSAGetLastError() != WSAEADDRINUSE)
+        {
+            return false;
+        }
+
         Sleep(250);
     }
+
     return false;
 #else
     return ::bind(fd, where.ai_addr, socklen_t(where.ai_addrlen)) == 0;
 #endif
 }
 
-int Socket::listenOn(const std::string &address, std::uint16_t port, std::string *err)
+int Socket::listenOn(const std::string& address, std::uint16_t port, std::string* err)
 {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_PASSIVE | AI_NUMERICHOST | AI_NUMERICSERV;
-    addrinfo *found = nullptr;
-    if (::getaddrinfo(address.c_str(), std::to_string(port).c_str(), &hints, &found) != 0 || !found) {
+    addrinfo* found = nullptr;
+
+    if (::getaddrinfo(address.c_str(), std::to_string(port).c_str(), &hints, &found) != 0 || !found)
+    {
         *err = "not a numeric address to listen on: " + address;
         return -1;
     }
+
     const int fd = int(::socket(found->ai_family, found->ai_socktype, found->ai_protocol));
     const int one = 1;
 #ifdef _WIN32
     // There SO_REUSEADDR lets another program bind the very same port and take its connections.
     constexpr int option = SO_EXCLUSIVEADDRUSE;
 #else
-    constexpr int option = SO_REUSEADDR;   // only skips the wait after a restart
+    constexpr int option = SO_REUSEADDR; // only skips the wait after a restart
 #endif
-    if (fd >= 0) ::setsockopt(fd, SOL_SOCKET, option, reinterpret_cast<const char *>(&one), sizeof one);
+
+    if (fd >= 0)
+    {
+        ::setsockopt(fd, SOL_SOCKET, option, reinterpret_cast<const char*>(&one), sizeof one);
+    }
+
     const bool ok = fd >= 0 && bindTo(fd, *found) && ::listen(fd, 128) == 0;
-    const std::string why = ok ? std::string() : lastError();   // before anything else sets another
+    const std::string why = ok ? std::string() : lastError(); // before anything else sets another
     ::freeaddrinfo(found);
-    if (ok) {
+
+    if (ok)
+    {
         prepare(fd);
         return fd;
     }
+
     *err = "cannot listen on " + address + ':' + std::to_string(port) + ": " + why;
-    if (fd >= 0) close(fd);
+
+    if (fd >= 0)
+    {
+        close(fd);
+    }
+
     return -1;
 }
 
 std::uint16_t Socket::localPort(int fd)
 {
     sockaddr_storage a{};
+
     socklen_t len = sizeof a;
-    if (::getsockname(fd, reinterpret_cast<sockaddr *>(&a), &len) != 0) return 0;
-    if (a.ss_family == AF_INET) return ntohs(reinterpret_cast<sockaddr_in *>(&a)->sin_port);
-    if (a.ss_family == AF_INET6) return ntohs(reinterpret_cast<sockaddr_in6 *>(&a)->sin6_port);
+    if (::getsockname(fd, reinterpret_cast<sockaddr*>(&a), &len) != 0)
+    {
+        return 0;
+    }
+
+    if (a.ss_family == AF_INET)
+    {
+        return ntohs(reinterpret_cast<sockaddr_in*>(&a)->sin_port);
+    }
+
+    if (a.ss_family == AF_INET6)
+    {
+        return ntohs(reinterpret_cast<sockaddr_in6*>(&a)->sin6_port);
+    }
+
     return 0;
 }
 
@@ -112,58 +152,87 @@ bool Socket::isV6(int fd)
 {
     sockaddr_storage a{};
     socklen_t len = sizeof a;
-    return ::getsockname(fd, reinterpret_cast<sockaddr *>(&a), &len) == 0 && a.ss_family == AF_INET6;
+    return ::getsockname(fd, reinterpret_cast<sockaddr*>(&a), &len) == 0 && a.ss_family == AF_INET6;
 }
 
 Peer Socket::peerOf(int fd)
 {
     sockaddr_storage a{};
     socklen_t len = sizeof a;
-    return ::getpeername(fd, reinterpret_cast<sockaddr *>(&a), &len) == 0 ? peerOf(a) : Peer{};
+    return ::getpeername(fd, reinterpret_cast<sockaddr*>(&a), &len) == 0 ? peerOf(a) : Peer{};
 }
 
-Peer Socket::peerOf(const sockaddr_storage &a)
+Peer Socket::peerOf(const sockaddr_storage& a)
 {
     unsigned char four[4], sixteen[16];
-    if (a.ss_family == AF_INET) {
-        std::memcpy(four, &reinterpret_cast<const sockaddr_in *>(&a)->sin_addr, sizeof four);
+
+    if (a.ss_family == AF_INET)
+    {
+        std::memcpy(four, &reinterpret_cast<const sockaddr_in*>(&a)->sin_addr, sizeof four);
         return Peer::v4(four);
     }
-    if (a.ss_family != AF_INET6) return {};
-    std::memcpy(sixteen, &reinterpret_cast<const sockaddr_in6 *>(&a)->sin6_addr, sizeof sixteen);
+
+    if (a.ss_family != AF_INET6)
+    {
+        return {};
+    }
+
+    std::memcpy(sixteen, &reinterpret_cast<const sockaddr_in6*>(&a)->sin6_addr, sizeof sixteen);
     return Peer::v6(sixteen);
 }
 
-int Socket::accept(int listener, Peer *peer)
+int Socket::accept(int listener, Peer* peer)
 {
     sockaddr_storage from{};
     socklen_t size = sizeof from;
-    const auto s = ::accept(listener, reinterpret_cast<sockaddr *>(&from), &size);
+    const auto s = ::accept(listener, reinterpret_cast<sockaddr*>(&from), &size);
+
 #ifdef _WIN32
-    if (s == INVALID_SOCKET) return -1;
+    if (s == INVALID_SOCKET)
+    {
+        return -1;
+    }
 #else
-    if (s < 0) return -1;
+    if (s < 0)
+    {
+        return -1;
+    }
 #endif
+
     prepare(int(s));
-    if (peer) *peer = peerOf(from);
+
+    if (peer)
+    {
+        *peer = peerOf(from);
+    }
+
     return int(s);
 }
 
-long Socket::receive(int fd, char *buf, std::size_t size)
+long Socket::receive(int fd, char* buf, std::size_t size)
 {
     const auto n = ::recv(fd, buf, int(size), 0);
-    if (n >= 0) return long(n);
+    if (n >= 0)
+    {
+        return long(n);
+    }
+
     return wouldBlock() ? -1 : -2;
 }
 
-long Socket::send(int fd, const char *data, std::size_t size)
+long Socket::send(int fd, const char* data, std::size_t size)
 {
 #ifdef MSG_NOSIGNAL
     const auto n = ::send(fd, data, size, MSG_NOSIGNAL);
 #else
     const auto n = ::send(fd, data, int(size), 0);
 #endif
-    if (n >= 0) return long(n);
+
+    if (n >= 0)
+    {
+        return long(n);
+    }
+
     return wouldBlock() ? -1 : -2;
 }
 

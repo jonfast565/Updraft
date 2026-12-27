@@ -18,37 +18,66 @@ using namespace updraft;
 using client::RestartPlan;
 using updraft::test::QuickLook;
 
-namespace {
+namespace
+{
 
-class Sink final : public notify::NotificationSink {
+class Sink final : public notify::NotificationSink
+{
 public:
-    void show(const notify::Notification &n) override { bodies << n.body; }
+    void show(const notify::Notification& n) override { bodies << n.body; }
+
     QStringList bodies;
 };
 
 } // namespace
 
-class TstRestartUi {
+class TstRestartUi
+{
 public:
     void warnedAndPutOff()
     {
         test::TempDir dir;
         std::string err;
-        auto c = agent::AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":")" +
-                                                  dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") + R"(","restart":{"enabled":true,"defer_hours":3}})", &err);
+        auto c = agent::AgentConfig::fromJson(
+            R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" UPDRAFT_TEST_ROOT
+            R"(","state_dir":")" +
+                dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
+                R"(","restart":{"enabled":true,"defer_hours":3}})",
+            &err);
         REQUIRE_MESSAGE(c, err);
         c->startupDelayMs = 1000000;
         c->allowForeignTarget = true;
         test::TestNetwork net(*c);
-        agent::AgentService service(*c, agent::ServiceIo{net.reactor(), net.http(), {}});
-        service.engine().setRestarter({[] { return std::string("not in a test"); }, [] { return agent::BootMark{"b", 1}; }, true});
+        agent::AgentService service(*c, agent::ServiceIo
+        {
+            net.reactor(),
+            net.http(),
+            {}
+        });
+        service.engine().setRestarter(
+        {
+            []
+            {
+                return std::string("not in a test");
+            },
+            []
+            {
+                return agent::BootMark{ "b", 1 };
+            },
+            true
+        });
         REQUIRE_MESSAGE(service.start(&err), err);
 
         QSettings settings(QString::fromStdString(dir.filePath("tray.ini")), QSettings::IniFormat);
         Sink sink;
         notify::Notifier notifier(&sink, &settings);
-        for (const auto &cat : ui::TrayController::notificationCategories()) notifier.addCategory(cat);
-        ui::RestartController restarts({QString::fromStdString(dir.filePath("a"))}, &notifier, nullptr, 200);
+
+        for (const auto& cat : ui::TrayController::notificationCategories())
+        {
+            notifier.addCategory(cat);
+        }
+
+        ui::RestartController restarts({ QString::fromStdString(dir.filePath("a")) }, &notifier, nullptr, 200);
         restarts.start();
         test::Wait::wait(300);
         REQUIRE(!restarts.menuAction()->isVisible());
@@ -58,25 +87,28 @@ public:
         cmd.id = "cmd-1";
         cmd.action = fleet::CommandAction::Restart;
         UPDRAFT_COMPARE(service.engine().startRestart(cmd), std::string());
-        UPDRAFT_TRY(restarts.notice() != nullptr, 5000);   // any time is allowed, so the last warning comes at once
-        ui::RestartNotice *n = restarts.notice();
+        UPDRAFT_TRY(restarts.notice() != nullptr, 5000); // any time is allowed, so the last warning comes at once
+        ui::RestartNotice* n = restarts.notice();
         REQUIRE(n->headline().startsWith("This computer restarts "));
         REQUIRE(n->details().contains("Save your work."));
         REQUIRE((n->canHour() && n->canLatest()));
         REQUIRE(restarts.menuAction()->isVisible());
         QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::unnamed(n->window()), QString());
-        for (const char *b : {"hour", "latest", "close"}) {   // no text cut off
-            const QQuickItem *i = QuickLook::item(n->window(), b);
+
+        for (const char* b : { "hour", "latest", "close" })
+        { // no text cut off
+            const QQuickItem* i = QuickLook::item(n->window(), b);
             REQUIRE(i);
             REQUIRE(i->width() >= i->implicitWidth());
         }
+
         QuickLook::snapBoth(n->window(), "restart-1-warning");
 
         REQUIRE(QuickLook::click(n->window(), "hour"));
         UPDRAFT_TRY(restarts.notice() == nullptr, 5000);
         UPDRAFT_COMPARE(service.engine().status()["restart"]["phase"].asString(), std::string("planned"));
-        UPDRAFT_TRY(sink.bodies.size() == 1, 5000);        // told once when it is now
+        UPDRAFT_TRY(sink.bodies.size() == 1, 5000); // told once when it is now
         test::Wait::wait(700);
         UPDRAFT_COMPARE(sink.bodies.size(), 1);
         restarts.menuAction()->trigger();
@@ -104,8 +136,8 @@ public:
         p.postpone = true;
         ui::RestartNotice n(p);
         n.show();
-        REQUIRE(n.details().contains("<b>Alex</b>"));   // as text
-        REQUIRE(!QuickLook::item(n.window(), "hour"));              // an hour is past the limit
+        REQUIRE(n.details().contains("<b>Alex</b>"));  // as text
+        REQUIRE(!QuickLook::item(n.window(), "hour")); // an hour is past the limit
         REQUIRE(QuickLook::item(n.window(), "latest"));
         p.postpone = false;
         n.setPlan(p);

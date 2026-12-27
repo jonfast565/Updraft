@@ -22,74 +22,83 @@
 #include <set>
 #include <vector>
 
-namespace updraft::ui {
+namespace updraft::ui
+{
 
 // Screen sharing, control and macros on this machine, for the person at it: asks them, keeps the banner up for as long
 // as anything runs, and does the work the agent cannot. One thing at a time, from whichever agent offered it.
-class UPDRAFT_UI_EXPORT DeskController : public QObject {
+class UPDRAFT_UI_EXPORT DeskController : public QObject
+{
     Q_OBJECT
 public:
-    struct Options {
-        std::function<std::unique_ptr<desk::Desktop>()> desktop;   // empty = this platform's own (desk::Backends)
-        std::function<ipc::Peer(std::intptr_t)> serverLookup;       // tests: who serves the agent's socket
-        std::function<bool(const std::string &, const ipc::Peer &)> systemCheck;   // tests
+    struct Options
+    {
+        std::function<std::unique_ptr<desk::Desktop>()> desktop; // empty = this platform's own (desk::Backends)
+        std::function<ipc::Peer(std::intptr_t)> serverLookup;    // tests: who serves the agent's socket
+        std::function<bool(const std::string&, const ipc::Peer&)> systemCheck; // tests
         int answerSeconds = 30;
         int helloMs = 4000;
-        int lookAgainMs = 15000;                                    // while this desktop cannot share its screen or be controlled
+        int lookAgainMs = 15000; // while this desktop cannot share its screen or be controlled
     };
+
     // `agents`: the agents' socket names, as QtAgentClient takes them.
-    DeskController(const QStringList &agents, notify::Notifier *notifier, QObject *parent = nullptr);
-    DeskController(const QStringList &agents, notify::Notifier *notifier, Options options, QObject *parent = nullptr);
+    DeskController(const QStringList& agents, notify::Notifier* notifier, QObject* parent = nullptr);
+    DeskController(const QStringList& agents, notify::Notifier* notifier, Options options, QObject* parent = nullptr);
     ~DeskController() override;
     void start();
 
     bool running() const { return m_session || m_macro; }
-    DeskConsent *consent() const { return m_consent; }
-    DeskBanner *banner() const { return m_banners ? m_banners->first() : nullptr; }   // null when nothing runs
-    DeskBanners *banners() const { return m_banners.get(); }
+
+    DeskConsent* consent() const { return m_consent; }
+
+    DeskBanner* banner() const { return m_banners ? m_banners->first() : nullptr; } // null when nothing runs
+
+    DeskBanners* banners() const { return m_banners.get(); }
 
 private:
-    void onOffer(client::DeskClient *from, const base::Json &offer);
-    void onSharing(client::DeskClient *from, const base::Json &sharing);
+    void onOffer(client::DeskClient* from, const base::Json& offer);
+    void onSharing(client::DeskClient* from, const base::Json& sharing);
     void hideShared();
-    void onLost(client::DeskClient *from);
+    void onLost(client::DeskClient* from);
     base::Json status();
     void lookAtDesktop();
     void tellDesktop();
-    void begin(client::DeskClient *from, const base::Json &offer);
+    void begin(client::DeskClient* from, const base::Json& offer);
     void ask();
-    void refuse(const std::string &why);
+    void refuse(const std::string& why);
     void allow();
     void runSession();
     void runMacro();
-    void showBanner(const QString &text);
-    void onMacro(const desk::MacroPlayer::Progress &p);
-    void sessionEnded(const desk::HostSession::Summary &s);
-    void macroEnded(const desk::MacroPlayer::Progress &p);
+    void showBanner(const QString& text);
+    void onMacro(const desk::MacroPlayer::Progress& p);
+    void sessionEnded(const desk::HostSession::Summary& s);
+    void macroEnded(const desk::MacroPlayer::Progress& p);
     void finish(base::Json summary);
-    void endAll();                      // the End button
+    void endAll(); // the End button
     void reset();
-    void notice(const std::string &text);
-    QString who() const;                // the name given, marked as nobody's word but theirs
-    QString shownText() const;                      // the banner's, while a session runs
+    void notice(const std::string& text);
+    QString who() const;       // the name given, marked as nobody's word but theirs
+    QString shownText() const; // the banner's, while a session runs
     static QString wayOut();
-    const std::string &id() const { return m_offer->command.id; }
+
+    const std::string& id() const { return m_offer->command.id; }
+
     // Any thread: runs `f` on this object's thread, unless the offer it was for (`turn`) is over by then.
     void later(int turn, std::function<void()> f);
 
-    io::QtReactor m_reactor;            // before the clients, which run on it
-    notify::Notifier *m_notifier;
+    io::QtReactor m_reactor; // before the clients, which run on it
+    notify::Notifier* m_notifier;
     Options m_opt;
     std::vector<std::unique_ptr<client::DeskClient>> m_clients;
     std::future<std::unique_ptr<desk::Desktop>> m_making;
-    std::unique_ptr<desk::Desktop> m_desktop;   // stays the same while there is an offer
+    std::unique_ptr<desk::Desktop> m_desktop; // stays the same while there is an offer
     desk::Clock::time_point m_lookedAt{};
-    client::DeskClient *m_shared = nullptr;   // whose helper shows this screen; the banner is for that then
-    client::DeskClient *m_from = nullptr;   // who offered m_offer
+    client::DeskClient* m_shared = nullptr; // whose helper shows this screen; the banner is for that then
+    client::DeskClient* m_from = nullptr;   // who offered m_offer
     std::optional<client::DeskOffer> m_offer;
-    bool m_held = false;                    // the person's own mouse and keyboard, by the session
-    int m_turn = 0;                         // counts offers
-    std::set<std::string> m_seen;           // the commands dealt with: each is good for once
+    bool m_held = false;          // the person's own mouse and keyboard, by the session
+    int m_turn = 0;               // counts offers
+    std::set<std::string> m_seen; // the commands dealt with: each is good for once
     QPointer<DeskConsent> m_consent;
     std::unique_ptr<DeskBanners> m_banners;
     std::unique_ptr<desk::HostSession> m_session;

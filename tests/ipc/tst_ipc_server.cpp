@@ -1,8 +1,15 @@
 // ipc::Server on io::EventLoop, as updraftd runs it; the cases are IpcServerCases.h.
 #include "IpcServerCases.h"
 
-std::vector<std::string> Loops::names() { return {"eventloop"}; }
-std::unique_ptr<Loop> Loops::make(const std::string &) { return std::make_unique<StdLoop>(); }
+std::vector<std::string> Loops::names()
+{
+    return { "eventloop" };
+}
+
+std::unique_ptr<Loop> Loops::make(const std::string&)
+{
+    return std::make_unique<StdLoop>();
+}
 
 UPDRAFT_CASE(TstIpcServer, stdClientCalls)
 UPDRAFT_CASE(TstIpcServer, stdClientWaitsForEvents)

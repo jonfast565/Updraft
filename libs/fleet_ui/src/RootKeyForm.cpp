@@ -7,11 +7,14 @@
 
 #include <QFileDialog>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 using keys::KeyRing;
 
-namespace {
+namespace
+{
+
 const QString kKind = QStringLiteral("root-key");
 
 std::string rootKeyId()
@@ -19,15 +22,32 @@ std::string rootKeyId()
     const auto root = keys::KnownFleet::shared().root();
     return root ? root->key() : std::string();
 }
+
 }
 
-RootKeyForm::RootKeyForm(QObject *parent) : QObject(parent), m_pick([this] { return QFileDialog::getOpenFileName(nullptr, tr("Root key file"), m_file); }) {}
+RootKeyForm::RootKeyForm(QObject* parent)
+    : QObject(parent),
+      m_pick(
+          [this]
+          {
+              return QFileDialog::getOpenFileName(nullptr, tr("Root key file"), m_file);
+          })
+{}
 
-void RootKeyForm::ask(const ApproverChange &what, Answer answer)
+void RootKeyForm::ask(const ApproverChange& what, Answer answer)
 {
-    if (m_answer) return;                                               // one at a time: nothing is approved for the other
+    if (m_answer)
+    {
+        return; // one at a time: nothing is approved for the other
+    }
+
     m_what = what;
-    if (KeyRing::shared().holds(m_what.readOut)) m_what.readOut.clear();   // it was made on this computer: nobody has to read it out
+
+    if (KeyRing::shared().holds(m_what.readOut))
+    {
+        m_what.readOut.clear(); // it was made on this computer: nobody has to read it out
+    }
+
     m_print.clear();
     m_answer = std::move(answer);
     m_file.clear();
@@ -37,13 +57,28 @@ void RootKeyForm::ask(const ApproverChange &what, Answer answer)
     emit asked();
 }
 
-bool RootKeyForm::saved() const { return KeyRing::shared().hasRootKey(rootKeyId()); }
-bool RootKeyForm::mayKeep() const { return !saved() && KeyRing::shared().lasting(); }
-QStringList RootKeyForm::recent() const { return Recent::files(kKind); }
+bool RootKeyForm::saved() const
+{
+    return KeyRing::shared().hasRootKey(rootKeyId());
+}
+
+bool RootKeyForm::mayKeep() const
+{
+    return !saved() && KeyRing::shared().lasting();
+}
+
+QStringList RootKeyForm::recent() const
+{
+    return Recent::files(kKind);
+}
 
 QString RootKeyForm::whyNot() const
 {
-    if (!fits()) return printProblem().isEmpty() ? tr("Type the fingerprint first.") : tr("Something above is not right.");
+    if (!fits())
+    {
+        return printProblem().isEmpty() ? tr("Type the fingerprint first.") : tr("Something above is not right.");
+    }
+
     return saved() || !m_file.isEmpty() ? QString() : tr("Choose the root's key.");
 }
 
@@ -51,18 +86,29 @@ QString RootKeyForm::whyNot() const
 QString RootKeyForm::printProblem() const
 {
     const auto s = says();
-    if (!asksPrint() || s == certs::ReadOut::Says::Nothing || s == certs::ReadOut::Says::TooShort) return {};
+
+    if (!asksPrint() || s == certs::ReadOut::Says::Nothing || s == certs::ReadOut::Says::TooShort)
+    {
+        return {};
+    }
+
     return QString::fromStdString(certs::ReadOut::problem(s));
 }
 
-QString RootKeyForm::wholePrint() const { return asksPrint() && fits() ? ApproverChange::fingerprint(m_what.readOut) : QString(); }
+QString RootKeyForm::wholePrint() const
+{
+    return asksPrint() && fits() ? ApproverChange::fingerprint(m_what.readOut) : QString();
+}
 
 void RootKeyForm::choose()
 {
-    if (const QString f = m_pick(); !f.isEmpty()) use(f);
+    if (const QString f = m_pick(); !f.isEmpty())
+    {
+        use(f);
+    }
 }
 
-void RootKeyForm::use(const QString &file)
+void RootKeyForm::use(const QString& file)
 {
     m_file = file;
     Recent::add(kKind, file);
@@ -77,13 +123,15 @@ void RootKeyForm::forget()
     say(QString::fromStdString(why));
 }
 
-std::string RootKeyForm::load(std::string *why) const
+std::string RootKeyForm::load(std::string* why) const
 {
-    if (saved()) {
+    if (saved())
+    {
         const auto l = KeyRing::shared().rootKey(rootKeyId());
         *why = l.error;
         return l.ok() ? l.key : std::string();
     }
+
     const auto l = keys::ApprovalKey::load(keys::KeyRef::file(m_file.toStdString()));
     *why = l.error;
     return l.ok() ? l.key : std::string();
@@ -91,15 +139,30 @@ std::string RootKeyForm::load(std::string *why) const
 
 void RootKeyForm::approve()
 {
-    if (!m_answer || !whyNot().isEmpty()) return;
+    if (!m_answer || !whyNot().isEmpty())
+    {
+        return;
+    }
+
     std::string why, key = load(&why);
-    if (why.empty()) why = ApprovalsDesk::rootProblem(key);
-    if (why.empty() && mayKeep() && m_keep) KeyRing::shared().saveRootKey(key, true, &why);   // it came from a file, which stays
-    if (why.empty()) {
+
+    if (why.empty())
+    {
+        why = ApprovalsDesk::rootProblem(key);
+    }
+
+    if (why.empty() && mayKeep() && m_keep)
+    {
+        KeyRing::shared().saveRootKey(key, true, &why); // it came from a file, which stays
+    }
+
+    if (why.empty())
+    {
         std::exchange(m_answer, {})(key);
         emit finished();
         emit ringChanged();
     }
+
     base::Secret::wipe(key);
     say(QString::fromStdString(why));
 }
@@ -112,7 +175,7 @@ void RootKeyForm::close()
     say({});
 }
 
-void RootKeyForm::say(const QString &problem)
+void RootKeyForm::say(const QString& problem)
 {
     m_problem = problem;
     emit changed();

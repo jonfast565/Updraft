@@ -3,7 +3,8 @@
 #include <vector>
 
 // updraftctl fleet automation: whether the fleet server signs commands without a person, and stopping that.
-class AutomationCommand {
+class AutomationCommand
+{
 public:
-    static int run(const std::vector<std::string> &args);   // after "automation"
+    static int run(const std::vector<std::string>& args); // after "automation"
 };

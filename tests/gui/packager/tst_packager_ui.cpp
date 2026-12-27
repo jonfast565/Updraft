@@ -19,12 +19,14 @@ using test::QuickLook;
 using test::readAll;
 using test::writeFile;
 
-namespace {
+namespace
+{
 
-struct Bench : PackagerBench {
-    PackagerWindow made{nullptr};
-    PackagerDesk *desk = made.desk();
-    QQuickWindow *w = made.window();
+struct Bench : PackagerBench
+{
+    PackagerWindow made{ nullptr };
+    PackagerDesk* desk = made.desk();
+    QQuickWindow* w = made.window();
 
     Bench()
     {
@@ -32,49 +34,82 @@ struct Bench : PackagerBench {
         made.show();
         UPDRAFT_TRY(w->isActive(), 5000);
     }
-    void open(const QString &path) const { PackagerBench::open(desk, path); QuickLook::settle(); }
-    bool sees(const QString &name) const { return QuickLook::item(w, name) != nullptr; }
-    QString text(const QString &name) const { return QuickLook::text(w, name); }
-    // Scrolls to it first, as someone with a mouse would.
-    void click(const QString &name) const
+
+    void open(const QString& path) const
     {
-        QQuickItem *i = QuickLook::item(w, name);
+        PackagerBench::open(desk, path);
+        QuickLook::settle();
+    }
+
+    bool sees(const QString& name) const { return QuickLook::item(w, name) != nullptr; }
+
+    QString text(const QString& name) const { return QuickLook::text(w, name); }
+
+    // Scrolls to it first, as someone with a mouse would.
+    void click(const QString& name) const
+    {
+        QQuickItem* i = QuickLook::item(w, name);
         REQUIRE_MESSAGE(i, qPrintable(name));
         i->forceActiveFocus(Qt::TabFocusReason);
         REQUIRE_MESSAGE(QuickLook::click(w, name), qPrintable(name));
     }
-    void type(const QString &field, const QString &text) const
+
+    void type(const QString& field, const QString& text) const
     {
-        QQuickItem *f = QuickLook::item(w, field);
+        QQuickItem* f = QuickLook::item(w, field);
         REQUIRE_MESSAGE(f, qPrintable(field));
         f->forceActiveFocus();
         write(text);
     }
-    void write(const QString &text) const   // over what is in the field that has the keyboard
+
+    void write(const QString& text) const // over what is in the field that has the keyboard
     {
         QTest::keyClick(w, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(w, Qt::Key_Backspace);
-        for (const QChar c : text) QTest::keyClick(w, c.toLatin1());
+
+        for (const QChar c : text)
+        {
+            QTest::keyClick(w, c.toLatin1());
+        }
+
         QuickLook::settle();
     }
-    void key(Qt::Key k, Qt::KeyboardModifiers with = {}) const { QTest::keyClick(w, k, with); QuickLook::settle(); }
-    QString focused() const { return w->activeFocusItem() ? w->activeFocusItem()->objectName() : QString(); }
-    // With Tab alone; fails when it can't be reached.
-    void tabTo(const QString &name) const
+
+    void key(Qt::Key k, Qt::KeyboardModifiers with = {}) const
     {
-        for (int i = 0; i < 40 && focused() != name; ++i) key(Qt::Key_Tab);
+        QTest::keyClick(w, k, with);
+        QuickLook::settle();
+    }
+
+    QString focused() const { return w->activeFocusItem() ? w->activeFocusItem()->objectName() : QString(); }
+
+    // With Tab alone; fails when it can't be reached.
+    void tabTo(const QString& name) const
+    {
+        for (int i = 0; i < 40 && focused() != name; ++i)
+        {
+            key(Qt::Key_Tab);
+        }
+
         UPDRAFT_COMPARE(focused(), name);
-        const QQuickItem *at = w->activeFocusItem();   // and it is in sight
+        const QQuickItem* at = w->activeFocusItem(); // and it is in sight
         const QRectF where = at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
         REQUIRE_MESSAGE((where.top() >= 0 && where.bottom() <= w->height()), qPrintable(name));
     }
+
     QString message() const { return sees("message") ? text("messageText") : QString(); }
+
     // The usual size, and the smallest.
-    void look(const QString &name) const
+    void look(const QString& name) const
     {
         UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
         QuickLook::snapBoth(w, name);
-        if (qEnvironmentVariableIsEmpty("UPDRAFT_SCREENSHOTS")) return;
+
+        if (qEnvironmentVariableIsEmpty("UPDRAFT_SCREENSHOTS"))
+        {
+            return;
+        }
+
         const QSize was = w->size();
         w->resize(w->minimumSize());
         test::Wait::wait(100);
@@ -86,25 +121,32 @@ struct Bench : PackagerBench {
 
 } // namespace
 
-class TstPackagerUi {
+class TstPackagerUi
+{
 public:
     void aFileFillsItselfIn()
     {
         Bench b;
         b.look("packager-1-drop");
-        b.answers << b.put("notes.exe", ProgramSamples::windows(0x8664, 2, {"Acme Notes", "2.1.0", "Acme Ltd"}));
+        b.answers << b.put("notes.exe", ProgramSamples::windows(0x8664, 2, { "Acme Notes", "2.1.0", "Acme Ltd" }));
         b.click("chooseFile");
         UPDRAFT_TRY_COMPARE(b.desk->stage(), PackagerDesk::Filling, 20000);
         QuickLook::settle();
         UPDRAFT_COMPARE(b.text("what"), QString("Windows program"));
-        UPDRAFT_COMPARE(b.text("name") + '|' + b.text("product") + '|' + b.text("version"), QString("Acme Notes|acme-notes|2.1.0"));
+        UPDRAFT_COMPARE(b.text("name") + '|' + b.text("product") + '|' + b.text("version"),
+                        QString("Acme Notes|acme-notes|2.1.0"));
         REQUIRE((b.sees("folder") && b.sees("offer") && !b.sees("chooseFile")));
-        for (const char *hidden : {"arguments", "attended", "start", "noticed", "lastTime", "repo", "message"}) REQUIRE_MESSAGE(!b.sees(hidden), hidden);
+
+        for (const char* hidden : { "arguments", "attended", "start", "noticed", "lastTime", "repo", "message" })
+        {
+            REQUIRE_MESSAGE(!b.sees(hidden), hidden);
+        }
+
         REQUIRE((QuickLook::enabled(b.w, "make") && b.focused() == "name"));
         b.desk->output()->setFolder(b.dir.filePath("Packages"));
         b.look("packager-2-program");
 
-        b.write("Better Notes");   // the ID follows, until it is typed itself
+        b.write("Better Notes"); // the ID follows, until it is typed itself
         UPDRAFT_COMPARE(b.text("name") + '|' + b.text("product"), QString("Better Notes|better-notes"));
         b.type("version", "two");
         REQUIRE((!QuickLook::enabled(b.w, "make") && b.text("where").startsWith("Version: ")));
@@ -122,7 +164,7 @@ public:
         REQUIRE(b.text("noticed").contains("grant"));
         b.look("packager-3-installer");
         QuickLook::item(b.w, "way")->forceActiveFocus();
-        b.key(Qt::Key_Down);   // or it is only a program after all
+        b.key(Qt::Key_Down); // or it is only a program after all
         REQUIRE((!b.sees("attended") && b.sees("folder") && b.sees("way")));
         UPDRAFT_COMPARE(b.desk->recipe()->way(), 1);
         UPDRAFT_COMPARE(QuickLook::item(b.w, "way")->property("currentIndex").toInt(), 1);
@@ -141,7 +183,8 @@ public:
         b.click("make");
         UPDRAFT_TRY(!b.message().isEmpty(), 60000);
         REQUIRE_MESSAGE(b.message().endsWith("is ready."), qPrintable(b.message()));
-        const QString file = b.dir.filePath("out/tidy-up-1.2.0-" + QString::fromStdString(base::Platform::currentPlatformId()) + ".upkg");
+        const QString file = b.dir.filePath("out/tidy-up-1.2.0-" +
+                                            QString::fromStdString(base::Platform::currentPlatformId()) + ".upkg");
         REQUIRE(QFileInfo::exists(file));
         b.look("packager-4-made");
         b.click("show");
@@ -152,7 +195,7 @@ public:
         UPDRAFT_TRY(b.sees("yes"), 60000);
         test::Wait::wait(200);
         b.look("packager-4-replace");
-        b.key(Qt::Key_Return);   // Cancel has the keyboard
+        b.key(Qt::Key_Return); // Cancel has the keyboard
         UPDRAFT_TRY(!b.sees("yes"), 5000);
         REQUIRE((readAll(file) == "mine" && !b.desk->busy()));
         b.click("make");
@@ -167,7 +210,8 @@ public:
         Bench b;
         b.open(b.script());
         b.click("release");
-        REQUIRE((!QuickLook::enabled(b.w, "make") && b.sees("keyFile") && b.sees("notes") && b.sees("output") && !b.sees("repo")));
+        REQUIRE((!QuickLook::enabled(b.w, "make") && b.sees("keyFile") && b.sees("notes") && b.sees("output") &&
+                 !b.sees("repo")));
         b.answers << b.dir.filePath("updates") << b.keyFile();
         b.click("chooseOutput");
         UPDRAFT_COMPARE(b.text("output"), b.dir.filePath("updates"));
@@ -182,7 +226,7 @@ public:
         b.click("startOver");
         REQUIRE((b.sees("chooseFile") && b.focused() == "chooseFile" && b.desk->output()->notes().isEmpty()));
         b.open(b.script());
-        UPDRAFT_COMPARE(b.text("notes"), QString());   // the field too, although it was typed in
+        UPDRAFT_COMPARE(b.text("notes"), QString()); // the field too, although it was typed in
     }
 
     void publishingAsksFirst()
@@ -191,7 +235,12 @@ public:
         REQUIRE(gh.start());
         gh.requiredToken = "ghp_madeUp";
         std::string api = gh.baseUrl().toString();
-        while (api.ends_with('/')) api.pop_back();
+
+        while (api.ends_with('/'))
+        {
+            api.pop_back();
+        }
+
         Bench b;
         b.desk->setGitHub(api);
         b.desk->offerRollouts();
@@ -233,7 +282,7 @@ public:
     {
         Bench b;
 #ifdef _WIN32
-        const QString name = "&lt;b&gt;nothing.txt";       // its names can't have < and >
+        const QString name = "&lt;b&gt;nothing.txt"; // its names can't have < and >
 #else
         const QString name = "<b>nothing<b>.txt";
 #endif
@@ -254,22 +303,24 @@ public:
         b.put("Kit 1.0/data.txt", "x");
         const QUrl kit = QUrl::fromLocalFile(b.dir.filePath("Kit 1.0")), script = QUrl::fromLocalFile(b.script());
         QMimeData web, one, two;
-        web.setUrls({QUrl("https://example.org/a.zip")});
-        one.setUrls({kit});
-        two.setUrls({kit, script});
-        const auto drag = [&b](QMimeData *data, bool drop) {
+        web.setUrls({ QUrl("https://example.org/a.zip") });
+        one.setUrls({ kit });
+        two.setUrls({ kit, script });
+        const auto drag = [&b](QMimeData* data, bool drop)
+        {
             QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
             enter.setAccepted(false);
             QCoreApplication::sendEvent(b.w, &enter);
             const bool taken = enter.isAccepted();
             QDropEvent let(QPointF(50, 50), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
             QDragLeaveEvent leave;
-            QCoreApplication::sendEvent(b.w, drop && taken ? static_cast<QEvent *>(&let) : &leave);
+            QCoreApplication::sendEvent(b.w, drop && taken ? static_cast<QEvent*>(&let) : &leave);
             return taken;
         };
+
         REQUIRE(!drag(&web, true));
         REQUIRE(!b.desk->busy());
-        REQUIRE(drag(&one, false));   // only passing by
+        REQUIRE(drag(&one, false)); // only passing by
         REQUIRE(!b.desk->busy());
         REQUIRE(drag(&two, true));
         UPDRAFT_TRY_COMPARE(b.desk->stage(), PackagerDesk::Filling, 20000);
@@ -301,18 +352,31 @@ public:
     {
         Bench b;
         std::string noise(48 << 20, '\0');
+
         unsigned x = 1;
-        for (char &c : noise) c = char((x = x * 1664525u + 1013904223u) >> 24);
+        for (char& c : noise)
+        {
+            c = char((x = x * 1664525u + 1013904223u) >> 24);
+        }
+
         const bool pictures = !qEnvironmentVariableIsEmpty("UPDRAFT_SCREENSHOTS");
-        for (int i = 0; i < (pictures ? 12 : 1); ++i) b.put(QStringLiteral("Kit 1.0/noise-%1.bin").arg(i), noise);
+
+        for (int i = 0; i < (pictures ? 12 : 1); ++i)
+        {
+            b.put(QStringLiteral("Kit 1.0/noise-%1.bin").arg(i), noise);
+        }
+
         b.open(b.dir.filePath("Kit 1.0"));
-        if (pictures) {   // they take a while themselves
+
+        if (pictures)
+        { // they take a while themselves
             b.click("make");
             UPDRAFT_TRY(b.sees("bar"), 20000);
             QuickLook::snapBoth(b.w, "packager-11-making");
             UPDRAFT_TRY(!b.desk->busy(), 60000);
             b.desk->dismiss();
         }
+
         b.type("version", "2.0.0");
         b.click("make");
         UPDRAFT_TRY(b.sees("bar"), 20000);
@@ -320,7 +384,7 @@ public:
         b.key(Qt::Key_Return);
         UPDRAFT_TRY(!b.desk->busy(), 20000);
         REQUIRE((b.sees("make") && b.message().isEmpty() && b.focused() == "make"));
-        REQUIRE(QDir(b.dir.filePath("out")).entryList({"*2.0.0*"}).isEmpty());
+        REQUIRE(QDir(b.dir.filePath("out")).entryList({ "*2.0.0*" }).isEmpty());
     }
 
     void aFileOnTheIconIsOpened()
@@ -344,7 +408,7 @@ public:
         b.key(Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(b.desk->stage(), PackagerDesk::Filling, 20000);
         QuickLook::settle();
-        UPDRAFT_COMPARE(b.focused(), QString("version"));   // it has none yet
+        UPDRAFT_COMPARE(b.focused(), QString("version")); // it has none yet
         b.write("1.4.0");
         b.tabTo("arguments");
         b.write("--deep \"two words\"");
@@ -376,17 +440,21 @@ public:
         b.open(b.installer());
         b.desk->output()->setRelease(true);
         QuickLook::settle();
-        QQuickItem *notes = QuickLook::item(b.w, "notes");
+        QQuickItem* notes = QuickLook::item(b.w, "notes");
         REQUIRE(notes);
         notes->forceActiveFocus();
-        const auto inSight = [&] {
+        const auto inSight = [&]
+        {
             const QRectF where = notes->mapRectToScene(QRectF(0, 0, notes->width(), notes->height()));
-            return where.top() >= 0 && where.bottom() <= QuickLook::item(b.w, "make")->mapToScene(QPointF()).y();   // above the bar with the button
+            return where.top() >= 0 &&
+                   where.bottom() <=
+                       QuickLook::item(b.w, "make")->mapToScene(QPointF()).y(); // above the bar with the button
         };
+
         UPDRAFT_TRY(inSight(), 5000);
         b.desk->output()->setPlace(packager_ui::OutputModel::FleetServer);
         UPDRAFT_TRY(QuickLook::item(b.w, "session"), 5000);
-        QuickLook::settle();   // the fields below move only with the next frame
+        QuickLook::settle(); // the fields below move only with the next frame
         UPDRAFT_TRY(inSight(), 5000);
         b.look("packager-server");
     }
@@ -411,15 +479,16 @@ public:
         PackagerBench b;
         PackagerDesk desk;
         b.take(&desk);
-        const auto w = QuickLook::stage("Updraft.Packager", "PackagerPane", {760, 520}, {{"desk", QVariant::fromValue(&desk)}});
+        const auto w = QuickLook::stage("Updraft.Packager", "PackagerPane", { 760, 520 },
+                                        { { "desk", QVariant::fromValue(&desk) } });
         PackagerBench::open(&desk, b.script());
         QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::text(w.get(), "name"), QString("tidy"));
         QuickLook::snapBoth(w.get(), "packager-12-pane");
-        keys::KeyRing &ring = keys::KeyRing::shared();   // saved elsewhere while another page was shown
+        keys::KeyRing& ring = keys::KeyRing::shared(); // saved elsewhere while another page was shown
         std::string why;
         REQUIRE(ring.add(base::Crypto::generateKeyPair().secretKey, &why));
-        QQuickItem *pane = w->contentItem()->childItems().first();
+        QQuickItem* pane = w->contentItem()->childItems().first();
         pane->setVisible(false);
         pane->setVisible(true);
         REQUIRE(desk.output()->key()->saved());

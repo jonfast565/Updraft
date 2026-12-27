@@ -18,17 +18,28 @@
 
 using namespace updraft::uds;
 
-namespace {
+namespace
+{
 
-const char *kLsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+const char* kLsregister =
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 const std::string kExt = std::string("updrafttest");
 
 // A minimal app bundle that declares it opens .updrafttest files.
-bool makeApp(const std::string &path, const std::string &bundleId)
+bool makeApp(const std::string& path, const std::string& bundleId)
 {
-    if (!::updraft::test::Dir().mkpath(path + "/Contents/MacOS")) return false;
+    if (!::updraft::test::Dir().mkpath(path + "/Contents/MacOS"))
+    {
+        return false;
+    }
+
     ::updraft::test::File exe(path + "/Contents/MacOS/app");
-    if (!exe.open(::updraft::test::File::WriteOnly)) return false;
+
+    if (!exe.open(::updraft::test::File::WriteOnly))
+    {
+        return false;
+    }
+
     exe.write("#!/bin/sh\nexit 0\n");
     exe.close();
     exe.setPermissions(exe.permissions() | ::updraft::test::File::ExeOwner);
@@ -46,41 +57,56 @@ bool makeApp(const std::string &path, const std::string &bundleId)
     <key>CFBundleTypeExtensions</key><array><string>%2</string></array>
   </dict></array>
 </dict></plist>
-)"), {bundleId, kExt});
+)"),
+                                                             { bundleId, kExt });
     ::updraft::test::File f(path + "/Contents/Info.plist");
-    if (!f.open(::updraft::test::File::WriteOnly)) return false;
+
+    if (!f.open(::updraft::test::File::WriteOnly))
+    {
+        return false;
+    }
+
     f.write(plist);
     return true;
 }
 
 std::string currentHandler()
 {
-    @autoreleasepool {
-        UTType *type = [UTType typeWithFilenameExtension:[NSString stringWithUTF8String:kExt.c_str()]];
-        NSURL *app = type ? [[NSWorkspace sharedWorkspace] URLForApplicationToOpenContentType:type] : nil;
-        NSString *bid = app ? [NSBundle bundleWithURL:app].bundleIdentifier : nil;
+    @autoreleasepool
+    {
+        UTType* type = [UTType typeWithFilenameExtension:[NSString stringWithUTF8String:kExt.c_str()]];
+        NSURL* app = type ? [[NSWorkspace sharedWorkspace] URLForApplicationToOpenContentType:type] : nil;
+        NSString* bid = app ? [NSBundle bundleWithURL:app].bundleIdentifier : nil;
         return bid ? std::string([bid UTF8String] ? [bid UTF8String] : "") : std::string();
     }
 }
 
-Program compileFor(const std::string &bundleId, const std::string &product)
+Program compileFor(const std::string& bundleId, const std::string& product)
 {
-    const std::string src = ::updraft::test::TextOps::args(std::string("Product \"%1\"\nName \"%1\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
-                                          "  RegisterFileAssoc \".%2\" \"$INSTDIR/Test.app\" /bundleid %3 /default\nSectionEnd\n"), {product, kExt, bundleId});
+    const std::string src = ::updraft::test::TextOps::args(
+        std::string("Product \"%1\"\nName \"%1\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
+                    "  RegisterFileAssoc \".%2\" \"$INSTDIR/Test.app\" /bundleid %3 /default\nSectionEnd\n"),
+        { product, kExt, bundleId });
     CompileOptions o;
     o.target = *Target::parse("macos-arm64");
     const auto r = compileSource("native.uds", src, o);
-    if (!r.ok()) { ::updraft::test::Log::warning() << (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString()); return {}; }
+
+    if (!r.ok())
+    {
+        ::updraft::test::Log::warning() << (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString());
+        return {};
+    }
+
     return *r.program;
 }
 
-RunOptions hostOptions(const std::string &instDir, const std::string &work)
+RunOptions hostOptions(const std::string& instDir, const std::string& work)
 {
     RunOptions o;
-    o.system = SystemContext::host();   // the real system: no sandbox
+    o.system = SystemContext::host(); // the real system: no sandbox
     o.instDir = std::string(instDir);
     o.backupDir = std::string(work + "/backup");
-    o.allowForeignTarget = true;        // an x64 Mac runs the arm64-targeted script just as well here
+    o.allowForeignTarget = true; // an x64 Mac runs the arm64-targeted script just as well here
     return o;
 }
 
@@ -89,19 +115,24 @@ RunOptions hostOptions(const std::string &instDir, const std::string &work)
 // macOS may ask the person at the Mac to confirm each change of default app: give them time to click.
 constexpr int kConfirmMs = 120000;
 
-class TstNativeMac {
+class TstNativeMac
+{
     // not under $TMPDIR: LaunchServices ignores apps in temporary folders ("in-temp-dir", launch-disabled)
-    ::updraft::test::TempDir m_dir{::updraft::test::Dir::homePath() + "/Library/Caches/updraft-native-test-XXXXXX"};
+    ::updraft::test::TempDir m_dir{ ::updraft::test::Dir::homePath() + "/Library/Caches/updraft-native-test-XXXXXX" };
     std::vector<std::string> m_apps;
 
 public:
     void initTestCase()
     {
         if (::updraft::test::Env::get("UPDRAFT_NATIVE_TESTS") != "1")
+        {
             UPDRAFT_SKIP("changes this Mac's default app for .updrafttest files; run with UPDRAFT_NATIVE_TESTS=1");
+        }
+
         REQUIRE(m_dir.isValid());
-        ::updraft::test::Log::warning("macOS may ask up to three times to confirm the default app for .%s: confirm each to let the test pass",
-                 (kExt).c_str());
+        ::updraft::test::Log::warning(
+            "macOS may ask up to three times to confirm the default app for .%s: confirm each to let the test pass",
+            (kExt).c_str());
     }
 
     void defaultAppIsSetAndRestored()
@@ -111,7 +142,7 @@ public:
         const std::string dirA = m_dir.filePath("a"), dirB = m_dir.filePath("b");
         REQUIRE(makeApp(dirA + "/Test.app", idA));
         REQUIRE(makeApp(dirB + "/Test.app", idB));
-        ::updraft::test::ListOps::append(m_apps, {dirA + "/Test.app", dirB + "/Test.app"});
+        ::updraft::test::ListOps::append(m_apps, { dirA + "/Test.app", dirB + "/Test.app" });
 
         const Program a = compileFor(idA, "nativea"), b = compileFor(idB, "nativeb");
         const RunResult ra = Interpreter::run(a, hostOptions(dirA, m_dir.filePath("wa")));
@@ -125,7 +156,12 @@ public:
         // removing B gives the type back to A, the handler before it
         const RunResult ub = Interpreter::uninstall(b, rb.installLog, hostOptions(dirB, m_dir.filePath("wb2")));
         REQUIRE_MESSAGE(ub.ok, ub.error.c_str());
-        for (const std::string &w : ub.warnings) REQUIRE_MESSAGE(w.find("confirm") != std::string::npos, w.c_str());   // only "waiting for you"
+
+        for (const std::string& w : ub.warnings)
+        {
+            REQUIRE_MESSAGE(w.find("confirm") != std::string::npos, w.c_str()); // only "waiting for you"
+        }
+
         UPDRAFT_TRY_COMPARE(currentHandler(), idA, kConfirmMs);
         const RunResult ua = Interpreter::uninstall(a, ra.installLog, hostOptions(dirA, m_dir.filePath("wa2")));
         REQUIRE_MESSAGE(ua.ok, ua.error.c_str());
@@ -133,7 +169,10 @@ public:
 
     void cleanupTestCase()
     {
-        for (const std::string &app : m_apps) ::updraft::test::Process::execute(std::string(kLsregister), {"-u", app});
+        for (const std::string& app : m_apps)
+        {
+            ::updraft::test::Process::execute(std::string(kLsregister), { "-u", app });
+        }
     }
 };
 

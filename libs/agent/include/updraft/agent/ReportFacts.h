@@ -4,10 +4,12 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 // The privacy-preserving pieces of a fleet report.
-class UPDRAFT_AGENT_EXPORT ReportFacts {
+class UPDRAFT_AGENT_EXPORT ReportFacts
+{
 public:
     // 32 hex characters of SHA-256(root key | machine id): stable in one fleet, unlinkable across fleets.
     // The phase a job failed in, never the error text (it can contain paths): resolve, verify, download, preflight,

@@ -5,35 +5,53 @@
 
 #import <AppKit/AppKit.h>
 
-namespace updraft::ui {
-
-namespace {
-NSWindow *windowOf(QWindow *w)
+namespace updraft::ui
 {
-    if (QGuiApplication::platformName() != QLatin1String("cocoa")) return nil;   // offscreen has no NSView
-    return [reinterpret_cast<NSView *>(w->winId()) window];
-}
-constexpr NSWindowCollectionBehavior kWanted = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
-                                               NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
+
+namespace
+{
+
+NSWindow* windowOf(QWindow* w)
+{
+    if (QGuiApplication::platformName() != QLatin1String("cocoa"))
+    {
+        return nil; // offscreen has no NSView
+    }
+
+    return [reinterpret_cast<NSView*>(w->winId()) window];
 }
 
-void StayOnTop::everywhere(QWindow *w)
+constexpr NSWindowCollectionBehavior kWanted =
+    NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
+    NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
+
+}
+
+void StayOnTop::everywhere(QWindow* w)
 {
-    NSWindow *window = windowOf(w);
-    if (!window) return;
-    window.collectionBehavior = kWanted;   // replaces MoveToActiveSpace, which cannot be combined with it
+    NSWindow* window = windowOf(w);
+
+    if (!window)
+    {
+        return;
+    }
+
+    window.collectionBehavior = kWanted; // replaces MoveToActiveSpace, which cannot be combined with it
     window.level = NSStatusWindowLevel;
     window.hidesOnDeactivate = NO;
 }
 
-void StayOnTop::front(QWindow *w)
+void StayOnTop::front(QWindow* w)
 {
-    if (NSWindow *window = windowOf(w)) [window orderFrontRegardless];
+    if (NSWindow* window = windowOf(w))
+    {
+        [window orderFrontRegardless];
+    }
 }
 
-bool StayOnTop::isEverywhere(QWindow *w)
+bool StayOnTop::isEverywhere(QWindow* w)
 {
-    NSWindow *window = windowOf(w);
+    NSWindow* window = windowOf(w);
     return !window || (window.collectionBehavior & kWanted) == kWanted;
 }
 

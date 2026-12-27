@@ -13,57 +13,71 @@
 #include <string>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT PackageJob {
+class UPDRAFT_AGENT_EXPORT PackageJob
+{
 public:
-    struct Options {
+    struct Options
+    {
         PackageManager::Kind kind = PackageManager::Kind::Apt;
-        std::vector<std::string> dirs;     // "" = the backend's own folders (PackageManager::toolDirs); tests set it
-        OsUpdates::Os os = OsUpdates::here();   // whose own updates system-update means
-        std::map<std::string, std::string> windows;   // UPDRAFT_WU_* values for the Windows Update scripts
+        std::vector<std::string> dirs;        // "" = the backend's own folders (PackageManager::toolDirs); tests set it
+        OsUpdates::Os os = OsUpdates::here(); // whose own updates system-update means
+        std::map<std::string, std::string> windows; // UPDRAFT_WU_* values for the Windows Update scripts
         int timeoutMs = 30 * 60 * 1000;
-        bool downgrade = false;            // a rollback: going back to an older version is allowed
-        bool refreshFirst = false;         // "latest": the repositories' lists are refreshed first
-        std::vector<std::string> healthCheck;   // run after a good install; failing it fails the job (code health)
+        bool downgrade = false;               // a rollback: going back to an older version is allowed
+        bool refreshFirst = false;            // "latest": the repositories' lists are refreshed first
+        std::vector<std::string> healthCheck; // run after a good install; failing it fails the job (code health)
         int healthCheckTimeoutMs = 60000;
-        const std::atomic<bool> *cancel = nullptr;
-        ScriptRunner::Options output;      // onChunk, maxOutput and lastSeq for the command's output
+        const std::atomic<bool>* cancel = nullptr;
+        ScriptRunner::Options output; // onChunk, maxOutput and lastSeq for the command's output
     };
-    struct Result {
-        std::string outcome;   // applied | failed
-        std::string code;      // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output | not-offered | managed
+
+    struct Result
+    {
+        std::string outcome; // applied | failed
+        std::string
+            code; // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output | not-offered | managed
         std::string detail;
-        std::map<std::string, std::string> versions;   // name -> version installed after ("" = not installed)
-        std::int64_t seq = 0;                          // the last output number sent
-        std::map<std::string, std::string> before;     // of a removal: name -> version it had
+        std::map<std::string, std::string> versions; // name -> version installed after ("" = not installed)
+        std::int64_t seq = 0;                        // the last output number sent
+        std::map<std::string, std::string> before;   // of a removal: name -> version it had
     };
-    static Result run(const fleet::Packages &packages, const Options &o);
+
+    static Result run(const fleet::Packages& packages, const Options& o);
     // The installed version of one package: "" when not installed, nullopt when the tool cannot say.
-    static std::optional<std::string> installed(PackageManager::Kind kind, const std::string &name, const std::vector<std::string> &dirs);
+    static std::optional<std::string> installed(PackageManager::Kind kind, const std::string& name,
+                                                const std::vector<std::string>& dirs);
     // a < b by the package manager's own rules; nullopt when it cannot tell.
-    static std::optional<bool> older(PackageManager::Kind kind, const std::string &a, const std::string &b, const std::vector<std::string> &dirs);
+    static std::optional<bool> older(PackageManager::Kind kind, const std::string& a, const std::string& b,
+                                     const std::vector<std::string>& dirs);
 
 private:
-    struct Step {
+    struct Step
+    {
         base::Process::Outcome outcome;
         bool missingTool = false;
-        std::string errorTail;   // the last of its error output, to tell a lock from other failures
+        std::string errorTail; // the last of its error output, to tell a lock from other failures
         std::string outputTail;
     };
-    static Step exec(const PackageManager::Argv &argv, const Options &o, OutputChunker *out);
-    static Step execute(const std::string &program, const std::vector<std::string> &args, const base::Environment &env, const Options &o, OutputChunker *out);
-    static fleet::Packages onlyInstalled(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r);
-    static void upgradeByWinget(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r);
-    static void updateMac(const Options &o, OutputChunker *out, Result *r);
-    static std::optional<std::vector<OsUpdates::MacItem>> macWaiting(const std::string &program, const Options &o, OutputChunker *out, Result *r);
-    static std::optional<std::string> windowsSays(const char *script, std::map<std::string, std::string> values, const Options &o, OutputChunker *out, Result *r);
-    static void updateWindows(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r);
-    static void holdOnWindows(const fleet::Packages &p, const Options &o, OutputChunker *out, Result *r);
-    static bool failed(const Step &s, PackageManager::Kind kind, Result *r);
-    static void countWaiting(const Options &o, OutputChunker *out, Result *r);
-    static void verify(const fleet::Packages &p, const Options &o, Result *r);
-    static void healthCheck(const Options &o, OutputChunker *out, Result *r);
+
+    static Step exec(const PackageManager::Argv& argv, const Options& o, OutputChunker* out);
+    static Step execute(const std::string& program, const std::vector<std::string>& args, const base::Environment& env,
+                        const Options& o, OutputChunker* out);
+    static fleet::Packages onlyInstalled(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
+    static void upgradeByWinget(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
+    static void updateMac(const Options& o, OutputChunker* out, Result* r);
+    static std::optional<std::vector<OsUpdates::MacItem>> macWaiting(const std::string& program, const Options& o,
+                                                                     OutputChunker* out, Result* r);
+    static std::optional<std::string> windowsSays(const char* script, std::map<std::string, std::string> values,
+                                                  const Options& o, OutputChunker* out, Result* r);
+    static void updateWindows(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
+    static void holdOnWindows(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
+    static bool failed(const Step& s, PackageManager::Kind kind, Result* r);
+    static void countWaiting(const Options& o, OutputChunker* out, Result* r);
+    static void verify(const fleet::Packages& p, const Options& o, Result* r);
+    static void healthCheck(const Options& o, OutputChunker* out, Result* r);
 };
 
 } // namespace updraft::agent

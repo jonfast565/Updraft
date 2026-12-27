@@ -8,29 +8,32 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::fleet {
+namespace updraft::fleet
+{
 
 // "This machine may fail this rule until then, because ...": it turns a Fail into Excepted, which is still not a pass.
 // Whatever cannot be judged stays Unknown. It ends by itself.
-struct UPDRAFT_FLEET_EXPORT RuleException {
+struct UPDRAFT_FLEET_EXPORT RuleException
+{
     static constexpr std::size_t kMaxReasonChars = 300;
     static constexpr int kMaxDays = 366;
 
     std::string rule, machine;
     std::string reason;
-    std::string until;       // "2027-03-01": its last day, UTC
-    std::string by, at;      // who made it and when, as the server noted it
+    std::string until;  // "2027-03-01": its last day, UTC
+    std::string by, at; // who made it and when, as the server noted it
 
     // {"reason", "until"} and nothing else, with an end from today to a year ahead.
-    static bool read(const base::Json &body, base::TimePoint now, RuleException *out, std::string *why);
+    static bool read(const base::Json& body, base::TimePoint now, RuleException* out, std::string* why);
     static bool validReason(std::string_view text);
-    static std::string day(base::TimePoint t);             // "2026-12-22", UTC
-    static std::optional<base::TimePoint> dayStart(std::string_view day);   // nullopt when there is no such day
+    static std::string day(base::TimePoint t);                            // "2026-12-22", UTC
+    static std::optional<base::TimePoint> dayStart(std::string_view day); // nullopt when there is no such day
+
     bool inForce(base::TimePoint now) const { return day(now) <= until; }
 
-    void apply(Finding *f) const;                           // a Fail only
+    void apply(Finding* f) const; // a Fail only
     // Whether two versions of a rule ask the same of the same machines; an exception does not outlive that.
-    static bool sameTest(const ComplianceRule &a, const ComplianceRule &b);
+    static bool sameTest(const ComplianceRule& a, const ComplianceRule& b);
 };
 
 } // namespace updraft::fleet

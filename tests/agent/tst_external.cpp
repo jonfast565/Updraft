@@ -22,33 +22,46 @@
 
 using updraft::base::Text;
 
-namespace {
+namespace
+{
 
-std::string writeScript(const std::string &path, const std::string &body)
+std::string writeScript(const std::string& path, const std::string& body)
 {
     ::updraft::test::File f(path);
-    if (!f.open(::updraft::test::File::WriteOnly)) return {};
+
+    if (!f.open(::updraft::test::File::WriteOnly))
+    {
+        return {};
+    }
+
     f.write(("#!/bin/sh\n" + body + "\n"));
     f.close();
-    ::updraft::test::File::setPermissions(path, ::updraft::test::File::permissions(path) | ::updraft::test::File::ExeOwner);
+    ::updraft::test::File::setPermissions(path,
+                                          ::updraft::test::File::permissions(path) | ::updraft::test::File::ExeOwner);
     return path;
 }
 
-InstallerSpec customSpec(const std::vector<std::string> &args = {})
+InstallerSpec customSpec(const std::vector<std::string>& args = {})
 {
     InstallerSpec s;
     s.type = InstallerSpec::Type::Custom;
-    for (const std::string &a : args) s.args.push_back(a);
-    s.rebootCodes = {7};
+
+    for (const std::string& a : args)
+    {
+        s.args.push_back(a);
+    }
+
+    s.rebootCodes = { 7 };
     return s;
 }
 
-struct Script {
+struct Script
+{
     std::string path, sha;
     std::int64_t size = 0;
 };
 
-Script makeScript(const std::string &dir, const std::string &name, const std::string &body)
+Script makeScript(const std::string& dir, const std::string& name, const std::string& body)
 {
     Script s;
     s.path = writeScript(dir + "/" + name, body);
@@ -59,19 +72,38 @@ Script makeScript(const std::string &dir, const std::string &name, const std::st
 }
 
 // The manifest for a vendor installer served as a hosted asset or pinned to `url`.
-std::string externalManifest(const std::string &version, const Script &s, const std::string &url, const std::string &asset)
+std::string externalManifest(const std::string& version, const Script& s, const std::string& url,
+                             const std::string& asset)
 {
-    ::updraft::base::Json inst = ::updraft::test::JsonOps::object({{"type", "custom"}, {"args", ::updraft::test::JsonOps::array({"--go"})}});
-    ::updraft::base::Json art = ::updraft::test::JsonOps::object({{"platform", Fixture::host()}, {"size", double(s.size)}, {"sha256", s.sha}, {"installer", inst}});
-    if (url.empty()) art.set("asset", asset);
-    else art.set("url", url);
-    ::updraft::base::Json m = ::updraft::test::JsonOps::object({{"product", "acme-app"}, {"version", version}, {"released", "2026-12-01T10:00:00Z"}, {"artifacts", ::updraft::test::JsonOps::array({art})}});
+    ::updraft::base::Json inst = ::updraft::test::JsonOps::object(
+        { { "type", "custom" }, { "args", ::updraft::test::JsonOps::array({ "--go" }) } });
+    ::updraft::base::Json art = ::updraft::test::JsonOps::object(
+        { { "platform", Fixture::host() }, { "size", double(s.size) }, { "sha256", s.sha }, { "installer", inst } });
+
+    if (url.empty())
+    {
+        art.set("asset", asset);
+    }
+    else
+    {
+        art.set("url", url);
+    }
+
+    ::updraft::base::Json m =
+        ::updraft::test::JsonOps::object(
+        {
+            { "product", "acme-app" },
+            { "version", version },
+            { "released", "2026-12-01T10:00:00Z" },
+            { "artifacts", ::updraft::test::JsonOps::array({ art }) }
+        });
     return ::updraft::base::Json(m).dump();
 }
 
 } // namespace
 
-class TstExternal {
+class TstExternal
+{
 public:
     void exitCodesDecideTheOutcome()
     {
@@ -79,7 +111,7 @@ public:
         UPDRAFT_SKIP("shell-script installers");
 #endif
         ::updraft::test::TempDir d;
-        const std::atomic<bool> noCancel{false};
+        const std::atomic<bool> noCancel{ false };
         ExternalInstaller::Host host;
         host.cancel = &noCancel;
         const Script ok = makeScript(d.path(), "ok.sh", "exit 0");
@@ -118,7 +150,8 @@ public:
         ::updraft::test::TempDir d;
         const std::string marker = d.path() + "/pwned";
         const Script s = makeScript(d.path(), "i.sh", "test \"$1\" = '$(touch " + marker + ");`id`;x' || exit 3");
-        const auto r = ExternalInstaller::run(customSpec({"$(touch " + marker + ");`id`;x"}), s.path, s.sha, s.size, "macos", {});
+        const auto r = ExternalInstaller::run(customSpec({ "$(touch " + marker + ");`id`;x" }), s.path, s.sha, s.size,
+                                              "macos", {});
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
         REQUIRE(!::updraft::test::File::exists(marker));
     }
@@ -132,10 +165,15 @@ public:
         const auto c = ExternalInstaller::command(s, "/c/qt.run", "linux", &why);
         REQUIRE_MESSAGE(c, why.c_str());
         UPDRAFT_COMPARE(c->program, std::string("/c/qt.run"));
-        const auto has = [&](const char *a) { return std::find(c->args.begin(), c->args.end(), a) != c->args.end(); };
+        const auto has = [&](const char* a)
+        {
+            return std::find(c->args.begin(), c->args.end(), a) != c->args.end();
+        };
+
         REQUIRE((has("--accept-licenses") && has("--accept-obligations")));
         REQUIRE(c->args.size() >= 2);
-        UPDRAFT_COMPARE(std::vector<std::string>(c->args.end() - 2, c->args.end()), std::vector<std::string>({"--root", "/opt/qt"}));
+        UPDRAFT_COMPARE(std::vector<std::string>(c->args.end() - 2, c->args.end()),
+                        std::vector<std::string>({ "--root", "/opt/qt" }));
         InstallerSpec msi;
         msi.type = InstallerSpec::Type::Msi;
         REQUIRE(!ExternalInstaller::command(msi, "/x.msi", "macos", &why));
@@ -149,10 +187,15 @@ public:
 #endif
         ::updraft::test::TempDir d;
         const Script s = makeScript(d.path(), "slow.sh", "sleep 30");
-        std::atomic<bool> cancel{false};
+        std::atomic<bool> cancel{ false };
         ExternalInstaller::Host host;
         host.cancel = &cancel;
-        std::thread t([&] { std::this_thread::sleep_for(std::chrono::milliseconds(400)); cancel = true; });
+        std::thread t(
+            [&]
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(400));
+                cancel = true;
+            });
         const auto r = ExternalInstaller::run(customSpec(), s.path, s.sha, s.size, "macos", host);
         t.join();
         REQUIRE(!r.ok);
@@ -168,16 +211,21 @@ public:
         ::updraft::test::TempDir d;
         const std::string file = d.path() + "/vendor-1.0.0-macos-arm64.upkg", built = d.path() + "/built.pkg";
         ::updraft::test::Dir().mkpath(d.path() + "/root");
-        REQUIRE(base::Process::run("/usr/bin/pkgbuild", {"--quiet", "--root", d.path() + "/root", "--identifier", "org.example.p", "--version", "1", built}).ok());
+        REQUIRE(base::Process::run("/usr/bin/pkgbuild",
+        {
+            "--quiet", "--root", d.path() + "/root", "--identifier", "org.example.p", "--version", "1", built
+        })
+                    .ok());
         std::filesystem::rename(built, file);
         const std::string bytes = updraft::test::readAll(file);
         InstallerSpec spec;
         spec.type = InstallerSpec::Type::Pkg;
-        spec.args = {"-pkginfo", "-pkg", "{file}"};   // only reads it: installing needs root
-        const auto r = ExternalInstaller::run(spec, file, ::updraft::base::Crypto::sha256Hex(bytes), std::ssize(bytes), "macos", {});
+        spec.args = { "-pkginfo", "-pkg", "{file}" }; // only reads it: installing needs root
+        const auto r = ExternalInstaller::run(spec, file, ::updraft::base::Crypto::sha256Hex(bytes), std::ssize(bytes),
+                                              "macos", {});
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
         std::string why;
-        REQUIRE(!ExternalInstaller::verifySigner({{}, "ABCDE12345"}, file, "macos", &why));
+        REQUIRE(!ExternalInstaller::verifySigner({ {}, "ABCDE12345" }, file, "macos", &why));
         REQUIRE_MESSAGE(Text::contains(why, "not validly signed"), why.c_str());
     }
 
@@ -189,14 +237,25 @@ public:
         ::updraft::test::TempDir d;
         const Script s = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
         InstallerSpec spec = customSpec();
-        spec.signer = InstallerSpec::Signer{"The Vendor", "ABCDE12345"};
-        for (const char *os : {"linux", "windows", "macos"}) {   // macOS can check, but this script is not signed
+
+        spec.signer = InstallerSpec::Signer
+        {
+            "The Vendor",
+            "ABCDE12345"
+        };
+
+        for (const char* os : { "linux", "windows", "macos" })
+        { // macOS can check, but this script is not signed
             const auto r = ExternalInstaller::run(spec, s.path, s.sha, s.size, os, {});
             REQUIRE_MESSAGE(!r.ok, os);
         }
+
         REQUIRE(!::updraft::test::File::exists(d.path() + "/ran"));
-        UPDRAFT_COMPARE(mac_apps::CodeSign::teamIdFrom("Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"), std::string("L8SZTZ6M2P"));
-        UPDRAFT_COMPARE(mac_apps::CodeSign::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"), std::string("ABCDE12345"));
+        UPDRAFT_COMPARE(mac_apps::CodeSign::teamIdFrom(
+                            "Authority=Developer ID Application: Qt Group (L8SZTZ6M2P)\nTeamIdentifier=L8SZTZ6M2P"),
+                        std::string("L8SZTZ6M2P"));
+        UPDRAFT_COMPARE(mac_apps::CodeSign::teamIdFrom("   1. Developer ID Installer: The Vendor (ABCDE12345)"),
+                        std::string("ABCDE12345"));
         REQUIRE(mac_apps::CodeSign::teamIdFrom("nothing here").empty());
     }
 
@@ -204,26 +263,40 @@ public:
     void windowsSignersAreChecked()
     {
         std::string why;
-        REQUIRE(!ExternalInstaller::verifySigner({"", "ABCDE12345"}, "x.exe", "windows", &why));
+        REQUIRE(!ExternalInstaller::verifySigner({ "", "ABCDE12345" }, "x.exe", "windows", &why));
         REQUIRE(::updraft::base::Text::contains(why, "subject"));
 #ifndef _WIN32
-        REQUIRE(!ExternalInstaller::verifySigner({"The Vendor", ""}, "x.exe", "windows", &why));
+        REQUIRE(!ExternalInstaller::verifySigner({ "The Vendor", "" }, "x.exe", "windows", &why));
         REQUIRE(!why.empty());
 #else
         const std::string edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
-        if (!::updraft::base::Fs::existsAny(edge)) UPDRAFT_SKIP("no signed program to look at");
+
+        if (!::updraft::base::Fs::existsAny(edge))
+        {
+            UPDRAFT_SKIP("no signed program to look at");
+        }
+
         ::updraft::test::TempDir d;
-        const auto check = [&](const std::string &file, const std::string &subject) { return ExternalInstaller::verifySigner({subject, ""}, file, "windows", &why); };
+        const auto check = [&](const std::string& file, const std::string& subject)
+        {
+            return ExternalInstaller::verifySigner({ subject, "" }, file, "windows", &why);
+        };
+
         const bool ok = check(edge, "Microsoft Corporation");
         MESSAGE("signature check: " << (ok ? std::string("passed") : why));
-        REQUIRE((ok || ::updraft::base::Text::contains(why, "could not be checked")));   // no way to the CA from here
-        if (ok) {
+        REQUIRE((ok || ::updraft::base::Text::contains(why, "could not be checked"))); // no way to the CA from here
+
+        if (ok)
+        {
             UPDRAFT_COMPARE(why, std::string());
-            for (const char *other : {"Microsoft", "microsoft corporation", "The Vendor"}) {
+
+            for (const char* other : { "Microsoft", "microsoft corporation", "The Vendor" })
+            {
                 REQUIRE_MESSAGE(!check(edge, other), other);
                 REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "signed by Microsoft Corporation"), why);
             }
         }
+
         const std::string changed = d.path() + "/changed.exe", plain = d.path() + "/plain.exe";
         std::error_code ec;
         std::filesystem::copy_file(::updraft::base::Fs::path(edge), ::updraft::base::Fs::path(changed), ec);
@@ -249,7 +322,6 @@ public:
         ::updraft::test::Env::unset("LD_PRELOAD");
     }
 
-
     // The child really gets that environment and nothing else.
     void theInstallerSeesOnlyTheCleanEnvironment()
     {
@@ -259,9 +331,13 @@ public:
         ::updraft::test::Env::set("LD_PRELOAD", "e");
         std::vector<std::string> lines;
         ExternalInstaller::Host host;
-        host.line = [&](const std::string &l) { lines.push_back(l); };
+        host.line = [&](const std::string& l)
+        {
+            lines.push_back(l);
+        };
+
         InstallerSpec spec = customSpec();
-        const auto r = ExternalInstaller::execute({"/usr/bin/env", {}}, spec, "macos", host);
+        const auto r = ExternalInstaller::execute({ "/usr/bin/env", {} }, spec, "macos", host);
         ::updraft::test::Env::unset("LD_PRELOAD");
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
         std::sort(lines.begin(), lines.end());
@@ -279,35 +355,63 @@ public:
         const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
+                      std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                   std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
-        {   // nobody let it in
+
+        { // nobody let it in
             TestEngine e(c);
-            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+            {
+                std::string err;
+                REQUIRE_MESSAGE(e.start(&err), err.c_str());
+            }
+
             REQUIRE(runUntilIdle(e));
             REQUIRE(f.installed(e.db()).empty());
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
+
         f.offer("acme-app", Fixture::release());
-        {   // let in, but not with a vendor's installer
+
+        { // let in, but not with a vendor's installer
             TestEngine e(c);
-            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+            {
+                std::string err;
+                REQUIRE_MESSAGE(e.start(&err), err.c_str());
+            }
+
             REQUIRE(runUntilIdle(e));
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
+
         f.allowVendor();
         c.externalInstallers.enabled = false;
-        {   // this machine's owner has turned them all off
+
+        { // this machine's owner has turned them all off
             TestEngine e(c);
-            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+            {
+                std::string err;
+                REQUIRE_MESSAGE(e.start(&err), err.c_str());
+            }
+
             REQUIRE(runUntilIdle(e));
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
+
         c.externalInstallers.enabled = true;
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
         UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("1.0.0"), 5000);
@@ -321,13 +425,17 @@ public:
 #endif
         Fixture f;
         REQUIRE(f.init());
-        const auto publish = [](Fixture &x) {
+        const auto publish = [](Fixture& x)
+        {
             const Script s = makeScript(x.root, "setup.sh", "touch " + x.root + "/ran; exit 0");
             const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
             x.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
             x.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-            x.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(x.keys.secretKey))));
+            x.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
+                          std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                       std::string_view(x.keys.secretKey))));
         };
+
         publish(f);
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
@@ -335,12 +443,19 @@ public:
         Grant gone;
         gone.kind = Grant::Kind::Withdrawn;
         f.offer("acme-app", gone);
+
         {
             TestEngine e(c);
-            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+            {
+                std::string err;
+                REQUIRE_MESSAGE(e.start(&err), err.c_str());
+            }
+
             REQUIRE(runUntilIdle(e));
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
+
         Fixture other;
         REQUIRE(other.init());
         publish(other);
@@ -348,7 +463,12 @@ public:
         c = other.config();
         c.externalInstallers.withoutGrant = true;
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY(::updraft::test::File::exists(other.root + "/ran"), 5000);
         UPDRAFT_TRY_COMPARE(other.installed(e.db()), std::string("1.0.0"), 5000);
@@ -369,24 +489,43 @@ public:
         const std::string url = vendor.baseUrl().toString() + "vendor.sh";
         const std::string m = externalManifest("1.0.0", s, url, {});
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
+                      std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                   std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
         f.allowVendor();
-        {   // the host is not allowed
+
+        { // the host is not allowed
             TestEngine e(c);
-            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+            {
+                std::string err;
+                REQUIRE_MESSAGE(e.start(&err), err.c_str());
+            }
+
             REQUIRE(runUntilIdle(e));
             REQUIRE(vendor.requests().empty());
         }
-        f.allowVendor({"127.0.0.1"});
+
+        f.allowVendor({ "127.0.0.1" });
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("1.0.0"), 5000);
         REQUIRE(!vendor.requests().empty());
-        for (const auto &r : vendor.requests()) REQUIRE_MESSAGE(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
+
+        for (const auto& r : vendor.requests())
+        {
+            REQUIRE_MESSAGE(!r.headers.contains("authorization"),
+                            "the update source's credentials must never reach the vendor");
+        }
     }
 
     void aLicenceMustBeAcceptedInTheGrant()
@@ -400,38 +539,63 @@ public:
         ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest("1.0.0", s, {}, "setup.sh"));
         ::updraft::base::Json arts = o["artifacts"];
         ::updraft::base::Json art = arts[0], inst = art["installer"];
-        inst.set("license", ::updraft::test::JsonOps::object({{"name", "LGPL-3.0"}, {"text_url", "https://example.org/lgpl.txt"}, {"sha256", std::string(64, 'a')}}));
+        inst.set("license", ::updraft::test::JsonOps::object(
+        {
+            { "name", "LGPL-3.0" },
+            { "text_url", "https://example.org/lgpl.txt" },
+            { "sha256", std::string(64, 'a') }
+        }));
         art.set("installer", inst);
-        o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+        o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
         const std::string m = ::updraft::base::Json(o).dump();
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
+                      std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                   std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         f.allowVendor();
+
         {
             TestEngine e(c);
-            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+            {
+                std::string err;
+                REQUIRE_MESSAGE(e.start(&err), err.c_str());
+            }
+
             REQUIRE(runUntilIdle(e));
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
-        {   // a signed command that accepts the licence is enough, and only for that licence
+
+        { // a signed command that accepts the licence is enough, and only for that licence
             TestEngine e(c);
-            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+            {
+                std::string err;
+                REQUIRE_MESSAGE(e.start(&err), err.c_str());
+            }
+
             e.acceptLicense("acme-app", "GPL-2.0");
             REQUIRE(runUntilIdle(e));
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
             e.acceptLicense("acme-app", "LGPL-3.0");
             std::string ierr;
-            REQUIRE_MESSAGE(e.install("acme-app", "1.0.0", &ierr), ierr.c_str());   // what a signed install command does
+            REQUIRE_MESSAGE(e.install("acme-app", "1.0.0", &ierr), ierr.c_str()); // what a signed install command does
             UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
             ::updraft::test::File::remove(f.root + "/ran");
         }
-        f.allowVendor({}, {"LGPL-3.0"});
-        c.stateDir = (f.root + "/state2");   // a machine that has not installed it yet
+
+        f.allowVendor({}, { "LGPL-3.0" });
+        c.stateDir = (f.root + "/state2"); // a machine that has not installed it yet
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
     }
@@ -448,29 +612,42 @@ public:
         ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
         inst.set("attended", true);
         art.set("installer", inst);
-        o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+        o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
         const std::string m = ::updraft::base::Json(o).dump();
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
+                      std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                   std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         f.allowVendor();
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         EventSpy ev(e);
         REQUIRE(runUntilIdle(e));
         REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         REQUIRE(f.installed(e.db()).empty());
-        REQUIRE(runUntilIdle(e));   // a later check neither re-downloads nor announces it again
+        REQUIRE(runUntilIdle(e)); // a later check neither re-downloads nor announces it again
         int ready = 0;
-        for (const auto &a : ev) ready += a.name == "updateReady";
+
+        for (const auto& a : ev)
+        {
+            ready += a.name == "updateReady";
+        }
+
         UPDRAFT_COMPARE(ready, 1);
         std::string err;
         REQUIRE(!e.launchInstaller("acme-app", "9.9.9", &err));
         REQUIRE_MESSAGE(e.launchInstaller("acme-app", "1.0.0", &err), err.c_str());
         UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
-        REQUIRE_MESSAGE(f.installed(e.db()).empty(), "Updraft cannot see how a vendor GUI ends, so it must not record an install");
+        REQUIRE_MESSAGE(f.installed(e.db()).empty(),
+                        "Updraft cannot see how a vendor GUI ends, so it must not record an install");
     }
 
     void aSystemAgentNeverStartsAWindow()
@@ -483,7 +660,12 @@ public:
         AgentConfig c = f.config();
         c.scope = Scope::System;
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         std::string err;
         REQUIRE(!e.launchInstaller("acme-app", {}, &err));
     }
@@ -496,23 +678,33 @@ public:
         Fixture f;
         REQUIRE(f.init());
         const std::string log = f.root + "/log";
+
         const Script un = makeScript(f.root, "uninstall.sh", "echo uninstall >> " + log);
-        for (const std::string v : {"1.0.0", "2.0.0"}) {
+        for (const std::string v : { "1.0.0", "2.0.0" })
+        {
             const Script s = makeScript(f.root, "setup-" + v + ".sh", "echo install-" + v + " >> " + log);
             ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest(v, s, {}, "setup-" + v + ".sh"));
             ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
-            inst.set("uninstall", ::updraft::test::JsonOps::object({{"program", un.path}}));
+            inst.set("uninstall", ::updraft::test::JsonOps::object({ { "program", un.path } }));
             art.set("installer", inst);
-            o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+            o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
             const std::string m = ::updraft::base::Json(o).dump();
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig",
+                          std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                       std::string_view(f.keys.secretKey))));
         }
+
         AgentConfig c = f.config();
         f.allowVendor();
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         f.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
@@ -521,7 +713,8 @@ public:
         std::string err;
         REQUIRE_MESSAGE(e.rollback("acme-app", {}, &err), err.c_str());
         UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("1.0.0"), 20000);
-        UPDRAFT_COMPARE(updraft::test::readAll(log), std::string("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
+        UPDRAFT_COMPARE(updraft::test::readAll(log),
+                        std::string("install-1.0.0\ninstall-2.0.0\nuninstall\ninstall-1.0.0\n"));
     }
 
     void aVendorInstallWithoutAnUninstallCannotBeRolledBack()
@@ -531,17 +724,27 @@ public:
 #endif
         Fixture f;
         REQUIRE(f.init());
-        for (const std::string v : {"1.0.0", "2.0.0"}) {
+
+        for (const std::string v : { "1.0.0", "2.0.0" })
+        {
             const Script s = makeScript(f.root, "setup-" + v + ".sh", "exit 0");
             const std::string m = externalManifest(v, s, {}, "setup-" + v + ".sh");
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig",
+                          std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                       std::string_view(f.keys.secretKey))));
         }
+
         AgentConfig c = f.config();
         f.allowVendor();
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         f.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
@@ -560,23 +763,33 @@ public:
         Fixture f;
         REQUIRE(f.init());
         const std::string log = f.root + "/log";
+
         const Script un = makeScript(f.root, "uninstall.sh", "exit 9");
-        for (const std::string v : {"1.0.0", "2.0.0"}) {
+        for (const std::string v : { "1.0.0", "2.0.0" })
+        {
             const Script s = makeScript(f.root, "setup-" + v + ".sh", "echo install-" + v + " >> " + log);
             ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest(v, s, {}, "setup-" + v + ".sh"));
             ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
-            inst.set("uninstall", ::updraft::test::JsonOps::object({{"program", un.path}}));
+            inst.set("uninstall", ::updraft::test::JsonOps::object({ { "program", un.path } }));
             art.set("installer", inst);
-            o.set("artifacts", ::updraft::test::JsonOps::array({art}));
+            o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
             const std::string m = ::updraft::base::Json(o).dump();
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig",
+                          std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                       std::string_view(f.keys.secretKey))));
         }
+
         AgentConfig c = f.config();
         f.allowVendor();
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         f.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(e));
         f.setPolicy(2, "2.0.0");
@@ -585,7 +798,9 @@ public:
         REQUIRE_MESSAGE(e.rollback("acme-app", {}, &err), err.c_str());
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
-        UPDRAFT_COMPARE(updraft::test::readAll(log), std::string("install-1.0.0\ninstall-2.0.0\n"));   // the old installer never ran over a half-removed one
+        UPDRAFT_COMPARE(
+            updraft::test::readAll(log),
+            std::string("install-1.0.0\ninstall-2.0.0\n")); // the old installer never ran over a half-removed one
     }
 
     void aFailingInstallerIsReportedAsFailed()
@@ -599,12 +814,19 @@ public:
         const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
+                      std::string(Signatures::file(DocumentKind::Release, std::string_view(m),
+                                                   std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         f.allowVendor();
         TestEngine e(c);
-        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+
+        {
+            std::string err;
+            REQUIRE_MESSAGE(e.start(&err), err.c_str());
+        }
+
         REQUIRE(runUntilIdle(e));
         REQUIRE(f.installed(e.db()).empty());
     }

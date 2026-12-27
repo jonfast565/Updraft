@@ -8,50 +8,61 @@
 #include <QSet>
 #include <QtQml/qqmlregistration.h>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // The virtual machines a machine's agent made, those ticked, and what can be done with them. For one ticked: its snapshots.
-class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by MachineDetail")
-    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)             // name, line, ticked
-    Q_PROPERTY(updraft::quick_style::RowsModel *snapshots READ snapshots CONSTANT FINAL)   // name, line, ticked
-    Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL)          // [{op, text, on, why}]
+    Q_PROPERTY(updraft::quick_style::RowsModel* rows READ rows CONSTANT FINAL)           // name, line, ticked
+    Q_PROPERTY(updraft::quick_style::RowsModel* snapshots READ snapshots CONSTANT FINAL) // name, line, ticked
+    Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL)                         // [{op, text, on, why}]
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
-    Q_PROPERTY(QString one READ one NOTIFY changed FINAL)                 // the only one ticked, or ""
-    Q_PROPERTY(updraft::fleet_ui::VmCopy *copy READ copy CONSTANT FINAL)
+    Q_PROPERTY(QString one READ one NOTIFY changed FINAL) // the only one ticked, or ""
+    Q_PROPERTY(updraft::fleet_ui::VmCopy* copy READ copy CONSTANT FINAL)
     Q_PROPERTY(QString whyNotCopy READ whyNotCopy NOTIFY changed FINAL)
     Q_PROPERTY(bool pictures READ pictures NOTIFY changed FINAL)
     Q_PROPERTY(QString snapshotNote READ snapshotNote NOTIFY changed FINAL)
     Q_PROPERTY(bool snapshotable READ snapshotable NOTIFY changed FINAL)
-    Q_PROPERTY(QString snapshot READ snapshot NOTIFY changed FINAL)       // the chosen one
+    Q_PROPERTY(QString snapshot READ snapshot NOTIFY changed FINAL) // the chosen one
 public:
     using Op = fleet::VmEntry::Op;
-    explicit MachineVms(ConsoleCore *core, QObject *parent = nullptr);
-    void show(const QString &machine, const QJsonObject &facts);
-    RowsModel *rows() { return &m_rows; }
-    RowsModel *snapshots() { return &m_snapshots; }
-    VmCopy *copy() { return &m_copy; }
+    explicit MachineVms(ConsoleCore* core, QObject* parent = nullptr);
+    void show(const QString& machine, const QJsonObject& facts);
+
+    RowsModel* rows() { return &m_rows; }
+
+    RowsModel* snapshots() { return &m_snapshots; }
+
+    VmCopy* copy() { return &m_copy; }
+
     QString whyNotCopy() const { return VmCopy::whyNot(m_facts, one()); }
+
     QVariantList acts() const;
+
     int total() const { return m_facts.value(u"vms.count").toInt(m_rows.count()); }
+
     QString one() const { return m_ticked.size() == 1 ? *m_ticked.begin() : QString(); }
+
     bool pictures() const;
     QString snapshotNote() const;
     bool snapshotable() const;
+
     QString snapshot() const { return m_snapshot; }
 
-    Q_INVOKABLE void choose(const QString &vm);                           // this one and no other
-    Q_INVOKABLE void toggle(const QString &vm);
-    Q_INVOKABLE void chooseSnapshot(const QString &name);
+    Q_INVOKABLE void choose(const QString& vm); // this one and no other
+    Q_INVOKABLE void toggle(const QString& vm);
+    Q_INVOKABLE void chooseSnapshot(const QString& name);
     Q_INVOKABLE void act(int op);
     Q_INVOKABLE void picture();
     Q_INVOKABLE void beginCopy();
     Q_INVOKABLE void makeCopy();
     Q_INVOKABLE QString suggestedName() const;
-    Q_INVOKABLE QString nameProblem(const QString &name) const;
-    Q_INVOKABLE void take(const QString &name);
+    Q_INVOKABLE QString nameProblem(const QString& name) const;
+    Q_INVOKABLE void take(const QString& name);
     Q_INVOKABLE void revert();
     Q_INVOKABLE void drop();
 
@@ -59,11 +70,18 @@ signals:
     void changed();
 
 private:
-    struct Act { Op op; const char *verb; bool VmFacts::Allowed::*can; bool asks; };
-    static const QList<Act> &all();
-    QStringList fit(bool VmFacts::Allowed::*can) const;
+    struct Act
+    {
+        Op op;
+        const char* verb;
+        bool VmFacts::Allowed::* can;
+        bool asks;
+    };
+
+    static const QList<Act>& all();
+    QStringList fit(bool VmFacts::Allowed::* can) const;
     void rebuild();
-    ConsoleCore *m_core;
+    ConsoleCore* m_core;
     QString m_machine, m_snapshot;
     QJsonObject m_facts;
     QSet<QString> m_ticked;

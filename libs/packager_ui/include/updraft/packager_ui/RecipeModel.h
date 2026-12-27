@@ -7,108 +7,159 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-namespace updraft::packager_ui {
+namespace updraft::packager_ui
+{
 
 // How something found is packaged, filled in as far as it can be: what of it counts for that kind of file, and what is
 // wrong with each field as it stands.
-class UPDRAFT_PACKAGER_UI_EXPORT RecipeModel : public QObject {
+class UPDRAFT_PACKAGER_UI_EXPORT RecipeModel : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by PackagerDesk")
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed FINAL)
-    Q_PROPERTY(QString product READ product WRITE setProduct NOTIFY changed FINAL)        // follows the name until it is typed itself
+    Q_PROPERTY(
+        QString product READ product WRITE setProduct NOTIFY changed FINAL) // follows the name until it is typed itself
     Q_PROPERTY(QString version READ version WRITE setVersion NOTIFY changed FINAL)
     Q_PROPERTY(QString folder READ folder WRITE setFolder NOTIFY changed FINAL)
     Q_PROPERTY(QString arguments READ arguments WRITE setArguments NOTIFY changed FINAL)
     Q_PROPERTY(QStringList systems READ systems NOTIFY offered FINAL)
     Q_PROPERTY(QStringList ways READ ways NOTIFY offered FINAL)
     Q_PROPERTY(QStringList starts READ starts NOTIFY offered FINAL)
-    Q_PROPERTY(int system READ system WRITE setSystem NOTIFY changed FINAL)               // into systems
+    Q_PROPERTY(int system READ system WRITE setSystem NOTIFY changed FINAL) // into systems
     Q_PROPERTY(int way READ way WRITE setWay NOTIFY changed FINAL)
     Q_PROPERTY(int start READ start WRITE setStart NOTIFY changed FINAL)
     Q_PROPERTY(bool attended READ attended WRITE setAttended NOTIFY changed FINAL)
     Q_PROPERTY(bool offer READ offer WRITE setOffer NOTIFY changed FINAL)
-    Q_PROPERTY(bool fixed READ fixed NOTIFY changed FINAL)                                // name, ID and version are inside it
+    Q_PROPERTY(bool fixed READ fixed NOTIFY changed FINAL) // name, ID and version are inside it
     Q_PROPERTY(bool takesFolder READ takesFolder NOTIFY changed FINAL)
     Q_PROPERTY(bool takesStart READ takesStart NOTIFY changed FINAL)
     Q_PROPERTY(bool takesArguments READ takesArguments NOTIFY changed FINAL)
     Q_PROPERTY(bool takesAttended READ takesAttended NOTIFY changed FINAL)
-    Q_PROPERTY(QString offerText READ offerText NOTIFY changed FINAL)                     // "" when nobody would look for it
+    Q_PROPERTY(QString offerText READ offerText NOTIFY changed FINAL) // "" when nobody would look for it
     Q_PROPERTY(QString usualFolder READ usualFolder NOTIFY changed FINAL)
-    Q_PROPERTY(QString lastTime READ lastTime NOTIFY changed FINAL)                       // what was filled in as last time
-    Q_PROPERTY(QStringList problems READ problems NOTIFY changed FINAL)                   // by Field
+    Q_PROPERTY(QString lastTime READ lastTime NOTIFY changed FINAL)     // what was filled in as last time
+    Q_PROPERTY(QStringList problems READ problems NOTIFY changed FINAL) // by Field
     Q_PROPERTY(QStringList hints READ hints NOTIFY changed FINAL)
 public:
-    enum Field { Name, Product, Version, System, Arguments, Folder, Start, Fields };
+    enum Field
+    {
+        Name,
+        Product,
+        Version,
+        System,
+        Arguments,
+        Folder,
+        Start,
+        Fields
+    };
     Q_ENUM(Field)
-    explicit RecipeModel(QObject *parent = nullptr);
+    explicit RecipeModel(QObject* parent = nullptr);
 
-    void setFinding(const packager::Finding &found);
-    const packager::Finding &finding() const { return m_found; }
-    const packager::Recipe &recipe() const { return m_recipe; }
-    QVariantMap corrections() const;                   // changed from the suggestion and wanted again for the next version
-    void correct(const QVariantMap &last);             // from last time: filled in, and said so
-    QString appKey() const;                            // the same for every version of what was found; "" when nothing tells it apart
-    QString problem() const { return m_missing; }      // "" when it can be made: "Version: Use three numbers, like 1.2.0"
+    void setFinding(const packager::Finding& found);
+
+    const packager::Finding& finding() const { return m_found; }
+
+    const packager::Recipe& recipe() const { return m_recipe; }
+
+    QVariantMap corrections() const;       // changed from the suggestion and wanted again for the next version
+    void correct(const QVariantMap& last); // from last time: filled in, and said so
+    QString appKey() const; // the same for every version of what was found; "" when nothing tells it apart
+
+    QString problem() const { return m_missing; } // "" when it can be made: "Version: Use three numbers, like 1.2.0"
+
     Q_INVOKABLE void useSuggestion() { setFinding(packager::Finding(m_found)); }
 
     QString name() const { return m_name; }
-    void setName(const QString &n);
+
+    void setName(const QString& n);
+
     QString product() const { return m_product; }
-    void setProduct(const QString &p);
+
+    void setProduct(const QString& p);
+
     QString version() const { return m_version; }
-    void setVersion(const QString &v);
+
+    void setVersion(const QString& v);
+
     QString folder() const { return m_folder; }
-    void setFolder(const QString &f) { put(&m_folder, f); }
+
+    void setFolder(const QString& f) { put(&m_folder, f); }
+
     QString arguments() const { return m_arguments; }
-    void setArguments(const QString &a) { put(&m_arguments, a); }
+
+    void setArguments(const QString& a) { put(&m_arguments, a); }
+
     QStringList systems() const;
     QStringList ways() const;
     QStringList starts() const;
+
     int system() const { return m_system; }
+
     void setSystem(int system);
-    void setSystem(const std::string &id);             // of Platforms
+    void setSystem(const std::string& id); // of Platforms
+
     int way() const { return m_way; }
+
     void setWay(int way) { put(&m_way, way); }
+
     int start() const { return m_start; }
+
     void setStart(int start) { put(&m_start, start); }
+
     bool attended() const { return m_attended; }
+
     void setAttended(bool on) { put(&m_attended, on); }
+
     bool offer() const { return m_offer; }
+
     void setOffer(bool on) { put(&m_offer, on); }
+
     bool fixed() const { return m_recipe.way == packager::Recipe::Way::AsIs; }
+
     bool takesFolder() const { return m_recipe.way == packager::Recipe::Way::Package; }
+
     bool takesStart() const;
     bool takesArguments() const;
     bool takesAttended() const;
     QString offerText() const;
+
     QString usualFolder() const { return QString::fromStdString(m_recipe.usualFolder(m_found)); }
+
     QString lastTime() const { return m_lastTime; }
+
     QStringList problems() const { return m_problems; }
+
     QStringList hints() const { return m_hints; }
 
 signals:
-    void offered();                                    // what can be chosen from; before changed(), so that a choice fits its list
+    void offered(); // what can be chosen from; before changed(), so that a choice fits its list
     void changed();
 
 private:
-    template <class T> void put(T *field, const T &value)
+    template <class T>
+    void put(T* field, const T& value)
     {
-        if (*field == value) return;
+        if (*field == value)
+        {
+            return;
+        }
+
         *field = value;
         refresh();
     }
-    void refresh();                                    // the recipe and its problems, once for every change
+
+    void refresh(); // the recipe and its problems, once for every change
     void judge(bool open);
-    packager::Recipe read(bool *open) const;           // `open`: a quotation mark in the arguments is
-    bool vendorsOwn() const;                           // an installer that is started, and so takes arguments
+    packager::Recipe read(bool* open) const; // `open`: a quotation mark in the arguments is
+    bool vendorsOwn() const;                 // an installer that is started, and so takes arguments
     QString suggestedArguments() const;
     static QString title(Field f);
 
     packager::Finding m_found;
     packager::Recipe m_suggested, m_recipe;
     std::vector<packager::Recipe::Way> m_ways;
-    std::vector<std::string> m_starts;                 // the first is "", for nothing
+    std::vector<std::string> m_starts; // the first is "", for nothing
     QString m_name, m_product, m_version, m_folder, m_arguments, m_lastTime, m_missing;
     QStringList m_problems, m_hints;
     int m_system = 0, m_way = 0, m_start = 0;

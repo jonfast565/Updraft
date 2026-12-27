@@ -9,16 +9,24 @@
 
 using namespace updraft;
 
-namespace {
-std::string path(const ::updraft::test::TempDir &dir) { return dir.filePath("s.db"); }
+namespace
+{
+
+std::string path(const ::updraft::test::TempDir& dir)
+{
+    return dir.filePath("s.db");
+}
+
 base::TimePoint utc(int y, unsigned mo, unsigned d, int h, int mi, int s, int ms = 0)
 {
     using namespace std::chrono;
     return sys_days(year(y) / month(mo) / day(d)) + hours(h) + minutes(mi) + seconds(s) + milliseconds(ms);
 }
+
 } // namespace
 
-class TstState {
+class TstState
+{
 public:
     void migrateFromEmpty()
     {
@@ -39,7 +47,10 @@ public:
         REQUIRE(db.open(path(dir)));
         REQUIRE(db.addEvent("info", "p", "m"));
         const std::string ts = db.connection().queryRow("SELECT ts FROM events")->text(0);
-        REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")).match(ts).hasMatch(), (ts).c_str());
+        REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"))
+                            .match(ts)
+                            .hasMatch(),
+                        (ts).c_str());
         db.connection().execute("UPDATE events SET ts = '2026-03-29T01:30:00.250Z'");
         UPDRAFT_COMPARE(*db.recentEvents(1).at(0).ts, utc(2026, 3, 29, 1, 30, 0, 250));
     }
@@ -47,11 +58,13 @@ public:
     void reopenIsNoop()
     {
         ::updraft::test::TempDir dir;
+
         {
             StateDb db;
             REQUIRE(db.open(path(dir)));
             REQUIRE(db.setSetting("interval", "3600"));
         }
+
         StateDb db;
         REQUIRE_MESSAGE(db.open(path(dir)), db.lastError().c_str());
         UPDRAFT_COMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
@@ -61,12 +74,14 @@ public:
     void upgradeFromOlderSchema()
     {
         ::updraft::test::TempDir dir;
+
         {
             StateDb db;
             REQUIRE(db.open(path(dir), 1));
             UPDRAFT_COMPARE(db.schemaVersion(), 1);
             REQUIRE(db.addEvent("info", "", "from v1"));
         }
+
         StateDb db;
         REQUIRE_MESSAGE(db.open(path(dir)), db.lastError().c_str());
         UPDRAFT_COMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
@@ -77,11 +92,13 @@ public:
     void refusesNewerSchema()
     {
         ::updraft::test::TempDir dir;
+
         {
             StateDb db;
             REQUIRE(db.open(path(dir)));
             REQUIRE(db.connection().execute("UPDATE schema_version SET version = 999"));
         }
+
         StateDb db;
         REQUIRE(!db.open(path(dir)));
         REQUIRE(db.lastError().find("newer") != std::string::npos);
@@ -93,23 +110,31 @@ public:
         StateDb db;
         REQUIRE(db.open(path(dir)));
         UPDRAFT_COMPARE(db.typicalJobSeconds("acme"), -1.0);
-        const auto setTimes = [&](int id, const std::string &start, const std::string &end) {
-            REQUIRE(db.connection().execute("UPDATE jobs SET started = ?, finished = ? WHERE id = ?", {start, end, std::int64_t(id)}));
+        const auto setTimes = [&](int id, const std::string& start, const std::string& end)
+        {
+            REQUIRE(db.connection().execute("UPDATE jobs SET started = ?, finished = ? WHERE id = ?",
+                                            { start, end, std::int64_t(id) }));
         };
-        const double secs[] = {10, 30, 20, 400};
-        for (int i = 0; i < 4; ++i) {
+
+        const double secs[] = { 10, 30, 20, 400 };
+        for (int i = 0; i < 4; ++i)
+        {
             const int id = db.createJob("acme", "update", "1.0.0", "2.0.0");
             REQUIRE(db.updateJob(id, i == 3 ? "failed" : "succeeded"));
-            setTimes(id, "2026-12-17T10:00:00.000Z", base::Time::toIso(utc(2026, 12, 17, 10, 0, 0) + std::chrono::milliseconds(std::int64_t(secs[i] * 1000)), true));
+            setTimes(id, "2026-12-17T10:00:00.000Z",
+                     base::Time::toIso(
+                         utc(2026, 12, 17, 10, 0, 0) + std::chrono::milliseconds(std::int64_t(secs[i] * 1000)), true));
         }
+
         const int running = db.createJob("acme", "update", "2.0.0", "3.0.0");
         const auto jobs = db.recentJobs(10);
         UPDRAFT_COMPARE(jobs.size(), std::size_t(5));
-        UPDRAFT_COMPARE(jobs.front().id, running);                    // newest first
+        UPDRAFT_COMPARE(jobs.front().id, running); // newest first
         REQUIRE(jobs.front().started);
-        UPDRAFT_COMPARE(jobs.front().seconds(), -1.0);                // still running
+        UPDRAFT_COMPARE(jobs.front().seconds(), -1.0); // still running
         UPDRAFT_COMPARE(jobs[1].seconds(), 400.0);
-        UPDRAFT_COMPARE(db.typicalJobSeconds("acme"), 20.0);          // median of the successful ones; the failure does not count
+        UPDRAFT_COMPARE(db.typicalJobSeconds("acme"),
+                        20.0); // median of the successful ones; the failure does not count
         UPDRAFT_COMPARE(db.typicalJobSeconds("other"), -1.0);
     }
 
@@ -164,7 +189,8 @@ public:
         REQUIRE(db.addEvent("info", "", "first"));
         db.connection().execute("UPDATE events SET id = 7");
         REQUIRE(db.addEvent("info", "", "second"));
-        db.connection().execute("UPDATE events SET id = " + std::to_string(6 + StateDb::kMaxEvents) + " WHERE message = 'second'");
+        db.connection().execute("UPDATE events SET id = " + std::to_string(6 + StateDb::kMaxEvents) +
+                                " WHERE message = 'second'");
         UPDRAFT_COMPARE(db.recentEvents(10).size(), std::size_t(2));
         REQUIRE(db.addEvent("info", "", "third"));
         const auto left = db.recentEvents(10);
@@ -179,22 +205,36 @@ public:
         REQUIRE(db.open(path(dir)));
         const int id = db.createJob("acme", "update", "1.0.0", "2.0.0");
         REQUIRE(db.updateJob(id, "succeeded", "done", 1.0));
-        const struct { const char *text; base::TimePoint at; } forms[] = {
-            {"2026-12-17T10:00:00.000Z", utc(2026, 12, 17, 10, 0, 0)},
-            {"2026-12-17T10:00:00Z", utc(2026, 12, 17, 10, 0, 0)},
-            {"2026-12-17T11:30:00.500+01:30", utc(2026, 12, 17, 10, 0, 0, 500)},
+
+        const struct
+        {
+            const char* text;
+            base::TimePoint at;
+        } forms[] =
+        {
+            { "2026-12-17T10:00:00.000Z", utc(2026, 12, 17, 10, 0, 0) },
+            { "2026-12-17T10:00:00Z", utc(2026, 12, 17, 10, 0, 0) },
+            { "2026-12-17T11:30:00.500+01:30", utc(2026, 12, 17, 10, 0, 0, 500) },
         };
-        for (const auto &f : forms) {
-            REQUIRE(db.connection().execute("UPDATE jobs SET finished = ? WHERE id = ?", {std::string(f.text), std::int64_t(id)}));
+
+        for (const auto& f : forms)
+        {
+            REQUIRE(db.connection().execute("UPDATE jobs SET finished = ? WHERE id = ?",
+                                            { std::string(f.text), std::int64_t(id) }));
             REQUIRE_MESSAGE(db.lastInstalled("acme", "2.0.0") == f.at, f.text);
         }
+
         REQUIRE(!db.lastInstalled("acme", "3.0.0"));
-        REQUIRE(db.connection().execute("UPDATE jobs SET finished = NULL WHERE id = ?", {std::int64_t(id)}));
+        REQUIRE(db.connection().execute("UPDATE jobs SET finished = NULL WHERE id = ?", { std::int64_t(id) }));
         REQUIRE(!db.job(id)->finished);
         // the stored form is the one the Qt code wrote: milliseconds and a Z
         REQUIRE(db.updateJob(id, "failed"));
-        const std::string stored = db.connection().queryRow("SELECT finished FROM jobs WHERE id = ?", {std::int64_t(id)})->text(0);
-        REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")).match(stored).hasMatch(), stored.c_str());
+        const std::string stored =
+            db.connection().queryRow("SELECT finished FROM jobs WHERE id = ?", { std::int64_t(id) })->text(0);
+        REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"))
+                            .match(stored)
+                            .hasMatch(),
+                        stored.c_str());
     }
 
     // Settings the Qt code stored (numbers, JSON, cleared to an empty string) read back as their text; numbers read as Qt did.
@@ -203,24 +243,44 @@ public:
         ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
-        REQUIRE(db.connection().execute("INSERT INTO settings(key, value) VALUES ('command.serial', '42'), ('pending.a', '{\"x\":1}'), "
-                                        "('self.bad.a', ''), ('n.space', ' 7 '), ('n.plus', '+8'), ('n.neg', '-9'), "
-                                        "('n.junk', '12abc'), ('n.big', '99999999999999999999'), ('n.float', '1.5'), ('n.sign', '-')"));
+        REQUIRE(db.connection().execute(
+            "INSERT INTO settings(key, value) VALUES ('command.serial', '42'), ('pending.a', '{\"x\":1}'), "
+            "('self.bad.a', ''), ('n.space', ' 7 '), ('n.plus', '+8'), ('n.neg', '-9'), "
+            "('n.junk', '12abc'), ('n.big', '99999999999999999999'), ('n.float', '1.5'), ('n.sign', '-')"));
         UPDRAFT_COMPARE(db.setting("command.serial"), std::string("42"));
         UPDRAFT_COMPARE(db.setting("pending.a"), std::string("{\"x\":1}"));
         UPDRAFT_COMPARE(db.setting("self.bad.a"), std::string());
         UPDRAFT_COMPARE(db.setting("absent"), std::string());
-        const struct { const char *key; std::int64_t want; } numbers[] = {
-            {"command.serial", 42}, {"self.bad.a", 0}, {"absent", 0}, {"n.space", 7}, {"n.plus", 8}, {"n.neg", -9},
-            {"n.junk", 0}, {"n.big", 0}, {"n.float", 0}, {"n.sign", 0},
+
+        const struct
+        {
+            const char* key;
+            std::int64_t want;
+        } numbers[] =
+        {
+            { "command.serial", 42 },
+            { "self.bad.a", 0 },
+            { "absent", 0 },
+            { "n.space", 7 },
+            { "n.plus", 8 },
+            { "n.neg", -9 },
+            { "n.junk", 0 },
+            { "n.big", 0 },
+            { "n.float", 0 },
+            { "n.sign", 0 },
         };
-        for (const auto &n : numbers) {
+
+        for (const auto& n : numbers)
+        {
             UPDRAFT_COMPARE(db.settingNumber(n.key), n.want);
-            UPDRAFT_COMPARE(db.settingNumber(n.key), ::updraft::test::TextOps::toInt(db.setting(n.key)));   // as the agent read it
+            UPDRAFT_COMPARE(db.settingNumber(n.key),
+                            ::updraft::test::TextOps::toInt(db.setting(n.key))); // as the agent read it
         }
+
         REQUIRE(db.setSetting("self.bad.a", "2.0.0"));
         REQUIRE(db.setSetting("self.bad.a", ""));
-        UPDRAFT_COMPARE(db.connection().queryRow("SELECT value FROM settings WHERE key = 'self.bad.a'")->text(0), std::string());
+        UPDRAFT_COMPARE(db.connection().queryRow("SELECT value FROM settings WHERE key = 'self.bad.a'")->text(0),
+                        std::string());
     }
 
     // The policy document is kept byte for byte (its signature covers the bytes), even when it is not UTF-8.
@@ -253,15 +313,36 @@ public:
         REQUIRE(db.clearJournal(job));
         REQUIRE(db.journal(job).empty());
 
-        const std::vector<InstallLogRow> log{{"file", "/opt/acme/b", ""}, {"dir", "/opt/acme", "owned"}, {"envvar", "ACME", "1"}};
+        const std::vector<InstallLogRow> log
+        {
+            {
+                "file",
+                "/opt/acme/b",
+                ""
+            },
+            {
+                "dir",
+                "/opt/acme",
+                "owned"
+            },
+            {
+                "envvar",
+                "ACME",
+                "1"
+            }
+        };
+
         REQUIRE(db.replaceInstallLog("acme", "1.0.0", log));
         const auto got = db.installLog("acme", "1.0.0");
         UPDRAFT_COMPARE(got.size(), log.size());
-        for (std::size_t i = 0; i < log.size(); ++i) {
+
+        for (std::size_t i = 0; i < log.size(); ++i)
+        {
             UPDRAFT_COMPARE(got[i].kind, log[i].kind);
             UPDRAFT_COMPARE(got[i].target, log[i].target);
             UPDRAFT_COMPARE(got[i].meta, log[i].meta);
         }
+
         REQUIRE(db.installLog("acme", "2.0.0").empty());
         REQUIRE(db.clearInstallLog("acme", "1.0.0"));
         REQUIRE(db.installLog("acme", "1.0.0").empty());

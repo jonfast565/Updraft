@@ -7,7 +7,7 @@
 
 #include <string>
 
-inline bool buildHelloPackage(const QString &outPath, QString *why)
+inline bool buildHelloPackage(const QString& outPath, QString* why)
 {
     std::string w;
     const bool ok = buildHelloPackage(outPath.toStdString(), &w);
@@ -15,7 +15,7 @@ inline bool buildHelloPackage(const QString &outPath, QString *why)
     return ok;
 }
 
-inline bool buildPackageFrom(const QByteArray &script, const QString &payloadDir, const QString &outPath, QString *why)
+inline bool buildPackageFrom(const QByteArray& script, const QString& payloadDir, const QString& outPath, QString* why)
 {
     std::string w;
     const bool ok = buildPackageFrom(script.toStdString(), payloadDir.toStdString(), outPath.toStdString(), &w);

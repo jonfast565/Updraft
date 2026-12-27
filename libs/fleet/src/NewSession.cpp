@@ -3,10 +3,14 @@
 
 #include "updraft/base/Crypto.h"
 
-namespace updraft::fleet {
+namespace updraft::fleet
+{
 
 using base::Crypto;
 
-std::string SessionGrant::newSession() { return Crypto::toHex(Crypto::randomBytes(16)); }
+std::string SessionGrant::newSession()
+{
+    return Crypto::toHex(Crypto::randomBytes(16));
+}
 
 } // namespace updraft::fleet

@@ -8,25 +8,28 @@
 using updraft::base::Json;
 
 // JSON documents like the records the platform ops write. None holds an empty array or object, which Qt wrote over two lines.
-static std::vector<const char *> recordDocs()
+static std::vector<const char*> recordDocs()
 {
-    return {
+    return
+    {
         "{\"name\":\"acme-web\",\"program\":\"/opt/acme/bin/web\",\"port\":8080,\"proto\":\"tcp\",\"os\":\"linux\"}",
         "{\"name\":\"t\",\"command\":\"C:\\\\x\\\\y.exe\",\"args\":\"--a \\\"b\\\"\",\"user\":true,\"at\":\"03:00\"}",
         "{\"c\":[1,2.5,-3,null,false,\"\\u00e9\\u0001\"],\"d\":{\"e\":{\"f\":[{\"g\":1}]}},\"h\":\"\"}",
     };
 }
 
-class TstBaseJson : public QObject {
-
-    static std::optional<Json> parse(const char *s, std::string *err = nullptr) { return Json::parse(s, err); }
+class TstBaseJson : public QObject
+{
+    static std::optional<Json> parse(const char* s, std::string* err = nullptr) { return Json::parse(s, err); }
 
 public:
     // Record files the ops write: dump(4) plus a newline is QJsonDocument's indented form.
     void indentedDumpMatchesQt()
     {
         using updraft::base::Json;
-        for (const char *text : recordDocs()) {
+
+        for (const char* text : recordDocs())
+        {
             const auto j = Json::parse(text);
             REQUIRE(j);
             const QByteArray qt = QJsonDocument::fromJson(text).toJson(QJsonDocument::Indented);
@@ -39,27 +42,38 @@ public:
     // them exact, numbers here are doubles; no stored record holds one.)
     void compactDumpMatchesQt()
     {
-        const char *docs[] = {
+        const char* docs[] =
+        {
             "{\"file\":\"/var/lib/updraft/cache/acme-2.0.0.pkg\",\"installer\":{\"args\":[\"/S\",\"--dir=C:\\\\Program Files\\\\Acme\"],\"license\":{\"name\":\"EULA \\\"Pro\\\"\",\"text_url\":\"https://acme.example/eula?v=2&x=y\"},\"type\":\"pkg\"},\"sha256\":\"ab12\",\"size\":5368709120,\"version\":\"2.0.0\"}",
             "{\"name\":\"caf\\u00e9 \\u2014 \\ud83d\\ude00\",\"tab\":\"a\\tb\",\"nl\":\"x\\ny\",\"ctl\":\"\\u0001\\u001f\",\"slash\":\"a/b\",\"neg\":-0.5,\"big\":1e21,\"tiny\":1e-7}",
             "{\"empty\":{},\"list\":[],\"null\":null,\"t\":true}",
         };
-        for (const char *d : docs) {
+
+        for (const char* d : docs)
+        {
             const auto j = parse(d);
             REQUIRE_MESSAGE(j, d);
             const QByteArray qt = QJsonDocument::fromJson(d).toJson(QJsonDocument::Compact);
             UPDRAFT_COMPARE(QByteArray::fromStdString(j->dump()), qt);
         }
     }
+
     void mutatedDocumentsNeverCrashAndRoundTrip()
     {
         QRandomGenerator rng(20261218);
-        const QByteArray seeds[] = {kManifest, kExternalManifest, kPolicy, kConfig};
+        const QByteArray seeds[] = { kManifest, kExternalManifest, kPolicy, kConfig };
         int accepted = 0;
-        for (int i = 0; i < kTextIters * 2; ++i) {
+
+        for (int i = 0; i < kTextIters * 2; ++i)
+        {
             const QByteArray in = mutate(rng, seeds[i % 4]);
             const auto j = Json::parse(std::string_view(in.constData(), size_t(in.size())));
-            if (!j) continue;
+
+            if (!j)
+            {
+                continue;
+            }
+
             ++accepted;
             // anything we accept, Qt accepts too (we are strictly stricter) ...
             REQUIRE_MESSAGE((QJsonDocument::fromJson(in).isObject() || !j->isObject()), in.constData());
@@ -68,7 +82,8 @@ public:
             REQUIRE_MESSAGE((again && *again == *j), in.constData());
             UPDRAFT_COMPARE(again->dump(), j->dump());
         }
-        REQUIRE(accepted > 100);   // the mutations keep a healthy share valid, so the checks above ran
+
+        REQUIRE(accepted > 100); // the mutations keep a healthy share valid, so the checks above ran
     }
 };
 

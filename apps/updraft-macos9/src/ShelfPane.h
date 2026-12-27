@@ -9,47 +9,52 @@
 #include <optional>
 #include <string>
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
 // The tab "Get Software": icons or a list, what narrows them down above it, and the chosen package below.
-class ShelfPane {
+class ShelfPane
+{
 public:
     using Action = legacy::Contents::Action;
-    using Redraw = std::function<void(const Rect &)>;
+    using Redraw = std::function<void(const Rect&)>;
 
-    ShelfPane(WindowPtr window, ControlHandle tabs, legacy::Contents &contents, legacy::Host &host, const std::string &folder, Redraw redraw);
+    ShelfPane(WindowPtr window, ControlHandle tabs, legacy::Contents& contents, legacy::Host& host,
+              const std::string& folder, Redraw redraw);
     void show(bool visible);
-    void read();                              // the contents are new
-    void showChosen();                        // what is said about it and which buttons rest
+    void read();       // the contents are new
+    void showChosen(); // what is said about it and which buttons rest
     void draw(bool active) const;
-    std::optional<Action> click(Point at, ControlHandle control, short modifiers);   // what is to be done now
+    std::optional<Action> click(Point at, ControlHandle control, short modifiers); // what is to be done now
     std::optional<Action> key(char c);
 
-    void icons(bool icons);                   // remembered on this Mac
+    void icons(bool icons); // remembered on this Mac
     void filter(legacy::Shelf::By by, int index);
     void showAll();
-    void find();                              // asks what for
-    static std::string what(const legacy::Contents &contents, legacy::Contents::Tab tab);   // "Design, Installed: \"letters\""
+    void find(); // asks what for
+    static std::string what(const legacy::Contents& contents,
+                            legacy::Contents::Tab tab); // "Design, Installed: \"letters\""
 
 private:
     bool asIcons() const { return m_contents.shelf().icons(); }
+
     void fill();
-    void again();                             // fills and draws
+    void again(); // fills and draws
     void chosen(int row);
     void choose(int row);
     void type(char c);
 
-    legacy::Contents &m_contents;
-    legacy::Host &m_host;
-    std::string m_settings;                   // the file with the view
+    legacy::Contents& m_contents;
+    legacy::Host& m_host;
+    std::string m_settings; // the file with the view
     Redraw m_redraw;
     IconPainter m_painter;
     ControlHandle m_what, m_find, m_view, m_group, m_text, m_first, m_remove;
     IconPane m_icons;
     ListPane m_list;
     bool m_shown = false;
-    std::string m_typed;                      // the start of a name...
-    unsigned long m_typedAt = 0;              // ...and when its last letter came
+    std::string m_typed;         // the start of a name...
+    unsigned long m_typedAt = 0; // ...and when its last letter came
 };
 
 } // namespace updraft::macos9

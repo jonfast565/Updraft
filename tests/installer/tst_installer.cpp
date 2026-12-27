@@ -19,25 +19,40 @@
 using namespace updraft;
 using namespace updraft::uds;
 
-namespace {
+namespace
+{
+
 // The sandbox registry, opened the way the tests name it.
-std::unique_ptr<RegistryStore> openRegistry(const std::string &root, std::string *err)
+std::unique_ptr<RegistryStore> openRegistry(const std::string& root, std::string* err)
 {
     std::string why;
     auto r = Registry::open(root, &why);
-    if (err) *err = why;
+
+    if (err)
+    {
+        *err = why;
+    }
+
     return r;
 }
-std::string data(const RegValue &v) { return v.data; }
+
+std::string data(const RegValue& v)
+{
+    return v.data;
+}
+
 } // namespace
+
 using updraft::test::readAll;
 using updraft::test::writeFile;
 
-class TstInstaller {
+class TstInstaller
+{
     ::updraft::test::TempDir m_dir;
     std::string root, payload;
 
-    Program compileFor(const std::string &platform, std::string *why = nullptr, const std::string &script = INSTALLER_TEMPLATE)
+    Program compileFor(const std::string& platform, std::string* why = nullptr,
+                       const std::string& script = INSTALLER_TEMPLATE)
     {
         std::string src = readAll(script);
         src = ::updraft::base::Text::replaceAll(src, "@UPDRAFT_VERSION@", "9.8.7");
@@ -45,16 +60,28 @@ class TstInstaller {
         o.target = *Target::parse(platform);
         o.payloadDir = payload;
         const auto r = compileSource("updraft.uds", src, o);
-        if (!r.ok()) {
+
+        if (!r.ok())
+        {
             std::vector<std::string> l;
-            for (const auto &d : r.diagnostics) ::updraft::test::ListOps::append(l, {d.toString()});
-            if (why) *why = ::updraft::base::Text::join(l, std::string(1, '\n'));
+
+            for (const auto& d : r.diagnostics)
+            {
+                ::updraft::test::ListOps::append(l, { d.toString() });
+            }
+
+            if (why)
+            {
+                *why = ::updraft::base::Text::join(l, std::string(1, '\n'));
+            }
+
             return Program{};
         }
+
         return *r.program;
     }
 
-    RunOptions options(const std::string &sb)
+    RunOptions options(const std::string& sb)
     {
         RunOptions o;
         o.system = SystemContext::sandbox(sb);
@@ -71,20 +98,32 @@ public:
         REQUIRE(m_dir.isValid());
         root = ::updraft::test::FileInfo(m_dir.path()).canonicalFilePath();
         payload = root + "/payload";
-        for (const char *f : {"updraft.exe", "updraftctl.exe", "updraft-setup.exe", "Qt6Core.dll"})
+
+        for (const char* f : { "updraft.exe", "updraftctl.exe", "updraft-setup.exe", "Qt6Core.dll" })
+        {
             REQUIRE(writeFile(payload + "/bin/" + f, std::string("MZ fake ") + f));
+        }
+
         // the script runs `updraftd.exe prepare-state`: use the real daemon, so its checks run for real (POSIX side)
         REQUIRE(::updraft::test::File::copy(UPDRAFTD_EXE, payload + "/bin/updraftd.exe"));
 #ifdef _WIN32
         // with the DLLs beside it, as in the real payload (no rpath on Windows); Qt's stay the fakes above
         namespace fs = std::filesystem;
+
         std::error_code ec;
-        for (const auto &e : fs::directory_iterator(fs::path(UPDRAFTD_EXE).parent_path(), ec)) {
+        for (const auto& e : fs::directory_iterator(fs::path(UPDRAFTD_EXE).parent_path(), ec))
+        {
             const std::string name = ::updraft::base::Fs::utf8(e.path().filename());
-            if (e.path().extension() != ".dll" || name.starts_with("Qt")) continue;
+
+            if (e.path().extension() != ".dll" || name.starts_with("Qt"))
+            {
+                continue;
+            }
+
             REQUIRE(::updraft::test::File::copy(::updraft::base::Fs::utf8(e.path()), payload + "/bin/" + name));
         }
 #endif
+
         REQUIRE(writeFile(payload + "/etc/agent.json.sample", "{\"scope\":\"system\"}"));
     }
 
@@ -103,12 +142,14 @@ public:
         const std::string key = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftFleetServer";
         RegValue v;
         REQUIRE(reg->get(key, "ImagePath", &v));
-        const bool quoted = data(v).starts_with('"') && ::updraft::base::Text::contains(data(v), "updraftfleetd.exe\" --service --config \"") &&
+        const bool quoted = data(v).starts_with('"') &&
+                            ::updraft::base::Text::contains(data(v), "updraftfleetd.exe\" --service --config \"") &&
                             data(v).ends_with("Updraft Fleet Server\\server.json\"");
         REQUIRE_MESSAGE(quoted, v.data.c_str());
         REQUIRE(reg->get(key, "ObjectName", &v));
         UPDRAFT_COMPARE(v.data, std::string("NT AUTHORITY\\LocalService"));
-        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet-server", "UninstallString", &v));
+        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet-server",
+                         "UninstallString", &v));
 
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
         REQUIRE_MESSAGE(un.ok, (un.error).c_str());
@@ -129,7 +170,8 @@ public:
         auto reg = openRegistry(sb + "/sys", &err);
         REQUIRE(reg);
         RegValue v;
-        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet", "DisplayName", &v));
+        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet", "DisplayName",
+                         &v));
         UPDRAFT_COMPARE(v.data, std::string("Updraft Fleet"));
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
         REQUIRE_MESSAGE(un.ok, (un.error).c_str());
@@ -141,15 +183,30 @@ public:
     // Windows Installer keeps its own record of its files, so the .exe does not install over an .msi of the same product.
     void refusesToInstallOverAnMsi()
     {
-        const std::pair<const char *, const char *> products[] = {{INSTALLER_TEMPLATE, "Software\\Updraft"}, {INSTALLER_DIR "/updraft-fleet.uds.in", "Software\\Updraft Fleet"},
-                                                                  {INSTALLER_DIR "/updraft-fleet-server.uds.in", "Software\\Updraft Fleet Server"}};
+        const std::pair<const char*, const char*> products[] =
+        {
+            {
+                INSTALLER_TEMPLATE,
+                "Software\\Updraft"
+            },
+            {
+                INSTALLER_DIR "/updraft-fleet.uds.in",
+                "Software\\Updraft Fleet"
+            },
+            {
+                INSTALLER_DIR "/updraft-fleet-server.uds.in",
+                "Software\\Updraft Fleet Server"
+            }
+        };
+
         int n = 0;
-        for (const auto &[script, key] : products) {
+        for (const auto& [script, key] : products)
+        {
             const std::string sb = root + "/msi" + std::to_string(n++);
             std::string err;
             auto reg = openRegistry(sb + "/sys", &err);
             REQUIRE_MESSAGE(reg, err.c_str());
-            REQUIRE_MESSAGE(reg->set(std::string("HKLM\\") + key, "InstalledBy", {"sz", "msi"}, &err), err.c_str());
+            REQUIRE_MESSAGE(reg->set(std::string("HKLM\\") + key, "InstalledBy", { "sz", "msi" }, &err), err.c_str());
             reg.reset();
             const Program p = compileFor("windows-x64", &err, script);
             REQUIRE_MESSAGE(!p.sections.empty(), err.c_str());
@@ -162,10 +219,12 @@ public:
 
     void scriptCompilesForEveryPlatform()
     {
-        for (const char *p : {"windows-x64", "windows-arm64", "linux-x64", "macos-arm64"}) {
+        for (const char* p : { "windows-x64", "windows-arm64", "linux-x64", "macos-arm64" })
+        {
             std::string why;
             const Program prog = compileFor(p, &why);
-            REQUIRE_MESSAGE(!prog.sections.empty(), (::updraft::test::TextOps::args(std::string("%1: %2"), {p, why})).c_str());
+            REQUIRE_MESSAGE(!prog.sections.empty(),
+                            (::updraft::test::TextOps::args(std::string("%1: %2"), { p, why })).c_str());
         }
     }
 
@@ -174,8 +233,11 @@ public:
     {
         const std::string sb = root + "/own", all = payload;
         payload = root + "/own-payload";
-        REQUIRE((writeFile(payload + "/bin/updraftd", "new") && writeFile(payload + "/lib/libupdraft_agent.so", "new")));
-        for (const char *platform : {"linux-x64", "macos-arm64"}) {
+        REQUIRE(
+            (writeFile(payload + "/bin/updraftd", "new") && writeFile(payload + "/lib/libupdraft_agent.so", "new")));
+
+        for (const char* platform : { "linux-x64", "macos-arm64" })
+        {
             std::string why;
             const Program p = compileFor(platform, &why, INSTALLER_DIR "/updraft-agent.uds.in");
             REQUIRE_MESSAGE(!p.sections.empty(), why);
@@ -185,6 +247,7 @@ public:
             UPDRAFT_COMPARE(readAll(sb + "/Updraft/bin/updraftd"), std::string("new"));
             UPDRAFT_COMPARE(readAll(sb + "/Updraft/lib/libupdraft_agent.so"), std::string("new"));
         }
+
         payload = all;
     }
 
@@ -193,8 +256,15 @@ public:
     {
         const std::string all = payload;
         payload = root + "/parts-payload";
-        for (const char *f : {"bin/program", "lib/library.so", "plugins/platforms/libqxcb.so", "fleet-server/version", "version"}) REQUIRE(writeFile(payload + "/" + f, "9.8.7"));
-        for (const char *name : {"updraft-window", "updraft-fleet", "updraft-fleet-server"}) {
+
+        for (const char* f :
+             { "bin/program", "lib/library.so", "plugins/platforms/libqxcb.so", "fleet-server/version", "version" })
+        {
+            REQUIRE(writeFile(payload + "/" + f, "9.8.7"));
+        }
+
+        for (const char* name : { "updraft-window", "updraft-fleet", "updraft-fleet-server" })
+        {
             const std::string sb = root + "/" + name;
             std::string why;
             const Program p = compileFor("linux-x64", &why, std::string(INSTALLER_DIR "/") + name + "-linux.uds.in");
@@ -204,8 +274,18 @@ public:
             UPDRAFT_COMPARE(readAll(sb + "/Updraft/version"), std::string("9.8.7"));
             REQUIRE(::updraft::test::FileInfo::exists(sb + "/Updraft/lib/library.so"));
         }
-        const std::string unit = readAll(root + "/updraft-fleet-server/sys/etc/systemd/system/updraft-fleet-server.service");
-        for (const char *line : {"DynamicUser=yes\n", "StateDirectory=updraft-fleet-server\n", "\"--config\" \"/var/lib/private/updraft-fleet-server/server.json\""}) REQUIRE_MESSAGE(unit.find(line) != std::string::npos, unit);
+
+        const std::string unit =
+            readAll(root + "/updraft-fleet-server/sys/etc/systemd/system/updraft-fleet-server.service");
+        for (const char* line :
+        {
+            "DynamicUser=yes\n", "StateDirectory=updraft-fleet-server\n",
+            "\"--config\" \"/var/lib/private/updraft-fleet-server/server.json\""
+        })
+        {
+            REQUIRE_MESSAGE(unit.find(line) != std::string::npos, unit);
+        }
+
         payload = all;
     }
 
@@ -213,22 +293,25 @@ public:
     void anUpdateByTheAgentLeavesTheServiceStopped()
     {
         const Program p = compileFor("windows-x64");
-        const auto steps = [&](const char *mode) {
+        const auto steps = [&](const char* mode)
+        {
             RunOptions o = options(root + "/mode-" + mode);
             o.mode = mode;
             const RunResult r = Interpreter::run(p, o);
             REQUIRE_MESSAGE(r.ok, r.error);
             return r.opsExecuted;
         };
+
         UPDRAFT_COMPARE(steps("install") - steps("upgrade"), 1);
     }
 
     void windowsInstallRegistersEverythingAndUninstallsCleanly()
     {
-        const std::string sb = root + "/Program Files";   // a space, as on a real machine: commands must quote paths
+        const std::string sb = root + "/Program Files"; // a space, as on a real machine: commands must quote paths
         const Program p = compileFor("windows-x64");
         REQUIRE(!p.sections.empty());
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(readAll(INSTALLER_TEMPLATE), "RequestExecutionLevel admin"), "installing a service and HKLM keys needs admin");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(readAll(INSTALLER_TEMPLATE), "RequestExecutionLevel admin"),
+                        "installing a service and HKLM keys needs admin");
 
         const RunResult r = Interpreter::run(p, options(sb));
         REQUIRE_MESSAGE(r.ok, (r.error).c_str());
@@ -244,21 +327,25 @@ public:
         REQUIRE(reg->get("HKLM\\Software\\Updraft", "InstallDir", &v));
         REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft", "DisplayName", &v));
         UPDRAFT_COMPARE(v.data, std::string("Updraft"));
-        REQUIRE(reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft", "UninstallString", &v));
+        REQUIRE(
+            reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft", "UninstallString", &v));
         const bool quotedSilent = data(v).starts_with('"') && data(v).ends_with(" /S") &&
                                   ::updraft::base::Text::contains(data(v), "updraft-setup-static.exe\" --uninstall \"");
         REQUIRE_MESSAGE(quotedSilent, v.data.c_str());
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent", "ImagePath", &v));
         // the program quoted, as its path has a space; the config path quoted too
         REQUIRE_MESSAGE(data(v).starts_with('"'), v.data.c_str());
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(data(v), "updraftd.exe\" --service --config \""), v.data.c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(data(v), "updraftd.exe\" --service --config \""),
+                        v.data.c_str());
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent", "Start", &v));
-        UPDRAFT_COMPARE(v.data, std::string("2"));   // automatic
+        UPDRAFT_COMPARE(v.data, std::string("2")); // automatic
         REQUIRE(reg->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &v));
         UPDRAFT_COMPARE(v.type, std::string("expand"));
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(data(v), "Updraft") && data(v).ends_with("bin")), v.data.c_str());
-        REQUIRE_MESSAGE(!reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Updraft", &v), "autostart is an opt-in component");
-        REQUIRE(::updraft::test::FileInfo::exists(sb + "/programdata/Updraft/agent.json"));   // the sandbox's ProgramData
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(data(v), "Updraft") && data(v).ends_with("bin")),
+                        v.data.c_str());
+        REQUIRE_MESSAGE(!reg->get("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Updraft", &v),
+                        "autostart is an opt-in component");
+        REQUIRE(::updraft::test::FileInfo::exists(sb + "/programdata/Updraft/agent.json")); // the sandbox's ProgramData
 
         // uninstall removes the files, registry keys, shortcut and the service, and leaves the user's agent config alone
         const RunResult un = Interpreter::uninstall(p, r.installLog, options(sb));
@@ -267,7 +354,10 @@ public:
         const auto reg2 = openRegistry(sb + "/sys", &err2);
         REQUIRE(!reg2->keyExists("HKLM\\Software\\Updraft"));
         RegValue pathAfter;
-        REQUIRE_MESSAGE((!reg2->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &pathAfter) || !::updraft::base::Text::contains(data(pathAfter), "Updraft")), "PATH entry must be removed on uninstall");
+        REQUIRE_MESSAGE(
+            (!reg2->get("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Path", &pathAfter) ||
+             !::updraft::base::Text::contains(data(pathAfter), "Updraft")),
+            "PATH entry must be removed on uninstall");
         REQUIRE(!reg2->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent"));
         REQUIRE(!reg2->keyExists("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft"));
         REQUIRE(!::updraft::test::FileInfo::exists(sb + "/Updraft/bin/updraft.exe"));
@@ -277,20 +367,36 @@ public:
     {
         const Program p = compileFor("windows-x64");
         int failures = 0;
-        for (int fail = 0; fail < 40; ++fail) {
+
+        for (int fail = 0; fail < 40; ++fail)
+        {
             const std::string sb = root + ::updraft::base::Text::qtArg(std::string("/wf%1"), std::to_string(fail));
             RunOptions o = options(sb);
             o.fault.failAtOp = fail;
             const RunResult r = Interpreter::run(p, o);
-            if (r.ok) break;
+
+            if (r.ok)
+            {
+                break;
+            }
+
             ++failures;
-            REQUIRE_MESSAGE(r.rolledBack, (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("fail=%1: %2"), std::to_string(fail)), r.error)).c_str());
+            REQUIRE_MESSAGE(
+                r.rolledBack,
+                (::updraft::base::Text::qtArg(
+                     ::updraft::base::Text::qtArg(std::string("fail=%1: %2"), std::to_string(fail)), r.error))
+                    .c_str());
             std::string err;
             const auto reg = openRegistry(sb + "/sys", &err);
             REQUIRE(reg);
-            REQUIRE_MESSAGE((!reg->keyExists("HKLM\\Software\\Updraft") && !reg->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent")), (::updraft::base::Text::qtArg(std::string("registry not restored after failure at op %1"), std::to_string(fail))).c_str());
+            REQUIRE_MESSAGE((!reg->keyExists("HKLM\\Software\\Updraft") &&
+                             !reg->keyExists("HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftAgent")),
+                            (::updraft::base::Text::qtArg(std::string("registry not restored after failure at op %1"),
+                                                          std::to_string(fail)))
+                                .c_str());
             REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(sb + "/Updraft/bin/updraft.exe"), "files must be gone");
         }
+
         REQUIRE_MESSAGE(failures >= 8, (std::to_string(failures)).c_str());
     }
 
@@ -314,16 +420,27 @@ public:
         REQUIRE(writeFile(pd + "/cache/acme-1.0.0-windows-x64.upkg.part", "planted"));
         ::updraft::test::File::setPermissions(pd, ::updraft::test::File::Permissions(0x7777));
         ::updraft::test::File::setPermissions(pd + "/agent.json", ::updraft::test::File::Permissions(0x6666));
-        ::updraft::test::File::setPermissions(pd + "/cache/acme-1.0.0-windows-x64.upkg.part", ::updraft::test::File::Permissions(0x6666));
+        ::updraft::test::File::setPermissions(pd + "/cache/acme-1.0.0-windows-x64.upkg.part",
+                                              ::updraft::test::File::Permissions(0x6666));
         const RunResult r = Interpreter::run(compileFor("windows-x64"), options(sb));
         REQUIRE_MESSAGE(r.ok, (r.error).c_str());
-        UPDRAFT_COMPARE(readAll(pd + "/agent.json"), std::string("{\"scope\":\"system\"}"));          // fresh from the sample
-        UPDRAFT_COMPARE(::updraft::test::FileInfo(pd).permissions() & (::updraft::test::File::WriteGroup | ::updraft::test::File::WriteOther | ::updraft::test::File::ReadOther), ::updraft::test::File::Permissions());
-        UPDRAFT_COMPARE(::updraft::test::FileInfo(pd + "/agent.json").permissions() & (::updraft::test::File::ReadGroup | ::updraft::test::File::ReadOther), ::updraft::test::File::Permissions());
-        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(pd + "/cache/acme-1.0.0-windows-x64.upkg.part"), "planted files must leave the state directory");
-        std::vector<std::string> aside = ::updraft::test::Dir(sb + "/programdata").entryList({"Updraft.quarantine-*"}, ::updraft::test::Dir::Dirs);
-        UPDRAFT_COMPARE(aside.size(), 1);                                    // kept for the operator, not deleted
-        UPDRAFT_COMPARE(::updraft::test::Dir(sb + "/programdata/" + aside.front()).entryList({"agent.json.untrusted-*"}, ::updraft::test::Dir::Files).size(), 1);
+        UPDRAFT_COMPARE(readAll(pd + "/agent.json"), std::string("{\"scope\":\"system\"}")); // fresh from the sample
+        UPDRAFT_COMPARE(::updraft::test::FileInfo(pd).permissions() &
+                            (::updraft::test::File::WriteGroup | ::updraft::test::File::WriteOther |
+                             ::updraft::test::File::ReadOther),
+                        ::updraft::test::File::Permissions());
+        UPDRAFT_COMPARE(::updraft::test::FileInfo(pd + "/agent.json").permissions() &
+                            (::updraft::test::File::ReadGroup | ::updraft::test::File::ReadOther),
+                        ::updraft::test::File::Permissions());
+        REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(pd + "/cache/acme-1.0.0-windows-x64.upkg.part"),
+                        "planted files must leave the state directory");
+        std::vector<std::string> aside =
+            ::updraft::test::Dir(sb + "/programdata").entryList({ "Updraft.quarantine-*" }, ::updraft::test::Dir::Dirs);
+        UPDRAFT_COMPARE(aside.size(), 1); // kept for the operator, not deleted
+        UPDRAFT_COMPARE(::updraft::test::Dir(sb + "/programdata/" + aside.front())
+                            .entryList({ "agent.json.untrusted-*" }, ::updraft::test::Dir::Files)
+                            .size(),
+                        1);
 #endif
     }
 
@@ -332,13 +449,20 @@ public:
         // The installer target is opt-in and refuses to configure on non-Windows hosts or without the Windows backends.
         ::updraft::test::TempDir bd;
         ::updraft::test::Process p;
-        p.start(CMAKE_COMMAND_PATH, {"-S", SOURCE_ROOT, "-B", bd.path(), "-G", "Ninja", "-DUPDRAFT_WINDOWS_INSTALLER=ON", "-DUPDRAFT_BUILD_TESTS=OFF"});
+        p.start(CMAKE_COMMAND_PATH,
+        {
+            "-S", SOURCE_ROOT, "-B", bd.path(), "-G", "Ninja", "-DUPDRAFT_WINDOWS_INSTALLER=ON",
+            "-DUPDRAFT_BUILD_TESTS=OFF"
+        });
         REQUIRE(p.waitForFinished(120000));
         const std::string out = std::string(p.readAllStandardOutput() + p.readAllStandardError());
 #ifdef _WIN32
-        REQUIRE_MESSAGE(out.find("UPDRAFT_WINDOWS_SUPPORT=ON") != std::string::npos, (out).c_str());   // flag set without the backends
+        REQUIRE_MESSAGE(out.find("UPDRAFT_WINDOWS_SUPPORT=ON") != std::string::npos,
+                        (out).c_str()); // flag set without the backends
 #else
-        REQUIRE_MESSAGE((p.exitCode() != 0 && ::updraft::base::Text::contains(out, "UPDRAFT_WINDOWS_INSTALLER") && ::updraft::base::Text::contains(out, "Windows")), (out).c_str());   // (CMake re-wraps long messages: match words, not phrases)
+        REQUIRE_MESSAGE((p.exitCode() != 0 && ::updraft::base::Text::contains(out, "UPDRAFT_WINDOWS_INSTALLER") &&
+                         ::updraft::base::Text::contains(out, "Windows")),
+                        (out).c_str()); // (CMake re-wraps long messages: match words, not phrases)
 #endif
     }
 };

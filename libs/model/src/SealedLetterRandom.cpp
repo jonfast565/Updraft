@@ -3,10 +3,17 @@
 
 #include "updraft/base/Crypto.h"
 
-namespace updraft {
+namespace updraft
+{
 
 using base::Crypto;
 
-SealedLetter::Seed SealedLetter::random() { return [](std::string_view, std::string_view) { return Crypto::randomBytes(kSeedBytes); }; }
+SealedLetter::Seed SealedLetter::random()
+{
+    return [](std::string_view, std::string_view)
+    {
+        return Crypto::randomBytes(kSeedBytes);
+    };
+}
 
 } // namespace updraft

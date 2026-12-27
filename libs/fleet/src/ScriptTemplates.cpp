@@ -3,21 +3,29 @@
 
 #include "updraft/base/Text.h"
 
-namespace updraft::fleet {
-
-namespace {
-
-ScriptTemplate make(const char *interpreter, const char *name, const char *body)
+namespace updraft::fleet
 {
-    const ScriptLanguageDef *d = ScriptLanguages::find(interpreter);
-    std::string text = body + 1;   // each starts on its own line in the table
-    if (d->eol == ScriptLanguageDef::Eol::Crlf) text = base::Text::replaceAll(text, "\n", "\r\n");
-    return {interpreter, name, text};
+
+namespace
+{
+
+ScriptTemplate make(const char* interpreter, const char* name, const char* body)
+{
+    const ScriptLanguageDef* d = ScriptLanguages::find(interpreter);
+    std::string text = body + 1; // each starts on its own line in the table
+
+    if (d->eol == ScriptLanguageDef::Eol::Crlf)
+    {
+        text = base::Text::replaceAll(text, "\n", "\r\n");
+    }
+
+    return { interpreter, name, text };
 }
 
 std::vector<ScriptTemplate> table()
 {
-    return {
+    return
+    {
         make("sh", "Empty, stops at errors", R"~(
 #!/bin/sh
 set -eu
@@ -215,7 +223,7 @@ end run
 
 } // namespace
 
-const std::vector<ScriptTemplate> &ScriptTemplate::all()
+const std::vector<ScriptTemplate>& ScriptTemplate::all()
 {
     static const std::vector<ScriptTemplate> templates = table();
     return templates;
@@ -224,7 +232,15 @@ const std::vector<ScriptTemplate> &ScriptTemplate::all()
 std::vector<ScriptTemplate> ScriptTemplate::of(std::string_view interpreter)
 {
     std::vector<ScriptTemplate> out;
-    for (const ScriptTemplate &t : all()) if (t.interpreter == interpreter) out.push_back(t);
+
+    for (const ScriptTemplate& t : all())
+    {
+        if (t.interpreter == interpreter)
+        {
+            out.push_back(t);
+        }
+    }
+
     return out;
 }
 

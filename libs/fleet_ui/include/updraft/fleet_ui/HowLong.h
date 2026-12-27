@@ -8,10 +8,12 @@
 #include <optional>
 #include <vector>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // For how long somebody is an administrator: one of the usual lengths, any other number of minutes, or for good.
-class UPDRAFT_FLEET_UI_EXPORT HowLong : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT HowLong : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by the form it is in")
@@ -20,19 +22,28 @@ class UPDRAFT_FLEET_UI_EXPORT HowLong : public QObject {
     Q_PROPERTY(bool typing READ typing NOTIFY changed FINAL)
     Q_PROPERTY(QString minutes READ minutes WRITE setMinutes NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
-    Q_PROPERTY(QString hint READ hint NOTIFY changed FINAL)                  // what a longer time needs
+    Q_PROPERTY(QString hint READ hint NOTIFY changed FINAL) // what a longer time needs
 public:
-    enum class Ends { Always, OrNever };                                     // whether "For good" is among them
-    explicit HowLong(Ends ends, QObject *parent = nullptr);
+    enum class Ends
+    {
+        Always,
+        OrNever
+    }; // whether "For good" is among them
+    explicit HowLong(Ends ends, QObject* parent = nullptr);
     QStringList names() const;
+
     int chosen() const { return m_chosen; }
+
     void setChosen(int at);
+
     bool typing() const { return m_chosen == int(m_usual.size()); }
+
     QString minutes() const { return m_minutes; }
-    void setMinutes(const QString &text);
+
+    void setMinutes(const QString& text);
     QString problem() const;
     QString hint() const;
-    std::optional<int> value() const;                                        // 0 = for good
+    std::optional<int> value() const; // 0 = for good
     void set(int minutes);
 
 signals:

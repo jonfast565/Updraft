@@ -7,20 +7,17 @@
 
 using updraft::uds::SystemProbe;
 
-namespace reference {
-
-
-
-
+namespace reference
+{
 
 } // namespace reference
 
-namespace {
+namespace
+{
+
 } // namespace
 
-class TstUdsProbe {
+class TstUdsProbe
+{
 public:
-
-
 };
-

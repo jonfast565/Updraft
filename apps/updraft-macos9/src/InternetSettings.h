@@ -1,10 +1,12 @@
 #pragma once
 #include "updraft/legacy/Proxy.h"
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
 // The web proxy of the Internet control panel ("Advanced", "Firewalls"), read through Internet Config.
-class InternetSettings {
+class InternetSettings
+{
 public:
     static legacy::ProxySettings proxies();
 };

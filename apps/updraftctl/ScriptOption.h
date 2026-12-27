@@ -6,12 +6,13 @@
 
 // --script FILE [--interpreter NAME] [--arg A]... [--timeout-min N] [--check NAME:KIND:VALUE]...: the script of a push or
 // of a staged rollout. Without --interpreter the first line or the extension decides, and stderr says which it was.
-class ScriptOption {
+class ScriptOption
+{
 public:
-    static bool read(const updraft::base::CommandLine &p, updraft::fleet::Script *s, std::string *why);
-    static std::string interpreterHelp(const std::string &verb);
-    static int languages();   // updraftctl fleet scripts languages: the table in docs/fleet-console.md
+    static bool read(const updraft::base::CommandLine& p, updraft::fleet::Script* s, std::string* why);
+    static std::string interpreterHelp(const std::string& verb);
+    static int languages(); // updraftctl fleet scripts languages: the table in docs/fleet-console.md
 
 private:
-    static bool interpreter(const updraft::base::CommandLine &p, updraft::fleet::Script *s, std::string *why);
+    static bool interpreter(const updraft::base::CommandLine& p, updraft::fleet::Script* s, std::string* why);
 };

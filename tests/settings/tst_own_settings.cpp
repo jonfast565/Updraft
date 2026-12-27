@@ -15,24 +15,53 @@ using namespace updraft::settings;
 using base::Json;
 using Do = SettingsEdit::Do;
 
-namespace {
+namespace
+{
 
-Json json(const std::string &text) { std::string why; const auto o = Json::parse(text, &why); REQUIRE_MESSAGE(o, why); return *o; }
+Json json(const std::string& text)
+{
+    std::string why;
+    const auto o = Json::parse(text, &why);
+    REQUIRE_MESSAGE(o, why);
+    return *o;
+}
 
-SettingsKeeper fleetWith(const std::string &everyday, const std::string &protectedOnes = "")
+SettingsKeeper fleetWith(const std::string& everyday, const std::string& protectedOnes = "")
 {
     SettingsKeeper k;
-    k.offer({SettingsSchema::Part::Everyday, 1, "m", {}, json(everyday)});
-    if (!protectedOnes.empty()) k.offer({SettingsSchema::Part::Protected, 1, "m", {}, json(protectedOnes)});
+    k.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, json(everyday) });
+
+    if (!protectedOnes.empty())
+    {
+        k.offer({ SettingsSchema::Part::Protected, 1, "m", {}, json(protectedOnes) });
+    }
+
     return k;
 }
 
-struct Applied { std::string why; Json file; };
-Applied apply(const Json &own, const SettingsKeeper &fleet, std::vector<SettingsEdit::Change> changes, const OwnSettings::Parses &parses = [](const Json &, std::string *) { return true; })
+struct Applied
+{
+    std::string why;
+    Json file;
+};
+
+Applied apply(
+    const Json& own, const SettingsKeeper& fleet, std::vector<SettingsEdit::Change> changes,
+    const OwnSettings::Parses& parses =
+        [](const Json&, std::string*)
+    {
+        return true;
+    })
 {
     Applied a;
-    const auto text = OwnSettings::apply(own.dump(), fleet, {OwnSettings::version(own), std::move(changes)}, {parses}, &a.why);
-    if (text) a.file = json(*text);
+    const auto text =
+        OwnSettings::apply(own.dump(), fleet, { OwnSettings::version(own), std::move(changes) }, { parses }, &a.why);
+
+    if (text)
+    {
+        a.file = json(*text);
+    }
+
     REQUIRE(text.has_value() == a.why.empty());
     return a;
 }
@@ -41,64 +70,112 @@ const SettingsKeeper kNoFleet;
 
 } // namespace
 
-class TstOwnSettings {
+class TstOwnSettings
+{
 public:
     void everySettingHasANameAndAKnownSection()
     {
         std::set<std::string> seen;
-        const auto &sections = SettingWords::sections();
-        for (const auto *e : LocalSettings::all()) {
+        const auto& sections = SettingWords::sections();
+        for (const auto* e : LocalSettings::all())
+        {
             const auto w = SettingWords::of(e->path);
             CHECK_MESSAGE(!w.name.empty(), e->path);
             CHECK_MESSAGE(std::find(sections.begin(), sections.end(), w.section) != sections.end(), w.section);
             CHECK_MESSAGE(seen.insert(w.section + "/" + w.name).second, (w.section + "/" + w.name));
-            if (LocalSettings::find(e->path)) CHECK_MESSAGE(!SettingsSchema::find(e->path), e->path);
+
+            if (LocalSettings::find(e->path))
+            {
+                CHECK_MESSAGE(!SettingsSchema::find(e->path), e->path);
+            }
+
             const bool file = LocalSettings::find(e->path) && LocalSettings::find(e->path)->secret;
-            if (e->type == SettingsSchema::Type::Object && !file && std::string(e->path) != "assigned") CHECK_MESSAGE(SettingShape::of(e->path), e->path);
+            if (e->type == SettingsSchema::Type::Object && !file && std::string(e->path) != "assigned")
+            {
+                CHECK_MESSAGE(SettingShape::of(e->path), e->path);
+            }
         }
-        for (const std::string &path : SettingShape::paths()) CHECK_MESSAGE(LocalSettings::any(path), path);
+
+        for (const std::string& path : SettingShape::paths())
+        {
+            CHECK_MESSAGE(LocalSettings::any(path), path);
+        }
     }
 
     void aChangeLeavesTheRestAlone()
     {
-        const Json own = json(R"({"unknown":{"x":[1]},"report":{"url":"https://f","live":["ws"],"telemetry":true},"scripts":{"enabled":false}})");
-        const auto a = apply(own, kNoFleet, {{Do::Set, "scripts.enabled", true}, {Do::Clear, "report.telemetry", {}}, {Do::Set, "report.live", true}});
+        const Json own = json(
+            R"({"unknown":{"x":[1]},"report":{"url":"https://f","live":["ws"],"telemetry":true},"scripts":{"enabled":false}})");
+        const auto a = apply(own, kNoFleet,
+                             {
+                                 { Do::Set, "scripts.enabled", true },
+                                 { Do::Clear, "report.telemetry", {} },
+                                 { Do::Set, "report.live", true }
+                             });
         REQUIRE(a.why.empty());
-        REQUIRE(a.file == json(R"({"unknown":{"x":[1]},"report":{"url":"https://f","live":["ws"]},"scripts":{"enabled":true}})"));
+        REQUIRE(a.file ==
+                json(R"({"unknown":{"x":[1]},"report":{"url":"https://f","live":["ws"]},"scripts":{"enabled":true}})"));
     }
 
     void anOldEditIsRefused()
     {
         std::string why;
         const Json own = json(R"({"scripts":{"enabled":false}})");
-        REQUIRE(!OwnSettings::apply(own.dump(), kNoFleet, {"0", {{Do::Set, "scripts.enabled", true}}}, {[](const Json &, std::string *) { return true; }}, &why));
+        REQUIRE(!OwnSettings::apply(own.dump(), kNoFleet, { "0", { { Do::Set, "scripts.enabled", true } } },
+                                    {
+                                        [](const Json&, std::string*)
+                                        {
+                                            return true;
+                                        }
+                                    },
+                                    &why));
         REQUIRE(why.find("meanwhile") != std::string::npos);
         REQUIRE(OwnSettings::version(own) != OwnSettings::version(json(R"({"scripts":{"enabled":true}})")));
         // A password can't be tried out against the version.
-        REQUIRE(OwnSettings::version(json(R"({"proxy":"http://a:one@h:1"})")) == OwnSettings::version(json(R"({"proxy":"http://a:two@h:1"})")));
+        REQUIRE(OwnSettings::version(json(R"({"proxy":"http://a:one@h:1"})")) ==
+                OwnSettings::version(json(R"({"proxy":"http://a:two@h:1"})")));
     }
 
     void theFleetsSettingIsKeptAndGivenBack()
     {
         const auto fleet = fleetWith(R"({"scripts":{"enabled":true}})");
         const Json own = json(R"({"terminal":{"enabled":true}})");
-        REQUIRE(apply(own, fleet, {{Do::Set, "scripts.enabled", false}}).why.find("the fleet decides") != std::string::npos);
-        const auto kept = apply(own, fleet, {{Do::Set, "scripts.enabled", false}, {Do::Keep, "scripts.enabled", {}}});
+        REQUIRE(apply(own, fleet, { { Do::Set, "scripts.enabled", false } }).why.find("the fleet decides") !=
+                std::string::npos);
+        const auto kept =
+            apply(own, fleet, { { Do::Set, "scripts.enabled", false }, { Do::Keep, "scripts.enabled", {} } });
         REQUIRE(kept.why.empty());
         REQUIRE(fleet.over(kept.file)["scripts"]["enabled"] == Json(false));
-        const auto back = apply(kept.file, fleet, {{Do::GiveBack, "scripts.enabled", {}}});
+        const auto back = apply(kept.file, fleet, { { Do::GiveBack, "scripts.enabled", {} } });
         REQUIRE(!back.file.contains("locks"));
         REQUIRE(fleet.over(back.file)["scripts"]["enabled"] == Json(true));
     }
 
     void aLockOnAGroupIsTakenApart()
     {
-        const auto locks = OwnSettings::without({"scripts", "terminal.enabled"}, "scripts.enabled");
+        const auto locks = OwnSettings::without({ "scripts", "terminal.enabled" }, "scripts.enabled");
         REQUIRE(!SettingsSchema::locked("scripts.enabled", locks));
-        for (const char *still : {"scripts.interpreters", "scripts.max_output_kib", "terminal.enabled"}) REQUIRE_MESSAGE(SettingsSchema::locked(still, locks), still);
-        const auto all = OwnSettings::without({"*"}, "scripts.enabled");
-        for (const auto &e : SettingsSchema::entries()) if (std::string(e.path) != "declined") REQUIRE_MESSAGE(SettingsSchema::locked(e.path, all) == (std::string(e.path) != "scripts.enabled"), e.path);
-        for (const auto &l : all) REQUIRE(SettingsSchema::validLock(l));
+
+        for (const char* still : { "scripts.interpreters", "scripts.max_output_kib", "terminal.enabled" })
+        {
+            REQUIRE_MESSAGE(SettingsSchema::locked(still, locks), still);
+        }
+
+        const auto all = OwnSettings::without({ "*" }, "scripts.enabled");
+
+        for (const auto& e : SettingsSchema::entries())
+        {
+            if (std::string(e.path) != "declined")
+            {
+                REQUIRE_MESSAGE(SettingsSchema::locked(e.path, all) == (std::string(e.path) != "scripts.enabled"),
+                                e.path);
+            }
+        }
+
+        for (const auto& l : all)
+        {
+            REQUIRE(SettingsSchema::validLock(l));
+        }
     }
 
     void whatTheAgentWouldNotTakeIsNotWritten()
@@ -106,33 +183,77 @@ public:
         const Json own = json(R"({"scripts":{"enabled":false}})");
         const auto fleet = fleetWith(R"({"desktop":{"enabled":true}})");
         // Alone it would do, but not with what the fleet has over it.
-        const auto notBoth = [](const Json &c, std::string *why) { const bool both = c["scripts"]["enabled"].asBool() && c["desktop"]["enabled"].asBool(); if (both) *why = "not both"; return !both; };
-        REQUIRE(apply(own, fleet, {{Do::Set, "scripts.enabled", true}}, notBoth).why == "not both");
+        const auto notBoth = [](const Json& c, std::string* why)
+        {
+            const bool both = c["scripts"]["enabled"].asBool() && c["desktop"]["enabled"].asBool();
+
+            if (both)
+            {
+                *why = "not both";
+            }
+
+            return !both;
+        };
+
+        REQUIRE(apply(own, fleet, { { Do::Set, "scripts.enabled", true } }, notBoth).why == "not both");
         // A file that was wrong already can be repaired in steps, as long as it works with the fleet's.
-        const auto needsDesktop = [](const Json &c, std::string *why) { const bool good = c["desktop"]["enabled"].asBool(); if (!good) *why = "no desktop"; return good; };
-        REQUIRE(apply(own, fleet, {{Do::Set, "scripts.enabled", true}}, needsDesktop).why.empty());
-        REQUIRE(apply(own, kNoFleet, {{Do::Set, "scripts.enabled", true}}, needsDesktop).why == "no desktop");
+        const auto needsDesktop = [](const Json& c, std::string* why)
+        {
+            const bool good = c["desktop"]["enabled"].asBool();
+
+            if (!good)
+            {
+                *why = "no desktop";
+            }
+
+            return good;
+        };
+
+        REQUIRE(apply(own, fleet, { { Do::Set, "scripts.enabled", true } }, needsDesktop).why.empty());
+        REQUIRE(apply(own, kNoFleet, { { Do::Set, "scripts.enabled", true } }, needsDesktop).why == "no desktop");
     }
 
     void whatIsNotForAWindowIsRefused()
     {
         const Json own = Json(Json::Object{});
-        for (const char *path : {"report.url", "root_certificate", "state_dir", "ipc_name", "scope", "platform", "assigned"}) REQUIRE_MESSAGE(!apply(own, kNoFleet, {{Do::Set, path, "x"}}).why.empty(), path);
-        for (const char *path : {"locks", "enrol_code", "self_restart_command", "declined", "nonsense", ""}) {
+
+        for (const char* path :
+             { "report.url", "root_certificate", "state_dir", "ipc_name", "scope", "platform", "assigned" })
+        {
+            REQUIRE_MESSAGE(!apply(own, kNoFleet, { { Do::Set, path, "x" } }).why.empty(), path);
+        }
+
+        for (const char* path : { "locks", "enrol_code", "self_restart_command", "declined", "nonsense", "" })
+        {
             std::string why;
-            REQUIRE_MESSAGE(!SettingsEdit::parse(Json().set("format", 1).set("base", "").set("changes", Json::Array{Json().set("do", "set").set("path", path).set("value", "x")}).dump(), &why), path);
+            REQUIRE_MESSAGE(
+                !SettingsEdit::parse(
+                    Json()
+                        .set("format", 1)
+                        .set("base", "")
+                        .set("changes", Json::Array{ Json().set("do", "set").set("path", path).set("value", "x") })
+                        .dump(),
+                    &why),
+                path);
             REQUIRE(!why.empty());
         }
-        REQUIRE(!apply(own, kNoFleet, {{Do::Set, "scripts.enabled", "yes"}}).why.empty());
-        REQUIRE(!apply(own, kNoFleet, {{Do::Set, "downloads.dir", "relative"}}).why.empty());
+
+        REQUIRE(!apply(own, kNoFleet, { { Do::Set, "scripts.enabled", "yes" } }).why.empty());
+        REQUIRE(!apply(own, kNoFleet, { { Do::Set, "downloads.dir", "relative" } }).why.empty());
     }
 
     void secretsStayInside()
     {
-        const Json own = json(R"({"proxy":"http://anna:s%40cret@proxy:8080","github_token":"ghp_secret","source":{"authorization":"Bearer secret"},"netboot":{"windows":{"share_password":"secret"},"agent_config":{"enrol_code":"secret"}},
+        const Json own = json(
+            R"({"proxy":"http://anna:s%40cret@proxy:8080","github_token":"ghp_secret","source":{"authorization":"Bearer secret"},"netboot":{"windows":{"share_password":"secret"},"agent_config":{"enrol_code":"secret"}},
                                   "vms":{"proxmox":{"url":"https://p:8006","token":"u@r!n=secret"}},"enrol_code":"secret"})");
         std::vector<std::string> paths;
-        for (const auto *e : LocalSettings::all()) paths.emplace_back(e->path);
+
+        for (const auto* e : LocalSettings::all())
+        {
+            paths.emplace_back(e->path);
+        }
+
         const std::string seen = SettingRows::of(own, kNoFleet, paths, {}).toJson().dump();
         REQUIRE(seen.find("secret") == std::string::npos);
         REQUIRE(seen.find("cret") == std::string::npos);
@@ -141,22 +262,43 @@ public:
         REQUIRE(proxy["user"].asString() == "anna");
         Json moved = proxy;
         moved.set("host", "other");
-        const auto a = apply(own, kNoFleet, {{Do::Set, "proxy", moved}, {Do::Set, "github_token", LocalSettings::kept()}});
+        const auto a =
+            apply(own, kNoFleet, { { Do::Set, "proxy", moved }, { Do::Set, "github_token", LocalSettings::kept() } });
         REQUIRE_MESSAGE(a.why.empty(), a.why);
         REQUIRE(a.file["proxy"].asString() == "http://anna:s%40cret@other:8080");
         REQUIRE(a.file["github_token"].asString() == "ghp_secret");
-        REQUIRE(!apply(Json(Json::Object{}), kNoFleet, {{Do::Set, "proxy", moved}}).why.empty());         // nothing to keep
-        const SettingsEdit e{"", {{Do::Set, "github_token", "new"}}};
-        REQUIRE(e.words() == std::vector<std::string>{"Where updates come from: GitHub token set"});
+        REQUIRE(!apply(Json(Json::Object{}), kNoFleet, { { Do::Set, "proxy", moved } }).why.empty()); // nothing to keep
+
+        const SettingsEdit e
+        {
+            "",
+            {
+                { Do::Set, "github_token", "new" }
+            }
+        };
+
+        REQUIRE(e.words() == std::vector<std::string>{ "Where updates come from: GitHub token set" });
     }
 
     void rowsSayWhereAValueComesFrom()
     {
         using S = SettingRow::Source;
         const auto fleet = fleetWith(R"({"scripts":{"enabled":true,"max_output_kib":9},"terminal":{"enabled":true}})");
-        const Json own = json(R"({"scripts":{"enabled":false},"terminal":{"enabled":false},"locks":["terminal"],"undo_window_hours":5})");
-        const auto rows = SettingRows::of(own, fleet, {"scripts.enabled", "terminal.enabled", "undo_window_hours", "wake.send", "scripts.max_output_kib"}, [](const std::string &) { return Json(false); });
-        const auto is = [&](const char *path, S source, const Json &value) { const auto *r = rows.find(path); REQUIRE_MESSAGE((r && r->source == source && r->value == value), path); };
+        const Json own = json(
+            R"({"scripts":{"enabled":false},"terminal":{"enabled":false},"locks":["terminal"],"undo_window_hours":5})");
+        const auto rows = SettingRows::of(
+            own, fleet,
+            { "scripts.enabled", "terminal.enabled", "undo_window_hours", "wake.send", "scripts.max_output_kib" },
+            [](const std::string&)
+            {
+                return Json(false);
+            });
+        const auto is = [&](const char* path, S source, const Json& value)
+        {
+            const auto* r = rows.find(path);
+            REQUIRE_MESSAGE((r && r->source == source && r->value == value), path);
+        };
+
         is("scripts.enabled", S::Fleet, true);
         is("terminal.enabled", S::Kept, false);
         is("undo_window_hours", S::Here, 5);
@@ -171,13 +313,15 @@ public:
 
     void fieldsMakeWhatTheFileHas()
     {
-        SettingEditor range(*LocalSettings::any("netboot.dhcp_range"), LocalSettings::shown("netboot.dhcp_range", json(R"(["10.0.0.5","10.0.0.9"])")));
+        SettingEditor range(*LocalSettings::any("netboot.dhcp_range"),
+                            LocalSettings::shown("netboot.dhcp_range", json(R"(["10.0.0.5","10.0.0.9"])")));
         REQUIRE(range.setPart("last", "10.0.0.300"));
         REQUIRE(!range.whyNot().empty());
         REQUIRE(range.setPart("last", "10.0.0.30"));
         REQUIRE(range.whyNot() == "");
         std::string why;
-        REQUIRE(LocalSettings::stored("netboot.dhcp_range", range.value(), {}, &why) == json(R"(["10.0.0.5","10.0.0.30"])"));
+        REQUIRE(LocalSettings::stored("netboot.dhcp_range", range.value(), {}, &why) ==
+                json(R"(["10.0.0.5","10.0.0.30"])"));
 
         SettingEditor proxy(*LocalSettings::any("proxy"), {});
         REQUIRE(!proxy.whyNot().empty());
@@ -186,7 +330,8 @@ public:
         proxy.setPart("user", "a b");
         proxy.setPart("password", "x:/@");
         REQUIRE(proxy.whyNot() == "");
-        REQUIRE(LocalSettings::stored("proxy", proxy.value(), {}, &why).asString() == "http://a%20b:x%3A%2F%40@p.example:3128");
+        REQUIRE(LocalSettings::stored("proxy", proxy.value(), {}, &why).asString() ==
+                "http://a%20b:x%3A%2F%40@p.example:3128");
         proxy.setPart("kind", "3");
         REQUIRE(LocalSettings::stored("proxy", proxy.value(), {}, &why).asString() == "none");
 
@@ -206,13 +351,27 @@ public:
         products.setDay("install_schedule.days", "mon", true);
         products.setPart("install_schedule.at", "02:30");
         REQUIRE(products.whyNot() == "");
-        REQUIRE(products.value() == json(R"([{"name":"acme","install_mode":"ask","install_schedule":{"at":"02:30","days":["mon","tue"]}}])"));
+        REQUIRE(
+            products.value() ==
+            json(R"([{"name":"acme","install_mode":"ask","install_schedule":{"at":"02:30","days":["mon","tue"]}}])"));
     }
 
     void addressesAreReadAsTheAgentDoes()
     {
-        for (const char *good : {"10.0.0.5", "::1", "fe80::1", "2001:db8::8a2e:370:7334", "1:2:3:4:5:6:7:8", "::ffff:10.0.0.1", "1::"}) CHECK_MESSAGE(SettingCheck::address(good).empty(), good);
-        for (const char *bad : {"", "0.0.0.0", "::", "::ffff:0.0.0.0", "10.0.0", "10.0.0.256", "010.0.0.1", "10.0.0.5 ", "fe80::1%en0", "1:2:3:4:5:6:7", "1::2::3", "g::1", "12345::", ":::"}) CHECK_MESSAGE(!SettingCheck::address(bad).empty(), bad);
+        for (const char* good :
+             { "10.0.0.5", "::1", "fe80::1", "2001:db8::8a2e:370:7334", "1:2:3:4:5:6:7:8", "::ffff:10.0.0.1", "1::" })
+        {
+            CHECK_MESSAGE(SettingCheck::address(good).empty(), good);
+        }
+
+        for (const char* bad :
+        {
+            "", "0.0.0.0", "::", "::ffff:0.0.0.0", "10.0.0", "10.0.0.256", "010.0.0.1", "10.0.0.5 ", "fe80::1%en0",
+            "1:2:3:4:5:6:7", "1::2::3", "g::1", "12345::", ":::"
+        })
+        {
+            CHECK_MESSAGE(!SettingCheck::address(bad).empty(), bad);
+        }
     }
 };
 

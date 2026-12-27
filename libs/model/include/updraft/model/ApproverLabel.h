@@ -4,12 +4,14 @@
 #include <string>
 #include <string_view>
 
-namespace updraft {
+namespace updraft
+{
 
 // The label of an account: one line a person can trust the look of.
-class UPDRAFT_MODEL_EXPORT ApproverLabel {
+class UPDRAFT_MODEL_EXPORT ApproverLabel
+{
 public:
-    static constexpr std::size_t kMaxLength = 60;   // UTF-16 units
+    static constexpr std::size_t kMaxLength = 60; // UTF-16 units
     static bool valid(std::string_view label);
     // Two labels with the same folded form look alike: case, composition and the width or number of spaces are ignored.
     static std::string folded(std::string_view label);

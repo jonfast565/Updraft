@@ -12,30 +12,42 @@
 #include <cstring>
 #include <memory>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class TestNetwork {
+class TestNetwork
+{
 public:
-    explicit TestNetwork(const agent::AgentConfig &config)
+    explicit TestNetwork(const agent::AgentConfig& config)
     {
-        if (const auto px = agent::AgentService::proxyFor(config)) {
+        if (const auto px = agent::AgentService::proxyFor(config))
+        {
             m_net.setProxy(*px);
-            if (m_curl) m_curl->setProxy(*px);
+
+            if (m_curl)
+            {
+                m_curl->setProxy(*px);
+            }
         }
     }
-    io::Reactor &reactor() { return m_reactor; }
-    io::Scheduler &scheduler() { return m_net.scheduler(); }
-    io::HttpClient &http() { return m_curl ? *m_curl : m_net.http(); }
+
+    io::Reactor& reactor() { return m_reactor; }
+
+    io::Scheduler& scheduler() { return m_net.scheduler(); }
+
+    io::HttpClient& http() { return m_curl ? *m_curl : m_net.http(); }
 
 private:
     static bool wantsCurl()
     {
-        const char *v = std::getenv("UPDRAFT_TEST_HTTP");
+        const char* v = std::getenv("UPDRAFT_TEST_HTTP");
         return v && std::strcmp(v, "curl") == 0;
     }
+
     io::QtNetwork m_net;
     io::QtReactor m_reactor;
-    std::unique_ptr<io::CurlHttpClient> m_curl = wantsCurl() ? std::make_unique<io::CurlHttpClient>(m_reactor) : nullptr;
+    std::unique_ptr<io::CurlHttpClient> m_curl =
+        wantsCurl() ? std::make_unique<io::CurlHttpClient>(m_reactor) : nullptr;
 };
 
 } // namespace updraft::test

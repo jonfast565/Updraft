@@ -17,15 +17,22 @@ using updraft::publish::Destination;
 using updraft::publish::PolicyPublisher;
 using updraft::publish::TrustFiles;
 
-namespace {
+namespace
+{
+
 constexpr std::size_t kMaxReleaseBytes = 12 * 1024 * 1024;
 
-TrustDesk::Answer no(int status, const std::string &why) { return {status, updraft::base::Json().set("message", why).set("ok", false)}; }
+TrustDesk::Answer no(int status, const std::string& why)
+{
+    return { status, updraft::base::Json().set("message", why).set("ok", false) };
+}
+
 }
 
 bool TrustDesk::createTables() const
 {
-    return m_db.execute("CREATE TABLE IF NOT EXISTS cert_requests (fingerprint TEXT PRIMARY KEY, account TEXT NOT NULL, request TEXT NOT NULL, who TEXT NOT NULL, asked TEXT NOT NULL)");
+    return m_db.execute(
+        "CREATE TABLE IF NOT EXISTS cert_requests (fingerprint TEXT PRIMARY KEY, account TEXT NOT NULL, request TEXT NOT NULL, who TEXT NOT NULL, asked TEXT NOT NULL)");
 }
 
 PolicyPublisher TrustDesk::folder() const
@@ -37,96 +44,227 @@ PolicyPublisher TrustDesk::folder() const
 }
 
 // This server's own requests are made anew each time: they are worked out from its keys.
-std::vector<Renewal> TrustDesk::waiting(std::vector<std::string> *texts) const
+std::vector<Renewal> TrustDesk::waiting(std::vector<std::string>* texts) const
 {
     std::vector<std::string> all;
-    for (const std::string &own : {m_approver.waiting(), m_automation.waiting()}) if (!own.empty()) all.push_back(own);
+
+    for (const std::string& own : { m_approver.waiting(), m_automation.waiting() })
+    {
+        if (!own.empty())
+        {
+            all.push_back(own);
+        }
+    }
+
     const auto rows = m_db.query("SELECT request FROM cert_requests ORDER BY asked, fingerprint");
-    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) all.push_back(q.text(0));
+    for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
+    {
+        all.push_back(q.text(0));
+    }
+
     std::vector<Renewal> out;
-    const auto &file = m_trust.now().file();
-    for (const std::string &text : all) {
+
+    const auto& file = m_trust.now().file();
+    for (const std::string& text : all)
+    {
         auto r = Renewal::parse(text, nullptr);
-        if (!r || (file && file->holder(r->fingerprint()))) continue;   // granted
+
+        if (!r || (file && file->holder(r->fingerprint())))
+        {
+            continue; // granted
+        }
+
         out.push_back(std::move(*r));
         texts->push_back(text);
     }
+
     return out;
 }
 
 TrustDesk::Answer TrustDesk::round() const
 {
-    if (m_updates.empty()) return no(409, "This server hands out no updates (--updates), so there is no trust file here.");
+    if (m_updates.empty())
+    {
+        return no(409, "This server hands out no updates (--updates), so there is no trust file here.");
+    }
+
     const auto there = folder().trustFiles();
-    if (!there) return no(500, there.error().message);
+
+    if (!there)
+    {
+        return no(500, there.error().message);
+    }
+
     RenewalRound r;
     r.json = there->json;
     r.signature = there->signature;
     r.roots = there->roots;
     r.requests = waiting(&r.texts);
-    const auto &file = m_trust.now().file();
-    std::vector<const Account *> concerned;
-    for (const Renewal &one : r.requests)
-        if (const Account *a = file ? file->find(one.account()) : nullptr; a && std::find(concerned.begin(), concerned.end(), a) == concerned.end()) concerned.push_back(a);
+    const auto& file = m_trust.now().file();
+    std::vector<const Account*> concerned;
+
+    for (const Renewal& one : r.requests)
+    {
+        if (const Account* a = file ? file->find(one.account()) : nullptr;
+            a && std::find(concerned.begin(), concerned.end(), a) == concerned.end())
+        {
+            concerned.push_back(a);
+        }
+    }
+
     if (!concerned.empty())
-        for (auto &m : updraft::publish::ReleaseFolder::manifests(m_updates, [&](const std::string &json, const std::string &signature) {
-                 return std::any_of(concerned.begin(), concerned.end(), [&](const Account *a) { return TrustEditor::approvedBy(*a, {json, signature}); });
-             }, {RenewalRound::kMaxReleases, kMaxReleaseBytes}, &r.leftOut))
-            r.releases.push_back({std::move(m.json), std::move(m.signature)});
-    if (const auto catalog = concerned.empty() ? std::nullopt : updraft::base::Fs::readFile(m_updates + "/" + updraft::Catalog::kName, updraft::Catalog::kMaxBytes)) r.addGrants(*catalog);
-    return {200, r.toJson().set("ok", true)};
+    {
+        for (auto& m : updraft::publish::ReleaseFolder::manifests(
+                 m_updates,
+                 [&](const std::string& json, const std::string& signature)
+                 {
+                     return std::any_of(concerned.begin(), concerned.end(),
+                                        [&](const Account* a)
+                                        {
+                                            return TrustEditor::approvedBy(*a, { json, signature });
+                                        });
+                 },
+                 { RenewalRound::kMaxReleases, kMaxReleaseBytes }, &r.leftOut))
+        {
+            r.releases.push_back({ std::move(m.json), std::move(m.signature) });
+        }
+    }
+
+    if (const auto catalog = concerned.empty() ? std::nullopt
+                                               : updraft::base::Fs::readFile(m_updates + "/" + updraft::Catalog::kName,
+                                                                             updraft::Catalog::kMaxBytes))
+    {
+        r.addGrants(*catalog);
+    }
+
+    return { 200, r.toJson().set("ok", true) };
 }
 
-TrustDesk::Answer TrustDesk::ask(const Json &body, const std::string &who, TimePoint now)
+TrustDesk::Answer TrustDesk::ask(const Json& body, const std::string& who, TimePoint now)
 {
     std::string why = "expected {\"request\"}";
     const auto r = body["request"].isString() ? Renewal::parse(body["request"].asString(), &why) : std::nullopt;
-    if (!r) return no(400, why);
+
+    if (!r)
+    {
+        return no(400, why);
+    }
+
     const Json done = Json().set("fingerprint", r->fingerprint()).set("ok", true);
-    const auto &file = m_trust.now().file();
-    if (file && file->holder(r->fingerprint())) return {200, Json(done).set("granted", true)};
-    const auto count = [this](const char *sql, const updraft::db::Params &p) { const auto rows = m_db.query(sql, p); return rows && !rows->empty() ? (*rows)[0].integer(0) : kInAll; };
-    if (count("SELECT COUNT(*) FROM cert_requests WHERE fingerprint = ?", {r->fingerprint()}) > 0) return {200, done};
-    if (count("SELECT COUNT(*) FROM cert_requests WHERE who = ?", {who}) >= kPerPerson || count("SELECT COUNT(*) FROM cert_requests", {}) >= kInAll)
+
+    const auto& file = m_trust.now().file();
+    if (file && file->holder(r->fingerprint()))
+    {
+        return { 200, Json(done).set("granted", true) };
+    }
+
+    const auto count = [this](const char* sql, const updraft::db::Params& p)
+    {
+        const auto rows = m_db.query(sql, p);
+        return rows && !rows->empty() ? (*rows)[0].integer(0) : kInAll;
+    };
+
+    if (count("SELECT COUNT(*) FROM cert_requests WHERE fingerprint = ?", { r->fingerprint() }) > 0)
+    {
+        return { 200, done };
+    }
+
+    if (count("SELECT COUNT(*) FROM cert_requests WHERE who = ?", { who }) >= kPerPerson ||
+        count("SELECT COUNT(*) FROM cert_requests", {}) >= kInAll)
+    {
         return no(429, "Too many requests are waiting. Have them granted or taken back first.");
-    if (!m_db.execute("INSERT INTO cert_requests(fingerprint, account, request, who, asked) VALUES (?,?,?,?,?)", {r->fingerprint(), r->account(), body["request"].asString(), who, Time::toIso(now)}))
+    }
+
+    if (!m_db.execute("INSERT INTO cert_requests(fingerprint, account, request, who, asked) VALUES (?,?,?,?,?)",
+                      { r->fingerprint(), r->account(), body["request"].asString(), who, Time::toIso(now) }))
+    {
         return no(500, "the server could not keep the request");
+    }
+
     m_audit.changed("certificate-asked", r->account(), Json().set("key", r->fingerprint()), now);
-    return {200, done};
+    return { 200, done };
 }
 
-TrustDesk::Answer TrustDesk::withdraw(const std::string &fingerprint, TimePoint now)
+TrustDesk::Answer TrustDesk::withdraw(const std::string& fingerprint, TimePoint now)
 {
-    const auto rows = m_db.query("SELECT account FROM cert_requests WHERE fingerprint = ?", {fingerprint});
-    if (!rows || rows->empty()) return no(404, "There is no such request.");
+    const auto rows = m_db.query("SELECT account FROM cert_requests WHERE fingerprint = ?", { fingerprint });
+
+    if (!rows || rows->empty())
+    {
+        return no(404, "There is no such request.");
+    }
+
     const std::string account = (*rows)[0].text(0);
-    if (!m_db.execute("DELETE FROM cert_requests WHERE fingerprint = ?", {fingerprint})) return no(500, "the server could not remove the request");
+
+    if (!m_db.execute("DELETE FROM cert_requests WHERE fingerprint = ?", { fingerprint }))
+    {
+        return no(500, "the server could not remove the request");
+    }
+
     m_audit.changed("request-removed", account, Json().set("key", fingerprint), now);
-    return {200, Json().set("ok", true)};
+    return { 200, Json().set("ok", true) };
 }
 
-TrustDesk::Answer TrustDesk::publish(const Json &body, TimePoint now)
+TrustDesk::Answer TrustDesk::publish(const Json& body, TimePoint now)
 {
-    if (m_updates.empty() || !m_trust.hasRoot()) return no(409, "This server needs --updates and --root to publish a trust file.");
-    const TrustFiles next{body["file"].asString(), body["signature"].asString(), body["roots"].asString()};
+    if (m_updates.empty() || !m_trust.hasRoot())
+    {
+        return no(409, "This server needs --updates and --root to publish a trust file.");
+    }
+
+    const TrustFiles next
+    {
+        body["file"].asString(),
+        body["signature"].asString(),
+        body["roots"].asString()
+    };
+
     const auto there = folder().trustFiles();
-    if (!there) return no(500, there.error().message);
-    if (*there == next) return {200, Json().set("serial", m_trust.now().serial()).set("ok", true)};
-    if (!body["base"].isString() || body["base"].asString() != there->seenAs()) return no(409, "Someone changed the trust file. Review it again.");
+
+    if (!there)
+    {
+        return no(500, there.error().message);
+    }
+
+    if (*there == next)
+    {
+        return { 200, Json().set("serial", m_trust.now().serial()).set("ok", true) };
+    }
+
+    if (!body["base"].isString() || body["base"].asString() != there->seenAs())
+    {
+        return no(409, "Someone changed the trust file. Review it again.");
+    }
+
     Trust checked = m_trust.now();
     std::string why;
+
     const Trust::Taken taken = checked.take(next.json, next.signature, &why, next.roots);
-    if (taken != Trust::Taken::Changed) {
+    if (taken != Trust::Taken::Changed)
+    {
         why = why.empty() ? "it is not newer than the one known here" : why;
         m_audit.approvalRefused("trust file: " + why, now);
         return no(400, "That trust file was not taken: " + why + ".");
     }
-    if (why = folder().publishTrust(next, *there); !why.empty()) return no(500, why);
-    m_audit.changed("trust-published", "serial " + std::to_string(checked.serial()), Json().set("accounts", std::int64_t(checked.file()->accounts.size())), now);
+
+    if (why = folder().publishTrust(next, *there); !why.empty())
+    {
+        return no(500, why);
+    }
+
+    m_audit.changed("trust-published", "serial " + std::to_string(checked.serial()),
+                    Json().set("accounts", std::int64_t(checked.file()->accounts.size())), now);
+
     const auto rows = m_db.query("SELECT fingerprint FROM cert_requests");
-    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{})
-        if (checked.file()->holder(q.text(0))) m_db.execute("DELETE FROM cert_requests WHERE fingerprint = ?", {q.text(0)});
+    for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
+    {
+        if (checked.file()->holder(q.text(0)))
+        {
+            m_db.execute("DELETE FROM cert_requests WHERE fingerprint = ?", { q.text(0) });
+        }
+    }
+
     m_approver.tick(now);
     m_automation.tick(now);
-    return {200, Json().set("serial", checked.serial()).set("ok", true)};
+    return { 200, Json().set("serial", checked.serial()).set("ok", true) };
 }

@@ -5,19 +5,27 @@
 #include <string>
 #include <vector>
 
-namespace updraft::desk {
+namespace updraft::desk
+{
 
 // What the graphics card puts on the monitors, read from the kernel (DRM/KMS): the console, a sign-in screen, X11 and Wayland alike. Only root may.
 // The pointer is usually a picture of its own there, and is drawn in. One thread at a time.
-class KmsScreen {
+class KmsScreen
+{
 public:
-    static std::unique_ptr<KmsScreen> open(std::string *why);
+    static std::unique_ptr<KmsScreen> open(std::string* why);
     ~KmsScreen();
     std::vector<Display> displays();
-    struct Pointer { std::shared_ptr<Picture> image; int left = 0, top = 0; };   // no image: none is shown apart from the picture
+
+    struct Pointer
+    {
+        std::shared_ptr<Picture> image;
+        int left = 0, top = 0;
+    }; // no image: none is shown apart from the picture
+
     // null with a reason, or with none when that monitor shows nothing just now.
     // With `apart` the pointer goes there, and is not drawn in.
-    std::shared_ptr<Picture> grab(int display, std::string *why, Pointer *apart = nullptr);
+    std::shared_ptr<Picture> grab(int display, std::string* why, Pointer* apart = nullptr);
 
 private:
     KmsScreen();

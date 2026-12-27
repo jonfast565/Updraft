@@ -6,31 +6,43 @@
 
 using updraft::base::Crypto;
 
-class TstBaseCrypto {
+class TstBaseCrypto
+{
 public:
     void sha256KnownVectors()
     {
-        UPDRAFT_COMPARE(Crypto::sha256Hex(""), std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
-        UPDRAFT_COMPARE(Crypto::sha256Hex("abc"), std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        UPDRAFT_COMPARE(Crypto::sha256Hex(""),
+                        std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+        UPDRAFT_COMPARE(Crypto::sha256Hex("abc"),
+                        std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
     }
+
     // RFC 4231, test cases 1, 2 and 6 (a key longer than a block)
     void hmacSha256KnownVectors()
     {
-        const auto hex = [](const std::string &data, const std::string &key) { return Crypto::toHex(Crypto::hmacSha256(data, key)); };
-        UPDRAFT_COMPARE(hex("Hi There", std::string(20, '\x0b')), std::string("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"));
-        UPDRAFT_COMPARE(hex("what do ya want for nothing?", "Jefe"), std::string("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
+        const auto hex = [](const std::string& data, const std::string& key)
+        {
+            return Crypto::toHex(Crypto::hmacSha256(data, key));
+        };
+
+        UPDRAFT_COMPARE(hex("Hi There", std::string(20, '\x0b')),
+                        std::string("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"));
+        UPDRAFT_COMPARE(hex("what do ya want for nothing?", "Jefe"),
+                        std::string("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
         UPDRAFT_COMPARE(hex("Test Using Larger Than Block-Size Key - Hash Key First", std::string(131, '\xaa')),
                         std::string("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"));
     }
+
     void base64IsStrict()
     {
         UPDRAFT_COMPARE(Crypto::toBase64("hello"), std::string("aGVsbG8="));
         UPDRAFT_COMPARE(*Crypto::fromBase64(" aGVs\nbG8= ", 5), std::string("hello"));
-        UPDRAFT_COMPARE(*Crypto::fromBase64("aGVsbG8", 5), std::string("hello"));   // padding optional
-        REQUIRE(!Crypto::fromBase64("aGVsbG8=", 4));                         // wrong size
+        UPDRAFT_COMPARE(*Crypto::fromBase64("aGVsbG8", 5), std::string("hello")); // padding optional
+        REQUIRE(!Crypto::fromBase64("aGVsbG8=", 4));                              // wrong size
         REQUIRE(!Crypto::fromBase64("aGVs*bG8=", 5));
-        REQUIRE(!Crypto::fromBase64("aGVsbG8=x", 5));                        // trailing garbage
+        REQUIRE(!Crypto::fromBase64("aGVsbG8=x", 5)); // trailing garbage
     }
+
     void signAndVerify()
     {
         const auto kp = Crypto::generateKeyPair();
@@ -49,11 +61,14 @@ public:
         using updraft::base::LegacyDigest;
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5("")), std::string("d41d8cd98f00b204e9800998ecf8427e"));
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5("abc")), std::string("900150983cd24fb0d6963f7d28e17f72"));
-        UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5("12345678901234567890123456789012345678901234567890123456789012345678901234567890")), std::string("57edf4a22be3c955ac49da2e2107b67a"));
-        UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abc")), std::string("a9993e364706816aba3e25717850c26c9cd0d89d"));
-        UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")), std::string("84983e441c3bd26ebaae4aa1f95129e5e54670f1"));
+        UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5(
+                            "12345678901234567890123456789012345678901234567890123456789012345678901234567890")),
+                        std::string("57edf4a22be3c955ac49da2e2107b67a"));
+        UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abc")),
+                        std::string("a9993e364706816aba3e25717850c26c9cd0d89d"));
+        UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
+                        std::string("84983e441c3bd26ebaae4aa1f95129e5e54670f1"));
     }
-
 };
 
 UPDRAFT_CASE(TstBaseCrypto, sha256KnownVectors)

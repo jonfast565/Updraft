@@ -4,26 +4,45 @@
 
 #import <CoreVideo/CoreVideo.h>
 
-namespace updraft::desk {
+namespace updraft::desk
+{
 
 // A CVPixelBuffer (BGRA) as an Image; mapped for reading the first time its pixels are asked for.
-class PixelBufferImage final : public Image {
+class PixelBufferImage final : public Image
+{
 public:
-    explicit PixelBufferImage(CVPixelBufferRef b) : m_buffer(CVPixelBufferRetain(b)) {}
+    explicit PixelBufferImage(CVPixelBufferRef b)
+        : m_buffer(CVPixelBufferRetain(b))
+    {}
+
     ~PixelBufferImage() override
     {
-        if (m_mapped) CVPixelBufferUnlockBaseAddress(m_buffer, kCVPixelBufferLock_ReadOnly);
+        if (m_mapped)
+        {
+            CVPixelBufferUnlockBaseAddress(m_buffer, kCVPixelBufferLock_ReadOnly);
+        }
+
         CVPixelBufferRelease(m_buffer);
     }
+
     int width() const override { return int(CVPixelBufferGetWidth(m_buffer)); }
+
     int height() const override { return int(CVPixelBufferGetHeight(m_buffer)); }
+
     int stride() const override { return int(CVPixelBufferGetBytesPerRow(m_buffer)); }
-    const std::uint8_t *pixels() const override
+
+    const std::uint8_t* pixels() const override
     {
-        std::call_once(m_once, [this] { m_mapped = CVPixelBufferLockBaseAddress(m_buffer, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess; });
-        return m_mapped ? static_cast<const std::uint8_t *>(CVPixelBufferGetBaseAddress(m_buffer)) : nullptr;
+        std::call_once(m_once,
+                       [this]
+                       {
+                           m_mapped =
+                               CVPixelBufferLockBaseAddress(m_buffer, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess;
+                       });
+        return m_mapped ? static_cast<const std::uint8_t*>(CVPixelBufferGetBaseAddress(m_buffer)) : nullptr;
     }
-    void *native() const override { return m_buffer; }
+
+    void* native() const override { return m_buffer; }
 
 private:
     CVPixelBufferRef m_buffer;

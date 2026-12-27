@@ -17,7 +17,7 @@
 #define MBEDTLS_CHACHAPOLY_C
 #define MBEDTLS_CIPHER_C
 #define MBEDTLS_MD_C
-#define MBEDTLS_SHA1_C      /* only to read the identifiers in certificates; the profile refuses SHA-1 signatures */
+#define MBEDTLS_SHA1_C /* only to read the identifiers in certificates; the profile refuses SHA-1 signatures */
 #define MBEDTLS_SHA224_C
 #define MBEDTLS_SHA256_C
 #define MBEDTLS_SHA384_C
@@ -44,7 +44,7 @@
 #define MBEDTLS_PK_PARSE_C
 #define MBEDTLS_X509_USE_C
 #define MBEDTLS_X509_CRT_PARSE_C
-#define MBEDTLS_X509_CRL_PARSE_C      /* Authenticode.h */
+#define MBEDTLS_X509_CRL_PARSE_C /* Authenticode.h */
 #define MBEDTLS_X509_RSASSA_PSS_SUPPORT
 
 #define MBEDTLS_SSL_TLS_C
@@ -56,7 +56,7 @@
 #define MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
 #define MBEDTLS_SSL_OUT_CONTENT_LEN 4096
 
-#ifdef _WIN32   /* Windows 95's C library has no _vsnprintf_s, which the library uses where this is known */
+#ifdef _WIN32 /* Windows 95's C library has no _vsnprintf_s, which the library uses where this is known */
 #include <stdio.h>
 #undef _TRUNCATE
 #endif

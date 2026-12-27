@@ -5,29 +5,38 @@
 #include <QJsonArray>
 #include <QtQml/qqmlregistration.h>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // One machine's recent installs and the chosen one's log, asked for from where the last page ended while it is looked at.
-class UPDRAFT_FLEET_UI_EXPORT MachineInstalls : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT MachineInstalls : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by MachineDetail")
-    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // title, line, tone, time
+    Q_PROPERTY(updraft::quick_style::RowsModel* rows READ rows CONSTANT FINAL) // title, line, tone, time
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(QJsonArray log READ log NOTIFY logChanged FINAL)
-    Q_PROPERTY(QString note READ note NOTIFY changed FINAL)               // about the log
-    Q_PROPERTY(QString kept READ kept NOTIFY changed FINAL)               // how far back the list goes
-    Q_PROPERTY(bool known READ known NOTIFY changed FINAL)                // the server has answered
+    Q_PROPERTY(QString note READ note NOTIFY changed FINAL) // about the log
+    Q_PROPERTY(QString kept READ kept NOTIFY changed FINAL) // how far back the list goes
+    Q_PROPERTY(bool known READ known NOTIFY changed FINAL)  // the server has answered
 public:
     static constexpr int kPollMs = 3000;
-    MachineInstalls(QtFleetClient *client, QObject *parent = nullptr);
-    void watch(const QString &machine);                                   // "" stops
-    RowsModel *rows() { return &m_rows; }
+    MachineInstalls(QtFleetClient* client, QObject* parent = nullptr);
+    void watch(const QString& machine); // "" stops
+
+    RowsModel* rows() { return &m_rows; }
+
     QString chosen() const { return m_log; }
-    void choose(const QString &log);
+
+    void choose(const QString& log);
+
     QJsonArray log() const { return m_chunks; }
+
     QString note() const { return m_note; }
+
     QString kept() const { return m_kept; }
+
     bool known() const { return m_known; }
 
 signals:
@@ -35,14 +44,14 @@ signals:
     void logChanged();
 
 private:
-    static QVariantMap row(const QJsonObject &install);
+    static QVariantMap row(const QJsonObject& install);
     void forgetLog();
     void poll();
     void fetchInstalls();
     void fetchLog();
-    void took(const QJsonObject &page);
+    void took(const QJsonObject& page);
 
-    QtFleetClient *m_client;
+    QtFleetClient* m_client;
     LiveTimer m_timer;
     RowsModel m_rows;
     QString m_machine, m_log, m_note, m_kept;

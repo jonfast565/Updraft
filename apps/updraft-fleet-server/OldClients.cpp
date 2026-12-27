@@ -12,51 +12,107 @@ using updraft::base::Time;
 using updraft::http::HttpServer;
 using updraft::http::Request;
 
-namespace {
-updraft::base::Json note(const char *code, const char *why) { return updraft::base::Json().set("ok", false).set("code", code).set("message", why); }
-
-void seal(const updraft::http::ResponderPtr &s, int status, updraft::base::Json body, const std::string &run, const std::string &answerKey)
+namespace
 {
-    s->sendJson(200, updraft::base::Json::parse(SealedPost::answer({status, std::move(body), Crypto::randomBytes(32), run}, answerKey)).value_or(updraft::base::Json()), {{"Cache-Control", "no-store"}});
-}
+
+updraft::base::Json note(const char* code, const char* why)
+{
+    return updraft::base::Json().set("ok", false).set("code", code).set("message", why);
 }
 
-bool OldClients::start(const std::string &bind, int port, const updraft::http::TrustedProxies &proxies, std::string *err)
+void seal(const updraft::http::ResponderPtr& s, int status, updraft::base::Json body, const std::string& run,
+          const std::string& answerKey)
 {
-    if (port < 0) return true;
-    if (!m_approver.on()) { *err = kNeedsApprover; return false; }
+    s->sendJson(200,
+                updraft::base::Json::parse(
+                    SealedPost::answer({ status, std::move(body), Crypto::randomBytes(32), run }, answerKey))
+                    .value_or(updraft::base::Json()),
+                { { "Cache-Control", "no-store" } });
+}
+
+}
+
+bool OldClients::start(const std::string& bind, int port, const updraft::http::TrustedProxies& proxies,
+                       std::string* err)
+{
+    if (port < 0)
+    {
+        return true;
+    }
+
+    if (!m_approver.on())
+    {
+        *err = kNeedsApprover;
+        return false;
+    }
+
     HttpServer::Options o;
     o.bindAddress = bind;
     o.port = std::uint16_t(port);
     o.maxRequest = SealedPost::kMaxBytes;
     o.proxies = proxies;
-    m_http = std::make_unique<HttpServer>(o, [this](const auto &s, const auto &r) { serve(s, r); });
+    m_http = std::make_unique<HttpServer>(o,
+                                          [this](const auto& s, const auto& r)
+                                          {
+                                              serve(s, r);
+                                          });
     return m_http->start(err);
 }
 
-void OldClients::serve(const updraft::http::ResponderPtr &s, const Request &r)
+void OldClients::serve(const updraft::http::ResponderPtr& s, const Request& r)
 {
-    if (m_updates.serve(s, r)) return;
-    if (r.path != SealedPost::kPath) return s->send(404, "not found\n");
-    if (r.method == "POST") return post(s, r);
-    if (r.method != "GET") return s->send(405, "only GET and POST\n", {{"Allow", "GET, POST"}});
+    if (m_updates.serve(s, r))
+    {
+        return;
+    }
+
+    if (r.path != SealedPost::kPath)
+    {
+        return s->send(404, "not found\n");
+    }
+
+    if (r.method == "POST")
+    {
+        return post(s, r);
+    }
+
+    if (r.method != "GET")
+    {
+        return s->send(405, "only GET and POST\n", { { "Allow", "GET, POST" } });
+    }
+
     std::string key;
+
     {
         const std::lock_guard lock(m_lock);
         key = m_approver.presentKey(Time::now());
     }
-    if (key.empty()) return s->sendJson(503, note("no-certificate", "this server has no certificate yet"));
-    s->sendJson(200, Json().set("key", Crypto::toBase64(key)), {{"Cache-Control", "no-store"}});
+
+    if (key.empty())
+    {
+        return s->sendJson(503, note("no-certificate", "this server has no certificate yet"));
+    }
+
+    s->sendJson(200, Json().set("key", Crypto::toBase64(key)), { { "Cache-Control", "no-store" } });
 }
 
-void OldClients::post(const updraft::http::ResponderPtr &s, const Request &r)
+void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
 {
     std::string why, answerKey;
     const auto e = SealedPost::parse(r.body, &why);
-    if (!e) return s->sendJson(400, note("malformed", why.c_str()));
+
+    if (!e)
+    {
+        return s->sendJson(400, note("malformed", why.c_str()));
+    }
+
     const std::lock_guard lock(m_lock);
     const auto in = SealedPost::open(*e, m_approver.agree(e->to, e->from), &answerKey);
-    if (!in) return s->sendJson(400, note("sealed", "this request is not for this server's key"));
+
+    if (!in)
+    {
+        return s->sendJson(400, note("sealed", "this request is not for this server's key"));
+    }
 
     // Whoever sealed it is who signed it: nobody passes on what another machine sent to somebody else.
     Request inner;
@@ -68,16 +124,32 @@ void OldClients::post(const updraft::http::ResponderPtr &s, const Request &r)
     inner.headers["authorization"] = in->authorization;
     std::string machine;
     bool own = false;
-    if (in->path == "/v1/enrol") {
-        const auto k = MachineKey::parse(HttpServer::parseObject(in->body).value_or(Json())["statement"].asString(), &why);
+
+    if (in->path == "/v1/enrol")
+    {
+        const auto k =
+            MachineKey::parse(HttpServer::parseObject(in->body).value_or(Json())["statement"].asString(), &why);
         own = k && k->key() == e->from;
-    } else if (in->path == "/v1/report" || in->path == "/v1/renew" || updraft::desk_relay::RelayPath::parse(in->path)) {
-        const auto p = MachineProof::parse(in->authorization);
-        own = p && p->by(e->from, {inner.method, inner.path, inner.body}, m_machines.realm());
-        if (own) machine = p->machine;
     }
-    if (own && updraft::desk_relay::RelayPath::parse(in->path)) return share(s, inner, answerKey);
-    const Answer a = own ? m_handle(inner) : Answer{401, note("wrong-key", "the request is not signed with the key it was sealed with")};
+    else if (in->path == "/v1/report" || in->path == "/v1/renew" || updraft::desk_relay::RelayPath::parse(in->path))
+    {
+        const auto p = MachineProof::parse(in->authorization);
+        own = p && p->by(e->from, { inner.method, inner.path, inner.body }, m_machines.realm());
+
+        if (own)
+        {
+            machine = p->machine;
+        }
+    }
+
+    if (own && updraft::desk_relay::RelayPath::parse(in->path))
+    {
+        return share(s, inner, answerKey);
+    }
+
+    const Answer a =
+        own ? m_handle(inner)
+            : Answer{ 401, note("wrong-key", "the request is not signed with the key it was sealed with") };
     // Not for joining, which may be sent again by anybody who recorded it.
     const std::string run = a.status == 200 && !machine.empty() ? m_machines.offerRun(machine) : std::string();
     seal(s, a.status, a.body, run, answerKey);
@@ -85,10 +157,19 @@ void OldClients::post(const updraft::http::ResponderPtr &s, const Request &r)
 
 // Under the lock, but the answer may come later without it. It offers no new run: these come several a second, and the machine would have to
 // write each one to its disk.
-void OldClients::share(const updraft::http::ResponderPtr &s, const Request &inner, const std::string &answerKey)
+void OldClients::share(const updraft::http::ResponderPtr& s, const Request& inner, const std::string& answerKey)
 {
     const auto path = updraft::desk_relay::RelayPath::parse(inner.path);
+
     const auto who = m_machines.admit(inner, Time::now());
-    if (who.machine.empty() || !path->agent) return seal(s, who.machine.empty() ? who.answer.status : 404, who.answer.body, {}, answerKey);
-    m_desk.exchange(path->session, HttpServer::parseObject(inner.body).value_or(Json()), [s, answerKey](int status, Json body) { seal(s, status, std::move(body), {}, answerKey); });
+    if (who.machine.empty() || !path->agent)
+    {
+        return seal(s, who.machine.empty() ? who.answer.status : 404, who.answer.body, {}, answerKey);
+    }
+
+    m_desk.exchange(path->session, HttpServer::parseObject(inner.body).value_or(Json()),
+                    [s, answerKey](int status, Json body)
+                    {
+                        seal(s, status, std::move(body), {}, answerKey);
+                    });
 }

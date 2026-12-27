@@ -3,8 +3,15 @@
 #include "../../httpserver/HttpServerCases.h"
 #include "updraft/httpserver_qt/QtTransport.h"
 
-void Transports::rows() { ::updraft::test::Rows::newRow("qt") << static_cast<bool>(true); }
-HttpServer::TransportFactory Transports::qt() { return updraft::http::QtTransport::factory(); }
+void Transports::rows()
+{
+    ::updraft::test::Rows::newRow("qt") << static_cast<bool>(true);
+}
+
+HttpServer::TransportFactory Transports::qt()
+{
+    return updraft::http::QtTransport::factory();
+}
 
 UPDRAFT_CASE(TstHttpServer, answersAndRefuses)
 UPDRAFT_CASE(TstHttpServer, answersLaterOrNotAtAll)

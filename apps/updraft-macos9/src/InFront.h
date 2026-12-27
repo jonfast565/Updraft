@@ -4,15 +4,17 @@
 
 #include <functional>
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
 // Updraft in front of all other programs while this lives, then the one that was. System 6 has no way to ask for that.
-class InFront {
+class InFront
+{
 public:
-    explicit InFront(const std::function<void(EventRecord &)> &onEvent);
+    explicit InFront(const std::function<void(EventRecord&)>& onEvent);
     ~InFront();
-    InFront(const InFront &) = delete;
-    InFront &operator=(const InFront &) = delete;
+    InFront(const InFront&) = delete;
+    InFront& operator=(const InFront&) = delete;
 
 private:
     static bool ours();

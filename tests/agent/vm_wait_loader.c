@@ -7,32 +7,43 @@
 typedef unsigned long long U64;
 typedef unsigned short Char16;
 
-struct TextOut {
-    void *reset;
-    U64 (*print)(struct TextOut *, const Char16 *);
+struct TextOut
+{
+    void* reset;
+    U64 (*print)(struct TextOut*, const Char16*);
 };
 
-struct BootServices {
+struct BootServices
+{
     char header[24];
-    void *functions[44];
+    void* functions[44];
 };
 
-struct SystemTable {
+struct SystemTable
+{
     char header[24];
-    void *vendor;
+    void* vendor;
     U64 revision;
     void *inHandle, *in, *outHandle;
-    struct TextOut *out;
+    struct TextOut* out;
     void *errHandle, *err, *runtime;
-    struct BootServices *boot;
+    struct BootServices* boot;
 };
 
-enum { kStall = 28, kSetWatchdogTimer = 29 };   // places in the UEFI specification's table
+enum
+{
+    kStall = 28,
+    kSetWatchdogTimer = 29
+}; // places in the UEFI specification's table
 
-U64 efi_main(void *image, struct SystemTable *system)
+U64 efi_main(void* image, struct SystemTable* system)
 {
     (void)image;
     system->out->print(system->out, L"UPDRAFT-TEST-LOADER\r\n");
-    ((U64(*)(U64, U64, U64, void *))system->boot->functions[kSetWatchdogTimer])(0, 0, 0, 0);
-    for (;;) ((U64(*)(U64))system->boot->functions[kStall])(1000000);
+    ((U64 (*)(U64, U64, U64, void*))system->boot->functions[kSetWatchdogTimer])(0, 0, 0, 0);
+
+    for (;;)
+    {
+        ((U64 (*)(U64))system->boot->functions[kStall])(1000000);
+    }
 }

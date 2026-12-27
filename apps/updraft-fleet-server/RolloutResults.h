@@ -15,14 +15,20 @@
 //        number of its first one, "mark" the newest report there is.
 //   GET /admin/rollout?commands=a,b,c
 //     -> {"now", "mark", "commands":[the ids it has], "results":[{machine, command, outcome, code, final, at}]}
-class RolloutResults {
+class RolloutResults
+{
 public:
     static constexpr std::size_t kMaxCommands = 100;
-    explicit RolloutResults(updraft::db::Database &db) : m_db(db) {}
-    updraft::base::Json version(const std::string &product, const std::string &version, std::int64_t after, updraft::base::TimePoint now) const;
-    updraft::base::Json commands(const std::vector<std::string> &ids, updraft::base::TimePoint now) const;
+
+    explicit RolloutResults(updraft::db::Database& db)
+        : m_db(db)
+    {}
+
+    updraft::base::Json version(const std::string& product, const std::string& version, std::int64_t after,
+                                updraft::base::TimePoint now) const;
+    updraft::base::Json commands(const std::vector<std::string>& ids, updraft::base::TimePoint now) const;
 
 private:
     updraft::base::Json header(updraft::base::TimePoint now) const;
-    updraft::db::Database &m_db;
+    updraft::db::Database& m_db;
 };

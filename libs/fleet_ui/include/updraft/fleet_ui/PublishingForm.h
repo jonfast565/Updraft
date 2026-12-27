@@ -7,11 +7,13 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // "Publishing" in Settings: where approved policies go. Each field is checked by publish::Destination as it is edited. A GitHub token comes in
 // with save() and goes to the secret store; it is never kept here.
-class UPDRAFT_FLEET_UI_EXPORT PublishingForm : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT PublishingForm : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by SettingsDesk")
@@ -22,64 +24,100 @@ class UPDRAFT_FLEET_UI_EXPORT PublishingForm : public QObject {
     Q_PROPERTY(QString repo READ repo WRITE setRepo NOTIFY changed FINAL)
     Q_PROPERTY(QString branch READ branch WRITE setBranch NOTIFY changed FINAL)
     Q_PROPERTY(QString api READ api WRITE setApi NOTIFY changed FINAL)
-    Q_PROPERTY(QStringList problems READ problems NOTIFY changed FINAL)      // by Field, "" for one that is good or was not touched yet
+    Q_PROPERTY(QStringList problems READ problems NOTIFY changed
+                   FINAL) // by Field, "" for one that is good or was not touched yet
     Q_PROPERTY(QString tokenHint READ tokenHint NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
-    Q_PROPERTY(bool edited READ edited NOTIFY changed FINAL)                 // and not saved yet
+    Q_PROPERTY(bool edited READ edited NOTIFY changed FINAL) // and not saved yet
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
     Q_PROPERTY(QString said READ said NOTIFY changed FINAL)
     Q_PROPERTY(int saidTone READ saidTone NOTIFY changed FINAL)
 public:
     using Kind = publish::Destination::Kind;
-    enum Place { ByHand = int(Kind::None), Folder = int(Kind::Folder), GitHub = int(Kind::GitHub), Server = int(Kind::Server) };
+
+    enum Place
+    {
+        ByHand = int(Kind::None),
+        Folder = int(Kind::Folder),
+        GitHub = int(Kind::GitHub),
+        Server = int(Kind::Server)
+    };
     Q_ENUM(Place)
-    enum Field { FolderField, PathField, RepoField, BranchField, ApiField, FieldCount };
+
+    enum Field
+    {
+        FolderField,
+        PathField,
+        RepoField,
+        BranchField,
+        ApiField,
+        FieldCount
+    };
     Q_ENUM(Field)
-    using Pick = std::function<QString(const QString &from)>;                // asks for a folder; "" = cancelled
-    explicit PublishingForm(QObject *parent = nullptr);
-    void setPublishing(Publishing *publishing);                               // not owned
-    void setServer(const QString &address);                                   // the one the console is connected to
+    using Pick = std::function<QString(const QString& from)>; // asks for a folder; "" = cancelled
+    explicit PublishingForm(QObject* parent = nullptr);
+    void setPublishing(Publishing* publishing); // not owned
+    void setServer(const QString& address);     // the one the console is connected to
+
     void setPick(Pick pick) { m_pick = std::move(pick); }
 
     static QStringList kinds();
+
     int kind() const { return int(m_kind); }
+
     void setKind(int kind);
+
     QString folder() const { return m_texts[FolderField]; }
-    void setFolder(const QString &t) { edit(FolderField, t); }
+
+    void setFolder(const QString& t) { edit(FolderField, t); }
+
     QString path() const { return m_texts[PathField]; }
-    void setPath(const QString &t) { edit(PathField, t); }
+
+    void setPath(const QString& t) { edit(PathField, t); }
+
     QString repo() const { return m_texts[RepoField]; }
-    void setRepo(const QString &t) { edit(RepoField, t); }
+
+    void setRepo(const QString& t) { edit(RepoField, t); }
+
     QString branch() const { return m_texts[BranchField]; }
-    void setBranch(const QString &t) { edit(BranchField, t); }
+
+    void setBranch(const QString& t) { edit(BranchField, t); }
+
     QString api() const { return m_texts[ApiField]; }
-    void setApi(const QString &t) { edit(ApiField, t); }
+
+    void setApi(const QString& t) { edit(ApiField, t); }
+
     QStringList problems() const;
     QString tokenHint() const;
     QString whyNot() const;
     bool edited() const;
-    bool busy() const { return m_busy; }
-    QString said() const { return m_said; }
-    int saidTone() const { return int(m_tone); }
-    QString now() const;                                                      // where they go today, in a word or two
 
-    Q_INVOKABLE QString tokenProblem(const QString &token) const;             // "" also for none: then the saved one stays
+    bool busy() const { return m_busy; }
+
+    QString said() const { return m_said; }
+
+    int saidTone() const { return int(m_tone); }
+
+    QString now() const; // where they go today, in a word or two
+
+    Q_INVOKABLE QString tokenProblem(const QString& token) const; // "" also for none: then the saved one stays
     Q_INVOKABLE void chooseFolder();
-    Q_INVOKABLE void save(const QString &token);                              // and reads what is published there
+    Q_INVOKABLE void save(const QString& token); // and reads what is published there
     Q_INVOKABLE void undo();
-    void forget() { emit wiped(); }                                           // a token that was typed and not saved
+
+    void forget() { emit wiped(); } // a token that was typed and not saved
 
 signals:
     void changed();
-    void wiped();                                                             // the field for the token is to be emptied
+    void wiped(); // the field for the token is to be emptied
 
 private:
     void fill();
-    void edit(Field field, const QString &text);
-    void say(const QString &text, ui_style::Tone tone);
-    void answered(const QString &problem);
+    void edit(Field field, const QString& text);
+    void say(const QString& text, ui_style::Tone tone);
+    void answered(const QString& problem);
     publish::Destination entered() const;
-    QString problemOf(Field field) const;                                     // alone, whatever the others hold
+    QString problemOf(Field field) const; // alone, whatever the others hold
 
     QPointer<Publishing> m_publishing;
     Pick m_pick;

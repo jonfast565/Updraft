@@ -5,28 +5,39 @@
 #include "updraft/base/Xml.h"
 #include "updraft/mac_apps/Tool.h"
 
-namespace updraft::packager {
+namespace updraft::packager
+{
 
 using base::Fs;
 using base::XmlElement;
 
-namespace {
-
-std::string attribute(const XmlElement &e, const char *name)
+namespace
 {
-    const std::string *v = e.attribute(name);
+
+std::string attribute(const XmlElement& e, const char* name)
+{
+    const std::string* v = e.attribute(name);
     return v ? base::Text::trimmedUnicode(*v) : std::string();
 }
 
 } // namespace
 
-PackageFacts PackageFacts::read(const std::string &pkg)
+PackageFacts PackageFacts::read(const std::string& pkg)
 {
 #ifdef __APPLE__
     const base::ScratchDir into;
+
     const std::string file = Fs::absolutePath(pkg);
-    for (const char *part : {"Distribution", "PackageInfo"}) mac_apps::Tool::ask("/usr/bin/xar", {"-x", "-f", file, "-C", into.path(), part});
-    const auto text = [&into](const char *part) { return Fs::readFile(into.path() + "/" + part, 1 << 20).value_or(""); };
+    for (const char* part : { "Distribution", "PackageInfo" })
+    {
+        mac_apps::Tool::ask("/usr/bin/xar", { "-x", "-f", file, "-C", into.path(), part });
+    }
+
+    const auto text = [&into](const char* part)
+    {
+        return Fs::readFile(into.path() + "/" + part, 1 << 20).value_or("");
+    };
+
     return parse(text("Distribution"), text("PackageInfo"));
 #else
     (void)pkg;
@@ -39,16 +50,44 @@ PackageFacts PackageFacts::parse(std::string_view distribution, std::string_view
     PackageFacts f;
     XmlElement root;
     std::string why;
-    if (!packageInfo.empty() && base::Xml::read(packageInfo, &root, &why) && root.name == "pkg-info") f.version = attribute(root, "version");
-    root = {};
-    if (distribution.empty() || !base::Xml::read(distribution, &root, &why)) return f;
-    std::string ofPart;
-    for (const XmlElement &e : root.children) {
-        if (e.name == "title") f.name = base::Text::trimmedUnicode(e.text);
-        if (e.name == "product" && f.version.empty()) f.version = attribute(e, "version");
-        if (e.name == "pkg-ref" && ofPart.empty()) ofPart = attribute(e, "version");
+
+    if (!packageInfo.empty() && base::Xml::read(packageInfo, &root, &why) && root.name == "pkg-info")
+    {
+        f.version = attribute(root, "version");
     }
-    if (f.version.empty() && ofPart != "0") f.version = ofPart;
+
+    root = {};
+
+    if (distribution.empty() || !base::Xml::read(distribution, &root, &why))
+    {
+        return f;
+    }
+
+    std::string ofPart;
+
+    for (const XmlElement& e : root.children)
+    {
+        if (e.name == "title")
+        {
+            f.name = base::Text::trimmedUnicode(e.text);
+        }
+
+        if (e.name == "product" && f.version.empty())
+        {
+            f.version = attribute(e, "version");
+        }
+
+        if (e.name == "pkg-ref" && ofPart.empty())
+        {
+            ofPart = attribute(e, "version");
+        }
+    }
+
+    if (f.version.empty() && ofPart != "0")
+    {
+        f.version = ofPart;
+    }
+
     return f;
 }
 

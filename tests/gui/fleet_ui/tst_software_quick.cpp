@@ -9,18 +9,25 @@ using namespace updraft::fleet_ui;
 using test::FleetPeople;
 using test::QuickLook;
 
-namespace {
+namespace
+{
 
-struct World : FleetPeople {
-    SoftwareDesk *software() const { return desk()->software(); }
-    void machine(int i, const std::string &products) const
+struct World : FleetPeople
+{
+    SoftwareDesk* software() const { return desk()->software(); }
+
+    void machine(int i, const std::string& products) const
     {
-        report(R"({"type":"state","machine":"00000000000000)" + std::to_string(10 + i) + R"(","platform":"macos-arm64","agent":"1.2.0","products":[)" + products + "]}");
+        report(R"({"type":"state","machine":"00000000000000)" + std::to_string(10 + i) +
+               R"(","platform":"macos-arm64","agent":"1.2.0","products":[)" + products + "]}");
     }
-    static std::string product(const std::string &name, const std::string &version, const std::string &more = {})
+
+    static std::string product(const std::string& name, const std::string& version, const std::string& more = {})
     {
-        return R"({"product":")" + name + R"(","installed":")" + version + R"(","channel":"stable","install_mode":"auto")" + more + "}";
+        return R"({"product":")" + name + R"(","installed":")" + version +
+               R"(","channel":"stable","install_mode":"auto")" + more + "}";
     }
+
     void fill() const
     {
         machine(0, product("acme-app", "2.1.0") + "," + product("viewer", "1.0.0"));
@@ -28,24 +35,27 @@ struct World : FleetPeople {
         machine(2, product("acme-app", "2.0.0", R"(,"delivery":"vendor")"));
         machine(3, product("acme-app", "1.9.0"));
     }
+
     void go()
     {
         desk()->setPlace(ConsoleDesk::Software);
         desk()->software()->setView(SoftwareDesk::Installed);
         client.refresh();
     }
+
     software_ui::SoftwareShelf::State state() const { return desk()->software()->shelf()->state(); }
 };
 
 } // namespace
 
-class TstSoftwareQuick : public QObject {
+class TstSoftwareQuick : public QObject
+{
 public:
     void productsAndTheirVersions()
     {
         World world;
         world.go();
-        REQUIRE(QuickLook::item(world.w(), "state"));                     // not signed in: that, and nothing else
+        REQUIRE(QuickLook::item(world.w(), "state")); // not signed in: that, and nothing else
         world.enter("alice");
         UPDRAFT_TRY_COMPARE(int(world.state()), int(software_ui::SoftwareShelf::Empty), 10000);
         REQUIRE(QuickLook::item(world.w(), "softwareEmpty"));
@@ -53,14 +63,14 @@ public:
         world.fill();
         world.go();
         UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 2, 10000);
-        REQUIRE(!QuickLook::item(world.w(), "sendUpdate"));                 // nothing is chosen: the list has the room
+        REQUIRE(!QuickLook::item(world.w(), "sendUpdate")); // nothing is chosen: the list has the room
         world.look("software-1-list");
         world.click("row-acme-app");
         UPDRAFT_COMPARE(world.software()->line(), QString("4 machines, 3 behind 2.1.0"));
         UPDRAFT_COMPARE(world.software()->vendor(), QString("Installed by the vendor's own installer on 1."));
-        const auto &versions = world.software()->versions()->rows();
+        const auto& versions = world.software()->versions()->rows();
         UPDRAFT_COMPARE(int(versions.size()), 3);
-        UPDRAFT_COMPARE(versions[0].value("version").toString(), QString("2.1.0"));   // newest first
+        UPDRAFT_COMPARE(versions[0].value("version").toString(), QString("2.1.0")); // newest first
         UPDRAFT_COMPARE(versions[1].value("machines").toInt(), 2);
         UPDRAFT_COMPARE(versions[1].value("share").toDouble(), 0.5);
         world.look("software-1-behind");
@@ -68,7 +78,7 @@ public:
         UPDRAFT_COMPARE(world.software()->line(), QString("1 machine, on 1.0.0"));
         world.client.refresh();
         test::Wait::wait(300);
-        UPDRAFT_COMPARE(world.software()->chosen(), QString("viewer"));     // a refresh keeps what is chosen
+        UPDRAFT_COMPARE(world.software()->chosen(), QString("viewer")); // a refresh keeps what is chosen
         world.desk()->signOut();
         UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 0, 5000);
     }
@@ -85,8 +95,9 @@ public:
         UPDRAFT_COMPARE(QuickLook::text(world.w(), "sendUpdate"), QString("Send to 3 behind…"));
         world.click("sendUpdate");
         UPDRAFT_TRY(QuickLook::item(world.w(), "action"), 5000);
-        UPDRAFT_COMPARE(int(world.desk()->sending()->target()->target().machines.size()), 3);   // named, and shown again before anything is signed
-        const auto *form = qobject_cast<ActionForm *>(world.desk()->sending()->form());
+        UPDRAFT_COMPARE(int(world.desk()->sending()->target()->target().machines.size()),
+                        3); // named, and shown again before anything is signed
+        const auto* form = qobject_cast<ActionForm*>(world.desk()->sending()->form());
         REQUIRE(form);
         UPDRAFT_COMPARE(form->product(), QString("acme-app"));
         UPDRAFT_COMPARE(form->version(), QString("2.1.0"));

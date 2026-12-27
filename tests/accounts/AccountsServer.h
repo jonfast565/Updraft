@@ -19,141 +19,237 @@
 #include <string>
 #include <vector>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class AccountsServer {
+class AccountsServer
+{
 public:
     using Json = base::Json;
-    static constexpr const char *kPassword = "made up for tests";
-    static constexpr const char *kMachine = "0123456789abcdef0123456789abcdef";
+    static constexpr const char* kPassword = "made up for tests";
+    static constexpr const char* kMachine = "0123456789abcdef0123456789abcdef";
 
-    explicit AccountsServer(const std::string &dataFile = {}, const std::string &dbUrl = {})
+    explicit AccountsServer(const std::string& dataFile = {}, const std::string& dbUrl = {})
     {
         m_options.adminToken = "shared";
         m_options.dataFile = dataFile;
         m_options.dbUrl = dbUrl;
-        auto &a = m_options.accounts;
+        auto& a = m_options.accounts;
         a.passwordCost = base::PasswordHash::cheapest();
-        a.now = [this] { return clock.load(); };
-        a.clock = [this] { return std::chrono::milliseconds(clock.load() * 1000); };
-        a.events = [this](const accounts::AccountEvent &e) {
+        a.now = [this]
+        {
+            return clock.load();
+        };
+
+        a.clock = [this]
+        {
+            return std::chrono::milliseconds(clock.load() * 1000);
+        };
+
+        a.events = [this](const accounts::AccountEvent& e)
+        {
             std::lock_guard g(m_eventsLock);
             m_events.push_back(e);
         };
     }
-    FleetServer::Options &options() { return m_options; }   // before start()
+
+    FleetServer::Options& options() { return m_options; } // before start()
+
     void start()
     {
-        if (auto &sso = m_options.accounts.sso; sso && sso->publicUrl.empty()) {   // a sign-in is tied to the address, so it is chosen first
-            http::HttpServer probe({}, [](const http::ResponderPtr &, const http::Request &) {});
+        if (auto& sso = m_options.accounts.sso; sso && sso->publicUrl.empty())
+        { // a sign-in is tied to the address, so it is chosen first
+            http::HttpServer probe({}, [](const http::ResponderPtr&, const http::Request&) {});
             std::string none;
             REQUIRE(probe.start(&none));
             m_options.http.port = probe.port();
             sso->publicUrl = "http://127.0.0.1:" + std::to_string(probe.port());
         }
+
         m_server = std::make_unique<FleetServer>(m_options);
         std::string why;
-        REQUIRE_MESSAGE(m_server->start(&why), why.c_str()); updraft::test::TestMachines::of(*m_server);
+        REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
+        updraft::test::TestMachines::of(*m_server);
     }
+
     void stop() { m_server.reset(); }
-    FleetServer &server() { return *m_server; }
+
+    FleetServer& server() { return *m_server; }
+
     std::string base() const { return "http://127.0.0.1:" + std::to_string(m_server->port()); }
 
     // The steps of a company sign-in as the console makes them for this server.
-    std::string verifier() const { return base::Base64Url::encode(base::Crypto::randomBytes(32)) + "." + base::Origin::digest(base()); }
-    std::string redirect(int port = 45678) const { return "http://127.0.0.1:" + std::to_string(port) + "/callback/" + base::Origin::tag(base()); }
+    std::string verifier() const
+    {
+        return base::Base64Url::encode(base::Crypto::randomBytes(32)) + "." + base::Origin::digest(base());
+    }
 
-    struct Answer { int status; Json body; std::string text; };
-    Answer call(const std::string &method, const std::string &path, const std::string &token, const Json &body = Json::Object())
+    std::string redirect(int port = 45678) const
+    {
+        return "http://127.0.0.1:" + std::to_string(port) + "/callback/" + base::Origin::tag(base());
+    }
+
+    struct Answer
+    {
+        int status;
+        Json body;
+        std::string text;
+    };
+
+    Answer call(const std::string& method, const std::string& path, const std::string& token,
+                const Json& body = Json::Object())
     {
         const Answer a = once(method, path, token, body);
-        if (!answersCodes || a.status != 403 || !a.body["confirm"].asBool()) return a;
+        if (!answersCodes || a.status != 403 || !a.body["confirm"].asBool())
+        {
+            return a;
+        }
+
         REQUIRE(confirm(token).status == 200);
         return once(method, path, token, body);
     }
-    bool answersCodes = false;   // call() does as the console does: the code when it is asked for, then the same again
+
+    bool answersCodes = false; // call() does as the console does: the code when it is asked for, then the same again
+
     // The second factor of whoever is signed in with `token`, for what makes the server sign.
-    Answer confirm(const std::string &token) { return once("POST", "/admin/session/confirm", token, Json().set("code", freshCode(once("GET", "/admin/session", token, {}).body["user"].asString()))); }
+    Answer confirm(const std::string& token)
+    {
+        return once("POST", "/admin/session/confirm", token,
+                    Json().set("code", freshCode(once("GET", "/admin/session", token, {}).body["user"].asString())));
+    }
+
     // A code this account has not used yet; the clock moves when it has to.
-    std::string freshCode(const std::string &user)
+    std::string freshCode(const std::string& user)
     {
         std::string secret;
         std::int64_t last = 0;
-        m_server->exclusively([&] {
-            const auto &store = m_server->accounts().store();
-            const auto a = store.byName(user);
-            REQUIRE((a && a->secondFactor()));
-            secret = a->totpSecret;
-            last = store.lastStep(a->id);
-        });
+        m_server->exclusively(
+            [&]
+            {
+                const auto& store = m_server->accounts().store();
+                const auto a = store.byName(user);
+                REQUIRE((a && a->secondFactor()));
+                secret = a->totpSecret;
+                last = store.lastStep(a->id);
+            });
         clock = std::max(clock.load(), (last + 1) * 30);
         return code(secret);
     }
-    Answer once(const std::string &method, const std::string &path, const std::string &token, const Json &body)
+
+    Answer once(const std::string& method, const std::string& path, const std::string& token, const Json& body)
     {
         const auto a = Fetch::run(method, base() + path, token, method == "GET" ? std::string() : body.dump());
-        return {a.status, Json::parse(a.body).value_or(Json()), a.body};
+        return { a.status, Json::parse(a.body).value_or(Json()), a.body };
     }
 
-    std::string add(const std::string &name, accounts::Role role, bool mustChange = false)
+    std::string add(const std::string& name, accounts::Role role, bool mustChange = false)
     {
         std::string id, why;
-        m_server->exclusively([&] {
-            accounts::AccountAdmin admin(m_server->accounts().store(), {}, [this] { return clock.load(); });
-            why = admin.create({name, "", base::PasswordHash::make(kPassword, base::PasswordHash::cheapest()), role, mustChange}, {"test", ""}, &id);
-        });
+        m_server->exclusively(
+            [&]
+            {
+                accounts::AccountAdmin admin(m_server->accounts().store(), {},
+                                             [this]
+                                             {
+                                                 return clock.load();
+                                             });
+                why = admin.create(
+                    { name, "", base::PasswordHash::make(kPassword, base::PasswordHash::cheapest()), role, mustChange },
+                    { "test", "" }, &id);
+            });
         REQUIRE_MESSAGE(why.empty(), why.c_str());
         return id;
     }
-    std::string admin(const std::function<std::string(accounts::AccountAdmin &)> &f)
+
+    std::string admin(const std::function<std::string(accounts::AccountAdmin&)>& f)
     {
         std::string why;
-        m_server->exclusively([&] {
-            accounts::AccountAdmin a(m_server->accounts().store(), {}, [this] { return clock.load(); });
-            why = f(a);
-        });
+        m_server->exclusively(
+            [&]
+            {
+                accounts::AccountAdmin a(m_server->accounts().store(), {},
+                                         [this]
+                                         {
+                                             return clock.load();
+                                         });
+                why = f(a);
+            });
         return why;
     }
-    Answer signIn(const std::string &user, const std::string &password = kPassword, const std::string &device = {})
+
+    Answer signIn(const std::string& user, const std::string& password = kPassword, const std::string& device = {})
     {
         Json b;
         b.set("user", user).set("password", password).set("client", "tests");
-        if (!device.empty()) b.set("device", device);
+
+        if (!device.empty())
+        {
+            b.set("device", device);
+        }
+
         return call("POST", "/admin/session", {}, b);
     }
-    std::string token(const std::string &user)
+
+    std::string token(const std::string& user)
     {
         Answer a = signIn(user);
         REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
-        if (a.body["code_required"].asBool()) a = once("POST", "/admin/session/code", {}, Json().set("challenge", a.body["challenge"]).set("code", freshCode(user)));
+
+        if (a.body["code_required"].asBool())
+        {
+            a = once("POST", "/admin/session/code", {},
+                     Json().set("challenge", a.body["challenge"]).set("code", freshCode(user)));
+        }
+
         REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
         return a.body["token"].asString();
     }
+
     // Turns the second factor on for a signed-in account; the raw secret.
-    std::string enrol(const std::string &token, std::vector<std::string> *recovery = nullptr)
+    std::string enrol(const std::string& token, std::vector<std::string>* recovery = nullptr)
     {
         const Answer begun = call("POST", "/admin/session/two-factor", token, Json().set("password", kPassword));
         REQUIRE_MESSAGE(begun.status == 200, begun.text.c_str());
         const std::string secret = base::Base32::decode(begun.body["secret"].asString()).value();
         const Answer on = call("POST", "/admin/session/two-factor/confirm", token, Json().set("code", code(secret)));
         REQUIRE_MESSAGE(on.status == 200, on.text.c_str());
-        if (recovery) for (const Json &c : on.body["recovery_codes"].array()) recovery->push_back(c.asString());
+
+        if (recovery)
+        {
+            for (const Json& c : on.body["recovery_codes"].array())
+            {
+                recovery->push_back(c.asString());
+            }
+        }
+
         return secret;
     }
-    std::string code(const std::string &secret, int stepsLater = 0) const { return base::Totp::code(secret, base::Totp::stepAt(clock) + stepsLater); }
+
+    std::string code(const std::string& secret, int stepsLater = 0) const
+    {
+        return base::Totp::code(secret, base::Totp::stepAt(clock) + stepsLater);
+    }
 
     std::vector<accounts::AccountEvent> events() const
     {
         std::lock_guard g(m_eventsLock);
         return m_events;
     }
-    bool happened(const std::string &kind, const std::string &detailPart) const
+
+    bool happened(const std::string& kind, const std::string& detailPart) const
     {
-        for (const auto &e : events()) if (e.kind == kind && e.detail.find(detailPart) != std::string::npos) return true;
+        for (const auto& e : events())
+        {
+            if (e.kind == kind && e.detail.find(detailPart) != std::string::npos)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
-    std::atomic<std::int64_t> clock{1'800'000'000};
+    std::atomic<std::int64_t> clock{ 1'800'000'000 };
 
 private:
     FleetServer::Options m_options;

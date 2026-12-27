@@ -1,7 +1,8 @@
 #pragma once
 #include "updraft/sealed/Link.h"
 
-namespace updraft::desk {
+namespace updraft::desk
+{
 
 using sealed::Link;
 

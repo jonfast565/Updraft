@@ -12,13 +12,13 @@
 
 using namespace updraft;
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
-    const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
+    const quick_style::Graphics graphics(argc, argv); // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft IDE");
     QApplication::setApplicationVersion(base::BuildVersion::text());
-    QGuiApplication::setDesktopFileName("updraft-ide");   // Linux: the entry with its name and icon
+    QGuiApplication::setDesktopFileName("updraft-ide"); // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::ideIcon());
     QCommandLineParser p;
@@ -34,6 +34,11 @@ int main(int argc, char **argv)
     // Quitting is closing the window: unsaved changes are asked about.
     QObject::connect(&window, &ide_ui::IdeWindow::quitRequested, window.window(), &QWindow::close);
     window.show();
-    for (const QString &file : p.positionalArguments()) window.tabs()->open(QFileInfo(file).absoluteFilePath());
+
+    for (const QString& file : p.positionalArguments())
+    {
+        window.tabs()->open(QFileInfo(file).absoluteFilePath());
+    }
+
     return app.exec();
 }

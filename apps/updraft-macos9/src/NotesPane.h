@@ -5,16 +5,20 @@
 
 #include <TextEdit.h>
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
 // A text to read, with a scroll bar.
-class NotesPane {
+class NotesPane
+{
 public:
-    NotesPane(WindowPtr window, ControlHandle inside, const Rect &frame);
+    NotesPane(WindowPtr window, ControlHandle inside, const Rect& frame);
 
-    void show(const std::string &text);          // "" = the whole field goes
-    void draw(bool active) const;                // where the window is being drawn
+    void show(const std::string& text); // "" = the whole field goes
+    void draw(bool active) const;       // where the window is being drawn
+
     bool owns(ControlHandle control) const { return m_bar.is(control); }
+
     void click(Point at, short modifiers) { m_bar.click(at, modifiers); }
 
 private:

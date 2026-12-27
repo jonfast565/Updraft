@@ -22,10 +22,10 @@
 using namespace updraft;
 using namespace updraft::test;
 
-class TstDownload {
-
-    FakeGitHub *gh = nullptr;
-    ::updraft::test::TempDir *dir = nullptr;
+class TstDownload
+{
+    FakeGitHub* gh = nullptr;
+    ::updraft::test::TempDir* dir = nullptr;
     std::string data;
     std::int64_t assetId = 0;
 
@@ -33,13 +33,16 @@ class TstDownload {
     {
         std::string b(n, '\0');
         ::updraft::test::Random rng(42);
-        rng.fillRange(reinterpret_cast<std::uint32_t *>(b.data()), n / 4);
+        rng.fillRange(reinterpret_cast<std::uint32_t*>(b.data()), n / 4);
         return b;
     }
 
-    ::updraft::test::Url dlUrl() const { return ::updraft::test::Url(gh->altBaseUrl().toString() + "/dl/" + std::to_string(assetId)); }
+    ::updraft::test::Url dlUrl() const
+    {
+        return ::updraft::test::Url(gh->altBaseUrl().toString() + "/dl/" + std::to_string(assetId));
+    }
 
-    DownloadRequest request(const std::string &name = "pkg.upkg")
+    DownloadRequest request(const std::string& name = "pkg.upkg")
     {
         DownloadRequest r;
         r.request.url = dlUrl().toString();
@@ -58,7 +61,7 @@ class TstDownload {
         return o;
     }
 
-    std::string readFile(const std::string &p)
+    std::string readFile(const std::string& p)
     {
         ::updraft::test::File f(p);
         return f.open(::updraft::test::File::ReadOnly) ? f.readAll() : std::string();
@@ -73,6 +76,7 @@ public:
         data = randomBytes(1024 * 1024 + 123);
         assetId = gh->addAsset("acme", "app", "v1.0.0", "acme.upkg", data);
     }
+
     void cleanup()
     {
         delete gh;
@@ -163,7 +167,8 @@ public:
         req.expectedSha256 = std::string(64, '0');
         dm.enqueue(req);
         REQUIRE(failed.wait(10000));
-        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind, ::updraft::base::Error::Kind::HashMismatch);
+        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind,
+                        ::updraft::base::Error::Kind::HashMismatch);
         REQUIRE(!::updraft::test::File::exists(req.destPath));
         REQUIRE(!::updraft::test::File::exists(req.destPath + ".part"));
         UPDRAFT_COMPARE(gh->requestsMatching("/dl/").size(), 2);
@@ -178,7 +183,8 @@ public:
         req.expectedSize = 10;
         dm.enqueue(req);
         REQUIRE(failed.wait(10000));
-        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind, ::updraft::base::Error::Kind::SizeMismatch);
+        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind,
+                        ::updraft::base::Error::Kind::SizeMismatch);
     }
 
     void notFoundIsNotRetried()
@@ -190,7 +196,8 @@ public:
         req.request.url = (gh->baseUrl().toString() + "/dl/999999");
         dm.enqueue(req);
         REQUIRE(failed.wait(10000));
-        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind, ::updraft::base::Error::Kind::NotFound);
+        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind,
+                        ::updraft::base::Error::Kind::NotFound);
         UPDRAFT_COMPARE(gh->requests().size(), 1);
     }
 
@@ -224,6 +231,7 @@ public:
         REQUIRE(db.open(dir->filePath("state.db")));
         gh->dropDlAfter = 400000;
         int id = 0;
+
         {
             TestDownloads first(&db);
             auto o = fast();
@@ -233,6 +241,7 @@ public:
             id = first.enqueue(request());
             REQUIRE(failed.wait(10000));
         }
+
         const auto rec = db.download(id);
         REQUIRE(rec);
         UPDRAFT_COMPARE(rec->state, std::string("failed"));
@@ -242,12 +251,14 @@ public:
         // "Daemon restarted": new manager, same db, factory re-attaches headers.
         TestDownloads second(&db);
         second.setOptions(fast());
-        second.setRequestFactory([](const std::string &u) {
-            io::HttpRequest r;
-            r.url = u;
-            r.setHeader("X-Test", "rebuilt");
-            return r;
-        });
+        second.setRequestFactory(
+            [](const std::string& u)
+            {
+                io::HttpRequest r;
+                r.url = u;
+                r.setHeader("X-Test", "rebuilt");
+                return r;
+            });
         ::updraft::test::Spy done(&second, &TestDownloads::finished);
         REQUIRE(second.resume(id));
         REQUIRE(done.wait(10000));
@@ -270,7 +281,8 @@ public:
         UPDRAFT_TRY(!prog.empty() && prog.back().at(0).value<DownloadProgress>().received > 100000, 10000);
         dm.cancel(id);
         UPDRAFT_COMPARE(failed.size(), 1);
-        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind, ::updraft::base::Error::Kind::Cancelled);
+        UPDRAFT_COMPARE(failed.front().at(1).value<::updraft::base::Error>().kind,
+                        ::updraft::base::Error::Kind::Cancelled);
         UPDRAFT_COMPARE(dm.state(id), DownloadManager::State::Cancelled);
         const std::int64_t partSize = ::updraft::test::FileInfo(dir->filePath("pkg.upkg.part")).size();
         REQUIRE(partSize > 100000);
@@ -280,7 +292,8 @@ public:
         REQUIRE(dm.resume(id));
         REQUIRE(done.wait(10000));
         UPDRAFT_COMPARE(readFile(dir->filePath("pkg.upkg")), data);
-        REQUIRE(::updraft::test::MapOps::value(gh->requestsMatching("/dl/").back().headers, "range").starts_with("bytes="));
+        REQUIRE(
+            ::updraft::test::MapOps::value(gh->requestsMatching("/dl/").back().headers, "range").starts_with("bytes="));
     }
 
     void clientSideThrottle()
@@ -296,7 +309,9 @@ public:
         t.start();
         dm.enqueue(request("small.upkg"));
         REQUIRE(done.wait(10000));
-        REQUIRE_MESSAGE(t.elapsed() >= 900, (::updraft::base::Text::qtArg(std::string("took only %1 ms"), std::to_string(t.elapsed()))).c_str());
+        REQUIRE_MESSAGE(
+            t.elapsed() >= 900,
+            (::updraft::base::Text::qtArg(std::string("took only %1 ms"), std::to_string(t.elapsed()))).c_str());
         UPDRAFT_COMPARE(readFile(dir->filePath("small.upkg")), data);
     }
 
@@ -324,7 +339,9 @@ public:
             auto dm = std::make_unique<TestDownloads>();
             dm->enqueue(request("gone-early"));
         }
+
         gh->failNext = 100;
+
         {
             auto dm = std::make_unique<TestDownloads>();
             auto o = fast();
@@ -334,6 +351,7 @@ public:
             const int id = dm->enqueue(request("gone-waiting"));
             UPDRAFT_TRY_COMPARE(dm->state(id), DownloadManager::State::Waiting, 5000);
         }
+
         const auto before = gh->requests().size();
         ::updraft::test::Wait::wait(400);
         UPDRAFT_COMPARE(gh->requests().size(), before);
@@ -355,7 +373,9 @@ public:
             (gh->baseUrl().toString() + "/repos/acme/app/releases/assets/" + std::to_string(assetId)));
         dm.enqueue(req);
         REQUIRE(done.wait(10000));
-        UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requestsMatching("/repos/").front().headers, "authorization"), std::string("Bearer tok"));
+        UPDRAFT_COMPARE(
+            ::updraft::test::MapOps::value(gh->requestsMatching("/repos/").front().headers, "authorization"),
+            std::string("Bearer tok"));
         REQUIRE(!gh->requestsMatching("/dl/").front().headers.contains("authorization"));
         UPDRAFT_COMPARE(readFile(req.destPath), data);
     }

@@ -9,32 +9,36 @@
 
 class QScreen;
 
-namespace updraft::ui {
+namespace updraft::ui
+{
 
 // The same banner on every screen, so there is one on whichever is being shared. Screens that come and go while it is up
 // get and lose theirs.
-class UPDRAFT_UI_EXPORT DeskBanners : public QObject {
+class UPDRAFT_UI_EXPORT DeskBanners : public QObject
+{
     Q_OBJECT
 public:
-    explicit DeskBanners(QObject *parent = nullptr);
+    explicit DeskBanners(QObject* parent = nullptr);
     ~DeskBanners() override;
-    void say(const QString &text);
-    void setCode(const QString &code);
+    void say(const QString& text);
+    void setCode(const QString& code);
     void setLive(bool live);
     void setPaused(bool paused);
     void present();
     void hide();
-    DeskBanner *first() const { return m_all.isEmpty() ? nullptr : m_all.first(); }   // the main screen's
-    const QList<DeskBanner *> &all() const { return m_all; }
+
+    DeskBanner* first() const { return m_all.isEmpty() ? nullptr : m_all.first(); } // the main screen's
+
+    const QList<DeskBanner*>& all() const { return m_all; }
 
 signals:
     void endRequested();
     void continueRequested();
 
 private:
-    void add(QScreen *screen);
-    void remove(QScreen *screen);
-    QList<DeskBanner *> m_all;
+    void add(QScreen* screen);
+    void remove(QScreen* screen);
+    QList<DeskBanner*> m_all;
     QString m_text, m_code;
     bool m_live = false, m_paused = false;
 };

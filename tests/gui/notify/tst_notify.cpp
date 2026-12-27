@@ -8,18 +8,28 @@
 
 using namespace updraft::notify;
 
-namespace {
-class RecordingSink : public NotificationSink {
+namespace
+{
+
+class RecordingSink : public NotificationSink
+{
 public:
-    void show(const Notification &n) override { shown << n; }
+    void show(const Notification& n) override { shown << n; }
+
     QList<Notification> shown;
 };
 
 const QDateTime kT0(QDate(2026, 12, 18), QTime(12, 0), QTimeZone::UTC);
-Notification note(const QString &cat, const QString &key, const QString &title = "t") { return {cat, key, title, "body", Severity::Info, "page:x"}; }
+
+Notification note(const QString& cat, const QString& key, const QString& title = "t")
+{
+    return { cat, key, title, "body", Severity::Info, "page:x" };
 }
 
-class TstNotify : public QObject {
+}
+
+class TstNotify : public QObject
+{
     QTemporaryDir m_dir;
     std::unique_ptr<QSettings> m_settings;
     RecordingSink m_sink;
@@ -29,17 +39,18 @@ public:
     void init()
     {
         m_sink.shown.clear();
-        m_settings = std::make_unique<QSettings>(m_dir.filePath(QStringLiteral("s-%1.ini").arg(::updraft::test::Current::function())), QSettings::IniFormat);
+        m_settings = std::make_unique<QSettings>(
+            m_dir.filePath(QStringLiteral("s-%1.ini").arg(::updraft::test::Current::function())), QSettings::IniFormat);
         m_n = std::make_unique<Notifier>(&m_sink, m_settings.get());
-        m_n->addCategory({"a", "A", "", true});
-        m_n->addCategory({"b", "B", "", false});
+        m_n->addCategory({ "a", "A", "", true });
+        m_n->addCategory({ "b", "B", "", false });
     }
 
     void categoriesFollowTheirDefaultAndCanBeSwitched()
     {
         REQUIRE(m_n->notify(note("a", "1"), kT0));
-        REQUIRE(!m_n->notify(note("b", "1"), kT0));              // off by default
-        REQUIRE(!m_n->notify(note("nope", "1"), kT0));           // unregistered categories never speak
+        REQUIRE(!m_n->notify(note("b", "1"), kT0));    // off by default
+        REQUIRE(!m_n->notify(note("nope", "1"), kT0)); // unregistered categories never speak
         m_n->setEnabled("b", true);
         REQUIRE(m_n->notify(note("b", "1"), kT0));
         m_n->setEnabled("a", false);
@@ -52,8 +63,8 @@ public:
         m_n->setMuted(true);
         REQUIRE(!m_n->notify(note("a", "1"), kT0));
         Notifier again(&m_sink, m_settings.get());
-        again.addCategory({"a", "A", "", true});
-        REQUIRE(again.muted());                                   // persisted in the settings
+        again.addCategory({ "a", "A", "", true });
+        REQUIRE(again.muted()); // persisted in the settings
         again.setMuted(false);
         REQUIRE(again.notify(note("a", "1"), kT0));
     }
@@ -70,11 +81,15 @@ public:
 
     void aFloodCollapsesIntoOneSummary()
     {
-        for (int i = 0; i < Notifier::kMaxPerMinute; ++i) REQUIRE(m_n->notify(note("a", QString::number(i)), kT0.addSecs(i)));
+        for (int i = 0; i < Notifier::kMaxPerMinute; ++i)
+        {
+            REQUIRE(m_n->notify(note("a", QString::number(i)), kT0.addSecs(i)));
+        }
+
         REQUIRE(!m_n->notify(note("a", "x"), kT0.addSecs(10)));
         REQUIRE(!m_n->notify(note("a", "y"), kT0.addSecs(11)));
         UPDRAFT_COMPARE(m_sink.shown.size(), Notifier::kMaxPerMinute);
-        REQUIRE(m_n->notify(note("a", "later"), kT0.addSecs(90)));   // the minute has passed: the summary, then this one
+        REQUIRE(m_n->notify(note("a", "later"), kT0.addSecs(90))); // the minute has passed: the summary, then this one
         UPDRAFT_COMPARE(m_sink.shown.size(), Notifier::kMaxPerMinute + 2);
         UPDRAFT_COMPARE(m_sink.shown[Notifier::kMaxPerMinute].title, QString("2 more notifications"));
         UPDRAFT_COMPARE(m_sink.shown.last().key, QString("later"));
@@ -90,10 +105,12 @@ public:
 
     void groupingText()
     {
-        UPDRAFT_COMPARE(Notifier::groupedTitle(1, "Mac went offline", "%1 machines went offline"), QString("Mac went offline"));
-        UPDRAFT_COMPARE(Notifier::groupedTitle(12, "Mac went offline", "%1 machines went offline"), QString("12 machines went offline"));
-        UPDRAFT_COMPARE(Notifier::nameList({"a", "b"}), QString("a, b"));
-        UPDRAFT_COMPARE(Notifier::nameList({"a", "b", "c", "d", "e"}), QString("a, b, c and 2 more"));
+        UPDRAFT_COMPARE(Notifier::groupedTitle(1, "Mac went offline", "%1 machines went offline"),
+                        QString("Mac went offline"));
+        UPDRAFT_COMPARE(Notifier::groupedTitle(12, "Mac went offline", "%1 machines went offline"),
+                        QString("12 machines went offline"));
+        UPDRAFT_COMPARE(Notifier::nameList({ "a", "b" }), QString("a, b"));
+        UPDRAFT_COMPARE(Notifier::nameList({ "a", "b", "c", "d", "e" }), QString("a, b, c and 2 more"));
     }
 };
 

@@ -10,49 +10,84 @@
 #include <string_view>
 #include <vector>
 
-namespace updraft::publish {
+namespace updraft::publish
+{
 
 // The write half of the GitHub API that publishing needs, blocking (for the CLI). The token is only ever sent to
 // `apiBase`'s origin and to GitHub's official uploads host; it is never logged. Redirects are not followed.
-class UPDRAFT_PUBLISH_EXPORT GitHubPublisher {
+class UPDRAFT_PUBLISH_EXPORT GitHubPublisher
+{
 public:
-    struct Config {
-        std::string apiBase = "https://api.github.com";   // or GHE: https://ghe.example/api/v3
+    struct Config
+    {
+        std::string apiBase = "https://api.github.com"; // or GHE: https://ghe.example/api/v3
         std::string token;
         std::string userAgent = "Updraft/0.1";
-        int timeoutMs = 600000;                           // inactivity; uploads can be large
+        int timeoutMs = 600000; // inactivity; uploads can be large
     };
-    struct Repo { std::string owner, name; };
-    struct CreatedRelease { std::int64_t id = 0; std::string tag; std::string uploadUrl; };
 
-    explicit GitHubPublisher(Config config) : m_config(std::move(config)) {}
+    struct Repo
+    {
+        std::string owner, name;
+    };
 
-    base::Result<CreatedRelease> createRelease(const Repo &repo, const std::string &tag, const std::string &title,
-                                               const std::string &notes, bool prerelease);
-    base::Result<std::int64_t> uploadAsset(const CreatedRelease &release, const std::string &name, std::string_view data);
+    struct CreatedRelease
+    {
+        std::int64_t id = 0;
+        std::string tag;
+        std::string uploadUrl;
+    };
+
+    explicit GitHubPublisher(Config config)
+        : m_config(std::move(config))
+    {}
+
+    base::Result<CreatedRelease> createRelease(const Repo& repo, const std::string& tag, const std::string& title,
+                                               const std::string& notes, bool prerelease);
+    base::Result<std::int64_t> uploadAsset(const CreatedRelease& release, const std::string& name,
+                                           std::string_view data);
     // Creates or updates a file via the contents API (reads the current blob sha first so an update cannot clobber
     // a concurrent edit). Returns the new blob sha.
-    base::Result<std::string> putFile(const Repo &repo, const std::string &path, const std::string &branch, std::string_view data,
-                                      const std::string &message);
+    base::Result<std::string> putFile(const Repo& repo, const std::string& path, const std::string& branch,
+                                      std::string_view data, const std::string& message);
     // A file as it is on `branch`; nullopt inside a good answer when there is none.
-    base::Result<std::optional<std::string>> readFile(const Repo &repo, const std::string &path, const std::string &branch) const;
+    base::Result<std::optional<std::string>> readFile(const Repo& repo, const std::string& path,
+                                                      const std::string& branch) const;
 
-    struct Manifest { std::string tag, manifest, signature; };
+    struct Manifest
+    {
+        std::string tag, manifest, signature;
+    };
+
     // The signed manifests of every release of a repository, drafts left out.
-    base::Result<std::vector<Manifest>> manifests(const Repo &repo) const;
+    base::Result<std::vector<Manifest>> manifests(const Repo& repo) const;
 
-    struct Upload { std::string tag, title, notes; bool prerelease = false; std::vector<std::string> files; std::string manifest, signature; };
+    struct Upload
+    {
+        std::string tag, title, notes;
+        bool prerelease = false;
+        std::vector<std::string> files;
+        std::string manifest, signature;
+    };
+
     // A whole release: the files, then the manifest and its signature last, so that no machine sees a release before its files.
-    base::Result<CreatedRelease> publishRelease(const Repo &repo, const Upload &u, const std::function<void(const std::string &)> &step);
+    base::Result<CreatedRelease> publishRelease(const Repo& repo, const Upload& u,
+                                                const std::function<void(const std::string&)>& step);
 
 private:
-    struct Reply { int status = 0; std::string body, netError; };
-    Reply send(const std::string &verb, const std::string &url, const std::string &contentType, std::string_view body) const;
-    base::Result<std::string> asset(const ReleaseAsset &a) const;
-    std::string api(const std::string &path) const;
-    static std::string repoPath(const Repo &repo);
+    struct Reply
+    {
+        int status = 0;
+        std::string body, netError;
+    };
+
+    Reply send(const std::string& verb, const std::string& url, const std::string& contentType,
+               std::string_view body) const;
+    base::Result<std::string> asset(const ReleaseAsset& a) const;
+    std::string api(const std::string& path) const;
+    static std::string repoPath(const Repo& repo);
     GitHubConfig apiConfig() const;
-    static base::Error httpError(const Reply &r, const std::string &what);
+    static base::Error httpError(const Reply& r, const std::string& what);
 
     Config m_config;
 };

@@ -10,12 +10,17 @@
 //   stdout      {"request": "<certs::Renewal>"}
 //
 // Like "user add" it goes by who can write the server's database, never by the network. A server that has an account already is refused.
-class SetupCommand {
+class SetupCommand
+{
 public:
-    static int run(const std::vector<std::string> &args);   // the arguments after "setup"
+    static int run(const std::vector<std::string>& args); // the arguments after "setup"
 
 private:
-    struct First { std::string user, name, passwordHash; };
-    static bool read(const std::string &file, First *first, std::string *why);
-    static bool make(const std::string &config, const First &first, std::string *request, std::string *why);
+    struct First
+    {
+        std::string user, name, passwordHash;
+    };
+
+    static bool read(const std::string& file, First* first, std::string* why);
+    static bool make(const std::string& config, const First& first, std::string* request, std::string* why);
 };

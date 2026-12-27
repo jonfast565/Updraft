@@ -3,13 +3,15 @@
 
 #include <string>
 
-namespace updraft::base {
+namespace updraft::base
+{
 
 // The version of this build of Updraft, from cmake/UpdraftVersion.cmake. Every program says it, with --version or in its window.
-class UPDRAFT_BASE_EXPORT BuildVersion {
+class UPDRAFT_BASE_EXPORT BuildVersion
+{
 public:
-    static const char *text();                                 // "1.4.0"
-    static std::string line(const std::string &program);       // "updraftd 1.4.0"
+    static const char* text();                           // "1.4.0"
+    static std::string line(const std::string& program); // "updraftd 1.4.0"
 };
 
 } // namespace updraft::base

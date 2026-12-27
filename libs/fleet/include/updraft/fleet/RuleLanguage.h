@@ -26,29 +26,48 @@
 #include <string_view>
 #include <vector>
 
-namespace updraft::fleet {
+namespace updraft::fleet
+{
 
-struct UPDRAFT_FLEET_EXPORT Diagnostic {
-    int offset = 0, length = 0;   // UTF-16 units into the text
-    int line = 1, column = 1;     // 1-based; column in UTF-16 units
+struct UPDRAFT_FLEET_EXPORT Diagnostic
+{
+    int offset = 0, length = 0; // UTF-16 units into the text
+    int line = 1, column = 1;   // 1-based; column in UTF-16 units
     std::string message;
 };
 
-struct UPDRAFT_FLEET_EXPORT Token {
-    enum Kind { Word, Number, Version, String, Op, LParen, RParen, Colon, Comment, Error };
+struct UPDRAFT_FLEET_EXPORT Token
+{
+    enum Kind
+    {
+        Word,
+        Number,
+        Version,
+        String,
+        Op,
+        LParen,
+        RParen,
+        Colon,
+        Comment,
+        Error
+    };
+
     Kind kind = Error;
-    int offset = 0, length = 0;   // UTF-16 units
-    std::string text;             // for strings, the unescaped content
+    int offset = 0, length = 0; // UTF-16 units
+    std::string text;           // for strings, the unescaped content
 };
 
-class UPDRAFT_FLEET_EXPORT RuleLanguage {
+class UPDRAFT_FLEET_EXPORT RuleLanguage
+{
 public:
-    static constexpr int kMaxChars = 64 * 1024;   // UTF-16 units
+    static constexpr int kMaxChars = 64 * 1024; // UTF-16 units
     static constexpr int kMaxRules = 200;
 
-    struct Result {
-        std::vector<ComplianceRule> rules;     // empty unless there are no errors
-        std::vector<Diagnostic> errors;        // in text order
+    struct Result
+    {
+        std::vector<ComplianceRule> rules; // empty unless there are no errors
+        std::vector<Diagnostic> errors;    // in text order
+
         bool ok() const { return errors.empty(); }
     };
 
@@ -56,18 +75,23 @@ public:
 
     // One condition on its own, as somebody searches with it: exactly one `expr`, up to the end of the text.
     static constexpr int kMaxConditionChars = 2000;
-    struct UPDRAFT_FLEET_EXPORT Search {
-        base::Json expr;                       // as ComplianceRule::expr, a single leaf included; null unless there are no errors
+
+    struct UPDRAFT_FLEET_EXPORT Search
+    {
+        base::Json expr; // as ComplianceRule::expr, a single leaf included; null unless there are no errors
         std::vector<Diagnostic> errors;
+
         bool ok() const { return errors.empty(); }
-        std::string problem() const;           // the first error with its place, "" when ok
+
+        std::string problem() const; // the first error with its place, "" when ok
     };
+
     static Search parseCondition(std::string_view text);
     // Tokens in text order, comments included; lexical problems are appended to `errors` when given.
-    static std::vector<Token> tokenize(std::string_view text, std::vector<Diagnostic> *errors = nullptr);
+    static std::vector<Token> tokenize(std::string_view text, std::vector<Diagnostic>* errors = nullptr);
     // Rules back as text. A rule that reads facts outside the schema cannot be written; `unwritable` names those.
-    static std::string print(const std::vector<ComplianceRule> &rules, std::vector<std::string> *unwritable = nullptr);
-    static std::optional<std::string> printRule(const ComplianceRule &rule);
+    static std::string print(const std::vector<ComplianceRule>& rules, std::vector<std::string>* unwritable = nullptr);
+    static std::optional<std::string> printRule(const ComplianceRule& rule);
 };
 
 } // namespace updraft::fleet

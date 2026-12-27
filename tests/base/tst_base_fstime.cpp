@@ -19,7 +19,8 @@
 
 using namespace updraft::base;
 
-class TstBaseFsTime {
+class TstBaseFsTime
+{
 public:
     // remove() takes files and links (a link's target stays) but never a folder; removeTree() takes everything
     void removeAndRemoveTree()
@@ -44,15 +45,24 @@ public:
     {
         const updraft::base::ScratchDir d;
         const std::string file = d.path() + "/out.log";
-        const int fd = ::open(file.c_str(), O_WRONLY | O_CREAT, 0600);   // as launchd hands it over: for writing only
+        const int fd = ::open(file.c_str(), O_WRONLY | O_CREAT, 0600); // as launchd hands it over: for writing only
         REQUIRE(fd >= 0);
-        const auto say = [fd](const std::string &t) { REQUIRE(::write(fd, t.data(), t.size()) == ssize_t(t.size())); };
-        for (int i = 0; i < 100; ++i) say("line " + std::to_string(100 + i) + "\n");   // 9 bytes each
+        const auto say = [fd](const std::string& t)
+        {
+            REQUIRE(::write(fd, t.data(), t.size()) == ssize_t(t.size()));
+        };
+
+        for (int i = 0; i < 100; ++i)
+        {
+            say("line " + std::to_string(100 + i) + "\n"); // 9 bytes each
+        }
+
         REQUIRE(!ServiceLog::keepSmall(fd, 900, 50));
         REQUIRE(ServiceLog::keepSmall(fd, 899, 50));
         say("after\n");
         ::close(fd);
-        UPDRAFT_COMPARE(*Fs::readFile(file, 10000), std::string("line 195\nline 196\nline 197\nline 198\nline 199\nafter\n"));
+        UPDRAFT_COMPARE(*Fs::readFile(file, 10000),
+                        std::string("line 195\nline 196\nline 197\nline 198\nline 199\nafter\n"));
         REQUIRE(!ServiceLog::keepSmall(-1, 1, 1));
     }
 #endif
@@ -68,12 +78,20 @@ public:
         const auto n = Time::now();
         UPDRAFT_COMPARE(*Time::parseIso(Time::toIso(n, true)), n);
     }
+
     void isoRefuses()
     {
-        for (const char *s : {"", "2026-12-18", "2026-12-18T09:30:05", "2026-02-30T00:00:00Z", "2026-12-18T24:00:00Z", "2026-12-18T09:30:05.Z",
-                              "2026-12-18T09:30:05Zjunk", "2026-12-18 09:30:05Z", "2026-1a-18T09:30:05Z", "2026-12-18T09:30:05+0100"})
+        for (const char* s :
+        {
+            "", "2026-12-18", "2026-12-18T09:30:05", "2026-02-30T00:00:00Z", "2026-12-18T24:00:00Z",
+            "2026-12-18T09:30:05.Z", "2026-12-18T09:30:05Zjunk", "2026-12-18 09:30:05Z", "2026-1a-18T09:30:05Z",
+            "2026-12-18T09:30:05+0100"
+        })
+        {
             REQUIRE_MESSAGE(!Time::parseIso(s), s);
+        }
     }
+
     void files()
     {
         ::updraft::test::TempDir dir;
@@ -86,28 +104,32 @@ public:
         std::filesystem::permissions(f, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
         REQUIRE(Fs::writeFileAtomic(f, "new"));
 #ifndef _WIN32
-        UPDRAFT_COMPARE(int(std::filesystem::status(f).permissions() & std::filesystem::perms::all), 0600);   // not widened by the umask
+        UPDRAFT_COMPARE(int(std::filesystem::status(f).permissions() & std::filesystem::perms::all),
+                        0600); // not widened by the umask
 #endif
         UPDRAFT_COMPARE(*Fs::readFile(f, 100), std::string("new"));
         std::string why;
-        REQUIRE((!Fs::readFile(Fs::utf8(Fs::path(f).parent_path()), 100, &why) && !why.empty()));   // a folder is no empty file
+        REQUIRE((!Fs::readFile(Fs::utf8(Fs::path(f).parent_path()), 100, &why) &&
+                 !why.empty())); // a folder is no empty file
         std::string err;
         REQUIRE((!Fs::readFile(f, 2, &err) && !err.empty()));
         REQUIRE(!Fs::readFile(base + "/missing", 10));
         std::filesystem::create_symlink(base + "/nowhere", base + "/dangling");
         REQUIRE(Fs::existsAny(base + "/dangling"));
-        UPDRAFT_COMPARE(std::distance(std::filesystem::directory_iterator(base + "/a/b"), {}), 1L);   // no temp file left behind
+        UPDRAFT_COMPARE(std::distance(std::filesystem::directory_iterator(base + "/a/b"), {}),
+                        1L); // no temp file left behind
     }
 
     void scratchDirIsPrivateAndGoesAway()
     {
         std::string path;
+
         {
             const updraft::base::ScratchDir d;
             REQUIRE(d.isValid());
             path = d.path();
 #ifdef _WIN32
-            REQUIRE(updraft::base::TrustedPath::isPrivate(path));   // Windows: an owner-only access list
+            REQUIRE(updraft::base::TrustedPath::isPrivate(path)); // Windows: an owner-only access list
 #else
             const auto perms = std::filesystem::status(updraft::base::Fs::path(path)).permissions();
             UPDRAFT_COMPARE(perms & std::filesystem::perms::all, std::filesystem::perms::owner_all);
@@ -117,6 +139,7 @@ public:
             const updraft::base::ScratchDir other;
             REQUIRE(other.path() != path);
         }
+
         REQUIRE(!updraft::base::Fs::existsAny(path));
     }
 
@@ -135,24 +158,32 @@ public:
         REQUIRE(Fs::writeFileAtomic(d.path() + "/key", "t", Fs::Access::KeepOrShared));
         REQUIRE(TrustedPath::isPrivate(d.path() + "/key"));
         // in the temp folder, whose rights flow into a new shared file
-        const std::string inherited = Fs::utf8(fs::temp_directory_path()) + "/updraft-fstime-" + std::to_string(::updraft::test::Sys::pid());
+        const std::string inherited =
+            Fs::utf8(fs::temp_directory_path()) + "/updraft-fstime-" + std::to_string(::updraft::test::Sys::pid());
         REQUIRE(Fs::writeFileAtomic(inherited, "p", Fs::Access::KeepOrShared));
         REQUIRE(!TrustedPath::isPrivate(inherited));
-        REQUIRE(Fs::writeFileAtomic(inherited, "r", Fs::Access::Private));   // unless it must be private
+        REQUIRE(Fs::writeFileAtomic(inherited, "r", Fs::Access::Private)); // unless it must be private
         REQUIRE(TrustedPath::isPrivate(inherited));
         REQUIRE(Fs::remove(inherited));
 #else
-        const auto mode = [](const std::string &p) { return fs::status(Fs::path(p)).permissions() & fs::perms::all; };
+        const auto mode = [](const std::string& p)
+        {
+            return fs::status(Fs::path(p)).permissions() & fs::perms::all;
+        };
+
         REQUIRE(Fs::writeFileAtomic(d.path() + "/key", "s", Fs::Access::Private));
         UPDRAFT_COMPARE(mode(d.path() + "/key"), fs::perms::owner_read | fs::perms::owner_write);
         REQUIRE(Fs::writeFileAtomic(d.path() + "/new", "n"));
         UPDRAFT_COMPARE(mode(d.path() + "/new"), fs::perms::owner_read | fs::perms::owner_write);
         REQUIRE(Fs::writeFileAtomic(d.path() + "/shared", "p", Fs::Access::KeepOrShared));
         REQUIRE((mode(d.path() + "/shared") & fs::perms::owner_read) != fs::perms::none);
-        fs::permissions(Fs::path(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
-        REQUIRE(Fs::writeFileAtomic(d.path() + "/shared", "q", Fs::Access::KeepOrShared));   // a replaced file keeps its mode
-        UPDRAFT_COMPARE(mode(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
-        REQUIRE(Fs::writeFileAtomic(d.path() + "/shared", "r", Fs::Access::Private));         // unless it must be private
+        fs::permissions(Fs::path(d.path() + "/shared"),
+                        fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+        REQUIRE(
+            Fs::writeFileAtomic(d.path() + "/shared", "q", Fs::Access::KeepOrShared)); // a replaced file keeps its mode
+        UPDRAFT_COMPARE(mode(d.path() + "/shared"),
+                        fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
+        REQUIRE(Fs::writeFileAtomic(d.path() + "/shared", "r", Fs::Access::Private)); // unless it must be private
         UPDRAFT_COMPARE(mode(d.path() + "/shared"), fs::perms::owner_read | fs::perms::owner_write);
 #endif
     }
@@ -163,13 +194,22 @@ public:
     void namesThatAreNotUnicode()
     {
         ScratchDir dir;
-        for (const char *bad : {"\xc3", "a\xff" "b.txt", "\xed\xa0\x80", "\xf0\x9f"}) {
+        for (const char* bad :
+        {
+            "\xc3",
+            "a\xff"
+            "b.txt",
+            "\xed\xa0\x80", "\xf0\x9f"
+        })
+        {
             const std::string path = dir.path() + "/" + bad;
             REQUIRE(!Fs::readFile(path, 100));
             REQUIRE(!Fs::isAbsolute(bad));
             REQUIRE(!Fs::utf8(Fs::path(path)).empty());
         }
-        UPDRAFT_COMPARE(Fs::utf8(Fs::path("caf\xc3\xa9/\xf0\x9f\x98\x80")), std::string("caf\xc3\xa9/\xf0\x9f\x98\x80"));
+
+        UPDRAFT_COMPARE(Fs::utf8(Fs::path("caf\xc3\xa9/\xf0\x9f\x98\x80")),
+                        std::string("caf\xc3\xa9/\xf0\x9f\x98\x80"));
     }
 
     void windowsPaths()
@@ -179,22 +219,28 @@ public:
         UPDRAFT_COMPARE(Fs::cleanPath("//srv/share/a/.."), std::string("//srv/share"));
         UPDRAFT_COMPARE(Fs::cleanPath("//srv/.."), std::string("/"));
         UPDRAFT_COMPARE(Fs::cleanPath("//"), std::string("/"));
-        UPDRAFT_COMPARE(Fs::cleanPath("\\/x"), std::string("//x"));   // server x
+        UPDRAFT_COMPARE(Fs::cleanPath("\\/x"), std::string("//x")); // server x
         UPDRAFT_COMPARE(Fs::absolutePath("c:/x"), std::string("C:/x"));
         REQUIRE(Fs::isAbsolute("/x"));
         UPDRAFT_COMPARE(Fs::absolutePath("C:/../a."), std::string("C:/a"));
         const ::updraft::test::TempDir d;
         const std::string f = d.path() + "/held";
         REQUIRE(Fs::writeFileAtomic(f, "one"));
+
         {
-            std::ifstream reader(Fs::path(f));   // the streams do not share deletion
+            std::ifstream reader(Fs::path(f)); // the streams do not share deletion
             REQUIRE(reader.good());
             std::string why;
             const bool replaced = Fs::writeFileAtomic(f, "two", &why);
             REQUIRE_MESSAGE(!replaced, "a held file cannot be replaced: the retry gives up");
             REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "cannot replace"), why.c_str());
         }
-        for (const auto &e : std::filesystem::directory_iterator(Fs::path(d.path()))) UPDRAFT_COMPARE(Fs::utf8(e.path().filename()), std::string("held"));
+
+        for (const auto& e : std::filesystem::directory_iterator(Fs::path(d.path())))
+        {
+            UPDRAFT_COMPARE(Fs::utf8(e.path().filename()), std::string("held"));
+        }
+
         REQUIRE(Fs::writeFileAtomic(f, "two"));
         UPDRAFT_COMPARE(*Fs::readFile(f, 16), std::string("two"));
 #else

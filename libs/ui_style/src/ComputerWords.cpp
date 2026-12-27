@@ -3,26 +3,65 @@
 #include <QJsonArray>
 #include <QStringList>
 
-namespace updraft::ui_style {
-
-QList<QVariantMap> ComputerWords::rows(const QJsonObject &computer)
+namespace updraft::ui_style
 {
-    static const struct { const char *key, *name; } shown[] = {
-        {"name", QT_TR_NOOP("Name")}, {"user", QT_TR_NOOP("Signed in")}, {"system", QT_TR_NOOP("System")}, {"maker", QT_TR_NOOP("Maker")}, {"model", QT_TR_NOOP("Model")},
-        {"serial", QT_TR_NOOP("Serial number")}, {"processor", QT_TR_NOOP("Processor")}, {"addresses", QT_TR_NOOP("IP address")}, {"macs", QT_TR_NOOP("MAC address")}};
+
+QList<QVariantMap> ComputerWords::rows(const QJsonObject& computer)
+{
+    static const struct
+    {
+        const char *key, *name;
+    } shown[] =
+    {
+        { "name", QT_TR_NOOP("Name") },
+        { "user", QT_TR_NOOP("Signed in") },
+        { "system", QT_TR_NOOP("System") },
+        { "maker", QT_TR_NOOP("Maker") },
+        { "model", QT_TR_NOOP("Model") },
+        { "serial", QT_TR_NOOP("Serial number") },
+        { "processor", QT_TR_NOOP("Processor") },
+        { "addresses", QT_TR_NOOP("IP address") },
+        { "macs", QT_TR_NOOP("MAC address") }
+    };
+
     QList<QVariantMap> out;
-    for (const auto &[key, name] : shown) {
+
+    for (const auto& [key, name] : shown)
+    {
         const QJsonValue v = computer.value(QLatin1String(key));
         const QString value = v.isArray() ? v.toVariant().toStringList().join(QStringLiteral(", ")) : v.toString();
-        if (!value.isEmpty()) out << QVariantMap{{QStringLiteral("key"), QLatin1String(key)}, {QStringLiteral("name"), tr(name)}, {QStringLiteral("value"), value}};
+        if (!value.isEmpty())
+        {
+            out << QVariantMap
+            {
+                {
+                    QStringLiteral("key"),
+                    QLatin1String(key)
+                },
+                {
+                    QStringLiteral("name"),
+                    tr(name)
+                },
+                {
+                    QStringLiteral("value"),
+                    value
+                }
+            };
+        }
     }
+
     return out;
 }
 
-QString ComputerWords::searched(const QJsonObject &computer)
+QString ComputerWords::searched(const QJsonObject& computer)
 {
-    QStringList all{computer.value(u"seen_from").toString()};
-    for (const QVariantMap &row : rows(computer)) all << row.value(QStringLiteral("value")).toString();
+    QStringList all{ computer.value(u"seen_from").toString() };
+
+    for (const QVariantMap& row : rows(computer))
+    {
+        all << row.value(QStringLiteral("value")).toString();
+    }
+
     return all.join(u'\n');
 }
 

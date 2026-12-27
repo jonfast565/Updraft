@@ -19,7 +19,8 @@
 using namespace updraft;
 using namespace updraft::uds;
 
-class TstNativeLinux {
+class TstNativeLinux
+{
     test::TempDir m_dir;
     std::string home;
 
@@ -29,11 +30,11 @@ class TstNativeLinux {
         e.insert("HOME", home);
         e.insert("XDG_CONFIG_HOME", home + "/.config");
         e.insert("XDG_DATA_HOME", home + "/.local/share");
-        e.insert("XDG_CURRENT_DESKTOP", "X-Generic");   // xdg-mime's generic code path: it reads mimeapps.list itself
+        e.insert("XDG_CURRENT_DESKTOP", "X-Generic"); // xdg-mime's generic code path: it reads mimeapps.list itself
         return e;
     }
 
-    std::string xdgMime(const std::vector<std::string> &args) const
+    std::string xdgMime(const std::vector<std::string>& args) const
     {
         base::Process::Options o;
         o.environment = xdgEnv();
@@ -52,24 +53,31 @@ class TstNativeLinux {
         return c;
     }
 
-    static Program compile(const std::string &src)
+    static Program compile(const std::string& src)
     {
         CompileOptions o;
         o.target = *Target::parse("linux-x64");
         const auto r = compileSource("native.uds", src, o);
-        if (!r.ok()) {
+
+        if (!r.ok())
+        {
             std::fprintf(stderr, "%s\n", r.diagnostics.empty() ? "" : r.diagnostics.front().toString().c_str());
             return {};
         }
+
         return *r.program;
     }
 
-    static bool write(const std::string &path, std::string_view text) { return base::Fs::writeFileAtomic(path, text); }
+    static bool write(const std::string& path, std::string_view text) { return base::Fs::writeFileAtomic(path, text); }
 
 public:
     TstNativeLinux()
     {
-        if (base::Process::findExecutable("xdg-mime").empty()) UPDRAFT_SKIP("xdg-mime (xdg-utils) is not installed");
+        if (base::Process::findExecutable("xdg-mime").empty())
+        {
+            UPDRAFT_SKIP("xdg-mime (xdg-utils) is not installed");
+        }
+
         REQUIRE(m_dir.isValid());
         home = m_dir.path();
         // the tools below run as child processes of the ops: they must see the temporary home too
@@ -81,34 +89,42 @@ public:
     {
         // an app the user had chosen before
         REQUIRE(base::Fs::makeDirs(home + "/.local/share/applications"));
-        REQUIRE(write(home + "/.local/share/applications/other-viewer.desktop",
-                      "[Desktop Entry]\nType=Application\nName=Other\nExec=true %f\nMimeType=application/x-updrafttest;\n"));
+        REQUIRE(write(
+            home + "/.local/share/applications/other-viewer.desktop",
+            "[Desktop Entry]\nType=Application\nName=Other\nExec=true %f\nMimeType=application/x-updrafttest;\n"));
         REQUIRE(base::Fs::makeDirs(home + "/.config"));
-        REQUIRE(write(home + "/.config/mimeapps.list", "[Default Applications]\napplication/x-updrafttest=other-viewer.desktop;\n"));
-        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), std::string("other-viewer.desktop"));
+        REQUIRE(write(home + "/.config/mimeapps.list",
+                      "[Default Applications]\napplication/x-updrafttest=other-viewer.desktop;\n"));
+        UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
+                        std::string("other-viewer.desktop"));
 
-        const Program p = compile("Product \"updrafttest\"\nName \"Updraft Test\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
-                                  "  CreateShortcut \"$SMPROGRAMS/Updraft Test\" \"$INSTDIR/tool\" /desc \"Test\"\n"
-                                  "  RegisterFileAssoc \".updrafttest\" \"$INSTDIR/tool\" /desc \"Updraft test file\" /default\n"
-                                  "SectionEnd\n");
+        const Program p =
+            compile("Product \"updrafttest\"\nName \"Updraft Test\"\nVersion \"1.0.0\"\nSection \"s\" S /required\n"
+                    "  CreateShortcut \"$SMPROGRAMS/Updraft Test\" \"$INSTDIR/tool\" /desc \"Test\"\n"
+                    "  RegisterFileAssoc \".updrafttest\" \"$INSTDIR/tool\" /desc \"Updraft test file\" /default\n"
+                    "SectionEnd\n");
         RunOptions o;
         o.system = system();
         o.instDir = home + "/app";
         o.backupDir = home + "/backup";
-        REQUIRE((base::Fs::makeDirs(o.instDir) && write(o.instDir + "/tool", "#!/bin/sh\n")));   // xdg-mime passes over an entry whose program isn't there
+        REQUIRE((base::Fs::makeDirs(o.instDir) &&
+                 write(o.instDir + "/tool", "#!/bin/sh\n"))); // xdg-mime passes over an entry whose program isn't there
         std::filesystem::permissions(base::Fs::path(o.instDir + "/tool"), std::filesystem::perms::owner_all);
         const RunResult r = Interpreter::run(p, o);
         REQUIRE_MESSAGE(r.ok, r.error.c_str());
         REQUIRE(test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));
-        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), std::string("updrafttest.updrafttest.desktop"));
+        UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
+                        std::string("updrafttest.updrafttest.desktop"));
         // update-mime-database ran: a file with the extension is recognised as the new type
         REQUIRE(write(home + "/sample.updrafttest", "x"));
-        UPDRAFT_COMPARE(xdgMime({"query", "filetype", home + "/sample.updrafttest"}), std::string("application/x-updrafttest"));
+        UPDRAFT_COMPARE(xdgMime({ "query", "filetype", home + "/sample.updrafttest" }),
+                        std::string("application/x-updrafttest"));
 
         o.backupDir = home + "/backup2";
         const RunResult u = Interpreter::uninstall(p, r.installLog, o);
         REQUIRE_MESSAGE(u.ok, u.error.c_str());
-        UPDRAFT_COMPARE(xdgMime({"query", "default", "application/x-updrafttest"}), std::string("other-viewer.desktop"));
+        UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
+                        std::string("other-viewer.desktop"));
         REQUIRE(!test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));
         REQUIRE(!test::File::exists(home + "/.local/share/applications/updrafttest.updrafttest.desktop"));
     }

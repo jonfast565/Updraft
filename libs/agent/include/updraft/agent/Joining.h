@@ -6,28 +6,37 @@
 #include <memory>
 #include <string>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 // Joins this machine to its fleet server with a code, and renews its key when it is due. One request at a time.
-class UPDRAFT_AGENT_EXPORT Joining {
+class UPDRAFT_AGENT_EXPORT Joining
+{
 public:
-    struct Result {
+    struct Result
+    {
         bool ok = false;
-        std::string code, message;     // of the server's answer: "code", "known", "shut-out", ...; code "" = it could not be reached
+        std::string code,
+            message; // of the server's answer: "code", "known", "shut-out", ...; code "" = it could not be reached
     };
-    using Done = std::function<void(const Result &)>;
+
+    using Done = std::function<void(const Result&)>;
 
     // `reportUrl`: report.url. The other addresses are beside it.
-    Joining(MachineIdentity &identity, std::unique_ptr<io::HttpClient> http, std::string reportUrl, std::string userAgent);
+    Joining(MachineIdentity& identity, std::unique_ptr<io::HttpClient> http, std::string reportUrl,
+            std::string userAgent);
+
     bool busy() const { return m_busy; }
-    void join(const std::string &codeText, const std::string &machine, Done done);
-    void renewIfDue(base::TimePoint now, Done done);   // `done` is called only when something was asked for
+
+    void join(const std::string& codeText, const std::string& machine, Done done);
+    void renewIfDue(base::TimePoint now, Done done); // `done` is called only when something was asked for
 
 private:
-    std::string beside(const std::string &path) const;
-    void send(const std::string &url, const base::Json &body, const std::string &authorization, std::function<bool(const base::Json &, std::string *)> take, Done done);
+    std::string beside(const std::string& path) const;
+    void send(const std::string& url, const base::Json& body, const std::string& authorization,
+              std::function<bool(const base::Json&, std::string*)> take, Done done);
 
-    MachineIdentity &m_identity;
+    MachineIdentity& m_identity;
     std::unique_ptr<io::HttpClient> m_http;
     std::string m_url, m_userAgent;
     bool m_busy = false;

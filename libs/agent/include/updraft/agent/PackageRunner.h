@@ -18,93 +18,113 @@
 #include <thread>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT PackageRunner {
+class UPDRAFT_AGENT_EXPORT PackageRunner
+{
 public:
     static constexpr std::size_t kMaxWaiting = 16;
-    struct Host {
-        std::function<void(const std::string &commandId, const ScriptChunk &)> chunk;
-        std::function<void(const std::string &commandId, const PackageJob::Result &)> result;   // final
-        std::function<void(const std::string &stateJson)> save;
-        std::function<void(const std::string &holdsJson)> saveHolds;
-        std::function<void(const std::string &level, const std::string &message)> log;
+
+    struct Host
+    {
+        std::function<void(const std::string& commandId, const ScriptChunk&)> chunk;
+        std::function<void(const std::string& commandId, const PackageJob::Result&)> result; // final
+        std::function<void(const std::string& stateJson)> save;
+        std::function<void(const std::string& holdsJson)> saveHolds;
+        std::function<void(const std::string& level, const std::string& message)> log;
         // A signed command has installed, updated or removed these; the agent's own work says so to `done`.
-        std::function<void(const fleet::Packages &, const PackageJob::Result &)> changed;
+        std::function<void(const fleet::Packages&, const PackageJob::Result&)> changed;
     };
-    struct Options {
-        std::function<bool(const std::string &name)> granted;   // whether a package may be touched at all; empty: none may
+
+    struct Options
+    {
+        std::function<bool(const std::string& name)>
+            granted; // whether a package may be touched at all; empty: none may
         AgentConfig::OsPackages config;
         AgentConfig::OsUpdates updates;
         OsUpdates::Os os = OsUpdates::here();
-        bool root = false;                                   // the agent runs as root (or SYSTEM)
-        std::vector<std::string> dirs;                       // "" = each backend's own folders; tests set it
+        bool root = false;             // the agent runs as root (or SYSTEM)
+        std::vector<std::string> dirs; // "" = each backend's own folders; tests set it
         std::size_t maxOutput = 1024 * 1024;
-        std::string holds;                                   // what saveHolds was given last
+        std::string holds; // what saveHolds was given last
     };
-    PackageRunner(io::Scheduler &scheduler, Options options, Host host);
+
+    PackageRunner(io::Scheduler& scheduler, Options options, Host host);
     ~PackageRunner();
-    PackageRunner(const PackageRunner &) = delete;
-    PackageRunner &operator=(const PackageRunner &) = delete;
+    PackageRunner(const PackageRunner&) = delete;
+    PackageRunner& operator=(const PackageRunner&) = delete;
 
     // "" or why not: packages-off, no-manager, needs-system, needs-user, not-granted, remove-off, upgrade-off,
     // os-updates-off, version, busy; for Windows' updates also windows-only, hold-off, hold-ended, hold-too-long,
     // updates-held (all are held back: release them, or name the ones to install).
     // `ownYes`: the owner's settings allow these packages themselves, no grant is asked for.
-    std::string refusal(const fleet::Packages &packages, bool ownYes = false) const;
+    std::string refusal(const fleet::Packages& packages, bool ownYes = false) const;
     // Runs it now or after the ones before it; false when refused.
-    bool start(const std::string &id, const fleet::Packages &packages);
+    bool start(const std::string& id, const fleet::Packages& packages);
+
     // The agent's own work (a package product, guest tools) in the same line: never saved, `done` gets the result.
-    struct Extras {
+    struct Extras
+    {
         bool refreshFirst = false, downgrade = false;
-        bool ownYes = false;             // the owner's settings allow these packages themselves: no grant is asked for
+        bool ownYes = false; // the owner's settings allow these packages themselves: no grant is asked for
         std::vector<std::string> healthCheck;
         int healthCheckTimeoutMs = 60000;
         // Asked when its turn comes, if it had to wait: others may have changed the same package. "" or why it doesn't run after all.
-        std::function<std::string(Extras &)> again;
+        std::function<std::string(Extras&)> again;
     };
-    using Done = std::function<void(const PackageJob::Result &)>;
-    bool submit(const std::string &label, const fleet::Packages &packages, Extras extras, Done done);
-    bool holdsLabel(const std::string &label) const;
-    bool waits(const std::string &id) const;
-    bool runs(const std::string &id) const { return m_running && m_running->id == id; }
+
+    using Done = std::function<void(const PackageJob::Result&)>;
+    bool submit(const std::string& label, const fleet::Packages& packages, Extras extras, Done done);
+    bool holdsLabel(const std::string& label) const;
+    bool waits(const std::string& id) const;
+
+    bool runs(const std::string& id) const { return m_running && m_running->id == id; }
+
     // A command still waiting: taken out of the line (reported as failed, "cancelled"), or held there and let go again.
     // A running one is not touched: a package manager stopped part-way can leave the system half changed.
-    bool remove(const std::string &id);
-    bool hold(const std::string &id, bool held);
-    bool held(const std::string &id) const;
+    bool remove(const std::string& id);
+    bool hold(const std::string& id, bool held);
+    bool held(const std::string& id) const;
     // Lifts Windows holds that are over (or that the owner no longer allows) and renews the others, which Windows forgets
     // when it gets a newer revision of an update. At most every kUpkeep.
     void upkeep(base::TimePoint now);
-    static constexpr std::chrono::hours kUpkeep{6};
-    const UpdateHolds &holds() const { return m_holds; }
+    static constexpr std::chrono::hours kUpkeep{ 6 };
+
+    const UpdateHolds& holds() const { return m_holds; }
+
     bool idle() const { return !m_running && m_waiting.empty(); }
+
     // The saved state: waiting commands run again; one that was running when the agent stopped is reported as failed
     // (interrupted): what it did is not known.
-    void resume(const std::string &stateJson);
+    void resume(const std::string& stateJson);
     // Every command id in a saved state (running or waiting), for when the owner has turned os_packages off since.
-    static void abandon(const std::string &stateJson, const std::function<void(const std::string &id)> &each);
+    static void abandon(const std::string& stateJson, const std::function<void(const std::string& id)>& each);
+
     std::optional<PackageManager::Kind> kind() const { return m_kind; }
+
     static bool isRoot();
 
 private:
-    struct Entry {
+    struct Entry
+    {
         std::string id;
         fleet::Packages packages;
         Extras extras;
-        Done done;   // set for the agent's own work
-        bool held = false;   // paused by a signed command; not saved, so a restart lets it go
+        Done done;         // set for the agent's own work
+        bool held = false; // paused by a signed command; not saved, so a restart lets it go
         bool upkeep = false;
         bool waited = false;
     };
-    std::string systemUpdateRefusal(const fleet::Packages &p) const;
-    void beginHolds(const Entry &e, PackageJob::Options *o);
-    void endHolds(const Entry &e, bool applied);
+
+    std::string systemUpdateRefusal(const fleet::Packages& p) const;
+    void beginHolds(const Entry& e, PackageJob::Options* o);
+    void endHolds(const Entry& e, bool applied);
     void runNext();
-    void onDone(const std::string &id, const PackageJob::Result &r);
+    void onDone(const std::string& id, const PackageJob::Result& r);
     void save() const;
 
-    io::Scheduler &m_scheduler;
+    io::Scheduler& m_scheduler;
     Options m_opt;
     Host m_host;
     std::optional<PackageManager::Kind> m_kind;
@@ -113,7 +133,7 @@ private:
     UpdateHolds m_holds, m_holdsBefore;
     std::optional<base::TimePoint> m_upkeptAt;
     std::thread m_worker;
-    std::atomic<bool> m_cancel{false};
+    std::atomic<bool> m_cancel{ false };
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };
 

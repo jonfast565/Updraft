@@ -12,40 +12,52 @@
 #include <string>
 #include <vector>
 
-namespace updraft::client {
+namespace updraft::client
+{
 
 // A message a publisher sent to the people at this machine, as the agent has it.
-struct UPDRAFT_CLIENT_EXPORT ReceivedMessage {
+struct UPDRAFT_CLIENT_EXPORT ReceivedMessage
+{
     std::string id, by;
     fleet::UserMessage message;
     base::TimePoint sent{};
 
-    static std::vector<ReceivedMessage> read(const base::Json &list);   // what can't be read is left out
+    static std::vector<ReceivedMessage> read(const base::Json& list); // what can't be read is left out
 };
 
 // The tray app's side of the agent's message socket (agent::MessageEndpoint). An agent whose owner has messages off has none:
 // then this only looks again now and then. Everything runs on the reactor's thread.
-class UPDRAFT_CLIENT_EXPORT MessageClient {
+class UPDRAFT_CLIENT_EXPORT MessageClient
+{
 public:
-    using Changed = std::function<void(const std::vector<ReceivedMessage> &waiting)>;
-    MessageClient(io::Reactor &reactor, const std::string &agentName);
-    MessageClient(const MessageClient &) = delete;
-    MessageClient &operator=(const MessageClient &) = delete;
+    using Changed = std::function<void(const std::vector<ReceivedMessage>& waiting)>;
+    MessageClient(io::Reactor& reactor, const std::string& agentName);
+    MessageClient(const MessageClient&) = delete;
+    MessageClient& operator=(const MessageClient&) = delete;
 
-    void onChanged(Changed f) { m_changed = std::move(f); }   // only what the agent says: not when it goes away
+    void onChanged(Changed f) { m_changed = std::move(f); } // only what the agent says: not when it goes away
+
     void setEvery(std::chrono::milliseconds every) { m_every = every; }
+
     void start();
-    void shown(const std::string &id);
+    void shown(const std::string& id);
 
 private:
     void tick();
-    void got(const base::Json &list) { if (m_changed) m_changed(ReceivedMessage::read(list)); }
+
+    void got(const base::Json& list)
+    {
+        if (m_changed)
+        {
+            m_changed(ReceivedMessage::read(list));
+        }
+    }
 
     std::string m_name;
-    io::Reactor &m_reactor;
+    io::Reactor& m_reactor;
     std::unique_ptr<ipc::AsyncClient> m_ipc;
     io::Timer m_timer;
-    std::chrono::milliseconds m_every{15000};
+    std::chrono::milliseconds m_every{ 15000 };
     Changed m_changed;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };

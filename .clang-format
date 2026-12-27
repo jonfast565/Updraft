@@ -3,6 +3,9 @@ BasedOnStyle: LLVM
 IndentWidth: 4
 AccessModifierOffset: -4
 ColumnLimit: 120
+# int* a, for C, too
+PointerAlignment: Left
+DerivePointerAlignment: false
 # Allman: every brace on a line of its own, but {} where there is nothing between them
 BreakBeforeBraces: Custom
 BraceWrapping:
@@ -32,14 +35,16 @@ AllowShortBlocksOnASingleLine: Never
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 AllowShortCaseLabelsOnASingleLine: false
-AllowShortLambdasOnASingleLine: All
+AllowShortLambdasOnASingleLine: Empty
 AllowShortEnumsOnASingleLine: true
+# { 1, 2 }: a space inside each brace
+Cpp11BracedListStyle: Block
 BreakStringLiterals: false
 ReflowComments: Never
 SortIncludes: Never
 SortUsingDeclarations: Never
 FixNamespaceComments: false
-PackConstructorInitializers: NextLine
+PackConstructorInitializers: Never
 SpaceAfterTemplateKeyword: true
 BreakTemplateDeclarations: Yes
 SeparateDefinitionBlocks: Always

@@ -17,76 +17,165 @@ using sealed_script::PageReader;
 using sealed_script::Recipients;
 using sealed_script::ScriptSealer;
 
-std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::CommandLine &p, const Server &server, std::string *why)
+std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::CommandLine& p, const Server& server,
+                                                               std::string* why)
 {
     const auto fleet = TrustOption::fleet(p, TrustOption::fromServer(server.url), why);
     const auto ring = fleet ? MachinesCommand::ringFor(p, why) : nullptr;
-    const auto list = ring ? FleetCommand::callRaw(server.url, FleetCommand::tokenFor(server.url, server.tokenFile), "GET", "/admin/enrolment", {}, why) : std::nullopt;
+    const auto list = ring ? FleetCommand::callRaw(server.url, FleetCommand::tokenFor(server.url, server.tokenFile),
+                                                   "GET", "/admin/enrolment", {}, why)
+                           : std::nullopt;
     return list ? std::optional(keys::MachineDesk(*ring, *fleet).read(*list)) : std::nullopt;
 }
 
-std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine &p, const Server &server, std::string *why)
+std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine& p, const Server& server,
+                                                      std::string* why)
 {
     auto s = std::make_shared<SealedCommand>();
     auto joined = enrolled(p, server, why);
-    const auto machines = joined ? FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.tokenFile), "GET", "/admin/machines", {}, why) : std::nullopt;
-    if (!machines) return nullptr;
+    const auto machines = joined ? FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.tokenFile),
+                                                      "GET", "/admin/machines", {}, why)
+                                 : std::nullopt;
+
+    if (!machines)
+    {
+        return nullptr;
+    }
+
     s->m_machines = (*machines)["machines"];
     s->m_enrolled = std::move(*joined);
     return s;
 }
 
-fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::string &secretKey, const Trust &trust, bool leaveOut) const
+fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::string& secretKey, const Trust& trust,
+                                        bool leaveOut) const
 {
-    if (!built.command) return built;
-    const fleet::Command &c = *built.command;
-    const Recipients to = Recipients::of(m_machines, {c.allMachines, c.hostGroups, c.machines}, m_enrolled);
+    if (!built.command)
+    {
+        return built;
+    }
+
+    const fleet::Command& c = *built.command;
+    const Recipients to = Recipients::of(m_machines, { c.allMachines, c.hostGroups, c.machines }, m_enrolled);
     std::string why = to.problem(leaveOut);
-    if (!why.empty() && !leaveOut && !to.ready.empty() && to.left() > 0) why += " Vouch for it (updraftctl fleet vouch), or send it without " + std::string(to.left() == 1 ? "that one" : "those") + ": --leave-out";
-    if (!why.empty()) return {std::nullopt, why};
-    for (const auto *left : {&to.open, &to.out, &to.broken, &to.renamed}) for (const std::string &name : *left) std::cerr << "left out: " << name << "\n";
-    return ScriptSealer::seal(c, to.keys(), c.needsTwo ? ScriptSealer::approvers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
+
+    if (!why.empty() && !leaveOut && !to.ready.empty() && to.left() > 0)
+    {
+        why += " Vouch for it (updraftctl fleet vouch), or send it without " +
+               std::string(to.left() == 1 ? "that one" : "those") + ": --leave-out";
+    }
+
+    if (!why.empty())
+    {
+        return { std::nullopt, why };
+    }
+
+    for (const auto* left : { &to.open, &to.out, &to.broken, &to.renamed })
+    {
+        for (const std::string& name : *left)
+        {
+            std::cerr << "left out: " << name << "\n";
+        }
+    }
+
+    return ScriptSealer::seal(
+        c, to.keys(), c.needsTwo ? ScriptSealer::approvers(trust, base::Time::now()) : std::vector<std::string>(),
+        secretKey);
 }
 
-bool SealedCommand::agreed(const fleet::CommandTarget &target, bool leaveOut) const
+bool SealedCommand::agreed(const fleet::CommandTarget& target, bool leaveOut) const
 {
-    if (!target.all && target.groups.empty()) return true;
+    if (!target.all && target.groups.empty())
+    {
+        return true;
+    }
+
     const Recipients to = Recipients::of(m_machines, target, m_enrolled);
-    if (!to.problem(leaveOut).empty()) return true;      // seal() refuses, and says why
+
+    if (!to.problem(leaveOut).empty())
+    {
+        return true; // seal() refuses, and says why
+    }
+
     std::cerr << "The script goes to:\n";
-    for (const auto &m : to.ready) std::cerr << "  " << ApproverLabel::revealed(m.id) << "  " << ApproverLabel::revealed(m.name) << "\n";
-    return Question::yes("Approve it for " + std::string(to.ready.size() == 1 ? "this machine" : "these " + std::to_string(to.ready.size()) + " machines") + "?");
+
+    for (const auto& m : to.ready)
+    {
+        std::cerr << "  " << ApproverLabel::revealed(m.id) << "  " << ApproverLabel::revealed(m.name) << "\n";
+    }
+
+    return Question::yes(
+        "Approve it for " +
+        std::string(to.ready.size() == 1 ? "this machine" : "these " + std::to_string(to.ready.size()) + " machines") +
+        "?");
 }
 
-std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine &p, const Server &server, const std::string &machine)
+std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, const Server& server,
+                                                    const std::string& machine)
 {
     std::string why;
     const auto all = enrolled(p, server, &why);
-    if (!all) return {};
-    const auto it = std::find_if(all->begin(), all->end(), [&](const auto &m) { return m.machine == machine; });
+
+    if (!all)
+    {
+        return {};
+    }
+
+    const auto it = std::find_if(all->begin(), all->end(),
+                                 [&](const auto& m)
+                                 {
+                                     return m.machine == machine;
+                                 });
     return it == all->end() ? std::vector<std::string>() : it->keys;
 }
 
-std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, const Server &server, std::string *why)
+std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, const Server& server, std::string* why)
 {
     const auto known = std::make_shared<std::map<std::string, std::vector<std::string>>>();
-    auto reader = std::make_shared<PageReader>([known, p, server](const std::string &machine) {   // asked for when the first piece is here
-        const auto it = known->find(machine);
-        return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
-    });
-    reader->setTrust([p, server, found = std::make_shared<std::optional<Trust>>()] {   // asked for when that decides how output is read
-        std::string missing;
-        if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing))) {
-            std::cerr << "note: it can't be told who approved this: " << missing << "\n";
-            *found = Trust();
-        }
-        return **found;
-    });
-    if (!keys::ApprovalKey::available(p.value("key"))) return reader;   // without one it says so when there is output
+    auto reader = std::make_shared<PageReader>(
+        [known, p, server](const std::string& machine)
+        {
+            // asked for when the first piece is here
+            const auto it = known->find(machine);
+            return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
+        });
+    reader->setTrust(
+        [p, server, found = std::make_shared<std::optional<Trust>>()]
+        {
+            // asked for when that decides how output is read
+            std::string missing;
+            if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing)))
+            {
+                std::cerr << "note: it can't be told who approved this: " << missing << "\n";
+                *found = Trust();
+            }
+
+            return **found;
+        });
+
+    if (!keys::ApprovalKey::available(p.value("key")))
+    {
+        return reader; // without one it says so when there is output
+    }
+
     std::string problem;
     const auto opening = keys::ApprovalKey::opening(p.value("key"), &problem);
-    if (opening.empty() && p.isSet("key")) { *why = problem; return nullptr; }
-    if (!problem.empty()) std::cerr << "note: " << problem << "\n";   // a saved key that is not to be had: only a script's output needs it
-    for (const std::string &key : opening) reader->addKey(key);
+
+    if (opening.empty() && p.isSet("key"))
+    {
+        *why = problem;
+        return nullptr;
+    }
+
+    if (!problem.empty())
+    {
+        std::cerr << "note: " << problem << "\n"; // a saved key that is not to be had: only a script's output needs it
+    }
+
+    for (const std::string& key : opening)
+    {
+        reader->addKey(key);
+    }
+
     return reader;
 }

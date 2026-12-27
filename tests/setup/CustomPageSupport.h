@@ -8,9 +8,8 @@
 #include <string>
 #include <vector>
 
-
 // A tiny installer with one custom page, built from source text, shared by the setup suites.
-inline const char *customPageScript()
+inline const char* customPageScript()
 {
     return R"(Product "cp"
 Name "Custom pages"
@@ -35,7 +34,7 @@ SectionEnd
 )";
 }
 
-inline const char *langStringScript()
+inline const char* langStringScript()
 {
     return R"UDS(Product "ls"
 Name "Lang"
@@ -60,40 +59,58 @@ inline std::string hostTargetId()
 #endif
 }
 
-inline bool buildScriptPackage(const std::string &source, const std::string &outPath, std::string *why, const std::string &payloadDir = std::string(),
-                               const std::string &target = std::string())
+inline bool buildScriptPackage(const std::string& source, const std::string& outPath, std::string* why,
+                               const std::string& payloadDir = std::string(), const std::string& target = std::string())
 {
     using namespace updraft;
     uds::CompileOptions co;
     co.target = *uds::Target::parse(target.empty() ? hostTargetId() : target);
     co.payloadDir = payloadDir;
     const auto r = uds::compileSource("cp.uds", source, co);
-    if (!r.ok()) {
+
+    if (!r.ok())
+    {
         std::string l;
-        for (const auto &d : r.diagnostics) l += (l.empty() ? "" : "\n") + d.toString();
+
+        for (const auto& d : r.diagnostics)
+        {
+            l += (l.empty() ? "" : "\n") + d.toString();
+        }
+
         *why = l;
         return false;
     }
-    pkg::PackageInfo info{1, r.program->product, r.program->version, co.target.id()};
+
+    pkg::PackageInfo info{ 1, r.program->product, r.program->version, co.target.id() };
     const auto b = pkg::Package::build((outPath), info, r.program->dump(), {}, (payloadDir));
-    if (!b) { *why = b.error().message; return false; }
+    if (!b)
+    {
+        *why = b.error().message;
+        return false;
+    }
+
     return true;
 }
 
 // Compile `source` and return all diagnostics as one string ("" when it compiles).
-inline std::string compileDiagnostics(const std::string &source)
+inline std::string compileDiagnostics(const std::string& source)
 {
     using namespace updraft;
     uds::CompileOptions co;
     co.target = *uds::Target::parse(hostTargetId());
     const auto r = uds::compileSource("t.uds", source, co);
     std::vector<std::string> l;
-    for (const auto &d : r.diagnostics) ::updraft::test::ListOps::append(l, {d.toString()});
+
+    for (const auto& d : r.diagnostics)
+    {
+        ::updraft::test::ListOps::append(l, { d.toString() });
+    }
+
     return ::updraft::base::Text::join(l, std::string(1, '\n'));
 }
 
 // LangStrings used as UI text, and a file the test can lock: the run replaces it, which needs a restart to clean up.
-inline const char *langPageScript()
+inline const char* langPageScript()
 {
     return R"UDS(Product "lp"
 Name "LangPage"
@@ -116,7 +133,7 @@ SectionEnd
 }
 
 // A page whose validate function cross-checks two fields; the dotted page id exercises /PAGE parsing.
-inline const char *validatePageScript()
+inline const char* validatePageScript()
 {
     return R"UDS(Product "vp"
 Name "Validate"
@@ -147,4 +164,3 @@ Section "Main"
 SectionEnd
 )UDS";
 }
-

@@ -6,32 +6,36 @@
 #include <optional>
 #include <string>
 
-namespace updraft::packager {
+namespace updraft::packager
+{
 
 // Works out what a file or folder is. It opens what holds something else (an archive, a disk image) and goes on with that. No
 // program or script of it is started.
-class UPDRAFT_PACKAGER_EXPORT Recognizer {
+class UPDRAFT_PACKAGER_EXPORT Recognizer
+{
 public:
-    explicit Recognizer(std::function<bool()> cancelled = {}) : m_cancelled(std::move(cancelled)) {}
+    explicit Recognizer(std::function<bool()> cancelled = {})
+        : m_cancelled(std::move(cancelled))
+    {}
 
     // Nothing, and why in a sentence, when it cannot be packaged at all.
-    std::optional<Finding> look(const std::string &path, std::string *why) const;
+    std::optional<Finding> look(const std::string& path, std::string* why) const;
 
 private:
-    std::optional<Finding> lookAt(const std::string &path, int depth, std::string *why) const;
-    std::optional<Finding> file(const std::string &path, int depth, std::string *why) const;
-    std::optional<Finding> folder(const std::string &path, std::string *why) const;
-    std::optional<Finding> archive(const std::string &path, int depth, std::string *why) const;
-    std::optional<Finding> diskImage(const std::string &path, int depth, std::string *why) const;
-    std::optional<Finding> application(const std::string &path, std::string *why) const;
-    std::optional<Finding> updraftPackage(const std::string &path, std::string *why) const;
-    static Finding installer(const std::string &path, InstallerSpec::Type type);
-    static std::optional<Finding> program(const std::string &path);
-    static std::optional<Finding> byEnding(const std::string &path, const std::string &ending);
+    std::optional<Finding> lookAt(const std::string& path, int depth, std::string* why) const;
+    std::optional<Finding> file(const std::string& path, int depth, std::string* why) const;
+    std::optional<Finding> folder(const std::string& path, std::string* why) const;
+    std::optional<Finding> archive(const std::string& path, int depth, std::string* why) const;
+    std::optional<Finding> diskImage(const std::string& path, int depth, std::string* why) const;
+    std::optional<Finding> application(const std::string& path, std::string* why) const;
+    std::optional<Finding> updraftPackage(const std::string& path, std::string* why) const;
+    static Finding installer(const std::string& path, InstallerSpec::Type type);
+    static std::optional<Finding> program(const std::string& path);
+    static std::optional<Finding> byEnding(const std::string& path, const std::string& ending);
 
-    static Finding named(Finding::Kind kind, const std::string &what, const std::string &path);
-    static void describeApplication(Finding *f, const std::string &app);
-    static std::vector<std::string> startersIn(const std::string &folder);
+    static Finding named(Finding::Kind kind, const std::string& what, const std::string& path);
+    static void describeApplication(Finding* f, const std::string& app);
+    static std::vector<std::string> startersIn(const std::string& folder);
 
     std::function<bool()> m_cancelled;
 };

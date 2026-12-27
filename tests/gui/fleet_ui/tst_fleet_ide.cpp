@@ -8,7 +8,8 @@
 
 using namespace updraft;
 
-class TstFleetIde {
+class TstFleetIde
+{
 public:
     void itOpensFromTheSoftwarePage()
     {
@@ -21,10 +22,11 @@ public:
         console.show();
         console.desk()->setPlace(fleet_ui::ConsoleDesk::Software);
         test::QuickLook::settle();
-        REQUIRE(!test::QuickLook::item(console.window(), "noSoftware"));   // it says to sign in instead
+        REQUIRE(!test::QuickLook::item(console.window(), "noSoftware")); // it says to sign in instead
         test::QuickLook::snapBoth(console.window(), "software-3-signed-out");
-        REQUIRE(test::QuickLook::click(console.window(), "openIde"));   // without a server, too; the Mac's menu does the same
-        ide_ui::IdeWindow *ide = console.openIde();
+        REQUIRE(
+            test::QuickLook::click(console.window(), "openIde")); // without a server, too; the Mac's menu does the same
+        ide_ui::IdeWindow* ide = console.openIde();
         REQUIRE(ide->window()->isVisible());
         ide->desk()->text()->setText("Product \"mine\"\n");
         ide->window()->close();
@@ -41,33 +43,35 @@ public:
         using quick_style::WindowPlace;
         QTemporaryDir dir;
         QSettings settings(dir.filePath("s.ini"), QSettings::IniFormat);
-        const QRect place(140, 150, 700, 500);   // well below a Mac's menu bar
-        const auto open = [&] {
+        const QRect place(140, 150, 700, 500); // well below a Mac's menu bar
+        const auto open = [&]
+        {
             auto w = std::make_unique<QWindow>();
             w->resize(300, 200);
             WindowPlace::keep(&settings, "windows/one", *w);
             WindowPlace::bring(*w);
             return w;
         };
+
         auto first = open();
         UPDRAFT_COMPARE(first->size(), QSize(300, 200));
         first->setGeometry(place);
         first->close();
         first = open();
         UPDRAFT_COMPARE(first->geometry(), place);
-        const auto second = open();                                       // not right on top of the first
+        const auto second = open(); // not right on top of the first
         UPDRAFT_COMPARE(second->size(), place.size());
         REQUIRE(second->position() != first->position());
         second->close();
         first->setGeometry(place);
         first->showMaximized();
-        WindowPlace::bring(*first);                                       // a click on the tray does not make it small
+        WindowPlace::bring(*first); // a click on the tray does not make it small
         REQUIRE(first->windowStates().testFlag(Qt::WindowMaximized));
         first->close();
         first = open();
         REQUIRE(first->windowStates().testFlag(Qt::WindowMaximized));
         first->close();
-        settings.setValue("windows/one", QRect(90000, 90000, 700, 500));  // on a screen that is gone
+        settings.setValue("windows/one", QRect(90000, 90000, 700, 500)); // on a screen that is gone
         settings.setValue("windows/one-maximized", false);
         first = open();
         UPDRAFT_COMPARE(first->size(), QSize(300, 200));

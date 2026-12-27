@@ -3,19 +3,44 @@
 #include <algorithm>
 #include <utility>
 
-namespace updraft::desk_net {
+namespace updraft::desk_net
+{
 
 using live::Parcel;
 using live::Transport;
 using std::chrono::milliseconds;
 
-RequestLink::RequestLink(io::EventLoop &loop, io::HttpClient &http, Options o, Events e)
-    : m_loop(loop), m_http(http), m_opt(std::move(o)), m_events(std::move(e)), m_silence(loop), m_again(loop), m_pumpAgain(loop), m_ack(loop)
+RequestLink::RequestLink(io::EventLoop& loop, io::HttpClient& http, Options o, Events e)
+    : m_loop(loop),
+      m_http(http),
+      m_opt(std::move(o)),
+      m_events(std::move(e)),
+      m_silence(loop),
+      m_again(loop),
+      m_pumpAgain(loop),
+      m_ack(loop)
 {
-    m_silence.setCallback([this] { silent(); });
-    m_again.setCallback([this] { ask(); });
-    m_pumpAgain.setCallback([this] { pump(); });
-    m_ack.setCallback([this] { m_ackDue = true; pump(); });
+    m_silence.setCallback(
+        [this]
+        {
+            silent();
+        });
+    m_again.setCallback(
+        [this]
+        {
+            ask();
+        });
+    m_pumpAgain.setCallback(
+        [this]
+        {
+            pump();
+        });
+    m_ack.setCallback(
+        [this]
+        {
+            m_ackDue = true;
+            pump();
+        });
     m_ack.setRepeating(true);
 }
 
@@ -26,9 +51,10 @@ RequestLink::~RequestLink()
 }
 
 // A call may be dropped inside one of its own handlers: it goes afterwards.
-void RequestLink::drop(Call *call)
+void RequestLink::drop(Call* call)
 {
-    if (const auto c = std::exchange(*call, nullptr)) {
+    if (const auto c = std::exchange(*call, nullptr))
+    {
         c->abort();
         m_loop.post([c] {});
     }
@@ -41,7 +67,7 @@ void RequestLink::open(Transport t)
     m_silence.start(m_opt.greeting);
 }
 
-io::HttpRequest RequestLink::request(bool stream, const Parcel &p) const
+io::HttpRequest RequestLink::request(bool stream, const Parcel& p) const
 {
     io::HttpRequest r;
     r.method = "POST";
@@ -60,7 +86,11 @@ io::HttpRequest RequestLink::request(bool stream, const Parcel &p) const
 
 void RequestLink::ask()
 {
-    if (m_over) return;
+    if (m_over)
+    {
+        return;
+    }
+
     drop(&m_downCall);
     const bool stream = m_transport == Transport::Events;
     Parcel p;
@@ -69,72 +99,152 @@ void RequestLink::ask()
     const auto answer = m_down = std::make_shared<Answer>(2 * Parcel::kMaxText);
     const std::weak_ptr<Answer> mine = answer;
     io::HttpClient::Handlers h;
-    h.onResponse = [mine](const io::HttpResponse &r) { if (const auto a = mine.lock()) a->status = r.status; return true; };
-    h.onData = [this, mine, stream](std::string_view chunk) {
+    h.onResponse = [mine](const io::HttpResponse& r)
+    {
+        if (const auto a = mine.lock())
+        {
+            a->status = r.status;
+        }
+
+        return true;
+    };
+
+    h.onData = [this, mine, stream](std::string_view chunk)
+    {
         const auto a = mine.lock();
-        if (!a) return false;
-        if (!stream || a->status != 200) {
+
+        if (!a)
+        {
+            return false;
+        }
+
+        if (!stream || a->status != 200)
+        {
             a->body.append(chunk);
             return a->body.size() <= Parcel::kMaxText;
         }
+
         std::vector<std::string> events;
         const bool ok = a->events.feed(chunk, &events);
-        if (m_open) m_silence.start(kQuiet);                 // a beat is a sign of life too
-        for (const std::string &e : events) if (!mine.expired()) heard(e);
+
+        if (m_open)
+        {
+            m_silence.start(kQuiet); // a beat is a sign of life too
+        }
+
+        for (const std::string& e : events)
+        {
+            if (!mine.expired())
+            {
+                heard(e);
+            }
+        }
+
         return ok;
     };
-    h.onDone = [this, mine](const base::Error *e) {
+
+    h.onDone = [this, mine](const base::Error* e)
+    {
         const auto a = mine.lock();
-        if (a) asked(m_downCall && m_downCall->insecure() ? kInsecure : e && a->status == 200 ? 0 : a->status, a->body);
+        if (a)
+        {
+            asked(m_downCall && m_downCall->insecure() ? kInsecure : e && a->status == 200 ? 0 : a->status, a->body);
+        }
     };
+
     m_downCall = m_http.send(request(stream, p), std::move(h));
 }
 
-void RequestLink::asked(int status, const std::string &body)
+void RequestLink::asked(int status, const std::string& body)
 {
     const bool stream = m_transport == Transport::Events;
     m_down.reset();
-    if (!stream && status == 200) {
+
+    if (!stream && status == 200)
+    {
         const std::weak_ptr<int> alive = m_alive;
         heard(body);
-        if (!alive.expired() && !m_over && !m_down) ask();
+
+        if (!alive.expired() && !m_over && !m_down)
+        {
+            ask();
+        }
+
         return;
     }
-    if (finalStatus(status) || !m_open) return over(status);
+
+    if (finalStatus(status) || !m_open)
+    {
+        return over(status);
+    }
+
     m_again.start(pause());
 }
 
-void RequestLink::heard(const std::string &text)
+void RequestLink::heard(const std::string& text)
 {
     auto p = Parcel::parse(text);
-    if (!p || !p->carries || p->from > m_got) return m_open ? m_again.start(pause()) : over(0);   // not from the relay, or some are missing
+
+    if (!p || !p->carries || p->from > m_got)
+    {
+        return m_open ? m_again.start(pause()) : over(0); // not from the relay, or some are missing
+    }
+
     m_failures = 0;
     const std::weak_ptr<int> alive = m_alive;
-    if (!std::exchange(m_open, true)) {
+
+    if (!std::exchange(m_open, true))
+    {
         m_silence.stop();
-        if (m_transport == Transport::Events) {
+
+        if (m_transport == Transport::Events)
+        {
             m_silence.start(kQuiet);
-            m_ack.start(kAckEvery);                          // also how the relay knows that this side is there
+            m_ack.start(kAckEvery); // also how the relay knows that this side is there
         }
+
         m_events.opened();
-        if (alive.expired()) return;
+
+        if (alive.expired())
+        {
+            return;
+        }
     }
+
     const auto had = std::size_t(std::min<std::uint64_t>(m_got - p->from, p->messages.size()));
-    for (std::size_t i = had; i < p->messages.size(); ++i) {
+    for (std::size_t i = had; i < p->messages.size(); ++i)
+    {
         ++m_got;
         m_unsaid += p->messages[i].size();
         m_events.received(std::move(p->messages[i]));
-        if (alive.expired() || m_over) return;
+
+        if (alive.expired() || m_over)
+        {
+            return;
+        }
     }
-    if (!p->over.empty()) return over(0);
-    if (m_transport == Transport::Events && m_unsaid >= kAckAfter) m_ackDue = true;
+
+    if (!p->over.empty())
+    {
+        return over(0);
+    }
+
+    if (m_transport == Transport::Events && m_unsaid >= kAckAfter)
+    {
+        m_ackDue = true;
+    }
+
     pump();
 }
 
 // Before the first word: something on the way holds events back until the answer ends. Later: the same has begun.
 void RequestLink::silent()
 {
-    if (!m_open) return over(0);
+    if (!m_open)
+    {
+        return over(0);
+    }
+
     m_ack.stop();
     m_transport = Transport::Poll;
     ask();
@@ -151,8 +261,13 @@ void RequestLink::send(std::string message)
 void RequestLink::sayGoodbye()
 {
     m_bye = true;
-    if (!m_open || m_over) return m_events.said();
-    m_up.reset();                                            // the relay may hold it; the goodbye has its messages again
+
+    if (!m_open || m_over)
+    {
+        return m_events.said();
+    }
+
+    m_up.reset(); // the relay may hold it; the goodbye has its messages again
     drop(&m_upCall);
     m_pumpAgain.stop();
     pump();
@@ -164,82 +279,179 @@ Parcel RequestLink::load() const
     p.from = m_sent;
     p.ack = m_got;
     p.carries = true;
+
     std::size_t size = 0;
-    for (const std::string &m : m_out) {
+    for (const std::string& m : m_out)
+    {
         size += m.size();
-        if ((!p.messages.empty() && size > Parcel::kBatch) || p.messages.size() >= Parcel::kMaxMessages) break;
+
+        if ((!p.messages.empty() && size > Parcel::kBatch) || p.messages.size() >= Parcel::kMaxMessages)
+        {
+            break;
+        }
+
         p.messages.push_back(m);
     }
-    if (m_bye && p.messages.size() == m_out.size()) p.over = "bye";
+
+    if (m_bye && p.messages.size() == m_out.size())
+    {
+        p.over = "bye";
+    }
+
     return p;
 }
 
 // One request at a time; what comes meanwhile goes with the next.
 void RequestLink::pump()
 {
-    if (!m_open || m_over || m_up || m_pumpAgain.isActive() || (m_out.empty() && !m_ackDue && !m_bye)) return;
+    if (!m_open || m_over || m_up || m_pumpAgain.isActive() || (m_out.empty() && !m_ackDue && !m_bye))
+    {
+        return;
+    }
+
     m_ackDue = false;
     m_unsaid = 0;
     m_pumpedAt = Clock::now();
     const auto answer = m_up = std::make_shared<Answer>(0);
     const std::weak_ptr<Answer> mine = answer;
     io::HttpClient::Handlers h;
-    h.onResponse = [mine](const io::HttpResponse &r) { if (const auto a = mine.lock()) a->status = r.status; return true; };
-    h.onData = [mine](std::string_view chunk) {
+    h.onResponse = [mine](const io::HttpResponse& r)
+    {
+        if (const auto a = mine.lock())
+        {
+            a->status = r.status;
+        }
+
+        return true;
+    };
+
+    h.onData = [mine](std::string_view chunk)
+    {
         const auto a = mine.lock();
-        if (a) a->body.append(chunk);
+
+        if (a)
+        {
+            a->body.append(chunk);
+        }
+
         return a && a->body.size() <= 64 * 1024;
     };
-    h.onDone = [this, mine](const base::Error *e) {
+
+    h.onDone = [this, mine](const base::Error* e)
+    {
         const auto a = mine.lock();
-        if (a) pumped(e && a->status == 200 ? 0 : a->status, a->body);
+        if (a)
+        {
+            pumped(e && a->status == 200 ? 0 : a->status, a->body);
+        }
     };
+
     m_upCall = m_http.send(request(false, load()), std::move(h));
 }
 
-void RequestLink::pumped(int status, const std::string &body)
+void RequestLink::pumped(int status, const std::string& body)
 {
     m_up.reset();
     const auto p = status == 200 ? Parcel::parse(body) : std::nullopt;
-    if (m_bye && (p || finalStatus(status)) && (!p || p->ack >= m_sent + m_out.size())) return m_events.said();
-    if (finalStatus(status)) return over(status);
-    if (!p || p->ack < m_sent || p->ack > m_sent + m_out.size()) return m_pumpAgain.start(pause());
+
+    if (m_bye && (p || finalStatus(status)) && (!p || p->ack >= m_sent + m_out.size()))
+    {
+        return m_events.said();
+    }
+
+    if (finalStatus(status))
+    {
+        return over(status);
+    }
+
+    if (!p || p->ack < m_sent || p->ack > m_sent + m_out.size())
+    {
+        return m_pumpAgain.start(pause());
+    }
+
     m_failures = 0;
     const bool none = p->ack == m_sent && !m_out.empty();
     std::size_t bytes = 0;
-    for (; m_sent < p->ack; ++m_sent) {
+
+    for (; m_sent < p->ack; ++m_sent)
+    {
         bytes += m_out.front().size();
         m_out.pop_front();
     }
+
     const std::weak_ptr<int> alive = m_alive;
-    if (bytes > 0) m_events.confirmed(bytes);
-    if (alive.expired()) return;
+
+    if (bytes > 0)
+    {
+        m_events.confirmed(bytes);
+    }
+
+    if (alive.expired())
+    {
+        return;
+    }
+
     // The other side is not there or full: the relay held this for a while. If it did not, this does.
-    if (none && Clock::now() - m_pumpedAt < milliseconds(500)) return m_pumpAgain.start(milliseconds(500));
+    if (none && Clock::now() - m_pumpedAt < milliseconds(500))
+    {
+        return m_pumpAgain.start(milliseconds(500));
+    }
+
     pump();
 }
 
 // ---------- the end
 
 // The relay's own no. Anything else may be the network's, and is tried again.
-bool RequestLink::finalStatus(int status) { return status == 400 || status == 401 || status == 404 || status == 409; }
+bool RequestLink::finalStatus(int status)
+{
+    return status == 400 || status == 401 || status == 404 || status == 409;
+}
 
 milliseconds RequestLink::pause()
 {
-    if (m_failures == 0) m_failing = Clock::now();
-    if (Clock::now() - m_failing > kLost) m_loop.post([this, alive = std::weak_ptr<int>(m_alive)] { if (!alive.expired()) over(0); });
+    if (m_failures == 0)
+    {
+        m_failing = Clock::now();
+    }
+
+    if (Clock::now() - m_failing > kLost)
+    {
+        m_loop.post(
+            [this, alive = std::weak_ptr<int>(m_alive)]
+            {
+                if (!alive.expired())
+                {
+                    over(0);
+                }
+            });
+    }
+
     return milliseconds(std::min(200 << std::min(m_failures++, 4), 1500));
 }
 
 void RequestLink::over(int status)
 {
-    if (std::exchange(m_over, true)) return;
+    if (std::exchange(m_over, true))
+    {
+        return;
+    }
+
     m_down.reset();
     m_up.reset();
     drop(&m_downCall);
     drop(&m_upCall);
-    for (io::Timer *t : {&m_silence, &m_again, &m_pumpAgain, &m_ack}) t->stop();
-    if (m_bye) return m_events.said();
+
+    for (io::Timer* t : { &m_silence, &m_again, &m_pumpAgain, &m_ack })
+    {
+        t->stop();
+    }
+
+    if (m_bye)
+    {
+        return m_events.said();
+    }
+
     m_events.closed(status);
 }
 

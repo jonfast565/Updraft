@@ -17,93 +17,232 @@ using namespace updraft;
 using base::Json;
 using base::Text;
 
-class TstRealSystem {
-    struct Machine : test::OrdersBench {
+class TstRealSystem
+{
+    struct Machine : test::OrdersBench
+    {
         const std::string ssh;
         std::shared_future<base::Process::Outcome> agent;
-        explicit Machine(const char *how) : ssh(how) {}
-        ~Machine() { sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd; sudo systemctl disable --now trialway; sudo rm -f /etc/systemd/system/trialway.service"); }
-        static base::Process::Outcome run(const std::string &line, int timeoutMs)
+
+        explicit Machine(const char* how)
+            : ssh(how)
+        {}
+
+        ~Machine()
+        {
+            sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd; sudo systemctl disable --now trialway; sudo rm -f /etc/systemd/system/trialway.service");
+        }
+
+        static base::Process::Outcome run(const std::string& line, int timeoutMs)
         {
             base::Process::Options o;
             o.timeoutMs = timeoutMs;
             o.captureStderr = true;
-            return base::Process::run("/bin/sh", {"-c", line}, o);
+            return base::Process::run("/bin/sh", { "-c", line }, o);
         }
+
         std::string newCode()
         {
             const auto c = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), sam);
-            const auto a = post("/admin/enrolment/codes", Json().set("hash", c.hash()).set("uses", 1).set("until", base::Time::toIso(base::Time::now() + std::chrono::hours(24))));
+            const auto a = post("/admin/enrolment/codes",
+                                Json()
+                                    .set("hash", c.hash())
+                                    .set("uses", 1)
+                                    .set("until", base::Time::toIso(base::Time::now() + std::chrono::hours(24))));
             REQUIRE_MESSAGE(a.status == 200, a.text);
             return c.text();
         }
-        std::string sh(const std::string &line) const { return Text::trimmed(run(ssh + " '" + line + "'", 30000).output); }
+
+        std::string sh(const std::string& line) const
+        {
+            return Text::trimmed(run(ssh + " '" + line + "'", 30000).output);
+        }
+
         // The agent reaches the server over a small service of that machine, so a setting can cut it off. Something starts the agent again, as systemd would.
         void join()
         {
             const std::string port = std::to_string(s->server().port());
-            const std::string relay = "import socket,threading\ndef go(a,b):\n  try:\n    while 1:\n      d=a.recv(65536)\n      if not d: break\n      b.sendall(d)\n  except OSError: pass\n  a.close(); b.close()\n"
-                "l=socket.create_server((\"127.0.0.1\",8500))\nwhile 1:\n  a,_=l.accept()\n  try: b=socket.create_connection((\"127.0.0.1\"," + port + "))\n  except OSError: a.close(); continue\n"
+            const std::string relay =
+                "import socket,threading\ndef go(a,b):\n  try:\n    while 1:\n      d=a.recv(65536)\n      if not d: break\n      b.sendall(d)\n  except OSError: pass\n  a.close(); b.close()\n"
+                "l=socket.create_server((\"127.0.0.1\",8500))\nwhile 1:\n  a,_=l.accept()\n  try: b=socket.create_connection((\"127.0.0.1\"," +
+                port +
+                "))\n  except OSError: a.close(); continue\n"
                 "  threading.Thread(target=go,args=(a,b),daemon=True).start(); threading.Thread(target=go,args=(b,a),daemon=True).start()\n";
             const std::string url = "http://127.0.0.1:8500";
-            Json config = Json().set("root_certificate", base::Crypto::toBase64(fleet.root.front().der())).set("source", Json().set("kind", "https").set("url", url + "/updates")).set("state_dir", "/var/lib/realtrial/state")
-                              .set("report", Json().set("url", url + "/v1/report").set("telemetry", true).set("commands", true)).set("enrol_code", newCode());
-            const auto put = [](const std::string &text, const std::string &file) { return "echo " + base::Crypto::toBase64(text) + " | base64 -d | sudo tee " + file + " >/dev/null; "; };
-            sh("sudo pkill -x updraftd; sudo rm -rf /var/lib/realtrial; sudo mkdir -p /var/lib/realtrial/state; echo old | sudo tee /etc/realtrial.txt; " + put(relay, "/var/lib/realtrial/way.py") + put(config.dump(), "/var/lib/realtrial/agent.json")
-               + put("[Service]\nExecStart=/usr/bin/python3 /var/lib/realtrial/way.py\n[Install]\nWantedBy=multi-user.target\n", "/etc/systemd/system/trialway.service") + "sudo systemctl daemon-reload; sudo systemctl enable trialway; sudo systemctl restart trialway; sleep 1");
-            const std::string loop = "while [ ! -e /var/lib/realtrial/stop ]; do $HOME/b/apps/updraftd/updraftd --foreground --config /var/lib/realtrial/agent.json; sleep 1; done";
-            agent = std::async(std::launch::async, [ssh = ssh, port, loop] { return run(ssh + " -R " + port + ":127.0.0.1:" + port + " 'sudo sh -c \"" + loop + "\" 2>&1'", 600000); }).share();
+            Json config =
+                Json()
+                    .set("root_certificate", base::Crypto::toBase64(fleet.root.front().der()))
+                    .set("source", Json().set("kind", "https").set("url", url + "/updates"))
+                    .set("state_dir", "/var/lib/realtrial/state")
+                    .set("report", Json().set("url", url + "/v1/report").set("telemetry", true).set("commands", true))
+                    .set("enrol_code", newCode());
+            const auto put = [](const std::string& text, const std::string& file)
+            {
+                return "echo " + base::Crypto::toBase64(text) + " | base64 -d | sudo tee " + file + " >/dev/null; ";
+            };
+
+            sh("sudo pkill -x updraftd; sudo rm -rf /var/lib/realtrial; sudo mkdir -p /var/lib/realtrial/state; echo old | sudo tee /etc/realtrial.txt; " +
+               put(relay, "/var/lib/realtrial/way.py") + put(config.dump(), "/var/lib/realtrial/agent.json") +
+               put("[Service]\nExecStart=/usr/bin/python3 /var/lib/realtrial/way.py\n[Install]\nWantedBy=multi-user.target\n",
+                   "/etc/systemd/system/trialway.service") +
+               "sudo systemctl daemon-reload; sudo systemctl enable trialway; sudo systemctl restart trialway; sleep 1");
+            const std::string loop =
+                "while [ ! -e /var/lib/realtrial/stop ]; do $HOME/b/apps/updraftd/updraftd --foreground --config /var/lib/realtrial/agent.json; sleep 1; done";
+            agent = std::async(std::launch::async,
+                               [ssh = ssh, port, loop]
+                               {
+                                   return run(ssh + " -R " + port + ":127.0.0.1:" + port + " 'sudo sh -c \"" + loop +
+                                                  "\" 2>&1'",
+                                              600000);
+                               })
+                        .share();
         }
-        std::string how(const std::string &id) { return s->call("GET", "/admin/machines/" + machine, admin).body["system"][id].dump(); }
-        std::string changes() { return s->call("GET", "/admin/changes?machine=" + machine, admin).body.dump(); }
-        void again() const { sh("sudo pkill -x updraftd"); }
-        static bool comes(const std::function<bool()> &f, int seconds)
+
+        std::string how(const std::string& id)
         {
-            for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds); std::chrono::steady_clock::now() < end; std::this_thread::sleep_for(std::chrono::milliseconds(300))) if (f()) return true;
+            return s->call("GET", "/admin/machines/" + machine, admin).body["system"][id].dump();
+        }
+
+        std::string changes() { return s->call("GET", "/admin/changes?machine=" + machine, admin).body.dump(); }
+
+        void again() const { sh("sudo pkill -x updraftd"); }
+
+        static bool comes(const std::function<bool()>& f, int seconds)
+        {
+            for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+                 std::chrono::steady_clock::now() < end; std::this_thread::sleep_for(std::chrono::milliseconds(300)))
+            {
+                if (f())
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
+
         bool waits() { return s->call("GET", "/admin/machine-settings/waiting", admin).body["files"].size() > 0; }
     };
-    static Json json(const char *text) { return *Json::parse(text); }
+
+    static Json json(const char* text) { return *Json::parse(text); }
 
 public:
     void aRealLinux()
     {
-        const char *how = std::getenv("UPDRAFT_LINUX");
-        if (!how) return;
+        const char* how = std::getenv("UPDRAFT_LINUX");
+
+        if (!how)
+        {
+            return;
+        }
+
         Machine m(how);
         const std::string file = "cat /etc/realtrial.txt";
-        m.set(json(R"j({"system.apply":"keep","system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"new\n"}}})j"));
+        m.set(json(
+            R"j({"system.apply":"keep","system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"new\n"}}})j"));
         m.join();
-        REQUIRE_MESSAGE(m.comes([&] { return m.waits(); }, 40), (m.sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd") + m.agent.get().output));
+        REQUIRE_MESSAGE(m.comes(
+                            [&]
+                            {
+                                return m.waits();
+                            },
+                            40),
+                        (m.sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd") + m.agent.get().output));
         m.sign();
         m.machine = m.OldBench::machine().machine;
-        const auto inPlace = [&] { return Text::contains(m.how("file:motd"), "in-place"); };
+        const auto inPlace = [&]
+        {
+            return Text::contains(m.how("file:motd"), "in-place");
+        };
+
         CHECK_MESSAGE(m.comes(inPlace, 60), m.how("file:motd"));
         UPDRAFT_COMPARE(m.sh(file), std::string("new"));
-        CHECK(m.comes([&] { return !m.settings(m.machine)["seen"]["trial"].asBool(); }, 30));
+        CHECK(m.comes(
+            [&]
+            {
+                return !m.settings(m.machine)["seen"]["trial"].asBool();
+            },
+            30));
 
         m.sh("echo by hand | sudo tee /etc/realtrial.txt");
         m.again();
-        CHECK(m.comes([&] { return m.sh(file) == "new"; }, 30));
-        CHECK_MESSAGE(m.comes([&] { return Text::contains(m.changes(), "put-back"); }, 30), m.changes());
+        CHECK(m.comes(
+            [&]
+            {
+                return m.sh(file) == "new";
+            },
+            30));
+        CHECK_MESSAGE(m.comes(
+                          [&]
+                          {
+                              return Text::contains(m.changes(), "put-back");
+                          },
+                          30),
+                      m.changes());
 
         // Settings that take the way to the server away, and change the file, too: both come back without anybody's help.
-        m.set(json(R"j({"system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"cut off\n"}},"system.services":{"way":{"system":"linux","service":"trialway","state":"off"}}})j"));
-        REQUIRE_MESSAGE(m.comes([&] { return m.waits(); }, 20), (m.s->call("GET", "/admin/machine-settings/waiting", m.admin).text + m.settings(m.machine).dump()));
+        m.set(json(
+            R"j({"system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"cut off\n"}},"system.services":{"way":{"system":"linux","service":"trialway","state":"off"}}})j"));
+        REQUIRE_MESSAGE(
+            m.comes(
+                [&]
+                {
+                    return m.waits();
+                },
+                20),
+            (m.s->call("GET", "/admin/machine-settings/waiting", m.admin).text + m.settings(m.machine).dump()));
         m.sign();
         m.again();
-        CHECK(m.comes([&] { return m.sh("systemctl is-active trialway") == "inactive"; }, 60));
-        CHECK(m.comes([&] { return m.sh(file) == "cut off"; }, 20));
+        CHECK(m.comes(
+            [&]
+            {
+                return m.sh("systemctl is-active trialway") == "inactive";
+            },
+            60));
+        CHECK(m.comes(
+            [&]
+            {
+                return m.sh(file) == "cut off";
+            },
+            20));
         // Three starts without the server end the trial. The same settings get a second one, and are then refused for good.
-        const auto refused = [&] { return m.sh("sudo grep -c \"tries.: 2\" /var/lib/realtrial/state/settings.json") == "1"; };
-        for (int i = 0; i < 12 && !refused(); ++i) { m.again(); std::this_thread::sleep_for(std::chrono::seconds(4)); }
+        const auto refused = [&]
+        {
+            return m.sh("sudo grep -c \"tries.: 2\" /var/lib/realtrial/state/settings.json") == "1";
+        };
+
+        for (int i = 0; i < 12 && !refused(); ++i)
+        {
+            m.again();
+            std::this_thread::sleep_for(std::chrono::seconds(4));
+        }
+
         CHECK(refused());
-        CHECK(m.comes([&] { return m.sh("systemctl is-active trialway") == "active"; }, 10));
-        CHECK(m.comes([&] { return m.sh(file) == "new"; }, 30));
-        CHECK_MESSAGE(m.comes([&] { return Text::contains(m.changes(), "undone"); }, 60), m.changes());
-        const auto told = [&] { return m.settings(m.machine)["seen"]["refused"]["protected"]["final"].asBool(); };
-        CHECK_MESSAGE(m.comes(told, 30), m.settings(m.machine)["seen"].dump());        // and the server knows
+        CHECK(m.comes(
+            [&]
+            {
+                return m.sh("systemctl is-active trialway") == "active";
+            },
+            10));
+        CHECK(m.comes(
+            [&]
+            {
+                return m.sh(file) == "new";
+            },
+            30));
+        CHECK_MESSAGE(m.comes(
+                          [&]
+                          {
+                              return Text::contains(m.changes(), "undone");
+                          },
+                          60),
+                      m.changes());
+        const auto told = [&]
+        {
+            return m.settings(m.machine)["seen"]["refused"]["protected"]["final"].asBool();
+        };
+
+        CHECK_MESSAGE(m.comes(told, 30), m.settings(m.machine)["seen"].dump()); // and the server knows
     }
 };
 

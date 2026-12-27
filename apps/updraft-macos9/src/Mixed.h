@@ -1,12 +1,15 @@
 #pragma once
 #include <MixedMode.h>
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
 // A function of this program as the system calls it.
-class Mixed {
+class Mixed
+{
 public:
-    template <typename F> static UniversalProcPtr routine(F *function, [[maybe_unused]] unsigned long kind)
+    template <typename F>
+    static UniversalProcPtr routine(F* function, [[maybe_unused]] unsigned long kind)
     {
 #ifdef __m68k__
         return reinterpret_cast<UniversalProcPtr>(function);

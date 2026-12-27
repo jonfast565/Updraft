@@ -10,13 +10,15 @@
 
 using updraft::legacy::RandomPool;
 
-class TstLegacyRandom {
-    static std::string some(RandomPool &p, std::size_t n = 32)
+class TstLegacyRandom
+{
+    static std::string some(RandomPool& p, std::size_t n = 32)
     {
         std::string s(n, '\0');
         REQUIRE(p.fill(s.data(), n));
         return s;
     }
+
     static std::uint64_t clock() { return std::uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()); }
 
 public:
@@ -35,9 +37,21 @@ public:
     {
         RandomPool still, even, coarse;
         std::uint64_t t = 0, n = 0;
-        REQUIRE(!still.stir([] { return std::uint64_t(7); }));
-        REQUIRE(!even.stir([&t] { return t += 100; }));                       // always the same step
-        REQUIRE(!coarse.stir([&n] { return ++n / 1000 * 55; }));              // now and then one tick
+        REQUIRE(!still.stir(
+            []
+            {
+                return std::uint64_t(7);
+            }));
+        REQUIRE(!even.stir(
+            [&t]
+            {
+                return t += 100;
+            })); // always the same step
+        REQUIRE(!coarse.stir(
+            [&n]
+            {
+                return ++n / 1000 * 55;
+            })); // now and then one tick
     }
 
     void aRealClockIsEnough()
@@ -53,15 +67,25 @@ public:
         RandomPool a, b;
         a.trust(seed.data(), seed.size());
         b.trust(seed.data(), seed.size());
-        UPDRAFT_COMPARE(some(a), some(b));                                   // it is made from what went in, and nothing else
+        UPDRAFT_COMPARE(some(a), some(b)); // it is made from what went in, and nothing else
         a.add("one more thing");
         REQUIRE(some(a) != some(b));
         std::set<std::string> seen;
-        for (int i = 0; i < 1000; ++i) seen.insert(some(a, 16));
+
+        for (int i = 0; i < 1000; ++i)
+        {
+            seen.insert(some(a, 16));
+        }
+
         UPDRAFT_COMPARE(seen.size(), std::size_t(1000));
         const std::string longer = some(a, 100000);
         int ones = 0;
-        for (const char c : longer) ones += std::popcount(static_cast<unsigned char>(c));
+
+        for (const char c : longer)
+        {
+            ones += std::popcount(static_cast<unsigned char>(c));
+        }
+
         REQUIRE((ones > 397000 && ones < 403000));
     }
 };

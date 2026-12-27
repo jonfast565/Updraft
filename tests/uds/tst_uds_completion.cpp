@@ -10,17 +10,19 @@
 
 using updraft::uds::Completion;
 
-namespace {
+namespace
+{
 
 // The cursor is at the '|'.
-Completion at(const std::string &marked)
+Completion at(const std::string& marked)
 {
     std::u16string s = updraft::base::Text::toUtf16(marked);
     const std::size_t p = s.find(u'|');
     s.erase(p, 1);
     return Completion::at(s, p);
 }
-bool offers(const std::string &marked, const std::string &word)
+
+bool offers(const std::string& marked, const std::string& word)
 {
     const auto c = at(marked);
     return std::find(c.words.begin(), c.words.end(), word) != c.words.end();
@@ -38,7 +40,7 @@ TEST_CASE("completion: commands fit the place")
     CHECK(offers("Section \"A\"\n  |", "SectionEnd"));
     CHECK(!offers("Section \"A\"\n  |", "Product"));
     CHECK(offers("Section \"A\"\nSectionEnd\n|", "Page"));
-    CHECK(at("Page custom \"a\"\n  |").words == std::vector<std::string>{"Field", "PageEnd"});
+    CHECK(at("Page custom \"a\"\n  |").words == std::vector<std::string>{ "Field", "PageEnd" });
     CHECK(at("Section \"ä\"\n  FileW|").length == 5);
     CHECK(offers("!inc|", "!include"));
 }
@@ -91,9 +93,13 @@ TEST_CASE("completion: every word of an editor's list is one the compiler knows"
 {
     using updraft::uds::OpTable;
     using updraft::uds::ScriptWords;
-    for (const auto *list : {&ScriptWords::directives(), &ScriptWords::blockWords()})
-        for (const std::string &w : *list) {
+
+    for (const auto* list : { &ScriptWords::directives(), &ScriptWords::blockWords() })
+    {
+        for (const std::string& w : *list)
+        {
             INFO(w);
             CHECK((OpTable::isControl(updraft::base::Text::lower(w)) || w == "LangString"));
         }
+    }
 }

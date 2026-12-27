@@ -7,11 +7,12 @@
 //    "commands": {"python3 --version": "Python 3.11.2"}, "installer_exit": {"vcredist-x64": 0}}
 #include "Machine.h"
 
-namespace updraft::uds::internal {
+namespace updraft::uds::internal
+{
 
-std::vector<RequirementStatus> evaluateRequirements(Machine &m);
+std::vector<RequirementStatus> evaluateRequirements(Machine& m);
 // Before the first op: installs what can be installed (journaled as irreversible, like Exec), then fails the run if
 // anything is still missing. In a dry run it only reports.
-Flow ensureRequirements(Machine &m);
+Flow ensureRequirements(Machine& m);
 
 } // namespace updraft::uds::internal

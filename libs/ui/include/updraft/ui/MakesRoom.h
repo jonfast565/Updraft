@@ -7,22 +7,28 @@
 
 #include <functional>
 
-namespace updraft::ui {
+namespace updraft::ui
+{
 
 // The app is nearly always open, in the tray, and the agent replaces it only while it is closed. So it goes by itself when its own update waits
 // and nobody needs it; the agent then installs that and opens it again. On Windows its files are replaced under it: there it starts itself anew.
-class UPDRAFT_UI_EXPORT MakesRoom : public QObject {
+class UPDRAFT_UI_EXPORT MakesRoom : public QObject
+{
     Q_OBJECT
 public:
-    static constexpr const char *kProduct = "updraft-window";   // agent::OwnParts::kWindow
-    struct Facts {
-        QString program;                   // this one's file
-        std::function<bool()> needed;      // somebody shares the screen, an install in this process
-        std::function<bool()> replaced;    // another program is where this one was; none: that doesn't happen on this system
+    static constexpr const char* kProduct = "updraft-window"; // agent::OwnParts::kWindow
+
+    struct Facts
+    {
+        QString program;              // this one's file
+        std::function<bool()> needed; // somebody shares the screen, an install in this process
+        std::function<bool()>
+            replaced; // another program is where this one was; none: that doesn't happen on this system
     };
-    MakesRoom(QtAgentClient *agent, Facts facts, int everyMs = 5000, QObject *parent = nullptr);
+
+    MakesRoom(QtAgentClient* agent, Facts facts, int everyMs = 5000, QObject* parent = nullptr);
     // Whether it is its own update that waits for it: another copy of the app has nothing to do with it.
-    static bool waitsFor(const QJsonArray &products, const QString &program);
+    static bool waitsFor(const QJsonArray& products, const QString& program);
 
 signals:
     void quit();
@@ -30,10 +36,10 @@ signals:
 
 private:
     void look();
-    QtAgentClient *m_agent;
+    QtAgentClient* m_agent;
     Facts m_facts;
     QTimer m_every;
-    int m_quiet = 0;                       // how often in a row nobody needed it
+    int m_quiet = 0; // how often in a row nobody needed it
 };
 
 } // namespace updraft::ui

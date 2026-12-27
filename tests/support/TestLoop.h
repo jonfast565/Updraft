@@ -8,30 +8,43 @@
 
 #include <chrono>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class TestLoop {
+class TestLoop
+{
 public:
     // The loop; the first use also makes the harness's waits run it.
-    static io::EventLoop &loop()
+    static io::EventLoop& loop()
     {
         static io::EventLoop instance;
         install();
         return instance;
     }
+
     static void install()
     {
-        static const bool once = [] {
-            Wait::setPump([](std::chrono::milliseconds maxTime) { runFor(maxTime); });
+        static const bool once = []
+        {
+            Wait::setPump(
+                [](std::chrono::milliseconds maxTime)
+                {
+                    runFor(maxTime);
+                });
             return true;
         }();
         (void)once;
     }
+
     // Runs the loop for up to `maxTime` (0: what is ready now).
     static void runFor(std::chrono::milliseconds maxTime)
     {
-        io::EventLoop &l = loop();
-        const auto timer = l.after(maxTime, [&l] { l.stop(); });
+        io::EventLoop& l = loop();
+        const auto timer = l.after(maxTime,
+                                   [&l]
+                                   {
+                                       l.stop();
+                                   });
         l.run();
         l.cancel(timer);
     }

@@ -25,25 +25,31 @@
 #include <thread>
 #include <vector>
 
-class ActivationServer {
+class ActivationServer
+{
 public:
-    struct Options {
+    struct Options
+    {
         std::string bindAddress = "127.0.0.1";
-        std::uint16_t port = 0;           // 0 = any free port
-        std::string dataFile;             // "" = in memory only
+        std::uint16_t port = 0; // 0 = any free port
+        std::string dataFile;   // "" = in memory only
         // Answers are signed by a service account with the right `activation`; with no key they are not signed.
-        std::string approvalKey;           // raw 64-byte Ed25519 secret key
-        std::string trustFile;            // trust.json, with its .sig and roots.json beside it. Read for each answer: it is replaced now and then
-        std::string rootKey;              // of the certificate the installers know, 32 raw bytes
-        std::string adminToken;           // "" = no admin API
-        std::string tlsCert, tlsKey;      // PEM files: serve HTTPS
+        std::string approvalKey; // raw 64-byte Ed25519 secret key
+        std::string
+            trustFile; // trust.json, with its .sig and roots.json beside it. Read for each answer: it is replaced now and then
+        std::string rootKey;         // of the certificate the installers know, 32 raw bytes
+        std::string adminToken;      // "" = no admin API
+        std::string tlsCert, tlsKey; // PEM files: serve HTTPS
     };
+
     explicit ActivationServer(Options o);
     ~ActivationServer();
-    ActivationServer(const ActivationServer &) = delete;
-    ActivationServer &operator=(const ActivationServer &) = delete;
-    bool start(std::string *err);
+    ActivationServer(const ActivationServer&) = delete;
+    ActivationServer& operator=(const ActivationServer&) = delete;
+    bool start(std::string* err);
+
     std::uint16_t port() const { return m_server ? m_server->port() : 0; }
+
     std::string scheme() const { return m_opt.tlsCert.empty() ? "http" : "https"; }
 
 private:
@@ -51,32 +57,42 @@ private:
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
     using Parts = std::vector<std::string>;
-    enum class Fault { None, Refuse, Delay, Drop, Http500, Garbage, BadSignature };
+    enum class Fault
+    {
+        None,
+        Refuse,
+        Delay,
+        Drop,
+        Http500,
+        Garbage,
+        BadSignature
+    };
 
-    void handle(const ResponderPtr &s, const Request &r);
-    void activate(const ResponderPtr &s, const Request &r, bool applyFault = true);
-    bool applyFault(Fault f, const ResponderPtr &s, const Request &r);
-    void grant(const ResponderPtr &s, const Json &req, Fault fault);
-    void deactivate(const ResponderPtr &s, const Request &r);
-    void admin(const ResponderPtr &s, const Request &r);
-    void adminFault(const ResponderPtr &s, const Request &r);
-    void adminKeys(const ResponderPtr &s, const Request &r, const Parts &parts);
-    void addKey(const ResponderPtr &s, const Request &r);
-    void adminActivations(const ResponderPtr &s, const Request &r, const Parts &parts);
-    void reply(const ResponderPtr &s, int status, const Json &body, bool sign = false);
-    std::string proven(const std::string &text, const std::string &key) const;   // what installers check
-    static void replyRaw(const ResponderPtr &s, int status, std::string_view body, const updraft::http::Headers &headers = {});
-    static Json message(bool ok, const std::string &text);
-    static std::optional<Json> object(const std::string &body);
+    void handle(const ResponderPtr& s, const Request& r);
+    void activate(const ResponderPtr& s, const Request& r, bool applyFault = true);
+    bool applyFault(Fault f, const ResponderPtr& s, const Request& r);
+    void grant(const ResponderPtr& s, const Json& req, Fault fault);
+    void deactivate(const ResponderPtr& s, const Request& r);
+    void admin(const ResponderPtr& s, const Request& r);
+    void adminFault(const ResponderPtr& s, const Request& r);
+    void adminKeys(const ResponderPtr& s, const Request& r, const Parts& parts);
+    void addKey(const ResponderPtr& s, const Request& r);
+    void adminActivations(const ResponderPtr& s, const Request& r, const Parts& parts);
+    void reply(const ResponderPtr& s, int status, const Json& body, bool sign = false);
+    std::string proven(const std::string& text, const std::string& key) const; // what installers check
+    static void replyRaw(const ResponderPtr& s, int status, std::string_view body,
+                         const updraft::http::Headers& headers = {});
+    static Json message(bool ok, const std::string& text);
+    static std::optional<Json> object(const std::string& body);
     void save();
 
     Options m_opt;
-    std::mutex m_lock;   // the state below: requests and delayed answers come from two threads
+    std::mutex m_lock; // the state below: requests and delayed answers come from two threads
     LicenseBook m_book;
     Fault m_fault = Fault::None;
     int m_faultMs = 0;
-    int m_faultCount = -1;   // -1 = until changed
-    updraft::io::EventLoop m_timers;   // delayed answers (Fault::Delay)
+    int m_faultCount = -1;           // -1 = until changed
+    updraft::io::EventLoop m_timers; // delayed answers (Fault::Delay)
     std::thread m_timerThread;
     std::unique_ptr<updraft::http::HttpServer> m_server;
 };

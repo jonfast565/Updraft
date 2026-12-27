@@ -17,18 +17,21 @@ using test::MemorySink;
 using test::SitBuilder;
 using test::SitSamples;
 
-class TstStuffIt {
-    static std::string unpack(const std::string &archive, MemorySink &to, const StuffIt::Limits &limits = {})
+class TstStuffIt
+{
+    static std::string unpack(const std::string& archive, MemorySink& to, const StuffIt::Limits& limits = {})
     {
         test::MemoryStream in(archive);
         return StuffIt::unpack(in, to, limits);
     }
-    static std::string refused(const std::string &archive, const StuffIt::Limits &limits = {})
+
+    static std::string refused(const std::string& archive, const StuffIt::Limits& limits = {})
     {
         MemorySink sink;
         return unpack(archive, sink, limits);
     }
-    static bool contains(const std::string &s, std::string_view part) { return s.find(part) != std::string::npos; }
+
+    static bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
 
 public:
     void oneMadeByDropStuff()
@@ -36,20 +39,26 @@ public:
         MemorySink sink;
         int ticks = 0;
         test::MemoryStream in(SitSamples::bytes(SitSamples::kDemo));
-        UPDRAFT_COMPARE(StuffIt::unpack(in, sink, {}, [&ticks] { ++ticks; }), std::string());
-        UPDRAFT_COMPARE(sink.ended, std::vector<std::string>{"Demo"});
+        UPDRAFT_COMPARE(StuffIt::unpack(in, sink, {},
+                                        [&ticks]
+                                        {
+                                            ++ticks;
+                                        }),
+                        std::string());
+        UPDRAFT_COMPARE(sink.ended, std::vector<std::string>{ "Demo" });
         UPDRAFT_COMPARE(base::Crypto::sha256Hex(sink.forks["Demo"]), std::string(SitSamples::kDemoData));
         UPDRAFT_COMPARE(base::Crypto::sha256Hex(sink.forks["Demo/rsrc"]), std::string(SitSamples::kDemoResources));
-        const StuffIt::Entry &e = sink.entries["Demo"];
-        UPDRAFT_COMPARE(e.type, std::uint32_t(0x4150504c));   // 'APPL'
+        const StuffIt::Entry& e = sink.entries["Demo"];
+        UPDRAFT_COMPARE(e.type, std::uint32_t(0x4150504c)); // 'APPL'
         UPDRAFT_COMPARE(e.dataSize, std::uint32_t(14036));
-        REQUIRE(ticks >= 4);   // reading and writing of both forks
+        REQUIRE(ticks >= 4); // reading and writing of both forks
     }
 
     void everyWayOfPacking()
     {
         const std::string plain = SitSamples::plain();
-        for (const SitSamples::Packed &p : SitSamples::kPacked) {
+        for (const SitSamples::Packed& p : SitSamples::kPacked)
+        {
             MemorySink sink;
             const std::string archive = SitBuilder().file("x", p.method, SitSamples::bytes(p.base64), plain).done();
             const std::string why = unpack(archive, sink);
@@ -63,30 +72,47 @@ public:
     void tablesAreComplete()
     {
         using T = legacy::stuffit::Method13Tables;
-        const auto full = [](const std::uint8_t *lengths, int count) {
+        const auto full = [](const std::uint8_t* lengths, int count)
+        {
             std::uint32_t sum = 0;
-            for (int i = 0; i < count; ++i) sum += lengths[i] ? 1u << (20 - lengths[i]) : 0;
+
+            for (int i = 0; i < count; ++i)
+            {
+                sum += lengths[i] ? 1u << (20 - lengths[i]) : 0;
+            }
+
             return sum == 1u << 20;
         };
-        for (int set = 0; set < T::kSets; ++set) {
+
+        for (int set = 0; set < T::kSets; ++set)
+        {
             REQUIRE(full(T::kFirst[set], T::kSymbols));
             REQUIRE(full(T::kSecond[set], T::kSymbols));
             REQUIRE(full(T::kDistance[set], T::kDistances[set]));
         }
+
         REQUIRE(full(T::kMetaLengths, T::kMeta));
     }
 
     void foldersAndForks()
     {
         MemorySink sink;
-        const std::string archive = SitBuilder().folder("Demo 2.0").file("Demo", 0, "data", "data", "resources").folder("Extras").end().file("Empty", "").file("Icon\r", "i").end().done("ST65");
+        const std::string archive = SitBuilder()
+                                        .folder("Demo 2.0")
+                                        .file("Demo", 0, "data", "data", "resources")
+                                        .folder("Extras")
+                                        .end()
+                                        .file("Empty", "")
+                                        .file("Icon\r", "i")
+                                        .end()
+                                        .done("ST65");
         UPDRAFT_COMPARE(unpack(archive, sink), std::string());
-        UPDRAFT_COMPARE(sink.ended, (std::vector<std::string>{"Demo 2.0:Demo", "Demo 2.0:Empty", "Demo 2.0:Icon\r"}));
+        UPDRAFT_COMPARE(sink.ended, (std::vector<std::string>{ "Demo 2.0:Demo", "Demo 2.0:Empty", "Demo 2.0:Icon\r" }));
         UPDRAFT_COMPARE(sink.entries.size(), std::size_t(5));
         REQUIRE(sink.entries["Demo 2.0:Extras"].folder);
         UPDRAFT_COMPARE(sink.forks["Demo 2.0:Demo/rsrc"], std::string("resources"));
         REQUIRE(!sink.forks.count("Demo 2.0:Empty"));
-        const StuffIt::Entry &e = sink.entries["Demo 2.0:Demo"];
+        const StuffIt::Entry& e = sink.entries["Demo 2.0:Demo"];
         UPDRAFT_COMPARE(int(e.finderFlags), 0x2000);
         UPDRAFT_COMPARE(e.modified, std::uint32_t(3000000000u));
     }
@@ -95,19 +121,37 @@ public:
     {
         const std::string good = SitBuilder().file("x", "bytes").done();
         REQUIRE(refused(good).empty());
-        for (const char *what : {"", "SIT!", "StuffIt", "PK\3\4 a zip file, which is something else entirely"}) UPDRAFT_COMPARE(refused(what), std::string("Not a StuffIt archive"));
+
+        for (const char* what : { "", "SIT!", "StuffIt", "PK\3\4 a zip file, which is something else entirely" })
+        {
+            UPDRAFT_COMPARE(refused(what), std::string("Not a StuffIt archive"));
+        }
+
         REQUIRE(contains(refused("StuffIt!" + std::string(200, 'x')), ".sitx"));
         REQUIRE(contains(refused(SitBuilder().file("x", 16 + 15, "bytes", "bytes").done()), "password"));
         REQUIRE(contains(refused(SitBuilder().file("x", 14, "bytes", "bytes").done()), "not supported (14): x"));
-        for (const std::string &name : {std::string(), std::string("."), std::string(".."), std::string("a:b"), std::string("a\0b", 3), std::string("a\nb"), std::string(64, 'n')})
+
+        for (const std::string& name :
+        {
+            std::string(), std::string("."), std::string(".."), std::string("a:b"), std::string("a\0b", 3),
+            std::string("a\nb"), std::string(64, 'n')
+        })
+        {
             REQUIRE_MESSAGE(!refused(SitBuilder().file(name, "bytes").done()).empty(), name);
-        REQUIRE(contains(refused(SitBuilder().end().done()), "damaged"));          // more ends than folders
-        REQUIRE(contains(refused(SitBuilder().folder("a").done()), "damaged"));    // and fewer
+        }
+
+        REQUIRE(contains(refused(SitBuilder().end().done()), "damaged"));       // more ends than folders
+        REQUIRE(contains(refused(SitBuilder().folder("a").done()), "damaged")); // and fewer
         SitBuilder deep;
-        for (int i = 0; i < 33; ++i) deep.folder("d");
+
+        for (int i = 0; i < 33; ++i)
+        {
+            deep.folder("d");
+        }
+
         REQUIRE(contains(refused(deep.done()), "too deep"));
-        REQUIRE(contains(refused(SitBuilder().file("x", 0, "bytes", "other").done()), "damaged: x"));   // the checksum
-        REQUIRE(contains(refused(SitBuilder().file("x", 0, "byte", "bytes").done()), "damaged: x"));    // and the size
+        REQUIRE(contains(refused(SitBuilder().file("x", 0, "bytes", "other").done()), "damaged: x")); // the checksum
+        REQUIRE(contains(refused(SitBuilder().file("x", 0, "byte", "bytes").done()), "damaged: x"));  // and the size
     }
 
     void limits()
@@ -125,33 +169,52 @@ public:
         MemorySink sink;
         sink.room = 7;
         REQUIRE(contains(unpack(archive, sink), "Cannot write b"));
-        UPDRAFT_COMPARE(sink.ended, std::vector<std::string>{"a"});
+        UPDRAFT_COMPARE(sink.ended, std::vector<std::string>{ "a" });
         sink.refuse = "Not here";
         UPDRAFT_COMPARE(unpack(archive, sink), std::string("Not here"));
     }
 
     void cutOffAnywhere()
     {
-        for (const std::string &whole : {SitSamples::bytes(SitSamples::kDemo), SitBuilder().folder("f").file("x", 13, SitSamples::bytes(SitSamples::kPacked[3].base64), SitSamples::plain()).end().done()})
-            for (std::size_t n = 0; n < whole.size(); n += n < 200 ? 1 : 97) REQUIRE_MESSAGE(!refused(whole.substr(0, n)).empty(), n);
+        for (const std::string& whole :
+             {
+                 SitSamples::bytes(SitSamples::kDemo),
+                 SitBuilder()
+                     .folder("f")
+                     .file("x", 13, SitSamples::bytes(SitSamples::kPacked[3].base64), SitSamples::plain())
+                     .end()
+                     .done()
+             })
+        {
+            for (std::size_t n = 0; n < whole.size(); n += n < 200 ? 1 : 97)
+            {
+                REQUIRE_MESSAGE(!refused(whole.substr(0, n)).empty(), n);
+            }
+        }
     }
 
     void whatIsInstalled()
     {
         using P = legacy::Payload;
         using K = P::Kind;
-        const auto pick = [](std::vector<P::Item> items) {
+        const auto pick = [](std::vector<P::Item> items)
+        {
             std::string why;
-            const P::Item *i = P::pick(items, &why);
+            const P::Item* i = P::pick(items, &why);
             return i ? i->name : "- " + why;
         };
-        UPDRAFT_COMPARE(pick({{"Read Me", K::Other}, {"Demo", K::Application}, {"Goodies", K::Folder}}), std::string("Demo"));
-        UPDRAFT_COMPARE(pick({{"Remove Demo", K::Application}, {"Demo.pkg", K::Package}}), std::string("Demo.pkg"));
-        UPDRAFT_COMPARE(pick({{"Read Me", K::Other}, {"Demo 2.0", K::Folder}}), std::string("Demo 2.0"));
-        REQUIRE(contains(pick({{"A", K::Application}, {"B", K::Application}, {"C", K::Folder}}), "more than one application"));
-        REQUIRE(contains(pick({{"A", K::Folder}, {"B", K::Folder}}), "more than one folder"));
-        REQUIRE(contains(pick({{"A", K::Package}, {"B", K::Package}, {"C", K::Application}}), "more than one package"));
-        REQUIRE(contains(pick({{"Read Me", K::Other}}), "no application"));
+
+        UPDRAFT_COMPARE(pick({ { "Read Me", K::Other }, { "Demo", K::Application }, { "Goodies", K::Folder } }),
+                        std::string("Demo"));
+        UPDRAFT_COMPARE(pick({ { "Remove Demo", K::Application }, { "Demo.pkg", K::Package } }),
+                        std::string("Demo.pkg"));
+        UPDRAFT_COMPARE(pick({ { "Read Me", K::Other }, { "Demo 2.0", K::Folder } }), std::string("Demo 2.0"));
+        REQUIRE(contains(pick({ { "A", K::Application }, { "B", K::Application }, { "C", K::Folder } }),
+                         "more than one application"));
+        REQUIRE(contains(pick({ { "A", K::Folder }, { "B", K::Folder } }), "more than one folder"));
+        REQUIRE(contains(pick({ { "A", K::Package }, { "B", K::Package }, { "C", K::Application } }),
+                         "more than one package"));
+        REQUIRE(contains(pick({ { "Read Me", K::Other } }), "no application"));
         REQUIRE(contains(pick({}), "no application"));
     }
 };

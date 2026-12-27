@@ -39,7 +39,12 @@
 #include <string>
 #include <vector>
 
-namespace updraft::test { class TestMachines; }
+namespace updraft::test
+{
+
+class TestMachines;
+
+}
 
 // Collects fleet reports from agents and summarises them for admins.
 //
@@ -78,104 +83,122 @@ namespace updraft::test { class TestMachines; }
 //
 // Storage is a database (--db-url sqlite:///file or postgres://...), or one SQLite file (--data); without either the
 // server keeps everything in memory.
-class FleetServer {
+class FleetServer
+{
 public:
-    struct Options {
+    struct Options
+    {
         updraft::http::HttpServer::Options http;
-        ServerApprover::Options approver;   // off: this server signs nothing
-        AutomationApprover::Options automation;   // off: no command goes out that a person did not sign
-        std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
-        std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
-        std::string readyFile;     // written once it listens; "" = none
-        std::string adminToken;    // "" = no admin API
-        bool mcp = false;          // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
-        std::string mcpSignIn;     // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys only
-        OAuthDoor::Fetch clientFetch;   // tests: instead of fetching a program's description
-        std::string metricsToken;  // opens /metrics and nothing else; "" = no /metrics
-        RetentionPolicy retention;                // nothing set = everything is kept
-        std::string rootFile;                     // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
+        ServerApprover::Options approver;       // off: this server signs nothing
+        AutomationApprover::Options automation; // off: no command goes out that a person did not sign
+        std::string dataFile;                   // "" = in memory (ignored when dbUrl is set)
+        std::string dbUrl;                      // "sqlite:///path" or "postgres://..."; "" = use dataFile
+        std::string readyFile;                  // written once it listens; "" = none
+        std::string adminToken;                 // "" = no admin API
+        bool mcp = false; // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
+        std::string
+            mcpSignIn; // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys only
+        OAuthDoor::Fetch clientFetch; // tests: instead of fetching a program's description
+        std::string metricsToken;     // opens /metrics and nothing else; "" = no /metrics
+        RetentionPolicy retention;    // nothing set = everything is kept
+        std::string rootFile; // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
         AuditExport::Options auditExport;
-        AlertSender::Options alerts;              // limits; whom to tell is set in the console
-        updraft::live::Hub::Options live;   // the live channel of agents and consoles
-        DeskRelay::Options desk;   // the relay for screen sharing; off by default
-        UpdateFolder::Options updates;   // the update folder, handed out to agents; off by default
-        Repository::Options repository;  // ...and filled over the network; the same
-        int oldClientsPort = -1;         // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
-        AccountsApi::Options accounts;   // adminToken and https are filled in by start()
-        bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
+        AlertSender::Options alerts;      // limits; whom to tell is set in the console
+        updraft::live::Hub::Options live; // the live channel of agents and consoles
+        DeskRelay::Options desk;          // the relay for screen sharing; off by default
+        UpdateFolder::Options updates;    // the update folder, handed out to agents; off by default
+        Repository::Options repository;   // ...and filled over the network; the same
+        int oldClientsPort =
+            -1; // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
+        AccountsApi::Options accounts; // adminToken and https are filled in by start()
+        bool keepBodies = false;       // tests: keep every accepted POST body (receivedBodies())
     };
+
     explicit FleetServer(Options o);
     ~FleetServer();
-    FleetServer(const FleetServer &) = delete;
-    FleetServer &operator=(const FleetServer &) = delete;
-    bool start(std::string *err);
-    static std::string databaseUrl(const Options &o);
-    static std::string sqliteFile(const Options &o);   // "" for another engine or in memory
+    FleetServer(const FleetServer&) = delete;
+    FleetServer& operator=(const FleetServer&) = delete;
+    bool start(std::string* err);
+    static std::string databaseUrl(const Options& o);
+    static std::string sqliteFile(const Options& o); // "" for another engine or in memory
+
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }
-    const DeskRelay &desk() const { return m_desk; }
-    const UpdateFolder &updates() const { return m_updates; }
-    void lookForUpdates();   // the update folder was changed from outside: tells machines now and not at the next upkeep
+
+    const DeskRelay& desk() const { return m_desk; }
+
+    const UpdateFolder& updates() const { return m_updates; }
+
+    void lookForUpdates(); // the update folder was changed from outside: tells machines now and not at the next upkeep
+
     std::uint16_t oldClientsPort() const { return m_old ? m_old->port() : 0; }
+
     std::string scheme() const { return m_http ? m_http->scheme() : "http"; }
+
     std::vector<std::string> receivedBodies() const;
     void clearReceivedBodies();
     // Runs `f` while no request is being handled: for anything else that uses the database.
-    void exclusively(const std::function<void()> &f);
-    AccountsApi &accounts() { return *m_accounts; }   // after start(), inside exclusively()
-    AlertDesk &alerts() { return *m_alerts; }          // the same
-    std::string approverRequest() const { return m_approver->waiting(); }   // the same; "" = its key has its certificate
+    void exclusively(const std::function<void()>& f);
+
+    AccountsApi& accounts() { return *m_accounts; } // after start(), inside exclusively()
+
+    AlertDesk& alerts() { return *m_alerts; } // the same
+
+    std::string approverRequest() const { return m_approver->waiting(); } // the same; "" = its key has its certificate
 
 private:
     using Json = updraft::base::Json;
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
-    static Json message(bool ok, const std::string &text);
+    static Json message(bool ok, const std::string& text);
     friend class updraft::test::TestMachines;
-    Json takeReports(const std::string &machine, const Json &sent);   // of a machine that proved who it is; the answer
-    void handle(const ResponderPtr &s, const Request &r);
-    bool handleMachine(const ResponderPtr &s, const Request &r);
-    ServerApprover::Answer answerMachine(const Request &r);   // joining, renewing and reports, however they came
-    ServerApprover::Answer takeReport(const Request &r, const std::string &machine);
-    void handleLive(const ResponderPtr &s, const Request &r, const std::string &machine);
-    void wake(std::string_view envelope);   // tells the agents a command was queued
-    void handleFleet(const ResponderPtr &s, const Request &r);
-    bool handleAdmin(const ResponderPtr &s, const Request &r, const Caller &caller);
-    bool handleCommandDetail(const ResponderPtr &s, const Request &r);
-    bool handleInstallLogs(const ResponderPtr &s, const Request &r);
-    bool handleDesk(const ResponderPtr &s, const Request &r);
-    bool handleJobs(const ResponderPtr &s, const Request &r);
-    bool handleSchedules(const ResponderPtr &s, const Request &r);
-    bool handleRollout(const ResponderPtr &s, const Request &r);
-    bool handlePending(const ResponderPtr &s, const Request &r);
-    bool handleDrafts(const ResponderPtr &s, const Request &r, const Caller &by);
-    std::string push(const std::string &envelope, const DeskRelay::Holder &holder, updraft::base::TimePoint now, std::string *id);   // the one way into the queue; "" or why not
-    bool handleAutomation(const ResponderPtr &s, const Request &r, const Caller &by);
-    bool handleCommands(const ResponderPtr &s, const Request &r, const Caller &by);
-    void handleAudit(const ResponderPtr &s, const Request &r);
-    bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
-    void handleCaller(const ResponderPtr &s, const Request &r, const Caller &caller);
-    void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
-    bool handleCare(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
-    bool handleAssignments(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
-    void followAssignments();   // what changed about the machines may change who gets what
-    bool handleSorting(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
-    bool handleSigning(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
-    void tellOfUpdates();                           // the machines it concerns, when the update folder has another policy, catalogue or trust file
-    bool handleRepository(const ResponderPtr &s, const Request &r);
-    bool handleSettings(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
-    void handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller);
-    bool startAccounts(std::string *err);
+    Json takeReports(const std::string& machine, const Json& sent); // of a machine that proved who it is; the answer
+    void handle(const ResponderPtr& s, const Request& r);
+    bool handleMachine(const ResponderPtr& s, const Request& r);
+    ServerApprover::Answer answerMachine(const Request& r); // joining, renewing and reports, however they came
+    ServerApprover::Answer takeReport(const Request& r, const std::string& machine);
+    void handleLive(const ResponderPtr& s, const Request& r, const std::string& machine);
+    void wake(std::string_view envelope); // tells the agents a command was queued
+    void handleFleet(const ResponderPtr& s, const Request& r);
+    bool handleAdmin(const ResponderPtr& s, const Request& r, const Caller& caller);
+    bool handleCommandDetail(const ResponderPtr& s, const Request& r);
+    bool handleInstallLogs(const ResponderPtr& s, const Request& r);
+    bool handleDesk(const ResponderPtr& s, const Request& r);
+    bool handleJobs(const ResponderPtr& s, const Request& r);
+    bool handleSchedules(const ResponderPtr& s, const Request& r);
+    bool handleRollout(const ResponderPtr& s, const Request& r);
+    bool handlePending(const ResponderPtr& s, const Request& r);
+    bool handleDrafts(const ResponderPtr& s, const Request& r, const Caller& by);
+    std::string push(const std::string& envelope, const DeskRelay::Holder& holder, updraft::base::TimePoint now,
+                     std::string* id); // the one way into the queue; "" or why not
+    bool handleAutomation(const ResponderPtr& s, const Request& r, const Caller& by);
+    bool handleCommands(const ResponderPtr& s, const Request& r, const Caller& by);
+    void handleAudit(const ResponderPtr& s, const Request& r);
+    bool handleEnrolment(const ResponderPtr& s, const Request& r, const Caller& caller);
+    void handleCaller(const ResponderPtr& s, const Request& r, const Caller& caller);
+    void handleAdmitted(const ResponderPtr& s, const Request& r, const Caller& caller);
+    bool handleCare(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
+    bool handleAssignments(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
+    void followAssignments(); // what changed about the machines may change who gets what
+    bool handleSorting(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
+    bool handleSigning(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
+    void
+    tellOfUpdates(); // the machines it concerns, when the update folder has another policy, catalogue or trust file
+    bool handleRepository(const ResponderPtr& s, const Request& r);
+    bool handleSettings(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
+    void handleDeskTicket(const ResponderPtr& s, const Request& r, const Caller& caller);
+    bool startAccounts(std::string* err);
     void recheckDesktops();
-    bool openStores(std::string *err);
-    bool sayReady(std::string *err) const;
-    Json withLines(const Json &machines) const;
-    bool handleSearch(const ResponderPtr &s, const Request &r) const;
-    Json adminView(const Request &r, const Caller &caller, bool *found) const;
-    static int staleDays(const std::string &text);
+    bool openStores(std::string* err);
+    bool sayReady(std::string* err) const;
+    Json withLines(const Json& machines) const;
+    bool handleSearch(const ResponderPtr& s, const Request& r) const;
+    Json adminView(const Request& r, const Caller& caller, bool* found) const;
+    static int staleDays(const std::string& text);
 
     Options m_opt;
-    std::mutex m_lock;   // the database and every store on it: held for each request, by a worker for its last step, and by the housekeeper for one batch
-    bool m_stopping = false;   // under m_lock: the relay and the accounts are going away
+    std::mutex
+        m_lock; // the database and every store on it: held for each request, by a worker for its last step, and by the housekeeper for one batch
+    bool m_stopping = false; // under m_lock: the relay and the accounts are going away
     mutable std::mutex m_bodiesLock;
     std::vector<std::string> m_bodies;
     std::unique_ptr<updraft::db::Database> m_db;
@@ -191,8 +214,8 @@ private:
     std::unique_ptr<HelpDesk> m_help;
     std::unique_ptr<TrustWatch> m_trustWatch;
     std::unique_ptr<AlertDesk> m_alerts;
-    std::unique_ptr<FleetMetrics> m_metrics;   // only with a metrics token
-    std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
+    std::unique_ptr<FleetMetrics> m_metrics; // only with a metrics token
+    std::unique_ptr<AuditExport> m_export;   // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;
     UpdateFolder m_updates;
     FleetTrust m_trust;
@@ -205,8 +228,8 @@ private:
     std::unique_ptr<Assignments> m_assignments;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
-    std::unique_ptr<McpDoor> m_mcp;               // null: /mcp is not there
-    std::unique_ptr<OAuthDoor> m_oauth;           // null: with access keys only
+    std::unique_ptr<McpDoor> m_mcp;     // null: /mcp is not there
+    std::unique_ptr<OAuthDoor> m_oauth; // null: with access keys only
     std::unique_ptr<UpdateNews> m_news;
     std::unique_ptr<LiveChannel> m_live;
     std::unique_ptr<OldClients> m_old;

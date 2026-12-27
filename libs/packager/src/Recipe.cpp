@@ -9,55 +9,83 @@
 
 #include <algorithm>
 
-namespace updraft::packager {
+namespace updraft::packager
+{
 
 using base::Text;
 using Kind = Finding::Kind;
 using Way = Recipe::Way;
 using Type = InstallerSpec::Type;
 
-namespace {
-
-bool hasControl(const std::string &s)
+namespace
 {
-    return std::ranges::any_of(s, [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; });
+
+bool hasControl(const std::string& s)
+{
+    return std::ranges::any_of(s,
+                               [](char c)
+                               {
+                                   return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+                               });
 }
 
 // An absolute path on the machine it is for, which need not be a path here.
-bool isFolderOn(const std::string &os, const std::string &path)
+bool isFolderOn(const std::string& os, const std::string& path)
 {
     const std::string s = Text::replaceAll(path, "\\", "/");
+
     const auto parts = Text::split(s, '/');
-    if (hasControl(s) || Text::contains(s, "\"") || std::ranges::find(parts, "..") != parts.end()) return false;
-    const bool drive = s.size() > 3 && Text::lower(s.substr(0, 1)) >= "a" && Text::lower(s.substr(0, 1)) <= "z" && s.substr(1, 2) == ":/";
+    if (hasControl(s) || Text::contains(s, "\"") || std::ranges::find(parts, "..") != parts.end())
+    {
+        return false;
+    }
+
+    const bool drive = s.size() > 3 && Text::lower(s.substr(0, 1)) >= "a" && Text::lower(s.substr(0, 1)) <= "z" &&
+                       s.substr(1, 2) == ":/";
     return os == "windows" ? drive : s.size() > 1 && s.front() == '/' && s[1] != '/';
 }
 
 } // namespace
 
-std::vector<Way> Recipe::ways(const Finding &found, const std::string &platform)
+std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
 {
     const bool old = Platforms::old(platform);
-    switch (found.kind) {
+    switch (found.kind)
+    {
     case Kind::Installer:
-        if (old || found.type != Type::Custom) return {Way::Installer};
-        return {Way::Installer, Way::Package};
+        if (old || found.type != Type::Custom)
+        {
+            return { Way::Installer };
+        }
+
+        return { Way::Installer, Way::Package };
     case Kind::DiskImage:
-    case Kind::OldArchive: return {Way::Installer};
-    case Kind::MacApp: return {Way::Image};
-    case Kind::UpdraftPackage: return {Way::AsIs};
+    case Kind::OldArchive:
+        return { Way::Installer };
+    case Kind::MacApp:
+        return { Way::Image };
+    case Kind::UpdraftPackage:
+        return { Way::AsIs };
     case Kind::Program:
-        if (old) return {Way::Installer};
-        return Platforms::os(platform) == "windows" ? std::vector<Way>{Way::Package, Way::Installer} : std::vector<Way>{Way::Package};
-    case Kind::Script: return {old ? Way::Installer : Way::Package};
+        if (old)
+        {
+            return { Way::Installer };
+        }
+
+        return Platforms::os(platform) == "windows" ? std::vector<Way>{ Way::Package, Way::Installer }
+                                                    : std::vector<Way>{ Way::Package };
+    case Kind::Script:
+        return { old ? Way::Installer : Way::Package };
     case Kind::LinuxPackage:
     case Kind::Folder:
-    case Kind::File: return {Way::Package};
+    case Kind::File:
+        return { Way::Package };
     }
-    return {Way::Package};
+
+    return { Way::Package };
 }
 
-Recipe Recipe::suggest(const Finding &found)
+Recipe Recipe::suggest(const Finding& found)
 {
     Recipe r;
     r.platform = found.platforms.empty() ? std::string() : found.platforms.front();
@@ -68,81 +96,189 @@ Recipe Recipe::suggest(const Finding &found)
     // A setup program nobody knows the silent switch of would wait for a click that never comes.
     r.attended = found.in(Kind::Installer) && found.type == Type::Custom && found.quiet.empty();
     r.arguments = found.quiet;
-    if (found.in(Kind::Script) || found.in(Kind::LinuxPackage)) r.start = FileName::plain(base::Fs::utf8(base::Fs::path(found.path).filename()));
-    if (found.in(Kind::Folder) && !found.starters.empty()) {
-        const std::string lower = Text::lower(found.starters.front());
-        if (Text::contains(lower, "setup") || Text::contains(lower, "install")) r.start = found.starters.front();
+
+    if (found.in(Kind::Script) || found.in(Kind::LinuxPackage))
+    {
+        r.start = FileName::plain(base::Fs::utf8(base::Fs::path(found.path).filename()));
     }
+
+    if (found.in(Kind::Folder) && !found.starters.empty())
+    {
+        const std::string lower = Text::lower(found.starters.front());
+        if (Text::contains(lower, "setup") || Text::contains(lower, "install"))
+        {
+            r.start = found.starters.front();
+        }
+    }
+
     return r;
 }
 
-std::optional<Recipe::Problem> Recipe::problem(const Finding &found) const
+std::optional<Recipe::Problem> Recipe::problem(const Finding& found) const
 {
     const auto all = problems(found);
     return all.empty() ? std::nullopt : std::optional(all.front());
 }
 
-std::vector<Recipe::Problem> Recipe::problems(const Finding &found) const
+std::vector<Recipe::Problem> Recipe::problems(const Finding& found) const
 {
-    const auto known = [&](Way w) { const auto all = ways(found, platform); return std::ranges::find(all, w) != all.end(); };
-    if (std::ranges::find(found.platforms, platform) == found.platforms.end() || !known(way)) return {{Field::Platform, "Choose a system it can run on"}};
+    const auto known = [&](Way w)
+    {
+        const auto all = ways(found, platform);
+        return std::ranges::find(all, w) != all.end();
+    };
+
+    if (std::ranges::find(found.platforms, platform) == found.platforms.end() || !known(way))
+    {
+        return { { Field::Platform, "Choose a system it can run on" } };
+    }
+
     std::vector<Problem> out;
-    const auto add = [&out](Field f, std::string text) { if (!text.empty()) out.push_back({f, std::move(text)}); };
-    if (way != Way::AsIs) add(Field::Name, name.empty() ? "Give it a name" : FileName::plain(name) != name ? "The name can't hold symbols like \" $ / :" : "");
-    if (way != Way::AsIs) add(Field::Product, FileName::isProductId(product) ? "" : "Use letters, numbers and dashes");
-    add(Field::Version, version.empty() ? "Give it a version" : !base::Version::parse(version) ? "Use three numbers, like 1.2.0" : "");
+    const auto add = [&out](Field f, std::string text)
+    {
+        if (!text.empty())
+        {
+            out.push_back({ f, std::move(text) });
+        }
+    };
+
+    if (way != Way::AsIs)
+    {
+        add(Field::Name, name.empty()                    ? "Give it a name"
+                         : FileName::plain(name) != name ? "The name can't hold symbols like \" $ / :"
+                                                         : "");
+    }
+
+    if (way != Way::AsIs)
+    {
+        add(Field::Product, FileName::isProductId(product) ? "" : "Use letters, numbers and dashes");
+    }
+
+    add(Field::Version, version.empty()                  ? "Give it a version"
+                        : !base::Version::parse(version) ? "Use three numbers, like 1.2.0"
+                                                         : "");
     add(Field::Arguments, argumentsProblem(found));
-    if (way != Way::Package) return out;
-    if (!folder.empty() && !isFolderOn(Platforms::os(platform), folder)) add(Field::Folder, "Give a whole path, like " + usualFolder(found));
-    if (!start.empty() && FileName::plain(start) != start) add(Field::Start, "Its name holds symbols a command can't");
+
+    if (way != Way::Package)
+    {
+        return out;
+    }
+
+    if (!folder.empty() && !isFolderOn(Platforms::os(platform), folder))
+    {
+        add(Field::Folder, "Give a whole path, like " + usualFolder(found));
+    }
+
+    if (!start.empty() && FileName::plain(start) != start)
+    {
+        add(Field::Start, "Its name holds symbols a command can't");
+    }
+
     return out;
 }
 
-std::string Recipe::argumentsProblem(const Finding &found) const
+std::string Recipe::argumentsProblem(const Finding& found) const
 {
-    if (arguments.size() > InstallerSpec::kMaxArgs) return "Too many arguments";
-    for (const std::string &a : arguments)
-        if (a.empty() || a.size() > InstallerSpec::kMaxArgLength || hasControl(a) || Text::contains(a, "\"")) return "Leave out quotation marks inside an argument";
+    if (arguments.size() > InstallerSpec::kMaxArgs)
+    {
+        return "Too many arguments";
+    }
+
+    for (const std::string& a : arguments)
+    {
+        if (a.empty() || a.size() > InstallerSpec::kMaxArgLength || hasControl(a) || Text::contains(a, "\""))
+        {
+            return "Leave out quotation marks inside an argument";
+        }
+    }
+
     std::string why;
-    if (way == Way::Package || way == Way::AsIs || InstallerSpec::fromJson(installer(found).toJson(), &why)) return {};
+
+    if (way == Way::Package || way == Way::AsIs || InstallerSpec::fromJson(installer(found).toJson(), &why))
+    {
+        return {};
+    }
+
     return why;
 }
 
-std::optional<std::vector<std::string>> Recipe::readArguments(const std::string &typed)
+std::optional<std::vector<std::string>> Recipe::readArguments(const std::string& typed)
 {
-    auto words = base::Process::splitCommand(typed + " x");   // an open quotation mark would swallow the x
-    if (words.empty() || words.back() != "x") return std::nullopt;
+    auto words = base::Process::splitCommand(typed + " x"); // an open quotation mark would swallow the x
+
+    if (words.empty() || words.back() != "x")
+    {
+        return std::nullopt;
+    }
+
     words.pop_back();
     return words;
 }
 
-std::string Recipe::usualFolder(const Finding &found) const
+std::string Recipe::usualFolder(const Finding& found) const
 {
     const std::string os = Platforms::os(platform);
-    const bool leftBehind = found.in(Kind::Script) || found.in(Kind::LinuxPackage);   // run once; it is not something people open
-    if (os == "windows") return (leftBehind ? "C:\\ProgramData\\" : "C:\\Program Files\\") + name;
-    if (os == "macos" || os == "macosx") return (leftBehind ? "/Library/Application Support/" : "/Applications/") + name;
+    const bool leftBehind =
+        found.in(Kind::Script) || found.in(Kind::LinuxPackage); // run once; it is not something people open
+
+    if (os == "windows")
+    {
+        return (leftBehind ? "C:\\ProgramData\\" : "C:\\Program Files\\") + name;
+    }
+
+    if (os == "macos" || os == "macosx")
+    {
+        return (leftBehind ? "/Library/Application Support/" : "/Applications/") + name;
+    }
+
     return (leftBehind ? "/var/lib/" : "/opt/") + name;
 }
 
-InstallerSpec Recipe::installer(const Finding &found) const
+InstallerSpec Recipe::installer(const Finding& found) const
 {
     InstallerSpec s;
     const bool old = Platforms::old(platform);
     const bool image = way == Way::Image || found.in(Kind::DiskImage);
     s.type = image ? (old ? Type::Custom : Type::Dmg) : found.type.value_or(Type::Custom);
-    if (!image) { s.args = arguments; s.attended = attended; }
+
+    if (!image)
+    {
+        s.args = arguments;
+        s.attended = attended;
+    }
+
     // MSI's own way to say that Windows has to restart; the setup programs made around one pass it on.
-    if (Platforms::os(platform) == "windows" && s.type != Type::Dmg) s.rebootCodes = {3010};
-    if (found.signer && !old) s.signer = InstallerSpec::Signer{{}, found.signer->team};
+    if (Platforms::os(platform) == "windows" && s.type != Type::Dmg)
+    {
+        s.rebootCodes = { 3010 };
+    }
+
+    if (found.signer && !old)
+    {
+        s.signer = InstallerSpec::Signer
+        {
+            {},
+            found.signer->team
+        };
+    }
+
     return s;
 }
 
-std::string Recipe::offeredIn(const Finding &found, const std::string &platform)
+std::string Recipe::offeredIn(const Finding& found, const std::string& platform)
 {
-    if (!found.in(Kind::Program) && !found.in(Kind::Installer)) return {};
+    if (!found.in(Kind::Program) && !found.in(Kind::Installer))
+    {
+        return {};
+    }
+
     const bool menu = found.program && found.program->windowed && Platforms::os(platform) != "macos";
-    if (Platforms::old(platform)) return {};
+
+    if (Platforms::old(platform))
+    {
+        return {};
+    }
+
     return menu ? (Platforms::os(platform) == "windows" ? "Start menu" : "Applications menu") : "PATH";
 }
 

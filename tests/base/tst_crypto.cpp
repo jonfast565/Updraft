@@ -6,7 +6,8 @@
 
 using namespace updraft;
 
-class TstCrypto {
+class TstCrypto
+{
 public:
     void signVerifyRoundTrip()
     {
@@ -19,7 +20,11 @@ public:
         REQUIRE(::updraft::base::Crypto::verify(msg, sig, kp.publicKey));
     }
 
-    static bool genuine(const base::Crypto::KeyPair &kp, const std::string &doc, const std::string &sig, DocumentKind kind = DocumentKind::Policy) { return test::SignedWith::key(kp.publicKey, kind, doc, sig); }
+    static bool genuine(const base::Crypto::KeyPair& kp, const std::string& doc, const std::string& sig,
+                        DocumentKind kind = DocumentKind::Policy)
+    {
+        return test::SignedWith::key(kp.publicKey, kind, doc, sig);
+    }
 
     void signedDocumentGood()
     {
@@ -50,21 +55,34 @@ public:
         const auto kp = base::Crypto::generateKeyPair();
         const std::string sig = Signatures::file(DocumentKind::Policy, "{}", kp.secretKey);
         REQUIRE((genuine(kp, "{}", sig) && !genuine(base::Crypto::generateKeyPair(), "{}", sig)));
-        for (const DocumentKind other : {DocumentKind::Trust, DocumentKind::Root, DocumentKind::Release, DocumentKind::Command}) REQUIRE(!genuine(kp, "{}", sig, other));
+
+        for (const DocumentKind other :
+             { DocumentKind::Trust, DocumentKind::Root, DocumentKind::Release, DocumentKind::Command })
+        {
+            REQUIRE(!genuine(kp, "{}", sig, other));
+        }
     }
 
     void malformedInputs()
     {
         const auto kp = base::Crypto::generateKeyPair();
-        for (const std::string &bad : {std::string("not json!!"), test::TextOps::toBase64(std::string(64, 'A')), std::string()}) REQUIRE(!genuine(kp, "{}", bad));
-        REQUIRE(!test::SignedWith::key("short", DocumentKind::Policy, "{}", Signatures::file(DocumentKind::Policy, "{}", kp.secretKey)));
+
+        for (const std::string& bad :
+             { std::string("not json!!"), test::TextOps::toBase64(std::string(64, 'A')), std::string() })
+        {
+            REQUIRE(!genuine(kp, "{}", bad));
+        }
+
+        REQUIRE(!test::SignedWith::key("short", DocumentKind::Policy, "{}",
+                                       Signatures::file(DocumentKind::Policy, "{}", kp.secretKey)));
         REQUIRE(Signatures::file(DocumentKind::Policy, "{}", "too short").empty());
         REQUIRE(base::Crypto::sign("x", "too short").empty());
     }
 
     void sha256Known()
     {
-        UPDRAFT_COMPARE(::updraft::base::Crypto::sha256Hex("abc"), std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        UPDRAFT_COMPARE(::updraft::base::Crypto::sha256Hex("abc"),
+                        std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
     }
 };
 

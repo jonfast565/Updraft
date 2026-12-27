@@ -11,40 +11,60 @@
 
 #include <cmath>
 
-namespace updraft::ui_style {
+namespace updraft::ui_style
+{
 
-namespace {
+namespace
+{
 
 // An arc around (cx, cy) with radius r from `start` degrees (counter-clockwise from 3 o'clock) sweeping `sweep`.
-void arc(QPainterPath &p, qreal cx, qreal cy, qreal r, qreal start, qreal sweep)
+void arc(QPainterPath& p, qreal cx, qreal cy, qreal r, qreal start, qreal sweep)
 {
     const QRectF box(cx - r, cy - r, 2 * r, 2 * r);
     p.arcMoveTo(box, start);
     p.arcTo(box, start, sweep);
 }
+
 QPointF onCircle(qreal cx, qreal cy, qreal r, qreal deg)
 {
     const qreal a = qDegreesToRadians(deg);
-    return {cx + r * std::cos(a), cy - r * std::sin(a)};
+    return { cx + r * std::cos(a), cy - r * std::sin(a) };
 }
-void poly(QPainterPath &p, std::initializer_list<QPointF> pts, bool close = false)
+
+void poly(QPainterPath& p, std::initializer_list<QPointF> pts, bool close = false)
 {
     auto it = pts.begin();
     p.moveTo(*it++);
-    for (; it != pts.end(); ++it) p.lineTo(*it);
-    if (close) p.closeSubpath();
+
+    for (; it != pts.end(); ++it)
+    {
+        p.lineTo(*it);
+    }
+
+    if (close)
+    {
+        p.closeSubpath();
+    }
 }
-void circle(QPainterPath &p, qreal cx, qreal cy, qreal r) { p.addEllipse(QPointF(cx, cy), r, r); }
-void dot(QPainterPath &p, qreal x, qreal y, qreal r) { p.addRect(QRectF(x - r, y - r, 2 * r, 2 * r)); }
+
+void circle(QPainterPath& p, qreal cx, qreal cy, qreal r)
+{
+    p.addEllipse(QPointF(cx, cy), r, r);
+}
+
+void dot(QPainterPath& p, qreal x, qreal y, qreal r)
+{
+    p.addRect(QRectF(x - r, y - r, 2 * r, 2 * r));
+}
 
 // Arrow head at the end of an arc: two short strokes from `tip`, along and across the tangent.
-void arcHead(QPainterPath &p, qreal cx, qreal cy, qreal r, qreal deg, bool ccw)
+void arcHead(QPainterPath& p, qreal cx, qreal cy, qreal r, qreal deg, bool ccw)
 {
     const QPointF tip = onCircle(cx, cy, r, deg);
     const qreal a = qDegreesToRadians(deg);
     // tangent in the direction of travel (screen coordinates: y down)
     const QPointF t = ccw ? QPointF(-std::sin(a), -std::cos(a)) : QPointF(std::sin(a), std::cos(a));
-    const QPointF n(std::cos(a), -std::sin(a));   // outward normal
+    const QPointF n(std::cos(a), -std::sin(a)); // outward normal
     const qreal L = 4.2;
     p.moveTo(tip - t * L + n * L * 0.15);
     p.lineTo(tip);
@@ -52,25 +72,28 @@ void arcHead(QPainterPath &p, qreal cx, qreal cy, qreal r, qreal deg, bool ccw)
 }
 
 // Stroked outline and filled dots of a glyph, on a 24×24 grid.
-struct Shape {
+struct Shape
+{
     QPainterPath stroke, fill;
 };
 
 Shape shapeFor(Glyph g)
 {
     Shape s;
-    QPainterPath &p = s.stroke;
-    switch (g) {
+
+    QPainterPath& p = s.stroke;
+    switch (g)
+    {
     case Glyph::Update:
-        poly(p, {{12, 3.5}, {12, 14.5}});
-        poly(p, {{7.5, 10}, {12, 14.5}, {16.5, 10}});
-        poly(p, {{4, 14.5}, {4, 19.8}, {20, 19.8}, {20, 14.5}});
+        poly(p, { { 12, 3.5 }, { 12, 14.5 } });
+        poly(p, { { 7.5, 10 }, { 12, 14.5 }, { 16.5, 10 } });
+        poly(p, { { 4, 14.5 }, { 4, 19.8 }, { 20, 19.8 }, { 20, 14.5 } });
         break;
     case Glyph::Rollback:
         arc(p, 12, 12.5, 7.5, 150, -290);
         arcHead(p, 12, 12.5, 7.5, 150, true);
         break;
-    case Glyph::Refresh:   // the rollback arrow, mirrored: clockwise
+    case Glyph::Refresh: // the rollback arrow, mirrored: clockwise
         arc(p, 12, 12.5, 7.5, 150, -290);
         arcHead(p, 12, 12.5, 7.5, 150, true);
         p = QTransform(-1, 0, 0, 1, 24, 0).map(p);
@@ -79,43 +102,43 @@ Shape shapeFor(Glyph g)
         circle(p, 6.5, 5.5, 2.2);
         circle(p, 6.5, 18.5, 2.2);
         circle(p, 17.5, 7.5, 2.2);
-        poly(p, {{6.5, 7.7}, {6.5, 16.3}});
+        poly(p, { { 6.5, 7.7 }, { 6.5, 16.3 } });
         p.moveTo(17.5, 9.7);
         p.cubicTo(17.5, 14, 6.5, 12, 6.5, 16.3);
         break;
     case Glyph::Pause:
-        poly(p, {{9, 6}, {9, 18}});
-        poly(p, {{15, 6}, {15, 18}});
+        poly(p, { { 9, 6 }, { 9, 18 } });
+        poly(p, { { 15, 6 }, { 15, 18 } });
         break;
     case Glyph::Play:
-        poly(p, {{8, 5.5}, {18.5, 12}, {8, 18.5}}, true);
+        poly(p, { { 8, 5.5 }, { 18.5, 12 }, { 8, 18.5 } }, true);
         break;
     case Glyph::Cancel:
-        poly(p, {{7, 7}, {17, 17}});
-        poly(p, {{17, 7}, {7, 17}});
+        poly(p, { { 7, 7 }, { 17, 17 } });
+        poly(p, { { 17, 7 }, { 7, 17 } });
         break;
     case Glyph::Check:
         circle(p, 12, 12, 9);
-        poly(p, {{8, 12.3}, {10.9, 15.2}, {16.2, 9.4}});
+        poly(p, { { 8, 12.3 }, { 10.9, 15.2 }, { 16.2, 9.4 } });
         break;
     case Glyph::Alert:
-        poly(p, {{12, 3.8}, {21, 19.6}, {3, 19.6}}, true);
-        poly(p, {{12, 9.6}, {12, 13.8}});
+        poly(p, { { 12, 3.8 }, { 21, 19.6 }, { 3, 19.6 } }, true);
+        poly(p, { { 12, 9.6 }, { 12, 13.8 } });
         dot(s.fill, 12, 16.6, 1.15);
         break;
     case Glyph::Info:
         circle(p, 12, 12, 9);
-        poly(p, {{12, 11}, {12, 16.5}});
+        poly(p, { { 12, 11 }, { 12, 16.5 } });
         dot(s.fill, 12, 7.8, 1.15);
         break;
     case Glyph::Package:
-        poly(p, {{12, 3}, {20, 7.3}, {20, 16.7}, {12, 21}, {4, 16.7}, {4, 7.3}}, true);
-        poly(p, {{4, 7.3}, {12, 11.8}, {20, 7.3}});
-        poly(p, {{12, 11.8}, {12, 21}});
-        poly(p, {{8, 5.2}, {16, 9.6}});
+        poly(p, { { 12, 3 }, { 20, 7.3 }, { 20, 16.7 }, { 12, 21 }, { 4, 16.7 }, { 4, 7.3 } }, true);
+        poly(p, { { 4, 7.3 }, { 12, 11.8 }, { 20, 7.3 } });
+        poly(p, { { 12, 11.8 }, { 12, 21 } });
+        poly(p, { { 8, 5.2 }, { 16, 9.6 } });
         break;
     case Glyph::Folder:
-        poly(p, {{3, 6.5}, {3, 18.5}, {21, 18.5}, {21, 8.8}, {11.6, 8.8}, {9.6, 5.5}, {4, 5.5}}, true);
+        poly(p, { { 3, 6.5 }, { 3, 18.5 }, { 21, 18.5 }, { 21, 8.8 }, { 11.6, 8.8 }, { 9.6, 5.5 }, { 4, 5.5 } }, true);
         break;
     case Glyph::Shield:
         p.moveTo(12, 3);
@@ -125,37 +148,37 @@ Shape shapeFor(Glyph g)
         p.cubicTo(7.8, 19.3, 4.5, 16, 4.5, 11.5);
         p.lineTo(4.5, 5.8);
         p.closeSubpath();
-        poly(p, {{8.8, 12}, {11.2, 14.4}, {15.4, 9.8}});
+        poly(p, { { 8.8, 12 }, { 11.2, 14.4 }, { 15.4, 9.8 } });
         break;
     case Glyph::Clock:
         circle(p, 12, 12, 9);
-        poly(p, {{12, 7}, {12, 12}, {15.5, 14}});
+        poly(p, { { 12, 7 }, { 12, 12 }, { 15.5, 14 } });
         break;
     case Glyph::Activity:
-        poly(p, {{3, 12}, {7, 12}, {9.8, 5}, {14.2, 19}, {17, 12}, {21, 12}});
+        poly(p, { { 3, 12 }, { 7, 12 }, { 9.8, 5 }, { 14.2, 19 }, { 17, 12 }, { 21, 12 } });
         break;
     case Glyph::Window:
         p.addRect(QRectF(3.5, 4.5, 17, 15));
-        poly(p, {{3.5, 9}, {20.5, 9}});
+        poly(p, { { 3.5, 9 }, { 20.5, 9 } });
         dot(s.fill, 6.4, 6.8, 0.85);
         dot(s.fill, 9.0, 6.8, 0.85);
         break;
     case Glyph::Power:
-        arc(p, 12, 13, 8, 120, 300);   // open at the top
-        poly(p, {{12, 3}, {12, 12}});
+        arc(p, 12, 13, 8, 120, 300); // open at the top
+        poly(p, { { 12, 3 }, { 12, 12 } });
         break;
     case Glyph::Details:
-        poly(p, {{9, 6.5}, {20, 6.5}});
-        poly(p, {{9, 12}, {20, 12}});
-        poly(p, {{9, 17.5}, {20, 17.5}});
+        poly(p, { { 9, 6.5 }, { 20, 6.5 } });
+        poly(p, { { 9, 12 }, { 20, 12 } });
+        poly(p, { { 9, 17.5 }, { 20, 17.5 } });
         dot(s.fill, 4.8, 6.5, 1.15);
         dot(s.fill, 4.8, 12, 1.15);
         dot(s.fill, 4.8, 17.5, 1.15);
         break;
     case Glyph::Computer:
         p.addRect(QRectF(3, 4, 18, 12.5));
-        poly(p, {{12, 16.5}, {12, 20}});
-        poly(p, {{8, 20}, {16, 20}});
+        poly(p, { { 12, 16.5 }, { 12, 20 } });
+        poly(p, { { 8, 20 }, { 16, 20 } });
         break;
     case Glyph::Overview:
         p.addRect(QRectF(4, 4, 6.5, 6.5));
@@ -164,54 +187,59 @@ Shape shapeFor(Glyph g)
         p.addRect(QRectF(13.5, 13.5, 6.5, 6.5));
         break;
     case Glyph::Rollout:
-        poly(p, {{4, 7}, {10, 7}});
-        poly(p, {{4, 12}, {15, 12}});
-        poly(p, {{4, 17}, {20, 17}});
-        poly(p, {{16.5, 8.5}, {20, 12}, {16.5, 15.5}});
+        poly(p, { { 4, 7 }, { 10, 7 } });
+        poly(p, { { 4, 12 }, { 15, 12 } });
+        poly(p, { { 4, 17 }, { 20, 17 } });
+        poly(p, { { 16.5, 8.5 }, { 20, 12 }, { 16.5, 15.5 } });
         break;
     case Glyph::Settings:
-        poly(p, {{4, 8}, {20, 8}});
-        poly(p, {{4, 16}, {20, 16}});
+        poly(p, { { 4, 8 }, { 20, 8 } });
+        poly(p, { { 4, 16 }, { 20, 16 } });
         p.addEllipse(QPointF(9, 8), 2.4, 2.4);
         p.addEllipse(QPointF(15, 16), 2.4, 2.4);
         break;
     case Glyph::More:
-        for (const qreal x : {5.5, 12.0, 18.5}) dot(s.fill, x, 12, 1.6);
+        for (const qreal x : { 5.5, 12.0, 18.5 })
+        {
+            dot(s.fill, x, 12, 1.6);
+        }
+
         break;
     case Glyph::Down:
-        poly(p, {{7, 10}, {12, 15}, {17, 10}});
+        poly(p, { { 7, 10 }, { 12, 15 }, { 17, 10 } });
         break;
     case Glyph::Search:
         circle(p, 10.5, 10.5, 6);
-        poly(p, {{15, 15}, {20, 20}});
+        poly(p, { { 15, 15 }, { 20, 20 } });
         break;
     case Glyph::Copy:
         p.addRect(QRectF(8.5, 8.5, 11.5, 11.5));
-        poly(p, {{15.5, 5}, {15.5, 4}, {4, 4}, {4, 15.5}, {5, 15.5}});
+        poly(p, { { 15.5, 5 }, { 15.5, 4 }, { 4, 4 }, { 4, 15.5 }, { 5, 15.5 } });
         break;
     case Glyph::Tick:
-        poly(p, {{5, 12.5}, {10, 17.5}, {19, 7.5}});
+        poly(p, { { 5, 12.5 }, { 10, 17.5 }, { 19, 7.5 } });
         break;
     case Glyph::Add:
-        poly(p, {{12, 5.5}, {12, 18.5}});
-        poly(p, {{5.5, 12}, {18.5, 12}});
+        poly(p, { { 12, 5.5 }, { 12, 18.5 } });
+        poly(p, { { 5.5, 12 }, { 18.5, 12 } });
         break;
     case Glyph::Lock:
         p.moveTo(8, 11);
         p.lineTo(8, 7.5);
         p.cubicTo(8, 2.2, 16, 2.2, 16, 7.5);
         p.lineTo(16, 11);
-        poly(p, {{5.5, 11}, {18.5, 11}, {18.5, 20}, {5.5, 20}}, true);
+        poly(p, { { 5.5, 11 }, { 18.5, 11 }, { 18.5, 20 }, { 5.5, 20 } }, true);
         break;
     case Glyph::Person:
         circle(p, 12, 8, 4);
-        poly(p, {{4.5, 20}, {4.5, 16}, {19.5, 16}, {19.5, 20}});
+        poly(p, { { 4.5, 20 }, { 4.5, 16 }, { 19.5, 16 }, { 19.5, 20 } });
         break;
     }
+
     return s;
 }
 
-void paintGlyph(QPainter &painter, Glyph g, const QRectF &rect, const QColor &color)
+void paintGlyph(QPainter& painter, Glyph g, const QRectF& rect, const QColor& color)
 {
     const Shape s = shapeFor(g);
     painter.save();
@@ -230,19 +258,31 @@ void paintGlyph(QPainter &painter, Glyph g, const QRectF &rect, const QColor &co
     painter.restore();
 }
 
-class GlyphEngine : public QIconEngine {
+class GlyphEngine : public QIconEngine
+{
 public:
-    GlyphEngine(Glyph g, QColor c) : m_g(g), m_color(c) {}
-    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State) override
+    GlyphEngine(Glyph g, QColor c)
+        : m_g(g),
+          m_color(c)
+    {}
+
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State) override
     {
         paintGlyph(*painter, m_g, rect, colorFor(mode));
     }
-    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override { return scaledPixmap(size, mode, state, 1.0); }
-    QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State, qreal scale) override
+
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override
+    {
+        return scaledPixmap(size, mode, state, 1.0);
+    }
+
+    QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State, qreal scale) override
     {
         return glyphPixmap(m_g, std::min(size.width(), size.height()), colorFor(mode), scale);
     }
-    QIconEngine *clone() const override { return new GlyphEngine(m_g, m_color); }
+
+    QIconEngine* clone() const override { return new GlyphEngine(m_g, m_color); }
+
     QString key() const override { return QStringLiteral("updraft-glyph"); }
 
 private:
@@ -250,26 +290,35 @@ private:
     {
         const QPalette pal = QApplication::palette();
         QColor c = m_color.isValid() ? m_color : pal.color(QPalette::WindowText);
-        if (mode == QIcon::Disabled) c.setAlphaF(0.35);
-        else if (mode == QIcon::Selected && !m_color.isValid()) c = pal.color(QPalette::HighlightedText);
+
+        if (mode == QIcon::Disabled)
+        {
+            c.setAlphaF(0.35);
+        }
+        else if (mode == QIcon::Selected && !m_color.isValid())
+        {
+            c = pal.color(QPalette::HighlightedText);
+        }
+
         return c;
     }
+
     Glyph m_g;
     QColor m_color;
 };
 
-const QColor kBrandA(0x3b, 0x82, 0xf6);   // blue-500
-const QColor kBrandB(0x63, 0x66, 0xf1);   // indigo-500
+const QColor kBrandA(0x3b, 0x82, 0xf6); // blue-500
+const QColor kBrandB(0x63, 0x66, 0xf1); // indigo-500
 
 // The arrow and air currents of the mark, white, in a 64×64 box.
-void paintMarkGlyph(QPainter &p, qreal k, const QColor &ink)
+void paintMarkGlyph(QPainter& p, qreal k, const QColor& ink)
 {
     p.save();
     p.scale(k, k);
     p.setPen(QPen(ink, 5.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     p.drawLine(QPointF(32, 40), QPointF(32, 15));
-    p.drawPolyline(QPolygonF{{21, 26}, {32, 15}, {43, 26}});
+    p.drawPolyline(QPolygonF{ { 21, 26 }, { 32, 15 }, { 43, 26 } });
     QColor soft = ink;
     soft.setAlphaF(ink.alphaF() * 0.75);
     p.setPen(QPen(soft, 4.2, Qt::SolidLine, Qt::RoundCap));
@@ -283,9 +332,12 @@ void paintMarkGlyph(QPainter &p, qreal k, const QColor &ink)
 
 } // namespace
 
-QIcon icon(Glyph g, const QColor &color) { return QIcon(new GlyphEngine(g, color)); }
+QIcon icon(Glyph g, const QColor& color)
+{
+    return QIcon(new GlyphEngine(g, color));
+}
 
-QPixmap glyphPixmap(Glyph g, int px, const QColor &color, qreal dpr)
+QPixmap glyphPixmap(Glyph g, int px, const QColor& color, qreal dpr)
 {
     QPixmap pm(QSize(px, px) * dpr);
     pm.setDevicePixelRatio(dpr);
@@ -295,69 +347,76 @@ QPixmap glyphPixmap(Glyph g, int px, const QColor &color, qreal dpr)
     return pm;
 }
 
-namespace {
-const QColor kFleetA(0x14, 0xb8, 0xa6);   // teal-500
-const QColor kFleetB(0x04, 0x78, 0x57);   // emerald-700
+namespace
+{
+
+const QColor kFleetA(0x14, 0xb8, 0xa6); // teal-500
+const QColor kFleetB(0x04, 0x78, 0x57); // emerald-700
 
 // The fleet mark swaps the air currents for three linked nodes: one up arrow over a group of machines.
-void paintFleetGlyph(QPainter &p, qreal k, const QColor &ink)
+void paintFleetGlyph(QPainter& p, qreal k, const QColor& ink)
 {
     p.save();
     p.scale(k, k);
     p.setPen(QPen(ink, 5.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     p.drawLine(QPointF(32, 38), QPointF(32, 13));
-    p.drawPolyline(QPolygonF{{21, 24}, {32, 13}, {43, 24}});
+    p.drawPolyline(QPolygonF{ { 21, 24 }, { 32, 13 }, { 43, 24 } });
     QColor soft = ink;
     soft.setAlphaF(ink.alphaF() * 0.8);
     p.setPen(QPen(soft, 3.2, Qt::SolidLine, Qt::RoundCap));
     p.drawLine(QPointF(19, 49), QPointF(45, 49));
     p.setPen(Qt::NoPen);
     p.setBrush(ink);
-    for (qreal x : {19.0, 32.0, 45.0}) p.drawEllipse(QPointF(x, 49), 4.6, 4.6);
+
+    for (qreal x : { 19.0, 32.0, 45.0 })
+    {
+        p.drawEllipse(QPointF(x, 49), 4.6, 4.6);
+    }
+
     p.restore();
 }
 
-const QColor kPackagerA(0xf5, 0x9e, 0x0b);   // amber-500
-const QColor kPackagerB(0xc2, 0x41, 0x0c);   // orange-700
+const QColor kPackagerA(0xf5, 0x9e, 0x0b); // amber-500
+const QColor kPackagerB(0xc2, 0x41, 0x0c); // orange-700
 
 // The packager's mark: the up arrow leaving an open box.
-void paintPackagerGlyph(QPainter &p, qreal k, const QColor &ink)
+void paintPackagerGlyph(QPainter& p, qreal k, const QColor& ink)
 {
     p.save();
     p.scale(k, k);
     p.setPen(QPen(ink, 5.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     p.drawLine(QPointF(32, 38), QPointF(32, 13));
-    p.drawPolyline(QPolygonF{{21, 24}, {32, 13}, {43, 24}});
+    p.drawPolyline(QPolygonF{ { 21, 24 }, { 32, 13 }, { 43, 24 } });
     QColor soft = ink;
     soft.setAlphaF(ink.alphaF() * 0.8);
     p.setPen(QPen(soft, 4.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawPolyline(QPolygonF{{16, 36}, {16, 50}, {48, 50}, {48, 36}});
+    p.drawPolyline(QPolygonF{ { 16, 36 }, { 16, 50 }, { 48, 50 }, { 48, 36 } });
     p.restore();
 }
 
-const QColor kIdeA(0xa8, 0x55, 0xf7);   // purple-500
-const QColor kIdeB(0x6d, 0x28, 0xd9);   // violet-700
+const QColor kIdeA(0xa8, 0x55, 0xf7); // purple-500
+const QColor kIdeB(0x6d, 0x28, 0xd9); // violet-700
 
 // The IDE's mark: the up arrow between angle brackets.
-void paintIdeGlyph(QPainter &p, qreal k, const QColor &ink)
+void paintIdeGlyph(QPainter& p, qreal k, const QColor& ink)
 {
     p.save();
     p.scale(k, k);
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(ink, 5.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.drawLine(QPointF(32, 46), QPointF(32, 20));
-    p.drawPolyline(QPolygonF{{25, 27}, {32, 20}, {39, 27}});
+    p.drawPolyline(QPolygonF{ { 25, 27 }, { 32, 20 }, { 39, 27 } });
     QColor soft = ink;
     soft.setAlphaF(ink.alphaF() * 0.8);
     p.setPen(QPen(soft, 4.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawPolyline(QPolygonF{{19, 22}, {10, 33}, {19, 44}});
-    p.drawPolyline(QPolygonF{{45, 22}, {54, 33}, {45, 44}});
+    p.drawPolyline(QPolygonF{ { 19, 22 }, { 10, 33 }, { 19, 44 } });
+    p.drawPolyline(QPolygonF{ { 45, 22 }, { 54, 33 }, { 45, 44 } });
     p.restore();
 }
 
-QPixmap paintTile(int px, qreal dpr, const QColor &a, const QColor &b, void (*glyph)(QPainter &, qreal, const QColor &))
+QPixmap paintTile(int px, qreal dpr, const QColor& a, const QColor& b, void (*glyph)(QPainter&, qreal, const QColor&))
 {
     QPixmap pm(QSize(px, px) * dpr);
     pm.setDevicePixelRatio(dpr);
@@ -381,42 +440,78 @@ QPixmap paintTile(int px, qreal dpr, const QColor &a, const QColor &b, void (*gl
     glyph(p, k, Qt::white);
     return pm;
 }
+
 } // namespace
 
-QPixmap brandMark(int px, qreal dpr) { return paintTile(px, dpr, kBrandA, kBrandB, paintMarkGlyph); }
-QPixmap fleetMark(int px, qreal dpr) { return paintTile(px, dpr, kFleetA, kFleetB, paintFleetGlyph); }
-QPixmap packagerMark(int px, qreal dpr) { return paintTile(px, dpr, kPackagerA, kPackagerB, paintPackagerGlyph); }
-QPixmap ideMark(int px, qreal dpr) { return paintTile(px, dpr, kIdeA, kIdeB, paintIdeGlyph); }
+QPixmap brandMark(int px, qreal dpr)
+{
+    return paintTile(px, dpr, kBrandA, kBrandB, paintMarkGlyph);
+}
+
+QPixmap fleetMark(int px, qreal dpr)
+{
+    return paintTile(px, dpr, kFleetA, kFleetB, paintFleetGlyph);
+}
+
+QPixmap packagerMark(int px, qreal dpr)
+{
+    return paintTile(px, dpr, kPackagerA, kPackagerB, paintPackagerGlyph);
+}
+
+QPixmap ideMark(int px, qreal dpr)
+{
+    return paintTile(px, dpr, kIdeA, kIdeB, paintIdeGlyph);
+}
 
 QIcon brandIcon()
 {
     QIcon i;
-    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(brandMark(s));
+
+    for (int s : { 16, 24, 32, 48, 64, 128, 256 })
+    {
+        i.addPixmap(brandMark(s));
+    }
+
     return i;
 }
 
 QIcon fleetIcon()
 {
     QIcon i;
-    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(fleetMark(s));
+
+    for (int s : { 16, 24, 32, 48, 64, 128, 256 })
+    {
+        i.addPixmap(fleetMark(s));
+    }
+
     return i;
 }
 
 QIcon packagerIcon()
 {
     QIcon i;
-    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(packagerMark(s));
+
+    for (int s : { 16, 24, 32, 48, 64, 128, 256 })
+    {
+        i.addPixmap(packagerMark(s));
+    }
+
     return i;
 }
 
 QIcon ideIcon()
 {
     QIcon i;
-    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(ideMark(s));
+
+    for (int s : { 16, 24, 32, 48, 64, 128, 256 })
+    {
+        i.addPixmap(ideMark(s));
+    }
+
     return i;
 }
 
-QPixmap installerMark(int px, qreal dpr, const QColor &base)
+QPixmap installerMark(int px, qreal dpr, const QColor& base)
 {
     QPixmap pm(QSize(px, px) * dpr);
     pm.setDevicePixelRatio(dpr);
@@ -426,8 +521,8 @@ QPixmap installerMark(int px, qreal dpr, const QColor &base)
     const qreal k = px / 64.0;
     const QRectF box(2 * k, 2 * k, 60 * k, 60 * k);
     QLinearGradient bg(box.topLeft(), box.bottomRight());
-    bg.setColorAt(0, base.isValid() ? base.lighter(118) : QColor(0x64, 0x74, 0x8b));   // slate-500
-    bg.setColorAt(1, base.isValid() ? base.darker(135) : QColor(0x33, 0x41, 0x55));    // slate-700
+    bg.setColorAt(0, base.isValid() ? base.lighter(118) : QColor(0x64, 0x74, 0x8b)); // slate-500
+    bg.setColorAt(1, base.isValid() ? base.darker(135) : QColor(0x33, 0x41, 0x55));  // slate-700
     p.setPen(Qt::NoPen);
     p.setBrush(bg);
     p.drawRoundedRect(box, 14 * k, 14 * k);
@@ -438,7 +533,12 @@ QPixmap installerMark(int px, qreal dpr, const QColor &base)
 QIcon installerIcon()
 {
     QIcon i;
-    for (int s : {16, 24, 32, 48, 64, 128, 256}) i.addPixmap(installerMark(s));
+
+    for (int s : { 16, 24, 32, 48, 64, 128, 256 })
+    {
+        i.addPixmap(installerMark(s));
+    }
+
     return i;
 }
 

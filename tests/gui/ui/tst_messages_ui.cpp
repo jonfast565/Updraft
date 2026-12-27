@@ -16,15 +16,23 @@
 using namespace updraft;
 using updraft::test::QuickLook;
 
-namespace {
+namespace
+{
 
-class Sink final : public notify::NotificationSink {
+class Sink final : public notify::NotificationSink
+{
 public:
-    void show(const notify::Notification &n) override { titles << n.title; bodies << n.body; }
+    void show(const notify::Notification& n) override
+    {
+        titles << n.title;
+        bodies << n.body;
+    }
+
     QStringList titles, bodies;
 };
 
-struct Rig {
+struct Rig
+{
     test::TempDir dir;
     std::optional<agent::AgentConfig> config;
     std::unique_ptr<test::TestNetwork> net;
@@ -37,32 +45,51 @@ struct Rig {
     Rig()
     {
         std::string err;
-        config = agent::AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":")" +
-                                                  dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") + R"("})", &err);
+        config = agent::AgentConfig::fromJson(
+            R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" UPDRAFT_TEST_ROOT
+            R"(","state_dir":")" +
+                dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") + R"("})",
+            &err);
         REQUIRE_MESSAGE(config, err);
         config->startupDelayMs = 1000000;
         config->allowForeignTarget = true;
         net = std::make_unique<test::TestNetwork>(*config);
-        service = std::make_unique<agent::AgentService>(*config, agent::ServiceIo{net->reactor(), net->http(), {}});
+        service = std::make_unique<agent::AgentService>(*config, agent::ServiceIo
+        {
+            net->reactor(),
+            net->http(),
+            {}
+        });
         REQUIRE_MESSAGE(service->start(&err), err);
         settings = std::make_unique<QSettings>(QString::fromStdString(dir.filePath("tray.ini")), QSettings::IniFormat);
         notifier = std::make_unique<notify::Notifier>(&sink, settings.get());
-        for (const auto &cat : ui::TrayController::notificationCategories()) notifier->addCategory(cat);
-        messages = std::make_unique<ui::MessageController>(QStringList{QString::fromStdString(dir.filePath("a"))}, notifier.get(), nullptr, 200);
+
+        for (const auto& cat : ui::TrayController::notificationCategories())
+        {
+            notifier->addCategory(cat);
+        }
+
+        messages = std::make_unique<ui::MessageController>(QStringList{ QString::fromStdString(dir.filePath("a")) },
+                                                           notifier.get(), nullptr, 200);
         messages->start();
         test::Wait::wait(300);
     }
-    agent::MessageKeeper &keeper() { return *service->engine().messages(); }
-    void send(const std::string &id, const std::string &title, const std::string &text, bool urgent = false, std::chrono::minutes lasts = std::chrono::minutes(60))
+
+    agent::MessageKeeper& keeper() { return *service->engine().messages(); }
+
+    void send(const std::string& id, const std::string& title, const std::string& text, bool urgent = false,
+              std::chrono::minutes lasts = std::chrono::minutes(60))
     {
-        UPDRAFT_COMPARE(keeper().add(id, "Alex", {title, text, urgent}, base::Time::now() + lasts), std::string());
+        UPDRAFT_COMPARE(keeper().add(id, "Alex", { title, text, urgent }, base::Time::now() + lasts), std::string());
     }
+
     std::size_t waiting() { return keeper().view().size(); }
 };
 
 } // namespace
 
-class TstMessagesUi {
+class TstMessagesUi
+{
 public:
     void anOrdinaryOneIsANotificationAndStaysToBeRead()
     {
@@ -72,7 +99,7 @@ public:
         UPDRAFT_TRY(r.sink.titles.size() == 1, 5000);
         UPDRAFT_COMPARE(r.sink.titles.first(), QString("Alex: Printer moved"));
         REQUIRE(!r.messages->notice());
-        UPDRAFT_TRY(r.waiting() == 0, 5000);   // the agent knows
+        UPDRAFT_TRY(r.waiting() == 0, 5000); // the agent knows
         test::Wait::wait(500);
         UPDRAFT_COMPARE(r.sink.titles.size(), 1);
         UPDRAFT_COMPARE(r.messages->menuAction()->text(), QString("Read message"));
@@ -105,12 +132,12 @@ public:
         REQUIRE(QuickLook::click(r.messages->notice()->window(), "close"));
         UPDRAFT_TRY(r.messages->notice() && r.messages->notice()->headline() == "<b>Fire drill</b>", 5000);
         QuickLook::settle();
-        const QQuickItem *title = QuickLook::item(r.messages->notice()->window(), "headline");
+        const QQuickItem* title = QuickLook::item(r.messages->notice()->window(), "headline");
         REQUIRE(title);
-        UPDRAFT_COMPARE(title->property("text").toString(), QString("<b>Fire drill</b>"));   // as text
+        UPDRAFT_COMPARE(title->property("text").toString(), QString("<b>Fire drill</b>")); // as text
         REQUIRE(QuickLook::click(r.messages->notice()->window(), "close"));
         UPDRAFT_TRY(!r.messages->notice(), 5000);
-        UPDRAFT_COMPARE(r.waiting(), std::size_t(1));   // the muted one, until it is opened
+        UPDRAFT_COMPARE(r.waiting(), std::size_t(1)); // the muted one, until it is opened
         r.messages->menuAction()->trigger();
         UPDRAFT_TRY(r.waiting() == 0, 5000);
     }
@@ -121,7 +148,11 @@ public:
         r.notifier->setMuted(true);
         r.send("cmd-1", "Lunch", "At noon");
         UPDRAFT_TRY(r.messages->menuAction()->isVisible(), 5000);
-        r.service->engine().setClock([] { return base::Time::now() + std::chrono::hours(2); });
+        r.service->engine().setClock(
+            []
+            {
+                return base::Time::now() + std::chrono::hours(2);
+            });
         r.keeper().look();
         UPDRAFT_TRY(!r.messages->menuAction()->isVisible(), 5000);
     }

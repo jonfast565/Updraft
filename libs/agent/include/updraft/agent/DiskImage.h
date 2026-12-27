@@ -10,31 +10,43 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT DiskImage {
+class UPDRAFT_AGENT_EXPORT DiskImage
+{
 public:
-    struct Size {
-        std::int64_t disk = 0;    // as a guest sees it
-        std::int64_t file = 0;    // what the image takes here
+    struct Size
+    {
+        std::int64_t disk = 0; // as a guest sees it
+        std::int64_t file = 0; // what the image takes here
     };
-    struct Problem {
-        std::string code, detail;   // code: "" = none | image-file | image-size | disk-space
-    };
-    DiskImage(std::string qemuImg, VmHost::Exec exec) : m_qemuImg(std::move(qemuImg)), m_exec(std::move(exec)) {}
 
-    static bool knownFormat(std::string_view format);              // qcow2 | raw | vmdk | vhdx
-    static std::string formatOf(const std::string &file);          // by its extension; "" when that does not say (.img is anything)
-    static std::string defaultTool();                              // where qemu-img usually is on this system
+    struct Problem
+    {
+        std::string code, detail; // code: "" = none | image-file | image-size | disk-space
+    };
+
+    DiskImage(std::string qemuImg, VmHost::Exec exec)
+        : m_qemuImg(std::move(qemuImg)),
+          m_exec(std::move(exec))
+    {}
+
+    static bool knownFormat(std::string_view format); // qcow2 | raw | vmdk | vhdx
+    static std::string
+    formatOf(const std::string& file); // by its extension; "" when that does not say (.img is anything)
+    static std::string defaultTool();  // where qemu-img usually is on this system
 
     // `target` becomes a disk of `gib` GiB in `targetFormat` that starts with what the image holds. A part of one is taken away.
-    Problem write(const std::string &file, const std::string &format, const std::string &target, const std::string &targetFormat, int gib) const;
+    Problem write(const std::string& file, const std::string& format, const std::string& target,
+                  const std::string& targetFormat, int gib) const;
     // What `qemu-img info --output=json` said about it: "" and its size, or why it is refused.
-    static std::string read(const std::string &json, const std::string &file, const std::string &format, Size *out);
+    static std::string read(const std::string& json, const std::string& file, const std::string& format, Size* out);
 
 private:
-    static bool refersElsewhere(const base::Json &info, const std::string &file, int depth);
-    std::string failed(const std::string &what, const base::Process::Outcome &o, const std::string &file, const std::string &target) const;
+    static bool refersElsewhere(const base::Json& info, const std::string& file, int depth);
+    std::string failed(const std::string& what, const base::Process::Outcome& o, const std::string& file,
+                       const std::string& target) const;
     std::string m_qemuImg;
     VmHost::Exec m_exec;
 };

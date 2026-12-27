@@ -9,10 +9,37 @@
 #include <QUrl>
 #include <ostream>
 
-inline std::ostream &operator<<(std::ostream &os, const QString &s) { return os << '"' << s.toStdString() << '"'; }
-inline std::ostream &operator<<(std::ostream &os, const QByteArray &b) { return os << '"' << b.toStdString() << '"'; }
-inline std::ostream &operator<<(std::ostream &os, const QStringList &l) { return os << l.join(QStringLiteral(", ")); }
-inline std::ostream &operator<<(std::ostream &os, const QTime &t) { return os << t.toString(Qt::ISODateWithMs); }
-inline std::ostream &operator<<(std::ostream &os, const QDate &d) { return os << d.toString(Qt::ISODate); }
-inline std::ostream &operator<<(std::ostream &os, const QDateTime &d) { return os << d.toString(Qt::ISODateWithMs); }
-inline std::ostream &operator<<(std::ostream &os, const QUrl &u) { return os << u.toString(); }
+inline std::ostream& operator<<(std::ostream& os, const QString& s)
+{
+    return os << '"' << s.toStdString() << '"';
+}
+
+inline std::ostream& operator<<(std::ostream& os, const QByteArray& b)
+{
+    return os << '"' << b.toStdString() << '"';
+}
+
+inline std::ostream& operator<<(std::ostream& os, const QStringList& l)
+{
+    return os << l.join(QStringLiteral(", "));
+}
+
+inline std::ostream& operator<<(std::ostream& os, const QTime& t)
+{
+    return os << t.toString(Qt::ISODateWithMs);
+}
+
+inline std::ostream& operator<<(std::ostream& os, const QDate& d)
+{
+    return os << d.toString(Qt::ISODate);
+}
+
+inline std::ostream& operator<<(std::ostream& os, const QDateTime& d)
+{
+    return os << d.toString(Qt::ISODateWithMs);
+}
+
+inline std::ostream& operator<<(std::ostream& os, const QUrl& u)
+{
+    return os << u.toString();
+}

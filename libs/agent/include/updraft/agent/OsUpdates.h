@@ -14,18 +14,27 @@
 #include <string_view>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT OsUpdates {
+class UPDRAFT_AGENT_EXPORT OsUpdates
+{
 public:
-    enum class Os { Linux, Mac, Windows };
+    enum class Os
+    {
+        Linux,
+        Mac,
+        Windows
+    };
     static Os here();
 
-    struct MacItem {
-        std::string label;      // what softwareupdate --install takes
+    struct MacItem
+    {
+        std::string label; // what softwareupdate --install takes
         std::string title;
-        bool restart = false;   // macOS itself: needs a restart, and on Apple silicon a person's password
+        bool restart = false; // macOS itself: needs a restart, and on Apple silicon a person's password
     };
+
     // softwareupdate --list: every item, none, or nullopt when any part of it is not understood.
     static std::optional<std::vector<MacItem>> macList(std::string_view text);
     // From macOS' own last check: how many updates it recommends, and when it last looked.
@@ -33,29 +42,38 @@ public:
 
     // Fixed scripts for Windows PowerShell. Values reach them only as UPDRAFT_WU_* environment variables (KB numbers, days
     // and the policy key), never inside the text. None ever restarts the machine.
-    static const char *const kWindowsInstall;   // ONLY: these KBs, held back or not ("" = all); SKIP: the held ones
-    static const char *const kWindowsHolds;     // makes Windows match UpdateHolds::values(); POLICY: the registry key to use
-    static const char *const kWindowsPolicy;    // where Windows reads the pause of a group policy
-    static const char *const kWindowsWaiting;   // from Windows' own last check, without going online
-    struct WindowsResult {
-        int installed = 0, failed = 0, left = 0, missing = 0;   // missing: asked for by number and neither offered nor installed
+    static const char* const kWindowsInstall; // ONLY: these KBs, held back or not ("" = all); SKIP: the held ones
+    static const char* const
+        kWindowsHolds; // makes Windows match UpdateHolds::values(); POLICY: the registry key to use
+    static const char* const kWindowsPolicy;  // where Windows reads the pause of a group policy
+    static const char* const kWindowsWaiting; // from Windows' own last check, without going online
+
+    struct WindowsResult
+    {
+        int installed = 0, failed = 0, left = 0,
+            missing = 0; // missing: asked for by number and neither offered nor installed
         bool restart = false;
     };
-    static std::optional<WindowsResult> windowsResult(std::string_view output);   // kWindowsInstall's last line
-    struct WindowsHolds {
-        int held = 0, waiting = 0, failed = 0;   // waiting: not offered yet, so there is nothing to hide
-        std::string pause;                       // none | set | cleared | managed (somebody else's setting is there)
+
+    static std::optional<WindowsResult> windowsResult(std::string_view output); // kWindowsInstall's last line
+
+    struct WindowsHolds
+    {
+        int held = 0, waiting = 0, failed = 0; // waiting: not offered yet, so there is nothing to hide
+        std::string pause;                     // none | set | cleared | managed (somebody else's setting is there)
     };
-    static std::optional<WindowsHolds> windowsHolds(std::string_view output);     // kWindowsHolds' last line
+
+    static std::optional<WindowsHolds> windowsHolds(std::string_view output); // kWindowsHolds' last line
     static PostureFact windowsWaiting(int exitCode, std::string_view output);
-    static PostureFact windowsWaitingKbs(int exitCode, std::string_view output);  // "KB5127648, KB5127690" or "none"
+    static PostureFact windowsWaitingKbs(int exitCode, std::string_view output); // "KB5127648, KB5127690" or "none"
 
     // Whether Windows' updates are paused now: by its own status, a policy's start date or the end date Settings writes.
-    static PostureFact windowsPaused(std::optional<std::int64_t> status, std::string_view policyStart, std::string_view settingsEnd, base::TimePoint now);
+    static PostureFact windowsPaused(std::optional<std::int64_t> status, std::string_view policyStart,
+                                     std::string_view settingsEnd, base::TimePoint now);
 
-    static std::vector<std::string> powerShellArgs(const std::string &script);
-    static constexpr std::size_t kMaxKbs = 10;  // named in a report: the server refuses text over 120 characters
-    static constexpr int kFreshDays = 7;        // an older check would say "nothing waiting" wrongly
+    static std::vector<std::string> powerShellArgs(const std::string& script);
+    static constexpr std::size_t kMaxKbs = 10; // named in a report: the server refuses text over 120 characters
+    static constexpr int kFreshDays = 7;       // an older check would say "nothing waiting" wrongly
 };
 
 } // namespace updraft::agent

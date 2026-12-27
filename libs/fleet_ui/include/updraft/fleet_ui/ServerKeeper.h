@@ -3,21 +3,26 @@
 #include "updraft/fleet_ui/BackgroundJob.h"
 #include "updraft/ui_style/Theme.h"
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // Brings the fleet server that was set up on this computer up to the version this console comes with, once, when the console opens.
-class UPDRAFT_FLEET_UI_EXPORT ServerKeeper : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT ServerKeeper : public QObject
+{
     Q_OBJECT
 public:
-    explicit ServerKeeper(QObject *parent = nullptr) : QObject(parent) {}
-    void look();                                                             // the one of this person, with what this console carries
-    void look(std::shared_ptr<fleet_setup::OwnServer> server, const fleet_setup::OwnServer::Carried &carried);
+    explicit ServerKeeper(QObject* parent = nullptr)
+        : QObject(parent)
+    {}
+
+    void look(); // the one of this person, with what this console carries
+    void look(std::shared_ptr<fleet_setup::OwnServer> server, const fleet_setup::OwnServer::Carried& carried);
 
 signals:
-    void notice(const QString &text, updraft::ui_style::Tone tone);
+    void notice(const QString& text, updraft::ui_style::Tone tone);
 
 private:
-    void say(const std::string &wanted, const fleet_setup::OwnServer::Outcome &done);
+    void say(const std::string& wanted, const fleet_setup::OwnServer::Outcome& done);
     BackgroundJob m_job;
 };
 

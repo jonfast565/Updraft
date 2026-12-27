@@ -8,35 +8,36 @@
 @class MainView;
 
 // The one window, and updraft-client doing the work.
-@interface Controller : NSObject {
-    updraft::legacy::Contents *m_contents;
-    updraft::macosx::ClientTask *m_client;
-    std::string *m_folder;
-    NSWindow *m_window;
-    MainView *m_view;
-    updraft::macosx::MacPrograms *m_programs;
-    NSTimer *m_timer, *m_looks;   // the second: while the programs are open
+@interface Controller : NSObject
+{
+    updraft::legacy::Contents* m_contents;
+    updraft::macosx::ClientTask* m_client;
+    std::string* m_folder;
+    NSWindow* m_window;
+    MainView* m_view;
+    updraft::macosx::MacPrograms* m_programs;
+    NSTimer *m_timer, *m_looks; // the second: while the programs are open
 }
-- (id)initWithFolder:(NSString *)folder;
-- (updraft::legacy::Contents *)contents;
-- (std::string)file:(const std::string &)name;   // of the client's folder
+- (id)initWithFolder:(NSString*)folder;
+- (updraft::legacy::Contents*)contents;
+- (std::string)file:(const std::string&)name; // of the client's folder
 - (void)about:(id)sender;
 - (void)settings:(id)sender;
 - (void)check:(id)sender;
 - (void)updateAll:(id)sender;
-- (void)pause:(id)sender;       // or resumes
-- (void)perform:(id)sender;     // the action in the menu item's tag, about the selected product
-- (void)filter:(id)sender;      // the history, by the menu item's tag
-- (void)copy:(id)sender;        // the chosen entry of the history
+- (void)pause:(id)sender;   // or resumes
+- (void)perform:(id)sender; // the action in the menu item's tag, about the selected product
+- (void)filter:(id)sender;  // the history, by the menu item's tag
+- (void)copy:(id)sender;    // the chosen entry of the history
 - (void)install:(id)sender;
-- (void)get:(id)sender;         // the chosen software, or asks for it
-- (void)look;                   // at what runs now
-- (void)end:(id)sender;         // the chosen program
-- (void)chooseSubject:(id)sender;   // of a request for help: a menu at the button
-- (void)askForHelp:(id)sender;  // about the subject in the menu item's tag
-+ (void)addSubjects:(NSMenu *)menu to:(id)target;
-- (void)find:(id)sender;        // in the open tab; This Computer has nothing to find, so it looks for software
+- (void)get:(id)sender;           // the chosen software, or asks for it
+- (void)look;                     // at what runs now
+- (void)end:(id)sender;           // the chosen program
+- (void)chooseSubject:(id)sender; // of a request for help: a menu at the button
+- (void)askForHelp:(id)sender;    // about the subject in the menu item's tag
++ (void)addSubjects:(NSMenu*)menu to:(id)target;
+- (void)find:(id)sender; // in the open tab; This Computer has nothing to find, so it looks for software
 - (void)showEverything:(id)sender;
-- (void)view:(id)sender;        // the software as icons (tag 0) or as a list
-- (void)sort:(id)sender;        // by the column in the menu item's tag
+- (void)view:(id)sender; // the software as icons (tag 0) or as a list
+- (void)sort:(id)sender; // by the column in the menu item's tag
 @end

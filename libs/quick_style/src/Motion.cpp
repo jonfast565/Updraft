@@ -4,7 +4,8 @@
 #include <windows.h>
 #endif
 
-namespace updraft::quick_style {
+namespace updraft::quick_style
+{
 
 bool Motion::reduced()
 {
@@ -12,7 +13,7 @@ bool Motion::reduced()
     BOOL animate = TRUE;
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
 #else
-    return false;   // the desktops have no common setting
+    return false; // the desktops have no common setting
 #endif
 }
 

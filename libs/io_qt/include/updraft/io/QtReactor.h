@@ -8,20 +8,28 @@
 
 class QSocketNotifier;
 
-namespace updraft::io {
+namespace updraft::io
+{
 
 // io::Reactor on the Qt event loop of the thread that creates it: timers and posts through QtScheduler, descriptors
 // through QSocketNotifier. It lets std code that needs a reactor (the curl client) run under a Qt application.
-class UPDRAFT_IO_QT_EXPORT QtReactor : public Reactor {
+class UPDRAFT_IO_QT_EXPORT QtReactor : public Reactor
+{
 public:
     QtReactor();
     ~QtReactor() override;
-    QtReactor(const QtReactor &) = delete;
-    QtReactor &operator=(const QtReactor &) = delete;
+    QtReactor(const QtReactor&) = delete;
+    QtReactor& operator=(const QtReactor&) = delete;
 
     void post(Callback cb) override { m_scheduler.post(std::move(cb)); }
-    TimerId after(std::chrono::milliseconds delay, Callback cb) override { return m_scheduler.after(delay, std::move(cb)); }
+
+    TimerId after(std::chrono::milliseconds delay, Callback cb) override
+    {
+        return m_scheduler.after(delay, std::move(cb));
+    }
+
     void cancel(TimerId timer) override { m_scheduler.cancel(timer); }
+
     Id watch(int fd, int events, FdCallback cb) override;
     void modify(Id watcher, int events) override;
     void unwatch(Id watcher) override;

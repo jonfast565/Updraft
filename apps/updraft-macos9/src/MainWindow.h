@@ -10,73 +10,99 @@
 #include <string>
 #include <vector>
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
 // The one window: Mac OS 9's own controls, filled from legacy::Contents.
-class MainWindow {
+class MainWindow
+{
 public:
-    static constexpr short kSubjects = 136;          // the menu of subjects for a request for help
+    static constexpr short kSubjects = 136; // the menu of subjects for a request for help
     using Action = legacy::Contents::Action;
 
-    MainWindow(legacy::Cli &cli, legacy::Host &host, const std::string &folder);
+    MainWindow(legacy::Cli& cli, legacy::Host& host, const std::string& folder);
 
-    void act(Action action);                        // asks first where it has to, and waits for its end
-    void filter(legacy::Contents::Filter filter);     // the history
-    void find();                                    // in the open tab; This Computer has nothing to find, so it looks for software
-    void copy() const;                              // the chosen entry of the history
+    void act(Action action);                      // asks first where it has to, and waits for its end
+    void filter(legacy::Contents::Filter filter); // the history
+    void find();       // in the open tab; This Computer has nothing to find, so it looks for software
+    void copy() const; // the chosen entry of the history
+
     bool canCopy() const { return !copied().empty(); }
-    const legacy::Contents &contents() const { return m_contents; }
-    bool can(Action action) const { return m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs); }
+
+    const legacy::Contents& contents() const { return m_contents; }
+
+    bool can(Action action) const
+    {
+        return m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs);
+    }
+
     void askForHelp(int subject);
-    void settings();                                // their window, until it is closed
-    void idle();                                    // looks again at the programs while their tab is open
-    void step(const legacy::Step &step) { m_contents.bars().step(step); }
-    void progress(int percent);                     // of what it is doing
-    void working(const std::string &what);          // the engine says what it is doing
+    void settings(); // their window, until it is closed
+    void idle();     // looks again at the programs while their tab is open
+
+    void step(const legacy::Step& step) { m_contents.bars().step(step); }
+
+    void progress(int percent);            // of what it is doing
+    void working(const std::string& what); // the engine says what it is doing
 
     void update();
     void activate(bool active);
-    void click(const EventRecord &event);           // follows the mouse until the button is let go
+    void click(const EventRecord& event); // follows the mouse until the button is let go
     void key(char c);
+
     WindowPtr window() const { return m_window; }
-    ShelfPane &shelf();                             // brings it to the front
+
+    ShelfPane& shelf(); // brings it to the front
 
 private:
     using Tab = legacy::Contents::Tab;
-    struct Button { Action action; ControlHandle control; };
+
+    struct Button
+    {
+        Action action;
+        ControlHandle control;
+    };
 
     void addTabs();
     void openTab(int tab);
     void selected(int row);
-    bool isBrief() const { return m_tab == Tab::Computer || m_tab == Tab::Programs || (m_tab == Tab::Updates && !m_contents.hasNotes()); }   // a text and a button below the list, no notes
+
+    bool isBrief() const
+    {
+        return m_tab == Tab::Computer || m_tab == Tab::Programs || (m_tab == Tab::Updates && !m_contents.hasNotes());
+    } // a text and a button below the list, no notes
+
     void arrange();
     void look();
     void endProgram();
-    void subjects();                                // the menu of them, at the button
+    void subjects(); // the menu of them, at the button
     void showList();
     void showDetail();
     void showState();
     void showProgress();
     void redraw();
-    void redraw(const Rect &part);
+    void redraw(const Rect& part);
+
     std::string copied() const { return m_tab == Tab::History ? m_contents.copied(m_list.chosen()) : std::string(); }
+
     void drawIcon() const;
 
-    legacy::Cli &m_cli;
-    legacy::Host &m_host;
+    legacy::Cli& m_cli;
+    legacy::Host& m_host;
     std::string m_folder;
     Question::Clock m_now;
     legacy::Contents m_contents;
     Tab m_tab = Tab::Updates;
     bool m_active = true;
     WindowPtr m_window;
-    Boolean m_unknown = false;                       // how the progress bar is set
-    ControlHandle m_root = nullptr, m_tabs, m_what, m_find, m_group, m_text, m_about, m_said, m_act, m_status, m_place, m_progress, m_all;
+    Boolean m_unknown = false; // how the progress bar is set
+    ControlHandle m_root = nullptr, m_tabs, m_what, m_find, m_group, m_text, m_about, m_said, m_act, m_status, m_place,
+                  m_progress, m_all;
     Button m_buttons[3];
     ListPane m_list;
     MacPrograms m_programs;
-    std::vector<legacy::Contents::Row> m_running;      // the programs that the list shows
-    unsigned long m_nextLook = 0;                    // in ticks
+    std::vector<legacy::Contents::Row> m_running; // the programs that the list shows
+    unsigned long m_nextLook = 0;                 // in ticks
     NotesPane m_notes;
     ShelfPane m_shelf;
 };

@@ -24,9 +24,11 @@ using manage::LogLevel;
 using manage::ServiceState;
 using test::QuickLook;
 
-namespace {
+namespace
+{
 
-class Rig {
+class Rig
+{
 public:
     test::TempDir dir;
     test::Me me;
@@ -50,8 +52,14 @@ public:
         test::TestMachines::of(*server);
         const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
         base::Json config;
-        config.set("scope", "user").set("policy_repo", "a/b").set("github_api", "http://127.0.0.1:1").set("machine_id", "m1").set("platform", "macos-arm64");
-        config.set("root_certificate", me.rootText()).set("state_dir", dir.filePath("state")).set("ipc_name", dir.filePath("a"));
+        config.set("scope", "user")
+            .set("policy_repo", "a/b")
+            .set("github_api", "http://127.0.0.1:1")
+            .set("machine_id", "m1")
+            .set("platform", "macos-arm64");
+        config.set("root_certificate", me.rootText())
+            .set("state_dir", dir.filePath("state"))
+            .set("ipc_name", dir.filePath("a"));
         config.set("report", base::Json().set("url", url + "/v1/report").set("commands", true));
         config.set("manage", base::Json().set("enabled", allowed).set("control", control));
         auto a = agent::AgentConfig::fromJson(config.dump(), &err);
@@ -61,91 +69,253 @@ public:
         a->allowForeignTarget = true;
         fill();
         net = std::make_unique<test::TestNetwork>(*a);
-        agent = std::make_unique<agent::AgentService>(*a, agent::ServiceIo{net->reactor(), net->http(), {}, [](const std::string &relay, const std::string &session, const std::string &ticket) {
-            using desk_net::RelayLink;
-            return std::make_unique<RelayLink>(RelayLink::Options{relay, session, RelayLink::Role::Agent, ticket, {}});
-        }, [this](manage::Machine::Stopped s) { return std::make_unique<managetest::FakeMachine>(world, std::move(s)); }});
+        agent = std::make_unique<agent::AgentService>(
+            *a, agent::ServiceIo
+            {
+                net->reactor(),
+                net->http(),
+                {},
+                [](const std::string& relay, const std::string& session, const std::string& ticket)
+                {
+                    using desk_net::RelayLink;
+                    return std::make_unique<RelayLink>(
+                        RelayLink::Options
+                        {
+                            relay,
+                            session,
+                            RelayLink::Role::Agent,
+                            ticket,
+                            {}
+                        });
+                },
+                [this](manage::Machine::Stopped s)
+                {
+                    return std::make_unique<managetest::FakeMachine>(world, std::move(s));
+                }
+            });
         REQUIRE_MESSAGE(agent->start(&err), err);
-        c = std::make_unique<test::SessionConsole>(fleet::CommandAction::Manage, url, QString::fromStdString(dir.filePath("console.ini")), QString::fromStdString(agent->engine().machineId()),
-                                                   QStringLiteral("build-04"));
-        QObject::connect(&poll, &QTimer::timeout, [this] { agent->engine().checkNow(); });
+        c = std::make_unique<test::SessionConsole>(
+            fleet::CommandAction::Manage, url, QString::fromStdString(dir.filePath("console.ini")),
+            QString::fromStdString(agent->engine().machineId()), QStringLiteral("build-04"));
+        QObject::connect(&poll, &QTimer::timeout,
+                         [this]
+                         {
+                             agent->engine().checkNow();
+                         });
         poll.start(300);
         test::Vouching::by(me.fleet, me.who, *server, agent->engine().machineId(), "build-04");
         c->open();
     }
+
     ~Rig()
     {
         poll.stop();
         c.reset();
     }
+
     void fill()
     {
         using manage::AtStart;
-        world.services = {{"cron.service", "Regular background program processing daemon", ServiceState::Running, AtStart::On, 71, ""},
-                          {"nginx.service", "A high performance web server and a reverse proxy server", ServiceState::Failed, AtStart::On, 0, ""},
-                          {"postgresql@17-main.service", "PostgreSQL Cluster 17-main", ServiceState::Running, AtStart::On, 412, ""},
-                          {"rsync.service", "fast remote file copy program daemon", ServiceState::Stopped, AtStart::Off, 0, ""},
-                          {"ssh.service", "OpenBSD Secure Shell server", ServiceState::Running, AtStart::On, 89, ""},
-                          {"systemd-journald.service", "Journal Service", ServiceState::Running, AtStart::Fixed, 33, "system-service"},
-                          {"updraftd.service", "Updraft update agent", ServiceState::Running, AtStart::On, 95, "own-service"}};
-        world.processes = {{1, 0, 7, 900, 13 << 20, "root", "systemd", "/sbin/init", "system-process"}, {42, 1, 1000, 500, 88 << 20, "anna", "worker", "worker --jobs 4", ""},
-                           {412, 1, 1100, 9000, 231 << 20, "postgres", "postgres", "/usr/lib/postgresql/17/bin/postgres -D /var/lib/postgresql/17/main", ""}};
+
+        world.services =
+        {
+            {
+                "cron.service",
+                "Regular background program processing daemon",
+                ServiceState::Running,
+                AtStart::On,
+                71,
+                ""
+            },
+            {
+                "nginx.service",
+                "A high performance web server and a reverse proxy server",
+                ServiceState::Failed,
+                AtStart::On,
+                0,
+                ""
+            },
+            {
+                "postgresql@17-main.service",
+                "PostgreSQL Cluster 17-main",
+                ServiceState::Running,
+                AtStart::On,
+                412,
+                ""
+            },
+            {
+                "rsync.service",
+                "fast remote file copy program daemon",
+                ServiceState::Stopped,
+                AtStart::Off,
+                0,
+                ""
+            },
+            {
+                "ssh.service",
+                "OpenBSD Secure Shell server",
+                ServiceState::Running,
+                AtStart::On,
+                89,
+                ""
+            },
+            {
+                "systemd-journald.service",
+                "Journal Service",
+                ServiceState::Running,
+                AtStart::Fixed,
+                33,
+                "system-service"
+            },
+            {
+                "updraftd.service",
+                "Updraft update agent",
+                ServiceState::Running,
+                AtStart::On,
+                95,
+                "own-service"
+            }
+        };
+
+        world.processes =
+        {
+            {
+                1,
+                0,
+                7,
+                900,
+                13 << 20,
+                "root",
+                "systemd",
+                "/sbin/init",
+                "system-process"
+            },
+            {
+                42,
+                1,
+                1000,
+                500,
+                88 << 20,
+                "anna",
+                "worker",
+                "worker --jobs 4",
+                ""
+            },
+            {
+                412,
+                1,
+                1100,
+                9000,
+                231 << 20,
+                "postgres",
+                "postgres",
+                "/usr/lib/postgresql/17/bin/postgres -D /var/lib/postgresql/17/main",
+                ""
+            }
+        };
+
         const std::int64_t now = QDateTime(QDate(2026, 12, 25), QTime(14, 3, 20)).toMSecsSinceEpoch();
-        world.past = {{now - 90000, LogLevel::Info, "sshd", "Accepted publickey for anna from 10.0.0.7 port 51422"}, {now - 60000, LogLevel::Error, "nginx", "bind() to 0.0.0.0:80 failed (98: Address already in use)"},
-                      {now - 59000, LogLevel::Error, "nginx", "still could not bind()"}, {now - 30000, LogLevel::Warning, "postgres", "checkpoints are occurring too frequently (9 seconds apart)"}};
+        world.past =
+        {
+            {
+                now - 90000,
+                LogLevel::Info,
+                "sshd",
+                "Accepted publickey for anna from 10.0.0.7 port 51422"
+            },
+            {
+                now - 60000,
+                LogLevel::Error,
+                "nginx",
+                "bind() to 0.0.0.0:80 failed (98: Address already in use)"
+            },
+            {
+                now - 59000,
+                LogLevel::Error,
+                "nginx",
+                "still could not bind()"
+            },
+            {
+                now - 30000,
+                LogLevel::Warning,
+                "postgres",
+                "checkpoints are occurring too frequently (9 seconds apart)"
+            }
+        };
     }
-    ManageDesk *desk() const { return static_cast<ManageDesk *>(c->desk()); }
+
+    ManageDesk* desk() const { return static_cast<ManageDesk*>(c->desk()); }
+
     void start(bool control) const
     {
-        if (control) REQUIRE(c->click("scope1"));
+        if (control)
+        {
+            REQUIRE(c->click("scope1"));
+        }
+
         REQUIRE_MESSAGE(c->click("start"), qPrintable(desk()->whyNot()));
         UPDRAFT_TRY(desk()->live() || !c->problem().isEmpty(), 15000);
         REQUIRE_MESSAGE(desk()->live(), qPrintable(c->problem()));
     }
+
     std::string history() const
     {
         std::string all;
+
         const base::Json events = agent->engine().history(1000);
-        for (const base::Json &e : events.array()) all += e["message"].asString() + "\n";
+        for (const base::Json& e : events.array())
+        {
+            all += e["message"].asString() + "\n";
+        }
+
         return all;
     }
+
     std::vector<std::string> told()
     {
         const std::lock_guard l(world.lock);
         return world.told;
     }
-    static QStringList column(const fleet_ui::RowsModel *rows, int at)
+
+    static QStringList column(const fleet_ui::RowsModel* rows, int at)
     {
         QStringList out;
-        for (int i = 0; i < rows->count(); ++i) out << rows->rows()[i]["cells"].toStringList().value(at);
+
+        for (int i = 0; i < rows->count(); ++i)
+        {
+            out << rows->rows()[i]["cells"].toStringList().value(at);
+        }
+
         return out;
     }
 };
 
 } // namespace
 
-class TstManageQuick {
+class TstManageQuick
+{
 public:
     void cleanup() { keys::KeyRing::use(nullptr); }
 
     void servicesAreFoundStoppedAndStarted()
     {
         Rig r;
-        ui::QtAgentClient tray({QString::fromStdString(r.dir.filePath("a"))});
+        ui::QtAgentClient tray({ QString::fromStdString(r.dir.filePath("a")) });
         QSignalSpy told(&tray, &ui::QtAgentClient::sessionNotice);
         tray.start();
         UPDRAFT_TRY(tray.connected(), 5000);
-        QQuickWindow *w = r.c->w();
+        QQuickWindow* w = r.c->w();
         UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
         QuickLook::snapBoth(w, "manage-1-ask");
         r.start(true);
-        ManageList *list = r.desk()->services();
+        ManageList* list = r.desk()->services();
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
         UPDRAFT_COMPARE(list->rows()->count(), 7);
         REQUIRE((!QuickLook::enabled(w, "act-stop") && r.c->text("servicesWhy") == "Choose a service first."));
         list->choose("ssh.service");
         QuickLook::settle();
-        REQUIRE((QuickLook::enabled(w, "act-stop") && QuickLook::enabled(w, "act-restart") && !QuickLook::enabled(w, "act-start")));
+        REQUIRE((QuickLook::enabled(w, "act-stop") && QuickLook::enabled(w, "act-restart") &&
+                 !QuickLook::enabled(w, "act-start")));
         UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
         QuickLook::snapBoth(w, "manage-2-services");
         REQUIRE(r.c->click("act-stop"));
@@ -155,18 +325,19 @@ public:
         REQUIRE(r.c->click("act-stop"));
         r.c->answer(true);
         UPDRAFT_TRY(r.c->text("said") == "ssh.service has stopped.", 5000);
-        REQUIRE(r.told() == std::vector<std::string>{"Stop ssh.service"});
-        UPDRAFT_TRY(QuickLook::enabled(w, "act-start"), 5000);           // the list was read again
-        REQUIRE(r.c->click("act-start"));                                // loses nothing: not asked
+        REQUIRE(r.told() == std::vector<std::string>{ "Stop ssh.service" });
+        UPDRAFT_TRY(QuickLook::enabled(w, "act-start"), 5000); // the list was read again
+        REQUIRE(r.c->click("act-start"));                      // loses nothing: not asked
         UPDRAFT_TRY(r.told().size() == 2, 5000);
 
         list->choose("updraftd.service");
         QuickLook::settle();
-        REQUIRE((!QuickLook::enabled(w, "act-stop") && r.c->text("servicesWhy") == ManageDesk::reasonText("own-service")));
+        REQUIRE(
+            (!QuickLook::enabled(w, "act-stop") && r.c->text("servicesWhy") == ManageDesk::reasonText("own-service")));
         r.c->write("servicesSearch", "nothing like it");
         REQUIRE((list->state() == ManageList::NoMatch && r.c->shown("servicesEmpty")));
-        r.c->write("servicesSearch", "web");                             // in the description
-        UPDRAFT_COMPARE(Rig::column(list->rows(), 0), QStringList{"nginx.service"});
+        r.c->write("servicesSearch", "web"); // in the description
+        UPDRAFT_COMPARE(Rig::column(list->rows(), 0), QStringList{ "nginx.service" });
 
         UPDRAFT_TRY(r.history().find("ssh.service") != std::string::npos, 5000);
         UPDRAFT_TRY(told.size() >= 1, 5000);
@@ -180,12 +351,12 @@ public:
     {
         Rig r;
         r.start(true);
-        QQuickWindow *w = r.c->w();
+        QQuickWindow* w = r.c->w();
         REQUIRE(r.c->click("manageTab1"));
-        ManageList *list = r.desk()->processes();
+        ManageList* list = r.desk()->processes();
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
-        list->sortBy(2);                                                 // memory: the largest first
-        UPDRAFT_COMPARE(Rig::column(list->rows(), 0), (QStringList{"postgres", "worker", "systemd"}));
+        list->sortBy(2); // memory: the largest first
+        UPDRAFT_COMPARE(Rig::column(list->rows(), 0), (QStringList{ "postgres", "worker", "systemd" }));
         list->sortBy(2);
         UPDRAFT_COMPARE(Rig::column(list->rows(), 0).first(), QString("systemd"));
         list->choose("42/1000");
@@ -195,21 +366,21 @@ public:
         QuickLook::snapBoth(w, "manage-4-processes");
         REQUIRE(r.c->click("act-kill"));
         r.c->answer(true);
-        UPDRAFT_TRY(r.told() == std::vector<std::string>{"kill 42/1000"}, 5000);
+        UPDRAFT_TRY(r.told() == std::vector<std::string>{ "kill 42/1000" }, 5000);
         UPDRAFT_TRY(list->rows()->count() == 2 && list->chosen().isEmpty(), 5000);
-        REQUIRE(r.history().find("--jobs") == std::string::npos);        // arguments may hold secrets
+        REQUIRE(r.history().find("--jobs") == std::string::npos); // arguments may hold secrets
     }
 
     void theLogIsSearchedOnTheMachine()
     {
         Rig r;
         r.start(false);
-        QQuickWindow *w = r.c->w();
-        fleet_ui::ManageLog *log = r.desk()->log();
+        QQuickWindow* w = r.c->w();
+        fleet_ui::ManageLog* log = r.desk()->log();
         REQUIRE((!r.desk()->mayControl() && !QuickLook::enabled(w, "act-stop")));
         REQUIRE(r.c->click("manageTab2"));
-        UPDRAFT_TRY(log->rows()->count() == 2, 5000);                    // errors, from the start
-        UPDRAFT_COMPARE(Rig::column(log->rows(), 3).first(), QString("still could not bind()"));   // the newest first
+        UPDRAFT_TRY(log->rows()->count() == 2, 5000); // errors, from the start
+        UPDRAFT_COMPARE(Rig::column(log->rows(), 3).first(), QString("still could not bind()")); // the newest first
         UPDRAFT_TRY(!log->busy(), 5000);
         log->setLevel(int(LogLevel::Info));
         UPDRAFT_TRY(log->rows()->count() == 4, 5000);
@@ -231,12 +402,23 @@ public:
     void followingIsNotSearching()
     {
         Rig r;
+
         {
             const std::lock_guard l(r.world.lock);
-            r.world.live = {{QDateTime::currentMSecsSinceEpoch(), LogLevel::Error, "kernel", "just now"}};
+
+            r.world.live =
+            {
+                {
+                    QDateTime::currentMSecsSinceEpoch(),
+                    LogLevel::Error,
+                    "kernel",
+                    "just now"
+                }
+            };
         }
+
         r.start(false);
-        fleet_ui::ManageLog *log = r.desk()->log();
+        fleet_ui::ManageLog* log = r.desk()->log();
         REQUIRE(r.c->click("manageTab2"));
         UPDRAFT_TRY(log->rows()->count() == 2 && !log->busy(), 5000);
         REQUIRE(r.c->click("logFollow"));
@@ -244,7 +426,7 @@ public:
         UPDRAFT_COMPARE(Rig::column(log->rows(), 3).first(), QString("just now"));
         UPDRAFT_TRY(!log->busy(), 5000);
         REQUIRE((log->follow() && r.desk()->live()));
-        REQUIRE(r.c->click("manageTab0"));                               // nobody reads it any more
+        REQUIRE(r.c->click("manageTab0")); // nobody reads it any more
         UPDRAFT_TRY(r.world.stopped.load(), 5000);
         REQUIRE(!log->follow());
     }
@@ -254,8 +436,8 @@ public:
         Rig r;
         r.world.slowSearch = true;
         r.start(false);
-        QQuickWindow *w = r.c->w();
-        fleet_ui::ManageLog *log = r.desk()->log();
+        QQuickWindow* w = r.c->w();
+        fleet_ui::ManageLog* log = r.desk()->log();
         REQUIRE(r.c->click("manageTab2"));
         UPDRAFT_TRY(log->progress() > 0.2, 5000);
         REQUIRE((log->busy() && log->reached().startsWith("Back to ") && r.c->shown("logSearching")));
@@ -281,7 +463,8 @@ public:
         REQUIRE(r.c->click("end"));
         r.c->answer(true);
         UPDRAFT_TRY(!r.desk()->live(), 5000);
-        REQUIRE((r.desk()->services()->state() == ManageList::Loading && r.desk()->processes()->state() == ManageList::Loading));   // not "none"
+        REQUIRE((r.desk()->services()->state() == ManageList::Loading &&
+                 r.desk()->processes()->state() == ManageList::Loading)); // not "none"
     }
 
     void theMachinesPageOpensIt()
@@ -289,13 +472,15 @@ public:
         Rig r;
         r.c->w()->close();
         UPDRAFT_TRY(r.c->w() == nullptr, 3000);
-        const std::string report = R"({"reports":[{"type":"state","machine":")" + r.c->machine.toStdString() + R"(","platform":"macos-arm64","agent":"1.2.0","products":[{"product":"acme-app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]}]})";
+        const std::string report =
+            R"({"reports":[{"type":"state","machine":")" + r.c->machine.toStdString() +
+            R"(","platform":"macos-arm64","agent":"1.2.0","products":[{"product":"acme-app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]}]})";
         test::TestMachines::report(*r.server, r.c->machine.toStdString(), *base::Json::parse(report));
         r.c->client.refresh();
         UPDRAFT_TRY(!r.c->client.machines().isEmpty(), 10000);
         r.c->console->show();
         r.c->console->desk()->openMachine(r.c->machine);
-        QQuickWindow *w = r.c->console->window();
+        QQuickWindow* w = r.c->console->window();
         UPDRAFT_TRY(QuickLook::item(w, "manage") != nullptr, 5000);
         QuickLook::snapBoth(w, "manage-6-machine");
         REQUIRE(QuickLook::click(w, "manage"));
@@ -312,9 +497,9 @@ public:
         UPDRAFT_COMPARE(int(log.filter().most), 200);
         log.asked(5);
         REQUIRE((log.busy() && log.state() == ManageList::Loading));
-        log.add({4, 0, {{1, LogLevel::Error, "old", "of the search before"}}});
+        log.add({ 4, 0, { { 1, LogLevel::Error, "old", "of the search before" } } });
         UPDRAFT_COMPARE(log.rows()->count(), 0);
-        log.add({5, 0, {{1, LogLevel::Error, "a", "one"}, {2, LogLevel::Error, "a", "two\x1b[31m"}}});
+        log.add({ 5, 0, { { 1, LogLevel::Error, "a", "one" }, { 2, LogLevel::Error, "a", "two\x1b[31m" } } });
         REQUIRE((log.busy() && log.state() == ManageList::Filled));
         log.done(5, "cut");
         REQUIRE((!log.busy() && log.more() && log.note() == "The newest 2. Older ones match too."));
@@ -324,10 +509,10 @@ public:
         log.done(6, "permission");
         REQUIRE((log.state() == ManageList::Failed && log.note() == ManageDesk::reasonText("permission")));
         log.asked(7);
-        log.add({7, 12, {}});
+        log.add({ 7, 12, {} });
         log.done(7, "");
         REQUIRE(log.state() == ManageList::NoMatch);
-        log.setText("x");                                                // a new search starts small again
+        log.setText("x"); // a new search starts small again
         UPDRAFT_COMPARE(int(log.filter().most), 200);
     }
 
@@ -339,6 +524,7 @@ public:
             UPDRAFT_TRY(r.c->problem() == ManageDesk::reasonText("manage-off"), 15000);
             REQUIRE(QuickLook::enabled(r.c->w(), "start"));
         }
+
         Rig r(true, false);
         REQUIRE((r.c->click("scope1") && r.c->click("start")));
         UPDRAFT_TRY(r.c->problem() == ManageDesk::reasonText("manage-control-off"), 15000);
@@ -349,7 +535,7 @@ public:
     {
         Rig r;
         r.start(false);
-        ManageList *list = r.desk()->services();
+        ManageList* list = r.desk()->services();
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
         QSignalSpy wanted(&r.c->core, &fleet_ui::ConsoleCore::settingWanted);
         list->choose("updraftd.service");
@@ -364,7 +550,8 @@ public:
         REQUIRE(r.c->click("act-let"));
         r.c->answer(true);
         UPDRAFT_TRY(wanted.size() == 1, 5000);
-        REQUIRE((wanted[0][0].toString() == r.c->machine && wanted[0][1].toString() == "self_service.services" && wanted[0][2].value<base::Json>().dump() == R"(["cron.service"])"));
+        REQUIRE((wanted[0][0].toString() == r.c->machine && wanted[0][1].toString() == "self_service.services" &&
+                 wanted[0][2].value<base::Json>().dump() == R"(["cron.service"])"));
         REQUIRE(r.told().empty());
     }
 };

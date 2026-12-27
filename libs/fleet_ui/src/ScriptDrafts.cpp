@@ -8,79 +8,182 @@
 #include <QJsonObject>
 #include <QUuid>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 using base::Fs;
 
-namespace { constexpr std::size_t kMaxFile = 4 * 1024 * 1024; }
+namespace
+{
 
-ScriptDrafts::ScriptDrafts(const QString &dir) : m_dir(dir) {}
+constexpr std::size_t kMaxFile = 4 * 1024 * 1024;
+
+}
+
+ScriptDrafts::ScriptDrafts(const QString& dir)
+    : m_dir(dir)
+{}
 
 ScriptDrafts::~ScriptDrafts() = default;
 
-bool ScriptDrafts::own(const QString &id)
+bool ScriptDrafts::own(const QString& id)
 {
     auto lock = std::make_unique<QLockFile>(m_dir + u'/' + id + QStringLiteral(".lock"));
-    lock->setStaleLockTime(0);   // stale only when its program is gone, however long it has been open
-    if (!lock->tryLock(0)) return false;
+    lock->setStaleLockTime(0); // stale only when its program is gone, however long it has been open
+
+    if (!lock->tryLock(0))
+    {
+        return false;
+    }
+
     m_lock = std::move(lock);
     m_id = id;
     return true;
 }
 
-bool ScriptDrafts::save(const ScriptDraft &d)
+bool ScriptDrafts::save(const ScriptDraft& d)
 {
-    if (m_dir.isEmpty()) return false;
-    if (!Fs::makeDirs(m_dir.toStdString())) return false;
+    if (m_dir.isEmpty())
+    {
+        return false;
+    }
+
+    if (!Fs::makeDirs(m_dir.toStdString()))
+    {
+        return false;
+    }
+
     QFile::setPermissions(m_dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-    if (m_id.isEmpty() && !own(QUuid::createUuid().toString(QUuid::Id128))) return false;
-    const QJsonObject o{{"format", 1}, {"text", d.text}, {"interpreter", d.interpreter}, {"path", d.path}, {"crlf", d.crlf}, {"bom", d.bom}};
-    return Fs::writeFileAtomic(file(m_id).toStdString(), QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString(), Fs::Access::Private);
+
+    if (m_id.isEmpty() && !own(QUuid::createUuid().toString(QUuid::Id128)))
+    {
+        return false;
+    }
+
+    const QJsonObject o
+    {
+        {
+            "format",
+            1
+        },
+        {
+            "text",
+            d.text
+        },
+        {
+            "interpreter",
+            d.interpreter
+        },
+        {
+            "path",
+            d.path
+        },
+        {
+            "crlf",
+            d.crlf
+        },
+        {
+            "bom",
+            d.bom
+        }
+    };
+
+    return Fs::writeFileAtomic(file(m_id).toStdString(), QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString(),
+                               Fs::Access::Private);
 }
 
 void ScriptDrafts::discard()
 {
-    if (m_id.isEmpty()) return;
+    if (m_id.isEmpty())
+    {
+        return;
+    }
+
     QFile::remove(file(m_id));
     m_lock.reset();
     m_id.clear();
 }
 
-std::optional<ScriptDraft> ScriptDrafts::read(const QString &path)
+std::optional<ScriptDraft> ScriptDrafts::read(const QString& path)
 {
     const auto bytes = Fs::readFile(path.toStdString(), kMaxFile);
     const QJsonObject o = bytes ? QJsonDocument::fromJson(QByteArray::fromStdString(*bytes)).object() : QJsonObject();
-    if (o.value(u"format").toInt() != 1 || !o.value(u"text").isString()) return std::nullopt;
-    return ScriptDraft{o.value(u"text").toString(), o.value(u"interpreter").toString(), o.value(u"path").toString(), o.value(u"crlf").toBool(), o.value(u"bom").toBool()};
+
+    if (o.value(u"format").toInt() != 1 || !o.value(u"text").isString())
+    {
+        return std::nullopt;
+    }
+
+    return ScriptDraft
+    {
+        o.value(u"text").toString(),
+        o.value(u"interpreter").toString(),
+        o.value(u"path").toString(),
+        o.value(u"crlf").toBool(),
+        o.value(u"bom").toBool()
+    };
 }
 
 std::optional<ScriptDraft> ScriptDrafts::recover()
 {
-    if (m_dir.isEmpty() || !m_id.isEmpty()) return std::nullopt;
-    for (const QFileInfo &f : QDir(m_dir).entryInfoList({QStringLiteral("*.draft")}, QDir::Files, QDir::Time)) {
-        if (!own(f.completeBaseName())) continue;   // its editor is still open
-        if (auto d = read(f.filePath())) return d;
-        discard();                                  // not one of ours, or cut short: nothing to get back
+    if (m_dir.isEmpty() || !m_id.isEmpty())
+    {
+        return std::nullopt;
     }
+
+    for (const QFileInfo& f : QDir(m_dir).entryInfoList({ QStringLiteral("*.draft") }, QDir::Files, QDir::Time))
+    {
+        if (!own(f.completeBaseName()))
+        {
+            continue; // its editor is still open
+        }
+
+        if (auto d = read(f.filePath()))
+        {
+            return d;
+        }
+
+        discard(); // not one of ours, or cut short: nothing to get back
+    }
+
     return std::nullopt;
 }
 
 QStringList ScriptDrafts::recent() const
 {
     QStringList out;
-    const auto bytes = m_dir.isEmpty() ? std::nullopt : Fs::readFile((m_dir + QStringLiteral("/recent.json")).toStdString(), kMaxFile);
-    if (!bytes) return out;
-    for (const QJsonValue &v : QJsonDocument::fromJson(QByteArray::fromStdString(*bytes)).array()) if (v.isString() && out.size() < kMaxRecent) out << v.toString();
+    const auto bytes =
+        m_dir.isEmpty() ? std::nullopt : Fs::readFile((m_dir + QStringLiteral("/recent.json")).toStdString(), kMaxFile);
+
+    if (!bytes)
+    {
+        return out;
+    }
+
+    for (const QJsonValue& v : QJsonDocument::fromJson(QByteArray::fromStdString(*bytes)).array())
+    {
+        if (v.isString() && out.size() < kMaxRecent)
+        {
+            out << v.toString();
+        }
+    }
+
     return out;
 }
 
-void ScriptDrafts::addRecent(const QString &path)
+void ScriptDrafts::addRecent(const QString& path)
 {
-    if (m_dir.isEmpty() || !Fs::makeDirs(m_dir.toStdString())) return;
+    if (m_dir.isEmpty() || !Fs::makeDirs(m_dir.toStdString()))
+    {
+        return;
+    }
+
     QStringList all = recent();
     all.removeAll(path);
     all.prepend(path);
-    Fs::writeFileAtomic((m_dir + QStringLiteral("/recent.json")).toStdString(), QJsonDocument(QJsonArray::fromStringList(all.mid(0, kMaxRecent))).toJson().toStdString(), Fs::Access::Private);
+    Fs::writeFileAtomic((m_dir + QStringLiteral("/recent.json")).toStdString(),
+                        QJsonDocument(QJsonArray::fromStringList(all.mid(0, kMaxRecent))).toJson().toStdString(),
+                        Fs::Access::Private);
 }
 
 } // namespace updraft::fleet_ui

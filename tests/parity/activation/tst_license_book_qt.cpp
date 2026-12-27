@@ -7,11 +7,13 @@
 #include "Test.h"
 #include <QtCore>
 
-class TstLicenseBook : public QObject {
+class TstLicenseBook : public QObject
+{
     // As the Qt server saved it: QJsonDocument::toJson (4-space indent, sorted keys) of {"keys": [keyJson...]}.
     static QByteArray qtFile()
     {
-        const QByteArray compact = R"({"keys":[{"activations":[{"machine":"m1","platform":"macos-arm64","product":"acme","version":"1.0.0","when":"2026-03-29T01:30:00Z"}],"edition":"pro","expires":"2027-01-31","key":"AAAA-1111","product":"acme","revoked":false,"seats":2,"values":{"TIER":"gold"}},{"activations":[],"edition":"standard","expires":"","key":"BBBB-2222","product":"","revoked":true,"seats":1,"values":{}}]})";
+        const QByteArray compact =
+            R"({"keys":[{"activations":[{"machine":"m1","platform":"macos-arm64","product":"acme","version":"1.0.0","when":"2026-03-29T01:30:00Z"}],"edition":"pro","expires":"2027-01-31","key":"AAAA-1111","product":"acme","revoked":false,"seats":2,"values":{"TIER":"gold"}},{"activations":[],"edition":"standard","expires":"","key":"BBBB-2222","product":"","revoked":true,"seats":1,"values":{}}]})";
         return QJsonDocument::fromJson(compact).toJson();
     }
 
@@ -28,7 +30,7 @@ public:
         std::string err;
         REQUIRE_MESSAGE(book.load(path.toStdString(), &err), err.c_str());
         UPDRAFT_COMPARE(book.keys.size(), std::size_t(2));
-        const LicenseKey &a = book.keys.at("AAAA-1111");
+        const LicenseKey& a = book.keys.at("AAAA-1111");
         UPDRAFT_COMPARE(a.seats, 2);
         UPDRAFT_COMPARE(a.expires, std::string("2027-01-31"));
         UPDRAFT_COMPARE(a.values["TIER"].asString(), std::string("gold"));
@@ -44,7 +46,6 @@ public:
         UPDRAFT_COMPARE(QJsonDocument::fromJson(mine), QJsonDocument::fromJson(qtFile()));
         UPDRAFT_COMPARE(QByteArray(mine).replace("[]", "[\n            ]").replace("{}", "{\n            }"), qtFile());
     }
-
 };
 
 UPDRAFT_CASE(TstLicenseBook, readsAndWritesTheQtFormat)

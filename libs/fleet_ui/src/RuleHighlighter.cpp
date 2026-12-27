@@ -9,34 +9,74 @@
 
 #include <algorithm>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 using fleet::FieldType;
 using fleet::RuleSchema;
 using fleet::Token;
 
-namespace {
-
-bool isUnitWord(const std::string &w)
+namespace
 {
-    for (const fleet::Unit &u : RuleSchema::sizeUnits()) if (u.name == w) return true;
-    for (const fleet::Unit &u : RuleSchema::durationUnits()) if (u.name == w) return true;
+
+bool isUnitWord(const std::string& w)
+{
+    for (const fleet::Unit& u : RuleSchema::sizeUnits())
+    {
+        if (u.name == w)
+        {
+            return true;
+        }
+    }
+
+    for (const fleet::Unit& u : RuleSchema::durationUnits())
+    {
+        if (u.name == w)
+        {
+            return true;
+        }
+    }
+
     return false;
 }
 
 // Splits "product.acme.installed" into object / name / field spans, each coloured on its own.
-void pathSpans(const Token &t, QList<RuleSpan> *out)
+void pathSpans(const Token& t, QList<RuleSpan>* out)
 {
-    const std::vector<std::string> parts = base::Text::split(t.text, '.');   // word tokens are ASCII, so sizes are UTF-16 units too
-    const auto object = std::find_if(RuleSchema::objects().cbegin(), RuleSchema::objects().cend(), [&](const fleet::ObjectDef &o) { return o.name == parts.front(); });
-    if (object == RuleSchema::objects().cend()) { out->append({t.offset, t.length, RuleToken::Plain}); return; }
+    const std::vector<std::string> parts =
+        base::Text::split(t.text, '.'); // word tokens are ASCII, so sizes are UTF-16 units too
+    const auto object = std::find_if(RuleSchema::objects().cbegin(), RuleSchema::objects().cend(),
+                                     [&](const fleet::ObjectDef& o)
+                                     {
+                                         return o.name == parts.front();
+                                     });
+
+    if (object == RuleSchema::objects().cend())
+    {
+        out->append({ t.offset, t.length, RuleToken::Plain });
+        return;
+    }
+
     int at = t.offset;
-    for (std::size_t i = 0; i < parts.size(); ++i) {
+    for (std::size_t i = 0; i < parts.size(); ++i)
+    {
         const bool last = i == parts.size() - 1;
-        const RuleToken kind = i == 0 ? RuleToken::Object : (object->keyed && !last) ? RuleToken::Name : RuleToken::Field;
-        if (!parts[i].empty()) out->append({at, int(parts[i].size()), kind});
+
+        const RuleToken kind = i == 0                     ? RuleToken::Object
+                               : (object->keyed && !last) ? RuleToken::Name
+                                                          : RuleToken::Field;
+        if (!parts[i].empty())
+        {
+            out->append({ at, int(parts[i].size()), kind });
+        }
+
         at += int(parts[i].size());
-        if (!last) { out->append({at, 1, RuleToken::Punct}); ++at; }
+
+        if (!last)
+        {
+            out->append({ at, 1, RuleToken::Punct });
+            ++at;
+        }
     }
 }
 
@@ -44,51 +84,99 @@ void pathSpans(const Token &t, QList<RuleSpan> *out)
 
 // ---- highlighter -------------------------------------------------------------------------------------------------
 
-RuleHighlighter::RuleHighlighter(QTextDocument *doc) : QSyntaxHighlighter(doc)
+RuleHighlighter::RuleHighlighter(QTextDocument* doc)
+    : QSyntaxHighlighter(doc)
 {
     // The document's own revision counter only moves while undo is on; this one always does.
     // The highlighter reacts to a change before the document finishes announcing it, so the first pass can see old results;
     // once the change is complete, parse again and repaint the whole (small) document.
-    connect(doc, &QTextDocument::contentsChanged, this, [this] {
-        m_stale = true;
-        if (m_repainting) return;
-        m_repainting = true;
-        rehighlight();
-        m_repainting = false;
-    });
+    connect(doc, &QTextDocument::contentsChanged, this,
+            [this]
+            {
+                m_stale = true;
+
+                if (m_repainting)
+                {
+                    return;
+                }
+
+                m_repainting = true;
+                rehighlight();
+                m_repainting = false;
+            });
 }
 
-QList<RuleSpan> RuleHighlighter::classify(const QString &text)
+QList<RuleSpan> RuleHighlighter::classify(const QString& text)
 {
     const std::vector<Token> tokens = fleet::RuleLanguage::tokenize(text.toStdString());
     QList<RuleSpan> out;
+
     const std::vector<std::string> keywords = RuleSchema::keywords();
-    for (size_t i = 0; i < tokens.size(); ++i) {
-        const Token &t = tokens[i];
-        switch (t.kind) {
-        case Token::Comment: out.append({t.offset, t.length, RuleToken::Comment}); break;
-        case Token::String: out.append({t.offset, t.length, RuleToken::String}); break;
-        case Token::Number: out.append({t.offset, t.length, RuleToken::Number}); break;
-        case Token::Version: out.append({t.offset, t.length, RuleToken::Version}); break;
-        case Token::Op: out.append({t.offset, t.length, RuleToken::Operator}); break;
-        case Token::LParen: case Token::RParen: case Token::Colon: out.append({t.offset, t.length, RuleToken::Punct}); break;
-        case Token::Error: break;
+    for (size_t i = 0; i < tokens.size(); ++i)
+    {
+        const Token& t = tokens[i];
+        switch (t.kind)
+        {
+        case Token::Comment:
+            out.append({ t.offset, t.length, RuleToken::Comment });
+            break;
+        case Token::String:
+            out.append({ t.offset, t.length, RuleToken::String });
+            break;
+        case Token::Number:
+            out.append({ t.offset, t.length, RuleToken::Number });
+            break;
+        case Token::Version:
+            out.append({ t.offset, t.length, RuleToken::Version });
+            break;
+        case Token::Op:
+            out.append({ t.offset, t.length, RuleToken::Operator });
+            break;
+        case Token::LParen:
+        case Token::RParen:
+        case Token::Colon:
+            out.append({ t.offset, t.length, RuleToken::Punct });
+            break;
+        case Token::Error:
+            break;
         case Token::Word:
-            if (t.text == "contains" || t.text == "startswith") out.append({t.offset, t.length, RuleToken::Operator});
-            else if (std::find(keywords.begin(), keywords.end(), t.text) != keywords.end()) out.append({t.offset, t.length, RuleToken::Keyword});
-            else if (i > 0 && tokens[i - 1].kind == Token::Number && tokens[i - 1].offset + tokens[i - 1].length + 1 >= t.offset && isUnitWord(t.text)) out.append({t.offset, t.length, RuleToken::Unit});
-            else pathSpans(t, &out);
+            if (t.text == "contains" || t.text == "startswith")
+            {
+                out.append({ t.offset, t.length, RuleToken::Operator });
+            }
+            else if (std::find(keywords.begin(), keywords.end(), t.text) != keywords.end())
+            {
+                out.append({ t.offset, t.length, RuleToken::Keyword });
+            }
+            else if (i > 0 && tokens[i - 1].kind == Token::Number &&
+                     tokens[i - 1].offset + tokens[i - 1].length + 1 >= t.offset && isUnitWord(t.text))
+            {
+                out.append({ t.offset, t.length, RuleToken::Unit });
+            }
+            else
+            {
+                pathSpans(t, &out);
+            }
+
             break;
         }
     }
+
     return out;
 }
 
-QPalette RuleHighlighter::palette() const { return m_dark ? QPalette(*m_dark ? QColor(0x10, 0x18, 0x27) : QColor(Qt::white)) : QGuiApplication::palette(); }
+QPalette RuleHighlighter::palette() const
+{
+    return m_dark ? QPalette(*m_dark ? QColor(0x10, 0x18, 0x27) : QColor(Qt::white)) : QGuiApplication::palette();
+}
 
 void RuleHighlighter::setDark(bool dark)
 {
-    if (m_dark == dark) return;
+    if (m_dark == dark)
+    {
+        return;
+    }
+
     m_dark = dark;
     rehighlight();
 }
@@ -96,59 +184,132 @@ void RuleHighlighter::setDark(bool dark)
 QTextCharFormat RuleHighlighter::formatFor(RuleToken kind) const
 {
     const bool dark = ui_style::isDark(palette());
-    struct C { const char *light, *dark; bool bold, italic; };
-    static const QMap<RuleToken, C> table = {
-        {RuleToken::Keyword, {"#8b3fc4", "#c792ea", true, false}},  {RuleToken::Object, {"#1d4ed8", "#82aaff", false, false}},
-        {RuleToken::Name, {"#a16207", "#e5c07b", false, true}},      {RuleToken::Field, {"#0f766e", "#5eead4", false, false}},
-        {RuleToken::Operator, {"#c2410c", "#f78c6c", true, false}},  {RuleToken::Number, {"#b45309", "#f6c177", false, false}},
-        {RuleToken::Unit, {"#b45309", "#f6c177", true, false}},      {RuleToken::String, {"#15803d", "#86d98f", false, false}},
-        {RuleToken::Version, {"#b45309", "#f6c177", false, false}},  {RuleToken::Comment, {"#6b7280", "#8b93a1", false, true}},
-        {RuleToken::Punct, {"#6b7280", "#9aa3b2", false, false}},
+
+    struct C
+    {
+        const char *light, *dark;
+        bool bold, italic;
     };
+
+    static const QMap<RuleToken, C> table =
+    {
+        {
+            RuleToken::Keyword,
+            { "#8b3fc4", "#c792ea", true, false }
+        },
+        {
+            RuleToken::Object,
+            { "#1d4ed8", "#82aaff", false, false }
+        },
+        {
+            RuleToken::Name,
+            { "#a16207", "#e5c07b", false, true }
+        },
+        {
+            RuleToken::Field,
+            { "#0f766e", "#5eead4", false, false }
+        },
+        {
+            RuleToken::Operator,
+            { "#c2410c", "#f78c6c", true, false }
+        },
+        {
+            RuleToken::Number,
+            { "#b45309", "#f6c177", false, false }
+        },
+        {
+            RuleToken::Unit,
+            { "#b45309", "#f6c177", true, false }
+        },
+        {
+            RuleToken::String,
+            { "#15803d", "#86d98f", false, false }
+        },
+        {
+            RuleToken::Version,
+            { "#b45309", "#f6c177", false, false }
+        },
+        {
+            RuleToken::Comment,
+            { "#6b7280", "#8b93a1", false, true }
+        },
+        {
+            RuleToken::Punct,
+            { "#6b7280", "#9aa3b2", false, false }
+        },
+    };
+
     QTextCharFormat f;
     const auto it = table.constFind(kind);
-    if (it == table.constEnd()) return f;
+
+    if (it == table.constEnd())
+    {
+        return f;
+    }
+
     f.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
-    if (it->bold) f.setFontWeight(QFont::DemiBold);
+
+    if (it->bold)
+    {
+        f.setFontWeight(QFont::DemiBold);
+    }
+
     f.setFontItalic(it->italic);
     return f;
 }
 
 void RuleHighlighter::analyze()
 {
-    if (!m_stale) return;
+    if (!m_stale)
+    {
+        return;
+    }
+
     m_stale = false;
     const QString text = document()->toPlainText();
     m_spans = classify(text);
     m_errors = fleet::RuleLanguage::parse(text.toStdString()).errors;
 }
 
-const std::vector<fleet::Diagnostic> &RuleHighlighter::diagnostics()
+const std::vector<fleet::Diagnostic>& RuleHighlighter::diagnostics()
 {
     analyze();
     return m_errors;
 }
 
-void RuleHighlighter::highlightBlock(const QString &line)
+void RuleHighlighter::highlightBlock(const QString& line)
 {
     analyze();
     const int base = currentBlock().position(), end = base + int(line.size());
-    for (const RuleSpan &s : m_spans) {
-        if (s.offset + s.length <= base || s.offset >= end) continue;
+
+    for (const RuleSpan& s : m_spans)
+    {
+        if (s.offset + s.length <= base || s.offset >= end)
+        {
+            continue;
+        }
+
         const int from = std::max(s.offset, base), to = std::min(s.offset + s.length, end);
         setFormat(from - base, to - from, formatFor(s.kind));
     }
-    const auto style = m_dark ? QTextCharFormat::SingleUnderline : QTextCharFormat::WaveUnderline;   // Qt Quick draws no waves
+
+    const auto style =
+        m_dark ? QTextCharFormat::SingleUnderline : QTextCharFormat::WaveUnderline; // Qt Quick draws no waves
     const QColor danger = ui_style::toneColor(ui_style::Tone::Danger, palette());
-    for (const fleet::Diagnostic &d : m_errors) {
+    for (const fleet::Diagnostic& d : m_errors)
+    {
         const int from = std::max(d.offset, base), to = std::min(d.offset + d.length, end);
-        for (int i = from; i < to; ++i) {                       // keep the token colour, add the wavy underline
+
+        for (int i = from; i < to; ++i)
+        { // keep the token colour, add the wavy underline
             QTextCharFormat f = format(i - base);
             f.setUnderlineStyle(style);
             f.setUnderlineColor(danger);
             setFormat(i - base, 1, f);
         }
-        if (from == to && d.offset >= base && d.offset <= end && line.size() > 0) {   // an error at the very end: mark the last character
+
+        if (from == to && d.offset >= base && d.offset <= end && line.size() > 0)
+        { // an error at the very end: mark the last character
             QTextCharFormat f = format(int(line.size()) - 1);
             f.setUnderlineStyle(style);
             f.setUnderlineColor(danger);

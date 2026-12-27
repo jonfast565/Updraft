@@ -5,9 +5,11 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class SignedWith {
+class SignedWith
+{
 public:
     static bool key(std::string_view publicKey, DocumentKind kind, std::string_view document, std::string_view sigFile)
     {

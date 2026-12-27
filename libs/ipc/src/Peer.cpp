@@ -16,27 +16,42 @@
 #include <unistd.h>
 #endif
 
-namespace updraft::ipc {
+namespace updraft::ipc
+{
 
 #ifdef _WIN32
-namespace {
+namespace
+{
+
 // One TOKEN_INFORMATION_CLASS of a token, or an empty buffer.
 std::vector<char> tokenInfo(HANDLE token, TOKEN_INFORMATION_CLASS c)
 {
     DWORD len = 0;
     GetTokenInformation(token, c, nullptr, 0, &len);
     std::vector<char> b(len);
-    if (!len || !GetTokenInformation(token, c, b.data(), len, &len)) b.clear();
+
+    if (!len || !GetTokenInformation(token, c, b.data(), len, &len))
+    {
+        b.clear();
+    }
+
     return b;
 }
+
 std::string sidText(PSID sid)
 {
     LPSTR text = nullptr;
-    if (!ConvertSidToStringSidA(sid, &text)) return {};
+
+    if (!ConvertSidToStringSidA(sid, &text))
+    {
+        return {};
+    }
+
     const std::string out = text;
     LocalFree(text);
     return out;
 }
+
 } // namespace
 
 // Whoever made the pipe's first instance owns it, and nobody can give a pipe an owner they
@@ -46,52 +61,87 @@ Peer Peer::server(std::intptr_t handle)
     Peer p;
     PSID owner = nullptr;
     PSECURITY_DESCRIPTOR sd = nullptr;
-    if (GetSecurityInfo(reinterpret_cast<HANDLE>(handle), SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr, &sd) != ERROR_SUCCESS)
+
+    if (GetSecurityInfo(reinterpret_cast<HANDLE>(handle), SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr,
+                        nullptr, nullptr, &sd) != ERROR_SUCCESS)
+    {
         return p;
+    }
+
     HANDLE mine = nullptr;
-    if (owner && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine)) {
+    if (owner && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine))
+    {
         const auto me = tokenInfo(mine, TokenUser);
         CloseHandle(mine);
         p.known = !me.empty();
         p.admin = IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
-        p.sameUser = p.known && EqualSid(owner, reinterpret_cast<const TOKEN_USER *>(me.data())->User.Sid);
+        p.sameUser = p.known && EqualSid(owner, reinterpret_cast<const TOKEN_USER*>(me.data())->User.Sid);
         p.user = sidText(owner);
     }
+
     LocalFree(sd);
     return p;
 }
 
 // An account of this computer by its name alone, any other with its domain before it.
-std::string Peer::nameOf(const Peer &peer)
+std::string Peer::nameOf(const Peer& peer)
 {
     PSID sid = nullptr;
-    if (!peer.known || peer.user.empty() || !ConvertStringSidToSidA(peer.user.c_str(), &sid)) return {};
+
+    if (!peer.known || peer.user.empty() || !ConvertStringSidToSidA(peer.user.c_str(), &sid))
+    {
+        return {};
+    }
+
     wchar_t name[256], domain[256], here[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD nameSize = 256, domainSize = 256, hereSize = MAX_COMPUTERNAME_LENGTH + 1;
     SID_NAME_USE use{};
     const bool found = LookupAccountSidW(nullptr, sid, name, &nameSize, domain, &domainSize, &use) != FALSE;
     LocalFree(sid);
-    if (!found) return {};
+
+    if (!found)
+    {
+        return {};
+    }
+
     const bool local = GetComputerNameW(here, &hereSize) && _wcsicmp(here, domain) == 0;
     return local ? base::Text::fromWide(name) : base::Text::fromWide(domain) + "\\" + base::Text::fromWide(name);
 }
 
-std::string Peer::localAccount(const Peer &peer)
+std::string Peer::localAccount(const Peer& peer)
 {
     const std::string name = nameOf(peer);
     return name.find('\\') == std::string::npos ? name : std::string();
 }
 
-bool Peer::stillWrites(std::intptr_t handle, const Peer &peer)
+bool Peer::stillWrites(std::intptr_t handle, const Peer& peer)
 {
-    if (!peer.known) return true;   // nothing is given to it anyway
-    if (!ImpersonateNamedPipeClient(reinterpret_cast<HANDLE>(handle))) return false;
+    if (!peer.known)
+    {
+        return true; // nothing is given to it anyway
+    }
+
+    if (!ImpersonateNamedPipeClient(reinterpret_cast<HANDLE>(handle)))
+    {
+        return false;
+    }
+
     HANDLE tok = nullptr;
     const bool open = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &tok) != FALSE;
-    if (!RevertToSelf()) std::abort();   // never go on as somebody else
+
+    if (!RevertToSelf())
+    {
+        std::abort(); // never go on as somebody else
+    }
+
     const auto user = open ? tokenInfo(tok, TokenUser) : decltype(tokenInfo(tok, TokenUser)){};
-    if (tok) CloseHandle(tok);
-    return !user.empty() && sidText(reinterpret_cast<const TOKEN_USER *>(user.data())->User.Sid) == peer.user;
+
+    if (tok)
+    {
+        CloseHandle(tok);
+    }
+
+    return !user.empty() && sidText(reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid) == peer.user;
 }
 
 // The pipe's client process -> its token -> user SID and enabled groups.
@@ -99,66 +149,126 @@ Peer Peer::of(std::intptr_t handle)
 {
     Peer p;
     ULONG pid = 0;
-    if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(handle), &pid)) return p;
+
+    if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(handle), &pid))
+    {
+        return p;
+    }
+
     ULONG session = 0;
-    if (GetNamedPipeClientSessionId(reinterpret_cast<HANDLE>(handle), &session)) p.session = std::int64_t(session);
+    if (GetNamedPipeClientSessionId(reinterpret_cast<HANDLE>(handle), &session))
+    {
+        p.session = std::int64_t(session);
+    }
+
     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!proc) return p;
+
+    if (!proc)
+    {
+        return p;
+    }
+
     HANDLE tok = nullptr, mine = nullptr;
-    const bool ok = OpenProcessToken(proc, TOKEN_QUERY, &tok) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine);
+    const bool ok =
+        OpenProcessToken(proc, TOKEN_QUERY, &tok) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine);
     CloseHandle(proc);
-    if (ok) {
-        const auto user = tokenInfo(tok, TokenUser), myUser = tokenInfo(mine, TokenUser), groups = tokenInfo(tok, TokenGroups);
-        if (!user.empty() && !myUser.empty()) {
-            const PSID sid = reinterpret_cast<const TOKEN_USER *>(user.data())->User.Sid;
+
+    if (ok)
+    {
+        const auto user = tokenInfo(tok, TokenUser), myUser = tokenInfo(mine, TokenUser),
+                   groups = tokenInfo(tok, TokenGroups);
+        if (!user.empty() && !myUser.empty())
+        {
+            const PSID sid = reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid;
             p.known = true;
             p.user = sidText(sid);
-            p.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER *>(myUser.data())->User.Sid) != FALSE;
+            p.sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER*>(myUser.data())->User.Sid) != FALSE;
             p.admin = IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
-            if (!groups.empty()) {
-                const auto *g = reinterpret_cast<const TOKEN_GROUPS *>(groups.data());
+
+            if (!groups.empty())
+            {
+                const auto* g = reinterpret_cast<const TOKEN_GROUPS*>(groups.data());
                 for (DWORD i = 0; i < g->GroupCount; ++i)
-                    if ((g->Groups[i].Attributes & SE_GROUP_ENABLED) && IsWellKnownSid(g->Groups[i].Sid, WinBuiltinAdministratorsSid)) p.admin = true;
+                {
+                    if ((g->Groups[i].Attributes & SE_GROUP_ENABLED) &&
+                        IsWellKnownSid(g->Groups[i].Sid, WinBuiltinAdministratorsSid))
+                    {
+                        p.admin = true;
+                    }
+                }
             }
         }
     }
-    if (tok) CloseHandle(tok);
-    if (mine) CloseHandle(mine);
+
+    if (tok)
+    {
+        CloseHandle(tok);
+    }
+
+    if (mine)
+    {
+        CloseHandle(mine);
+    }
+
     return p;
 }
 #else
-bool Peer::stillWrites(std::intptr_t, const Peer &) { return true; }   // the kernel names whoever connected
-
-std::string Peer::nameOf(const Peer &peer)
+bool Peer::stillWrites(std::intptr_t, const Peer&)
 {
-    if (!peer.known || peer.uid < 0) return {};
+    return true;
+} // the kernel names whoever connected
+
+std::string Peer::nameOf(const Peer& peer)
+{
+    if (!peer.known || peer.uid < 0)
+    {
+        return {};
+    }
+
     char room[4096];
     passwd entry{}, *found = nullptr;
-    return getpwuid_r(uid_t(peer.uid), &entry, room, sizeof room, &found) == 0 && found ? found->pw_name : std::string();
+    return getpwuid_r(uid_t(peer.uid), &entry, room, sizeof room, &found) == 0 && found ? found->pw_name
+                                                                                        : std::string();
 }
 
-std::string Peer::localAccount(const Peer &peer)
+std::string Peer::localAccount(const Peer& peer)
 {
     const std::string name = nameOf(peer);
     char room[4096];
     passwd entry{}, *found = nullptr;
-    const bool back = !name.empty() && getpwnam_r(name.c_str(), &entry, room, sizeof room, &found) == 0 && found && std::int64_t(found->pw_uid) == peer.uid;
+    const bool back = !name.empty() && getpwnam_r(name.c_str(), &entry, room, sizeof room, &found) == 0 && found &&
+                      std::int64_t(found->pw_uid) == peer.uid;
     return back ? name : std::string();
 }
 
 Peer Peer::of(std::intptr_t handle)
 {
     Peer p;
-    if (handle < 0) return p;
+
+    if (handle < 0)
+    {
+        return p;
+    }
+
 #if defined(__linux__) || defined(__HAIKU__)
     struct ucred cr{};
+
     socklen_t len = sizeof cr;
-    if (::getsockopt(int(handle), SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0) return p;   // untested
+    if (::getsockopt(int(handle), SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0)
+    {
+        return p; // untested
+    }
+
     p.uid = cr.uid;
 #else
     uid_t uid = 0;
+
     gid_t gid = 0;
-    if (::getpeereid(int(handle), &uid, &gid) != 0) return p;
+    if (::getpeereid(int(handle), &uid, &gid) != 0)
+    {
+        return p;
+    }
+
     p.uid = uid;
 #endif
     p.known = true;
@@ -169,7 +279,10 @@ Peer Peer::of(std::intptr_t handle)
 }
 
 // The system keeps the credentials of whoever called listen(), and answers for either end alike.
-Peer Peer::server(std::intptr_t handle) { return of(handle); }
+Peer Peer::server(std::intptr_t handle)
+{
+    return of(handle);
+}
 #endif
 
 } // namespace updraft::ipc

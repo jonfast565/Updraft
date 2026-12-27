@@ -16,22 +16,37 @@ using namespace updraft::manage;
 
 #include "FuzzSupport.h"
 
-class TstFuzzManage {
+class TstFuzzManage
+{
 public:
     void commandsParseWholeOrNot()
     {
         test::Random rng(0x3A61);
-        const std::string seed = R"({"v":1,"id":"cmd-1","account":"jon","serial":5,"issued":"2026-12-01T10:00:00Z","expires":"2026-12-02T10:00:00Z","action":"manage",
+        const std::string seed =
+            R"({"v":1,"id":"cmd-1","account":"jon","serial":5,"issued":"2026-12-01T10:00:00Z","expires":"2026-12-02T10:00:00Z","action":"manage",
             "manage":{"scope":"view","session":"0123456789abcdef0123456789abcdef","minutes":30,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=","relay":"wss://f.example:8445"},
             "machines":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})";
         std::string why;
         REQUIRE_MESSAGE(fleet::CommandCodec::decode(seed, &why), why);
-        for (int i = 0; i < kTextIters; ++i) {
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
             const auto c = fleet::CommandCodec::decode(mutate(rng, seed), &why);
-            if (!c) { REQUIRE(!why.empty()); continue; }
-            if (c->action != fleet::CommandAction::Manage) continue;
+
+            if (!c)
+            {
+                REQUIRE(!why.empty());
+                continue;
+            }
+
+            if (c->action != fleet::CommandAction::Manage)
+            {
+                continue;
+            }
+
             REQUIRE((c->machines.size() == 1 && !c->allMachines));
-            REQUIRE((fleet::SessionGrant::validSession(c->manage.session) && fleet::SessionGrant::validRelay(c->manage.relay)));
+            REQUIRE((fleet::SessionGrant::validSession(c->manage.session) &&
+                     fleet::SessionGrant::validRelay(c->manage.relay)));
             REQUIRE((c->manage.minutes >= 1 && c->manage.minutes <= 480 && c->manage.viewerKey.size() == 32));
         }
     }
@@ -41,39 +56,176 @@ public:
     {
         test::Random rng(0x3A62);
         using M = Messages;
-        const std::vector<Wire::Any> seeds = {
-            M::Ready{}, M::Ping{1234}, M::List{1, M::What::Processes}, M::Act{2, ServiceOp::Restart, "ssh.service"}, M::End{3, 42, 1000, true}, M::ReadLog{4, {60, LogLevel::Warning, "sshd", "failed", 200, true}},
-            M::StopLog{}, M::Ack{5000}, M::Welcome{1800, true, "linux"}, M::Services{1, {{"ssh.service", "Secure Shell", ServiceState::Finished, AtStart::Fixed, 89, "own-service"}, {"b", "", {}, {}, 0, ""}}},
-            M::Processes{1, 99, 8, {{42, 1, 1000, 5, 4096, "anna", "sh", "sh -c x", ""}}}, M::Sources{1, {"cron", "sshd"}}, M::Lines{4, 7, {{5, LogLevel::Debug, "cron", "a line"}}}, M::Done{4, "cut"}, M::Pong{1}, M::Bye{"expired"}, M::Progress{4, 1798229821214, 1000}, M::FinishLog{4}};
-        for (const Wire::Any &m : seeds) {
+
+        const std::vector<Wire::Any> seeds =
+        {
+            M::Ready{},
+            M::Ping
+            {
+                1234
+            },
+            M::List
+            {
+                1,
+                M::What::Processes
+            },
+            M::Act
+            {
+                2,
+                ServiceOp::Restart,
+                "ssh.service"
+            },
+            M::End
+            {
+                3,
+                42,
+                1000,
+                true
+            },
+            M::ReadLog
+            {
+                4,
+                { 60, LogLevel::Warning, "sshd", "failed", 200, true }
+            },
+            M::StopLog{},
+            M::Ack
+            {
+                5000
+            },
+            M::Welcome
+            {
+                1800,
+                true,
+                "linux"
+            },
+            M::Services
+            {
+                1,
+                {
+                    { "ssh.service", "Secure Shell", ServiceState::Finished, AtStart::Fixed, 89, "own-service" },
+                    { "b", "", {}, {}, 0, "" }
+                }
+            },
+            M::Processes
+            {
+                1,
+                99,
+                8,
+                { { 42, 1, 1000, 5, 4096, "anna", "sh", "sh -c x", "" } }
+            },
+            M::Sources
+            {
+                1,
+                { "cron", "sshd" }
+            },
+            M::Lines
+            {
+                4,
+                7,
+                { { 5, LogLevel::Debug, "cron", "a line" } }
+            },
+            M::Done
+            {
+                4,
+                "cut"
+            },
+            M::Pong
+            {
+                1
+            },
+            M::Bye
+            {
+                "expired"
+            },
+            M::Progress
+            {
+                4,
+                1798229821214,
+                1000
+            },
+            M::FinishLog
+            {
+                4
+            }
+        };
+
+        for (const Wire::Any& m : seeds)
+        {
             const std::string bytes = Wire::encode(m);
             const auto same = Wire::decode(bytes);
             REQUIRE(same);
             REQUIRE(Wire::encode(*same) == bytes);
-            for (std::size_t n = 0; n < bytes.size(); ++n) Wire::decode(bytes.substr(0, n));
-            for (int i = 0; i < kTextIters / 4; ++i) {
+
+            for (std::size_t n = 0; n < bytes.size(); ++n)
+            {
+                Wire::decode(bytes.substr(0, n));
+            }
+
+            for (int i = 0; i < kTextIters / 4; ++i)
+            {
                 const std::string changed = mutate(rng, bytes);
-                if (const auto r = Wire::decode(changed)) REQUIRE(Wire::encode(*r) == changed);
+                if (const auto r = Wire::decode(changed))
+                {
+                    REQUIRE(Wire::encode(*r) == changed);
+                }
             }
         }
+
         REQUIRE(!Wire::decode(""));
-        REQUIRE(!Wire::decode(Wire::encode(M::Progress{1, 1, 1001})));
-        REQUIRE(!Wire::decode(Wire::encode(M::Act{1, ServiceOp::Stop, "a\nb"})));                   // a line break is in nothing that is shown
-        REQUIRE(!Wire::decode(Wire::encode(M::ReadLog{1, {0, LogLevel::Info, "", "", 200, true}})));
-        REQUIRE(!Wire::decode(Wire::encode(M::ReadLog{1, {LogFilter::kMaxMinutes + 1, LogLevel::Info, "", "", 200, true}})));
+        REQUIRE(!Wire::decode(Wire::encode(M::Progress
+        {
+            1,
+            1,
+            1001
+        })));
+        REQUIRE(!Wire::decode(
+            Wire::encode(M::Act
+            {
+                1,
+                ServiceOp::Stop,
+                "a\nb"
+            }))); // a line break is in nothing that is shown
+        REQUIRE(!Wire::decode(Wire::encode(M::ReadLog
+        {
+            1,
+            { 0, LogLevel::Info, "", "", 200, true }
+        })));
+        REQUIRE(!Wire::decode(
+            Wire::encode(M::ReadLog
+            {
+                1,
+                { LogFilter::kMaxMinutes + 1, LogLevel::Info, "", "", 200, true }
+            })));
     }
 
     void whatToolsPrintIsReadOrDropped()
     {
         test::Random rng(0x3A63);
-        const std::string journal = R"({"PRIORITY":"4","MESSAGE":[104,105,255],"SYSLOG_IDENTIFIER":"cron","_SYSTEMD_UNIT":"cron.service","__REALTIME_TIMESTAMP":"1798229821214528","__CURSOR":"s=1"})";
-        const std::string mac = R"({"timestamp":"2026-12-25 15:19:59.956007-0500","messageType":"Error","eventMessage":"no","processImagePath":"\/kernel","subsystem":""})";
-        const std::string stat = "42 (a) b (c)) S 1 42 42 0 -1 4194560 7661 59179 0 1 21 16 57 24 20 0 1 0 3725 23724032 3158 18446744073709551615";
-        REQUIRE((agent::SystemdMachine::entry(journal) && agent::LaunchdMachine::entry(mac) && manage::ProcessTable::fromStat(stat, 100, 4096)));
-        for (int i = 0; i < kTextIters; ++i) {
-            if (const auto e = agent::SystemdMachine::entry(mutate(rng, journal))) Limits::tidy(e->line);
-            if (const auto e = agent::LaunchdMachine::entry(mutate(rng, mac))) Limits::tidy(e->line);
-            if (const auto p = manage::ProcessTable::fromStat(mutate(rng, stat), 100, 4096)) REQUIRE(p->pid != 0);
+        const std::string journal =
+            R"({"PRIORITY":"4","MESSAGE":[104,105,255],"SYSLOG_IDENTIFIER":"cron","_SYSTEMD_UNIT":"cron.service","__REALTIME_TIMESTAMP":"1798229821214528","__CURSOR":"s=1"})";
+        const std::string mac =
+            R"({"timestamp":"2026-12-25 15:19:59.956007-0500","messageType":"Error","eventMessage":"no","processImagePath":"\/kernel","subsystem":""})";
+        const std::string stat =
+            "42 (a) b (c)) S 1 42 42 0 -1 4194560 7661 59179 0 1 21 16 57 24 20 0 1 0 3725 23724032 3158 18446744073709551615";
+        REQUIRE((agent::SystemdMachine::entry(journal) && agent::LaunchdMachine::entry(mac) &&
+                 manage::ProcessTable::fromStat(stat, 100, 4096)));
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            if (const auto e = agent::SystemdMachine::entry(mutate(rng, journal)))
+            {
+                Limits::tidy(e->line);
+            }
+
+            if (const auto e = agent::LaunchdMachine::entry(mutate(rng, mac)))
+            {
+                Limits::tidy(e->line);
+            }
+
+            if (const auto p = manage::ProcessTable::fromStat(mutate(rng, stat), 100, 4096))
+            {
+                REQUIRE(p->pid != 0);
+            }
         }
     }
 
@@ -81,8 +233,10 @@ public:
     void whatIsCutIsStillText()
     {
         test::Random rng(0x3A64);
-        for (int i = 0; i < kTextIters; ++i) {
-            const std::string s = Limits::cut(mutate(rng, "gr\xc3\xbc\xc3\x9f dich \xf0\x9f\x99\x82 und \xe2\x82\xac"), 12);
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            const std::string s =
+                Limits::cut(mutate(rng, "gr\xc3\xbc\xc3\x9f dich \xf0\x9f\x99\x82 und \xe2\x82\xac"), 12);
             REQUIRE((s.size() <= 12 && Limits::cut(s, 12) == s));
         }
     }

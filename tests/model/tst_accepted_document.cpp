@@ -7,22 +7,40 @@
 using namespace updraft;
 using test::TestFleet;
 
-class TstAcceptedDocument {
-    static bool contains(const std::string &s, std::string_view part) { return s.find(part) != std::string::npos; }
+class TstAcceptedDocument
+{
+    static bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
 
-    struct World {
-        World() { f.person("ann", {"policy"}); f.person("ben", {"policy"}); }
-        std::string admit(std::int64_t serial, const std::string &hash, const std::string &by = "ann")
+    struct World
+    {
+        World()
+        {
+            f.person("ann", { "policy" });
+            f.person("ben", { "policy" });
+        }
+
+        std::string admit(std::int64_t serial, const std::string& hash, const std::string& by = "ann")
         {
             const Trust t = f.trust();
-            return serials.admit({"Policy " + std::to_string(serial), serial, std::string(64, hash[0]), by}, t, "aaaaaaaa", [this](std::string *why) {
-                if (full) *why = "the disk is full";
-                else saved = serials.toJson(), ++saves;
-                return !full;
-            });
+            return serials.admit({ "Policy " + std::to_string(serial), serial, std::string(64, hash[0]), by }, t,
+                                 "aaaaaaaa",
+                                 [this](std::string* why)
+                                 {
+                                     if (full)
+                                     {
+                                         *why = "the disk is full";
+                                     }
+                                     else
+                                     {
+                                         saved = serials.toJson(), ++saves;
+                                     }
+
+                                     return !full;
+                                 });
         }
+
         TestFleet f;
-        AcceptedSerials serials{Right::kPolicy};
+        AcceptedSerials serials{ Right::kPolicy };
         std::string saved;
         int saves = 0;
         bool full = false;
@@ -34,7 +52,7 @@ public:
         World w;
         CHECK_EQ(w.admit(5, "a"), "");
         CHECK_EQ(w.admit(5, "a"), "");
-        CHECK_EQ(w.saves, 1);                                  // nothing new to keep
+        CHECK_EQ(w.saves, 1); // nothing new to keep
         CHECK(contains(w.admit(4, "b"), "Policy 4 is older"));
         CHECK(contains(w.admit(5, "b"), "changed without a new number"));
         CHECK(contains(w.admit(5, "b", "ben"), "changed without a new number"));
@@ -50,7 +68,7 @@ public:
         w.full = true;
         CHECK(contains(w.admit(6, "b"), "the disk is full"));
         CHECK_EQ(w.serials.lastSerial(), 5);
-        CHECK(contains(w.admit(6, "b"), "the disk is full"));  // the second time as the first
+        CHECK(contains(w.admit(6, "b"), "the disk is full")); // the second time as the first
         w.full = false;
         CHECK_EQ(w.admit(6, "b"), "");
         CHECK_EQ(w.serials.lastSerial(), 6);
@@ -63,7 +81,11 @@ public:
         CHECK_EQ(w.admit(5, "a"), "");
         CHECK_EQ(w.admit(5, "a", "ben"), "");
         CHECK_EQ(w.saves, 2);
-        std::erase_if(w.f.file.accounts, [](const Account &a) { return a.id == "ann"; });
+        std::erase_if(w.f.file.accounts,
+                      [](const Account& a)
+                      {
+                          return a.id == "ann";
+                      });
         ++w.f.file.serial;
         CHECK(w.serials.lastCounts(w.f.trust(), "aaaaaaaa"));
         CHECK(contains(w.admit(4, "b", "ben"), "is older"));

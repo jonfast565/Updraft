@@ -4,16 +4,19 @@
 
 #include <algorithm>
 
-namespace updraft::ui {
+namespace updraft::ui
+{
 
 using Phase = client::RestartPlan::Phase;
 
 QDateTime RestartNotice::local(base::TimePoint t)
 {
-    return QDateTime::fromSecsSinceEpoch(std::chrono::duration_cast<std::chrono::seconds>(t.time_since_epoch()).count());
+    return QDateTime::fromSecsSinceEpoch(
+        std::chrono::duration_cast<std::chrono::seconds>(t.time_since_epoch()).count());
 }
 
-RestartNotice::RestartNotice(const client::RestartPlan &plan, QObject *parent) : Notice(parent)
+RestartNotice::RestartNotice(const client::RestartPlan& plan, QObject* parent)
+    : Notice(parent)
 {
     setPlan(plan);
     make("RestartNoticeView", "notice");
@@ -21,19 +24,32 @@ RestartNotice::RestartNotice(const client::RestartPlan &plan, QObject *parent) :
     m_timer.start(1000);
 }
 
-void RestartNotice::setPlan(const client::RestartPlan &plan)
+void RestartNotice::setPlan(const client::RestartPlan& plan)
 {
     m_plan = plan;
     const bool going = plan.phase == Phase::Restarting;
     QStringList lines;
-    if (!going) lines << tr("Save your work.");
-    if (!plan.by.empty()) lines << tr("Asked by %1.").arg(QString::fromStdString(plan.by));
-    if (!going && !plan.postpone) lines << tr("It can't be put off any longer.");
+
+    if (!going)
+    {
+        lines << tr("Save your work.");
+    }
+
+    if (!plan.by.empty())
+    {
+        lines << tr("Asked by %1.").arg(QString::fromStdString(plan.by));
+    }
+
+    if (!going && !plan.postpone)
+    {
+        lines << tr("It can't be put off any longer.");
+    }
+
     m_details = lines.join(u' ');
     emit changed();
 }
 
-void RestartNotice::setProblem(const QString &text)
+void RestartNotice::setProblem(const QString& text)
 {
     m_details = text;
     emit changed();
@@ -41,10 +57,14 @@ void RestartNotice::setProblem(const QString &text)
 
 QString RestartNotice::headline() const
 {
-    return m_plan.phase == Phase::Restarting ? tr("This computer is restarting.") : tr("This computer restarts %1.").arg(Moments::ahead(local(m_plan.at)));
+    return m_plan.phase == Phase::Restarting ? tr("This computer is restarting.")
+                                             : tr("This computer restarts %1.").arg(Moments::ahead(local(m_plan.at)));
 }
 
-QString RestartNotice::latest() const { return Moments::ahead(local(m_plan.latest)); }
+QString RestartNotice::latest() const
+{
+    return Moments::ahead(local(m_plan.latest));
+}
 
 bool RestartNotice::canHour() const
 {
@@ -55,7 +75,12 @@ bool RestartNotice::canHour() const
 QString RestartNotice::countdown() const
 {
     const qint64 s = QDateTime::currentDateTime().secsTo(local(m_plan.at));
-    if (m_plan.phase != Phase::Warning || s <= 0) return {};
+
+    if (m_plan.phase != Phase::Warning || s <= 0)
+    {
+        return {};
+    }
+
     return s < 60 ? tr("less than a minute left") : s < 120 ? tr("1 minute left") : tr("%1 minutes left").arg(s / 60);
 }
 

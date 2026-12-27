@@ -4,13 +4,15 @@
 #include <string>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class Authenticode {
+class Authenticode
+{
 public:
     // "" when `file` carries a valid signature by exactly `subject`: the certificate's common name ("Example GmbH"), or
     // its whole subject as Windows prints it ("CN=Example GmbH, O=..., C=DE"). Otherwise why not.
-    static std::string check(const std::string &file, const std::string &subject);
+    static std::string check(const std::string& file, const std::string& subject);
 };
 
 } // namespace updraft::agent

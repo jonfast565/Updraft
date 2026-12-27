@@ -2,7 +2,7 @@
 #ifdef _WIN32
 
 #include <winsock2.h>
-#include <ws2ipdef.h>   // before iphlpapi.h: the tables for IPv6 are only there with it
+#include <ws2ipdef.h> // before iphlpapi.h: the tables for IPv6 are only there with it
 #include <windows.h>
 #include <iphlpapi.h>
 #include <lm.h>
@@ -14,21 +14,29 @@
 #include "updraft/agent/ValueParts.h"
 #include "updraft/base/Text.h"
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using Microsoft::WRL::ComPtr;
 using base::Text;
 
-namespace {
+namespace
+{
 
-constexpr NET_FW_PROFILE_TYPE2 kProfiles[] = {NET_FW_PROFILE2_DOMAIN, NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC};
+constexpr NET_FW_PROFILE_TYPE2 kProfiles[] =
+{
+    NET_FW_PROFILE2_DOMAIN, NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC
+};
 constexpr long kAnyProtocol = 256;
-constexpr const wchar_t *kMark = L"SOFTWARE\\Updraft\\RestartWanted";
+constexpr const wchar_t* kMark = L"SOFTWARE\\Updraft\\RestartWanted";
 
-std::optional<DWORD> number(const std::wstring &key, const wchar_t *name)
+std::optional<DWORD> number(const std::wstring& key, const wchar_t* name)
 {
     DWORD value = 0, size = sizeof value;
-    return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr, &value, &size) == ERROR_SUCCESS ? std::optional(value) : std::nullopt;
+    return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr,
+                        &value, &size) == ERROR_SUCCESS
+               ? std::optional(value)
+               : std::nullopt;
 }
 
 ComPtr<INetFwPolicy2> policy()
@@ -38,9 +46,13 @@ ComPtr<INetFwPolicy2> policy()
     return p;
 }
 
-std::string text(BSTR s) { return s ? Text::fromWide(s) : std::string(); }
+std::string text(BSTR s)
+{
+    return s ? Text::fromWide(s) : std::string();
+}
 
-template <class Get> std::string field(INetFwRule &r, Get get)
+template <class Get>
+std::string field(INetFwRule& r, Get get)
 {
     BSTR s = nullptr;
     const std::string out = SUCCEEDED((r.*get)(&s)) ? text(s) : std::string();
@@ -49,7 +61,7 @@ template <class Get> std::string field(INetFwRule &r, Get get)
 }
 
 // Paths in rules may hold %SystemRoot% and the like.
-std::string expanded(const std::string &path)
+std::string expanded(const std::string& path)
 {
     const std::u16string u = Text::toUtf16(path);
     wchar_t room[1024];
@@ -58,26 +70,46 @@ std::string expanded(const std::string &path)
 }
 
 // One for a single app of the Store: its empty program and port don't mean everything.
-bool ofAnApp(INetFwRule &r)
+bool ofAnApp(INetFwRule& r)
 {
     ComPtr<INetFwRule3> r3;
     BSTR package = nullptr;
-    const bool is = SUCCEEDED(r.QueryInterface(IID_PPV_ARGS(&r3))) && SUCCEEDED(r3->get_LocalAppPackageId(&package)) && !text(package).empty();
+    const bool is = SUCCEEDED(r.QueryInterface(IID_PPV_ARGS(&r3))) && SUCCEEDED(r3->get_LocalAppPackageId(&package)) &&
+                    !text(package).empty();
     SysFreeString(package);
     return is;
 }
 
-std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule &r)
+std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule& r)
 {
     VARIANT_BOOL on = VARIANT_FALSE;
     NET_FW_RULE_DIRECTION direction = NET_FW_RULE_DIR_OUT;
     NET_FW_ACTION action = NET_FW_ACTION_BLOCK;
     long protocol = 0, profiles = 0;
-    if (FAILED(r.get_Enabled(&on)) || on == VARIANT_FALSE || FAILED(r.get_Direction(&direction)) || direction != NET_FW_RULE_DIR_IN) return std::nullopt;
-    if (FAILED(r.get_Action(&action)) || FAILED(r.get_Protocol(&protocol)) || FAILED(r.get_Profiles(&profiles))) return std::nullopt;
-    if (ofAnApp(r)) return std::nullopt;
+
+    if (FAILED(r.get_Enabled(&on)) || on == VARIANT_FALSE || FAILED(r.get_Direction(&direction)) ||
+        direction != NET_FW_RULE_DIR_IN)
+    {
+        return std::nullopt;
+    }
+
+    if (FAILED(r.get_Action(&action)) || FAILED(r.get_Protocol(&protocol)) || FAILED(r.get_Profiles(&profiles)))
+    {
+        return std::nullopt;
+    }
+
+    if (ofAnApp(r))
+    {
+        return std::nullopt;
+    }
+
     const bool any = protocol == kAnyProtocol;
-    if (!any && protocol != NET_FW_IP_PROTOCOL_TCP && protocol != NET_FW_IP_PROTOCOL_UDP) return std::nullopt;
+
+    if (!any && protocol != NET_FW_IP_PROTOCOL_TCP && protocol != NET_FW_IP_PROTOCOL_UDP)
+    {
+        return std::nullopt;
+    }
+
     WindowsFirewall::Rule out;
     out.ports = any ? "" : field(r, &INetFwRule::get_LocalPorts);
     out.program = expanded(field(r, &INetFwRule::get_ApplicationName));
@@ -95,19 +127,48 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
     ComPtr<INetFwRules> all;
     ComPtr<IUnknown> unknown;
     ComPtr<IEnumVARIANT> each;
-    if (!p || FAILED(p->get_Rules(&all)) || FAILED(all->get__NewEnum(&unknown)) || FAILED(unknown.As(&each))) return std::nullopt;
-    std::vector<WindowsFirewall::Rule> out;
-    for (const auto profile : kProfiles) {                   // "Block all incoming connections"
-        VARIANT_BOOL shut = VARIANT_FALSE;
-        if (FAILED(p->get_BlockAllInboundTraffic(profile, &shut))) return std::nullopt;
-        if (shut != VARIANT_FALSE) out.push_back({"", "", "", true, true, int(profile), true});
+
+    if (!p || FAILED(p->get_Rules(&all)) || FAILED(all->get__NewEnum(&unknown)) || FAILED(unknown.As(&each)))
+    {
+        return std::nullopt;
     }
-    for (;;) {
+
+    std::vector<WindowsFirewall::Rule> out;
+
+    for (const auto profile : kProfiles)
+    { // "Block all incoming connections"
+        VARIANT_BOOL shut = VARIANT_FALSE;
+
+        if (FAILED(p->get_BlockAllInboundTraffic(profile, &shut)))
+        {
+            return std::nullopt;
+        }
+
+        if (shut != VARIANT_FALSE)
+        {
+            out.push_back({ "", "", "", true, true, int(profile), true });
+        }
+    }
+
+    for (;;)
+    {
         VARIANT v;
         VariantInit(&v);
-        if (each->Next(1, &v, nullptr) != S_OK) return out;
+
+        if (each->Next(1, &v, nullptr) != S_OK)
+        {
+            return out;
+        }
+
         ComPtr<INetFwRule> r;
-        if (v.vt == VT_DISPATCH && SUCCEEDED(v.pdispVal->QueryInterface(IID_PPV_ARGS(&r)))) if (auto one = ruleOf(*r.Get())) out.push_back(std::move(*one));
+        if (v.vt == VT_DISPATCH && SUCCEEDED(v.pdispVal->QueryInterface(IID_PPV_ARGS(&r))))
+        {
+            if (auto one = ruleOf(*r.Get()))
+            {
+                out.push_back(std::move(*one));
+            }
+        }
+
         VariantClear(&v);
     }
 }
@@ -115,7 +176,12 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
 std::string programOf(DWORD pid)
 {
     const HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!h) return {};
+
+    if (!h)
+    {
+        return {};
+    }
+
     wchar_t path[1024];
     DWORD n = 1024;
     const bool ok = QueryFullProcessImageNameW(h, 0, path, &n);
@@ -123,48 +189,98 @@ std::string programOf(DWORD pid)
     return ok ? Text::fromWide(path) : std::string();
 }
 
-template <class Row> bool here(const Row &row)
+template <class Row>
+bool here(const Row& row)
 {
-    if constexpr (requires { row.dwLocalAddr; }) return (ntohl(row.dwLocalAddr) >> 24) == 127;
-    else {
-        static const UCHAR loop[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    if constexpr (requires { row.dwLocalAddr; })
+    {
+        return (ntohl(row.dwLocalAddr) >> 24) == 127;
+    }
+    else
+    {
+        static const UCHAR loop[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
         return std::equal(std::begin(loop), std::end(loop), row.ucLocalAddr);
     }
 }
 
-template <class Table, class Get> bool addAll(std::vector<Listener> *out, bool udp, Get get)
+template <class Table, class Get>
+bool addAll(std::vector<Listener>* out, bool udp, Get get)
 {
     DWORD size = 0;
     std::vector<char> room;
     DWORD r = ERROR_INSUFFICIENT_BUFFER;
-    for (int i = 0; i < 5 && r == ERROR_INSUFFICIENT_BUFFER; ++i) { room.resize(size); r = get(room.empty() ? nullptr : room.data(), &size); }      // it may grow in between
-    if (r != NO_ERROR || room.empty()) return r == NO_ERROR;
-    const auto *t = reinterpret_cast<const Table *>(room.data());
-    for (DWORD i = 0; i < t->dwNumEntries; ++i) {
-        const auto &row = t->table[i];
-        if (here(row)) continue;
+
+    for (int i = 0; i < 5 && r == ERROR_INSUFFICIENT_BUFFER; ++i)
+    {
+        room.resize(size);
+        r = get(room.empty() ? nullptr : room.data(), &size);
+    } // it may grow in between
+
+    if (r != NO_ERROR || room.empty())
+    {
+        return r == NO_ERROR;
+    }
+
+    const auto* t = reinterpret_cast<const Table*>(room.data());
+    for (DWORD i = 0; i < t->dwNumEntries; ++i)
+    {
+        const auto& row = t->table[i];
+
+        if (here(row))
+        {
+            continue;
+        }
+
         Listener l;
         l.path = programOf(row.dwOwningPid);
         l.program = l.path.substr(l.path.find_last_of("\\/") + 1);
         l.port = ntohs(u_short(row.dwLocalPort));
         l.udp = udp;
         l.pid = row.dwOwningPid;
-        if (l.program.empty()) l.program = "port";
+
+        if (l.program.empty())
+        {
+            l.program = "port";
+        }
+
         out->push_back(std::move(l));
     }
+
     return true;
 }
 
 std::optional<std::vector<Listener>> listeners()
 {
     std::vector<Listener> all;
-    const auto tcp = [](ULONG family) { return [family](void *to, DWORD *size) { return GetExtendedTcpTable(to, size, FALSE, family, TCP_TABLE_OWNER_PID_LISTENER, 0); }; };
-    const auto udp = [](ULONG family) { return [family](void *to, DWORD *size) { return GetExtendedUdpTable(to, size, FALSE, family, UDP_TABLE_OWNER_PID, 0); }; };
-    const bool ok = addAll<MIB_TCPTABLE_OWNER_PID>(&all, false, tcp(AF_INET)) && addAll<MIB_TCP6TABLE_OWNER_PID>(&all, false, tcp(AF_INET6))
-        && addAll<MIB_UDPTABLE_OWNER_PID>(&all, true, udp(AF_INET)) && addAll<MIB_UDP6TABLE_OWNER_PID>(&all, true, udp(AF_INET6));
+    const auto tcp = [](ULONG family)
+    {
+        return [family](void* to, DWORD* size)
+        {
+            return GetExtendedTcpTable(to, size, FALSE, family, TCP_TABLE_OWNER_PID_LISTENER, 0);
+        };
+    };
+
+    const auto udp = [](ULONG family)
+    {
+        return [family](void* to, DWORD* size)
+        {
+            return GetExtendedUdpTable(to, size, FALSE, family, UDP_TABLE_OWNER_PID, 0);
+        };
+    };
+
+    const bool ok = addAll<MIB_TCPTABLE_OWNER_PID>(&all, false, tcp(AF_INET)) &&
+                    addAll<MIB_TCP6TABLE_OWNER_PID>(&all, false, tcp(AF_INET6)) &&
+                    addAll<MIB_UDPTABLE_OWNER_PID>(&all, true, udp(AF_INET)) &&
+                    addAll<MIB_UDP6TABLE_OWNER_PID>(&all, true, udp(AF_INET6));
+
     // Remote Desktop may have been given another port; its program is one that many services share.
-    const auto desktop = number(L"SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp", L"PortNumber");
-    for (Listener &l : all) l.remote = desktop && l.port == int(*desktop);
+    const auto desktop =
+        number(L"SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp", L"PortNumber");
+    for (Listener& l : all)
+    {
+        l.remote = desktop && l.port == int(*desktop);
+    }
+
     return ok ? std::optional(all) : std::nullopt;
 }
 
@@ -172,19 +288,33 @@ std::optional<std::vector<bool>> profiles()
 {
     const auto p = policy();
     std::vector<bool> out;
-    for (const auto profile : kProfiles) {
+
+    for (const auto profile : kProfiles)
+    {
         VARIANT_BOOL on = VARIANT_FALSE;
-        if (!p || FAILED(p->get_FirewallEnabled(profile, &on))) return std::nullopt;
+
+        if (!p || FAILED(p->get_FirewallEnabled(profile, &on)))
+        {
+            return std::nullopt;
+        }
+
         out.push_back(on != VARIANT_FALSE);
     }
+
     return out;
 }
 
-std::string set(const std::vector<bool> &on)
+std::string set(const std::vector<bool>& on)
 {
     const auto p = policy();
     for (std::size_t i = 0; i < std::size(kProfiles); ++i)
-        if (!p || FAILED(p->put_FirewallEnabled(kProfiles[i], on[i] ? VARIANT_TRUE : VARIANT_FALSE))) return "failed";
+    {
+        if (!p || FAILED(p->put_FirewallEnabled(kProfiles[i], on[i] ? VARIANT_TRUE : VARIANT_FALSE)))
+        {
+            return "failed";
+        }
+    }
+
     return {};
 }
 
@@ -192,15 +322,32 @@ std::string set(const std::vector<bool> &on)
 std::optional<bool> forced()
 {
     int on = 0;
-    for (const std::vector<const wchar_t *> &names : {std::vector{L"DomainProfile"}, std::vector{L"PrivateProfile", L"StandardProfile"}, std::vector{L"PublicProfile"}}) {
+
+    for (const std::vector<const wchar_t*>& names :
+         {
+             std::vector{ L"DomainProfile" },
+             std::vector{ L"PrivateProfile", L"StandardProfile" },
+             std::vector{ L"PublicProfile" }
+         })
+    {
         bool any = false;
-        for (const wchar_t *name : names) {
-            const auto v = number(std::wstring(L"SOFTWARE\\Policies\\Microsoft\\WindowsFirewall\\") + name, L"EnableFirewall");
-            if (v && *v == 0) return false;
+
+        for (const wchar_t* name : names)
+        {
+            const auto v =
+                number(std::wstring(L"SOFTWARE\\Policies\\Microsoft\\WindowsFirewall\\") + name, L"EnableFirewall");
+
+            if (v && *v == 0)
+            {
+                return false;
+            }
+
             any = any || v;
         }
+
         on += any;
     }
+
     return on == 3 ? std::optional(true) : std::nullopt;
 }
 
@@ -208,18 +355,29 @@ bool inDomain()
 {
     LPWSTR name = nullptr;
     NETSETUP_JOIN_STATUS s = NetSetupUnknownStatus;
-    if (NetGetJoinInformation(nullptr, &name, &s) != NERR_Success) return false;
+
+    if (NetGetJoinInformation(nullptr, &name, &s) != NERR_Success)
+    {
+        return false;
+    }
+
     NetApiBufferFree(name);
     return s == NetSetupDomainName;
 }
 
 bool underManagement()
 {
-    using Ask = HRESULT(WINAPI *)(BOOL *, DWORD, LPWSTR);
+    using Ask = HRESULT(WINAPI*)(BOOL*, DWORD, LPWSTR);
     const HMODULE lib = LoadLibraryExW(L"MDMRegistration.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!lib) return false;
+
+    if (!lib)
+    {
+        return false;
+    }
+
     BOOL is = FALSE;
-    const auto ask = reinterpret_cast<Ask>(reinterpret_cast<void *>(GetProcAddress(lib, "IsDeviceRegisteredWithManagement")));
+    const auto ask =
+        reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(lib, "IsDeviceRegisteredWithManagement")));
     const bool known = ask && SUCCEEDED(ask(&is, 0, nullptr));
     FreeLibrary(lib);
     return known && is;
@@ -229,7 +387,12 @@ bool underManagement()
 bool marked()
 {
     HKEY h = nullptr;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kMark, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &h) != ERROR_SUCCESS) return false;
+
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kMark, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &h) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+
     RegCloseKey(h);
     return true;
 }
@@ -237,21 +400,51 @@ bool marked()
 void mark()
 {
     HKEY h = nullptr;
-    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kMark, 0, nullptr, REG_OPTION_VOLATILE, KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &h, nullptr) == ERROR_SUCCESS) RegCloseKey(h);
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kMark, 0, nullptr, REG_OPTION_VOLATILE, KEY_SET_VALUE | KEY_WOW64_64KEY,
+                        nullptr, &h, nullptr) == ERROR_SUCCESS)
+    {
+        RegCloseKey(h);
+    }
 }
 
 } // namespace
 
 std::shared_ptr<SystemPart> WindowsFirewall::here(std::vector<std::string> ours)
 {
-    const auto com = std::make_shared<ComApartment>();       // for this pass, which is one thread's
+    const auto com = std::make_shared<ComApartment>(); // for this pass, which is one thread's
     Api api;
-    api.profiles = [com] { return profiles(); };
-    api.set = [com](const std::vector<bool> &on) { return set(on); };
-    api.current = [com] { long now = 0; const auto p = policy(); return p && SUCCEEDED(p->get_CurrentProfileTypes(&now)) ? int(now) & 7 : 7; };
-    api.rules = [com] { return rules(); };
-    api.listeners = [] { return listeners(); };
-    api.policy = [] { return forced(); };
+    api.profiles = [com]
+    {
+        return profiles();
+    };
+
+    api.set = [com](const std::vector<bool>& on)
+    {
+        return set(on);
+    };
+
+    api.current = [com]
+    {
+        long now = 0;
+        const auto p = policy();
+        return p && SUCCEEDED(p->get_CurrentProfileTypes(&now)) ? int(now) & 7 : 7;
+    };
+
+    api.rules = [com]
+    {
+        return rules();
+    };
+
+    api.listeners = []
+    {
+        return listeners();
+    };
+
+    api.policy = []
+    {
+        return forced();
+    };
+
     return std::make_shared<WindowsFirewall>(std::move(api), std::move(ours));
 }
 
@@ -261,9 +454,21 @@ WindowsHost SystemParts::windows()
     std::string why;
     h.registry = uds::Registry::open({}, &why);
     h.managed = inDomain() || underManagement();
-    h.restartDue = [] { return marked(); };
-    h.wantRestart = [] { mark(); };
-    h.updatesOff = [] { return number(L"SYSTEM\\CurrentControlSet\\Services\\wuauserv", L"Start") == DWORD(SERVICE_DISABLED); };
+    h.restartDue = []
+    {
+        return marked();
+    };
+
+    h.wantRestart = []
+    {
+        mark();
+    };
+
+    h.updatesOff = []
+    {
+        return number(L"SYSTEM\\CurrentControlSet\\Services\\wuauserv", L"Start") == DWORD(SERVICE_DISABLED);
+    };
+
     return h;
 }
 

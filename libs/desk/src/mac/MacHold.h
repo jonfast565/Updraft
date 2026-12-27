@@ -6,24 +6,27 @@
 
 #include <ApplicationServices/ApplicationServices.h>
 
-namespace updraft::desk {
+namespace updraft::desk
+{
 
 // What LocalHold says of an event of the window server's.
-struct MacEvents {
-    static LocalHold::Answer ask(LocalHold &state, CGEventType type, CGEventRef event);
+struct MacEvents
+{
+    static LocalHold::Answer ask(LocalHold& state, CGEventType type, CGEventRef event);
 
 private:
-    static LocalHold::Answer modifier(LocalHold &state, std::uint32_t code, CGEventFlags flags);
+    static LocalHold::Answer modifier(LocalHold& state, std::uint32_t code, CGEventFlags flags);
 };
 
 // The person's own mouse and keyboard on a Mac, kept from everything while somebody else controls it: an event tap below the session, where what
 // Updraft posts doesn't come by. macOS removes it with this process. It needs the same permission as controlling does.
-class MacHold {
+class MacHold
+{
 public:
-    explicit MacHold(std::function<void()> out);   // the way out was used; from a thread of its own
+    explicit MacHold(std::function<void()> out); // the way out was used; from a thread of its own
     ~MacHold();
-    MacHold(const MacHold &) = delete;
-    MacHold &operator=(const MacHold &) = delete;
+    MacHold(const MacHold&) = delete;
+    MacHold& operator=(const MacHold&) = delete;
     LocalInput hold(bool on);
 
 private:

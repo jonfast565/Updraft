@@ -7,47 +7,76 @@
 #include <string>
 #include <vector>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
 // A folder of fake tools. `mode` (a file) makes apt-get succeed, fail, report a lock, succeed without installing, or wait until it says something else (hold).
-class FakeApt {
+class FakeApt
+{
 public:
     FakeApt()
     {
         const std::string d = m_dir.path();
-        tool("apt-get", "echo \"$@\" >> " + d + "/log\n"
-                        "mode=$(cat " + d + "/mode 2>/dev/null)\n"
-                        "[ \"$mode\" = lock ] && { echo 'E: Could not get lock /var/lib/dpkg/lock-frontend' >&2; exit 100; }\n"
-                        "[ \"$mode\" = fail ] && { echo 'E: Unable to locate package' >&2; exit 100; }\n"
-                        "[ \"$mode\" = sleep ] && sleep 5\n"
-                        "while [ \"$mode\" = hold ]; do sleep 0.05; mode=$(cat " + d + "/mode 2>/dev/null); done\n"
-                        "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n"   // as the real one
-                        "op=; for a; do\n"
-                        "  case $a in dist-upgrade) [ \"$mode\" = odd ] && { echo what; exit 0; }; n=$(cat " + d + "/waiting 2>/dev/null || echo 0)\n"
-                        "    echo \"0 upgraded, 0 newly installed, 0 to remove and $n not upgraded.\"; exit 0;; esac\n"
-                        "  case $a in install|remove|update) op=$a; continue;; -*|*::*) continue;; esac\n"
-                        "  [ -z \"$op\" ] && continue\n"
-                        "  name=${a%%=*}; ver=${a#*=}; [ \"$ver\" = \"$a\" ] && ver=9.9-1\n"
-                        "  [ \"$mode\" = noop ] && continue\n"
-                        "  [ $op = install ] && [ -f " + d + "/gone.$ver ] && { echo \"E: Version '$ver' for '$name' was not found\" >&2; exit 100; }\n"
-                        "  if [ $op = install ]; then echo \"$ver\" > " + d + "/state.$name; echo \"Setting up $name ($ver)\"; fi\n"
-                        "  if [ $op = remove ]; then rm -f " + d + "/state.$name; echo \"Removing $name\"; fi\n"
-                        "done\n");
-        tool("dpkg-query", "for a; do name=$a; done\n"
-                           "[ -f " + d + "/state.$name ] || { echo \"dpkg-query: no packages found matching $name\" >&2; exit 1; }\n"
-                           "printf 'install ok installed|%s' \"$(cat " + d + "/state.$name)\"\n");
+        tool(
+            "apt-get",
+            "echo \"$@\" >> " + d +
+                "/log\n"
+                "mode=$(cat " +
+                d +
+                "/mode 2>/dev/null)\n"
+                "[ \"$mode\" = lock ] && { echo 'E: Could not get lock /var/lib/dpkg/lock-frontend' >&2; exit 100; }\n"
+                "[ \"$mode\" = fail ] && { echo 'E: Unable to locate package' >&2; exit 100; }\n"
+                "[ \"$mode\" = sleep ] && sleep 5\n"
+                "while [ \"$mode\" = hold ]; do sleep 0.05; mode=$(cat " +
+                d +
+                "/mode 2>/dev/null); done\n"
+                "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n" // as the real one
+                "op=; for a; do\n"
+                "  case $a in dist-upgrade) [ \"$mode\" = odd ] && { echo what; exit 0; }; n=$(cat " +
+                d +
+                "/waiting 2>/dev/null || echo 0)\n"
+                "    echo \"0 upgraded, 0 newly installed, 0 to remove and $n not upgraded.\"; exit 0;; esac\n"
+                "  case $a in install|remove|update) op=$a; continue;; -*|*::*) continue;; esac\n"
+                "  [ -z \"$op\" ] && continue\n"
+                "  name=${a%%=*}; ver=${a#*=}; [ \"$ver\" = \"$a\" ] && ver=9.9-1\n"
+                "  [ \"$mode\" = noop ] && continue\n"
+                "  [ $op = install ] && [ -f " +
+                d +
+                "/gone.$ver ] && { echo \"E: Version '$ver' for '$name' was not found\" >&2; exit 100; }\n"
+                "  if [ $op = install ]; then echo \"$ver\" > " +
+                d +
+                "/state.$name; echo \"Setting up $name ($ver)\"; fi\n"
+                "  if [ $op = remove ]; then rm -f " +
+                d +
+                "/state.$name; echo \"Removing $name\"; fi\n"
+                "done\n");
+        tool("dpkg-query",
+             "for a; do name=$a; done\n"
+             "[ -f " +
+                 d +
+                 "/state.$name ] || { echo \"dpkg-query: no packages found matching $name\" >&2; exit 1; }\n"
+                 "printf 'install ok installed|%s' \"$(cat " +
+                 d + "/state.$name)\"\n");
         tool("dpkg", "expr \"$2\" \\< \"$4\" > /dev/null\n");
     }
-    void tool(const std::string &name, const std::string &body) const
+
+    void tool(const std::string& name, const std::string& body) const
     {
         const std::string path = m_dir.filePath(name);
         base::Fs::writeFileAtomic(path, "#!/bin/sh\n" + body);
         std::filesystem::permissions(base::Fs::path(path), std::filesystem::perms::owner_all);
     }
-    void set(const std::string &file, const std::string &text) const { base::Fs::writeFileAtomic(m_dir.filePath(file), text); }
+
+    void set(const std::string& file, const std::string& text) const
+    {
+        base::Fs::writeFileAtomic(m_dir.filePath(file), text);
+    }
+
     std::string log() const { return base::Fs::readFile(m_dir.filePath("log"), 1 << 20).value_or(""); }
-    std::vector<std::string> dirs() const { return {m_dir.path()}; }
-    std::string path(const std::string &name) const { return m_dir.filePath(name); }
+
+    std::vector<std::string> dirs() const { return { m_dir.path() }; }
+
+    std::string path(const std::string& name) const { return m_dir.filePath(name); }
 
 private:
     TempDir m_dir;

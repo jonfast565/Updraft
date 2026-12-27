@@ -7,28 +7,41 @@
 
 #include <QByteArray>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-struct Me {
+struct Me
+{
     Operator who;
     TestFleet fleet;
     ThisComputer here;
     QByteArray publicKey, secretKey;
 
-    explicit Me(const std::string &label = "Alex from IT")
-        : who(Operator::everything(label)), fleet(make(who)), here(fleet), publicKey(QByteArray::fromStdString(who.pair.publicKey)), secretKey(QByteArray::fromStdString(who.pair.secretKey)) {}
-    std::string sign(const fleet::Command &c) const { return Operators::sign(c, who); }
+    explicit Me(const std::string& label = "Alex from IT")
+        : who(Operator::everything(label)),
+          fleet(make(who)),
+          here(fleet),
+          publicKey(QByteArray::fromStdString(who.pair.publicKey)),
+          secretKey(QByteArray::fromStdString(who.pair.secretKey))
+    {}
+
+    std::string sign(const fleet::Command& c) const { return Operators::sign(c, who); }
+
     // This person's key is kept on this computer from here on; other keys are not.
     void saveKey() const
     {
         std::string why;
-        keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+        keys::KeyRing::use(
+            std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         REQUIRE_MESSAGE(keys::KeyRing::shared().add(who.pair.secretKey, &why), why);
     }
+
     // root_certificate, as a machine's settings hold it.
     std::string rootText() const { return base::Crypto::toBase64(fleet.root.front().der()); }
+
     // A fleet server that has this fleet's trust file, in `folder`, and gives it to its machines.
-    template <typename Options> void serve(const std::string &folder, Options *o) const
+    template <typename Options>
+    void serve(const std::string& folder, Options* o) const
     {
         base::Environment none;
         fleet.tell(folder, &none);
@@ -37,10 +50,15 @@ struct Me {
     }
 
 private:
-    static TestFleet make(const Operator &who)   // also publishes, and vouches for machines
+    static TestFleet make(const Operator& who) // also publishes, and vouches for machines
     {
-        TestFleet f = Operators::fleet({&who});
-        for (const char *right : {Right::kPolicy, Right::kRelease, Right::kEnrol}) f.account(who.id()).may.emplace_back(right);
+        TestFleet f = Operators::fleet({ &who });
+
+        for (const char* right : { Right::kPolicy, Right::kRelease, Right::kEnrol })
+        {
+            f.account(who.id()).may.emplace_back(right);
+        }
+
         return f;
     }
 };

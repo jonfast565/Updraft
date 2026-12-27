@@ -11,56 +11,75 @@
 #include <string_view>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT TartHost : public VmHost {
+class UPDRAFT_AGENT_EXPORT TartHost : public VmHost
+{
 public:
     // Starts a program and leaves it running, its output in `log`: "" or why it did not start.
-    using Launch = std::function<std::string(const std::string &program, const std::vector<std::string> &args, const std::string &log)>;
+    using Launch = std::function<std::string(const std::string& program, const std::vector<std::string>& args,
+                                             const std::string& log)>;
+
     // `home` is Tart's folder; `exec` and `launch` must run Tart with variables(home).
     TartHost(std::string tart, std::string home, Exec exec, Launch launch, Pause pause = &VmHost::sleep)
-        : m_tart(std::move(tart)), m_home(std::move(home)), m_exec(std::move(exec)), m_launch(std::move(launch)), m_pause(std::move(pause)) {}
-    VmCreated create(const VmCreate &c) override;
-    std::string start(const std::string &id) override;
-    std::string stop(const std::string &id) override;
-    std::string suspend(const std::string &id) override;
-    std::string resume(const std::string &id) override { return start(id); }
-    std::string remove(const std::string &id) override;
-    VmPower power(const std::string &id) override;
-    VmSource source(const std::string &id) override;
-    std::optional<std::vector<VmOther>> others(std::string *why) override;
+        : m_tart(std::move(tart)),
+          m_home(std::move(home)),
+          m_exec(std::move(exec)),
+          m_launch(std::move(launch)),
+          m_pause(std::move(pause))
+    {}
+
+    VmCreated create(const VmCreate& c) override;
+    std::string start(const std::string& id) override;
+    std::string stop(const std::string& id) override;
+    std::string suspend(const std::string& id) override;
+
+    std::string resume(const std::string& id) override { return start(id); }
+
+    std::string remove(const std::string& id) override;
+    VmPower power(const std::string& id) override;
+    VmSource source(const std::string& id) override;
+    std::optional<std::vector<VmOther>> others(std::string* why) override;
+
     std::string snapshotsUnsupported() const override { return "Tart has no snapshot command"; }
+
     std::string picturesUnsupported() const override { return "Tart has no command for a picture of the screen"; }
 
-    static bool validNetwork(std::string_view network);   // shared | host | bridged:<interface>
-    static std::string defaultHome();                     // $TART_HOME, else ~/.tart
+    static bool validNetwork(std::string_view network); // shared | host | bridged:<interface>
+    static std::string defaultHome();                   // $TART_HOME, else ~/.tart
     // Its folder, and no clearing away of the owner's cached images to make room for a clone.
-    static Variables variables(const std::string &home);
-    static Launch processLaunch(const std::string &home);
+    static Variables variables(const std::string& home);
+    static Launch processLaunch(const std::string& home);
     // Tart counts a disk in units of 1000^3 bytes; rounded up, so the guest gets at least what was asked for.
     static int diskGb(int gib);
-    static std::vector<std::string> runArgs(const std::string &name, const std::string &network, const std::string &bootDisk);
+    static std::vector<std::string> runArgs(const std::string& name, const std::string& network,
+                                            const std::string& bootDisk);
 
 private:
-    struct Machine {
+    struct Machine
+    {
         std::string name, state, mac;
     };
-    struct Settings {   // what `tart run` must be told each time
+
+    struct Settings
+    { // what `tart run` must be told each time
         std::string network, mac;
         bool bootDisk = false;
     };
-    std::string folder(const std::string &name) const;
-    std::string ownedName(const std::string &id) const;   // "" = not the VM the agent made
-    std::optional<std::vector<Machine>> list(std::string *why);
-    std::optional<Machine> get(const std::string &name);
-    VmSource sizeOf(const std::string &name);
-    std::string configure(const VmCreate &c, const std::string &name);
-    std::string sourceName(const VmCreate &c) const;      // "" = a copy of a VM that is not the agent's
-    std::string sourceProblem(const VmCreate &c, const std::vector<Machine> &all) const;
-    std::string waitUntilRunning(const std::string &name, const Settings &s, const std::string &log);
-    std::string failed(const std::string &what, const base::Process::Outcome &o) const;
+
+    std::string folder(const std::string& name) const;
+    std::string ownedName(const std::string& id) const; // "" = not the VM the agent made
+    std::optional<std::vector<Machine>> list(std::string* why);
+    std::optional<Machine> get(const std::string& name);
+    VmSource sizeOf(const std::string& name);
+    std::string configure(const VmCreate& c, const std::string& name);
+    std::string sourceName(const VmCreate& c) const; // "" = a copy of a VM that is not the agent's
+    std::string sourceProblem(const VmCreate& c, const std::vector<Machine>& all) const;
+    std::string waitUntilRunning(const std::string& name, const Settings& s, const std::string& log);
+    std::string failed(const std::string& what, const base::Process::Outcome& o) const;
     std::string withoutPaths(std::string said) const;
-    static std::optional<Settings> settingsFrom(const std::string &json);
+    static std::optional<Settings> settingsFrom(const std::string& json);
     std::string m_tart, m_home;
     Exec m_exec;
     Launch m_launch;

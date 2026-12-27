@@ -7,17 +7,21 @@
 #include <string>
 #include <vector>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class RelayVia {
+class RelayVia
+{
 public:
     static std::vector<live::Transport> of(bool agent)
     {
-        const char *e = std::getenv("UPDRAFT_TEST_RELAY");
+        const char* e = std::getenv("UPDRAFT_TEST_RELAY");
         const std::string both = e ? e : "";
         const auto comma = both.find(',');
-        const auto t = comma == std::string::npos ? std::nullopt : live::Transports::fromName(agent ? both.substr(0, comma) : both.substr(comma + 1));
-        return t ? std::vector{*t} : std::vector<live::Transport>();
+        const auto t = comma == std::string::npos
+                           ? std::nullopt
+                           : live::Transports::fromName(agent ? both.substr(0, comma) : both.substr(comma + 1));
+        return t ? std::vector{ *t } : std::vector<live::Transport>();
     }
 };
 

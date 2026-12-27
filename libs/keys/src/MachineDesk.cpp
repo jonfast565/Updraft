@@ -8,7 +8,8 @@
 #include <map>
 #include <set>
 
-namespace updraft::keys {
+namespace updraft::keys
+{
 
 using base::Crypto;
 using base::Json;
@@ -18,144 +19,349 @@ using certs::Certificate;
 using certs::EnrolledMachine;
 using certs::MachineVouch;
 
-std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint now, std::string *why)
+std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint now, std::string* why)
 {
     const auto active = m_ring.approver();
-    if (!active) { *why = "there is no personal key on this computer"; return std::nullopt; }
-    if (*why = m_fleet.trust().approvalProblem(right, active->publicKey, now); !why->empty()) return std::nullopt;
+
+    if (!active)
+    {
+        *why = "there is no personal key on this computer";
+        return std::nullopt;
+    }
+
+    if (*why = m_fleet.trust().approvalProblem(right, active->publicKey, now); !why->empty())
+    {
+        return std::nullopt;
+    }
+
     const auto account = m_fleet.holder(active->publicKey);
     const auto key = m_ring.approvalKey();
-    if (!account || !key.ok()) { *why = key.ok() ? "this key has no account" : key.error; return std::nullopt; }
-    for (const AccountCertificate &c : account->certificates)
+
+    if (!account || !key.ok())
+    {
+        *why = key.ok() ? "this key has no account" : key.error;
+        return std::nullopt;
+    }
+
+    for (const AccountCertificate& c : account->certificates)
+    {
         if (c.key == active->publicKey)
-            if (auto mine = Certificate::parse(c.x509, why)) return Me{key.key, std::move(*mine)};
-    if (why->empty()) *why = "this key has no certificate";
+        {
+            if (auto mine = Certificate::parse(c.x509, why))
+            {
+                return Me
+                {
+                    key.key,
+                    std::move(*mine)
+                };
+            }
+        }
+    }
+
+    if (why->empty())
+    {
+        *why = "this key has no certificate";
+    }
+
     return std::nullopt;
 }
 
-std::optional<MachineDesk::Code> MachineDesk::newCode(const CodeFor &what, TimePoint now, std::string *why)
+std::optional<MachineDesk::Code> MachineDesk::newCode(const CodeFor& what, TimePoint now, std::string* why)
 {
     // Without the right the machines would join, and nobody could be sure of them by this code.
     const auto mine = me(Right::kEnrol, now, why);
     const auto code = mine ? EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), mine->secret) : std::nullopt;
-    if (!code) return std::nullopt;
-    Json body = Json().set("hash", code->hash()).set("label", what.label).set("uses", what.uses).set("until", Time::toIso(now + std::chrono::hours(24) * what.days));
-    if (!what.machine.empty()) body.set("machine", what.machine);
-    if (what.old) body.set("old", true);
-    return Code{code->text(), std::move(body)};
+
+    if (!code)
+    {
+        return std::nullopt;
+    }
+
+    Json body = Json()
+                    .set("hash", code->hash())
+                    .set("label", what.label)
+                    .set("uses", what.uses)
+                    .set("until", Time::toIso(now + std::chrono::hours(24) * what.days));
+
+    if (!what.machine.empty())
+    {
+        body.set("machine", what.machine);
+    }
+
+    if (what.old)
+    {
+        body.set("old", true);
+    }
+
+    return Code
+    {
+        code->text(),
+        std::move(body)
+    };
 }
 
-Json MachineDesk::settingsFile(const Certificate &root, const std::string &server, const std::string &code, bool old)
+Json MachineDesk::settingsFile(const Certificate& root, const std::string& server, const std::string& code, bool old)
 {
-    Json source = old ? Json().set("url", server + "/updates") : Json().set("kind", "https").set("url", server + "/updates/");
+    Json source =
+        old ? Json().set("url", server + "/updates") : Json().set("kind", "https").set("url", server + "/updates/");
     Json report = Json().set("url", old ? server : server + "/v1/report");
-    report.set("commands", true).set("identify", true);   // as `updraftd enrol` does: a machine that joins takes approved commands and says its name
-    if (!old) report.set("live", true);
-    Json o = Json().set("root_certificate", root.text()).set("source", std::move(source)).set("report", std::move(report)).set("products", Json(Json::Array{}));
-    if (!code.empty()) o.set("enrol_code", code);
+    report.set("commands", true)
+        .set("identify",
+             true); // as `updraftd enrol` does: a machine that joins takes approved commands and says its name
+
+    if (!old)
+    {
+        report.set("live", true);
+    }
+
+    Json o = Json()
+                 .set("root_certificate", root.text())
+                 .set("source", std::move(source))
+                 .set("report", std::move(report))
+                 .set("products", Json(Json::Array{}));
+
+    if (!code.empty())
+    {
+        o.set("enrol_code", code);
+    }
+
     return o;
 }
 
-std::vector<EnrolledMachine> MachineDesk::read(const Json &list)
+std::vector<EnrolledMachine> MachineDesk::read(const Json& list)
 {
-    const auto keys = m_ring.openingKeys();      // old ones too: a code made before one's key was renewed
+    const auto keys = m_ring.openingKeys(); // old ones too: a code made before one's key was renewed
     const Trust trust = m_fleet.trust();
     const auto roots = m_fleet.roots();
     std::vector<EnrolledMachine> all;
-    for (const Json &one : list["machines"].array())
-        if (auto m = EnrolledMachine::read(one, trust, roots, keys)) all.push_back(std::move(*m));
+
+    for (const Json& one : list["machines"].array())
+    {
+        if (auto m = EnrolledMachine::read(one, trust, roots, keys))
+        {
+            all.push_back(std::move(*m));
+        }
+    }
+
     return all;
 }
 
-std::optional<Json> MachineDesk::vouch(const EnrolledMachine &m, const std::string &name, TimePoint now, std::string *why)
+std::optional<Json> MachineDesk::vouch(const EnrolledMachine& m, const std::string& name, TimePoint now,
+                                       std::string* why)
 {
     const auto mine = me(Right::kEnrol, now, why);
-    const std::string text = mine ? MachineVouch::make(m.machine, m.key, name, mine->certificate, mine->secret, now) : std::string();
+    const std::string text =
+        mine ? MachineVouch::make(m.machine, m.key, name, mine->certificate, mine->secret, now) : std::string();
     return text.empty() ? std::nullopt : std::optional(Json().set("vouch", text));
 }
 
-std::optional<std::vector<MachineDesk::Waiting>> MachineDesk::waiting(const Json &answer, std::string *why)
+std::optional<std::vector<MachineDesk::Waiting>> MachineDesk::waiting(const Json& answer, std::string* why)
 {
     std::vector<Waiting> all;
-    for (const Json &one : answer["files"].array()) {
-        const std::string &text = one["file"].asString();
+
+    for (const Json& one : answer["files"].array())
+    {
+        const std::string& text = one["file"].asString();
         auto f = SettingsFile::parse(text, why);
-        if (!f) return std::nullopt;
-        all.push_back({std::move(*f), text, one["before"]});
+
+        if (!f)
+        {
+            return std::nullopt;
+        }
+
+        all.push_back({ std::move(*f), text, one["before"] });
     }
+
     return all;
 }
 
 // Which software would be put there. The numbers only say how often it was asked for.
-std::vector<std::string> MachineDesk::software(const Waiting &w)
+std::vector<std::string> MachineDesk::software(const Waiting& w)
 {
     std::vector<std::string> lines;
-    const auto items = AssignedSoftware::parse(w.file.settings["assigned"], nullptr).value_or(AssignedSoftware::Items{});
-    for (const auto &[package, item] : items) lines.push_back("install " + package + (item.required ? ", required" : ""));
-    for (const auto &[package, before] : w.before["assigned"].object()) if (!items.contains(package)) lines.push_back(package + ": no longer assigned");
-    for (const Json &package : w.file.settings["declined"].array()) lines.push_back("request denied: " + package.asString());
+    const auto items =
+        AssignedSoftware::parse(w.file.settings["assigned"], nullptr).value_or(AssignedSoftware::Items{});
+
+    for (const auto& [package, item] : items)
+    {
+        lines.push_back("install " + package + (item.required ? ", required" : ""));
+    }
+
+    for (const auto& [package, before] : w.before["assigned"].object())
+    {
+        if (!items.contains(package))
+        {
+            lines.push_back(package + ": no longer assigned");
+        }
+    }
+
+    for (const Json& package : w.file.settings["declined"].array())
+    {
+        lines.push_back("request denied: " + package.asString());
+    }
+
     return lines;
 }
 
-std::string MachineDesk::list(const std::vector<std::string> &machines, const Names &names, std::size_t named)
+std::string MachineDesk::list(const std::vector<std::string>& machines, const Names& names, std::size_t named)
 {
     std::vector<std::string> said;
-    for (const std::string &m : machines) {
-        if (said.size() == named) break;
+
+    for (const std::string& m : machines)
+    {
+        if (said.size() == named)
+        {
+            break;
+        }
+
         const std::string name = names ? names(m) : std::string(), id = m.substr(0, 8);
         said.push_back(name.empty() || m.starts_with(name) ? id : name + " (" + id + ")");
     }
-    return base::Text::join(said, ", ") + (machines.size() > named ? " and " + std::to_string(machines.size() - named) + " more" : "");
+
+    return base::Text::join(said, ", ") +
+           (machines.size() > named ? " and " + std::to_string(machines.size() - named) + " more" : "");
 }
 
-std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all, const Names &names, std::size_t named)
+std::vector<std::string> MachineDesk::describe(const std::vector<Waiting>& all, const Names& names, std::size_t named)
 {
     std::map<std::string, std::vector<std::string>> changes;
-    for (const Waiting &w : all)
-        for (const auto &e : SettingsSchema::entries()) {
-            if (e.part != w.file.part || e.part == SettingsSchema::Part::Software) continue;
-            const Json &now = SettingsSchema::at(w.file.settings, e.path);   // `before` is only the server's word, so what stays is told too
-            if (!now.isNull()) changes[std::string(e.path) + ": " + now.dump()].push_back(w.file.machine);
-            else if (!SettingsSchema::at(w.before, e.path).isNull()) changes[std::string(e.path) + ": back to the machine's own"].push_back(w.file.machine);
+
+    for (const Waiting& w : all)
+    {
+        for (const auto& e : SettingsSchema::entries())
+        {
+            if (e.part != w.file.part || e.part == SettingsSchema::Part::Software)
+            {
+                continue;
+            }
+
+            const Json& now = SettingsSchema::at(
+                w.file.settings, e.path); // `before` is only the server's word, so what stays is told too
+            if (!now.isNull())
+            {
+                changes[std::string(e.path) + ": " + now.dump()].push_back(w.file.machine);
+            }
+            else if (!SettingsSchema::at(w.before, e.path).isNull())
+            {
+                changes[std::string(e.path) + ": back to the machine's own"].push_back(w.file.machine);
+            }
         }
-    for (const Waiting &w : all) if (w.file.part == SettingsSchema::Part::Software) for (const std::string &line : software(w)) changes[line].push_back(w.file.machine);
+    }
+
+    for (const Waiting& w : all)
+    {
+        if (w.file.part == SettingsSchema::Part::Software)
+        {
+            for (const std::string& line : software(w))
+            {
+                changes[line].push_back(w.file.machine);
+            }
+        }
+    }
+
     std::vector<std::string> lines;
-    for (const auto &[what, on] : changes) lines.push_back(what + " (" + std::to_string(on.size()) + (on.size() == 1 ? " machine: " : " machines: ") + list(on, names, named) + ")");
+
+    for (const auto& [what, on] : changes)
+    {
+        lines.push_back(what + " (" + std::to_string(on.size()) + (on.size() == 1 ? " machine: " : " machines: ") +
+                        list(on, names, named) + ")");
+    }
+
     return lines;
 }
 
 // `before` is the server's word, so what a file leaves out can't be listed: it is said that it goes.
-std::vector<std::string> MachineDesk::rest(const std::vector<Waiting> &all, const Names &names, std::size_t named)
+std::vector<std::string> MachineDesk::rest(const std::vector<Waiting>& all, const Names& names, std::size_t named)
 {
     std::vector<std::string> lines, empty;
     std::set<SettingsSchema::Part> parts;
-    for (const Waiting &w : all) {
+
+    for (const Waiting& w : all)
+    {
         parts.insert(w.file.part);
-        const auto &entries = SettingsSchema::entries();
-        const bool some = std::any_of(entries.begin(), entries.end(), [&](const auto &e) { return e.part == w.file.part && !SettingsSchema::at(w.file.settings, e.path).isNull(); });
-        if (!some) empty.push_back(w.file.machine);
+
+        const auto& entries = SettingsSchema::entries();
+        const bool some =
+            std::any_of(entries.begin(), entries.end(),
+                        [&](const auto& e)
+                        {
+                            return e.part == w.file.part && !SettingsSchema::at(w.file.settings, e.path).isNull();
+                        });
+        if (!some)
+        {
+            empty.push_back(w.file.machine);
+        }
     }
-    if (parts.contains(SettingsSchema::Part::Everyday)) lines.push_back("Every everyday setting that is not listed goes back to the machine's own.");
-    if (parts.contains(SettingsSchema::Part::Protected)) lines.push_back("Every protected setting that is not listed goes back to the machine's own.");
-    if (parts.contains(SettingsSchema::Part::Software)) lines.push_back("Software that is not listed is no longer assigned.");
-    if (!empty.empty()) lines.push_back("Nothing at all is listed for: " + list(empty, names, named) + ".");
+
+    if (parts.contains(SettingsSchema::Part::Everyday))
+    {
+        lines.push_back("Every everyday setting that is not listed goes back to the machine's own.");
+    }
+
+    if (parts.contains(SettingsSchema::Part::Protected))
+    {
+        lines.push_back("Every protected setting that is not listed goes back to the machine's own.");
+    }
+
+    if (parts.contains(SettingsSchema::Part::Software))
+    {
+        lines.push_back("Software that is not listed is no longer assigned.");
+    }
+
+    if (!empty.empty())
+    {
+        lines.push_back("Nothing at all is listed for: " + list(empty, names, named) + ".");
+    }
+
     return lines;
 }
 
-std::optional<Json> MachineDesk::approve(const std::vector<Waiting> &all, TimePoint now, std::string *why)
+std::optional<Json> MachineDesk::approve(const std::vector<Waiting>& all, TimePoint now, std::string* why)
 {
     // A number far ahead of the clock would stand in the way of every later change to that machine.
-    const std::int64_t highest = std::chrono::duration_cast<std::chrono::seconds>((now + kMaxAhead).time_since_epoch()).count();
-    for (const Waiting &w : all)
-        if (w.file.serial > highest) { *why = "the server gave the settings of " + w.file.machine.substr(0, 8) + " a number far ahead of the clock; nothing was approved"; return std::nullopt; }
-    Json files = Json::Array{};
-    for (const auto part : SettingsSchema::parts()) {
-        if (std::none_of(all.begin(), all.end(), [&](const Waiting &w) { return w.file.part == part; })) continue;
-        const auto mine = me(SettingsFile::rightFor(part), now, why);
-        if (!mine) return std::nullopt;
-        for (const Waiting &w : all)
-            if (w.file.part == part) files.push(Json().set("file", w.text).set("signature", Signatures::file(DocumentKind::Settings, w.text, mine->secret)));
+    const std::int64_t highest =
+        std::chrono::duration_cast<std::chrono::seconds>((now + kMaxAhead).time_since_epoch()).count();
+    for (const Waiting& w : all)
+    {
+        if (w.file.serial > highest)
+        {
+            *why = "the server gave the settings of " + w.file.machine.substr(0, 8) +
+                   " a number far ahead of the clock; nothing was approved";
+            return std::nullopt;
+        }
     }
+
+    Json files = Json::Array{};
+
+    for (const auto part : SettingsSchema::parts())
+    {
+        if (std::none_of(all.begin(), all.end(),
+                         [&](const Waiting& w)
+                         {
+                             return w.file.part == part;
+                         }))
+        {
+            continue;
+        }
+
+        const auto mine = me(SettingsFile::rightFor(part), now, why);
+
+        if (!mine)
+        {
+            return std::nullopt;
+        }
+
+        for (const Waiting& w : all)
+        {
+            if (w.file.part == part)
+            {
+                files.push(Json()
+                               .set("file", w.text)
+                               .set("signature", Signatures::file(DocumentKind::Settings, w.text, mine->secret)));
+            }
+        }
+    }
+
     return Json().set("files", std::move(files));
 }
 

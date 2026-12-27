@@ -4,19 +4,23 @@
 #include <QSettings>
 #include <QStringList>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // What was chosen before, in the app's own settings; without settings nothing is kept.
-class UPDRAFT_FLEET_UI_EXPORT Recent {
+class UPDRAFT_FLEET_UI_EXPORT Recent
+{
 public:
     static constexpr int kKept = 5;
-    static void setSettings(QSettings *settings) { s_settings = settings; }
-    static QStringList list(const QString &kind);
-    static QStringList files(const QString &kind);   // the ones still there
-    static void add(const QString &kind, const QString &value);
+
+    static void setSettings(QSettings* settings) { s_settings = settings; }
+
+    static QStringList list(const QString& kind);
+    static QStringList files(const QString& kind); // the ones still there
+    static void add(const QString& kind, const QString& value);
 
 private:
-    static QSettings *s_settings;
+    static QSettings* s_settings;
 };
 
 } // namespace updraft::fleet_ui

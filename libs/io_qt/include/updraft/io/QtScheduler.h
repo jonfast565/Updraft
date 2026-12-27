@@ -6,11 +6,13 @@
 
 #include <map>
 
-namespace updraft::io {
+namespace updraft::io
+{
 
 // io::Scheduler on the Qt event loop of the thread that creates it. Timers are QObject timers (precise); destroying
 // the scheduler drops every pending timer and post.
-class UPDRAFT_IO_QT_EXPORT QtScheduler : public QObject, public Scheduler {
+class UPDRAFT_IO_QT_EXPORT QtScheduler : public QObject, public Scheduler
+{
 public:
     QtScheduler() = default;
     ~QtScheduler() override;
@@ -19,10 +21,15 @@ public:
     void cancel(TimerId timer) override;
 
 protected:
-    void timerEvent(QTimerEvent *e) override;
+    void timerEvent(QTimerEvent* e) override;
 
 private:
-    struct Pending { int qtId; Callback cb; };
+    struct Pending
+    {
+        int qtId;
+        Callback cb;
+    };
+
     TimerId m_next = 1;
     std::map<TimerId, Pending> m_timers;
     std::map<int, TimerId> m_byQtId;

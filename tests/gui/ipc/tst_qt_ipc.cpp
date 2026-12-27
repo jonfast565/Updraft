@@ -5,16 +5,23 @@
 
 #include <QtCore>
 
-namespace updraft::test::ipc_cases {
+namespace updraft::test::ipc_cases
+{
 
-class QtLoop final : public Loop {
+class QtLoop final : public Loop
+{
 public:
-    io::Reactor &reactor() override { return m_reactor; }
-    void runUntil(const std::function<bool()> &done, int ms) override
+    io::Reactor& reactor() override { return m_reactor; }
+
+    void runUntil(const std::function<bool()>& done, int ms) override
     {
         QElapsedTimer t;
         t.start();
-        while (!done() && t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+        while (!done() && t.elapsed() < ms)
+        {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        }
     }
 
 private:
@@ -23,8 +30,15 @@ private:
 
 } // namespace updraft::test::ipc_cases
 
-std::vector<std::string> Loops::names() { return {"qt"}; }
-std::unique_ptr<Loop> Loops::make(const std::string &) { return std::make_unique<QtLoop>(); }
+std::vector<std::string> Loops::names()
+{
+    return { "qt" };
+}
+
+std::unique_ptr<Loop> Loops::make(const std::string&)
+{
+    return std::make_unique<QtLoop>();
+}
 
 UPDRAFT_CASE(TstIpcServer, stdClientCalls)
 UPDRAFT_CASE(TstIpcServer, stdClientWaitsForEvents)

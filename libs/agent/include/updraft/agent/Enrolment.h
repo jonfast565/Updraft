@@ -8,29 +8,34 @@
 #include <optional>
 #include <string>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 // `updraftd enrol`: a machine joins its fleet by a code. Writes agent.json when there is none, which then holds only the server and the root
 // certificate: everything else comes from the fleet. The key is made here and stays here.
-class UPDRAFT_AGENT_EXPORT Enrolment {
+class UPDRAFT_AGENT_EXPORT Enrolment
+{
 public:
-    struct Request {
-        std::string config, server, rootFile, code;   // server and rootFile may be left out when the config has them
+    struct Request
+    {
+        std::string config, server, rootFile, code; // server and rootFile may be left out when the config has them
         Scope scope = Scope::System;
-        std::string root;                         // the certificate itself, instead of rootFile
+        std::string root; // the certificate itself, instead of rootFile
     };
+
     // What the window asks for: {"server", "root", "code"} in a file only its user can read, and the file's hash.
-    static bool read(const std::string &file, const std::string &sha256, Request *r, std::string *why);
+    static bool read(const std::string& file, const std::string& sha256, Request* r, std::string* why);
     // The config to join with; written only when the request says something new. nullopt and why when it can't be.
-    static std::optional<AgentConfig> prepare(const Request &r, std::string *why);
+    static std::optional<AgentConfig> prepare(const Request& r, std::string* why);
     // `done`: "" when the machine is in, or why not.
-    static void join(const AgentConfig &config, const std::string &code, std::unique_ptr<io::HttpClient> http, std::function<void(const std::string &why)> done);
+    static void join(const AgentConfig& config, const std::string& code, std::unique_ptr<io::HttpClient> http,
+                     std::function<void(const std::string& why)> done);
 
     // The fingerprint of this machine's key, for whoever vouches for it by hand. "" and why when it has not joined.
-    static std::string fingerprint(const AgentConfig &config, std::string *why);
+    static std::string fingerprint(const AgentConfig& config, std::string* why);
 
     // The code goes out of agent.json once it was used: others could join with one for several machines. "" or why not.
-    static std::string dropCode(const std::string &configFile);
+    static std::string dropCode(const std::string& configFile);
 
 private:
     static std::string reportUrl(std::string server);

@@ -10,36 +10,50 @@
 #include <unistd.h>
 #endif
 
-namespace updraft::base {
-
-namespace {
-
-constexpr const char *kApp = "Updraft";
-
-std::string env(const char *name, const std::string &fallback = {})
+namespace updraft::base
 {
-    const char *v = std::getenv(name);
+
+namespace
+{
+
+constexpr const char* kApp = "Updraft";
+
+std::string env(const char* name, const std::string& fallback = {})
+{
+    const char* v = std::getenv(name);
     return v && *v ? std::string(v) : fallback;
 }
 
-std::string slashes(std::string p) { return Text::replaceAll(p, "\\", "/"); }
+std::string slashes(std::string p)
+{
+    return Text::replaceAll(p, "\\", "/");
+}
 
 #ifndef _WIN32
 // macOS: the account's home directory, whatever $HOME says (as the Foundation search paths behave); elsewhere $HOME
 // first, as QDir::homePath did.
 std::string home()
 {
-    const passwd *pw = ::getpwuid(::getuid());
+    const passwd* pw = ::getpwuid(::getuid());
     const std::string account = pw && pw->pw_dir ? pw->pw_dir : "";
+
 #if defined(__APPLE__)
-    if (!account.empty()) return account;
+    if (!account.empty())
+    {
+        return account;
+    }
 #endif
-    if (const char *h = std::getenv("HOME"); h && *h) return h;
+
+    if (const char* h = std::getenv("HOME"); h && *h)
+    {
+        return h;
+    }
+
     return account.empty() ? "/" : account;
 }
 
 // An XDG variable is used only when it holds an absolute path.
-std::string xdg(const char *name, const std::string &fallback)
+std::string xdg(const char* name, const std::string& fallback)
 {
     const std::string v = env(name);
     return !v.empty() && v.front() == '/' ? v : fallback;
@@ -59,7 +73,10 @@ std::string systemBase()
 #endif
 }
 
-std::string userBase() { return AppPaths::userDataHome() + "/" + kApp; }
+std::string userBase()
+{
+    return AppPaths::userDataHome() + "/" + kApp;
+}
 
 } // namespace
 
@@ -89,43 +106,78 @@ std::string AppPaths::userCacheHome()
 #endif
 }
 
-std::string AppPaths::stateDir(Scope scope) { return scope == Scope::System ? systemBase() : userBase(); }
+std::string AppPaths::stateDir(Scope scope)
+{
+    return scope == Scope::System ? systemBase() : userBase();
+}
 
 std::string AppPaths::cacheDir(Scope scope)
 {
 #if defined(__linux__)
-    if (scope == Scope::System) return "/var/cache/updraft";
+    if (scope == Scope::System)
+    {
+        return "/var/cache/updraft";
+    }
 #elif defined(__HAIKU__)
-    if (scope == Scope::System) return "/boot/system/cache/updraft";
+    if (scope == Scope::System)
+    {
+        return "/boot/system/cache/updraft";
+    }
 #endif
-    if (scope == Scope::User) return userCacheHome() + "/" + kApp;
+
+    if (scope == Scope::User)
+    {
+        return userCacheHome() + "/" + kApp;
+    }
+
     return stateDir(scope) + "/cache";
 }
 
 std::string AppPaths::logDir(Scope scope)
 {
 #if defined(__linux__)
-    if (scope == Scope::System) return "/var/log/updraft";
+    if (scope == Scope::System)
+    {
+        return "/var/log/updraft";
+    }
 #elif defined(__APPLE__)
-    if (scope == Scope::System) return std::string("/Library/Logs/") + kApp;
+    if (scope == Scope::System)
+    {
+        return std::string("/Library/Logs/") + kApp;
+    }
 #elif defined(__HAIKU__)
-    if (scope == Scope::System) return "/boot/system/var/log/updraft";
+    if (scope == Scope::System)
+    {
+        return "/boot/system/var/log/updraft";
+    }
 #endif
+
     return stateDir(scope) + "/logs";
 }
 
 std::string AppPaths::configFile(Scope scope)
 {
 #if defined(__linux__)
-    if (scope == Scope::System) return "/etc/updraft/agent.json";
+    if (scope == Scope::System)
+    {
+        return "/etc/updraft/agent.json";
+    }
+
     return xdg("XDG_CONFIG_HOME", home() + "/.config") + "/" + kApp + "/agent.json";
 #elif defined(__HAIKU__)
-    if (scope == Scope::System) return "/boot/system/settings/updraft/agent.json";
+    if (scope == Scope::System)
+    {
+        return "/boot/system/settings/updraft/agent.json";
+    }
 #endif
+
     return stateDir(scope) + "/agent.json";
 }
 
-std::string AppPaths::databaseFile(Scope scope) { return stateDir(scope) + "/state.db"; }
+std::string AppPaths::databaseFile(Scope scope)
+{
+    return stateDir(scope) + "/state.db";
+}
 
 std::string AppPaths::ipcSocketName(Scope scope)
 {
@@ -134,15 +186,22 @@ std::string AppPaths::ipcSocketName(Scope scope)
 #elif defined(__APPLE__)
     return scope == Scope::System ? "/var/run/updraft.sock" : userBase() + "/updraft.sock";
 #elif defined(__HAIKU__)
-    return (scope == Scope::System ? systemBase() : userBase()) + "/updraft.sock";   // there is no /run
+    return (scope == Scope::System ? systemBase() : userBase()) + "/updraft.sock"; // there is no /run
 #else
-    if (scope == Scope::System) return "/run/updraft.sock";
+    if (scope == Scope::System)
+    {
+        return "/run/updraft.sock";
+    }
+
     std::string rt = xdg("XDG_RUNTIME_DIR", {});
-    if (rt.empty()) {
+
+    if (rt.empty())
+    {
         const std::string run = "/run/user/" + std::to_string(::getuid());
         std::error_code ec;
         rt = std::filesystem::is_directory(run, ec) ? run : userBase();
     }
+
     return rt + "/updraft.sock";
 #endif
 }

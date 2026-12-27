@@ -12,18 +12,19 @@
 // Whoever can write the server's database may do this; there is no way to do it over the network without an admin account.
 // It works on the database, so a running server sees the change at its next request. Passwords come from a prompt or
 // standard input, never from an argument.
-class UserCommand {
+class UserCommand
+{
 public:
-    static int run(const std::vector<std::string> &args);   // the arguments after "user"
+    static int run(const std::vector<std::string>& args); // the arguments after "user"
 
 private:
     using Admin = updraft::accounts::AccountAdmin;
     using Account = updraft::accounts::Account;
     static updraft::base::CommandLine commandLine();
-    static std::optional<std::string> databaseUrl(const updraft::base::CommandLine &c, std::string *why);
-    static int act(const updraft::base::CommandLine &c, updraft::accounts::AccountStore &store, Admin &admin);
-    static std::string add(const updraft::base::CommandLine &c, Admin &admin, const std::string &name);
-    static std::string list(const updraft::accounts::AccountStore &store);
-    static std::string setting(Admin &admin, const std::string &name, const std::string &value);
-    static std::optional<std::string> newPasswordHash(const std::string &user, std::string *why);
+    static std::optional<std::string> databaseUrl(const updraft::base::CommandLine& c, std::string* why);
+    static int act(const updraft::base::CommandLine& c, updraft::accounts::AccountStore& store, Admin& admin);
+    static std::string add(const updraft::base::CommandLine& c, Admin& admin, const std::string& name);
+    static std::string list(const updraft::accounts::AccountStore& store);
+    static std::string setting(Admin& admin, const std::string& name, const std::string& value);
+    static std::optional<std::string> newPasswordHash(const std::string& user, std::string* why);
 };

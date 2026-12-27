@@ -18,10 +18,13 @@ using namespace updraft::agent;
 using base::OsVersion;
 using base::Text;
 
-namespace {
+namespace
+{
+
 } // namespace
 
-class TstTelemetry : public QObject {
+class TstTelemetry : public QObject
+{
 public:
     void osStringsMatchQSysInfo()
     {
@@ -32,7 +35,8 @@ public:
         const double qt = std::round(double(si.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0) * 10.0) / 10.0;
         REQUIRE(std::abs(TelemetryCollector::freeGigabytes(QDir::tempPath().toStdString()) - qt) <= 0.2);
         // a folder that does not exist yet reads as the drive it would be on
-        REQUIRE(std::abs(TelemetryCollector::freeGigabytes((QDir::tempPath() + "/not/yet/there").toStdString()) - qt) <= 0.2);
+        REQUIRE(std::abs(TelemetryCollector::freeGigabytes((QDir::tempPath() + "/not/yet/there").toStdString()) - qt) <=
+                0.2);
     }
 
     void macNamesFollowQtsTable()
@@ -44,30 +48,35 @@ public:
         UPDRAFT_COMPARE(OsVersion::macPrettyName(28, 0, 0), std::string("macOS 28.0"));
     }
 
-
-
     void telemetryEntryShape()
     {
         AgentConfig c;
         c.platform = "macos-arm64";
         c.checkIntervalMinutes = 60;
-        c.hostGroups = {"lab"};
+        c.hostGroups = { "lab" };
         c.stateDir = QDir::tempPath().toStdString();
-        TelemetryCollector::Inputs in{120, 3, "00ff", "1.2.0"};
+
+        TelemetryCollector::Inputs in
+        {
+            120,
+            3,
+            "00ff",
+            "1.2.0"
+        };
+
         const base::Json o = TelemetryCollector::collect(c, in);
         UPDRAFT_COMPARE(o["type"].asString(), std::string("telemetry"));
         UPDRAFT_COMPARE(o["machine"].asString(), std::string("00ff"));
         UPDRAFT_COMPARE(o["host_groups"][std::size_t(0)].asString(), std::string("lab"));
         UPDRAFT_COMPARE(o["facts"]["agent.uptime_s"].asNumber(), 120.0);
         UPDRAFT_COMPARE(o["facts"]["os.version"].asString(), QSysInfo::prettyProductName().left(100).toStdString());
-        REQUIRE((!o.contains("hostname") && !o.contains("label")));   // no names unless report.identify
+        REQUIRE((!o.contains("hostname") && !o.contains("label"))); // no names unless report.identify
         c.report.identify = true;
         c.report.label = "Desk";
         const base::Json id = TelemetryCollector::collect(c, in);
         UPDRAFT_COMPARE(id["label"].asString(), std::string("Desk"));
         UPDRAFT_COMPARE(id["hostname"].asString(), QSysInfo::machineHostName().left(100).toStdString());
     }
-
 };
 
 UPDRAFT_CASE(TstTelemetry, osStringsMatchQSysInfo)

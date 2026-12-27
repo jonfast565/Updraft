@@ -12,63 +12,102 @@
 #include <optional>
 #include <thread>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 template <class T>
-class BackgroundFact {
+class BackgroundFact
+{
 public:
     using Cancelled = std::function<bool()>;
-    using Collect = std::function<T(const Cancelled &cancelled)>;
+    using Collect = std::function<T(const Cancelled& cancelled)>;
 
     // `ready` is called on the scheduler's thread each time a collection ends.
-    BackgroundFact(io::Scheduler &scheduler, std::chrono::seconds every, std::function<void()> ready, Collect collect)
-        : m_scheduler(scheduler), m_every(every), m_ready(std::move(ready)), m_collect(std::move(collect)) {}
+    BackgroundFact(io::Scheduler& scheduler, std::chrono::seconds every, std::function<void()> ready, Collect collect)
+        : m_scheduler(scheduler),
+          m_every(every),
+          m_ready(std::move(ready)),
+          m_collect(std::move(collect))
+    {}
+
     ~BackgroundFact()
     {
         *m_alive = false;
-        m_cancel = true;   // stops a tool that is running
-        if (m_worker.joinable()) m_worker.join();
+        m_cancel = true; // stops a tool that is running
+
+        if (m_worker.joinable())
+        {
+            m_worker.join();
+        }
     }
-    BackgroundFact(const BackgroundFact &) = delete;
-    BackgroundFact &operator=(const BackgroundFact &) = delete;
+
+    BackgroundFact(const BackgroundFact&) = delete;
+    BackgroundFact& operator=(const BackgroundFact&) = delete;
 
     // Whether there is a recent answer; if not, one is being collected and `ready` follows.
     bool refresh(base::TimePoint now)
     {
-        if (m_running) return false;
-        if (m_collectedAt && now >= *m_collectedAt && now - *m_collectedAt < m_every) return true;
+        if (m_running)
+        {
+            return false;
+        }
+
+        if (m_collectedAt && now >= *m_collectedAt && now - *m_collectedAt < m_every)
+        {
+            return true;
+        }
+
         start();
         return false;
     }
-    const std::optional<T> &last() const { return m_last; }
+
+    const std::optional<T>& last() const { return m_last; }
+
     bool running() const { return m_running; }
-    void forget() { m_collectedAt.reset(); }   // it is known to have changed: the next refresh() asks again
+
+    void forget() { m_collectedAt.reset(); } // it is known to have changed: the next refresh() asks again
 
 private:
     void start()
     {
-        if (m_worker.joinable()) m_worker.join();   // the last one has already posted its answer
+        if (m_worker.joinable())
+        {
+            m_worker.join(); // the last one has already posted its answer
+        }
+
         m_running = true;
-        m_worker = std::thread([this, alive = m_alive] {
-            T found = m_collect([this] { return m_cancel.load(); });
-            m_scheduler.post([this, alive, found = std::move(found)] {
-                if (!*alive) return;
-                m_running = false;
-                m_last = found;
-                m_collectedAt = base::Time::now();
-                m_ready();
+        m_worker = std::thread(
+            [this, alive = m_alive]
+            {
+                T found = m_collect(
+                    [this]
+                    {
+                        return m_cancel.load();
+                    });
+                m_scheduler.post(
+                    [this, alive, found = std::move(found)]
+                    {
+                        if (!*alive)
+                        {
+                            return;
+                        }
+
+                        m_running = false;
+                        m_last = found;
+                        m_collectedAt = base::Time::now();
+                        m_ready();
+                    });
             });
-        });
     }
 
-    io::Scheduler &m_scheduler;
+    io::Scheduler& m_scheduler;
     std::chrono::seconds m_every;
     std::function<void()> m_ready;
     Collect m_collect;
     std::optional<T> m_last;
     std::optional<base::TimePoint> m_collectedAt;
     bool m_running = false;
-    std::atomic<bool> m_cancel{false};
+    std::atomic<bool> m_cancel{ false };
     std::thread m_worker;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };

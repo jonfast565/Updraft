@@ -5,11 +5,12 @@
   "folders": [
     "libs",
     "apps",
-    "tests"
+    "tests",
+    "tools"
   ],
   "skip": [
     "libs/legacy/cross/zlib/",
-    "libs/legacy/cross/m68k/",
+    "libs/legacy/cross/m68k/private/",
     "tests/parity/uds/reference/"
   ],
   "lists": [

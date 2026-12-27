@@ -18,14 +18,14 @@ using Kind = base::Error::Kind;
 using RelResult = base::Result<Release>;
 using Bytes = base::Result<std::string>;
 
-class TstGitHub {
-
-    FakeGitHub *gh = nullptr;
-    io::CurlHttpClient http{::updraft::test::TestLoop::loop()};
+class TstGitHub
+{
+    FakeGitHub* gh = nullptr;
+    io::CurlHttpClient http{ ::updraft::test::TestLoop::loop() };
     std::unique_ptr<GitHubClient> client;
-    const RepoRef repo{"acme", "app"};
+    const RepoRef repo{ "acme", "app" };
 
-    GitHubConfig cfg(const std::string &token = "secret-token")
+    GitHubConfig cfg(const std::string& token = "secret-token")
     {
         GitHubConfig c;
         c.apiBase = gh->baseUrl().toString();
@@ -34,14 +34,22 @@ class TstGitHub {
         return c;
     }
 
-    std::optional<RelResult> byTag(const std::string &tag, GitHubClient *c = nullptr)
+    std::optional<RelResult> byTag(const std::string& tag, GitHubClient* c = nullptr)
     {
-        return await<RelResult>([&](auto cb) { (c ? c : client.get())->releaseByTag(repo, tag, cb); });
+        return await<RelResult>(
+            [&](auto cb)
+            {
+                (c ? c : client.get())->releaseByTag(repo, tag, cb);
+            });
     }
 
-    std::optional<Bytes> asset(const ReleaseAsset &a, std::int64_t cap = 4 * 1024 * 1024)
+    std::optional<Bytes> asset(const ReleaseAsset& a, std::int64_t cap = 4 * 1024 * 1024)
     {
-        return await<Bytes>([&](auto cb) { client->fetchAsset(a, cb, cap); });
+        return await<Bytes>(
+            [&](auto cb)
+            {
+                client->fetchAsset(a, cb, cap);
+            });
     }
 
 public:
@@ -51,6 +59,7 @@ public:
         REQUIRE(gh->start());
         client = std::make_unique<GitHubClient>(cfg(), http);
     }
+
     void cleanup()
     {
         client.reset();
@@ -69,8 +78,10 @@ public:
         REQUIRE((one && one->ok()));
         UPDRAFT_COMPARE((*one)->assets.size(), std::size_t(1));
         REQUIRE((*one)->asset("manifest.json"));
-        UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().front().headers, "authorization"), std::string("Bearer secret-token"));
-        UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().front().headers, "x-github-api-version"), std::string("2022-11-28"));
+        UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().front().headers, "authorization"),
+                        std::string("Bearer secret-token"));
+        UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().front().headers, "x-github-api-version"),
+                        std::string("2022-11-28"));
         auto missing = byTag("v404");
         REQUIRE((missing && !missing->ok()));
         UPDRAFT_COMPARE(missing->error().kind, Kind::NotFound);
@@ -80,7 +91,8 @@ public:
     {
         auto r = byTag("a/../b c");
         REQUIRE((r && !r->ok()));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(gh->requests().back().target, "/releases/tags/a%2F..%2Fb%20c"), gh->requests().back().target.c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(gh->requests().back().target, "/releases/tags/a%2F..%2Fb%20c"),
+                        gh->requests().back().target.c_str());
     }
 
     void etagRevalidation()
@@ -107,7 +119,8 @@ public:
         const auto dl = gh->requestsMatching("/dl/");
         UPDRAFT_COMPARE(api.size(), 1);
         UPDRAFT_COMPARE(dl.size(), 1);
-        UPDRAFT_COMPARE(::updraft::test::MapOps::value(api[0].headers, "authorization"), std::string("Bearer secret-token"));
+        UPDRAFT_COMPARE(::updraft::test::MapOps::value(api[0].headers, "authorization"),
+                        std::string("Bearer secret-token"));
         REQUIRE_MESSAGE(!dl[0].headers.contains("authorization"), "token leaked to storage host");
     }
 
@@ -115,23 +128,27 @@ public:
     // when the server sends no Content-Length.
     void redirectPolicyAndUnframedSizeCap()
     {
-        auto fetch = [&](const std::string &path, std::int64_t cap = 4096) {
+        auto fetch = [&](const std::string& path, std::int64_t cap = 4096)
+        {
             ReleaseAsset a;
             a.apiUrl = (gh->baseUrl().toString() + path);
             return asset(a, cap);
         };
+
         gh->rawResponses["/loop"] = "HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n";
         gh->rawResponses["/ftp"] = "HTTP/1.1 302 Found\r\nLocation: ftp://127.0.0.1/x\r\nContent-Length: 0\r\n\r\n";
         gh->rawResponses["/unframed"] = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + std::string(100000, 'x');
 
         auto loop = fetch("/loop");
         REQUIRE((loop && !loop->ok()));
-        REQUIRE_MESSAGE(loop->error().message.find("too many redirects") != std::string::npos, loop->error().message.c_str());
-        UPDRAFT_COMPARE(gh->requestsMatching("/loop").size(), 6);   // the first request and 5 hops
+        REQUIRE_MESSAGE(loop->error().message.find("too many redirects") != std::string::npos,
+                        loop->error().message.c_str());
+        UPDRAFT_COMPARE(gh->requestsMatching("/loop").size(), 6); // the first request and 5 hops
 
         auto ftp = fetch("/ftp");
         REQUIRE((ftp && !ftp->ok()));
-        REQUIRE_MESSAGE(ftp->error().message.find("refusing redirect") != std::string::npos, ftp->error().message.c_str());
+        REQUIRE_MESSAGE(ftp->error().message.find("refusing redirect") != std::string::npos,
+                        ftp->error().message.c_str());
 
         auto big = fetch("/unframed", 1000);
         REQUIRE((big && !big->ok()));
@@ -165,24 +182,34 @@ public:
         const auto foreign = client->assetDownloadRequest("https://evil.example/repos/o/r/releases/assets/1");
         UPDRAFT_COMPARE(foreign.header("Authorization"), std::string());
         const std::string base = gh->baseUrl().toString();
-        UPDRAFT_COMPARE(client->assetDownloadRequest(base + "/repos/o/r/releases/assets/1").header("Authorization"), std::string("Bearer secret-token"));
+        UPDRAFT_COMPARE(client->assetDownloadRequest(base + "/repos/o/r/releases/assets/1").header("Authorization"),
+                        std::string("Bearer secret-token"));
         // another port of the same host is another origin
         const auto port = base::Url::parse(base)->port();
-        UPDRAFT_COMPARE(client->assetDownloadRequest("http://127.0.0.1:" + std::to_string(port + 1) + "/x").header("Authorization"), std::string());
+        UPDRAFT_COMPARE(
+            client->assetDownloadRequest("http://127.0.0.1:" + std::to_string(port + 1) + "/x").header("Authorization"),
+            std::string());
     }
 
     void fetchFileWithEtag()
     {
         gh->setFile("acme", "policy", "channels.json", R"({"serial":1})");
-        const RepoRef policy{"acme", "policy"};
-        const auto get = [&](const std::string &etag) {
-            return await<base::Result<FetchedFile>>([&](auto cb) { client->fetchFile(policy, "channels.json", "main", etag, cb); });
+        const RepoRef policy{ "acme", "policy" };
+        const auto get = [&](const std::string& etag)
+        {
+            return await<base::Result<FetchedFile>>(
+                [&](auto cb)
+                {
+                    client->fetchFile(policy, "channels.json", "main", etag, cb);
+                });
         };
+
         auto f = get({});
         REQUIRE((f && f->ok()));
         UPDRAFT_COMPARE((*f)->bytes, std::string(R"({"serial":1})"));
         REQUIRE(!(*f)->etag.empty());
-        UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().back().headers, "accept"), std::string("application/vnd.github.raw"));
+        UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().back().headers, "accept"),
+                        std::string("application/vnd.github.raw"));
         REQUIRE(gh->requests().back().target.ends_with("?ref=main"));
 
         const std::string etag = (*f)->etag;

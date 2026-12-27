@@ -4,18 +4,32 @@
 #include "NtSystem.h"
 #include "Win9xHost.h"
 
-namespace updraft::win9x {
+namespace updraft::win9x
+{
 
-HWND InputHelper::find() { return FindWindowA(INPUT16_CLASS, nullptr); }
+HWND InputHelper::find()
+{
+    return FindWindowA(INPUT16_CLASS, nullptr);
+}
 
 HWND InputHelper::start()
 {
     constexpr DWORD kPatience = 5000;
-    constexpr UINT kStarted = 32;   // Windows' own limit: less is an error
+
+    constexpr UINT kStarted = 32; // Windows' own limit: less is an error
     const std::string program = NtSystem::shortPath(Win9xHost::programFolder() + "\\" INPUT16_FILE);
-    if (program.empty() || WinExec(program.c_str(), SW_HIDE) < kStarted) return nullptr;
+    if (program.empty() || WinExec(program.c_str(), SW_HIDE) < kStarted)
+    {
+        return nullptr;
+    }
+
     HWND there = find();
-    for (const DWORD began = GetTickCount(); !there && GetTickCount() - began < kPatience; there = find()) NtSystem::yield();
+
+    for (const DWORD began = GetTickCount(); !there && GetTickCount() - began < kPatience; there = find())
+    {
+        NtSystem::yield();
+    }
+
     return there;
 }
 
@@ -28,12 +42,33 @@ bool InputHelper::serves(HWND helper) const
 
 bool InputHelper::ready()
 {
-    if (m_failed) return false;
-    if (!m_own) m_own = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
-    if (serves(m_helper)) return true;
+    if (m_failed)
+    {
+        return false;
+    }
+
+    if (!m_own)
+    {
+        m_own = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+    }
+
+    if (serves(m_helper))
+    {
+        return true;
+    }
+
     m_helper = find();
-    if (serves(m_helper)) return true;
-    if (m_helper) SendMessageA(m_helper, WM_CLOSE, 0, 0);   // of another version
+
+    if (serves(m_helper))
+    {
+        return true;
+    }
+
+    if (m_helper)
+    {
+        SendMessageA(m_helper, WM_CLOSE, 0, 0); // of another version
+    }
+
     m_helper = start();
     m_failed = !serves(m_helper);
     return !m_failed;
@@ -52,8 +87,16 @@ bool InputHelper::key(BYTE key, BYTE scan, bool down, bool extended) const
 
 void InputHelper::close()
 {
-    if (m_helper && IsWindow(m_helper)) SendMessageA(m_helper, WM_CLOSE, 0, 0);
-    if (m_own) DestroyWindow(m_own);
+    if (m_helper && IsWindow(m_helper))
+    {
+        SendMessageA(m_helper, WM_CLOSE, 0, 0);
+    }
+
+    if (m_own)
+    {
+        DestroyWindow(m_own);
+    }
+
     m_helper = m_own = nullptr;
     m_failed = false;
 }

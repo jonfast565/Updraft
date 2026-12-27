@@ -6,17 +6,19 @@
 
 #include <string>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT VmFolder {
+class UPDRAFT_AGENT_EXPORT VmFolder
+{
 public:
-    static constexpr const char *kMark = ".updraft-vm";
-    static std::string path(const std::string &dir, const std::string &name);
-    static std::string file(const std::string &folder, const std::string &name);
-    static bool mark(const std::string &folder, const std::string &id);
-    static bool owns(const std::string &folder, const std::string &id);
+    static constexpr const char* kMark = ".updraft-vm";
+    static std::string path(const std::string& dir, const std::string& name);
+    static std::string file(const std::string& folder, const std::string& name);
+    static bool mark(const std::string& folder, const std::string& id);
+    static bool owns(const std::string& folder, const std::string& id);
     // "" once it is gone, or why its files stay.
-    static std::string remove(const std::string &folder, const std::string &id);
+    static std::string remove(const std::string& folder, const std::string& id);
 };
 
 } // namespace updraft::agent

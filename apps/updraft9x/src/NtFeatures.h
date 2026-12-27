@@ -7,25 +7,25 @@
 #ifndef UPDRAFT_NT
 #define UPDRAFT_NT 0
 #endif
-#ifndef UPDRAFT_NT_SCRIPTS       // .cmd, and cmd.exe hands on a script's exit code
+#ifndef UPDRAFT_NT_SCRIPTS // .cmd, and cmd.exe hands on a script's exit code
 #define UPDRAFT_NT_SCRIPTS UPDRAFT_NT
 #endif
-#ifndef UPDRAFT_NT_JOBS          // 2000: a time limit ends all that an installer started
+#ifndef UPDRAFT_NT_JOBS // 2000: a time limit ends all that an installer started
 #define UPDRAFT_NT_JOBS UPDRAFT_NT
 #endif
-#ifndef UPDRAFT_NT_PERMISSIONS   // 2000: nothing runs from a folder that others can change
+#ifndef UPDRAFT_NT_PERMISSIONS // 2000: nothing runs from a folder that others can change
 #define UPDRAFT_NT_PERMISSIONS UPDRAFT_NT
 #endif
-#ifndef UPDRAFT_NT_WEB           // 2000 SP3, XP SP1: WinHTTP, so https and proxies with a script
+#ifndef UPDRAFT_NT_WEB // 2000 SP3, XP SP1: WinHTTP, so https and proxies with a script
 #define UPDRAFT_NT_WEB UPDRAFT_NT
 #endif
-#ifndef UPDRAFT_NT_SIGNERS       // 2000: who signed an installer (Authenticode)
+#ifndef UPDRAFT_NT_SIGNERS // 2000: who signed an installer (Authenticode)
 #define UPDRAFT_NT_SIGNERS UPDRAFT_NT
 #endif
-#ifndef UPDRAFT_NT_SERVICE       // NT 4: checks every hour, whoever is signed in
+#ifndef UPDRAFT_NT_SERVICE // NT 4: checks every hour, whoever is signed in
 #define UPDRAFT_NT_SERVICE UPDRAFT_NT
 #endif
-#ifndef UPDRAFT_NT_BALLOONS      // 2000: the tray icon says when an update is ready
+#ifndef UPDRAFT_NT_BALLOONS // 2000: the tray icon says when an update is ready
 #define UPDRAFT_NT_BALLOONS UPDRAFT_NT
 #endif
 

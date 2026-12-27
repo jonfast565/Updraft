@@ -5,7 +5,9 @@
 #include <string>
 
 // The Qt file registry the std one replaced, kept to compare against on random operation sequences.
-namespace reference {
+namespace reference
+{
+
 } // namespace reference
 
 using updraft::uds::RegTree;
@@ -13,19 +15,22 @@ using updraft::uds::Registry;
 using updraft::uds::RegistryStore;
 using updraft::uds::RegValue;
 
-namespace {
-
+namespace
+{
 
 } // namespace
 
-class TstUdsRegistry {
+class TstUdsRegistry
+{
 public:
-
-
     void refusesADamagedFile()
     {
         ::updraft::test::TempDir dir;
-        for (const std::string &bad : {std::string("{not json"), std::string("[1,2]"), std::string(R"({"hkcu\\x": {"n": {"t": 1, "v": "a"}}})")}) {
+        for (const std::string& bad :
+        {
+            std::string("{not json"), std::string("[1,2]"), std::string(R"({"hkcu\\x": {"n": {"t": 1, "v": "a"}}})")
+        })
+        {
             ::updraft::test::File f(dir.filePath("registry.json"));
             REQUIRE(f.open(::updraft::test::File::WriteOnly | ::updraft::test::File::Truncate));
             f.write(bad);
@@ -35,14 +40,24 @@ public:
             REQUIRE(!err.empty());
             ::updraft::test::File check(dir.filePath("registry.json"));
             REQUIRE(check.open(::updraft::test::File::ReadOnly));
-            UPDRAFT_COMPARE(check.readAll(), bad);   // left as it was
+            UPDRAFT_COMPARE(check.readAll(), bad); // left as it was
         }
     }
 
-
     void undoRecordsRoundTrip()
     {
-        RegTree t{{"hkcu\\software\\a", {{"n", {"sz", "1"}}, {"", {"multi", "a\nb"}}}}, {"hkcu\\software\\a\\b", {}}};
+        RegTree t
+        {
+            {
+                "hkcu\\software\\a",
+                { { "n", { "sz", "1" } }, { "", { "multi", "a\nb" } } }
+            },
+            {
+                "hkcu\\software\\a\\b",
+                {}
+            }
+        };
+
         RegTree back;
         REQUIRE(Registry::treeFromJson(Registry::treeUndo("/r", t)["tree"], &back));
         REQUIRE(back == t);

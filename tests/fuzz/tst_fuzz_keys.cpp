@@ -18,33 +18,46 @@
 
 using namespace updraft;
 
-class TstFuzzKeys {
+class TstFuzzKeys
+{
 public:
     // What the root signs is read only after its signature; the reader still has to stand anything, and take only what it would write.
     void aMangledTrustFile()
     {
         test::Random rng(0x6E75);
         test::TestFleet f;
-        f.person("alex", {"release", "command:run-script"}, "Alex from IT");
-        f.person("sam", {"command:run-script"});
-        f.service("server", {"policy", "software"});
-        f.file.twoPersonActions = {"run-script"};
-        f.file.revoked = {"eve"};
-        f.file.keptReleases = {std::string(64, 'a')};
+        f.person("alex", { "release", "command:run-script" }, "Alex from IT");
+        f.person("sam", { "command:run-script" });
+        f.service("server", { "policy", "software" });
+        f.file.twoPersonActions = { "run-script" };
+        f.file.revoked = { "eve" };
+        f.file.keptReleases = { std::string(64, 'a') };
         const std::string good = f.json(), sig = f.sig();
         const Trust before = f.trust();
         int refused = 0;
-        for (int i = 0; i < kTextIters; ++i) {
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
             const std::string bad = mutate(rng, good);
             std::string why;
+
             const auto read = TrustFile::parse(bad, &why);
-            if (!read) { ++refused; REQUIRE(!why.empty()); }
-            else REQUIRE(read->problem().empty());
+            if (!read)
+            {
+                ++refused;
+                REQUIRE(!why.empty());
+            }
+            else
+            {
+                REQUIRE(read->problem().empty());
+            }
+
             Trust t = before;
             REQUIRE((bad == good || t.take(bad, sig, &why) == Trust::Taken::Refused));
             REQUIRE(t.json() == good);
             REQUIRE((sig == mutate(rng, sig) || t.file()->accounts.size() == 3));
         }
+
         REQUIRE(refused > kTextIters / 2);
     }
 
@@ -53,17 +66,28 @@ public:
     {
         test::Random rng(0xCA44);
         test::TestFleet f;
-        const std::string pat = f.person("pat", {"release"}), text = R"({"sha256":"ab","size":12})", root = f.root.front().key();
+        const std::string pat = f.person("pat", { "release" }), text = R"({"sha256":"ab","size":12})",
+                          root = f.root.front().key();
         f.changeRoot();
         const std::string good = CarriedProof::make(DocumentKind::Package, text, pat, f.carried());
         std::string why;
         REQUIRE_MESSAGE(CarriedProof::check(DocumentKind::Package, Right::kRelease, good, root, &why), why);
-        for (int i = 0; i < kTextIters; ++i) {
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
             const std::string bad = mutate(rng, good);
             why.clear();
+
             const auto read = CarriedProof::check(DocumentKind::Package, Right::kRelease, bad, root, &why);
-            if (!read) REQUIRE(!why.empty());
-            else REQUIRE((read->text == text && read->signer == "pat"));
+            if (!read)
+            {
+                REQUIRE(!why.empty());
+            }
+            else
+            {
+                REQUIRE((read->text == text && read->signer == "pat"));
+            }
+
             (void)CarriedProof::textOf(bad);
             (void)Trust::rootKeyInText(mutate(rng, f.root.front().pem()));
         }
@@ -73,13 +97,20 @@ public:
     {
         test::Random rng(0x5E7);
         test::TestFleet f;
-        f.person("alex", {"release"});
+        f.person("alex", { "release" });
+
         const Trust t = f.trust();
         const std::string saved = t.toJson(), key = f.file.accounts[0].certificates[0].key;
-        for (int i = 0; i < kTextIters; ++i) {
+        for (int i = 0; i < kTextIters; ++i)
+        {
             Trust m(f.root.front().key(), certs::Certificate::checkedBy(f.root.front()));
             m.restore(mutate(rng, saved));
-            if (!m.file()) continue;
+
+            if (!m.file())
+            {
+                continue;
+            }
+
             REQUIRE((m.file()->accounts.size() == 1 && m.file()->accounts[0].certificates[0].key == key));
         }
     }
@@ -89,33 +120,57 @@ public:
     {
         test::Random rng(0x90D);
         test::TestFleet f;
-        const std::string alex = f.person("alex", {"release"});
-        f.person("sam", {"command:run-script"});
-        const std::string next = base::Crypto::generateKeyPair().secretKey, thief = base::Crypto::generateKeyPair().secretKey;
+        const std::string alex = f.person("alex", { "release" });
+        f.person("sam", { "command:run-script" });
+        const std::string next = base::Crypto::generateKeyPair().secretKey,
+                          thief = base::Crypto::generateKeyPair().secretKey;
         certs::RenewalRound r;
         r.json = f.json();
         r.signature = f.sig();
-        for (const std::string &text : {certs::Renewal::make("alex", next, alex), certs::Renewal::make("sam", thief, thief)}) {
+
+        for (const std::string& text :
+             { certs::Renewal::make("alex", next, alex), certs::Renewal::make("sam", thief, thief) })
+        {
             r.texts.push_back(text);
             r.requests.push_back(*certs::Renewal::parse(text, nullptr));
         }
+
         const std::string good = r.toJson().dump(), wanted = keys::ApprovalKey::publicKeyOf(next);
         const Trust known = f.trust();
         const auto from = f.start;
         int renewed = 0;
-        for (int i = 0; i < kTextIters / 4; ++i) {
+
+        for (int i = 0; i < kTextIters / 4; ++i)
+        {
             const auto o = base::Json::parse(i ? mutate(rng, good) : good);
             std::string why;
             const auto round = o ? certs::RenewalRound::parse(*o, &why) : std::nullopt;
-            if (!round) continue;
+
+            if (!round)
+            {
+                continue;
+            }
+
             auto e = round->edit(*certs::Issuer::with(f.root.front(), f.rootPair.secretKey, &why), known, &why);
-            if (!e) { REQUIRE(!why.empty()); continue; }
-            const auto done = round->renewAll(&*e, {from, from + 90 * test::TestFleet::kDay});
-            REQUIRE((done.renewed.empty() || done.renewed == std::vector<std::string>{"alex"}));
+
+            if (!e)
+            {
+                REQUIRE(!why.empty());
+                continue;
+            }
+
+            const auto done = round->renewAll(&*e, { from, from + 90 * test::TestFleet::kDay });
+            REQUIRE((done.renewed.empty() || done.renewed == std::vector<std::string>{ "alex" }));
             UPDRAFT_COMPARE(e->file().find("sam")->certificates.size(), std::size_t(1));
-            for (const AccountCertificate &c : e->file().find("alex")->certificates) REQUIRE((c.key == wanted || c.key == f.account("alex").certificates[0].key));
+
+            for (const AccountCertificate& c : e->file().find("alex")->certificates)
+            {
+                REQUIRE((c.key == wanted || c.key == f.account("alex").certificates[0].key));
+            }
+
             renewed += !done.renewed.empty();
         }
+
         REQUIRE(renewed > 0);
     }
 
@@ -125,14 +180,43 @@ public:
     {
         test::Random rng(0xCA7A);
         test::TestFleet f;
-        const std::string pat = f.person("pat", {"grant"});
-        Grant g{"firefox", 3, f.start, Grant::Kind::Release, "acme/firefox", Grant::Vendor{{"download.example.org"}, {"MPL-2.0"}}, {}};
+        const std::string pat = f.person("pat", { "grant" });
+
+        Grant g
+        {
+            "firefox",
+            3,
+            f.start,
+            Grant::Kind::Release,
+            "acme/firefox",
+            Grant::Vendor
+            {
+                { "download.example.org" },
+                { "MPL-2.0" }
+            },
+            {}
+        };
+
         Catalog c;
         c.serial = 4;
         c.issued = f.start;
         c.validDays = 30;
         c.expires = f.start + 30 * test::TestFleet::kDay;
-        c.categories = {{"browsers", "Browsers", ""}, {"beta", "Beta", "browsers"}};
+
+        c.categories =
+        {
+            {
+                "browsers",
+                "Browsers",
+                ""
+            },
+            {
+                "beta",
+                "Beta",
+                "browsers"
+            }
+        };
+
         Catalog::Package p;
         p.id = "firefox";
         p.name = "Firefox";
@@ -141,35 +225,63 @@ public:
         p.homepage = "https://example.org/firefox";
         p.category = "beta";
         p.icon = std::string(64, 'a');
-        p.tags = {"web"};
-        p.platforms = {"macos-arm64"};
-        p.audience = {"lab"};
+        p.tags = { "web" };
+        p.platforms = { "macos-arm64" };
+        p.audience = { "lab" };
         p.approval = true;
         p.grant = g.dump();
         p.grantSignatures = Signatures::file(DocumentKind::Grant, p.grant, pat);
-        c.packages = {p};
-        c.collections = {{"new", "New developer", "To start with", {"firefox"}}};
+        c.packages = { p };
+
+        c.collections =
+        {
+            {
+                "new",
+                "New developer",
+                "To start with",
+                { "firefox" }
+            }
+        };
+
         const std::string good = c.dump();
         UPDRAFT_COMPARE(c.problem(), std::string());
         const Trust trust = f.trust();
         const auto now = base::Time::now();
         int refused = 0, counts = 0;
-        for (int i = 0; i < kTextIters; ++i) {
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
             std::string why;
             const auto read = Catalog::parse(i ? mutate(rng, good) : good, &why);
-            if (!read) { ++refused; REQUIRE(!why.empty()); continue; }
+
+            if (!read)
+            {
+                ++refused;
+                REQUIRE(!why.empty());
+                continue;
+            }
+
             const auto again = Catalog::parse(read->dump(), &why);
             REQUIRE_MESSAGE(again, why);
             UPDRAFT_COMPARE(again->dump(), read->dump());
-            for (const auto &one : read->packages) {
-                if (!Catalog::grantOf(one, trust, "aa", now, &why)) { REQUIRE(!why.empty()); continue; }
+
+            for (const auto& one : read->packages)
+            {
+                if (!Catalog::grantOf(one, trust, "aa", now, &why))
+                {
+                    REQUIRE(!why.empty());
+                    continue;
+                }
+
                 ++counts;
                 REQUIRE((one.grant == p.grant && one.id == "firefox"));
             }
+
             GrantNumbers n;
             const std::string saved = mutate(rng, R"({"firefox":3})");
             REQUIRE((n.restore(saved) || n.toJson().empty()));
         }
+
         REQUIRE((refused > kTextIters / 2 && counts > 0));
     }
 
@@ -177,23 +289,45 @@ public:
     void aMangledListOfChanges()
     {
         test::Random rng(0xC4A);
-        const std::string good = R"([{"do":"promote","product":"app","channel":"stable","version":"2.0.0","rollout":5},{"do":"pin","product":"app","who":"host-group:lab","version":"1.0.0"},)"
-                                 R"({"do":"recall","product":"app","version":"1.5.0"},{"do":"expire","days":30}])";
+        const std::string good =
+            R"([{"do":"promote","product":"app","channel":"stable","version":"2.0.0","rollout":5},{"do":"pin","product":"app","who":"host-group:lab","version":"1.0.0"},)"
+            R"({"do":"recall","product":"app","version":"1.5.0"},{"do":"expire","days":30}])";
         int refused = 0, made = 0;
         const std::string key = base::Crypto::generateKeyPair().secretKey;
         const auto now = base::Time::now();
-        const auto shown = [&](publish::PolicyEditor e) { std::string bad; const auto done = e.finish(key, &bad, now); return done ? done->json : bad; };
+        const auto shown = [&](publish::PolicyEditor e)
+        {
+            std::string bad;
+            const auto done = e.finish(key, &bad, now);
+            return done ? done->json : bad;
+        };
+
         const std::string before = shown(publish::PolicyEditor::empty());
-        for (int i = 0; i < kTextIters; ++i) {
+        for (int i = 0; i < kTextIters; ++i)
+        {
             const auto list = base::Json::parse(i ? mutate(rng, good) : good);
             std::string why;
             const auto changes = list ? publish::PolicyChanges::parse(*list, &why) : std::nullopt;
-            if (!changes) { ++refused; REQUIRE((!list || !why.empty())); continue; }
+
+            if (!changes)
+            {
+                ++refused;
+                REQUIRE((!list || !why.empty()));
+                continue;
+            }
+
             auto editor = publish::PolicyEditor::empty();
-            if (!changes->apply(&editor).empty()) { ++refused; UPDRAFT_COMPARE(shown(editor), before); continue; }
+            if (!changes->apply(&editor).empty())
+            {
+                ++refused;
+                UPDRAFT_COMPARE(shown(editor), before);
+                continue;
+            }
+
             ++made;
             REQUIRE(!changes->describe().empty());
         }
+
         REQUIRE((refused > 0 && made > 0));
     }
 
@@ -202,11 +336,19 @@ public:
         test::Random rng(0x207);
         const auto pair = base::Crypto::generateKeyPair();
         const std::string good = certs::Request::make("alex", pair.secretKey);
-        for (int i = 0; i < kTextIters; ++i) {
+        for (int i = 0; i < kTextIters; ++i)
+        {
             std::string why;
             const auto r = certs::Request::parse(mutate(rng, good), &why);
-            if (!r) REQUIRE(!why.empty());
-            else REQUIRE((r->name() == "alex" && r->key() == pair.publicKey));   // signed with its own key: another name or key breaks that
+            if (!r)
+            {
+                REQUIRE(!why.empty());
+            }
+            else
+            {
+                REQUIRE((r->name() == "alex" &&
+                         r->key() == pair.publicKey)); // signed with its own key: another name or key breaks that
+            }
         }
     }
 
@@ -215,21 +357,36 @@ public:
     {
         test::Random rng(0x509);
         test::TestFleet f;
-        f.person("alex", {"release"});
-        const certs::Certificate &root = f.root.front();
+        f.person("alex", { "release" });
+        const certs::Certificate& root = f.root.front();
         const std::string good = f.file.accounts[0].certificates[0].x509, pem = root.pem();
         std::string why;
         REQUIRE(certs::Certificate::parse(good, &why));
         int read = 0;
-        for (int i = 0; i < kTextIters; ++i) {
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
             why.clear();
+
             const std::string bad = mutate(rng, good);
             const auto c = certs::Certificate::parse(bad, &why);
-            if (!c) REQUIRE(!why.empty());
-            else if (bad != good) { ++read; REQUIRE(!c->issuedBy(root)); }
+            if (!c)
+            {
+                REQUIRE(!why.empty());
+            }
+            else if (bad != good)
+            {
+                ++read;
+                REQUIRE(!c->issuedBy(root));
+            }
+
             const auto r = certs::Certificate::parseRoot(mutate(rng, pem), &why);
-            if (r) REQUIRE(r->key() == root.key());
+            if (r)
+            {
+                REQUIRE(r->key() == root.key());
+            }
         }
+
         REQUIRE(read < kTextIters);
     }
 
@@ -238,21 +395,38 @@ public:
     {
         test::Random rng(0x2007);
         test::TestFleet f;
-        const std::string alex = f.person("alex", {"release"});
+        const std::string alex = f.person("alex", { "release" });
         const Trust before = f.trust();
         f.changeRoot();
         ++f.file.serial;
+
         const auto next = base::Crypto::generateKeyPair();
         const std::string roots = f.roots(), renewal = certs::Renewal::make("alex", next.secretKey, alex);
-        for (int i = 0; i < kTextIters / 2; ++i) {
+        for (int i = 0; i < kTextIters / 2; ++i)
+        {
             std::string why;
+
             Trust t = before;
-            if (t.take(f.json(), f.sig(), &why, mutate(rng, roots)) == Trust::Taken::Changed) REQUIRE(t.root() == f.root.back().key());
-            else REQUIRE((t.root() == before.root() && !why.empty()));
+            if (t.take(f.json(), f.sig(), &why, mutate(rng, roots)) == Trust::Taken::Changed)
+            {
+                REQUIRE(t.root() == f.root.back().key());
+            }
+            else
+            {
+                REQUIRE((t.root() == before.root() && !why.empty()));
+            }
+
             why.clear();
+
             const auto r = certs::Renewal::parse(mutate(rng, renewal), &why);
-            if (!r) REQUIRE(!why.empty());
-            else if (r->provenBy(f.file)) REQUIRE(r->request().key() == next.publicKey);
+            if (!r)
+            {
+                REQUIRE(!why.empty());
+            }
+            else if (r->provenBy(f.file))
+            {
+                REQUIRE(r->request().key() == next.publicKey);
+            }
         }
     }
 
@@ -261,13 +435,21 @@ public:
     {
         test::Random rng(0x3003);
         test::TestFleet f;
-        const std::string alex = f.person("alex", {"enrol", "protected-settings"}), id(32, 'a'), other = base::Crypto::generateKeyPair().publicKey, realm(32, 'd');
+        const std::string alex = f.person("alex", { "enrol", "protected-settings" }), id(32, 'a'),
+                          other = base::Crypto::generateKeyPair().publicKey, realm(32, 'd');
         const Trust trust = f.trust();
         const auto pair = base::Crypto::generateKeyPair();
         const auto now = base::Time::now();
         const auto code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), alex);
         const std::string statement = MachineKey::make(id, pair.secretKey);
-        const MachineProof::Request request{"POST", "/v1/report", "{}"};
+
+        const MachineProof::Request request
+        {
+            "POST",
+            "/v1/report",
+            "{}"
+        };
+
         MachineProof proof;
         proof.machine = id;
         proof.run = "00000000000000aa";
@@ -275,25 +457,66 @@ public:
         const std::string header = proof.header(request, realm, pair.secretKey);
         const auto mine = certs::Certificate::parse(f.account("alex").certificates.front().x509, nullptr);
         const std::string vouch = certs::MachineVouch::make(id, pair.publicKey, "Front desk", *mine, alex, now);
-        const std::string file = SettingsFile{SettingsSchema::Part::Protected, 3, id, now, *base::Json::parse(R"({"terminal":{"shell":"/bin/sh"}})")}.dump(), sig = Signatures::file(DocumentKind::Settings, file, alex);
+        const std::string file = SettingsFile
+        {
+            SettingsSchema::Part::Protected, 3, id, now, *base::Json::parse(R"({"terminal":{"shell":"/bin/sh"}})")
+        }
+                                     .dump(),
+                          sig = Signatures::file(DocumentKind::Settings, file, alex);
         SettingsKeeper keeper;
         std::string why;
         REQUIRE(SettingsFile::open(file, sig, trust, id, now, &why));
         REQUIRE(keeper.offer(*SettingsFile::parse(file, &why)));
+
         const std::string kept = keeper.dump();
-        for (int i = 0; i < kTextIters; ++i) {
-            if (const auto c = EnrolCode::parse(mutate(rng, code.text()), &why)) REQUIRE((c->hash() == code.hash() && c->secret() == code.secret()));   // a slip is noticed
-            if (const auto k = MachineKey::parse(mutate(rng, statement), &why)) REQUIRE((k->machine() == id && k->key() == pair.publicKey));
-            if (const auto p = MachineProof::parse(mutate(rng, header)); p && p->by(pair.publicKey, request, realm)) REQUIRE((p->machine == id && p->run == proof.run && p->counter == 7));
-            if (const auto v = certs::MachineVouch::parse(mutate(rng, vouch), &why); v && v->problem(trust, f.root).empty()) REQUIRE((v->machine() == id && v->key() == pair.publicKey && v->name() == "Front desk"));
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            if (const auto c = EnrolCode::parse(mutate(rng, code.text()), &why))
+            {
+                REQUIRE((c->hash() == code.hash() && c->secret() == code.secret())); // a slip is noticed
+            }
+
+            if (const auto k = MachineKey::parse(mutate(rng, statement), &why))
+            {
+                REQUIRE((k->machine() == id && k->key() == pair.publicKey));
+            }
+
+            if (const auto p = MachineProof::parse(mutate(rng, header)); p && p->by(pair.publicKey, request, realm))
+            {
+                REQUIRE((p->machine == id && p->run == proof.run && p->counter == 7));
+            }
+
+            if (const auto v = certs::MachineVouch::parse(mutate(rng, vouch), &why);
+                v && v->problem(trust, f.root).empty())
+            {
+                REQUIRE((v->machine() == id && v->key() == pair.publicKey && v->name() == "Front desk"));
+            }
+
             const std::string changed = mutate(rng, file);
-            if (const auto s = SettingsFile::parse(changed, &why)) REQUIRE(SettingsSchema::problem(s->settings, s->part).empty());
-            if (SettingsFile::open(changed, sig, trust, id, now, &why)) REQUIRE(changed == file);
-            if (const auto s = SettingsFile::open(file, mutate(rng, sig), trust, id, now, &why)) REQUIRE(s->serial == 3);
+
+            if (const auto s = SettingsFile::parse(changed, &why))
+            {
+                REQUIRE(SettingsSchema::problem(s->settings, s->part).empty());
+            }
+
+            if (SettingsFile::open(changed, sig, trust, id, now, &why))
+            {
+                REQUIRE(changed == file);
+            }
+
+            if (const auto s = SettingsFile::open(file, mutate(rng, sig), trust, id, now, &why))
+            {
+                REQUIRE(s->serial == 3);
+            }
+
             const auto k = SettingsKeeper::parse(mutate(rng, kept));
             const base::Json over = k.over(base::Json(base::Json::Object{}));
-            for (const auto &[key, value] : over.object()) REQUIRE((key == "terminal" && value.isObject()));
+            for (const auto& [key, value] : over.object())
+            {
+                REQUIRE((key == "terminal" && value.isObject()));
+            }
         }
+
         REQUIRE(!EnrolCode::checks(EnrolCode::check(code.secret(), id, pair.publicKey), code.secret(), id, other));
     }
 
@@ -302,23 +525,44 @@ public:
     {
         test::Random rng(0xA551);
         const std::string id(32, 'a');
-        const std::string file = SettingsFile{SettingsSchema::Part::Software, 3, id, base::Time::now(), *base::Json::parse(R"({"assigned":{"fix":{"number":7,"required":true},"tool":{"number":8,"required":false}},"declined":["cow"]})")}.dump();
-        const std::string record = R"({"fix":{"number":7,"tries":2,"done":false,"last":"2026-12-24T10:00:00Z"}})", chosen = R"({"except":{"machines":["aaaaaaaa"]},"groups":["lab"],"smart":["full"],"tags":["role.kiosk"]})";
+        const std::string file =
+            SettingsFile
+            {
+                SettingsSchema::Part::Software, 3, id, base::Time::now(),
+                *base::Json::parse(
+                    R"({"assigned":{"fix":{"number":7,"required":true},"tool":{"number":8,"required":false}},"declined":["cow"]})")
+            }
+                .dump();
+        const std::string
+            record = R"({"fix":{"number":7,"tries":2,"done":false,"last":"2026-12-24T10:00:00Z"}})",
+            chosen = R"({"except":{"machines":["aaaaaaaa"]},"groups":["lab"],"smart":["full"],"tags":["role.kiosk"]})";
         const fleet::SmartGroups::Conditions none;
         std::string why;
-        for (int i = 0; i < kTextIters; ++i) {
-            if (const auto s = SettingsFile::parse(mutate(rng, file), &why); s && s->part == SettingsSchema::Part::Software) {
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            if (const auto s = SettingsFile::parse(mutate(rng, file), &why);
+                s && s->part == SettingsSchema::Part::Software)
+            {
                 const auto items = AssignedSoftware::parse(s->settings["assigned"], &why);
                 REQUIRE(items);
-                for (const auto &[package, item] : *items) REQUIRE((Grant::validId(package) && item.number > 0));
+
+                for (const auto& [package, item] : *items)
+                {
+                    REQUIRE((Grant::validId(package) && item.number > 0));
+                }
             }
+
             const AssignedRecord r = AssignedRecord::parse(mutate(rng, record));
             REQUIRE(AssignedRecord::parse(r.dump()).dump() == r.dump());
+
             if (const auto o = base::Json::parse(mutate(rng, chosen)))
-                if (const auto m = fleet::MachineSelector::parse(*o, &why)) {
+            {
+                if (const auto m = fleet::MachineSelector::parse(*o, &why))
+                {
                     REQUIRE((!m->include.empty() && *fleet::MachineSelector::parse(m->toJson(), &why) == *m));
-                    m->matches({id, {"lab"}, {}, {}}, none);
+                    m->matches({ id, { "lab" }, {}, {} }, none);
                 }
+            }
         }
     }
 
@@ -327,24 +571,46 @@ public:
     {
         test::Random rng(0x3E3E);
         const auto pc = base::Crypto::generateKeyPair(), server = base::Crypto::generateKeyPair();
-        const SealedPost::Request ask{"/v1/report", "Updraft-Machine x", "{\"reports\":[]}"};
+
+        const SealedPost::Request ask
+        {
+            "/v1/report",
+            "Updraft-Machine x",
+            "{\"reports\":[]}"
+        };
+
         const auto sent = SealedPost::seal(ask, pc.secretKey, server.publicKey);
         REQUIRE(sent);
         std::string why, key;
         const auto shared = base::Crypto::agree(server.secretKey, pc.publicKey);
         const auto good = SealedPost::parse(sent->text, &why);
         REQUIRE((good && SealedPost::open(*good, shared, &key)->body == ask.body && key == sent->answerKey));
-        const std::string answer = SealedPost::answer({200, base::Json().set("ok", true), std::string(32, 'r'), "00000000000000aa"}, key);
+        const std::string answer =
+            SealedPost::answer({ 200, base::Json().set("ok", true), std::string(32, 'r'), "00000000000000aa" }, key);
         REQUIRE(SealedPost::openAnswer(answer, sent->answerKey, &why));
-        for (int i = 0; i < kTextIters; ++i) {
-            if (const auto e = SealedPost::parse(mutate(rng, sent->text), &why)) {
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            if (const auto e = SealedPost::parse(mutate(rng, sent->text), &why))
+            {
                 const auto r = SealedPost::open(*e, base::Crypto::agree(server.secretKey, e->from), &key);
-                if (r) REQUIRE((e->from == pc.publicKey && r->path == ask.path && r->authorization == ask.authorization && r->body == ask.body));
+                if (r)
+                {
+                    REQUIRE((e->from == pc.publicKey && r->path == ask.path && r->authorization == ask.authorization &&
+                             r->body == ask.body));
+                }
             }
-            if (const auto a = SealedPost::openAnswer(mutate(rng, answer), sent->answerKey, &why)) REQUIRE((a->status == 200 && a->random == std::string(32, 'r') && a->body["ok"].asBool()));
+
+            if (const auto a = SealedPost::openAnswer(mutate(rng, answer), sent->answerKey, &why))
+            {
+                REQUIRE((a->status == 200 && a->random == std::string(32, 'r') && a->body["ok"].asBool()));
+            }
         }
-        REQUIRE((!SealedPost::openAnswer(answer, std::string(32, 'k'), &why) && !SealedPost::openAnswer(sent->text, sent->answerKey, &why)));
-        REQUIRE((!SealedPost::seal(ask, pc.secretKey, std::string(32, '\0')) && !SealedPost::seal(ask, "short", server.publicKey)));   // keys nobody can agree with
+
+        REQUIRE((!SealedPost::openAnswer(answer, std::string(32, 'k'), &why) &&
+                 !SealedPost::openAnswer(sent->text, sent->answerKey, &why)));
+        REQUIRE((!SealedPost::seal(ask, pc.secretKey, std::string(32, '\0')) &&
+                 !SealedPost::seal(ask, "short", server.publicKey))); // keys nobody can agree with
     }
 
     void aMangledBackup()
@@ -357,16 +623,31 @@ public:
         keys::KeyRing ring(std::make_shared<secret_store::MemoryStore>(), {});
         REQUIRE(ring.add(pair.secretKey, &why));
         REQUIRE(keys::KeyBackup::write(ring, keys::RecoveryCode::publicKey(code), file).empty());
+
         const std::string good = *base::Fs::readFile(file, 1 << 20);
-        for (int i = 0; i < 300; ++i) {
+        for (int i = 0; i < 300; ++i)
+        {
             REQUIRE(base::Fs::writeFileAtomic(file, mutate(rng, good)));
             why.clear();
+
             const auto got = keys::KeyBackup::open(file, code, &why);
-            if (!got) REQUIRE(!why.empty());
-            else REQUIRE((got->size() == 1 && got->front().key == pair.secretKey));
+            if (!got)
+            {
+                REQUIRE(!why.empty());
+            }
+            else
+            {
+                REQUIRE((got->size() == 1 && got->front().key == pair.secretKey));
+            }
         }
+
         for (int i = 0; i < kTextIters; ++i)
-            if (const auto read = keys::RecoveryCode::read(mutate(rng, code))) REQUIRE(keys::RecoveryCode::read(*read) == read);
+        {
+            if (const auto read = keys::RecoveryCode::read(mutate(rng, code)))
+            {
+                REQUIRE(keys::RecoveryCode::read(*read) == read);
+            }
+        }
     }
 };
 

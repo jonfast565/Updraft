@@ -13,106 +13,241 @@
 
 #include <utility>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using base::Fs;
 using base::Json;
 using certs::Certificate;
 
-namespace { std::string machineOf(const AgentConfig &c) { return MachineKey::idFor(Certificate::trustIn(*Certificate::parse(c.rootCertificate, nullptr)).home(), c.machineId); } }
+namespace
+{
+
+std::string machineOf(const AgentConfig& c)
+{
+    return MachineKey::idFor(Certificate::trustIn(*Certificate::parse(c.rootCertificate, nullptr)).home(), c.machineId);
+}
+
+}
 
 std::string Enrolment::reportUrl(std::string server)
 {
-    while (server.ends_with('/')) server.pop_back();
+    while (server.ends_with('/'))
+    {
+        server.pop_back();
+    }
+
     return server.ends_with("/v1/report") ? server : server + "/v1/report";
 }
 
-bool Enrolment::read(const std::string &file, const std::string &sha256, Request *r, std::string *why)
+bool Enrolment::read(const std::string& file, const std::string& sha256, Request* r, std::string* why)
 {
-    const auto fail = [why](const std::string &reason) { *why = reason; return false; };
+    const auto fail = [why](const std::string& reason)
+    {
+        *why = reason;
+        return false;
+    };
+
     const auto text = Fs::readFile(file, 2 * Certificate::kMaxPem, why);
-    if (!text) return false;
-    if (base::Crypto::sha256Hex(*text) != sha256) return fail("the request is not the one that was made in the window");
+
+    if (!text)
+    {
+        return false;
+    }
+
+    if (base::Crypto::sha256Hex(*text) != sha256)
+    {
+        return fail("the request is not the one that was made in the window");
+    }
+
     const auto o = Json::parse(*text, why);
-    if (!o) return false;
-    for (const auto &[key, to] : {std::pair<const char *, std::string *>{"server", &r->server}, {"root", &r->root}, {"code", &r->code}}) {
-        if (!(*o)[key].isString() || (*o)[key].asString().empty()) return fail(std::string("the request has no ") + key);
+
+    if (!o)
+    {
+        return false;
+    }
+
+    for (const auto& [key, to] :
+         { std::pair<const char*, std::string*>{ "server", &r->server }, { "root", &r->root }, { "code", &r->code } })
+    {
+        if (!(*o)[key].isString() || (*o)[key].asString().empty())
+        {
+            return fail(std::string("the request has no ") + key);
+        }
+
         *to = (*o)[key].asString();
     }
+
     return true;
 }
 
-std::optional<AgentConfig> Enrolment::prepare(const Request &r, std::string *why)
+std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why)
 {
-    const auto fail = [why](const std::string &reason) { *why = reason; return std::nullopt; };
+    const auto fail = [why](const std::string& reason)
+    {
+        *why = reason;
+        return std::nullopt;
+    };
+
     const bool there = Fs::existsAny(r.config);
     Json o = Json::Object{};
-    if (there) {
+
+    if (there)
+    {
         const auto text = Fs::readFile(r.config, CentralSettings::kMaxOwn, why);
         const auto parsed = text ? Json::parse(*text, why) : std::nullopt;
-        if (!parsed || !parsed->isObject()) return fail(r.config + ": " + (why->empty() ? "it is not an object" : *why));
+
+        if (!parsed || !parsed->isObject())
+        {
+            return fail(r.config + ": " + (why->empty() ? "it is not an object" : *why));
+        }
+
         o = *parsed;
-    } else {
-        if (r.server.empty() || (r.rootFile.empty() && r.root.empty())) return fail("there is no " + r.config + " yet: give --server and --root");
+    }
+    else
+    {
+        if (r.server.empty() || (r.rootFile.empty() && r.root.empty()))
+        {
+            return fail("there is no " + r.config + " yet: give --server and --root");
+        }
+
         o.set("scope", r.scope == Scope::User ? "user" : "system").set("products", Json::Array{});
     }
+
     const std::string before = o.dump();
-    if (!r.rootFile.empty() || !r.root.empty()) {
+
+    if (!r.rootFile.empty() || !r.root.empty())
+    {
         const auto pem = r.root.empty() ? Fs::readFile(r.rootFile, Certificate::kMaxPem, why) : std::optional(r.root);
         const auto root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
-        if (!root) return fail((r.root.empty() ? r.rootFile : "the root certificate") + ": " + *why);
-        const std::string &has = o["root_certificate"].asString();
-        if (!has.empty() && has != root->text()) return fail("this machine belongs to a fleet with another root certificate: remove " + r.config + " and its state first");
+
+        if (!root)
+        {
+            return fail((r.root.empty() ? r.rootFile : "the root certificate") + ": " + *why);
+        }
+
+        const std::string& has = o["root_certificate"].asString();
+        if (!has.empty() && has != root->text())
+        {
+            return fail("this machine belongs to a fleet with another root certificate: remove " + r.config +
+                        " and its state first");
+        }
+
         o.set("root_certificate", root->text());
     }
-    if (!r.server.empty()) {
+
+    if (!r.server.empty())
+    {
         const std::string url = reportUrl(r.server);
-        Json report = o["report"].isObject() ? o["report"] : Json().set("commands", true).set("live", true).set("identify", true);
+        Json report =
+            o["report"].isObject() ? o["report"] : Json().set("commands", true).set("live", true).set("identify", true);
         o.set("report", report.set("url", url));
-        if (!o.contains("source") && !o.contains("policy_repo")) o.set("source", Json().set("kind", "https").set("url", url.substr(0, url.size() - std::string("v1/report").size()) + "updates/"));
+
+        if (!o.contains("source") && !o.contains("policy_repo"))
+        {
+            o.set("source", Json()
+                                .set("kind", "https")
+                                .set("url", url.substr(0, url.size() - std::string("v1/report").size()) + "updates/"));
+        }
     }
+
     const std::string text = o.dump(2) + "\n";
     auto config = AgentConfig::fromJson(text, why);
-    if (!config) return fail(r.config + ": " + *why);
-    if (config->report.url.empty()) return fail("this agent has no fleet server: give --server");
+
+    if (!config)
+    {
+        return fail(r.config + ": " + *why);
+    }
+
+    if (config->report.url.empty())
+    {
+        return fail("this agent has no fleet server: give --server");
+    }
+
     config->file = r.config;
-    if (o.dump() != before && !Fs::writeFileAtomic(r.config, text, Fs::Access::Private, why)) return fail(*why);
-    if (!base::TrustedPath::makePrivateDir(config->stateDir, 0700, why)) return fail("unsafe state directory: " + *why);
-    MachineCopy::settle(&*config, true, [](const std::string &, const std::string &) {}, MachineCopy::hardware());
+
+    if (o.dump() != before && !Fs::writeFileAtomic(r.config, text, Fs::Access::Private, why))
+    {
+        return fail(*why);
+    }
+
+    if (!base::TrustedPath::makePrivateDir(config->stateDir, 0700, why))
+    {
+        return fail("unsafe state directory: " + *why);
+    }
+
+    MachineCopy::settle(&*config, true, [](const std::string&, const std::string&) {}, MachineCopy::hardware());
     return config;
 }
 
-void Enrolment::join(const AgentConfig &config, const std::string &code, std::unique_ptr<io::HttpClient> http, std::function<void(const std::string &)> done)
+void Enrolment::join(const AgentConfig& config, const std::string& code, std::unique_ptr<io::HttpClient> http,
+                     std::function<void(const std::string&)> done)
 {
     // Held by the callback, which outlives this call.
-    struct Run { MachineIdentity identity; std::unique_ptr<Joining> joining; };
-    auto run = std::make_shared<Run>(Run{MachineIdentity(config.stateDir), nullptr});
-    std::string why;
-    run->identity.load(&why);        // a damaged one is replaced: the machine is joining anyway
-    run->joining = std::make_unique<Joining>(run->identity, std::move(http), config.report.url, config.github.userAgent);
-    run->joining->join(code, machineOf(config), [run, dir = config.stateDir, file = config.enrolCode.empty() ? std::string() : config.file, done = std::move(done)](const Joining::Result &r) {
-        if (r.ok) Fs::remove(dir + MachineIdentity::kCodeFile);
-        if (r.ok && !file.empty()) dropCode(file);
-        done(r.ok ? std::string() : r.message);
+    struct Run
+    {
+        MachineIdentity identity;
+        std::unique_ptr<Joining> joining;
+    };
+
+    auto run = std::make_shared<Run>(Run
+    {
+        MachineIdentity(config.stateDir),
+        nullptr
     });
+    std::string why;
+    run->identity.load(&why); // a damaged one is replaced: the machine is joining anyway
+    run->joining =
+        std::make_unique<Joining>(run->identity, std::move(http), config.report.url, config.github.userAgent);
+    run->joining->join(code, machineOf(config),
+                       [run, dir = config.stateDir, file = config.enrolCode.empty() ? std::string() : config.file,
+                        done = std::move(done)](const Joining::Result& r)
+                       {
+                           if (r.ok)
+                           {
+                               Fs::remove(dir + MachineIdentity::kCodeFile);
+                           }
+
+                           if (r.ok && !file.empty())
+                           {
+                               dropCode(file);
+                           }
+
+                           done(r.ok ? std::string() : r.message);
+                       });
 }
 
-std::string Enrolment::dropCode(const std::string &file)
+std::string Enrolment::dropCode(const std::string& file)
 {
     std::string why;
     const auto text = Fs::readFile(file, CentralSettings::kMaxOwn, &why);
     const auto o = text ? Json::parse(*text, &why) : std::nullopt;
-    if (!o || !o->contains("enrol_code")) return why;
+
+    if (!o || !o->contains("enrol_code"))
+    {
+        return why;
+    }
+
     Json::Object rest = o->object();
     rest.erase("enrol_code");
-    return Fs::writeFileAtomic(file, Json(std::move(rest)).dump(2) + "\n", Fs::Access::Private, &why) ? std::string() : why;
+    return Fs::writeFileAtomic(file, Json(std::move(rest)).dump(2) + "\n", Fs::Access::Private, &why) ? std::string()
+                                                                                                      : why;
 }
 
-std::string Enrolment::fingerprint(const AgentConfig &config, std::string *why)
+std::string Enrolment::fingerprint(const AgentConfig& config, std::string* why)
 {
     MachineIdentity identity(config.stateDir);
-    if (!identity.load(why)) return {};
-    if (!identity.joined()) *why = "this machine has not joined a fleet server yet";
+
+    if (!identity.load(why))
+    {
+        return {};
+    }
+
+    if (!identity.joined())
+    {
+        *why = "this machine has not joined a fleet server yet";
+    }
+
     return identity.joined() ? KeyFingerprint::of(identity.key()) : std::string();
 }
 

@@ -9,11 +9,14 @@ using packager_ui::OutputModel;
 using packager_ui::PackagerDesk;
 using test::World;
 
-namespace {
+namespace
+{
 
-struct Bench : World {
-    PackagerDesk *packager = desk()->packager();
-    OutputModel *output = packager->output();
+struct Bench : World
+{
+    PackagerDesk* packager = desk()->packager();
+    OutputModel* output = packager->output();
+
     void open() const
     {
         const std::string script = path("tidy 1.0.sh");
@@ -24,6 +27,7 @@ struct Bench : World {
         output->setRelease(true);
         output->setPlace(OutputModel::FleetServer);
     }
+
     void publish() const
     {
         REQUIRE_MESSAGE(packager->whyNot().isEmpty(), qPrintable(packager->whyNot()));
@@ -37,7 +41,8 @@ struct Bench : World {
 
 } // namespace
 
-class TstReleaseQuick {
+class TstReleaseQuick
+{
 public:
     void aReleaseGoesToTheServer()
     {
@@ -46,8 +51,9 @@ public:
         b.open();
         REQUIRE((b.output->consoles() && b.output->onServer() && !b.output->server().isEmpty()));
         b.publish();
-        REQUIRE_MESSAGE(b.packager->message().endsWith("is approved and on the fleet server."), qPrintable(b.packager->message()));
-        REQUIRE(!b.packager->canShow());   // nothing of it is on this computer
+        REQUIRE_MESSAGE(b.packager->message().endsWith("is approved and on the fleet server."),
+                        qPrintable(b.packager->message()));
+        REQUIRE(!b.packager->canShow()); // nothing of it is on this computer
         REQUIRE(base::Fs::readFile(b.path("updates/releases/tidy/v1.0.0/manifest.json"), 1 << 20));
     }
 

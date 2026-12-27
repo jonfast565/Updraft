@@ -5,16 +5,18 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::fleet_client {
+namespace updraft::fleet_client
+{
 
 // Text from a fleet server before it is shown: without control characters, which can move a terminal's cursor, change its
 // colours or hide what was printed, and without the ones that turn the direction of the text around.
-class UPDRAFT_FLEET_CLIENT_EXPORT ServerText {
+class UPDRAFT_FLEET_CLIENT_EXPORT ServerText
+{
 public:
-    static std::string line(std::string_view s);    // nothing but one line
-    static std::string output(std::string_view s);  // a program's output: line ends and tabs stay
+    static std::string line(std::string_view s);   // nothing but one line
+    static std::string output(std::string_view s); // a program's output: line ends and tabs stay
     // Every string (and key) of an answer; output() for a member called "data", line() for the rest.
-    static base::Json clean(const base::Json &answer);
+    static base::Json clean(const base::Json& answer);
 };
 
 } // namespace updraft::fleet_client

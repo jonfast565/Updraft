@@ -7,14 +7,34 @@
 #include <string_view>
 #include <vector>
 
-namespace updraft::osv {
+namespace updraft::osv
+{
 
 // One OSV record, as far as it says which versions are affected. A field of the wrong shape refuses the whole record.
-struct UPDRAFT_OSV_EXPORT Record {
-    enum class EventKind { Introduced, Fixed, LastAffected, Limit };
-    struct Event { EventKind kind; std::string version; };
-    struct Range { std::string type; std::vector<Event> events; };   // SEMVER, ECOSYSTEM or GIT
-    struct Affected {
+struct UPDRAFT_OSV_EXPORT Record
+{
+    enum class EventKind
+    {
+        Introduced,
+        Fixed,
+        LastAffected,
+        Limit
+    };
+
+    struct Event
+    {
+        EventKind kind;
+        std::string version;
+    };
+
+    struct Range
+    {
+        std::string type;
+        std::vector<Event> events;
+    }; // SEMVER, ECOSYSTEM or GIT
+
+    struct Affected
+    {
         std::string ecosystem, name;
         std::vector<Range> ranges;
         std::vector<std::string> versions;
@@ -25,9 +45,9 @@ struct UPDRAFT_OSV_EXPORT Record {
     std::vector<Affected> affected;
 
     static bool validId(std::string_view id);
-    static std::optional<Record> fromJson(const base::Json &o, std::string *why);
+    static std::optional<Record> fromJson(const base::Json& o, std::string* why);
     // A file's record, or its array of records; nullopt when any of them is refused.
-    static std::optional<std::vector<Record>> parse(std::string_view text, std::string *why);
+    static std::optional<std::vector<Record>> parse(std::string_view text, std::string* why);
 };
 
 } // namespace updraft::osv

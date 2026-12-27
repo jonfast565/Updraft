@@ -9,30 +9,37 @@
 using namespace updraft;
 using agent::StoredValues;
 
-namespace {
+namespace
+{
+
 } // namespace
 
-class TstStoredValues {
+class TstStoredValues
+{
 public:
-
     // Stricter than Qt on purpose: the agent never wrote these
     void oddTimesAreRefused()
     {
-        for (const char *s : {"", "2026-12-19", "2026-12-19T24:00:00", " 2026-12-19T12:00:00Z", "2026-02-30T00:00:00Z", "2026-12-19T12:00:00+25:00",
-                              "2026-12-19T12:00:00Q", "2026-12-19T12:00:00.Z", "garbage"})
+        for (const char* s :
+             {
+                 "", "2026-12-19", "2026-12-19T24:00:00", " 2026-12-19T12:00:00Z", "2026-02-30T00:00:00Z",
+                 "2026-12-19T12:00:00+25:00", "2026-12-19T12:00:00Q", "2026-12-19T12:00:00.Z", "garbage"
+             })
+        {
             REQUIRE_MESSAGE(!StoredValues::time(s), s);
+        }
     }
-
-
-
-
 
     void serials()
     {
         UPDRAFT_COMPARE(StoredValues::serial(""), std::optional<std::int64_t>(0));
         UPDRAFT_COMPARE(StoredValues::serial("42"), std::optional<std::int64_t>(42));
         UPDRAFT_COMPARE(StoredValues::serial("9007199254740993"), std::optional<std::int64_t>(9007199254740993LL));
-        for (const char *s : {"x", "12x", " 12", "-1", "1.5", "99999999999999999999"}) REQUIRE_MESSAGE(!StoredValues::serial(s), s);
+
+        for (const char* s : { "x", "12x", " 12", "-1", "1.5", "99999999999999999999" })
+        {
+            REQUIRE_MESSAGE(!StoredValues::serial(s), s);
+        }
     }
 };
 

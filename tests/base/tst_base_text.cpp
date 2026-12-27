@@ -7,23 +7,14 @@
 
 using updraft::base::Text;
 
-class TstBaseText {
+class TstBaseText
+{
 public:
-
-
-
-
-
-
-
-
-
-
     void splitAndReplace()
     {
         using T = updraft::base::Text;
-        UPDRAFT_COMPARE(T::split("a..b", '.'), (std::vector<std::string>{"a", "", "b"}));
-        UPDRAFT_COMPARE(T::split("", '.'), (std::vector<std::string>{""}));
+        UPDRAFT_COMPARE(T::split("a..b", '.'), (std::vector<std::string>{ "a", "", "b" }));
+        UPDRAFT_COMPARE(T::split("", '.'), (std::vector<std::string>{ "" }));
         UPDRAFT_COMPARE(T::replaceAll("x%1y%1", "%1", "<n>"), std::string("x<n>y<n>"));
     }
 
@@ -33,6 +24,7 @@ public:
         UPDRAFT_COMPARE(Text::shellQuote("it's"), std::string("'it'\\''s'"));
         UPDRAFT_COMPARE(Text::shellQuote(""), std::string("''"));
     }
+
     void bytesIec()
     {
         UPDRAFT_COMPARE(Text::bytesIec(0), std::string("0 B"));
@@ -40,6 +32,7 @@ public:
         UPDRAFT_COMPARE(Text::bytesIec(5.0 * 1024 * 1024), std::string("5.00 MiB"));
         UPDRAFT_COMPARE(Text::bytesIec(250.0 * 1024 * 1024 * 1024), std::string("250.0 GiB"));
     }
+
     void bytesSi()
     {
         UPDRAFT_COMPARE(Text::bytesSi(4000), std::string("4 KB"));

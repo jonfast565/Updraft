@@ -27,7 +27,8 @@
 //
 // Only an admin signed in with an account of their own changes a layer (accounts::Access::Approving); that change is what everything signed later comes from, also
 // for machines that join afterwards. Used under the server's lock.
-class SettingsDesk {
+class SettingsDesk
+{
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
@@ -35,52 +36,90 @@ public:
     using Part = updraft::SettingsSchema::Part;
     static constexpr std::size_t kMostLayers = 5000, kMostApproved = 1000;
 
-    SettingsDesk(updraft::db::Database &db, FleetTrust &trust, ServerApprover &approver, AuditLog &audit) : m_db(db), m_trust(trust), m_approver(approver), m_audit(audit) {}
-    static bool createTables(updraft::db::Database &db);
+    SettingsDesk(updraft::db::Database& db, FleetTrust& trust, ServerApprover& approver, AuditLog& audit)
+        : m_db(db),
+          m_trust(trust),
+          m_approver(approver),
+          m_audit(audit)
+    {}
+
+    static bool createTables(updraft::db::Database& db);
 
     // For the answer to a machine's report: [{"file", "signature"}], null = it has what it should have.
-    Json forMachine(const std::string &machine, const std::vector<std::string> &groups, const Json &seen, TimePoint now);
+    Json forMachine(const std::string& machine, const std::vector<std::string>& groups, const Json& seen,
+                    TimePoint now);
     // The same question without signing anything: changes when there is something new for it, "" = there isn't.
-    std::string waitsFor(const std::string &machine, const std::vector<std::string> &groups, const Json &seen, TimePoint now) const;
+    std::string waitsFor(const std::string& machine, const std::vector<std::string>& groups, const Json& seen,
+                         TimePoint now) const;
 
     Answer list(TimePoint now) const;
-    Answer change(const Json &body, const std::string &who, TimePoint now);
-    Answer machine(const std::string &machine) const;
+    Answer change(const Json& body, const std::string& who, TimePoint now);
+    Answer machine(const std::string& machine) const;
     Answer states() const;
     Answer waiting(TimePoint now) const;
-    Answer takeApproved(const Json &body, const std::string &who, TimePoint now);
+    Answer takeApproved(const Json& body, const std::string& who, TimePoint now);
 
 private:
-    struct Layer { std::string scope, name; Json settings; std::string by, at; std::int64_t place = 0; };
-    struct File { std::int64_t serial = 0; std::string text, signature; Json settings = Json::Object{}; };
-    struct Known { std::string machine; std::vector<std::string> groups; Json seen; };
-    enum class Due { Nothing, Send, Sign };
-    // Everything a machine's settings come from.
-    struct Plan {
-        std::vector<Layer> layers;                                            // in the order they apply
-        std::map<std::string, std::vector<std::string>> categories;           // machine -> its values, in the order of the categories
-        std::map<std::string, Json> software;                                 // machine -> what is put on it (Assignments)
-        std::vector<std::string> categoriesOf(const std::string &machine) const;
-        std::vector<const Layer *> of(const std::string &machine, const std::vector<std::string> &groups) const;
-        Json wanted(const std::string &machine, const std::vector<std::string> &groups, Part part) const;
+    struct Layer
+    {
+        std::string scope, name;
+        Json settings;
+        std::string by, at;
+        std::int64_t place = 0;
     };
 
-    std::string togetherProblem() const;                     // "" or which machine would get lists that are too long, or two entries about the same
-    std::vector<Layer> layers() const;                       // in the order they apply
-    Plan plan(const std::string &only = {}) const;           // only: the software of one machine
-    static std::string placeProblem(const std::string &scope, const std::string &name, const updraft::fleet::MachineCategories &categories);
-    std::optional<File> file(const std::string &machine, Part part) const;
-    bool save(const std::string &machine, Part part, const File &f) const;
-    bool counts(const std::string &machine, Part part, const File &f, TimePoint now) const;
-    Due due(const std::string &machine, Part part, const Json &wanted, const std::optional<File> &held, const Json &seen, TimePoint now) const;
-    static updraft::SettingsFile fresh(const std::string &machine, Part part, const Json &settings, const std::optional<File> &held, TimePoint now);
-    Json systemOf(const std::string &machine) const;
-    std::vector<Known> machines() const;
-    std::optional<Known> known(const std::string &machine) const;
-    Answer reorder(const Json &order, TimePoint now);
+    struct File
+    {
+        std::int64_t serial = 0;
+        std::string text, signature;
+        Json settings = Json::Object{};
+    };
 
-    updraft::db::Database &m_db;
-    FleetTrust &m_trust;
-    ServerApprover &m_approver;
-    AuditLog &m_audit;
+    struct Known
+    {
+        std::string machine;
+        std::vector<std::string> groups;
+        Json seen;
+    };
+    enum class Due
+    {
+        Nothing,
+        Send,
+        Sign
+    };
+
+    // Everything a machine's settings come from.
+    struct Plan
+    {
+        std::vector<Layer> layers; // in the order they apply
+        std::map<std::string, std::vector<std::string>>
+            categories;                       // machine -> its values, in the order of the categories
+        std::map<std::string, Json> software; // machine -> what is put on it (Assignments)
+        std::vector<std::string> categoriesOf(const std::string& machine) const;
+        std::vector<const Layer*> of(const std::string& machine, const std::vector<std::string>& groups) const;
+        Json wanted(const std::string& machine, const std::vector<std::string>& groups, Part part) const;
+    };
+
+    std::string
+    togetherProblem() const; // "" or which machine would get lists that are too long, or two entries about the same
+    std::vector<Layer> layers() const;             // in the order they apply
+    Plan plan(const std::string& only = {}) const; // only: the software of one machine
+    static std::string placeProblem(const std::string& scope, const std::string& name,
+                                    const updraft::fleet::MachineCategories& categories);
+    std::optional<File> file(const std::string& machine, Part part) const;
+    bool save(const std::string& machine, Part part, const File& f) const;
+    bool counts(const std::string& machine, Part part, const File& f, TimePoint now) const;
+    Due due(const std::string& machine, Part part, const Json& wanted, const std::optional<File>& held,
+            const Json& seen, TimePoint now) const;
+    static updraft::SettingsFile fresh(const std::string& machine, Part part, const Json& settings,
+                                       const std::optional<File>& held, TimePoint now);
+    Json systemOf(const std::string& machine) const;
+    std::vector<Known> machines() const;
+    std::optional<Known> known(const std::string& machine) const;
+    Answer reorder(const Json& order, TimePoint now);
+
+    updraft::db::Database& m_db;
+    FleetTrust& m_trust;
+    ServerApprover& m_approver;
+    AuditLog& m_audit;
 };

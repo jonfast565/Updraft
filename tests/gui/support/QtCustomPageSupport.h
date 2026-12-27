@@ -7,13 +7,14 @@
 
 #include <string>
 
-inline bool buildScriptPackage(const QByteArray &source, const QString &outPath, std::string *why, const QString &payloadDir = QString(),
-                               const QString &target = QString())
+inline bool buildScriptPackage(const QByteArray& source, const QString& outPath, std::string* why,
+                               const QString& payloadDir = QString(), const QString& target = QString())
 {
-    return buildScriptPackage(source.toStdString(), outPath.toStdString(), why, payloadDir.toStdString(), target.toStdString());
+    return buildScriptPackage(source.toStdString(), outPath.toStdString(), why, payloadDir.toStdString(),
+                              target.toStdString());
 }
 
-inline QString compileDiagnostics(const QByteArray &source)
+inline QString compileDiagnostics(const QByteArray& source)
 {
     return QString::fromStdString(compileDiagnostics(source.toStdString()));
 }

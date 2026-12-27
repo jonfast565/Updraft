@@ -28,13 +28,15 @@
 #include <string>
 #include <vector>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-struct Store {
+struct Store
+{
     static inline const std::string kMachine = "00112233aabbccdd", kOther = "ffeeddccbbaa9988";
     base::TimePoint now = *base::Time::parseIso("2026-12-21T12:00:00Z");
 
-    FleetTrust trust;   // a server that was given no root
+    FleetTrust trust; // a server that was given no root
     std::unique_ptr<db::Database> db;
     std::unique_ptr<MachineStore> machines;
     std::unique_ptr<CommandQueue> queue;
@@ -45,23 +47,41 @@ struct Store {
 
     static std::vector<std::string> urls()
     {
-        std::vector<std::string> out{"sqlite::memory:"};
+        std::vector<std::string> out{ "sqlite::memory:" };
 #ifdef UPDRAFT_HAVE_POSTGRES
         db::PostgresDriver::install();
-        if (const char *pg = std::getenv("UPDRAFT_TEST_PG_URL")) out.push_back(pg);
+
+        if (const char* pg = std::getenv("UPDRAFT_TEST_PG_URL"))
+        {
+            out.push_back(pg);
+        }
 #endif
+
         return out;
     }
 
-    explicit Store(const std::string &url, RetentionPolicy policy = {}, FleetTrust *known = nullptr)
+    explicit Store(const std::string& url, RetentionPolicy policy = {}, FleetTrust* known = nullptr)
     {
         std::string err;
         db = db::Database::open(url, &err);
         REQUIRE_MESSAGE(db, err.c_str());
+
         if (db->engine() == db::Engine::Postgres)
-            for (const char *t : {"commands", "command_results", "command_output", "install_logs", "machine_telemetry", "telemetry_history", "rules", "reports", "machine_state",
-                                  "server_audit", "removed_data", "machine_keys", "machine_about", "machine_wake", "machine_disks", "machine_accounts", "machine_admin_terms", "machine_known", "machine_changes", "machine_trust", "rule_exceptions", "compliance_days", "alert_settings", "alerts", "alert_silences", "machine_lines", "forgotten_machines", "help_requests"})
+        {
+            for (const char* t :
+            {
+                "commands", "command_results", "command_output", "install_logs", "machine_telemetry",
+                "telemetry_history", "rules", "reports", "machine_state", "server_audit", "removed_data",
+                "machine_keys", "machine_about", "machine_wake", "machine_disks", "machine_accounts",
+                "machine_admin_terms", "machine_known", "machine_changes", "machine_trust", "rule_exceptions",
+                "compliance_days", "alert_settings", "alerts", "alert_silences", "machine_lines", "forgotten_machines",
+                "help_requests"
+            })
+            {
                 REQUIRE(db->execute(std::string("DROP TABLE IF EXISTS ") + t));
+            }
+        }
+
         Retention::prepareStorage(*db);
         machines = std::make_unique<MachineStore>(*db);
         queue = std::make_unique<CommandQueue>(*db);
@@ -77,7 +97,8 @@ struct Store {
         REQUIRE(AlertStore(*db).createTables());
         limit(policy);
     }
-    void limit(const RetentionPolicy &policy)
+
+    void limit(const RetentionPolicy& policy)
     {
         std::string err;
         removed = std::make_unique<RemovedData>(*db, policy);
@@ -87,7 +108,8 @@ struct Store {
 
     base::TimePoint daysAgo(int days) const { return now - std::chrono::days(days); }
 
-    static fleet::Command command(const std::string &id, std::int64_t serial, fleet::CommandAction action, base::TimePoint sent, std::chrono::minutes valid = std::chrono::hours(1))
+    static fleet::Command command(const std::string& id, std::int64_t serial, fleet::CommandAction action,
+                                  base::TimePoint sent, std::chrono::minutes valid = std::chrono::hours(1))
     {
         fleet::Command c;
         c.id = id;
@@ -95,67 +117,145 @@ struct Store {
         c.issued = sent - std::chrono::minutes(1);
         c.expires = sent + valid;
         c.action = action;
-        if (action == fleet::CommandAction::RunScript) { c.script.interpreter = "sh"; c.script.body = "echo SCRIPT-BODY\n"; }
-        if (action == fleet::CommandAction::Install || action == fleet::CommandAction::Rollback) c.product = "acme";
-        if (action == fleet::CommandAction::Install) c.version = "1.2.3";
-        c.machines = {kMachine};
+
+        if (action == fleet::CommandAction::RunScript)
+        {
+            c.script.interpreter = "sh";
+            c.script.body = "echo SCRIPT-BODY\n";
+        }
+
+        if (action == fleet::CommandAction::Install || action == fleet::CommandAction::Rollback)
+        {
+            c.product = "acme";
+        }
+
+        if (action == fleet::CommandAction::Install)
+        {
+            c.version = "1.2.3";
+        }
+
+        c.machines = { kMachine };
         return c;
     }
-    void push(const fleet::Command &c, base::TimePoint sent) const
+
+    void push(const fleet::Command& c, base::TimePoint sent) const
     {
         std::string id;
         const std::string why = queue->enqueue(SealedScripts::sign(c, Operator("", {})), sent, &id);
         REQUIRE_MESSAGE(why.empty(), why.c_str());
     }
-    void script(const std::string &id, std::int64_t serial, int days) const { push(command(id, serial, fleet::CommandAction::RunScript, daysAgo(days)), daysAgo(days)); }
-    void report(base::Json entry, int days) const { REQUIRE(reports->store(base::Json(base::Json::Array{std::move(entry)}), daysAgo(days)) == 1); }
-    void result(const std::string &id, const std::string &outcome, const std::string &code, bool final, int days, const std::string &machine = kMachine) const
+
+    void script(const std::string& id, std::int64_t serial, int days) const
     {
-        base::Json o;
-        o.set("type", "command_result").set("machine", machine).set("command", id).set("outcome", outcome).set("code", code);
-        if (final) o.set("final", true);
-        report(std::move(o), days);
-    }
-    void output(const std::string &id, std::int64_t seq, const std::string &data, int days, const std::string &machine = kMachine) const
-    {
-        base::Json o;
-        report(o.set("type", "command_output").set("machine", machine).set("command", id).set("seq", seq).set("stream", "out").set("data", data), days);
-    }
-    void install(const std::string &log, const std::string &state, int days) const
-    {
-        base::Json o;
-        report(o.set("type", "install_log").set("machine", kMachine).set("log", log).set("product", "acme").set("version", "1.2.3").set("kind", "install").set("state", state), days);
-    }
-    void job(const std::string &machine, const std::string &version, const std::string &outcome, int days) const
-    {
-        base::Json o;
-        report(o.set("machine", machine).set("product", "acme").set("version", version).set("outcome", outcome).set("channel", "stable"), days);
+        push(command(id, serial, fleet::CommandAction::RunScript, daysAgo(days)), daysAgo(days));
     }
 
-    std::int64_t rows(const std::string &table) const { return count("SELECT COUNT(*) FROM " + table); }
-    std::int64_t count(const std::string &sql, const db::Params &p = {}) const
+    void report(base::Json entry, int days) const
+    {
+        REQUIRE(reports->store(base::Json(base::Json::Array{ std::move(entry) }), daysAgo(days)) == 1);
+    }
+
+    void result(const std::string& id, const std::string& outcome, const std::string& code, bool final, int days,
+                const std::string& machine = kMachine) const
+    {
+        base::Json o;
+        o.set("type", "command_result")
+            .set("machine", machine)
+            .set("command", id)
+            .set("outcome", outcome)
+            .set("code", code);
+
+        if (final)
+        {
+            o.set("final", true);
+        }
+
+        report(std::move(o), days);
+    }
+
+    void output(const std::string& id, std::int64_t seq, const std::string& data, int days,
+                const std::string& machine = kMachine) const
+    {
+        base::Json o;
+        report(o.set("type", "command_output")
+                   .set("machine", machine)
+                   .set("command", id)
+                   .set("seq", seq)
+                   .set("stream", "out")
+                   .set("data", data),
+               days);
+    }
+
+    void install(const std::string& log, const std::string& state, int days) const
+    {
+        base::Json o;
+        report(o.set("type", "install_log")
+                   .set("machine", kMachine)
+                   .set("log", log)
+                   .set("product", "acme")
+                   .set("version", "1.2.3")
+                   .set("kind", "install")
+                   .set("state", state),
+               days);
+    }
+
+    void job(const std::string& machine, const std::string& version, const std::string& outcome, int days) const
+    {
+        base::Json o;
+        report(o.set("machine", machine)
+                   .set("product", "acme")
+                   .set("version", version)
+                   .set("outcome", outcome)
+                   .set("channel", "stable"),
+               days);
+    }
+
+    std::int64_t rows(const std::string& table) const { return count("SELECT COUNT(*) FROM " + table); }
+
+    std::int64_t count(const std::string& sql, const db::Params& p = {}) const
     {
         const auto row = db->queryRow(sql, p);
         REQUIRE_MESSAGE(row, db->lastError().c_str());
         return row->integer(0);
     }
-    bool has(const std::string &command) const { return count("SELECT COUNT(*) FROM commands WHERE id = ?", {command}) == 1; }
-    bool hasOutput(const std::string &command) const { return count("SELECT COUNT(*) FROM command_output WHERE command = ?", {command}) > 0; }
+
+    bool has(const std::string& command) const
+    {
+        return count("SELECT COUNT(*) FROM commands WHERE id = ?", { command }) == 1;
+    }
+
+    bool hasOutput(const std::string& command) const
+    {
+        return count("SELECT COUNT(*) FROM command_output WHERE command = ?", { command }) > 0;
+    }
 
     // A whole sweep; returns how many steps it took.
     int sweep() const
     {
         int steps = 1;
-        while (retention->step(now)) REQUIRE(++steps < 10000);
+
+        while (retention->step(now))
+        {
+            REQUIRE(++steps < 10000);
+        }
+
         REQUIRE_MESSAGE(retention->error().empty(), retention->error().c_str());
         return steps;
     }
 };
 
-inline RetentionPolicy limits(std::optional<int> output, std::optional<int> reports = {}, std::optional<int> commands = {}, std::optional<int> audit = {},
+inline RetentionPolicy limits(std::optional<int> output, std::optional<int> reports = {},
+                              std::optional<int> commands = {}, std::optional<int> audit = {},
                               std::optional<std::int64_t> cap = {})
 {
-    return RetentionPolicy{output, reports, commands, audit, cap};
+    return RetentionPolicy
+    {
+        output,
+        reports,
+        commands,
+        audit,
+        cap
+    };
 }
 
 } // namespace updraft::test

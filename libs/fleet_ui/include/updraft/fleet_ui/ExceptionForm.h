@@ -8,10 +8,12 @@
 
 #include <functional>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // Allowing some machines to fail a rule until a day, and why. Checked by the server's own reader (fleet::RuleException).
-class UPDRAFT_FLEET_UI_EXPORT ExceptionForm : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT ExceptionForm : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ComplianceDesk")
@@ -23,19 +25,26 @@ class UPDRAFT_FLEET_UI_EXPORT ExceptionForm : public QObject {
     Q_PROPERTY(QString untilProblem READ untilProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
 public:
-    using Save = std::function<void(const QJsonObject &body)>;
+    using Save = std::function<void(const QJsonObject& body)>;
     using QObject::QObject;
-    void begin(const QString &rule, const QStringList &names, Save save);
+    void begin(const QString& rule, const QStringList& names, Save save);
+
     QString rule() const { return m_rule; }
+
     QString whom() const;
+
     QString reason() const { return m_reason; }
-    void setReason(const QString &r);
+
+    void setReason(const QString& r);
     QString reasonProblem() const;
+
     QString until() const { return m_until; }
-    void setUntil(const QString &u);
+
+    void setUntil(const QString& u);
     QString untilProblem() const;
     QString whyNot() const;
     Q_INVOKABLE void save();
+
     Q_INVOKABLE void close() { m_save = {}; }
 
 signals:
@@ -44,7 +53,7 @@ signals:
     void finished();
 
 private:
-    static QString judge(const QString &reason, const QString &until);
+    static QString judge(const QString& reason, const QString& until);
     static QString daysAhead(int days);
     QJsonObject body() const;
     Save m_save;

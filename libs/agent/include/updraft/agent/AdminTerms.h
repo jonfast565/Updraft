@@ -14,71 +14,93 @@
 #include <string>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-class UPDRAFT_AGENT_EXPORT AdminTerms {
+class UPDRAFT_AGENT_EXPORT AdminTerms
+{
 public:
     using Outcome = AccountSystem::Outcome;
-    using Done = std::function<void(const Outcome &)>;
-    struct Host {
+    using Done = std::function<void(const Outcome&)>;
+
+    struct Host
+    {
         std::function<base::TimePoint()> now;
-        std::function<BootMark()> boot;                       // its uptime counts as well as the clock
-        std::function<AccountKeeper &()> accounts;
-        std::function<void(const std::string &state)> save;   // "" = nothing to remember. Kept when it returns
-        std::function<void()> changed;                        // what a window or the fleet sees
-        std::function<void(const std::string &level, const std::string &text)> record;
+        std::function<BootMark()> boot; // its uptime counts as well as the clock
+        std::function<AccountKeeper&()> accounts;
+        std::function<void(const std::string& state)> save; // "" = nothing to remember. Kept when it returns
+        std::function<void()> changed;                      // what a window or the fleet sees
+        std::function<void(const std::string& level, const std::string& text)> record;
     };
-    static constexpr std::chrono::seconds kLook{15};
-    static constexpr std::chrono::minutes kAgain{1};
-    static constexpr std::chrono::minutes kLater{10};   // taking back that did not work: the first ten times, and from then on
-    static constexpr std::size_t kRemembered = 10;                 // that have ended
 
-    AdminTerms(io::Scheduler &scheduler, Host host, const std::string &saved);
-    AdminTerms(const AdminTerms &) = delete;
-    AdminTerms &operator=(const AdminTerms &) = delete;
+    static constexpr std::chrono::seconds kLook{ 15 };
+    static constexpr std::chrono::minutes kAgain{ 1 };
+    static constexpr std::chrono::minutes kLater
+    {
+        10
+    }; // taking back that did not work: the first ten times, and from then on
+    static constexpr std::size_t kRemembered = 10; // that have ended
 
-    struct Wanted { std::string account; int minutes = 0; std::string how, by, why; };
+    AdminTerms(io::Scheduler& scheduler, Host host, const std::string& saved);
+    AdminTerms(const AdminTerms&) = delete;
+    AdminTerms& operator=(const AdminTerms&) = delete;
+
+    struct Wanted
+    {
+        std::string account;
+        int minutes = 0;
+        std::string how, by, why;
+    };
+
     // Refused for an account that is an administrator, or of which that is not known. One that has a time already gets the new end.
-    std::string give(const Wanted &w, const std::string &command = {}, Done done = {});       // "" or too-many
-    bool endNow(const std::string &account);                  // at the computer; false: there is none
+    std::string give(const Wanted& w, const std::string& command = {}, Done done = {}); // "" or too-many
+    bool endNow(const std::string& account); // at the computer; false: there is none
     // A signed change that ends a time or makes it for good, through the queue like any other. Everything else goes to AccountKeeper::add.
-    std::string change(const std::string &command, const fleet::AccountChange &c);
+    std::string change(const std::string& command, const fleet::AccountChange& c);
 
-    bool any() const;                                         // running or not taken back
-    const AdminTerm *of(const std::string &account) const;    // running or not taken back
-    std::vector<AdminTerm> all() const;                       // those that ended lately, too
-    std::chrono::seconds left(const AdminTerm &t) const;
+    bool any() const;                                      // running or not taken back
+    const AdminTerm* of(const std::string& account) const; // running or not taken back
+    std::vector<AdminTerm> all() const;                    // those that ended lately, too
+    std::chrono::seconds left(const AdminTerm& t) const;
     void tick();
 
 private:
-    enum class Phase { Giving, Given, Over };
-    struct Term {
+    enum class Phase
+    {
+        Giving,
+        Given,
+        Over
+    };
+
+    struct Term
+    {
         AdminTerm shown;
         Phase phase = Phase::Giving;
-        std::int64_t usedMs = 0;                              // of its time, by the machine's own running
-        std::vector<std::string> before;                      // who administered then
-        bool alone = false;                                   // nobody who could sign in
-        std::string end;                                      // why it has to end, "" = not yet
+        std::int64_t usedMs = 0;         // of its time, by the machine's own running
+        std::vector<std::string> before; // who administered then
+        bool alone = false;              // nobody who could sign in
+        std::string end;                 // why it has to end, "" = not yet
         int tries = 0;
         bool working = false;
         base::TimePoint again{};
         std::int64_t againUp = 0;
     };
-    Term *open(const std::string &account);
-    Term *byId(const std::string &id);
-    std::optional<Outcome> begin(const Wanted &w, const std::string &id, const AccountReport &now);
-    void given(const std::string &id, const Outcome &o);
-    void takeBack(Term &t);
-    void takenBack(const std::string &id, const Outcome &o, const AccountReport &after);
-    void close(Term &t, const std::string &end);
-    void count();                                             // the time that has gone by
-    void read(const std::string &saved);
+
+    Term* open(const std::string& account);
+    Term* byId(const std::string& id);
+    std::optional<Outcome> begin(const Wanted& w, const std::string& id, const AccountReport& now);
+    void given(const std::string& id, const Outcome& o);
+    void takeBack(Term& t);
+    void takenBack(const std::string& id, const Outcome& o, const AccountReport& after);
+    void close(Term& t, const std::string& end);
+    void count(); // the time that has gone by
+    void read(const std::string& saved);
     void keep();
-    std::string sentence(const Term &t) const;
+    std::string sentence(const Term& t) const;
 
     Host m_host;
-    std::vector<Term> m_terms;                                // the oldest first
-    BootMark m_mark;                                          // when time was last counted
+    std::vector<Term> m_terms; // the oldest first
+    BootMark m_mark;           // when time was last counted
     base::TimePoint m_kept{};
     io::Timer m_timer;
 };

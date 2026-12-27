@@ -7,54 +7,93 @@
 #include <QPainter>
 #include <QPixmap>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
-FleetTray::FleetTray(QObject *parent) : QObject(parent)
+FleetTray::FleetTray(QObject* parent)
+    : QObject(parent)
 {
     using ui_style::Glyph;
     m_status = m_menu.addAction(QString());
     m_status->setEnabled(false);
     m_menu.addSeparator();
-    connect(m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft Fleet")), &QAction::triggered, this, &FleetTray::openRequested);
+    connect(m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft Fleet")), &QAction::triggered, this,
+            &FleetTray::openRequested);
     m_signIn = m_menu.addAction(ui_style::icon(Glyph::Person), tr("Sign in…"));
     m_attention = m_menu.addAction(ui_style::icon(Glyph::Alert), tr("Nothing needs attention"));
     m_menu.addSeparator();
-    static constexpr struct { Glyph glyph; const char *text, *page; } places[] = {
-        {Glyph::Computer, QT_TR_NOOP("Machines"), "page:machines"}, {Glyph::Rollout, QT_TR_NOOP("Rollouts"), "page:rollouts"},
-        {Glyph::Details, QT_TR_NOOP("Scripts"), "page:scripts"}, {Glyph::Shield, QT_TR_NOOP("Compliance"), "page:compliance"}};
-    for (const auto &p : places)
-        connect(m_menu.addAction(ui_style::icon(p.glyph), tr(p.text)), &QAction::triggered, this, [this, page = QString::fromLatin1(p.page)] { emit pageRequested(page); });
+
+    static constexpr struct
+    {
+        Glyph glyph;
+        const char *text, *page;
+    } places[] =
+    {
+        { Glyph::Computer, QT_TR_NOOP("Machines"), "page:machines" },
+        { Glyph::Rollout, QT_TR_NOOP("Rollouts"), "page:rollouts" },
+        { Glyph::Details, QT_TR_NOOP("Scripts"), "page:scripts" },
+        { Glyph::Shield, QT_TR_NOOP("Compliance"), "page:compliance" }
+    };
+
+    for (const auto& p : places)
+    {
+        connect(m_menu.addAction(ui_style::icon(p.glyph), tr(p.text)), &QAction::triggered, this,
+                [this, page = QString::fromLatin1(p.page)]
+                {
+                    emit pageRequested(page);
+                });
+    }
+
     m_menu.addSeparator();
     m_send = m_menu.addAction(ui_style::icon(Glyph::Update), tr("Send…"));
     m_refresh = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Refresh"));
     m_mute = m_menu.addAction(tr("Mute notifications"));
     m_mute->setCheckable(true);
     m_menu.addSeparator();
-    connect(m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft Fleet")), &QAction::triggered, this, &FleetTray::quitRequested);
+    connect(m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft Fleet")), &QAction::triggered, this,
+            &FleetTray::quitRequested);
     connect(m_signIn, &QAction::triggered, this, &FleetTray::signInRequested);
     connect(m_attention, &QAction::triggered, this, &FleetTray::attentionRequested);
     connect(m_send, &QAction::triggered, this, &FleetTray::sendRequested);
     connect(m_refresh, &QAction::triggered, this, &FleetTray::refreshRequested);
     connect(m_mute, &QAction::toggled, this, &FleetTray::muteToggled);
-    ui_style::TrayMenu::attach(&m_tray, &m_menu, [this] { emit openRequested(); });
+    ui_style::TrayMenu::attach(&m_tray, &m_menu,
+                               [this]
+                               {
+                                   emit openRequested();
+                               });
     setStatus(false, false, 0);
 }
 
 FleetTray::State FleetTray::stateFor(bool configured, bool connected, int attention)
 {
-    if (!configured) return State::NotConnected;
-    if (!connected) return State::Disconnected;
+    if (!configured)
+    {
+        return State::NotConnected;
+    }
+
+    if (!connected)
+    {
+        return State::Disconnected;
+    }
+
     return attention > 0 ? State::Attention : State::Healthy;
 }
 
 QString FleetTray::tooltipFor(State s, int attention)
 {
-    switch (s) {
-    case State::NotConnected: return tr("Updraft Fleet: not connected");
-    case State::Disconnected: return tr("Updraft Fleet: can't reach the server");
-    case State::Attention: return tr("Updraft Fleet: %n machine(s) need attention", nullptr, attention);
-    case State::Healthy: break;
+    switch (s)
+    {
+    case State::NotConnected:
+        return tr("Updraft Fleet: not connected");
+    case State::Disconnected:
+        return tr("Updraft Fleet: can't reach the server");
+    case State::Attention:
+        return tr("Updraft Fleet: %n machine(s) need attention", nullptr, attention);
+    case State::Healthy:
+        break;
     }
+
     return tr("Updraft Fleet: all machines healthy");
 }
 
@@ -66,43 +105,90 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
-    const QColor base = monochrome ? QColor(Qt::black) : s == State::Attention ? QColor("#d97706") : s == State::Healthy ? QColor("#0f9d8a")
-                                                        : QColor("#64748b");
+    const QColor base = monochrome              ? QColor(Qt::black)
+                        : s == State::Attention ? QColor("#d97706")
+                        : s == State::Healthy   ? QColor("#0f9d8a")
+                                                : QColor("#64748b");
     p.setBrush(base);
     p.setPen(Qt::NoPen);
     p.drawRect(6, 3, 52, 40);
-    for (const int x : {6, 26, 46}) p.drawRect(x, 49, 12, 12);
-    p.translate(0, -9);   // the glyphs are drawn round the middle of the icon, the tile is higher
-    if (monochrome) p.setCompositionMode(QPainter::CompositionMode_Clear);
+
+    for (const int x : { 6, 26, 46 })
+    {
+        p.drawRect(x, 49, 12, 12);
+    }
+
+    p.translate(0, -9); // the glyphs are drawn round the middle of the icon, the tile is higher
+
+    if (monochrome)
+    {
+        p.setCompositionMode(QPainter::CompositionMode_Clear);
+    }
+
     p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     p.setBrush(Qt::NoBrush);
-    switch (s) {
-    case State::Healthy: p.drawLine(32, 44, 32, 20); p.drawLine(22, 29, 32, 19); p.drawLine(42, 29, 32, 19); break;
-    case State::Attention: p.drawLine(32, 19, 32, 35); p.drawPoint(32, 45); break;
-    case State::Disconnected: p.drawLine(22, 22, 42, 42); p.drawLine(42, 22, 22, 42); break;
-    case State::NotConnected: p.drawLine(22, 32, 42, 32); break;
+
+    switch (s)
+    {
+    case State::Healthy:
+        p.drawLine(32, 44, 32, 20);
+        p.drawLine(22, 29, 32, 19);
+        p.drawLine(42, 29, 32, 19);
+        break;
+    case State::Attention:
+        p.drawLine(32, 19, 32, 35);
+        p.drawPoint(32, 45);
+        break;
+    case State::Disconnected:
+        p.drawLine(22, 22, 42, 42);
+        p.drawLine(42, 22, 22, 42);
+        break;
+    case State::NotConnected:
+        p.drawLine(22, 32, 42, 32);
+        break;
     }
+
     p.end();
     QIcon icon(pm);
     icon.setIsMask(monochrome);
     return icon;
 }
 
-void FleetTray::serve(ConsoleCore *core, std::function<void(const QString &)> go)
+void FleetTray::serve(ConsoleCore* core, std::function<void(const QString&)> go)
 {
     connect(core, &ConsoleCore::statusChanged, this, &FleetTray::setStatus);
-    connect(this, &FleetTray::openRequested, core, [go] { go(QStringLiteral("open")); });
-    connect(this, &FleetTray::attentionRequested, core, [go] { go(QStringLiteral("attention")); });
+    connect(this, &FleetTray::openRequested, core,
+            [go]
+            {
+                go(QStringLiteral("open"));
+            });
+    connect(this, &FleetTray::attentionRequested, core,
+            [go]
+            {
+                go(QStringLiteral("attention"));
+            });
     connect(this, &FleetTray::pageRequested, core, go);
     connect(this, &FleetTray::refreshRequested, core->client(), &QtFleetClient::refresh);
-    connect(this, &FleetTray::signInRequested, core, [core, go] {
-        go(QStringLiteral("open"));
-        if (!QApplication::activeModalWidget()) core->session()->askToSignIn();   // the menu works while a dialog is open
-    });
-    connect(this, &FleetTray::sendRequested, core, [core, go] {
-        go(QStringLiteral("open"));
-        if (!QApplication::activeModalWidget()) core->openPush(fleet::CommandAction::Install, {});
-    });
+    connect(this, &FleetTray::signInRequested, core,
+            [core, go]
+            {
+                go(QStringLiteral("open"));
+
+                if (!QApplication::activeModalWidget())
+                {
+                    core->session()->askToSignIn(); // the menu works while a dialog is open
+                }
+            });
+    connect(this, &FleetTray::sendRequested, core,
+            [core, go]
+            {
+                go(QStringLiteral("open"));
+
+                if (!QApplication::activeModalWidget())
+                {
+                    core->openPush(fleet::CommandAction::Install, {});
+                }
+            });
 }
 
 void FleetTray::setStatus(bool configured, bool connected, int attention)
@@ -115,7 +201,8 @@ void FleetTray::setStatus(bool configured, bool connected, int attention)
 #endif
     m_tray.setIcon(iconFor(m_state, mono));
     m_tray.setToolTip(tooltipFor(m_state, attention));
-    m_attention->setText(attention > 0 ? tr("%n machine(s) need attention", nullptr, attention) : tr("Nothing needs attention"));
+    m_attention->setText(attention > 0 ? tr("%n machine(s) need attention", nullptr, attention)
+                                       : tr("Nothing needs attention"));
     m_attention->setEnabled(m_state == State::Attention);
     m_attention->setVisible(connected);
     m_status->setText(tooltipFor(m_state, attention));

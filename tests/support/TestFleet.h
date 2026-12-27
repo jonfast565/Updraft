@@ -12,32 +12,47 @@
 #include <string>
 #include <vector>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
 // A throwaway fleet: a root, accounts with real certificates, and the signed trust file. `TestFleet f; f.person("alex", {"release"});`
-class TestFleet {
+class TestFleet
+{
 public:
     using KeyPair = base::Crypto::KeyPair;
-    static constexpr std::chrono::hours kDay{24};
+    static constexpr std::chrono::hours kDay{ 24 };
 
-    explicit TestFleet(base::TimePoint now = base::Time::now()) : TestFleet(base::Crypto::generateKeyPair(), now) {}
+    explicit TestFleet(base::TimePoint now = base::Time::now())
+        : TestFleet(base::Crypto::generateKeyPair(), now)
+    {}
+
     // With a root key that something else knows already.
-    explicit TestFleet(const KeyPair &rootKey, base::TimePoint now = base::Time::now()) : start(std::chrono::floor<std::chrono::seconds>(now) - std::chrono::minutes(5)), rootPair(rootKey)
+    explicit TestFleet(const KeyPair& rootKey, base::TimePoint now = base::Time::now())
+        : start(std::chrono::floor<std::chrono::seconds>(now) - std::chrono::minutes(5)),
+          rootPair(rootKey)
     {
         file.serial = 1;
         file.issued = start;
         std::string why;
-        auto c = certs::Issuer::makeRoot("Test fleet", rootPair.secretKey, {start, start + 3650 * kDay}, &why);
+        auto c = certs::Issuer::makeRoot("Test fleet", rootPair.secretKey, { start, start + 3650 * kDay }, &why);
         REQUIRE_MESSAGE(c, why);
         root.push_back(*c);
     }
 
-    std::chrono::hours lasts = 90 * kDay;   // how long the certificates made from here on are good for
-    // Returns the secret key of the new account.
-    std::string person(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Person, std::move(may), label); }
-    std::string service(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Service, std::move(may), label); }
+    std::chrono::hours lasts = 90 * kDay; // how long the certificates made from here on are good for
 
-    std::string automation(const std::string &id, std::vector<std::string> may, std::vector<std::string> machines)
+    // Returns the secret key of the new account.
+    std::string person(const std::string& id, std::vector<std::string> may, const std::string& label = {})
+    {
+        return add(id, Account::Kind::Person, std::move(may), label);
+    }
+
+    std::string service(const std::string& id, std::vector<std::string> may, const std::string& label = {})
+    {
+        return add(id, Account::Kind::Service, std::move(may), label);
+    }
+
+    std::string automation(const std::string& id, std::vector<std::string> may, std::vector<std::string> machines)
     {
         Account a;
         a.id = id;
@@ -50,7 +65,8 @@ public:
     }
 
     // The same for a key that is there already.
-    void enter(const std::string &id, Account::Kind kind, std::vector<std::string> may, const std::string &label, const KeyPair &pair)
+    void enter(const std::string& id, Account::Kind kind, std::vector<std::string> may, const std::string& label,
+               const KeyPair& pair)
     {
         Account a;
         a.id = id;
@@ -60,36 +76,51 @@ public:
         file.accounts.push_back(std::move(a));
         certify(id, lasts, pair);
     }
+
     // One more certificate for an account, with a key of its own.
-    std::string certify(const std::string &id, std::chrono::hours days = 90 * kDay, const KeyPair &pair = base::Crypto::generateKeyPair())
+    std::string certify(const std::string& id, std::chrono::hours days = 90 * kDay,
+                        const KeyPair& pair = base::Crypto::generateKeyPair())
     {
-        account(id).certificates.push_back(certificate(account(id), pair, {start, start + days}).forTrustFile());
+        account(id).certificates.push_back(certificate(account(id), pair, { start, start + days }).forTrustFile());
         return pair.secretKey;
     }
-    certs::Certificate certificate(const Account &a, const KeyPair &pair, certs::Issuer::Validity v) const
+
+    certs::Certificate certificate(const Account& a, const KeyPair& pair, certs::Issuer::Validity v) const
     {
         std::string why;
         const auto issuer = certs::Issuer::with(root.back(), rootPair.secretKey, &why);
         const auto request = certs::Request::parse(certs::Request::make(a.id, pair.secretKey), &why);
         REQUIRE_MESSAGE((issuer && request), why);
         const bool service = a.kind == Account::Kind::Service;
-        const auto c = issuer->issue(*request, {certs::Certificate::kindFor(a.kind), v, service && !a.allows(Right::kRelease)}, &why);
+        const auto c = issuer->issue(
+            *request, { certs::Certificate::kindFor(a.kind), v, service && !a.allows(Right::kRelease) }, &why);
         REQUIRE_MESSAGE(c, why);
         return *c;
     }
+
     // What a fleet server gives a machine that joined; `secret`: that server's.
-    certs::Certificate machine(const std::string &server, const std::string &secret, const std::string &id, const std::string &key, std::chrono::hours days = 60 * kDay)
+    certs::Certificate machine(const std::string& server, const std::string& secret, const std::string& id,
+                               const std::string& key, std::chrono::hours days = 60 * kDay)
     {
         std::string why;
-        const auto issuer = certs::Issuer::with(*certs::Certificate::parse(account(server).certificates.back().x509, &why), secret, &why);
+        const auto issuer = certs::Issuer::with(
+            *certs::Certificate::parse(account(server).certificates.back().x509, &why), secret, &why);
         REQUIRE_MESSAGE(issuer, why);
-        const auto c = issuer->issueMachine(id, key, {start, start + days}, &why);
+        const auto c = issuer->issueMachine(id, key, { start, start + days }, &why);
         REQUIRE_MESSAGE(c, why);
         return *c;
     }
-    Account &account(const std::string &id)
+
+    Account& account(const std::string& id)
     {
-        for (Account &a : file.accounts) if (a.id == id) return a;
+        for (Account& a : file.accounts)
+        {
+            if (a.id == id)
+            {
+                return a;
+            }
+        }
+
         FAIL("no account " << id);
         return file.accounts.front();
     }
@@ -99,34 +130,69 @@ public:
     {
         std::string why;
         const auto next = base::Crypto::generateKeyPair();
-        const auto c = certs::Issuer::makeRoot("Test fleet " + std::to_string(root.size() + 1), next.secretKey, {start, start + 3650 * kDay}, &why);
+        const auto c = certs::Issuer::makeRoot("Test fleet " + std::to_string(root.size() + 1), next.secretKey,
+                                               { start, start + 3650 * kDay }, &why);
         REQUIRE_MESSAGE(c, why);
-        const auto from = certs::Issuer::with(root.back(), rootPair.secretKey, &why), to = certs::Issuer::with(*c, next.secretKey, &why);
+        const auto from = certs::Issuer::with(root.back(), rootPair.secretKey, &why),
+                   to = certs::Issuer::with(*c, next.secretKey, &why);
         why = from->handOver(*to, &chain);
         REQUIRE_MESSAGE(why.empty(), why);
-        for (Account &a : file.accounts)
-            for (AccountCertificate &listed : a.certificates) {
+
+        for (Account& a : file.accounts)
+        {
+            for (AccountCertificate& listed : a.certificates)
+            {
                 const auto again = to->reissue(*certs::Certificate::parse(listed.x509, &why), &why);
                 REQUIRE_MESSAGE(again, why);
                 listed = again->forTrustFile();
             }
+        }
+
         root.push_back(*c);
         rootPair = next;
     }
+
     std::string roots() const { return chain.steps().empty() ? std::string() : chain.dump(); }
 
     std::string json() const { return file.dump(); }
+
     std::string sig() const { return Signatures::file(DocumentKind::Trust, json(), rootPair.secretKey); }
-    CarriedProof::Files carried() const { return {json(), sig(), roots()}; }   // what a signature for an installer brings along
+
+    CarriedProof::Files carried() const
+    {
+        return { json(), sig(), roots() };
+    } // what a signature for an installer brings along
+
     // The two files updraftctl goes by, in `folder`, and the variables that name them.
-    void tell(const std::string &folder, base::Environment *env) const
+    void tell(const std::string& folder, base::Environment* env) const
     {
         base::Fs::makeDirs(folder);
-        const std::pair<const char *, std::string> files[] = {{"root.pem", root.front().pem()}, {"trust.json", json()}, {"trust.json.sig", sig()}};
-        for (const auto &[name, text] : files) REQUIRE(base::Fs::writeFileAtomic(folder + "/" + name, text));
+
+        const std::pair<const char*, std::string> files[] =
+        {
+            {
+                "root.pem",
+                root.front().pem()
+            },
+            {
+                "trust.json",
+                json()
+            },
+            {
+                "trust.json.sig",
+                sig()
+            }
+        };
+
+        for (const auto& [name, text] : files)
+        {
+            REQUIRE(base::Fs::writeFileAtomic(folder + "/" + name, text));
+        }
+
         env->insert("UPDRAFT_ROOT", folder + "/root.pem");
         env->insert("UPDRAFT_TRUST", folder + "/trust.json");
     }
+
     // What a machine of this fleet trusts once it has the file.
     Trust trust() const
     {
@@ -137,14 +203,14 @@ public:
         return t;
     }
 
-    base::TimePoint start;             // a little before now: everything is valid from here on
+    base::TimePoint start; // a little before now: everything is valid from here on
     KeyPair rootPair;
-    std::vector<certs::Certificate> root;   // the one machines are set up with, then those that followed
+    std::vector<certs::Certificate> root; // the one machines are set up with, then those that followed
     RootChain chain;
     TrustFile file;
 
 private:
-    std::string add(const std::string &id, Account::Kind kind, std::vector<std::string> may, const std::string &label)
+    std::string add(const std::string& id, Account::Kind kind, std::vector<std::string> may, const std::string& label)
     {
         const KeyPair pair = base::Crypto::generateKeyPair();
         enter(id, kind, std::move(may), label, pair);

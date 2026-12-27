@@ -5,11 +5,13 @@
 
 #include <QVariantList>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // The second person's decision about one command: all of it, who approved it first, and approve or deny. What is shown
 // is what is approved, whatever the server lists meanwhile.
-class UPDRAFT_FLEET_UI_EXPORT ReviewDesk : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT ReviewDesk : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by RolloutsDesk")
@@ -17,45 +19,55 @@ class UPDRAFT_FLEET_UI_EXPORT ReviewDesk : public QObject {
     Q_PROPERTY(QString first READ first NOTIFY asked FINAL)
     Q_PROPERTY(bool genuine READ genuine NOTIFY asked FINAL)
     Q_PROPERTY(QString note READ note NOTIFY asked FINAL)
-    Q_PROPERTY(updraft::quick_style::RowsModel *facts READ facts CONSTANT FINAL)   // name, value
-    Q_PROPERTY(QVariantList texts READ texts NOTIFY read FINAL)                 // [{name, text}], in full
-    Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
-    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                 // approve; "" when it can be
+    Q_PROPERTY(updraft::quick_style::RowsModel* facts READ facts CONSTANT FINAL) // name, value
+    Q_PROPERTY(QVariantList texts READ texts NOTIFY read FINAL)                  // [{name, text}], in full
+    Q_PROPERTY(updraft::packager_ui::KeyModel* key READ key CONSTANT FINAL)
+    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL) // approve; "" when it can be
     Q_PROPERTY(QString whyNotDeny READ whyNotDeny NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
 public:
-    explicit ReviewDesk(ConsoleCore *core, QObject *parent = nullptr);
-    void ask(const fleet::CommandReview &review, const std::vector<std::string> &older);
+    explicit ReviewDesk(ConsoleCore* core, QObject* parent = nullptr);
+    void ask(const fleet::CommandReview& review, const std::vector<std::string>& older);
 
-    static void facts(const fleet::CommandReview &review, RowsModel *into, bool withTexts = true);   // withTexts: also those that only say a text is shown below
+    static void facts(const fleet::CommandReview& review, RowsModel* into,
+                      bool withTexts = true); // withTexts: also those that only say a text is shown below
     QString title() const;
     QString first() const;
+
     bool genuine() const { return m_trouble.isEmpty(); }
+
     QString note() const;
-    RowsModel *facts() { return &m_facts; }
+
+    RowsModel* facts() { return &m_facts; }
+
     QVariantList texts() const;
-    packager_ui::KeyModel *key() { return &m_key; }
+
+    packager_ui::KeyModel* key() { return &m_key; }
+
     QString whyNot() const;
     QString whyNotDeny() const;
+
     QString problem() const { return m_problem; }
 
     Q_INVOKABLE void approve();
-    Q_INVOKABLE void deny();   // for good: the window has asked
+    Q_INVOKABLE void deny(); // for good: the window has asked
+
     Q_INVOKABLE void close() { m_open = false; }
 
 signals:
     void changed();
     void asked();
-    void read();   // what it says is there: at once, or once a key opened the script
+    void read(); // what it says is there: at once, or once a key opened the script
     void finished();
 
 private:
-    void decide(const PendingWatcher::Outcome &o);
+    void decide(const PendingWatcher::Outcome& o);
     void open();
-    ConsoleCore *m_core;
+    ConsoleCore* m_core;
     std::optional<fleet::CommandReview> m_review;
     std::size_t m_older = 0;
-    QString m_trouble, m_problem, m_unread;   // m_trouble: why nobody should approve it; m_unread: why its script can't be read
+    QString m_trouble, m_problem,
+        m_unread; // m_trouble: why nobody should approve it; m_unread: why its script can't be read
     RowsModel m_facts;
     packager_ui::KeyModel m_key;
     bool m_open = false;

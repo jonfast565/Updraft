@@ -11,49 +11,86 @@
 #include <QQuickWindow>
 #include <QTest>
 
-namespace updraft::test {
+namespace updraft::test
+{
 
-class QuickLook {
+class QuickLook
+{
 public:
     // The shown item of that name, or null.
-    static QQuickItem *item(QQuickWindow *w, const QString &name) { return find(w->contentItem(), name); }
-    static QString text(QQuickWindow *w, const QString &name)
+    static QQuickItem* item(QQuickWindow* w, const QString& name) { return find(w->contentItem(), name); }
+
+    static QString text(QQuickWindow* w, const QString& name)
     {
-        const QQuickItem *i = item(w, name);
+        const QQuickItem* i = item(w, name);
         return i ? i->property("text").toString() : QStringLiteral("(not shown)");
     }
-    static bool enabled(QQuickWindow *w, const QString &name) { const QQuickItem *i = item(w, name); return i && i->isEnabled(); }
-    // Clicks its middle, as a person would; false when it is not there or off.
-    static bool click(QQuickWindow *w, const QString &name)
+
+    static bool enabled(QQuickWindow* w, const QString& name)
     {
-        if (!enabled(w, name)) return false;
-        Wait::wait(60);   // what just appeared is laid out with the next frame
-        QQuickItem *i = item(w, name);   // only now: a list that was read again has made its rows anew
-        if (!i || !i->isEnabled()) return false;
+        const QQuickItem* i = item(w, name);
+        return i && i->isEnabled();
+    }
+
+    // Clicks its middle, as a person would; false when it is not there or off.
+    static bool click(QQuickWindow* w, const QString& name)
+    {
+        if (!enabled(w, name))
+        {
+            return false;
+        }
+
+        Wait::wait(60);                // what just appeared is laid out with the next frame
+        QQuickItem* i = item(w, name); // only now: a list that was read again has made its rows anew
+
+        if (!i || !i->isEnabled())
+        {
+            return false;
+        }
+
         const QPoint middle = i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint();
-        if (!QRect({}, w->size()).contains(middle)) return false;   // cut off
+
+        if (!QRect({}, w->size()).contains(middle))
+        {
+            return false; // cut off
+        }
+
         QTest::mouseClick(w, Qt::LeftButton, {}, middle);
         settle();
         return true;
     }
+
     static void settle()
     {
-        for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
-    }
-    // <name>-light.png and <name>-dark.png in UPDRAFT_SCREENSHOTS; ends in light mode.
-    static void snapBoth(QQuickWindow *w, const QString &name)
-    {
-        const QString dir = qEnvironmentVariable("UPDRAFT_SCREENSHOTS");
-        if (dir.isEmpty()) return;
-        QDir().mkpath(dir);
-        for (const bool dark : {true, false}) {
-            quick_style::Theme::instance()->force(dark);
-            Wait::wait(260);   // past the motion
-            w->grabWindow().save(dir + u'/' + name + (dark ? QStringLiteral("-dark.png") : QStringLiteral("-light.png")));
+        for (int i = 0; i < 5; ++i)
+        {
+            QCoreApplication::processEvents();
         }
     }
+
+    // <name>-light.png and <name>-dark.png in UPDRAFT_SCREENSHOTS; ends in light mode.
+    static void snapBoth(QQuickWindow* w, const QString& name)
+    {
+        const QString dir = qEnvironmentVariable("UPDRAFT_SCREENSHOTS");
+
+        if (dir.isEmpty())
+        {
+            return;
+        }
+
+        QDir().mkpath(dir);
+
+        for (const bool dark : { true, false })
+        {
+            quick_style::Theme::instance()->force(dark);
+            Wait::wait(260); // past the motion
+            w->grabWindow().save(dir + u'/' + name +
+                                 (dark ? QStringLiteral("-dark.png") : QStringLiteral("-light.png")));
+        }
+    }
+
     // What a screen reader could not name, "" when there is nothing.
-    static QString unnamed(QQuickWindow *w)
+    static QString unnamed(QQuickWindow* w)
     {
         QStringList out;
         collect(QAccessible::queryAccessibleInterface(w), out);
@@ -61,12 +98,13 @@ public:
     }
 
     // A window with one of our QML types in it, for a part that has no window of its own yet.
-    static std::unique_ptr<QQuickWindow> stage(const char *module, const char *type, QSize size, const QVariantMap &properties = {})
+    static std::unique_ptr<QQuickWindow> stage(const char* module, const char* type, QSize size,
+                                               const QVariantMap& properties = {})
     {
         auto w = std::make_unique<QQuickWindow>();
         QQmlComponent c(&quick_style::Engine::shared());
         c.loadFromModule(module, type);
-        auto *made = qobject_cast<QQuickItem *>(c.createWithInitialProperties(properties));
+        auto* made = qobject_cast<QQuickItem*>(c.createWithInitialProperties(properties));
         REQUIRE_MESSAGE(made, qPrintable(c.errorString()));
         made->setParent(w->contentItem());
         made->setParentItem(w->contentItem());
@@ -80,23 +118,51 @@ public:
     }
 
 private:
-    static QQuickItem *find(QQuickItem *from, const QString &name)
+    static QQuickItem* find(QQuickItem* from, const QString& name)
     {
-        if (!from->isVisible()) return nullptr;
-        if (from->objectName() == name) return from;
-        for (QQuickItem *c : from->childItems())
-            if (QQuickItem *hit = find(c, name)) return hit;
+        if (!from->isVisible())
+        {
+            return nullptr;
+        }
+
+        if (from->objectName() == name)
+        {
+            return from;
+        }
+
+        for (QQuickItem* c : from->childItems())
+        {
+            if (QQuickItem* hit = find(c, name))
+            {
+                return hit;
+            }
+        }
+
         return nullptr;
     }
-    static void collect(QAccessibleInterface *i, QStringList &out)
+
+    static void collect(QAccessibleInterface* i, QStringList& out)
     {
-        if (!i || i->state().invisible) return;
-        constexpr auto kSwitch = QAccessible::Role(0x87);   // QAccessible::Switch, which Qt 6.8 doesn't name yet
+        if (!i || i->state().invisible)
+        {
+            return;
+        }
+
+        constexpr auto kSwitch = QAccessible::Role(0x87); // QAccessible::Switch, which Qt 6.8 doesn't name yet
         const auto role = i->role();
-        const bool control = role == QAccessible::Button || role == QAccessible::EditableText || role == QAccessible::CheckBox || role == QAccessible::ComboBox
-            || role == QAccessible::List || role == QAccessible::ListItem || role == QAccessible::PageTab || role == QAccessible::MenuItem || role == kSwitch;
-        if (control && i->text(QAccessible::Name).trimmed().isEmpty()) out << (i->object() ? QString::fromLatin1(i->object()->metaObject()->className()) : QStringLiteral("?"));
-        for (int c = 0; c < i->childCount(); ++c) collect(i->child(c), out);
+        const bool control = role == QAccessible::Button || role == QAccessible::EditableText ||
+                             role == QAccessible::CheckBox || role == QAccessible::ComboBox ||
+                             role == QAccessible::List || role == QAccessible::ListItem ||
+                             role == QAccessible::PageTab || role == QAccessible::MenuItem || role == kSwitch;
+        if (control && i->text(QAccessible::Name).trimmed().isEmpty())
+        {
+            out << (i->object() ? QString::fromLatin1(i->object()->metaObject()->className()) : QStringLiteral("?"));
+        }
+
+        for (int c = 0; c < i->childCount(); ++c)
+        {
+            collect(i->child(c), out);
+        }
     }
 };
 

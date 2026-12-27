@@ -5,29 +5,33 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::base {
+namespace updraft::base
+{
 
 // A whole file mapped read-only into memory (mmap / MapViewOfFile), unmapped on destruction.
-class UPDRAFT_BASE_EXPORT MappedFile {
+class UPDRAFT_BASE_EXPORT MappedFile
+{
 public:
     MappedFile() = default;
     ~MappedFile();
-    MappedFile(const MappedFile &) = delete;
-    MappedFile &operator=(const MappedFile &) = delete;
-    MappedFile(MappedFile &&other) noexcept;
-    MappedFile &operator=(MappedFile &&other) noexcept;
+    MappedFile(const MappedFile&) = delete;
+    MappedFile& operator=(const MappedFile&) = delete;
+    MappedFile(MappedFile&& other) noexcept;
+    MappedFile& operator=(MappedFile&& other) noexcept;
 
     // False (with `err` set) when the file cannot be opened or mapped; an empty file maps to an empty view.
-    bool open(const std::string &path, std::string *err = nullptr);
-    std::string_view data() const { return {static_cast<const char *>(m_data), m_size}; }
+    bool open(const std::string& path, std::string* err = nullptr);
+
+    std::string_view data() const { return { static_cast<const char*>(m_data), m_size }; }
+
     std::size_t size() const { return m_size; }
 
 private:
     void close();
-    void *m_data = nullptr;
+    void* m_data = nullptr;
     std::size_t m_size = 0;
 #ifdef _WIN32
-    void *m_mapping = nullptr;
+    void* m_mapping = nullptr;
 #endif
 };
 

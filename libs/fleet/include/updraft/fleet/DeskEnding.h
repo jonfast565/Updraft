@@ -4,21 +4,29 @@
 #include <cstdint>
 #include <string>
 
-namespace updraft::fleet {
+namespace updraft::fleet
+{
 
 // How a desktop session or macro can end: the outcome that is reported, and the words for the history. The agent and the clients for
 // old systems say it the same way.
-struct UPDRAFT_FLEET_EXPORT DeskEnding {
+struct UPDRAFT_FLEET_EXPORT DeskEnding
+{
     std::string reason, outcome, words;
-    static DeskEnding of(const std::string &reason);
+    static DeskEnding of(const std::string& reason);
+
     std::string code() const { return reason == "done" ? "" : reason; }
 
     // How much was done, never what was typed.
-    struct UPDRAFT_FLEET_EXPORT Counts {
+    struct UPDRAFT_FLEET_EXPORT Counts
+    {
         std::int64_t seconds = 0, characters = 0, keys = 0, clicks = 0;
-        std::string text() const;   // ", 184 seconds, 41 key presses, 12 clicks"
+        std::string text() const; // ", 184 seconds, 41 key presses, 12 clicks"
     };
-    static std::string plural(std::int64_t n, const std::string &one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); }
+
+    static std::string plural(std::int64_t n, const std::string& one)
+    {
+        return std::to_string(n) + " " + one + (n == 1 ? "" : "s");
+    }
 };
 
 } // namespace updraft::fleet

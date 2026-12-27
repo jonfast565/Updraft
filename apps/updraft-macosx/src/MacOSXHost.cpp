@@ -22,19 +22,28 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace updraft::macosx {
+namespace updraft::macosx
+{
 
 using legacy::RunRequest;
 using legacy::RunResult;
 
-namespace {
-constexpr int kCannotStart = 127;   // as a shell says it
+namespace
+{
+
+constexpr int kCannotStart = 127; // as a shell says it
+
 }
 
-std::string MacOSXHost::machineName() const   // as in the Sharing preferences; the network's name for it can change
+std::string MacOSXHost::machineName() const // as in the Sharing preferences; the network's name for it can change
 {
     const CFStringRef name = SCDynamicStoreCopyComputerName(nullptr, nullptr);
-    if (!name) return {};
+
+    if (!name)
+    {
+        return {};
+    }
+
     char text[512] = {};
     const bool read = CFStringGetCString(name, text, sizeof text, kCFStringEncodingUTF8);
     CFRelease(name);
@@ -44,7 +53,12 @@ std::string MacOSXHost::machineName() const   // as in the Sharing preferences; 
 std::string MacOSXHost::person()
 {
     const CFStringRef user = SCDynamicStoreCopyConsoleUser(nullptr, nullptr, nullptr);
-    if (!user) return {};
+
+    if (!user)
+    {
+        return {};
+    }
+
     char text[256] = {};
     const bool read = CFStringGetCString(user, text, sizeof text, kCFStringEncodingUTF8);
     CFRelease(user);
@@ -53,15 +67,17 @@ std::string MacOSXHost::person()
 
 ComputerDetails MacOSXHost::details() const
 {
-    const auto kernel = [](const char *name) {
+    const auto kernel = [](const char* name)
+    {
         char text[256] = {};
         std::size_t size = sizeof text - 1;
         return sysctlbyname(name, text, &size, nullptr, 0) == 0 ? std::string(text) : std::string();
     };
+
     ComputerDetails d;
     d.maker = "Apple";
     d.model = kernel("hw.model");
-    d.processor = kernel("machdep.cpu.brand_string");   // PowerPC has none
+    d.processor = kernel("machdep.cpu.brand_string"); // PowerPC has none
     d.user = person();
     return d;
 }
@@ -70,27 +86,55 @@ ComputerDetails MacOSXHost::details() const
 std::vector<MacOSXHost::Volume> MacOSXHost::volumes() const
 {
     constexpr double kGib = 1024.0 * 1024 * 1024;
-    struct statfs *mounted = nullptr;
+    struct statfs* mounted = nullptr;
     const int n = getmntinfo(&mounted, MNT_NOWAIT);
     std::vector<Volume> out;
-    for (int i = 0; i < n; ++i) {
-        const struct statfs &m = mounted[i];
+
+    for (int i = 0; i < n; ++i)
+    {
+        const struct statfs& m = mounted[i];
         const std::string type = m.f_fstypename;
-        const bool system = std::strcmp(m.f_mntonname, "/") == 0, stores = type == "hfs" || type == "ufs" || type == "msdos" || type == "apfs";
-        if (!stores || !(m.f_flags & MNT_LOCAL) || (!system && (m.f_flags & (MNT_RDONLY | MNT_DONTBROWSE)))) continue;
-        out.push_back({m.f_mntonname, system, double(m.f_blocks) * m.f_bsize / kGib, (double(m.f_blocks) - double(m.f_bfree)) * m.f_bsize / kGib});
+        const bool system = std::strcmp(m.f_mntonname, "/") == 0,
+                   stores = type == "hfs" || type == "ufs" || type == "msdos" || type == "apfs";
+
+        if (!stores || !(m.f_flags & MNT_LOCAL) || (!system && (m.f_flags & (MNT_RDONLY | MNT_DONTBROWSE))))
+        {
+            continue;
+        }
+
+        out.push_back(
+        {
+            m.f_mntonname, system, double(m.f_blocks) * m.f_bsize / kGib,
+            (double(m.f_blocks) - double(m.f_bfree)) * m.f_bsize / kGib
+        });
     }
+
     return out;
 }
 
-bool MacOSXHost::tell(const Notice &n)
+bool MacOSXHost::tell(const Notice& n)
 {
-    const auto text = [](const std::string &s) { return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8); };
+    const auto text = [](const std::string& s)
+    {
+        return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8);
+    };
+
     const CFStringRef title = text(n.title), body = text(n.text + "\n\nFrom " + n.who);
     CFOptionFlags said = kCFUserNotificationCancelResponse;
-    const bool shown = title && body && CFUserNotificationDisplayAlert(n.seconds, kCFUserNotificationNoteAlertLevel, nullptr, nullptr, nullptr, title, body, nullptr, nullptr, nullptr, &said) == 0;
-    if (title) CFRelease(title);
-    if (body) CFRelease(body);
+    const bool shown = title && body &&
+                       CFUserNotificationDisplayAlert(n.seconds, kCFUserNotificationNoteAlertLevel, nullptr, nullptr,
+                                                      nullptr, title, body, nullptr, nullptr, nullptr, &said) == 0;
+
+    if (title)
+    {
+        CFRelease(title);
+    }
+
+    if (body)
+    {
+        CFRelease(body);
+    }
+
     return shown && (said & 3) == kCFUserNotificationDefaultResponse;
 }
 
@@ -98,64 +142,108 @@ std::int64_t MacOSXHost::uptimeSeconds() const
 {
     timeval started = {};
     std::size_t size = sizeof started;
-    int what[] = {CTL_KERN, KERN_BOOTTIME};
+    int what[] = { CTL_KERN, KERN_BOOTTIME };
     return sysctl(what, 2, &started, &size, nullptr, 0) == 0 ? std::int64_t(time(nullptr) - started.tv_sec) : 0;
 }
 
-bool MacOSXHost::commit(std::FILE *file) { return fcntl(fileno(file), F_FULLFSYNC) == 0 || fsync(fileno(file)) == 0; }
+bool MacOSXHost::commit(std::FILE* file)
+{
+    return fcntl(fileno(file), F_FULLFSYNC) == 0 || fsync(fileno(file)) == 0;
+}
 
 // The new name is on the disk too when this returns.
-bool MacOSXHost::rename(const std::string &from, const std::string &to)
+bool MacOSXHost::rename(const std::string& from, const std::string& to)
 {
-    if (::rename(from.c_str(), to.c_str()) != 0) return false;
+    if (::rename(from.c_str(), to.c_str()) != 0)
+    {
+        return false;
+    }
+
     const int folder = ::open(to.substr(0, to.rfind('/') + 1).c_str(), O_RDONLY);
-    if (folder < 0) return true;
+
+    if (folder < 0)
+    {
+        return true;
+    }
+
     fsync(folder);
     close(folder);
     return true;
 }
 
-bool MacOSXHost::makeFolder(const std::string &path)
+bool MacOSXHost::makeFolder(const std::string& path)
 {
     struct stat s;
-    if (stat(path.c_str(), &s) == 0) return S_ISDIR(s.st_mode);
+    if (stat(path.c_str(), &s) == 0)
+    {
+        return S_ISDIR(s.st_mode);
+    }
+
     const std::size_t cut = path.rfind('/');
-    if (cut != std::string::npos && cut > 0 && !makeFolder(path.substr(0, cut))) return false;
+    if (cut != std::string::npos && cut > 0 && !makeFolder(path.substr(0, cut)))
+    {
+        return false;
+    }
+
     return mkdir(path.c_str(), 0755) == 0;
 }
 
-std::unique_ptr<legacy::Stream> MacOSXHost::openPrivate(const std::string &path)
+std::unique_ptr<legacy::Stream> MacOSXHost::openPrivate(const std::string& path)
 {
-    unlink(path.c_str());   // one that is there would keep its own permissions
+    unlink(path.c_str()); // one that is there would keep its own permissions
     const int made = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
-    if (made < 0) return nullptr;
+
+    if (made < 0)
+    {
+        return nullptr;
+    }
+
     return streamOf(fdopen(made, "wb"));
 }
 
-std::vector<legacy::Host::Listed> MacOSXHost::list(const std::string &folder)
+std::vector<legacy::Host::Listed> MacOSXHost::list(const std::string& folder)
 {
     std::vector<Listed> out;
-    DIR *all = opendir(folder.c_str());
-    if (!all) return out;
-    while (const dirent *e = readdir(all)) {
-        struct stat s;
-        if (lstat((folder + "/" + e->d_name).c_str(), &s) == 0 && S_ISREG(s.st_mode)) out.push_back({e->d_name, std::int64_t(s.st_size), std::int64_t(s.st_mtime)});
+    DIR* all = opendir(folder.c_str());
+
+    if (!all)
+    {
+        return out;
     }
+
+    while (const dirent* e = readdir(all))
+    {
+        struct stat s;
+        if (lstat((folder + "/" + e->d_name).c_str(), &s) == 0 && S_ISREG(s.st_mode))
+        {
+            out.push_back({ e->d_name, std::int64_t(s.st_size), std::int64_t(s.st_mtime) });
+        }
+    }
+
     closedir(all);
     return out;
 }
 
 // Looked at once it is open: this runs as root, and others may write to the folder a log is in.
-std::unique_ptr<legacy::Stream> MacOSXHost::openLog(const std::string &path)
+std::unique_ptr<legacy::Stream> MacOSXHost::openLog(const std::string& path)
 {
     const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+
     struct stat s;
-    if (fd >= 0 && fstat(fd, &s) == 0 && S_ISREG(s.st_mode) && s.st_nlink == 1) return streamOf(fdopen(fd, "rb"));
-    if (fd >= 0) close(fd);
+    if (fd >= 0 && fstat(fd, &s) == 0 && S_ISREG(s.st_mode) && s.st_nlink == 1)
+    {
+        return streamOf(fdopen(fd, "rb"));
+    }
+
+    if (fd >= 0)
+    {
+        close(fd);
+    }
+
     return nullptr;
 }
 
-std::string MacOSXHost::realPath(const std::string &folder) const
+std::string MacOSXHost::realPath(const std::string& folder) const
 {
     char real[PATH_MAX];
     return realpath(folder.c_str(), real) ? std::string(real) : folder;
@@ -163,178 +251,356 @@ std::string MacOSXHost::realPath(const std::string &folder) const
 
 std::string MacOSXHost::systemVersion() const
 {
-    std::FILE *file = std::fopen("/System/Library/CoreServices/SystemVersion.plist", "rb");
+    std::FILE* file = std::fopen("/System/Library/CoreServices/SystemVersion.plist", "rb");
     char text[4096] = {};
-    if (!file) return {};
+
+    if (!file)
+    {
+        return {};
+    }
+
     std::fread(text, 1, sizeof text - 1, file);
     std::fclose(file);
-    const char *at = std::strstr(text, "<key>ProductVersion</key>");
+    const char* at = std::strstr(text, "<key>ProductVersion</key>");
     at = at ? std::strstr(at, "<string>") : nullptr;
-    if (!at) return {};
+
+    if (!at)
+    {
+        return {};
+    }
+
     at += std::strlen("<string>");
     return std::string(at, std::strspn(at, "0123456789."));
 }
 
-std::unique_ptr<legacy::Stream> MacOSXHost::connect(const std::string &server, int port, std::string *why) { return Tcp::connect(server, port, kPatience, why); }
-
-std::unique_ptr<legacy::Stream> MacOSXHost::secured(std::unique_ptr<legacy::Stream> plain, const std::string &server, std::string *why)
+std::unique_ptr<legacy::Stream> MacOSXHost::connect(const std::string& server, int port, std::string* why)
 {
-    m_tls.gather = [](legacy::RandomPool &random) {
+    return Tcp::connect(server, port, kPatience, why);
+}
+
+std::unique_ptr<legacy::Stream> MacOSXHost::secured(std::unique_ptr<legacy::Stream> plain, const std::string& server,
+                                                    std::string* why)
+{
+    m_tls.gather = [](legacy::RandomPool& random)
+    {
         char bytes[32];
         const int f = ::open("/dev/urandom", O_RDONLY);
-        if (f >= 0 && ::read(f, bytes, sizeof bytes) == long(sizeof bytes)) random.trust(bytes, sizeof bytes);
-        if (f >= 0) ::close(f);
+
+        if (f >= 0 && ::read(f, bytes, sizeof bytes) == long(sizeof bytes))
+        {
+            random.trust(bytes, sizeof bytes);
+        }
+
+        if (f >= 0)
+        {
+            ::close(f);
+        }
     };
+
     return m_tls.over(std::move(plain), server, why);
 }
 
 std::string MacOSXHost::programFolder()
 {
     char path[PATH_MAX], real[PATH_MAX];
+
     std::uint32_t size = sizeof path;
-    if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, real)) return {};
+    if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, real))
+    {
+        return {};
+    }
+
     const std::string s(real);
     return s.substr(0, s.rfind('/'));
 }
 
-std::string MacOSXHost::distrust(const std::string &folder)
+std::string MacOSXHost::distrust(const std::string& folder)
 {
-    if (geteuid() != 0) return {};
-    for (const std::string &path : {folder, folder + "/config.jsn", folder + "/updraft-client"}) {
-        struct stat s;
-        if (lstat(path.c_str(), &s) != 0) return "Cannot look at " + path;
-        const bool plain = S_ISDIR(s.st_mode) || S_ISREG(s.st_mode);
-        if (!plain || s.st_uid != 0 || (s.st_mode & (S_IWGRP | S_IWOTH))) return "Others can change " + path + ": it must belong to root";
+    if (geteuid() != 0)
+    {
+        return {};
     }
+
+    for (const std::string& path : { folder, folder + "/config.jsn", folder + "/updraft-client" })
+    {
+        struct stat s;
+
+        if (lstat(path.c_str(), &s) != 0)
+        {
+            return "Cannot look at " + path;
+        }
+
+        const bool plain = S_ISDIR(s.st_mode) || S_ISREG(s.st_mode);
+        if (!plain || s.st_uid != 0 || (s.st_mode & (S_IWGRP | S_IWOTH)))
+        {
+            return "Others can change " + path + ": it must belong to root";
+        }
+    }
+
     return {};
 }
 
-std::string MacOSXHost::refusal(const InstallerSpec &spec, const std::string &extension) const
+std::string MacOSXHost::refusal(const InstallerSpec& spec, const std::string& extension) const
 {
     using Type = InstallerSpec::Type;
     const bool package = extension == ".pkg" && spec.type == Type::Pkg;
-    const bool script = (extension == ".sh" || extension == ".bash" || extension == ".zsh" || extension == ".applescript") && spec.type == Type::Custom;
+    const bool script =
+        (extension == ".sh" || extension == ".bash" || extension == ".zsh" || extension == ".applescript") &&
+        spec.type == Type::Custom;
+
     const bool holdsOne = AppInstaller::takes(extension) && spec.type == Type::Custom;
-    if (!package && !script && !holdsOne) return "Only packages (.pkg), applications (.dmg, .sit) and scripts (.sh, .applescript) can be installed here";
-    if (spec.attended) return "Installers that ask questions cannot run here";
+    if (!package && !script && !holdsOne)
+    {
+        return "Only packages (.pkg), applications (.dmg, .sit) and scripts (.sh, .applescript) can be installed here";
+    }
+
+    if (spec.attended)
+    {
+        return "Installers that ask questions cannot run here";
+    }
+
     return !script && !spec.args.empty() ? "Only scripts take arguments here" : std::string();
 }
 
-bool MacOSXHost::checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const
+bool MacOSXHost::checksSigner(const InstallerSpec::Signer& signer, const std::string& extension) const
 {
-    return CodeSign::isTeam(signer.teamId) && (extension == ".pkg" ? CodeSign::readsPackages() : AppInstaller::takes(extension) && CodeSign::readsApplications());
+    return CodeSign::isTeam(signer.teamId) &&
+           (extension == ".pkg" ? CodeSign::readsPackages()
+                                : AppInstaller::takes(extension) && CodeSign::readsApplications());
 }
 
 // What is in an archive is checked by AppInstaller, after it is unpacked and before it is put in place.
-std::string MacOSXHost::signerProblem(const std::string &file, const InstallerSpec::Signer &signer)
+std::string MacOSXHost::signerProblem(const std::string& file, const InstallerSpec::Signer& signer)
 {
     return legacy::Paths::extension(file) == ".pkg" ? CodeSign::package(file, signer.teamId) : std::string();
 }
 
-std::vector<std::string> MacOSXHost::commandLine(const RunRequest &request)
+std::vector<std::string> MacOSXHost::commandLine(const RunRequest& request)
 {
     const std::string extension = legacy::Paths::extension(request.file);
-    if (extension == ".pkg") return packageLine(request.file);
+
+    if (extension == ".pkg")
+    {
+        return packageLine(request.file);
+    }
+
     // As the agent runs them: without anybody's own settings.
-    std::vector<std::string> line{"/usr/bin/osascript"};
-    if (extension == ".sh") line = {"/bin/sh"};
-    if (extension == ".bash") line = {"/bin/bash", "--noprofile", "--norc"};
-    if (extension == ".zsh") line = {"/bin/zsh", "-f"};
+    std::vector<std::string> line{ "/usr/bin/osascript" };
+
+    if (extension == ".sh")
+    {
+        line = { "/bin/sh" };
+    }
+
+    if (extension == ".bash")
+    {
+        line = { "/bin/bash", "--noprofile", "--norc" };
+    }
+
+    if (extension == ".zsh")
+    {
+        line = { "/bin/zsh", "-f" };
+    }
+
     line.push_back(request.file);
     line.insert(line.end(), request.args.begin(), request.args.end());
     return line;
 }
 
 // The child, after fork: nothing of ours stays open, and it leads a group of its own, so a time limit ends all of it.
-void MacOSXHost::become(char *const *argv, const char *folder, int output)
+void MacOSXHost::become(char* const* argv, const char* folder, int output)
 {
     static char path[] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin", home[] = "HOME=/var/root", lang[] = "LANG=en_US.UTF-8";
-    static char *const environment[] = {path, home, lang, nullptr};
+    static char* const environment[] = { path, home, lang, nullptr };
     setsid();
+
     const int nothing = ::open("/dev/null", O_RDWR);
-    for (int fd = 0; fd < 3; ++fd) dup2(fd > 0 && output >= 0 ? output : nothing, fd);
-    for (int fd = getdtablesize() - 1; fd > 2; --fd) close(fd);
-    if (chdir(folder) == 0) execve(argv[0], argv, environment);
+    for (int fd = 0; fd < 3; ++fd)
+    {
+        dup2(fd > 0 && output >= 0 ? output : nothing, fd);
+    }
+
+    for (int fd = getdtablesize() - 1; fd > 2; --fd)
+    {
+        close(fd);
+    }
+
+    if (chdir(folder) == 0)
+    {
+        execve(argv[0], argv, environment);
+    }
+
     _exit(kCannotStart);
 }
 
-RunResult MacOSXHost::run(const RunRequest &request)
+RunResult MacOSXHost::run(const RunRequest& request)
 {
-    if (AppInstaller::takes(legacy::Paths::extension(request.file))) return AppInstaller(*this, request).install();
+    if (AppInstaller::takes(legacy::Paths::extension(request.file)))
+    {
+        return AppInstaller(*this, request).install();
+    }
+
     return execute(commandLine(request), request.folder, request.timeoutSeconds, request.output);
 }
 
-RunResult MacOSXHost::runInstalled(const RunRequest &request)
+RunResult MacOSXHost::runInstalled(const RunRequest& request)
 {
-    std::vector<std::string> line{request.file};
+    std::vector<std::string> line{ request.file };
     line.insert(line.end(), request.args.begin(), request.args.end());
-    if (!request.attended) return execute(line, request.start(), request.timeoutSeconds);
-    if (access(request.file.c_str(), X_OK) != 0) return {RunResult::End::NotStarted, -1, request.file + " is not on this Mac"};
-    line.insert(line.begin(), {"/bin/sh", "-c", "\"$0\" \"$@\" &"});   // goes on without us
+
+    if (!request.attended)
+    {
+        return execute(line, request.start(), request.timeoutSeconds);
+    }
+
+    if (access(request.file.c_str(), X_OK) != 0)
+    {
+        return { RunResult::End::NotStarted, -1, request.file + " is not on this Mac" };
+    }
+
+    line.insert(line.begin(), { "/bin/sh", "-c", "\"$0\" \"$@\" &" }); // goes on without us
     const RunResult r = execute(line, request.start(), request.timeoutSeconds);
-    return r.end == RunResult::End::Exited && r.exitCode == 0 ? RunResult{RunResult::End::Unknown, -1, {}} : r;
+    return r.end == RunResult::End::Exited && r.exitCode == 0 ? RunResult{ RunResult::End::Unknown, -1, {} } : r;
 }
 
-bool MacOSXHost::replaces(const std::string &extension) const { return AppInstaller::takes(extension); }
+bool MacOSXHost::replaces(const std::string& extension) const
+{
+    return AppInstaller::takes(extension);
+}
 
 // Only to say which one it is: SystemWeb hands the whole of these settings to the system.
 legacy::ProxySettings MacOSXHost::proxies() const
 {
     legacy::ProxySettings found;
     const CFDictionaryRef all = SCDynamicStoreCopyProxies(nullptr);
-    if (!all) return found;
-    const auto number = [all](CFStringRef key) {
+
+    if (!all)
+    {
+        return found;
+    }
+
+    const auto number = [all](CFStringRef key)
+    {
         int n = 0;
-        const void *v = CFDictionaryGetValue(all, key);
-        return v && CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberIntType, &n) ? n : 0;
+        const void* v = CFDictionaryGetValue(all, key);
+        return v && CFGetTypeID(v) == CFNumberGetTypeID() &&
+                       CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberIntType, &n)
+                   ? n
+                   : 0;
     };
-    const auto text = [](const void *v) {
+
+    const auto text = [](const void* v)
+    {
         char s[256] = {};
-        return v && CFGetTypeID(v) == CFStringGetTypeID() && CFStringGetCString(static_cast<CFStringRef>(v), s, sizeof s, kCFStringEncodingUTF8) ? std::string(s) : std::string();
+        return v && CFGetTypeID(v) == CFStringGetTypeID() &&
+                       CFStringGetCString(static_cast<CFStringRef>(v), s, sizeof s, kCFStringEncodingUTF8)
+                   ? std::string(s)
+                   : std::string();
     };
+
     const std::string server = text(CFDictionaryGetValue(all, kSCPropNetProxiesHTTPProxy));
-    if (number(kSCPropNetProxiesHTTPEnable) && !server.empty()) found = legacy::ProxySettings::fromWindows(server + ":" + std::to_string(number(kSCPropNetProxiesHTTPPort)), "");
-    const void *list = CFDictionaryGetValue(all, kSCPropNetProxiesExceptionsList);
-    const CFArrayRef exceptions = list && CFGetTypeID(list) == CFArrayGetTypeID() ? static_cast<CFArrayRef>(list) : nullptr;
-    for (CFIndex i = 0; exceptions && i < CFArrayGetCount(exceptions); ++i) found.exceptions.push_back(text(CFArrayGetValueAtIndex(exceptions, i)));
+    if (number(kSCPropNetProxiesHTTPEnable) && !server.empty())
+    {
+        found =
+            legacy::ProxySettings::fromWindows(server + ":" + std::to_string(number(kSCPropNetProxiesHTTPPort)), "");
+    }
+
+    const void* list = CFDictionaryGetValue(all, kSCPropNetProxiesExceptionsList);
+    const CFArrayRef exceptions =
+        list && CFGetTypeID(list) == CFArrayGetTypeID() ? static_cast<CFArrayRef>(list) : nullptr;
+    for (CFIndex i = 0; exceptions && i < CFArrayGetCount(exceptions); ++i)
+    {
+        found.exceptions.push_back(text(CFArrayGetValueAtIndex(exceptions, i)));
+    }
+
     found.simpleNames = number(kSCPropNetProxiesExcludeSimpleHostnames) != 0;
     CFRelease(all);
     return found;
 }
 
-RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds, const std::string &output)
+RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string& folder, int timeoutSeconds,
+                              const std::string& output)
 {
-    if (access(line[0].c_str(), X_OK) != 0) return {RunResult::End::NotStarted, -1, line[0] + " is not on this Mac"};
-    std::vector<char *> argv;
-    for (std::string &a : line) argv.push_back(a.data());
+    if (access(line[0].c_str(), X_OK) != 0)
+    {
+        return { RunResult::End::NotStarted, -1, line[0] + " is not on this Mac" };
+    }
+
+    std::vector<char*> argv;
+
+    for (std::string& a : line)
+    {
+        argv.push_back(a.data());
+    }
+
     argv.push_back(nullptr);
     const int out = output.empty() ? -1 : ::open(output.c_str(), O_WRONLY | O_TRUNC | O_APPEND);
     const pid_t child = fork();
-    if (child == 0) become(argv.data(), folder.c_str(), out);
-    if (out >= 0) close(out);
-    if (child < 0) return {RunResult::End::NotStarted, -1, std::string("Could not be started: ") + std::strerror(errno)};
+
+    if (child == 0)
+    {
+        become(argv.data(), folder.c_str(), out);
+    }
+
+    if (out >= 0)
+    {
+        close(out);
+    }
+
+    if (child < 0)
+    {
+        return { RunResult::End::NotStarted, -1, std::string("Could not be started: ") + std::strerror(errno) };
+    }
+
     return wait(child, timeoutSeconds);
 }
 
 RunResult MacOSXHost::wait(int child, int seconds)
 {
     constexpr useconds_t kStep = 100 * 1000;
-    constexpr int kGrace = 50;   // steps between asking it to end and ending it
+    constexpr int kGrace = 50; // steps between asking it to end and ending it
     const std::int64_t steps = std::int64_t(seconds) * 1000000 / kStep;
     int status = 0;
-    for (std::int64_t i = 0; i < steps + kGrace; ++i) {
+
+    for (std::int64_t i = 0; i < steps + kGrace; ++i)
+    {
         const pid_t ended = waitpid(child, &status, WNOHANG);
-        if (ended == child && i > steps) break;
-        if (ended == child) {
-            if (WIFEXITED(status) && WEXITSTATUS(status) != kCannotStart) return {RunResult::End::Exited, WEXITSTATUS(status), {}};
-            return {RunResult::End::NotStarted, -1, WIFSIGNALED(status) ? "Stopped by signal " + std::to_string(WTERMSIG(status)) : "Could not be started"};
+
+        if (ended == child && i > steps)
+        {
+            break;
         }
-        if (i == steps) kill(-child, SIGTERM);
+
+        if (ended == child)
+        {
+            if (WIFEXITED(status) && WEXITSTATUS(status) != kCannotStart)
+            {
+                return { RunResult::End::Exited, WEXITSTATUS(status), {} };
+            }
+
+            return
+            {
+                RunResult::End::NotStarted, -1,
+                WIFSIGNALED(status) ? "Stopped by signal " + std::to_string(WTERMSIG(status))
+                                    : "Could not be started"
+            };
+        }
+
+        if (i == steps)
+        {
+            kill(-child, SIGTERM);
+        }
+
         usleep(kStep);
     }
-    kill(-child, SIGKILL);   // whatever is left of its group
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
-    return {RunResult::End::TimedOut, -1, {}};
+
+    kill(-child, SIGKILL); // whatever is left of its group
+
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+    {
+    }
+
+    return { RunResult::End::TimedOut, -1, {} };
 }
 
 } // namespace updraft::macosx

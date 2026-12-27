@@ -9,7 +9,7 @@ using App = QApplication;
 using App = QCoreApplication;
 #endif
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     App app(argc, argv);
     updraft::test::QtPump::install();

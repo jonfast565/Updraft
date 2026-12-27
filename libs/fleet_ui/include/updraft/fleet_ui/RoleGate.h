@@ -5,17 +5,27 @@
 #include <QObject>
 #include <optional>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // What the role of whoever is signed in allows, and why not. It is a courtesy: the server refuses the request whatever the
 // console shows.
-class UPDRAFT_FLEET_UI_EXPORT RoleGate : public QObject {
+class UPDRAFT_FLEET_UI_EXPORT RoleGate : public QObject
+{
     Q_OBJECT
 public:
-    explicit RoleGate(QObject *parent = nullptr) : QObject(parent) {}
-    void setSession(const std::optional<fleet_client::Session> &session) { m_session = session; }   // nullopt: not known yet, nothing is held back
-    bool may(const char *role) const { return !m_session || m_session->may(role); }
-    QString why(const char *role) const;
+    explicit RoleGate(QObject* parent = nullptr)
+        : QObject(parent)
+    {}
+
+    void setSession(const std::optional<fleet_client::Session>& session)
+    {
+        m_session = session;
+    } // nullopt: not known yet, nothing is held back
+
+    bool may(const char* role) const { return !m_session || m_session->may(role); }
+
+    QString why(const char* role) const;
 
 private:
     std::optional<fleet_client::Session> m_session;

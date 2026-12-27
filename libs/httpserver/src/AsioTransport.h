@@ -1,11 +1,13 @@
 #pragma once
 #include "updraft/httpserver/Transport.h"
 
-namespace updraft::http {
+namespace updraft::http
+{
 
-class AsioTransport {
+class AsioTransport
+{
 public:
-    static std::unique_ptr<Transport> make(const HttpServer::Options &o, const HttpServer::Handler &h);
+    static std::unique_ptr<Transport> make(const HttpServer::Options& o, const HttpServer::Handler& h);
 };
 
 } // namespace updraft::http

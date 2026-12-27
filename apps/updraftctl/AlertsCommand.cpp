@@ -11,56 +11,158 @@
 using updraft::base::CommandLine;
 using updraft::base::Json;
 
-namespace {
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
-const char *const kText = "usage: updraftctl fleet alerts --server URL [--token-file FILE] [--acknowledge NUMBER ... | --acknowledge-all] [--json]\n";
-
-int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
-int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
-
-void print(const Json &a)
+namespace
 {
-    std::cout << a["id"].asInt() << "  " << a["name"].asString() << ": " << a["title"].asString() << "  since " << a["since"].asString();
-    if (!a["evidence"].asString().empty()) std::cout << "  (" << a["evidence"].asString() << ")";
-    if (!a["acknowledged"].asString().empty()) std::cout << "  seen by " << a["acknowledged_by"].asString();
-    if (a["silenced"].asBool()) std::cout << "  silenced";
+
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+const char* const kText =
+    "usage: updraftctl fleet alerts --server URL [--token-file FILE] [--acknowledge NUMBER ... | --acknowledge-all] [--json]\n";
+
+int bad(const std::string& why)
+{
+    std::cerr << "error: " << why << "\n" << kText;
+    return kUsage;
+}
+
+int fail(const std::string& why)
+{
+    std::cerr << "error: " << why << "\n";
+    return kFail;
+}
+
+void print(const Json& a)
+{
+    std::cout << a["id"].asInt() << "  " << a["name"].asString() << ": " << a["title"].asString() << "  since "
+              << a["since"].asString();
+
+    if (!a["evidence"].asString().empty())
+    {
+        std::cout << "  (" << a["evidence"].asString() << ")";
+    }
+
+    if (!a["acknowledged"].asString().empty())
+    {
+        std::cout << "  seen by " << a["acknowledged_by"].asString();
+    }
+
+    if (a["silenced"].asBool())
+    {
+        std::cout << "  silenced";
+    }
+
     std::cout << "\n";
 }
+
 } // namespace
 
-int AlertsCommand::run(const std::vector<std::string> &args)
+int AlertsCommand::run(const std::vector<std::string>& args)
 {
     CommandLine p("updraftctl fleet alerts", "The open alerts of the fleet server, the newest first");
-    p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"acknowledge", "number", "Say that you have seen this alert (repeatable)", "", {}, true})
-        .add({"acknowledge-all", "", "The same for all that are open", ""})
-        .add({"json", "", "Print the server's answer", ""});
+    p.add({ "server", "url", "Fleet server base URL", "" })
+        .add(
+            {
+                "token-file", "file",
+                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
+                ""
+            })
+        .add({ "acknowledge", "number", "Say that you have seen this alert (repeatable)", "", {}, true })
+        .add({ "acknowledge-all", "", "The same for all that are open", "" })
+        .add({ "json", "", "Print the server's answer", "" });
     std::string why;
-    if (!p.parse(args, &why)) return bad(why);
-    if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return kOk; }
+
+    if (!p.parse(args, &why))
+    {
+        return bad(why);
+    }
+
+    if (p.helpRequested())
+    {
+        std::cout << kText << "\n" << p.helpText();
+        return kOk;
+    }
+
     FleetProfile::fill(&p);
-    if (!p.isSet("server")) return bad("--server is needed");
-    if (p.isSet("acknowledge") && p.isSet("acknowledge-all")) return bad("--acknowledge or --acknowledge-all, not both");
+
+    if (!p.isSet("server"))
+    {
+        return bad("--server is needed");
+    }
+
+    if (p.isSet("acknowledge") && p.isSet("acknowledge-all"))
+    {
+        return bad("--acknowledge or --acknowledge-all, not both");
+    }
+
     Json ids = Json::Array{};
-    for (const std::string &n : p.values("acknowledge")) {
+
+    for (const std::string& n : p.values("acknowledge"))
+    {
         std::int64_t id = 0;
-        if (!updraft::base::Text::toInt64(n, &id) || id < 1) return bad("\"" + n + "\" is not the number of an alert");
+
+        if (!updraft::base::Text::toInt64(n, &id) || id < 1)
+        {
+            return bad("\"" + n + "\" is not the number of an alert");
+        }
+
         ids.push(id);
     }
+
     const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
-    const auto all = p.isSet("acknowledge") ? std::optional(Json()) : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);
-    if (!all) return fail(why);
-    if (p.isSet("acknowledge-all")) for (const Json &a : (*all)["alerts"].array()) if (a["acknowledged"].asString().empty()) ids.push(a["id"].asInt());
-    if (ids.size() > 0) {
-        const auto r = FleetCommand::call(server, token, "POST", "/admin/alerts/acknowledge", Json().set("alerts", ids).dump(), &why);
-        if (!r) return fail(why);
+    const auto all = p.isSet("acknowledge") ? std::optional(Json())
+                                            : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);
+
+    if (!all)
+    {
+        return fail(why);
+    }
+
+    if (p.isSet("acknowledge-all"))
+    {
+        for (const Json& a : (*all)["alerts"].array())
+        {
+            if (a["acknowledged"].asString().empty())
+            {
+                ids.push(a["id"].asInt());
+            }
+        }
+    }
+
+    if (ids.size() > 0)
+    {
+        const auto r = FleetCommand::call(server, token, "POST", "/admin/alerts/acknowledge",
+                                          Json().set("alerts", ids).dump(), &why);
+
+        if (!r)
+        {
+            return fail(why);
+        }
+
         std::cout << "acknowledged " << (*r)["acknowledged"].asInt() << " of " << ids.size() << "\n";
         return (*r)["acknowledged"].asInt() > 0 ? kOk : kFail;
     }
-    if (p.isSet("json")) { std::cout << all->dump() << "\n"; return kOk; }
-    for (const Json &a : (*all)["alerts"].array()) print(a);
-    if ((*all)["alerts"].size() == 0) std::cout << ((*all)["on"].asBool() ? "no open alerts\n" : "no open alerts: the server raises none (Settings, Alerts in the console)\n");
-    if ((*all)["stuck"].asBool()) std::cerr << "warning: the server can't send its alerts\n";
+
+    if (p.isSet("json"))
+    {
+        std::cout << all->dump() << "\n";
+        return kOk;
+    }
+
+    for (const Json& a : (*all)["alerts"].array())
+    {
+        print(a);
+    }
+
+    if ((*all)["alerts"].size() == 0)
+    {
+        std::cout << ((*all)["on"].asBool()
+                          ? "no open alerts\n"
+                          : "no open alerts: the server raises none (Settings, Alerts in the console)\n");
+    }
+
+    if ((*all)["stuck"].asBool())
+    {
+        std::cerr << "warning: the server can't send its alerts\n";
+    }
+
     return kOk;
 }

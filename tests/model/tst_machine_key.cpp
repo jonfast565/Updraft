@@ -8,13 +8,25 @@ using namespace updraft;
 using base::Crypto;
 using base::Text;
 
-namespace {
+namespace
+{
+
 const std::string kMachine(32, 'a'), kOther(32, 'b'), kRun(16, '1'), kRealm = "realm-1";
-std::string secret() { return Crypto::generateKeyPair().secretKey; }
-std::string pub(const std::string &s) { return s.substr(32); }
+
+std::string secret()
+{
+    return Crypto::generateKeyPair().secretKey;
 }
 
-class TstMachineKey {
+std::string pub(const std::string& s)
+{
+    return s.substr(32);
+}
+
+}
+
+class TstMachineKey
+{
 public:
     void aCodeIsReadAsItWasWritten()
     {
@@ -23,18 +35,31 @@ public:
         const auto code = EnrolCode::from(open, alex);
         REQUIRE(code);
         const std::string text = code->text();
-        for (const std::string &typed : {text, Text::lower(text), Text::replaceAll(text, "-", " ")}) {
+
+        for (const std::string& typed : { text, Text::lower(text), Text::replaceAll(text, "-", " ") })
+        {
             const auto read = EnrolCode::parse(typed, &why);
             REQUIRE_MESSAGE(read, why);
             REQUIRE((read->open() == open && read->secret() == code->secret()));
         }
-        for (std::size_t i = 0; i < text.size(); ++i) {                    // one wrong letter anywhere
-            if (text[i] == '-') continue;
+
+        for (std::size_t i = 0; i < text.size(); ++i)
+        { // one wrong letter anywhere
+            if (text[i] == '-')
+            {
+                continue;
+            }
+
             std::string slip = text;
             slip[i] = slip[i] == 'A' ? 'B' : 'A';
             REQUIRE_MESSAGE(!EnrolCode::parse(slip, &why), slip);
         }
-        for (const std::string &bad : {std::string(), text.substr(0, 20), text + "AAAAA", std::string(5000, 'A')}) REQUIRE(!EnrolCode::parse(bad, &why));
+
+        for (const std::string& bad : { std::string(), text.substr(0, 20), text + "AAAAA", std::string(5000, 'A') })
+        {
+            REQUIRE(!EnrolCode::parse(bad, &why));
+        }
+
         REQUIRE((!EnrolCode::from("short", alex) && !EnrolCode::from(open, "short")));
     }
 
@@ -54,14 +79,16 @@ public:
         REQUIRE(sent.dump().find(Crypto::toBase64(code->secret())) == std::string::npos);
 
         const base::TimePoint made = base::Time::now();
-        REQUIRE((MachineKey::beforeOpens(made, made + std::chrono::hours(24 * 31)) && !MachineKey::beforeOpens(made, made + std::chrono::hours(24 * 31 + 1))));
+        REQUIRE((MachineKey::beforeOpens(made, made + std::chrono::hours(24 * 31)) &&
+                 !MachineKey::beforeOpens(made, made + std::chrono::hours(24 * 31 + 1))));
     }
 
     void aKeyPutInItsPlaceIsFoundOut()
     {
         const std::string alex = secret(), sam = secret(), own = secret(), servers = secret();
         const auto code = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), alex);
-        const std::string check = EnrolCode::check(code.secret(), kMachine, pub(own)), again = EnrolCode::secretFor(code.hash(), alex);
+        const std::string check = EnrolCode::check(code.secret(), kMachine, pub(own)),
+                          again = EnrolCode::secretFor(code.hash(), alex);
         UPDRAFT_COMPARE(again, code.secret());
         REQUIRE(EnrolCode::checks(check, again, kMachine, pub(own)));
         REQUIRE(!EnrolCode::checks(check, again, kMachine, pub(servers)));
@@ -69,9 +96,11 @@ public:
         REQUIRE(!EnrolCode::checks(check, EnrolCode::secretFor(code.hash(), sam), kMachine, pub(own)));
         REQUIRE(!EnrolCode::checks(check, "", kMachine, pub(own)));
         // what the server knows does not hold the other half
-        REQUIRE((!Text::contains(code.hash(), Crypto::toHex(code.secret())) && EnrolCode::hashOf(code.open()) == code.hash()));
+        REQUIRE((!Text::contains(code.hash(), Crypto::toHex(code.secret())) &&
+                 EnrolCode::hashOf(code.open()) == code.hash()));
         // the key of a system that can't make one: the same each time, another for each machine
-        REQUIRE((code.keyFor(kMachine).secretKey == code.keyFor(kMachine).secretKey && code.keyFor(kMachine).publicKey != code.keyFor(kOther).publicKey));
+        REQUIRE((code.keyFor(kMachine).secretKey == code.keyFor(kMachine).secretKey &&
+                 code.keyFor(kMachine).publicKey != code.keyFor(kOther).publicKey));
         REQUIRE(MachineKey::parse(MachineKey::make(kMachine, code.keyFor(kMachine).secretKey), nullptr));
     }
 
@@ -80,24 +109,45 @@ public:
         std::vector<std::string> keys;
         std::vector<MachineKey> chain;
         std::string why;
-        for (int i = 0; i < 4; ++i) {
+
+        for (int i = 0; i < 4; ++i)
+        {
             keys.push_back(secret());
-            const auto m = MachineKey::parse(MachineKey::make(kMachine, keys[i], i ? keys[i - 1] : std::string()), &why);
+            const auto m =
+                MachineKey::parse(MachineKey::make(kMachine, keys[i], i ? keys[i - 1] : std::string()), &why);
             REQUIRE_MESSAGE(m, why);
             chain.push_back(*m);
         }
-        for (int from = 0; from < 4; ++from) UPDRAFT_COMPARE(MachineKey::latest(pub(keys[from]), kMachine, chain), pub(keys[3]));
+
+        for (int from = 0; from < 4; ++from)
+        {
+            UPDRAFT_COMPARE(MachineKey::latest(pub(keys[from]), kMachine, chain), pub(keys[3]));
+        }
+
         UPDRAFT_COMPARE(MachineKey::latest(pub(keys[0]), kOther, chain), pub(keys[0]));
         const std::string thief = secret();
         auto cut = chain;
-        cut.erase(cut.begin() + 1);                                        // a link is missing: no further than that
+        cut.erase(cut.begin() + 1); // a link is missing: no further than that
         cut.push_back(*MachineKey::parse(MachineKey::make(kMachine, thief), &why));
         UPDRAFT_COMPARE(MachineKey::latest(pub(keys[0]), kMachine, cut), pub(keys[0]));
         REQUIRE((MachineKey::make(kMachine, "short").empty() && MachineKey::make(kMachine, thief, "short").empty()));
         // signed by the key before, but not by the one it names
-        const std::string statement = base::Json().set("machine", kMachine).set("key", Crypto::toBase64(pub(thief))).dump();
-        const Signatures by{{*Signature::make(DocumentKind::Machine, statement, keys[3])}};
-        REQUIRE(!MachineKey::parse(base::Json().set("format", 1).set("statement", Crypto::toBase64(statement)).set("signatures", by.toJson()).dump(), &why));
+        const std::string statement =
+            base::Json().set("machine", kMachine).set("key", Crypto::toBase64(pub(thief))).dump();
+
+        const Signatures by
+        {
+            {
+                *Signature::make(DocumentKind::Machine, statement, keys[3])
+            }
+        };
+
+        REQUIRE(!MachineKey::parse(base::Json()
+                                       .set("format", 1)
+                                       .set("statement", Crypto::toBase64(statement))
+                                       .set("signatures", by.toJson())
+                                       .dump(),
+                                   &why));
         REQUIRE(Text::contains(why, "not signed with the key it names"));
     }
 
@@ -108,7 +158,14 @@ public:
         p.machine = kMachine;
         p.run = kRun;
         p.counter = 1766534400000;
-        const MachineProof::Request r{"POST", "/v1/report", "{}"};
+
+        const MachineProof::Request r
+        {
+            "POST",
+            "/v1/report",
+            "{}"
+        };
+
         const std::string header = p.header(r, kRealm, own);
         const auto read = MachineProof::parse(header);
         REQUIRE(read);
@@ -116,16 +173,43 @@ public:
         REQUIRE(read->by(pub(own), r, kRealm));
         REQUIRE(!read->by(pub(secret()), r, kRealm));
         REQUIRE(!read->by(pub(own), r, "realm-2"));
-        REQUIRE(read->by(pub(own), {"POST", "/behind/a/proxy/v1/report", "{}"}, kRealm));
-        for (const MachineProof::Request &other : {MachineProof::Request{"GET", r.path, r.body}, {r.method, "/v1/live", r.body}, {r.method, r.path, "{} "}})
+        REQUIRE(read->by(pub(own), { "POST", "/behind/a/proxy/v1/report", "{}" }, kRealm));
+
+        for (const MachineProof::Request& other :
+        {
+            MachineProof::Request
+            {
+                "GET",
+                r.path,
+                r.body
+            },
+            { r.method, "/v1/live", r.body },
+            { r.method, r.path, "{} " }
+        })
+        {
             REQUIRE(!read->by(pub(own), other, kRealm));
-        for (const std::string &other : {Text::replaceAll(header, kMachine, kOther), Text::replaceAll(header, kRun, std::string(16, '2')), Text::replaceAll(header, "1766534400000", "1766534400001")}) {
+        }
+
+        for (const std::string& other :
+             {
+                 Text::replaceAll(header, kMachine, kOther), Text::replaceAll(header, kRun, std::string(16, '2')),
+                 Text::replaceAll(header, "1766534400000", "1766534400001")
+             })
+        {
             const auto o = MachineProof::parse(other);
             REQUIRE((o && !o->by(pub(own), r, kRealm)));
         }
-        for (const std::string &bad : {std::string(), std::string("Bearer x"), header + ".x", header.substr(0, header.size() - 4), Text::replaceAll(header, "1766534400000", "01"),
-                                       Text::replaceAll(header, "1766534400000", "-1"), Text::replaceAll(header, "1766534400000", "9999999999999999")})
+
+        for (const std::string& bad :
+             {
+                 std::string(), std::string("Bearer x"), header + ".x", header.substr(0, header.size() - 4),
+                 Text::replaceAll(header, "1766534400000", "01"), Text::replaceAll(header, "1766534400000", "-1"),
+                 Text::replaceAll(header, "1766534400000", "9999999999999999")
+             })
+        {
             REQUIRE_MESSAGE(!MachineProof::parse(bad), bad);
+        }
+
         // a statement can't pass as a proof, nor the other way round: the kinds differ
         REQUIRE(Signature::kindName(DocumentKind::Proof) != Signature::kindName(DocumentKind::Machine));
     }

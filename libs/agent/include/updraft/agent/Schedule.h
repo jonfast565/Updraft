@@ -5,7 +5,8 @@
 #include <optional>
 #include <string>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 // MaintenanceWindow and InstallSchedule live in the model library (a policy uses them too).
 using updraft::InstallSchedule;
@@ -13,15 +14,20 @@ using updraft::MaintenanceWindow;
 
 // An explicit proxy from the agent config: "http://host:3128", "https://host:8443" (HTTP CONNECT) or
 // "socks5://host:1080"; credentials may be embedded (percent-encoded).
-class UPDRAFT_AGENT_EXPORT ProxySpec {
+class UPDRAFT_AGENT_EXPORT ProxySpec
+{
 public:
-    enum class Type { Http, Socks5 };
-    static std::optional<ProxySpec> parse(const std::string &url, std::string *error);
+    enum class Type
+    {
+        Http,
+        Socks5
+    };
+    static std::optional<ProxySpec> parse(const std::string& url, std::string* error);
 
     Type type = Type::Http;
     std::string host;
     int port = 0;
-    std::string user, password;   // decoded; secrets, never logged
+    std::string user, password; // decoded; secrets, never logged
 };
 
 } // namespace updraft::agent

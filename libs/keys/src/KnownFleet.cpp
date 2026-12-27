@@ -1,58 +1,126 @@
 #include "updraft/keys/KnownFleet.h"
 
-
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/model/RootChain.h"
 
-namespace updraft::keys {
+namespace updraft::keys
+{
 
 using base::Fs;
 using base::Json;
 using certs::Certificate;
 
-namespace {
+namespace
+{
+
 constexpr std::size_t kMaxFile = 2 * TrustFile::kMaxBytes;
-std::unique_ptr<KnownFleet> &current()
+
+std::unique_ptr<KnownFleet>& current()
 {
     static std::unique_ptr<KnownFleet> fleet = std::make_unique<KnownFleet>(std::string());
     return fleet;
 }
+
 } // namespace
 
-KnownFleet::KnownFleet(std::string file) : m_file(std::move(file)) { load(); }
+KnownFleet::KnownFleet(std::string file)
+    : m_file(std::move(file))
+{
+    load();
+}
 
-KnownFleet &KnownFleet::shared() { return *current(); }
-void KnownFleet::use(std::unique_ptr<KnownFleet> fleet) { current() = std::move(fleet); }
-std::string KnownFleet::systemFile() { return base::AppPaths::userDataHome() + "/updraft-fleet/fleet.json"; }
-void KnownFleet::useSystem() { use(std::make_unique<KnownFleet>(systemFile())); }
+KnownFleet& KnownFleet::shared()
+{
+    return *current();
+}
+
+void KnownFleet::use(std::unique_ptr<KnownFleet> fleet)
+{
+    current() = std::move(fleet);
+}
+
+std::string KnownFleet::systemFile()
+{
+    return base::AppPaths::userDataHome() + "/updraft-fleet/fleet.json";
+}
+
+void KnownFleet::useSystem()
+{
+    use(std::make_unique<KnownFleet>(systemFile()));
+}
 
 void KnownFleet::load()
 {
-    if (m_file.empty() || !Fs::existsAny(m_file)) return;
+    if (m_file.empty() || !Fs::existsAny(m_file))
+    {
+        return;
+    }
+
     std::string why = "it is damaged";
     const auto bytes = Fs::readFile(m_file, kMaxFile, &why);
     const auto o = bytes ? Json::parse(*bytes) : std::nullopt;
     auto root = o ? Certificate::parseRootText((*o)["root_certificate"].asString(), &why) : std::nullopt;
-    if (!root) { m_problem = "The fleet's root certificate can't be read (" + why + "): " + m_file; return; }
+
+    if (!root)
+    {
+        m_problem = "The fleet's root certificate can't be read (" + why + "): " + m_file;
+        return;
+    }
+
     m_trust = Certificate::trustIn(*root);
     m_trust.restore((*o)["trust"].asString());
-    if (!m_trust.problem().empty()) { m_problem = m_trust.problem() + ": " + m_file; m_trust = {}; return; }
-    for (const Json &one : (*o)["later_roots"].array())
-        if (auto c = Certificate::parseRootText(one.asString(), nullptr)) m_later.push_back(std::move(*c));
+
+    if (!m_trust.problem().empty())
+    {
+        m_problem = m_trust.problem() + ": " + m_file;
+        m_trust = {};
+        return;
+    }
+
+    for (const Json& one : (*o)["later_roots"].array())
+    {
+        if (auto c = Certificate::parseRootText(one.asString(), nullptr))
+        {
+            m_later.push_back(std::move(*c));
+        }
+    }
+
     m_root = std::move(root);
 }
 
-bool KnownFleet::save(const Certificate &root, const std::vector<Certificate> &later, const Trust &trust, std::string *why) const
+bool KnownFleet::save(const Certificate& root, const std::vector<Certificate>& later, const Trust& trust,
+                      std::string* why) const
 {
-    if (m_file.empty()) return true;
+    if (m_file.empty())
+    {
+        return true;
+    }
+
     Json list = Json::Array{};
-    for (const Certificate &c : later) list.push(c.text());
-    const std::string text = Json().set("root_certificate", root.text()).set("later_roots", list).set("trust", trust.toJson()).dump(2) + "\n";
+
+    for (const Certificate& c : later)
+    {
+        list.push(c.text());
+    }
+
+    const std::string text =
+        Json().set("root_certificate", root.text()).set("later_roots", list).set("trust", trust.toJson()).dump(2) +
+        "\n";
     std::string reason;
-    if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) && Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason)) return true;
-    if (why) *why = "What is known of the fleet can't be saved: " + reason;
+
+    if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) &&
+        Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason))
+    {
+        return true;
+    }
+
+    if (why)
+    {
+        *why = "What is known of the fleet can't be saved: " + reason;
+    }
+
     return false;
 }
 
@@ -72,16 +140,31 @@ std::vector<Certificate> KnownFleet::roots() const
 {
     const std::lock_guard lock(m_mutex);
     std::vector<Certificate> all = m_later;
-    if (m_root) all.insert(all.begin(), *m_root);
+
+    if (m_root)
+    {
+        all.insert(all.begin(), *m_root);
+    }
+
     return all;
 }
 
-bool KnownFleet::setRoot(const Certificate &root, std::string *why)
+bool KnownFleet::setRoot(const Certificate& root, std::string* why)
 {
     const std::lock_guard lock(m_mutex);
-    if (m_root && (m_root->der() == root.der() || m_trust.movedTo() == root.der())) return true;
+
+    if (m_root && (m_root->der() == root.der() || m_trust.movedTo() == root.der()))
+    {
+        return true;
+    }
+
     Trust fresh = Certificate::trustIn(root);
-    if (!save(root, {}, fresh, why)) return false;
+
+    if (!save(root, {}, fresh, why))
+    {
+        return false;
+    }
+
     m_later.clear();
     m_root = root;
     m_trust = std::move(fresh);
@@ -95,21 +178,52 @@ Trust KnownFleet::trust() const
     return m_trust;
 }
 
-Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::string *why, std::string_view roots)
+Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::string* why, std::string_view roots)
 {
     const std::lock_guard lock(m_mutex);
-    if (!m_root) { if (why) *why = m_problem.empty() ? "This computer doesn't know the fleet's root certificate." : m_problem; return Trust::Taken::Refused; }
+
+    if (!m_root)
+    {
+        if (why)
+        {
+            *why = m_problem.empty() ? "This computer doesn't know the fleet's root certificate." : m_problem;
+        }
+
+        return Trust::Taken::Refused;
+    }
+
     Trust next = m_trust;
     const auto taken = next.take(json, sig, why, roots);
-    if (taken != Trust::Taken::Changed) return taken;
+
+    if (taken != Trust::Taken::Changed)
+    {
+        return taken;
+    }
+
     std::vector<Certificate> later = m_later;
+
     if (next.movedTo() != m_trust.movedTo())
-        if (const auto chain = RootChain::parse(roots, nullptr)) {
+    {
+        if (const auto chain = RootChain::parse(roots, nullptr))
+        {
             later.clear();
-            for (const RootChain::Step *s : chain->after(m_root->key()))   // up to the one it moved to, whose signatures were checked just now
-                if (auto c = Certificate::parse(s->certificate, nullptr)) later.push_back(std::move(*c));
+
+            for (const RootChain::Step* s :
+                 chain->after(m_root->key())) // up to the one it moved to, whose signatures were checked just now
+            {
+                if (auto c = Certificate::parse(s->certificate, nullptr))
+                {
+                    later.push_back(std::move(*c));
+                }
+            }
         }
-    if (!save(*m_root, later, next, why)) return Trust::Taken::Refused;
+    }
+
+    if (!save(*m_root, later, next, why))
+    {
+        return Trust::Taken::Refused;
+    }
+
     m_later = std::move(later);
     m_trust = std::move(next);
     return taken;
@@ -118,11 +232,11 @@ Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::
 std::optional<Account> KnownFleet::holder(std::string_view publicKey) const
 {
     const std::lock_guard lock(m_mutex);
-    const Account *a = m_trust.file() ? m_trust.file()->holder(KeyFingerprint::of(publicKey)) : nullptr;
+    const Account* a = m_trust.file() ? m_trust.file()->holder(KeyFingerprint::of(publicKey)) : nullptr;
     return a ? std::optional(*a) : std::nullopt;
 }
 
-bool KnownFleet::switchToNewKey(KeyRing &ring, std::string *why) const
+bool KnownFleet::switchToNewKey(KeyRing& ring, std::string* why) const
 {
     why->clear();
     const auto next = ring.next();

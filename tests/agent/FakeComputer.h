@@ -8,17 +8,19 @@
 #include <string>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-struct FakeComputer {
+struct FakeComputer
+{
     using Is = AccountReport::Is;
     using Fixed = AccountReport::Fixed;
     using Op = fleet::AccountChange::Op;
     std::mutex lock;
     std::map<std::string, AccountReport::Account> all;
     std::vector<std::string> did;
-    std::string broken;                                       // what its tools answer
-    std::function<void()> asks;                               // just before anything is changed
+    std::string broken;         // what its tools answer
+    std::function<void()> asks; // just before anything is changed
 
     FakeComputer()
     {
@@ -27,32 +29,77 @@ struct FakeComputer {
         put("anna", Is::Yes, Is::No);
         put("bob", Is::Yes, Is::No);
     }
-    void put(const std::string &name, Is enabled, Is admin, Fixed fixed = Fixed::No) { const std::lock_guard l(lock); all[name] = {name, enabled, admin, {}, fixed}; }
-    Is admin(const std::string &name) { const std::lock_guard l(lock); return all[name].admin; }
-    class System : public AccountSystem {
+
+    void put(const std::string& name, Is enabled, Is admin, Fixed fixed = Fixed::No)
+    {
+        const std::lock_guard l(lock);
+
+        all[name] =
+        {
+            name,
+            enabled,
+            admin,
+            {},
+            fixed
+        };
+    }
+
+    Is admin(const std::string& name)
+    {
+        const std::lock_guard l(lock);
+        return all[name].admin;
+    }
+
+    class System : public AccountSystem
+    {
     public:
-        explicit System(FakeComputer &c) : m_c(c) {}
+        explicit System(FakeComputer& c)
+            : m_c(c)
+        {}
+
         AccountReport read() override
         {
             const std::lock_guard l(m_c.lock);
             AccountReport r;
-            for (const auto &[name, a] : m_c.all) r.add(a);
+
+            for (const auto& [name, a] : m_c.all)
+            {
+                r.add(a);
+            }
+
             return r;
         }
-        std::string apply(const Change &c) override
+
+        std::string apply(const Change& c) override
         {
-            if (m_c.asks) m_c.asks();
+            if (m_c.asks)
+            {
+                m_c.asks();
+            }
+
             const std::lock_guard l(m_c.lock);
             m_c.did.push_back(fleet::AccountChange::opName(c.op) + ' ' + c.name);
-            if (!m_c.broken.empty()) return m_c.broken;
-            auto &a = m_c.all[c.name];
-            if (c.op == Op::Admin || c.op == Op::NoAdmin) a.admin = c.op == Op::Admin ? Is::Yes : Is::No;
-            else a.enabled = c.op == Op::Lock ? Is::No : Is::Yes;
+
+            if (!m_c.broken.empty())
+            {
+                return m_c.broken;
+            }
+
+            auto& a = m_c.all[c.name];
+            if (c.op == Op::Admin || c.op == Op::NoAdmin)
+            {
+                a.admin = c.op == Op::Admin ? Is::Yes : Is::No;
+            }
+            else
+            {
+                a.enabled = c.op == Op::Lock ? Is::No : Is::Yes;
+            }
+
             return {};
         }
 
     private:
-        FakeComputer &m_c;
+        FakeComputer& m_c;
     };
 };
 

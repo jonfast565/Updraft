@@ -6,32 +6,38 @@
 #include <functional>
 #include <string>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 // One install job's log on its way to the fleet server (report.install_logs): an "install_log" record when the job
 // starts and when it ends, and its lines in between as "command_output" chunks under the same log id. A job started by a
 // fleet command uses the command's id, so the console shows the log under that command. Engine thread only.
-class UPDRAFT_AGENT_EXPORT InstallLogStream {
+class UPDRAFT_AGENT_EXPORT InstallLogStream
+{
 public:
-    using Sink = std::function<void(const base::Json &record)>;
-    struct Job {
+    using Sink = std::function<void(const base::Json& record)>;
+
+    struct Job
+    {
         std::string machine, log, product, version, kind;
     };
 
     InstallLogStream(Job job, std::size_t maxOutput, Sink sink);
     void begin();
-    void line(const std::string &text, bool error = false);
-    void tick();                              // sends lines that have waited long enough
-    void end(const std::string &state);       // succeeded | failed | rolledback | held | handed-off
-    void setPaused(bool paused);              // an install_log record saying "paused", then "running" again
-    const std::string &logId() const { return m_job.log; }
-    static std::string newLogId();            // "job-" and 16 hex digits
+    void line(const std::string& text, bool error = false);
+    void tick();                        // sends lines that have waited long enough
+    void end(const std::string& state); // succeeded | failed | rolledback | held | handed-off
+    void setPaused(bool paused);        // an install_log record saying "paused", then "running" again
+
+    const std::string& logId() const { return m_job.log; }
+
+    static std::string newLogId(); // "job-" and 16 hex digits
 
 private:
-    base::Json record(const std::string &state) const;
+    base::Json record(const std::string& state) const;
     Job m_job;
     Sink m_sink;
-    ScriptRunner::Options m_options;   // before m_chunks, which keeps a reference to it
+    ScriptRunner::Options m_options; // before m_chunks, which keeps a reference to it
     OutputChunker m_chunks;
     bool m_ended = false;
 };
