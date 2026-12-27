@@ -58,6 +58,7 @@ public:
     // many it cannot be judged for: those are never listed.
     Json matching(const Json &expr, updraft::base::TimePoint now) const;
     Json machine(const std::string &id, updraft::base::TimePoint now) const;      // null when unknown
+    std::vector<std::string> products(const std::string &id) const;              // the names of what it has or could have, as it said last
     Json history(const std::string &id, const std::string &metric) const;         // {"metric", "points":[{ts,value}]}
 
     Json rules() const;                                                             // {"rules":[...]}

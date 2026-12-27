@@ -26,18 +26,19 @@ WakeLine::WakeLine(io::Scheduler &scheduler, std::unique_ptr<io::HttpClient> htt
                  o.longestRetry = m_settings.longestRetry;
                  return o;
              }(),
-             {m_hooks.fields, [this](const live::Topics &, milliseconds after) { told(after); }, {}, {}, m_hooks.allowed})
+             {m_hooks.fields, [this](const live::Topics &topics, milliseconds after) { told(topics, after); }, {}, {}, m_hooks.allowed})
 {
-    m_line.watch({"commands", "settings"});
+    m_line.watch({"commands", "settings", "help", "trust", "updates"});
     m_timer.setCallback([this] {
         m_waking = true;
         m_before = seen();
-        m_hooks.wake();
+        m_hooks.wake(m_updates);
     });
 }
 
-void WakeLine::told(milliseconds after)
+void WakeLine::told(const live::Topics &topics, milliseconds after)
 {
+    if (topics.contains("updates")) m_updates = Clock::now();
     if (m_waking) m_again = true;
     else wakeIn(after);
 }
@@ -55,6 +56,7 @@ void WakeLine::reported(bool taken)
     if (taken && !nothingNew) m_failures = 0;
     else wakeLater();
     const bool again = std::exchange(m_again, false);
+    if (taken && !again) m_updates.reset();
     if (!taken || again) wakeIn(milliseconds(0));
 }
 

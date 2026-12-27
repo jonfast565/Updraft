@@ -449,6 +449,13 @@ Json MachineStore::machine(const std::string &id, TimePoint now) const
     return {};
 }
 
+std::vector<std::string> MachineStore::products(const std::string &id) const
+{
+    std::vector<std::string> all;
+    for (const updraft::db::Row &r : m_db.query("SELECT product FROM machine_state WHERE machine = ? AND product <> ''", {id}).value_or(updraft::db::Rows{})) all.push_back(r.text(0));
+    return all;
+}
+
 Json MachineStore::history(const std::string &id, const std::string &metric) const
 {
     Json points{Json::Array{}};

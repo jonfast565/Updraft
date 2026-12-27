@@ -75,6 +75,7 @@ It says **Updraft Fleet 1.4.0 is available** on the overview when the approved p
 - **Linux** (Debian 13, arm64, `systemd`): the agent from its `.deb`, window, console and server from their packages, all from 0.27.0 to 0.28.0. The server's database was copied first.
 - A server set up with the console's own code, but not from its window: updated with its database, and one that ended at once gave way.
 
-**Not tried:**
-- An agent that runs as root on a Mac with System Integrity Protection on. macOS may keep it from replacing an app.
-- Windows: the parts without a window were only compiled, not run; the window's restart after an update wasn't even compiled there.
+- **Windows 11** (arm64, the agent as a service): agent with its window, console and server from their installers, all from 0.27.0 to 0.28.0. The window was open and came back by itself; the console waited until it was closed.
+
+**Still missing:** the trial of an agent that runs as **root on a Mac with System Integrity Protection on**, as every ordinary Mac has it. macOS (App Management) may keep it from replacing its window or the console in `/Applications`.
+Then nothing is replaced, the version before goes on working, and the agent reports the error. To try it: a Mac or a VM with the protection on, `csrutil status`, then an update of all three parts.

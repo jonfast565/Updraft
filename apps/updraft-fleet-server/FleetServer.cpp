@@ -116,13 +116,17 @@ bool FleetServer::start(std::string *err)
     m_settings = std::make_unique<SettingsDesk>(*m_db, m_trust, *m_approver, *m_audit);
     if (!SettingsDesk::createTables(*m_db) || !MachineSorting::createTables(*m_db) || !Assignments::createTables(*m_db)) { *err = "the database refused a table"; return false; }
     m_assignments = std::make_unique<Assignments>(*m_db, *m_machines, *m_audit, m_opt.updates.folder);
+    m_news = std::make_unique<UpdateNews>(m_updates, *m_machines);
     m_live = std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access{m_lock, *m_commands, [this](const std::string &account, const std::string &session) {
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
     }, [this](const std::string &machine) { return m_register->isOpen(machine); },
        [this](const std::string &machine, const std::vector<std::string> &groups, const Json &seen) { return m_settings->waitsFor(machine, groups, seen, Time::now()); },
-       [this](const std::string &machine) { return updraft::HelpState::seen(HelpStore(*m_db).states(machine)); }});
+       [this](const std::string &machine) { return updraft::HelpState::seen(HelpStore(*m_db).states(machine)); },
+       [this](const std::string &machine, const Json &seen) { return m_news->waitsFor(machine, seen); },
+       [this](const std::string &seen) { return m_news->trustFor(seen); }});
     if (!m_opt.metricsToken.empty()) m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, [this] { return m_live->agents(); });
     if (!m_updates.start(m_opt.updates, m_opt.http, err)) return false;
+    m_news->look();
     m_old = std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk, [this](const Request &r) { return answerMachine(r); });
     if (!m_old->start(m_opt.updates.bind.empty() ? m_opt.http.bindAddress : m_opt.updates.bind, m_opt.oldClientsPort, m_opt.http.proxies, err)) return false;
     m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
@@ -136,6 +140,7 @@ bool FleetServer::start(std::string *err)
         m_approver->tick(Time::now());
         m_automation->tick(Time::now());
         m_repository->tick(Time::now());
+        tellOfUpdates();   // updraftctl may have written there itself
         followAssignments();
     });
     m_housekeeper->start();
@@ -347,9 +352,18 @@ bool FleetServer::handleSigning(const ResponderPtr &s, const Request &r, const C
     else if (r.path == "/admin/requests") a = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
     else if (r.path.starts_with(one)) a = m_trustDesk->withdraw(r.path.substr(one.size()), now);
     else if (r.path == "/admin/trust" && r.method == "POST") a = m_trustDesk->publish(body, now);
+    if (a && r.method != "GET" && a->status == 200) tellOfUpdates();
     if (a) s->sendJson(a->status, a->body, {{"Cache-Control", "no-store"}});
     return a.has_value();
 }
+
+void FleetServer::lookForUpdates()
+{
+    const std::lock_guard l(m_lock);
+    tellOfUpdates();
+}
+
+void FleetServer::tellOfUpdates() { if (m_news->look()) m_live->updatesChanged(); }
 
 // Tags and notes of machines, and what else looks after them. Tags can decide who gets which software.
 bool FleetServer::handleCare(const ResponderPtr &s, const Request &r, const Caller &caller)

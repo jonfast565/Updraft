@@ -47,7 +47,7 @@ void OpEnv::deferCleanup(const std::string &aside)
     logInstall("pending_delete", aside);
     Files::deleteAtReboot(aside);
     setVar("REBOOT_REQUIRED", "1");
-    warnings.push_back(aside + " is in use; the old copy will be removed after a restart");
+    inUse.push_back(aside);
 }
 
 std::string OpEnv::path(const std::string &p) const

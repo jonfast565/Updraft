@@ -583,6 +583,8 @@ void AgentEngine::checkNow()
 {
     if (m_checking || !m_started || m_selfUpdate->holding()) return;
     m_checking = true;
+    m_checkAgain = false;
+    m_checkBegan = std::chrono::steady_clock::now();
     m_nothingYet = false;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
@@ -625,6 +627,7 @@ void AgentEngine::fetchPolicy()
 
 void AgentEngine::finishCheck()
 {
+    if (std::exchange(m_checkAgain, false)) m_scheduler->post([this] { checkNow(); });
     maybeQueueState();   // after a check that failed, too: a fleet with nothing published yet still sees its machines
     flushReports();   // anything queued while the server was unreachable
     m_checking = false;
@@ -663,9 +666,13 @@ void AgentEngine::useStoredPolicy()
 // gone is a fault, and so is an address elsewhere, which may be mistyped.
 bool AgentEngine::awaitsFirstPolicy(const base::Error &e) const
 {
+    return e.kind == base::Error::Kind::NotFound && !m_db.currentPolicySerial() && fleetHasUpdates();
+}
+
+bool AgentEngine::fleetHasUpdates() const
+{
     const std::string &report = m_config.report.url;
-    const std::string server = report.substr(0, report.rfind("/v1/report") + 1);
-    return e.kind == base::Error::Kind::NotFound && !m_db.currentPolicySerial() && report.ends_with("/v1/report") && m_config.source.url.starts_with(server);
+    return report.ends_with("/v1/report") && m_config.source.url.starts_with(report.substr(0, report.rfind("/v1/report") + 1));
 }
 
 void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
@@ -2980,11 +2987,19 @@ void AgentEngine::startWakeLine()
     WakeLine::Hooks hooks;
     hooks.fields = [this] { return commandFields(); };
     hooks.allowed = [this] { return !(m_config.deferOnMetered && m_metered && m_metered()); };
-    hooks.wake = [this] { m_outbox->flushFresh(); };
+    hooks.wake = [this](std::optional<WakeLine::Clock::time_point> check) { hinted(check); };
     m_wake = std::make_unique<WakeLine>(*m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                         WakeLine::Settings{WakeLine::urlFor(m_config.report.url), m_config.github.userAgent,
                                                            [this](const std::string &m, const std::string &u, const std::string &b) { return m_identity->authorization(m, u, b); }, m_config.report.liveTransports}, std::move(hooks));
     m_wake->start();
+}
+
+// A check that began after the hint has found what it was about; one that is under way may have looked too early. Every check ends with a report.
+void AgentEngine::hinted(std::optional<std::chrono::steady_clock::time_point> check)
+{
+    if (!check || m_checkBegan > *check || m_selfUpdate->holding()) return m_outbox->flushFresh();
+    if (m_checking) m_checkAgain = true;
+    else checkNow();
 }
 
 base::Json::Object AgentEngine::commandFields() const
@@ -2995,6 +3010,7 @@ base::Json::Object AgentEngine::commandFields() const
     m_intake->describe(&o);
     if (m_settings->on()) o.set("settings_seen", m_settings->seen());
     if (m_self && m_self->help()) o.set("help_seen", m_self->help()->seen());
+    if (fleetHasUpdates()) o.set("updates_seen", base::Json().set("policy", m_db.currentPolicySerial().value_or(-1)).set("catalog", m_catalogue->serial()));
     return o.object();
 }
 

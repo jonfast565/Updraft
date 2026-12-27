@@ -17,6 +17,8 @@
 #include "ServerConfig.h"
 #include "SetupCommand.h"
 #include "UserCommand.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/ServiceLog.h"
 #include "updraft/base/SecretPrompt.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/ServiceHost.h"
@@ -110,6 +112,13 @@ public:
         return updates(c, &o->updates, err) && uploads(c, o, err) && HousekeepingOptions::read(c, o, err);
     }
 
+    // Windows throws away what a service writes, the reason it didn't start included: it goes to a file beside the settings.
+    static void keepOutput(const CommandLine &c)
+    {
+        const std::string config = c.value("config");
+        std::string why;
+        if (c.isSet("service") && !config.empty() && updraft::base::TrustedPath::isTrusted(config, &why)) updraft::base::ServiceLog::keepIn(updraft::base::Fs::absolutePath(config + "/../updraftfleetd.log"));
+    }
     static bool updates(const CommandLine &c, UpdateFolder::Options *o, std::string *err)
     {
         if (c.isSet("updates")) o->folder = c.value("updates");
@@ -198,7 +207,9 @@ int main(int argc, char **argv)
     CommandLine c = FleetServerMain::commandLine();
     FleetServer::Options o;
     std::string why;
-    if (!c.parse(argc, argv, &why) || (!c.helpRequested() && !c.versionRequested() && !FleetServerMain::options(c, &o, &why))) {
+    const bool parsed = c.parse(argc, argv, &why);
+    if (parsed) FleetServerMain::keepOutput(c);
+    if (!parsed || (!c.helpRequested() && !c.versionRequested() && !FleetServerMain::options(c, &o, &why))) {
         std::cerr << "error: " << why << " (see --help)\n";
         return 2;
     }

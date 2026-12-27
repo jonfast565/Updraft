@@ -46,7 +46,7 @@ new() {
 
 stop() {
   on "shutdown /s /t 0" 2>/dev/null || true
-  for _ in $(seq 1 60); do [ -z "$(ask 'info status')" ] && return 0; sleep 2; done
+  for _ in $(seq 1 450); do [ -z "$(ask 'info status')" ] && return 0; sleep 2; done   # it may install updates first
   echo "Windows doesn't shut down. To switch it off: echo quit | nc -U $VM/monitor.sock" >&2; return 1
 }
 

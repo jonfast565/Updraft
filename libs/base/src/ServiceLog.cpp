@@ -1,6 +1,14 @@
 #include "updraft/base/ServiceLog.h"
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include "updraft/base/Fs.h"
+#include "updraft/base/Time.h"
+
+#include <cstdio>
+#include <filesystem>
+#include <iostream>
+#include <system_error>
+#else
 #include <climits>
 #include <fcntl.h>
 #include <string>
@@ -11,9 +19,35 @@
 namespace updraft::base {
 
 #ifdef _WIN32
-void ServiceLog::keepSmall() {}
+namespace {
+std::filesystem::path s_file;   // set once, while there is one thread
+}
+
+void ServiceLog::keepSmall()
+{
+    std::error_code ec;
+    if (s_file.empty() || std::filesystem::file_size(s_file, ec) <= kMost || ec) return;
+    if (!std::freopen("NUL", "w", stderr)) return;   // it can't be renamed while it is open
+    auto old = s_file;
+    std::filesystem::rename(s_file, old += L".old", ec);
+    if (_wfreopen(s_file.c_str(), ec ? L"w" : L"a", stderr)) std::setvbuf(stderr, nullptr, _IONBF, 0);
+}
+
+void ServiceLog::keepIn(const std::string &file)
+{
+    const auto path = Fs::path(file);
+    if (!_wfreopen(path.c_str(), L"a", stderr)) return;
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    std::cerr.clear();   // a service starts without the output, and what failed once stays failed
+    s_file = path;
+    keepSmall();
+    std::cerr << "-- started " << Time::toIso(Time::now()) << "\n";
+}
+
 bool ServiceLog::keepSmall(int, std::size_t, std::size_t) { return false; }
 #else
+void ServiceLog::keepIn(const std::string &) {}
+
 void ServiceLog::keepSmall()
 {
     if (::getppid() == 1) keepSmall(STDERR_FILENO, kMost, kKept);   // a file a person redirected to is that person's

@@ -56,6 +56,7 @@ public:
     bool crashed = false;
     int rows = 0;            // journal rows written so far (fault injection by row)
     std::vector<std::string> warnings;
+    std::vector<std::string> inUse;       // old copies that go after a restart: told in one line at the end, an update of a running program has dozens
     std::vector<std::string> followUps;   // see RunResult::followUps
     std::string currentSection;           // set while a section runs
 

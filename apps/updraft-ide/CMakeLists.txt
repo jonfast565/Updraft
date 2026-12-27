@@ -8,4 +8,4 @@ endif()
 if(WIN32)
   set_target_properties(updraft-ide PROPERTIES WIN32_EXECUTABLE ON)
 endif()
-install(TARGETS updraft-ide RUNTIME DESTINATION bin BUNDLE DESTINATION . COMPONENT console)   # for whoever publishes, not for the machines
+install(TARGETS updraft-ide RUNTIME DESTINATION bin COMPONENT console BUNDLE DESTINATION . COMPONENT console)   # for whoever publishes, not for the machines

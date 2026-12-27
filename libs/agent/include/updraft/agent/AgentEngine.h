@@ -510,6 +510,8 @@ private:
     void handleCommands(const base::Json &envelopes);
     base::Json::Object commandFields() const;       // what this machine tells the server so it knows which commands to send
     void startWakeLine();
+    void hinted(std::optional<std::chrono::steady_clock::time_point> check);   // the server said that there is something for this machine
+    bool fleetHasUpdates() const;                   // the update source is the fleet's own server
     void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::ApprovedBy &by = {});
     void onScriptChunk(const std::string &commandId, const ScriptChunk &chunk);
     void jobLine(Job &j, const std::string &line, bool error = false);   // the UI's jobLog event, and the streamed install log
@@ -670,7 +672,8 @@ private:
     std::map<int, EventListener> m_eventListeners;
     std::map<int, std::function<void()>> m_idleListeners;
     int m_nextListener = 1;
-    bool m_checking = false;
+    bool m_checking = false, m_checkAgain = false;   // m_checkAgain: something was published while one was under way
+    std::chrono::steady_clock::time_point m_checkBegan{};
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;
     std::string m_lastCheckError;

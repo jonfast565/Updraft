@@ -29,6 +29,7 @@
 #include "TrustDesk.h"
 #include "TrustWatch.h"
 #include "UpdateFolder.h"
+#include "UpdateNews.h"
 #include "updraft/httpserver/HttpServer.h"
 
 #include "updraft/db/Database.h"
@@ -113,6 +114,7 @@ public:
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }
     const DeskRelay &desk() const { return m_desk; }
     const UpdateFolder &updates() const { return m_updates; }
+    void lookForUpdates();   // the update folder was changed from outside: tells machines now and not at the next upkeep
     std::uint16_t oldClientsPort() const { return m_old ? m_old->port() : 0; }
     std::string scheme() const { return m_http ? m_http->scheme() : "http"; }
     std::vector<std::string> receivedBodies() const;
@@ -158,6 +160,7 @@ private:
     void followAssignments();   // what changed about the machines may change who gets what
     bool handleSorting(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     bool handleSigning(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
+    void tellOfUpdates();                           // the machines it concerns, when the update folder has another policy, catalogue or trust file
     bool handleRepository(const ResponderPtr &s, const Request &r);
     bool handleSettings(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     void handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller);
@@ -204,6 +207,7 @@ private:
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<McpDoor> m_mcp;               // null: /mcp is not there
     std::unique_ptr<OAuthDoor> m_oauth;           // null: with access keys only
+    std::unique_ptr<UpdateNews> m_news;
     std::unique_ptr<LiveChannel> m_live;
     std::unique_ptr<OldClients> m_old;
     std::unique_ptr<updraft::http::HttpServer> m_http;

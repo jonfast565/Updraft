@@ -195,6 +195,7 @@ tools/windows-build/vm.sh build                                    # build and t
   Services are restarted when they fail (after 5 s, 30 s, then every minute), like the systemd unit's `Restart=on-failure`.
 - **Script output.** Windows PowerShell 5.1 prints in the console's old code page, so letters such as é arrive damaged. Start a script
   with `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false` to get them right. Python does the same when it writes to a pipe: `sys.stdout.reconfigure(encoding="utf-8")`.
+- **When a service doesn't start:** the reason is in `updraftd.log` (`updraftfleetd.log` for the fleet server) beside its settings file, for the agent `C:\ProgramData\Updraft`. At most 1 MiB, and the one before as `.old`.
 - **Upgrading.** Run the newer `.exe` or `.msi`. The `.exe` stops the service, points it at the new files and starts it again; if a
   later step fails it puts the old one back. A service of the same name that runs another program is left alone, and the install fails.
 - **One or the other.** The `.exe` and the `.msi` of a product don't install over each other, because Windows Installer keeps its own

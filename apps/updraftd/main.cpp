@@ -204,7 +204,9 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     // The config names commands this process runs (health checks, the self-update restart) and the root certificate
     // it trusts: refuse one that another user could have written.
     std::string why;
-    if (!base::TrustedPath::isTrusted(configPath, &why)) { std::cerr << "error: unsafe config file: " << why << "\n"; return 1; }
+    const bool trusted = base::TrustedPath::isTrusted(configPath, &why);
+    if (underScm && trusted) base::ServiceLog::keepIn(base::Fs::absolutePath(configPath + "/../updraftd.log"));
+    if (!trusted) { std::cerr << "error: unsafe config file: " << why << "\n"; return 1; }
     io::EventLoop loop;
     watchSignals(loop);
     keepLogSmall(loop);

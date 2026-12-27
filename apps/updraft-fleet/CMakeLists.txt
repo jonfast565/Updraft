@@ -9,4 +9,4 @@ if(WIN32)
   set_target_properties(updraft-fleet PROPERTIES WIN32_EXECUTABLE ON)
 endif()
 updraft_codesign(updraft-fleet)
-install(TARGETS updraft-fleet RUNTIME DESTINATION bin BUNDLE DESTINATION . COMPONENT console)   # not in the agent installers
+install(TARGETS updraft-fleet RUNTIME DESTINATION bin COMPONENT console BUNDLE DESTINATION . COMPONENT console)   # not in the agent installers

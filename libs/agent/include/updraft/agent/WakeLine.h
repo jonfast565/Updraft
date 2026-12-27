@@ -8,15 +8,16 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
 
 namespace updraft::agent {
 
-// With report.live: a line to the fleet server (live::Line) on which it says that a command waits for this machine. It
-// carries no command. It only makes the agent report now, and that report's answer is checked like any other, so a
-// hostile server gains nothing but the time of a report, and that less and less often.
+// With report.live: a line to the fleet server (live::Line) on which it says that something waits for this machine: a
+// command, settings, or another policy. It carries none of it. It only makes the agent report or check now, and what comes of that is
+// checked like any other time, so a hostile server gains nothing but the time of a report or check, and that less and less often.
 class UPDRAFT_AGENT_EXPORT WakeLine {
 public:
     using Clock = std::chrono::steady_clock;
@@ -30,7 +31,8 @@ public:
     struct Hooks {
         std::function<base::Json::Object()> fields;   // as in a report: the machine, its groups, the commands it has seen
         std::function<bool()> allowed;                // false on a metered connection
-        std::function<void()> wake;                   // report now; reported() must follow
+        // Report now, or, with a time, check for updates unless a check began since then; reported() must follow.
+        std::function<void(std::optional<Clock::time_point> check)> wake;
     };
     // Where the line goes, from report.url; "" when that does not end in /v1/report.
     static std::string urlFor(const std::string &reportUrl);
@@ -40,7 +42,7 @@ public:
     void reported(bool taken);                        // a report is over; `taken`: the server accepted it
 
 private:
-    void told(std::chrono::milliseconds after);
+    void told(const live::Topics &topics, std::chrono::milliseconds after);
     void wakeIn(std::chrono::milliseconds delay);
     void wakeLater();                                 // later each time
     std::string seen() const { return base::Json(m_hooks.fields()).dump(); }
@@ -51,6 +53,7 @@ private:
     io::Timer m_timer;
     std::string m_before;                             // what the agent had seen when it began to report
     Clock::time_point m_notBefore{};
+    std::optional<Clock::time_point> m_updates;       // when it was last told of updates, until that was seen to
     bool m_waking = false, m_again = false;           // a report for a wake is under way; another one came meanwhile
     int m_failures = 0;
     std::mt19937 m_random{std::random_device{}()};
