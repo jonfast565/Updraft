@@ -5,12 +5,14 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/db/Database.h"
 #include "updraft/fleet_setup/NewFleet.h"
 #include "updraft/keys/ApprovalKey.h"
 
 using namespace updraft;
 using base::Fs;
 using fleet_setup::NewFleet;
+using fleet_setup::OwnServer;
 using fleet_setup::ServerUnit;
 using test::LastingStore;
 using test::ServerProcess;
@@ -105,6 +107,52 @@ struct TstNewFleet {
         REQUIRE(!Fs::existsAny(r.folder));
     }
 
+    // The server is a copy of the one the console brings. A newer one takes over with everything in it; one that ends at once gives way.
+    void aNewerConsoleBringsANewerServer()
+    {
+        Rig r;
+        const auto carried = [&](const std::string &version, bool works) {
+            const std::string dir = r.dir.path() + "/carried-" + version, program = dir + "/bin/updraftfleetd";
+            REQUIRE((Fs::makeDirs(dir + "/bin") && Fs::writeFileAtomic(dir + "/version", version + "\n")));
+            if (works) std::filesystem::create_symlink(FLEET_SERVER_EXE, Fs::path(program));   // copied as the file it is in the real one
+            else REQUIRE(Fs::writeFileAtomic(program, "#!/bin/sh\necho '" + version + " '$$ > \"$(dirname \"$2\")/ready\"\nexit 1\n"));
+            if (!works) std::filesystem::permissions(Fs::path(program), std::filesystem::perms::owner_all);
+            return *OwnServer::Carried::at(dir);
+        };
+        const std::string now = SERVER_VERSION;
+        const auto first = carried("0.0.1", true);
+        NewFleet fleet{{first.dir + "/bin/updraftfleetd", r.folder, r.server, base::PasswordHash::cheapest(), 8444, first}, r.ring, r.known};
+        const std::string why = fleet.serve(r.wanted);
+        REQUIRE_MESSAGE(why.empty(), why);
+        UPDRAFT_COMPARE(fleet.adopt(), std::string());
+        OwnServer own(r.folder, r.server);
+        own.setPatience({std::chrono::seconds(20), std::chrono::seconds(1)});
+        UPDRAFT_COMPARE(own.used(), std::string("0.0.1"));
+        REQUIRE(!own.due(carried("0.0.0", true)));
+
+        const std::atomic<bool> stop{false};
+        const auto next = carried(now, true);
+        REQUIRE(own.due(next));
+        auto done = own.update(next, stop);
+        REQUIRE_MESSAGE(done.problem.empty(), done.problem);
+        UPDRAFT_COMPARE(done.version, now);
+        UPDRAFT_COMPARE(own.used(), now);
+        REQUIRE(!own.due(next));
+
+        const auto broken = carried("9.0.0", false);
+        REQUIRE(own.due(broken));
+        own.setPatience({std::chrono::seconds(3), std::chrono::seconds(4)});   // it says that it is ready, and is not there any more
+        done = own.update(broken, stop);
+        REQUIRE(!done.problem.empty());
+        UPDRAFT_COMPARE(done.version, now);
+        UPDRAFT_COMPARE(own.used(), now);
+        REQUIRE(!own.due(broken));                                // not over and over
+        REQUIRE(own.due(carried("9.0.1", false)));
+        UPDRAFT_TRY(Fs::readFile(r.folder + "/ready", 100).value_or("").starts_with(now + " "), 20000);
+        const auto db = db::Database::open("sqlite:" + r.folder + "/fleet.sqlite", nullptr);
+        REQUIRE((db && std::get<std::int64_t>(db->scalar("SELECT count(*) FROM auth_accounts").value()) == 1));
+    }
+
     void unitsKeepPathsWhole()
     {
         const std::string unit = ServerUnit::systemd({"/opt/my \"apps\"/100%/server", "/home/a$b/server.json", "/tmp/log"});
@@ -119,4 +167,5 @@ struct TstNewFleet {
 UPDRAFT_CASE(TstNewFleet, makesEverythingAtOnce)
 UPDRAFT_CASE(TstNewFleet, leavesNothingWhenItFails)
 UPDRAFT_CASE(TstNewFleet, saysWhatIsWrongBefore)
+UPDRAFT_CASE(TstNewFleet, aNewerConsoleBringsANewerServer)
 UPDRAFT_CASE(TstNewFleet, unitsKeepPathsWhole)

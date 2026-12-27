@@ -13,6 +13,7 @@
 #ifdef UPDRAFT_MAC_PACKAGING
 #include "MacPackaging.h"
 #endif
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -621,7 +622,7 @@ int main(int argc, char **argv)
     keys::KeyRing::useSystem();
     keys::KnownFleet::useSystem();
     const std::string &cmd = args[0];
-    if (cmd == "version" || cmd == "--version") { std::cout << "updraftctl (UDS format " << uds::Program::kFormat << ")\n"; return kOk; }
+    if (cmd == "version" || cmd == "--version") { std::cout << base::BuildVersion::line("updraftctl") << " (UDS format " << uds::Program::kFormat << ")\n"; return kOk; }
     const auto it = commands().find(cmd);
     if (it == commands().end()) {
         std::cerr << "error: unknown command '" << cmd << "'\n";

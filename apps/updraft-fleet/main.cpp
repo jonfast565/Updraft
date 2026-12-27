@@ -1,4 +1,5 @@
 // updraft-fleet: the fleet console. Talks to updraftfleetd's admin API.
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/SecretPrompt.h"
 #include "updraft/quick_style/Graphics.h"
 #include "updraft/quick_style/Theme.h"
@@ -9,6 +10,7 @@
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/fleet_ui/ServerKeeper.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
@@ -19,6 +21,7 @@
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QSettings>
+#include <QTimer>
 
 using namespace updraft;
 
@@ -71,6 +74,9 @@ public:
         core.follow(&plans);
         fleet_ui::FleetWindow window(&core);
         window.desk()->setPublishing(&publishing);
+        fleet_ui::ServerKeeper keeper;
+        QObject::connect(&keeper, &fleet_ui::ServerKeeper::notice, &core, &fleet_ui::ConsoleCore::showNotice);
+        QTimer::singleShot(0, &keeper, qOverload<>(&fleet_ui::ServerKeeper::look));
         window.desk()->software()->keepIn(&settings);
         window.desk()->setRolloutPlans(&plans);
         window.desk()->packager()->setSettings(&settings);
@@ -93,11 +99,13 @@ int main(int argc, char **argv)
     const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft Fleet");
+    QApplication::setApplicationVersion(base::BuildVersion::text());
     QGuiApplication::setDesktopFileName("updraft-fleet");   // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::fleetIcon());
     QCommandLineParser p;
     p.addHelpOption();
+    p.addVersionOption();
     p.addOptions({{"server", "Fleet server address (otherwise the one used last time)", "url"},
                   {"token-file", "File with the shared admin token (otherwise the sign-in from last time)", "file"}});
     p.process(app);

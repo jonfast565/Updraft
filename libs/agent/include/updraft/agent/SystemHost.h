@@ -58,6 +58,7 @@ public:
     bool managed(const std::string &file, const std::string &key) const;                 // a profile decides it
 
 private:
+    static bool saysNone(const std::string &said);
     const SystemHost &m_host;
 };
 

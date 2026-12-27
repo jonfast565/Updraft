@@ -140,35 +140,25 @@ minimums, which `vm` commands check), its profile and its answer file.
   and it exists only while a VM on it runs. The boot server refuses a netboot command (`interface`) until then, so
   start the VM first and send the netboot command once the bridge is up. The VM's boot disk keeps asking.
 
-## Building the agent for Windows in a VM
+## Building for Windows in a VM on a Mac
 
-`tools/windows-build/` turns a Windows VM that Updraft installed into a build machine for the Windows agent:
+`tools/windows-build/vm.sh` makes a Windows 11 build machine and builds in it. It has no password: its one account signs in by itself at the VM's own screen, and from outside only an SSH key opens it,
+which stays in the VM's folder. Only this Mac can reach it (`127.0.0.1:2299`).
 
-- `bootstrap.cmd HOST PORT USER PASSWORD`, run once at first logon, installs:
-  - Visual Studio Build Tools 2022 with the ARM64 and x64 C++ tools and CMake (which brings Ninja);
-  - Git for Windows arm64;
-  - vcpkg.
+```
+brew install qemu                                                  # and UTM, whose firmware it uses
+tools/windows-build/vm.sh new Win11_arm64.iso virtio-win-0.1.271.iso
+tools/windows-build/vm.sh tools
+tools/windows-build/vm.sh build                                    # build and tests; what it made comes to build/windows/
+```
 
-  It then registers `watch.cmd` as a SYSTEM task that starts with Windows.
-- `watch.cmd` maps the `src` share (read-only: a copy of the checkout) and the `out` share (writable). Each time
-  `out\request.txt` holds a new number, it runs `build.cmd`, writes `out\build-N.log`, and finishes with `out\done-N.txt`.
-- The source changes under Samba, which cannot take back what a client has cached. Set `oplocks = no` and `smb2 leases = no`
-  for that share's server, or the VM can build an old copy of a file you just changed.
-- `build.cmd` copies the source, configures the `ci` preset with `-DUPDRAFT_WINDOWS_SUPPORT=ON`, builds, runs the std
-  test suites, and writes `out\updraft-agent-windows-arm64.zip`, with the MSVC runtime beside `updraftd.exe` (a fresh
-  Windows has none). When `C:\updraft-build\qt.cmd` exists it also builds the tray app and adds it with
-  `windeployqt`. That file sets `QT_ROOT_DIR`, `QT_HOST_PATH` and `WINDEPLOYQT`. Qt for Windows arm64 is cross-compiled,
-  so it needs the x64 host Qt too; windeployqt runs from the host Qt with the target's `qtpaths`.
-  The tray app is built before anything is copied, so the zip's `updraft_*.dll` files match it.
-- With Qt there, `build.cmd` also builds the six installers (the `.exe` and `.msi` for the agent, the fleet console and
-  the fleet server) and copies them to `out\`. The `.msi` files need WiX 7 in `C:\updraft-build\wix`: the .NET 8 SDK
-  from Microsoft's `dotnet-install.ps1` into `C:\updraft-build\dotnet`, `dotnet tool install wix --tool-path
-  C:\updraft-build\wix --version 7.*`, and `wix eula accept wix7` as SYSTEM, the account the builds run as. Accepting
-  that licence is the owner's call: bootstrap does not do it.
-
-The build VM's answer file runs `bootstrap.cmd` after the done call-back, because the Build Tools take longer than a
-netboot command should wait. Its first-logon command holds the share password, which Setup copies to
-`C:\Windows\Panther`, so give the build VM a share account of its own.
+- **`new`** lets Windows Setup run by itself, with `autounattend.xml`. The first sign-in runs `first-logon.cmd`: the network driver, and an SSH server that takes keys only.
+- **`tools`** installs Visual Studio Build Tools 2022, Git, vcpkg and Qt with `bootstrap.cmd`. Setup and these installers run without questions: whoever starts them accepts their licences.
+- **`build`** copies what git knows and what is new to `C:\src`, then runs `build.cmd`: the `ci` preset, the agent's zip (with the MSVC runtime, which a fresh Windows doesn't have), the installers and the tests.
+- `start`, `stop`, `screen FILE.png` and `ssh COMMAND` do what they say. The VM is in `~/VMs/updraft-build-win`; `UPDRAFT_BUILD_VM` names another folder. It takes up to 60 GB.
+- **The `.msi` files need WiX 7** in `C:\updraft-build\wix`: the .NET 8 SDK from Microsoft's `dotnet-install.ps1` into `C:\updraft-build\dotnet`, `dotnet tool install wix --tool-path
+  C:\updraft-build\wix --version 7.*`, and `wix eula accept wix7`. Accepting that licence is the owner's call: no script here does it.
+- Qt for Windows arm64 is cross-compiled, so it needs the x64 Qt too: `windeployqt` comes from there and asks the target's `qtpaths`.
 
 ## How Updraft behaves on Windows
 
@@ -205,6 +195,7 @@ netboot command should wait. Its first-logon command holds the share password, w
   Services are restarted when they fail (after 5 s, 30 s, then every minute), like the systemd unit's `Restart=on-failure`.
 - **Script output.** Windows PowerShell 5.1 prints in the console's old code page, so letters such as é arrive damaged. Start a script
   with `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false` to get them right. Python does the same when it writes to a pipe: `sys.stdout.reconfigure(encoding="utf-8")`.
+- **When a service doesn't start:** the reason is in `updraftd.log` (`updraftfleetd.log` for the fleet server) beside its settings file, for the agent `C:\ProgramData\Updraft`. At most 1 MiB, and the one before as `.old`.
 - **Upgrading.** Run the newer `.exe` or `.msi`. The `.exe` stops the service, points it at the new files and starts it again; if a
   later step fails it puts the old one back. A service of the same name that runs another program is left alone, and the install fails.
 - **One or the other.** The `.exe` and the `.msi` of a product don't install over each other, because Windows Installer keeps its own

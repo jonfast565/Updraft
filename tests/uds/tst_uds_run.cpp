@@ -231,6 +231,7 @@ SectionEnd
         REQUIRE(::updraft::test::FileInfo(target + ".updraft-old-1").exists());          // old copy parked, still "locked"
         UPDRAFT_COMPARE(::updraft::test::File(target + ".updraft-old-1").size(), std::int64_t(18));
         UPDRAFT_COMPARE(::updraft::test::File(target).size(), std::int64_t(7));   // "readme\n"                              // the new content is in place
+        UPDRAFT_COMPARE(int(std::ranges::count_if(r.warnings, [](const std::string &w) { return w.find("after a restart") != std::string::npos; })), 1);
         std::vector<std::string> kinds;
         for (const auto &e : r.installLog) if (e.kind == "pending_delete") ::updraft::test::ListOps::append(kinds, {e.target});
         UPDRAFT_COMPARE(kinds, std::vector<std::string>{target + ".updraft-old-1"});

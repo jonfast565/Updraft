@@ -514,7 +514,7 @@ public:
         REQUIRE(runUntilIdle(*m.engine));      // its first install
         const Json ran = push(11, "b");
         REQUIRE_MESSAGE(ran["outcome"].asString() == "applied", ran.dump());
-        UPDRAFT_COMPARE(base::Text::trimmed(m.ran()), std::string("b"));
+        REQUIRE(m.until([&] { return base::Text::trimmed(m.ran()) == "b"; }));   // "applied" says it was started
     }
 
     void aLyingServerCannotMakeAnythingRun()

@@ -18,7 +18,7 @@ updraft_add_library(ui
           include/updraft/ui/PortalLink.h src/PortalLink.cpp include/updraft/ui/SoftwareDesk.h src/SoftwareDesk.cpp include/updraft/ui/HealthDesk.h src/HealthDesk.cpp include/updraft/ui/HelpDesk.h src/HelpDesk.cpp include/updraft/ui/RightsDesk.h src/RightsDesk.cpp include/updraft/ui/ProgramsDesk.h src/ProgramsDesk.cpp
           include/updraft/ui/SettingsDesk.h src/SettingsDesk.cpp include/updraft/ui/JoinForm.h src/JoinForm.cpp include/updraft/ui/AgentHelper.h src/AgentHelper.cpp
           include/updraft/ui/ScriptsAhead.h src/ScriptsAhead.cpp
-          include/updraft/ui/AgentWindow.h src/AgentWindow.cpp include/updraft/ui/AppLife.h src/AppLife.cpp
+          include/updraft/ui/AgentWindow.h src/AgentWindow.cpp include/updraft/ui/AppLife.h src/AppLife.cpp src/MakesRoom.cpp include/updraft/ui/MakesRoom.h
           include/updraft/ui/RestartNotice.h src/RestartNotice.cpp include/updraft/ui/RestartController.h src/RestartController.cpp
           include/updraft/ui/MessageNotice.h src/MessageNotice.cpp include/updraft/ui/MessageController.h src/MessageController.cpp
           include/updraft/ui/DeskController.h src/DeskController.cpp include/updraft/ui/DeskConsent.h src/DeskConsent.cpp include/updraft/ui/DeskBanner.h src/DeskBanner.cpp include/updraft/ui/DeskBanners.h src/DeskBanners.cpp include/updraft/ui/StayOnTop.h ${_stay_on_top} include/updraft/ui/WindowPlatform.h src/WindowPlatform.cpp include/updraft/ui/QuitSignals.h src/QuitSignals.cpp

@@ -91,7 +91,7 @@ std::optional<std::string> UpdateFolder::find(std::string_view place) const
     return Fs::utf8(file);
 }
 
-updraft::base::Json UpdateFolder::trustAfter(std::string_view seen) const
+std::optional<UpdateFolder::TrustFiles> UpdateFolder::trustFiles() const
 {
     const auto read = [this](const std::string &name, std::int64_t most) {
         const auto file = find(std::string(kPlace) + name);
@@ -99,7 +99,20 @@ updraft::base::Json UpdateFolder::trustAfter(std::string_view seen) const
     };
     const auto json = read(updraft::TrustFile::kName, updraft::TrustFile::kMaxBytes), sig = read(updraft::TrustFile::kName + std::string(".sig"), updraft::Signatures::kMaxBytes);
     const std::string roots = read(updraft::RootChain::kName, updraft::RootChain::kMaxBytes).value_or(std::string());
-    if (!json || !sig || updraft::Trust::seenAs(*json, *sig, roots) == seen) return {};
-    updraft::base::Json out = updraft::base::Json().set("file", *json).set("signature", *sig);
-    return roots.empty() ? out : out.set("roots", roots);
+    if (!json || !sig) return std::nullopt;
+    return TrustFiles{*json, *sig, roots};
+}
+
+std::string UpdateFolder::trustMark() const
+{
+    const auto t = trustFiles();
+    return t ? updraft::Trust::seenAs(t->json, t->sig, t->roots) : std::string();
+}
+
+updraft::base::Json UpdateFolder::trustAfter(std::string_view seen) const
+{
+    const auto t = trustFiles();
+    if (!t || updraft::Trust::seenAs(t->json, t->sig, t->roots) == seen) return {};
+    updraft::base::Json out = updraft::base::Json().set("file", t->json).set("signature", t->sig);
+    return t->roots.empty() ? out : out.set("roots", t->roots);
 }

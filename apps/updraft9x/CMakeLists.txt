@@ -6,15 +6,21 @@
 #   tools/win9x/build-toolchain.sh
 #   cmake -S apps/updraft9x -B build/win9x -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/windows9x.cmake && cmake --build build/win9x
 cmake_minimum_required(VERSION 3.24)
-project(Updraft9x VERSION 0.1.0 LANGUAGES C CXX RC)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/UpdraftVersion.cmake")
+project(Updraft9x VERSION ${UPDRAFT_RELEASE} LANGUAGES C CXX RC)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE MinSizeRel)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LegacyCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The resource compiler does not say what it reads.
-set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/client.manifest;${CMAKE_CURRENT_SOURCE_DIR}/src/share.h")
-set_source_files_properties(window/window.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/window/window.manifest;${CMAKE_CURRENT_SOURCE_DIR}/window/resource.h")
+foreach(_m IN ITEMS src/client window/window)
+  get_filename_component(_name ${_m} NAME)
+  configure_file(${_m}.manifest.in "${CMAKE_CURRENT_BINARY_DIR}/version/${_name}.manifest" @ONLY)
+endforeach()
+set(_made "${CMAKE_CURRENT_BINARY_DIR}/version")   # updraft_version.h and the manifests
+set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${_made}/updraft_version.h;${_made}/client.manifest;${CMAKE_CURRENT_SOURCE_DIR}/src/share.h")
+set_source_files_properties(window/window.rc PROPERTIES OBJECT_DEPENDS "${_made}/updraft_version.h;${_made}/window.manifest;${CMAKE_CURRENT_SOURCE_DIR}/window/resource.h")
 
 option(UPDRAFT_WINDOWS31 "9x client: Windows 3.1 with Win32s" ON)
 option(UPDRAFT_TEST_WIN31 "For tests: do on Windows 95 what is done on 3.1" OFF)
@@ -45,7 +51,7 @@ function(updraft_old_windows client window nt)
   add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/ListLook.cpp window/ListLook.h window/SettingsDialog.cpp window/SettingsDialog.h window/Tray.cpp window/Tray.h
     window/ClientProcess.cpp window/ClientProcess.h window/WinPrograms.cpp window/WinPrograms.h window/WinServices.cpp window/WinServices.h window/resource.h window/Look.h window/window.rc src/NtSystem.cpp src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
-  target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}")
+  target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
   target_include_directories(${window} PRIVATE window src)
   target_link_libraries(${window} PRIVATE updraft_legacy_core gdi32)
   target_compile_options(${window} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)

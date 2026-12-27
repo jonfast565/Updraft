@@ -33,6 +33,11 @@ public:
         });
         return {};
     }
+    std::string replace(const Spec &s) override
+    {
+        stop();
+        return start(s);
+    }
     void stop() override
     {
         m_stop = true;

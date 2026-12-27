@@ -1,3 +1,4 @@
+#include "updraft/base/BuildVersion.h"
 #include "updraft/legacy/Engine.h"
 
 #include "updraft/base/Crypto.h"
@@ -25,10 +26,7 @@ using base::Version;
 
 namespace {
 
-#ifndef UPDRAFT_LEGACY_VERSION
-#define UPDRAFT_LEGACY_VERSION "0.1.0"
-#endif
-const Version kVersion = *Version::parse(UPDRAFT_LEGACY_VERSION);   // what a manifest's min_agent is compared with
+const Version kVersion = *Version::parse(base::BuildVersion::text());   // what a manifest's min_agent is compared with
 
 class Words {
 public:

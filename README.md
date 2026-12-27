@@ -332,7 +332,7 @@ the manifest last) and prints the next steps.
 
 **Fleet reports.** Off by default. With `"report": {"url": "https://fleet.example.com/v1/report"}` and a code (`updraftd enrol`, or `enrol_code` in the config, which is used once) the machine
 joins that server: it makes a key of its own, and proves with it who sent each report. At each check it then asks the server whether there is something for it, and says with which settings it runs:
-their numbers, which ones could not be used and why, and its `locks` (`settings_seen`). While `system.apply` isn't `off`, it also says how [the operating system's settings](docs/system-settings.md) stand: names, states and reasons, no values. The agent also `POST`s a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
+their numbers, which ones could not be used and why, and its `locks` (`settings_seen`), and the numbers of the policy and catalogue it has when that server hands them out (`updates_seen`). While `system.apply` isn't `off`, it also says how [the operating system's settings](docs/system-settings.md) stand: names, states and reasons, no values. The agent also `POST`s a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
 a machine id hashed with the root certificate's key (not the machine id itself, and not comparable across fleets),
 platform, agent version, product, from/to version, channel, kind, automatic or not, outcome, rollback flag, time and an
 error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
@@ -640,7 +640,8 @@ ended. See [docs/manage.md](docs/manage.md).
 
 **Commands at once (the live channel).** `"report": {"commands": true, "live": true}` keeps a line to the fleet server open, on which it says
 "there is something for you". The agent then makes its ordinary report and gets the approved command with the reply, so a push, a
-script or a terminal starts within a second and not at the next check. The line carries no command and no data. It uses a WebSocket, else
+script or a terminal starts within a second and not at the next check. When the fleet server also hands out the updates, it says so when another policy concerns this machine,
+and the agent checks at once. The line carries no command and no data. It uses a WebSocket, else
 server-sent events, else long polling; `"live": ["sse", "poll"]` names the ones to use, for terminals too. Off by
 default, because an open line shows the server when this machine is switched on. The console shows how each machine is connected.
 Without it nothing is missing, only slower. On the server, `"live": ["poll"]` in its config offers fewer ways, and `[]` turns the channel off;
@@ -707,7 +708,7 @@ takes a whole id, at least its first 6 characters, or an exact label; one that c
 command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
 A failed health check rolls back automatically, and a failed target is not retried until the policy changes or someone asks.
 
-**Self-update.** An agent updates itself once a person granted the package `updraft`: [docs/self-update.md](docs/self-update.md). A product with `"self": true` in its settings is the agent's own package too. The agent never installs it itself: after the
+**Self-update.** An agent updates itself, its window, the console and the server once a person granted their packages: [docs/self-update.md](docs/self-update.md). A product with `"self": true` in its settings is the agent's own package too. The agent never installs it itself: after the
 download and checks it copies `updraft-swap` into `<state_dir>/swap/` (never run from the directory being replaced), writes a
 plan there, starts the helper and exits. The helper waits for the agent to exit, runs the normal journaled install into the real
 directory but does **not** commit it, restarts the agent (`self_restart_command`, default `launchctl kickstart -k` /

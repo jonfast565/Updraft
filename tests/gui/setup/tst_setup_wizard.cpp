@@ -13,6 +13,7 @@
 #include "QtTestUtil.h"
 #include "updraft/base/Text.h"
 #include "updraft/setup_ui/SetupWindow.h"
+#include "updraft/uds/Files.h"
 #include "updraft/setup_ui/Translations.h"
 #include "../support/SetupLook.h"
 #include <QCoreApplication>
@@ -786,7 +787,7 @@ FunctionEnd
         o.sandbox = updraft::test::u8(root + "/mw");
         SetupSession s(o);
         REQUIRE(!s.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Repair, &err));
-        REQUIRE_MESSAGE(updraft::base::Text::contains(err, "did not record its choices"), err.c_str());
+        REQUIRE_MESSAGE(updraft::base::Text::contains(err, updraft::uds::Files::guarded() ? "belongs to another folder: unknown" : "did not record its choices"), err.c_str());   // an administrator trusts less
     }
 
     // `Requires`: the Welcome page lists what this computer lacks and will not go on; a silent run exits with 6.

@@ -1,3 +1,4 @@
+#include "updraft_version.h"
 #include "CodeFragments.r"
 #include "Processes.r"
 #include "Menus.r"
@@ -142,7 +143,7 @@ resource 'WIND' (128) {
 	{ 42, 20, 444, 620 }, noGrowDocProc, invisible, goAway, 0, "Updraft", centerMainScreen
 };
 
-resource 'vers' (1) { 0x00, 0x10, release, 0x00, verUS, "0.1.0", "Updraft 0.1.0" };
+resource 'vers' (1) { UPDRAFT_VERSION_MAJOR, UPDRAFT_VERSION_MINOR, release, 0x00, verUS, UPDRAFT_VERSION_TEXT, UPDRAFT_VERSION_NAME };
 
 resource 'SIZE' (-1) {
 	reserved, acceptSuspendResumeEvents, reserved, canBackground, doesActivateOnFGSwitch, backgroundAndForeground,

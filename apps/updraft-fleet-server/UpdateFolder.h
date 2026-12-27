@@ -44,10 +44,14 @@ public:
     // there is nothing new. Agents check it.
     updraft::base::Json trustAfter(std::string_view seen) const;
 
+    std::string trustMark() const;                   // Trust::seenAs() of what is there now; "" without one
+
     static bool plainName(std::string_view name);   // of a file or folder that can be handed out: visible, and the same on every system
     static bool isAsset(std::string_view name);     // one that may lie in a release
 
 private:
+    struct TrustFiles { std::string json, sig, roots; };
+    std::optional<TrustFiles> trustFiles() const;
     static bool isUpdate(const std::vector<std::string> &parts);
 
     std::string m_root, m_bind;   // the folder without links; "" = off

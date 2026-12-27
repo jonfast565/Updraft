@@ -29,7 +29,7 @@ bool SelfUpdate::handOff(const SwapPlan &plan, int jobId, std::string *err)
 {
     const SwapDir d = dir();
     if (const auto st = d.readState(); st && !Phases::isTerminal(st->phase)) { *err = "a self-update is already in progress"; return false; }
-    if (!prepareDir(d, err)) return false;
+    if (!prepareDir(d, err) || !runsHere(d, err)) { remove(d); return false; }
     if (!d.writePlan(plan, err) || !d.writeState(SwapState{}, err)) { remove(d); return false; }
     if (!startHelper(d)) { remove(d); *err = "cannot start the self-update helper"; return false; }
     m_db.updateJob(jobId, "handedoff", "install", 0.5, {});
@@ -56,31 +56,49 @@ bool SelfUpdate::prepareDir(const SwapDir &d, std::string *err) const
         return false;
     }
     fs::permissions(base::Fs::path(d.helperCopy()), fs::perms::owner_read | fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace, ec);
-    const std::string from = base::Fs::utf8(base::Fs::path(helper).parent_path());
-    for (const std::string &dll : runtimeDlls(from)) {
-        if (!fs::copy_file(base::Fs::path(from + "/" + dll), base::Fs::path(d.path + "/" + dll), fs::copy_options::overwrite_existing, ec)) {
-            *err = "cannot copy " + dll + " beside the self-update helper";
+    std::string from = base::Fs::utf8(base::Fs::path(helper).parent_path());
+#ifdef __APPLE__
+    from = base::Fs::utf8(base::Fs::path(from).parent_path() / "lib");
+#endif
+    for (const std::string &file : runtimeFiles(from)) {
+        if (!fs::copy_file(base::Fs::path(from + "/" + file), base::Fs::path(d.path + "/" + file), fs::copy_options::overwrite_existing, ec)) {
+            *err = "cannot copy " + file + " beside the self-update helper";
             return false;
         }
     }
     return true;
 }
 
-// Windows: the MSVC runtime DLLs beside the helper go with its copy, the only DLLs it loads from its own folder (a
-// fresh Windows has none in System32). Elsewhere none.
-std::vector<std::string> SelfUpdate::runtimeDlls(const std::string &dir)
+// What the helper needs and a fresh system may lack goes with its copy, and it looks for that beside itself. Windows: the MSVC runtime,
+// from the agent's own folder. A Mac: the libraries of others that the agent's package brings, from lib/ beside bin/. Elsewhere none.
+// Our own libraries are in the helper itself: it is about to replace them.
+std::vector<std::string> SelfUpdate::runtimeFiles(const std::string &dir)
 {
     std::vector<std::string> out;
-#ifdef _WIN32
     std::error_code ec;
     for (std::filesystem::directory_iterator it(base::Fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string name = base::Text::lower(base::Fs::utf8(it->path().filename()));
+        const std::string file = base::Fs::utf8(it->path().filename());
+#if defined(_WIN32)
+        const std::string name = base::Text::lower(file);
         if (name.ends_with(".dll") && (name.starts_with("vcruntime") || name.starts_with("msvcp"))) out.push_back(name);
-    }
+#elif defined(__APPLE__)
+        if (file.ends_with(".dylib") && !file.starts_with("libupdraft_")) out.push_back(file);
 #else
-    (void)dir;
+        (void)file;
 #endif
+    }
     return out;
+}
+
+// Once the agent has ended for a helper that can't run, nothing is updated and the next check does the same again.
+bool SelfUpdate::runsHere(const SwapDir &d, std::string *err)
+{
+    base::Process::Options o;
+    o.timeoutMs = 20000;
+    const auto said = base::Process::run(d.helperCopy(), {"--version"}, o);
+    if (said.started && said.exitCode == 0) return true;
+    *err = "the self-update helper doesn't run here (" + (said.started ? "exit code " + std::to_string(said.exitCode) : said.error) + "); nothing was changed";
+    return false;
 }
 
 bool SelfUpdate::startHelper(const SwapDir &d)
@@ -93,7 +111,7 @@ bool SelfUpdate::trusted(const SwapDir &d)
 {
     std::string why;
     std::vector<std::string> files{d.path, d.plan(), d.state(), d.helperCopy()};
-    for (const std::string &dll : runtimeDlls(d.path)) files.push_back(d.path + "/" + dll);
+    for (const std::string &file : runtimeFiles(d.path)) files.push_back(d.path + "/" + file);
     for (const std::string &p : files) {
         if (base::Fs::existsAny(p) && !base::TrustedPath::isTrusted(p, &why)) {
             m_host.selfUpdateLog("error", {}, "ignoring the self-update in " + d.path + ": " + why);

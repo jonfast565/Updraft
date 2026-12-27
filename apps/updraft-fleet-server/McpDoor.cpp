@@ -1,6 +1,7 @@
 #include "McpDoor.h"
 
 #include "McpAnswer.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Text.h"
 
 using updraft::accounts::KeyScope;
@@ -30,7 +31,7 @@ struct Sink final : Responder::Connection {
 }
 
 McpDoor::McpDoor(const AccountsApi &accounts, Around around, RateLimiter::Clock clock)
-    : m_accounts(accounts), m_around(std::move(around)), m_limits(std::move(clock)), m_protocol({"updraft-fleet", UPDRAFT_SERVER_VERSION, kInstructions}) {}
+    : m_accounts(accounts), m_around(std::move(around)), m_limits(std::move(clock)), m_protocol({"updraft-fleet", updraft::base::BuildVersion::text(), kInstructions}) {}
 
 void McpDoor::refuse(const ResponderPtr &s, int status, const std::string &why, updraft::http::Headers more)
 {

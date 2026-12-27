@@ -41,7 +41,7 @@ updraftctl catalog --server URL show
 
 `--folder` or `--repo` instead of `--server` publishes there, approved with your own key throughout.
 
-- The package `updraft` is the agent itself: granting it lets agents [update themselves](self-update.md).
+- The packages `updraft`, `updraft-window`, `updraft-fleet` and `updraft-fleet-server` are [Updraft itself](self-update.md): granting one keeps it up to date on every machine that has it.
 - A new catalogue starts with the categories productivity, communication, browsers, development, design, security, utilities and drivers.
 - `--audience`: only for machines with one of these host groups, or values of [categories](fleet-console.md#the-software-page) such as `role.kiosk`. `--platforms`: only for these systems.
 - `--listed off`: nobody sees it, but it can be sent. `--approval on`: people ask for it. `--removable off`: people can't remove it; an approved `uninstall` can.

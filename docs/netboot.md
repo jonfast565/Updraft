@@ -31,6 +31,7 @@ The network is the helper's to know, so its keys are refused here. `report_clien
 - `updraft-boot-helper status` says what it serves and what is out of date. To renew or change anything, run `install` again.
 - `sudo updraft-boot-helper uninstall` removes all of it.
 - dnsmasq runs only while your agent is connected. When the agent stops, DHCP stops.
+- Tried on macOS 27 and Debian 13, on a network inside the machine: install, an address for another "machine", iPXE over TFTP (Debian), and uninstall. Not tried: a real computer that starts through it.
 - Without the helper, netboot commands are refused with `boot-helper`. The agent tries again every minute.
 
 **Whoever controls that account decides what machines on that network start from.** On a network you share, use a system agent on a computer of its own instead.

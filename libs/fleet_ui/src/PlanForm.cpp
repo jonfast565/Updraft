@@ -6,6 +6,7 @@
 #include "updraft/rollout/Judge.h"
 
 #include <QFileDialog>
+#include <algorithm>
 #include <set>
 
 namespace updraft::fleet_ui {

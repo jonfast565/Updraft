@@ -4,7 +4,8 @@
 #   cmake --build build/macos9
 #   cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/m68k-apple-macos/cmake/retro68.toolchain.cmake
 cmake_minimum_required(VERSION 3.24)
-project(UpdraftMacOS9 VERSION 0.1.0 LANGUAGES C CXX)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/UpdraftVersion.cmake")
+project(UpdraftMacOS9 VERSION ${UPDRAFT_RELEASE} LANGUAGES C CXX)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE MinSizeRel)
 endif()
@@ -24,6 +25,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "RetroPPC")
   set(_symbols "$<TARGET_FILE:Updraft>.gdb")
 endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+list(APPEND REZ_INCLUDE_PATH "${CMAKE_CURRENT_BINARY_DIR}/version")   # for updraft.r
 add_application(Updraft CREATOR "UpDr" FILES
   src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
   src/ShelfPane.cpp src/ShelfPane.h src/IconPane.cpp src/IconPane.h src/IconPainter.cpp src/IconPainter.h src/Ink.cpp src/Ink.h src/Controls.cpp src/Controls.h
@@ -33,7 +35,7 @@ if(_resources MATCHES "68k")   # it includes the other, which Retro68's rule doe
   add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/updraft68k.r.rsrc.bin" APPEND DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/updraft.r")
 endif()
 target_link_libraries(Updraft PRIVATE updraft_legacy_core)
-target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}" UPDRAFT_PLATFORM="${_platform}"
+target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}" UPDRAFT_PLATFORM="${_platform}"
   UPDRAFT_APPEARANCE=$<BOOL:${UPDRAFT_APPEARANCE}> $<$<BOOL:${UPDRAFT_TEST_SYSTEM6}>:UPDRAFT_TEST_SYSTEM6>)
 target_compile_options(Updraft PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
 # The system's variables are at the very beginning of the memory, which the compiler takes for a mistake.

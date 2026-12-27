@@ -15,12 +15,15 @@ public:
 
     struct Entry { manage::LogLine line; std::string subsystem; };
     static std::optional<Entry> entry(std::string_view json);     // one line of log show --style ndjson
+    std::string daemons = "/Library/LaunchDaemons";               // the services that are not Apple's
 
 protected:
     Seen look(const std::string &name) override;
     base::Process::Outcome tell(ServiceOp op, const std::string &id) override;
 
 private:
+    base::Process::Outcome load(const std::string &id);
+    std::string fileOf(const std::string &id);
     static std::vector<std::string> only(std::vector<std::string> args, manage::LogLevel level);
     std::string read(const manage::LogFilter &filter, std::int64_t from, std::int64_t to, Past *out, const std::function<bool()> &stop);
 };

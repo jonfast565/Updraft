@@ -150,7 +150,7 @@ public:
         pc.m.ground = &ground;
         pc.m.keeps = &access;
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
-        const std::string id = b.machine().machine, place = std::filesystem::canonical(std::filesystem::temp_directory_path()).string() + "/old-" + Crypto::toHex(Crypto::randomBytes(8)), motd = place + "/motd";
+        const std::string id = b.machine().machine, place = "/" + std::filesystem::canonical(std::filesystem::temp_directory_path()).relative_path().generic_string() + "/old-" + Crypto::toHex(Crypto::randomBytes(8)), motd = place + "/motd";
         b.set(Json().set("system.apply", "keep").set("system.firewall", "on").set("system.files", Json().set("motd", Json().set("system", "macos").set("path", motd).set("text", "hello"))));
         b.sign();
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);

@@ -39,6 +39,7 @@ class UPDRAFT_QUICK_STYLE_EXPORT Theme : public QObject {
     Q_PROPERTY(QList<QColor> tints READ tints NOTIFY changed FINAL)   // backgrounds for them
     Q_PROPERTY(QList<QColor> hues READ hues NOTIFY changed FINAL)     // tiles
     Q_PROPERTY(QString mono READ mono CONSTANT FINAL)
+    Q_PROPERTY(QString version READ version CONSTANT FINAL)      // of Updraft, for the corner of a window
     Q_PROPERTY(int small READ small CONSTANT FINAL)
     Q_PROPERTY(int body READ body CONSTANT FINAL)
     Q_PROPERTY(int lead READ lead CONSTANT FINAL)
@@ -86,6 +87,7 @@ public:
     QList<QColor> tints() const;
     QList<QColor> hues() const;
     static QString mono();
+    static QString version();
     static int small() { return 12; }
     static int body() { return 13; }
     static int lead() { return 14; }

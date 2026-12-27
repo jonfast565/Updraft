@@ -6,6 +6,7 @@
 #include "updraft/base/Text.h"
 
 #include <cstdlib>
+#include <thread>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -55,12 +56,28 @@ public:
 #endif
         return {};
     }
+    // The file first: after an interruption the next login starts the server.
+    std::string replace(const Spec &s) override
+    {
+        if (const std::string why = write(s); !why.empty()) return why;
+#ifdef __APPLE__
+        constexpr int kTries = 40;                           // launchd refuses while the one before is still ending
+        run({"bootout", domain() + "/" + ServerUnit::kLaunchd});
+        std::string why;
+        for (int i = 0; i < kTries; ++i) {
+            if (why = run({"bootstrap", domain(), file()}); why.empty()) return {};
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+        return why;
+#else
+        const std::string why = run({"--user", "daemon-reload"});
+        return why.empty() ? run({"--user", "restart", ServerUnit::kSystemd}) : why;
+#endif
+    }
     std::string start(const Spec &s) override
     {
-        const std::string text = unit(s);
-        std::string why;
-        if (text.empty()) return "The server's path can't be used here.";
-        if (!Fs::makeDirs(Fs::utf8(Fs::path(file()).parent_path()), &why) || !Fs::writeFileAtomic(file(), text, Fs::Access::KeepOrShared, &why)) return why;
+        std::string why = write(s);
+        if (!why.empty()) return why;
 #ifdef __APPLE__
         why = run({"bootstrap", domain(), file()});
 #else
@@ -83,6 +100,14 @@ public:
     }
 
 private:
+    static std::string write(const Spec &s)
+    {
+        const std::string text = unit(s);
+        std::string why;
+        if (text.empty()) return "The server's path can't be used here.";
+        const bool written = Fs::makeDirs(Fs::utf8(Fs::path(file()).parent_path()), &why) && Fs::writeFileAtomic(file(), text, Fs::Access::KeepOrShared, &why);
+        return written ? std::string() : why;
+    }
     static std::string home()
     {
         const char *h = std::getenv("HOME");
@@ -123,6 +148,7 @@ public:
 #endif
     }
     std::string start(const Spec &) override { return problem(); }
+    std::string replace(const Spec &) override { return problem(); }
     void stop() override {}
 };
 #endif

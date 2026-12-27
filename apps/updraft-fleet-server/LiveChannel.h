@@ -11,7 +11,8 @@
 #include <string>
 
 // The live channel of agents (/v1/live) and consoles (/admin/live): what there is to hear of, and its versions. Neither is
-// told more than that something changed. An agent's are "commands", "settings" and "help": it then reports, and gets them as ever. A
+// told more than that something changed. An agent's are "commands", "settings", "help" and "trust": it then reports, and gets them as ever;
+// and "updates": it then checks for updates, as it does on its timer. A
 // console's are the lists it shows and what it has open:
 //
 //   machines, compliance, fleet, rules, commands, pending, record, settings, help, machine:<id>, installs:<machine>, command:<id>
@@ -27,6 +28,8 @@ public:
         std::function<bool(const std::string &machine)> isOpen;   // whether a machine may
         std::function<std::string(const std::string &machine, const std::vector<std::string> &groups, const Json &seen)> settings;   // "" = nothing new
         std::function<std::string(const std::string &machine)> help;   // the mark of what became of its requests (HelpState::seen)
+        std::function<std::string(const std::string &machine, const Json &seen)> updates;   // "" = nothing new for it in the update folder (UpdateNews)
+        std::function<std::string(const std::string &seen)> trust;
     };
     LiveChannel(updraft::live::Hub::Options options, Access access);
 
@@ -40,6 +43,7 @@ public:
     void machineChanged() { changed({"machines"}); m_hub.changed("agent"); }   // one was shut out: its line closes
     void settingsChanged() { changed({"settings"}); m_hub.changed("agent"); }
     void helpChanged() { changed({"help"}); m_hub.changed("agent"); }
+    void updatesChanged() { m_hub.changed("agent"); }
     void recheck() { m_hub.changed("console"); }                 // someone signed out, or an account changed
 
     std::string transportOf(const std::string &machine) const;   // "" = this machine has no line

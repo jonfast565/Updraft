@@ -46,6 +46,7 @@ struct UPDRAFT_SETUP_EXPORT SetupOptions {
     bool allowForeignTarget = false;   // --allow-foreign-target (testing)
     bool elevated = false;      // --elevated: set by the relaunch helper, prevents relaunch loops
     bool help = false;
+    bool version = false;       // --version: of Updraft, not of the product
     std::string error;          // set by parse() on a usage error
 
     std::optional<uds::SystemContext> systemOverride;   // embedders (the agent) pass their own context

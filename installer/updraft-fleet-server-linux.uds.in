@@ -1,0 +1,20 @@
+; The fleet server for Linux, made by the CMake target `updraft_fleet_server_package`: bin/ with everything it needs in lib/. The agent looks
+; for it in this folder and reads its version from the file there (agent::OwnParts).
+;
+; The service has an account of its own that systemd makes, and may write nowhere but in /var/lib/updraft-fleet-server. On its first start it
+; writes server.json there: this computer only, a SQLite file beside it, a fresh admin token. Uninstalling keeps that folder.
+Product "updraft-fleet-server"
+Name "Updraft Fleet Server"
+Version "@UPDRAFT_VERSION@"
+InstallDir "$APPDIR/updraft-fleet-server"
+RequestExecutionLevel admin
+
+Section "Updraft Fleet server (service)" SEC_CORE /required
+  ServiceStop "updraft-fleet-server" /nofail
+  SetOutPath "$INSTDIR"
+  File /r "bin"
+  File /r "lib"
+  File "version"
+  ServiceInstall "updraft-fleet-server" '"$INSTDIR/bin/updraftfleetd" --config /var/lib/private/updraft-fleet-server/server.json' /start auto /account localservice /desc "Updraft fleet server"
+  ServiceStart "updraft-fleet-server"
+SectionEnd

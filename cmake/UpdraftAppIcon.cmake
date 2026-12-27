@@ -36,28 +36,9 @@ function(updraft_app_icon target)
       DEPENDS updraft-icongen
       COMMENT "Rendering ${A_NAME}.ico"
       VERBATIM)
-    string(REPLACE "." "," _version "${PROJECT_VERSION}")
+    updraft_version_words(_words "${A_TITLE}")
     file(GENERATE OUTPUT "${_rc}" CONTENT "IDI_ICON1 ICON \"${_ico}\"
-1 VERSIONINFO
-FILEVERSION ${_version},0
-PRODUCTVERSION ${_version},0
-BEGIN
-  BLOCK \"StringFileInfo\"
-  BEGIN
-    BLOCK \"040904B0\"
-    BEGIN
-      VALUE \"FileDescription\", \"${A_TITLE}\"
-      VALUE \"FileVersion\", \"${PROJECT_VERSION}\"
-      VALUE \"ProductName\", \"${A_TITLE}\"
-      VALUE \"ProductVersion\", \"${PROJECT_VERSION}\"
-    END
-  END
-  BLOCK \"VarFileInfo\"
-  BEGIN
-    VALUE \"Translation\", 0x409, 1200
-  END
-END
-")
+${_words}")
     set_source_files_properties("${_rc}" PROPERTIES OBJECT_DEPENDS "${_ico}")
     target_sources(${target} PRIVATE "${_rc}")
   else()
@@ -76,4 +57,40 @@ END
       install(FILES "${A_DESKTOP}" DESTINATION share/applications)
     endif()
   endif()
+endfunction()
+
+# What Windows shows as a program's title and version.
+function(updraft_version_words out title)
+  string(REPLACE "." "," _version "${PROJECT_VERSION}")
+  set(${out} "1 VERSIONINFO
+FILEVERSION ${_version},0
+PRODUCTVERSION ${_version},0
+BEGIN
+  BLOCK \"StringFileInfo\"
+  BEGIN
+    BLOCK \"040904B0\"
+    BEGIN
+      VALUE \"FileDescription\", \"${title}\"
+      VALUE \"FileVersion\", \"${PROJECT_VERSION}\"
+      VALUE \"ProductName\", \"${title}\"
+      VALUE \"ProductVersion\", \"${PROJECT_VERSION}\"
+    END
+  END
+  BLOCK \"VarFileInfo\"
+  BEGIN
+    VALUE \"Translation\", 0x409, 1200
+  END
+END
+" PARENT_SCOPE)
+endfunction()
+
+# updraft_program_version(<target> <title>): the same for a program without an icon. Elsewhere it says its version with --version only.
+function(updraft_program_version target title)
+  if(NOT WIN32)
+    return()
+  endif()
+  set(_rc "${CMAKE_CURRENT_BINARY_DIR}/${target}-version.rc")
+  updraft_version_words(_words "${title}")
+  file(GENERATE OUTPUT "${_rc}" CONTENT "${_words}")
+  target_sources(${target} PRIVATE "${_rc}")
 endfunction()

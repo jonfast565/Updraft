@@ -16,6 +16,7 @@ public:
 
     // true: this is the only instance (now listening). false: another one runs and was asked to show itself.
     bool claim();
+    void release() { m_server.close(); }   // for the one that takes over
     static QString defaultName();   // per application and user
 
 signals:

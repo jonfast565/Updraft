@@ -1,5 +1,6 @@
 #include "updraft/desk_helper/HelperMain.h"
 
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/desk_helper/DeskHelper.h"
@@ -41,6 +42,10 @@ int HelperMain::run(const std::vector<std::string> &args)
     for (std::size_t i = 0; i + 1 < args.size(); i += 2) o[args[i]] = args[i + 1];
     if (args.size() == 1 && args[0] == "--help") {
         std::puts("updraft-desk: shows this machine's screen for one session. The Updraft agent starts it.");
+        return 0;
+    }
+    if (args.size() == 1 && args[0] == "--version") {
+        std::puts(base::BuildVersion::line("updraft-desk").c_str());
         return 0;
     }
     DeskHelper::Options h;

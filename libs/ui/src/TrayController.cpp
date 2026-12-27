@@ -1,4 +1,6 @@
 #include "updraft/ui/TrayController.h"
+
+#include "updraft/ui/MakesRoom.h"
 #include "updraft/ui/MessageController.h"
 
 #include "updraft/ui/Moments.h"
@@ -219,6 +221,7 @@ void TrayController::connectNotifications()
     });
     connect(m_agent, &QtAgentClient::updateReady, this, [this, name](const QJsonObject &r) {
         if (r.value("reason").toString() == u"in-use") {
+            if (r.value("product").toString() == QLatin1String(MakesRoom::kProduct)) return;   // this app: it closes itself
             announce("updates", "open:" + name(r), tr("Update ready"), tr("Close %1 to install %2.").arg(ProductView::openApplication(r), name(r)), Severity::Info);
             return;
         }

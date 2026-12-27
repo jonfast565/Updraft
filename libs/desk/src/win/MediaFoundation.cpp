@@ -224,9 +224,13 @@ private:
         const auto in = Mf::sample(DWORD(stream.size()), m_time, [&](BYTE *b) { std::memcpy(b, stream.data(), stream.size()); });
         if (!in) return E_OUTOFMEMORY;
         if (const HRESULT r = m_transform->ProcessInput(0, in.Get(), 0); FAILED(r)) return r;
-        for (;;) {
+        for (int late = 0;;) {
             const HRESULT r = Mf::output(m_transform.Get(), [&](const BYTE *b, DWORD n) { if (auto x = read(b, n)) *picture = std::move(x); });
-            if (r == MF_E_TRANSFORM_NEED_MORE_INPUT) return S_OK;
+            if (r == MF_E_TRANSFORM_NEED_MORE_INPUT) {
+                if (*picture || late++ == kLateMs) return S_OK;
+                Sleep(1);   // its threads may not be done, and then it asks for more all the same
+                continue;
+            }
             if (FAILED(r) && (r != MF_E_TRANSFORM_STREAM_CHANGE || !chooseOutput())) return r;
         }
     }
@@ -266,6 +270,7 @@ private:
         return Pixels::fromNv12(b, b + luma, m_stride, m_width, m_height);
     }
 
+    static constexpr int kLateMs = 200;
     ComPtr<IMFTransform> m_transform;
     int m_width = 0, m_height = 0, m_stride = 0, m_rows = 0;
     LONGLONG m_time = 0;

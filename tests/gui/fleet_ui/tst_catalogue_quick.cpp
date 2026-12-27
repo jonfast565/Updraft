@@ -267,6 +267,35 @@ public:
         w.catalog()->form()->close();
     }
 
+    // A newer console is named on the overview, but only on the word of a policy that machines would take.
+    void aNewerConsoleIsNamed()
+    {
+        World w;
+        w.publishing.setDestination({});
+        w.enterTwice("alice");
+        publish::Destination to;
+        to.kind = publish::Destination::Kind::Folder;
+        to.folder = w.path("site");
+        to.path = "channels.json";
+        const auto write = [&](const std::string &version, bool approved) {
+            const std::string json = R"({"serial":1,"products":{"updraft-fleet":{"channels":{"stable":{"version":")" + version + R"(","rollout_pct":100}}}}})";
+            REQUIRE((publish::PolicyFile{json, Signatures::file(DocumentKind::Policy, json, approved ? w.alex : base::Crypto::generateKeyPair().secretKey)}.write(to.folder + "/channels.json", nullptr)));
+            w.store()->load();
+        };
+        REQUIRE(Fs::makeDirs(to.folder));
+        write("99.0.0", false);
+        w.publishing.setDestination(to);
+        UPDRAFT_TRY_COMPARE(w.store()->versionOf("updraft-fleet"), QString("99.0.0"), 10000);
+        UPDRAFT_COMPARE(w.desk()->overview()->news(), QString());
+        write("99.1.0", true);
+        UPDRAFT_TRY_COMPARE(w.desk()->overview()->news(), QString("Updraft Fleet 99.1.0 is available."), 10000);
+        w.desk()->setPlace(ConsoleDesk::Overview);
+        REQUIRE(QuickLook::item(w.w(), "newerConsole"));
+        w.look("overview-newer-console");
+        write(OverviewModel::ownVersion().toStdString(), true);
+        UPDRAFT_TRY_COMPARE(w.desk()->overview()->news(), QString(), 10000);
+    }
+
     // ---- what sorts it
 
     void softwareIsSorted()
@@ -389,6 +418,7 @@ UPDRAFT_CASE(TstCatalogueQuick, whatIsInstalledCanBeOffered)
 UPDRAFT_CASE(TstCatalogueQuick, bothViewsAndTheFilters)
 UPDRAFT_CASE(TstCatalogueQuick, whoMayNotIsTold)
 UPDRAFT_CASE(TstCatalogueQuick, withoutAServerThatApproves)
+UPDRAFT_CASE(TstCatalogueQuick, aNewerConsoleIsNamed)
 UPDRAFT_CASE(TstCatalogueQuick, softwareIsSorted)
 UPDRAFT_CASE(TstCatalogueQuick, machinesAreSorted)
 UPDRAFT_CASE(TstCatalogueQuick, smartGroupsAreMade)

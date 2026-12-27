@@ -157,8 +157,8 @@ public:
         publishTrust();
     }
 
-    std::string root() const { return m_dir.filePath("updates"); }
-    std::string state() const { return m_dir.filePath("state"); }
+    std::string root() const { return whole("updates"); }
+    std::string state() const { return whole("state"); }
     std::string releaseFolder(const std::string &version, const std::string &product = "fix") const { return root() + "/releases/" + product + "/v" + version; }
 
     static void put(const std::string &path, const std::string &bytes)
@@ -236,6 +236,12 @@ public:
     const std::string &secret() const { return m_secret.empty() ? m_keys.secretKey : m_secret; }
 
 private:
+    // Without Windows' drive: the pretended computer names files as a Mac does.
+    std::string whole(const std::string &name) const
+    {
+        const std::string path = m_dir.filePath(name);
+        return path.size() > 2 && path[1] == ':' ? path.substr(2) : path;
+    }
 
     TempDir m_dir;
     base::Crypto::KeyPair m_keys;

@@ -1,6 +1,7 @@
 // updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
 // agent engine in-process (single-user machines, development).
 #include "EmbeddedAgent.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingChoices.h"
@@ -11,6 +12,7 @@
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/AppLife.h"
 #include "updraft/ui/DeskController.h"
+#include "updraft/ui/MakesRoom.h"
 #include "updraft/ui/MessageController.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/SingleInstance.h"
@@ -21,7 +23,10 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QMessageBox>
+#include <QProcess>
 
 #include <iostream>
 #include <string_view>
@@ -75,11 +80,13 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     ui::WindowPlatform::chosen();
     QApplication::setApplicationName("Updraft");
+    QApplication::setApplicationVersion(base::BuildVersion::text());
     QGuiApplication::setDesktopFileName("updraft");   // Linux: the entry with its name and icon
     QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)
     QApplication::setQuitOnLastWindowClosed(false);   // lives in the tray
     QCommandLineParser p;
     p.addHelpOption();
+    p.addVersionOption();
     p.addOptions({{"embedded-agent", "Run the update agent inside this process (user scope)"},
                   {"config", "Agent configuration for --embedded-agent", "file"},
                   {"socket", "Connect to this IPC socket instead of the default agents", "name"},
@@ -132,6 +139,18 @@ int main(int argc, char **argv)
     ui::AppLife life({[&tray] { return tray.reachable(); }, [&desk, &embedded] { return desk.running() || (embedded && embedded->busy()); }});
     QObject::connect(&window, &ui::AgentWindow::closed, &life, &ui::AppLife::check);
     QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
+    ui::MakesRoom::Facts room{QApplication::applicationFilePath(), [&desk, &embedded] { return desk.running() || (embedded && embedded->busy()); }, {}};
+#ifdef _WIN32
+    const QDateTime made = QFileInfo(room.program).lastModified();
+    room.replaced = [made, program = room.program] { const QFileInfo now(program); return now.exists() && now.lastModified() != made; };
+#endif
+    ui::MakesRoom makesRoom(&agentClient, room);
+    QObject::connect(&makesRoom, &ui::MakesRoom::quit, &app, &QApplication::quit);
+    QObject::connect(&makesRoom, &ui::MakesRoom::startAgain, &app, [&instance] {
+        instance.release();
+        QProcess::startDetached(QApplication::applicationFilePath(), QApplication::arguments().mid(1));
+        QApplication::quit();
+    });
     ui::QuitSignals quitSignals;   // a kill lets go of the keyboard and mouse first
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();

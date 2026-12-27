@@ -9,6 +9,8 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 namespace updraft::packager_ui {
 
 using keys::KeyRing;

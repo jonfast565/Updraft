@@ -221,6 +221,7 @@ public:
     // How often to look whether an application that keeps its update waiting was closed.
     void setSettingsInterval(std::chrono::milliseconds ms) { m_settingsEvery = ms; }
     void setOpenAppInterval(std::chrono::milliseconds ms) { m_openAppInterval = ms; }
+    void setWindowOpener(std::function<std::string()> open) { m_openWindow = std::move(open); }
     // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
     void setPauseCheckEvery(std::chrono::milliseconds every) { m_pauseCheckEvery = every; }
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
@@ -317,6 +318,12 @@ private:
     std::vector<ProductConfig> allProducts() const;
     bool managed(const std::string &name) const;       // named in agent.json, or the agent itself
     void refreshOwn();                                 // whether the agent keeps itself up to date (OwnUpdate)
+    void refreshParts();                               // the same for the other programs of Updraft here (OwnParts)
+    void notePart(const std::string &id, const std::string &dir, const std::string &version);
+    std::optional<ExternalResult> openPart(const std::string &product) const;   // one that has to be closed before it is replaced, and isn't
+    std::string staysUp(const std::string &folder, const std::atomic<bool> &stop) const;   // "" or why not; on a worker thread
+    std::chrono::milliseconds openAppInterval() const;
+    void bringWindowBack();                            // after it closed itself for its own update
     void noteOwnVersion();
     struct Here {                                      // looked up once for all packages
         std::optional<Policy> policy;                  // none: nothing new may be installed now
@@ -503,6 +510,8 @@ private:
     void handleCommands(const base::Json &envelopes);
     base::Json::Object commandFields() const;       // what this machine tells the server so it knows which commands to send
     void startWakeLine();
+    void hinted(std::optional<std::chrono::steady_clock::time_point> check);   // the server said that there is something for this machine
+    bool fleetHasUpdates() const;                   // the update source is the fleet's own server
     void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::ApprovedBy &by = {});
     void onScriptChunk(const std::string &commandId, const ScriptChunk &chunk);
     void jobLine(Job &j, const std::string &line, bool error = false);   // the UI's jobLog event, and the streamed install log
@@ -571,6 +580,8 @@ private:
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
     io::Timer m_timer;
     std::optional<ProductConfig> m_own;         // the agent as a product, while it may update itself
+    std::map<std::string, ProductConfig> m_parts;   // the other programs of Updraft that are kept up to date here
+    std::function<std::string()> m_openWindow;  // for whoever is at the screen; "" or why not
     std::string m_ownSaid;                      // why it may not, as last logged
     std::unique_ptr<SelfUpdate> m_selfUpdate;   // after the db and scheduler it uses
     io::Timer m_dueTimer;                        // fires when a held release becomes installable (a schedule, a window)
@@ -661,7 +672,8 @@ private:
     std::map<int, EventListener> m_eventListeners;
     std::map<int, std::function<void()>> m_idleListeners;
     int m_nextListener = 1;
-    bool m_checking = false;
+    bool m_checking = false, m_checkAgain = false;   // m_checkAgain: something was published while one was under way
+    std::chrono::steady_clock::time_point m_checkBegan{};
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;
     std::string m_lastCheckError;

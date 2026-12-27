@@ -878,9 +878,12 @@ public:
             UPDRAFT_COMPARE(tokens(b.post("/oauth/token", refreshing(t.refresh))).status, 200);
             std::string why;
             const auto d = db::Database::open("sqlite://" + file, &why);
-            for (const char *table : {"auth_grants", "auth_grant_tokens"})
-                for (const auto &r : *d->query(std::string("SELECT * FROM ") + table))
+            for (const char *table : {"auth_grants", "auth_grant_tokens"}) {
+                const auto rows = d->query(std::string("SELECT * FROM ") + table);
+                REQUIRE((rows && !rows->empty()));
+                for (const auto &r : *rows)
                     for (std::size_t i = 0; i < r.size(); ++i) REQUIRE((!has(r.text(i), t.access.substr(15)) && !has(r.text(i), t.refresh.substr(16, 64))));
+            }
         }
         for (const char *part : {"", "-wal", "-shm"}) std::remove((file + part).c_str());
     }

@@ -1,3 +1,4 @@
+#include "updraft/base/BuildVersion.h"
 #include "updraft/agent/OwnUpdate.h"
 
 #include "updraft/base/Fs.h"
@@ -11,7 +12,7 @@ namespace updraft::agent {
 
 const base::Version &OwnUpdate::running()
 {
-    static const base::Version v = base::Version::parse(UPDRAFT_VERSION).value();
+    static const base::Version v = base::Version::parse(base::BuildVersion::text()).value();
     return v;
 }
 

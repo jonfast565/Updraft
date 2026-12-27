@@ -20,6 +20,8 @@
 #include <QFileDialog>
 #include <QJsonDocument>
 
+#include <algorithm>
+
 namespace updraft::fleet_ui {
 
 using ui_style::Tone;

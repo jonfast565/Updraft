@@ -27,10 +27,13 @@ public:
     CommandLine &add(Option o);
     // Allows min..max positional arguments, shown in the help as `syntax` (e.g. "FILE.upkg [OUT]").
     CommandLine &positionals(std::size_t min, std::size_t max, std::string syntax);
+    CommandLine &sayVersion();   // a program, not a command of one: takes --version
     bool parse(int argc, const char *const *argv, std::string *err);   // argv[0] is the program
     bool parse(const std::vector<std::string> &args, std::string *err);   // without the program
 
     bool helpRequested() const { return m_help; }
+    bool versionRequested() const { return m_version; }
+    bool answered() const;   // printed the help or the version, which is all that was asked for
     std::string helpText() const;
     bool isSet(std::string_view name) const;
     std::string value(std::string_view name) const;   // the last given value, else the default
@@ -52,7 +55,7 @@ private:
     std::vector<std::pair<std::string, std::string>> m_given;
     std::vector<std::string> m_positional;
     std::size_t m_minPos = 0, m_maxPos = 0;
-    bool m_help = false;
+    bool m_help = false, m_version = false, m_saysVersion = false;
 };
 
 } // namespace updraft::base

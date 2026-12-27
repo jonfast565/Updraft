@@ -3,7 +3,9 @@
 #include "Files.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -33,7 +35,11 @@ private:
     {
         args.insert(args.begin(), program);
 #ifdef _WIN32
-        return {"cmd", {"/d", "/s", "/c", base::Process::windowsCommandLine(args) + " < " + file}};
+        // In a file: quoted once more for cmd itself, a < among the arguments would be one of its own.
+        static std::atomic<int> count{0};
+        const std::string script = file + std::to_string(++count) + ".cmd";
+        base::Fs::writeFileAtomic(script, "@" + base::Text::replaceAll(base::Process::windowsCommandLine(args), "%", "%%") + " < \"" + file + "\"\r\n@exit /b %errorlevel%\r\n");
+        return {"cmd", {"/d", "/c", script}};
 #else
         args.insert(args.begin(), {"-c", "exec \"$@\" < \"$0\"", file});
         return {"/bin/sh", args};

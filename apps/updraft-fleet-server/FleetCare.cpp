@@ -13,6 +13,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/AuditRecord.h"
 
+#include <algorithm>
+
 using updraft::base::Text;
 using updraft::base::Time;
 using updraft::http::HttpServer;

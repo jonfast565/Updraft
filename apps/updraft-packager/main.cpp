@@ -1,4 +1,5 @@
 // updraft-packager: makes packages and signed releases out of files of any kind.
+#include "updraft/base/BuildVersion.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/packager_ui/PackagerWindow.h"
@@ -18,11 +19,13 @@ int main(int argc, char **argv)
     const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft Packager");
+    QApplication::setApplicationVersion(base::BuildVersion::text());
     QGuiApplication::setDesktopFileName("updraft-packager");   // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::packagerIcon());
     QCommandLineParser p;
     p.addHelpOption();
+    p.addVersionOption();
     p.addPositionalArgument("file", "File or folder to package", "[file]");
     p.process(app);
 

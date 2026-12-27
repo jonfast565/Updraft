@@ -106,12 +106,13 @@ portal() { "$OUT/package/client/updraft-client" "$@" 2>&1 || true; }
 ls "$OUT/Packages" > "$OUT/left.txt"
 { portal get package; portal software; } > "$OUT/chosen.txt"
 
-# the client replaces itself; NEXT is a build with -DUPDRAFT_CLIENT_VERSION=0.2.0
+# the client replaces itself; NEXT is a build with -DUPDRAFT_BUILD_VERSION=99.0.0
+MINE=$(sed -n 's/^set(UPDRAFT_RELEASE \([0-9.]*\))$/\1/p' "$ROOT/cmake/UpdraftVersion.cmake")
 NEXT=${NEXT:-$ROOT/build/macosx-next}
 if [ -f "$NEXT/updraft-client" ]; then
-  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" macosx-x86 "$NEXT" 0.2.0 "$OUT/files/self.upkg" client >/dev/null
+  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" macosx-x86 "$NEXT" 99.0.0 "$OUT/files/self.upkg" client >/dev/null
   "$CTL" release create "$OUT/files/self.upkg" --key "$KEY" --to "dir:$OUT/self/updates" >/dev/null
-  "$CTL" policy promote client 0.2.0 --file "$OUT/self/updates/channels.json" --key "$KEY" >/dev/null
+  "$CTL" policy promote client 99.0.0 --file "$OUT/self/updates/channels.json" --key "$KEY" >/dev/null
   publish_trust "$OUT/self/updates"
   settings self client
   mkdir "$OUT/Own"; sed -i '' "s|$OUT/Applications|$OUT/Own|; s|{\"name\":\"client\"}|{\"name\":\"client\",\"self\":true}|" "$OUT/self/client/config.jsn"
@@ -206,7 +207,7 @@ expect removed.txt 'settings manage it'; expect removed.txt 'package  1.0.0  ava
 if [ -s "$OUT/left.txt" ]; then echo "FAIL  the removal left something"; cat "$OUT/left.txt"; failed=1; else echo "ok    nothing is left of a removed package"; fi
 expect package4.txt 'package  1.0.0'; expect packaged4.txt 'from=downgrade 2.0.0'; expect packaged4.txt 'version 1'
 if [ -f "$NEXT/updraft-client" ]; then
-  expect self1.txt 'client  0.1.0'; expect self2.txt 'client  0.2.0  Open Updraft again to finish'; expect self3.txt 'client  0.2.0'
+  expect self1.txt "client  $MINE"; expect self2.txt 'client  99.0.0  Open Updraft again to finish'; expect self3.txt 'client  99.0.0'
   cmp -s "$NEXT/updraft-client" "$OUT/self/client/updraft-client" && [ -x "$OUT/Own/Updraft.app/Contents/MacOS/Updraft" ] && echo "ok    the new client and window are in place" || { echo "FAIL  the client did not replace itself"; failed=1; }
 else
   echo "not tested: a client that replaces itself (build/macosx-next)"

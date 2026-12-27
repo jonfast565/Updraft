@@ -74,11 +74,20 @@ Item {
             ToneNote { objectName: "rootKeptProblem"; width: parent.width; text: rootKept.root.problem; tone: 5 }
         }
     }
+    Item {
+        id: newer
+        anchors.top: rootKept.bottom
+        width: parent.width
+        height: news.visible ? news.height + 14 : 0
+        Rectangle { visible: news.visible; width: parent.width; height: 1; color: Theme.line }
+        ToneNote { id: news; objectName: "newerConsole"; x: Theme.pad; y: 7; width: parent.width - 2 * x - whyNews.width - 4; text: pane.facts.news; tone: 1 }
+        UInfo { id: whyNews; visible: news.visible; anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: news.verticalCenter } about: qsTr("the newer version"); words: qsTr("With Updraft's agent on this computer it installs by itself once Updraft Fleet is closed. Quit it from the tray, too. Without an agent, install it as you did the first time.") }
+    }
     UListRow {
         id: software
         key: "software"
         objectName: "softwareWaiting"
-        anchors.top: rootKept.bottom
+        anchors.top: newer.bottom
         width: parent.width
         height: visible ? implicitHeight : 0
         visible: text !== ""

@@ -277,7 +277,8 @@ public:
         TaskBook book;
         REQUIRE(book.coming(now).empty());
         const auto every = [&](const char *id, const std::string &name, int minutes, const char *until) {
-            UPDRAFT_COMPARE(book.add(task(id, read(R"({"name":")" + name + R"(","kind":"every","minutes":)" + std::to_string(minutes) + R"(,"until":")" + until + "\"}", issued), issued), by({"alex"})), "");
+            const std::string when = R"({"name":")" + name + R"(","kind":"every","minutes":)" + std::to_string(minutes) + R"(,"until":")" + until + "\"}";
+            UPDRAFT_COMPARE(book.add(task(id, read(when, issued), issued), by({"alex"})), "");
         };
         every("cmd-1", "Paused", 60, "2026-12-21T12:00:00Z");
         every("cmd-2", "Later", 180, "2026-12-21T12:00:00Z");

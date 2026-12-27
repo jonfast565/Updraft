@@ -48,7 +48,7 @@ public:
 struct Agent {
     io::EventLoop loop;
     ScriptedHttp *http = new ScriptedHttp;
-    int serial = 0, wakes = 0, version = 0;
+    int serial = 0, wakes = 0, checks = 0, version = 0;
     std::unique_ptr<WakeLine> line;
 
     Agent()
@@ -57,29 +57,32 @@ struct Agent {
         s.retry = milliseconds(40);
         s.longestRetry = milliseconds(400);
         line = std::make_unique<WakeLine>(loop, std::unique_ptr<io::HttpClient>(http), s, WakeLine::Hooks{
-            [this] { Json::Object o; o["after"] = std::int64_t(serial); return o; }, {}, [this] { ++wakes; }});
+            [this] { Json::Object o; o["after"] = std::int64_t(serial); return o; }, {}, [this](std::optional<WakeLine::Clock::time_point> check) { ++wakes; checks += check.has_value(); }});
     }
     void run(int ms)
     {
         loop.after(milliseconds(ms), [this] { loop.stop(); });
         loop.run();
     }
-    void tell() { http->answer(200, R"({"topics":{"commands":")" + std::to_string(++version) + "\"}}"); }
+    void tell(const std::string &topic = "commands") { http->answer(200, "{\"topics\":{\"" + topic + "\":\"" + std::to_string(++version) + "\"}}"); }
     std::size_t asked() const { return http->asked.size(); }
 };
 
 const std::string kMachine(32, 'a'), kOther(32, 'b');
 
 struct Server {
-    FleetServer server{[] {
+    FleetServer server;
+    test::Operator key = test::Operator::everything();
+
+    static FleetServer::Options options(const std::string &updates)
+    {
         FleetServer::Options o;
         o.http.maxRequest = 256 * 1024;
         o.adminToken = "admin";
+        o.updates.folder = updates;
         return o;
-    }()};
-    test::Operator key = test::Operator::everything();
-
-    Server()
+    }
+    explicit Server(const std::string &updates = {}) : server(options(updates))
     {
         std::string err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), err);
@@ -194,6 +197,27 @@ public:
         UPDRAFT_COMPARE(a.wakes, 2);
     }
 
+    // Only word of updates asks for a check, and only until a report after it got through.
+    void wordOfUpdatesAsksForACheck()
+    {
+        Agent a;
+        a.line->start();
+        a.tell("updates");
+        a.run(20);
+        UPDRAFT_COMPARE(a.checks, 1);
+        a.line->reported(false);
+        a.run(90);
+        UPDRAFT_COMPARE(a.checks, 2);
+        a.serial = 1;
+        a.line->reported(true);
+        a.run(20);
+        a.run(250);                                   // the next request is out
+        a.tell("trust");
+        a.run(120);
+        UPDRAFT_COMPARE(a.wakes, 3);
+        UPDRAFT_COMPARE(a.checks, 2);
+    }
+
     // A server that always has news (or a command this agent cannot take) must not make it spin.
     void aWakeWithNothingNewBacksOff()
     {
@@ -229,6 +253,37 @@ public:
         auto seen = s.wait(Server::asks(kMachine, Json().set(s.key.id(), 6)), 1000);
         REQUIRE(!ready(seen, 300));
         UPDRAFT_COMPARE(seen.get().status, 0);                     // held until the client gave up
+    }
+
+    // Another policy is told to the machines whose products it changes, and not to one that has it already.
+    void theServerTellsWhomAnUpdateConcerns()
+    {
+        test::TempDir dir;
+        const auto publish = [&](int serial, const char *acme, const char *other) {
+            REQUIRE(base::Fs::writeFileAtomic(dir.filePath("channels.json"), Json().set("serial", serial).set("products", Json().set("acme", acme).set("other", other)).dump()));
+        };
+        publish(1, "1.0", "1.0");
+        Server s(dir.path());
+        for (const auto &[machine, product] : {std::pair{kMachine, "acme"}, {kOther, "other"}}) {
+            const Json state = Json().set("type", "state").set("machine", machine).set("platform", "x").set("agent", "1.0.0").set("products", Json::Array{Json().set("product", product).set("installed", "1.0.0")});
+            UPDRAFT_COMPARE(test::Fetch::run("POST", s.url() + "/v1/report", "", Json().set("reports", Json::Array{state}).dump()).status, 200);
+        }
+        const auto asks = [](const std::string &machine, int policy, const std::string &told = {}) {
+            return Server::asks(machine).set("updates_seen", Json().set("policy", policy).set("catalog", -1)).set("topics", Json().set("updates", told));
+        };
+        const auto told = [](const test::Fetch::Answer &a) { return (*Json::parse(a.body))["topics"]["updates"].asString(); };
+        auto mine = s.wait(asks(kMachine, 1)), other = s.wait(asks(kOther, 1), 2500);
+        REQUIRE((!ready(mine, 300) && !ready(other, 0)));
+        publish(2, "2.0", "1.0");
+        s.server.lookForUpdates();
+        REQUIRE(ready(mine, 3000));
+        const std::string mark = told(mine.get());
+        UPDRAFT_COMPARE(mark, std::string("p2c"));
+        REQUIRE(!ready(other, 300));
+        auto again = s.wait(asks(kMachine, 1, mark), 1000), done = s.wait(asks(kOther, 2), 1000);   // told already; has it already
+        REQUIRE((!ready(again, 300) && !ready(done, 0)));
+        auto unknown = s.wait(asks(kMachine, 0));                   // nobody knows what that one said
+        REQUIRE((ready(unknown, 3000) && told(unknown.get()) == mark));
     }
 
     // What a report would not bring must not wake either, or the two would go round for ever.
@@ -312,12 +367,51 @@ public:
             REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(3));
         }
     }
+
+    // So with what is published: one check for each policy, and none after it.
+    void anAgentHearsOfUpdatesAtOnce_data() { anAgentHearsOfCommandsAtOnce_data(); }
+    void anAgentHearsOfUpdatesAtOnce()
+    {
+        UPDRAFT_FETCH(int, transport);
+        Fixture f;
+        REQUIRE(f.init());
+        f.staticRoot = f.root + "/www";
+        std::string why;
+        for (const char *v : {"1.0.0", "2.0.0"}) f.publish(v, f.makePackage(v, {{"app.txt", v}}, &why));
+        f.setPolicy(1, "1.0.0");
+        Server s(f.staticRoot);
+        AgentConfig cfg = f.config();
+        cfg.checkIntervalMinutes = 240;
+        cfg.source.kind = "https";
+        cfg.policyRepo = {};
+        cfg.products[0].repo = {};
+        cfg.source.url = s.url() + "/updates";
+        cfg.report.url = s.url() + "/v1/report";
+        ::updraft::test::TestMachines::letIn(s.server, cfg.stateDir);
+        cfg.report.commands = cfg.report.live = true;
+        cfg.report.liveTransports = {live::Transport(transport)};
+        TestEngine e(cfg);
+        int checks = 0;
+        e.addEventListener([&](const std::string &name, const Json &) { checks += name == "checkStarted"; });
+        REQUIRE_MESSAGE(e.start(&why), why);
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
+        test::Wait::wait(700);
+        const int before = checks;
+        f.setPolicy(2, "2.0.0");
+        s.server.lookForUpdates();
+        UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("2.0.0"), 8000);
+        test::Wait::wait(1500);
+        UPDRAFT_COMPARE(checks, before + 1);
+    }
 };
 
 UPDRAFT_CASE(TstWake, theAddressComesFromTheReports)
 UPDRAFT_CASE(TstWake, theOwnerSaysWhichTransports)
 UPDRAFT_CASE(TstWake, aWakeMakesOneReport)
 UPDRAFT_CASE(TstWake, aFailedReportIsRepeated)
+UPDRAFT_CASE(TstWake, wordOfUpdatesAsksForACheck)
+UPDRAFT_CASE(TstWake, theServerTellsWhomAnUpdateConcerns)
 UPDRAFT_CASE(TstWake, aWakeWithNothingNewBacksOff)
 UPDRAFT_CASE(TstWake, theServerHoldsUntilACommandIsForThatMachine)
 UPDRAFT_CASE(TstWake, whatAReportWouldLeaveOutDoesNotWake)
@@ -325,3 +419,4 @@ UPDRAFT_CASE(TstWake, wrongRequestsAreRefused)
 UPDRAFT_CASE(TstWake, oneMachineHasOnePlace)
 UPDRAFT_CASE(TstWake, theServerStopsWithAgentsWaiting)
 UPDRAFT_DATA_CASE(TstWake, anAgentHearsOfCommandsAtOnce)
+UPDRAFT_DATA_CASE(TstWake, anAgentHearsOfUpdatesAtOnce)

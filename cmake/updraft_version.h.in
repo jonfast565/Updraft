@@ -1,0 +1,6 @@
+// From cmake/LegacyCore.cmake, for the resources of the clients for old systems.
+#define UPDRAFT_VERSION_TEXT "@PROJECT_VERSION@"
+#define UPDRAFT_VERSION_NAME "Updraft @PROJECT_VERSION@"
+#define UPDRAFT_VERSION_NUMBERS @UPDRAFT_VERSION_NUMBERS@
+#define UPDRAFT_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define UPDRAFT_VERSION_MINOR 0x@_minor@@_patch@

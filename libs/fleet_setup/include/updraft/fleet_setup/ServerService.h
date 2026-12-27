@@ -15,6 +15,7 @@ public:
     virtual std::string problem() const = 0;                 // "" or why it can't be done here
     virtual std::string start(const Spec &s) = 0;            // "" or why not; nothing is left behind then
     virtual void stop() = 0;                                 // and never again
+    virtual std::string replace(const Spec &s) = 0;          // another program for the one that is there; "" or why not
 
     static std::unique_ptr<ServerService> system();          // launchd or systemd, in this person's own session
 };

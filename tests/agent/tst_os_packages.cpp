@@ -866,9 +866,11 @@ public:
         const auto policy = [](const std::string &packages) { return *Policy::fromJson(R"({"serial":1,"packages":{)" + packages + "}}"); };
         products.apply(policy(""), ctx, {"outside the maintenance window", base::Time::now(), 240});
         UPDRAFT_COMPARE(settings[PackageProducts::hadKey("vm-tools")], std::string("1.0-1"));
+        rig.apt.set("mode", "hold");   // not done before the policy is looked at
         REQUIRE(rig.runner->start("cmd-1", {fleet::Packages::Op::Install, {{"open-vm-tools", "2.0-1"}}}));
         products.apply(policy(R"("vm-tools":{"channels":{"stable":"1.5-1"}})"), ctx, {"", base::Time::now(), 240});
         REQUIRE(rig.runner->waits("vm-tools"));
+        rig.apt.set("mode", "");
         UPDRAFT_TRY(rig.runner->idle(), 20000);
         UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()), std::optional<std::string>("2.0-1"));
         REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "goes-back"));

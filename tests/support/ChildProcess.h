@@ -116,7 +116,7 @@ public:
     std::string readAllStandardError()
     {
         std::lock_guard lock(m_mutex);
-        return std::exchange(m_errorOutput, {});
+        return lines(std::exchange(m_errorOutput, {}));
     }
     std::string readAll() { return take(); }
     // A whole line of output (up to and with its '\n') is waiting.
@@ -149,7 +149,15 @@ private:
     std::string take()
     {
         std::lock_guard lock(m_mutex);
-        return std::exchange(m_output, {});
+        return lines(std::exchange(m_output, {}));
+    }
+    // Windows' runtime writes a line's end as CR LF.
+    static std::string lines(std::string text)
+    {
+#ifdef _WIN32
+        for (std::size_t at = 0; (at = text.find("\r\n", at)) != std::string::npos;) text.erase(at, 1);
+#endif
+        return text;
     }
     std::string m_program;
     std::vector<std::string> m_args;

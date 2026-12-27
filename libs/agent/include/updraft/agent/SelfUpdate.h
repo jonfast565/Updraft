@@ -36,7 +36,8 @@ public:
 private:
     selfswap::SwapDir dir() const { return selfswap::SwapDir(selfswap::SwapDir::forStateDir(m_config.stateDir)); }
     bool prepareDir(const selfswap::SwapDir &dir, std::string *err) const;
-    static std::vector<std::string> runtimeDlls(const std::string &dir);
+    static std::vector<std::string> runtimeFiles(const std::string &dir);
+    static bool runsHere(const selfswap::SwapDir &dir, std::string *err);
     static bool startHelper(const selfswap::SwapDir &dir);
     bool trusted(const selfswap::SwapDir &dir);
     void confirm();

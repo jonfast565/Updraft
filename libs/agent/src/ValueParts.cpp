@@ -300,29 +300,38 @@ SystemPart::Done LinuxUpdates::apply(const SystemItem &, const Json &now)
 
 namespace {
 constexpr const char *kSoftwareUpdate = "com.apple.SoftwareUpdate";
-constexpr std::array<const char *, 5> kUpdateKeys{"AutomaticCheckEnabled", "AutomaticDownload", "AutomaticallyInstallMacOSUpdates", "ConfigDataInstall", "CriticalUpdateInstall"};
+constexpr const char *kLooks = "AutomaticCheckEnabled";
+constexpr std::array<const char *, 5> kUpdateKeys{kLooks, "AutomaticDownload", "AutomaticallyInstallMacOSUpdates", "ConfigDataInstall", "CriticalUpdateInstall"};
+}
+
+// Without the value macOS looks for updates by itself. macOS 27 always does, and takes the value out again.
+bool MacUpdates::on(const char *key, const Json &value) { return value["value"].asString() == "1" || (key == kLooks && value.isNull()); }
+
+bool MacUpdates::same(const Json &a, const Json &b) const
+{
+    return std::all_of(kUpdateKeys.begin(), kUpdateKeys.end(), [&](const char *key) { return a[key] == b[key] || (key == kLooks && on(key, a[key]) && on(key, b[key])); });
 }
 
 SystemPart::Seen MacUpdates::look(const SystemItem &)
 {
     const MacPreferences all(m_host);
     Json now = Json::Object{};
-    bool on = true, managed = false;
+    bool allOn = true, managed = false;
     for (const char *key : kUpdateKeys) {
         const auto [read, value] = all.get(kSoftwareUpdate, key);
         if (!read) return {{Is::Unknown, "failed"}, {}};
         now.set(key, value);
-        on = on && value["value"].asString() == "1";
+        allOn = allOn && on(key, value);
         managed = managed || all.managed(kSoftwareUpdate, key);
     }
-    return {managed ? SystemState{Is::Elsewhere, "managed"} : SystemState{on ? Is::InPlace : Is::Differs, ""}, now};
+    return {managed ? SystemState{Is::Elsewhere, "managed"} : SystemState{allOn ? Is::InPlace : Is::Differs, ""}, now};
 }
 
-SystemPart::Done MacUpdates::apply(const SystemItem &i, const Json &)
+SystemPart::Done MacUpdates::apply(const SystemItem &i, const Json &now)
 {
-    Json on = Json::Object{};
-    for (const char *key : kUpdateKeys) on.set(key, Json().set("type", "boolean").set("value", "1"));
-    return restore(i, on);
+    Json missing = Json::Object{};
+    for (const char *key : kUpdateKeys) if (!on(key, now[key])) missing.set(key, Json().set("type", "boolean").set("value", "1"));
+    return restore(i, missing);
 }
 
 SystemPart::Done MacUpdates::restore(const SystemItem &, const Json &before)

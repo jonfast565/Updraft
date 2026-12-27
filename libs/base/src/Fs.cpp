@@ -193,6 +193,9 @@ std::optional<std::string> Fs::readFile(const std::string &path, std::size_t max
         if (data.size() > maxBytes) { fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes"); return std::nullopt; }
     }
     if (in.bad()) { fail(err, "cannot read " + path); return std::nullopt; }
+    // A folder opens like a file, and is no empty one.
+    std::error_code ec;
+    if (in.bad() || (data.empty() && std::filesystem::is_directory(utf8Path(path), ec))) { fail(err, "cannot read " + path); return std::nullopt; }
     return data;
 #endif
 }

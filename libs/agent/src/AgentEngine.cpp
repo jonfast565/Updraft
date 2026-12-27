@@ -8,6 +8,7 @@
 #include "updraft/agent/SessionApp.h"
 #include "updraft/agent/SessionHelper.h"
 #include "updraft/agent/ComputerProbe.h"
+#include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/Enrolment.h"
 #include "EngineJob.h"
@@ -317,6 +318,7 @@ const ProductConfig *AgentEngine::productConfig(const std::string &name) const
 {
     for (const ProductConfig &p : m_config.products) if (p.name == name) return &p;
     if (m_own && m_own->name == name) return &*m_own;
+    if (const auto part = m_parts.find(name); part != m_parts.end()) return &part->second;
     const Chosen::Entry *e = m_chosen->find(name);
     return e && e->product.package.empty() ? &e->product : nullptr;
 }
@@ -581,6 +583,8 @@ void AgentEngine::checkNow()
 {
     if (m_checking || !m_started || m_selfUpdate->holding()) return;
     m_checking = true;
+    m_checkAgain = false;
+    m_checkBegan = std::chrono::steady_clock::now();
     m_nothingYet = false;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
@@ -623,6 +627,7 @@ void AgentEngine::fetchPolicy()
 
 void AgentEngine::finishCheck()
 {
+    if (std::exchange(m_checkAgain, false)) m_scheduler->post([this] { checkNow(); });
     maybeQueueState();   // after a check that failed, too: a fleet with nothing published yet still sees its machines
     flushReports();   // anything queued while the server was unreachable
     m_checking = false;
@@ -661,9 +666,13 @@ void AgentEngine::useStoredPolicy()
 // gone is a fault, and so is an address elsewhere, which may be mistyped.
 bool AgentEngine::awaitsFirstPolicy(const base::Error &e) const
 {
+    return e.kind == base::Error::Kind::NotFound && !m_db.currentPolicySerial() && fleetHasUpdates();
+}
+
+bool AgentEngine::fleetHasUpdates() const
+{
     const std::string &report = m_config.report.url;
-    const std::string server = report.substr(0, report.rfind("/v1/report") + 1);
-    return e.kind == base::Error::Kind::NotFound && !m_db.currentPolicySerial() && report.ends_with("/v1/report") && m_config.source.url.starts_with(server);
+    return report.ends_with("/v1/report") && m_config.source.url.starts_with(report.substr(0, report.rfind("/v1/report") + 1));
 }
 
 void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
@@ -818,7 +827,8 @@ void AgentEngine::watchOpenApps()
     const auto closed = [&](const ProductConfig &pc) { return waiting(pc) && !OpenPrograms::under(pending(pc.name).text("app")); };
     const std::vector<ProductConfig> all = allProducts();
     if (!busy() && !downloadsBlocked() && std::ranges::any_of(all, closed)) reevaluate();
-    if (std::ranges::any_of(all, waiting)) m_openTimer.start(m_openAppInterval);
+    bringWindowBack();
+    if (std::ranges::any_of(all, waiting) || !m_db.setting("window.back").empty()) m_openTimer.start(openAppInterval());
 }
 
 void AgentEngine::reevaluate()
@@ -1431,8 +1441,10 @@ void AgentEngine::phaseInstall(Job &j)
     progress(j, "install", 0, "Installing " + j.spec.product + " " + j.spec.version);
     const ProductConfig *pc = productConfig(j.spec.product);
     const std::string mode = installMode(j.from, j.target);
+    if (const auto open = openPart(j.spec.product)) { onApplicationOpen(j.id, *open); return; }
     if (j.artifact.external()) { phaseExternal(j); return; }
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
+    if (const OwnParts::Part *part = OwnParts::find(j.spec.product); part && part->staysUp) j.serviceRan = OpenPrograms::under(pc->installDir);
     // everything the worker needs is copied: it never touches the engine except through postToJob
     InstallWork w{j.id, j.pkgPath, j.artifact.sha256, j.from, pc->installDir, dbPath(), m_config.stateDir, mode, m_config, &j.cancel, &j.pause};
     j.thread = std::thread([this, w] {
@@ -1682,7 +1694,7 @@ void AgentEngine::phaseHealthCheck(Job &j)
 {
     const ProductConfig *pc = productConfig(j.spec.product);
     // Rollbacks are the escape hatch: they are never health-gated (that could flap between two versions).
-    if (pc->healthCheck.empty() || j.spec.kind == "rollback") { finishJob(true, "succeeded", {}); return; }
+    if ((pc->healthCheck.empty() && !j.serviceRan) || j.spec.kind == "rollback") { finishJob(true, "succeeded", {}); return; }
     j.phase = "health";
     progress(j, "health", 0, "Running health check");
     const int id = j.id;
@@ -1690,6 +1702,13 @@ void AgentEngine::phaseHealthCheck(Job &j)
     const int timeoutMs = pc->healthCheckTimeoutMs;
     // The install worker is done (joined in onInstallDone): the health check gets the job's thread.
     j.joinWorker();
+    if (j.serviceRan) {
+        j.thread = std::thread([this, id, folder = pc->installDir, stop = &j.stopHealth] {
+            const std::string why = staysUp(folder, *stop);
+            if (!*stop) postToJob(id, [this, why](Job &jj) { onHealthDone(jj, why.empty(), why); });
+        });
+        return;
+    }
     j.thread = std::thread([this, id, cmd, timeoutMs, stop = &j.stopHealth] {
         base::Process::Options o;
         o.timeoutMs = timeoutMs;
@@ -1715,7 +1734,8 @@ void AgentEngine::onHealthDone(Job &j, bool ok, const std::string &why)
     if (from.empty()) return;
     record("warn", product, "rolling back to " + from + " after a failed health check");
     std::string err;
-    m_failedTarget.erase(product);
+    m_failedTarget[product] = to;   // the next check would only put it there again
+    if (OwnParts::find(product)) m_db.setSetting("self.bad." + product, to);   // nor after a restart
     Spec back{product, from, "rollback", true};
     back.undoes = to;
     enqueue(back, &err);
@@ -2967,11 +2987,19 @@ void AgentEngine::startWakeLine()
     WakeLine::Hooks hooks;
     hooks.fields = [this] { return commandFields(); };
     hooks.allowed = [this] { return !(m_config.deferOnMetered && m_metered && m_metered()); };
-    hooks.wake = [this] { m_outbox->flushFresh(); };
+    hooks.wake = [this](std::optional<WakeLine::Clock::time_point> check) { hinted(check); };
     m_wake = std::make_unique<WakeLine>(*m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                         WakeLine::Settings{WakeLine::urlFor(m_config.report.url), m_config.github.userAgent,
                                                            [this](const std::string &m, const std::string &u, const std::string &b) { return m_identity->authorization(m, u, b); }, m_config.report.liveTransports}, std::move(hooks));
     m_wake->start();
+}
+
+// A check that began after the hint has found what it was about; one that is under way may have looked too early. Every check ends with a report.
+void AgentEngine::hinted(std::optional<std::chrono::steady_clock::time_point> check)
+{
+    if (!check || m_checkBegan > *check || m_selfUpdate->holding()) return m_outbox->flushFresh();
+    if (m_checking) m_checkAgain = true;
+    else checkNow();
 }
 
 base::Json::Object AgentEngine::commandFields() const
@@ -2982,6 +3010,7 @@ base::Json::Object AgentEngine::commandFields() const
     m_intake->describe(&o);
     if (m_settings->on()) o.set("settings_seen", m_settings->seen());
     if (m_self && m_self->help()) o.set("help_seen", m_self->help()->seen());
+    if (fleetHasUpdates()) o.set("updates_seen", base::Json().set("policy", m_db.currentPolicySerial().value_or(-1)).set("catalog", m_catalogue->serial()));
     return o.object();
 }
 
@@ -3040,7 +3069,10 @@ void AgentEngine::holdReady(Job &j, const std::string &reason, const std::option
     endInstallLog(j, "held");   // downloaded and verified; installing it later is a job (and a log) of its own
     jobGone();
     armDueTimer();
-    if (reason == "in-use") m_openTimer.start(m_openAppInterval);
+    if (reason == "in-use") {
+        bringWindowBack();
+        m_openTimer.start(openAppInterval());
+    }
     maybeQueueState();
     emitEvent("stateChanged", status());
     pump();

@@ -16,6 +16,8 @@ function(updraft_static_runtime target)
     return()
   endif()
   updraft_static_runtime_objects(${target})
+  # Every DLL it is linked to comes from System32: an installer is started from Downloads, where anybody's DLL may lie beside it.
+  target_link_options(${target} PRIVATE /DEPENDENTLOADFLAG:0x800)
   set(_release "$<NOT:$<CONFIG:Debug>>")
   foreach(lib IN ITEMS msvcrt msvcprt vcruntime libucrt)
     target_link_options(${target} PRIVATE "$<${_release}:/NODEFAULTLIB:${lib}.lib>")

@@ -350,10 +350,12 @@ public:
             const auto h = base::Json::parse(mutate(rng, asked));
             if (const auto r2 = h ? HelpRequest::read(*h) : std::nullopt) REQUIRE((r2->problem().empty() && HelpRequest::read(r2->toJson()) == r2));
             if (i % 20) continue;   // these are written to the disk
+#ifndef _WIN32                    // and never read there: a home that fits no Windows name is no path at all
             for (int f = 0; f < 3; ++f) REQUIRE(writeFile(root.path() + names[f], mutate(rng, files[f])));
             const AccountReport made = agent::LinuxAccounts(root.path(), {}, 1).read();
             const auto sent = base::Json::parse(made.toJson().dump());
             REQUIRE_MESSAGE((sent && AccountReport::read(*sent)), made.toJson().dump().c_str());
+#endif
         }
         REQUIRE(refused > 0);
     }

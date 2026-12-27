@@ -489,7 +489,7 @@ public:
         UPDRAFT_COMPARE(calls, 0);
         a.setServerLookup(&Peer::server);                               // and the real answer, for a server of this very process
         REQUIRE_MESSAGE(a.connect(m_name, &err), err);
-        REQUIRE((a.server().known && a.server().sameUser && !a.server().user.empty()));
+        REQUIRE((a.server().known && (a.server().sameUser || a.server().admin) && !a.server().user.empty()));   // with an administrator's rights Windows gives a pipe to the group
         m_server->setAuthorizer({});
     }
 

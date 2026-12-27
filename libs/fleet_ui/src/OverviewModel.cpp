@@ -1,3 +1,4 @@
+#include "updraft/base/BuildVersion.h"
 #include "updraft/fleet_ui/OverviewModel.h"
 #include "updraft/fleet_ui/ChartItem.h"
 #include "updraft/fleet_ui/ComplianceFigures.h"
@@ -56,6 +57,17 @@ void OverviewModel::putWarnings(const QStringList &texts, bool urgent)
 {
     m_warnings = texts.join(u'\n');
     m_urgent = urgent;
+    emit changed();
+}
+
+QString OverviewModel::ownVersion() { return QString::fromLatin1(base::BuildVersion::text()); }
+
+void OverviewModel::putConsole(const QString &approved, const QString &mine)
+{
+    const auto next = QtVersion::parse(approved), now = QtVersion::parse(mine);
+    const QString news = next && now && *now < *next ? tr("Updraft Fleet %1 is available.").arg(approved) : QString();
+    if (news == m_news) return;
+    m_news = news;
     emit changed();
 }
 

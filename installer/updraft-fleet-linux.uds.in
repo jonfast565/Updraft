@@ -1,0 +1,16 @@
+; The fleet console for Linux, made by the CMake target `updraft_fleet_package`: bin/ with everything it needs in lib/. The agent looks for it
+; in this folder and reads its version from the file there (agent::OwnParts); whoever installs it by hand leaves the folder as it is.
+Product "updraft-fleet"
+Name "Updraft Fleet"
+Version "@UPDRAFT_VERSION@"
+InstallDir "$APPDIR/updraft-fleet"
+RequestExecutionLevel admin
+
+Section "Updraft Fleet console" SEC_CORE /required
+  SetOutPath "$INSTDIR"
+  File /r "bin"
+  File /r "lib"
+  File /r "plugins"
+  File /r "fleet-server"
+  File "version"
+SectionEnd

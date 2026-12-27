@@ -79,7 +79,9 @@ struct Bench {
     std::set<Kind> locked;
     std::vector<std::string> said;               // of the last pass
 
-    std::string file() const { return dir.path() + SystemRecordFile::kName; }
+    std::string folder;                          // below dir
+
+    std::string file() const { return dir.path() + folder + SystemRecordFile::kName; }
     SystemKeeper keeper()
     {
         const auto part = std::make_shared<TablePart>(c);
@@ -307,9 +309,15 @@ public:
         UPDRAFT_COMPARE(b.c.has["/etc/motd"], std::string("old"));
 
         Bench full;                                                          // where nothing can be written nothing is changed
-        REQUIRE(Fs::makeDirs(full.file()));
+        full.folder = "/a-file";
+        REQUIRE(Fs::writeFileAtomic(full.dir.path() + full.folder, "no folder"));
         auto s = full.pass(motd("new"));
-        REQUIRE((s["file:motd"].why == "not-written-down" && full.c.changes == 0));
+        REQUIRE_MESSAGE((s["file:motd"].why == "not-written-down" && full.c.changes == 0), s["file:motd"].why);
+
+        Bench damaged;                                                       // nor where the record can't be read
+        REQUIRE(Fs::makeDirs(damaged.file()));
+        s = damaged.pass(motd("new"));
+        REQUIRE_MESSAGE((s["file:motd"].why == "record-damaged" && damaged.c.changes == 0), s["file:motd"].why);
     }
 
     // An entry gets another path while the file of the old one can't be given back: the two are never mixed up.

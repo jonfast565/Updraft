@@ -7,6 +7,7 @@ nothing else, so an agent for an old system needs no more than HTTP requests and
 |---|---|---|---|---|
 | Reports, results, script output, install logs | yes | yes | yes | yes |
 | Approved commands (install, roll back, scripts, stop, pause) | at once | at once | at once | at the next report |
+| Another update policy, catalogue or trust file on the fleet server | at once | at once | at once | at the next check |
 | Console lists, output and logs | at once | at once | at once | every 3 to 15 seconds |
 | Terminals, services and logs, screen sharing | yes | yes | yes | needs one of the three |
 
@@ -14,9 +15,16 @@ Clients try them from left to right. The two ends don't have to match: a machine
 
 ## The live channel
 One line per agent (`POST` or upgrade of `/v1/live`, signed with the machine's key) and one per console (`/admin/live`, with its sign-in).
-It carries **hints and no data**: names of topics with a version each (for an agent `commands` and `settings`). Whoever hears one asks the ordinary
+It carries **hints and no data**: names of topics with a version each (for an agent `commands`, `settings`, `help`, `trust` and `updates`). Whoever hears one asks the ordinary
 endpoints, whose answers are checked as always. Approved commands travel only in the reply to a report.
 What the fleet [assigns](software-portal.md#assigning) reaches a machine as `settings`; consoles hear of it as `assignments`, and of help requests as `help`; so does a machine whose own request was taken or closed.
+
+**Updates** are hinted only to the machines they concern: those with a product whose entry in the policy or the catalogue changed.
+A machine that named no products, and any machine when the server doesn't know what it had before (after a restart), is told too. A policy that only got a later end is no hint.
+- The agent says which policy and catalogue it has (`updates_seen`, two numbers), and only when it gets its updates from the same fleet server. It then checks as it does on its timer.
+- **No loops:** each edition is told once. A check that began after the hint counts for it, so there is no second one. Hints that bring nothing are answered later and later, up to 15 minutes apart.
+- A policy approved in the console is told at once, one that `updraftctl` wrote into the folder within a minute. With many machines the checks are spread over up to 30 seconds.
+- Agents that get their updates from GitHub or another server, and the clients for old systems, which have no line, hear of it at their next check.
 
 - Client: `{"topics": {"commands": "<version it was told last>"}, "transports": ["websocket", "sse", "poll"]}`. An agent adds the serials it has seen.
 - Server: `{"topics": {"commands": "<version now>"}, "offers": ["websocket", "sse", "poll"], "after_ms": 40}`, with what differs from what the client named.

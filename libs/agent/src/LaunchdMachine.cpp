@@ -4,6 +4,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
+#include "updraft/uds/Files.h"
 
 #include <algorithm>
 #include <chrono>
@@ -17,7 +18,8 @@ using manage::LogFilter;
 using manage::LogLevel;
 
 namespace {
-constexpr const char *kLaunchctl = "/bin/launchctl", *kLog = "/usr/bin/log";
+constexpr const char *kLaunchctl = "/bin/launchctl", *kLog = "/usr/bin/log", *kPlutil = "/usr/bin/plutil";
+constexpr int kUnknown = 113, kGoing = 36;                         // how launchctl ends: no such service; still at it
 }
 
 // "launchctl print system" has a part "services = {" with lines of a pid (0: not running), how it last ended, and the name;
@@ -72,11 +74,38 @@ base::Process::Outcome LaunchdMachine::tell(ServiceOp op, const std::string &id)
 {
     const std::string target = "system/" + id;
     switch (op) {
-    case ServiceOp::Start: return m_tools.run(kLaunchctl, {"kickstart", target});
-    case ServiceOp::Stop: return m_tools.run(kLaunchctl, {"kill", "SIGTERM", target});
-    case ServiceOp::Restart: return m_tools.run(kLaunchctl, {"kickstart", "-k", target});
-    case ServiceOp::Enable: return m_tools.run(kLaunchctl, {"enable", target});
+    case ServiceOp::Start: if (const auto o = load(id); !o.ok()) return o; return m_tools.run(kLaunchctl, {"kickstart", target});
+    case ServiceOp::Stop: break;
+    case ServiceOp::Restart: if (const auto o = load(id); !o.ok()) return o; return m_tools.run(kLaunchctl, {"kickstart", "-k", target});
+    case ServiceOp::Enable: if (const auto o = m_tools.run(kLaunchctl, {"enable", target}); !o.ok()) return o; return load(id);
     case ServiceOp::Disable: return m_tools.run(kLaunchctl, {"disable", target});
+    }
+    // launchd starts one with KeepAlive again after a signal, disabled or not. One that isn't to start any more is taken out.
+    if (look(id).service.atStart != AtStart::Off) return m_tools.run(kLaunchctl, {"kill", "SIGTERM", target});
+    auto o = m_tools.run(kLaunchctl, {"bootout", target});
+    if (o.exitCode == kGoing) o.exitCode = 0;                      // settle() sees when it is through
+    return o;
+}
+
+// One that was disabled when the Mac started, or stopped since, is unknown to launchd until its file is loaded.
+base::Process::Outcome LaunchdMachine::load(const std::string &id)
+{
+    auto known = m_tools.run(kLaunchctl, {"print", "system/" + id});
+    if (known.exitCode != kUnknown) return known;
+    const std::string file = fileOf(id);
+    return file.empty() ? known : m_tools.run(kLaunchctl, {"bootstrap", "system", file});
+}
+
+// Usually named as the service is, but only the label in it counts.
+std::string LaunchdMachine::fileOf(const std::string &id)
+{
+    bool ok = false;
+    std::vector<std::string> files = uds::Files::list(daemons, &ok);
+    std::stable_partition(files.begin(), files.end(), [&](const std::string &f) { return f == id + ".plist"; });
+    for (const std::string &f : files) {
+        const std::string path = daemons + "/" + f;
+        if (!f.ends_with(".plist")) continue;
+        if (const auto o = m_tools.run(kPlutil, {"-extract", "Label", "raw", "-o", "-", path}); o.ok() && Text::trimmed(o.output) == id) return path;
     }
     return {};
 }

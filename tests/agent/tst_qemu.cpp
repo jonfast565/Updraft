@@ -263,11 +263,12 @@ public:
                 char some[512];
                 const std::string hello = "{\"QMP\":{}}\n" + first;
                 (void)!::write(peer, hello.data(), hello.size());
-                for (const std::string &part : {std::string(), second}) {
+                while (std::count(heard.begin(), heard.end(), '\n') < 2) {          // both may come in one piece
                     const ssize_t n = ::read(peer, some, sizeof some);
-                    if (n > 0) heard.append(some, std::size_t(n));
-                    (void)!::write(peer, part.data(), part.size());
+                    if (n <= 0) break;
+                    heard.append(some, std::size_t(n));
                 }
+                if (Text::contains(heard, "screendump")) (void)!::write(peer, second.data(), second.size());
                 ::close(peer);
             });
             const auto answer = QmpClient::ask(path, "screendump", Json().set("filename", "a\"b"));
@@ -318,10 +319,12 @@ public:
     }
 };
 
+#ifndef _WIN32   // no VMs with QEMU alone there: QmpClient has no socket
 UPDRAFT_CASE(TstQemu, makesStartsAndDeletes)
 UPDRAFT_CASE(TstQemu, doubtStopsIt)
 UPDRAFT_CASE(TstQemu, copies)
 UPDRAFT_CASE(TstQemu, failuresLeaveNothing)
+#endif
 UPDRAFT_CASE(TstQemu, commandLines)
 UPDRAFT_CASE(TstQemu, talksToTheSocket)
 UPDRAFT_CASE(TstQemu, aRealQemu)

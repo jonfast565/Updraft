@@ -3,6 +3,7 @@
 #include "updraft/base/Secret.h"
 #include "updraft/certs/Certificate.h"
 #include "updraft/certs/TrustEditor.h"
+#include "updraft/fleet_setup/OwnServer.h"
 #include "updraft/fleet_setup/ServerService.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
@@ -34,6 +35,7 @@ public:
         std::shared_ptr<ServerService> service;
         base::PasswordHash::Cost cost = {};
         int port = 8444;                             // where the console puts it
+        std::optional<OwnServer::Carried> carried = {};   // then its program is copied into the folder, and `program` is that copy
         static Place usual();
     };
     static constexpr const char *kServer = "fleet-server";   // the server's account in the trust file

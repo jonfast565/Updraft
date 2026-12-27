@@ -1,5 +1,6 @@
 #include "FleetMetrics.h"
 
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 
@@ -65,7 +66,7 @@ std::string FleetMetrics::count() const
 {
     MetricsText out;
     out.gauge("updraft_server_info", "The fleet server's version.");
-    out.sample({{"version", UPDRAFT_SERVER_VERSION}}, 1);
+    out.sample({{"version", updraft::base::BuildVersion::text()}}, 1);
     machines(&out);
     rules(&out);
     versions(&out);

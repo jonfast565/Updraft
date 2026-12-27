@@ -22,12 +22,16 @@ class UPDRAFT_FLEET_UI_EXPORT OverviewModel : public QObject {
     Q_PROPERTY(updraft::quick_style::RowsModel *versions READ versions CONSTANT FINAL)     // name, machines, parts [{version, machines, share}]
     Q_PROPERTY(QString warnings READ warnings NOTIFY changed FINAL)       // certificates that end, one a line
     Q_PROPERTY(int warningTone READ warningTone NOTIFY changed FINAL)
+    Q_PROPERTY(QString news READ news NOTIFY changed FINAL)               // a newer console is approved; "" also when that can't be told
     Q_PROPERTY(QVariantList days READ days NOTIFY changed FINAL)          // checks passed, for a Chart
 public:
     explicit OverviewModel(QObject *parent = nullptr);
     void put(const QJsonArray &machines, const QJsonObject &fleet, int waiting);
     void putWarnings(const QStringList &texts, bool urgent);
     void putDays(const QJsonArray &days);
+    void putConsole(const QString &approved, const QString &mine = ownVersion());
+    static QString ownVersion();
+    QString news() const { return m_news; }
     QString warnings() const { return m_warnings; }
     int warningTone() const;
     int total() const { return m_total; }
@@ -48,7 +52,7 @@ private:
     int m_total = 0, m_online = 0, m_compliant = 0, m_waiting = 0;
     bool m_judged = false;                                                // some machine has a verdict
     RowsModel m_attention, m_versions;
-    QString m_warnings;
+    QString m_warnings, m_news;
     bool m_urgent = false;
     QVariantList m_days;
 };

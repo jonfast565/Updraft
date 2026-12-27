@@ -140,6 +140,10 @@ A field's default is script text (`"$INSTDIR/data"` expands); an answer the user
 kept literally. Ops that write unit files, `.desktop` entries or shell shortcuts (`ServiceInstall`, `ScheduledTask`,
 `CreateShortcut`, `RegisterFileAssoc`) refuse values with control characters and quote every word for the format.
 
+On Linux `ServiceInstall` with `/start auto` also enables a new unit, so that it starts with the computer; one that is there already stays enabled
+or disabled as its owner has it. `/account localservice` gives it an account that systemd makes (`DynamicUser`), which may write only in
+`/var/lib/private/<name>`. `ServiceStop` puts a service that ran back to work when the install fails later.
+
 `/validate Function` runs shortly after an edit and when the user leaves the page (and on silent installs, after the field checks). The function sees the
 answers as `$VARS`; `Abort "text"` keeps the page open and shows the text, `Return` (or reaching the end) accepts it. A validate
 function, and everything it `Call`s, may only read and compare: the compiler rejects any op that changes the system (files,

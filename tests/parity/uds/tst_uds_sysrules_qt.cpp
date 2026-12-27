@@ -87,6 +87,8 @@ QString systemdText(const QString &text) { return QString(text).replace(u'%', QS
 
 QString desktopExecArg(const QString &arg)
 {
+    static const QRegularExpression plain(QStringLiteral("\\A[A-Za-z0-9/._+:,@%-]+\\z"));
+    if (plain.match(arg).hasMatch()) return QString(arg).replace(u'%', QStringLiteral("%%"));
     // Desktop Entry spec: inside double quotes, escape " ` $ and \ with a backslash; then the key's own \ escaping doubles every backslash
     QString r;
     for (const QChar c : arg) {

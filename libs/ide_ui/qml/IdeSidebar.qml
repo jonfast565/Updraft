@@ -14,8 +14,9 @@ FocusScope {
     NavItem { id: needs; objectName: "needs-place"; anchors.top: script.bottom; width: parent.width; narrow: side.narrow; glyph: UIcon.Computer; text: qsTr("Requirements"); checked: side.desk.place === IdeDesk.Needs; onClicked: side.desk.showNeeds() }
     GroupHeading { id: heading; anchors.top: needs.bottom; visible: !side.narrow; width: parent.width; text: qsTr("Wizard pages") }
     Rectangle { visible: side.narrow; anchors { top: needs.bottom; topMargin: 6 } x: 8; width: parent.width - 16; height: 1; color: Theme.line }
+    UVersion { id: version; visible: !side.narrow; anchors { left: parent.left; leftMargin: 14; bottom: parent.bottom; bottomMargin: 8 } }
     Flickable {
-        anchors { top: side.narrow ? needs.bottom : heading.bottom; topMargin: side.narrow ? 13 : 0; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: side.narrow ? needs.bottom : heading.bottom; topMargin: side.narrow ? 13 : 0; bottom: version.visible ? version.top : parent.bottom; left: parent.left; right: parent.right }
         contentHeight: pages.height + 8
         clip: true
         boundsBehavior: Flickable.StopAtBounds

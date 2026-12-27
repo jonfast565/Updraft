@@ -74,10 +74,12 @@ Behaviour changes that may affect existing setups:
 | # | Severity | Finding | Recommended fix |
 |---|----------|---------|-----------------|
 | O9 | Info | **There is no dedicated "updraft" group** (two code comments claiming one were corrected). The system socket is open only to the daemon's primary group, so ordinary users cannot use a system agent's tray or `updraftctl`. That limits the exposure in fix 3 today. | Add an `ipc_group` config option with `fchown` after `listen()`. The authorization from fix 3 stays in force. |
-| O14 | Low (Windows) | **An installer loads DLLs that lie beside it.** Whoever can put a file into the folder an installer is started from (Downloads) can have it loaded. Windows' own loader does this before any code of ours runs. | Start installers from a folder of their own. Link the setup statically, or delay-load what is not a known DLL. |
 | O15 | Info | **Nobody outside the project has reviewed the code.** All reviews so far, that of December 2026 below included, were made with the same tools that wrote it. | Have it reviewed before it guards machines of others. |
 
 O13 (flags were never expanded) is out of date: flags take variables, and the rule of fix 21 holds for them.
+O14 (an installer loaded DLLs that lie beside it, Windows) is fixed: the installers are linked so that every DLL comes from System32 (`cmake/UpdraftStaticRuntime.cmake`).
+Tried on Windows 11 (arm64) with a DLL that says so when it is loaded, under the name of each one an installer is linked to or names: a program without the link option
+loaded it, and none of the three installers did, with `--version` and in a silent dry run. Installers made with `updraftctl sfx` from another stub are as good as that stub.
 
 ## Review of the code (2026-12-25)
 
@@ -96,7 +98,7 @@ Several read-only reviewers went through the agent, the servers, the console, th
 | Low | The packager took an archive it couldn't look through for one without stray links. | It is refused (`tst_packager`). |
 | Low | The console read an answer of any size. | 64 MB at most (`tst_fleet_client::anAnswerHasALimit`). |
 | Low (old Mac OS X) | The signer's name was looked for in the whole answer of `pkgutil`, a package's own name included. | Only below "Certificate Chain:". *Not tried.* |
-| Low (Windows) | A pipe's client was known by its process number, which another process can get. A line without an end was read without limit. | The account of who wrote is asked from the pipe itself, and the length is limited. *Checked by a compiler only.* |
+| Low (Windows) | A pipe's client was known by its process number, which another process can get. A line without an end was read without limit. | The account of who wrote is asked from the pipe itself, and the length is limited. Tried on Windows 11 on 2026-12-26 (`tst_ipc_server`), which showed that the check had closed every connection after its first request; fixed. |
 
 Trials with Keycloak and as root on Debian (2026-12-25) (and a check of the fixes) showed four more, fixed too:
 
@@ -903,6 +905,16 @@ Accepted, or open:
 - **Reading an envelope needs the operator role** and is recorded, because a script's text is in it. Encrypted scripts can't be repeated.
 - **The admin token** is checked with the server before it is saved, and goes to the secret store only.
 - **`fleet init`** turns nothing optional on but the machine's name in its reports, and never writes over a file. **`fleet doctor`** only reads what the server has; it names the owner's setting but cannot change it.
+
+## Updraft's own parts (design review, not an audit of the code)
+- **Which programs are Updraft's is in the code** (`agent::OwnParts`): their folders, what has to be closed and which check follows. No manifest, policy or server can name another folder for them.
+- **The same gates as for other software:** a grant by a person for each package, an approved policy and release, signature, size and hash. On a Mac the app's own code signature is checked, too, and an app with another identifier in that place is left alone.
+- **A part is never put where it is missing** because a policy names it: somebody chooses or assigns it.
+- **The window closes on the agent's word.** The word comes over the agent's own socket, and only makes a hidden, idle window end. The agent starts the program from its own folder again, with the rights of whoever is at the screen, never with its own.
+- **A server set up in the console is updated by the person who owns it.** The agent, as root, never writes into that person's folder. The program is copied into a folder only that person can write to.
+- **Copies of the server's database** have the same content as the database, so the same access: only the server's own account. The two last ones are kept, so data that was deleted since is still in them until two more updates.
+- **On Linux the packaged server has an account of its own** that the system makes (`DynamicUser`), and its data in a folder only that account can read.
+- **What stays:** whoever may approve releases and holds a grant for these packages decides what the agent runs as root. That is the same power as before, with the package `updraft`.
 
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.

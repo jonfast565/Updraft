@@ -31,6 +31,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - A machine takes an older version only on a person's word (decided by the owner): `GoingBack` in `libs/model/StepBack` decides it for every agent, and a new way to a version goes through it. A service or automation account never signs a `StepBack`.
 - Machines prove themselves with a key of their own (`model/MachineKey`, server: `MachineRegister`, agent: `Enrolment`); who a machine is comes from the signature, never from the body.
   What the fleet may set on a machine is in `model/SettingsSchema` and nowhere else: a setting that can run code or name a program, path, host or source is `Protected`, and `locks`, trust and the server's address never get in. A new agent setting gets a line there or a reason not to.
+- `agent::OwnParts` is the one table of Updraft's own programs that the agent keeps up to date (`docs/self-update.md`); a server set up in the console is `fleet_setup::OwnServer`'s. **The fleet server's tables only gain columns** (`tests/schema_lint.cmake`):
+  a server that was put back has to work with the newer database. All versions come from `UPDRAFT_BUILD_VERSION`.
 - `libs/settings`: what people see and change of a machine's settings, for the agent's window, the console and the old clients. What only the machine's own file has is in `LocalSettings`, never in `SettingsSchema`. A new setting needs an entry in one of the two, a name in `SettingWords`
   and its value in force (`SettingValues`; old clients: `legacy::OwnFile`); tests check. `OwnSettings::apply` is the only thing that changes a machine's file for a window: the window never writes it and never runs elevated, and no secret goes into a view, an argument, a log or the history.
 - `system.*` (`docs/system-settings.md`) keeps the operating system as set: `SystemItems` reads and checks it, `SystemKeeper` (`libs/model`, for every agent) decides, one `SystemPart` for each kind of thing reads and changes it. **What the server may sign of it can only make a machine stricter**, and no longer asking for it loosens nothing (decided by the owner).
@@ -136,6 +138,10 @@ QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/t
 - Finished work is merged to `main` and pushed to `origin`, without asking again: commit on the branch, merge `origin/main` into it, run the build and the tests on the result, then `git push origin <branch>:main`.
   Never force-push. A failing test that the change caused is fixed first; one that it did not cause is named to the user.
 - Another session may have uncommitted work in the main checkout: leave its files, its branch and its stash alone, and say that local `main` has to be brought up to date there.
+
+## Versions
+- One version for everything, in `cmake/UpdraftVersion.cmake` (`base::BuildVersion`, `Theme.version`). Whoever merges a line of features to `main` raises the minor there and in `vcpkg.json`, fixes alone raise the patch (`docs/versions.md`).
+  A new program calls `updraft_program_version()`, takes `--version` and gets a place in the test `programs_say_version`.
 
 ## Docs
 `README.md` (layout, config keys, fleet reports), `docs/fleet-console.md`, `docs/SECURITY-AUDIT.md`, `docs/uds-grammar.md`.
