@@ -1,0 +1,25 @@
+# How the C++ code is laid out. Applied by build/conventions/conventions fix (docs/conventions.md), with LLVM 23.
+BasedOnStyle: LLVM
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 120
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  SplitEmptyFunction: false
+SkipMacroDefinitionBody: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortLambdasOnASingleLine: All
+AllowShortEnumsOnASingleLine: true
+BreakStringLiterals: false
+ReflowComments: Never
+SortIncludes: Never
+SortUsingDeclarations: Never
+FixNamespaceComments: false
+PackConstructorInitializers: NextLine
+SpaceAfterTemplateKeyword: true
+BreakTemplateDeclarations: Yes
