@@ -54,6 +54,8 @@ public:
 
     void refresh() { m_client.refresh(); }
 
+    bool settled() const { return m_client.settled(); } // no list is being asked for, or due
+
     // Every answer to a request, before anyone else sees it: opens what is encrypted (PrivateScripts).
     using Reader = std::function<base::Json(const std::string& path, base::Json answer)>;
 

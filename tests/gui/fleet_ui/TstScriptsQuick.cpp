@@ -1,5 +1,6 @@
 // The Scripts page of the Qt Quick console, the output of a command on the Rollouts page and saving what a machine sent
 // back, against a real in-process fleet server. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
+#include "Refresher.h"
 #include "ScriptWorld.h"
 #include "updraft/bundle/BundleMaker.h"
 #include "updraft/fleet/TaskRun.h"
@@ -344,7 +345,7 @@ public:
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         CommandOutput* output = world.desk()->rollouts()->commands()->output();
-        UPDRAFT_TRY((world.client.refresh(), output->machines()->count() == 2), 15000);
+        UPDRAFT_TRY((test::Refresher::again(world.client), output->machines()->count() == 2), 15000);
         output->choose(ScriptWorld::kMac);
         UPDRAFT_TRY(output->feed()->text().contains("debconf"), 10000);
         REQUIRE(QuickLook::text(world.w(), "output").startsWith("Reading package lists"));
@@ -399,7 +400,7 @@ public:
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         CommandsDesk* commands = world.desk()->rollouts()->commands();
-        UPDRAFT_TRY((world.client.refresh(), commands->list()->count() == 1), 10000);
+        UPDRAFT_TRY((test::Refresher::again(world.client), commands->list()->count() == 1), 10000);
         RunReview* review = world.desk()->review();
         const auto shown = [&world]
         {
@@ -433,7 +434,7 @@ public:
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_TRY_COMPARE(world.sent(), 2, 10000);
         REQUIRE(!world.made->editor()->made());
-        UPDRAFT_TRY((world.client.refresh(), commands->list()->count() == 2), 10000);
+        UPDRAFT_TRY((test::Refresher::again(world.client), commands->list()->count() == 2), 10000);
         const auto again = world.core.approvedScripts().find(world.core.scriptDesk()->lastCommand());
         REQUIRE((again && again->whole));
         UPDRAFT_COMPARE(again->whole->body, kBash);
@@ -582,7 +583,7 @@ public:
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         OutputFeed* feed = world.desk()->rollouts()->commands()->output()->feed();
-        UPDRAFT_TRY((world.client.refresh(), feed->text().contains("vm-screens")), 15000);
+        UPDRAFT_TRY((test::Refresher::again(world.client), feed->text().contains("vm-screens")), 15000);
         REQUIRE(!QuickLook::item(world.w(), "saveFiles")); // not before all of it is here
         world.finish(id, ScriptWorld::kMac, 0);
         UPDRAFT_TRY(QuickLook::item(world.w(), "saveFiles"), 15000);

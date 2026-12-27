@@ -6,6 +6,7 @@
 #include "../../agent/TestEngine.h"
 #include "../support/GuiTestNetwork.h"
 #include "Probe.h"
+#include "Refresher.h"
 #include "ScriptWorld.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/ScriptOrigin.h"
@@ -839,7 +840,7 @@ public:
         QObject::connect(&asks, &QTimer::timeout, &asks, onTimeout);
         asks.start(250);
         QString me;
-        UPDRAFT_TRY((world.client.refresh(),
+        UPDRAFT_TRY((test::Refresher::again(world.client),
                      [&]
                      {
                          for (const QJsonValue& m : world.client.machines())

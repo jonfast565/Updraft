@@ -358,9 +358,16 @@ public:
         bench.snap("ide-08-build", true);
         UPDRAFT_COMPARE(QuickLook::unnamed(bench.w), QString());
         QSignalSpy built(&bench.d, &IdeDesk::built);
+        bool couldStop = false; // noted as it happens: on a busy computer the build is over before a wait looks again
+        const auto onProgress = [&]
+        {
+            couldStop = couldStop || (bench.d.building() && bench.d.progress() > 0 && bench.has("stop"));
+        };
+
+        const auto noting = QObject::connect(&bench.d, &IdeDesk::progressChanged, &bench.d, onProgress);
         bench.click("yes");
-        UPDRAFT_TRY(bench.d.progress() > 0, 30000);
-        UPDRAFT_TRY(bench.has("stop"), 3000);
+        UPDRAFT_TRY(couldStop, 30000);
+        QObject::disconnect(noting);
         bench.snap("ide-08-building");
         REQUIRE((!built.isEmpty() || built.wait(120000)));
         REQUIRE_MESSAGE(QuickLook::text(bench.w, "bannerText").startsWith("Built form-1.0.0-"),

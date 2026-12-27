@@ -1,6 +1,7 @@
 // Rollouts > Schedules of the Qt Quick console, against a real in-process fleet server: every script that runs by
 // itself, how it went, and pausing, resuming and stopping it. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and
 // dark mode.
+#include "Refresher.h"
 #include "SchedulesQuickBench.h"
 #include "ScriptWorld.h"
 #include "updraft/fleet/TaskRun.h"
@@ -157,7 +158,7 @@ public:
 
         CommandsDesk* commands = bench.desk()->rollouts()->commands();
         bench.desk()->rollouts()->setView(RolloutsDesk::Commands);
-        UPDRAFT_TRY((bench.client.refresh(), commands->status() == "Scheduled"), 15000);
+        UPDRAFT_TRY((test::Refresher::again(bench.client), commands->status() == "Scheduled"), 15000);
         const OutputFeed* feed = commands->output()->feed();
         UPDRAFT_TRY_COMPARE(feed->blank(), QString("Each run has its own output."), 10000);
         UPDRAFT_COMPARE(feed->sealNote(), QString()); // it prints nothing, so nothing of it is missing
@@ -229,7 +230,7 @@ public:
         }
 
         bench.desk()->rollouts()->setView(RolloutsDesk::Commands);
-        UPDRAFT_TRY((bench.client.refresh(), commands->status() == "Done"), 15000);
+        UPDRAFT_TRY((test::Refresher::again(bench.client), commands->status() == "Done"), 15000);
     }
 
     // From the review of a script to the signed command, with the days in words.

@@ -3,6 +3,7 @@
 #include "../../agent/AgentFixture.h"
 #include "../../agent/TestEngine.h"
 #include "../support/GuiTestNetwork.h"
+#include "Refresher.h"
 #include "ScriptWorld.h"
 
 using namespace updraft;
@@ -34,7 +35,7 @@ Ran::Ran()
 
     QObject::connect(&asks, &QTimer::timeout, &asks, onTimeout);
     asks.start(250);
-    UPDRAFT_TRY((w.client.refresh(),
+    UPDRAFT_TRY((test::Refresher::again(w.client),
                  [&]
                  {
                      for (const QJsonValue& m : w.client.machines())

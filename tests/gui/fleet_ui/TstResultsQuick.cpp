@@ -1,6 +1,7 @@
 // The combined results in their window: how a command's answers are read, and every way there from
 // the console. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
 #include "../../results/FakeFleet.h"
+#include "Refresher.h"
 #include "ScriptWorld.h"
 #include "Shown.h"
 #include "updraft/rollout/PlanCodec.h"
@@ -283,7 +284,7 @@ public:
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         CommandsDesk* commands = world.desk()->rollouts()->commands();
-        UPDRAFT_TRY((world.client.refresh(), commands->list()->count() == 2), 15000);
+        UPDRAFT_TRY((test::Refresher::again(world.client), commands->list()->count() == 2), 15000);
         commands->choose(QString::fromStdString(packages));
         commands->showResults();
         UPDRAFT_COMPARE(opened()->title(), QString("OS packages: install htop"));
@@ -361,7 +362,8 @@ public:
         world.finish(cmds[0], ids[0], 0);
         const QString id = QString::fromStdString(plan.id);
         world.plans->refresh();
-        UPDRAFT_TRY((world.client.refresh(), world.plans->view(id) && world.plans->view(id)->seen), 20000);
+        UPDRAFT_TRY((test::Refresher::again(world.client), world.plans->view(id) && world.plans->view(id)->seen),
+                    20000);
         world.core.resultsDesk()->openRollout(id);
         ResultsWindows* open = world.made->results();
         ResultsBoard* board = open->board();
