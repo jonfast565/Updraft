@@ -192,6 +192,18 @@ void Splitter::splitHeader(const SourceFile &file)
                 plan.places[i] = plan.places[j];
             }
         }
+        // A short name that a header gives to all who include it: into every part that uses it, or into the last one.
+        if (item.kind == ItemKind::Using && !item.words.count("namespace")) {
+            for (std::size_t j = i + 1; j < plan.items.size(); ++j) {
+                if (isOwnType(plan.items[j]) && item.isUsedBy(plan.items[j])) {
+                    plan.places[i].insert(plan.places[j].begin(), plan.places[j].end());
+                }
+            }
+            if (plan.places[i].empty()) {
+                plan.places[i] = {inFolder(file, types.back()) + ".h"};
+            }
+            continue;
+        }
         const bool isTool = isHelper(item) && !item.name.starts_with("operator") && !item.text.starts_with("Q_");
         const bool hasMain = std::find(types.begin(), types.end(), file.stem()) != types.end();
         if (isTool && !hasMain && plan.places[i].empty()) {
@@ -464,14 +476,14 @@ void Splitter::shareOnce(Plan &plan)
 // A type that moves to a header takes the short names it uses along as its own, so that nobody else sees them.
 void Splitter::keepAliasInside(Plan &plan, std::size_t at)
 {
-    for (std::size_t i = at + 1; i < plan.items.size(); ++i) {
+    for (std::size_t i = 0; i < plan.items.size(); ++i) {
         Item &type = plan.items[i];
         const bool canHold = type.kind == ItemKind::Type && !plan.places[i].empty() && !type.isObjC && !type.isEnum;
         if (!canHold || !plan.items[at].isUsedBy(type) || !plan.places[i].begin()->ends_with(".h")) {
             continue;
         }
         plan.places[at].erase(*plan.places[i].begin());
-        if (type.aliases.find(plan.items[at].text) != std::string::npos) {
+        if (type.name == plan.items[at].name || type.aliases.find(plan.items[at].text) != std::string::npos) {
             continue;
         }
         type.aliases = plan.items[at].text + "\n" + type.aliases;
@@ -588,7 +600,8 @@ void Splitter::shareHelper(Plan &plan, std::size_t at)
         const std::size_t start = startOfCode(text);
         const bool isValue = helper.kind == ItemKind::Loose;
         const bool isConstant = helper.words.count("constexpr") > 0;
-        text.insert(start, isValue && !isConstant ? "static inline " : "static ");
+        const bool isEnum = text.compare(start, 4, "enum") == 0;
+        text.insert(start, isEnum ? "" : isValue && !isConstant ? "static inline " : "static ");
     }
     if (!helper.conditions.empty() && helper.conditions != type.conditions) {
         for (const std::string &condition : helper.conditions) {
@@ -605,7 +618,13 @@ void Splitter::shareHelper(Plan &plan, std::size_t at)
     };
     for (std::size_t i = 0; i < plan.items.size(); ++i) {
         const bool inside = i == home || plan.places[i] == plan.places[home];
-        if (i != at && !inside && plan.items[i].name != helper.name && uses(plan.items[i], helper) && !isInclude(plan.items[i])) {
+        const bool isSame = plan.items[i].name == helper.name && plan.items[i].owner.empty();
+        if (i != at && !inside && !isSame && uses(plan.items[i], helper) && !isInclude(plan.items[i])) {
+            plan.items[i].text = Words::requalified(plan.items[i].text, helper.namespaces, helper.name, owner);
+            if (hasMember(plan.items[i], helper.name)) { // without its namespace the member is meant
+                plan.items[i].words.insert(owner);
+                continue;
+            }
             plan.items[i].text = Words::replacedUnlessLocal(plan.items[i].text, plan.items[i].kind == ItemKind::Type, change);
             plan.items[i].words.insert(owner);
         }
@@ -774,14 +793,24 @@ bool Splitter::uses(const Item &user, const Item &helper) const
     if (user.kind == ItemKind::Function && helper.also.empty() && Words::isLocal(user.text, helper.name)) {
         return false;
     }
+    if (!hasMember(user, helper.name)) {
+        return true;
+    }
     const std::string type = isOwnType(user) ? user.name : classOf(user);
     const auto members = m_members.find(type);
-    if (type.empty() || members == m_members.end() || !members->second.count(helper.name)) {
+    if (Words::isQualified(user.text, helper.namespaces, helper.name)) {
         return true;
     }
     return std::any_of(helper.also.begin(), helper.also.end(), [&](const std::string &name) {
         return user.words.count(name) && !members->second.count(name);
     });
+}
+
+bool Splitter::hasMember(const Item &user, const std::string &name) const
+{
+    const std::string type = isOwnType(user) ? user.name : classOf(user);
+    const auto members = m_members.find(type);
+    return !type.empty() && members != m_members.end() && members->second.count(name) > 0;
 }
 
 std::string Splitter::classOf(const Item &item) const

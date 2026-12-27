@@ -50,6 +50,7 @@ private:
     void shareHelper(Plan &plan, std::size_t at);
     void emit(const Plan &plan);
     bool uses(const Item &user, const Item &helper) const;
+    bool hasMember(const Item &user, const std::string &name) const;
     std::string classOf(const Item &item) const;
     std::string freeName(const SourceFile &file, const Item &type) const;
     bool isSuite(const Plan &plan, const std::string &type) const;

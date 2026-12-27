@@ -3,6 +3,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace conventions {
 
@@ -19,6 +20,10 @@ public:
     // Not where a parameter or a variable of that name is meant. In a type that is asked for each member.
     static std::string replacedUnlessLocal(const std::string &code, bool isType, const Change &change);
     static bool isLocal(const std::string &code, const std::string &name);
+    // updraft::desk::fill for a `fill` in these namespaces, and changing that to Owner::fill
+    static bool isQualified(const std::string &code, const std::vector<std::string> &spaces, const std::string &name);
+    static std::string requalified(const std::string &code, const std::vector<std::string> &spaces,
+                                   const std::string &name, const std::string &owner);
     // What a class declares itself: inside it these names mean its members.
     static std::set<std::string> members(const std::string &type);
     static bool hasLiterals(const std::string &code); // 5s, "text"sv

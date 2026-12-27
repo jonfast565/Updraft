@@ -30,7 +30,11 @@ bool isDeclared(const std::vector<Token> &tokens, std::size_t at)
     }
     const std::string_view name = tokens[at].text;
     const bool isConstant = name.size() > 1 && name[0] == 'k' && std::isupper(static_cast<unsigned char>(name[1]));
-    return !isConstant && !tokens[at + 1].is("(") && isAny(before, {"*", "&", ">"});
+    if (before.is("*") || before.is("&")) { // "char *name", but not "f(x, &name)"
+        const bool hasType = at > 1 && (tokens[at - 2].isWord() || tokens[at - 2].is(">") || tokens[at - 2].is("*"));
+        return hasType && !tokens[at - 2].is("return") && !isConstant && !tokens[at + 1].is("(");
+    }
+    return !isConstant && !tokens[at + 1].is("(") && before.is(">");
 }
 
 bool isMember(const std::vector<Token> &tokens, std::size_t at)
@@ -132,6 +136,31 @@ bool Words::isLocal(const std::string &code, const std::string &name)
         }
     }
     return false;
+}
+
+bool Words::isQualified(const std::string &code, const std::vector<std::string> &spaces, const std::string &name)
+{
+    return requalified(code, spaces, name, "") != code;
+}
+
+std::string Words::requalified(const std::string &code, const std::vector<std::string> &spaces,
+                               const std::string &name, const std::string &owner)
+{
+    const std::vector<Token> tokens = TokenReader::read(code);
+    std::string out;
+    std::size_t done = 0;
+    for (std::size_t i = 2; i < tokens.size(); ++i) {
+        std::size_t first = i;
+        while (tokens[i].text == name && first > 1 && tokens[first - 1].is("::") &&
+               std::find(spaces.begin(), spaces.end(), tokens[first - 2].text) != spaces.end()) {
+            first -= 2;
+        }
+        if (first != i) {
+            out += code.substr(done, tokens[first].begin - done) + owner + "::" + name;
+            done = tokens[i].end();
+        }
+    }
+    return out + code.substr(done);
 }
 
 std::set<std::string> Words::members(const std::string &type)

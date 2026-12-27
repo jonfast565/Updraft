@@ -37,14 +37,17 @@
   "sharedHelpers": {
     "apps/updraft-fleet-server/ReportStore.cpp": "ReportFields",
     "apps/updraft-macos9/src/MacSystem.cpp": "MacFolders",
+    "apps/updraft-macosx/window/PackageGrid.mm": "GridSize",
     "apps/updraft9x/src/NtSystem.cpp": "NtCalls",
     "apps/updraft9x/src/ShareWindows.cpp": "ShareText",
     "libs/accounts/src/IdToken.cpp": "JwtJson",
     "libs/accounts/src/OidcProvider.cpp": "OidcJson",
     "libs/agent/src/HostFirewall.cpp": "FirewallText",
+    "libs/agent/src/SystemHost.cpp": "SystemTools",
     "libs/agent/src/SystemWindows.cpp": "RegistryNumbers",
     "libs/base/src/Crypto.cpp": "SodiumBytes",
     "libs/base/src/TextCodec.cpp": "BitDigits",
+    "libs/desk/src/TestDesktop.cpp": "TestPaint",
     "libs/fleet/src/AuditRecord.cpp": "AuditFields",
     "libs/fleet/src/Command.cpp": "CommandJson",
     "libs/fleet/src/CommandSigner.cpp": "CommandRefusal",
@@ -63,6 +66,7 @@
     "libs/model/src/MachineKey.cpp": "KeyText",
     "libs/model/src/SealedOutput.cpp": "OutputCheck",
     "libs/model/src/SystemItems.cpp": "ItemTables",
+    "libs/model/src/SystemReport.cpp": "ReportTables",
     "libs/model/src/TrustFile.cpp": "TrustText",
     "libs/package/src/Package.cpp": "PackageFiles",
     "libs/package/src/Tar.cpp": "TarFormat",
@@ -75,10 +79,7 @@
     "libs/uds_runtime/src/Files.cpp": "FileStatus",
     "libs/uds_runtime/src/RegistryWin.cpp": "RegistryText",
     "libs/uds_runtime/src/Uninstall.cpp": "UninstallReplay",
-    "tests/support/Runner.cpp": "RunnerState",
-    "apps/updraft-macosx/window/PackageGrid.mm": "GridSize",
-    "libs/agent/src/SystemHost.cpp": "SystemTools",
-    "libs/model/src/SystemReport.cpp": "ReportTables"
+    "tests/support/Runner.cpp": "RunnerState"
   },
   "newNames": {},
   "stayFree": {}

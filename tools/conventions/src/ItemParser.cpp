@@ -365,6 +365,12 @@ bool ItemParser::isType(Item &item, std::size_t begin, std::size_t end) const
     item.kind = m_tokens[at].is(";") ? ItemKind::Forward : ItemKind::Type;
     if (names.empty()) {
         item.kind = ItemKind::Loose; // enum { kSize = 3 };
+        for (std::size_t i = at + 1; i < end; ++i) {
+            if (m_tokens[i].isWord() && (m_tokens[i - 1].is("{") || m_tokens[i - 1].is(","))) {
+                item.also.emplace_back(m_tokens[i].text);
+            }
+        }
+        item.name = item.also.empty() ? std::string() : item.also.front();
         return true;
     }
     item.name = names.back();

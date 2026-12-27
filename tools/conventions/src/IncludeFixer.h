@@ -25,6 +25,7 @@ private:
         std::size_t order = 0;
         std::vector<std::string> namespaces;
         bool isType = false;
+        bool isShort = false; // only a "using" for a name from elsewhere
     };
     struct Wanted {
         std::string name; // as it is written

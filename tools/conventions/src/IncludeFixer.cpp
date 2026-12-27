@@ -89,7 +89,8 @@ void IncludeFixer::readHomes()
         for (const Item &item : draft.items) {
             const std::string from = draft.origins.size() == 1 ? draft.origins[0] : "";
             const bool macro = item.kind == ItemKind::Directive && item.name == "define";
-            const bool none = item.kind == ItemKind::Forward || item.kind == ItemKind::Using ||
+            const bool isShort = item.kind == ItemKind::Using && !item.words.count("namespace");
+            const bool none = item.kind == ItemKind::Forward || (item.kind == ItemKind::Using && !isShort) ||
                               item.kind == ItemKind::Comment || (item.kind == ItemKind::Directive && !macro);
             const bool isPart = !item.owner.empty() && item.kind != ItemKind::Type;
             if (none || isPart || item.name.empty()) {
@@ -98,8 +99,10 @@ void IncludeFixer::readHomes()
             std::vector<std::string> all = item.also;
             all.push_back(macro ? macroName(item) : item.name);
             for (const std::string &name : all) {
-                m_homes[name].push_back({from, path, item.begin, item.namespaces, item.kind == ItemKind::Type});
-                m_names[path].insert(name);
+                m_homes[name].push_back({from, path, item.begin, item.namespaces, item.kind == ItemKind::Type, isShort});
+                if (!isShort) {
+                    m_names[path].insert(name);
+                }
             }
             if (item.kind == ItemKind::Type && !m_files[path].order.count(from)) {
                 m_files[path].order[from] = item.begin;
@@ -253,7 +256,7 @@ void IncludeFixer::addSiblings(const std::string &path, File &file)
         }
         for (const Home &home : found->second) {
             const auto &origins = file.draft->origins;
-            const bool sibling = std::find(origins.begin(), origins.end(), home.from) != origins.end();
+            const bool sibling = !home.isShort && std::find(origins.begin(), origins.end(), home.from) != origins.end();
             if (sibling && home.to != path && isBefore(file, home)) {
                 want(file, {nameFor(path, home.to), home.to, {}});
             }
@@ -272,7 +275,10 @@ bool IncludeFixer::addMissing(const std::string &path, File &file)
             continue;
         }
         for (const Home &home : found->second) {
-            const bool lost = before.count(home.from) && !now.count(home.to) && home.to != path;
+            const bool isThere = home.isShort && std::any_of(found->second.begin(), found->second.end(), [&](const Home &one) {
+                return one.isShort && one.from == home.from && (now.count(one.to) || one.to == path);
+            });
+            const bool lost = before.count(home.from) && !now.count(home.to) && home.to != path && !isThere;
             if (!lost || !fits(file, home) || !isBefore(file, home) || reachedNow(home.to).count(path)) {
                 continue;
             }
@@ -384,6 +390,15 @@ bool IncludeFixer::usesHeader(const File &file, const std::string &header) const
         });
         return file.words.count(macro) > 0;
     }
+    if (header == "<doctest/doctest.h>") {
+        return std::any_of(file.words.begin(), file.words.end(), [](const std::string &word) {
+            return word.starts_with("REQUIRE") || word.starts_with("CHECK") || word.starts_with("DOCTEST_") ||
+                   word == "INFO" || word == "MESSAGE" || word == "CAPTURE" || word == "FAIL" || word == "SUBCASE";
+        });
+    }
+    if (header == "<chrono>" && file.words.count("chrono_literals")) {
+        return true;
+    }
     if (header.size() > 3 && header[1] == 'Q') {
         return file.words.count(stemOf(header.substr(1, header.size() - 2))) > 0;
     }
@@ -488,7 +503,10 @@ void IncludeFixer::write(std::string &out, const std::vector<Wanted> &wanted)
 // "using namespace updraft::agent;" where nothing of it is named, or "std::chrono_literals" without a 5s.
 bool IncludeFixer::isIdle(const Item &item, const File &file) const
 {
-    if (item.kind != ItemKind::Using || !item.words.count("namespace") || item.text.find("using ") == std::string::npos) {
+    // Who includes a header may count on it.
+    const bool isShared = std::any_of(file.draft->origins.begin(), file.draft->origins.end(),
+                                      [](const std::string &origin) { return origin.ends_with(".h"); });
+    if (isShared || item.kind != ItemKind::Using || !item.words.count("namespace") || item.text.find("using ") == std::string::npos) {
         return false;
     }
     const std::string name = item.text.substr(0, item.text.rfind(';'));
