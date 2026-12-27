@@ -59,6 +59,21 @@ public:
         REQUIRE(text.find("--verbose") != std::string::npos);
     }
 
+    void version()
+    {
+        CommandLine c = make();
+        std::string err;
+        REQUIRE(!run(c, {"--version"}, &err));   // only a program that offers it: a command has to check its arguments
+        c.sayVersion();
+        REQUIRE(run(c, {"--version"}, &err));
+        REQUIRE(c.versionRequested());
+        REQUIRE(c.helpText().find("--version") != std::string::npos);
+        CommandLine d = make();
+        d.sayVersion();
+        REQUIRE(run(d, {"--port", "1"}, &err));
+        REQUIRE(!d.versionRequested());
+    }
+
     void aliasesRepeatsAndPositionals()
     {
         CommandLine c("updraftctl compile", "Compile");
@@ -95,4 +110,5 @@ public:
 UPDRAFT_CASE(TstBaseCmdline, parsesValuesFlagsAndDefaults)
 UPDRAFT_CASE(TstBaseCmdline, refusesWhole)
 UPDRAFT_CASE(TstBaseCmdline, help)
+UPDRAFT_CASE(TstBaseCmdline, version)
 UPDRAFT_CASE(TstBaseCmdline, aliasesRepeatsAndPositionals)

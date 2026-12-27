@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <commctrl.h>
+#include "updraft_version.h"
 #include "resource.h"
 
 IDI_UPDRAFT ICON "updraft.ico"
@@ -168,8 +169,8 @@ BEGIN
 END
 
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION UPDRAFT_VERSION_NUMBERS
+PRODUCTVERSION UPDRAFT_VERSION_NUMBERS
 FILEOS VOS__WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -178,9 +179,9 @@ BEGIN
         BLOCK "040904E4"
         BEGIN
             VALUE "FileDescription", "Updraft"
-            VALUE "FileVersion", "0.1.0"
+            VALUE "FileVersion", UPDRAFT_VERSION_TEXT
             VALUE "ProductName", "Updraft"
-            VALUE "ProductVersion", "0.1.0"
+            VALUE "ProductVersion", UPDRAFT_VERSION_TEXT
         END
     END
     BLOCK "VarFileInfo"

@@ -7,9 +7,10 @@ Item {
     id: side
     required property SettingsDesk desk
     UText { id: header; x: Theme.pad; height: Theme.header; verticalAlignment: Text.AlignVCenter; text: qsTr("Settings"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
+    UVersion { id: version; anchors { left: parent.left; leftMargin: Theme.pad; bottom: parent.bottom; bottomMargin: 8 } }
     UList {
         objectName: "sections"
-        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: version.top; bottomMargin: 6 }
         name: qsTr("Settings")
         model: side.desk.sections
         chosen: side.desk.chosen

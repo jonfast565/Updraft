@@ -37,7 +37,8 @@ std::string SetupOptions::usage()
            "  --uninstall [DIR]       remove an installation made by this tool\n"
            "  --modify DIR            change which components of an installation are installed (with /S: --sections)\n"
            "  --repair DIR            install again over an installation with the choices it was made with\n"
-           "  --help\n";
+           "  --help\n"
+           "  --version               the version of Updraft this setup program was built with\n";
 }
 
 std::string SetupOptions::builtInRoot()
@@ -179,6 +180,7 @@ private:
     void foreign(const std::string &) { m_o.allowForeignTarget = true; }
     void elevated(const std::string &) { m_o.elevated = true; }
     void help(const std::string &) { m_o.help = true; }
+    void version(const std::string &) { m_o.version = true; }
 
     using Handler = void (Parser::*)(const std::string &);
     static inline const std::map<std::string, Handler, std::less<>> kFlags = {
@@ -187,7 +189,7 @@ private:
         {"--sections", &Parser::sections}, {"--dry-run", &Parser::dryRun}, {"--verbose", &Parser::verbose},
         {"--log", &Parser::log}, {"--sandbox", &Parser::sandbox}, {"--allow-foreign-target", &Parser::foreign},
         {"--elevated", &Parser::elevated}, {"--uninstall", &Parser::uninstall}, {"--modify", &Parser::modify},
-        {"--repair", &Parser::repair}, {"--help", &Parser::help},
+        {"--repair", &Parser::repair}, {"--help", &Parser::help}, {"--version", &Parser::version},
     };
 
     const std::vector<std::string> &m_args;

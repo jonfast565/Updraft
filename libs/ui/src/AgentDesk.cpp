@@ -1,5 +1,6 @@
 #include "updraft/ui/AgentDesk.h"
 
+#include "updraft/quick_style/Theme.h"
 #include "updraft/ui_style/ComputerWords.h"
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/WorkWords.h"
@@ -147,7 +148,7 @@ QVariantList AgentDesk::facts() const
     const auto fact = [](const QString &label, const QString &value) { return QVariantMap{{QStringLiteral("label"), label}, {QStringLiteral("value"), value}}; };
     QVariantList all;
     for (const QVariantMap &row : ui_style::ComputerWords::rows(m_agent->computer())) all << fact(row[QStringLiteral("name")].toString(), row[QStringLiteral("value")].toString());
-    return all << QVariantList{fact(tr("Machine ID"), text(u"machineId")), fact(tr("Platform"), text(u"platform")),
+    return all << QVariantList{fact(tr("Machine ID"), text(u"machineId")), fact(tr("Platform"), text(u"platform")), fact(tr("Updraft"), quick_style::Theme::version()),
             fact(tr("Update policy"), until.isValid() ? tr("%1, valid until %2").arg(number, QLocale().toString(until, QLocale::ShortFormat)) : number),
             fact(tr("Last check"), s.contains(u"lastCheck") ? Moments::past(Moments::parse(text(u"lastCheck"))) : tr("Never")),
             fact(tr("Updates"), paused() ? tr("Paused") : s.contains(u"deferred") ? tr("Put off: %1").arg(text(u"deferred")) : tr("On"))};

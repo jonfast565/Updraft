@@ -1,4 +1,5 @@
 // Updraft packages on an old computer: all of an install or none of it, whatever stops it.
+#include "updraft/base/BuildVersion.h"
 #include "updraft/legacy/Trail.h"
 #include "updraft/legacy/Contents.h"
 #include "updraft/legacy/Progress.h"
@@ -568,7 +569,9 @@ FunctionEnd
         UPDRAFT_COMPARE(way.back(), 100);
     }
 
-    // ---------- the client itself: these tests run as version 0.1.0 ----------
+    // ---------- the client itself: it runs as kMine ----------
+
+    static inline const std::string kMine = base::BuildVersion::text(), kNext = "1000.0.0";
 
     struct Itself : Computer {
         Itself()
@@ -586,28 +589,28 @@ FunctionEnd
     void replacesItself()
     {
         Itself c;
-        c.publish("0.2.0");
+        c.publish(kNext);
         REQUIRE(c.run({"check"}));
-        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));   // what runs is what is installed
+        UPDRAFT_COMPARE(c.fix().installed, kMine);   // what runs is what is installed
         REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
         UPDRAFT_COMPARE(c.has(), std::string("new"));
-        REQUIRE((c.m.installedRuns.back().args == std::vector<std::string>{"is-version", "0.2.0"}));
+        REQUIRE((c.m.installedRuns.back().args == std::vector<std::string>{"is-version", kNext}));
         UPDRAFT_COMPARE(c.m.installedRuns.back().file, c.file());
-        UPDRAFT_COMPARE(c.fix().installed, std::string("0.2.0"));
+        UPDRAFT_COMPARE(c.fix().installed, kNext);
         REQUIRE_MESSAGE(contains(c.fix().text, "open it again"), c.fix().text);
-        REQUIRE(c.run({"status"}));                                 // still 0.1.0: it did not work out, and is not hidden
-        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+        REQUIRE(c.run({"status"}));                                 // still kMine: it did not work out, and is not hidden
+        UPDRAFT_COMPARE(c.fix().installed, kMine);
     }
 
     void aNewClientThatDoesNotRunIsPutBack()
     {
         Itself c;
-        c.publish("0.2.0");
+        c.publish(kNext);
         c.m.installedResult = {End::NotStarted, -1, "bad program"};
         REQUIRE(!c.run({"install", "fix"}));
         REQUIRE_MESSAGE(contains(c.why, "does not run on this computer"), c.why);
         UPDRAFT_COMPARE(c.has(), std::string("old"));
-        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+        UPDRAFT_COMPARE(c.fix().installed, kMine);
     }
 
     // Windows 95: the new one is set up beside the old one, and takes over when that has ended.
@@ -615,16 +618,16 @@ FunctionEnd
     {
         Itself c;
         c.m.replacesOpen = false;
-        c.publish("0.2.0");
+        c.publish(kNext);
         REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
         UPDRAFT_COMPARE(c.has() + c.has("/next"), std::string("oldnew"));
         const auto &runs = c.m.installedRuns;
         REQUIRE((runs.size() == 2 && runs[0].file == c.file("/next") && runs[1].file == c.file("/next") && runs[1].attended));
         REQUIRE((runs[1].args == std::vector<std::string>{"take-over", "fix"}));
-        c.publish("0.1.0");   // the one that takes over is this one
+        c.publish(kMine);   // the one that takes over is this one
         REQUIRE_MESSAGE(c.run({"take-over", "fix"}), c.why);
         UPDRAFT_COMPARE(c.has(), std::string("new"));
-        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+        UPDRAFT_COMPARE(c.fix().installed, kMine);
         REQUIRE(c.run({"status"}));
         REQUIRE(!contains(c.fix().state.text, "Failed"));
     }
@@ -633,11 +636,11 @@ FunctionEnd
     {
         Itself c;
         c.m.replacesOpen = false;
-        c.publish("0.2.0");
+        c.publish(kNext);
         REQUIRE(c.run({"install", "fix"}));
         REQUIRE(c.run({"check"}));
         UPDRAFT_COMPARE(c.has(), std::string("old"));
-        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+        UPDRAFT_COMPARE(c.fix().installed, kMine);
         UPDRAFT_COMPARE(c.fix().state.text, std::string("Failed"));
         c.settings.set("install_mode", "auto");
         const auto before = c.m.installedRuns.size();

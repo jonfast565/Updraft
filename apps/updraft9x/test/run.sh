@@ -8,7 +8,7 @@
 # updates from updraftfleetd, over HTTP and gopher.
 # A machine of its own opens the software that people can choose: its pictures are in build/win95-test/run/shelf/result. ONLY=shelf runs just that one,
 # and ONLY=find the one that searches the updates and the history.
-# With build/win9x-next, a client built with -DUPDRAFT_CLIENT_VERSION=0.2.0, one more machine replaces its client and window while
+# With build/win9x-next, a client built with -DUPDRAFT_BUILD_VERSION=99.0.0, one more machine replaces its client and window while
 # both run.
 # BUILD=win31-test RUN=run31 tries build/win31-test, a client built with -DUPDRAFT_TEST_WIN31=ON, in a folder of its own: it does on
 # Windows 95 what it would do on 3.1.
@@ -195,11 +195,12 @@ done > "$OUT/package/GO.BAT"
 } >> "$OUT/package/GO.BAT"
 
 # the client replaces itself, and the window beside the clock that runs meanwhile
+MINE=$(sed -n 's/^set(UPDRAFT_RELEASE \([0-9.]*\))$/\1/p' "$ROOT/cmake/UpdraftVersion.cmake")
 NEXT="$ROOT/build/win9x-next"; SELF=
 if [ -f "$NEXT/updraft9x.exe" ] && [ "$BUILD" = "$ROOT/build/win9x" ]; then
-  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" windows9x-x86 "$NEXT" 0.2.0 "$OUT/files/self.upkg" client >/dev/null
+  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" windows9x-x86 "$NEXT" 99.0.0 "$OUT/files/self.upkg" client >/dev/null
   "$CTL" release create "$OUT/files/self.upkg" --key "$KEY" --to "dir:$OUT/self/UPDATES" >/dev/null
-  "$CTL" policy promote client 0.2.0 --file "$OUT/self/UPDATES/channels.json" --key "$KEY" >/dev/null
+  "$CTL" policy promote client 99.0.0 --file "$OUT/self/UPDATES/channels.json" --key "$KEY" >/dev/null
   publish_trust "$OUT/self/UPDATES"
   settings self client
   sed -i '' 's|{"name":"client"}|{"name":"client","self":true}|' "$OUT/self/APP/config.jsn"
@@ -310,7 +311,7 @@ for left in 'LEFT.TXT Updraft Test' 'MENU2.TXT Updraft Test' 'R5.TXT Updraft Tes
 done
 expect package I4.TXT 'package  1.0.0'; expect package F4/settings.ini 'from=downgrade 2.0.0'; expect package R4.TXT '"Version"="1.0.0"'
 if [ -n "$SELF" ]; then
-  expect self BEFORE.TXT 'client  0.1.0'; expect self INSTALL.TXT 'Updraft starts again as 0.2.0'; expect self AFTER.TXT 'client  0.2.0'
+  expect self BEFORE.TXT "client  $MINE"; expect self INSTALL.TXT 'Updraft starts again as 99.0.0'; expect self AFTER.TXT 'client  99.0.0'
   same() { cmp -s "$OUT/self/result/$1" "$2" && echo "ok    $3" || { echo "FAIL  $3"; failed=1; }; }
   same CLIENT.BIN "$NEXT/updraft9x.exe" 'the new client is in place'; same WINDOW.BIN "$NEXT/Updraft.exe" 'the new window is in place'
 else

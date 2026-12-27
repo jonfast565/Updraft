@@ -1,6 +1,7 @@
 // updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
 // agent engine in-process (single-user machines, development).
 #include "EmbeddedAgent.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingChoices.h"
@@ -79,11 +80,13 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     ui::WindowPlatform::chosen();
     QApplication::setApplicationName("Updraft");
+    QApplication::setApplicationVersion(base::BuildVersion::text());
     QGuiApplication::setDesktopFileName("updraft");   // Linux: the entry with its name and icon
     QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)
     QApplication::setQuitOnLastWindowClosed(false);   // lives in the tray
     QCommandLineParser p;
     p.addHelpOption();
+    p.addVersionOption();
     p.addOptions({{"embedded-agent", "Run the update agent inside this process (user scope)"},
                   {"config", "Agent configuration for --embedded-agent", "file"},
                   {"socket", "Connect to this IPC socket instead of the default agents", "name"},

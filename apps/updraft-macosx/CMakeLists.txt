@@ -2,7 +2,8 @@
 # window. A project of its own, because most of it needs its own compiler and Apple's old SDK: build.sh builds what goes to an
 # old Mac. Built without options it is for this Mac, to test it here (test/run.sh); that is not a build to give to anyone.
 cmake_minimum_required(VERSION 3.24)
-project(UpdraftMacOSX VERSION 0.1.0 LANGUAGES C CXX OBJCXX)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/UpdraftVersion.cmake")
+project(UpdraftMacOSX VERSION ${UPDRAFT_RELEASE} LANGUAGES C CXX OBJCXX)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE MinSizeRel)
 endif()

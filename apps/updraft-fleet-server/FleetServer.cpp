@@ -5,6 +5,7 @@
 #include "FleetFields.h"
 #include "MachineSorting.h"
 #include "RolloutResults.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/ServiceLog.h"
@@ -145,12 +146,12 @@ bool FleetServer::start(std::string *err)
 bool FleetServer::sayReady(std::string *err) const
 {
     if (m_opt.readyFile.empty()) return true;
-    return updraft::base::Fs::writeFileAtomic(m_opt.readyFile, std::string(UPDRAFT_SERVER_VERSION) + " " + std::to_string(updraft::base::Process::currentPid()) + "\n", updraft::base::Fs::Access::Private, err);
+    return updraft::base::Fs::writeFileAtomic(m_opt.readyFile, std::string(updraft::base::BuildVersion::text()) + " " + std::to_string(updraft::base::Process::currentPid()) + "\n", updraft::base::Fs::Access::Private, err);
 }
 
 bool FleetServer::openStores(std::string *err)
 {
-    if (const std::string why = DataCopies::before(sqliteFile(m_opt), UPDRAFT_SERVER_VERSION); !why.empty()) std::cerr << "note: no copy of the data from before this version: " << why << "\n";
+    if (const std::string why = DataCopies::before(sqliteFile(m_opt), updraft::base::BuildVersion::text()); !why.empty()) std::cerr << "note: no copy of the data from before this version: " << why << "\n";
     m_db = updraft::db::Database::open(databaseUrl(m_opt), err);
     if (!m_db) return false;
     Retention::prepareStorage(*m_db);

@@ -87,6 +87,7 @@ private:
 base::CommandLine Daemon::commandLine()
 {
     base::CommandLine c("updraftd", "Updraft update agent");
+    c.sayVersion();
     c.positionals(0, 1, "[install-service | uninstall-service | enrol | fingerprint | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
     c.add({"config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System)})
         .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
@@ -114,7 +115,7 @@ int Daemon::main(int argc, char **argv)
     base::CommandLine c = commandLine();
     std::string why;
     if (!c.parse(argc, argv, &why)) { std::cerr << "error: " << why << " (see --help)\n"; return 3; }
-    if (c.helpRequested()) { std::cout << c.helpText(); return 0; }
+    if (c.answered()) return 0;
     if (!c.positional().empty()) return command(c, c.positional().front());
 #ifndef UPDRAFTD_SCM
     if (c.isSet("service")) { std::cerr << "error: --service needs a Windows build with UPDRAFT_WINDOWS_SUPPORT=ON\n"; return 3; }

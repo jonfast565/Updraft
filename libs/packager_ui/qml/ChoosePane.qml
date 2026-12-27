@@ -30,5 +30,6 @@ FocusScope {
             UButton { objectName: "chooseFolder"; text: qsTr("Choose folder…"); onClicked: place.desk.chooseFolder() }
         }
     }
+    UVersion { anchors { left: parent.left; bottom: parent.bottom; margins: Theme.pad + 8 } }
     WorkLine { visible: place.looking; anchors.centerIn: parent; width: Math.min(420, parent.width - 60); desk: place.desk }
 }

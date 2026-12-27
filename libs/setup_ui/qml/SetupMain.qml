@@ -104,6 +104,7 @@ T.ApplicationWindow {
                 elide: Text.ElideRight
                 Accessible.name: text
             }
+            UVersion { visible: win.wizard.why === ""; anchors { left: parent.left; leftMargin: Theme.pad; verticalCenter: parent.verticalCenter } }
             Row {
                 id: buttons
                 anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }

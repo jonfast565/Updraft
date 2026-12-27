@@ -1,3 +1,4 @@
+#include "updraft/base/BuildVersion.h"
 #include "updraft/quick_style/Theme.h"
 
 #include "updraft/quick_style/Look.h"
@@ -143,6 +144,8 @@ int Theme::hueOf(const QString &name)
     for (const QChar c : name) sum = sum * 31 + c.unicode();
     return int(sum % kHues);
 }
+
+QString Theme::version() { return QString::fromLatin1(base::BuildVersion::text()); }
 
 // The system's fixed-width font, if its name leads back to it: macOS hides that name, and QML asks by name.
 QString Theme::mono()

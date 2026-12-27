@@ -1,4 +1,5 @@
 // updraft-ide: writes installer scripts and designs their pages.
+#include "updraft/base/BuildVersion.h"
 #include "updraft/ide_ui/IdeWindow.h"
 #include "updraft/quick_style/Graphics.h"
 #include "updraft/quick_style/Theme.h"
@@ -16,11 +17,13 @@ int main(int argc, char **argv)
     const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft IDE");
+    QApplication::setApplicationVersion(base::BuildVersion::text());
     QGuiApplication::setDesktopFileName("updraft-ide");   // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::ideIcon());
     QCommandLineParser p;
     p.addHelpOption();
+    p.addVersionOption();
     p.addPositionalArgument("script", "Scripts to open", "[script.uds...]");
     p.process(app);
 

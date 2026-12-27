@@ -88,7 +88,7 @@ target_include_directories(legacy_zlib PUBLIC "${UPDRAFT_ROOT}/libs/legacy/cross
 target_compile_definitions(legacy_zlib PUBLIC Z_SOLO)   # no memory functions or files of its own
 
 set(_core "")
-foreach(_f IN ITEMS Json Version Text TextCase TextCodec Time LocalTime Url Redirect Crypto)
+foreach(_f IN ITEMS Json Version BuildVersion Text TextCase TextCodec Time LocalTime Url Redirect Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedSoftware Catalog CatalogKeeper EnrolCode InstallGate InstallPermit InstallSchedule MachineKey MachineName ComputerDetails DiskReport FleetAdvice HelpRequest MachineSettings Manifest Policy PolicyTarget Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures ApproverLabel SoftwareIcon SoftwareOffer StepBack Trust TrustFile UndoRule SystemItems SystemKeeper SystemReport)
@@ -118,15 +118,26 @@ endforeach()
 # What Updraft packages are read with: the parts of those libraries that need no std::filesystem.
 list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
      "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/SystemFolders.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
-set(UPDRAFT_CLIENT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version the client says it is: what a package that replaces it must have")
 add_library(updraft_legacy_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/legacy/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Tls.cpp"
   "${UPDRAFT_ROOT}/libs/legacy/cross/Cms.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authorities.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authenticode.cpp")
 target_compile_features(updraft_legacy_core PUBLIC cxx_std_20)
-target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_LEGACY_VERSION="${UPDRAFT_CLIENT_VERSION}" UPDRAFT_SETTINGS_PLAIN)
+set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/BuildVersion.cpp" PROPERTIES COMPILE_DEFINITIONS UPDRAFT_BUILD_VERSION_TEXT="${PROJECT_VERSION}")
+# The same for resources. A Mac's has one digit each for the second and the third number: 9 stands for more, and the text beside it is right.
+set(_version "${CMAKE_CURRENT_BINARY_DIR}/version")
+string(REPLACE "." "," UPDRAFT_VERSION_NUMBERS "${PROJECT_VERSION}.0")
+set(_minor ${PROJECT_VERSION_MINOR})
+set(_patch ${PROJECT_VERSION_PATCH})
+foreach(_part IN ITEMS _minor _patch)
+  if(${_part} GREATER 9)
+    set(${_part} 9)
+  endif()
+endforeach()
+configure_file("${UPDRAFT_ROOT}/cmake/updraft_version.h.in" "${_version}/updraft_version.h" @ONLY)
+target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_SETTINGS_PLAIN)
 target_include_directories(updraft_legacy_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
   "${UPDRAFT_ROOT}/libs/legacy/include" "${UPDRAFT_ROOT}/libs/settings/include"
   "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/legacy/cross" "${_gen}"
-  "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include")
+  "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include" "${_version}")
 target_link_libraries(updraft_legacy_core PUBLIC legacy_sodium legacy_utf8proc legacy_mbedtls legacy_zlib)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_OLD_CHARCONV)   # the system's own C++ library, which may be old

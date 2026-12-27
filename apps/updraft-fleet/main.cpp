@@ -1,4 +1,5 @@
 // updraft-fleet: the fleet console. Talks to updraftfleetd's admin API.
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/SecretPrompt.h"
 #include "updraft/quick_style/Graphics.h"
 #include "updraft/quick_style/Theme.h"
@@ -98,11 +99,13 @@ int main(int argc, char **argv)
     const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft Fleet");
+    QApplication::setApplicationVersion(base::BuildVersion::text());
     QGuiApplication::setDesktopFileName("updraft-fleet");   // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::fleetIcon());
     QCommandLineParser p;
     p.addHelpOption();
+    p.addVersionOption();
     p.addOptions({{"server", "Fleet server address (otherwise the one used last time)", "url"},
                   {"token-file", "File with the shared admin token (otherwise the sign-in from last time)", "file"}});
     p.process(app);

@@ -134,5 +134,9 @@ QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/t
   Never force-push. A failing test that the change caused is fixed first; one that it did not cause is named to the user.
 - Another session may have uncommitted work in the main checkout: leave its files, its branch and its stash alone, and say that local `main` has to be brought up to date there.
 
+## Versions
+- One version for everything, in `cmake/UpdraftVersion.cmake` (`base::BuildVersion`, `Theme.version`). Whoever merges a line of features to `main` raises the minor there and in `vcpkg.json`, fixes alone raise the patch (`docs/versions.md`).
+  A new program calls `updraft_program_version()`, takes `--version` and gets a place in the test `programs_say_version`.
+
 ## Docs
 `README.md` (layout, config keys, fleet reports), `docs/fleet-console.md`, `docs/SECURITY-AUDIT.md`, `docs/uds-grammar.md`.

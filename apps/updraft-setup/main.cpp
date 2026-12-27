@@ -2,6 +2,7 @@
 // With a package appended to this executable (updraftctl sfx) it is a single-file installer.
 #include "updraft/setup/Elevation.h"
 #include "updraft/setup/SetupSession.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Progress.h"
 #include "updraft/base/Text.h"
@@ -89,6 +90,7 @@ int main(int argc, char **argv)
     std::ostream &err = std::cerr;
     if (!opt.error.empty()) { err << "updraft-setup: " << opt.error << "\n" << SetupOptions::usage(); return Usage; }
     if (opt.help) { std::cout << SetupOptions::usage(); return Ok; }
+    if (opt.version) { std::cout << base::BuildVersion::line("updraft-setup") << "\n"; return Ok; }
 
 #ifdef UPDRAFT_SETUP_CLI_ONLY
     if (!opt.silent) {

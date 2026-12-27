@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes the package an old client replaces itself with: a product with "self": true in its config.jsn.
 #   tools/oldsystems/make-self-package.sh PLATFORM BUILD VERSION OUT.upkg [PRODUCT]
-# BUILD is where that client was built, with cmake -DUPDRAFT_CLIENT_VERSION=VERSION: build/win9x, build/win9x/nt, build/macosx/x86_64, build/macos9, build/macos68k.
+# BUILD is where that client was built, with cmake -DUPDRAFT_BUILD_VERSION=VERSION: build/win9x, build/win9x/nt, build/macosx/x86_64, build/macos9, build/macos68k.
 # Publish it with `updraftctl release create OUT.upkg` as any other package. PRODUCT is "updraft" if not given.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

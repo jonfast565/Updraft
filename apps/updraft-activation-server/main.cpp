@@ -27,6 +27,7 @@ public:
     static CommandLine commandLine()
     {
         CommandLine c("updraft-activation-server", "License activation server for Updraft installers");
+        c.sayVersion();
         c.add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
             .add({"port", "port", "Port (0 = any free port).", "8080"})
             .add({"data", "file", "JSON file with keys and activations (created if missing).", ""})
@@ -78,10 +79,7 @@ int main(int argc, char **argv)
         std::cerr << "error: " << why << " (see --help)\n";
         return 2;
     }
-    if (c.helpRequested()) {
-        std::cout << c.helpText();
-        return 0;
-    }
+    if (c.answered()) return 0;
     if (!ActivationServerMain::options(c, &o, &why)) {
         std::cerr << "error: " << why << '\n';
         return 2;

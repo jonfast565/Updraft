@@ -39,6 +39,7 @@ public:
     static CommandLine commandLine()
     {
         CommandLine c("updraftfleetd", "Fleet report server for Updraft agents");
+        c.sayVersion();
         c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.", ""})
             .add({"service", "", "Run under the Windows Service Control Manager."})
             .add({"db-url", "url", "Database url: sqlite:///path/file.db or postgres://user:pw@host/db (overrides --data).", ""})
@@ -197,14 +198,11 @@ int main(int argc, char **argv)
     CommandLine c = FleetServerMain::commandLine();
     FleetServer::Options o;
     std::string why;
-    if (!c.parse(argc, argv, &why) || (!c.helpRequested() && !FleetServerMain::options(c, &o, &why))) {
+    if (!c.parse(argc, argv, &why) || (!c.helpRequested() && !c.versionRequested() && !FleetServerMain::options(c, &o, &why))) {
         std::cerr << "error: " << why << " (see --help)\n";
         return 2;
     }
-    if (c.helpRequested()) {
-        std::cout << c.helpText();
-        return 0;
-    }
+    if (c.answered()) return 0;
     o.accounts.events = EventLog::write;
     FleetServer server(o);
     if (!server.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }

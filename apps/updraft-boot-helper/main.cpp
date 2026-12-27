@@ -44,6 +44,7 @@ private:
 base::CommandLine Program::commandLine()
 {
     base::CommandLine c("updraft-boot-helper", "Lets an agent that is not root start other computers over the network. Setup needs sudo.");
+    c.sayVersion();
     c.positionals(1, 1, "install | status | uninstall | run");
     c.add({"interface", "name", "the network's interface, such as en0", ""})
         .add({"address", "address", "this computer's IPv4 address there", ""})
@@ -67,7 +68,7 @@ int Program::main(int argc, char **argv)
     base::CommandLine c = commandLine();
     std::string why;
     if (!c.parse(argc, argv, &why)) { std::cerr << "error: " << why << " (see --help)\n"; return 3; }
-    if (c.helpRequested()) { std::cout << c.helpText(); return 0; }
+    if (c.answered()) return 0;
     static const std::map<std::string, int (*)(const base::CommandLine &)> commands{{"install", &install}, {"uninstall", &uninstall}, {"status", &status}, {"run", &run}};
     const auto it = commands.find(c.positional().front());
     if (it == commands.end()) { std::cerr << "error: unknown command (see --help)\n"; return 3; }

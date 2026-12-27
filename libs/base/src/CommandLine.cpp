@@ -1,5 +1,6 @@
 #include "updraft/base/CommandLine.h"
 
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -20,6 +21,12 @@ CommandLine &CommandLine::positionals(std::size_t min, std::size_t max, std::str
     m_minPos = min;
     m_maxPos = std::max(min, max);
     m_syntax = std::move(syntax);
+    return *this;
+}
+
+CommandLine &CommandLine::sayVersion()
+{
+    m_saysVersion = true;
     return *this;
 }
 
@@ -105,16 +112,17 @@ bool CommandLine::parse(const std::vector<std::string> &args, std::string *err)
 {
     m_given.clear();
     m_positional.clear();
-    m_help = false;
+    m_help = m_version = false;
     bool optionsEnded = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string_view arg = args[i];
         if (optionsEnded || arg == "-" || arg.empty() || arg[0] != '-') { m_positional.push_back(args[i]); continue; }
         if (arg == "--") { optionsEnded = true; continue; }
         if (arg == "--help" || arg == "-h") { m_help = true; continue; }
+        if (m_saysVersion && arg == "--version") { m_version = true; continue; }
         if (!(arg[1] == '-' ? takeLong(arg, &i, args, err) : takeShort(arg, &i, args, err))) return false;
     }
-    if (m_help) return true;
+    if (m_help || m_version) return true;
     if (m_positional.size() > m_maxPos && m_maxPos == 0) { *err = "unexpected argument " + m_positional.front(); return false; }
     if (m_positional.size() < m_minPos || m_positional.size() > m_maxPos) {
         *err = "expected " + (m_minPos == m_maxPos ? std::to_string(m_minPos) : std::to_string(m_minPos) + ".." + std::to_string(m_maxPos))
@@ -129,6 +137,13 @@ bool CommandLine::parse(int argc, const char *const *argv, std::string *err)
     return parse(std::vector<std::string>(argv + std::min(argc, 1), argv + std::max(argc, 0)), err);
 }
 
+bool CommandLine::answered() const
+{
+    if (m_help) std::cout << helpText();
+    else if (m_version) std::cout << BuildVersion::line(m_program) << '\n';
+    return m_help || m_version;
+}
+
 std::string CommandLine::helpText() const
 {
     std::string out = "Usage: " + m_program + " [options]" + (m_syntax.empty() ? "" : " " + m_syntax) + "\n" + m_description + "\n\nOptions:\n";
@@ -140,6 +155,7 @@ std::string CommandLine::helpText() const
     std::size_t width = 10;
     for (const Option &o : m_options) width = std::max(width, left(o).size());
     out += "  -h, --help" + std::string(width + 4 - 10, ' ') + "Show this help.\n";
+    if (m_saysVersion) out += "  --version" + std::string(width + 4 - 9, ' ') + "Show the version.\n";
     for (const Option &o : m_options) {
         const std::string l = left(o);
         out += "  " + l + std::string(width + 4 - l.size(), ' ') + o.help + "\n";

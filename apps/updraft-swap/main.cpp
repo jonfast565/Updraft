@@ -1,5 +1,6 @@
 // updraft-swap: finishes an agent self-update (see updraft/swap/Swap.h). Run by the agent from <stateDir>/swap/ with
 // `--dir <stateDir>/swap`; running it again on the same directory resumes an interrupted swap.
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Process.h"
 #include "updraft/swap/Swap.h"
 
@@ -12,6 +13,10 @@ int main(int argc, char **argv)
     const std::vector<std::string> args = updraft::base::Process::arguments(argc, argv);
     if (std::find(args.begin(), args.end(), "--help") != args.end()) {
         std::cout << "usage: updraft-swap --dir <stateDir>/swap\n";
+        return 0;
+    }
+    if (std::find(args.begin(), args.end(), "--version") != args.end()) {
+        std::cout << updraft::base::BuildVersion::line("updraft-swap") << "\n";
         return 0;
     }
     const auto it = std::find(args.begin(), args.end(), "--dir");

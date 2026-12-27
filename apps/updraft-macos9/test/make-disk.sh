@@ -83,12 +83,12 @@ echo 'return 0' > "$OUT/well.applescript"; echo 'error number 4' > "$OUT/ill.app
 publish well "$S/automatic.applescript"; publish ill "$S/automatic.applescript"
 more='{"name":"package","install_mode":"auto"},{"name":"halfway","install_mode":"auto"}'
 for h in well ill; do more+=',{"name":"'$h'","install_mode":"auto","health_check":["Updraft:Client:'$h'.applescript"]}'; done
-# the client itself; NEXT is a build with -DUPDRAFT_CLIENT_VERSION=0.2.0
+# the client itself; NEXT is a build with -DUPDRAFT_BUILD_VERSION=99.0.0
 NEXT=${NEXT:-$BUILD-next}
 if [ -f "$NEXT/Updraft.bin" ]; then
-  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" $PLATFORM "$NEXT" 0.2.0 "$S/self.upkg" client >/dev/null
+  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" $PLATFORM "$NEXT" 99.0.0 "$S/self.upkg" client >/dev/null
   "$CTL" release create "$S/self.upkg" --key "$KEY" --to "dir:$OUT/Updates" >/dev/null
-  promote client 0.2.0
+  promote client 99.0.0
   more+=',{"name":"client","self":true,"install_mode":"auto"}'
 fi
 

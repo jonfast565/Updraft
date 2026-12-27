@@ -9,10 +9,10 @@ add_library(updraft_fleetserver STATIC FleetServer.cpp FleetServer.h DataCopies.
   McpTools.cpp McpTools.h McpEdits.cpp McpEdits.h McpAnswer.cpp McpAnswer.h McpDoor.cpp McpDoor.h
   ClientGrants.cpp ClientGrants.h OAuthDoor.cpp OAuthDoor.h OAuthPages.cpp OAuthPages.h
   AccountsApi.cpp AccountsApi.h UserCommand.cpp UserCommand.h SetupCommand.cpp SetupCommand.h EventLog.h)
-target_compile_definitions(updraft_fleetserver PRIVATE UPDRAFT_SERVER_VERSION="${PROJECT_VERSION}")
 target_include_directories(updraft_fleetserver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(updraft_fleetserver PUBLIC Updraft::base Updraft::model Updraft::certs Updraft::httpserver Updraft::gopher_server Updraft::fleet Updraft::db Updraft::io Updraft::io_curl Updraft::desk_relay Updraft::live_server Updraft::accounts Updraft::mcp Updraft::keys Updraft::publish Updraft::github Updraft::mail Updraft::sealed_script)
 add_executable(updraft-fleet-server main.cpp)
+updraft_program_version(updraft-fleet-server "Updraft fleet server")
 set_target_properties(updraft-fleet-server PROPERTIES OUTPUT_NAME updraftfleetd)   # what it is called when installed
 target_link_libraries(updraft-fleet-server PRIVATE updraft_fleetserver Updraft::io)
 if(TARGET Updraft::db_postgres)

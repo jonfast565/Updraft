@@ -32,7 +32,6 @@ updraft_add_library(agent
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::boot_net Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::manage Updraft::mac_apps Updraft::settings
   PRIVATE_LIBS Updraft::certs Updraft::io_curl Updraft::pugixml Updraft::bundle Updraft::sealed_script)
-target_compile_definitions(updraft_agent PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
 if(WIN32)
   target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32 wtsapi32 userenv netapi32 wevtapi psapi)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
 elseif(APPLE)
